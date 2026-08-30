@@ -52,7 +52,9 @@ Before `pair`, select `PAIRING` on the camera. During secure pairing, macOS can
 show a numeric-confirmation dialog. Confirm that the Mac and camera show the
 same number. The probe saves non-public reconnect state in
 `.fuji-bt-state.json`, which is ignored by Git and readable only by the user.
-Bluetooth attempt output is written to `probe-logs/`.
+Bluetooth attempt output is written to `probe-logs/`. A successful pairing probe
+disconnects after it saves the state; this is expected. Do not run `pair` again
+unless the camera registration or local state has been removed.
 
 ### Legacy Fudge Android App
 
