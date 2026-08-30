@@ -50,11 +50,18 @@ build/fuji-bt-probe pair --name X-T30 --client-name libfuji-mac
 
 Before `pair`, select `PAIRING` on the camera. During secure pairing, macOS can
 show a numeric-confirmation dialog. Confirm that the Mac and camera show the
-same number. The probe saves non-public reconnect state in
-`.fuji-bt-state.json`, which is ignored by Git and readable only by the user.
-Bluetooth attempt output is written to `probe-logs/`. A successful pairing probe
-disconnects after it saves the state; this is expected. Do not run `pair` again
-unless the camera registration or local state has been removed.
+same number. The probe enables the known Fuji notification channels and waits
+15 seconds for confirmed app-session activity. The reference implementation
+treats `F915... = 02 00` as a configured response. The X-T30 III instead sends
+repeated `AD06... = 01 00` geotag-update requests after successful secure
+pairing. Use `--hold SECONDS` to increase the interval. The probe logs all
+payloads in hex.
+
+The probe saves reconnect state in `.fuji-bt-state.json` only after the camera
+confirms an active application session. Bluetooth attempt output is written to
+`probe-logs/`. A successful probe disconnects after it saves the state. Do not
+run `pair` again unless the camera registration or macOS Bluetooth bond has been
+removed.
 
 ### Legacy Fudge Android App
 
