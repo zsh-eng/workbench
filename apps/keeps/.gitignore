@@ -17,5 +17,7 @@ local.properties
 *.d
 compile_commands.json
 build
+/probe-logs/
+/.fuji-bt-state.json
 
 src/backend.c
