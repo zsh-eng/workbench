@@ -48,7 +48,7 @@ only by static analysis. It covers XApp 2.7.6 and the current libfuji probe.
    - Set client state `DF01` to 20 (`FUJI_MODE_REMOTE_IMG_VIEW_XAPP`) and run the
      XApp gallery setup operations.
 
-4. **Gallery and transfer — Listing and thumbnail verified**
+4. **Gallery and transfer — Listing, thumbnail, and original verified**
    - XApp gallery setup uses the vendor search and extension operations in the
      table below. It then reads image-import properties `D620` and `D621`.
    - The successful probe reported 33 image objects and read metadata for JPEG
@@ -56,12 +56,65 @@ only by static analysis. It covers XApp 2.7.6 and the current libfuji probe.
    - Standard `GetThumb` (`0x100A`) is verified on the X-T30 III. Handle 1
      returned a valid 41,858-byte, 640x480 JPEG. XApp can also use Fuji
      `GetExtensionThumb` (`0x9055`) in other gallery modes.
-   - WiFi originals use standard `GetPartialObject` (`0x101B`) or Fuji
-     `GetExtensionPartialObject` (`0x9056`). XApp starts with a 1 MiB chunk and
-     permits a camera-reported size up to `0x00BFFFE0` bytes.
-   - The current CLI exposes the standard thumbnail and partial-object paths.
-     Object listing and standard thumbnail transfer work on the X-T30 III. A
-     physical original-file transfer is still pending.
+   - Standard `GetPartialObject` (`0x101B`) is also verified. The camera returned
+     a 12,854,368-byte, 6240x4160 JPEG in 1 MiB chunks. XApp can use Fuji
+     `GetExtensionPartialObject` (`0x9056`) in other gallery modes and permits a
+     camera-reported chunk size up to `0x00BFFFE0` bytes.
+   - The current CLI exposes the verified standard thumbnail and partial-object
+     paths. Object listing, thumbnail transfer, and full JPEG transfer all work
+     on the X-T30 III.
+
+## Pairing-specific and reusable state
+
+There are three different scopes of state:
+
+### One Mac and one camera
+
+- macOS stores the encrypted Bluetooth bond. This includes keys that the CLI
+  cannot export or recreate from `.fuji-bt-state.json`.
+- The camera stores a registration for the external device.
+- `.fuji-bt-state.json` stores the macOS CoreBluetooth peripheral identifier,
+  Fuji pairing mode, camera name, advertisement bytes, and client name needed
+  to find and reuse that bond.
+- `libfuji-mac` is the client name chosen for this prototype. It is not a Fuji
+  constant. This pairing currently requires the same name in the BLE identifier
+  write and the Fuji PTP/IP initialization packet.
+
+Removing the camera from macOS Bluetooth, removing this Mac from the camera's
+device list, or resetting camera connection settings invalidates some or all of
+this state. Copying `.fuji-bt-state.json` to another Mac does not copy the bond.
+
+### One camera model or camera unit
+
+- The X-T30 III uses secure pairing and exposes the service set listed below.
+  Other Fuji models can expose the legacy pairing service or omit capabilities.
+- The WiFi SSID, passphrase, Bluetooth peripheral identifier, and camera device
+  registration belong to this camera or this pairing. Read the WiFi values on
+  each handoff; do not assume that they are permanent.
+- Camera power is a session precondition, not pairing state. This X-T30 III can
+  continue BLE advertising while its power switch is off, so an advertisement
+  does not prove that the camera is ready for an image-import session.
+- `192.168.0.1`, TCP port `55740`, camera state 6, AP-ready value `01 80`, and
+  the standard thumbnail/full-JPEG operations are physically verified on this
+  X-T30 III. They are likely shared by compatible XApp cameras but remain
+  model-dependent until tested.
+
+### General XApp protocol
+
+- Secure service and characteristic UUIDs, the secure-status acknowledgement,
+  function-launch values, search and extension PTP operations, and BLE
+  auxiliary-file packet layouts come from XApp 2.7.6.
+- The general session order is reusable: reconnect the OS bond, refresh the
+  Fuji client identity, subscribe, read current WiFi credentials, request a
+  function, join WiFi, then open PTP/IP.
+- PTP sessions are temporary. Closing one PTP session does not remove the BLE
+  bond or the camera's registered-device entry.
+
+The macOS automated-thumbnail helper has one platform-specific ordering change.
+It launches the camera AP before its effective WiFi association because
+`networksetup` cannot queue an unavailable SSID. After AP-ready, it repeats the
+directed join until macOS associates. The rest of the BLE and PTP sequence is
+unchanged.
 
 ## Function-launch request values
 
@@ -162,7 +215,7 @@ available in an XApp WiFi session.
 | Transport | Main functions found in XApp | X-T30 III status |
 | --- | --- | --- |
 | BLE | Pair and identify the app; read WiFi credentials; start image import, remote shooting, or firmware update; sync time/location; power control; settings backup/restore; transfer logs and other small files | Pairing and image-import handoff verified |
-| WiFi PTP/IP | Search and list images; read metadata and thumbnails; download images, RAW files, and movies; delete/rate images; remote capture and movie recording; live view; focus, zoom, exposure, aperture, shutter speed, ISO, drive mode, compression, GPS, and camera properties | Connection, JPEG listing, and standard thumbnail bytes verified; original files and remote shooting not yet tested |
+| WiFi PTP/IP | Search and list images; read metadata and thumbnails; download images, RAW files, and movies; delete/rate images; remote capture and movie recording; live view; focus, zoom, exposure, aperture, shutter speed, ISO, drive mode, compression, GPS, and camera properties | Connection, JPEG listing, standard thumbnail, and full JPEG transfer verified; RAW, movie, delete, and remote shooting not yet tested |
 | USB XSDK | Card-reader access; list/read/delete images; thumbnail and partial reads; tether capture; exposure and movie controls; RAW conversion; camera settings; camera/lens information; body and lens firmware update | Static XApp API inventory only |
 
 ### PTP/IP surfaces available after WiFi connection

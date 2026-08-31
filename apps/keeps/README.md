@@ -33,7 +33,7 @@ registered over Bluetooth.
 
 After listing the handles, use `--thumbnail HANDLE OUTPUT` or
 `--download HANDLE OUTPUT` to transfer one object. The output path must not
-already exist:
+already exist. Both paths are verified on an X-T30 III:
 
 ```sh
 build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac \
@@ -43,7 +43,9 @@ build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac \
 ```
 
 The probe does not pair over Bluetooth, start the camera's WiFi network, or
-join that network. Complete those steps before running it.
+join that network. Complete those steps before running it. Each invocation
+performs one action, closes its PTP session, and can require a fresh camera
+handoff before the next invocation.
 
 Each probe writes the complete command output to a timestamped file in
 `probe-logs/`. The directory is ignored by Git. This keeps failed and interrupted
@@ -122,6 +124,33 @@ XApp passes the camera SSID, BSSID, and WPA2 password to the mobile OS network
 manager. On iOS, this produces the system join alert. The macOS `--join` option
 performs the same required network association, but it changes the Mac's
 system-wide WiFi network instead of creating an app-scoped route.
+
+### One-command thumbnail workflow
+
+After the one-time pairing is saved, this command performs the complete flow:
+
+```sh
+build/fuji-bt-probe thumbnail /private/tmp/fuji-auto-thumb.jpg \
+  --handle 1 --timeout 90
+```
+
+It refreshes the saved encrypted BLE session, asks macOS to join the camera
+network, sends the image-import request, waits for the PTP endpoint, downloads
+the thumbnail, closes the PTP session, and exits. It retries short PTP
+connection failures for up to 20 seconds because macOS association can finish
+after the camera reports that its access point is ready. The output path must
+not already exist. The camera must be switched on before the command starts.
+
+On the validated X-T30 III run, the complete command took 14.9 seconds. The
+macOS-specific fast path starts the camera AP first because `networksetup`
+cannot queue an SSID that does not exist. It repeats the directed join after
+the camera reports AP-ready. This differs from XApp on iOS and Android, where
+the operating system can accept the network request before the AP appears.
+
+For speed, this command does not wait for the two periodic geotag notifications
+used to prove a new pairing. A successful encrypted status exchange, client
+identifier write, and notification setup are sufficient when reconnecting a
+pairing that was already verified and saved.
 
 ### Legacy Fudge Android App
 
