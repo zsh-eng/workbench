@@ -185,8 +185,14 @@ enum FujiVendorOpcodes {
     PTP_OC_FUJI_FmSendObject = 0x9041,
     PTP_OC_FUJI_FmSendPartialObject = 0x9042,
 
-    PTP_OC_FUJI_GetImageImportFolders = 0x9050,
-    PTP_OC_FUJI_GetImageImportDates = 0x9053,
+    // Exact names recovered from XApp's libFTLPTPIP.so. The older aliases
+    // describe how libfuji currently uses these operations in gallery setup.
+    PTP_OC_FUJI_GetSearchModeDescAll = 0x9050,
+    PTP_OC_FUJI_GetImageImportFolders = PTP_OC_FUJI_GetSearchModeDescAll,
+    PTP_OC_FUJI_SetSearchModeAll = 0x9051,
+    PTP_OC_FUJI_GetSearchModeAll = 0x9052,
+    PTP_OC_FUJI_GetSpecifiedObjectCountGroupByDate = 0x9053,
+    PTP_OC_FUJI_GetImageImportDates = PTP_OC_FUJI_GetSpecifiedObjectCountGroupByDate,
     PTP_OC_FUJI_GetExtensionObjectInfo = 0x9054,
     PTP_OC_FUJI_GetExtensionThumb = 0x9055,
     PTP_OC_FUJI_GetExtensionPartialObject = 0x9056,

@@ -14,6 +14,7 @@ xcrun swiftc \
     -swift-version 5 \
     -module-cache-path "$output_dir/swift-module-cache" \
     -framework CoreBluetooth \
+    -framework CoreWLAN \
     -framework Foundation \
     -Xlinker -sectcreate \
     -Xlinker __TEXT \

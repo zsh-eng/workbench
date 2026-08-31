@@ -1,10 +1,12 @@
 import CoreBluetooth
+import CoreWLAN
 import Darwin
 import Foundation
 
 private enum ProbeCommand: String {
     case scan
     case pair
+    case handoff
 }
 
 private struct Options {
@@ -13,14 +15,21 @@ private struct Options {
     var clientName = "libfuji-mac"
     var timeout: TimeInterval
     var holdAfterPairing: TimeInterval = 15
+    var joinWiFi = false
 
     static func parse(_ arguments: [String]) throws -> Options {
         guard let commandText = arguments.first,
               let command = ProbeCommand(rawValue: commandText) else {
-            throw ProbeError.usage("The first argument must be 'scan' or 'pair'.")
+            throw ProbeError.usage("The first argument must be 'scan', 'pair', or 'handoff'.")
         }
 
-        var options = Options(command: command, timeout: command == .scan ? 15 : 90)
+        let defaultTimeout: TimeInterval
+        switch command {
+        case .scan: defaultTimeout = 15
+        case .pair: defaultTimeout = 90
+        case .handoff: defaultTimeout = 300
+        }
+        var options = Options(command: command, timeout: defaultTimeout)
         var index = 1
         while index < arguments.count {
             switch arguments[index] {
@@ -50,6 +59,11 @@ private struct Options {
                     throw ProbeError.usage("--hold requires at least 5 seconds.")
                 }
                 options.holdAfterPairing = seconds
+            case "--join":
+                guard command == .handoff else {
+                    throw ProbeError.usage("--join is only valid with 'handoff'.")
+                }
+                options.joinWiFi = true
             default:
                 throw ProbeError.usage("Unknown option '\(arguments[index])'.")
             }
@@ -63,13 +77,34 @@ private enum ProbeError: Error {
     case usage(String)
 }
 
+private enum MacWiFiJoinError: LocalizedError {
+    case noInterface
+    case networkNotFound
+    case directedJoinFailed(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .noInterface:
+            return "No macOS WiFi interface is available."
+        case .networkNotFound:
+            return "The camera WiFi network was not found in the scan."
+        case .directedJoinFailed(let detail):
+            return detail.isEmpty
+                ? "The direct macOS WiFi request failed."
+                : "The direct macOS WiFi request failed: \(detail)"
+        }
+    }
+}
+
 private func printUsage() {
     print("fuji-bt-probe scan [--name TEXT] [--timeout SECONDS]")
     print("fuji-bt-probe pair [--name TEXT] [--client-name NAME] [--timeout SECONDS] [--hold SECONDS]")
+    print("fuji-bt-probe handoff [--join] [--timeout SECONDS] [--hold SECONDS]")
 }
 
 private final class AttemptLogger {
     private let handle: FileHandle?
+    private let startedAt = Date()
     let path: String?
 
     init(commandLine: [String]) {
@@ -104,7 +139,12 @@ private final class AttemptLogger {
     func log(_ message: String) {
         let line = "\(message)\n"
         FileHandle.standardOutput.write(Data(line.utf8))
-        writeFile(line)
+        let elapsed = Date().timeIntervalSince(startedAt)
+        writeFile(String(format: "[+%.3fs] %@\n", elapsed, message))
+    }
+
+    func terminalOnly(_ message: String) {
+        FileHandle.standardOutput.write(Data("\(message)\n".utf8))
     }
 
     func finish(status: Int32) {
@@ -140,12 +180,20 @@ private enum FujiUUID {
     static let notification3 = CBUUID(string: "7170fd5a-56d9-4c19-b043-7a7047d8e1a0")
     static let notificationXService = CBUUID(string: "4e941240-d01d-46b9-a5ea-67636806830b")
     static let ssid = CBUUID(string: "bf6dc9cf-3606-4ec9-a4c8-d77576e93ea4")
+    static let password = CBUUID(string: "e809256a-915c-4967-92e8-53b7d4cad213")
     static let notification5 = CBUUID(string: "75823784-fbb7-4b71-abae-cd9a34072e3c")
     static let notification7 = CBUUID(string: "aab609c4-94dd-4d89-bc60-665d5090b828")
     static let notification8 = CBUUID(string: "2a125640-706d-4dd1-b420-c0f4ab93c361")
     static let notification9 = CBUUID(string: "82a9f452-c5ce-4ef5-8203-3fc9a47f8171")
     static let notification10 = CBUUID(string: "deef7187-3f43-4364-9e22-11a8c8a15951")
     static let geotagSyncInterval = CBUUID(string: "c95d91ae-b247-4d6d-8661-7dd5d6a0f85b")
+
+    static let shutterService = CBUUID(string: "6514eb81-4e8f-458d-aa2a-e691336cdfac")
+    // XApp calls this FUNCTION_LAUNCH_REQUEST. For picture import it sends
+    // FunctionLaunchRequestType.InCameraViewIng (value 3), not RemoteShooting
+    // (value 4). The separate FB15... AP_LAUNCH_REQUEST characteristic is
+    // exposed by the camera, but XApp 2.7.6 does not write it in this flow.
+    static let functionLaunchRequest = CBUUID(string: "600655e6-3637-42f1-8fb2-44efc5c63b13")
 }
 
 private enum PairMode: String, Codable {
@@ -162,6 +210,12 @@ private enum PairStage {
     case writingIdentifier
     case subscribing
     case waitingForCamera
+    case readingSSID
+    case writingWiFiRequest
+    case readingWiFiPassword
+    case joiningWiFi
+    case waitingForWiFi
+    case holdingWiFi
     case complete
 }
 
@@ -192,6 +246,14 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     private var seenPeripherals = Set<UUID>()
     private var cameraConfirmedSession = false
     private var geotagUpdateRequests = 0
+    private var savedPairing: SavedPairing?
+    private var wifiSSID: String?
+    private var wifiReadyReceived = false
+    private var printedWiFiInstructions = false
+    private var wifiJoinTimer: Timer?
+    private var wifiJoinAttempts = 0
+    private let maximumWiFiJoinAttempts = 15
+    private var attemptedDirectedWiFiJoin = false
 
     init(options: Options, logger: AttemptLogger) {
         self.options = options
@@ -217,11 +279,15 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
         case .poweredOn:
-            logger.log("Bluetooth is ready. Scanning for Fujifilm advertisements...")
-            central.scanForPeripherals(
-                withServices: nil,
-                options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
-            )
+            if options.command == .handoff {
+                reconnectSavedCamera()
+            } else {
+                logger.log("Bluetooth is ready. Scanning for Fujifilm advertisements...")
+                central.scanForPeripherals(
+                    withServices: nil,
+                    options: [CBCentralManagerScanOptionAllowDuplicatesKey: false]
+                )
+            }
         case .unauthorized:
             fail("Bluetooth access is not authorized. Allow it in System Settings > Privacy & Security > Bluetooth.")
         case .unsupported:
@@ -231,6 +297,36 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         default:
             logger.log("Waiting for Bluetooth. Current state: \(central.state.rawValue)")
         }
+    }
+
+    private func reconnectSavedCamera() {
+        let stateURL = URL(fileURLWithPath: ".fuji-bt-state.json")
+        guard let data = try? Data(contentsOf: stateURL),
+              let saved = try? JSONDecoder().decode(SavedPairing.self, from: data),
+              let identifier = UUID(uuidString: saved.peripheralIdentifier) else {
+            fail("No valid .fuji-bt-state.json exists. Complete pairing before requesting WiFi.")
+            return
+        }
+
+        let peripherals = central.retrievePeripherals(withIdentifiers: [identifier])
+        guard let peripheral = peripherals.first else {
+            fail(
+                "macOS no longer knows the saved camera identifier. " +
+                "Do not pair again unless the camera is also missing from macOS Bluetooth."
+            )
+            return
+        }
+
+        savedPairing = saved
+        pairMode = saved.mode
+        selectedPeripheral = peripheral
+        selectedName = saved.cameraName
+        peripheral.delegate = self
+        logger.log("Bluetooth is ready. Reconnecting to saved camera \(saved.cameraName)...")
+        central.connect(
+            peripheral,
+            options: [CBConnectPeripheralOptionNotifyOnDisconnectionKey: true]
+        )
     }
 
     func centralManager(
@@ -302,6 +398,11 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         error: Error?
     ) {
         guard stage != .complete else { return }
+        if stage == .holdingWiFi {
+            logger.log("The camera ended BLE after reporting that WiFi was ready.")
+            finish(status: 0)
+            return
+        }
         fail("The camera disconnected: \(error?.localizedDescription ?? "no error supplied")")
     }
 
@@ -351,18 +452,22 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     private func beginPairing(_ peripheral: CBPeripheral) {
         let serviceUUIDs = Set(peripheral.services?.map { key($0.uuid) } ?? [])
         if serviceUUIDs.contains(key(FujiUUID.securePairService)) {
-            pairMode = .secure
+            if pairMode == nil { pairMode = .secure }
             guard let status = characteristic(FujiUUID.secureStatus),
                   characteristic(FujiUUID.identifier) != nil else {
                 fail("The secure pairing service is missing its status or identifier characteristic.")
                 return
             }
             stage = .readingSecureStatus
-            logger.log("Secure pairing selected.")
-            logger.log("macOS can now show a Bluetooth numeric-confirmation prompt. Confirm the same number on the Mac and camera.")
+            if options.command == .handoff {
+                logger.log("Saved secure pairing selected. Refreshing the Fuji app session...")
+            } else {
+                logger.log("Secure pairing selected.")
+                logger.log("macOS can now show a Bluetooth numeric-confirmation prompt. Confirm the same number on the Mac and camera.")
+            }
             peripheral.readValue(for: status)
         } else if serviceUUIDs.contains(key(FujiUUID.legacyPairService)) {
-            pairMode = .legacy
+            if pairMode == nil { pairMode = .legacy }
             guard manufacturerData.count >= 7,
                   let pair = characteristic(FujiUUID.legacyPair),
                   characteristic(FujiUUID.identifier) != nil else {
@@ -400,7 +505,55 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             stage = .writingSecureStatus
             logger.log("The encrypted status read succeeded. Sending the Fuji pairing acknowledgement...")
             peripheral.writeValue(Data(acknowledgement), for: characteristic, type: .withResponse)
-        } else if stage == .subscribing || stage == .waitingForCamera {
+        } else if stage == .readingSSID,
+                  characteristic.uuid == FujiUUID.ssid {
+            guard let ssid = characteristicString(characteristic), !ssid.isEmpty,
+                  let request = self.characteristic(FujiUUID.functionLaunchRequest),
+                  let password = self.characteristic(FujiUUID.password) else {
+                fail("The camera did not provide a WiFi SSID or request characteristic.")
+                return
+            }
+            wifiSSID = ssid
+            logger.log("Camera WiFi SSID: \(ssid)")
+            if options.joinWiFi {
+                // XApp starts the OS WiFi request before it asks the camera to
+                // launch the picture-import access point.
+                stage = .readingWiFiPassword
+                logger.log("Reading the camera network password before requesting the macOS WiFi handover...")
+                peripheral.readValue(for: password)
+            } else {
+                stage = .writingWiFiRequest
+                logger.log(
+                    "Requesting XApp picture-import mode (InCameraViewIng = 3) " +
+                    "through FUNCTION_LAUNCH_REQUEST..."
+                )
+                peripheral.writeValue(Data([0x03, 0x00]), for: request, type: .withResponse)
+            }
+        } else if stage == .readingWiFiPassword,
+                  characteristic.uuid == FujiUUID.password {
+            guard let password = characteristicString(characteristic), !password.isEmpty else {
+                fail("The camera did not provide a WiFi password.")
+                return
+            }
+            logger.log("Camera WiFi password read successfully; the value is omitted from the attempt log.")
+            logger.terminalOnly("Camera WiFi password: \(password)")
+            if options.joinWiFi {
+                stage = .joiningWiFi
+                logger.log("Starting the macOS WiFi handover before requesting the camera AP...")
+                beginMacWiFiJoin(ssid: wifiSSID ?? "", password: password) { [weak self] in
+                    guard let self, let peripheral = self.selectedPeripheral else { return }
+                    self.sendWiFiFunctionRequest(on: peripheral)
+                }
+            } else {
+                stage = .waitingForWiFi
+                printWiFiInstructions()
+                if wifiReadyReceived {
+                    holdReadyWiFiSession()
+                } else {
+                    logger.log("Waiting for a later WiFi-ready indication; intermediate status does not stop the session.")
+                }
+            }
+        } else if notificationCanArriveDuringCurrentStage() {
             let bytes = [UInt8](characteristic.value ?? Data())
             let payload = bytes.isEmpty
                 ? "<empty>"
@@ -422,6 +575,21 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
                     logger.log("Repeated geotag-update requests confirm an active Fuji app session.")
                 }
                 completePairingIfReady()
+            } else if options.command == .handoff,
+                      characteristic.uuid == FujiUUID.indication1,
+                      !bytes.isEmpty {
+                if bytes[0] == 0x00 {
+                    logger.log(
+                        "The camera sent a zero-first-byte WiFi status. " +
+                        "Keeping the session active because this can be an intermediate response."
+                    )
+                } else {
+                    wifiReadyReceived = true
+                    logger.log("The camera reported that WiFi is ready.")
+                    if stage == .waitingForWiFi {
+                        holdReadyWiFiSession()
+                    }
+                }
             }
         }
     }
@@ -442,12 +610,32 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
                 fail("The Fuji identifier characteristic disappeared.")
                 return
             }
+            let clientName = savedPairing?.clientName ?? options.clientName
             stage = .writingIdentifier
-            logger.log("Pairing acknowledgement accepted. Identifying as '\(options.clientName)'...")
-            peripheral.writeValue(Data(options.clientName.utf8), for: identifier, type: .withResponse)
+            logger.log("Pairing acknowledgement accepted. Identifying as '\(clientName)'...")
+            peripheral.writeValue(Data(clientName.utf8), for: identifier, type: .withResponse)
         case .writingIdentifier:
             logger.log("Client name accepted. Enabling Fuji notification channels...")
             beginSubscriptions(peripheral)
+        case .writingWiFiRequest:
+            guard characteristic.uuid == FujiUUID.functionLaunchRequest else {
+                return
+            }
+            if options.joinWiFi {
+                stage = .waitingForWiFi
+                logger.log("WiFi function request accepted; waiting for the camera WiFi-ready indication.")
+                if wifiReadyReceived {
+                    holdReadyWiFiSession()
+                }
+                return
+            }
+            guard let password = self.characteristic(FujiUUID.password) else {
+                fail("The Fuji WiFi request completed without a password characteristic.")
+                return
+            }
+            stage = .readingWiFiPassword
+            logger.log("WiFi request accepted. Reading the camera network password...")
+            peripheral.readValue(for: password)
         default:
             break
         }
@@ -539,7 +727,154 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         guard cameraConfirmedSession,
               pendingSubscriptions.isEmpty,
               stage == .subscribing || stage == .waitingForCamera else { return }
-        completePairing()
+        if options.command == .handoff {
+            beginWiFiHandoff()
+        } else {
+            completePairing()
+        }
+    }
+
+    private func beginWiFiHandoff() {
+        guard let peripheral = selectedPeripheral,
+              let ssid = characteristic(FujiUUID.ssid),
+              characteristic(FujiUUID.password) != nil,
+              characteristic(FujiUUID.functionLaunchRequest) != nil else {
+            fail("The camera is missing a characteristic required for WiFi handoff.")
+            return
+        }
+        stage = .readingSSID
+        logger.log("Fuji app session is active. Reading the camera WiFi network name...")
+        peripheral.readValue(for: ssid)
+    }
+
+    private func holdReadyWiFiSession() {
+        guard stage == .waitingForWiFi, wifiSSID != nil else { return }
+        stage = .holdingWiFi
+        logger.log(
+            "WiFi handoff is ready. Keeping BLE connected for " +
+            "\(Int(options.holdAfterPairing)) seconds."
+        )
+        printWiFiInstructions()
+        Timer.scheduledTimer(withTimeInterval: options.holdAfterPairing, repeats: false) {
+            [weak self] _ in
+            guard let self, self.stage == .holdingWiFi else { return }
+            self.stage = .complete
+            self.logger.log("WiFi handoff hold completed.")
+            self.finish(status: 0)
+        }
+    }
+
+    private func printWiFiInstructions() {
+        guard !printedWiFiInstructions, let ssid = wifiSSID else { return }
+        printedWiFiInstructions = true
+        logger.terminalOnly("Check for and join the macOS WiFi network: \(ssid)")
+        logger.terminalOnly("Keep this process running. Then run in a second terminal:")
+        logger.terminalOnly("  build/libfuji-cli --probe-ip 192.168.0.1 --client-name \(options.clientName) --limit 5")
+    }
+
+    private func beginMacWiFiJoin(ssid: String, password: String, completion: @escaping () -> Void) {
+        guard !ssid.isEmpty else {
+            fail("The camera returned an empty WiFi SSID.")
+            return
+        }
+        wifiJoinAttempts = 0
+        attemptedDirectedWiFiJoin = false
+        attemptMacWiFiJoin(ssid: ssid, password: password, completion: completion)
+    }
+
+    private func attemptMacWiFiJoin(ssid: String, password: String, completion: @escaping () -> Void) {
+        guard stage == .joiningWiFi else { return }
+        wifiJoinAttempts += 1
+        let attempt = wifiJoinAttempts
+        logger.log("macOS WiFi join attempt \(attempt)/\(maximumWiFiJoinAttempts) for \(ssid)...")
+
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self else { return }
+            do {
+                guard let interface = CWWiFiClient.shared().interface() else {
+                    throw MacWiFiJoinError.noInterface
+                }
+                if !self.attemptedDirectedWiFiJoin {
+                    self.attemptedDirectedWiFiJoin = true
+                    let interfaceName = interface.interfaceName ?? "en0"
+                    self.logger.log("Requesting macOS to join the known camera network on \(interfaceName)...")
+                    try self.directedMacWiFiJoin(
+                        interfaceName: interfaceName,
+                        ssid: ssid,
+                        password: password
+                    )
+                    DispatchQueue.main.async {
+                        guard self.stage == .joiningWiFi else { return }
+                        self.wifiJoinTimer?.invalidate()
+                        self.logger.log("macOS accepted the directed WiFi join request for \(ssid); requesting the camera AP now.")
+                        completion()
+                    }
+                    return
+                }
+                let networks = try interface.scanForNetworks(withName: ssid)
+                guard let network = networks.max(by: { $0.rssiValue < $1.rssiValue }) else {
+                    throw MacWiFiJoinError.networkNotFound
+                }
+                let bssid = network.bssid ?? "unknown BSSID"
+                self.logger.log("Found camera AP \(ssid) at \(bssid), RSSI \(network.rssiValue) dBm. Associating...")
+                try interface.associate(to: network, password: password)
+                let associatedSSID = interface.ssid() ?? "unknown SSID"
+                DispatchQueue.main.async {
+                    guard self.stage == .joiningWiFi else { return }
+                    self.wifiJoinTimer?.invalidate()
+                    self.logger.log("macOS associated to WiFi network \(associatedSSID); requesting the camera AP now.")
+                    completion()
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    guard self.stage == .joiningWiFi else { return }
+                    self.logger.log("macOS WiFi join attempt \(attempt) failed: \(error.localizedDescription)")
+                    if attempt >= self.maximumWiFiJoinAttempts {
+                        self.fail("macOS could not find or join the camera WiFi network.")
+                    } else {
+                        self.wifiJoinTimer?.invalidate()
+                        self.wifiJoinTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { [weak self] _ in
+                            self?.attemptMacWiFiJoin(ssid: ssid, password: password, completion: completion)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func directedMacWiFiJoin(interfaceName: String, ssid: String, password: String) throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/networksetup")
+        process.arguments = ["-setairportnetwork", interfaceName, ssid, password]
+        let errorPipe = Pipe()
+        process.standardError = errorPipe
+        do {
+            try process.run()
+        } catch {
+            throw MacWiFiJoinError.directedJoinFailed(error.localizedDescription)
+        }
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            let detail = String(
+                data: errorPipe.fileHandleForReading.readDataToEndOfFile(),
+                encoding: .utf8
+            )?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            throw MacWiFiJoinError.directedJoinFailed(detail)
+        }
+    }
+
+    private func sendWiFiFunctionRequest(on peripheral: CBPeripheral) {
+        guard stage == .joiningWiFi,
+              let request = self.characteristic(FujiUUID.functionLaunchRequest) else {
+            fail("The macOS WiFi handover completed without the Fuji function request characteristic.")
+            return
+        }
+        stage = .writingWiFiRequest
+        logger.log(
+            "Requesting XApp picture-import mode (InCameraViewIng = 3) " +
+            "through FUNCTION_LAUNCH_REQUEST after starting the macOS WiFi handover..."
+        )
+        peripheral.writeValue(Data([0x03, 0x00]), for: request, type: .withResponse)
     }
 
     private func completePairing() {
@@ -591,6 +926,22 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         uuid.uuidString.lowercased()
     }
 
+    private func characteristicString(_ characteristic: CBCharacteristic) -> String? {
+        guard let data = characteristic.value else { return nil }
+        let bytes = data.prefix { $0 != 0 }
+        return String(data: Data(bytes), encoding: .utf8)
+    }
+
+    private func notificationCanArriveDuringCurrentStage() -> Bool {
+        switch stage {
+        case .subscribing, .waitingForCamera, .writingWiFiRequest,
+             .readingWiFiPassword, .joiningWiFi, .waitingForWiFi, .holdingWiFi:
+            return true
+        default:
+            return false
+        }
+    }
+
     private func propertyDescription(_ properties: CBCharacteristicProperties) -> String {
         var names: [String] = []
         if properties.contains(.read) { names.append("read") }
@@ -609,6 +960,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
 
     private func finish(status: Int32) {
         timeoutTimer?.invalidate()
+        wifiJoinTimer?.invalidate()
         central.stopScan()
         if let selectedPeripheral, selectedPeripheral.state == .connected {
             central.cancelPeripheralConnection(selectedPeripheral)

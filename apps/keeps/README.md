@@ -22,13 +22,25 @@ PTP/IP setup sequence, and print the object count and basic metadata.
 git submodule update --init --recursive
 cmake -G Ninja -B build -DLIBFUJI_INCLUDE_CLI=ON
 cmake --build build
-build/libfuji-cli --probe-ip 192.168.0.1
+build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac
 ```
 
 The probe defaults to the XApp transport and prints metadata for the first 20
 objects. Use `--limit 0` to list all objects, `--transport legacy` for the older
 Camera Remote wireless mode, or `--client-name NAME` to change the name sent in
-the Fuji handshake.
+the Fuji handshake. For XApp handoff, this name must currently match the name
+registered over Bluetooth.
+
+After listing the handles, use `--thumbnail HANDLE OUTPUT` or
+`--download HANDLE OUTPUT` to transfer one object. The output path must not
+already exist:
+
+```sh
+build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac \
+  --thumbnail 1 /private/tmp/fuji-thumb-1.jpg
+build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac \
+  --download 1 /private/tmp/fuji-original-1.jpg
+```
 
 The probe does not pair over Bluetooth, start the camera's WiFi network, or
 join that network. Complete those steps before running it.
@@ -37,15 +49,20 @@ Each probe writes the complete command output to a timestamped file in
 `probe-logs/`. The directory is ignored by Git. This keeps failed and interrupted
 attempts available during protocol debugging.
 
+See [the XApp protocol map](docs/xapp-protocol.md) for the verified handshake,
+BLE service and characteristic names recovered from XApp 2.7.6, PTP/IP
+operations, and the current firmware-analysis boundary.
+
 ## macOS Bluetooth pairing probe
 
-The macOS-only Bluetooth probe uses CoreBluetooth to test Fuji pairing before
-the WiFi handoff is added. Build it with Xcode's Swift compiler:
+The macOS-only Bluetooth probe uses CoreBluetooth to test Fuji pairing and the
+WiFi handoff. Build it with Xcode's Swift compiler:
 
 ```sh
 bash scripts/build-bt-probe.sh
 build/fuji-bt-probe scan
 build/fuji-bt-probe pair --name X-T30 --client-name libfuji-mac
+build/fuji-bt-probe handoff --timeout 300 --hold 180
 ```
 
 Before `pair`, select `PAIRING` on the camera. During secure pairing, macOS can
@@ -61,7 +78,50 @@ The probe saves reconnect state in `.fuji-bt-state.json` only after the camera
 confirms an active application session. Bluetooth attempt output is written to
 `probe-logs/`. A successful probe disconnects after it saves the state. Do not
 run `pair` again unless the camera registration or macOS Bluetooth bond has been
-removed.
+removed. Log messages include elapsed times for protocol-order analysis.
+
+After pairing, the experimental `handoff` command reconnects through the saved
+macOS Bluetooth bond, refreshes the Fuji application session, reads the camera
+SSID and password, and sends the XApp picture-import request (`03 00`) through
+`FUNCTION_LAUNCH_REQUEST` (`600655E6...`). This request comes from the XApp
+2.7.6 APK: its `InCameraViewIng` request type is 3, while 4 is
+`RemoteShooting`. The separate `AP_LAUNCH_REQUEST` characteristic
+(`FB15C357...`) is present in the camera GATT table, but this XApp build does
+not write it in the picture-import flow. The password is omitted from the
+attempt log but printed in the terminal. If a camera reports that WiFi is
+ready, join the shown network in macOS and run this command in a second
+terminal:
+
+```sh
+build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac --limit 5
+```
+
+Add `--join` to make the helper ask macOS to associate with the known camera
+SSID and password. This changes the Mac's WiFi connection and can require
+administrator authorization:
+
+```sh
+build/fuji-bt-probe handoff --join --timeout 300 --hold 180
+```
+
+The helper first uses `networksetup -setairportnetwork` for a directed join,
+then sends the camera's function request. If the directed request fails, it
+retries a CoreWLAN scan and associates with the strongest matching network,
+logging its BSSID and RSSI. It prints the PTP command only after the camera
+reports WiFi ready. It does not provide iOS's per-app WiFi prompt or keep the
+Mac's previous WiFi network connected.
+
+The `--hold` value controls how long the helper keeps BLE connected after the
+camera reports that WiFi is ready. The overall `--timeout` must be longer than
+the hold interval. The X-T30 III can first send the intermediate status `00 80`.
+The helper keeps the session open, completes the password read, and continues
+to listen after this status. Do not close the Bluetooth helper before the PTP
+probe ends.
+
+XApp passes the camera SSID, BSSID, and WPA2 password to the mobile OS network
+manager. On iOS, this produces the system join alert. The macOS `--join` option
+performs the same required network association, but it changes the Mac's
+system-wide WiFi network instead of creating an app-scoped route.
 
 ### Legacy Fudge Android App
 

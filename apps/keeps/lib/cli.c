@@ -20,6 +20,22 @@ pid_t child_pid = -1;
 static FILE *probe_log_file = NULL;
 static char probe_log_path[512];
 
+enum ProbeTransferMode {
+	PROBE_TRANSFER_NONE,
+	PROBE_TRANSFER_THUMBNAIL,
+	PROBE_TRANSFER_ORIGINAL,
+};
+
+struct ProbeTransfer {
+	enum ProbeTransferMode mode;
+	unsigned int handle;
+	const char *output_path;
+	FILE *file;
+	unsigned int bytes_written;
+	unsigned int total_size;
+	char filename[256];
+};
+
 static void probe_vprint(FILE *stream, const char *prefix, const char *fmt, va_list args, int newline) {
 	va_list log_args;
 	if (probe_log_file != NULL) va_copy(log_args, args);
@@ -82,6 +98,111 @@ static int probe_log_finish(int rc) {
 		probe_log_file = NULL;
 	}
 	return rc;
+}
+
+static int probe_parse_positive_u32(const char *text, unsigned int *value) {
+	char *end = NULL;
+	unsigned long parsed = strtoul(text, &end, 10);
+	if (text[0] == '\0' || *end != '\0' || parsed == 0 || parsed > UINT32_MAX) return -1;
+	*value = (unsigned int)parsed;
+	return 0;
+}
+
+static FILE *probe_open_output(const char *path) {
+	FILE *file = fopen(path, "wbx");
+	if (file == NULL) {
+		if (errno == EEXIST) {
+			probe_print(stderr, "Output file already exists; refusing to overwrite: %s\n", path);
+		} else {
+			probe_print(stderr, "Cannot create output file '%s': %s\n", path, strerror(errno));
+		}
+	}
+	return file;
+}
+
+static int probe_download_info(void *arg, struct PtpObjectInfo *oi) {
+	struct ProbeTransfer *transfer = arg;
+	transfer->total_size = oi->compressed_size;
+	snprintf(transfer->filename, sizeof(transfer->filename), "%s", oi->filename);
+	probe_print(stdout, "Downloading handle %u (%s, %u bytes)...\n", transfer->handle,
+		oi->filename, oi->compressed_size);
+	return 0;
+}
+
+static int probe_download_add(void *arg, void *buf, unsigned int len, unsigned int offset, unsigned int total_size) {
+	struct ProbeTransfer *transfer = arg;
+	if (offset != transfer->bytes_written) {
+		probe_print(stderr, "Download offset mismatch: expected %u, received %u\n",
+			transfer->bytes_written, offset);
+		return 1;
+	}
+	if (fwrite(buf, 1, len, transfer->file) != len) {
+		probe_print(stderr, "Failed to write '%s': %s\n", transfer->output_path, strerror(errno));
+		return 1;
+	}
+	transfer->bytes_written += len;
+	transfer->total_size = total_size;
+	probe_print(stdout, "Downloaded %u/%u bytes.\n", transfer->bytes_written, total_size);
+	return 0;
+}
+
+static int probe_transfer_thumbnail(struct PtpRuntime *r, struct ProbeTransfer *transfer) {
+	unsigned int offset = 0;
+	unsigned int length = 0;
+	int rc = fuji_get_thumb(r, (int)transfer->handle, &offset, &length);
+	if (rc) {
+		probe_print(stderr, "Failed to get thumbnail for handle %u (%d)\n", transfer->handle, rc);
+		return rc;
+	}
+
+	unsigned int payload_length = ptp_get_payload_length(r);
+	if (length == 0 || offset > payload_length || length > payload_length - offset) {
+		probe_print(stderr, "Camera returned no valid thumbnail for handle %u\n", transfer->handle);
+		return PTP_RUNTIME_ERR;
+	}
+
+	transfer->file = probe_open_output(transfer->output_path);
+	if (transfer->file == NULL) return 2;
+
+	if (fwrite(ptp_get_payload(r) + offset, 1, length, transfer->file) != length) {
+		probe_print(stderr, "Failed to write '%s': %s\n", transfer->output_path, strerror(errno));
+		rc = PTP_IO_ERR;
+	} else {
+		transfer->bytes_written = length;
+		probe_print(stdout, "Saved thumbnail for handle %u to %s (%u bytes).\n",
+			transfer->handle, transfer->output_path, length);
+	}
+
+	if (fclose(transfer->file) != 0 && rc == 0) {
+		probe_print(stderr, "Failed to close '%s': %s\n", transfer->output_path, strerror(errno));
+		rc = PTP_IO_ERR;
+	}
+	transfer->file = NULL;
+	return rc;
+}
+
+static int probe_transfer_original(struct PtpRuntime *r, struct ProbeTransfer *transfer) {
+	transfer->file = probe_open_output(transfer->output_path);
+	if (transfer->file == NULL) return 2;
+
+	int rc = fuji_download_file_ex(r, (int)transfer->handle, probe_download_info,
+		probe_download_add, transfer);
+	if (fclose(transfer->file) != 0 && rc == 0) {
+		probe_print(stderr, "Failed to close '%s': %s\n", transfer->output_path, strerror(errno));
+		rc = PTP_IO_ERR;
+	}
+	transfer->file = NULL;
+
+	if (rc) {
+		probe_print(stderr, "Original transfer failed (%d). Partial output retained at %s (%u bytes).\n",
+			rc, transfer->output_path, transfer->bytes_written);
+		return rc;
+	}
+
+	probe_print(stdout, "Saved original %s to %s (%u bytes).\n",
+		transfer->filename[0] == '\0' ? "object" : transfer->filename,
+		transfer->output_path, transfer->bytes_written);
+	return 0;
 }
 
 __attribute__((weak))
@@ -305,7 +426,8 @@ int fuji_test_discovery(struct PtpRuntime *r) {
 	return -1;
 }
 
-static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, const char *client_name, unsigned int limit) {
+static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, const char *client_name,
+	unsigned int limit, struct ProbeTransfer *transfer) {
 	struct PtpRuntime *r = fuji_ptp_new(PTP_IP_USB);
 	if (r == NULL) {
 		probe_print(stderr, "Failed to create PTP runtime\n");
@@ -340,18 +462,30 @@ static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, cons
 		probe_print(stdout, "PTP/IP handshake succeeded.\n");
 		probe_print(stdout, "Camera state: %d\n", fuji_get(r)->camera_state);
 		probe_print(stdout, "Object count: %u\n", handles->length);
-		unsigned int to_list = handles->length;
-		if (limit != 0 && limit < to_list) to_list = limit;
-		probe_print(stdout, "Listing %u object%s:\n", to_list, to_list == 1 ? "" : "s");
-		for (unsigned int i = 0; i < to_list; i++) {
-			struct PtpObjectInfo oi;
-			rc = ptp_get_object_info(r, (int)handles->data[i], &oi);
-			if (rc) {
-				probe_print(stderr, "Failed to get object info for handle %u (%d)\n", handles->data[i], rc);
-				break;
+		if (transfer->mode != PROBE_TRANSFER_NONE) {
+			if (transfer->handle > handles->length) {
+				probe_print(stderr, "Object handle %u is outside the current range 1-%u\n",
+					transfer->handle, handles->length);
+				rc = 2;
+			} else if (transfer->mode == PROBE_TRANSFER_THUMBNAIL) {
+				rc = probe_transfer_thumbnail(r, transfer);
+			} else {
+				rc = probe_transfer_original(r, transfer);
 			}
-			probe_print(stdout, "%u\t%s\t%u bytes\t%ux%u\n", handles->data[i], oi.filename,
-				oi.compressed_size, oi.img_width, oi.img_height);
+		} else {
+			unsigned int to_list = handles->length;
+			if (limit != 0 && limit < to_list) to_list = limit;
+			probe_print(stdout, "Listing %u object%s:\n", to_list, to_list == 1 ? "" : "s");
+			for (unsigned int i = 0; i < to_list; i++) {
+				struct PtpObjectInfo oi;
+				rc = ptp_get_object_info(r, (int)handles->data[i], &oi);
+				if (rc) {
+					probe_print(stderr, "Failed to get object info for handle %u (%d)\n", handles->data[i], rc);
+					break;
+				}
+				probe_print(stdout, "%u\t%s\t%u bytes\t%ux%u\n", handles->data[i], oi.filename,
+					oi.compressed_size, oi.img_width, oi.img_height);
+			}
 		}
 	}
 
@@ -364,6 +498,7 @@ static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, cons
 
 static int help(void) {
 	printf("--probe-ip IP [--transport xapp|legacy] [--client-name NAME] [--limit N]\n");
+	printf("              [--thumbnail HANDLE OUTPUT | --download HANDLE OUTPUT]\n");
 	printf("--test-wifi\n");
 	printf("--dump-usb\n");
 	printf("--test-discovery\n");
@@ -379,9 +514,10 @@ int main(int argc, char **argv) {
 		}
 
 		const char *ip_addr = argv[2];
-		const char *client_name = "libfuji-cli";
+		const char *client_name = "libfuji-mac";
 		enum FujiTransport transport = FUJI_FEATURE_XAPP_WIRELESS_COMM;
 		unsigned int limit = 20;
+		struct ProbeTransfer transfer = {0};
 		for (int i = 3; i < argc; i++) {
 			if (!strcmp(argv[i], "--transport")) {
 				if (++i >= argc) {
@@ -414,12 +550,29 @@ int main(int argc, char **argv) {
 					return probe_log_finish(2);
 				}
 				limit = (unsigned int)value;
+			} else if (!strcmp(argv[i], "--thumbnail") || !strcmp(argv[i], "--download")) {
+				const char *option = argv[i];
+				if (transfer.mode != PROBE_TRANSFER_NONE) {
+					probe_print(stderr, "Only one transfer option can be used per probe\n");
+					return probe_log_finish(2);
+				}
+				if (i + 2 >= argc) {
+					probe_print(stderr, "%s requires an object handle and output path\n", option);
+					return probe_log_finish(2);
+				}
+				if (probe_parse_positive_u32(argv[++i], &transfer.handle)) {
+					probe_print(stderr, "Invalid object handle '%s'\n", argv[i]);
+					return probe_log_finish(2);
+				}
+				transfer.output_path = argv[++i];
+				transfer.mode = !strcmp(option, "--thumbnail")
+					? PROBE_TRANSFER_THUMBNAIL : PROBE_TRANSFER_ORIGINAL;
 			} else {
 				probe_print(stderr, "Unknown probe option '%s'\n", argv[i]);
 				return probe_log_finish(2);
 			}
 		}
-		return probe_log_finish(fuji_probe_ip(ip_addr, transport, client_name, limit));
+		return probe_log_finish(fuji_probe_ip(ip_addr, transport, client_name, limit, &transfer));
 	}
 
 	int devnum = -1;
