@@ -42,6 +42,22 @@ build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac \
   --download 1 /private/tmp/fuji-original-1.jpg
 ```
 
+For an application, use `--gallery OUTPUT_DIR` to write all requested
+thumbnails plus an atomic `gallery.json` manifest in one PTP session. Use
+`--download-handles LIST OUTPUT_DIR` to transfer selected originals in one
+session:
+
+```sh
+build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac \
+  --limit 0 --gallery /private/tmp/fuji-gallery
+build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac \
+  --download-handles 1,4,9 "$HOME/Downloads"
+```
+
+The gallery command replaces only its managed thumbnail files and manifest.
+The multi-download command does not replace existing originals. It adds the
+camera handle to a filename when it must select a new output name.
+
 The probe does not pair over Bluetooth, start the camera's WiFi network, or
 join that network. Complete those steps before running it. Each invocation
 performs one action, closes its PTP session, and can require a fresh camera
@@ -115,10 +131,10 @@ Mac's previous WiFi network connected.
 
 The `--hold` value controls how long the helper keeps BLE connected after the
 camera reports that WiFi is ready. The overall `--timeout` must be longer than
-the hold interval. The X-T30 III can first send the intermediate status `00 80`.
-The helper keeps the session open, completes the password read, and continues
-to listen after this status. Do not close the Bluetooth helper before the PTP
-probe ends.
+the hold interval. The X-T30 III sends `01 80` when the access point is ready.
+An initial `00 80` means that the access point did not start. The same `00 80`
+can report that a previously ready access point has ended. Do not close the
+Bluetooth helper before the PTP probe ends.
 
 XApp passes the camera SSID, BSSID, and WPA2 password to the mobile OS network
 manager. On iOS, this produces the system join alert. The macOS `--join` option
@@ -151,6 +167,37 @@ For speed, this command does not wait for the two periodic geotag notifications
 used to prove a new pairing. A successful encrypted status exchange, client
 identifier write, and notification setup are sufficient when reconnecting a
 pairing that was already verified and saved.
+
+### macOS gallery prototype
+
+The native SwiftUI prototype shows the cached camera roll, reports the current
+Bluetooth, WiFi, and PTP phase, lets you select frames, and downloads selected
+full-size originals to `~/Downloads`.
+
+Build and open it after the one-time camera pairing exists on this Mac:
+
+```sh
+bash scripts/build-gallery-app.sh
+open build/FujiGallery.app
+```
+
+The build copies `.fuji-bt-state.json` into the app bundle. That small JSON file
+identifies the macOS Bluetooth bond, but it does not contain or reproduce the
+bond keys. The app works only on the Mac that owns the bond and with the camera
+registration used to create it. Rebuild the app after a new pairing.
+
+The app starts offline and can show its previous gallery cache from
+`~/Library/Application Support/FujiGalleryPrototype/gallery-cache`. Switch the
+camera on before you select **Connect Camera** or **Refresh Camera**. The app
+then changes the Mac's system WiFi connection to the camera network. Internet
+access can pause until macOS returns to the previous network.
+
+For direct command-line testing of the same app workflows:
+
+```sh
+build/fuji-bt-probe gallery /private/tmp/fuji-gallery --limit 0 --timeout 180
+build/fuji-bt-probe download 1,4,9 "$HOME/Downloads" --timeout 300
+```
 
 ### Legacy Fudge Android App
 

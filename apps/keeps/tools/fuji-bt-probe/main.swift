@@ -8,6 +8,8 @@ private enum ProbeCommand: String {
     case pair
     case handoff
     case thumbnail
+    case gallery
+    case download
 }
 
 private struct Options {
@@ -19,11 +21,22 @@ private struct Options {
     var joinWiFi = false
     var thumbnailHandle: UInt32 = 1
     var thumbnailOutput: String?
+    var galleryOutput: String?
+    var galleryLimit: UInt32 = 0
+    var downloadHandles: String?
+    var downloadOutput: String?
+    var statePath = ".fuji-bt-state.json"
+
+    var isAutomatedPTPWorkflow: Bool {
+        command == .thumbnail || command == .gallery || command == .download
+    }
 
     static func parse(_ arguments: [String]) throws -> Options {
         guard let commandText = arguments.first,
               let command = ProbeCommand(rawValue: commandText) else {
-            throw ProbeError.usage("The first argument must be 'scan', 'pair', 'handoff', or 'thumbnail'.")
+            throw ProbeError.usage(
+                "The first argument must be 'scan', 'pair', 'handoff', 'thumbnail', 'gallery', or 'download'."
+            )
         }
 
         let defaultTimeout: TimeInterval
@@ -32,9 +45,11 @@ private struct Options {
         case .pair: defaultTimeout = 90
         case .handoff: defaultTimeout = 300
         case .thumbnail: defaultTimeout = 90
+        case .gallery: defaultTimeout = 180
+        case .download: defaultTimeout = 300
         }
         var options = Options(command: command, timeout: defaultTimeout)
-        if command == .thumbnail {
+        if options.isAutomatedPTPWorkflow {
             options.joinWiFi = true
         }
         var index = 1
@@ -59,6 +74,12 @@ private struct Options {
                     throw ProbeError.usage("--timeout requires a positive number of seconds.")
                 }
                 options.timeout = seconds
+            case "--state":
+                index += 1
+                guard index < arguments.count, !arguments[index].isEmpty else {
+                    throw ProbeError.usage("--state requires a file path.")
+                }
+                options.statePath = arguments[index]
             case "--hold":
                 index += 1
                 guard index < arguments.count,
@@ -79,18 +100,48 @@ private struct Options {
                     throw ProbeError.usage("--handle requires a positive integer and is only valid with 'thumbnail'.")
                 }
                 options.thumbnailHandle = handle
+            case "--limit":
+                index += 1
+                guard command == .gallery,
+                      index < arguments.count,
+                      let limit = UInt32(arguments[index]) else {
+                    throw ProbeError.usage("--limit requires a non-negative integer and is only valid with 'gallery'.")
+                }
+                options.galleryLimit = limit
             default:
-                guard command == .thumbnail,
-                      !arguments[index].hasPrefix("-"),
-                      options.thumbnailOutput == nil else {
+                guard !arguments[index].hasPrefix("-") else {
                     throw ProbeError.usage("Unknown option '\(arguments[index])'.")
                 }
-                options.thumbnailOutput = arguments[index]
+                switch command {
+                case .thumbnail where options.thumbnailOutput == nil:
+                    options.thumbnailOutput = arguments[index]
+                case .gallery where options.galleryOutput == nil:
+                    options.galleryOutput = arguments[index]
+                case .download where options.downloadHandles == nil:
+                    options.downloadHandles = arguments[index]
+                case .download where options.downloadOutput == nil:
+                    options.downloadOutput = arguments[index]
+                default:
+                    throw ProbeError.usage("Unexpected argument '\(arguments[index])'.")
+                }
             }
             index += 1
         }
         if command == .thumbnail, options.thumbnailOutput == nil {
             throw ProbeError.usage("'thumbnail' requires an output path.")
+        }
+        if command == .gallery, options.galleryOutput == nil {
+            throw ProbeError.usage("'gallery' requires an output directory.")
+        }
+        if command == .download {
+            guard let list = options.downloadHandles,
+                  !list.isEmpty,
+                  list.split(separator: ",").allSatisfy({ UInt32($0).map { $0 > 0 } == true }),
+                  options.downloadOutput != nil else {
+                throw ProbeError.usage(
+                    "'download' requires a comma-separated list of positive handles and an output directory."
+                )
+            }
         }
         return options
     }
@@ -123,7 +174,9 @@ private func printUsage() {
     print("fuji-bt-probe scan [--name TEXT] [--timeout SECONDS]")
     print("fuji-bt-probe pair [--name TEXT] [--client-name NAME] [--timeout SECONDS] [--hold SECONDS]")
     print("fuji-bt-probe handoff [--join] [--timeout SECONDS] [--hold SECONDS]")
-    print("fuji-bt-probe thumbnail OUTPUT [--handle HANDLE] [--client-name NAME] [--timeout SECONDS]")
+    print("fuji-bt-probe thumbnail OUTPUT [--handle HANDLE] [--client-name NAME] [--state PATH] [--timeout SECONDS]")
+    print("fuji-bt-probe gallery OUTPUT_DIR [--limit N] [--client-name NAME] [--state PATH] [--timeout SECONDS]")
+    print("fuji-bt-probe download HANDLES OUTPUT_DIR [--client-name NAME] [--state PATH] [--timeout SECONDS]")
 }
 
 private final class AttemptLogger {
@@ -241,7 +294,7 @@ private enum PairStage {
     case waitingForWiFi
     case holdingWiFi
     case associatingReadyWiFi
-    case transferringThumbnail
+    case transferringPTP
     case complete
 }
 
@@ -287,13 +340,13 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     private var bleReconnectTimer: Timer?
     private var bleReconnectAttempts = 0
     private let maximumBleReconnectAttempts = 5
-    private var thumbnailProcess: Process?
-    private var thumbnailRetryTimer: Timer?
-    private var thumbnailDeadline: Date?
-    private var thumbnailAttempt = 0
+    private var ptpProcess: Process?
+    private var ptpRetryTimer: Timer?
+    private var ptpDeadline: Date?
+    private var ptpAttempt = 0
 
     private var isHandoffWorkflow: Bool {
-        options.command == .handoff || options.command == .thumbnail
+        options.command == .handoff || options.isAutomatedPTPWorkflow
     }
 
     private var activeClientName: String {
@@ -345,11 +398,11 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     }
 
     private func reconnectSavedCamera() {
-        let stateURL = URL(fileURLWithPath: ".fuji-bt-state.json")
+        let stateURL = URL(fileURLWithPath: options.statePath)
         guard let data = try? Data(contentsOf: stateURL),
               let saved = try? JSONDecoder().decode(SavedPairing.self, from: data),
               let identifier = UUID(uuidString: saved.peripheralIdentifier) else {
-            fail("No valid .fuji-bt-state.json exists. Complete pairing before requesting WiFi.")
+            fail("No valid pairing state exists at \(options.statePath). Complete pairing before requesting WiFi.")
             return
         }
 
@@ -473,7 +526,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             finish(status: 0)
             return
         }
-        if stage == .transferringThumbnail {
+        if stage == .transferringPTP {
             logger.log("The camera ended BLE after reporting WiFi ready; continuing the PTP transfer.")
             return
         }
@@ -512,12 +565,12 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             logger.log("Characteristic discovery failed for \(service.uuid): \(error.localizedDescription)")
         } else {
             let characteristics = service.characteristics ?? []
-            if options.command != .thumbnail {
+            if !options.isAutomatedPTPWorkflow {
                 logger.log("Service \(service.uuid): \(characteristics.count) characteristics")
             }
             for characteristic in characteristics {
                 discoveredCharacteristics[key(characteristic.uuid)] = characteristic
-                if options.command != .thumbnail {
+                if !options.isAutomatedPTPWorkflow {
                     logger.log(
                         "  Characteristic \(characteristic.uuid): " +
                         propertyDescription(characteristic.properties)
@@ -619,10 +672,10 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             }
             wifiPassword = password
             logger.log("Camera WiFi password read successfully; the value is omitted from the attempt log.")
-            if options.command != .thumbnail {
+            if !options.isAutomatedPTPWorkflow {
                 logger.terminalOnly("Camera WiFi password: \(password)")
             }
-            if options.command == .thumbnail {
+            if options.isAutomatedPTPWorkflow {
                 stage = .joiningWiFi
                 logger.log(
                     "Launching the camera AP immediately. macOS networksetup cannot queue " +
@@ -671,10 +724,14 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
                       characteristic.uuid == FujiUUID.indication1,
                       !bytes.isEmpty {
                 if bytes[0] == 0x00 {
-                    logger.log(
-                        "The camera sent a zero-first-byte WiFi status. " +
-                        "Keeping the session active because this can be an intermediate response."
-                    )
+                    if wifiReadyReceived {
+                        logger.log("The camera reported that its WiFi access point is no longer ready.")
+                    } else {
+                        fail(
+                            "The camera did not start its WiFi access point. " +
+                            "Confirm that the camera power switch is on and the camera is in shooting mode, then retry."
+                        )
+                    }
                 } else {
                     wifiReadyReceived = true
                     logger.log("The camera reported that WiFi is ready.")
@@ -788,7 +845,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         pendingSubscriptions.remove(key(characteristic.uuid))
         if let error {
             logger.log("Warning: could not subscribe to \(characteristic.uuid): \(error.localizedDescription)")
-        } else if options.command != .thumbnail {
+        } else if !options.isAutomatedPTPWorkflow {
             logger.log("Subscribed to \(characteristic.uuid).")
         }
 
@@ -799,7 +856,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
 
     private func waitForCameraConfirmation() {
         guard stage == .subscribing else { return }
-        if options.command == .thumbnail, savedPairing != nil {
+        if options.isAutomatedPTPWorkflow, savedPairing != nil {
             cameraConfirmedSession = true
             logger.log(
                 "Saved pairing refresh completed. Starting WiFi handoff without waiting " +
@@ -850,7 +907,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
 
     private func holdReadyWiFiSession() {
         guard stage == .waitingForWiFi, wifiSSID != nil else { return }
-        if options.command == .thumbnail {
+        if options.isAutomatedPTPWorkflow {
             stage = .associatingReadyWiFi
             readyAssociationAttempts = 0
             logger.log("WiFi handoff is ready. Confirming macOS association with the camera AP...")
@@ -880,12 +937,13 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         logger.terminalOnly("  build/libfuji-cli --probe-ip 192.168.0.1 --client-name \(activeClientName) --limit 5")
     }
 
-    private func runThumbnailAttempt() {
-        guard stage == .transferringThumbnail,
-              let output = options.thumbnailOutput,
-              let deadline = thumbnailDeadline else { return }
+    private func runPTPAttempt() {
+        guard stage == .transferringPTP,
+              let deadline = ptpDeadline else { return }
 
-        if FileManager.default.fileExists(atPath: output) {
+        if options.command == .thumbnail,
+           let output = options.thumbnailOutput,
+           FileManager.default.fileExists(atPath: output) {
             fail("The thumbnail output already exists: \(output)")
             return
         }
@@ -904,49 +962,76 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             return
         }
 
-        thumbnailAttempt += 1
-        logger.log("PTP thumbnail attempt \(thumbnailAttempt)...")
+        ptpAttempt += 1
+        logger.log("PTP \(options.command.rawValue) attempt \(ptpAttempt)...")
         let process = Process()
         process.executableURL = cliURL
-        process.arguments = [
+        var arguments = [
             "--probe-ip", "192.168.0.1",
             "--client-name", activeClientName,
-            "--thumbnail", String(options.thumbnailHandle), output,
         ]
+        switch options.command {
+        case .thumbnail:
+            arguments += [
+                "--thumbnail", String(options.thumbnailHandle), options.thumbnailOutput ?? "",
+            ]
+        case .gallery:
+            arguments += [
+                "--limit", String(options.galleryLimit),
+                "--gallery", options.galleryOutput ?? "",
+            ]
+        case .download:
+            arguments += [
+                "--download-handles", options.downloadHandles ?? "",
+                options.downloadOutput ?? "",
+            ]
+        default:
+            fail("No PTP operation is available for \(options.command.rawValue).")
+            return
+        }
+        process.arguments = arguments
         process.standardOutput = FileHandle.standardOutput
         process.standardError = FileHandle.standardError
+        let attemptStartedAt = Date()
         process.terminationHandler = { [weak self] completed in
             DispatchQueue.main.async {
-                guard let self, self.stage == .transferringThumbnail else { return }
-                self.thumbnailProcess = nil
+                guard let self, self.stage == .transferringPTP else { return }
+                self.ptpProcess = nil
                 if completed.terminationStatus == 0 {
                     self.stage = .complete
-                    self.logger.log("Automated thumbnail workflow completed successfully: \(output)")
+                    self.logger.log(
+                        "Automated \(self.options.command.rawValue) workflow completed successfully."
+                    )
                     self.finish(status: 0)
-                } else if FileManager.default.fileExists(atPath: output) {
+                } else if self.options.command == .thumbnail,
+                          let output = self.options.thumbnailOutput,
+                          FileManager.default.fileExists(atPath: output) {
                     self.fail(
                         "The PTP transfer failed after creating \(output). " +
                         "The partial file was retained for diagnosis."
                     )
+                } else if self.options.command == .download,
+                          Date().timeIntervalSince(attemptStartedAt) >= 2 {
+                    self.fail("The selected-original download failed after PTP/IP started.")
                 } else if Date() >= deadline {
                     self.fail("PTP/IP did not become ready before the retry window expired.")
                 } else {
                     self.logger.log("PTP/IP is not ready yet; retrying in 0.5 seconds.")
-                    self.thumbnailRetryTimer?.invalidate()
-                    self.thumbnailRetryTimer = Timer.scheduledTimer(
+                    self.ptpRetryTimer?.invalidate()
+                    self.ptpRetryTimer = Timer.scheduledTimer(
                         withTimeInterval: 0.5,
                         repeats: false
                     ) { [weak self] _ in
-                        self?.runThumbnailAttempt()
+                        self?.runPTPAttempt()
                     }
                 }
             }
         }
         do {
-            thumbnailProcess = process
+            ptpProcess = process
             try process.run()
         } catch {
-            thumbnailProcess = nil
+            ptpProcess = nil
             fail("Could not start the PTP CLI: \(error.localizedDescription)")
         }
     }
@@ -980,10 +1065,10 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
                 DispatchQueue.main.async {
                     guard self.stage == .associatingReadyWiFi else { return }
                     self.logger.log("macOS is associated with camera WiFi network \(associatedSSID).")
-                    self.stage = .transferringThumbnail
-                    self.thumbnailDeadline = Date().addingTimeInterval(20)
-                    self.logger.log("Waiting for PTP/IP and downloading the thumbnail...")
-                    self.runThumbnailAttempt()
+                    self.stage = .transferringPTP
+                    self.ptpDeadline = Date().addingTimeInterval(20)
+                    self.logger.log("Waiting for PTP/IP and starting the requested camera operation...")
+                    self.runPTPAttempt()
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -1137,7 +1222,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         stage = .complete
         savePairing(peripheral: peripheral, mode: pairMode)
         logger.log("Bluetooth pairing exchange completed successfully.")
-        logger.log("Saved reconnect state to .fuji-bt-state.json.")
+        logger.log("Saved reconnect state to \(options.statePath).")
         finish(status: 0)
     }
 
@@ -1156,8 +1241,8 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             return
         }
         do {
-            try data.write(to: URL(fileURLWithPath: ".fuji-bt-state.json"), options: .atomic)
-            chmod(".fuji-bt-state.json", S_IRUSR | S_IWUSR)
+            try data.write(to: URL(fileURLWithPath: options.statePath), options: .atomic)
+            chmod(options.statePath, S_IRUSR | S_IWUSR)
         } catch {
             logger.log("Warning: could not save reconnect state: \(error.localizedDescription)")
         }
@@ -1187,7 +1272,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         switch stage {
         case .subscribing, .waitingForCamera, .writingWiFiRequest,
              .readingWiFiPassword, .joiningWiFi, .waitingForWiFi, .holdingWiFi,
-             .associatingReadyWiFi, .transferringThumbnail:
+             .associatingReadyWiFi, .transferringPTP:
             return true
         default:
             return false
@@ -1215,9 +1300,9 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         bleReconnectTimer?.invalidate()
         wifiJoinTimer?.invalidate()
         readyAssociationTimer?.invalidate()
-        thumbnailRetryTimer?.invalidate()
-        if let thumbnailProcess, thumbnailProcess.isRunning {
-            thumbnailProcess.terminate()
+        ptpRetryTimer?.invalidate()
+        if let ptpProcess, ptpProcess.isRunning {
+            ptpProcess.terminate()
         }
         central.stopScan()
         if let selectedPeripheral, selectedPeripheral.state == .connected {

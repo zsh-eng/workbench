@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdarg.h>
 #include <errno.h>
+#include <limits.h>
 #include <time.h>
 #include <libpict.h>
 #include <fuji.h>
@@ -34,6 +35,19 @@ struct ProbeTransfer {
 	unsigned int bytes_written;
 	unsigned int total_size;
 	char filename[256];
+};
+
+enum ProbeBatchMode {
+	PROBE_BATCH_NONE,
+	PROBE_BATCH_GALLERY,
+	PROBE_BATCH_DOWNLOADS,
+};
+
+struct ProbeBatch {
+	enum ProbeBatchMode mode;
+	const char *output_dir;
+	unsigned int *handles;
+	size_t handle_count;
 };
 
 static void probe_vprint(FILE *stream, const char *prefix, const char *fmt, va_list args, int newline) {
@@ -105,6 +119,87 @@ static int probe_parse_positive_u32(const char *text, unsigned int *value) {
 	unsigned long parsed = strtoul(text, &end, 10);
 	if (text[0] == '\0' || *end != '\0' || parsed == 0 || parsed > UINT32_MAX) return -1;
 	*value = (unsigned int)parsed;
+	return 0;
+}
+
+static int probe_ensure_directory(const char *path) {
+	if (mkdir(path, 0755) == 0) return 0;
+	if (errno == EEXIST) {
+		struct stat info;
+		if (stat(path, &info) == 0 && S_ISDIR(info.st_mode)) return 0;
+	}
+	probe_print(stderr, "Cannot create directory '%s': %s\n", path, strerror(errno));
+	return 2;
+}
+
+static int probe_join_path(char *output, size_t output_size, const char *directory, const char *name) {
+	int length = snprintf(output, output_size, "%s/%s", directory, name);
+	if (length < 0 || (size_t)length >= output_size) {
+		probe_print(stderr, "Output path is too long: %s/%s\n", directory, name);
+		return 2;
+	}
+	return 0;
+}
+
+static void probe_json_string(FILE *file, const char *text) {
+	fputc('"', file);
+	for (const unsigned char *p = (const unsigned char *)text; *p != '\0'; p++) {
+		switch (*p) {
+		case '"': fputs("\\\"", file); break;
+		case '\\': fputs("\\\\", file); break;
+		case '\b': fputs("\\b", file); break;
+		case '\f': fputs("\\f", file); break;
+		case '\n': fputs("\\n", file); break;
+		case '\r': fputs("\\r", file); break;
+		case '\t': fputs("\\t", file); break;
+		default:
+			if (*p < 0x20) fprintf(file, "\\u%04x", *p);
+			else fputc(*p, file);
+		}
+	}
+	fputc('"', file);
+}
+
+static int probe_contains_handle(const struct PtpArray *handles, unsigned int handle) {
+	for (unsigned int i = 0; i < handles->length; i++) {
+		if (handles->data[i] == handle) return 1;
+	}
+	return 0;
+}
+
+static int probe_parse_handle_list(const char *text, struct ProbeBatch *batch) {
+	char *copy = strdup(text);
+	if (copy == NULL) return 1;
+
+	char *save = NULL;
+	for (char *token = strtok_r(copy, ",", &save); token != NULL; token = strtok_r(NULL, ",", &save)) {
+		unsigned int handle = 0;
+		if (probe_parse_positive_u32(token, &handle)) {
+			probe_print(stderr, "Invalid object handle '%s' in handle list\n", token);
+			free(copy);
+			return 2;
+		}
+		for (size_t i = 0; i < batch->handle_count; i++) {
+			if (batch->handles[i] == handle) {
+				probe_print(stderr, "Duplicate object handle %u in handle list\n", handle);
+				free(copy);
+				return 2;
+			}
+		}
+		unsigned int *resized = realloc(batch->handles,
+			(batch->handle_count + 1) * sizeof(*batch->handles));
+		if (resized == NULL) {
+			free(copy);
+			return 1;
+		}
+		batch->handles = resized;
+		batch->handles[batch->handle_count++] = handle;
+	}
+	free(copy);
+	if (batch->handle_count == 0) {
+		probe_print(stderr, "The handle list is empty\n");
+		return 2;
+	}
 	return 0;
 }
 
@@ -202,6 +297,184 @@ static int probe_transfer_original(struct PtpRuntime *r, struct ProbeTransfer *t
 	probe_print(stdout, "Saved original %s to %s (%u bytes).\n",
 		transfer->filename[0] == '\0' ? "object" : transfer->filename,
 		transfer->output_path, transfer->bytes_written);
+	return 0;
+}
+
+static int probe_write_gallery_thumbnail(struct PtpRuntime *r, unsigned int handle, const char *path) {
+	unsigned int offset = 0;
+	unsigned int length = 0;
+	int rc = fuji_get_thumb(r, (int)handle, &offset, &length);
+	if (rc) {
+		probe_print(stderr, "Failed to get thumbnail for handle %u (%d)\n", handle, rc);
+		return rc;
+	}
+
+	unsigned int payload_length = ptp_get_payload_length(r);
+	if (length == 0 || offset > payload_length || length > payload_length - offset) {
+		probe_print(stderr, "Camera returned no valid thumbnail for handle %u\n", handle);
+		return PTP_RUNTIME_ERR;
+	}
+
+	FILE *file = fopen(path, "wb");
+	if (file == NULL) {
+		probe_print(stderr, "Cannot write gallery thumbnail '%s': %s\n", path, strerror(errno));
+		return 2;
+	}
+	if (fwrite(ptp_get_payload(r) + offset, 1, length, file) != length) {
+		probe_print(stderr, "Failed to write '%s': %s\n", path, strerror(errno));
+		rc = PTP_IO_ERR;
+	}
+	if (fclose(file) != 0 && rc == 0) {
+		probe_print(stderr, "Failed to close '%s': %s\n", path, strerror(errno));
+		rc = PTP_IO_ERR;
+	}
+	return rc;
+}
+
+static int probe_build_gallery(struct PtpRuntime *r, const struct PtpArray *handles,
+	unsigned int camera_state, unsigned int limit, const char *output_dir) {
+	char thumbnails_dir[PATH_MAX];
+	char manifest_path[PATH_MAX];
+	char temporary_path[PATH_MAX];
+	if (probe_ensure_directory(output_dir) ||
+		probe_join_path(thumbnails_dir, sizeof(thumbnails_dir), output_dir, "thumbnails") ||
+		probe_ensure_directory(thumbnails_dir) ||
+		probe_join_path(manifest_path, sizeof(manifest_path), output_dir, "gallery.json") ||
+		probe_join_path(temporary_path, sizeof(temporary_path), output_dir, "gallery.json.tmp")) {
+		return 2;
+	}
+
+	FILE *manifest = fopen(temporary_path, "w");
+	if (manifest == NULL) {
+		probe_print(stderr, "Cannot create gallery manifest '%s': %s\n",
+			temporary_path, strerror(errno));
+		return 2;
+	}
+
+	unsigned int count = handles->length;
+	if (limit != 0 && limit < count) count = limit;
+	fprintf(manifest, "{\n  \"cameraState\": %u,\n  \"objectCount\": %u,\n  \"items\": [\n",
+		camera_state, handles->length);
+
+	int rc = 0;
+	for (unsigned int i = 0; i < count; i++) {
+		unsigned int handle = handles->data[i];
+		struct PtpObjectInfo oi = {0};
+		rc = ptp_get_object_info(r, handle, &oi);
+		if (rc) {
+			probe_print(stderr, "Failed to get object info for handle %u (%d)\n", handle, rc);
+			break;
+		}
+
+		char thumbnail_name[64];
+		char thumbnail_relative[96];
+		char thumbnail_path[PATH_MAX];
+		snprintf(thumbnail_name, sizeof(thumbnail_name), "%u.jpg", handle);
+		snprintf(thumbnail_relative, sizeof(thumbnail_relative), "thumbnails/%s", thumbnail_name);
+		if (probe_join_path(thumbnail_path, sizeof(thumbnail_path), thumbnails_dir, thumbnail_name)) {
+			rc = 2;
+			break;
+		}
+		rc = probe_write_gallery_thumbnail(r, handle, thumbnail_path);
+		if (rc) break;
+
+		if (i != 0) fputs(",\n", manifest);
+		fprintf(manifest, "    {\"handle\": %u, \"filename\": ", handle);
+		probe_json_string(manifest, oi.filename);
+		fprintf(manifest, ", \"size\": %u, \"width\": %u, \"height\": %u, "
+			"\"format\": %u, \"capturedAt\": ",
+			oi.compressed_size, oi.img_width, oi.img_height, (unsigned int)oi.obj_format);
+		probe_json_string(manifest, oi.date_created);
+		fputs(", \"thumbnail\": ", manifest);
+		probe_json_string(manifest, thumbnail_relative);
+		fputc('}', manifest);
+		probe_print(stdout, "Gallery item %u/%u: %u %s\n", i + 1, count, handle, oi.filename);
+	}
+	fputs("\n  ]\n}\n", manifest);
+	if (fclose(manifest) != 0 && rc == 0) {
+		probe_print(stderr, "Failed to close gallery manifest: %s\n", strerror(errno));
+		rc = PTP_IO_ERR;
+	}
+	if (rc) {
+		unlink(temporary_path);
+		return rc;
+	}
+	if (rename(temporary_path, manifest_path) != 0) {
+		probe_print(stderr, "Failed to publish gallery manifest '%s': %s\n",
+			manifest_path, strerror(errno));
+		unlink(temporary_path);
+		return PTP_IO_ERR;
+	}
+	probe_print(stdout, "Saved gallery manifest with %u item%s to %s.\n",
+		count, count == 1 ? "" : "s", manifest_path);
+	return 0;
+}
+
+static int probe_safe_filename(const char *filename) {
+	return filename[0] != '\0' && strcmp(filename, ".") && strcmp(filename, "..") &&
+		strchr(filename, '/') == NULL && strchr(filename, '\\') == NULL;
+}
+
+static int probe_unique_download_path(char *output, size_t output_size, const char *directory,
+	const char *filename, unsigned int handle) {
+	if (probe_join_path(output, output_size, directory, filename)) return 2;
+	if (access(output, F_OK) != 0) return 0;
+
+	const char *extension = strrchr(filename, '.');
+	size_t stem_length = extension != NULL ? (size_t)(extension - filename) : strlen(filename);
+	for (unsigned int suffix = 0; suffix < 1000; suffix++) {
+		int length;
+		if (suffix == 0) {
+			length = snprintf(output, output_size, "%s/%.*s-%u%s", directory,
+				(int)stem_length, filename, handle, extension == NULL ? "" : extension);
+		} else {
+			length = snprintf(output, output_size, "%s/%.*s-%u-%u%s", directory,
+				(int)stem_length, filename, handle, suffix, extension == NULL ? "" : extension);
+		}
+		if (length < 0 || (size_t)length >= output_size) return 2;
+		if (access(output, F_OK) != 0) return 0;
+	}
+	probe_print(stderr, "Could not choose a unique output name for '%s'\n", filename);
+	return 2;
+}
+
+static int probe_download_batch(struct PtpRuntime *r, const struct PtpArray *available,
+	const struct ProbeBatch *batch) {
+	if (probe_ensure_directory(batch->output_dir)) return 2;
+	for (size_t i = 0; i < batch->handle_count; i++) {
+		unsigned int handle = batch->handles[i];
+		if (!probe_contains_handle(available, handle)) {
+			probe_print(stderr, "Object handle %u is not present on the camera\n", handle);
+			return 2;
+		}
+
+		struct PtpObjectInfo oi = {0};
+		int rc = ptp_get_object_info(r, handle, &oi);
+		if (rc) {
+			probe_print(stderr, "Failed to get object info for handle %u (%d)\n", handle, rc);
+			return rc;
+		}
+		char fallback[64];
+		const char *filename = oi.filename;
+		if (!probe_safe_filename(filename)) {
+			snprintf(fallback, sizeof(fallback), "object-%u.bin", handle);
+			filename = fallback;
+		}
+		char output_path[PATH_MAX];
+		if (probe_unique_download_path(output_path, sizeof(output_path), batch->output_dir,
+			filename, handle)) return 2;
+
+		struct ProbeTransfer transfer = {
+			.mode = PROBE_TRANSFER_ORIGINAL,
+			.handle = handle,
+			.output_path = output_path,
+		};
+		probe_print(stdout, "Downloading selected item %zu/%zu.\n", i + 1, batch->handle_count);
+		rc = probe_transfer_original(r, &transfer);
+		if (rc) return rc;
+	}
+	probe_print(stdout, "Downloaded %zu selected original%s to %s.\n",
+		batch->handle_count, batch->handle_count == 1 ? "" : "s", batch->output_dir);
 	return 0;
 }
 
@@ -427,7 +700,7 @@ int fuji_test_discovery(struct PtpRuntime *r) {
 }
 
 static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, const char *client_name,
-	unsigned int limit, struct ProbeTransfer *transfer) {
+	unsigned int limit, struct ProbeTransfer *transfer, struct ProbeBatch *batch) {
 	struct PtpRuntime *r = fuji_ptp_new(PTP_IP_USB);
 	if (r == NULL) {
 		probe_print(stderr, "Failed to create PTP runtime\n");
@@ -462,10 +735,15 @@ static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, cons
 		probe_print(stdout, "PTP/IP handshake succeeded.\n");
 		probe_print(stdout, "Camera state: %d\n", fuji_get(r)->camera_state);
 		probe_print(stdout, "Object count: %u\n", handles->length);
-		if (transfer->mode != PROBE_TRANSFER_NONE) {
-			if (transfer->handle > handles->length) {
-				probe_print(stderr, "Object handle %u is outside the current range 1-%u\n",
-					transfer->handle, handles->length);
+		if (batch->mode == PROBE_BATCH_GALLERY) {
+			rc = probe_build_gallery(r, handles, (unsigned int)fuji_get(r)->camera_state,
+				limit, batch->output_dir);
+		} else if (batch->mode == PROBE_BATCH_DOWNLOADS) {
+			rc = probe_download_batch(r, handles, batch);
+		} else if (transfer->mode != PROBE_TRANSFER_NONE) {
+			if (!probe_contains_handle(handles, transfer->handle)) {
+				probe_print(stderr, "Object handle %u is not present on the camera\n",
+					transfer->handle);
 				rc = 2;
 			} else if (transfer->mode == PROBE_TRANSFER_THUMBNAIL) {
 				rc = probe_transfer_thumbnail(r, transfer);
@@ -498,7 +776,8 @@ static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, cons
 
 static int help(void) {
 	printf("--probe-ip IP [--transport xapp|legacy] [--client-name NAME] [--limit N]\n");
-	printf("              [--thumbnail HANDLE OUTPUT | --download HANDLE OUTPUT]\n");
+	printf("              [--thumbnail HANDLE OUTPUT | --download HANDLE OUTPUT |\n");
+	printf("               --gallery OUTPUT_DIR | --download-handles LIST OUTPUT_DIR]\n");
 	printf("--test-wifi\n");
 	printf("--dump-usb\n");
 	printf("--test-discovery\n");
@@ -518,6 +797,7 @@ int main(int argc, char **argv) {
 		enum FujiTransport transport = FUJI_FEATURE_XAPP_WIRELESS_COMM;
 		unsigned int limit = 20;
 		struct ProbeTransfer transfer = {0};
+		struct ProbeBatch batch = {0};
 		for (int i = 3; i < argc; i++) {
 			if (!strcmp(argv[i], "--transport")) {
 				if (++i >= argc) {
@@ -552,7 +832,7 @@ int main(int argc, char **argv) {
 				limit = (unsigned int)value;
 			} else if (!strcmp(argv[i], "--thumbnail") || !strcmp(argv[i], "--download")) {
 				const char *option = argv[i];
-				if (transfer.mode != PROBE_TRANSFER_NONE) {
+				if (transfer.mode != PROBE_TRANSFER_NONE || batch.mode != PROBE_BATCH_NONE) {
 					probe_print(stderr, "Only one transfer option can be used per probe\n");
 					return probe_log_finish(2);
 				}
@@ -567,12 +847,40 @@ int main(int argc, char **argv) {
 				transfer.output_path = argv[++i];
 				transfer.mode = !strcmp(option, "--thumbnail")
 					? PROBE_TRANSFER_THUMBNAIL : PROBE_TRANSFER_ORIGINAL;
+			} else if (!strcmp(argv[i], "--gallery")) {
+				if (transfer.mode != PROBE_TRANSFER_NONE || batch.mode != PROBE_BATCH_NONE) {
+					probe_print(stderr, "Only one transfer option can be used per probe\n");
+					return probe_log_finish(2);
+				}
+				if (++i >= argc) {
+					probe_print(stderr, "--gallery requires an output directory\n");
+					return probe_log_finish(2);
+				}
+				batch.mode = PROBE_BATCH_GALLERY;
+				batch.output_dir = argv[i];
+			} else if (!strcmp(argv[i], "--download-handles")) {
+				if (transfer.mode != PROBE_TRANSFER_NONE || batch.mode != PROBE_BATCH_NONE) {
+					probe_print(stderr, "Only one transfer option can be used per probe\n");
+					return probe_log_finish(2);
+				}
+				if (i + 2 >= argc) {
+					probe_print(stderr, "--download-handles requires a comma-separated handle list and output directory\n");
+					return probe_log_finish(2);
+				}
+				batch.mode = PROBE_BATCH_DOWNLOADS;
+				if (probe_parse_handle_list(argv[++i], &batch)) {
+					free(batch.handles);
+					return probe_log_finish(2);
+				}
+				batch.output_dir = argv[++i];
 			} else {
 				probe_print(stderr, "Unknown probe option '%s'\n", argv[i]);
 				return probe_log_finish(2);
 			}
 		}
-		return probe_log_finish(fuji_probe_ip(ip_addr, transport, client_name, limit, &transfer));
+		int rc = fuji_probe_ip(ip_addr, transport, client_name, limit, &transfer, &batch);
+		free(batch.handles);
+		return probe_log_finish(rc);
 	}
 
 	int devnum = -1;

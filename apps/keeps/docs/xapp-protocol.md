@@ -33,6 +33,9 @@ only by static analysis. It covers XApp 2.7.6 and the current libfuji probe.
    - Write little-endian `03 00` to `600655E6...`, named
      `CHARACTERISTIC_FF_FUNCTION_LAUNCH_REQUEST` by XApp.
    - Wait for `A68E3F66... = 01 80`, named `CHARACTERISTIC_FF_AP_STATE`.
+   - An initial `A68E3F66... = 00 80` was observed when the camera did not
+     start its access point. After a successful session, the same value can
+     report that the access point has ended.
    - The X-T30 III access point uses `192.168.0.1` for the camera.
 
 3. **Fuji PTP/IP setup — Verified and Library**
@@ -63,6 +66,11 @@ only by static analysis. It covers XApp 2.7.6 and the current libfuji probe.
    - The current CLI exposes the verified standard thumbnail and partial-object
      paths. Object listing, thumbnail transfer, and full JPEG transfer all work
      on the X-T30 III.
+   - The gallery prototype batches object metadata and standard thumbnails in
+     one PTP session. It publishes `gallery.json` only after the complete batch
+     succeeds, so an interrupted refresh keeps the previous usable manifest.
+   - A selected-original operation reopens the temporary BLE, WiFi, and PTP
+     session, then downloads all requested handles before it closes the session.
 
 ## Pairing-specific and reusable state
 
@@ -275,5 +283,25 @@ build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac \
   --download 1 /private/tmp/fuji-original-1.jpg
 ```
 
-The CLI refuses to overwrite an existing output path. Each command still writes
-a timestamped protocol log under `probe-logs/`.
+Build an application gallery or download multiple selected handles in one PTP
+session:
+
+```sh
+build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac \
+  --limit 0 --gallery /private/tmp/fuji-gallery
+
+build/libfuji-cli --probe-ip 192.168.0.1 --client-name libfuji-mac \
+  --download-handles 1,4,9 "$HOME/Downloads"
+```
+
+After saved pairing, the Bluetooth helper can automate the full BLE-to-PTP
+path for the same operations:
+
+```sh
+build/fuji-bt-probe gallery /private/tmp/fuji-gallery --limit 0 --timeout 180
+build/fuji-bt-probe download 1,4,9 "$HOME/Downloads" --timeout 300
+```
+
+The single-file CLI modes refuse to overwrite an existing output path. The
+multi-download mode selects a unique filename instead. Each command still
+writes a timestamped protocol log under `probe-logs/`.
