@@ -29,6 +29,7 @@ int fuji_download_file_ex(struct PtpRuntime *r, int handle,
     struct PtpObjectInfo oi; ptp_get_object_info(r, handle, &oi);
     if (info(arg, &oi)) return PTP_RUNTIME_ERR;
     if (chunk(arg, payload, 8, 0, 16)) return PTP_CANCELED;
+    if (!strcmp(scenario, "stall")) sleep(30); // Cancellation fixture; tests terminate this child.
     if (!strcmp(scenario, "short")) return 0;
     if (!strcmp(scenario, "oversized")) return chunk(arg, payload, 9, 8, 16) ? PTP_CANCELED : 0;
     return chunk(arg, payload, 8, 8, 16) ? PTP_CANCELED : 0;

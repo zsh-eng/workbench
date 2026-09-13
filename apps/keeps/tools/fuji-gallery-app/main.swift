@@ -1,378 +1,7 @@
 import AppKit
 import Foundation
+import ImageIO
 import SwiftUI
-
-private struct GalleryManifest: Decodable {
-    let cameraState: Int
-    let objectCount: Int
-    let items: [GalleryItem]
-}
-
-private struct PairingSummary: Decodable {
-    let cameraName: String
-}
-
-private struct GalleryItem: Decodable, Identifiable, Hashable {
-    let handle: UInt32
-    let filename: String
-    let size: UInt64
-    let width: UInt32
-    let height: UInt32
-    let format: UInt16
-    let capturedAt: String
-    let thumbnail: String
-
-    var id: UInt32 { handle }
-}
-
-private enum ConnectionPhase: Int, CaseIterable {
-    case offline
-    case bluetooth
-    case startingWiFi
-    case joiningWiFi
-    case openingPTP
-    case loadingGallery
-    case ready
-    case downloading
-    case error
-
-    var code: String {
-        switch self {
-        case .offline: return "STANDBY"
-        case .bluetooth: return "BLE LINK"
-        case .startingWiFi: return "AP START"
-        case .joiningWiFi: return "WIFI LINK"
-        case .openingPTP: return "PTP/IP"
-        case .loadingGallery: return "INDEXING"
-        case .ready: return "CACHE READY"
-        case .downloading: return "TRANSFER"
-        case .error: return "FAULT"
-        }
-    }
-
-    var title: String {
-        switch self {
-        case .offline: return "Camera offline"
-        case .bluetooth: return "Connecting by Bluetooth"
-        case .startingWiFi: return "Starting camera Wi-Fi"
-        case .joiningWiFi: return "Joining camera Wi-Fi"
-        case .openingPTP: return "Opening camera session"
-        case .loadingGallery: return "Loading thumbnails"
-        case .ready: return "Cached camera roll ready"
-        case .downloading: return "Downloading originals"
-        case .error: return "Connection stopped"
-        }
-    }
-
-    var progressIndex: Int? {
-        switch self {
-        case .bluetooth: return 0
-        case .startingWiFi: return 1
-        case .joiningWiFi: return 2
-        case .openingPTP: return 3
-        case .loadingGallery: return 4
-        case .ready: return 5
-        default: return nil
-        }
-    }
-}
-
-@MainActor
-private final class GalleryController: ObservableObject {
-    @Published var phase: ConnectionPhase = .offline
-    @Published var detail = "Switch the camera on, then connect."
-    @Published var items: [GalleryItem] = []
-    @Published var selected = Set<UInt32>()
-    @Published var objectCount = 0
-    @Published var cameraName = "FUJIFILM CAMERA"
-    @Published var cameraPTPState: Int?
-    @Published var galleryProgress = ""
-    @Published var downloadProgress = 0.0
-    @Published var downloadProgressText = ""
-    @Published var isBusy = false
-    @Published var lastUpdated: Date?
-
-    private let fileManager = FileManager.default
-    private var currentProcess: Process?
-    private var outputBuffer = ""
-    private var downloadSizes: [UInt64] = []
-    private var currentDownloadIndex = 0
-
-    private lazy var supportURL: URL = {
-        let root = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return root.appendingPathComponent("FujiGalleryPrototype", isDirectory: true)
-    }()
-
-    private var cacheURL: URL {
-        supportURL.appendingPathComponent("gallery-cache", isDirectory: true)
-    }
-
-    private var pairingURL: URL {
-        Bundle.main.url(forResource: "pairing", withExtension: "json")
-            ?? supportURL.appendingPathComponent("pairing.json")
-    }
-
-    init() {
-        prepareStorage()
-        loadPairingSummary()
-        loadCachedGallery()
-    }
-
-    func connectAndLoad() {
-        guard !isBusy else { return }
-        guard fileManager.fileExists(atPath: pairingURL.path) else {
-            phase = .error
-            detail = "No paired-camera state is installed. Build the app after pairing the camera."
-            return
-        }
-        phase = .bluetooth
-        detail = "Reconnecting to the camera saved on this Mac."
-        galleryProgress = ""
-        isBusy = true
-        runHelper(
-            arguments: [
-                "gallery", cacheURL.path,
-                "--limit", "0",
-                "--state", pairingURL.path,
-                "--timeout", "180",
-            ],
-            operation: "gallery"
-        ) { [weak self] succeeded in
-            guard let self else { return }
-            self.isBusy = false
-            if succeeded {
-                self.loadCachedGallery()
-                self.phase = .ready
-                self.detail = "Camera session closed. Select frames; downloading reconnects to the camera."
-            } else if self.phase != .error {
-                self.phase = .error
-                self.detail = "The camera workflow did not complete. Check that the camera is on."
-            }
-        }
-    }
-
-    func downloadSelection() {
-        guard !isBusy, !selected.isEmpty else { return }
-        let selectedItems = items.filter { selected.contains($0.handle) }.sorted { $0.handle < $1.handle }
-        let handles = selectedItems.map(\.handle).map(String.init).joined(separator: ",")
-        let downloads = fileManager.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
-        let count = selected.count
-        downloadSizes = selectedItems.map(\.size)
-        currentDownloadIndex = 0
-        downloadProgress = 0
-        downloadProgressText = "0%"
-        phase = .downloading
-        detail = "Starting a new camera session for \(count) original\(count == 1 ? "" : "s")."
-        galleryProgress = "0 / \(count)"
-        isBusy = true
-        runHelper(
-            arguments: [
-                "download", handles, downloads.path,
-                "--state", pairingURL.path,
-                "--timeout", "300",
-            ],
-            operation: "download"
-        ) { [weak self] succeeded in
-            guard let self else { return }
-            self.isBusy = false
-            if succeeded {
-                self.phase = .ready
-                self.detail = "Downloaded \(count) original\(count == 1 ? "" : "s") to Downloads. Camera session closed."
-                self.galleryProgress = ""
-                self.downloadProgress = 1
-                self.downloadProgressText = "100%"
-                self.selected.removeAll()
-            } else if self.phase != .error {
-                self.phase = .error
-                self.detail = "The original-file transfer did not complete."
-            }
-        }
-    }
-
-    func toggle(_ handle: UInt32) {
-        if selected.contains(handle) {
-            selected.remove(handle)
-        } else {
-            selected.insert(handle)
-        }
-    }
-
-    func selectAll() {
-        if selected.count == items.count {
-            selected.removeAll()
-        } else {
-            selected = Set(items.map(\.handle))
-        }
-    }
-
-    func thumbnailURL(for item: GalleryItem) -> URL {
-        cacheURL.appendingPathComponent(item.thumbnail)
-    }
-
-    private func prepareStorage() {
-        do {
-            try fileManager.createDirectory(at: supportURL, withIntermediateDirectories: true)
-            try fileManager.createDirectory(at: cacheURL, withIntermediateDirectories: true)
-        } catch {
-            phase = .error
-            detail = "Could not prepare app storage: \(error.localizedDescription)"
-        }
-    }
-
-    private func loadCachedGallery() {
-        let manifestURL = cacheURL.appendingPathComponent("gallery.json")
-        guard let data = try? Data(contentsOf: manifestURL),
-              let manifest = try? JSONDecoder().decode(GalleryManifest.self, from: data) else {
-            return
-        }
-        items = Array(manifest.items.reversed())
-        objectCount = manifest.objectCount
-        cameraPTPState = manifest.cameraState
-        selected = selected.intersection(Set(items.map(\.handle)))
-        lastUpdated = (try? manifestURL.resourceValues(forKeys: [.contentModificationDateKey]))?
-            .contentModificationDate
-    }
-
-    private func loadPairingSummary() {
-        guard let data = try? Data(contentsOf: pairingURL),
-              let pairing = try? JSONDecoder().decode(PairingSummary.self, from: data) else {
-            return
-        }
-        cameraName = pairing.cameraName.uppercased()
-    }
-
-    private func runHelper(
-        arguments: [String],
-        operation: String,
-        completion: @escaping (Bool) -> Void
-    ) {
-        let helperURL = Bundle.main.bundleURL
-            .appendingPathComponent("Contents/Helpers/fuji-bt-probe")
-        guard fileManager.isExecutableFile(atPath: helperURL.path) else {
-            phase = .error
-            detail = "The camera helper is missing from the app bundle."
-            isBusy = false
-            completion(false)
-            return
-        }
-
-        let process = Process()
-        let pipe = Pipe()
-        process.executableURL = helperURL
-        process.arguments = arguments
-        process.currentDirectoryURL = supportURL
-        process.standardOutput = pipe
-        process.standardError = pipe
-        outputBuffer = ""
-        pipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let data = handle.availableData
-            guard !data.isEmpty, let text = String(data: data, encoding: .utf8) else { return }
-            Task { @MainActor in
-                self?.consume(text, operation: operation)
-            }
-        }
-        process.terminationHandler = { [weak self] finished in
-            pipe.fileHandleForReading.readabilityHandler = nil
-            let tailData = pipe.fileHandleForReading.readDataToEndOfFile()
-            let tail = String(data: tailData, encoding: .utf8) ?? ""
-            let success = finished.terminationStatus == 0
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                guard let self else { return }
-                self.consume(tail + "\n", operation: operation)
-                self.currentProcess = nil
-                completion(success)
-            }
-        }
-        do {
-            currentProcess = process
-            try process.run()
-        } catch {
-            pipe.fileHandleForReading.readabilityHandler = nil
-            currentProcess = nil
-            phase = .error
-            detail = "Could not start the camera helper: \(error.localizedDescription)"
-            isBusy = false
-            completion(false)
-        }
-    }
-
-    private func consume(_ text: String, operation: String) {
-        outputBuffer += text
-        let lines = outputBuffer.split(separator: "\n", omittingEmptySubsequences: false)
-        outputBuffer = String(lines.last ?? "")
-        for line in lines.dropLast() {
-            consumeLine(String(line), operation: operation)
-        }
-    }
-
-    private func consumeLine(_ line: String, operation: String) {
-        guard !line.isEmpty else { return }
-        if line.contains("PHASE ") {
-            phase = .openingPTP
-            if line.contains("tcp_connect") { detail = "Connecting to the camera photo service." }
-            else if line.contains("initialize") { detail = "Identifying this Mac to the photo service." }
-            else if line.contains("session_open") { detail = "Opening the PTP session." }
-            else if line.contains("access_wait") { detail = "Waiting for camera access (up to 20 seconds)." }
-            else if line.contains("gallery_setup") { detail = "Configuring picture browsing." }
-            else if line.contains("object_list") { detail = "Reading the object list." }
-        } else if line.contains("ERROR:") || line.contains("failed after PTP/IP started") || line.contains("\"event\":\"fatal\"") {
-            phase = .error
-            detail = line.replacingOccurrences(of: "ERROR: ", with: "")
-        } else if line.contains("Reconnecting to saved camera") || line.contains("BLE connection established") {
-            phase = .bluetooth
-            detail = "Refreshing the saved Fujifilm app session."
-        } else if line.contains("Camera WiFi SSID") || line.contains("Launching the camera AP") {
-            phase = .startingWiFi
-            detail = "The camera is creating its private picture-import network."
-        } else if line.contains("WiFi is ready") || line.contains("WiFi association attempt") {
-            phase = .joiningWiFi
-            detail = "macOS is joining the camera network. Internet access can pause."
-        } else if line.contains("macOS is associated") || line.contains("PTP ") && line.contains("attempt") {
-            phase = .openingPTP
-            detail = "Connecting to the camera photo service."
-        } else if line.contains("PTP/IP handshake succeeded") {
-            phase = operation == "download" ? .downloading : .loadingGallery
-            detail = operation == "download"
-                ? "The camera is sending selected full-size files."
-                : "Reading object metadata and thumbnails."
-        } else if line.hasPrefix("Gallery item ") {
-            phase = .loadingGallery
-            galleryProgress = line
-        } else if line.hasPrefix("Downloading selected item ") {
-            phase = .downloading
-            galleryProgress = line.replacingOccurrences(of: "Downloading selected item ", with: "")
-                .replacingOccurrences(of: ".", with: "")
-            let fraction = galleryProgress.split(separator: "/")
-            if let itemNumber = fraction.first.flatMap({ Int($0) }), itemNumber > 0 {
-                currentDownloadIndex = min(itemNumber - 1, max(downloadSizes.count - 1, 0))
-            }
-        } else if line.hasPrefix("Downloaded ") {
-            let fields = line.split(separator: " ")
-            let fraction = fields.count > 1 ? fields[1].split(separator: "/") : []
-            if fraction.count == 2,
-               let currentBytes = UInt64(fraction[0]),
-               let fileBytes = UInt64(fraction[1]) {
-                updateDownloadProgress(currentBytes: currentBytes, fileBytes: fileBytes)
-            }
-        }
-    }
-
-    private func updateDownloadProgress(currentBytes: UInt64, fileBytes: UInt64) {
-        let completedBefore = downloadSizes.prefix(currentDownloadIndex).reduce(UInt64(0), +)
-        let total = downloadSizes.reduce(UInt64(0), +)
-        guard total > 0 else { return }
-        let currentExpected = downloadSizes.indices.contains(currentDownloadIndex)
-            ? downloadSizes[currentDownloadIndex]
-            : fileBytes
-        let completed = completedBefore + min(currentBytes, currentExpected)
-        downloadProgress = min(Double(completed) / Double(total), 1)
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        downloadProgressText = "\(Int(downloadProgress * 100))%  " +
-            "\(formatter.string(fromByteCount: Int64(completed))) / " +
-            formatter.string(fromByteCount: Int64(total))
-    }
-}
 
 private enum Palette {
     static let body = Color(red: 0.055, green: 0.059, blue: 0.061)
@@ -399,6 +28,9 @@ private struct ContentView: View {
         .background(Palette.body)
         .foregroundStyle(Palette.ink)
         .frame(minWidth: 980, minHeight: 640)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            controller.disconnect()
+        }
     }
 
     private var statusRail: some View {
@@ -409,7 +41,7 @@ private struct ContentView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("FRAME / LINK")
                         .font(.system(size: 13, weight: .bold, design: .monospaced))
-                    Text("FUJIFILM PTP PROTOTYPE")
+                    Text(controller.isDemo ? "OFFLINE SIMULATION / NO RADIO" : "FUJIFILM PTP PROTOTYPE")
                         .font(.system(size: 8, weight: .medium, design: .monospaced))
                         .foregroundStyle(Palette.muted)
                         .tracking(1.2)
@@ -441,6 +73,19 @@ private struct ContentView: View {
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .lineSpacing(3)
+                if controller.isBusy && !controller.isConnected {
+                    SmoothProgressTrack(progress: nil, active: true)
+                        .frame(height: 3)
+                } else if controller.isConnected {
+                    VStack(alignment: .leading, spacing: 7) {
+                        SmoothProgressTrack(progress: controller.previewProgress,
+                                            active: controller.phase == .loadingGallery)
+                            .frame(height: 3)
+                        Text(controller.galleryProgress)
+                            .font(.system(size: 8, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Palette.muted)
+                    }
+                }
                 HStack {
                     Text(controller.cameraName)
                     Spacer()
@@ -475,9 +120,13 @@ private struct ContentView: View {
             Spacer(minLength: 12)
 
             VStack(alignment: .leading, spacing: 10) {
-                Button(action: controller.connectAndLoad) {
+                Button(action: {
+                    if controller.hasLiveProcess { controller.disconnect() }
+                    else { controller.connectAndLoad() }
+                }) {
                     HStack {
-                        Text(controller.items.isEmpty ? "CONNECT CAMERA" : "REFRESH CAMERA")
+                        Text(controller.hasLiveProcess ? "DISCONNECT / CANCEL" :
+                                (controller.isDemo ? "START SIMULATION" : "CONNECT CAMERA"))
                         Spacer()
                         Image(systemName: "arrow.right")
                     }
@@ -489,10 +138,8 @@ private struct ContentView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(controller.isBusy)
-                .opacity(controller.isBusy ? 0.45 : 1)
 
-                Text("CAMERA MUST BE ON")
+                Text(controller.isDemo ? "NO ORIGINAL FILES WILL BE WRITTEN" : "CAMERA MUST BE ON")
                     .font(.system(size: 8, weight: .bold, design: .monospaced))
                     .foregroundStyle(Palette.signal)
                     .tracking(1.4)
@@ -515,12 +162,13 @@ private struct ContentView: View {
                 }
                 Spacer()
                 if !controller.items.isEmpty {
-                    Button(controller.selected.count == controller.items.count ? "CLEAR ALL" : "SELECT ALL") {
+                    Button(!controller.selected.isEmpty && controller.selected.count == controller.selectableCount ? "CLEAR ALL" : "SELECT LOADED") {
                         controller.selectAll()
                     }
                     .buttonStyle(.plain)
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .foregroundStyle(Palette.ink)
+                    .disabled(!controller.isConnected || controller.phase == .downloading)
                 }
             }
             .padding(.horizontal, 26)
@@ -565,9 +213,10 @@ private struct ContentView: View {
                     .frame(width: 6, height: 6)
                     .offset(x: 46, y: -27)
             }
-            Text("NO CAMERA INDEX")
+            Text(controller.isConnected ? "CARD EMPTY" : "NO CAMERA INDEX")
                 .font(.system(size: 13, weight: .bold, design: .monospaced))
-            Text("Switch the camera on and connect to load its thumbnail roll.")
+            Text(controller.isConnected ? "The camera returned no picture handles." :
+                    "Switch the camera on and connect to load its thumbnail roll.")
                 .font(.system(size: 10, design: .monospaced))
                 .foregroundStyle(Palette.muted)
         }
@@ -576,22 +225,10 @@ private struct ContentView: View {
     }
 
     private func thumbnailCard(_ item: GalleryItem) -> some View {
-        let isSelected = controller.selected.contains(item.handle)
+        let isSelected = controller.selected.contains(item.id)
         return VStack(alignment: .leading, spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                if let image = NSImage(contentsOf: controller.thumbnailURL(for: item)) {
-                    Image(nsImage: image)
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                        .frame(maxWidth: .infinity)
-                        .aspectRatio(3 / 2, contentMode: .fit)
-                        .clipped()
-                } else {
-                    Rectangle()
-                        .fill(Palette.raised)
-                        .aspectRatio(3 / 2, contentMode: .fit)
-                        .overlay(Image(systemName: "photo").foregroundStyle(Palette.muted))
-                }
+                ThumbnailImage(url: controller.thumbnailURL(for: item))
                 ZStack {
                     Rectangle()
                         .fill(isSelected ? Palette.signal : Palette.body.opacity(0.75))
@@ -605,6 +242,7 @@ private struct ContentView: View {
                 }
                 .frame(width: 24, height: 24)
                 .padding(8)
+                .opacity(controller.canSelect(item) ? 1 : 0.25)
             }
 
             VStack(alignment: .leading, spacing: 5) {
@@ -614,7 +252,8 @@ private struct ContentView: View {
                 HStack {
                     Text("#\(item.handle)")
                     Spacer()
-                    Text("\(item.width)×\(item.height)")
+                    Text(item.hasPreview ? "\(item.width)×\(item.height)" :
+                            (item.previewError == nil ? "PREVIEW PENDING" : "PREVIEW UNAVAILABLE"))
                 }
                 .font(.system(size: 8, weight: .medium, design: .monospaced))
                 .foregroundStyle(Palette.muted)
@@ -624,7 +263,11 @@ private struct ContentView: View {
         .background(Palette.panel)
         .overlay(Rectangle().stroke(isSelected ? Palette.signal : Color.clear, lineWidth: 2))
         .contentShape(Rectangle())
-        .onTapGesture { controller.toggle(item.handle) }
+        .onTapGesture { controller.toggle(item) }
+        .onAppear { controller.setVisible(item, true) }
+        .onDisappear { controller.setVisible(item, false) }
+        .accessibilityLabel("\(item.filename), \(isSelected ? "selected" : "not selected")")
+        .help(item.previewError ?? (controller.canSelect(item) ? "Select this JPEG" : "Cached or unverified frame"))
     }
 
     private var downloadBar: some View {
@@ -646,14 +289,7 @@ private struct ContentView: View {
                     }
                     .font(.system(size: 9, weight: .medium, design: .monospaced))
                     .foregroundStyle(Palette.muted)
-                    GeometryReader { geometry in
-                        ZStack(alignment: .leading) {
-                            Rectangle().fill(Palette.raised)
-                            Rectangle()
-                                .fill(Palette.signal)
-                                .frame(width: geometry.size.width * controller.downloadProgress)
-                        }
-                    }
+                    SmoothProgressTrack(progress: controller.downloadProgress, active: true)
                     .frame(width: 250, height: 3)
                 }
             } else if !controller.galleryProgress.isEmpty {
@@ -664,7 +300,7 @@ private struct ContentView: View {
             }
             Button(action: controller.downloadSelection) {
                 HStack(spacing: 28) {
-                    Text("DOWNLOAD ORIGINALS")
+                    Text(controller.isDemo ? "SIMULATE DOWNLOAD" : "DOWNLOAD ORIGINALS")
                     Image(systemName: "arrow.down.to.line")
                 }
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
@@ -675,7 +311,7 @@ private struct ContentView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(controller.selected.isEmpty || controller.isBusy)
+            .disabled(!controller.canDownload)
         }
         .padding(.horizontal, 22)
         .frame(height: 66)
@@ -683,6 +319,7 @@ private struct ContentView: View {
     }
 
     private var gallerySubtitle: String {
+        if controller.isConnected { return "\(controller.objectCount) OBJECTS / CAMERA ORDER / LIVE SESSION" }
         guard !controller.items.isEmpty else { return "CACHE EMPTY / CAMERA DISCONNECTED" }
         let count = controller.objectCount == 0 ? controller.items.count : controller.objectCount
         if let date = controller.lastUpdated {
@@ -693,7 +330,7 @@ private struct ContentView: View {
 
     private var selectionSize: String {
         let bytes = controller.items
-            .filter { controller.selected.contains($0.handle) }
+            .filter { controller.selected.contains($0.id) }
             .reduce(UInt64(0)) { $0 + $1.size }
         return ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file).uppercased()
     }
@@ -703,6 +340,79 @@ private struct ContentView: View {
         if index < current { return Palette.ink.opacity(0.6) }
         if index == current { return Palette.signal }
         return Palette.muted.opacity(0.4)
+    }
+}
+
+/// Animate only the displayed position. Counters still use confirmed work/bytes.
+private struct SmoothProgressTrack: View {
+    let progress: Double?
+    let active: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Palette.raised)
+                if let progress {
+                    Rectangle().fill(Palette.signal)
+                        .frame(width: geometry.size.width * min(max(progress, 0), 1))
+                        .animation(reduceMotion ? nil : .easeOut(duration: 0.45), value: progress)
+                } else if active && !reduceMotion {
+                    TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { context in
+                        let cycle = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
+                        Rectangle().fill(Palette.signal)
+                            .frame(width: geometry.size.width * 0.28)
+                            .offset(x: geometry.size.width * (cycle * 1.28 - 0.28))
+                    }
+                } else if active {
+                    Rectangle().fill(Palette.signal.opacity(0.6)).frame(width: geometry.size.width * 0.28)
+                }
+            }
+            .clipped()
+        }
+        .accessibilityLabel(progress == nil ? "Connecting" : "Progress")
+        .accessibilityValue(progress.map { "\(Int($0 * 100)) percent" } ?? "In progress")
+    }
+}
+
+private struct ThumbnailImage: View {
+    let url: URL?
+    @State private var image: NSImage?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Rectangle().fill(Palette.raised)
+            .aspectRatio(3 / 2, contentMode: .fit)
+            .overlay {
+                GeometryReader { geometry in
+                    ZStack {
+                        Image(systemName: "photo").foregroundStyle(Palette.muted)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if let image {
+                            Image(nsImage: image).resizable().scaledToFill()
+                                .frame(width: geometry.size.width, height: geometry.size.height)
+                                .clipped()
+                                .transition(.opacity)
+                        }
+                    }
+                }
+            }
+            .clipped()
+            .task(id: url) {
+                guard let url else { image = nil; return }
+                let decoded = await Task.detached(priority: .utility) { () -> CGImage? in
+                    guard let data = try? Data(contentsOf: url),
+                          let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+                    return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                        kCGImageSourceCreateThumbnailFromImageAlways: true,
+                        kCGImageSourceThumbnailMaxPixelSize: 960,
+                        kCGImageSourceShouldCacheImmediately: true,
+                    ] as CFDictionary)
+                }.value
+                guard !Task.isCancelled else { return }
+                let loaded = decoded.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { image = loaded }
+            }
     }
 }
 

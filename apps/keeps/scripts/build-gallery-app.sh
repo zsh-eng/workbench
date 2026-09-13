@@ -25,6 +25,8 @@ xcrun swiftc \
     -framework AppKit \
     -framework Foundation \
     -framework SwiftUI \
+    "$repo_root/tools/fuji-gallery-app/GalleryModels.swift" \
+    "$repo_root/tools/fuji-gallery-app/GalleryController.swift" \
     "$app_source" \
     -o "$app_bundle/Contents/MacOS/FujiGallery"
 
