@@ -44,7 +44,7 @@ private enum ConnectionPhase: Int, CaseIterable {
         case .joiningWiFi: return "WIFI LINK"
         case .openingPTP: return "PTP/IP"
         case .loadingGallery: return "INDEXING"
-        case .ready: return "READY"
+        case .ready: return "CACHE READY"
         case .downloading: return "TRANSFER"
         case .error: return "FAULT"
         }
@@ -58,7 +58,7 @@ private enum ConnectionPhase: Int, CaseIterable {
         case .joiningWiFi: return "Joining camera Wi-Fi"
         case .openingPTP: return "Opening camera session"
         case .loadingGallery: return "Loading thumbnails"
-        case .ready: return "Camera roll ready"
+        case .ready: return "Cached camera roll ready"
         case .downloading: return "Downloading originals"
         case .error: return "Connection stopped"
         }
@@ -87,12 +87,16 @@ private final class GalleryController: ObservableObject {
     @Published var cameraName = "FUJIFILM CAMERA"
     @Published var cameraPTPState: Int?
     @Published var galleryProgress = ""
+    @Published var downloadProgress = 0.0
+    @Published var downloadProgressText = ""
     @Published var isBusy = false
     @Published var lastUpdated: Date?
 
     private let fileManager = FileManager.default
     private var currentProcess: Process?
     private var outputBuffer = ""
+    private var downloadSizes: [UInt64] = []
+    private var currentDownloadIndex = 0
 
     private lazy var supportURL: URL = {
         let root = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -139,7 +143,7 @@ private final class GalleryController: ObservableObject {
             if succeeded {
                 self.loadCachedGallery()
                 self.phase = .ready
-                self.detail = "Select frames to download their full-size originals."
+                self.detail = "Camera session closed. Select frames; downloading reconnects to the camera."
             } else if self.phase != .error {
                 self.phase = .error
                 self.detail = "The camera workflow did not complete. Check that the camera is on."
@@ -149,9 +153,14 @@ private final class GalleryController: ObservableObject {
 
     func downloadSelection() {
         guard !isBusy, !selected.isEmpty else { return }
-        let handles = selected.sorted().map(String.init).joined(separator: ",")
+        let selectedItems = items.filter { selected.contains($0.handle) }.sorted { $0.handle < $1.handle }
+        let handles = selectedItems.map(\.handle).map(String.init).joined(separator: ",")
         let downloads = fileManager.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         let count = selected.count
+        downloadSizes = selectedItems.map(\.size)
+        currentDownloadIndex = 0
+        downloadProgress = 0
+        downloadProgressText = "0%"
         phase = .downloading
         detail = "Starting a new camera session for \(count) original\(count == 1 ? "" : "s")."
         galleryProgress = "0 / \(count)"
@@ -168,8 +177,10 @@ private final class GalleryController: ObservableObject {
             self.isBusy = false
             if succeeded {
                 self.phase = .ready
-                self.detail = "Downloaded \(count) original\(count == 1 ? "" : "s") to Downloads."
+                self.detail = "Downloaded \(count) original\(count == 1 ? "" : "s") to Downloads. Camera session closed."
                 self.galleryProgress = ""
+                self.downloadProgress = 1
+                self.downloadProgressText = "100%"
                 self.selected.removeAll()
             } else if self.phase != .error {
                 self.phase = .error
@@ -214,7 +225,7 @@ private final class GalleryController: ObservableObject {
               let manifest = try? JSONDecoder().decode(GalleryManifest.self, from: data) else {
             return
         }
-        items = manifest.items
+        items = Array(manifest.items.reversed())
         objectCount = manifest.objectCount
         cameraPTPState = manifest.cameraState
         selected = selected.intersection(Set(items.map(\.handle)))
@@ -323,7 +334,35 @@ private final class GalleryController: ObservableObject {
             phase = .downloading
             galleryProgress = line.replacingOccurrences(of: "Downloading selected item ", with: "")
                 .replacingOccurrences(of: ".", with: "")
+            let fraction = galleryProgress.split(separator: "/")
+            if let itemNumber = fraction.first.flatMap({ Int($0) }), itemNumber > 0 {
+                currentDownloadIndex = min(itemNumber - 1, max(downloadSizes.count - 1, 0))
+            }
+        } else if line.hasPrefix("Downloaded ") {
+            let fields = line.split(separator: " ")
+            let fraction = fields.count > 1 ? fields[1].split(separator: "/") : []
+            if fraction.count == 2,
+               let currentBytes = UInt64(fraction[0]),
+               let fileBytes = UInt64(fraction[1]) {
+                updateDownloadProgress(currentBytes: currentBytes, fileBytes: fileBytes)
+            }
         }
+    }
+
+    private func updateDownloadProgress(currentBytes: UInt64, fileBytes: UInt64) {
+        let completedBefore = downloadSizes.prefix(currentDownloadIndex).reduce(UInt64(0), +)
+        let total = downloadSizes.reduce(UInt64(0), +)
+        guard total > 0 else { return }
+        let currentExpected = downloadSizes.indices.contains(currentDownloadIndex)
+            ? downloadSizes[currentDownloadIndex]
+            : fileBytes
+        let completed = completedBefore + min(currentBytes, currentExpected)
+        downloadProgress = min(Double(completed) / Double(total), 1)
+        let formatter = ByteCountFormatter()
+        formatter.countStyle = .file
+        downloadProgressText = "\(Int(downloadProgress * 100))%  " +
+            "\(formatter.string(fromByteCount: Int64(completed))) / " +
+            formatter.string(fromByteCount: Int64(total))
     }
 }
 
@@ -590,7 +629,26 @@ private struct ContentView: View {
                     .foregroundStyle(Palette.muted)
             }
             Spacer()
-            if !controller.galleryProgress.isEmpty {
+            if controller.phase == .downloading {
+                VStack(alignment: .trailing, spacing: 7) {
+                    HStack(spacing: 12) {
+                        Text(controller.galleryProgress)
+                        Text(controller.downloadProgressText)
+                            .foregroundStyle(Palette.ink)
+                    }
+                    .font(.system(size: 9, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Palette.muted)
+                    GeometryReader { geometry in
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(Palette.raised)
+                            Rectangle()
+                                .fill(Palette.signal)
+                                .frame(width: geometry.size.width * controller.downloadProgress)
+                        }
+                    }
+                    .frame(width: 250, height: 3)
+                }
+            } else if !controller.galleryProgress.isEmpty {
                 Text(controller.galleryProgress)
                     .font(.system(size: 9, weight: .medium, design: .monospaced))
                     .foregroundStyle(Palette.muted)
