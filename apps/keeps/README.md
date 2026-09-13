@@ -13,6 +13,9 @@ Projects using this:
 - [fudge](https://github.com/petabyt/fantasyfudge)
 - [imgui app](https://github.com/petabyt/fudge-desktop-legacy)
 
+For the photo-browser project, start with [the practical protocol guide](docs/practical-photo-browser-guide.md):
+connection diagrams, caching examples, transfer rules, and the next prototype steps.
+
 ## PTP/IP connection probe
 
 The optional CLI can connect to an already-reachable camera, complete the Fuji
@@ -191,6 +194,14 @@ The app starts offline and can show its previous gallery cache from
 camera on before you select **Connect Camera** or **Refresh Camera**. The app
 then changes the Mac's system WiFi connection to the camera network. Internet
 access can pause until macOS returns to the previous network.
+
+The gallery request currently fetches every object that the camera exposes and
+then closes the PTP session. The app shows the newest object first and uses a
+lazy SwiftUI grid, so off-screen thumbnail views are created as you scroll. A
+download starts a new camera session, transfers all selected originals, and
+shows aggregate byte progress across the selection. Keeping the original PTP
+session open for later selections requires a persistent command channel and is
+not part of this prototype yet.
 
 For direct command-line testing of the same app workflows:
 
