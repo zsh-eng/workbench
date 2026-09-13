@@ -33,6 +33,9 @@ include(CTest)
 if(BUILD_TESTING AND LIBFUJI_INCLUDE_CLI)
     add_executable(fuji-gallery-fake tests/gallery_session_fake.c lib/gallery_session.c)
     target_link_libraries(fuji-gallery-fake PRIVATE fuji)
+    add_executable(fuji-handles-test tests/gallery_handles_test.c lib/gallery_handles.c)
+    target_link_libraries(fuji-handles-test PRIVATE fuji)
+    add_test(NAME gallery-handles COMMAND fuji-handles-test)
 endif()
 
 if(NOT TARGET fp)
@@ -66,6 +69,7 @@ if(LIBFUJI_INCLUDE_CLI)
     add_executable(libfuji-cli
         lib/cli.c
         lib/gallery_session.c
+        lib/gallery_handles.c
         lib/jank.c
     )
     target_link_libraries(libfuji-cli PUBLIC fuji)

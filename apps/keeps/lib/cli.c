@@ -748,7 +748,14 @@ static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, cons
 
 	struct PtpArray *handles = NULL;
 	probe_print(stdout, "PHASE object_list\n");
-	rc = ptp_fuji_get_object_handles(r, &handles);
+	if (batch->mode == PROBE_BATCH_SESSION) {
+		// Do not fabricate 1..N for a persistent gallery. D621 supplies actual
+		// handles, including gaps. An unsupported/malformed reply is an error.
+		rc = ptp_get_prop_value(r, PTP_DPC_FUJI_ImageImportObjectHandles);
+		if (!rc) rc = fuji_decode_gallery_handles(ptp_get_payload(r), ptp_get_payload_length(r), &handles);
+	} else {
+		rc = ptp_fuji_get_object_handles(r, &handles);
+	}
 	if (rc) {
 		probe_print(stderr, "Failed to list object handles (%d)\n", rc);
 	} else {
