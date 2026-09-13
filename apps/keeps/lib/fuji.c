@@ -801,8 +801,9 @@ int fuji_download_file_ex(struct PtpRuntime *r, int handle, int (info)(void *arg
 		r->wait_for_response = 3;
 		rc = ptp_set_prop_value16(r, PTP_DPC_FUJI_EnableCorrectFileSize_D227, 1);
 	} else if (fuji->transport == FUJI_FEATURE_XAPP_WIRELESS_COMM) {
-		ptp_set_prop_value16(r, PTP_DPC_FUJI_CompressSmall_D226, 2);
+		rc = ptp_set_prop_value16(r, PTP_DPC_FUJI_CompressSmall_D226, 2);
 	}
+	if (rc) return rc;
 
 	ptp_mutex_lock(r);
 
@@ -873,7 +874,7 @@ int fuji_download_file_ex(struct PtpRuntime *r, int handle, int (info)(void *arg
 		}
 		rc = ptp_set_prop_value16(r, PTP_DPC_FUJI_EnableCorrectFileSize_D227, 0);
 	} else if (fuji->transport == FUJI_FEATURE_XAPP_WIRELESS_COMM) {
-		ptp_set_prop_value16(r, PTP_DPC_FUJI_CompressSmall_D226, 2);
+		rc = ptp_set_prop_value16(r, PTP_DPC_FUJI_CompressSmall_D226, 2);
 	}
 	ptp_mutex_unlock(r);
 	return transfer_rc ? transfer_rc : rc;
