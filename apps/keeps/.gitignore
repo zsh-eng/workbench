@@ -19,5 +19,6 @@ compile_commands.json
 build
 /probe-logs/
 /.fuji-bt-state.json
+/scripts/__pycache__/
 
 src/backend.c
