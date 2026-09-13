@@ -10,6 +10,7 @@ private enum ProbeCommand: String {
     case thumbnail
     case gallery
     case download
+    case session
 }
 
 private struct Options {
@@ -28,7 +29,7 @@ private struct Options {
     var statePath = ".fuji-bt-state.json"
 
     var isAutomatedPTPWorkflow: Bool {
-        command == .thumbnail || command == .gallery || command == .download
+        command == .thumbnail || command == .gallery || command == .download || command == .session
     }
 
     static func parse(_ arguments: [String]) throws -> Options {
@@ -47,6 +48,7 @@ private struct Options {
         case .thumbnail: defaultTimeout = 90
         case .gallery: defaultTimeout = 180
         case .download: defaultTimeout = 300
+        case .session: defaultTimeout = 90
         }
         var options = Options(command: command, timeout: defaultTimeout)
         if options.isAutomatedPTPWorkflow {
@@ -117,6 +119,10 @@ private struct Options {
                     options.thumbnailOutput = arguments[index]
                 case .gallery where options.galleryOutput == nil:
                     options.galleryOutput = arguments[index]
+                case .session where options.galleryOutput == nil:
+                    options.galleryOutput = arguments[index]
+                case .session where options.downloadOutput == nil:
+                    options.downloadOutput = arguments[index]
                 case .download where options.downloadHandles == nil:
                     options.downloadHandles = arguments[index]
                 case .download where options.downloadOutput == nil:
@@ -142,6 +148,9 @@ private struct Options {
                     "'download' requires a comma-separated list of positive handles and an output directory."
                 )
             }
+        }
+        if command == .session && (options.galleryOutput == nil || options.downloadOutput == nil) {
+            throw ProbeError.usage("'session' requires cache and download directories.")
         }
         return options
     }
@@ -177,6 +186,7 @@ private func printUsage() {
     print("fuji-bt-probe thumbnail OUTPUT [--handle HANDLE] [--client-name NAME] [--state PATH] [--timeout SECONDS]")
     print("fuji-bt-probe gallery OUTPUT_DIR [--limit N] [--client-name NAME] [--state PATH] [--timeout SECONDS]")
     print("fuji-bt-probe download HANDLES OUTPUT_DIR [--client-name NAME] [--state PATH] [--timeout SECONDS]")
+    print("fuji-bt-probe session CACHE_DIR DOWNLOAD_DIR [--state PATH] [--timeout SECONDS]")
 }
 
 private final class AttemptLogger {
@@ -345,6 +355,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     private var ptpDeadline: Date?
     private var ptpAttempt = 0
     private var finishing = false
+    private var signals: [DispatchSourceSignal] = []
 
     private var isHandoffWorkflow: Bool {
         options.command == .handoff || options.isAutomatedPTPWorkflow
@@ -358,6 +369,13 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         self.options = options
         self.logger = logger
         super.init()
+        for number in [SIGTERM, SIGINT] {
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler { [weak self] in self?.finish(status: 130) }
+            source.resume()
+            signals.append(source)
+        }
         central = CBCentralManager(
             delegate: self,
             queue: nil,
@@ -972,6 +990,8 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             "--client-name", activeClientName,
         ]
         switch options.command {
+        case .session:
+            arguments += ["--session", options.galleryOutput ?? "", options.downloadOutput ?? ""]
         case .thumbnail:
             arguments += [
                 "--thumbnail", String(options.thumbnailHandle), options.thumbnailOutput ?? "",
@@ -991,6 +1011,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             return
         }
         process.arguments = arguments
+        if options.command == .session { process.standardInput = FileHandle.standardInput }
         process.standardOutput = FileHandle.standardOutput
         process.standardError = FileHandle.standardError
         let attemptStartedAt = Date()
@@ -1014,6 +1035,8 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
                 } else if self.options.command == .download,
                           Date().timeIntervalSince(attemptStartedAt) >= 2 {
                     self.fail("The selected-original download failed after PTP/IP started.")
+                } else if self.options.command == .session {
+                    self.fail("The camera session ended. Reconnect explicitly; commands were not replayed.")
                 } else if Date() >= deadline {
                     self.fail("PTP/IP did not become ready before the retry window expired.")
                 } else {
@@ -1031,6 +1054,10 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         do {
             ptpProcess = process
             try process.run()
+            if options.command == .session {
+                // The child now owns setup (45s), request, and idle deadlines.
+                timeoutTimer?.invalidate()
+            }
         } catch {
             ptpProcess = nil
             fail("Could not start the PTP CLI: \(error.localizedDescription)")

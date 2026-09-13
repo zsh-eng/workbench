@@ -29,6 +29,12 @@ if(LIBFUJI_MODULE)
     set(FUJI_CORE ${FUJI_CORE} lib/module.c lib/bluetooth.c)
 endif()
 
+include(CTest)
+if(BUILD_TESTING AND LIBFUJI_INCLUDE_CLI)
+    add_executable(fuji-gallery-fake tests/gallery_session_fake.c lib/gallery_session.c)
+    target_link_libraries(fuji-gallery-fake PRIVATE fuji)
+endif()
+
 if(NOT TARGET fp)
     add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/fp ${CMAKE_CURRENT_BINARY_DIR}/fp)
 endif()
@@ -59,6 +65,7 @@ endif()
 if(LIBFUJI_INCLUDE_CLI)
     add_executable(libfuji-cli
         lib/cli.c
+        lib/gallery_session.c
         lib/jank.c
     )
     target_link_libraries(libfuji-cli PUBLIC fuji)

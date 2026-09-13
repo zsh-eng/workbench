@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <sys/wait.h>
+#include "gallery_session.h"
 
 void nothing(int x) {}
 
@@ -52,11 +53,13 @@ enum ProbeBatchMode {
 	PROBE_BATCH_NONE,
 	PROBE_BATCH_GALLERY,
 	PROBE_BATCH_DOWNLOADS,
+	PROBE_BATCH_SESSION,
 };
 
 struct ProbeBatch {
 	enum ProbeBatchMode mode;
 	const char *output_dir;
+	const char *download_dir;
 	unsigned int *handles;
 	size_t handle_count;
 };
@@ -753,7 +756,9 @@ static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, cons
 		probe_print(stdout, "PTP/IP handshake succeeded.\n");
 		probe_print(stdout, "Camera state: %d\n", fuji_get(r)->camera_state);
 		probe_print(stdout, "Object count: %u\n", handles->length);
-		if (batch->mode == PROBE_BATCH_GALLERY) {
+		if (batch->mode == PROBE_BATCH_SESSION) {
+			rc = fuji_gallery_session(r, handles, batch->output_dir, batch->download_dir);
+		} else if (batch->mode == PROBE_BATCH_GALLERY) {
 			rc = probe_build_gallery(r, handles, (unsigned int)fuji_get(r)->camera_state,
 				limit, batch->output_dir);
 		} else if (batch->mode == PROBE_BATCH_DOWNLOADS) {
@@ -794,11 +799,14 @@ static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, cons
 	return rc;
 }
 
+void fuji_session_emit(const char *json) { probe_print(stdout, "FUJI_EVENT %s\n", json); }
+
 static int help(void) {
 	printf("--probe-ip IP [--transport xapp|legacy] [--client-name NAME] [--limit N]\n");
 	printf("              [--thumbnail HANDLE OUTPUT | --download HANDLE OUTPUT |\n");
 	printf("               --gallery OUTPUT_DIR | --download-handles LIST OUTPUT_DIR]\n");
 	printf("--test-wifi\n");
+	printf("--probe-ip IP --session CACHE_DIR DOWNLOAD_DIR (persistent stdin commands)\n");
 	printf("--dump-usb\n");
 	printf("--test-discovery\n");
 	return 0;
@@ -867,6 +875,11 @@ int main(int argc, char **argv) {
 				transfer.output_path = argv[++i];
 				transfer.mode = !strcmp(option, "--thumbnail")
 					? PROBE_TRANSFER_THUMBNAIL : PROBE_TRANSFER_ORIGINAL;
+			} else if (!strcmp(argv[i], "--session")) {
+				if (i + 2 >= argc || transfer.mode != PROBE_TRANSFER_NONE || batch.mode != PROBE_BATCH_NONE) return probe_log_finish(2);
+				batch.mode = PROBE_BATCH_SESSION;
+				batch.output_dir = argv[++i];
+				batch.download_dir = argv[++i];
 			} else if (!strcmp(argv[i], "--gallery")) {
 				if (transfer.mode != PROBE_TRANSFER_NONE || batch.mode != PROBE_BATCH_NONE) {
 					probe_print(stderr, "Only one transfer option can be used per probe\n");

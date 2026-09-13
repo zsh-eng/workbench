@@ -808,10 +808,13 @@ int fuji_download_file_ex(struct PtpRuntime *r, int handle, int (info)(void *arg
 
 	struct PtpObjectInfo oi;
 	rc = ptp_get_object_info(r, handle, &oi);
-	if (rc) return rc;
+	if (rc) { ptp_mutex_unlock(r); return rc; }
 	plat_update_object_info(r, handle, &oi);
 
-	if (info != NULL) info(arg, &oi);
+	if (info != NULL && (rc = info(arg, &oi)) != 0) {
+		ptp_mutex_unlock(r);
+		return rc;
+	}
 
 	long then = get_ms();
 
@@ -839,7 +842,7 @@ int fuji_download_file_ex(struct PtpRuntime *r, int handle, int (info)(void *arg
 
 		app_report_download_speed(r, get_ms() - then_c, payload_size);
 
-		if (payload_size == 0) {
+		if (payload_size == 0 || payload_size > cur) {
 			rc = PTP_RUNTIME_ERR;
 			goto end;
 		}
@@ -861,6 +864,7 @@ int fuji_download_file_ex(struct PtpRuntime *r, int handle, int (info)(void *arg
 	}
 
 	end:;
+	int transfer_rc = rc;
 	if (fuji->transport == FUJI_FEATURE_WIRELESS_COMM) {
 		rc = fuji_get_events(r);
 		if (rc) {
@@ -872,7 +876,7 @@ int fuji_download_file_ex(struct PtpRuntime *r, int handle, int (info)(void *arg
 		ptp_set_prop_value16(r, PTP_DPC_FUJI_CompressSmall_D226, 2);
 	}
 	ptp_mutex_unlock(r);
-	return rc;
+	return transfer_rc ? transfer_rc : rc;
 }
 int fuji_download_file(struct PtpRuntime *r, int handle, int (handle_add)(void *arg, void *buf, unsigned int len, unsigned int offset, unsigned int total_size), void *arg) {
 	return fuji_download_file_ex(r, handle, NULL, handle_add, arg);
