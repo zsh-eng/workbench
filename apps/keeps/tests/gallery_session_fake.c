@@ -9,7 +9,7 @@ static const char *scenario;
 static unsigned int reads;
 static struct PtpUserPriv priv = {.camera_state = 6};
 fujipriv_t *fuji_get(struct PtpRuntime *r) { return &priv; }
-void fuji_session_emit(const char *json) { puts(json); fflush(stdout); }
+void fuji_session_emit(const char *json) { printf("FUJI_EVENT %s\n", json); fflush(stdout); }
 uint8_t *ptp_get_payload(struct PtpRuntime *r) { return payload; }
 unsigned int ptp_get_payload_length(struct PtpRuntime *r) { return sizeof(payload); }
 int ptp_get_object_info(struct PtpRuntime *r, uint32_t handle, struct PtpObjectInfo *oi) {

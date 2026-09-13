@@ -19,7 +19,7 @@ class SessionTests(unittest.TestCase):
                 (downloads / 'photo-7.JPG').write_bytes(b'existing')
             run = subprocess.run([str(WORKER), str(cache), str(downloads), scenario],
                                  input=commands, text=True, capture_output=True, timeout=5)
-            events = [json.loads(line) for line in run.stdout.splitlines()]
+            events = [json.loads(line.removeprefix('FUJI_EVENT ')) for line in run.stdout.splitlines()]
             files = {p.name: p.read_bytes() for p in downloads.iterdir()}
             return run.returncode, events, files
 
@@ -63,7 +63,9 @@ class SessionTests(unittest.TestCase):
         rc, events, _ = self.run_session('thumb 1 8\nquit 2 0\n')
         self.assertEqual(rc, 0)
         self.assertEqual(events[1]['event'], 'error')
-        for command in ('thumb\n', 'x' * 150 + '\n', 'thumb 1 7 extra\n'):
+        for command in ('thumb\n', 'x' * 150 + '\n', 'thumb 1 7 extra\n',
+                        'thumb -1 7\n', 'thumb 4294967297 7\n', 'thumb 1 +7\n',
+                        'thumb 1 4294967303\n', 'thumb 1 7\nthumb 1 42\n', 'quit 1 7\n'):
             self.assertNotEqual(self.run_session(command)[0], 0)
 
     def test_bad_thumbnail_and_metadata_error(self):

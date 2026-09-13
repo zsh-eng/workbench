@@ -42,6 +42,14 @@ static int directory(const char *name) {
     if (!mkdir(name, 0700)) return 0;
     return errno != EEXIST || stat(name, &s) || !S_ISDIR(s.st_mode);
 }
+static int number(const char *text, unsigned int *value) {
+    if (!text[0]) return 1;
+    for (const char *p = text; *p; p++) if (*p < '0' || *p > '9') return 1;
+    errno = 0;
+    unsigned long long parsed = strtoull(text, NULL, 10);
+    if (errno || parsed > UINT32_MAX) return 1;
+    *value = (unsigned int)parsed; return 0;
+}
 static int same_photo(const struct PtpObjectInfo *a, const struct PtpObjectInfo *b) {
     return a->compressed_size == b->compressed_size && a->obj_format == b->obj_format &&
         a->img_width == b->img_width && a->img_height == b->img_height &&
@@ -106,14 +114,17 @@ int fuji_gallery_session(struct PtpRuntime *r, const struct PtpArray *handles,
     fprintf(e.file, "{\"event\":\"ready\",\"cameraState\":%d,\"handles\":[", fuji_get(r)->camera_state);
     for (unsigned int i = 0; i < handles->length; i++) fprintf(e.file, "%s%u", i ? "," : "", handles->data[i]);
     fputs("]}", e.file); end(&e);
-    char line[128]; int rc = 0;
+    char line[128]; int rc = 0; unsigned int last_request = 0;
     while (1) {
         alarm(120); // Explicit idle timeout; no speculative keepalive operation.
         if (!fgets(line, sizeof(line), stdin)) break;
-        char verb[16], extra; unsigned int request, handle;
-        if (!strchr(line, '\n') || sscanf(line, "%15s %u %u %c", verb, &request, &handle, &extra) != 3 || !request) {
+        char verb[16], request_text[16], handle_text[16], extra; unsigned int request, handle;
+        if (!strchr(line, '\n') || sscanf(line, "%15s %15s %15s %c", verb, request_text, handle_text, &extra) != 3 ||
+            number(request_text, &request) || number(handle_text, &handle) || request <= last_request ||
+            (!strcmp(verb, "quit") && handle != 0)) {
             result("fatal", 0, 2, "Malformed session command"); rc = 2; break;
         }
+        last_request = request;
         alarm(!strcmp(verb, "download") ? 300 : 30);
         if (!strcmp(verb, "quit")) { result("done", request, 0, "Disconnected"); break; }
         unsigned int index = 0;
