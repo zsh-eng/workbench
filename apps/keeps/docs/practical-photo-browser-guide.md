@@ -592,7 +592,10 @@ Evidence: [chunking, §§14–15](reverse-engineering-findings.md#14-partial-ima
 
 ## 8. A small architecture that fits the protocol
 
-The following is a design, not the current implementation.
+The following is the target design. The first persistent-session version is
+now implemented and tested offline. See the [implementation record](gallery-session.md)
+for the exact scope and the remaining camera checks. Cross-session photo
+reconciliation and filtered pagination are still design work.
 
 ```text
   SwiftUI picker
@@ -640,7 +643,10 @@ every PTP property or reproduce XApp's internal worker structure.
 
 ## 9. A bounded path to a better prototype
 
-### What exists today
+### Baseline before the persistent-session implementation
+
+This table records the starting point for the build order below. For current
+behavior, use the [implementation and test handover](gallery-session.md).
 
 | Capability | Current position |
 | --- | --- |

@@ -191,24 +191,32 @@ registration used to create it. Rebuild the app after a new pairing.
 
 The app starts offline and can show its previous gallery cache from
 `~/Library/Application Support/FujiGalleryPrototype/gallery-cache`. Switch the
-camera on before you select **Connect Camera** or **Refresh Camera**. The app
+camera on before you select **Connect Camera**. The app
 then changes the Mac's system WiFi connection to the camera network. Internet
 access can pause until macOS returns to the previous network.
 
-The gallery request currently fetches every object that the camera exposes and
-then closes the PTP session. The app shows the newest object first and uses a
-lazy SwiftUI grid, so off-screen thumbnail views are created as you scroll. A
-download starts a new camera session, transfers all selected originals, and
-shows aggregate byte progress across the selection. Keeping the original PTP
-session open for later selections requires a persistent command channel and is
-not part of this prototype yet.
+The app now keeps one PTP session open for browsing and selected-original
+downloads. It reads actual D621 handles, then loads visible thumbnails and a
+small nearby window. The grid preserves camera order, not assumed newest-first
+order. Each connection has new local IDs and cache paths. Cached frames are
+view-only until verified in the current session. Select **Disconnect / Cancel**
+to end the connection; idle sessions close after two minutes.
 
-For direct command-line testing of the same app workflows:
+Preview bars and byte-progress bars move smoothly toward confirmed progress.
+New thumbnails fade into place. Failed originals retain a `.partial` name;
+complete originals are published without overwriting an existing filename.
+
+The persistent workflow is **offline-tested, not yet camera-tested**. See the
+[implementation and test handover](docs/gallery-session.md) for limits, logs,
+the new CLI command channel, and the next bounded camera test.
+
+To try the UI without a camera or any radio operations:
 
 ```sh
-build/fuji-bt-probe gallery /private/tmp/fuji-gallery --limit 0 --timeout 180
-build/fuji-bt-probe download 1,4,9 "$HOME/Downloads" --timeout 300
+open -n build/FujiGallery.app --args --demo
 ```
+
+The demo uses a separate cache and does not write originals to Downloads.
 
 ### Legacy Fudge Android App
 
