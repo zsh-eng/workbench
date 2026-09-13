@@ -8,6 +8,8 @@ only by static analysis. It covers XApp 2.7.6 and the current libfuji probe.
 - **Verified**: observed in a successful physical-camera probe.
 - **XApp**: name or sequence recovered from the XApp 2.7.6 DEX bytecode.
 - **Library**: implemented in libfuji or inherited from earlier camera tests.
+- **Firmware**: recovered by static inspection of the supplied firmware;
+  not proof that a physical session took that path.
 - **Unverified**: a protocol surface exists, but its payload or X-T30 III
   behavior has not been tested.
 
@@ -27,9 +29,10 @@ only by static analysis. It covers XApp 2.7.6 and the current libfuji probe.
 
 2. **WiFi handoff — Verified and XApp**
    - Read SSID from `BF6DC9CF...` and passphrase from `E809256A...`.
-   - Ask the operating system to join that network before the camera starts its
-     access point. XApp uses Android's `WifiNetworkSpecifier`; the prototype
-     uses `networksetup` with a CoreWLAN fallback.
+   - XApp can queue the network request through Android's
+     `WifiNetworkSpecifier` before AP start. The macOS prototype instead
+     starts the AP first and joins after AP-ready; `networksetup` cannot
+     queue an unavailable SSID. It also has a CoreWLAN fallback.
    - Write little-endian `03 00` to `600655E6...`, named
      `CHARACTERISTIC_FF_FUNCTION_LAUNCH_REQUEST` by XApp.
    - Wait for `A68E3F66... = 01 80`, named `CHARACTERISTIC_FF_AP_STATE`.
@@ -71,6 +74,80 @@ only by static analysis. It covers XApp 2.7.6 and the current libfuji probe.
      succeeds, so an interrupted refresh keeps the previous usable manifest.
    - A selected-original operation reopens the temporary BLE, WiFi, and PTP
      session, then downloads all requested handles before it closes the session.
+
+## Connection states and failure boundaries
+
+Use separate states for the following steps. A successful earlier step does
+not prove that the next step is ready.
+
+| Step | Evidence available to the client | What it does not prove |
+| --- | --- | --- |
+| BLE app session | Encrypted status exchange and client-name write complete | Camera AP or PTP listener is ready |
+| AP ready | AP-state notification `01 80` | Mac association, TCP connection, or accepted client identity |
+| Wi-Fi associated | OS confirms association with the camera SSID | A usable route or a reachable listener at `192.168.0.1:55740` |
+| TCP connected | The command socket connection succeeds | Camera peer selection or Fuji initialization succeeds |
+| Fuji/PTP setup | Initialization, OpenSession, and required setup operations succeed | Object-handle listing or thumbnail transfer succeeds |
+| Object list available | Handle enumeration or the library's local list construction succeeds | Every listed object is still available or cached data is current |
+| Transfer complete | Expected object bytes are received and local file handling succeeds | The next session will reuse the same object handles |
+
+**Library:** `fuji_probe_ip` in `lib/cli.c` calls `ptpip_connect`, then
+`fuji_setup`, then `ptp_fuji_get_object_handles`. It prints
+`PTP/IP handshake succeeded.` only inside the successful object-list branch.
+Do not use that line's timestamp as the end of initialization alone. The
+separate errors `TCP connection failed`, `Fuji PTP/IP handshake failed`, and
+`Failed to list object handles` identify different boundaries.
+
+There is an important prototype limit: the non-USB branch of
+`ptp_fuji_get_object_handles` in `lib/fuji.c` does not send GetObjectHandles.
+It builds handles `1..num_objects` from the count already obtained during
+setup. It rejects count zero and -1 as a runtime error. Therefore this
+particular listing error need not mean a new camera request timed out;
+an empty store can also be reported as failure. A constructed handle list
+is not evidence of stable object identity, actual storage enumeration, or
+valid handles after a card change. Verify each object's metadata before
+using persistent cache entries or downloading by a saved handle.
+
+An empty count does not explain every setup stall. The access loop waits
+for `DF00` to leave zero/unknown, independently of `D222`. That loop has no
+local deadline; repeated event response errors can be treated as empty
+progress. The helper's 20-second retry window is checked before launching
+the CLI and after it exits, not as a running-child timer. A separate overall
+helper timeout requests termination. See [the source-level distinction](reverse-engineering-findings.md#324-prototype-access-polling-and-empty-object-handling-are-separate-failures)
+before diagnosing an empty gallery as a blocked camera object store.
+
+**XApp:** CameraConnectModel limits its outer open loop to six calls with
+argument 5000. Its 30000 budget is reduced per call rather than measured
+against a clock. A cancellation flag can also reach its open-success
+analytics branch without a successful open. These are app behaviors, not
+camera timing guarantees. See [the DEX trace](reverse-engineering-findings.md#325-xapp-camera-open-retries-count-attempts-and-cancellation-can-report-success-analytics).
+
+The current Swift app sets `Opening the camera object store over PTP/IP.`
+on Wi-Fi association or a PTP-attempt line, before socket success. Treat that
+text as a broad progress label, not evidence of an object-store fault. A new
+client should emit structured phase-start/phase-end records, with elapsed
+time, attempt ID, operation/transaction ID, and the original error value.
+Keep credentials out of these records.
+
+**Firmware:** the inspected listener path can accept TCP and then use an
+internal ARP command to obtain the peer MAC. Depending on an internal
+controller mode, it either matches that MAC against saved records or fills
+record zero. A separate initialization path can also check the saved client
+name. The mode and record contents cannot be inferred from a TCP success or
+an AP notification. Retain the paired client name; do not invent a mode
+switch or MAC override from these internal implementation details.
+
+The ARP command's 1600 argument sets a 1.6-second worker cancellation timer,
+not a client-visible deadline. Static analysis found a timer-context lifetime
+defect, ignored shell status, and paths that can leave earlier output in the
+caller buffer. These are not confirmed causes of the prototype's failures.
+Do not wait exactly 1.6 seconds and assume the camera has recovered. Use a
+separate client deadline and report the phase that exceeded it. Avoid parallel
+connection attempts against the same camera while its session state is unknown.
+
+For the underlying evidence, read [peer selection](reverse-engineering-findings.md#233-outer-readiness-dispatch-accepts-first-and-resolves-the-peer-mac)
+in section 233, controller policy in section 236, and command handling
+in sections 315–323 of the [firmware findings](reverse-engineering-findings.md).
+This guide does not turn those static paths into physical-camera guarantees.
 
 ## Pairing-specific and reusable state
 
@@ -186,8 +263,11 @@ This is a low-bandwidth file channel. It is separate from WiFi image import.
 - File information is 44 bytes: a null-terminated filename in bytes 0-39 and
   a little-endian 32-bit file size in bytes 40-43.
 - A partial-data packet starts with a little-endian 16-bit sequence and a
-  little-endian 32-bit size. File bytes start at offset 6. A 16-bit checksum
-  follows the data. Sequence `0xFFFF` has special handling.
+  little-endian 32-bit size. File bytes start at offset 6. In the receive path,
+  sequence `0xFFFF` marks the final chunk: the declared size includes its last
+  two bytes, which contain the whole-file unsigned byte sum modulo 65536.
+  Non-final declared regions contain data, not a per-packet checksum. See
+  [the DEX evidence and offline decoder](reverse-engineering-findings.md#4-ble-auxiliary-file-receive-path).
 - Transaction notifications contain a 16-bit state and 16-bit sequence. The
   states are error, start, transferring, file finished, file processing
   finished, all transfers finished, and none.
@@ -241,6 +321,21 @@ available in an XApp WiFi session.
 Treat the property list in `lib/fujiptp.h` as a capability dictionary, not as a
 claim that the X-T30 III permits every property in every transport mode.
 
+### Separate PC-backup protocol
+
+The supplied firmware links its `IMPORT /guest HTTP/1.1` sequence to a
+caller that logs `wifi_pc_backup_start()`. This is evidence of a PC-backup
+path, not a missing XApp gallery handshake step. The existing
+`lib/discovery.c` also names ports 51540, 51541, and 51542 as PC AutoSave
+notify, connect, and register ports. It implements the matching `NOTIFY`,
+`IMPORTER`, and invite-server response fields.
+
+Keep this text protocol separate from the XApp PTP command port 55740.
+The PC-backup request can advertise `DSCPORT:55740`, but shared use of
+that port does not make the discovery or setup sequences interchangeable.
+No live PC-backup test was performed. See
+[firmware caller evidence](reverse-engineering-findings.md#263-named-pc-backup-caller-and-existing-libfuji-counterpart).
+
 ## Supplied firmware artifact
 
 - File: `~/Downloads/FWUP0037.DAT`
@@ -250,10 +345,13 @@ claim that the X-T30 III permits every property in every transport mode.
   double-hex-encoded header. Decoding both hexadecimal layers produces a
   128-byte binary header whose first words are `00058101`, `00055921`, and
   `00058291`. Structured binary data begins at offset `0x204`.
-- Plain string extraction gives little useful protocol information. The file is
-  a firmware container or memory image, not an application-level record of the
-  BLE and PTP sequences. Deeper firmware work must first identify its segment
-  table, load addresses, instruction set, and integrity/signature fields.
+- XOR each byte with `0xff` to obtain a useful analysis view. This exposes
+  ARM64 code, ThreadX and Linux banners, a kernel configuration, and a compressed
+  Linux filesystem. This does not establish the transform for the container
+  header or produce an installable image. See [offline findings](reverse-engineering-findings.md)
+  for offsets, extraction commands, and limits of the evidence.
+- The segment table, load addresses, and integrity/signature fields still need
+  analysis.
 
 Firmware-update writes are intentionally out of scope for live probing until
 that container and the XApp update state machine are understood. A malformed
