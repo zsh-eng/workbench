@@ -20,6 +20,17 @@ void nothing(int x) {}
 pid_t child_pid = -1;
 static FILE *probe_log_file = NULL;
 static char probe_log_path[512];
+static int probe_log_fd = -1;
+
+// Last-resort process deadline: closes sockets through process exit even if a
+// library call never returns. A hard exit is not a graceful CloseSession.
+static void probe_timeout(int sig) {
+	(void)sig;
+	static const char message[] = "FUJI_EVENT {\"event\":\"fatal\",\"message\":\"Operation deadline exceeded; session closed\"}\n";
+	write(STDOUT_FILENO, message, sizeof(message) - 1);
+	if (probe_log_fd >= 0) write(probe_log_fd, message, sizeof(message) - 1);
+	_Exit(124);
+}
 
 enum ProbeTransferMode {
 	PROBE_TRANSFER_NONE,
@@ -93,6 +104,7 @@ static int probe_log_start(int argc, char **argv) {
 		return -1;
 	}
 	setvbuf(probe_log_file, NULL, _IOLBF, 0);
+	probe_log_fd = fileno(probe_log_file);
 	fprintf(probe_log_file, "Started: %s\nCommand:", timestamp);
 	for (int i = 0; i < argc; i++) fprintf(probe_log_file, " %s", argv[i]);
 	fputc('\n', probe_log_file);
@@ -108,6 +120,7 @@ static int probe_log_finish(int rc) {
 		char timestamp[64];
 		strftime(timestamp, sizeof(timestamp), "%Y-%m-%dT%H:%M:%S%z", &local_time);
 		fprintf(probe_log_file, "Finished: %s\nExit status: %d\n", timestamp, rc);
+		probe_log_fd = -1;
 		fclose(probe_log_file);
 		probe_log_file = NULL;
 	}
@@ -701,6 +714,8 @@ int fuji_test_discovery(struct PtpRuntime *r) {
 
 static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, const char *client_name,
 	unsigned int limit, struct ProbeTransfer *transfer, struct ProbeBatch *batch) {
+	signal(SIGALRM, probe_timeout);
+	alarm(45);
 	struct PtpRuntime *r = fuji_ptp_new(PTP_IP_USB);
 	if (r == NULL) {
 		probe_print(stderr, "Failed to create PTP runtime\n");
@@ -712,6 +727,7 @@ static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, cons
 
 	probe_print(stdout, "Connecting to %s:%d in %s mode...\n", ip_addr, FUJI_CMD_IP_PORT,
 		transport == FUJI_FEATURE_XAPP_WIRELESS_COMM ? "XApp" : "legacy wireless");
+	probe_print(stdout, "PHASE tcp_connect\n");
 	int rc = ptpip_connect(r, ip_addr, FUJI_CMD_IP_PORT, 1);
 	if (rc) {
 		probe_print(stderr, "TCP connection failed (%d)\n", rc);
@@ -728,10 +744,12 @@ static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, cons
 	}
 
 	struct PtpArray *handles = NULL;
+	probe_print(stdout, "PHASE object_list\n");
 	rc = ptp_fuji_get_object_handles(r, &handles);
 	if (rc) {
 		probe_print(stderr, "Failed to list object handles (%d)\n", rc);
 	} else {
+		alarm(300);
 		probe_print(stdout, "PTP/IP handshake succeeded.\n");
 		probe_print(stdout, "Camera state: %d\n", fuji_get(r)->camera_state);
 		probe_print(stdout, "Object count: %u\n", handles->length);
@@ -768,9 +786,11 @@ static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, cons
 	}
 
 	free(handles);
+	alarm(5);
 	ptp_close_session(r);
 	ptpip_device_close(r);
 	ptp_close(r);
+	alarm(0);
 	return rc;
 }
 

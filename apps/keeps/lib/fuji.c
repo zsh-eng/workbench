@@ -343,6 +343,7 @@ static int fuji_xapp_config_gallery(struct PtpRuntime *r) {
 // Assumes cmd socket is valid
 int fuji_setup(struct PtpRuntime *r, const char *client_name) {
 	fujipriv_t *fuji = fuji_get(r);
+	app_print(r, "PHASE initialize");
 
 	app_print(r, "Waiting on the camera...");
 	app_print(r, "Make sure you pressed OK.");
@@ -372,6 +373,7 @@ int fuji_setup(struct PtpRuntime *r, const char *client_name) {
 	// Unlike what the PTP standard specifies
 	r->session++;
 	r->transaction = 1;
+	app_print(r, "PHASE session_open");
 	rc = ptp_send(r, &(struct PtpCommand){
 		.code = PTP_OC_OpenSession,
 		.params = {r->session},
@@ -401,8 +403,17 @@ int fuji_setup(struct PtpRuntime *r, const char *client_name) {
 	if (rc) return rc;
 
 	if (fuji->camera_state == FUJI_WAIT_FOR_ACCESS || fuji->camera_state == -1) {
+		struct timespec access_started, now;
+		clock_gettime(CLOCK_MONOTONIC, &access_started);
+		app_print(r, "PHASE access_wait");
 		app_print(r, "Press OK to allow access.");
 		while (fuji->camera_state == FUJI_WAIT_FOR_ACCESS  || fuji->camera_state == -1) {
+			clock_gettime(CLOCK_MONOTONIC, &now);
+			if (app_check_thread_cancel(r)) return PTP_CANCELED;
+			if (now.tv_sec - access_started.tv_sec >= 20) {
+				app_print(r, "Camera access deadline exceeded (20 seconds).");
+				return PTP_IO_ERR;
+			}
 			rc = fuji_get_events(r);
 			if (rc) return rc;
 			PTP_SLEEP(100);
@@ -411,6 +422,7 @@ int fuji_setup(struct PtpRuntime *r, const char *client_name) {
 		app_print(r, "Your camera loves you.");
 	}
 
+	app_print(r, "PHASE gallery_setup");
 	rc = ptp_get_prop_value(r, PTP_DPC_FUJI_GetObjectVersion_DF22);
 	if (rc) return rc;
 	fuji->get_object_version = ptp_parse_prop_value(r);
@@ -872,12 +884,13 @@ int ptp_fuji_get_object_handles(struct PtpRuntime *r, struct PtpArray **a) {
 		return ptp_get_object_handles(r, -1, 0x0, 0x0, a);
 	} else {
 		// By this point num_objects should be known
-		if (fuji->num_objects == 0 || fuji->num_objects == -1) {
+		if (fuji->num_objects < 0) {
 			return PTP_RUNTIME_ERR;
 		}
 
 		// (Object handle 0x0 is invalid, as per PTP spec)
 		struct PtpArray *list = malloc(sizeof(int) * fuji->num_objects + sizeof(struct PtpArray));
+		if (list == NULL) return PTP_RUNTIME_ERR;
 		list->length = fuji->num_objects;
 		for (int i = 0; i < fuji->num_objects; i++) {
 			list->data[i] = i + 1;

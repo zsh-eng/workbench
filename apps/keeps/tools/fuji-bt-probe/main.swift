@@ -344,6 +344,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     private var ptpRetryTimer: Timer?
     private var ptpDeadline: Date?
     private var ptpAttempt = 0
+    private var finishing = false
 
     private var isHandoffWorkflow: Bool {
         options.command == .handoff || options.isAutomatedPTPWorkflow
@@ -1296,20 +1297,38 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     }
 
     private func finish(status: Int32) {
+        guard !finishing else { return }
+        finishing = true
+        stage = .complete
         timeoutTimer?.invalidate()
         bleReconnectTimer?.invalidate()
         wifiJoinTimer?.invalidate()
         readyAssociationTimer?.invalidate()
         ptpRetryTimer?.invalidate()
         if let ptpProcess, ptpProcess.isRunning {
+            ptpProcess.terminationHandler = nil
             ptpProcess.terminate()
+            // Reap the child before exit. Escalate only this owned child if a
+            // native call does not respond to SIGTERM.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                if ptpProcess.isRunning { kill(ptpProcess.processIdentifier, SIGKILL) }
+            }
+            DispatchQueue.global().async {
+                ptpProcess.waitUntilExit()
+                DispatchQueue.main.async {
+                    self.logger.finish(status: status)
+                    exit(status)
+                }
+            }
         }
         central.stopScan()
         if let selectedPeripheral, selectedPeripheral.state == .connected {
             central.cancelPeripheralConnection(selectedPeripheral)
         }
-        logger.finish(status: status)
-        exit(status)
+        if ptpProcess?.isRunning != true {
+            logger.finish(status: status)
+            exit(status)
+        }
     }
 }
 

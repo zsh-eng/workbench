@@ -307,7 +307,15 @@ private final class GalleryController: ObservableObject {
 
     private func consumeLine(_ line: String, operation: String) {
         guard !line.isEmpty else { return }
-        if line.contains("ERROR:") || line.contains("failed after PTP/IP started") {
+        if line.contains("PHASE ") {
+            phase = .openingPTP
+            if line.contains("tcp_connect") { detail = "Connecting to the camera photo service." }
+            else if line.contains("initialize") { detail = "Identifying this Mac to the photo service." }
+            else if line.contains("session_open") { detail = "Opening the PTP session." }
+            else if line.contains("access_wait") { detail = "Waiting for camera access (up to 20 seconds)." }
+            else if line.contains("gallery_setup") { detail = "Configuring picture browsing." }
+            else if line.contains("object_list") { detail = "Reading the object list." }
+        } else if line.contains("ERROR:") || line.contains("failed after PTP/IP started") || line.contains("\"event\":\"fatal\"") {
             phase = .error
             detail = line.replacingOccurrences(of: "ERROR: ", with: "")
         } else if line.contains("Reconnecting to saved camera") || line.contains("BLE connection established") {
@@ -321,7 +329,7 @@ private final class GalleryController: ObservableObject {
             detail = "macOS is joining the camera network. Internet access can pause."
         } else if line.contains("macOS is associated") || line.contains("PTP ") && line.contains("attempt") {
             phase = .openingPTP
-            detail = "Opening the camera object store over PTP/IP."
+            detail = "Connecting to the camera photo service."
         } else if line.contains("PTP/IP handshake succeeded") {
             phase = operation == "download" ? .downloading : .loadingGallery
             detail = operation == "download"
