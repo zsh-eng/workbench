@@ -181,11 +181,13 @@ final class GalleryController: ObservableObject {
 
     func toggle(_ item: GalleryItem) {
         guard canSelect(item), downloadCount == 0 else { return }
+        if downloadProgress == 1 { downloadProgress = 0; downloadProgressText = "" }
         if !selected.insert(item.id).inserted { selected.remove(item.id) }
     }
 
     func selectAll() {
         guard downloadCount == 0 else { return }
+        if downloadProgress == 1 { downloadProgress = 0; downloadProgressText = "" }
         let eligible = Set(items.filter(canSelect).map(\.id))
         selected = selected == eligible ? [] : eligible
     }

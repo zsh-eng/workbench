@@ -280,7 +280,7 @@ private struct ContentView: View {
                     .foregroundStyle(Palette.muted)
             }
             Spacer()
-            if controller.phase == .downloading {
+            if controller.phase == .downloading || controller.downloadProgress == 1 {
                 VStack(alignment: .trailing, spacing: 7) {
                     HStack(spacing: 12) {
                         Text(controller.galleryProgress)
@@ -427,7 +427,7 @@ private extension View {
 @main
 private struct FujiGalleryApp: App {
     var body: some Scene {
-        WindowGroup("Fuji Gallery") {
+        Window("Fuji Gallery", id: "gallery") {
             ContentView()
         }
         .windowStyle(.hiddenTitleBar)
