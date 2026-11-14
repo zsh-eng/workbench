@@ -30,6 +30,7 @@ import {
 } from "@/features/reader/scroll/reading-mode-preference";
 import { useReaderSettings } from "@/hooks/use-reader-settings";
 import { setDebugEnabled, useDebugEnabled } from "@/lib/debug-preference";
+import { HighlightStyleGroup } from "@/features/reader/marker/HighlightStyle";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { PAPER_LABELS } from "@/lib/reader-papers";
 import { cn } from "@/lib/utils";
@@ -38,6 +39,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Highlighter,
   MonitorSmartphone,
   Palette,
   Type,
@@ -48,6 +50,7 @@ import { Link } from "react-router-dom";
 
 const SECTIONS: { id: string; label: string; icon: LucideIcon }[] = [
   { id: "appearance", label: "Paper", icon: Palette },
+  { id: "highlights", label: "Highlights", icon: Highlighter },
   { id: "type", label: "Type", icon: Type },
   { id: "page", label: "Page", icon: BookOpen },
   { id: "book-styles", label: "Book styles", icon: BookMarked },
@@ -211,6 +214,12 @@ export function Settings() {
                 <PaperChoices />
               </SettingsGroup>
             </SettingsSection>
+
+            <HighlightStyleGroup
+              id="highlights"
+              description="Drawn as a highlighter draws them: the nib shapes each stroke's ends, and the mark lays it over, under or through the words."
+              className={SECTION_SCROLL_MARGIN}
+            />
 
             <SettingsSection
               id="type"

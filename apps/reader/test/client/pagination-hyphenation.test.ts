@@ -34,7 +34,14 @@ describe("the book's language", () => {
     expect(resolveHyphenationPatterns(language)).toBe(patterns);
   });
 
-  it.each([undefined, "", "und", "zh-CN", "ja"])(
+  it.each([undefined, "", "und", "UND", "mul", "zxx"])(
+    "%s names no language, so a book takes English's patterns",
+    (language) => {
+      expect(resolveHyphenationPatterns(language)).toBe("en-us");
+    },
+  );
+
+  it.each(["zh-CN", "ja"])(
     "%s has no patterns, so a book justifies without hyphens",
     async (language) => {
       expect(resolveHyphenationPatterns(language)).toBeNull();

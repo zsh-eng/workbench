@@ -295,6 +295,34 @@ test.describe("on a phone", () => {
       "another device",
     );
   });
+
+  test("the account menu reads Activity while it's open, so Activity opens with its books", async ({
+    page,
+    remote,
+    localBook,
+  }) => {
+    await twoDevices(page, remote, localBook.id);
+    const menu = await openAccountMenu(page);
+    // Long enough to load Activity and read its books while the menu is up.
+    await page.waitForTimeout(500);
+    // Whether the books were there when Activity first drew.
+    await page.evaluate(() => {
+      const seen = window as unknown as { firstActivity?: boolean };
+      new MutationObserver((_, observer) => {
+        const body = document.querySelector("[data-activity-history]");
+        if (!body) return;
+        seen.firstActivity = !!body.querySelector("[data-activity-book]");
+        observer.disconnect();
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await menu.getByRole("menuitem", { name: "Activity", exact: true }).click();
+    await expectBooks(await waitForSheet(page, "Activity"));
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { firstActivity?: boolean }).firstActivity,
+      ),
+    ).toBe(true);
+  });
 });
 
 test.describe("on a desktop", () => {

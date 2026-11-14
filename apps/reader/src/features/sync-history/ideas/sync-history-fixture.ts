@@ -288,8 +288,11 @@ export function createSample(now = Date.now()) {
     pending,
     iPhoneSyncs,
     /** Where each device's place is, for the books that sample one. */
-    placeOf: (deviceId: string | null, bookId: string) =>
-      SAMPLE_PLACES[`${deviceId ?? "here"}:${bookId}`],
+    placeOf: (deviceId: string | null, bookId: string) => {
+      const progress = SAMPLE_PLACES[`${deviceId ?? "here"}:${bookId}`];
+      // Each sampled place moved today.
+      return progress === undefined ? undefined : { progress, movedAt: now };
+    },
     /** Reader's describer reads this in place of the database; the iPhone's records join it. */
     lookup: {
       records,

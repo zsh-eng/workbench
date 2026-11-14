@@ -121,15 +121,36 @@ function list(parts: readonly string[]): string {
     : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 }
 
+/** Where a device's place in a book is, and when it last moved there. */
+export interface DevicePlace {
+  /** From 0 to 1, once that device has paginated the whole book. */
+  progress?: number;
+  movedAt: number;
+}
+
+/**
+ * The place a row of `day` can show: only the day the place last moved.
+ * Its reading progress also syncs when a book opens or goes to the
+ * background, and with reading time and status, none of which move it;
+ * and on an earlier day it was somewhere else, which is not kept.
+ */
+export function placeMovedOn(
+  place: DevicePlace | undefined,
+  day: number,
+): DevicePlace | undefined {
+  return place && startOfDay(place.movedAt) === day ? place : undefined;
+}
+
 /**
  * One device's changes to a book, a line for each kind: "Added to your
  * library", "3 highlights and a bookmark", "Edited a note", "Removed 16
- * notes", "Your place, 42%". `place` is where that device's reading
- * position now is in the book, from 0 to 1, if it is known.
+ * notes", "Your place, 42%". `moved` is that device's place when it moved
+ * on this line's day (`placeMovedOn`); otherwise its reading progress says
+ * nothing, and alone it says the book was opened.
  */
 export function lineClauses(
   changes: readonly BookChange[],
-  place: number | undefined,
+  moved: DevicePlace | undefined,
 ): string[] {
   const book = changes.find((change) => change.kind === "book");
   const others = changes.filter(
@@ -144,7 +165,7 @@ export function lineClauses(
   const added = of("added");
   const edited = of("changed");
   const removed = of("removed");
-  const moved = changes.some(
+  const progressed = changes.some(
     (change) => change.kind === "progress" && change.verb !== "removed",
   );
   const clauses = [
@@ -153,12 +174,14 @@ export function lineClauses(
     added,
     edited && `edited ${edited}`,
     removed && `removed ${removed}`,
-    moved &&
-      (place === undefined
+    progressed &&
+      moved &&
+      (moved.progress === undefined
         ? "your place moved"
-        : `your place,\u00a0${Math.round(place * 100)}%`),
+        : `your place,\u00a0${Math.round(moved.progress * 100)}%`),
   ].filter((clause): clause is string => Boolean(clause));
-  return (clauses.length ? clauses : ["book details updated"]).map(
-    (clause) => clause.charAt(0).toUpperCase() + clause.slice(1),
-  );
+  const alone = progressed && !book && others.length === 0;
+  return (
+    clauses.length ? clauses : [alone ? "opened" : "book details updated"]
+  ).map((clause) => clause.charAt(0).toUpperCase() + clause.slice(1));
 }

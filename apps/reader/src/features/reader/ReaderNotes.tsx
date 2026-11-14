@@ -44,6 +44,7 @@ import {
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
 import { ArrowUp, ArrowUpDown, Check, X } from "lucide-react";
+import { deviceClass } from "@workbench/elements/size-class";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { MOTION } from "@/lib/motion";
 import { UNDO_SECONDS } from "@/components/UndoToast";
@@ -615,9 +616,23 @@ export function ReaderNotes({
   }, [tracksKeyboard]);
 
   // Desktop keeps its panel mounted for the sidebar exit. Focus only when
-  // the notebook opens; ordinary edits and the exit must not move focus.
+  // the notebook opens; ordinary edits and the exit must not move focus. A
+  // tablet raises its keyboard for a focused field, over half the notebook,
+  // so there the field takes focus only when the notebook opens to write a
+  // note (Note on a passage opens the composer first), not to read.
+  const opensToWrite = useRef(false);
   useLayoutEffect(() => {
-    if (desktop && open && notebook)
+    if (!desktop || !open) {
+      opensToWrite.current = false;
+      return;
+    }
+    if (!notebook) {
+      opensToWrite.current = true;
+      return;
+    }
+    const write = opensToWrite.current;
+    opensToWrite.current = false;
+    if (write || deviceClass() === "desktop")
       sidebarInput.current?.focus({ preventScroll: true });
   }, [desktop, open, notebook]);
 

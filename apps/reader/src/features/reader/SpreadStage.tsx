@@ -34,9 +34,10 @@ import { paperGrainStyle, type PaperGrain } from "./paper/paper-grain";
 import type {
   LeafGrip,
   PageTurnStyle,
+  HighlightNib,
   PaperInk,
-  PaperMarks,
 } from "./paper/paper-preference";
+import type { HighlightMark } from "./marker/marker-geometry";
 import type { LeafTurnState } from "./paper/PaperTurn";
 import type { PageFeel } from "./paper/use-page-feel";
 import { getSpreadContentKey } from "./spread-identity";
@@ -91,8 +92,9 @@ interface SpreadStageProps {
   paper?: PaperGrain;
   /** Where the ink sits in the grain (Debug); see paper/paper-preference. */
   ink?: PaperInk;
-  /** How highlights look on paper with grain (Debug). */
-  marks?: PaperMarks;
+  /** The pen highlights are drawn with, and its mark. */
+  nib?: HighlightNib;
+  mark?: HighlightMark;
   /** Where a hand holds the leaf (Debug curl). */
   grip?: LeafGrip;
   /** The book's stacks either side of the leaf (Debug curl). */
@@ -140,7 +142,8 @@ export function SpreadStage({
   pageTurn = "slide",
   paper = "off",
   ink = "on",
-  marks = "flat",
+  nib = "plain",
+  mark = "highlight",
   grip = "anywhere",
   bookBlock = false,
   showThrough = true,
@@ -254,7 +257,8 @@ export function SpreadStage({
     paddingRightPx,
     paper,
     ink,
-    marks,
+    nib,
+    mark,
   };
 
   const handlePageContentClick: MouseEventHandler<HTMLDivElement> = (event) => {

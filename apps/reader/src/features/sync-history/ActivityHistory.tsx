@@ -9,7 +9,15 @@ import { Popover } from "@base-ui/react/popover";
 import type { Job } from "@workbench/background-activity";
 import { useActivity } from "@workbench/background-activity/react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { useCallback, useMemo, type ReactNode, type RefObject } from "react";
+import {
+  createContext,
+  use,
+  useCallback,
+  useMemo,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import type { DevicePlace } from "./book-activity";
 import { BookActivityList } from "./BookActivityList";
 import { useSyncDeviceNames } from "./device-names";
 import { useReaderSyncHistory } from "./use-reader-sync-history";
@@ -79,16 +87,28 @@ export function ActivityHistoryBody({
   );
 }
 
-/** Where each device's place is in each book, from its reading checkpoint. */
+/**
+ * Where each device's place is in each book, and when it moved there, from
+ * its reading checkpoint. A checkpoint saved before `movedAt` moved at its
+ * last save or before.
+ */
 function usePlaces(localId: string) {
   const checkpoints = useLiveQuery(() => db.readingCheckpoints.toArray(), []);
   const places = useMemo(
     () =>
-      new Map(
+      new Map<string, DevicePlace>(
         (checkpoints ?? []).flatMap((checkpoint) =>
-          checkpoint.isDeleted || checkpoint.bookProgress === undefined
+          checkpoint.isDeleted
             ? []
-            : [[checkpoint.id, checkpoint.bookProgress] as const],
+            : [
+                [
+                  checkpoint.id,
+                  {
+                    progress: checkpoint.bookProgress,
+                    movedAt: checkpoint.movedAt ?? checkpoint.lastRead,
+                  },
+                ] as const,
+              ],
         ),
       ),
     [checkpoints],
@@ -100,18 +120,40 @@ function usePlaces(localId: string) {
   );
 }
 
-function LiveBooks({ offline }: { offline: boolean }) {
+interface LiveHistory {
+  history: ReturnType<typeof useReaderSyncHistory>;
+  names: ReturnType<typeof useSyncDeviceNames>;
+  placeOf: ReturnType<typeof usePlaces>;
+}
+
+const LiveHistoryContext = createContext<LiveHistory | null>(null);
+
+/**
+ * Reads the history while Activity is mounted, open or not: Account mounts
+ * it as its menu opens, so the journal and its books are read while the
+ * menu is up and Activity opens with them.
+ */
+function LiveHistoryProvider({ children }: { children: ReactNode }) {
   const history = useReaderSyncHistory();
   const names = useSyncDeviceNames();
   const placeOf = usePlaces(names.localId);
+  const live = useMemo(
+    () => ({ history, names, placeOf }),
+    [history, names, placeOf],
+  );
+  return <LiveHistoryContext value={live}>{children}</LiveHistoryContext>;
+}
+
+function LiveBooks({ offline }: { offline: boolean }) {
+  const live = use(LiveHistoryContext);
   // Nothing until the journal and its books are read, so titles don't change under you.
-  if (!history.loaded) return null;
+  if (!live?.history.loaded) return null;
   return (
     <BookActivityList
-      history={history}
-      names={names}
+      history={live.history}
+      names={live.names}
       renderCover={(bookId) => <LibraryCover bookId={bookId} />}
-      placeOf={placeOf}
+      placeOf={live.placeOf}
       offline={offline}
     />
   );
@@ -145,17 +187,15 @@ export function ActivityHistory({
       {words}
     </span>
   );
-  if (isMobile)
-    return (
-      // The sheet fits its books, up to the screen's height.
-      <DetentSheet isOpen={open} onOpenChange={onOpenChange} title="Activity">
-        <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
-          {status && <p className="-mt-1 pb-1 text-center">{status}</p>}
-          <ActivityHistoryBody recent={recent} />
-        </div>
-      </DetentSheet>
-    );
-  return (
+  const surface = isMobile ? (
+    // The sheet fits its books, up to the screen's height.
+    <DetentSheet isOpen={open} onOpenChange={onOpenChange} title="Activity">
+      <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
+        {status && <p className="-mt-1 pb-1 text-center">{status}</p>}
+        <ActivityHistoryBody recent={recent} />
+      </div>
+    </DetentSheet>
+  ) : (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Portal>
         <Popover.Positioner
@@ -179,5 +219,10 @@ export function ActivityHistory({
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
+  );
+  return recent ? (
+    surface
+  ) : (
+    <LiveHistoryProvider>{surface}</LiveHistoryProvider>
   );
 }

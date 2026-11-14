@@ -30,6 +30,8 @@ interface ReaderSheetHostProps {
   searchPanel?: ReactNode;
   /** Pages or Scroll (Debug mode), for Appearance's Page tab. */
   layoutControl?: ReactNode;
+  /** Highlights, for Appearance's Paper tab. */
+  paperControl?: ReactNode;
   onCopyDebugDump?: () => void;
   /** The desktop header control that opens the tools sidebar. */
   toolsTriggerRef: RefObject<HTMLButtonElement | null>;
@@ -59,6 +61,7 @@ export function ReaderSheetHost({
   notesPanel,
   searchPanel,
   layoutControl,
+  paperControl,
   toolsTriggerRef,
 }: ReaderSheetHostProps) {
   const [settingsTab, setSettingsTab] =
@@ -79,6 +82,7 @@ export function ReaderSheetHost({
         notesPanel={notesPanel}
         searchPanel={searchPanel}
         layoutControl={layoutControl}
+        paperControl={paperControl}
         onCopyDebugDump={onCopyDebugDump}
         triggerRef={toolsTriggerRef}
       />
@@ -124,6 +128,7 @@ export function ReaderSheetHost({
           activeTab={settingsTab}
           onActiveTabChange={setSettingsTab}
           layoutControl={layoutControl}
+          paperControl={paperControl}
           // A detent sheet fits the tab.
           className="mt-0 h-auto"
         />

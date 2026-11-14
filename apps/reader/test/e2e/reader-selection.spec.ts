@@ -343,6 +343,77 @@ test("a triple-click highlights a paragraph over the page break", async ({
   expect(await highlightedText(page)).toBe(await paragraphText(page, blockId!));
 });
 
+test("a double-click on either half of a word broken over two lines selects the word", async ({
+  page,
+  localBook,
+}) => {
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await openLocalBook(page, localBook.id);
+
+  // A line that ends in a hyphen the book doesn't have, and the points
+  // over the last letter before it and the first letter after it.
+  const brokenWord = () =>
+    page.evaluate((spreadSelector) => {
+      const textNodes = (line: Element) => {
+        const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+        const nodes: Text[] = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode as Text);
+        return nodes.filter((node) => node.length > 0);
+      };
+      const centre = (node: Text, offset: number) => {
+        const range = document.createRange();
+        range.setStart(node, offset);
+        range.setEnd(node, offset + 1);
+        const box = range.getBoundingClientRect();
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      };
+      for (const line of document.querySelectorAll(
+        `${spreadSelector} [data-reader-hyphen]`,
+      )) {
+        const lines = [
+          ...line.parentElement!.querySelectorAll("[data-reader-line]"),
+        ];
+        const next = lines[lines.indexOf(line) + 1];
+        const head = line.textContent!.match(/(\p{L}+)-$/u)?.[1];
+        const tail = next?.textContent!.match(/^\p{L}+/u)?.[0];
+        const last = textNodes(line).at(-1);
+        const first = next && textNodes(next)[0];
+        if (!head || !tail || !last || !first) continue;
+        const before = centre(last, last.length - 2);
+        const after = centre(first, 0);
+        if (before.y < 120 || after.y > innerHeight - 120) continue;
+        return { word: head + tail, head, tail, before, after };
+      }
+      return null;
+    }, CURRENT_SPREAD);
+  let found = await brokenWord();
+  for (let turn = 0; turn < 12 && !found; turn++) {
+    await nextSpread(page);
+    found = await brokenWord();
+  }
+  expect(found).toBeTruthy();
+  await page.mouse.move(640, 300);
+  await expect(page.locator("[data-reader-footer]")).toHaveCount(0);
+
+  for (const point of [found!.before, found!.after]) {
+    await page.evaluate(() => getSelection()!.removeAllRanges());
+    await page.mouse.dblclick(point.x, point.y);
+    await expect
+      .poll(() => page.evaluate(() => getSelection()!.toString()))
+      .toBe(`${found!.head}-\n${found!.tail}`);
+    // The book has no hyphen there, and a copy takes the word as it is.
+    await page.keyboard.press("ControlOrMeta+c");
+    await expect
+      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(found!.word);
+  }
+
+  await page.getByRole("button", { name: "Highlight with yellow" }).click();
+  await expect
+    .poll(() => highlightedText(page))
+    .toBe(`${found!.head}-${found!.tail}`);
+});
+
 test.describe("on a phone", () => {
   test.use({
     viewport: { width: 390, height: 844 },

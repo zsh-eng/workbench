@@ -8,6 +8,14 @@
   color-scheme: light;
   background-color: var(--background);
 
+  /* Each ink at full strength, which an underline's or strike's narrower
+     band is mixed toward (App.css): mid-tone on a light page (yellow
+     lighter, as a dark yellow is brown), pale on a dark one. */
+  --yellow-line: oklch(0.8 0.16 100);
+  --green-line: oklch(0.66 0.17 150);
+  --blue-line: oklch(0.66 0.17 234);
+  --magenta-line: oklch(0.66 0.17 352);
+
   --sidebar-panel-radius: 1.75rem;
   --sidebar-panel-content-inset: 0.5rem;
 }
@@ -20,8 +28,27 @@
   );
 }
 
+/* The surface takes no text selection, so a tap on a control never selects
+   it. Its fields still need their caret and selection, through which a
+   mobile keyboard edits. */
+[data-slot="reader-tools-surface"] :is(input, textarea) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 :root:is(.dark, .night, .flexoki-dark) {
   color-scheme: dark;
+
+  --yellow-line: oklch(0.8 0.13 90);
+  --green-line: oklch(0.8 0.13 155);
+  --blue-line: oklch(0.8 0.13 238);
+  --magenta-line: oklch(0.8 0.13 352);
+}
+
+/* The paper's own selection, not the browser's: a soft blue under words
+   that keep their colour. */
+::selection {
+  background-color: var(--selection);
 }
 
 @theme inline {
@@ -116,14 +143,19 @@
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
 
-  /* Colours for the highlights. These are taken from shadcn/ui theme page.
-    Note: if the highlight colours are not defined in the theme classes,
-    it means we just use the root colours.
-    */
-  --yellow-secondary: oklch(0.905 0.182 98.111);
-  --blue-secondary: oklch(0.809 0.105 251.813);
-  --green-secondary: oklch(0.871 0.15 154.449);
-  --magenta-secondary: oklch(0.81 0.117 11.638);
+  /* Highlights are one set of highlighter inks laid on each paper: yellow
+     oklch(0.91 0.19 100), green (0.86 0.19 150), blue (0.8 0.13 234) and
+     magenta (0.79 0.15 352). A light paper takes the ink as a marker's
+     wash, mixed in OKLab, yellow 80% and the rest 64%, so a warm paper
+     warms it. Selection is a blue, oklch(0.64 0.18 260), at 24%, apart from
+     the blue highlight. Text keeps its colour and reads 11:1 or more on
+     every fill. Written as plain colours, not color-mix(), for Paper's
+     pigment canvas (see .reader-marks-canvas). */
+  --yellow-secondary: oklch(0.928 0.152 100);
+  --green-secondary: oklch(0.91 0.122 150);
+  --blue-secondary: oklch(0.872 0.083 234);
+  --magenta-secondary: oklch(0.866 0.096 352);
+  --selection: oklch(0.914 0.043 260);
 }
 
 .dark {
@@ -154,11 +186,19 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
-  /* Reuse the established dark reading palette for legible marked text. */
-  --yellow-secondary: #664d01;
-  --blue-secondary: #163b66;
-  --green-secondary: #3d4c07;
-  --magenta-secondary: #641f46;
+  /* A dark paper can't take a bright wash without dimming the words on
+     it, and a dark yellow is brown. So the band is deep and clean, and the
+     words on it are lit in a pale tint of the same ink, 40% in white: they
+     carry the colour and read 8:1 or more. Selection is its blue at 46%. */
+  --yellow-secondary: oklch(0.38 0.08 88);
+  --green-secondary: oklch(0.37 0.08 155);
+  --blue-secondary: oklch(0.37 0.08 238);
+  --magenta-secondary: oklch(0.37 0.09 352);
+  --yellow-secondary-foreground: oklch(0.964 0.076 100);
+  --green-secondary-foreground: oklch(0.944 0.076 150);
+  --blue-secondary-foreground: oklch(0.92 0.052 234);
+  --magenta-secondary-foreground: oklch(0.916 0.06 352);
+  --selection: oklch(0.373 0.083 260);
 }
 
 .night {
@@ -191,11 +231,17 @@
   --sidebar-border: oklch(1 0 0 / 14%);
   --sidebar-ring: oklch(0.68 0 0);
 
-  /* Keep highlight fills subdued against the true-black page. */
-  --yellow-secondary: color-mix(in srgb, #664d01 85%, var(--background));
-  --blue-secondary: #163b66;
-  --green-secondary: #3d4c07;
-  --magenta-secondary: #641f46;
+  /* Dark's highlights, dimmer for the true-black page; the words are lit
+     from Night's own grey, 40% ink, and read 7:1 or more. */
+  --yellow-secondary: oklch(0.29 0.065 88);
+  --green-secondary: oklch(0.28 0.065 155);
+  --blue-secondary: oklch(0.28 0.065 238);
+  --magenta-secondary: oklch(0.28 0.075 352);
+  --yellow-secondary-foreground: oklch(0.832 0.076 100);
+  --green-secondary-foreground: oklch(0.812 0.076 150);
+  --blue-secondary-foreground: oklch(0.788 0.052 234);
+  --magenta-secondary-foreground: oklch(0.784 0.06 352);
+  --selection: oklch(0.256 0.072 260);
 }
 
 /* Invert images in dark mode */
@@ -308,18 +354,20 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
+  /* The highlight inks on Flexoki's paper (see :root). */
   --yellow-primary: hsl(45 99% 34%);
-  --yellow-secondary: #eccb60;
+  --yellow-secondary: oklch(0.926 0.155 100);
   --green-primary: hsl(73 84% 27%);
-  --green-secondary: #bec97e;
+  --green-secondary: oklch(0.907 0.125 148);
   --cyan-primary: hsl(175 57% 33%);
   --cyan-secondary: hsl(175 49% 45%);
   --blue-primary: hsl(212 68% 39%);
-  --blue-secondary: #92bfdb;
+  --blue-secondary: oklch(0.868 0.079 231);
   --purple-primary: hsl(259 42% 43%);
   --purple-secondary: hsl(251 40% 64%);
   --magenta-primary: hsl(326 55% 41%);
-  --magenta-secondary: #f4a4c2;
+  --magenta-secondary: oklch(0.862 0.095 355);
+  --selection: oklch(0.906 0.045 258);
 }
 
 .flexoki-dark {
@@ -351,18 +399,25 @@
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
+  /* Dark's highlights (see .dark). Its words are dimmer than Dark's, so
+     the lit ones stand further out: 8:1 or more. */
   --yellow-primary: hsl(45 82% 45%);
-  --yellow-secondary: #664d01;
+  --yellow-secondary: oklch(0.38 0.08 88);
   --green-primary: hsl(72 46% 41%);
-  --green-secondary: #3d4c07;
+  --green-secondary: oklch(0.37 0.08 155);
   --cyan-primary: hsl(175 49% 45%);
   --cyan-secondary: hsl(175 57% 33%);
   --blue-primary: hsl(208 49% 50%);
-  --blue-secondary: #163b66;
+  --blue-secondary: oklch(0.37 0.08 238);
   --purple-primary: hsl(251 40% 64%);
   --purple-secondary: hsl(259 42% 43%);
   --magenta-primary: hsl(329 54% 59%);
-  --magenta-secondary: #641f46;
+  --magenta-secondary: oklch(0.37 0.09 352);
+  --yellow-secondary-foreground: oklch(0.964 0.076 100);
+  --green-secondary-foreground: oklch(0.944 0.076 150);
+  --blue-secondary-foreground: oklch(0.92 0.052 234);
+  --magenta-secondary-foreground: oklch(0.916 0.06 352);
+  --selection: oklch(0.386 0.082 260);
 }
 
 /* Workbench's toast and Undo countdown (@workbench/elements/toast), in the

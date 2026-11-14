@@ -18,6 +18,7 @@ import { ReaderSheetHost } from "./ReaderSheetHost";
 import { ReaderStateScreen } from "./ReaderStateScreen";
 import { SpreadStage, type PageTurner } from "./SpreadStage";
 import { PaperRow } from "./paper/PaperRow";
+import { HighlightStyleGroup } from "./marker/HighlightStyle";
 import { resolvePaper, usePaperPreference } from "./paper/paper-preference";
 import { ReaderProgressPeek } from "./footer/ReaderProgressPeek";
 import { ReaderFooter } from "./footer";
@@ -609,7 +610,8 @@ export function Reader() {
                           pageTurn={paper.pageTurn}
                           paper={paper.grain}
                           ink={paper.ink}
-                          marks={paper.marks}
+                          nib={paper.nib}
+                          mark={paper.mark}
                           grip={paper.grip}
                           bookBlock={paper.bookBlock}
                           showThrough={paper.showThrough}
@@ -1034,6 +1036,7 @@ export function Reader() {
                             {debugEnabled && <TablesRow />}
                           </>
                         }
+                        paperControl={<HighlightStyleGroup compact />}
                       />
                     )}
                   </ReaderNotes>

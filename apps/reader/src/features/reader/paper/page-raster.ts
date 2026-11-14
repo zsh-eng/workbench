@@ -10,7 +10,8 @@
  * within antialiasing; it is only ever seen bent and shaded.
  *
  * Highlights drawn as pigment (`PaperMarks`) are copied in from their
- * canvas with the blend the page gives them, under the text.
+ * canvas with the blend the page gives them, under the text. Highlights
+ * drawn as marker strokes (`MarkerStrokes`) are drawn with their flat fill.
  *
  * Not drawn: CSS gradients and filters other than an image's invert,
  * text shadows, pseudo-element content, and search marks (the Custom
@@ -38,7 +39,9 @@ export interface PageRasterOptions {
 
 const TRANSPARENT = /^(transparent|rgba\(0, 0, 0, 0\)|rgba\(0,0,0,0\))$/;
 const SKIPPED =
-  ".reader-paper-grain, .reader-paper-vignette, .reader-paper-tooth, .reader-ink-canvas, .reader-marks-canvas";
+  ".reader-paper-grain, .reader-paper-vignette, .reader-paper-tooth, .reader-ink-canvas, .reader-marks-canvas, .reader-marker-layer";
+/** A highlight whose marker strokes stand in for its fill (marker/). */
+const STROKED = '[data-marker-ready="highlight"] .epub-highlight[data-color]';
 /** A page whose ink WebGL has drawn: its canvas stands in for its text. */
 const INKED = ".reader-ink-canvas[data-ready]";
 /** A page whose highlights are pigment: its canvas stands in for their fill. */
@@ -467,7 +470,11 @@ function paintPage(
       drawImageElement(context, node, style, origin.left, origin.top);
       continue;
     }
-    const hasBackground = !isTransparent(style.backgroundColor);
+    const background =
+      isTransparent(style.backgroundColor) && node.matches(STROKED)
+        ? style.getPropertyValue("--highlight-fill").trim()
+        : style.backgroundColor;
+    const hasBackground = !isTransparent(background);
     const hasShadow = style.boxShadow !== "none";
     const hasBorder =
       px(style.borderLeftWidth) +
@@ -494,7 +501,7 @@ function paintPage(
           radii,
         );
       if (hasBackground) {
-        context.fillStyle = style.backgroundColor;
+        context.fillStyle = background;
         roundedRect(context, rect, origin.left, origin.top, radii);
       }
       if (hasBorder) drawBorders(context, style, rect, origin.left, origin.top);

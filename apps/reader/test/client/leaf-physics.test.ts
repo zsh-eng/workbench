@@ -5,7 +5,10 @@ import {
   LEAF_NODES,
   LEAF_WIDTH,
 } from "@/features/reader/paper/leaf-physics";
-import { resolvePaper } from "@/features/reader/paper/paper-preference";
+import {
+  PLAIN_PAPER,
+  resolvePaper,
+} from "@/features/reader/paper/paper-preference";
 import { describe, expect, it } from "vitest";
 
 const ROLL = 0.25 * LEAF_WIDTH;
@@ -100,7 +103,8 @@ describe("paper preference", () => {
       pageTurn: "curl" as const,
       grain: "fine" as const,
       ink: "in" as const,
-      marks: "marker" as const,
+      nib: "chisel" as const,
+      mark: "highlight" as const,
       grip: "anywhere" as const,
       bookBlock: true,
       showThrough: true,
@@ -118,12 +122,33 @@ describe("paper preference", () => {
     ).toBe("off");
   });
 
+  it("draws highlights with the chosen pen without Debug, and only that", () => {
+    const saved = {
+      ...PLAIN_PAPER,
+      pageTurn: "curl" as const,
+      grain: "fine" as const,
+      nib: "bullet" as const,
+      mark: "underline" as const,
+    };
+    const plain = resolvePaper(
+      false,
+      saved,
+      new URLSearchParams("nib=fine&mark=strike&paper=laid"),
+    );
+    expect(plain).toEqual({
+      ...PLAIN_PAPER,
+      nib: "bullet",
+      mark: "underline",
+    });
+  });
+
   it("previews the hold, the highlights and the book from the address", () => {
     const saved = {
       pageTurn: "curl" as const,
       grain: "fine" as const,
       ink: "in" as const,
-      marks: "marker" as const,
+      nib: "chisel" as const,
+      mark: "highlight" as const,
       grip: "anywhere" as const,
       bookBlock: true,
       showThrough: true,
@@ -133,20 +158,31 @@ describe("paper preference", () => {
     const preview = resolvePaper(
       true,
       saved,
-      new URLSearchParams("grip=edge&marks=flat&block=off"),
+      new URLSearchParams("grip=edge&nib=bullet&mark=strike&block=off"),
     );
-    expect([preview.grip, preview.marks, preview.bookBlock]).toEqual([
-      "edge",
-      "flat",
-      false,
-    ]);
+    expect([
+      preview.grip,
+      preview.nib,
+      preview.mark,
+      preview.bookBlock,
+    ]).toEqual(["edge", "bullet", "strike", false]);
+    // An old link's one choice is read as a nib and a mark.
+    const flat = resolvePaper(true, saved, new URLSearchParams("marks=flat"));
+    expect([flat.nib, flat.mark]).toEqual(["plain", "highlight"]);
+    const underline = resolvePaper(
+      true,
+      saved,
+      new URLSearchParams("marks=underline"),
+    );
+    expect([underline.nib, underline.mark]).toEqual(["chisel", "underline"]);
     // The wash was folded into the marker; an old link keeps the marker.
     const washed = resolvePaper(true, saved, new URLSearchParams("marks=wash"));
-    expect(washed.marks).toBe("marker");
-    const kept = resolvePaper(true, saved, new URLSearchParams("grip=x"));
-    expect([kept.grip, kept.marks, kept.bookBlock]).toEqual([
+    expect([washed.nib, washed.mark]).toEqual(["chisel", "highlight"]);
+    const kept = resolvePaper(true, saved, new URLSearchParams("grip=x&nib=x"));
+    expect([kept.grip, kept.nib, kept.mark, kept.bookBlock]).toEqual([
       "anywhere",
-      "marker",
+      "chisel",
+      "highlight",
       true,
     ]);
   });

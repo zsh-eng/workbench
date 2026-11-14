@@ -368,25 +368,36 @@
 
 /* The caps reach past the first and last glyph without moving any text:
    lines are laid out from measured glyph widths, so padding that took space
-   would push the rest of the line along. */
+   would push the rest of the line along. They are cut on a slant, as a
+   chisel-tipped marker leaves them: the stroke starts high on the left and
+   ends low on the right. */
 .epub-highlight[data-highlight-start="true"] {
-  border-top-left-radius: 0.18em;
-  border-bottom-left-radius: 0.18em;
+  border-top-left-radius: 0.3em 0.5em;
+  border-bottom-left-radius: 0.1em 0.18em;
   padding-left: 0.08em;
   margin-left: -0.08em;
 }
 
 .epub-highlight[data-highlight-end="true"] {
-  border-top-right-radius: 0.18em;
-  border-bottom-right-radius: 0.18em;
+  border-top-right-radius: 0.1em 0.18em;
+  border-bottom-right-radius: 0.3em 0.5em;
   padding-right: 0.08em;
   margin-right: -0.08em;
 }
 
 /* Predefined colors. A note-only anchor has none: the browser's yellow
-   mark background must not show. */
+   mark background must not show. A dark paper lights the words in the
+   ink's colour; a light one leaves them as they are. */
 .epub-highlight[data-color] {
+  /* An underline's or strike's narrower band, a step deeper than a fill
+     so that it reads at its width. */
+  --highlight-band: color-mix(
+    in oklab,
+    var(--highlight-fill) 55%,
+    var(--highlight-line)
+  );
   background-color: var(--highlight-fill);
+  color: var(--highlight-text, currentColor);
 }
 
 .epub-highlight[data-color="invisible"] {
@@ -396,18 +407,26 @@
 
 .epub-highlight[data-color="yellow"] {
   --highlight-fill: var(--yellow-secondary);
+  --highlight-text: var(--yellow-secondary-foreground);
+  --highlight-line: var(--yellow-line);
 }
 
 .epub-highlight[data-color="green"] {
   --highlight-fill: var(--green-secondary);
+  --highlight-text: var(--green-secondary-foreground);
+  --highlight-line: var(--green-line);
 }
 
 .epub-highlight[data-color="blue"] {
   --highlight-fill: var(--blue-secondary);
+  --highlight-text: var(--blue-secondary-foreground);
+  --highlight-line: var(--blue-line);
 }
 
 .epub-highlight[data-color="magenta"] {
   --highlight-fill: var(--magenta-secondary);
+  --highlight-text: var(--magenta-secondary-foreground);
+  --highlight-line: var(--magenta-line);
 }
 
 /* The highlight whose tools are open deepens its colour, and so does one
@@ -607,6 +626,116 @@ mark {
 
 [data-marks-ready] .epub-highlight[data-color] {
   background-color: transparent;
+}
+
+/* Highlights as a highlighter's strokes (Paper → Highlights, a nib other
+   than Plain; see marker/MarkerStrokes.tsx). The layer
+   lies under the text, in its spread's own stacking context, so the print
+   stays as it is and the ink shows round it, as ink does on paper; each
+   theme's fills are already its inks laid on its paper (index.css). */
+.reader-marker-layer {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.reader-marker-stroke {
+  position: absolute;
+}
+
+.reader-marker-ink {
+  position: absolute;
+  inset: 0;
+  background-repeat: repeat, no-repeat;
+  background-size:
+    256px 32px,
+    100% 100%;
+  transition: filter 0.15s ease;
+}
+
+/* Under a pointer, or with its tools open, a highlight's ink deepens: on a
+   dark page, where it glows, it brightens. */
+.reader-marker-ink[data-deep] {
+  filter: brightness(0.92) saturate(1.2);
+}
+
+:root:is(.dark, .night, .flexoki-dark) .reader-marker-ink[data-deep] {
+  filter: brightness(1.35);
+}
+
+[data-marker-ready] .epub-highlight[data-color] {
+  background-color: transparent;
+}
+
+/* An underline or a strike (Paper → Highlights → Mark): a narrow
+   band of ink, as a highlighter's narrow pass leaves it, not a ruled line.
+   An underline sits on the foot of the letters, a strike through their
+   middle. Text keeps its own colour, as it has no fill to be read on. A
+   plain one is drawn here, until a pen's strokes stand in for it. */
+[data-highlight-mark] .epub-highlight[data-color] {
+  background-color: transparent;
+  background-image: linear-gradient(
+    var(--highlight-band),
+    var(--highlight-band)
+  );
+  background-repeat: no-repeat;
+  color: inherit;
+}
+
+[data-highlight-mark="underline"] .epub-highlight[data-color] {
+  background-size: 100% 0.3em;
+  background-position: 0 100%;
+}
+
+[data-highlight-mark="strike"] .epub-highlight[data-color] {
+  background-size: 100% 0.28em;
+  background-position: 0 62%;
+}
+
+[data-highlight-mark] .epub-highlight-active[data-color] {
+  --highlight-band: color-mix(
+    in oklab,
+    var(--highlight-fill) 30%,
+    var(--highlight-line)
+  );
+}
+
+@media (hover: hover) {
+  [data-highlight-mark] .epub-highlight[data-color]:hover,
+  [data-highlight-mark] .epub-highlight-group-hover[data-color] {
+    --highlight-band: color-mix(
+      in oklab,
+      var(--highlight-fill) 30%,
+      var(--highlight-line)
+    );
+  }
+}
+
+[data-highlight-mark][data-marker-ready] .epub-highlight[data-color] {
+  background-image: none;
+}
+
+/* The pens in Paper → Highlights (marker/PenArt.tsx): barrels in the
+   panel's greys, lit down one side, and a nib in yellow ink. */
+.reader-pen {
+  --pen-edge: color-mix(in oklab, var(--foreground) 20%, var(--background));
+  --pen-light: color-mix(in oklab, var(--foreground) 3%, var(--background));
+  --pen-mid: color-mix(in oklab, var(--foreground) 9%, var(--background));
+  --pen-ink: var(--yellow-line);
+  --pen-nib: color-mix(
+    in oklab,
+    var(--yellow-secondary) 45%,
+    var(--yellow-line)
+  );
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.1));
+}
+
+:root:is(.dark, .night, .flexoki-dark) .reader-pen {
+  --pen-edge: color-mix(in oklab, var(--foreground) 24%, var(--background));
+  --pen-light: color-mix(in oklab, var(--foreground) 44%, var(--background));
+  --pen-mid: color-mix(in oklab, var(--foreground) 34%, var(--background));
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.4));
 }
 
 /* The book around the page (Debug curl; see paper/BookBlock.tsx). At the

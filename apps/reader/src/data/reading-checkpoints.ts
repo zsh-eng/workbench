@@ -15,6 +15,27 @@ export interface ReadingCheckpoint {
    */
   bookProgress?: number;
   lastRead: number; // Timestamp when this checkpoint was last updated
+  /**
+   * When the place last moved. The Reader saves its place again whenever a
+   * book opens or goes to the background, which moves `lastRead` alone;
+   * Activity says a device's place moved only on the day it did. A
+   * checkpoint saved before this was added does not have it.
+   */
+  movedAt?: number;
+}
+
+/** Within this many chapter percent, a place has not moved: a relayout
+ * can shift a page's percentage a little. */
+const SAME_PLACE_PERCENT = 0.5;
+
+function samePlace(
+  a: Pick<ReadingCheckpoint, "currentSpineIndex" | "scrollProgress">,
+  b: Pick<ReadingCheckpoint, "currentSpineIndex" | "scrollProgress">,
+): boolean {
+  return (
+    a.currentSpineIndex === b.currentSpineIndex &&
+    Math.abs(a.scrollProgress - b.scrollProgress) < SAME_PLACE_PERCENT
+  );
 }
 
 export function createReadingCheckpointId(
@@ -85,28 +106,38 @@ export async function getLatestReadingCheckpoints(): Promise<
 }
 
 export async function upsertReadingCheckpoint(
-  checkpoint: Omit<ReadingCheckpoint, "id">,
+  checkpoint: Omit<ReadingCheckpoint, "id" | "movedAt">,
 ): Promise<string> {
-  const normalizedCheckpoint: ReadingCheckpoint = {
-    ...checkpoint,
-    id: createReadingCheckpointId(checkpoint.bookId, checkpoint.deviceId),
-    scrollProgress: normalizeCheckpointScrollProgress(
-      checkpoint.scrollProgress,
-    ),
-    ...(checkpoint.bookProgress !== undefined
-      ? { bookProgress: Math.max(0, Math.min(1, checkpoint.bookProgress)) }
-      : {}),
-  };
-
-  await db.readingCheckpoints.put({
-    ...normalizedCheckpoint,
-    isDeleted: false,
+  const id = createReadingCheckpointId(checkpoint.bookId, checkpoint.deviceId);
+  const scrollProgress = normalizeCheckpointScrollProgress(
+    checkpoint.scrollProgress,
+  );
+  await db.transaction("rw", db.readingCheckpoints, async () => {
+    const saved = await db.readingCheckpoints.get(id);
+    const stayed =
+      saved !== undefined &&
+      isNotDeleted(saved) &&
+      samePlace(saved, { ...checkpoint, scrollProgress });
+    // A place saved before `movedAt` moved at its last save, or before.
+    const movedAt = stayed
+      ? (saved.movedAt ?? saved.lastRead)
+      : checkpoint.lastRead;
+    await db.readingCheckpoints.put({
+      ...checkpoint,
+      id,
+      scrollProgress,
+      ...(checkpoint.bookProgress !== undefined
+        ? { bookProgress: Math.max(0, Math.min(1, checkpoint.bookProgress)) }
+        : {}),
+      movedAt,
+      isDeleted: false,
+    });
   });
-  return normalizedCheckpoint.id;
+  return id;
 }
 
 export async function upsertCurrentDeviceReadingCheckpoint(
-  checkpoint: Omit<ReadingCheckpoint, "id" | "deviceId">,
+  checkpoint: Omit<ReadingCheckpoint, "id" | "deviceId" | "movedAt">,
 ): Promise<string> {
   return upsertReadingCheckpoint({
     ...checkpoint,

@@ -31,7 +31,7 @@ import {
   READER_TOUCH_TAP_HANDLED_EVENT,
   TOUCH_TAP_SELECTION_SUPPRESSION_MS,
 } from "./reader-interaction-events";
-import { selectParagraph } from "../paragraph-selection";
+import { completeBrokenWords, selectParagraph } from "../paragraph-selection";
 import { preparedChapter } from "../prepared-chapter";
 import { getSpreadContentKey } from "../spread-identity";
 import type { ReaderSessionChapterAccess } from "./use-reader-session";
@@ -460,6 +460,8 @@ export function useReaderAnnotations({
         return;
       }
 
+      const selection = window.getSelection();
+      if (selection) completeBrokenWords(selection);
       const nextDraft = resolveSelectionDraft(selectedRange());
 
       setState((previousState) => {

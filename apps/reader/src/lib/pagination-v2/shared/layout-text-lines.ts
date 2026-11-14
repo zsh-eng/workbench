@@ -612,15 +612,19 @@ const SPACE_SHRINK = 0.2;
 /**
  * Each paragraph takes the first pass that can set it. Hyphens wait until a
  * paragraph needs them, and the last pass is for a measure too narrow to set
- * well, where wide spaces still look better than one ragged paragraph.
+ * well, where wide spaces still look better than one ragged paragraph: there
+ * a line may stretch as far as it must, and a line with no spaces, one word
+ * alone, is set only where no line with spaces can be.
  */
 const JUSTIFY_PASSES = [
   { hyphenate: false, maxStretchRatio: 1, allowBareLines: false },
   { hyphenate: true, maxStretchRatio: 1.5, allowBareLines: false },
-  { hyphenate: true, maxStretchRatio: 4, allowBareLines: true },
+  { hyphenate: true, maxStretchRatio: Infinity, allowBareLines: true },
 ];
 
 const BADNESS_LIMIT = 10_000;
+/** More than any number of loose lines in one paragraph cost. */
+const BARE_LINE_DEMERITS = 1e15;
 const LINE_PENALTY = 10;
 const HYPHEN_DEMERITS = 2_500;
 const ADJACENT_HYPHENS_DEMERITS = 10_000;
@@ -817,12 +821,15 @@ function chooseLineBreaks(
       if (wordsWidth - spaceWidth * SPACE_SHRINK > availableWidth) break;
 
       const naturalWidth = wordsWidth + end.hyphenWidth;
+      // A last line keeps its natural spaces, but one a little too long
+      // closes them, as any line may, and is drawn flush.
       const ratio = isLastLine
         ? naturalWidth <= availableWidth + 0.01
           ? 0
-          : -Infinity
+          : Math.min(0, getSpaceRatio(naturalWidth, spaceWidth, availableWidth))
         : getSpaceRatio(naturalWidth, spaceWidth, availableWidth);
-      const isBareLine = ratio === Infinity && pass.allowBareLines;
+      const isBareLine = ratio === Infinity;
+      if (isBareLine && !pass.allowBareLines) continue;
       if (ratio < -1 || (ratio > pass.maxStretchRatio && !isBareLine)) continue;
       // Short of the last resort, the tail of a broken word never stands
       // alone as a paragraph's last line.
@@ -837,6 +844,7 @@ function chooseLineBreaks(
 
       const badness = Math.min(BADNESS_LIMIT, 100 * Math.abs(ratio) ** 3);
       let lineDemerits = (LINE_PENALTY + badness) ** 2;
+      if (isBareLine) lineDemerits += BARE_LINE_DEMERITS;
       if (end.showsHyphen) lineDemerits += HYPHEN_DEMERITS;
       if (start.showsHyphen && end.showsHyphen) {
         lineDemerits += ADJACENT_HYPHENS_DEMERITS;

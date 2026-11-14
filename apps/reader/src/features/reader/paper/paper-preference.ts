@@ -1,5 +1,11 @@
 import { getRuntimeStorage } from "@/features/sync-lab/runtime";
 import { useSyncExternalStore } from "react";
+import {
+  isHighlightMark,
+  isPenNib,
+  type HighlightMark,
+  type PenNib,
+} from "../marker/marker-geometry";
 import { isPaperGrain, type PaperGrain } from "./paper-grain";
 
 /** `curl` is the leaf you can hold; `curl-v1` the first curl, kept to compare. */
@@ -34,26 +40,40 @@ export function isLeafGrip(value: unknown): value is LeafGrip {
 }
 
 /**
- * How highlights look on the paper: the app's `flat` fill, or highlighter
- * pigment in the sheet, laid as a felt-tip stroke (`marker`).
+ * The pen highlights are drawn with: `plain`, the app's own fill and
+ * bands, or a highlighter's nib (`marker/`). On paper with grain (Debug), a
+ * pen's highlight is pigment in the sheet (`PaperMarks`).
  */
-export type PaperMarks = "flat" | "marker";
+export type HighlightNib = "plain" | PenNib;
 
-export function isPaperMarks(value: unknown): value is PaperMarks {
-  return value === "flat" || value === "marker";
+export function isHighlightNib(value: unknown): value is HighlightNib {
+  return value === "plain" || isPenNib(value);
 }
 
 /**
- * Paper in the Reader, a prototype: how a swipe turns the page, the grain
- * under the text, and the turn's feel. One choice for this device, applied
- * only while Debug mode is on.
+ * The first setting, one choice for both: kept so a saved choice or an
+ * old link carries over.
+ */
+const FROM_MARKS: Record<string, Pick<PaperPreference, "nib" | "mark">> = {
+  flat: { nib: "plain", mark: "highlight" },
+  marker: { nib: "chisel", mark: "highlight" },
+  round: { nib: "bullet", mark: "highlight" },
+  underline: { nib: "chisel", mark: "underline" },
+};
+
+/**
+ * Paper in the Reader: how a swipe turns the page, the grain under the
+ * text, the turn's feel, and how highlights are drawn. One choice for this
+ * device. All but the highlights are a prototype, applied only while Debug
+ * mode is on.
  */
 export interface PaperPreference {
   pageTurn: PageTurnStyle;
   grain: PaperGrain;
   ink: PaperInk;
-  /** How highlights look, while the paper has grain. */
-  marks: PaperMarks;
+  /** The pen highlights are drawn with, and where its mark lies. */
+  nib: HighlightNib;
+  mark: HighlightMark;
   grip: LeafGrip;
   /**
    * The book around the leaf: the unread leaves' fore-edges at the right,
@@ -70,7 +90,8 @@ export const PLAIN_PAPER: PaperPreference = {
   pageTurn: "slide",
   grain: "off",
   ink: "in",
-  marks: "marker",
+  nib: "plain",
+  mark: "highlight",
   grip: "anywhere",
   bookBlock: true,
   showThrough: true,
@@ -83,12 +104,20 @@ export const PAPER_STORAGE_KEY = "reader-paper-v1";
 function readPaperPreference(): PaperPreference {
   try {
     const raw = getRuntimeStorage().getItem(PAPER_STORAGE_KEY);
-    const saved: Partial<PaperPreference> = raw ? JSON.parse(raw) : {};
+    const saved: Partial<PaperPreference> & { marks?: string } = raw
+      ? JSON.parse(raw)
+      : {};
+    const legacy = saved.marks ? FROM_MARKS[saved.marks] : undefined;
     return {
       pageTurn: isPageTurnStyle(saved.pageTurn) ? saved.pageTurn : "slide",
       grain: isPaperGrain(saved.grain) ? saved.grain : PLAIN_PAPER.grain,
       ink: isPaperInk(saved.ink) ? saved.ink : PLAIN_PAPER.ink,
-      marks: isPaperMarks(saved.marks) ? saved.marks : PLAIN_PAPER.marks,
+      nib: isHighlightNib(saved.nib)
+        ? saved.nib
+        : (legacy?.nib ?? PLAIN_PAPER.nib),
+      mark: isHighlightMark(saved.mark)
+        ? saved.mark
+        : (legacy?.mark ?? PLAIN_PAPER.mark),
       grip: isLeafGrip(saved.grip) ? saved.grip : PLAIN_PAPER.grip,
       bookBlock: saved.bookBlock !== false,
       showThrough: saved.showThrough !== false,
@@ -141,19 +170,22 @@ export function usePaperPreference(): PaperPreference {
 
 /**
  * The paper the Reader shows. Design ideas pass `?turn=`, `?paper=`,
- * `?ink=`, `?marks=`, `?grip=`, `?block=` and `?showThrough=` to preview an
- * idea without saving it.
+ * `?ink=`, `?nib=`, `?mark=`, `?grip=`, `?block=` and `?showThrough=` to
+ * preview an idea without saving it; an older link's `?marks=` still works.
  */
 export function resolvePaper(
   debugEnabled: boolean,
   saved: PaperPreference,
   params: URLSearchParams,
 ): PaperPreference {
-  if (!debugEnabled) return PLAIN_PAPER;
+  if (!debugEnabled)
+    return { ...PLAIN_PAPER, nib: saved.nib, mark: saved.mark };
   const turn = params.get("turn");
   const grain = params.get("paper");
   const ink = params.get("ink");
-  const marks = params.get("marks");
+  const nib = params.get("nib");
+  const mark = params.get("mark");
+  const legacy = FROM_MARKS[params.get("marks") ?? ""];
   const grip = params.get("grip");
   const block = params.get("block");
   const showThrough = params.get("showThrough");
@@ -162,7 +194,8 @@ export function resolvePaper(
     pageTurn: isPageTurnStyle(turn) ? turn : saved.pageTurn,
     grain: isPaperGrain(grain) ? grain : saved.grain,
     ink: isPaperInk(ink) ? ink : saved.ink,
-    marks: isPaperMarks(marks) ? marks : saved.marks,
+    nib: isHighlightNib(nib) ? nib : (legacy?.nib ?? saved.nib),
+    mark: isHighlightMark(mark) ? mark : (legacy?.mark ?? saved.mark),
     grip: isLeafGrip(grip) ? grip : saved.grip,
     bookBlock:
       block === "off" ? false : block === "on" ? true : saved.bookBlock,

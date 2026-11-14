@@ -409,6 +409,8 @@ function renderSliceLines(slice: TextSlice, key: string): ReactNode {
     return (
       <Fragment key={`${key}-line-${lineIndex}`}>
         <span
+          data-reader-line=""
+          data-reader-hyphen={line.addsHyphen ? "" : undefined}
           style={{
             marginLeft:
               line.indentPx !== undefined ? `${line.indentPx}px` : undefined,

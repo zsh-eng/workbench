@@ -6,7 +6,13 @@ import type { SyncHistory } from "@zsh-eng/local-sync";
 import { format, isToday, isYesterday } from "date-fns";
 import { ChevronRight } from "lucide-react";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
-import { bookActivity, lineClauses, type BookActivity } from "./book-activity";
+import {
+  bookActivity,
+  lineClauses,
+  placeMovedOn,
+  type BookActivity,
+  type DevicePlace,
+} from "./book-activity";
 import type { DevicePill, DevicePillNamer } from "./device-pill";
 
 /** Books shown before "Show all activity". */
@@ -73,8 +79,8 @@ export interface BookActivityProps {
   names: DevicePillNamer;
   /** A book's cover, small. */
   renderCover(bookId: string): ReactNode;
-  /** Where a device's place in a book is now, from 0 to 1, if it is known. */
-  placeOf(deviceId: string | null, bookId: string): number | undefined;
+  /** Where a device's place in a book is now, and when it moved there. */
+  placeOf(deviceId: string | null, bookId: string): DevicePlace | undefined;
   offline: boolean;
 }
 
@@ -115,22 +121,21 @@ function BookRow({
             className={cn("block", deviceIndex ? "mt-2" : "mt-[3px]")}
             data-activity-device=""
           >
-            {lineClauses(line.changes, placeOf(line.deviceId, book.bookId)).map(
-              (clause, index) => (
-                <span
-                  key={clause}
-                  className="block text-[12.5px] leading-[20px] text-muted-foreground"
-                  data-activity-line=""
-                >
-                  <span className="mr-1.5 font-numeric tabular-nums">
-                    {clause}
-                  </span>
-                  {index === 0 && (
-                    <DeviceTag pill={names.pill(line.deviceId)} />
-                  )}
+            {lineClauses(
+              line.changes,
+              placeMovedOn(placeOf(line.deviceId, book.bookId), book.day),
+            ).map((clause, index) => (
+              <span
+                key={clause}
+                className="block text-[12.5px] leading-[20px] text-muted-foreground"
+                data-activity-line=""
+              >
+                <span className="mr-1.5 font-numeric tabular-nums">
+                  {clause}
                 </span>
-              ),
-            )}
+                {index === 0 && <DeviceTag pill={names.pill(line.deviceId)} />}
+              </span>
+            ))}
           </span>
         ))}
         {book.waiting && offline && (

@@ -6,6 +6,7 @@ import {
   type RefObject,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import type { TOCItem } from "@/lib/db";
 import { cn } from "@/lib/utils";
 import type { ReaderSettings } from "@/types/reader.types";
@@ -41,6 +42,8 @@ interface ReaderToolsSidebarProps {
   searchPanel?: ReactNode;
   /** Pages or Scroll (Debug mode), in the settings panel's layout section. */
   layoutControl?: ReactNode;
+  /** Highlights, after the settings panel's paper. */
+  paperControl?: ReactNode;
   onCopyDebugDump?: () => void;
   /** The header control that opens the sidebar. Escape returns focus to it. */
   triggerRef: RefObject<HTMLButtonElement | null>;
@@ -87,6 +90,7 @@ export function ReaderToolsSidebar({
   notesPanel,
   searchPanel,
   layoutControl,
+  paperControl,
   triggerRef,
 }: ReaderToolsSidebarProps) {
   // Closing changes visibility, not the content shown during the exit.
@@ -97,6 +101,8 @@ export function ReaderToolsSidebar({
     activeSheet === null ? retainedPanel : resolveActivePanel(activeSheet);
   if (activePanel !== retainedPanel) setRetainedPanel(activePanel);
   const isOpen = activeSheet !== null;
+  const [panel, setPanel] = useState<HTMLDivElement | null>(null);
+  useKeyboardInset(panel);
 
   useHotkey(
     { key: "\\", mod: true, shift: true },
@@ -186,13 +192,17 @@ export function ReaderToolsSidebar({
       />
 
       <div
+        ref={setPanel}
         className={cn(
-          "pointer-events-auto fixed inset-y-3 right-3 z-50 flex min-w-[20rem] w-[min(42vw,25rem)] transition-[opacity,transform,scale] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transform-none",
+          "pointer-events-auto fixed top-3 right-3 z-50 flex min-w-[20rem] w-[min(42vw,25rem)] transition-[opacity,transform,scale,bottom] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transform-none",
           isOpen
             ? "[transform:translate3d(0,0,0)] opacity-100"
             : "pointer-events-none [transform:translate3d(12px,0,0)] opacity-0",
         )}
         style={{
+          // A tablet's keyboard covers the panel's foot, where the note
+          // field is: the foot rises above it while a field has focus.
+          bottom: "calc(0.75rem + var(--keyboard-inset, 0px))",
           transitionDuration: `${isOpen ? MOTION_MS.enter : MOTION_MS.exit}ms`,
         }}
       >
@@ -292,6 +302,7 @@ export function ReaderToolsSidebar({
                 settings={settings}
                 onUpdateSettings={onUpdateSettings}
                 layoutControl={layoutControl}
+                paperControl={paperControl}
                 className="pb-[env(safe-area-inset-bottom)]"
               />
             )}

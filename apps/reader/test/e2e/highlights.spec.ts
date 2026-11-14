@@ -308,3 +308,66 @@ test.describe("Touch highlights", () => {
     ).toBeHidden();
   });
 });
+
+test("A pen draws a highlight as strokes, and takes them away with it", async ({
+  page,
+  localBook,
+}) => {
+  await page.goto(`/reader/${localBook.id}?nib=chisel`);
+  await waitForReaderReady(page);
+  for (let turn = 0; turn < 6; turn++) await nextSpread(page);
+  const spread = page.locator('[data-reader-spread-layer="current"]');
+  const strokes = spread.locator(".reader-marker-stroke");
+  await expect(strokes).toHaveCount(0);
+
+  await selectPassage(page, { index: 1, length: 20 });
+  await page.getByRole("button", { name: "Highlight with yellow" }).click();
+  const mark = spread.locator('mark[data-color="yellow"]').first();
+  await expect(mark).toBeVisible();
+  // The strokes stand in for the mark's own fill.
+  await expect(strokes.first()).toBeVisible();
+  await expect(spread.locator('[data-marker-ready="highlight"]')).toHaveCount(
+    1,
+  );
+  await expect(mark).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+
+  await page.mouse.click(5, 5);
+  await mark.click();
+  await page.getByRole("button", { name: "Delete highlight" }).click();
+  await expect(spread.locator("mark[data-color]")).toHaveCount(0);
+  await expect(strokes).toHaveCount(0);
+});
+
+test("Without Debug, a pen chosen in Paper draws the page's highlights", async ({
+  page,
+  localBook,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("reader-debug-enabled-v1", "false"),
+  );
+  await openLocalBook(page, localBook.id);
+  for (let turn = 0; turn < 6; turn++) await nextSpread(page);
+  await selectPassage(page, { index: 1, length: 20 });
+  await page.getByRole("button", { name: "Highlight with yellow" }).click();
+  const spread = page.locator('[data-reader-spread-layer="current"]');
+  await expect(
+    spread.locator('mark[data-color="yellow"]').first(),
+  ).toBeVisible();
+  await expect(spread.locator(".reader-marker-stroke")).toHaveCount(0);
+
+  await page.mouse.click(5, 5);
+  await page
+    .getByRole("button", { name: "Open reader tools", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Reading appearance", exact: true })
+    .click();
+  const chisel = page.getByRole("button", { name: "Chisel nib" });
+  await chisel.click();
+  await expect(chisel).toHaveAttribute("aria-pressed", "true");
+  await expect(spread.locator(".reader-marker-stroke").first()).toBeAttached();
+  await page.getByRole("button", { name: "Underline", exact: true }).click();
+  await expect(spread.locator('[data-marker-ready="underline"]')).toHaveCount(
+    1,
+  );
+});

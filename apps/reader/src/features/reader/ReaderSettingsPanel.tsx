@@ -36,6 +36,8 @@ interface ReaderSettingsPanelProps {
   onActiveTabChange: (tab: ReaderSettingsPanelTab) => void;
   /** Pages or Scroll (Debug mode); shown first in the Layout tab. */
   layoutControl?: ReactNode;
+  /** Highlights; shown after the paper in the Paper tab. */
+  paperControl?: ReactNode;
   className?: string;
 }
 
@@ -44,6 +46,8 @@ interface ReaderSettingsListProps {
   onUpdateSettings: (settings: Partial<ReaderSettings>) => void;
   /** Pages or Scroll (Debug mode); shown first in the layout section. */
   layoutControl?: ReactNode;
+  /** Highlights; shown after the paper. */
+  paperControl?: ReactNode;
   className?: string;
 }
 
@@ -56,6 +60,7 @@ export function ReaderSettingsPanel({
   activeTab,
   onActiveTabChange,
   layoutControl,
+  paperControl,
   className,
 }: ReaderSettingsPanelProps) {
   return (
@@ -119,8 +124,9 @@ export function ReaderSettingsPanel({
             onUpdateSettings={onUpdateSettings}
           />
         </SegmentedTabsContent>
-        <SegmentedTabsContent value="theme" className="mt-0">
+        <SegmentedTabsContent value="theme" className="mt-0 space-y-5">
           <PaperGroup />
+          {paperControl}
         </SegmentedTabsContent>
       </ScrollArea>
     </SegmentedTabs>
@@ -210,6 +216,7 @@ export function ReaderSettingsList({
   settings,
   onUpdateSettings,
   layoutControl,
+  paperControl,
   className,
 }: ReaderSettingsListProps) {
   return (
@@ -233,6 +240,7 @@ export function ReaderSettingsList({
       >
         <div className="space-y-5 px-3 pt-4 pb-4">
           <PaperGroup />
+          {paperControl}
           <TypeGroup settings={settings} onUpdateSettings={onUpdateSettings} />
           <PageGroup
             settings={settings}

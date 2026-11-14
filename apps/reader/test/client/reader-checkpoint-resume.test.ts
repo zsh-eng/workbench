@@ -295,3 +295,26 @@ it("retains the in-memory position after a storage failure and retries on the ne
     ).toMatchObject({ currentSpineIndex: 2, scrollProgress: 50 });
   });
 });
+
+it("keeps when the place last moved apart from when the book was last read", async () => {
+  const save = (scrollProgress: number, lastRead: number) =>
+    database.upsertCurrentDeviceReadingCheckpoint({
+      bookId,
+      currentSpineIndex: 3,
+      scrollProgress,
+      lastRead,
+    });
+  await save(40, 100);
+  expect(
+    await database.getCurrentDeviceReadingCheckpoint(bookId),
+  ).toMatchObject({ lastRead: 100, movedAt: 100 });
+  // Saved again as the book goes to the background: read, not moved.
+  await save(40.2, 200);
+  expect(
+    await database.getCurrentDeviceReadingCheckpoint(bookId),
+  ).toMatchObject({ lastRead: 200, movedAt: 100 });
+  await save(55, 300);
+  expect(
+    await database.getCurrentDeviceReadingCheckpoint(bookId),
+  ).toMatchObject({ lastRead: 300, movedAt: 300 });
+});

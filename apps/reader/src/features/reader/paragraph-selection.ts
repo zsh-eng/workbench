@@ -87,3 +87,134 @@ export function selectParagraph(selection: Selection): boolean {
   selection.addRange(range);
   return true;
 }
+
+const WORD_CHAR = String.raw`[\p{L}\p{M}\p{N}'’]`;
+const WORD_START = new RegExp(`^${WORD_CHAR}+`, "u");
+const WORD_BEFORE_HYPHEN = new RegExp(`${WORD_CHAR}+-$`, "u");
+/** What a line holds after a point inside the word its hyphen breaks. */
+const REST_OF_BROKEN_WORD = new RegExp(`^${WORD_CHAR}*-?$`, "u");
+/** What a line holds before a point inside the word it finishes. */
+const START_OF_FINISHED_WORD = new RegExp(`^${WORD_CHAR}*$`, "u");
+const IS_WORD_CHAR = new RegExp(`^${WORD_CHAR}$`, "u");
+
+type Point = [Node, number];
+
+/** The paragraph's lines in reading order, across a page break the spread shows. */
+function paragraphLines(node: Node): HTMLElement[] {
+  return findParagraphSlices(node).flatMap((slice) => [
+    ...slice.querySelectorAll<HTMLElement>("[data-reader-line]"),
+  ]);
+}
+
+/** The line's text from its start to a point in it, or from the point on. */
+function lineText(
+  line: HTMLElement,
+  node: Node,
+  offset: number,
+  side: "before" | "after",
+): string {
+  const range = document.createRange();
+  if (side === "before") {
+    range.setStart(line, 0);
+    range.setEnd(node, offset);
+  } else {
+    range.setStart(node, offset);
+    range.setEnd(line, line.childNodes.length);
+  }
+  return range.toString();
+}
+
+/** The point `index` characters into the line's text. */
+function pointAt(
+  line: HTMLElement,
+  index: number,
+  bias: "start" | "end",
+): Point | null {
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  let passed = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = node as Text;
+    const reaches =
+      bias === "start"
+        ? index < passed + text.length
+        : index <= passed + text.length;
+    if (reaches) return [text, index - passed];
+    passed += text.length;
+  }
+  return null;
+}
+
+/**
+ * Where a selection that ends at `point` ends with the word it stops in
+ * made whole, when the line's added hyphen breaks that word. Null when the
+ * point is not in such a word.
+ */
+function endOfBrokenWord(point: Point): Point | null {
+  const lines = paragraphLines(point[0]);
+  let index = lines.findIndex((line) => line.contains(point[0]));
+  if (index < 0) return null;
+  // An end at the start of a line is the end of the line before.
+  if (index > 0 && !lineText(lines[index]!, ...point, "before")) {
+    const before = lines[--index]!;
+    const lineEnd = pointAt(before, before.textContent!.length, "end");
+    if (!lineEnd) return null;
+    point = lineEnd;
+  }
+  const line = lines[index]!;
+  const next = lines[index + 1];
+  if (!next || !line.hasAttribute("data-reader-hyphen")) return null;
+  const rest = lineText(line, ...point, "after");
+  const taken = lineText(line, ...point, "before").replace(/-$/, "");
+  if (!REST_OF_BROKEN_WORD.test(rest) || !IS_WORD_CHAR.test(taken.at(-1) ?? ""))
+    return null;
+  const tail = next.textContent?.match(WORD_START)?.[0].length ?? 0;
+  return tail > 0 ? pointAt(next, tail, "end") : null;
+}
+
+/** The start's counterpart of `endOfBrokenWord`. */
+function startOfBrokenWord(point: Point): Point | null {
+  const lines = paragraphLines(point[0]);
+  let index = lines.findIndex((line) => line.contains(point[0]));
+  if (index < 0) return null;
+  // A start at the end of a line is the start of the line after.
+  if (index < lines.length - 1 && !lineText(lines[index]!, ...point, "after")) {
+    const lineStart = pointAt(lines[++index]!, 0, "start");
+    if (!lineStart) return null;
+    point = lineStart;
+  }
+  const line = lines[index]!;
+  const previous = lines[index - 1];
+  if (!previous?.hasAttribute("data-reader-hyphen")) return null;
+  const lead = lineText(line, ...point, "before");
+  const rest = lineText(line, ...point, "after");
+  if (
+    !START_OF_FINISHED_WORD.test(lead) ||
+    !IS_WORD_CHAR.test(rest.at(0) ?? "")
+  )
+    return null;
+  const text = previous.textContent ?? "";
+  const head = text.match(WORD_BEFORE_HYPHEN)?.[0].length ?? 0;
+  return head > 0 ? pointAt(previous, text.length - head, "start") : null;
+}
+
+/**
+ * Widens the selection to whole words where it stops at a hyphen the page
+ * added to break a word over two lines. Each line is drawn on its own, so
+ * a long-press or double-click selects only the half under the finger.
+ * Returns whether it changed the selection.
+ */
+export function completeBrokenWords(selection: Selection): boolean {
+  if (!selection.rangeCount || selection.isCollapsed) return false;
+  const range = selection.getRangeAt(0);
+  const from = startOfBrokenWord([range.startContainer, range.startOffset]);
+  const to = endOfBrokenWord([range.endContainer, range.endOffset]);
+  if (!from && !to) return false;
+  const start = from ?? [range.startContainer, range.startOffset];
+  const end = to ?? [range.endContainer, range.endOffset];
+  const backward =
+    selection.anchorNode === range.endContainer &&
+    selection.anchorOffset === range.endOffset;
+  if (backward) selection.setBaseAndExtent(...end, ...start);
+  else selection.setBaseAndExtent(...start, ...end);
+  return true;
+}

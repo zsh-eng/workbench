@@ -6,9 +6,10 @@ import { lazy, Suspense, useState } from "react";
 import { PageFurniture } from "./PageFurniture";
 import { PageSliceView } from "./PageSliceView";
 import type { PaperGrain } from "./paper/paper-grain";
+import type { HighlightMark } from "./marker/marker-geometry";
 import type {
+  HighlightNib,
   PaperInk as PaperInkPlace,
-  PaperMarks as PaperMarksStyle,
 } from "./paper/paper-preference";
 import { MOTION } from "@/lib/motion";
 import { getPageContentKey } from "./spread-identity";
@@ -21,6 +22,12 @@ const PaperMarks = lazy(() =>
 );
 const PaperInk = lazy(() =>
   import("./paper/PaperInk").then((module) => ({ default: module.PaperInk })),
+);
+// A pen's strokes load only once a pen is chosen.
+const MarkerStrokes = lazy(() =>
+  import("./marker/MarkerStrokes").then((module) => ({
+    default: module.MarkerStrokes,
+  })),
 );
 
 export type NavDirection = "forward" | "backward" | "instant";
@@ -46,8 +53,13 @@ export interface SpreadViewProps {
   paper?: PaperGrain;
   /** Where the ink sits in the grain (Debug); see paper/paper-preference. */
   ink?: PaperInkPlace;
-  /** How highlights look on paper with grain (Debug). */
-  marks?: PaperMarksStyle;
+  /**
+   * The pen highlights are drawn with: with grain (Debug), a pen's
+   * highlight is pigment; without, its strokes. A plain underline or
+   * strike is a band in CSS (App.css).
+   */
+  nib?: HighlightNib;
+  mark?: HighlightMark;
 }
 
 interface AnimatedSpreadProps extends SpreadViewProps {
@@ -70,11 +82,13 @@ export function SpreadView({
   paddingRightPx,
   paper = "off",
   ink = "on",
-  marks = "flat",
+  nib = "plain",
+  mark = "highlight",
 }: SpreadViewProps) {
   return (
     <div
       className="relative h-full w-full overflow-hidden"
+      data-highlight-mark={mark === "highlight" ? undefined : mark}
       style={{
         paddingTop: `${paddingTopPx}px`,
         paddingBottom: `${paddingBottomPx}px`,
@@ -93,9 +107,14 @@ export function SpreadView({
       {paper === "rich" && (
         <div className="reader-paper-vignette" aria-hidden="true" />
       )}
-      {paper !== "off" && marks !== "flat" && (
+      {paper !== "off" && nib !== "plain" && mark === "highlight" && (
         <Suspense fallback={null}>
           <PaperMarks grain={paper} content={spread} />
+        </Suspense>
+      )}
+      {paper === "off" && nib !== "plain" && (
+        <Suspense fallback={null}>
+          <MarkerStrokes nib={nib} mark={mark} content={spread} />
         </Suspense>
       )}
       {paper !== "off" && ink === "gl" && (
@@ -209,7 +228,8 @@ export function AnimatedSpread({
   paddingRightPx,
   paper,
   ink,
-  marks,
+  nib,
+  mark,
 }: AnimatedSpreadProps) {
   const rawDirection =
     (usePresenceData() as NavDirection | undefined) ?? "instant";
@@ -269,7 +289,8 @@ export function AnimatedSpread({
         paddingRightPx={paddingRightPx}
         paper={paper}
         ink={ink}
-        marks={marks}
+        nib={nib}
+        mark={mark}
       />
     </motion.div>
   );

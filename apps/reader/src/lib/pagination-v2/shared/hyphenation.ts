@@ -5,7 +5,9 @@ import { countGraphemes } from "./measure";
  * package, run in the pagination worker. They load with the book, one
  * language at a time, before layout (see `waitForCommandFonts`), so a page
  * never reflows when they arrive. The build precaches them, so they work
- * offline. A book in another language is justified without hyphens.
+ * offline. A book in another language is justified without hyphens. A book
+ * that names no language, as an EPUB made without care says "UND", takes
+ * English's: most of a reader's books are in English.
  */
 
 /** Patterns come with the app for English and over the network otherwise. */
@@ -94,6 +96,9 @@ const LANGUAGE_PATTERNS: Record<string, string> = {
   no: "nb",
 };
 
+/** Tags that name no one language: undetermined, several, none, uncoded. */
+const NO_LANGUAGE = new Set(["", "und", "mul", "zxx", "mis"]);
+
 /** English regions that spell as Britain does. */
 const BRITISH_ENGLISH_REGIONS = new Set([
   "au",
@@ -110,12 +115,12 @@ const BRITISH_ENGLISH_REGIONS = new Set([
 export function resolveHyphenationPatterns(
   language: string | undefined,
 ): string | null {
-  if (!language) return null;
-  const [primary = "", ...subtags] = language
+  const [primary = "", ...subtags] = (language ?? "")
     .trim()
     .toLowerCase()
     .replaceAll("_", "-")
     .split("-");
+  if (NO_LANGUAGE.has(primary)) return "en-us";
   const base = THREE_LETTER_LANGUAGES[primary] ?? primary;
   if (base === "en") {
     return subtags.some((subtag) => BRITISH_ENGLISH_REGIONS.has(subtag))

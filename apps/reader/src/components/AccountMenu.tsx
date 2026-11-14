@@ -52,6 +52,7 @@ import {
   Component,
   lazy,
   Suspense,
+  useEffect,
   useRef,
   useState,
   type ReactNode,
@@ -125,9 +126,22 @@ export function AccountMenu() {
   const { toast } = useToast();
   const install = useInstallAvailability();
   const trigger = useRef<HTMLButtonElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
-  // Mounted from the first opening, so the sheet can close on its own spring.
+  // Activity mounts, closed, as the menu opens: its code loads and its
+  // history is read while the menu is up, so it opens with its books. It
+  // stays a moment after both close, so the sheet closes on its own spring.
+  const activityWanted = menuOpen || activityOpen;
   const [activityShown, setActivityShown] = useState(false);
+  if (activityWanted && !activityShown) setActivityShown(true);
+  useEffect(() => {
+    if (activityWanted || !activityShown) return;
+    const timer = setTimeout(() => setActivityShown(false), 1000);
+    return () => clearTimeout(timer);
+  }, [activityWanted, activityShown]);
+  // React.lazy keeps a failed load until a reload; Activity then says so
+  // when it's asked for, not when the menu opens.
+  const [activityFailed, setActivityFailed] = useState(false);
   // An ended session keeps its account on this device until sign-out.
   const hasAccount = isAuthenticated || authStatus === "expired";
   const showSyncAttention = hasAccount && syncStatus.attention;
@@ -169,9 +183,7 @@ export function AccountMenu() {
     }
   };
 
-  const handleActivityLoadError = () => {
-    setActivityOpen(false);
-    setActivityShown(false);
+  const showActivityLoadError = () =>
     toast({
       message: "Couldn't open Activity.",
       description: navigator.onLine
@@ -180,6 +192,11 @@ export function AccountMenu() {
       variant: "destructive",
       action: { label: "Reload", onClick: () => window.location.reload() },
     });
+  const handleActivityLoadError = () => {
+    setActivityFailed(true);
+    if (!activityOpen) return;
+    setActivityOpen(false);
+    showActivityLoadError();
   };
 
   const handleSignOut = async () => {
@@ -204,7 +221,7 @@ export function AccountMenu() {
   }
 
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={setMenuOpen}>
       <div className="flex items-center gap-1.5">
         {showSyncAttention && (
           <span className="text-[12px] text-muted-foreground max-md:hidden">
@@ -279,8 +296,8 @@ export function AccountMenu() {
         )}
         <DropdownMenuItem
           onClick={() => {
-            setActivityShown(true);
-            setActivityOpen(true);
+            if (activityFailed) showActivityLoadError();
+            else setActivityOpen(true);
           }}
         >
           <Activity />
@@ -367,7 +384,7 @@ export function AccountMenu() {
         )}
       </DropdownMenuContent>
       {/* The menu's root renders nothing of its own; the sheet sits beside it. */}
-      {activityShown && (
+      {activityShown && !activityFailed && (
         <ActivityLoadBoundary onError={handleActivityLoadError}>
           <Suspense fallback={null}>
             <ActivityHistory

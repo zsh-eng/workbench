@@ -516,3 +516,77 @@ test.describe("Full screen while reading, installed on Android", () => {
     expect(errors).toEqual([]);
   });
 });
+
+/**
+ * Chrome on Android shrinks only the visual viewport for the keyboard: the
+ * window keeps its height, and the keyboard covers its foot.
+ */
+async function raiseKeyboard(page: Page, height: number) {
+  await page.evaluate((height) => {
+    const viewport = window.visualViewport!;
+    const full = window.innerHeight;
+    Object.defineProperty(viewport, "height", {
+      configurable: true,
+      get: () => full - height,
+    });
+    viewport.dispatchEvent(new Event("resize"));
+  }, height);
+}
+
+test("The Notebook opens to read, and Note on a passage writes above the keyboard", async ({
+  page,
+  localBook,
+}) => {
+  await page.setViewportSize({ width: 640, height: 1008 });
+  await openLocalBook(page, localBook.id);
+  for (let turn = 0; turn < 6; turn++) await nextSpread(page);
+  await waitForReaderReady(page);
+  const tools = page.getByRole("complementary", {
+    name: "Reader tools",
+    exact: true,
+  });
+  const compose = tools.getByRole("textbox", {
+    name: "Write a note",
+    exact: true,
+  });
+
+  // Opened from the tools, the Notebook is for reading: no keyboard.
+  await page.touchscreen.tap(320, 500);
+  await page
+    .getByRole("button", { name: "Open reader tools", exact: true })
+    .tap();
+  await tools.getByRole("button", { name: "Notebook", exact: true }).tap();
+  await expect(compose).toBeVisible();
+  await expect(compose).not.toBeFocused();
+  await tools
+    .getByRole("navigation")
+    .getByRole("button", { name: "Close reader tools" })
+    .tap();
+
+  // Note on a passage opens the Notebook to write.
+  await page.evaluate(() => {
+    const init = { bubbles: true, pointerId: 9, pointerType: "touch" };
+    document.dispatchEvent(new PointerEvent("pointerdown", init));
+    document.dispatchEvent(new PointerEvent("pointercancel", init));
+  });
+  await selectPassage(page, { index: 1, length: 12, release: false });
+  await page
+    .getByRole("button", { name: "Note on highlight", exact: true })
+    .tap();
+  await expect(compose).toBeFocused();
+
+  // The keyboard covers the window's lower third; the field rises above it.
+  const keyboard = 380;
+  const top = 1008 - keyboard;
+  expect((await compose.boundingBox())!.y).toBeGreaterThan(top);
+  await raiseKeyboard(page, keyboard);
+  await expect
+    .poll(async () => {
+      const box = (await compose.boundingBox())!;
+      return box.y + box.height;
+    })
+    .toBeLessThanOrEqual(top);
+  await expect(compose).toBeFocused();
+  await page.keyboard.type("A thought");
+  await expect(compose).toHaveValue("A thought");
+});

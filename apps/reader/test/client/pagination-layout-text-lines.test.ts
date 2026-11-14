@@ -15,7 +15,7 @@ import {
   measureCollapsedSpaceWidth,
   measureTextWidth,
 } from "@/lib/pagination-v2/shared/measure";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const BASE_FONT_CONFIG: FontConfig = {
   bodyFamily: '"Inter", sans-serif',
@@ -610,6 +610,81 @@ describe("justified text", () => {
     expect(justified(items, 200).renderMode).toBe("native");
   });
 
+  describe("in a face whose space is narrow, as a book face's is", () => {
+    // The test canvas gives every character 8px. A book face's space is
+    // about half its letters, which leaves a line little room to stretch.
+    const canvas = document
+      .createElement("canvas")
+      .getContext("2d") as unknown as {
+      font: string;
+      measureText: (text: string) => { width: number };
+    };
+    const measureText = canvas.measureText;
+    beforeAll(() => {
+      canvas.measureText = function (text: string) {
+        if (!this.font.includes("Bookface"))
+          return measureText.call(this, text);
+        let width = 0;
+        for (const char of text) {
+          width +=
+            char === " " || /[il.,']/.test(char)
+              ? 4
+              : /[A-Z]/.test(char)
+                ? 10.5
+                : 8;
+        }
+        return { width };
+      };
+    });
+    afterAll(() => {
+      canvas.measureText = measureText;
+    });
+    const bookParagraph = (text: string) => {
+      const [block] = prepareBlocks(
+        [
+          {
+            type: "text",
+            id: "paragraph",
+            tag: "p",
+            runs: [
+              { kind: "text", text, bold: false, italic: false, isCode: false },
+            ],
+          },
+        ],
+        { ...BASE_FONT_CONFIG, bodyFamily: '"Bookface", serif' },
+      );
+      if (block?.type !== "text") throw new Error("Expected a text block");
+      return block.items;
+    };
+    const SHORT = "He hurried out, leaving Cheery alone with the Patrician.";
+    const LONG =
+      "Vetinari hadn't bothered much in the way of bodyguards. He had used food-tasters, but that was common enough. Mind you, Vetinari had added his own special twist. The tasters were well paid and treated, and they were all sons of the chief cook.";
+
+    it("never sets a paragraph's first word alone on its first line", () => {
+      for (const text of [SHORT, LONG]) {
+        const items = bookParagraph(text);
+        for (let width = 300; width <= 480; width += 2) {
+          const { lines } = justified(items, width, { firstLineIndentPx: 19 });
+          for (const line of lines.slice(0, -1)) {
+            expect(lineText(line).trim()).toContain(" ");
+          }
+        }
+      }
+    });
+
+    it("closes the spaces of a paragraph a little too long for one line", () => {
+      const items = bookParagraph(SHORT);
+      const natural = measureTextWidth(SHORT, items[0]!.font);
+      // 4px over, where its eight spaces may close by 6.4px between them.
+      const { lines } = justified(items, natural + 19 - 4, {
+        firstLineIndentPx: 19,
+      });
+
+      expect(lines.map(lineText)).toEqual([SHORT]);
+      expect(lines[0]!.wordSpacingPx).toBeLessThan(0);
+    });
+  });
+
   it("keeps its lines when a highlight splits a word", () => {
     const hyphenPoints = EVERY_THIRD_LETTER;
     const whole = prepareParagraph([{ text: PROSE }]);
@@ -651,8 +726,9 @@ describe("Knuth-Plass justification", () => {
     const [textBlock] = prepareBlocks(blocks, BASE_FONT_CONFIG);
     if (textBlock?.type !== "text") throw new Error("Expected a text block");
     const item = textBlock.items[0]!;
-    // The words fit on one line; the words and their spaces do not.
-    const maxWidth = item.fullWidth - measureCollapsedSpaceWidth(item.font);
+    // The words fit on one line; the words and their spaces do not, even
+    // with the spaces closed as far as they go.
+    const maxWidth = item.fullWidth - 2 * measureCollapsedSpaceWidth(item.font);
 
     const { lines, renderMode } = layoutTextLines(textBlock.items, maxWidth, {
       textAlign: "justify-knuth-plass",

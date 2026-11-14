@@ -10,7 +10,6 @@ import {
   isLeafGrip,
   isPageTurnStyle,
   isPaperInk,
-  isPaperMarks,
   setPaperPreference,
   usePaperPreference,
   type PaperPreference,
@@ -45,7 +44,8 @@ function Toggle({
 
 /**
  * Appearance row: the page turn and how the leaf is held, the paper's
- * grain, its ink and highlights, and the turn's feel.
+ * grain and its ink, and the turn's feel. Highlights are chosen with the
+ * paper (marker/HighlightStyle.tsx).
  * Debug mode only while the curl is a prototype; it follows the Reading
  * view row in the Page tab.
  */
@@ -117,22 +117,6 @@ export function PaperRow() {
             </SegmentedToggleGroupItem>
             <SegmentedToggleGroupItem value="gl" className={itemClassName}>
               WebGL
-            </SegmentedToggleGroupItem>
-          </SegmentedToggleGroup>
-          <h4 className={labelClassName}>Highlights</h4>
-          <SegmentedToggleGroup
-            aria-label="Highlights"
-            value={paper.marks}
-            onValueChange={(next) => {
-              if (isPaperMarks(next)) update({ marks: next });
-            }}
-            className="flex w-full rounded-full bg-secondary/40 p-1"
-          >
-            <SegmentedToggleGroupItem value="flat" className={itemClassName}>
-              Flat
-            </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem value="marker" className={itemClassName}>
-              Marker
             </SegmentedToggleGroupItem>
           </SegmentedToggleGroup>
         </>
