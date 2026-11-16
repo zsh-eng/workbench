@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { SessionSection } from "../../src/web/components/elements/SessionSection";
@@ -12,7 +13,12 @@ import {
 import { estimateUnit, readMetrics } from "../../src/web/components/session/thread-heights";
 import { finalReplies, units as unitsOf } from "../../src/web/components/session/thread-model";
 import { withSentMessages, type SentMessage } from "../../src/web/data/agent-inbox";
-import { createSessionStore } from "../../src/web/data/session-store";
+import { createSessionStore, type SessionStore } from "../../src/web/data/session-store";
+import {
+  type Streaming,
+  useStreamedReplies,
+  withStreamedReplies,
+} from "../../src/web/components/session/streamed-replies";
 import "../../src/web/pierre-theme";
 import { initializeTheme, THEME_STORAGE_KEY } from "../../src/web/themes";
 
@@ -99,7 +105,7 @@ test("scrolling up stops following, and Latest returns to the newest item", asyn
   const replay = await setup();
   // The thread shows once its replies have their Markdown.
   await expect.element(replay.getByRole("log")).toBeVisible();
-  const scroller = replay.getByRole("log").element().parentElement!;
+  const scroller = scrollerOf(replay.getByRole("log").element());
   await expect
     .poll(() => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight)
     .toBeLessThan(32);
@@ -147,7 +153,9 @@ function turnEvents(first: number, count: number) {
   }).flat();
 }
 const units = () => [...document.querySelectorAll<HTMLElement>("[data-unit]")];
-const threadScroller = () => document.querySelector('[aria-label="Session"]')!.parentElement!;
+/** A thread's scroller: its log sits in a track that clips the glide. */
+const scrollerOf = (log: Element) => log.parentElement!.parentElement!;
+const threadScroller = () => scrollerOf(document.querySelector('[aria-label="Session"]')!);
 /** The first unit whose bottom is in view, and its top in the frame. */
 function firstInView() {
   const frame = threadScroller().getBoundingClientRect();
@@ -1488,6 +1496,204 @@ test("while a reply streams in, the reader's move up holds the view until the re
   }
 });
 
+/** The thread as the Session panel shows it: the transcript's items, then
+ * the replies that the host streams. */
+function Streamed({
+  store,
+  streaming,
+  running = true,
+}: {
+  store: SessionStore;
+  streaming?: Streaming;
+  running?: boolean;
+}) {
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const replies = useStreamedReplies(snapshot.items, streaming);
+  return (
+    <SessionThread
+      snapshot={{
+        ...snapshot,
+        running,
+        items: withStreamedReplies(snapshot.items, replies),
+      }}
+    />
+  );
+}
+
+test("a streaming reply shows whole blocks, and all of its text once it ends", async () => {
+  const store = longThread(3);
+  const show = (streaming: Streaming) =>
+    root!.render(<Streamed store={store} streaming={streaming} />);
+  show({ id: "m1", text: "I traced the slow search.\n\n```ts\nconst eligible = catalog.fil" });
+  const thread = page.getByRole("log");
+  await expect.element(thread.getByText("I traced the slow search.")).toBeVisible();
+  // The code block waits for its closing fence, so no line shows cut.
+  expect(thread.getByText(/catalog\.fil/).elements()).toHaveLength(0);
+  show({
+    id: "m1",
+    text: "I traced the slow search.\n\n```ts\nconst eligible = catalog.filter(matches);\n```\n\nThe filters ru",
+  });
+  await expect.element(thread.getByText("const eligible = catalog.filter(matches);")).toBeVisible();
+  expect(thread.getByText(/The filters ru/).elements()).toHaveLength(0);
+  // The text ended, as when a tool call comes next: the last paragraph shows.
+  show({
+    id: "m1",
+    text: "I traced the slow search.\n\n```ts\nconst eligible = catalog.filter(matches);\n```\n\nThe filters run first.",
+    ended: true,
+  });
+  await expect.element(thread.getByText("The filters run first.")).toBeVisible();
+});
+
+test("new work glides in only while the view follows the end; a reader elsewhere sees nothing move", async () => {
+  await page.viewport(1280, 900);
+  initializeTheme();
+  const store = longThread(40);
+  const paragraph = (index: number) =>
+    `Paragraph ${index}. ${"The filters run before ranking. ".repeat(3)}`;
+  let count = 6;
+  const text = () =>
+    `${Array.from({ length: count }, (_, index) => paragraph(index)).join("\n\n")}\n\n`;
+  const show = () =>
+    root!.render(<Streamed store={store} streaming={{ id: "m1", text: text() }} />);
+  show();
+  await expect.element(page.getByText(/^Paragraph 5\./)).toBeInTheDocument();
+  const scroller = threadScroller();
+  const log = page.getByRole("log", { name: "Session" }).element() as HTMLElement;
+  await expect.poll(() => gapOf(scroller)).toBeLessThan(32);
+  await afterFrames(30);
+  const glides = () => log.getAnimations().filter((animation) => animation.playState === "running");
+
+  // At the end, a new block glides in.
+  count++;
+  show();
+  await expect.element(page.getByText(/^Paragraph 6\./)).toBeInTheDocument();
+  await expect.poll(() => glides().length).toBe(1);
+
+  // The reader moves up mid-glide: the content stays where it shows, and only
+  // the reader's own scroll moves it. (This wheel event scrolls nothing.)
+  const unit = units().at(-2)!;
+  const before = unit.getBoundingClientRect().top;
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -40, bubbles: true }));
+  expect(Math.abs(unit.getBoundingClientRect().top - before)).toBeLessThan(0.5);
+  expect(glides()).toHaveLength(0);
+  await expect.element(page.getByRole("button", { name: "Latest" })).toBeVisible();
+
+  // Away from the end, new blocks land below and nothing in view moves.
+  const shown = firstInView();
+  for (let round = 0; round < 4; round++) {
+    count++;
+    show();
+    for (let frame = 0; frame < 12; frame++) {
+      await nextFrame();
+      expect(glides()).toHaveLength(0);
+      expect(Math.abs(topOf(shown.key) - shown.top)).toBeLessThan(0.5);
+    }
+  }
+  await expect.element(page.getByText(/^Paragraph 10\./)).toBeInTheDocument();
+});
+
+test("a change above the view moves nothing, and a glide under way runs on as the turn ends", async () => {
+  await page.viewport(1280, 900);
+  initializeTheme();
+  const store = longThread(40);
+  const paragraph = (index: number) =>
+    `Paragraph ${index}. ${"The filters run before ranking. ".repeat(3)}`;
+  let count = 6;
+  const text = () =>
+    `${Array.from({ length: count }, (_, index) => paragraph(index)).join("\n\n")}\n\n`;
+  const show = (running = true) =>
+    root!.render(
+      <Streamed
+        store={store}
+        streaming={{ id: "m1", text: text(), ended: !running }}
+        running={running}
+      />,
+    );
+  show();
+  await expect.element(page.getByText(/^Paragraph 5\./)).toBeInTheDocument();
+  const scroller = threadScroller();
+  const log = page.getByRole("log", { name: "Session" }).element() as HTMLElement;
+  await expect.poll(() => gapOf(scroller)).toBeLessThan(32);
+  await afterFrames(30);
+  const glides = () => log.getAnimations().filter((animation) => animation.playState === "running");
+  const offset = () => new DOMMatrixReadOnly(getComputedStyle(log).transform).m42;
+
+  // A unit above the view grows. The view keeps the end, so nothing on screen
+  // moves, and nothing glides.
+  const above = units()[0]!;
+  expect(above.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().top);
+  const last = units().at(-1)!;
+  const top = last.getBoundingClientRect().top;
+  above.style.paddingBottom = "120px";
+  for (let frame = 0; frame < 8; frame++) {
+    await nextFrame();
+    expect(glides()).toHaveLength(0);
+    expect(Math.abs(last.getBoundingClientRect().top - top)).toBeLessThan(0.5);
+  }
+  expect(gapOf(scroller)).toBeLessThan(32);
+
+  // The last block glides in, and the turn ends meanwhile: the glide runs on
+  // to its place, and the content does not jump there.
+  count++;
+  show();
+  await expect.poll(() => glides().length).toBe(1);
+  await nextFrame();
+  show(false);
+  await afterFrames(2);
+  expect(glides()).toHaveLength(1);
+  expect(offset()).toBeGreaterThan(1);
+  await expect.poll(() => glides().length).toBe(0);
+  expect(offset()).toBe(0);
+  expect(gapOf(scroller)).toBeLessThan(32);
+});
+
+test("a reply that stops streaming stays until the transcript has it, so the reader's place holds", async () => {
+  await page.viewport(1280, 900);
+  initializeTheme();
+  const store = longThread(40);
+  const text = Array.from(
+    { length: 24 },
+    (_, index) => `Paragraph ${index}. ${"The filters run before ranking. ".repeat(4)}`,
+  ).join("\n\n");
+  const show = (streaming?: Streaming) =>
+    root!.render(<Streamed store={store} streaming={streaming} />);
+  show({ id: "m1", text: `${text}\n\nThe last one is still arr` });
+  await expect.element(page.getByText(/^Paragraph 23\./)).toBeInTheDocument();
+  const scroller = threadScroller();
+  await expect.poll(() => gapOf(scroller)).toBeLessThan(32);
+  // The reader moves up a little, less than the reply's height.
+  for (let step = 0; step < 3; step++) await userEvent.wheel(scroller, { delta: { y: -80 } });
+  await expect.element(page.getByRole("button", { name: "Latest" })).toBeVisible();
+  await afterFrames(10);
+  const top = scroller.scrollTop;
+  const height = scroller.scrollHeight;
+
+  // The turn ends before the transcript has the reply: it stays, with its
+  // last paragraph.
+  show(undefined);
+  await afterFrames(10);
+  expect(page.getByText(/^Paragraph 0\./).elements()).toHaveLength(1);
+  await expect.element(page.getByText("The last one is still arr")).toBeInTheDocument();
+  expect(scroller.scrollHeight).toBeGreaterThanOrEqual(height);
+  expect(Math.abs(scroller.scrollTop - top)).toBeLessThan(1);
+
+  // The transcript's copy takes its place, once.
+  store.applyAll([
+    {
+      at: 90_000,
+      update: {
+        sessionUpdate: "agent_message_chunk" as const,
+        messageId: "m1",
+        content: { type: "text" as const, text: `${text}\n\nThe last one is still arr` },
+      },
+    },
+  ]);
+  await afterFrames(10);
+  expect(page.getByText(/^Paragraph 0\./).elements()).toHaveLength(1);
+  expect(Math.abs(scroller.scrollTop - top)).toBeLessThan(1);
+  await expect.element(page.getByRole("button", { name: "Latest" })).toBeVisible();
+});
+
 test("a subagent's view lets go at the reader's move up while its reply streams, and follows again at the end", async () => {
   await page.viewport(1280, 900);
   initializeTheme();
@@ -1526,9 +1732,9 @@ test("a subagent's view lets go at the reader's move up while its reply streams,
     root!.render(<SessionThread snapshot={{ ...store.getSnapshot(), running: true }} />);
   render();
   await userEvent.click(page.getByRole("tab", { name: "Find every place that fetches" }));
-  const scroller = page
-    .getByRole("log", { name: "Find every place that fetches" })
-    .element().parentElement!;
+  const scroller = scrollerOf(
+    page.getByRole("log", { name: "Find every place that fetches" }).element(),
+  );
   await expect.poll(() => gapOf(scroller)).toBeLessThan(32);
   const reply = streamReply((count) => {
     store.applyAll([chunk(2000 + count, word(count))]);
