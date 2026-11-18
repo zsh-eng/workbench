@@ -1,6 +1,6 @@
 {
   "name": "@workbench/med",
-  "version": "0.15.4",
+  "version": "0.15.5",
   "private": true,
   "description": "Local continuous diff review with commit history",
   "license": "MIT",
@@ -72,6 +72,7 @@
     "remark-parse": "11.0.0",
     "remark-rehype": "11.1.2",
     "unified": "11.0.5",
+    "yaml": "2.8.1",
     "zod": "4.6.5"
   },
   "devDependencies": {

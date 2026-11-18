@@ -132,7 +132,8 @@ import {
   type RunnableAgent,
 } from "./owned-sessions";
 import { loadShellEnvironment, shellEnvironment, withoutClaudeSession } from "./shell-environment";
-import { createChartSources } from "./chart-sources";
+import { createChartSources, sourcesOf } from "./chart-sources";
+import { createDashboards } from "./dashboards";
 import { createAgentStatus } from "./agent-status";
 import { createSessionIndex } from "./session-index";
 import { createThreadStore } from "./thread-store";
@@ -159,6 +160,7 @@ import { createSessionEdits } from "./session-edits";
 import { createSessionUsage } from "./session-usage";
 import { usageRoutes } from "../shared/model-usage";
 import { chartRoutes } from "../shared/charts";
+import { dashboardPath, dashboardRoutes, type ShownDashboard } from "../shared/dashboards";
 import { createGrafana, createGrafanaSettings, createGrafanaTokens } from "./grafana";
 import {
   foundUpdateSchema,
@@ -689,6 +691,15 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     cacheDir: join(options.stateDir ?? temporaryState!, "chart-sources"),
     env: () => ({ ...withoutClaudeSession(process.env), ...shellEnvironment() }),
   });
+  // Dashboards: files in the repositories Med knows and in a folder beside
+  // the settings, whose panels read through the chart sources above.
+  const dashboards = createDashboards({
+    folder: join(dirname(settingsFile.path), "dashboards"),
+    repositories: () => visibleRepositories(),
+    sources: async () => sourcesOf((await settingsFile.snapshot()).settings),
+    readLink: (input, signal) => chartSources.read(input, signal),
+    readGrafana: (input, signal) => grafana.panel(input, signal),
+  });
   const pullRequestLinks = createPullRequestLinks({
     gh: options.gh ?? { command: "gh", args: [] },
     refs: (checkout) => checkoutState(checkout, false),
@@ -883,6 +894,8 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
   // One stream per open Med window, for news that is not about a repository,
   // such as a review an agent just created.
   const windows = new Set<ServerResponse>();
+  /** The dashboard that the reader's window shows, or showed last. */
+  let shownDashboard: ShownDashboard | undefined;
   const sessionStreams = new Set<ServerResponse>();
   // Streams of one transcript share its follower.
   const { follow: followTranscript, close: closeTranscripts } = createTranscriptFeeds();
@@ -1276,6 +1289,24 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     // A Grafana panel for a chart in a reply (grafana.ts).
     route(chartRoutes.grafana, (input, { signal }) => grafana.panel(input, signal)),
     route(chartRoutes.link, (input, { signal }) => chartSources.read(input, signal)),
+    route(dashboardRoutes.list, () => dashboards.list()),
+    route(dashboardRoutes.read, (input) => dashboards.read(input.id)),
+    route(dashboardRoutes.check, (input, { signal }) => dashboards.check(input, signal)),
+    // What the reader's window shows on a dashboard, so an agent that the
+    // reader asks sees the same page, and changes it.
+    route(dashboardRoutes.report, async (input) => {
+      if (input.showing || shownDashboard?.id === input.id)
+        shownDashboard = { ...input, at: Date.now() };
+      return {};
+    }),
+    route(dashboardRoutes.shown, async () => (shownDashboard ? { shown: shownDashboard } : {})),
+    route(dashboardRoutes.show, async (input) => {
+      const path = dashboardPath(input.id, input.values);
+      shownDashboard = { ...input, showing: windows.size > 0, at: Date.now() };
+      const event = { type: "show", path };
+      for (const window of windows) window.write(`event: show\ndata: ${JSON.stringify(event)}\n\n`);
+      return { windows: windows.size, path };
+    }),
     route(chartRoutes.sites, async () => ({ sites: await grafanaSettings.list() })),
     route(chartRoutes.connect, (input, { signal }) =>
       grafanaSettings.connect(input, (address, token) => grafana.check(address, token, signal)),
@@ -2165,10 +2196,15 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         const stream = request.headers["x-med-latest"];
         const latest = typeof stream === "string" && /^[\w:-]{1,100}$/.test(stream) ? stream : "";
         if (latest) latestRequests.get(latest)?.();
-        if (expensiveRequests >= 8)
+        // A chart's read waits in its own queue (a chart source runs four
+        // commands at a time) or on the network, so a dashboard of many
+        // charts is never turned away.
+        const chartRead =
+          url.pathname === chartRoutes.link.path || url.pathname === chartRoutes.grafana.path;
+        if (!chartRead && expensiveRequests >= 8)
           throw new HostError("busy", "The host is processing other requests. Retry shortly.", 503);
-        expensiveRequests++;
-        let held = true;
+        if (!chartRead) expensiveRequests++;
+        let held = !chartRead;
         const release = () => {
           if (held) expensiveRequests--;
           held = false;
@@ -2488,7 +2524,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           // and an agent that starts on the task there. It has no review
           // until the agent hands one off.
           if (url.pathname === "/api/threads" && request.method === "POST") {
-            const input = threadStartSchema.parse(await readBody(request));
+            const input = threadStartSchema.parse(await readBody(request, MAX_AGENT_MESSAGE_BODY));
             const entry = registry.snapshot().find((item) => item.id === input.repositoryId);
             if (!entry)
               throw new HostError("repository-not-found", "Add this repository to Med first.", 404);
@@ -2524,7 +2560,14 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
               ...(input.choices ? { choices: input.choices } : {}),
             });
             const thread = await threads.keep(runner.session, { prompt: input.prompt, title });
-            await runner.prompt(input.prompt);
+            // As with a message: an agent that takes images gets them in the
+            // prompt; any other gets the paths of saved copies.
+            const native = runner.state().images ? input.images : [];
+            const saved =
+              input.images.length && !native.length
+                ? imagesText(await saveImages(imageDirectory, input.images))
+                : "";
+            await runner.prompt([input.prompt, saved].filter(Boolean).join("\n\n"), native);
             send({ thread });
             return;
           }
@@ -3800,6 +3843,8 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         path === "/files" ||
         path === "/search" ||
         path === "/pulls" ||
+        path === "/dashboards" ||
+        path.startsWith("/dashboards/") ||
         path === "/archived" ||
         path === "/history" ||
         path === "/" ||
