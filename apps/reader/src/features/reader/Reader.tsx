@@ -670,13 +670,15 @@ export function Reader() {
                       index={searchActiveIndex}
                       total={search.state.results.length}
                       truncated={search.state.truncated}
+                      // Each step is a jump: on a touch screen the footer
+                      // shows, with the way back to where reading was.
                       onPrevious={() => {
                         search.previous();
-                        if (chromeInteractionMode === "touch") hideChrome();
+                        if (chromeInteractionMode === "touch") showChrome();
                       }}
                       onNext={() => {
                         search.next();
-                        if (chromeInteractionMode === "touch") hideChrome();
+                        if (chromeInteractionMode === "touch") showChrome();
                       }}
                       onShowResults={() =>
                         chromeActions.openReaderSheet("search")
@@ -1002,13 +1004,9 @@ export function Reader() {
                             isOpen={searchOpen}
                             autoFocus={isMobile ? "when-empty" : "always"}
                             focusRequest={searchFocusRequest}
-                            // The tools and, on a touch screen, the
-                            // header and footer can cover the match.
-                            onResultOpened={() => {
-                              chromeActions.closeReaderSheet();
-                              if (chromeInteractionMode === "touch")
-                                hideChrome();
-                            }}
+                            // The tools can cover the match. The chrome
+                            // stays, and with it the way back.
+                            onResultOpened={chromeActions.closeReaderSheet}
                             className={isMobile ? undefined : "h-full"}
                           />
                         }
@@ -1043,7 +1041,7 @@ export function Reader() {
 
                   {!isMobile && (
                     <HighlightToolbarContainer
-                      placement="floating"
+                      placement={isTablet ? "rail" : "floating"}
                       bookId={bookId}
                       highlights={sessionState.highlights}
                       isCreatingHighlight={

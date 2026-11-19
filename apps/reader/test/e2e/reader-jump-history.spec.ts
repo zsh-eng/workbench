@@ -4,6 +4,7 @@ import {
   openLocalBook,
   nextSpread,
   currentPages,
+  openReaderTool,
   waitForReaderReady,
 } from "./helpers/fixtures";
 import type { Page } from "@playwright/test";
@@ -212,6 +213,55 @@ test.describe("history footer", () => {
     const peek = page.locator("[data-reader-progress-peek]");
     await expect(peek.getByTestId("history-strip")).toHaveCount(0);
     await expect(peek.getByTestId("reader-peek-page-indicator")).toHaveCount(1);
+  });
+
+  test("keeps the way back in reach while a search steps from result to result", async ({
+    page,
+    localBook,
+  }) => {
+    await openLocalBook(page, localBook.id);
+    await nextSpread(page);
+    const start = (await currentPages(page))[0];
+    await page.touchscreen.tap(195, 350);
+    await openReaderTool(page, /Search book/, "Search book");
+    await page
+      .getByRole("searchbox", { name: "Search this book" })
+      .fill("Dinah");
+    await page.locator('[data-search-status="done"]').waitFor();
+    await page.locator("[data-search-result]").nth(6).tap();
+    const stepper = page.getByTestId("search-stepper");
+    await expect(stepper).toContainText("7 of");
+    await waitForReaderReady(page);
+
+    // The footer stays, and its page number is the way back.
+    const back = page.getByRole("button", { name: "Back to library" });
+    await expect(back).toBeInViewport();
+    const strip = page.getByTestId("history-strip");
+    await expect(strip).toHaveAttribute("data-mode", "history");
+    const earlier = strip.getByRole("button", {
+      name: `Earlier visit: page ${start}, Reading`,
+      exact: true,
+    });
+    await expect(earlier).toBeEnabled();
+
+    // Once the sheet has gone, a tap on the page puts the chrome away, and
+    // the next result, one more search jump, brings it back.
+    await expect(page.locator("[data-sheet-scroll]")).toHaveCount(0);
+    await page.touchscreen.tap(195, 350);
+    await expect(back).not.toBeInViewport();
+    await stepper.getByRole("button", { name: "Next result" }).tap();
+    await expect(stepper).toContainText("8 of");
+    await expect(back).toBeInViewport();
+    await expect(earlier).toBeEnabled();
+    expect(
+      (await history(page, localBook.id)).entries.map((entry) => entry.kind),
+    ).toEqual(["normal", "search"]);
+
+    await earlier.tap();
+    await expect.poll(async () => (await currentPages(page))[0]).toBe(start);
+    await expect
+      .poll(async () => (await history(page, localBook.id)).cursor)
+      .toBe(0);
   });
 
   test("a drag along the strip scrubs the trail, previewing each visit until it lets go", async ({

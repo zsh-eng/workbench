@@ -17,6 +17,15 @@ import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { useCopyFeedback } from "@/hooks/use-copy-feedback";
 
+/**
+ * The rail: one frosted pill, 44 px across, centred in a landscape
+ * tablet's 48 px outer margin so it stays off the ends of the lines.
+ */
+const RAIL =
+  "top-1/2 items-center rounded-full border border-border/70 bg-background/80 p-[5px] shadow-[0_8px_28px_color-mix(in_srgb,var(--foreground)_16%,transparent)] backdrop-blur-xl";
+/** A rail's circle: still big for a thumb. */
+const RAIL_BUTTON = "size-8";
+
 interface HighlightToolbarProps {
   /**
    * The selection's top centre, and its foot when known. A selection made
@@ -32,6 +41,14 @@ interface HighlightToolbarProps {
   textToCopy?: () => string;
   /** Called when user submits a note (creates invisible annotation + note) */
   onNoteSubmit?: (content: string) => void;
+  /**
+   * "selection": beside the passage, as on a desktop. "rail": big circles,
+   * on one pill held still at the right edge, under a right thumb, for a
+   * tablet: a
+   * passage chosen by touch has the system's menu by it and handles that
+   * move it, and tools that followed it would jump with every move.
+   */
+  placement?: "selection" | "rail";
 }
 
 export function HighlightToolbar({
@@ -43,13 +60,15 @@ export function HighlightToolbar({
   onAddNote,
   textToCopy,
   onNoteSubmit,
+  placement = "selection",
 }: HighlightToolbarProps) {
+  const rail = placement === "rail";
   const isMobile = useCompactWindow();
   const prefersReducedMotion = useReducedMotion();
   const [noteText, setNoteText] = useState("");
   const { copied, copy } = useCopyFeedback("Couldn’t copy highlight.");
   const inputRef = useRef<HTMLInputElement>(null);
-  const isBareDesktopPicker = !isMobile && !onNoteSubmit;
+  const isBareDesktopPicker = !rail && !isMobile && !onNoteSubmit;
   const hasCopyAction = Boolean(textToCopy);
 
   // Calculate position directly to avoid layout thrashing/jumping
@@ -169,33 +188,60 @@ export function HighlightToolbar({
     }
   };
 
+  // The rail slides in from the edge it keeps to, and back out.
+  const railOffset = prefersReducedMotion ? 0 : 16;
+  const motionProps = rail
+    ? {
+        initial: { opacity: 0, x: railOffset, y: "-50%" },
+        animate: { opacity: 1, x: 0, y: "-50%" },
+        exit: {
+          opacity: 0,
+          x: railOffset,
+          y: "-50%",
+          transition: MOTION.exit,
+        },
+        // Over the page's outer margin, as near the edge as a thumb wants.
+        style: { right: "max(env(safe-area-inset-right), 2px)" },
+      }
+    : {
+        initial: false as const,
+        animate: { opacity: 1, transform: "scale(1)" },
+        exit: {
+          opacity: 0,
+          transform: prefersReducedMotion ? "scale(1)" : "scale(0.98)",
+          transition: MOTION.exit,
+        },
+        style: {
+          left: `${x}px`,
+          top: `${y}px`,
+          width: `${toolbarWidth}px`,
+          transformOrigin: opensBelowSelection ? "center top" : "center bottom",
+        },
+      };
+
   return (
     <motion.div
       // A press here reads the selection for the action (useReaderAnnotations).
       data-selection-tools=""
+      data-placement={placement}
       className={cn(
         "highlight-toolbar fixed z-50 flex flex-col gap-2",
-        isBareDesktopPicker
-          ? "rounded-full border border-border bg-popover/95 px-3 py-2 shadow-[0_8px_28px_color-mix(in_srgb,var(--foreground)_14%,transparent)] backdrop-blur-sm"
-          : "rounded-2xl border border-border bg-background p-2 shadow-xl",
+        rail
+          ? RAIL
+          : isBareDesktopPicker
+            ? "rounded-full border border-border bg-popover/95 px-3 py-2 shadow-[0_8px_28px_color-mix(in_srgb,var(--foreground)_14%,transparent)] backdrop-blur-sm"
+            : "rounded-2xl border border-border bg-background p-2 shadow-xl",
       )}
-      initial={false}
-      animate={{ opacity: 1, transform: "scale(1)" }}
-      exit={{
-        opacity: 0,
-        transform: prefersReducedMotion ? "scale(1)" : "scale(0.98)",
-        transition: MOTION.exit,
-      }}
       transition={MOTION.enter}
-      style={{
-        left: `${x}px`,
-        top: `${y}px`,
-        width: `${toolbarWidth}px`,
-        transformOrigin: opensBelowSelection ? "center top" : "center bottom",
-      }}
+      {...motionProps}
     >
       {/* Color buttons row */}
-      <div className="flex items-center justify-center gap-3">
+      <div
+        className={cn(
+          "flex items-center justify-center",
+          rail ? "flex-col gap-1.5" : "gap-3",
+        )}
+      >
         {HIGHLIGHT_COLORS.map((color) => {
           const handleColorSelect = () => {
             const isRemoveExistingHighlight =
@@ -216,17 +262,26 @@ export function HighlightToolbar({
                 "cursor-pointer rounded-full transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-95",
                 "focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/70 focus-visible:ring-offset-2",
                 "[@media(hover:hover)_and_(pointer:fine)]:hover:scale-110",
-                isBareDesktopPicker
-                  ? "size-7 shadow-inner shadow-foreground/10 focus-visible:ring-offset-popover"
-                  : cn(
-                      "border-2 border-background/80 shadow-[0_2px_10px_color-mix(in_srgb,var(--foreground)_18%,transparent)] focus-visible:ring-offset-background",
-                      isMobile ? "size-10" : "size-8",
-                    ),
+                rail
+                  ? cn(
+                      RAIL_BUTTON,
+                      "shadow-inner shadow-foreground/10 focus-visible:ring-offset-background",
+                    )
+                  : isBareDesktopPicker
+                    ? "size-7 shadow-inner shadow-foreground/10 focus-visible:ring-offset-popover"
+                    : cn(
+                        "border-2 border-background/80 shadow-[0_2px_10px_color-mix(in_srgb,var(--foreground)_18%,transparent)] focus-visible:ring-offset-background",
+                        isMobile ? "size-10" : "size-8",
+                      ),
                 currentColor &&
                   color.name === currentColor &&
-                  (isBareDesktopPicker
-                    ? "ring-2 ring-foreground ring-offset-2 ring-offset-popover"
-                    : "ring-2 ring-foreground ring-offset-2 ring-offset-background"),
+                  (rail
+                    ? // Its offset is inside the circle: the pill is too
+                      // narrow for one outside.
+                      "border-2 border-background ring-2 ring-foreground"
+                    : isBareDesktopPicker
+                      ? "ring-2 ring-foreground ring-offset-2 ring-offset-popover"
+                      : "ring-2 ring-foreground ring-offset-2 ring-offset-background"),
               )}
               style={{ backgroundColor: `var(--${color.name}-secondary)` }}
               aria-label={
@@ -243,7 +298,11 @@ export function HighlightToolbar({
           );
         })}
 
-        {hasCopyAction && <div className="h-5 w-px bg-border/50" />}
+        {(hasCopyAction || (rail && onAddNote)) && (
+          <div
+            className={rail ? "h-px w-5 bg-border/60" : "h-5 w-px bg-border/50"}
+          />
+        )}
 
         {hasCopyAction && (
           <button
@@ -252,14 +311,18 @@ export function HighlightToolbar({
             aria-label="Copy highlighted text"
             title={copied ? "Copied" : "Copy text"}
             className={cn(
-              "flex size-7 items-center justify-center rounded-full text-muted-foreground",
+              "flex items-center justify-center rounded-full text-muted-foreground",
+              rail ? RAIL_BUTTON : "size-7",
               "transition-[color,background-color,transform,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-95",
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/70 focus-visible:ring-offset-2 focus-visible:ring-offset-popover",
               "[@media(hover:hover)_and_(pointer:fine)]:hover:scale-110 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-muted",
               copied && "text-foreground",
             )}
           >
-            <CopyFeedbackIcon copied={copied} className="size-5" />
+            <CopyFeedbackIcon
+              copied={copied}
+              className={rail ? "size-[21px]" : "size-5"}
+            />
           </button>
         )}
         {onAddNote && (
@@ -268,9 +331,12 @@ export function HighlightToolbar({
             aria-label="Note on highlight"
             title="Add note"
             onClick={onAddNote}
-            className="flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            className={cn(
+              "flex shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+              rail ? RAIL_BUTTON : "size-7",
+            )}
           >
-            <MessageSquarePlus size={19} />
+            <MessageSquarePlus size={rail ? 21 : 19} />
           </button>
         )}
       </div>

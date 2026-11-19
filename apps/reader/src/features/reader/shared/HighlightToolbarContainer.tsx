@@ -16,10 +16,11 @@ interface ActiveHighlightState {
 interface HighlightToolbarContainerProps {
   /**
    * "island": colour swatches for the phone's Notes Island, which places
-   * them. "floating": the toolbar beside the passage. The caller decides:
-   * a width check made here would start as desktop on the first render.
+   * them. "floating": the toolbar beside the passage. "rail": the tools
+   * held still at the right edge, for a tablet. The caller decides: a width
+   * check made here would start as desktop on the first render.
    */
-  placement: "island" | "floating";
+  placement: "island" | "floating" | "rail";
   bookId: string | undefined;
   highlights: Highlight[];
 
@@ -105,11 +106,13 @@ export function HighlightToolbarContainer({
     );
   }
 
+  const toolbarPlacement = placement === "rail" ? "rail" : "selection";
   return (
     <>
       <AnimatePresence>
         {isCreatingHighlight && (
           <HighlightToolbar
+            placement={toolbarPlacement}
             position={creationPosition}
             onClose={onCreateClose}
             onAddNote={onAddSelectionNote}
@@ -123,6 +126,7 @@ export function HighlightToolbarContainer({
       <AnimatePresence>
         {isEditingHighlight && (
           <HighlightToolbar
+            placement={toolbarPlacement}
             position={activeHighlight!.position}
             onClose={onEditClose}
             currentColor={activeHighlightData.color}

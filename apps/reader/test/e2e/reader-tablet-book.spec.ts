@@ -109,9 +109,7 @@ test("A spread's titles and numbers share a line above the text, turn with it an
       ),
     )
     .toEqual(await currentPages(page));
-  await expect(page.locator(`${CURRENT_SPREAD} .reader-folios`)).toHaveCount(
-    0,
-  );
+  await expect(page.locator(`${CURRENT_SPREAD} .reader-folios`)).toHaveCount(0);
 
   // Above the text's first line, on one baseline, so nothing overlaps.
   const boxes = await page
@@ -260,7 +258,7 @@ test("A landscape tablet reads two pages and keeps its place through Pages and a
     .toBe("two");
 });
 
-test("A long-pressed passage opens the highlight tools below it, with no release, and its handles move it", async ({
+test("A long-pressed passage opens a pill of big colour circles at the right edge, which holds still while its handles move it", async ({
   page,
   localBook,
 }) => {
@@ -278,19 +276,46 @@ test("A long-pressed passage opens the highlight tools below it, with no release
   await selectPassage(page, { index: 1, length: 12, release: false });
   const tools = page.locator("[data-selection-tools]");
   await expect(tools).toBeVisible();
+  await expect(tools).toHaveAttribute("data-placement", "rail");
 
-  // The system's menu takes the space above, so the tools open below,
-  // clear of the handle under the selection's end.
-  const foot = () =>
-    page.evaluate(
-      () => getSelection()!.getRangeAt(0).getBoundingClientRect().bottom,
+  // Under a right thumb: one pill in the outer margin of the right-hand
+  // page, half way down, with circles a thumb can find, clear of the words.
+  const yellow = tools.getByRole("button", { name: "Highlight with yellow" });
+  const textEdge = await page
+    .locator(`${CURRENT_SPREAD} [data-reader-page-content]`)
+    .last()
+    .evaluate((element) => element.getBoundingClientRect().right);
+  // Where the circles rest: the same box two frames running.
+  const settled = () =>
+    tools.evaluate(
+      (element) =>
+        new Promise<number[] | null>((resolve) => {
+          const box = () => {
+            const { x, y, width, height } = element.getBoundingClientRect();
+            return [x, y, width, height].map(Math.round);
+          };
+          const first = box();
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              const second = box();
+              resolve(
+                second.every((value, index) => value === first[index])
+                  ? second
+                  : null,
+              );
+            }),
+          );
+        }),
     );
-  await expect
-    .poll(async () => (await tools.boundingBox())!.y - (await foot()))
-    .toBeGreaterThanOrEqual(24);
+  await expect.poll(settled).not.toBeNull();
+  const rail = (await tools.boundingBox())!;
+  expect(rail.x).toBeGreaterThanOrEqual(textEdge);
+  expect(1008 - (rail.x + rail.width)).toBeLessThanOrEqual(12);
+  expect(Math.abs(rail.y + rail.height / 2 - 320)).toBeLessThanOrEqual(2);
+  expect((await yellow.boundingBox())!.width).toBeGreaterThanOrEqual(32);
+  const before = await settled();
 
-  // A handle drags the end a line down; the tools follow.
-  const before = (await tools.boundingBox())!.y;
+  // A handle drags the end a line down; the circles stay where they are.
   const grown = await page.evaluate((spread) => {
     const selection = getSelection()!;
     const range = selection.getRangeAt(0);
@@ -314,11 +339,11 @@ test("A long-pressed passage opens the highlight tools below it, with no release
     selection.addRange(range);
     return range.toString();
   }, CURRENT_SPREAD);
-  await expect
-    .poll(async () => (await tools.boundingBox())!.y)
-    .toBeGreaterThan(before);
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 300)));
+  expect(await settled()).toEqual(before);
 
-  await tools.getByRole("button", { name: "Highlight with yellow" }).tap();
+  // The colour takes the passage as the handles left it.
+  await yellow.tap();
   await expect
     .poll(() =>
       page
@@ -331,6 +356,16 @@ test("A long-pressed passage opens the highlight tools below it, with no release
         ),
     )
     .toBe(grown.replace(/\s+/g, " "));
+  await expect(tools).toHaveCount(0);
+
+  // A tap on the highlight brings the same circles back, its own colour
+  // now the one that takes it away.
+  await page.locator(`${CURRENT_SPREAD} mark[data-highlight-id]`).first().tap();
+  await expect(tools).toHaveAttribute("data-placement", "rail");
+  await expect(
+    tools.getByRole("button", { name: "Delete highlight" }),
+  ).toBeVisible();
+  await expect.poll(settled).toEqual(before);
 });
 
 test.describe("Full screen while reading, installed on Android", () => {
