@@ -30,7 +30,7 @@ export default defineConfig({
         // Same worker-safe decoders as vite.config.ts, so Markdown workers run.
         resolve: {
           alias: Object.fromEntries(
-            ["decode-named-character-reference", "hast-util-from-html-isomorphic"].map((name) => [
+            ["decode-named-character-reference"].map((name) => [
               name,
               createRequire(import.meta.url).resolve(name),
             ]),
@@ -41,11 +41,20 @@ export default defineConfig({
           exclude: ["@pierre/diffs"],
           include: [
             "@pierre/diffs > lru_map",
+            "@pierre/diffs > @pierre/patches",
             "@base-ui/react/combobox",
             "@base-ui/react/popover",
             "@base-ui/react/tabs",
             "@base-ui/react/tooltip",
             "@pierre/trees",
+            // The Markdown worker's; the scan does not follow a worker's imports.
+            "katex",
+            "rehype-stringify",
+            "remark-gfm",
+            "remark-math",
+            "remark-parse",
+            "remark-rehype",
+            "unified",
           ],
         },
         test: {
