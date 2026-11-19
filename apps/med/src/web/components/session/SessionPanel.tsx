@@ -2,6 +2,7 @@ import type { MentionSources } from "../../data/mentions";
 import * as stylex from "@stylexjs/stylex";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -50,6 +51,13 @@ import {
   type ThreadLink,
 } from "./SessionSidePanel";
 import { TurnMark } from "./SessionNotice";
+import {
+  DashboardBeside,
+  dashboardLinksOf,
+  openDashboardPath,
+  publishThreadDashboards,
+  valuesInWords,
+} from "./DashboardLinkCard";
 import { ReplyActionsContext, SessionThread, type ReplyActions } from "./SessionThread";
 import { FileRefsContext, type FileRefs } from "../FileRefs";
 import type { TurnRecapProps } from "./TurnRecap";
@@ -285,15 +293,30 @@ export function SessionPanel({
   // thread read ahead of the click, never shows an empty pane. The stream
   // then takes only the updates after the ones the thread holds, or a new
   // first view in one step. A read ahead that runs, as from the click that
-  // opened the thread, ends first.
+  // opened the thread, ends first. Until the stream answers, the thread can
+  // lack what the agent did meanwhile: a workspace that prepares to show it
+  // waits for that out of sight (see WorkspaceViews).
+  const [answered, setAnswered] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     void (async () => {
       await readAhead(threadId);
       if (controller.signal.aborted) return;
-      await followSession(threadId, store, setState, controller.signal, fetcher);
+      await followSession(
+        threadId,
+        store,
+        (next) => {
+          setState(next);
+          if (next.status !== "connecting") setAnswered(true);
+        },
+        controller.signal,
+        fetcher,
+      );
     })();
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      setAnswered(false);
+    };
   }, [threadId, session.id, store, fetcher]);
 
   // The elapsed time moves while the agent works, and a quiet transcript
@@ -690,6 +713,18 @@ export function SessionPanel({
   };
   // The first view has not come, and no earlier thread stays meanwhile.
   const loading = state.status === "connecting" && !snapshot.items.length;
+  // The dashboards that the replies link to, for the rail: each opens beside.
+  const beside = useContext(DashboardBeside);
+  const linked = useMemo(() => dashboardLinksOf(shown.items), [shown.items]);
+  useEffect(() => publishThreadDashboards(threadId, linked), [threadId, linked]);
+  const dashboards = linked.map(({ path, title }) => ({
+    id: path,
+    icon: "display" as const,
+    label: title,
+    hint: valuesInWords(path),
+    current: beside?.shown === path,
+    onOpen: () => openDashboardPath(path, beside),
+  }));
   // The session's own control at the title band's end: the session rail's
   // toggle. The band names the thread, and the thread its agent; context and
   // spend are under the message box, as in Claude Desktop.
@@ -764,6 +799,7 @@ export function SessionPanel({
       aria-label={`${agent} session`}
       // A workspace shows once this has its thread (see WorkspaceViews).
       data-pending={loading || waiting || undefined}
+      data-catching-up={!answered || undefined}
       data-lead={lead || undefined}
       {...stylex.props(styles.panel)}
     >
@@ -822,6 +858,7 @@ export function SessionPanel({
             breakdown={breakdown}
             working={running}
             reviews={reviews}
+            dashboards={dashboards}
             pulls={pulls}
             place={sessionPlace}
             backgroundRef={setBackground}

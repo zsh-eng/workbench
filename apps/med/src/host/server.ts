@@ -134,6 +134,7 @@ import {
 import { loadShellEnvironment, shellEnvironment, withoutClaudeSession } from "./shell-environment";
 import { createChartSources, sourcesOf } from "./chart-sources";
 import { createDashboards } from "./dashboards";
+import { createDashboardHistory } from "./dashboard-history";
 import { createAgentStatus } from "./agent-status";
 import { createSessionIndex } from "./session-index";
 import { createThreadStore } from "./thread-store";
@@ -183,6 +184,7 @@ import {
   threadOpenSchema,
   threadNameSchema,
   threadPinSchema,
+  threadLaterSchema,
   threadSeenSchema,
   threadSlug,
   threadStartSchema,
@@ -265,6 +267,9 @@ export interface StartHostOptions {
    * Med's own service and review, off for tests and another state folder.
    * Tests give their own times. */
   basePull?: boolean | { delayMs?: number; intervalMs?: number };
+  /** How often the thread list's states update while a window listens
+   * (default 1.5 s); tests read them sooner. */
+  statusMs?: number;
   /** Repository watchers. Tests turn file events off, change the safety
    * check, and learn when a watcher that sees file edits is ready. */
   watch?: WatchOptions & { onReady?: (repo: string) => void };
@@ -700,6 +705,10 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     readLink: (input, signal) => chartSources.read(input, signal),
     readGrafana: (input, signal) => grafana.panel(input, signal),
   });
+  // The values each dashboard showed, for its History menu, in every window.
+  const dashboardHistory = createDashboardHistory(
+    join(options.stateDir ?? temporaryState!, "dashboard-history.json"),
+  );
   const pullRequestLinks = createPullRequestLinks({
     gh: options.gh ?? { command: "gh", args: [] },
     refs: (checkout) => checkoutState(checkout, false),
@@ -909,10 +918,12 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
   >();
   /** Session updates per server event; the browser reads events up to 4 MiB. */
   const SESSION_EVENT_BYTES = 1024 * 1024;
-  // The workspace list's states update this often.
-  const STATUS_MS = 1500;
-  // One thread list for all windows; a change to the tabs sends it at once.
-  const threadFeed = createThreadFeed({ list: () => threads.list(), intervalMs: STATUS_MS });
+  // One thread list for all windows; a change to the tabs sends it at once,
+  // and its states update every `statusMs`.
+  const threadFeed = createThreadFeed({
+    list: () => threads.list(),
+    intervalMs: options.statusMs ?? 1500,
+  });
   store.subscribe(() => threadFeed.changed());
   savedReviews.subscribe(() => threadFeed.changed());
   threadComments.subscribe((threadId) => inbox.touch(threadId));
@@ -1300,13 +1311,20 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       return {};
     }),
     route(dashboardRoutes.shown, async () => (shownDashboard ? { shown: shownDashboard } : {})),
-    route(dashboardRoutes.show, async (input) => {
+    route(dashboardRoutes.show, async ({ thread, ...input }) => {
       const path = dashboardPath(input.id, input.values);
       shownDashboard = { ...input, showing: windows.size > 0, at: Date.now() };
-      const event = { type: "show", path };
+      // A window that shows the agent's thread shows the dashboard beside it.
+      const event = { type: "show", path, ...(thread ? { thread } : {}) };
       for (const window of windows) window.write(`event: show\ndata: ${JSON.stringify(event)}\n\n`);
       return { windows: windows.size, path };
     }),
+    route(dashboardRoutes.history, async (input) => ({
+      entries: await dashboardHistory.list(input.id),
+    })),
+    route(dashboardRoutes.keep, async (input) => ({
+      entries: await dashboardHistory.keep(input.id, input.values, input.by),
+    })),
     route(chartRoutes.sites, async () => ({ sites: await grafanaSettings.list() })),
     route(chartRoutes.connect, (input, { signal }) =>
       grafanaSettings.connect(input, (address, token) => grafana.check(address, token, signal)),
@@ -3621,7 +3639,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             return;
           }
           const threadAction =
-            /^\/api\/threads\/([\w-]+)\/(open|close|delete|archive|name|pin|seen|base)$/.exec(
+            /^\/api\/threads\/([\w-]+)\/(open|close|delete|archive|name|pin|later|seen|base)$/.exec(
               url.pathname,
             );
           if (threadAction && request.method === "POST") {
@@ -3643,6 +3661,10 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             } else if (action === "pin") {
               const pin = threadPinSchema.parse(body ?? {});
               await threads.pin(id, pin.pinned, pin.at);
+              send({ ok: true });
+            } else if (action === "later") {
+              const input = threadLaterSchema.parse(body ?? {});
+              await threads.later(id, input.later, input.at);
               send({ ok: true });
             } else if (action === "seen") {
               await threads.see(id, threadSeenSchema.parse(body ?? {}).at);

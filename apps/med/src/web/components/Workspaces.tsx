@@ -1,4 +1,5 @@
 import type { Thread, ThreadReview } from "../../shared/threads";
+import { noteAgentShow } from "../data/dashboard-history";
 import { openSettings } from "./settings/settings-commands";
 import * as stylex from "@stylexjs/stylex";
 import { createPortal, flushSync } from "react-dom";
@@ -47,6 +48,7 @@ import { createWindowDrafts, type WindowDrafts } from "../data/editor-drafts";
 import { browserFetch } from "../data/live";
 import { readBrowserToken } from "../data/auth";
 import { readServerEvents } from "../data/sse";
+import { sessionBehind } from "../data/session-held";
 import { renderBriefs } from "../markdown/brief-render";
 import { endReplies } from "./session/thread-model";
 import { themeController } from "../themes";
@@ -82,6 +84,7 @@ import {
   reopenThread,
   renameThread,
   pinThread,
+  laterThread,
   useReadState,
 } from "../data/tabs";
 import type { ReviewCommand } from "./Controls";
@@ -682,8 +685,18 @@ const reviewEvent = z.object({
 
 type ReviewEvent = z.infer<typeof reviewEvent>;
 /** A page that an agent shows the reader, as `med dashboard open` does: a
- * dashboard with the values it asked for. */
-const showEvent = z.object({ show: z.string().regex(/^\/dashboards\//) });
+ * dashboard with the values it asked for, and the agent's thread, if any. */
+const showEvent = z.object({
+  show: z.string().regex(/^\/dashboards\//),
+  thread: z.string().optional(),
+});
+/** The event that offers an agent's dashboard to the thread on screen; a
+ * thread that takes it beside itself cancels it (App.tsx). */
+export const DASHBOARD_SHOW = "med:dashboard-show";
+export interface DashboardShow {
+  path: string;
+  thread?: string;
+}
 
 /** Reads the host's window channel until `signal` aborts, and reconnects with
  * backoff. It returns early from a host without the channel. */
@@ -691,7 +704,7 @@ async function listenForReviews(
   fetcher: typeof fetch,
   signal: AbortSignal,
   onReview: (review: ReviewEvent) => void,
-  onShow: (path: string) => void,
+  onShow: (show: DashboardShow) => void,
 ) {
   const api = createApi(fetcher, readBrowserToken());
   let attempt = 0;
@@ -706,8 +719,10 @@ async function listenForReviews(
         (event) => {
           try {
             if (event.event === "show") {
-              const show = z.object({ path: z.string() }).safeParse(JSON.parse(event.data));
-              if (show.success) onShow(show.data.path);
+              const show = z
+                .object({ path: z.string(), thread: z.string().optional() })
+                .safeParse(JSON.parse(event.data));
+              if (show.success) onShow(show.data);
               return;
             }
             if (event.event !== "review") return;
@@ -1042,16 +1057,23 @@ export function WorkspaceHost({
       }
       if (here) show(workspace);
     };
-    // The window used last shows the page; Back returns to what it showed.
-    const showPage = (path: string) => {
-      if (!usedLast() || !showEvent.safeParse({ show: path }).success) return;
+    // The window used last shows it: beside the thread on screen when that
+    // thread takes it, else as the page. Back returns to what it showed.
+    const showDashboard = ({ show: path, thread }: z.infer<typeof showEvent>) => {
+      if (!usedLast()) return;
+      noteAgentShow(path);
+      const offer = new CustomEvent<DashboardShow>(DASHBOARD_SHOW, {
+        detail: { path, ...(thread ? { thread } : {}) },
+        cancelable: true,
+      });
+      if (!window.dispatchEvent(offer)) return;
       if (`${location.pathname}${location.search}` !== path) history.pushState(null, "", path);
       window.dispatchEvent(new PopStateEvent("popstate"));
     };
     const others = new BroadcastChannel(WINDOW_CHANNEL);
     others.onmessage = (event: MessageEvent) => {
       const shown = showEvent.safeParse(event.data);
-      if (shown.success) return showPage(shown.data.show);
+      if (shown.success) return showDashboard(shown.data);
       const review = reviewEvent.safeParse(event.data);
       if (review.success) receive(review.data);
     };
@@ -1063,9 +1085,11 @@ export function WorkspaceHost({
           others.postMessage(review);
           receive(review);
         },
-        (path) => {
-          others.postMessage({ show: path });
-          showPage(path);
+        ({ path, thread }) => {
+          const show = showEvent.safeParse({ show: path, ...(thread ? { thread } : {}) });
+          if (!show.success) return;
+          others.postMessage(show.data);
+          showDashboard(show.data);
         },
       );
     // One window holds the channel and passes reviews to the others, so each
@@ -1469,9 +1493,9 @@ export function WorkspaceHost({
           problem: true,
           text: `Kept “${failed[0]!.title}” open. ${reason(problem)}`.trim(),
         });
-        return;
       }
       // Archived: ⌘⌥T, ⌃Tab and history bring it back, so no notice.
+      return list.filter((thread) => !failed.includes(thread));
     },
     [closeView, fetcher, forget, openTab],
   );
@@ -1486,6 +1510,40 @@ export function WorkspaceHost({
       confirmClose(ids, title, () => void closeNow(list, details));
     },
     [closeNow, confirmClose, store],
+  );
+  /** Archives many tabs at once, as Recent's Archive all does, and offers to
+   * bring them back. */
+  const archiveAll = useCallback(
+    (list: readonly Thread[]) => {
+      if (!list.length) return;
+      const ids = list.flatMap((thread) => store.match(threadInput(thread)) ?? []);
+      const count = list.length === 1 ? `“${list[0]!.title}”` : `${list.length} sessions`;
+      confirmClose(ids, count, () => {
+        void closeNow(list, {}).then((archived) => {
+          if (!archived.length) return;
+          setNotice({
+            text: `Archived ${archived.length === 1 ? `“${archived[0]!.title}”` : `${archived.length} sessions`}.`,
+            actions: [
+              {
+                label: "Undo",
+                run: () => {
+                  setNotice(null);
+                  void Promise.allSettled(
+                    archived.map((thread) => {
+                      opening.current.add(thread.id);
+                      return openThread(thread.id, true, fetcher).finally(() =>
+                        opening.current.delete(thread.id),
+                      );
+                    }),
+                  ).then(() => forget(archived));
+                },
+              },
+            ],
+          });
+        });
+      });
+    },
+    [closeNow, confirmClose, store, fetcher, forget],
   );
   /** ⌘⌥T: the tab that closed last opens at its place. */
   const reopenLast = useCallback(async () => {
@@ -1560,6 +1618,19 @@ export function WorkspaceHost({
         setNotice({
           problem: true,
           text: `Could not ${pinned ? "pin" : "unpin"} “${thread.title}”. ${errorText(error, "")}`.trim(),
+        });
+      }
+    },
+    [fetcher],
+  );
+  const laterTo = useCallback(
+    async (thread: Thread, later: boolean, at?: number) => {
+      try {
+        await laterThread(thread.id, later, fetcher, at);
+      } catch (error) {
+        setNotice({
+          problem: true,
+          text: `Could not move “${thread.title}” ${later ? "to Later" : "out of Later"}. ${errorText(error, "")}`.trim(),
         });
       }
     },
@@ -1987,6 +2058,8 @@ export function WorkspaceHost({
                               onRenaming={(thread) => setRenaming(thread?.id ?? null)}
                               onRename={(thread, name) => void renameTo(thread, name)}
                               onPin={(thread, pinned, at) => void pinTo(thread, pinned, at)}
+                              onLater={(thread, later, at) => void laterTo(thread, later, at)}
+                              onArchiveAll={archiveAll}
                             />
                           </aside>
                           {!narrow && (
@@ -2314,10 +2387,27 @@ export function WorkspaceViews({
   // on screen shows when its session is ready, and its review fills in after,
   // so a large diff does not hold the thread. A slow one shows anyway after
   // PREPARE_MS.
+  // A workspace seen before shows at once, as it was, unless its session
+  // showed something since: a hidden thread's stream pauses, so the thread
+  // prepares out of sight until the stream brings it up to date, and shows
+  // at its place with it. An agent at work is taken to have.
   const [seen] = useState(() => new Set<string>());
   const [shown, setShown] = useState(onScreen);
+  const behind = (id: string) => {
+    const workspace = workspaceOf(id);
+    if (workspace?.kind !== "thread") return false;
+    const thread = threadStore.get().get(workspace.threadId);
+    return (
+      !!thread?.session &&
+      (thread.state === "working" || sessionBehind(workspace.threadId, thread.updatedAt))
+    );
+  };
   const preparing =
-    onScreen && shown && onScreen !== shown && !seen.has(onScreen) && next.includes(shown)
+    onScreen &&
+    shown &&
+    onScreen !== shown &&
+    (!seen.has(onScreen) || behind(onScreen)) &&
+    next.includes(shown)
       ? onScreen
       : null;
   if (!preparing && shown !== onScreen) setShown(onScreen);
@@ -2335,8 +2425,15 @@ export function WorkspaceViews({
     const started = performance.now();
     let frame = requestAnimationFrame(function check() {
       const slot = document.querySelector(`[data-workspace-slot="${CSS.escape(preparing)}"]`);
+      const lead = slot?.querySelector("[data-lead]") ?? slot;
+      // A thread shows once its stream has caught up, with what its agent did
+      // while the thread was out of sight.
       const ready =
-        !!slot?.firstElementChild && !pending(slot.querySelector("[data-lead]") ?? slot);
+        !!lead &&
+        !!slot?.firstElementChild &&
+        !pending(lead) &&
+        !lead.matches("[data-catching-up]") &&
+        !lead.querySelector("[data-catching-up]");
       // The swap commits in this frame, before it paints; a plain update
       // would render after the paint and show a frame later.
       if (ready || performance.now() - started > PREPARE_MS) flushSync(() => setShown(preparing));
@@ -2727,7 +2824,8 @@ function leadReady(id: string) {
  * offsets. This records them as they change and restores them when the
  * workspace is shown, before its own effects read them. Virtualized diffs
  * measure themselves again after the first frame and re-anchor, so the saved
- * offsets apply once more after that measurement. */
+ * offsets apply once more after that measurement. A view marked
+ * `data-keeps-place`, as a session's thread, keeps its own. */
 function KeepScroll({
   id,
   preparing,
@@ -2756,9 +2854,15 @@ function KeepScroll({
     let frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(restore);
     });
+    // A view that keeps its own place, as a thread by its units, restores
+    // it itself: an offset from before would undo it.
     const record = (event: Event) => {
       const target = event.target;
-      if (target instanceof Element && target.getClientRects().length)
+      if (
+        target instanceof Element &&
+        target.getClientRects().length &&
+        !target.hasAttribute("data-keeps-place")
+      )
         offsets.current.set(target, [target.scrollTop, target.scrollLeft]);
     };
     node.addEventListener("scroll", record, { capture: true, passive: true });
