@@ -136,7 +136,9 @@ test("a hyphenated word stays one word to copy, search and reopen", async ({
   const pages = await currentPages(page);
   await page.reload();
   await waitForReaderReady(page);
-  expect(await currentPages(page)).toEqual(pages);
+  // The spread is right at once; its numbers settle as the chapters
+  // before it are counted.
+  await expect.poll(() => currentPages(page)).toEqual(pages);
   const lines = await readLines(page);
   expect(lines[index]!.text.endsWith(`${head}-`)).toBe(true);
 
