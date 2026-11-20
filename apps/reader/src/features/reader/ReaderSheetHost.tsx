@@ -1,3 +1,4 @@
+import { useReadingStatus } from "@/hooks/use-reading-status";
 import { useState, type ReactNode, type RefObject } from "react";
 import type { Book, TOCItem } from "@/lib/db";
 import type { ReaderSettings } from "@/types/reader.types";
@@ -33,6 +34,8 @@ interface ReaderSheetHostProps {
   /** Highlights, for Appearance's Paper tab. */
   paperControl?: ReactNode;
   onCopyDebugDump?: () => void;
+  /** The leading page and the book's pages, once every chapter is counted. */
+  pages: { current: number; total: number } | null;
   /** The desktop header control that opens the tools sidebar. */
   toolsTriggerRef: RefObject<HTMLButtonElement | null>;
 }
@@ -62,10 +65,12 @@ export function ReaderSheetHost({
   searchPanel,
   layoutControl,
   paperControl,
+  pages,
   toolsTriggerRef,
 }: ReaderSheetHostProps) {
   const [settingsTab, setSettingsTab] =
     useState<ReaderSettingsPanelTab>("type");
+  const { status } = useReadingStatus(book.id);
   if (!isMobile) {
     return (
       <ReaderToolsSidebar
@@ -93,6 +98,16 @@ export function ReaderSheetHost({
     <>
       {page === "tools" && (
         <ReaderControlMenu
+          book={book}
+          status={status}
+          chapterTitle={
+            chapterEntries.find((entry) => entry.href === currentChapterHref)
+              ?.title
+          }
+          pages={pages}
+          chapterStartPages={chapterStartPages}
+          fontFamily={settings.fontFamily}
+          fontSize={settings.fontSize}
           onOpenContents={() => onOpenSheet("contents")}
           onOpenBookActions={() => onOpenSheet("book-actions")}
           onOpenSettings={() => onOpenSheet("settings")}

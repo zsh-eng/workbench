@@ -1,16 +1,27 @@
-import { SettingsGroup } from "@/components/appearance/settings-layout";
+import { READING_STATUS_LABELS } from "@/components/BookStatusSheet";
+import { Ribbon } from "@/components/appearance/Ribbon";
+import { BookCover, COVER_SHADOW } from "@/features/library/LibraryBooks";
+import { useFileUrl } from "@/hooks/use-file-url";
+import { useBookHighlightsQuery } from "@/hooks/use-highlights-query";
+import { useBookNotesQuery } from "@/hooks/use-notes-query";
+import type { Book, ReadingStatus } from "@/lib/db";
+import { getReadingFont } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
-import {
-  BookMarked,
-  ClipboardCopy,
-  List,
-  NotebookPen,
-  Palette,
-  Search,
-  type LucideIcon,
-} from "lucide-react";
+import type { FontFamily } from "@/types/reader.types";
+import { ChevronDown, ChevronRight, ClipboardCopy, Search } from "lucide-react";
+import { useId, type ReactNode } from "react";
 
 interface ReaderControlMenuProps {
+  book: Book;
+  status: ReadingStatus | null;
+  /** The chapter the page is in, as Contents names it. */
+  chapterTitle: string | undefined;
+  /** The leading page and the book's pages, once every chapter is counted. */
+  pages: { current: number; total: number } | null;
+  /** Each chapter's first page, for the book's strip. */
+  chapterStartPages: (number | null)[];
+  fontFamily: FontFamily;
+  fontSize: number;
   onOpenContents: () => void;
   onOpenBookActions: () => void;
   onOpenSettings: () => void;
@@ -19,40 +30,222 @@ interface ReaderControlMenuProps {
   onCopyDebugDump?: () => void;
 }
 
-interface Tool {
-  label: string;
-  icon: LucideIcon;
-  onClick: (() => void) | undefined;
+/** A card's surface: the grey of a settings group, a little rounder. */
+const CARD =
+  "relative rounded-[18px] bg-foreground/[0.04] text-left outline-none transition-[background-color,scale] duration-150 ease-out hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.985] active:bg-foreground/[0.075] disabled:pointer-events-none disabled:opacity-55";
+
+/**
+ * "CHAPTER III. A Caucus-Race" names its place and its title apart:
+ * "Chapter III" and "A Caucus-Race". Other titles stay whole.
+ */
+export function splitChapterTitle(title: string): {
+  place: string | null;
+  name: string;
+} {
+  const match = title.match(
+    /^((?:chapter|part|book|letter)\s+(?:\d+|[ivxlcdm]+))\s*[.:—–-]?\s+(\S.*)$/i,
+  );
+  if (!match) return { place: null, name: title };
+  const [word, number] = match[1].split(/\s+/);
+  const place = `${word[0].toUpperCase()}${word.slice(1).toLowerCase()} ${number.toUpperCase()}`;
+  return { place, name: match[2] };
 }
 
-function ToolRow({ tool }: { tool: Tool }) {
+/**
+ * The whole book as a strip, a segment for each chapter as long as it is,
+ * read in ink up to the page, with the ribbon where the page is.
+ */
+function BookStrip({
+  starts,
+  current,
+  total,
+}: {
+  starts: (number | null)[];
+  current: number;
+  total: number;
+}) {
+  const known = starts.filter((start): start is number => start !== null);
+  const segments = known
+    .map((start, index) => ({
+      start,
+      pages: (known[index + 1] ?? total + 1) - start,
+    }))
+    .filter((segment) => segment.pages > 0);
+  const place = total > 1 ? (current - 1) / (total - 1) : 0;
+  return (
+    <div className="relative mt-3.5 h-[5px]">
+      <div className="flex h-full gap-[2px]">
+        {segments.map((segment) => {
+          const read = Math.min(
+            1,
+            Math.max(0, (current - segment.start + 1) / segment.pages),
+          );
+          return (
+            <span
+              key={segment.start}
+              className="relative min-w-[2px] overflow-hidden rounded-[1px] bg-foreground/[0.1]"
+              style={{ flexGrow: segment.pages, flexBasis: 0 }}
+            >
+              <span
+                className="absolute inset-y-0 left-0 bg-foreground/60"
+                style={{ width: `${read * 100}%` }}
+              />
+            </span>
+          );
+        })}
+      </div>
+      <span
+        className="absolute -top-[5px] block h-[15px] w-[9px] -translate-x-1/2"
+        style={{ left: `${place * 100}%` }}
+      >
+        <Ribbon className="inset-0 shadow-sm" />
+      </span>
+    </div>
+  );
+}
+
+/** Where the page is: its chapter, its number, and the book's strip. */
+function PlaceCard({
+  chapterTitle,
+  pages,
+  starts,
+  onClick,
+}: {
+  chapterTitle: string | undefined;
+  pages: { current: number; total: number } | null;
+  starts: (number | null)[];
+  onClick: () => void;
+}) {
+  const descriptionId = useId();
+  const { place, name } = splitChapterTitle(chapterTitle ?? "");
   return (
     <button
       type="button"
-      disabled={!tool.onClick}
-      onClick={tool.onClick}
-      className={cn(
-        "-mx-3.5 flex min-h-12 w-[calc(100%+1.75rem)] items-center justify-between gap-3 px-3.5 text-left text-[15px] text-foreground outline-none transition-colors duration-150 first:rounded-t-[14px] last:rounded-b-[14px] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60",
-        tool.onClick
-          ? "hover:bg-foreground/[0.04] active:bg-foreground/[0.07]"
-          : "cursor-not-allowed opacity-55",
-      )}
+      onClick={onClick}
+      aria-label="Contents"
+      aria-describedby={descriptionId}
+      className={cn(CARD, "block w-full px-4 pt-3.5 pb-4")}
     >
-      <span className="min-w-0 truncate">{tool.label}</span>
-      <tool.icon
-        className="size-[18px] shrink-0 text-muted-foreground"
-        strokeWidth={1.75}
-        aria-hidden="true"
-      />
+      <span id={descriptionId} className="block">
+        <span className="flex items-baseline justify-between gap-3 text-[12.5px] text-muted-foreground">
+          <span className="truncate">{place ?? "Contents"}</span>
+          {pages && (
+            <span className="shrink-0 font-numeric tabular-nums">
+              {pages.current} of {pages.total}
+            </span>
+          )}
+        </span>
+        <span className="mt-1 flex items-center gap-2">
+          <span className="line-clamp-2 min-w-0 flex-1 font-serif text-[20px] leading-[1.2] text-balance text-foreground">
+            {name || "Contents"}
+          </span>
+          <ChevronRight
+            className="size-4 shrink-0 text-muted-foreground"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+        </span>
+      </span>
+      {pages && (
+        <BookStrip
+          starts={starts}
+          current={pages.current}
+          total={pages.total}
+        />
+      )}
     </button>
   );
 }
 
+/** A smaller card: a specimen of what it opens, its name, and a line. */
+function ToolCard({
+  name,
+  detail,
+  specimen,
+  onClick,
+}: {
+  name: string;
+  detail: ReactNode;
+  specimen: ReactNode;
+  onClick: (() => void) | undefined;
+}) {
+  const detailId = useId();
+  return (
+    <button
+      type="button"
+      disabled={!onClick}
+      onClick={onClick}
+      aria-label={name}
+      aria-describedby={detailId}
+      className={cn(CARD, "flex min-w-0 flex-col px-4 pt-3.5 pb-3.5")}
+    >
+      <span className="flex h-8 items-center" aria-hidden="true">
+        {specimen}
+      </span>
+      <span className="mt-2 text-[14px] leading-5 font-medium text-foreground">
+        {name}
+      </span>
+      <span
+        id={detailId}
+        className="truncate text-[12.5px] leading-[18px] text-muted-foreground"
+      >
+        {detail}
+      </span>
+    </button>
+  );
+}
+
+/** Words as bars, with a highlighter's band behind some of them. */
+const WORDS = "block h-[3px] rounded-full bg-foreground/[0.2]";
+
+/** A few lines of a page, marked in the highlighter's colours. */
+function MarkedLines() {
+  const lines: [width: number, color?: string][][] = [
+    [[12], [30, "yellow"], [14]],
+    [[40, "yellow"], [20]],
+    [[22], [26, "blue"]],
+  ];
+  return (
+    <span className="flex flex-col gap-[3px]">
+      {lines.map((words, line) => (
+        <span key={line} className="flex h-[9px] items-center gap-[3px]">
+          {words.map(([width, color], word) =>
+            color ? (
+              <span
+                key={word}
+                className="flex h-full items-center rounded-[2px] px-[2px]"
+                style={{ background: `var(--${color}-secondary)` }}
+              >
+                <span className={WORDS} style={{ width }} />
+              </span>
+            ) : (
+              <span key={word} className={WORDS} style={{ width }} />
+            ),
+          )}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function plural(count: number, word: string) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
 /**
- * The phone's Reader tools: one list of what you can open, in the rows
- * that Appearance and Settings use, and the Debug dump apart from it.
+ * The phone's Reader tools. The book heads the sheet, as the Library's shelf
+ * shows it, with its reading status. Below it, each tool shows what it
+ * opens onto: where the page is in the book, the type as it is set, the
+ * marks made in it. Search waits at the foot, under the thumb.
  */
 export function ReaderControlMenu({
+  book,
+  status,
+  chapterTitle,
+  pages,
+  chapterStartPages,
+  fontFamily,
+  fontSize,
   onOpenContents,
   onOpenBookActions,
   onOpenSettings,
@@ -60,34 +253,120 @@ export function ReaderControlMenu({
   onOpenSearch,
   onCopyDebugDump,
 }: ReaderControlMenuProps) {
-  const tools: Tool[] = [
-    { label: "Contents", icon: List, onClick: onOpenContents },
-    { label: "Search book", icon: Search, onClick: onOpenSearch },
-    { label: "Notebook", icon: NotebookPen, onClick: onOpenNotes },
-    { label: "Appearance", icon: Palette, onClick: onOpenSettings },
-    { label: "Reading status", icon: BookMarked, onClick: onOpenBookActions },
-  ];
+  const { url: coverUrl } = useFileUrl(book.cover?.fileId);
+  const highlights = (useBookHighlightsQuery(book.id).data ?? []).filter(
+    (highlight) => highlight.color !== "invisible",
+  ).length;
+  const notes = useBookNotesQuery(book.id).data?.length ?? 0;
+  const font = getReadingFont(fontFamily);
+  const statusLabel = READING_STATUS_LABELS[status ?? "want-to-read"];
+  const marks =
+    highlights + notes === 0
+      ? "Nothing marked yet"
+      : [
+          highlights && plural(highlights, "highlight"),
+          notes && plural(notes, "note"),
+        ]
+          .filter(Boolean)
+          .join(", ");
+
   return (
     <div
-      className="space-y-3 px-4 pt-2"
+      className="px-4 pt-2"
       style={{ paddingBottom: `calc(1rem + env(safe-area-inset-bottom))` }}
     >
-      <SettingsGroup compact>
-        {tools.map((tool) => (
-          <ToolRow key={tool.label} tool={tool} />
-        ))}
-      </SettingsGroup>
-      {onCopyDebugDump && (
-        <SettingsGroup compact>
-          <ToolRow
-            tool={{
-              label: "Copy debug dump",
-              icon: ClipboardCopy,
-              onClick: onCopyDebugDump,
-            }}
+      {/* The book's name on the left, in line with the cards' words below,
+          and its cover on the right, where their numbers and chevrons end. */}
+      <div className="flex items-stretch gap-4 px-4">
+        <div className="flex min-w-0 flex-1 flex-col items-start justify-between gap-2">
+          <div className="min-w-0 self-stretch">
+            <p className="line-clamp-2 font-serif text-[19px] leading-[1.15] text-balance text-foreground">
+              {book.title}
+            </p>
+            {book.author && (
+              <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
+                {book.author}
+              </p>
+            )}
+          </div>
+          <div className="-ml-0.5 flex items-center gap-1">
+            <button
+              type="button"
+              onClick={onOpenBookActions}
+              aria-label={`Reading status: ${statusLabel}`}
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-foreground/[0.1] px-2.5 text-[12.5px] font-medium text-foreground outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/60 active:bg-foreground/[0.07]"
+            >
+              {statusLabel}
+              <ChevronDown
+                className="-mr-0.5 size-3.5 text-muted-foreground"
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+            </button>
+            {onCopyDebugDump && (
+              <button
+                type="button"
+                onClick={onCopyDebugDump}
+                aria-label="Copy debug dump"
+                className="grid size-7 place-items-center rounded-full text-muted-foreground outline-none hover:bg-foreground/[0.05] focus-visible:ring-2 focus-visible:ring-ring/60"
+              >
+                <ClipboardCopy className="size-4" strokeWidth={1.75} />
+              </button>
+            )}
+          </div>
+        </div>
+        {/* As tall as the title, author and status beside it at their
+            fullest; a shorter title leaves the status on the cover's foot. */}
+        <BookCover
+          book={book}
+          coverUrl={coverUrl}
+          compact
+          className={cn(
+            "h-[102px] w-[68px] shrink-0 rounded-[3px]",
+            COVER_SHADOW,
+          )}
+        />
+      </div>
+
+      <div className="mt-4 space-y-2">
+        <PlaceCard
+          chapterTitle={chapterTitle}
+          pages={pages}
+          starts={chapterStartPages}
+          onClick={onOpenContents}
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <ToolCard
+            name="Appearance"
+            detail={`${font.label}, ${fontSize} px`}
+            specimen={
+              <span
+                className="text-[30px] leading-none text-foreground"
+                style={{ fontFamily: font.stack }}
+              >
+                Aa
+              </span>
+            }
+            onClick={onOpenSettings}
           />
-        </SettingsGroup>
-      )}
+          <ToolCard
+            name="Notebook"
+            detail={marks}
+            specimen={<MarkedLines />}
+            onClick={onOpenNotes}
+          />
+        </div>
+      </div>
+
+      <button
+        type="button"
+        disabled={!onOpenSearch}
+        onClick={onOpenSearch}
+        className="mt-2 flex h-11 w-full items-center gap-2.5 rounded-full bg-foreground/[0.05] px-4 text-[15px] text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.07] focus-visible:ring-2 focus-visible:ring-ring/60 active:bg-foreground/[0.09] disabled:opacity-55"
+      >
+        <Search className="size-[18px]" strokeWidth={1.75} aria-hidden="true" />
+        Search book
+      </button>
     </div>
   );
 }

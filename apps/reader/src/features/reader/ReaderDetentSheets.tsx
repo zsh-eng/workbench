@@ -100,6 +100,8 @@ export function ReaderDetentSheets({
           if (!open) onCloseSheet();
         }}
         title={READER_SHEET_PAGES.tools.title}
+        // The book heads Reader tools in place of its title.
+        titleHidden
       >
         {renderPage("tools")}
       </DetentSheet>

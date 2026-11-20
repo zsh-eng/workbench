@@ -58,16 +58,15 @@ test("Reader sheets rest on detents and stack over Reader tools", async ({
   const tools = await waitForSheet(page, "Reader tools", { timeout: 30_000 });
   // Reader tools fit their content instead of a fixed height.
   await expect.poll(() => visibleShare(tools)).toBeCloseTo(1, 1);
-  const toolsTop = await tools.evaluate(
-    (element) => element.getBoundingClientRect().top,
-  );
-  expect(toolsTop).toBeGreaterThan(844 / 2);
+  const toolsShare = await screenShare(tools);
 
-  // Contents stacks over the tools at the lists' medium detent.
+  // Contents stacks over the tools at the lists' medium detent, and hides
+  // them whole: none of the tools shows above it.
   await tools.getByRole("button", { name: /Contents/ }).click();
   const contents = await waitForSheet(page, "Contents");
   await expect.poll(() => screenShare(contents)).toBeCloseTo(0.55, 1);
   await expect(tools).toBeAttached();
+  expect(toolsShare).toBeLessThanOrEqual(await screenShare(contents));
 
   // A swipe up takes it to full height; Back returns to the tools.
   await swipe(page, 700, -500);

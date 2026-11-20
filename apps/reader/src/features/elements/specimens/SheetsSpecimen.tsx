@@ -12,7 +12,7 @@ import {
   type ReaderSettingsPanelTab,
 } from "@/features/reader/ReaderSettingsPanel";
 import type { ReaderSheetId } from "@/features/reader/types";
-import type { ReadingStatus } from "@/lib/db";
+import type { Book, ReadingStatus } from "@/lib/db";
 import { getReadingFont } from "@/lib/reading-fonts";
 import type { ReaderSettings } from "@/types/reader.types";
 import type { Beat } from "@workbench/elements";
@@ -41,6 +41,21 @@ export const SHEET_STATES = [
  * the sheet's position, so the dimming and the lower sheet's step back move
  * with it.
  */
+/** The book that heads Reader tools here: no cover, so its title is set in type. */
+const SAMPLE_BOOK: Book = {
+  id: "sample",
+  sourceFileId: "sample" as Book["sourceFileId"],
+  title: SAMPLE_BOOK_TITLE,
+  author: "Lewis Carroll",
+  fileSize: 0,
+  dateAdded: 0,
+  metadata: {},
+  manifest: [],
+  spine: [],
+  toc: [],
+  cover: null,
+};
+
 export const SHEET_TIMELINE = {
   duration: 3,
   beats: [
@@ -113,6 +128,16 @@ export function SheetsSpecimen({
       case "tools":
         return (
           <ReaderControlMenu
+            book={SAMPLE_BOOK}
+            status={status}
+            chapterTitle={
+              SAMPLE_CHAPTER_ENTRIES.find((entry) => entry.href === chapterHref)
+                ?.title
+            }
+            pages={{ current: 27, total: 98 }}
+            chapterStartPages={SAMPLE_CHAPTER_START_PAGES}
+            fontFamily={settings.fontFamily}
+            fontSize={settings.fontSize}
             onOpenContents={() => setActive("contents")}
             onOpenBookActions={() => setActive("book-actions")}
             onOpenSettings={() => setActive("settings")}

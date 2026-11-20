@@ -988,6 +988,16 @@ export function Reader() {
                         onCloseSheet={chromeActions.closeReaderSheet}
                         toolsTriggerRef={toolsTriggerRef}
                         book={book}
+                        // Numbers settle once every chapter is counted.
+                        pages={
+                          sessionState.pagination.status === "ready" &&
+                          sessionState.navigation.totalPages > 0
+                            ? {
+                                current: sessionState.navigation.currentPage,
+                                total: sessionState.navigation.totalPages,
+                              }
+                            : null
+                        }
                         settings={sessionState.settings}
                         onUpdateSettings={sessionActions.updateSettings}
                         toc={book.toc}

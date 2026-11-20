@@ -70,6 +70,11 @@ export interface DetentSheetProps {
   backLabel?: string;
   /** Dims the page under the sheet. Detent sheets dim only at full height. */
   dim?: boolean;
+  /**
+   * The content heads the sheet itself, as Reader tools' book does: the
+   * title names the sheet for a screen reader alone.
+   */
+  titleHidden?: boolean;
   children: ReactNode;
 }
 
@@ -100,6 +105,7 @@ export function DetentSheet({
   onBack,
   backLabel = "Back",
   dim = true,
+  titleHidden = false,
   children,
 }: DetentSheetProps) {
   const hasDetents = !!snapPoints?.length;
@@ -150,28 +156,34 @@ export function DetentSheet({
           >
             <SheetContent className="reader-sheet-content">
               <div className="reader-sheet-handle" aria-hidden="true" />
-              <div className="grid h-10 shrink-0 grid-cols-[2rem_1fr_2rem] items-center gap-3 px-4">
-                {onBack ? (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={onBack}
-                    aria-label={backLabel}
-                    className="size-8 rounded-full border border-border/60 bg-secondary/20"
-                  >
-                    <ChevronLeft className="size-4" />
-                  </Button>
-                ) : (
-                  <div />
-                )}
-                <Heading
-                  slot="title"
-                  className={cn("truncate text-center", SURFACE_TITLE_TYPE)}
-                >
+              {titleHidden ? (
+                <Heading slot="title" className="sr-only">
                   {title}
                 </Heading>
-                <div />
-              </div>
+              ) : (
+                <div className="grid h-10 shrink-0 grid-cols-[2rem_1fr_2rem] items-center gap-3 px-4">
+                  {onBack ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      onClick={onBack}
+                      aria-label={backLabel}
+                      className="size-8 rounded-full border border-border/60 bg-secondary/20"
+                    >
+                      <ChevronLeft className="size-4" />
+                    </Button>
+                  ) : (
+                    <div />
+                  )}
+                  <Heading
+                    slot="title"
+                    className={cn("truncate text-center", SURFACE_TITLE_TYPE)}
+                  >
+                    {title}
+                  </Heading>
+                  <div />
+                </div>
+              )}
               <SheetBody
                 hasDetents={hasDetents}
                 isExpanded={isExpanded}
