@@ -79,9 +79,11 @@ test("existing cards render as before: maths, tables, code, images, links and cl
 });
 
 test("single-dollar inline maths and a one-line $$ render as KaTeX", async () => {
-  // 96 active cards use $…$ inline; Spaced keeps remark-math's default.
+  // 96 active cards use $…$ inline, as remark-math read it by default.
   const view = await render(
-    <FlashcardContent content={"Let $x_1$ be the first term of $$\\sum_i x_i$$."} />,
+    <FlashcardContent
+      content={"Let $x_1$ be the first term of $$\\sum_i x_i$$."}
+    />,
   );
   try {
     const card = view.container.querySelector("article")!;
@@ -95,15 +97,21 @@ test("single-dollar inline maths and a one-line $$ render as KaTeX", async () =>
   }
 });
 
-test("a dollar amount without a closing dollar stays text", async () => {
+test("dollar amounts and registers stay text", async () => {
+  // remark-math read the text between two of these as a formula.
   const view = await render(
-    <FlashcardContent content={"The ticket costs $5, and **$$** is text."} />,
+    <FlashcardContent
+      content={
+        "The ticket costs $5, or $10 with a guest. We restore $ra before jr $ra."
+      }
+    />,
   );
   try {
     const card = view.container.querySelector("article")!;
     await until(() => card.textContent!.includes("ticket"));
     expect(card.querySelector(".katex")).toBeNull();
-    expect(card.textContent).toContain("costs $5");
+    expect(card.textContent).toContain("costs $5, or $10");
+    expect(card.textContent).toContain("restore $ra before jr $ra.");
   } finally {
     await view.unmount();
   }

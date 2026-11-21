@@ -1,5 +1,4 @@
 import react from "@vitejs/plugin-react-swc";
-import { createRequire } from "node:module";
 import path from "path";
 import { defineConfig } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
@@ -178,14 +177,6 @@ export default defineConfig({
     dedupe: ["react", "react-dom"],
     alias: {
       "@": path.resolve(__dirname, "./src"),
-      // Their browser builds use `document`, which the Markdown worker does
-      // not have; the default builds decode with a table instead.
-      "decode-named-character-reference": createRequire(
-        import.meta.url,
-      ).resolve("decode-named-character-reference"),
-      "hast-util-from-html-isomorphic": createRequire(import.meta.url).resolve(
-        "hast-util-from-html-isomorphic",
-      ),
     },
   },
 });

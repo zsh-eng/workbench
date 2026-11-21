@@ -63,13 +63,15 @@ chunk, so Stats and its charts keep their names across a release.
 
 Cards are GFM Markdown with KaTeX maths, code and Mermaid diagrams.
 `src/lib/markdown/render.worker.ts` renders them off the main thread with
-remark and rehype; the first load has none of that code. KaTeX and Pierre's
+Pierre Words, a WebAssembly Markdown renderer that Med also uses
+(`packages/markdown-words`); the first load has none of that code. KaTeX and Pierre's
 highlighter (`@pierre/highlights`, as in Med) load in the worker only for a
 card that needs them, and KaTeX's CSS loads with the first card that has
 maths. `src/lib/markdown/cards.ts` keeps 256 rendered sides by text. Review
 renders the current card and the next 20 at a lower priority, so the next
-card after a grade paints from that cache. `$…$` stays inline maths, as
-existing cards use it. Raw HTML stays off.
+card after a grade paints from that cache. The worker keeps the KaTeX of
+its last 256 formulas. `$…$` stays inline maths, as existing cards use it.
+Raw HTML stays off.
 
 Pele (`pele`, as in Med) draws each ```` ```mermaid ```` block on the page,
 fitted to the card's width, with Full screen and zoom

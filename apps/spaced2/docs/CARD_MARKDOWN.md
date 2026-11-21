@@ -21,9 +21,10 @@
   `data:`) or a relative path is inert text, where it was a live link
   before.
 
-`decode-named-character-reference` and `hast-util-from-html-isomorphic` are
-direct dependencies only so that `vite.config.ts` can alias their non-DOM
-builds for the worker, as Med does. Both were already in the tree.
+`decode-named-character-reference` and `hast-util-from-html-isomorphic` were
+direct dependencies only so that `vite.config.ts` could alias their non-DOM
+builds for the worker, as Med did. Both went with remark on 21 November
+(below).
 
 ## Parity
 
@@ -89,3 +90,85 @@ Other steps: `review-next-card.ts` (with `--desktop`) and
   card; Full screen shows it larger.
 - Without a worker, or when a render fails, a card shows its source text.
   A failed render is not cached; the card's next request tries again.
+
+# Pierre Words in place of remark — 21 November 2026
+
+## Changes
+
+- The worker parses cards with Pierre Words, a WebAssembly Markdown renderer,
+  in place of remark, remark-gfm, remark-math and remark-rehype. It is Med's
+  patched build, now in `packages/markdown-words` so that both apps can use
+  one copy. Words writes the markup that remark wrote, so the worker's own
+  steps (links, images, tables, code, Mermaid) did not change.
+- KaTeX renders each formula to a string, which takes its place in the card's
+  HTML, in place of rehype-katex, which parsed KaTeX's HTML back into a tree.
+  The worker keeps the HTML of its last 256 formulas.
+- remark, its plugins, rehype-katex, rehype-stringify, unified and the two
+  aliases in `vite.config.ts` go. `hast-util-to-html` writes the HTML.
+
+## Parity
+
+All 8,299 cards in the 19 September production backup
+(`production-backups.local/2026-09-19-final`), 14,911 distinct sides, and the
+277 sides of the benchmark set, the Elements samples and edge cases, rendered
+with both pipelines:
+
+- 14,875 real sides gave the same HTML, byte for byte; 33 more the same DOM
+  (KaTeX's own `<path/>` where rehype-katex wrote `<path></path>`, a fence's
+  trailing newline in KaTeX's TeX annotation, CRLF line ends).
+- 3 differ, and Words reads each better. Two cards about the MIPS `$ra`
+  register ("we retrieve $ra … before doing jr $ra") are text, where remark
+  made the words between two registers a formula. A card with `$$` before a
+  code fence that holds the closing `$$` shows the `$$` and the code, where
+  remark showed a KaTeX error.
+- In the edge cases, "Costs $5 and $10" is text, where remark made "5 and " a
+  formula. Footnotes are numbered (`#user-content-fn-2`), where remark used
+  their labels (`#user-content-fn-long`); the links work and the text is the
+  same.
+
+`src/lib/markdown/render.test.ts` keeps remark's HTML for a sample of each
+kind.
+
+## Measurements
+
+Apple silicon Mac, load average 1.4–1.9.
+
+Rendering in Bun, both pipelines with highlighting and KaTeX, a fresh process
+for each run (three runs, all within 3 ms of these; the backup, one run):
+
+| Measure | remark | Words |
+|---|---:|---:|
+| The 160-card set (320 sides), first time | 166 ms | 45 ms |
+| The same set again | 89 ms | 10 ms |
+| The first card, from cold | 5.1 ms | 4.2 ms |
+| All 14,911 sides of the backup | 1,691 ms | 202 ms |
+
+Parsing alone, the 320 sides, warm: 40 ms with remark, 2.5 ms with Words.
+Words' 99 kB module loads in about 2 ms; decoding its base64 with
+`Uint8Array.from` had taken 3.7 ms of that, and `words.ts` now decodes in a
+loop or with `Uint8Array.fromBase64`.
+
+Production builds of `0dab3c79` (before) and this change (after):
+
+| | Before | After |
+|---|---:|---:|
+| Markdown worker | 196 kB (63 kB gzip) | 171 kB (83 kB gzip) |
+| Its KaTeX chunk | 445 kB (131 kB gzip) | 265 kB (77 kB gzip) |
+| All JS and CSS | 3,447 kB | 3,243 kB |
+| First load | 1,093 kB | 1,093 kB |
+
+The worker is larger compressed: Words is base64 in the chunk, which gzip
+packs less well than JavaScript.
+
+Phone, navigation to first card painted, `bun run kit time` with CPU 4×
+slower, 10 runs a pair: 152 and 154 ms before, 151 and 149 ms after. The
+first card was never mostly Markdown; the worker's time is what changed: a
+review's preloads, the card form's Preview, and editing.
+
+## Limits
+
+- Words closes a `$` formula at the first `$` of a `$$`: "costs $5, and
+  **$$** is text" makes "5, and **" a formula, which remark did not. No card
+  in the backup has this.
+- Med keeps its own copy of Words in `apps/med/src/web/markdown/words/`
+  until it moves to the package. A change to the patch is built for both.

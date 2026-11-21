@@ -1,0 +1,15 @@
+{
+  "name": "@workbench/markdown-words",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./index.ts"
+  },
+  "scripts": {
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/hast": "3.0.4"
+  }
+}

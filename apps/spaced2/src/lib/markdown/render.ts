@@ -1,20 +1,12 @@
+import { renderWords, wordsRoot } from "@workbench/markdown-words";
 import type { Element, ElementContent, Root, RootContent } from "hast";
-import rehypeStringify from "rehype-stringify";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import remarkParse from "remark-parse";
-import remarkRehype from "remark-rehype";
-import { unified } from "unified";
+import { toHtml } from "hast-util-to-html";
 import type { RenderedCard } from "./model";
 
-// Cards keep `$…$` inline math: imported and existing cards use it, as
-// Markdown files do in Med. Raw HTML stays off.
-const parser = unified()
-  .use(remarkParse)
-  .use(remarkGfm)
-  .use(remarkMath)
-  .use(remarkRehype);
-const stringify = unified().use(rehypeStringify);
+// Pierre Words parses a card, in WebAssembly, into the markup that remark
+// wrote (packages/markdown-words). Cards keep `$…$` inline math: imported and
+// existing cards use it, as Markdown files do in Med. Raw HTML never
+// renders: Words leaves it out, as remark-rehype did.
 
 /** Longer sources show as plain code, so that one card cannot stall review. */
 const MAX_HIGHLIGHT = 100_000;
@@ -28,12 +20,17 @@ const textOf = (node: RootContent | ElementContent): string =>
 
 const classesOf = (node: Element) => {
   const value = node.properties.className;
-  return Array.isArray(value) ? value.map(String) : value ? [String(value)] : [];
+  return Array.isArray(value)
+    ? value.map(String)
+    : value
+      ? [String(value)]
+      : [];
 };
 
 type Highlights = typeof import("./highlight");
+type Katex = (typeof import("katex"))["default"];
 let highlights: Promise<Highlights> | undefined;
-let katex: Promise<typeof import("rehype-katex")> | undefined;
+let katex: Promise<{ default: Katex }> | undefined;
 
 /** A failed chunk load is tried again by the next card that needs it. */
 function retry<T>(loading: Promise<T>, forget: () => void) {
@@ -43,21 +40,82 @@ function retry<T>(loading: Promise<T>, forget: () => void) {
   });
 }
 
+// A formula's KaTeX HTML, kept by its TeX: cloze siblings and a deck's
+// cards repeat the same formulas.
+const FORMULAS = 256;
+const formulas = new Map<string, string>();
+/** Where a formula's HTML goes in the card's HTML. */
+const SLOT = /<card-math data-slot="(\d+)"><\/card-math>/g;
+
+/** KaTeX's HTML for a formula, with rehype-katex's options and fallbacks. */
+function formula(render: Katex, tex: string, displayMode: boolean) {
+  const key = `${displayMode ? "display" : "inline"}:${tex}`;
+  let html = formulas.get(key);
+  if (html !== undefined) return html;
+  try {
+    html = render.renderToString(tex, {
+      strict: "ignore",
+      displayMode,
+      throwOnError: true,
+    });
+  } catch (error) {
+    try {
+      html = render.renderToString(tex, {
+        strict: "ignore",
+        displayMode,
+        throwOnError: false,
+      });
+    } catch {
+      html = toHtml({
+        type: "element",
+        tagName: "span",
+        properties: {
+          className: ["katex-error"],
+          style: "color:#cc0000",
+          title: String(error),
+        },
+        children: [{ type: "text", value: tex }],
+      });
+    }
+  }
+  if (formulas.size >= FORMULAS) formulas.delete(formulas.keys().next().value!);
+  formulas.set(key, html);
+  return html;
+}
+
 /** Renders one card side. `base` resolves relative image URLs (the page's URL). */
 export async function renderCardMarkdown(
   text: string,
   base: string,
 ): Promise<RenderedCard> {
-  let tree = (await parser.run(parser.parse(text))) as Root;
+  const tree: Root = wordsRoot(
+    renderWords(text, { singleDollarMath: true, sourceLines: false }),
+  );
   const images = new Set<string>();
   const diagrams: string[] = [];
   const code: { element: Element; language: string; source: string }[] = [];
-  let math = false;
+  const math: { tex: string; displayMode: boolean }[] = [];
+
+  /** A formula's place, which its KaTeX takes once the card is HTML. */
+  function slot(tex: string, displayMode: boolean): Element {
+    math.push({ tex, displayMode });
+    return {
+      type: "element",
+      tagName: "card-math",
+      properties: { dataSlot: math.length - 1 },
+      children: [],
+    };
+  }
 
   function visit(node: Element, parent: Root | Element, index: number) {
     const classes = classesOf(node);
-    if (classes.includes("math-inline") || classes.includes("math-display"))
-      math = true;
+    if (classes.includes("math-inline") || classes.includes("math-display")) {
+      parent.children[index] = slot(
+        textOf(node),
+        classes.includes("math-display"),
+      );
+      return;
+    }
     if (node.tagName === "img") {
       const raw = String(node.properties.src ?? "");
       let source: string | undefined;
@@ -96,14 +154,14 @@ export async function renderCardMarkdown(
     if (node.tagName === "pre") {
       const inner = node.children[0];
       if (inner?.type === "element" && inner.tagName === "code") {
-        // A $$ block or a ```math fence: KaTeX replaces the whole <pre>.
+        // A $$ block or a ```math fence: KaTeX's display takes the <pre>.
         const kinds = classesOf(inner);
         if (kinds.includes("math-display") || kinds.includes("language-math")) {
-          math = true;
+          parent.children[index] = slot(textOf(inner), true);
           return;
         }
         const language =
-          classesOf(inner)
+          kinds
             .find((name) => name.startsWith("language-"))
             ?.slice("language-".length)
             .toLowerCase() ?? "";
@@ -150,19 +208,20 @@ export async function renderCardMarkdown(
       ]);
     }
   }
-  if (math) {
-    const { default: rehypeKatex } = await (katex ??= retry(
-      import("rehype-katex"),
+  // A line between blocks, as remark-rehype wrote.
+  tree.children = tree.children.flatMap((child, index) =>
+    index ? [{ type: "text", value: "\n" }, child] : [child],
+  );
+  let html = toHtml(tree);
+  if (math.length) {
+    const { default: render } = await (katex ??= retry(
+      import("katex"),
       () => (katex = undefined),
     ));
-    tree = (await unified()
-      .use(rehypeKatex, { strict: "ignore" })
-      .run(tree)) as Root;
+    const rendered = math.map(({ tex, displayMode }) =>
+      formula(render, tex, displayMode),
+    );
+    html = html.replace(SLOT, (_, at: string) => rendered[Number(at)]!);
   }
-  return {
-    html: stringify.stringify(tree),
-    images: [...images],
-    diagrams,
-    math,
-  };
+  return { html, images: [...images], diagrams, math: math.length > 0 };
 }
