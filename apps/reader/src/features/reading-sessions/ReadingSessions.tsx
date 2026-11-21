@@ -405,33 +405,44 @@ function Total({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** Bars in the text colour, quiet until you point at one. */
+/**
+ * Bars in the text colour, quiet until you point at one. A bar's label sits
+ * over the chart, centred on the bar, but never past the chart's edges: by
+ * the screen's edge on a phone it slides inward. A tapped bar darkens with
+ * it, so the label still points at its bar.
+ */
 function TimeChart({ buckets }: { buckets: ReadingTimeBucket[] }) {
   const max = Math.max(...buckets.map((bucket) => bucket.activeMs), 1);
   const labelEvery = buckets.length > 14 ? Math.ceil(buckets.length / 6) : 1;
   return (
     <div className="mt-10 md:mt-14" aria-label="Reading time by period">
       <ol
-        className="grid h-36 items-end gap-[3px] border-b border-border md:h-44 md:gap-1"
+        className="@container relative grid h-36 items-end gap-[3px] border-b border-border md:h-44 md:gap-1"
         style={{
           gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`,
         }}
       >
-        {buckets.map((bucket) => (
-          <li key={bucket.key} className="group relative flex h-full items-end">
+        {buckets.map((bucket, index) => (
+          <li key={bucket.key} className="group flex h-full items-end">
             {bucket.activeMs > 0 && (
               <span
                 tabIndex={0}
                 role="img"
                 aria-label={`${bucket.label}: ${formatReadingDuration(bucket.activeMs)}`}
-                className="block w-full rounded-t-[2px] bg-foreground/[0.16] outline-none transition-colors duration-150 group-hover:bg-foreground/70 focus-visible:bg-foreground/70"
+                className="block w-full rounded-t-[2px] bg-foreground/[0.16] outline-none transition-colors duration-150 group-focus-within:bg-foreground/70 group-hover:bg-foreground/70"
                 style={{
                   height: `${Math.max(2, (bucket.activeMs / max) * 100)}%`,
                 }}
               />
             )}
             {bucket.activeMs > 0 && (
-              <span className="pointer-events-none absolute bottom-[calc(100%+6px)] left-1/2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[11px] text-background group-focus-within:block group-hover:block">
+              <span
+                className="pointer-events-none absolute bottom-[calc(100%+6px)] left-0 z-10 hidden whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[11px] text-background group-focus-within:block group-hover:block"
+                // The chart's width is 100cqw and the label's own is 100%.
+                style={{
+                  translate: `clamp(0px, ${(index + 0.5) / buckets.length} * 100cqw - 50%, 100cqw - 100%)`,
+                }}
+              >
                 {bucket.label} · {formatReadingDuration(bucket.activeMs)}
               </span>
             )}
