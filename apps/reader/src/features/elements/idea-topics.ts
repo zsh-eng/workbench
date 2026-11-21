@@ -14,6 +14,7 @@ const TOPICS = [
   { id: "arriving", label: "Arriving books", added: "2026-10-26" },
   { id: "installing", label: "Installing", added: "2026-10-26" },
   { id: "sync", label: "Sync history", added: "2026-10-27" },
+  { id: "history", label: "Reading history", added: "2026-11-21" },
 ] as const;
 
 /**

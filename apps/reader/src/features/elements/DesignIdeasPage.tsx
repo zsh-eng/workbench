@@ -458,12 +458,44 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
       },
     ],
   },
+  history: {
+    current: {
+      id: "history-none",
+      title: "No history",
+      description:
+        "What ships: Reader tools with Contents, Appearance, Notebook and Search. A book's reading shows only on Sessions, mixed with every other book's.",
+      src: "/debug/ideas/reading-history?variant=none",
+    },
+    ideas: [
+      {
+        id: "history-trace",
+        title: "Trace",
+        description:
+          "The book runs across the sheet, a segment a chapter, and each day you read draws a stroke over its pages, newest at the top. Reading on climbs to the right; going back to reread steps left. Marks sit on the strokes in their colours. Tap a day to read where it went. Tools gain a History card: a mark for each day since you began.",
+        src: "/debug/ideas/reading-history?variant=trace",
+      },
+      {
+        id: "history-diary",
+        title: "Diary",
+        description:
+          "A reading journal: each day an entry with its date set large, the chapters it covered, its pages and time, the marks you made, and a thin strip of the book with those pages inked. Long pauses and going back are said in words.",
+        src: "/debug/ideas/reading-history?variant=diary",
+      },
+      {
+        id: "history-arc",
+        title: "Arc",
+        description:
+          "As Sessions shows all your reading: the totals, with the time left at your pace; a line of how far through the book you were each day, climbing while you read and resting while you don't; the days you read; and the chapters your time went to.",
+        src: "/debug/ideas/reading-history?variant=arc",
+      },
+    ],
+  },
   sync: {
     current: {
       id: "sync-books",
       title: "By book",
       description:
-        "The choice, shipped as Account → Activity. Each book you touched, cover first, with a line for what each device did and a small tag for where: \"your iPhone\", and \"this iPhone\" with the ribbon. No device's state, and no lost edits, since sync keeps the newest edit. The title says Offline or Adding three books only when that's so. Three seconds in, the iPhone sends one more highlight and its book's line counts it.",
+        'The choice, shipped as Account → Activity. Each book you touched, cover first, with a line for what each device did and a small tag for where: "your iPhone", and "this iPhone" with the ribbon. No device\'s state, and no lost edits, since sync keeps the newest edit. The title says Offline or Adding three books only when that\'s so. Three seconds in, the iPhone sends one more highlight and its book\'s line counts it.',
       src: "/debug/ideas/sync-history?variant=books",
     },
     ideas: [
@@ -485,7 +517,7 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
         id: "sync-devices",
         title: "By device",
         description:
-          "One row per device with the last changes this device has from it, and what this device last sent. Answers \"did my iPad's notes arrive?\" at a glance, and loses the older groups. Devices shows the same list behind Debug.",
+          'One row per device with the last changes this device has from it, and what this device last sent. Answers "did my iPad\'s notes arrive?" at a glance, and loses the older groups. Devices shows the same list behind Debug.',
         src: "/debug/ideas/sync-history?variant=devices",
       },
     ],

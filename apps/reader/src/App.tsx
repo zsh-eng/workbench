@@ -121,6 +121,10 @@ const SheetMotionIdea = lazyPage(
   () => import("@/features/elements/SheetMotionIdea"),
   "SheetMotionIdea",
 );
+const ReadingHistoryIdea = lazyPage(
+  () => import("@/features/reading-history/ideas/ReadingHistoryIdea"),
+  "ReadingHistoryIdea",
+);
 const SyncHistoryIdea = lazyPage(
   () => import("@/features/sync-history/ideas/SyncHistoryIdea"),
   "SyncHistoryIdea",
@@ -376,6 +380,14 @@ function App() {
                       element={
                         <DebugPage>
                           <InstallIdea />
+                        </DebugPage>
+                      }
+                    />
+                    <Route
+                      path="/debug/ideas/reading-history"
+                      element={
+                        <DebugPage>
+                          <ReadingHistoryIdea />
                         </DebugPage>
                       }
                     />

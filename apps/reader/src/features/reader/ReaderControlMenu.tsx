@@ -5,9 +5,11 @@ import { useFileUrl } from "@/hooks/use-file-url";
 import { useBookHighlightsQuery } from "@/hooks/use-highlights-query";
 import { useBookNotesQuery } from "@/hooks/use-notes-query";
 import type { Book, ReadingStatus } from "@/lib/db";
+import { formatReadingDuration } from "@/lib/reading-session-stats";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
 import type { FontFamily } from "@/types/reader.types";
+import { format } from "date-fns";
 import { ChevronDown, ChevronRight, ClipboardCopy, Search } from "lucide-react";
 import { useId, type ReactNode } from "react";
 
@@ -28,6 +30,17 @@ interface ReaderControlMenuProps {
   onOpenNotes?: () => void;
   onOpenSearch?: () => void;
   onCopyDebugDump?: () => void;
+  /** The book's reading so far, for a History card (Design ideas only). */
+  history?: ReaderToolsHistory;
+  onOpenHistory?: () => void;
+}
+
+export interface ReaderToolsHistory {
+  startedAt: number;
+  activeMs: number;
+  /** Each day read: its midnight and its time. */
+  days: { day: number; activeMs: number }[];
+  now: number;
 }
 
 /** A card's surface: the grey of a settings group, a little rounder. */
@@ -157,6 +170,80 @@ function PlaceCard({
   );
 }
 
+/**
+ * When you have read the book: a mark for each day since you began, taller
+ * for longer, as the Contents card shows where you are in it.
+ */
+function HistoryCard({
+  history,
+  onClick,
+}: {
+  history: ReaderToolsHistory;
+  onClick: () => void;
+}) {
+  const descriptionId = useId();
+  const byDay = new Map(history.days.map((day) => [day.day, day.activeMs]));
+  const most = Math.max(...byDay.values(), 1);
+  const days: number[] = [];
+  for (
+    const date = new Date(history.startedAt);
+    date.setHours(0, 0, 0, 0) <= history.now;
+    date.setDate(date.getDate() + 1)
+  )
+    days.push(date.getTime());
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label="History"
+      aria-describedby={descriptionId}
+      className={cn(CARD, "block w-full px-4 pt-3.5 pb-4")}
+    >
+      <span id={descriptionId} className="block">
+        <span className="flex items-baseline justify-between gap-3 text-[12.5px] text-muted-foreground">
+          <span>History</span>
+          <span className="shrink-0 font-numeric tabular-nums">
+            {formatReadingDuration(history.activeMs)}
+          </span>
+        </span>
+        <span className="mt-1 flex items-center gap-2">
+          <span className="min-w-0 flex-1 font-serif text-[20px] leading-[1.2] text-balance text-foreground">
+            {history.days.length} reading days since{" "}
+            {format(history.startedAt, "d MMMM")}
+          </span>
+          <ChevronRight
+            className="size-4 shrink-0 text-muted-foreground"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+        </span>
+      </span>
+      <span
+        className="mt-3 flex h-[18px] items-end gap-[2px]"
+        aria-hidden="true"
+      >
+        {days.map((day) => {
+          const ms = byDay.get(day) ?? 0;
+          return (
+            <span
+              key={day}
+              className={cn(
+                "min-w-[2px] flex-1 rounded-[1px]",
+                ms ? "bg-foreground/60" : "h-[2px] bg-foreground/[0.1]",
+              )}
+              style={
+                ms
+                  ? { height: `${Math.max(22, (ms / most) * 100)}%` }
+                  : undefined
+              }
+            />
+          );
+        })}
+      </span>
+    </button>
+  );
+}
+
 /** A smaller card: a specimen of what it opens, its name, and a line. */
 function ToolCard({
   name,
@@ -252,6 +339,8 @@ export function ReaderControlMenu({
   onOpenNotes,
   onOpenSearch,
   onCopyDebugDump,
+  history,
+  onOpenHistory,
 }: ReaderControlMenuProps) {
   const { url: coverUrl } = useFileUrl(book.cover?.fileId);
   const highlights = (useBookHighlightsQuery(book.id).data ?? []).filter(
@@ -335,6 +424,9 @@ export function ReaderControlMenu({
           starts={chapterStartPages}
           onClick={onOpenContents}
         />
+        {history && onOpenHistory && (
+          <HistoryCard history={history} onClick={onOpenHistory} />
+        )}
         <div className="grid grid-cols-2 gap-2">
           <ToolCard
             name="Appearance"
