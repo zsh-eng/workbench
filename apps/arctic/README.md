@@ -463,11 +463,12 @@ From the repository root, run `bun run test:arctic-web` for extraction,
 annotations, and rendered reading-position checks.
 These use the repository’s Playwright Chromium installation and local fixtures.
 
-From the repository root (replace the simulator name if necessary):
+From the repository root, on the latest iPhone simulator (`xcrun simctl list
+devices available`; replace the name when a newer one arrives):
 
 ```sh
 xcodebuild -project apps/arctic/ArticleReader.xcodeproj \
-  -scheme ArticleReader -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -scheme ArticleReader -destination 'platform=iOS Simulator,name=iPhone 18 Pro' \
   -derivedDataPath /tmp/article-reader-build test CODE_SIGN_IDENTITY=-
 xcrun swift-format lint --strict apps/arctic/Sources/*.swift apps/arctic/Tests/*.swift apps/arctic/Shared/*.swift apps/arctic/ShareExtension/*.swift
 ```

@@ -24,7 +24,9 @@ Use `bun run build` for the web app's type check and build; do not run `npx tsc`
 
 Choose checks for the affected app. For Reader, follow its test matrix. For
 Arctic, use its WebView tests, Swift checks, and Xcode build as applicable.
-Test interaction changes in a browser, simulator, or device. Use traces for
+Test interaction changes in a browser, simulator, or device. For iOS, use the
+latest iPhone simulator on the newest runtime (`xcrun simctl list devices
+available`), never an older one such as the iPhone 16 on iOS 18. Use traces for
 performance claims; report checks that remain open. Documentation-only changes
 need a diff and link review, not a build.
 
