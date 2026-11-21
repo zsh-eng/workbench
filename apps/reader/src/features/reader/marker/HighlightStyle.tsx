@@ -12,7 +12,7 @@ import {
   usePaperPreference,
   type HighlightNib,
 } from "../paper/paper-preference";
-import type { HighlightMark } from "./marker-geometry";
+import type { HighlightMark } from "@zsh-eng/text-highlighter/pen";
 import { PenArt } from "./PenArt";
 
 const MarkerStrokes = lazy(() =>

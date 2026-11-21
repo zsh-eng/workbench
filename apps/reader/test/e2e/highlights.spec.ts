@@ -338,6 +338,67 @@ test("A pen draws a highlight as strokes, and takes them away with it", async ({
   await expect(strokes).toHaveCount(0);
 });
 
+test("A pen draws on a highlight the book opens at, and lifts one off", async ({
+  page,
+  localBook,
+}) => {
+  // Each stroke's motion, as `[first clip, last clip, delay]`.
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "reader-paper-v1",
+      JSON.stringify({ nib: "chisel", mark: "highlight" }),
+    );
+    const moves: [string, string, number][] = [];
+    (window as unknown as { penMoves: typeof moves }).penMoves = moves;
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      if (
+        this.classList.contains("reader-marker-stroke") &&
+        Array.isArray(keyframes)
+      )
+        moves.push([
+          String(keyframes[0]?.clipPath),
+          String(keyframes.at(-1)?.clipPath),
+          typeof options === "object" ? Number(options.delay ?? 0) : 0,
+        ]);
+      return animate.call(this, keyframes, options);
+    };
+  });
+  const moves = () =>
+    page.evaluate(
+      () =>
+        (window as unknown as { penMoves: [string, string, number][] })
+          .penMoves,
+    );
+  const hidden = "inset(0 100% 0 0)";
+  const shown = "inset(0 0 0 0)";
+
+  await openLocalBook(page, localBook.id);
+  for (let turn = 0; turn < 6; turn++) await nextSpread(page);
+  const spread = page.locator('[data-reader-spread-layer="current"]');
+  const text = await selectPassage(page, { index: 1, length: 20 });
+  await page.getByRole("button", { name: "Highlight with yellow" }).click();
+  await expect(spread.locator(".reader-marker-stroke").first()).toBeVisible();
+  await expect.poll(moves).toContainEqual([hidden, shown, 0]);
+
+  // From the Highlights page, the book opens at it and draws it on again.
+  await page.goto("/highlights");
+  await page
+    .getByRole("button", { name: `Open at: ${text}` })
+    .first()
+    .click();
+  await waitForReaderReady(page);
+  const mark = spread.locator('mark[data-color="yellow"]').first();
+  await expect(mark).toBeVisible();
+  await expect.poll(moves).toContainEqual([hidden, shown, 300]);
+
+  // Deleted, it is wiped away before it goes.
+  await mark.click();
+  await page.getByRole("button", { name: "Delete highlight" }).click();
+  await expect.poll(moves).toContainEqual([shown, hidden, 0]);
+  await expect(spread.locator(".reader-marker-stroke")).toHaveCount(0);
+});
+
 test("Without Debug, a pen chosen in Paper draws the page's highlights", async ({
   page,
   localBook,

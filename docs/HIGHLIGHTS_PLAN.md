@@ -1,110 +1,74 @@
-# Highlights: one pen for Reader, Arctic and Spaced
+# Highlights: one pen for Reader and Arctic
 
-A proposal, 21 November 2026. Nothing here is built yet.
+Planned 21 November 2026. The pen and the Reader on it (steps 1 and 2) are
+built; Arctic is next.
 
 Each app keeps its own record of where a highlight is: the Reader's offsets in
-an ebook chapter, Arctic's quotes in a web article. What they can share is how
-a highlight is drawn and how it moves.
+an ebook chapter, Arctic's quotes in a web article. What they share is how a
+highlight is drawn and how it moves.
 
-## What there is
+## The pen
 
-**Reader.** All of the drawing is in the app, in `features/reader/marker/`:
+`@zsh-eng/text-highlighter/pen` (`packages/text-highlighter/src/pen/`, no
+React) draws a highlight as a highlighter's strokes. A highlight is
+`{ id, colour, band?, rects, deep? }`: `rects` from `mark.getClientRects()` in
+the Reader, or `range.getClientRects()` in Arctic. That is all it knows.
 
-- **Strokes** (`MarkerStrokes.tsx`, `marker-geometry.ts`): one stroke per
-  highlight per line, a little longer than the words, with wavering edges,
-  ends cut by the nib (chisel, bullet or fine), ink pooled where the tip
-  landed and lifted, and felt streaks from a noise tile. The mark is a
-  highlight, an underline or a strike. Strokes are plain elements under the
-  text: a clip-path over two backgrounds, with no filter or blend mode, so a
-  page turn stays cheap.
-- **Motion.** A highlight made on the page is drawn on, line by line, left to
-  right: 1.5 px per ms, at least 140 ms a line, the next line starting when
-  this one is 80% done. A turned page shows its strokes at once, and so does
-  reduced motion. Under a pointer, or with its tools open, the ink deepens.
-- **Picker.** Paper → Highlights: the pens standing in a tray (`PenArt.tsx`)
-  and each mark drawn as a specimen.
-- **Pigment** (`paper/PaperMarks.tsx`, `pigment-renderer.ts`): on paper with
-  grain, ink soaked into the sheet, in WebGL.
+- **Strokes** (`geometry.ts`, `grain.ts`, `lines.ts`): one per highlight per
+  line, a little longer than the words, with wavering edges, ends cut by the
+  nib (chisel, bullet or fine), ink pooled where the tip landed and lifted,
+  and felt streaks from a noise tile in the paper's colour. The mark is a
+  highlight, an underline or a strike. Each stroke is a clip-path over two
+  backgrounds, with no filter or blend mode, so a page turn stays cheap. The
+  stroke follows Highlighters (MIT).
+- **Layer** (`pen.ts`): `createPen(layer)`, with `draw(highlights, { nib,
+mark, paper, animate })`, `retrace(id, delay)` and `destroy()`. It
+  restyles only the strokes that moved, and measures against its own layer.
+- **Motion** (`motion.ts`), none under reduced motion:
+  - **Draw on**: a new highlight, line by line, left to right: 1.5 px per ms,
+    at least 140 ms a line, the next line starting when this one is 80% done.
+  - **Lift off**: a deleted highlight is wiped away, right to left and last
+    line first, twice as fast.
+  - **Retrace**: a highlight gone to is drawn on again, so the eye finds it.
+  - **Deepen**: `deep` sets `data-deep` on the ink, for the app's CSS.
 
-`packages/text-highlighter` holds the rest: wrapping `<mark>`s, offsets, and
-hover and active classes across a highlight's pieces.
+## Reader (built)
 
-**Arctic** paints flat colour with the CSS Custom Highlight API, with
-`<mark>` as the fallback. A tap is tested against the passages' rects, and
-Show passage scrolls to one. There are no strokes and no motion.
-The script exists twice, by hand: `Resources/annotations.js` for iPhone and
-Mac, and `Browser/src/annotations.ts` for the web.
+`marker/MarkerStrokes.tsx` reads the page's marks and hands their boxes to
+the pen; it decides when to animate (not after a page turn) and redraws on
+theme, size and font changes. A highlight gone to from Notes, or from the
+Highlights page, is retraced once its page shows (`marker/retrace.ts`).
 
-**Spaced** has no highlights. A cloze answer shows in bold.
+The strokes are the same as before, pixel for pixel, for every nib and mark,
+except inside a box with a border, such as the large specimen in Paper →
+Highlights: the old code measured from the border's outside edge, so its
+strokes sat 1 px low and right. Reading pages have no border.
 
-## Proposal
+Staying in the Reader: the pigment on grain paper (`paper/PaperMarks.tsx`),
+part of its paper and page turn, and the pen picker (`PenArt.tsx`) until
+another app has one.
 
-Move the pen out of the Reader into `packages/text-highlighter`, as a part
-that needs no React, so that Arctic's script can use it too. The pen takes
-rectangles, not `<mark>`s: a highlight is `{ id, colour, rects }`, from
-`mark.getClientRects()` in the Reader or `range.getClientRects()` in Arctic
-and Spaced. That is all it needs to know, so each app keeps its own model.
-
-1. **Shape**, plain functions: `marker-geometry.ts` as it is. Nibs, marks,
-   the seeded outline, the ink's pool.
-2. **Lines**: a highlight's rects as one run per line, in the container's
-   px, allowing for a page scaled in the middle of a turn.
-3. **Layer**: `createPen(container, { nib, mark, paper })`, with `draw`,
-   `deepen` and `destroy`. It keeps strokes under the text, restyles only
-   the ones that moved, makes the streak tile once for each paper colour, and
-   draws again when the container resizes or fonts load.
-4. **Motion**, in one place, each still under reduced motion:
-   - **Draw on**, as now.
-   - **Lift off** (new): a deleted highlight is wiped away, right to left and
-     last line first, instead of vanishing.
-   - **Retrace** (new): going to a highlight (Arctic's Show passage, or the
-     Reader's jump from its Highlights list) draws it on again, so the eye finds it.
-   - **Deepen**, as now.
-5. **Taps**: `highlightAt(highlights, x, y)`, for Arctic and Spaced, which
-   have no `<mark>` to click. The Reader keeps its marks and hover classes.
-6. **React**: `<PenStrokes>` (today's `MarkerStrokes`) and `PenArt`, for a
-   picker.
-
-The credit to Highlighters (MIT), whose stroke the geometry follows, moves
-with it.
-
-### Reader
-
-Nothing changes on the page. `MarkerStrokes` becomes a small wrapper that
-reads the marks' rects and calls the package. Lift off and retrace come with
-it. The pigment stays in the Reader, as part of its paper and page turn.
-
-### Arctic
+## Arctic (next)
 
 Strokes in its own reader view, on iPhone, Mac and the web, under the
-article's text as in the Reader. A new highlight is drawn on, and Show passage
-retraces it. It starts with one pen, the chisel highlight; the Reader's picker
-can follow. On a website's own page, or Unwall's frame, the site's
-backgrounds can cover a layer under the text, so those keep today's flat
-colour.
+article's text as in the Reader. A new highlight is drawn on, a deleted one
+lifted off, and Show passage retraces. It starts with one pen, the chisel
+highlight; a picker can follow. On a website's own page, or Unwall's frame,
+the site's backgrounds can cover a layer under the text, so those keep
+today's flat colour (CSS Custom Highlights).
 
-`Resources/annotations.js` is built from TypeScript with
-`bun build --format iife`, as `Web/` already builds `Resources/reader.js`. Then
-iPhone, Mac and the web share the pen, and the hand-kept second copy goes.
+Arctic's highlights have no `<mark>` to tap, so the pen gains
+`highlightAt(x, y)` over its rects then. `Resources/annotations.js` is built
+from TypeScript with `bun build --format iife`, as `Web/` already builds
+`Resources/reader.js`, so iPhone, Mac and the web share the pen, and the
+hand-kept second copy (`Browser/src/annotations.ts`) goes.
 
-### Spaced
+## Spaced
 
-When you show the answer, its bold words are drawn on with the pen: the key
-words of an answer, and a cloze's hidden words. In the 19 September backup,
-813 of 8,299 cards have bold in their answer, and 20 are cloze. Other cards
-look as they do now. Bold that is not the point of the answer would get a
-stroke too, so this needs a look through some real cards first.
-
-## Order of work
-
-1. The pen in the package, with tests for the shape and the lines, and the
-   Reader's strokes compared before and after on the Highlights specimen.
-2. The Reader on the package.
-3. Arctic's reader view, and `annotations.js` built from TypeScript.
-4. Spaced, if you want it.
+Nothing for now. Drawing over an answer's bold words was considered and
+turned down on 21 November: bold should not get highlights.
 
 ## Not shared
 
 - Where a highlight is: each app's own model and storage.
 - Colours. Each app passes its own inks.
-- The Reader's pigment on grain paper.

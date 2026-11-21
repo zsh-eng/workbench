@@ -4,7 +4,7 @@ import {
   seedOf,
   strokeShape,
   type StrokeLine,
-} from "@/features/reader/marker/marker-geometry";
+} from "../src/pen/geometry";
 import { describe, expect, it } from "vitest";
 
 const LINE: StrokeLine = { left: 100, top: 40, width: 300, height: 24 };

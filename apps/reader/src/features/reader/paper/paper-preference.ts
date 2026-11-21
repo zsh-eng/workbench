@@ -5,7 +5,7 @@ import {
   isPenNib,
   type HighlightMark,
   type PenNib,
-} from "../marker/marker-geometry";
+} from "@zsh-eng/text-highlighter/pen";
 import { isPaperGrain, type PaperGrain } from "./paper-grain";
 
 /** `curl` is the leaf you can hold; `curl-v1` the first curl, kept to compare. */

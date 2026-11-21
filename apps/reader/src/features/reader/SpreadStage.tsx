@@ -37,7 +37,7 @@ import type {
   HighlightNib,
   PaperInk,
 } from "./paper/paper-preference";
-import type { HighlightMark } from "./marker/marker-geometry";
+import type { HighlightMark } from "@zsh-eng/text-highlighter/pen";
 import type { LeafTurnState } from "./paper/PaperTurn";
 import type { PageFeel } from "./paper/use-page-feel";
 import { getSpreadContentKey } from "./spread-identity";

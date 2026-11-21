@@ -3,6 +3,7 @@ import { splitHrefFragment } from "@/lib/epub-resource-utils";
 import type { SpreadIntent } from "@/lib/pagination-v2/types";
 import { useCallback, useMemo } from "react";
 import { resolvePaginatedLinkTarget } from "../link-navigation";
+import { retraceHighlight } from "../marker/retrace";
 import type { ChapterEntry } from "../types";
 
 interface ReaderPaginationNavigation {
@@ -171,6 +172,8 @@ export function useReaderNavigationActions({
         intent: { kind: "jump", source: "highlight" },
         targetKind: "highlight",
       });
+      // A pen draws it on again where it lands.
+      retraceHighlight(highlight.id);
     },
     [chapterEntries, pagination],
   );

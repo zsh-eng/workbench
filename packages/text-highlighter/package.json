@@ -1,7 +1,7 @@
 {
   "name": "@zsh-eng/text-highlighter",
-  "version": "0.3.0",
-  "description": "A lightweight library for creating and restoring text highlights in the DOM",
+  "version": "0.4.0",
+  "description": "Text highlights in the DOM: creating and restoring them, and drawing them as a highlighter's strokes",
   "keywords": [
     "annotation",
     "dom",
@@ -37,6 +37,16 @@
         "default": "./dist/index.cjs"
       }
     },
+    "./pen": {
+      "import": {
+        "types": "./dist/pen/index.d.ts",
+        "default": "./dist/pen/index.js"
+      },
+      "require": {
+        "types": "./dist/pen/index.d.cts",
+        "default": "./dist/pen/index.cjs"
+      }
+    },
     "./react": {
       "import": {
         "types": "./dist/react/index.d.ts",
@@ -56,9 +66,9 @@
   },
   "devDependencies": {
     "@types/react": "^18.0.0",
+    "happy-dom": "^20.9.0",
     "tsup": "^8.5.1",
     "typescript": "^6.0.3",
-    "happy-dom": "^20.9.0",
     "vitest": "^4.1.5"
   },
   "peerDependencies": {

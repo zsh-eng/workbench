@@ -6,7 +6,7 @@ import { lazy, Suspense, useState } from "react";
 import { PageFurniture } from "./PageFurniture";
 import { PageSliceView } from "./PageSliceView";
 import type { PaperGrain } from "./paper/paper-grain";
-import type { HighlightMark } from "./marker/marker-geometry";
+import type { HighlightMark } from "@zsh-eng/text-highlighter/pen";
 import type {
   HighlightNib,
   PaperInk as PaperInkPlace,

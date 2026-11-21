@@ -7,6 +7,7 @@ A lightweight, zero-dependency library for creating and restoring text highlight
 - **Portable highlights** - Uses text offsets instead of XPath/DOM references, making highlights resilient to DOM changes
 - **Block-aware wrapping** - Correctly handles selections spanning multiple block elements
 - **Context-based fallback** - Stores surrounding text for fallback matching when content drifts
+- **A highlighter's pen** - Draws highlights as felt-tip strokes that sweep on and wipe away (`/pen`)
 - **Zero dependencies** - Works in any browser environment
 
 ## Installation
@@ -287,6 +288,47 @@ interface CreateHighlightResult {
 | `findRangeByTextOffset(container, startOffset, endOffset)`           | Convert text offsets back to a DOM Range                   |
 | `verifyRangeText(range, expectedText)`                               | Verify a range contains the expected text                  |
 | `wrapRangeWithHighlight(range, document, options?)`                  | Low-level function to wrap a Range with highlight elements |
+
+## The pen
+
+`@zsh-eng/text-highlighter/pen` draws highlights as a highlighter's strokes,
+and moves them as a pen would. It needs only where a highlight's text is on
+screen, so the highlights can come from `<mark>`s, Ranges, or anything with
+client rects, stored however the app likes. It has no React.
+
+```ts
+import { createPen } from "@zsh-eng/text-highlighter/pen";
+
+// A layer over the text: position: absolute; inset: 0; pointer-events: none.
+// Under the text, in a stacking context of the container's own, the print
+// stays as it is and the ink shows round it.
+const pen = createPen(layer);
+
+pen.draw([{ id: "a", colour: "#f5d76e", rects: range.getClientRects() }], {
+  nib: "chisel",
+  mark: "highlight",
+  paper: "#fbfaf6",
+});
+pen.retrace("a"); // draws it on again, so the eye finds it
+```
+
+- **Strokes.** One per highlight per line, a little longer than the words:
+  wavering edges, ends cut by the nib (`chisel`, `bullet` or `fine`), ink
+  pooled where the tip landed and lifted, and felt streaks in the paper's
+  colour. The mark is a `highlight`, an `underline` or a `strike`. Each stroke
+  is a clip-path over two backgrounds, with no filter, mask or blend mode, so
+  repainting stays cheap.
+- **Motion.** After the first draw, a new highlight is drawn on line by line,
+  left to right, and a deleted one is wiped away, last line first. Pass
+  `animate: false` when the text itself changed, as after a page turn.
+  Reduced motion stops all of it.
+- **Deepening.** `deep: true` sets `data-deep` on a stroke's ink, for the
+  app's CSS to darken it under a pointer.
+- **Shapes alone.** `strokeShape(line, seed, nib, mark)` is a pure function,
+  for drawing the same stroke elsewhere.
+
+The stroke follows [Highlighters](https://github.com/JaceThings/Highlighters)
+(MIT).
 
 ## Key Concepts
 

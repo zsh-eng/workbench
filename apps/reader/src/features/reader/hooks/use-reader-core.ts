@@ -26,6 +26,7 @@ import {
 import type { ReaderLocation } from "../reader-location";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { ReaderHighlightTarget } from "./use-reader-chapter-content";
+import { retraceHighlight } from "../marker/retrace";
 import type { ChapterEntry } from "../types";
 import { resolveReaderEpubPreparation } from "./reader-epub-preparation";
 import { useReaderReadingSession } from "./reading-sessions/use-reader-reading-session";
@@ -243,6 +244,8 @@ export function useReaderCore(
   // captured its target by then; revisiting this history entry restores progress.
   useEffect(() => {
     if (!pagination.spread || !highlightTarget) return;
+    // A pen draws it on where the book opens.
+    retraceHighlight(highlightTarget.highlightId);
     const { scrollToHighlight: _target, ...state } = route.state;
     void navigate(
       { pathname: route.pathname, search: route.search, hash: route.hash },
