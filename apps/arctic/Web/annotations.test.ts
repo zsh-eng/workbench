@@ -24,6 +24,23 @@ async function select(page: Page, selector: string) {
   }, selector);
 }
 const record = (quote: unknown, id = 'one') => ({ id, quote, isHighlighted: true });
+// Reader draws passages as a pen's strokes under the text; a website keeps CSS highlights.
+const painted = (page: Page) => page.evaluate(() => (globalThis as any).arcticAnnotations.painted());
+const strokes = (page: Page) => page.evaluate(() => document.querySelectorAll('.arctic-stroke').length);
+const flatNames = (page: Page) => page.evaluate(() => [...CSS.highlights.keys()].filter(name => name.startsWith('arctic-')));
+const inks = (page: Page) => page.evaluate(() =>
+  [...document.querySelectorAll<HTMLElement>('.arctic-ink')].map(ink => ink.style.backgroundImage));
+/** Records each stroke's motion as [first clip, last clip, delay]. */
+const recordMoves = (page: Page) => page.evaluate(() => {
+  const moves: [string, string, number][] = (globalThis as any).moves = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (keyframes: any, options: any) {
+    if (this.classList.contains('arctic-stroke'))
+      moves.push([keyframes[0].clipPath, keyframes.at(-1).clipPath, options?.delay ?? 0]);
+    return animate.call(this, keyframes, options);
+  };
+});
+const moves = (page: Page) => page.evaluate(() => (globalThis as any).moves);
 
 test('captures exact native selection across inline elements without changing document text', async () => {
   const p = await page();
@@ -33,7 +50,10 @@ test('captures exact native selection across inline elements without changing do
   const missing = await p.evaluate(records => (globalThis as any).arcticAnnotations.render(records), [record(quote)]);
   expect(missing).toEqual([]);
   expect(await p.locator('article').innerHTML()).toBe(before);
-  expect(await p.evaluate(() => [...CSS.highlights.get('arctic-yellow')!].map(range => range.toString()))).toEqual([quote.exact]);
+  // A pen's strokes, one for each line, under the article and outside it.
+  expect(await painted(p)).toBe(1);
+  expect(await strokes(p)).toBeGreaterThan(0);
+  expect(await flatNames(p)).toEqual([]);
   await p.close();
 });
 
@@ -68,27 +88,31 @@ test('recolour updates the painted ranges and tap bridge without changing the ar
   expect(await p.evaluate(() => (globalThis as any).arcticAnnotations.bounds('missing'))).toBeNull();
   await p.locator('em').click();
   expect(await p.evaluate(() => (globalThis as any).messages)).toEqual([{ id: 'one', token: 'document-one' }]);
+  expect((await inks(p)).every(image => image.includes('--annotation-ink-yellow'))).toBe(true);
   await p.evaluate(records => (globalThis as any).arcticAnnotations.render(records, 'document-one'), [{ ...record(quote), colour: 'rose' }]);
-  expect(await p.evaluate(() => CSS.highlights.get('arctic-yellow')?.size ?? 0)).toBe(0);
-  expect(await p.evaluate(() => [...CSS.highlights.get('arctic-rose')!].map(range => range.toString()))).toEqual([quote.exact]);
+  const recoloured = await inks(p);
+  expect(recoloured.length).toBeGreaterThan(0);
+  expect(recoloured.every(image => image.includes('--annotation-ink-rose'))).toBe(true);
   expect(await p.locator('article').innerHTML()).toBe(before);
   await p.locator('p').nth(1).click();
   expect(await p.evaluate(() => (globalThis as any).messages.at(-1))).toEqual({ id: '', token: 'document-one' });
   await p.close();
 });
 
-test('17.0 fallback paints overlapping mixed colours and removes them without markup loss', async () => {
-  const p = await page();
-  const paragraph = await select(p, 'p');
-  const phrase = await select(p, 'em');
-  const before = await p.locator('article').innerHTML();
+test('17.0 fallback paints overlapping mixed colours on a website and removes them without markup loss', async () => {
+  const p = await website();
+  const paragraph = await select(p, 'main p');
+  const phrase = await select(p, 'main a');
+  const before = await p.locator('main').innerHTML();
+  const text = await p.locator('main').textContent();
   await p.evaluate(() => { (globalThis as any).Highlight = undefined; window.getSelection()!.removeAllRanges(); });
   await p.evaluate(records => (globalThis as any).arcticAnnotations.render(records), [record(paragraph), { ...record(phrase, 'two'), colour: 'blue' }]);
-  expect(await p.locator('em mark[data-arctic-highlight="blue"]').innerText()).toBe(phrase.exact);
+  expect(await p.locator('a mark[data-arctic-highlight="blue"]').innerText()).toBe(phrase.exact);
   expect((await p.locator('mark[data-arctic-highlight]').allTextContents()).join('')).toBe(paragraph.exact);
-  expect(await p.locator('article').textContent()).toBe(paragraph.exact + 'Another quiet thought stays here.');
+  expect(await p.locator('main').textContent()).toBe(text);
+  expect(await painted(p)).toBe(2);
   await p.evaluate(() => (globalThis as any).arcticAnnotations.render([]));
-  expect(await p.locator('article').innerHTML()).toBe(before);
+  expect(await p.locator('main').innerHTML()).toBe(before);
   await p.close();
 });
 
@@ -98,9 +122,11 @@ test('removal unregisters paint while keeping a note-only passage revealable', a
   const quote = await select(p, 'em');
   await p.evaluate(() => window.getSelection()!.removeAllRanges());
   await p.evaluate(records => (globalThis as any).arcticAnnotations.render(records), [record(quote)]);
-  expect(await p.evaluate(() => CSS.highlights.has('arctic-yellow'))).toBe(true);
+  expect(await painted(p)).toBe(1);
   await p.evaluate(records => (globalThis as any).arcticAnnotations.render(records), [{ ...record(quote), isHighlighted: false, note: 'Keep this note.' }]);
-  expect(await p.evaluate(() => [...CSS.highlights.keys()].filter(name => name.startsWith('arctic-')))).toEqual([]);
+  expect(await painted(p)).toBe(0);
+  expect(await flatNames(p)).toEqual([]);
+  await p.waitForFunction(() => !document.querySelector('.arctic-stroke'));
   expect(await p.evaluate(() => (globalThis as any).arcticAnnotations.reveal('one'))).toBe(true);
   expect(await p.locator('mark[data-arctic-highlight]').count()).toBe(0);
   await p.close();
@@ -114,7 +140,8 @@ test('unanchored article notes never paint or appear as unmatched quotes', async
     { id: 'null-quote', quote: null, note: 'Another thought.', isHighlighted: false }
   ]);
   expect(missing).toEqual([]);
-  expect(await p.evaluate(() => [...CSS.highlights.keys()].filter(name => name.startsWith('arctic-')))).toEqual([]);
+  expect(await painted(p)).toBe(0);
+  expect(await flatNames(p)).toEqual([]);
   expect(await p.evaluate(() => (globalThis as any).arcticAnnotations.reveal('standalone'))).toBe(false);
   await p.close();
 });
@@ -131,9 +158,13 @@ test('native-created focus dismisses on tap-away and selecting another passage',
       postMessage: (message: unknown) => (globalThis as any).messages.push(message)
     } } };
   });
-  // Native creation opens the toolbar and mirrors focus without a DOM tap.
+  // Native creation opens the toolbar and mirrors focus without a DOM tap;
+  // the focused passage's ink deepens until focus moves away.
+  const deep = () => p.evaluate(() => [...document.querySelectorAll('.arctic-ink')].some(ink => ink.hasAttribute('data-deep')));
   await p.evaluate(() => (globalThis as any).arcticAnnotations.setFocused('one', 'doc'));
+  expect(await deep()).toBe(true);
   await p.locator('p').nth(1).click();
+  expect(await deep()).toBe(false);
   expect(await p.evaluate(() => (globalThis as any).messages.at(-1))).toEqual({ id: '', token: 'doc' });
   await p.locator('em').click();
   expect(await p.evaluate(() => (globalThis as any).messages.at(-1).id)).toBe('one');
@@ -143,7 +174,7 @@ test('native-created focus dismisses on tap-away and selecting another passage',
   await p.evaluate(() => { (globalThis as any).messages = []; window.getSelection()!.removeAllRanges(); });
   await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(await p.evaluate(() => (globalThis as any).messages)).toEqual([]);
-  expect(await p.evaluate(() => CSS.highlights.get('arctic-yellow')?.size)).toBe(1);
+  expect(await painted(p)).toBe(1);
   await p.close();
 });
 
@@ -177,16 +208,19 @@ test('Show passage retains focus and a subsequent user scroll dismisses it', asy
       postMessage: (message: unknown) => (globalThis as any).messages.push(message)
     } } };
   });
+  await recordMoves(p);
   await p.evaluate(records => {
     (globalThis as any).arcticAnnotations.render(records, 'doc');
     (globalThis as any).arcticAnnotations.reveal('one');
     (globalThis as any).arcticAnnotations.setFocused('one', 'doc');
   }, [record(quote)]);
+  // Its strokes are drawn on again once Notes has gone.
+  expect(await moves(p)).toContainEqual(['inset(0 100% 0 0)', 'inset(0 0 0 0)', 300]);
   await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   expect(await p.evaluate(() => (globalThis as any).messages)).toEqual([]);
   await p.mouse.wheel(0, -100);
   await p.waitForFunction(() => (globalThis as any).messages.at(-1)?.id === '');
-  expect(await p.evaluate(() => CSS.highlights.get('arctic-yellow')?.size)).toBe(1);
+  expect(await painted(p)).toBe(1);
   await p.close();
 });
 
@@ -265,7 +299,8 @@ test('website selection creates a quote that Reader can paint', async () => {
   await p.close();
   const reader = await page();
   expect(await reader.evaluate(records => (globalThis as any).arcticAnnotations.render(records), [record(quote)])).toEqual([]);
-  expect(await reader.evaluate(() => [...CSS.highlights.get('arctic-yellow')!].map(range => range.toString()))).toEqual([quote.exact]);
+  expect(await painted(reader)).toBe(1);
+  expect(await strokes(reader)).toBeGreaterThan(0);
   await reader.close();
 });
 
@@ -302,5 +337,40 @@ test('an Unwall article frame paints, measures and reports taps', async () => {
   expect(bounds.y).toBeCloseTo(em!.y, 0);
   await p.frameLocator('iframe').locator('em').click();
   expect(await p.evaluate(() => (globalThis as any).messages)).toEqual([{ id: 'one', token: 'frame' }]);
+  await p.close();
+});
+
+test('Reader draws a new passage on, lifts a removed one off, and draws a new document still', async () => {
+  const p = await page();
+  const first = await select(p, 'em');
+  const second = await select(p, 'p:nth-child(2)');
+  await p.evaluate(() => window.getSelection()!.removeAllRanges());
+  await recordMoves(p);
+  const render = (records: unknown[], token: string) =>
+    p.evaluate(([records, token]) => (globalThis as any).arcticAnnotations.render(records, token), [records, token] as const);
+  // The article as it opens shows its passages as they are.
+  await render([record(first)], 'doc');
+  expect(await moves(p)).toEqual([]);
+  await render([record(first), record(second, 'two')], 'doc');
+  expect(await moves(p)).toEqual([['inset(0 100% 0 0)', 'inset(0 0 0 0)', 0]]);
+  await render([record(first)], 'doc');
+  expect((await moves(p)).at(-1)).toEqual(['inset(0 0 0 0)', 'inset(0 100% 0 0)', 0]);
+  await p.waitForFunction(() => document.querySelectorAll('.arctic-stroke').length === 1);
+  // Another document's passages are not new to the reader.
+  await render([record(second, 'three')], 'other');
+  expect(await moves(p)).toHaveLength(2);
+  await p.close();
+});
+
+test('code and tables keep flat colour in Reader, where a stroke could not show', async () => {
+  const p = await browser.newPage();
+  await p.setContent('<article id="reader-content"><p>A plain line of prose.</p><pre style="background:#eee">let quiet = thought;</pre></article>');
+  await p.evaluate(script);
+  const prose = await select(p, 'p');
+  const code = await select(p, 'pre');
+  await p.evaluate(records => (globalThis as any).arcticAnnotations.render(records), [record(prose), { ...record(code, 'two'), colour: 'blue' }]);
+  expect(await painted(p)).toBe(2);
+  expect(await strokes(p)).toBe(1);
+  expect(await p.evaluate(() => [...CSS.highlights.get('arctic-blue')!].map(range => range.toString()))).toEqual([code.exact]);
   await p.close();
 });

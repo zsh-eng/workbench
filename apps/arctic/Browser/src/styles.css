@@ -623,6 +623,9 @@ img.favicon {
 
 /* Reader */
 .article {
+  /* The strokes' stacking context: over the page, under the text. */
+  position: relative;
+  isolation: isolate;
   font-family: var(--reading-font);
   max-width: calc(var(--measure) + 2 * var(--gutter));
   margin: 0 auto;
@@ -1974,6 +1977,20 @@ a.article-source:hover {
   --hl-rose: rgb(241 137 166 / 0.3);
   --hl-blue: rgb(102 197 234 / 0.3);
 }
+/* A stroke's felt streaks let paper through, so on a light page its ink is a
+   little stronger than a flat highlight's. */
+:root {
+  --hl-ink-yellow: rgb(245 199 64 / 0.5);
+  --hl-ink-sage: rgb(75 171 111 / 0.32);
+  --hl-ink-rose: rgb(229 104 140 / 0.32);
+  --hl-ink-blue: rgb(56 164 209 / 0.32);
+}
+:root[data-mode="dark"] {
+  --hl-ink-yellow: var(--hl-yellow);
+  --hl-ink-sage: var(--hl-sage);
+  --hl-ink-rose: var(--hl-rose);
+  --hl-ink-blue: var(--hl-blue);
+}
 ::highlight(arctic-yellow) {
   background-color: var(--hl-yellow);
   color: inherit;
@@ -1992,6 +2009,25 @@ a.article-source:hover {
 }
 ::highlight(arctic-focus) {
   background-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+/* Highlights as a chisel highlighter's strokes, under the text
+   (@workbench/arctic-web/ink). A passage gone to, or with its bar open,
+   deepens; on a dark page, where the ink glows, it brightens. */
+.passage-ink {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  user-select: none;
+}
+.arctic-ink {
+  transition: filter 0.15s ease;
+}
+.arctic-ink[data-deep] {
+  filter: brightness(0.92) saturate(1.2);
+}
+:root[data-mode="dark"] .arctic-ink[data-deep] {
+  filter: brightness(1.35);
 }
 [data-colour="yellow"] {
   --solid: #e9b520;

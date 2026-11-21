@@ -78,6 +78,7 @@ function Page({
   const location = useLocation();
   const file = article.copy?.file;
   const prose = useRef<HTMLDivElement>(null);
+  const ink = useRef<HTMLDivElement>(null);
   // The Highlights page and the Notes panel open a passage.
   const [reveal, setReveal] = useState(() => {
     const passage = (location.state as { passage?: string } | null)?.passage;
@@ -184,6 +185,7 @@ function Page({
         onReveal={(id) => setReveal({ id })}
       />
       <article className="article">
+        <div className="passage-ink" ref={ink} aria-hidden="true" />
         <a
           className="article-source"
           href={article.url}
@@ -312,6 +314,7 @@ function Page({
       <Passages
         article={article}
         prose={prose}
+        ink={ink}
         ready={readable}
         reveal={reveal}
       />

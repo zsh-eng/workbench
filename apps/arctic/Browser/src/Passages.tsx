@@ -10,12 +10,14 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
+import { createInk, type Ink } from "@workbench/arctic-web/ink";
 import {
   COLOURS,
   clearPaint,
   editAnnotation,
+  inkPassages,
   newAnnotation,
-  paint,
+  paintFlat,
   passageAt,
   quoteOf,
   readAnnotations,
@@ -45,19 +47,26 @@ type Bar =
   | { mode: "selection"; range: Range }
   | { mode: "passage"; id: string; note: boolean };
 
+/** A passage gone to is drawn on again once the notes have closed. */
+const RETRACE_DELAY_MS = 300;
+
 /**
- * Highlights in the text. Selecting text offers the colours, a note and Copy;
- * selecting a highlight offers the same for it, and Remove. `reveal` scrolls
- * to a passage and marks it for a moment.
+ * Highlights in the text, drawn as a highlighter's strokes in `ink`, a layer
+ * under the text (`@workbench/arctic-web/ink`). Selecting text offers the
+ * colours, a note and Copy; selecting a highlight offers the same for it, and
+ * Remove, and deepens its ink. `reveal` scrolls to a passage and draws it on
+ * again.
  */
 export function Passages({
   article,
   prose,
+  ink,
   ready,
   reveal,
 }: {
   article: Article;
   prose: RefObject<HTMLDivElement | null>;
+  ink: RefObject<HTMLDivElement | null>;
   ready: boolean;
   reveal?: { id: string };
 }) {
@@ -68,6 +77,21 @@ export function Passages({
   const ranges = useRef(resolved);
   const [bar, setBar] = useState<Bar | null>(null);
   const [focus, setFocus] = useState<string>();
+  const pen = useRef<Ink | null>(null);
+
+  // One pen for each article: the passages it opens with are shown as they
+  // are, and only those added or removed later move.
+  useLayoutEffect(() => {
+    const layer = ink.current;
+    const root = prose.current;
+    if (!ready || !layer || !root) return;
+    const created = createInk(layer, root, (colour) => `var(--hl-ink-${colour})`);
+    pen.current = created;
+    return () => {
+      created.destroy();
+      pen.current = null;
+    };
+  }, [ready, ink, prose, article.url]);
 
   useLayoutEffect(() => {
     const root = prose.current;
@@ -75,9 +99,14 @@ export function Passages({
     const next = resolve(root, annotations);
     ranges.current = next;
     setResolved(next);
-    paint(annotations, next, focus);
+    pen.current?.draw(inkPassages(annotations, next));
+    paintFlat(annotations, next, focus);
   }, [ready, annotations, focus, prose]);
   useEffect(() => clearPaint, []);
+
+  // The passage gone to, or whose bar is open, deepens.
+  const deep = focus ?? (bar?.mode === "passage" ? bar.id : undefined);
+  useLayoutEffect(() => pen.current?.focus(deep), [deep]);
 
   useEffect(() => {
     if (!reveal || !ready) return;
@@ -90,6 +119,7 @@ export function Passages({
     window.scrollTo({
       top: Math.max(0, window.scrollY + top - innerHeight * 0.3),
     });
+    pen.current?.retrace(reveal.id, RETRACE_DELAY_MS);
     setFocus(reveal.id);
     const timer = setTimeout(() => setFocus(undefined), 1600);
     return () => clearTimeout(timer);

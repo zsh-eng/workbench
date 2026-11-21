@@ -328,9 +328,16 @@ final class AnnotationUITests: XCTestCase {
     app.buttons["highlight-remove"].tap()
     expectValue("0 passages", on: app.buttons["reader-notes"])
     expectRender("painted=0; marks=0; selected=0", in: app)
+    // The pen wipes the strokes away, last line first, in well under a second.
+    let cleared = Date().addingTimeInterval(2)
+    while yellowPixelCount(app.screenshot(), in: passageFrame, scale: scale) > 0,
+      Date() < cleared
+    {
+      RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+    }
     XCTAssertEqual(
       yellowPixelCount(app.screenshot(), in: passageFrame, scale: scale), 0,
-      "WebKit must repaint after removing registered ranges")
+      "WebKit must repaint after removing a highlight")
     capture(app, "highlight-after-removal")
     XCTAssertFalse(app.buttons["highlight-colour-yellow"].exists)
   }

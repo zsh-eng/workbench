@@ -190,9 +190,18 @@ The top Notes button opens the article conversation with full note text. Empty
 conversations open at medium height. Editing uses explicit **Save** and **Cancel**.
 **Remove highlight** keeps an existing note; **Delete note** keeps its highlight.
 
+In Reader a highlight is drawn as a chisel highlighter's strokes under the text,
+by the Reader app's pen (`@zsh-eng/text-highlighter/pen`, through `Web/ink.ts`).
+A new one is drawn on line by line, a removed one wiped away, and **Show
+passage** draws the passage on again once Notes has closed; the passage whose
+toolbar is open deepens. Reduced motion stops the movement. Code blocks and
+tables keep flat colour, since their background would hide a stroke and they
+scroll sideways.
+
 Highlights also work in Website mode, with the same records. The passage script
 runs in the app's own WebKit content world, so the site's scripts cannot read
 the records or send taps. It paints the page body, or Unwall's article frame,
+in flat colour (a site's own backgrounds could cover strokes),
 and skips script and style text. A passage highlighted on the website paints in
 Reader, and the reverse. A site can change the text between blocks, so a repeated
 quote is placed by 16 nearby letters on each side; only a single best match is
@@ -618,6 +627,6 @@ in `THIRD_PARTY_NOTICES.txt`; bundled font licenses are in `Resources/Fonts`.
 4. `Sources/ArticleBrowser.swift` — WebView lifetime, routing and reader switching.
 5. `Web/reader.js` and `Resources/reader.css` — extraction and reading presentation.
 6. `Sources/ArticleStore.swift` — local persistence, HTML import and preview metadata.
-7. `Sources/AnnotationStore.swift`, `ReaderAnnotations.swift`, `Resources/annotations.js` — passage persistence, notes and text anchors.
+7. `Sources/AnnotationStore.swift`, `ReaderAnnotations.swift`, `Web/annotations.ts` (built to `Resources/annotations.js`), `Web/anchor.ts`, `Web/ink.ts` — passage persistence, notes, text anchors and strokes.
 8. `Tests/ArticleReaderUITests.swift`, `AnnotationUITests.swift`, `ReaderPerformanceUITests.swift` — complete user sequences and controlled resource checks.
 9. `Sources/LibrarySync.swift`, `LibrarySyncView.swift`, `LibraryJournal.swift`, `ArticleSyncRepository.swift`, `Sync/PERFORMANCE.md` — account sync, ordered library writes and measured storage costs.

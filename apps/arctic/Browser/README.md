@@ -98,12 +98,15 @@ A visit saves every five seconds and uploads within a minute; a visit under a
 second is not kept. **Reading** (`/reading`) shows the last seven days, today, articles
 read for a minute or more, all time, and this week's articles.
 
-Highlights follow the phone too (`Resources/annotations.js`): a quote keeps
-its exact text and 48 characters on each side, and finds its place by text, so
-a passage from another copy of the article still shows. Selecting text offers
-four colours, a note and Copy (`H` highlights); selecting a highlight changes
-its colour or note, or removes it, with Undo. The CSS Custom Highlight API
-paints them without changing the article's HTML. **Notes** in the reader bar
+Highlights follow the phone too, with the phone's code (`../Web/anchor.ts`,
+`../Web/ink.ts`): a quote keeps its exact text and 48 characters on each side,
+and finds its place by text, so a passage from another copy of the article
+still shows. Selecting text offers four colours, a note and Copy (`H`
+highlights); selecting a highlight changes its colour or note, or removes it,
+with Undo. A highlight is drawn as a highlighter's strokes in a layer under the
+text, without changing the article's HTML: drawn on when made, wiped away when
+removed, and drawn on again when the Highlights page opens it. In code and
+tables the CSS Custom Highlight API paints it in flat colour. **Notes** in the reader bar
 lists the passages in reading order and holds a note on the whole article;
 **Highlights** (`/highlights`) lists every passage by article. A removed
 passage keeps its record with `deletedAt`, as on the phone.

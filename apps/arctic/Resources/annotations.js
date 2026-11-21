@@ -1,288 +1,814 @@
-// This API runs only in WebKit's app-owned content world. Reader marks its
-// cleaned article as #reader-content. On a website the article root is the page
-// body, or Unwall's same-origin article frame, which can load after the page.
-// Quotes use DOM text (UTF-16) so native selection and cached HTML share offsets.
+// Built from apps/arctic/Web/annotations.ts (bun run build:arctic-web). Edit that file, not this one.
 (() => {
-  if (globalThis.arcticAnnotations) return;
-  const reader = document.getElementById('reader-content');
-  const rootElement = () => {
-    if (reader) return reader;
-    const frame = document.querySelector('iframe[title="Article content"]');
-    return frame?.contentDocument?.body ?? document.body;
-  };
-  const colours = ['yellow', 'sage', 'rose', 'blue'];
-  const css = `
-    :root { --annotation-yellow: rgba(245,199,64,.38); --annotation-sage: rgba(75,171,111,.24);
-      --annotation-rose: rgba(229,104,140,.24); --annotation-blue: rgba(56,164,209,.24); }
-    :root[data-theme="Ink"], :root[data-theme="Night"] {
-      --annotation-yellow: rgba(245,199,64,.30); --annotation-sage: rgba(99,200,134,.30);
-      --annotation-rose: rgba(241,137,166,.30); --annotation-blue: rgba(102,197,234,.30); }
-    ${colours.map(colour => `::highlight(arctic-${colour}) {
-      background-color: var(--annotation-${colour}); color: inherit;
-    } mark[data-arctic-highlight="${colour}"] {
-      background: var(--annotation-${colour}); color: inherit;
-    }`).join('\n')}
-  `;
-  let resolved = new Map(), hitRanges = [], documentToken = '', focused = '', revealing = false;
-  let painted = null;
-  // Only trusted input is activity. Scroll/layout events also come from image
-  // loading, position restoration and Show passage, so they do not count.
-  // UIKit reports real drags separately; leave WebKit touch recognition alone.
-  let lastActivity = -Infinity;
-  const activity = event => {
-    if (!event.isTrusted || !documentToken || document.hidden) return;
-    const now = performance.now();
-    if (now - lastActivity < 1000) return;
-    lastActivity = now;
-    globalThis.webkit?.messageHandlers?.arcticReadingActivity?.postMessage(documentToken);
-  };
-  const colourOf = record => colours.includes(record.colour) ? record.colour : 'yellow';
-  function notify(id = '') {
-    if (!id && !focused) return;
-    focused = id;
-    globalThis.webkit?.messageHandlers?.arcticAnnotationTap?.postMessage({ id, token: documentToken });
-  }
-  // Each document gets the paint styles and listeners once: Reader's own, a
-  // website's, or an Unwall frame that loads after its page.
-  const prepared = new WeakSet();
-  function prepare(doc) {
-    if (prepared.has(doc)) return;
-    prepared.add(doc);
-    const win = doc.defaultView;
-    const style = doc.createElement('style');
-    style.textContent = css;
-    (doc.head ?? doc.documentElement).append(style);
-    for (const name of ['click', 'keydown']) {
-      doc.addEventListener(name, activity, { passive: true, capture: true });
-    }
-    // CSS highlights have no DOM element. Hit-test the cached ranges only on tap,
-    // never on scroll or in the rendering loop. Last-painted overlap wins.
-    doc.addEventListener('click', event => {
-      if (!rootElement().contains(event.target) || !win.getSelection()?.isCollapsed
-          || event.target.closest?.('a')) {
-        notify();
-        return;
-      }
-      for (const { id, range } of [...hitRanges].reverse()) {
-        if ([...range.getClientRects()].some(rect => event.clientX >= rect.left
-            && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom)) {
-          event.preventDefault();
-          notify(id);
-          return;
-        }
-      }
-      notify();
-    });
-    doc.addEventListener('selectionchange', () => {
-      // A fresh selection supersedes the focused saved passage. Collapsing the
-      // selection after Highlight must not dismiss its newly opened controls.
-      if (!win.getSelection()?.isCollapsed) notify();
-    });
-    win.addEventListener('scroll', () => { if (!revealing) notify(); }, { passive: true });
-  }
-  prepare(document);
-  const current = () => {
-    const root = rootElement();
-    prepare(root.ownerDocument);
-    return root;
-  };
-  // A website's scripts and styles are text nodes too; they are not article text.
-  const skipped = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE']);
-  function content(root) {
+
+  // anchor.ts
+  var SKIPPED = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
+  function textOf(root) {
     const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
-      acceptNode: node => node.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT
-        : skipped.has(node.tagName.toUpperCase()) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP,
+      acceptNode: (node) => node.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT : SKIPPED.has(node.tagName.toUpperCase()) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
     });
     const nodes = [];
-    let text = '', node;
-    while ((node = walker.nextNode())) {
+    let text = "";
+    for (let node = walker.nextNode();node; node = walker.nextNode()) {
       nodes.push({ node, start: text.length });
       text += node.textContent;
     }
     return { nodes, text };
   }
-  function rangeAt(root, nodes, start, end) {
-    const first = nodes.find(item => item.start + item.node.length > start);
-    const last = nodes.find(item => item.start + item.node.length >= end);
-    if (!first || !last) return null;
+  function rangeAt(root, { nodes }, start, end) {
+    const first = nodes.find((item) => item.start + item.node.length > start);
+    const last = nodes.find((item) => item.start + item.node.length >= end);
+    if (!first || !last)
+      return null;
     const range = root.ownerDocument.createRange();
     range.setStart(first.node, start - first.start);
     range.setEnd(last.node, end - last.start);
     return range;
   }
-  // The text offset of a range start, counted as content() counts it.
-  function offsetOf(nodes, range) {
+  function offsetOf({ nodes }, range) {
     for (const item of nodes) {
-      if (item.node === range.startContainer) return item.start + range.startOffset;
-      if (range.comparePoint(item.node, item.node.length) >= 0) return item.start;
+      if (item.node === range.startContainer)
+        return item.start + range.startOffset;
+      if (range.comparePoint(item.node, item.node.length) >= 0)
+        return item.start;
     }
-    return nodes.length ? nodes.at(-1).start + nodes.at(-1).node.length : 0;
+    const last = nodes.at(-1);
+    return last ? last.start + last.node.length : 0;
   }
-  const bare = value => value.replace(/\s+/g, '');
+  var bare = (value) => value.replace(/\s+/g, "");
   function locate(text, quote) {
-    if (!quote.exact) return -1;
-    const matchesContext = i => (!quote.prefix || text.slice(0, i).endsWith(quote.prefix))
-      && (!quote.suffix || text.slice(i + quote.exact.length).startsWith(quote.suffix));
-    if (text.slice(quote.start, quote.start + quote.exact.length) === quote.exact
-        && matchesContext(quote.start)) return quote.start;
+    if (!quote.exact)
+      return -1;
+    const end = (index) => index + quote.exact.length;
+    const inContext = (index) => (!quote.prefix || text.slice(0, index).endsWith(quote.prefix)) && (!quote.suffix || text.slice(end(index)).startsWith(quote.suffix));
+    if (text.slice(quote.start, end(quote.start)) === quote.exact && inContext(quote.start))
+      return quote.start;
     const matches = [];
-    let i = text.indexOf(quote.exact);
-    while (i >= 0) {
-      matches.push(i);
-      i = text.indexOf(quote.exact, i + 1);
-    }
-    const contextual = matches.filter(matchesContext);
-    if (contextual.length === 1) return contextual[0];
-    // Reader and a website share words, not the text between blocks: a site's
-    // advertisement can change one side of the context. Score each side on
-    // nearby text without spaces; only a single best candidate is used.
-    const before = bare(quote.prefix ?? '').slice(-16), after = bare(quote.suffix ?? '').slice(0, 16);
+    for (let index = text.indexOf(quote.exact);index >= 0; index = text.indexOf(quote.exact, index + 1))
+      matches.push(index);
+    const contextual = matches.filter(inContext);
+    if (contextual.length === 1)
+      return contextual[0];
+    const before = bare(quote.prefix ?? "").slice(-16);
+    const after = bare(quote.suffix ?? "").slice(0, 16);
     if (matches.length > 1 && (before || after)) {
-      const end = i => i + quote.exact.length;
-      const scores = matches.map(i =>
-        (before && bare(text.slice(Math.max(0, i - 160), i)).endsWith(before) ? 1 : 0)
-        + (after && bare(text.slice(end(i), end(i) + 160)).startsWith(after) ? 1 : 0));
+      const scores = matches.map((index) => (before && bare(text.slice(Math.max(0, index - 160), index)).endsWith(before) ? 1 : 0) + (after && bare(text.slice(end(index), end(index) + 160)).startsWith(after) ? 1 : 0));
       const best = Math.max(...scores);
-      if (best > 0 && scores.indexOf(best) === scores.lastIndexOf(best)) return matches[scores.indexOf(best)];
+      if (best > 0 && scores.indexOf(best) === scores.lastIndexOf(best))
+        return matches[scores.indexOf(best)];
     }
-    // A unique quote remains safe after nearby prose changes. Ambiguous quotes
-    // stay in Notes, rather than silently jumping to a different occurrence.
     return matches.length === 1 ? matches[0] : -1;
   }
-  function unwrap(root) {
-    for (const mark of root.querySelectorAll('mark[data-arctic-highlight]')) {
-      mark.replaceWith(...mark.childNodes);
-    }
-    root.normalize();
+  function quoteOf(root, range) {
+    if (!root.contains(range.startContainer) || !root.contains(range.endContainer))
+      return null;
+    const exact = range.toString();
+    if (!exact.trim())
+      return null;
+    const content = textOf(root);
+    const start = offsetOf(content, range);
+    return {
+      exact,
+      start,
+      prefix: content.text.slice(Math.max(0, start - 48), start),
+      suffix: content.text.slice(start + exact.length, start + exact.length + 48)
+    };
   }
-  function fallbackMark(root, nodes, intervals) {
-    // Partition each text node at every boundary. Later records win overlaps,
-    // and adjacent runs of the same colour merge without nested DOM wrappers.
-    for (const item of nodes) {
-      const pieces = intervals.map(([start, end, colour]) => [
-        Math.max(0, start - item.start), Math.min(item.node.length, end - item.start), colour
-      ]).filter(([start, end]) => end > start);
-      const boundaries = [...new Set(pieces.flatMap(([start, end]) => [start, end]))].sort((a, b) => a - b);
-      const merged = [];
-      for (let i = 0; i + 1 < boundaries.length; i++) {
-        const start = boundaries[i], end = boundaries[i + 1];
-        const owner = [...pieces].reverse().find(piece => piece[0] <= start && piece[1] >= end);
-        if (!owner) continue;
-        const previous = merged[merged.length - 1];
-        if (previous && previous[1] === start && previous[2] === owner[2]) previous[1] = end;
-        else merged.push([start, end, owner[2]]);
+  function find(root, content, quote) {
+    const start = locate(content.text, quote);
+    return start < 0 ? null : rangeAt(root, content, start, start + quote.exact.length);
+  }
+
+  // ../../../packages/text-highlighter/dist/pen/index.js
+  var CHISEL_ANGLE_DEG = 12;
+  var BAND_CORE = 0.12;
+  var BAND_CORE_MIN_PX = 2;
+  var BAND_PAD_PX = 2;
+  var STRIKE_CENTRE = 0.58;
+  var OVERSHOOT_PX = 1.5;
+  var OVERSHOOT_JITTER_PX = 1;
+  var VERTICAL_PAD_PX = 1;
+  var EDGE_SEGMENT_PX = 22;
+  var EDGE_WAVE_PX = 0.9;
+  var BAND_WAVE_PX = 0.6;
+  var EDGE_ROUGHNESS = 0.45;
+  var CORNER_RADIUS_PX = 3;
+  var POOL_BUILDUP = 0.12;
+  var FLOW_FADE = 0.1;
+  function hashJitter(seed) {
+    const x = Math.sin(seed * 9301 + 49297) * 233280;
+    return (x - Math.floor(x)) * 2 - 1;
+  }
+  function seedOf(text) {
+    let value = 2166136261;
+    for (let index = 0;index < text.length; index++) {
+      value = Math.imul(value ^ text.charCodeAt(index), 16777619);
+    }
+    return value >>> 0;
+  }
+  function edge(from, to, baseY, seed, wave) {
+    const vertices = [];
+    const first = Math.ceil((from + 0.5) / EDGE_SEGMENT_PX);
+    const last = Math.floor((to - 0.5) / EDGE_SEGMENT_PX);
+    for (let index = first;index <= last; index++) {
+      const y = baseY + hashJitter(seed + index * 17) * wave + hashJitter(seed + index * 17 + 911) * wave * EDGE_ROUGHNESS;
+      vertices.push({ x: index * EDGE_SEGMENT_PX - from, y });
+    }
+    return vertices;
+  }
+  var n = (value) => value.toFixed(2);
+  function smooth(vertices, min, max, endX, endY) {
+    const inside = vertices.filter((vertex) => vertex.x > min && vertex.x < max);
+    let path = "";
+    inside.forEach((vertex, index) => {
+      const next = inside[index + 1];
+      const [toX, toY] = next ? [(vertex.x + next.x) / 2, (vertex.y + next.y) / 2] : [endX, endY];
+      path += `Q ${n(vertex.x)} ${n(vertex.y)} ${n(toX)} ${n(toY)} `;
+    });
+    return path || `L ${n(endX)} ${n(endY)} `;
+  }
+  function outline(width, height, slant, cornerRadius2, top, bottom) {
+    const radius = Math.max(0, Math.min(cornerRadius2, (width - slant) / 2, height / 2));
+    const topStart = slant + radius;
+    const topEnd = width - radius;
+    const bottomStart = width - slant - radius;
+    const bottomEnd = radius;
+    return `path("M ${n(topStart)} 0 ` + smooth(top, topStart, topEnd, topEnd, 0) + `Q ${n(width)} 0 ${n(width)} ${n(radius)} L ${n(width - slant)} ${n(height - radius)} Q ${n(width - slant)} ${n(height)} ${n(bottomStart)} ${n(height)} ` + smooth([...bottom].reverse(), bottomEnd, bottomStart, bottomEnd, height) + `Q 0 ${n(height)} 0 ${n(height - radius)} L ${n(slant)} ${n(radius)} Q ${n(slant)} 0 ${n(topStart)} 0 Z")`;
+  }
+  function cornerRadius(nib, height) {
+    if (nib === "bullet")
+      return height / 2;
+    if (nib === "fine")
+      return Math.min(CORNER_RADIUS_PX, height * 0.25);
+    return CORNER_RADIUS_PX;
+  }
+  function strokeShape(line, seed, nib = "chisel", mark = "highlight") {
+    const over = (salt) => OVERSHOOT_PX + hashJitter(seed + salt) * OVERSHOOT_JITTER_PX;
+    const band = mark !== "highlight";
+    const core = Math.max(BAND_CORE_MIN_PX, line.height * BAND_CORE);
+    const height = band ? core + BAND_PAD_PX * 2 : line.height + VERTICAL_PAD_PX * 2;
+    const top = mark === "underline" ? line.top + line.height - core - BAND_PAD_PX : mark === "strike" ? line.top + line.height * STRIKE_CENTRE - height / 2 : line.top - VERTICAL_PAD_PX;
+    const slant = nib === "chisel" ? CHISEL_ANGLE_DEG / 90 * height * 0.9 : 0;
+    const before = over(0) + slant / 2;
+    const after = over(11) + slant / 2;
+    const left = line.left - before;
+    const width = Math.max(1, line.width + before + after);
+    const wave = band ? BAND_WAVE_PX : EDGE_WAVE_PX;
+    const wavy = (baseY, salt) => edge(left, left + width, baseY, seed + salt, wave);
+    const end = 1 + 0.7 * POOL_BUILDUP;
+    return {
+      left,
+      top,
+      width,
+      height,
+      clipPath: outline(width, height, slant, cornerRadius(nib, height), wavy(0, 200), wavy(height, 300)),
+      pool: [
+        { at: "2px", alpha: end },
+        { at: "min(10px, 40%)", alpha: 1 },
+        { at: "max(calc(100% - 10px), 60%)", alpha: 1 - FLOW_FADE },
+        { at: "calc(100% - 2px)", alpha: end * (1 - FLOW_FADE) }
+      ]
+    };
+  }
+  function inkGradient(pool, colour) {
+    const most = Math.max(...pool.map((stop) => stop.alpha));
+    const stops = pool.map((stop) => `color-mix(in srgb, ${colour} ${Math.round(stop.alpha / most * 100)}%, transparent) ${stop.at}`);
+    return `linear-gradient(86deg, ${stops.join(", ")})`;
+  }
+  var GRAIN_WIDTH = 256;
+  var GRAIN_HEIGHT = 32;
+  var STREAK_ALPHA = 0.22;
+  var grains = /* @__PURE__ */ new Map;
+  function grainTile(paper) {
+    const made = grains.get(paper);
+    if (made)
+      return made;
+    if (typeof document === "undefined")
+      return "none";
+    const canvas = document.createElement("canvas");
+    canvas.width = GRAIN_WIDTH;
+    canvas.height = GRAIN_HEIGHT;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context)
+      return "none";
+    context.fillStyle = paper;
+    context.fillRect(0, 0, 1, 1);
+    const [red = 255, green = 255, blue = 255] = context.getImageData(0, 0, 1, 1).data;
+    const image = context.createImageData(GRAIN_WIDTH, GRAIN_HEIGHT);
+    const octaves = [
+      { cellX: 64, cellY: 4, weight: 0.6 },
+      { cellX: 16, cellY: 2, weight: 0.4 }
+    ];
+    const lattice = (x, y, octave) => (hashJitter(x * 73 + y * 9173 + octave * 31337) + 1) / 2;
+    const ease = (t) => t * t * (3 - 2 * t);
+    for (let y = 0;y < GRAIN_HEIGHT; y++) {
+      for (let x = 0;x < GRAIN_WIDTH; x++) {
+        let value = 0;
+        octaves.forEach(({ cellX, cellY, weight }, octave) => {
+          const columns = GRAIN_WIDTH / cellX;
+          const rows = GRAIN_HEIGHT / cellY;
+          const gx = x / cellX;
+          const gy = y / cellY;
+          const x0 = Math.floor(gx);
+          const y0 = Math.floor(gy);
+          const tx = ease(gx - x0);
+          const ty = ease(gy - y0);
+          const at = (i, j) => lattice(i % columns, j % rows, octave);
+          const top = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx;
+          const bottom = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
+          value += (top * (1 - ty) + bottom * ty) * weight;
+        });
+        const skip = Math.min(1, Math.max(0, (0.58 - value) / 0.3));
+        const index = (y * GRAIN_WIDTH + x) * 4;
+        image.data[index] = red;
+        image.data[index + 1] = green;
+        image.data[index + 2] = blue;
+        image.data[index + 3] = Math.round(skip * STREAK_ALPHA * 255);
       }
-      for (const [start, end, colour] of merged.reverse()) {
-        const selected = item.node.splitText(start);
-        selected.splitText(end - start);
-        const mark = root.ownerDocument.createElement('mark');
-        mark.dataset.arcticHighlight = colour;
-        selected.replaceWith(mark);
-        mark.append(selected);
-      }
     }
+    context.putImageData(image, 0, 0);
+    const url = `url(${canvas.toDataURL()})`;
+    grains.set(paper, url);
+    return url;
   }
-  function clearPaint(win) {
-    // Empty replacement Highlight objects can leave old pixels painted in
-    // WebKit even when their registry size is zero. Invalidate the old ranges
-    // and remove their entries before resolving and registering the new ones.
-    for (const colour of colours) {
-      const name = 'arctic-' + colour;
-      win?.CSS?.highlights?.get(name)?.clear();
-      win?.CSS?.highlights?.delete(name);
-    }
-  }
-  // Ranges in a frame measure from the frame; the native host measures the page.
-  const shiftOf = root => root.ownerDocument === document ? { x: 0, y: 0 }
-    : root.ownerDocument.defaultView.frameElement.getBoundingClientRect();
-  globalThis.arcticAnnotations = {
-    // A mirror of native focus, including creation and Show passage. This lets
-    // ordinary text selection avoid unnecessary messages to the SwiftUI host.
-    setFocused(id, token) {
-      if (token === documentToken) focused = id;
-    },
-    clearSelection() {
-      rootElement().ownerDocument.defaultView.getSelection()?.removeAllRanges();
-    },
-    selection() {
-      const root = current();
-      const selection = root.ownerDocument.defaultView.getSelection();
-      if (!selection?.rangeCount || selection.isCollapsed) return null;
-      const range = selection.getRangeAt(0);
-      if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null;
-      const exact = range.toString();
-      if (!exact.trim()) return null;
-      const { nodes, text } = content(root);
-      const start = offsetOf(nodes, range);
-      return { exact, start, prefix: text.slice(Math.max(0, start - 48), start),
-        suffix: text.slice(start + exact.length, start + exact.length + 48) };
-    },
-    render(records, token = '') {
-      documentToken = token;
-      const root = current();
-      const win = root.ownerDocument.defaultView;
-      if (painted && painted !== win) clearPaint(painted);
-      clearPaint(win);
-      painted = win;
-      unwrap(root);
-      const { nodes, text } = content(root);
-      const ranges = new Map(colours.map(colour => [colour, []])), intervals = [], missing = [];
-      hitRanges = [];
-      resolved = new Map();
-      for (const record of records) {
-        if (!record.quote) continue; // Article notes have no DOM anchor or paint.
-        const start = locate(text, record.quote);
-        const range = start < 0 ? null : rangeAt(root, nodes, start, start + record.quote.exact.length);
-        if (!range) { missing.push(record.id); continue; }
-        resolved.set(record.id, record.quote);
-        hitRanges.push({ id: record.id, range });
-        if (record.isHighlighted) {
-          const colour = colourOf(record);
-          ranges.get(colour).push(range);
-          intervals.push([start, start + record.quote.exact.length, colour]);
+  function linesOf(highlights, origin, scale = 1) {
+    const lines = /* @__PURE__ */ new Map;
+    for (const highlight of highlights) {
+      const { id, colour } = highlight;
+      const band = highlight.band || colour;
+      const deep = highlight.deep ?? false;
+      for (const rect of highlight.rects) {
+        if (rect.width < 0.5 || rect.height < 0.5)
+          continue;
+        const left = (rect.left - origin.left) / scale;
+        const top = (rect.top - origin.top) / scale;
+        const right = (rect.right - origin.left) / scale;
+        const bottom = (rect.bottom - origin.top) / scale;
+        const at = `${id}@${Math.round((top + bottom) / 2)}`;
+        const line = lines.get(at);
+        if (line) {
+          line.left = Math.min(line.left, left);
+          line.right = Math.max(line.right, right);
+          line.top = Math.min(line.top, top);
+          line.bottom = Math.max(line.bottom, bottom);
+          line.deep ||= deep;
+          continue;
         }
-      }
-      if (win.CSS?.highlights && win.Highlight) {
-        for (const colour of colours) {
-          const paint = ranges.get(colour);
-          if (paint.length) win.CSS.highlights.set('arctic-' + colour, new win.Highlight(...paint));
-        }
-      } else {
-        fallbackMark(root, nodes, intervals);
-        // splitText moves live Range boundaries: rebuild after fallback wrapping.
-        const rebuilt = content(root);
-        hitRanges = [...resolved].flatMap(([id, quote]) => {
-          const start = locate(rebuilt.text, quote);
-          const range = start < 0 ? null : rangeAt(root, rebuilt.nodes, start, start + quote.exact.length);
-          return range ? [{ id, range }] : [];
+        lines.set(at, {
+          key: at,
+          id,
+          colour,
+          band,
+          left,
+          top,
+          right,
+          bottom,
+          deep
         });
       }
-      return missing;
-    },
-    bounds(id) {
-      const range = hitRanges.find(item => item.id === id)?.range;
-      if (!range) return null;
-      const rect = range.getBoundingClientRect(), shift = shiftOf(rootElement());
-      return { x: rect.x + shift.x, y: rect.y + shift.y, width: rect.width, height: rect.height };
-    },
-    reveal(id) {
-      const quote = resolved.get(id);
-      if (!quote) return false;
-      const root = current();
-      const { nodes, text } = content(root);
-      const start = locate(text, quote);
-      const range = start < 0 ? null : rangeAt(root, nodes, start, start + quote.exact.length);
-      if (!range) return false;
-      const distance = () => range.getBoundingClientRect().top + shiftOf(root).y - window.innerHeight * 0.3;
-      // Let this programmatic jump settle before treating scroll as dismissal.
-      revealing = true;
-      window.scrollTo({ top: Math.max(0, window.scrollY + distance()), behavior: 'instant' });
-      // An Unwall frame may scroll on its own instead of the page.
-      if (root.ownerDocument !== document && Math.abs(distance()) > 1) {
-        root.ownerDocument.defaultView.scrollBy({ top: distance(), behavior: 'instant' });
+    }
+    const ordered = [...lines.values()].sort((a, b) => a.top - b.top || a.left - b.left);
+    const count = /* @__PURE__ */ new Map;
+    for (const line of ordered) {
+      const index = count.get(line.id) ?? 0;
+      count.set(line.id, index + 1);
+      line.key = `${line.id}:${index}`;
+    }
+    return ordered;
+  }
+  var DRAW_SPEED = 1.5;
+  var DRAW_MIN_MS = 140;
+  var LIFT_SPEED = 3;
+  var LIFT_MIN_MS = 90;
+  var OVERLAP = 0.8;
+  var SHOWN = "inset(0 0 0 0)";
+  var HIDDEN = "inset(0 100% 0 0)";
+  function prefersReducedMotion() {
+    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  }
+  function run(strokes, speed, least, keyframes, options, start = 0) {
+    const animations = [];
+    let delay = start;
+    for (const { element, width } of strokes) {
+      if (typeof element.animate !== "function")
+        continue;
+      const duration = Math.max(least, width / speed);
+      animations.push(element.animate(keyframes, { ...options, duration, delay }));
+      delay += duration * OVERLAP;
+    }
+    return animations;
+  }
+  function drawOn(strokes, delay = 0) {
+    return run(strokes, DRAW_SPEED, DRAW_MIN_MS, [{ clipPath: HIDDEN }, { clipPath: SHOWN }], { easing: "cubic-bezier(0.3, 0, 0.4, 1)", fill: "backwards" }, delay);
+  }
+  async function liftOff(strokes) {
+    const animations = run([...strokes].reverse(), LIFT_SPEED, LIFT_MIN_MS, [{ clipPath: SHOWN }, { clipPath: HIDDEN }], { easing: "cubic-bezier(0.5, 0, 0.75, 0)", fill: "forwards" });
+    await Promise.all(animations.map((animation) => animation.finished.catch(() => {
+      return;
+    })));
+  }
+  var inReadingOrder = (a, b) => a.top - b.top || a.left - b.left;
+  function createPen(layer, {
+    strokeClass = "text-pen-stroke",
+    inkClass = "text-pen-ink"
+  } = {}) {
+    const strokes = /* @__PURE__ */ new Map;
+    const lifting = /* @__PURE__ */ new Set;
+    let seen;
+    let destroyed = false;
+    function stroke(id) {
+      const element = document.createElement("div");
+      element.className = strokeClass;
+      element.dataset.penId = id;
+      element.style.position = "absolute";
+      const ink = document.createElement("div");
+      ink.className = inkClass;
+      Object.assign(ink.style, {
+        position: "absolute",
+        inset: "0",
+        backgroundRepeat: "repeat, no-repeat",
+        backgroundSize: `${GRAIN_WIDTH}px ${GRAIN_HEIGHT}px, 100% 100%`
+      });
+      element.appendChild(ink);
+      layer.appendChild(element);
+      return { element, ink, id, width: 0, top: 0, left: 0, look: "" };
+    }
+    function draw(highlights, { nib, mark, paper, animate = true }) {
+      if (destroyed || layer.offsetWidth === 0)
+        return;
+      const origin = layer.getBoundingClientRect();
+      const lines = linesOf(highlights, origin, origin.width / layer.offsetWidth);
+      const grain = paper ? grainTile(paper) : "none";
+      const moving = animate && seen !== undefined && !prefersReducedMotion();
+      const known = seen ?? /* @__PURE__ */ new Set;
+      const fresh = [];
+      const keep = /* @__PURE__ */ new Set;
+      const present = /* @__PURE__ */ new Set;
+      for (const line of lines) {
+        keep.add(line.key);
+        present.add(line.id);
+        let drawn = strokes.get(line.key);
+        if (!drawn) {
+          drawn = stroke(line.id);
+          strokes.set(line.key, drawn);
+          if (moving && !known.has(line.id))
+            fresh.push(drawn);
+        }
+        const seed = seedOf(line.key);
+        const shape = strokeShape({
+          left: line.left,
+          top: line.top,
+          width: line.right - line.left,
+          height: line.bottom - line.top
+        }, seed, nib, mark);
+        drawn.width = line.right - line.left;
+        drawn.top = line.top;
+        drawn.left = line.left;
+        const colour = mark === "highlight" ? line.colour : line.band;
+        const look = `${shape.left},${shape.top},${shape.width},${shape.height},${nib},${mark},${colour},${grain}`;
+        if (drawn.look !== look) {
+          drawn.look = look;
+          const { element, ink } = drawn;
+          element.style.left = `${shape.left}px`;
+          element.style.top = `${shape.top}px`;
+          element.style.width = `${shape.width}px`;
+          element.style.height = `${shape.height}px`;
+          ink.style.clipPath = shape.clipPath;
+          ink.style.backgroundImage = `${grain}, ${inkGradient(shape.pool, colour)}`;
+          ink.style.backgroundPosition = `${Math.round(hashJitter(seed) * GRAIN_WIDTH)}px 0, 0 0`;
+        }
+        if (drawn.ink.hasAttribute("data-deep") !== line.deep)
+          drawn.ink.toggleAttribute("data-deep", line.deep);
       }
-      requestAnimationFrame(() => requestAnimationFrame(() => { revealing = false; }));
+      const gone = [];
+      for (const [key, drawn] of strokes) {
+        if (keep.has(key))
+          continue;
+        strokes.delete(key);
+        if (moving && !present.has(drawn.id))
+          gone.push(drawn);
+        else
+          drawn.element.remove();
+      }
+      if (gone.length) {
+        for (const drawn of gone) {
+          lifting.add(drawn.element);
+          known.delete(drawn.id);
+        }
+        liftOff(gone.sort(inReadingOrder)).then(() => {
+          for (const { element } of gone) {
+            element.remove();
+            lifting.delete(element);
+          }
+        });
+      }
+      for (const id of present)
+        known.add(id);
+      seen = known;
+      drawOn(fresh);
+    }
+    function retrace(id, delay = 0) {
+      const mine = [...strokes.values()].filter((drawn) => drawn.id === id).sort(inReadingOrder);
+      if (destroyed || !mine.length)
+        return false;
+      if (prefersReducedMotion())
+        return true;
+      for (const { element } of mine)
+        for (const animation of element.getAnimations?.() ?? [])
+          animation.cancel();
+      drawOn(mine, delay);
       return true;
     }
-  };
+    function destroy() {
+      destroyed = true;
+      for (const { element } of strokes.values())
+        element.remove();
+      for (const element of lifting)
+        element.remove();
+      strokes.clear();
+      lifting.clear();
+      seen = undefined;
+    }
+    return { draw, retrace, destroy };
+  }
+
+  // ink.ts
+  var COLOURS = ["yellow", "sage", "rose", "blue"];
+  var FLAT = "pre, table";
+  function inkable(range) {
+    const common = range.commonAncestorContainer;
+    const element = common.nodeType === Node.ELEMENT_NODE ? common : common.parentElement;
+    if (!element || element.closest(FLAT))
+      return false;
+    for (const block of element.querySelectorAll(FLAT))
+      if (range.intersectsNode(block))
+        return false;
+    return true;
+  }
+  var STROKE_CLASS = "arctic-stroke";
+  var INK_CLASS = "arctic-ink";
+  function createInk(layer, text, colour) {
+    const pen = createPen(layer, {
+      strokeClass: STROKE_CLASS,
+      inkClass: INK_CLASS
+    });
+    const doc = layer.ownerDocument;
+    const win = doc.defaultView;
+    let passages = [];
+    let focused;
+    const paper = () => {
+      const background = win.getComputedStyle(doc.body).backgroundColor;
+      return background && !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(background) ? background : undefined;
+    };
+    function paint(animate) {
+      pen.draw(passages.map((passage) => ({
+        id: passage.id,
+        colour: colour(passage.colour),
+        rects: passage.range.getClientRects(),
+        deep: passage.id === focused
+      })), { nib: "chisel", mark: "highlight", paper: paper(), animate });
+    }
+    let frame = 0;
+    let alive = true;
+    const redraw = () => {
+      if (!alive)
+        return;
+      win.cancelAnimationFrame(frame);
+      frame = win.requestAnimationFrame(() => paint(false));
+    };
+    const sizes = new win.ResizeObserver(redraw);
+    sizes.observe(text);
+    const themes = new win.MutationObserver(redraw);
+    themes.observe(doc.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "style", "data-theme", "data-mode"]
+    });
+    const scheme = win.matchMedia("(prefers-color-scheme: dark)");
+    scheme.addEventListener("change", redraw);
+    doc.fonts?.ready.then(redraw);
+    return {
+      draw(next, animate = true) {
+        passages = next;
+        paint(animate);
+      },
+      focus(id) {
+        if (id === focused)
+          return;
+        focused = id;
+        paint(false);
+      },
+      retrace: (id, delay) => pen.retrace(id, delay),
+      get size() {
+        return passages.length;
+      },
+      destroy() {
+        alive = false;
+        win.cancelAnimationFrame(frame);
+        sizes.disconnect();
+        themes.disconnect();
+        scheme.removeEventListener("change", redraw);
+        pen.destroy();
+      }
+    };
+  }
+
+  // annotations.ts
+  var RETRACE_DELAY_MS = 300;
+  (() => {
+    if (globalThis.arcticAnnotations)
+      return;
+    const reader = document.getElementById("reader-content");
+    const rootElement = () => {
+      if (reader)
+        return reader;
+      const frame = document.querySelector('iframe[title="Article content"]');
+      return frame?.contentDocument?.body ?? document.body;
+    };
+    const css = `
+    :root { --annotation-yellow: rgba(245,199,64,.38); --annotation-sage: rgba(75,171,111,.24);
+      --annotation-rose: rgba(229,104,140,.24); --annotation-blue: rgba(56,164,209,.24); }
+    :root[data-theme="Ink"], :root[data-theme="Night"] {
+      --annotation-yellow: rgba(245,199,64,.30); --annotation-sage: rgba(99,200,134,.30);
+      --annotation-rose: rgba(241,137,166,.30); --annotation-blue: rgba(102,197,234,.30); }
+    /* A stroke's felt streaks let paper through, so on a light page its ink is
+       a little stronger than a flat highlight's. */
+    :root { --annotation-ink-yellow: rgba(245,199,64,.5); --annotation-ink-sage: rgba(75,171,111,.32);
+      --annotation-ink-rose: rgba(229,104,140,.32); --annotation-ink-blue: rgba(56,164,209,.32); }
+    :root[data-theme="Ink"], :root[data-theme="Night"] {
+      --annotation-ink-yellow: var(--annotation-yellow); --annotation-ink-sage: var(--annotation-sage);
+      --annotation-ink-rose: var(--annotation-rose); --annotation-ink-blue: var(--annotation-blue); }
+    ${COLOURS.map((colour) => `::highlight(arctic-${colour}) {
+      background-color: var(--annotation-${colour}); color: inherit;
+    } mark[data-arctic-highlight="${colour}"] {
+      background: var(--annotation-${colour}); color: inherit;
+    }`).join(`
+`)}
+    .${INK_CLASS} { transition: filter .15s ease; }
+    .${INK_CLASS}[data-deep] { filter: brightness(.92) saturate(1.2); }
+    :root:is([data-theme="Ink"], [data-theme="Night"]) .${INK_CLASS}[data-deep] { filter: brightness(1.35); }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme]) .${INK_CLASS}[data-deep] { filter: brightness(1.35); }
+    }
+  `;
+    let resolved = new Map;
+    let hitRanges = [];
+    let documentToken = "";
+    let focused = "";
+    let revealing = false;
+    let painted = null;
+    let flat = 0;
+    let lastActivity = -Infinity;
+    const activity = (event) => {
+      if (!event.isTrusted || !documentToken || document.hidden)
+        return;
+      const now = performance.now();
+      if (now - lastActivity < 1000)
+        return;
+      lastActivity = now;
+      globalThis.webkit?.messageHandlers?.arcticReadingActivity?.postMessage(documentToken);
+    };
+    const colourOf = (record) => COLOURS.includes(record.colour) ? record.colour : "yellow";
+    let ink;
+    function inkFor(root) {
+      if (ink)
+        return ink;
+      const layer = document.createElement("div");
+      layer.setAttribute("aria-hidden", "true");
+      Object.assign(layer.style, {
+        position: "absolute",
+        left: "0",
+        top: "0",
+        width: "100%",
+        height: "0",
+        zIndex: "-1",
+        pointerEvents: "none",
+        userSelect: "none"
+      });
+      document.body.append(layer);
+      ink = createInk(layer, root, (colour) => `var(--annotation-ink-${colour})`);
+      return ink;
+    }
+    function focus(id) {
+      focused = id;
+      ink?.focus(id || undefined);
+    }
+    function notify(id = "") {
+      if (!id && !focused)
+        return;
+      focus(id);
+      globalThis.webkit?.messageHandlers?.arcticAnnotationTap?.postMessage({
+        id,
+        token: documentToken
+      });
+    }
+    const prepared = new WeakSet;
+    function prepare(doc) {
+      if (prepared.has(doc))
+        return;
+      prepared.add(doc);
+      const win = doc.defaultView;
+      const style = doc.createElement("style");
+      style.textContent = css;
+      (doc.head ?? doc.documentElement).append(style);
+      for (const name of ["click", "keydown"]) {
+        doc.addEventListener(name, activity, { passive: true, capture: true });
+      }
+      doc.addEventListener("click", (event) => {
+        const target = event.target;
+        if (!rootElement().contains(target) || !win.getSelection()?.isCollapsed || target?.closest?.("a")) {
+          notify();
+          return;
+        }
+        for (const { id, range } of [...hitRanges].reverse()) {
+          if ([...range.getClientRects()].some((rect) => event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom)) {
+            event.preventDefault();
+            notify(id);
+            return;
+          }
+        }
+        notify();
+      });
+      doc.addEventListener("selectionchange", () => {
+        if (!win.getSelection()?.isCollapsed)
+          notify();
+      });
+      win.addEventListener("scroll", () => {
+        if (!revealing)
+          notify();
+      }, { passive: true });
+    }
+    prepare(document);
+    const current = () => {
+      const root = rootElement();
+      prepare(root.ownerDocument);
+      return root;
+    };
+    function unwrap(root) {
+      for (const mark of root.querySelectorAll("mark[data-arctic-highlight]")) {
+        mark.replaceWith(...mark.childNodes);
+      }
+      root.normalize();
+    }
+    function fallbackMark(root, { nodes }, intervals) {
+      for (const item of nodes) {
+        const pieces = intervals.map(([start, end, colour]) => [
+          Math.max(0, start - item.start),
+          Math.min(item.node.length, end - item.start),
+          colour
+        ]).filter(([start, end]) => end > start);
+        const boundaries = [
+          ...new Set(pieces.flatMap(([start, end]) => [start, end]))
+        ].sort((a, b) => a - b);
+        const merged = [];
+        for (let i = 0;i + 1 < boundaries.length; i++) {
+          const start = boundaries[i];
+          const end = boundaries[i + 1];
+          const owner = [...pieces].reverse().find((piece) => piece[0] <= start && piece[1] >= end);
+          if (!owner)
+            continue;
+          const previous = merged[merged.length - 1];
+          if (previous && previous[1] === start && previous[2] === owner[2])
+            previous[1] = end;
+          else
+            merged.push([start, end, owner[2]]);
+        }
+        for (const [start, end, colour] of merged.reverse()) {
+          const selected = item.node.splitText(start);
+          selected.splitText(end - start);
+          const mark = root.ownerDocument.createElement("mark");
+          mark.dataset.arcticHighlight = colour;
+          selected.replaceWith(mark);
+          mark.append(selected);
+        }
+      }
+    }
+    function clearPaint(win) {
+      for (const colour of COLOURS) {
+        const name = "arctic-" + colour;
+        win?.CSS?.highlights?.get(name)?.clear();
+        win?.CSS?.highlights?.delete(name);
+      }
+    }
+    const shiftOf = (root) => root.ownerDocument === document ? { x: 0, y: 0 } : root.ownerDocument.defaultView.frameElement.getBoundingClientRect();
+    globalThis.arcticAnnotations = {
+      setFocused(id, token) {
+        if (token === documentToken)
+          focus(id);
+      },
+      clearSelection() {
+        rootElement().ownerDocument.defaultView?.getSelection()?.removeAllRanges();
+      },
+      selection() {
+        const root = current();
+        const selection = root.ownerDocument.defaultView?.getSelection();
+        if (!selection?.rangeCount || selection.isCollapsed)
+          return null;
+        return quoteOf(root, selection.getRangeAt(0));
+      },
+      render(records, token = "") {
+        const sameDocument = token === documentToken;
+        documentToken = token;
+        const root = current();
+        const win = root.ownerDocument.defaultView;
+        if (painted && painted !== win)
+          clearPaint(painted);
+        clearPaint(win);
+        painted = win;
+        unwrap(root);
+        const content = textOf(root);
+        const ranges = new Map(COLOURS.map((colour) => [colour, []]));
+        const intervals = [];
+        const inked = [];
+        const missing = [];
+        hitRanges = [];
+        resolved = new Map;
+        for (const record of records) {
+          if (!record.quote)
+            continue;
+          const start = locate(content.text, record.quote);
+          const end = start + record.quote.exact.length;
+          const range = start < 0 ? null : rangeAt(root, content, start, end);
+          if (!range) {
+            missing.push(record.id);
+            continue;
+          }
+          resolved.set(record.id, record.quote);
+          hitRanges.push({ id: record.id, range });
+          if (!record.isHighlighted)
+            continue;
+          const colour = colourOf(record);
+          if (reader && inkable(range)) {
+            inked.push({ id: record.id, colour, range });
+            continue;
+          }
+          ranges.get(colour).push(range);
+          intervals.push([start, end, colour]);
+        }
+        flat = intervals.length;
+        const Paint = win.Highlight;
+        if (win.CSS?.highlights && Paint) {
+          for (const colour of COLOURS) {
+            const paint = ranges.get(colour);
+            if (paint.length)
+              win.CSS.highlights.set("arctic-" + colour, new Paint(...paint));
+          }
+        } else if (intervals.length) {
+          fallbackMark(root, content, intervals);
+          const rebuilt = textOf(root);
+          hitRanges = [...resolved].flatMap(([id, quote]) => {
+            const range = find(root, rebuilt, quote);
+            return range ? [{ id, range }] : [];
+          });
+          const fresh = new Map(hitRanges.map(({ id, range }) => [id, range]));
+          for (const passage of inked)
+            passage.range = fresh.get(passage.id) ?? passage.range;
+        }
+        if (reader && (inked.length || ink))
+          inkFor(root).draw(inked, sameDocument);
+        return missing;
+      },
+      painted() {
+        return flat + (ink?.size ?? 0);
+      },
+      bounds(id) {
+        const range = hitRanges.find((item) => item.id === id)?.range;
+        if (!range)
+          return null;
+        const rect = range.getBoundingClientRect();
+        const shift = shiftOf(rootElement());
+        return {
+          x: rect.x + shift.x,
+          y: rect.y + shift.y,
+          width: rect.width,
+          height: rect.height
+        };
+      },
+      reveal(id) {
+        const quote = resolved.get(id);
+        if (!quote)
+          return false;
+        const root = current();
+        const range = find(root, textOf(root), quote);
+        if (!range)
+          return false;
+        const distance = () => range.getBoundingClientRect().top + shiftOf(root).y - window.innerHeight * 0.3;
+        revealing = true;
+        window.scrollTo({
+          top: Math.max(0, window.scrollY + distance()),
+          behavior: "instant"
+        });
+        if (root.ownerDocument !== document && Math.abs(distance()) > 1) {
+          root.ownerDocument.defaultView.scrollBy({
+            top: distance(),
+            behavior: "instant"
+          });
+        }
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          revealing = false;
+        }));
+        ink?.retrace(id, RETRACE_DELAY_MS);
+        return true;
+      }
+    };
+  })();
 })();

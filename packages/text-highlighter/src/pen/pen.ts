@@ -37,7 +37,7 @@ export interface Pen {
    * False if it has no strokes here.
    */
   retrace(id: string, delay?: number): boolean;
-  /** Takes every stroke away. */
+  /** Takes every stroke away. The pen draws nothing after. */
   destroy(): void;
 }
 
@@ -63,7 +63,8 @@ const inReadingOrder = (a: Stroke, b: Stroke) =>
  * absolute; inset: 0` in the text's container) and take no pointer events.
  * Laid under the text, in a stacking context of the container's own, the
  * print stays as it is and the ink shows round it, as on paper. A deeper
- * ink is the app's CSS, on `[data-deep]` of the ink.
+ * ink is the app's CSS, on `[data-deep]` of the ink. Each stroke carries
+ * its highlight's id in `data-pen-id`.
  */
 export function createPen(
   layer: HTMLElement,
@@ -76,10 +77,12 @@ export function createPen(
   const lifting = new Set<HTMLElement>();
   /** The highlights drawn so far; none before the first draw. */
   let seen: Set<string> | undefined;
+  let destroyed = false;
 
   function stroke(id: string): Stroke {
     const element = document.createElement("div");
     element.className = strokeClass;
+    element.dataset.penId = id;
     element.style.position = "absolute";
     const ink = document.createElement("div");
     ink.className = inkClass;
@@ -98,7 +101,7 @@ export function createPen(
     highlights: Iterable<PenHighlight>,
     { nib, mark, paper, animate = true }: DrawOptions,
   ) {
-    if (layer.offsetWidth === 0) return;
+    if (destroyed || layer.offsetWidth === 0) return;
     const origin = layer.getBoundingClientRect();
     const lines = linesOf(highlights, origin, origin.width / layer.offsetWidth);
     const grain = paper ? grainTile(paper) : "none";
@@ -182,7 +185,7 @@ export function createPen(
     const mine = [...strokes.values()]
       .filter((drawn) => drawn.id === id)
       .sort(inReadingOrder);
-    if (!mine.length) return false;
+    if (destroyed || !mine.length) return false;
     if (prefersReducedMotion()) return true;
     for (const { element } of mine)
       for (const animation of element.getAnimations?.() ?? [])
@@ -192,6 +195,7 @@ export function createPen(
   }
 
   function destroy() {
+    destroyed = true;
     for (const { element } of strokes.values()) element.remove();
     for (const element of lifting) element.remove();
     strokes.clear();

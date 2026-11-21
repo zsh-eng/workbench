@@ -137,5 +137,9 @@ describe("the pen", () => {
     expect(layer.querySelector(".ink")!.hasAttribute("data-deep")).toBe(false);
     pen.destroy();
     expect(layer.children).toHaveLength(0);
+    // A late redraw, such as one waiting on fonts, draws nothing.
+    pen.draw([yellow("a", box(0, 0, 100))], style);
+    expect(layer.children).toHaveLength(0);
+    expect(pen.retrace("a")).toBe(false);
   });
 });

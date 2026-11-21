@@ -1,6 +1,16 @@
+import { find, textOf, type Quote } from "@workbench/arctic-web/anchor";
+import {
+  COLOURS,
+  inkable,
+  type Colour,
+  type Passage,
+} from "@workbench/arctic-web/ink";
 import type { RecordStorage } from "./sync/storage";
 import { encodeSorted, fromSwift, toSwift } from "./sync/swift";
 import type { Session } from "./sync/session";
+
+export { quoteOf } from "@workbench/arctic-web/anchor";
+export { COLOURS, type Colour, type Quote };
 
 /**
  * Highlights and notes, as Arctic on iPhone stores them (AnnotationStore.swift):
@@ -9,16 +19,6 @@ import type { Session } from "./sync/session";
  * is only a hint. A note without a quote belongs to the whole article. A
  * removed passage keeps its record with `deletedAt`, so sync cannot revive it.
  */
-export const COLOURS = ["yellow", "sage", "rose", "blue"] as const;
-export type Colour = (typeof COLOURS)[number];
-
-export type Quote = {
-  exact: string;
-  prefix: string;
-  suffix: string;
-  start: number;
-};
-
 export type Annotation = {
   id: string;
   articleURL: string;
@@ -121,162 +121,58 @@ export function editAnnotation(
   });
 }
 
-/* Anchoring: the phone's Resources/annotations.js, on this app's DOM. */
-
-const SKIPPED = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE"]);
-type TextNodes = { nodes: { node: Text; start: number }[]; text: string };
-
-/** The root's text, as UTF-16 offsets over its text nodes. */
-function textOf(root: Element): TextNodes {
-  const walker = root.ownerDocument.createTreeWalker(
-    root,
-    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-    {
-      acceptNode: (node) =>
-        node.nodeType === Node.TEXT_NODE
-          ? NodeFilter.FILTER_ACCEPT
-          : SKIPPED.has((node as Element).tagName.toUpperCase())
-            ? NodeFilter.FILTER_REJECT
-            : NodeFilter.FILTER_SKIP,
-    },
-  );
-  const nodes: TextNodes["nodes"] = [];
-  let text = "";
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    nodes.push({ node: node as Text, start: text.length });
-    text += node.textContent;
-  }
-  return { nodes, text };
-}
-
-function rangeAt(
-  root: Element,
-  { nodes }: TextNodes,
-  start: number,
-  end: number,
-) {
-  const first = nodes.find((item) => item.start + item.node.length > start);
-  const last = nodes.find((item) => item.start + item.node.length >= end);
-  if (!first || !last) return null;
-  const range = root.ownerDocument.createRange();
-  range.setStart(first.node, start - first.start);
-  range.setEnd(last.node, end - last.start);
-  return range;
-}
-
-function offsetOf({ nodes }: TextNodes, range: Range) {
-  for (const item of nodes) {
-    if (item.node === range.startContainer)
-      return item.start + range.startOffset;
-    if (range.comparePoint(item.node, item.node.length) >= 0) return item.start;
-  }
-  const last = nodes.at(-1);
-  return last ? last.start + last.node.length : 0;
-}
-
-const bare = (value: string) => value.replace(/\s+/g, "");
-
-/** Where a quote is in the text, or -1 when it is missing or ambiguous. */
-function locate(text: string, quote: Quote) {
-  if (!quote.exact) return -1;
-  const end = (index: number) => index + quote.exact.length;
-  const inContext = (index: number) =>
-    (!quote.prefix || text.slice(0, index).endsWith(quote.prefix)) &&
-    (!quote.suffix || text.slice(end(index)).startsWith(quote.suffix));
-  if (
-    text.slice(quote.start, end(quote.start)) === quote.exact &&
-    inContext(quote.start)
-  )
-    return quote.start;
-  const matches: number[] = [];
-  for (
-    let index = text.indexOf(quote.exact);
-    index >= 0;
-    index = text.indexOf(quote.exact, index + 1)
-  )
-    matches.push(index);
-  const contextual = matches.filter(inContext);
-  if (contextual.length === 1) return contextual[0]!;
-  // Another copy shares words, not always the text between blocks: score each
-  // side on nearby text without spaces, and use only a single best match.
-  const before = bare(quote.prefix).slice(-16);
-  const after = bare(quote.suffix).slice(0, 16);
-  if (matches.length > 1 && (before || after)) {
-    const scores = matches.map(
-      (index) =>
-        (before &&
-        bare(text.slice(Math.max(0, index - 160), index)).endsWith(before)
-          ? 1
-          : 0) +
-        (after &&
-        bare(text.slice(end(index), end(index) + 160)).startsWith(after)
-          ? 1
-          : 0),
-    );
-    const best = Math.max(...scores);
-    if (best > 0 && scores.indexOf(best) === scores.lastIndexOf(best))
-      return matches[scores.indexOf(best)]!;
-  }
-  // An ambiguous quote stays in Notes rather than marking the wrong passage.
-  return matches.length === 1 ? matches[0]! : -1;
-}
-
-/** The quote of a selection inside the root, with 48 characters of context. */
-export function quoteOf(root: Element, range: Range): Quote | null {
-  if (
-    !root.contains(range.startContainer) ||
-    !root.contains(range.endContainer)
-  )
-    return null;
-  const exact = range.toString();
-  if (!exact.trim()) return null;
-  const content = textOf(root);
-  const start = offsetOf(content, range);
-  return {
-    exact,
-    start,
-    prefix: content.text.slice(Math.max(0, start - 48), start),
-    suffix: content.text.slice(start + exact.length, start + exact.length + 48),
-  };
-}
-
 /** Finds each quote in the root. Missing ones are not in the map. */
 export function resolve(root: Element, annotations: Annotation[]) {
   const content = textOf(root);
   const ranges = new Map<string, Range>();
   for (const annotation of annotations) {
     if (!annotation.quote) continue;
-    const start = locate(content.text, annotation.quote);
-    const range =
-      start < 0
-        ? null
-        : rangeAt(root, content, start, start + annotation.quote.exact.length);
+    const range = find(root, content, annotation.quote);
     if (range) ranges.set(annotation.id, range);
   }
   return ranges;
 }
 
-/** Paints highlights with the CSS Custom Highlight API; the DOM is unchanged. */
-export function paint(
+/** The highlighted passages a pen draws: those outside code and tables. */
+export function inkPassages(
+  annotations: Annotation[],
+  ranges: Map<string, Range>,
+): Passage[] {
+  return annotations.flatMap((item) => {
+    const range = ranges.get(item.id);
+    return item.isHighlighted && range && inkable(range)
+      ? [{ id: item.id, colour: item.colour ?? "yellow", range }]
+      : [];
+  });
+}
+
+/**
+ * Paints what the pen does not draw with the CSS Custom Highlight API; the DOM
+ * is unchanged. That is highlights in code and tables, and a focused passage
+ * the pen has no strokes for, such as one that has only a note.
+ */
+export function paintFlat(
   annotations: Annotation[],
   ranges: Map<string, Range>,
   focus?: string,
 ) {
   if (!("highlights" in CSS)) return;
+  const flat = (item: Annotation) => {
+    const range = ranges.get(item.id);
+    return range && !(item.isHighlighted && inkable(range)) ? range : undefined;
+  };
   for (const colour of COLOURS) {
     const painted = annotations
       .filter(
-        (item) =>
-          item.isHighlighted &&
-          (item.colour ?? "yellow") === colour &&
-          ranges.has(item.id),
+        (item) => item.isHighlighted && (item.colour ?? "yellow") === colour,
       )
-      .map((item) => ranges.get(item.id)!);
+      .flatMap((item) => flat(item) ?? []);
     if (painted.length)
       CSS.highlights.set(`arctic-${colour}`, new Highlight(...painted));
     else CSS.highlights.delete(`arctic-${colour}`);
   }
-  const focused = focus ? ranges.get(focus) : undefined;
+  const item = focus && annotations.find((each) => each.id === focus);
+  const focused = item ? flat(item) : undefined;
   if (focused) CSS.highlights.set("arctic-focus", new Highlight(focused));
   else CSS.highlights.delete("arctic-focus");
 }

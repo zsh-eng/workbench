@@ -2,12 +2,19 @@
   "name": "@workbench/arctic-web",
   "private": true,
   "type": "module",
+  "exports": {
+    "./anchor": "./anchor.ts",
+    "./ink": "./ink.ts"
+  },
   "scripts": {
-    "build": "bun build reader.js --target browser --format iife --minify --outfile ../Resources/reader.js",
-    "test": "bun test"
+    "build": "bun run build:reader && bun run build:annotations",
+    "build:reader": "bun build reader.js --target browser --format iife --minify --outfile ../Resources/reader.js",
+    "build:annotations": "bun ../../../scripts/build-packages.ts && bun build annotations.ts --target browser --format iife --banner \"// Built from apps/arctic/Web/annotations.ts (bun run build:arctic-web). Edit that file, not this one.\" --outfile ../Resources/annotations.js",
+    "test": "bun run build:annotations && bun test"
   },
   "dependencies": {
     "@workbench/arctic-links": "workspace:*",
+    "@zsh-eng/text-highlighter": "workspace:*",
     "defuddle": "0.19.4",
     "dompurify": "3.4.15",
     "highlight.js": "11.12.0"

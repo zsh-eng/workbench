@@ -182,9 +182,16 @@ test("highlights and notes passages in the phone's format, and shows the phone's
     getSelection()!.addRange(range);
   });
   await page.getByRole("button", { name: "Highlight sage" }).click();
-  await eventually(() =>
-    page.evaluate(() => CSS.highlights.has("arctic-sage")),
-  ).toBe(true);
+  // A highlighter's strokes under the text, in the colour's ink.
+  const strokeOf = (colour: string) =>
+    page.evaluate((colour) => {
+      const ink = document.querySelector(
+        `.passage-ink .arctic-ink[style*="--hl-ink-${colour}"]`,
+      );
+      const rect = ink?.parentElement?.getBoundingClientRect();
+      return rect ? { x: rect.left + 20, y: rect.top + rect.height / 2 } : null;
+    }, colour);
+  await eventually(async () => (await strokeOf("sage")) !== null).toBe(true);
 
   const annotations = phone(context.request, "arctic-annotations");
   await eventually(async () => (await annotations.records()).size).toBe(1);
@@ -217,11 +224,7 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   expect(value.quote.prefix).toMatch(/goes\.$/);
 
   // Select the highlight, and write a note on it.
-  const box = await page.evaluate(() => {
-    const range = [...CSS.highlights.get("arctic-sage")!][0] as Range;
-    const rect = range.getBoundingClientRect();
-    return { x: rect.left + 20, y: rect.top + rect.height / 2 };
-  });
+  const box = (await strokeOf("sage"))!;
   await page.mouse.click(box.x, box.y);
   await page.getByRole("button", { name: "Note", exact: true }).click();
   await page.getByPlaceholder("Add a note").fill("Floes keep a calendar.");
@@ -253,9 +256,7 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   ]);
   await page.keyboard.press("Escape");
   await page.reload();
-  await eventually(() =>
-    page.evaluate(() => CSS.highlights.has("arctic-rose")),
-  ).toBe(true);
+  await eventually(async () => (await strokeOf("rose")) !== null).toBe(true);
   await page.getByRole("button", { name: "Notes" }).click();
   await expect(page.locator(".notes-panel .passage")).toHaveText([
     /Paragraph 3\. Sea ice formsFloes keep a calendar\./,
@@ -271,16 +272,19 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   await page
     .locator(".highlight-list blockquote", { hasText: "Paragraph 7." })
     .click();
+  // The passage gone to deepens.
   await eventually(() =>
-    page.evaluate(() => CSS.highlights.has("arctic-focus")),
+    page.evaluate(
+      () =>
+        document
+          .querySelector('.arctic-ink[style*="--hl-ink-rose"]')
+          ?.hasAttribute("data-deep") ?? false,
+    ),
   ).toBe(true);
 
   // Remove leaves a tombstone, as on the phone.
-  const rose = await page.evaluate(() => {
-    const range = [...CSS.highlights.get("arctic-rose")!][0] as Range;
-    const rect = range.getBoundingClientRect();
-    return { x: rect.left + 10, y: rect.top + rect.height / 2 };
-  });
+  await eventually(async () => (await strokeOf("rose")) !== null).toBe(true);
+  const rose = (await strokeOf("rose"))!;
   await page.mouse.click(rose.x, rose.y);
   await page.getByRole("button", { name: "Remove" }).click();
   await eventually(
@@ -291,7 +295,5 @@ test("highlights and notes passages in the phone's format, and shows the phone's
         )!.value,
       ).deletedAt,
   ).toBeGreaterThan(800_000_000);
-  expect(await page.evaluate(() => CSS.highlights.has("arctic-rose"))).toBe(
-    false,
-  );
+  await eventually(async () => await strokeOf("rose")).toBe(null);
 });

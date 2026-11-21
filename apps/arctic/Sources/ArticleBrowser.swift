@@ -1632,10 +1632,8 @@ enum ArticleRouting {
         // assertion alone does not prove that WebKit removed the visible paint.
         script = """
           const missing = globalThis.arcticAnnotations?.render(JSON.parse(records), token) || [];
-          let painted = 0;
-          for (const [name, ranges] of (globalThis.CSS?.highlights || [])) {
-            if (name.startsWith('arctic-')) painted += ranges.size;
-          }
+          // Reader draws passages as strokes, a website as CSS highlights; both count.
+          const painted = globalThis.arcticAnnotations?.painted?.() ?? 0;
           return { missing, painted, marks: document.querySelectorAll('mark[data-arctic-highlight]').length,
             selected: window.getSelection()?.toString().length || 0 };
           """

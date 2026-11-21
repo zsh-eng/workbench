@@ -1,7 +1,6 @@
 # Highlights: one pen for Reader and Arctic
 
-Planned 21 November 2026. The pen and the Reader on it (steps 1 and 2) are
-built; Arctic is next.
+Planned and built 21 November 2026: the pen, the Reader on it, and Arctic.
 
 Each app keeps its own record of where a highlight is: the Reader's offsets in
 an ebook chapter, Arctic's quotes in a web article. What they share is how a
@@ -48,20 +47,26 @@ Staying in the Reader: the pigment on grain paper (`paper/PaperMarks.tsx`),
 part of its paper and page turn, and the pen picker (`PenArt.tsx`) until
 another app has one.
 
-## Arctic (next)
+## Arctic (built)
 
-Strokes in its own reader view, on iPhone, Mac and the web, under the
-article's text as in the Reader. A new highlight is drawn on, a deleted one
-lifted off, and Show passage retraces. It starts with one pen, the chisel
-highlight; a picker can follow. On a website's own page, or Unwall's frame,
-the site's backgrounds can cover a layer under the text, so those keep
-today's flat colour (CSS Custom Highlights).
+`apps/arctic/Web/` holds Arctic's one copy of both halves, for the phone and
+Mac and for the web app: `anchor.ts` finds a quote's passage, and `ink.ts`
+draws passages with the pen (a chisel highlight) and redraws them when the
+text reflows, the fonts load or the theme changes. `Web/annotations.ts`, the
+iPhone and Mac script, is built to `Resources/annotations.js` with
+`bun build --format iife`; the web app imports `@workbench/arctic-web/anchor`
+and `/ink`, so its hand-kept copy is gone.
 
-Arctic's highlights have no `<mark>` to tap, so the pen gains
-`highlightAt(x, y)` over its rects then. `Resources/annotations.js` is built
-from TypeScript with `bun build --format iife`, as `Web/` already builds
-`Resources/reader.js`, so iPhone, Mac and the web share the pen, and the
-hand-kept second copy (`Browser/src/annotations.ts`) goes.
+- In Reader a new passage is drawn on, a removed one lifted off, and Show
+  passage retraces it once Notes has closed. The passage whose toolbar is
+  open, or that was gone to, deepens.
+- On a light page a stroke's ink is a little stronger than a flat
+  highlight's, since its streaks let paper through.
+- A website's own page, Unwall's frame, and code and tables in Reader keep
+  flat colour (CSS Custom Highlights): a page's backgrounds could cover a
+  stroke, and code and tables scroll sideways.
+- The phone's debug render state counts strokes and flat paint alike
+  (`arcticAnnotations.painted()`).
 
 ## Spaced
 
