@@ -12,12 +12,14 @@ import { SPRINGS, type Spring } from "@workbench/elements/spring";
 import "@workbench/elements/sheet.css";
 import {
   createContext,
+  useCallback,
   useContext,
   useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { Heading } from "react-aria-components/Dialog";
 import {
   Sheet,
@@ -75,7 +77,63 @@ export interface DetentSheetProps {
    * title names the sheet for a screen reader alone.
    */
   titleHidden?: boolean;
+  /**
+   * No title row, as Apple's sheets have none: the title names the sheet for
+   * a screen reader alone. Back floats beside the handle, and the content
+   * scrolls under them, fading out. A page can put its own controls in the
+   * row beside Back with `SheetBar`, as Apple Maps puts its search field,
+   * and a row under them, as iOS pins scope buttons.
+   */
+  bare?: boolean;
   children: ReactNode;
+}
+
+/** Where a bare sheet's page puts its controls: nodes in the sheet's bar. */
+interface SheetBarSlots {
+  row: HTMLElement;
+  below: HTMLElement;
+}
+
+const SheetBarContext = createContext<SheetBarSlots | null>(null);
+
+/**
+ * A bare sheet's own controls, such as a field and a menu, in the row beside
+ * Back at the sheet's top, and `below` it a row the sheet's width, as iOS
+ * pins scope buttons under a search field. Outside a bare sheet it renders
+ * nothing. They mount with the page, so a field there can take focus as the
+ * sheet opens.
+ */
+export function SheetBar({
+  below,
+  children,
+}: {
+  below?: ReactNode;
+  children: ReactNode;
+}) {
+  const slots = useContext(SheetBarContext);
+  if (!slots) return null;
+  return (
+    <>
+      {createPortal(children, slots.row)}
+      {below && createPortal(below, slots.below)}
+    </>
+  );
+}
+
+/**
+ * The bar's height, for the content to start below it and scroll under it:
+ * `--sheet-bar-space` on the sheet's content.
+ */
+function measureBar(node: HTMLDivElement | null) {
+  const content = node?.parentElement;
+  if (!node || !content) return;
+  const measure = () =>
+    content.style.setProperty("--sheet-bar-space", `${node.offsetHeight}px`);
+  // At once, so the content starts below the bar in its first frame.
+  measure();
+  const observer = new ResizeObserver(measure);
+  observer.observe(node);
+  return () => observer.disconnect();
 }
 
 /**
@@ -106,6 +164,7 @@ export function DetentSheet({
   backLabel = "Back",
   dim = true,
   titleHidden = false,
+  bare = false,
   children,
 }: DetentSheetProps) {
   const hasDetents = !!snapPoints?.length;
@@ -121,6 +180,38 @@ export function DetentSheet({
   const detents =
     hasDetents && opensFull ? ["100%", ...snapPoints] : snapPoints;
   const form = useSheetForm();
+  // The bar's slot exists before the page renders into it, and joins the
+  // bar when the bar mounts: before the page's own layout effects run.
+  const [barSlots] = useState<SheetBarSlots>(() => {
+    const row = document.createElement("div");
+    row.className = "reader-sheet-bar-slot";
+    const below = document.createElement("div");
+    below.className = "reader-sheet-bar-below";
+    return { row, below };
+  });
+  const attachBarSlots = useCallback(
+    (controls: HTMLDivElement | null) => {
+      if (!controls) return;
+      controls.appendChild(barSlots.row);
+      controls.insertAdjacentElement("afterend", barSlots.below);
+      return () => {
+        barSlots.row.remove();
+        barSlots.below.remove();
+      };
+    },
+    [barSlots],
+  );
+  const backButton = onBack && (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      onClick={onBack}
+      aria-label={backLabel}
+      className="size-8 shrink-0 rounded-full border border-border/60 bg-secondary/20"
+    >
+      <ChevronLeft className="size-4" />
+    </Button>
+  );
   return (
     <SheetOverlay
       isOpen={isOpen}
@@ -154,27 +245,32 @@ export function DetentSheet({
             stackAnimation="reader-sheet-recede"
             overscrollPadding
           >
-            <SheetContent className="reader-sheet-content">
-              <div className="reader-sheet-handle" aria-hidden="true" />
-              {titleHidden ? (
+            <SheetContent
+              className={cn(
+                "reader-sheet-content",
+                bare && "reader-sheet-bare",
+              )}
+            >
+              {bare ? (
+                <div ref={measureBar} className="reader-sheet-bar">
+                  <div className="reader-sheet-handle" aria-hidden="true" />
+                  <div
+                    ref={attachBarSlots}
+                    className="reader-sheet-bar-controls"
+                  >
+                    {backButton}
+                  </div>
+                </div>
+              ) : (
+                <div className="reader-sheet-handle" aria-hidden="true" />
+              )}
+              {titleHidden || bare ? (
                 <Heading slot="title" className="sr-only">
                   {title}
                 </Heading>
               ) : (
                 <div className="grid h-10 shrink-0 grid-cols-[2rem_1fr_2rem] items-center gap-3 px-4">
-                  {onBack ? (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={onBack}
-                      aria-label={backLabel}
-                      className="size-8 rounded-full border border-border/60 bg-secondary/20"
-                    >
-                      <ChevronLeft className="size-4" />
-                    </Button>
-                  ) : (
-                    <div />
-                  )}
+                  {backButton ?? <div />}
                   <Heading
                     slot="title"
                     className={cn("truncate text-center", SURFACE_TITLE_TYPE)}
@@ -184,14 +280,16 @@ export function DetentSheet({
                   <div />
                 </div>
               )}
-              <SheetBody
-                hasDetents={hasDetents}
-                isExpanded={isExpanded}
-                isExiting={isExiting}
-                setOpensFull={setOpensFull}
-              >
-                {fits ? <FitHeight>{children}</FitHeight> : children}
-              </SheetBody>
+              <SheetBarContext.Provider value={bare ? barSlots : null}>
+                <SheetBody
+                  hasDetents={hasDetents}
+                  isExpanded={isExpanded}
+                  isExiting={isExiting}
+                  setOpensFull={setOpensFull}
+                >
+                  {fits ? <FitHeight>{children}</FitHeight> : children}
+                </SheetBody>
+              </SheetBarContext.Provider>
             </SheetContent>
           </Sheet>
         </>
@@ -230,12 +328,21 @@ function SheetBody({
   // The body mounts each time the sheet opens, before React Aria scrolls the
   // sheet to its first detent, so this runs once per opening.
   useLayoutEffect(() => {
-    if (hasDetents && ref.current?.querySelector("[data-sheet-autofocus]"))
+    // The sheet's content, with its bar, where a page may put its field.
+    const content = ref.current?.parentElement;
+    if (hasDetents && content?.querySelector("[data-sheet-autofocus]"))
       setOpensFull(true);
   }, [hasDetents, setOpensFull]);
 
   return (
-    <div ref={ref} className="reader-sheet-body" {...focusHandlers}>
+    // `data-detent-body`: what scrolls a page that has no scroller of its
+    // own, once the sheet is at full height.
+    <div
+      ref={ref}
+      className="reader-sheet-body"
+      data-detent-body=""
+      {...focusHandlers}
+    >
       {children}
     </div>
   );

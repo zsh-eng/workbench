@@ -1,4 +1,5 @@
 import { GROUP_LABEL_TYPE } from "@/components/type-voices";
+import { SheetBar } from "@/components/ui/detent-sheet";
 import { cn } from "@/lib/utils";
 import { Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -188,6 +189,8 @@ function MoreResults({
   );
 }
 
+// In a sheet without a title row they stick below the list's padding, under
+// the sheet's bar.
 const GROUP_HEADING = `sticky top-0 z-10 flex items-baseline justify-between gap-3 bg-background/95 px-4 pt-3 pb-1.5 backdrop-blur ${GROUP_LABEL_TYPE}`;
 
 /**
@@ -201,6 +204,7 @@ export function ReaderSearchPanel({
   autoFocus,
   focusRequest = 0,
   onResultOpened,
+  inSheetBar = false,
   className,
 }: {
   search: ReaderSearch;
@@ -211,6 +215,12 @@ export function ReaderSearchPanel({
   focusRequest?: number;
   /** Called after a result opens, so a phone sheet can close. */
   onResultOpened?: () => void;
+  /**
+   * A phone's sheet has no title row: the field heads it in its bar, beside
+   * Back, with the count under it (SheetBar), as Apple Maps puts its search
+   * field. The results scroll under them.
+   */
+  inSheetBar?: boolean;
   className?: string;
 }) {
   const { state } = search;
@@ -254,7 +264,9 @@ export function ReaderSearchPanel({
       row.closest("section")?.querySelector("h3")?.offsetHeight ?? 0;
     const listBox = list.getBoundingClientRect();
     const rowBox = row.getBoundingClientRect();
-    const above = rowBox.top - (listBox.top + heading);
+    // Below a sheet's bar, which the list's padding keeps clear.
+    const padding = parseFloat(getComputedStyle(list).paddingTop);
+    const above = rowBox.top - (listBox.top + padding + heading);
     const below = rowBox.bottom - listBox.bottom;
     if (!placedActive.current) list.scrollTop += above;
     else if (above < 0) list.scrollTop += above;
@@ -282,77 +294,100 @@ export function ReaderSearchPanel({
   const settled = value === state.query;
   const hasQuery = !!state.query.trim();
 
+  const field = (
+    <div
+      className={
+        inSheetBar
+          ? "flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-foreground/[0.05] pr-0.5 pl-3 focus-within:ring-2 focus-within:ring-ring/60"
+          : "flex h-11 items-center gap-2.5 rounded-full border border-border/70 bg-secondary/35 pr-1 pl-3.5 focus-within:border-ring"
+      }
+    >
+      <Search
+        className="size-4 shrink-0 text-muted-foreground"
+        strokeWidth={1.8}
+        aria-hidden="true"
+      />
+      <input
+        ref={inputRef}
+        data-sheet-autofocus={autoFocus === "always" || !value ? "" : undefined}
+        // Not type="search": Escape there clears the field, and here
+        // it closes search.
+        type="text"
+        role="searchbox"
+        inputMode="search"
+        value={value}
+        onChange={(event) => {
+          // Every keystroke searches: a search takes a few
+          // milliseconds, and a newer query stops the one running.
+          setValue(event.target.value);
+          setQuery(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          // A phone's Search key puts the keyboard away to show results.
+          if (autoFocus === "when-empty") {
+            if (!settled) setQuery(value);
+            event.currentTarget.blur();
+            return;
+          }
+          // Enter goes to the nearest match, once the search is done.
+          pendingStep.current = event.shiftKey ? "previous" : "next";
+          if (!settled) setQuery(value);
+          else stepIfDone();
+        }}
+        aria-label="Search this book"
+        placeholder="Search this book"
+        enterKeyHint="search"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        className={cn(
+          "h-full min-w-0 flex-1 appearance-none bg-transparent text-foreground outline-none",
+          inSheetBar
+            ? "text-base placeholder:text-muted-foreground"
+            : "text-[0.95rem] placeholder:text-muted-foreground/60",
+        )}
+      />
+      {value && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            setValue("");
+            setQuery("");
+            inputRef.current?.focus();
+          }}
+          className={cn(
+            "grid shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-secondary/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
+            inSheetBar ? "size-8" : "size-9",
+          )}
+        >
+          <X className="size-4" />
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div
-      role="search"
+      // In a sheet the field and its landmark go to the sheet's bar.
+      role={inSheetBar ? undefined : "search"}
       data-reader-search-panel=""
       className={cn("flex min-h-0 flex-1 flex-col", className)}
     >
-      <div className="shrink-0 px-3 pb-1">
-        <div className="flex h-11 items-center gap-2.5 rounded-full border border-border/70 bg-secondary/35 pr-1 pl-3.5 focus-within:border-ring">
-          <Search
-            className="size-4 shrink-0 text-muted-foreground"
-            strokeWidth={1.8}
-            aria-hidden="true"
-          />
-          <input
-            ref={inputRef}
-            data-sheet-autofocus={
-              autoFocus === "always" || !value ? "" : undefined
-            }
-            // Not type="search": Escape there clears the field, and here
-            // it closes search.
-            type="text"
-            role="searchbox"
-            inputMode="search"
-            value={value}
-            onChange={(event) => {
-              // Every keystroke searches: a search takes a few
-              // milliseconds, and a newer query stops the one running.
-              setValue(event.target.value);
-              setQuery(event.target.value);
-            }}
-            onKeyDown={(event) => {
-              if (event.key !== "Enter" || event.nativeEvent.isComposing)
-                return;
-              event.preventDefault();
-              // A phone's Search key puts the keyboard away to show results.
-              if (autoFocus === "when-empty") {
-                if (!settled) setQuery(value);
-                event.currentTarget.blur();
-                return;
-              }
-              // Enter goes to the nearest match, once the search is done.
-              pendingStep.current = event.shiftKey ? "previous" : "next";
-              if (!settled) setQuery(value);
-              else stepIfDone();
-            }}
-            aria-label="Search this book"
-            placeholder="Search this book"
-            enterKeyHint="search"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            className="h-full min-w-0 flex-1 appearance-none bg-transparent text-[0.95rem] text-foreground outline-none placeholder:text-muted-foreground/60"
-          />
-          {value && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => {
-                setValue("");
-                setQuery("");
-                inputRef.current?.focus();
-              }}
-              className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-secondary/70 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <X className="size-4" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {hasQuery && <StatusLine search={search} />}
+      {inSheetBar ? (
+        <SheetBar below={hasQuery && <StatusLine search={search} />}>
+          <div role="search" className="flex min-w-0 flex-1">
+            {field}
+          </div>
+        </SheetBar>
+      ) : (
+        <>
+          <div className="shrink-0 px-3 pb-1">{field}</div>
+          {hasQuery && <StatusLine search={search} />}
+        </>
+      )}
 
       <div
         ref={listRef}

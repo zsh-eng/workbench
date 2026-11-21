@@ -43,7 +43,8 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
-import { ArrowUp, ArrowUpDown, Check, X } from "lucide-react";
+import { ArrowUp, ArrowUpDown, Check, PenLine, X } from "lucide-react";
+import { SheetBar } from "@/components/ui/detent-sheet";
 import { deviceClass } from "@workbench/elements/size-class";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { MOTION } from "@/lib/motion";
@@ -75,6 +76,43 @@ function holdings(entries: readonly { kind: string }[]): string {
   if (!notes) return plural(highlights, "highlight");
   if (!highlights) return plural(notes, "note");
   return `${plural(notes, "note")}, ${plural(highlights, "highlight")}`;
+}
+
+type NotebookOrder = "time" | "chapter";
+
+/** The notebook's order: by when entries were made, or by place in the book. */
+function NotebookOrderMenu({
+  order,
+  onChange,
+  className,
+}: {
+  order: NotebookOrder;
+  onChange: (order: string) => void;
+  className?: string;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label="Notebook order"
+        className={cn(
+          "relative flex shrink-0 items-center justify-center rounded-full before:absolute before:content-[''] before:-inset-1.5 text-muted-foreground hover:bg-muted",
+          className,
+        )}
+      >
+        <ArrowUpDown size={15} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuRadioGroup value={order} onValueChange={onChange}>
+          <DropdownMenuRadioItem value="time" closeOnClick>
+            By time
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="chapter" closeOnClick>
+            By chapter
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 }
 
 export function ReaderNotes({
@@ -156,7 +194,7 @@ export function ReaderNotes({
 }) {
   const reduceMotion = useReducedMotion();
   // Book order by default, so the notebook opens where you are reading.
-  const [order, setOrder] = useState<"time" | "chapter">("chapter");
+  const [order, setOrder] = useState<NotebookOrder>("chapter");
   const [kindFilter, setKindFilter] = useState<NotebookKindFilter>("all");
   const [colorFilter, setColorFilter] = useState<HighlightColor[]>([]);
   const [notice, setNotice] = useState<IslandNoticeState | null>(null);
@@ -543,41 +581,51 @@ export function ReaderNotes({
     setListElement(element);
   }, []);
   const retainedEntry = useRef<{ id: string; offset: number } | null>(null);
+  /** What scrolls the entries: the list, or in a phone sheet the sheet's
+   * body, which scrolls them once the sheet is at full height. */
+  const scrollerOf = useCallback(
+    (container: HTMLElement) =>
+      (embeddedNotebook &&
+        container.closest<HTMLElement>("[data-detent-body]")) ||
+      container,
+    [embeddedNotebook],
+  );
 
-  function changeOrder(value: string) {
-    const container = list.current;
-    const row =
-      container &&
-      [...container.querySelectorAll<HTMLElement>("[data-note-id]")].find(
-        (node) =>
-          node.getBoundingClientRect().bottom >
-          container.getBoundingClientRect().top,
-      );
-    retainedEntry.current =
-      row && container
+  const changeOrder = useCallback(
+    (value: string) => {
+      const container = list.current;
+      const scroller = container && scrollerOf(container);
+      const top = scroller?.getBoundingClientRect().top ?? 0;
+      const row =
+        container &&
+        [...container.querySelectorAll<HTMLElement>("[data-note-id]")].find(
+          (node) => node.getBoundingClientRect().bottom > top,
+        );
+      retainedEntry.current = row
         ? {
             id: row.dataset.noteId!,
-            offset:
-              row.getBoundingClientRect().top -
-              container.getBoundingClientRect().top,
+            offset: row.getBoundingClientRect().top - top,
           }
         : null;
-    setOrder(value === "chapter" ? "chapter" : "time");
-  }
+      setOrder(value === "chapter" ? "chapter" : "time");
+    },
+    [scrollerOf],
+  );
   useLayoutEffect(() => {
     const retained = retainedEntry.current;
     const container = list.current;
     if (!retained || !container) return;
+    const scroller = scrollerOf(container);
     const row = container.querySelector<HTMLElement>(
       `[data-note-id="${retained.id}"]`,
     );
     if (row)
-      container.scrollTop +=
+      scroller.scrollTop +=
         row.getBoundingClientRect().top -
-        container.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top -
         retained.offset;
     retainedEntry.current = null;
-  }, [order]);
+  }, [order, scrollerOf]);
 
   // Position updates bypass React and Motion: scrolling must not wait for a
   // render or an animation. React only owns the keyboard-open layout variant.
@@ -767,10 +815,14 @@ export function ReaderNotes({
     ],
   );
 
+  // By time, a sheet lists the newest first, under its field at the top;
+  // the desktop lists the oldest first, above its field at the foot.
   const orderedEntries = useMemo(
     () =>
       order === "time"
-        ? shownEntries
+        ? embeddedNotebook
+          ? [...shownEntries].reverse()
+          : shownEntries
         : [...shownEntries].sort(
             (a, b) =>
               a.chapterIndex - b.chapterIndex ||
@@ -778,7 +830,7 @@ export function ReaderNotes({
               a.createdAt - b.createdAt ||
               a.id.localeCompare(b.id),
           ),
-    [order, shownEntries],
+    [order, shownEntries, embeddedNotebook],
   );
   const groupLabel = useCallback(
     (entry: (typeof notebookEntries)[number]) => {
@@ -795,6 +847,8 @@ export function ReaderNotes({
   );
   // The notebook opens where you are reading: at the current chapter in book
   // order, at the latest entry in time order. A new note comes into view.
+  // In a sheet below full height the body cannot be scrolled by a finger,
+  // which moves the sheet, but it can be placed.
   const previousList = useRef({ notebook: false, ids: new Set<string>() });
   useLayoutEffect(() => {
     const previous = previousList.current;
@@ -808,30 +862,49 @@ export function ReaderNotes({
         !previous.ids.has(entry.id) && !restoredEntries.current.has(entry.id),
     );
     if (!opened && !added) return;
-    if (order === "time") {
-      container.scrollTo({ top: container.scrollHeight });
-      return;
-    }
-    const padding = parseFloat(getComputedStyle(container).paddingTop);
-    if (added && !opened) {
-      const row = container.querySelector<HTMLElement>(
-        `[data-note-id="${CSS.escape(added.id)}"]`,
+    const scroller = scrollerOf(container);
+    const place = () => {
+      if (!container.isConnected) return;
+      if (order === "time") {
+        scroller.scrollTo({
+          top: embeddedNotebook ? 0 : scroller.scrollHeight,
+        });
+        return;
+      }
+      // Under the sheet's bar, or the list's own padding.
+      const padding = parseFloat(getComputedStyle(scroller).paddingTop);
+      const offset = (element: HTMLElement) =>
+        element.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top +
+        scroller.scrollTop;
+      if (added && !opened) {
+        const row = container.querySelector<HTMLElement>(
+          `[data-note-id="${CSS.escape(added.id)}"]`,
+        );
+        if (!row) return;
+        const top = offset(row);
+        const hidden =
+          top < scroller.scrollTop + padding ||
+          top + row.offsetHeight > scroller.scrollTop + scroller.clientHeight;
+        if (hidden) scroller.scrollTop = top - padding;
+        return;
+      }
+      const chapter =
+        orderedEntries.find(
+          (entry) => entry.chapterIndex >= currentChapterIndex,
+        )?.chapterIndex ?? orderedEntries.at(-1)?.chapterIndex;
+      const heading = container.querySelector<HTMLElement>(
+        `[data-notebook-group="${chapter}"]`,
       );
-      if (!row) return;
-      const hidden =
-        row.offsetTop < container.scrollTop ||
-        row.offsetTop + row.offsetHeight >
-          container.scrollTop + container.clientHeight;
-      if (hidden) container.scrollTop = row.offsetTop - padding;
-      return;
-    }
-    const chapter =
-      orderedEntries.find((entry) => entry.chapterIndex >= currentChapterIndex)
-        ?.chapterIndex ?? orderedEntries.at(-1)?.chapterIndex;
-    const heading = container.querySelector<HTMLElement>(
-      `[data-notebook-group="${chapter}"]`,
-    );
-    container.scrollTop = heading ? heading.offsetTop - padding : 0;
+      // The first chapter opens at the top, so a pull down moves the sheet.
+      const first = container.querySelector("[data-notebook-group]");
+      scroller.scrollTop =
+        heading && heading !== first ? offset(heading) - padding : 0;
+    };
+    place();
+    // A sheet's body is placed again once it has its height and its bar's
+    // padding, which settle after this commit.
+    if (embeddedNotebook) requestAnimationFrame(place);
   }, [
     entries,
     notebook,
@@ -840,6 +913,8 @@ export function ReaderNotes({
     order,
     orderedEntries,
     currentChapterIndex,
+    scrollerOf,
+    embeddedNotebook,
   ]);
   const marginEntries = entries.filter(
     (entry) =>
@@ -984,6 +1059,46 @@ export function ReaderNotes({
           </div>
         </div>
       );
+    // A sheet's field heads it, in the sheet's bar beside Back and the
+    // order: a capsule that grows with the note, its send button inside.
+    if (inNotebook && embeddedNotebook)
+      return (
+        <div className="min-w-0 flex-1">
+          {error}
+          <div
+            data-note-input-surface
+            className="min-w-0 rounded-[18px] bg-foreground/[0.05] p-0.5 focus-within:ring-2 focus-within:ring-ring/60"
+          >
+            {editingInComposer && (
+              <div
+                data-note-edit-strip
+                className="flex h-7 items-center justify-between gap-2 pr-0.5 pl-3 text-xs text-muted-foreground"
+              >
+                <span>Editing note</span>
+                <button
+                  aria-label="Cancel editing"
+                  disabled={notes.saving}
+                  onPointerDown={(event) => event.preventDefault()}
+                  className="relative h-6 rounded-full px-2.5 before:absolute before:content-[''] before:-inset-y-2 hover:bg-secondary hover:text-foreground"
+                  onClick={() => notes.cancelEdit()}
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+            {quoteRow}
+            <div className="relative flex items-end gap-1.5 pr-9 pl-2.5">
+              <PenLine
+                className="mt-2 size-4 shrink-0 self-start text-muted-foreground"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+              {field}
+              {sendButton}
+            </div>
+          </div>
+        </div>
+      );
     return (
       <div>
         {error}
@@ -1045,12 +1160,21 @@ export function ReaderNotes({
     () => (
       <section
         aria-label="Book notebook"
-        // In a detent sheet the list keeps its own height; space that
-        // removed entries free shows below it, above the field.
-        className={`flex min-h-0 flex-col overflow-hidden ${embeddedNotebook ? "flex-initial" : "flex-1"}`}
+        // In a detent sheet the entries flow in the sheet, which scrolls
+        // them once it is at full height.
+        className={
+          embeddedNotebook
+            ? "flex flex-col"
+            : "flex min-h-0 flex-1 flex-col overflow-hidden"
+        }
       >
-        <header className="flex items-center gap-3 px-4 py-2">
-          {/* In a sheet the sheet's title names it; the line says what it holds. */}
+        {/* A sheet has no title row, and its filters and entries show what
+            it holds: there the line is for a screen reader. */}
+        <header
+          className={
+            embeddedNotebook ? "sr-only" : "flex items-center gap-3 px-4 py-2"
+          }
+        >
           <h2 className="flex flex-1 items-center gap-2 text-sm font-medium">
             <span className={embeddedNotebook ? "sr-only" : undefined}>
               Notebook
@@ -1063,26 +1187,17 @@ export function ReaderNotes({
                   : notebookEntries.length}
             </span>
           </h2>
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              aria-label="Notebook order"
-              className="relative flex size-8 items-center justify-center rounded-full before:absolute before:content-[''] before:-inset-1.5 text-muted-foreground hover:bg-muted"
-            >
-              <ArrowUpDown size={15} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuRadioGroup value={order} onValueChange={changeOrder}>
-                <DropdownMenuRadioItem value="time" closeOnClick>
-                  By time
-                </DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="chapter" closeOnClick>
-                  By chapter
-                </DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          {/* In a sheet the order waits in the sheet's bar, by the field. */}
+          {!embeddedNotebook && (
+            <NotebookOrderMenu
+              order={order}
+              onChange={changeOrder}
+              className="size-8"
+            />
+          )}
         </header>
-        {notebookEntries.length > 0 && (
+        {/* A sheet pins them in its bar, under the field. */}
+        {!embeddedNotebook && notebookEntries.length > 0 && (
           <NotebookFilters
             kind={kindFilter}
             colors={colorFilter}
@@ -1092,13 +1207,14 @@ export function ReaderNotes({
         )}
         <div
           ref={listRef}
-          className={`relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain p-4 ${desktop ? "flex-1" : ""}`}
+          className={
+            embeddedNotebook
+              ? "relative px-4 pt-2 pb-4"
+              : `relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain p-4 ${desktop ? "flex-1" : ""}`
+          }
           style={{
             minHeight:
-              !desktop && !keyboardOpen && filterHeight
-                ? filterHeight
-                : "min(9rem, 24dvh)",
-            maxHeight: desktop ? undefined : keyboardOpen ? "24dvh" : "48dvh",
+              !desktop && filterHeight ? filterHeight : "min(9rem, 24dvh)",
           }}
         >
           {notebookEntries.length > 0 && !shownEntries.length && (
@@ -1126,8 +1242,8 @@ export function ReaderNotes({
               transition={{ ...MOTION.enter, delay: reduceMotion ? 0 : 0.16 }}
               className="absolute inset-x-4 top-4 px-4 py-10 text-center font-serif text-lg text-muted-foreground"
             >
-              Write your first note below. Your thoughts and saved quotes will
-              appear here.
+              Write your first note {embeddedNotebook ? "above" : "below"}. Your
+              thoughts and saved quotes will appear here.
             </motion.p>
           )}
           <AnimatePresence key={order} initial={false}>
@@ -1324,32 +1440,53 @@ export function ReaderNotes({
       order,
       desktop,
       embeddedNotebook,
-      keyboardOpen,
       close,
       onVisit,
       reduceMotion,
       groupLabel,
+      changeOrder,
     ],
   );
   return (
     <>
       {children(
-        <div className="flex h-full min-h-0 flex-col">
-          {(desktop || embeddedNotebook) && notebookPanel}
-          {embeddedNotebook && <div data-sheet-slack="" aria-hidden="true" />}
-          {(desktop || embeddedNotebook) && (
-            <div
-              data-sheet-footer={embeddedNotebook ? "" : undefined}
-              className={
-                desktop
-                  ? "shrink-0 p-(--sidebar-panel-content-inset)"
-                  : "shrink-0 p-4"
+        embeddedNotebook ? (
+          // The field, the order and the filters head the sheet in its bar,
+          // so the entries take the rest of it. Space that removed entries
+          // free shows below them.
+          <>
+            <SheetBar
+              below={
+                notebookEntries.length > 0 && (
+                  <NotebookFilters
+                    kind={kindFilter}
+                    colors={colorFilter}
+                    onKindChange={changeKindFilter}
+                    onColorsChange={changeColorFilter}
+                    className="pb-0"
+                  />
+                )
               }
             >
               {renderNoteInput("notebook")}
-            </div>
-          )}
-        </div>,
+              <NotebookOrderMenu
+                order={order}
+                onChange={changeOrder}
+                className="size-9"
+              />
+            </SheetBar>
+            {notebookPanel}
+          </>
+        ) : (
+          <div className="flex h-full min-h-0 flex-col">
+            {desktop && notebookPanel}
+            {desktop && (
+              <div className="shrink-0 p-(--sidebar-panel-content-inset)">
+                {renderNoteInput("notebook")}
+              </div>
+            )}
+          </div>
+        ),
       )}
       {margin.enabled && !notebook && (
         <aside

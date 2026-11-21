@@ -17,14 +17,16 @@ export function NotebookFilters({
   colors,
   onKindChange,
   onColorsChange,
+  className,
 }: {
   kind: NotebookKindFilter;
   colors: HighlightColor[];
   onKindChange: (kind: NotebookKindFilter) => void;
   onColorsChange: (colors: HighlightColor[]) => void;
+  className?: string;
 }) {
   return (
-    <div className="flex items-center gap-3 px-4 pb-2">
+    <div className={cn("flex items-center gap-3 px-4 pb-2", className)}>
       <SegmentedToggleGroup
         aria-label="Show"
         value={kind}

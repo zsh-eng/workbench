@@ -15,6 +15,8 @@ interface ReaderSheetPage {
   stacks: boolean;
   /** Dims the page under the sheet. */
   dim: boolean;
+  /** No title row; the content scrolls under the bar (DetentSheet's `bare`). */
+  bare?: boolean;
 }
 
 /**
@@ -37,6 +39,7 @@ const READER_SHEET_PAGES: Record<ReaderSheetId, ReaderSheetPage> = {
     snapPoints: [MEDIUM_DETENT],
     stacks: true,
     dim: true,
+    bare: true,
   },
   settings: { title: "Appearance", stacks: false, dim: false },
   // Results stream in under the field, so search keeps its full height
@@ -47,6 +50,7 @@ const READER_SHEET_PAGES: Record<ReaderSheetId, ReaderSheetPage> = {
     height: "tall",
     stacks: true,
     dim: true,
+    bare: true,
   },
   "book-actions": { title: "Reading status", stacks: true, dim: true },
   // Entries come and go while it is open, so it holds its height for them.
@@ -56,6 +60,7 @@ const READER_SHEET_PAGES: Record<ReaderSheetId, ReaderSheetPage> = {
     fit: true,
     stacks: true,
     dim: true,
+    bare: true,
   },
 };
 
@@ -106,7 +111,7 @@ export function ReaderDetentSheets({
         {renderPage("tools")}
       </DetentSheet>
       {PAGES.map((page) => {
-        const { title, snapPoints, height, fit, dim } =
+        const { title, snapPoints, height, fit, dim, bare } =
           READER_SHEET_PAGES[page];
         const close = stacked ? () => onOpenSheet("tools") : onCloseSheet;
         return (
@@ -121,6 +126,7 @@ export function ReaderDetentSheets({
             height={height}
             fit={fit}
             dim={dim}
+            bare={bare}
             stacked={stacked}
             onBack={stacked ? close : undefined}
             backLabel="Back to reader tools"

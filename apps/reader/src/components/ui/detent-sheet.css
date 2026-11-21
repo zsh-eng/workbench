@@ -62,6 +62,13 @@
   overscroll-behavior: auto;
 }
 
+/* At full height a list scrolled to its top hands a pull down to the
+   sheet, which goes back to its detent, as Apple Maps' does. */
+.reader-sheet-body
+  :is([data-slot="scroll-area-viewport"], [data-detent-scroll]) {
+  overscroll-behavior-y: auto;
+}
+
 /* The phone keyboard covers the bottom of the sheet without resizing it.
    React Aria measures it as the gap between the screen and the visual
    viewport. Such a list pads its end by that much, so its last rows can
@@ -83,6 +90,94 @@
 }
 .reader-sheet[data-has-descendants] .reader-sheet-handle {
   opacity: 0;
+}
+
+/* A bare sheet has no title row. Its bar floats over the content: the
+   handle, Back, and any controls of the page's own (SheetBar). The content
+   starts below the bar and scrolls under it, fading out as it goes, so the
+   sheet's own surface and corners show behind the bar. A touch on the bar
+   drags the sheet, as the title row did. */
+.reader-sheet-bare {
+  position: relative;
+  /* The bar's own padding below its controls, where the content fades. */
+  --sheet-bar-fade: 0.625rem;
+}
+.reader-sheet-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 20;
+  padding-bottom: var(--sheet-bar-fade);
+}
+.reader-sheet-bar .reader-sheet-handle {
+  margin: 0.5rem auto 0;
+}
+/* With the page's own controls, Back joins them in a row below the handle,
+   and they line up with the first line of a field that grows. */
+.reader-sheet-bar-controls {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem 0;
+}
+.reader-sheet-bar-controls > button {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+.reader-sheet-bar-slot {
+  order: 1;
+  display: flex;
+  flex: 1;
+  align-items: flex-start;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.reader-sheet-bar-below {
+  padding-top: 0.5rem;
+}
+.reader-sheet-bar-below:empty {
+  display: none;
+}
+/* Back alone waits beside the handle, so the content starts high. Without
+   Back either, the bar is the handle alone. */
+.reader-sheet-bar:has(.reader-sheet-bar-slot:empty) {
+  height: 2.75rem;
+}
+.reader-sheet-bar:has(.reader-sheet-bar-slot:empty) .reader-sheet-bar-controls {
+  position: absolute;
+  top: 0.375rem;
+  left: 1rem;
+  padding: 0;
+}
+.reader-sheet-bar:has(.reader-sheet-bar-slot:empty)
+  .reader-sheet-bar-controls
+  > button {
+  width: 2rem;
+  height: 2rem;
+}
+.reader-sheet-bar:has(.reader-sheet-bar-slot:empty):not(
+    :has(.reader-sheet-bar-controls > button)
+  ) {
+  height: 1.25rem;
+}
+/* The content starts below the bar, in the list that scrolls itself or in
+   the body when the body scrolls, and fades out under it: through the bar's
+   padding, so none of it shows behind the controls. */
+.reader-sheet-bare
+  .reader-sheet-body:not(
+    :has([data-slot="scroll-area-viewport"], [data-detent-scroll])
+  ),
+.reader-sheet-bare
+  .reader-sheet-body
+  :is([data-slot="scroll-area-viewport"], [data-detent-scroll]) {
+  padding-top: var(--sheet-bar-space, 0px);
+  mask-image: linear-gradient(
+    to bottom,
+    transparent calc(var(--sheet-bar-space, 0px) - var(--sheet-bar-fade)),
+    #000 var(--sheet-bar-space, 0px)
+  );
+}
+.reader-sheet-bare .reader-sheet-body [data-slot="scroll-area"] {
+  padding-top: 0;
 }
 
 /* Only the lowest sheet dims the page. */

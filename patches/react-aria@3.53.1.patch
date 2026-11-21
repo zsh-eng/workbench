@@ -1,0 +1,63 @@
+diff --git a/dist/private/overlays/usePreventScroll.cjs b/dist/private/overlays/usePreventScroll.cjs
+index 225afe6637cd3193361c0bf61b354696ce0686f4..6e93c8ccb7ecf89db09c90771d163cab4d5ef909 100644
+--- a/dist/private/overlays/usePreventScroll.cjs
++++ b/dist/private/overlays/usePreventScroll.cjs
+@@ -206,9 +206,13 @@ function $b5daf4744c764686$var$scrollIntoView(target) {
+         if (scrollable !== document.documentElement && scrollable !== document.body && scrollable !== nextTarget) {
+             let scrollableRect = scrollable.getBoundingClientRect();
+             let targetRect = nextTarget.getBoundingClientRect();
+-            if (targetRect.top < scrollableRect.top || targetRect.bottom > scrollableRect.top + nextTarget.clientHeight) {
+-                let bottom = scrollableRect.bottom;
+-                if ($b5daf4744c764686$var$visualViewport) bottom = Math.min(bottom, $b5daf4744c764686$var$visualViewport.offsetTop + $b5daf4744c764686$var$visualViewport.height);
++            // Patched: scroll only a target that is out of view, above the scroll parent or below
++            // its visible part (above the keyboard). The check measured the target against its own
++            // height, so a field already in view at the top of a sheet was centred, pulling the sheet
++            // down from full height.
++            let bottom = scrollableRect.bottom;
++            if ($b5daf4744c764686$var$visualViewport) bottom = Math.min(bottom, $b5daf4744c764686$var$visualViewport.offsetTop + $b5daf4744c764686$var$visualViewport.height);
++            if (targetRect.top < scrollableRect.top || targetRect.bottom > bottom) {
+                 // Center within the viewport.
+                 let adjustment = targetRect.top - scrollableRect.top - ((bottom - scrollableRect.top) / 2 - targetRect.height / 2);
+                 scrollable.scrollTo({
+diff --git a/dist/private/overlays/usePreventScroll.js b/dist/private/overlays/usePreventScroll.js
+index 7009ec673b786c882a08b3ae917bda22a42f42ae..b285c8fc75405e09452f29abda5271c230c2bc3f 100644
+--- a/dist/private/overlays/usePreventScroll.js
++++ b/dist/private/overlays/usePreventScroll.js
+@@ -201,9 +201,13 @@ function $100c50c02aceaf6e$var$scrollIntoView(target) {
+         if (scrollable !== document.documentElement && scrollable !== document.body && scrollable !== nextTarget) {
+             let scrollableRect = scrollable.getBoundingClientRect();
+             let targetRect = nextTarget.getBoundingClientRect();
+-            if (targetRect.top < scrollableRect.top || targetRect.bottom > scrollableRect.top + nextTarget.clientHeight) {
+-                let bottom = scrollableRect.bottom;
+-                if ($100c50c02aceaf6e$var$visualViewport) bottom = Math.min(bottom, $100c50c02aceaf6e$var$visualViewport.offsetTop + $100c50c02aceaf6e$var$visualViewport.height);
++            // Patched: scroll only a target that is out of view, above the scroll parent or below
++            // its visible part (above the keyboard). The check measured the target against its own
++            // height, so a field already in view at the top of a sheet was centred, pulling the sheet
++            // down from full height.
++            let bottom = scrollableRect.bottom;
++            if ($100c50c02aceaf6e$var$visualViewport) bottom = Math.min(bottom, $100c50c02aceaf6e$var$visualViewport.offsetTop + $100c50c02aceaf6e$var$visualViewport.height);
++            if (targetRect.top < scrollableRect.top || targetRect.bottom > bottom) {
+                 // Center within the viewport.
+                 let adjustment = targetRect.top - scrollableRect.top - ((bottom - scrollableRect.top) / 2 - targetRect.height / 2);
+                 scrollable.scrollTo({
+diff --git a/dist/private/overlays/usePreventScroll.mjs b/dist/private/overlays/usePreventScroll.mjs
+index 5e0b590b70f9d747fd6fd98727f5b6316bce3d0c..d4171b36c8eeb40107eaa8843e4d98b06ad39896 100644
+--- a/dist/private/overlays/usePreventScroll.mjs
++++ b/dist/private/overlays/usePreventScroll.mjs
+@@ -200,9 +200,13 @@ function $0644e3663365bfe5$var$scrollIntoView(target) {
+         if (scrollable !== document.documentElement && scrollable !== document.body && scrollable !== nextTarget) {
+             let scrollableRect = scrollable.getBoundingClientRect();
+             let targetRect = nextTarget.getBoundingClientRect();
+-            if (targetRect.top < scrollableRect.top || targetRect.bottom > scrollableRect.top + nextTarget.clientHeight) {
+-                let bottom = scrollableRect.bottom;
+-                if ($0644e3663365bfe5$var$visualViewport) bottom = Math.min(bottom, $0644e3663365bfe5$var$visualViewport.offsetTop + $0644e3663365bfe5$var$visualViewport.height);
++            // Patched: scroll only a target that is out of view, above the scroll parent or below
++            // its visible part (above the keyboard). The check measured the target against its own
++            // height, so a field already in view at the top of a sheet was centred, pulling the sheet
++            // down from full height.
++            let bottom = scrollableRect.bottom;
++            if ($0644e3663365bfe5$var$visualViewport) bottom = Math.min(bottom, $0644e3663365bfe5$var$visualViewport.offsetTop + $0644e3663365bfe5$var$visualViewport.height);
++            if (targetRect.top < scrollableRect.top || targetRect.bottom > bottom) {
+                 // Center within the viewport.
+                 let adjustment = targetRect.top - scrollableRect.top - ((bottom - scrollableRect.top) / 2 - targetRect.height / 2);
+                 scrollable.scrollTo({

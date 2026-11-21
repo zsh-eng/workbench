@@ -2,6 +2,11 @@ import {
   BookStatusPanel,
   READING_STATUS_LABELS,
 } from "@/components/BookStatusSheet";
+import { SheetBar } from "@/components/ui/detent-sheet";
+import {
+  NotebookFilters,
+  type NotebookKindFilter,
+} from "@/features/reader/NotebookFilters";
 import { NotebookNote } from "@/features/reader/NotebookNote";
 import { ReaderContentsPanel } from "@/features/reader/ReaderContentsPanel";
 import { ReaderControlMenu } from "@/features/reader/ReaderControlMenu";
@@ -13,10 +18,12 @@ import {
 } from "@/features/reader/ReaderSettingsPanel";
 import type { ReaderSheetId } from "@/features/reader/types";
 import type { Book, ReadingStatus } from "@/lib/db";
+import type { HighlightColor } from "@/lib/highlight-constants";
 import { getReadingFont } from "@/lib/reading-fonts";
 import type { ReaderSettings } from "@/types/reader.types";
 import type { Beat } from "@workbench/elements";
 import { useFrameTime } from "@workbench/elements/frames";
+import { ArrowUpDown, PenLine } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -256,31 +263,68 @@ function useDrivenSheet(page: ReaderSheetId | null) {
   }, [page, time]);
 }
 
-/** A long Notebook on sample highlights, for scrolling at each detent. */
+/**
+ * A long Notebook on sample highlights, for scrolling at each detent. The
+ * field and the order sit in the sheet's bar, beside Back; the filters and
+ * the entries scroll under them.
+ */
 function SampleNotebook() {
+  const [kind, setKind] = useState<NotebookKindFilter>("all");
+  const [colors, setColors] = useState<HighlightColor[]>([]);
   return (
-    <div className="flex flex-col gap-3 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-      {[...SAMPLE_HIGHLIGHTS, ...SAMPLE_HIGHLIGHTS].map((highlight, index) => (
-        <NotebookNote
-          key={`${highlight.id}-${index}`}
-          kind="highlight"
-          text={highlight.text}
-          canEdit={false}
-          disabled={false}
-          editing={false}
-          onEdit={() => {}}
-          onDelete={async () => false}
+    <div className="flex flex-col pb-[calc(1rem+env(safe-area-inset-bottom))]">
+      <SheetBar
+        below={
+          <NotebookFilters
+            kind={kind}
+            colors={colors}
+            onKindChange={setKind}
+            onColorsChange={setColors}
+            className="pb-0"
+          />
+        }
+      >
+        <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full bg-foreground/[0.05] px-3.5 text-muted-foreground">
+          <PenLine className="size-4 shrink-0" aria-hidden="true" />
+          <input
+            aria-label="Write a note"
+            placeholder="Write a note…"
+            className="min-w-0 flex-1 bg-transparent text-[16px] text-foreground outline-none placeholder:text-muted-foreground"
+          />
+        </label>
+        <button
+          type="button"
+          aria-label="Notebook order"
+          className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-foreground/[0.05]"
         >
-          <div className="rounded-[1.25rem] border border-border/60 bg-secondary/25 px-4 py-3">
-            <p className="font-serif text-[15px] leading-relaxed text-foreground">
-              {highlight.text}
-            </p>
-            <p className="mt-2 text-xs text-muted-foreground">
-              {highlight.chapter}
-            </p>
-          </div>
-        </NotebookNote>
-      ))}
+          <ArrowUpDown className="size-4" aria-hidden="true" />
+        </button>
+      </SheetBar>
+      <div className="flex flex-col gap-3 px-4 pt-2">
+        {[...SAMPLE_HIGHLIGHTS, ...SAMPLE_HIGHLIGHTS].map(
+          (highlight, index) => (
+            <NotebookNote
+              key={`${highlight.id}-${index}`}
+              kind="highlight"
+              text={highlight.text}
+              canEdit={false}
+              disabled={false}
+              editing={false}
+              onEdit={() => {}}
+              onDelete={async () => false}
+            >
+              <div className="rounded-[1.25rem] border border-border/60 bg-secondary/25 px-4 py-3">
+                <p className="font-serif text-[15px] leading-relaxed text-foreground">
+                  {highlight.text}
+                </p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {highlight.chapter}
+                </p>
+              </div>
+            </NotebookNote>
+          ),
+        )}
+      </div>
     </div>
   );
 }

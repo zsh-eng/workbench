@@ -153,8 +153,10 @@ export function useSheetBody(
     wasExpanded.current = isExpanded;
     if (!collapsed) return;
     raisedFrom.current = null;
+    // The whole sheet: a page may put its field in the sheet's own bar.
     const field = document.activeElement;
-    if (hasDetents && isTextField(field) && ref.current?.contains(field))
+    const sheet = ref.current?.closest(".wb-sheet") ?? ref.current;
+    if (hasDetents && isTextField(field) && sheet?.contains(field))
       field.blur();
   }, [ref, hasDetents, isExpanded]);
 
@@ -185,9 +187,11 @@ export function useSheetBody(
       const from = raisedFrom.current;
       if (from === null || !isTextField(event.target)) return;
       // Focus that moves to another field keeps the keyboard up.
+      const sheet =
+        event.currentTarget.closest(".wb-sheet") ?? event.currentTarget;
       if (
         isTextField(event.relatedTarget as Element | null) &&
-        event.currentTarget.contains(event.relatedTarget as Node)
+        sheet.contains(event.relatedTarget as Node)
       )
         return;
       raisedFrom.current = null;

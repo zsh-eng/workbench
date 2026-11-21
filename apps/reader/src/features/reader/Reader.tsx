@@ -1017,6 +1017,7 @@ export function Reader() {
                             // The tools can cover the match. The chrome
                             // stays, and with it the way back.
                             onResultOpened={chromeActions.closeReaderSheet}
+                            inSheetBar={isMobile}
                             className={isMobile ? undefined : "h-full"}
                           />
                         }

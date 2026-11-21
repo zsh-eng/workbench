@@ -262,12 +262,13 @@ test("the notebook gathers highlights and filters them by type and colour", asyn
     "1 note and 1 highlight in this book",
   );
   await open.click();
-  await waitForSheet(page, "Notebook");
+  const sheet = await waitForSheet(page, "Notebook");
   const notebook = page.getByRole("region", { name: "Book notebook" });
   const heading = notebook.getByRole("heading", { level: 2 });
   await expect(heading).toHaveText(/1 note, 1 highlight$/);
-  const show = notebook.getByRole("group", { name: "Show" });
-  const height = (await notebook.boundingBox())!.height;
+  // The filters wait in the sheet's bar, under the field.
+  const show = sheet.getByRole("group", { name: "Show" });
+  const filtersTop = (await show.boundingBox())!.y;
   await show.getByRole("button", { name: "Show highlights" }).click();
   await expect(heading).toHaveText(/1 of 2$/);
   await expect(
@@ -275,9 +276,9 @@ test("the notebook gathers highlights and filters them by type and colour", asyn
   ).toHaveCount(1);
   await expect(notebook).not.toContainText("Green thought.");
   // Filtering does not move the filters under the finger.
-  expect((await notebook.boundingBox())!.height).toBeCloseTo(height, 0);
+  expect((await show.boundingBox())!.y).toBeCloseTo(filtersTop, 0);
   await show.getByRole("button", { name: "Show all" }).click();
-  await notebook.getByRole("button", { name: "Green highlights" }).click();
+  await sheet.getByRole("button", { name: "Green highlights" }).click();
   await expect(heading).toHaveText(/1 of 2$/);
   await expect(notebook).toContainText("Green thought.");
   await show.getByRole("button", { name: "Show highlights" }).click();
@@ -309,7 +310,7 @@ test("the notebook opens at the current chapter", async ({
     await page.getByRole("button", { name, exact: true }).click();
     await waitForReaderReady(page);
   };
-  // Two highlights in each of four chapters overflow the notebook list.
+  // Two highlights in each of four chapters overflow the notebook.
   for (const color of ["yellow", "green", "blue", "magenta"]) {
     for (const index of [0, 2]) {
       await selectPassage(page, { index: index });
@@ -326,13 +327,23 @@ test("the notebook opens at the current chapter", async ({
   await page
     .getByRole("button", { name: "Open notebook", exact: true })
     .click();
-  await waitForSheet(page, "Notebook");
+  const sheet = await waitForSheet(page, "Notebook");
   const groups = page
     .getByRole("region", { name: "Book notebook" })
     .locator("[data-notebook-group]");
   await expect(groups).toHaveCount(4);
   await expect(groups.nth(2)).toBeInViewport();
-  await expect(groups.first()).not.toBeInViewport();
+  // The entries scroll towards it: the first chapter goes up under the
+  // sheet's bar, past its filters.
+  const filters = sheet.getByRole("group", { name: "Show" });
+  const filtersBottom = await filters.evaluate(
+    (group) => group.getBoundingClientRect().bottom,
+  );
+  await expect
+    .poll(() =>
+      groups.first().evaluate((group) => group.getBoundingClientRect().top),
+    )
+    .toBeLessThan(filtersBottom);
 });
 
 test("a notebook highlight has the note menu on phones too", async ({
