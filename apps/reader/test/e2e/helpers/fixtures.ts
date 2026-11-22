@@ -424,6 +424,8 @@ export async function showNotesCapsule(page: Page): Promise<void> {
   await expect(page.locator("[data-notes-island]")).toHaveCount(0);
   // A footer that is sliding away still shows its capsule.
   await expect(page.locator("[data-reader-footer-leaving]")).toHaveCount(0);
+  // The chrome comes back once the keyboard dock has slid away.
+  await expect(page.locator("[data-keyboard-dock-bar]")).toHaveCount(0);
   if (!(await capsule.isVisible())) {
     const spread = (await page
       .locator('[data-reader-spread-layer="current"]')

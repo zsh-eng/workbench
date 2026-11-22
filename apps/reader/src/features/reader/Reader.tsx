@@ -75,15 +75,15 @@ export function Reader() {
   const fontParam = searchParams.get("font");
   const previewFontFamily =
     debugEnabled && isReadingFontId(fontParam) ? fontParam : null;
-  // Jot on a phone as a keyboard dock, for Design ideas: `?jot=dock`, and
-  // `&keyboard=system` where a test has no on-screen keyboard to wait for.
-  // Debug mode only.
-  const jotDockIdea =
-    debugEnabled && searchParams.get("jot") === "dock"
-      ? searchParams.get("keyboard") === "system"
+  // Jot on a phone is the keyboard dock. Debug mode only: `?jot=island` is
+  // the composer it replaced, and `?keyboard=system` is for a test, which
+  // has no on-screen keyboard to wait for.
+  const jotDock =
+    debugEnabled && searchParams.get("jot") === "island"
+      ? false
+      : debugEnabled && searchParams.get("keyboard") === "system"
         ? "system"
-        : "auto"
-      : false;
+        : "auto";
   // Paper for Design ideas and Debug: the curl, grain and show-through.
   const paper = resolvePaper(debugEnabled, usePaperPreference(), searchParams);
   // Set while the curl turns pages, so a tap turns the page the same way.
@@ -957,7 +957,7 @@ export function Reader() {
                     embeddedNotebook={
                       isMobile && chromeState.activeReaderSheet === "notes"
                     }
-                    jotDock={isMobile && jotDockIdea}
+                    jotDock={isMobile && jotDock}
                     desktop={!isMobile}
                     commentPosition={commentPosition}
                     quote={noteQuote}

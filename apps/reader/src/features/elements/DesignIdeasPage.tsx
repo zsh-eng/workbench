@@ -466,20 +466,13 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
   },
   history: {
     current: {
-      id: "history-diary",
-      title: "Diary",
+      id: "history-rail",
+      title: "Rail",
       description:
-        "The choice, shipped as Reader tools → History, here on a made-up history. A reading journal: each day an entry with its date set large, the chapters it covered, its pages and time, the marks you made, and a thin strip of the book with those pages inked. Long pauses and going back are said in words, and the header gives the time left at your pace.",
-      src: "/debug/ideas/reading-history?variant=diary",
+        "The choice, shipped as Reader tools → History, here on a made-up history. A hairline runs down the left with a dot for each day you read. A day is two small lines: the date, then its chapters, pages and the colours of its marks, with the time at the right. A pause thins the line to dots and says how long. A month you read long ago is one line with a longer mark; tap it for its days. One line at the top gives the total and the time left.",
+      src: "/debug/ideas/reading-history?variant=rail",
     },
     ideas: [
-      {
-        id: "history-rail",
-        title: "Rail",
-        description:
-          "The Diary's facts, quietly. A hairline runs down the left with a dot for each day you read. A day is two small lines: the date, then its chapters, pages and the colours of its marks, with the time at the right. A pause thins the line to dots and says how long. One line at the top gives the total and the time left.",
-        src: "/debug/ideas/reading-history?variant=rail",
-      },
       {
         id: "history-ledger",
         title: "Ledger",
@@ -512,20 +505,20 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
   },
   composer: {
     current: {
-      id: "composer-sheet",
-      title: "Jot on its island",
+      id: "composer-dock-reader",
+      title: "Notes take the keyboard's place",
       description:
-        "What ships: tap the page, then Jot, and a small field floats above the keyboard. To look at your notes you put it away and open the Notebook, a sheet with a field of its own.",
+        "What ships, after Telegram's message field and its stickers. Tap the page, then Jot: the field is a bar on the keyboard. The button at its left puts the keyboard away and shows your notes in its place, exactly as tall, and brings the keyboard back; the field does not move. It is never taller: the whole Notebook is still Reader tools, then Notebook. Save a note you only wrote and you are back on the page; with your notes open, it joins them. A tap on the page puts it away.",
       src: (bookId) => `/reader/${bookId}`,
       keyboard: true,
     },
     ideas: [
       {
-        id: "composer-dock-reader",
-        title: "Notes take the keyboard's place",
+        id: "composer-island",
+        title: "Jot on its island",
         description:
-          "After Telegram's message field and its stickers, in the Reader with your own notes. Tap the page, then Jot: the field is a bar on the keyboard. The button at its left puts the keyboard away and shows your notes in its place, exactly as tall, and brings the keyboard back; the field does not move. It is never taller: the whole Notebook is still Reader tools, then Notebook. Save a note you only wrote and you are back on the page; with your notes open, it joins them. A tap on the page puts it away.",
-        src: (bookId) => `/reader/${bookId}?jot=dock`,
+          "What shipped before, kept to compare until the dock is settled: tap the page, then Jot, and a small field floats above the keyboard. To look at your notes you put it away and open the Notebook.",
+        src: (bookId) => `/reader/${bookId}?jot=island`,
         keyboard: true,
       },
       {

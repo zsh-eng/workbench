@@ -336,7 +336,7 @@ export function KeyboardDock({
         data-keyboard-dock={mode}
         data-arriving={arriving ? "" : undefined}
         // The Reader leaves a press in a composer to the composer.
-        data-note-composer=""
+        data-note-composer={mode === "hidden" ? undefined : ""}
         inert={mode === "hidden"}
         className={cn("keyboard-dock", className)}
         style={{
@@ -346,7 +346,11 @@ export function KeyboardDock({
       >
         {present && (
           <div className="keyboard-dock-inner">
-            <div ref={barRef} className="keyboard-dock-bar">
+            <div
+              ref={barRef}
+              className="keyboard-dock-bar"
+              data-keyboard-dock-bar=""
+            >
               {bar}
             </div>
             <div

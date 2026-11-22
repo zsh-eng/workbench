@@ -784,7 +784,8 @@ export function ReaderNotes({
   }, [docked, composing, close]);
   async function send() {
     // Where the dock goes afterwards is settled by what shows at the tap.
-    const joinsEntries = docked && dockEntriesShown;
+    // Entries that show only because no keyboard came are not a choice.
+    const joinsEntries = docked && dock.mode === "panel";
     const returnsToEntries = docked && dockPanelVisited.current;
     const editing = Boolean(notes.editingId);
     const color = quote?.color;
@@ -803,7 +804,7 @@ export function ReaderNotes({
       sidebarInput.current?.focus();
       return;
     }
-    // With the entries in view the note joins them. If they were looked
+    // With the entries asked for, the note joins them. If they were looked
     // at on this visit, the keyboard gives way to them again. A note that
     // was only written returns to the page, as from the island.
     if (joinsEntries) return;

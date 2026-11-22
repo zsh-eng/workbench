@@ -13,10 +13,10 @@ import {
 } from "../reading-history";
 
 /*
- * Three quieter histories, for Design ideas → Reading history. Each is the
- * Diary's facts in the interface's small type: no large dates, no display
- * headline. Rail is a timeline down a hairline. Ledger is a line a day,
- * and a tap opens one. Folded lists this week and folds the months before.
+ * Two quiet histories that were not chosen, for Design ideas → Reading
+ * history, in the interface's small type as the Rail that ships
+ * (BookHistory). Ledger is a line a day, and a tap opens one. Folded lists
+ * this week and folds the months before; the Rail took its folding.
  */
 
 const SMALL = "text-[12.5px] text-muted-foreground";
@@ -111,91 +111,6 @@ function Hair({
 }
 
 const WRAP = "px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))]";
-
-/**
- * Rail: a hairline down the left with a dot for each day read. A day is
- * its date, then where it read in small type. A pause thins the line to
- * dots and says how long.
- */
-export function HistoryRail({ history }: { history: ReadingHistory }) {
-  return (
-    <div className={WRAP}>
-      <Summary history={history} />
-      <ol className="mt-4">
-        {history.days.map((day, index) => {
-          const older = history.days[index + 1];
-          const pause = older
-            ? Math.round((day.day - older.day) / HISTORY_DAY) - 1
-            : 0;
-          return (
-            <Fragment key={day.day}>
-              <li className="relative grid grid-cols-[1.25rem_minmax(0,1fr)_auto] gap-x-2 pb-4">
-                <span
-                  aria-hidden="true"
-                  className="absolute top-[13px] bottom-[-5px] left-[3px] w-px bg-border"
-                />
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "relative mt-[6px] size-[7px] rounded-full ring-[3px] ring-background",
-                    index === 0 ? "bg-foreground" : "bg-foreground/35",
-                  )}
-                />
-                <span className="min-w-0">
-                  <span className="block text-[14px] leading-snug">
-                    {dayName(day.day, history.now)}
-                  </span>
-                  <span className={cn(SMALL, "mt-0.5 block leading-snug")}>
-                    {chaptersOf(history, day)}
-                    {pagesOf(day) && (
-                      <span className="tabular-nums">
-                        , {day.wentBack && "back to "}
-                        {pagesOf(day)}
-                      </span>
-                    )}
-                    {day.marks.length > 0 && (
-                      <span className="ml-2">
-                        <MarkDots day={day} />
-                      </span>
-                    )}
-                  </span>
-                </span>
-                <span className={cn(SMALL, "pt-px font-numeric tabular-nums")}>
-                  {formatReadingDuration(day.activeMs)}
-                </span>
-              </li>
-              {pause >= 3 && (
-                <li className="relative grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2 pb-4">
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-[-5px] bottom-[-5px] left-[3px] w-px bg-background"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-[-3px] bottom-[-5px] left-[3px] border-l border-dotted border-foreground/30"
-                  />
-                  <span />
-                  <span className="text-[12px] text-muted-foreground/80">
-                    {pause} days away
-                  </span>
-                </li>
-              )}
-            </Fragment>
-          );
-        })}
-        <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2">
-          <span
-            aria-hidden="true"
-            className="mt-[6px] size-[7px] rounded-full border border-foreground/40 bg-background"
-          />
-          <span className={SMALL}>
-            Started {format(history.startedAt, "EEE d MMM")}
-          </span>
-        </li>
-      </ol>
-    </div>
-  );
-}
 
 /**
  * Ledger: a line a day, its date, a hair of the book and its time, so a

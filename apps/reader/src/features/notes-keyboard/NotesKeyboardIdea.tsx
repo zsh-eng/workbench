@@ -15,7 +15,7 @@ import { DrawnKeyboard } from "./DrawnKeyboard";
  * back; the field does not move. A note that was only written returns to
  * the page; with the notes looked at, it lands at their top.
  * `?keyboard=drawn` always draws the stand-in keyboard, `system` never.
- * The Reader's own Jot does the same with `?jot=dock`.
+ * The Reader's own Jot on a phone is this dock.
  */
 
 type Color = "yellow" | "green" | "blue" | "magenta";

@@ -271,3 +271,68 @@ export function timeLeftAtPace(history: ReadingHistory): number | null {
   if (pages < 10 || left <= 0) return null;
   return (left * activeMs) / pages;
 }
+
+/** A month whose reading ended this many days ago, or more, can fold. */
+const FOLD_AFTER_DAYS = 21;
+/** A month of fewer days than this stays as its days. */
+const FOLD_MIN_DAYS = 3;
+
+/** A month of days read, shown as one line until it is opened. */
+export interface HistoryMonth {
+  /** The first of the month, at midnight, local time. */
+  month: number;
+  /** Newest first. */
+  days: HistoryDay[];
+  activeMs: number;
+  /** 0 while the book's pages are not counted. */
+  fromPage: number;
+  toPage: number;
+}
+
+export type HistoryEntry =
+  | { kind: "day"; day: HistoryDay }
+  | { kind: "month"; month: HistoryMonth };
+
+/**
+ * A book's days, newest first, with the months read long ago folded to a
+ * line each, so a book read over half a year stays a short list. The
+ * newest month read always shows its days, and so does a month with
+ * reading in the last three weeks, or with only a day or two.
+ */
+export function foldHistoryMonths(
+  days: readonly HistoryDay[],
+  now: number,
+): HistoryEntry[] {
+  const cutoff = historyMidnight(now) - FOLD_AFTER_DAYS * HISTORY_DAY;
+  const months: HistoryDay[][] = [];
+  let monthKey = -1;
+  for (const day of days) {
+    const date = new Date(day.day);
+    const key = date.getFullYear() * 12 + date.getMonth();
+    if (key !== monthKey) months.push([]);
+    monthKey = key;
+    months.at(-1)!.push(day);
+  }
+  return months.flatMap((month, index): HistoryEntry[] => {
+    if (index === 0 || month.length < FOLD_MIN_DAYS || month[0].day > cutoff)
+      return month.map((day) => ({ kind: "day", day }));
+    const first = new Date(month[0].day);
+    const paged = month.filter((day) => day.fromPage > 0);
+    return [
+      {
+        kind: "month",
+        month: {
+          month: new Date(first.getFullYear(), first.getMonth(), 1).getTime(),
+          days: month,
+          activeMs: month.reduce((sum, day) => sum + day.activeMs, 0),
+          fromPage: paged.length
+            ? Math.min(...paged.map((day) => day.fromPage))
+            : 0,
+          toPage: paged.length
+            ? Math.max(...paged.map((day) => day.toPage))
+            : 0,
+        },
+      },
+    ];
+  });
+}

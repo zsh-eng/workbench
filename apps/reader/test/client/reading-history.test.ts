@@ -1,5 +1,6 @@
 import {
   buildReadingHistory,
+  foldHistoryMonths,
   timeLeftAtPace,
   type HistoryMark,
   type HistorySession,
@@ -139,5 +140,86 @@ describe("a book's reading history", () => {
     });
     expect(history.days[0]).toMatchObject({ fromPage: 1, toPage: 20 });
     expect(timeLeftAtPace(history)).toBe(40 * MINUTE);
+  });
+});
+
+describe("the months of a reading history", () => {
+  // Read on these days of September, October and November 2026.
+  const read = (days: [month: number, day: number][], today = 22) =>
+    buildReadingHistory({
+      ...book,
+      now: new Date(2026, 10, today, 12).getTime(),
+      marks: [],
+      sessions: days.map(([month, day], index) =>
+        session(
+          `s${index}`,
+          new Date(2026, month, day, 8).getTime(),
+          10,
+          [0, index * 10],
+          [0, index * 10 + 10],
+        ),
+      ),
+    });
+  const shape = (history: ReturnType<typeof read>) =>
+    foldHistoryMonths(history.days, history.now).map((entry) =>
+      entry.kind === "day"
+        ? new Date(entry.day.day).getDate()
+        : `${new Date(entry.month.month).getMonth() + 1}: ${entry.month.days.length}`,
+    );
+
+  it("folds a month read more than three weeks ago to one line", () => {
+    const history = read([
+      [8, 3],
+      [8, 4],
+      [8, 9],
+      [9, 2],
+      [9, 3],
+      [9, 20],
+      [10, 5],
+      [10, 21],
+    ]);
+    expect(shape(history)).toEqual([21, 5, "10: 3", "9: 3"]);
+    const october = foldHistoryMonths(history.days, history.now)[2];
+    expect(october).toMatchObject({
+      kind: "month",
+      month: {
+        month: new Date(2026, 9, 1).getTime(),
+        activeMs: 30 * MINUTE,
+        fromPage: 4,
+        toPage: 6,
+      },
+    });
+  });
+
+  it("keeps the days of the newest month read, however long ago", () => {
+    expect(
+      shape(
+        read([
+          [8, 3],
+          [8, 4],
+          [8, 9],
+          [8, 12],
+        ]),
+      ),
+    ).toEqual([12, 9, 4, 3]);
+  });
+
+  it("keeps the days of a month with reading in the last three weeks, or with a day or two", () => {
+    expect(
+      shape(
+        read(
+          [
+            [8, 28],
+            [8, 29],
+            [9, 6],
+            [9, 7],
+            [9, 31],
+            [10, 2],
+            [10, 14],
+          ],
+          15,
+        ),
+      ),
+    ).toEqual([14, 2, 31, 7, 6, 29, 28]);
   });
 });
