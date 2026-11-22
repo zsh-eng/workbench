@@ -43,8 +43,17 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
-import { ArrowUp, ArrowUpDown, Check, PenLine, X } from "lucide-react";
+import {
+  ArrowUp,
+  ArrowUpDown,
+  Check,
+  Keyboard,
+  NotebookText,
+  PenLine,
+  X,
+} from "lucide-react";
 import { SheetBar } from "@/components/ui/detent-sheet";
+import { KeyboardDock, useKeyboardDock } from "@/components/ui/keyboard-dock";
 import { deviceClass } from "@workbench/elements/size-class";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { MOTION } from "@/lib/motion";
@@ -137,6 +146,7 @@ export function ReaderNotes({
   margin,
   desktop,
   embeddedNotebook = false,
+  notebookDock = false,
   commentPosition,
   quote: incomingTarget,
   onClearQuote,
@@ -172,6 +182,12 @@ export function ReaderNotes({
   commentPosition: { top: number; page: number };
   desktop: boolean;
   embeddedNotebook?: boolean;
+  /**
+   * The phone Notebook as a keyboard dock, not a sheet: the field stays
+   * above entries that are as tall as the keyboard, which slides over
+   * them. A Design idea; Reader passes it in Debug mode.
+   */
+  notebookDock?: boolean;
   quote: NoteTarget | null;
   onClearQuote: () => void;
   margin: {
@@ -193,6 +209,9 @@ export function ReaderNotes({
   onVisit: (page: number) => void;
 }) {
   const reduceMotion = useReducedMotion();
+  const docked = !desktop && notebookDock;
+  // In a sheet or the dock the field heads the entries.
+  const embedded = embeddedNotebook || docked;
   // Book order by default, so the notebook opens where you are reading.
   const [order, setOrder] = useState<NotebookOrder>("chapter");
   const [kindFilter, setKindFilter] = useState<NotebookKindFilter>("all");
@@ -716,6 +735,25 @@ export function ReaderNotes({
     setKeyboardOpen(false);
     setToolsRequested(false);
   }, [flush, setNotebook, onActiveChange, mobileAnnotation]);
+  const backdropPress = useRef<{ x: number; y: number } | null>(null);
+  const dock = useKeyboardDock({
+    open: docked && notebook,
+    onDismiss: close,
+    fieldRef: sidebarInput,
+  });
+  // Escape puts the dock away, as it closes a sheet. In the field it is
+  // the field's own: it cancels an edit first.
+  useEffect(() => {
+    if (!docked || !notebook) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("textarea, [role=menu]")) return;
+      close();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [docked, notebook, close]);
   async function send() {
     const editing = Boolean(notes.editingId);
     const color = quote?.color;
@@ -730,7 +768,10 @@ export function ReaderNotes({
     onClearQuote();
     mobileAnnotation?.close();
     if (notebook) {
-      sidebarInput.current?.focus();
+      // In the dock the keyboard gives way to the entries, the note among
+      // them. A sheet keeps the field for the next note.
+      if (docked) dock.show("panel");
+      else sidebarInput.current?.focus();
       return;
     }
     close();
@@ -820,7 +861,7 @@ export function ReaderNotes({
   const orderedEntries = useMemo(
     () =>
       order === "time"
-        ? embeddedNotebook
+        ? embedded
           ? [...shownEntries].reverse()
           : shownEntries
         : [...shownEntries].sort(
@@ -830,7 +871,7 @@ export function ReaderNotes({
               a.createdAt - b.createdAt ||
               a.id.localeCompare(b.id),
           ),
-    [order, shownEntries, embeddedNotebook],
+    [order, shownEntries, embedded],
   );
   const groupLabel = useCallback(
     (entry: (typeof notebookEntries)[number]) => {
@@ -867,7 +908,7 @@ export function ReaderNotes({
       if (!container.isConnected) return;
       if (order === "time") {
         scroller.scrollTo({
-          top: embeddedNotebook ? 0 : scroller.scrollHeight,
+          top: embedded ? 0 : scroller.scrollHeight,
         });
         return;
       }
@@ -904,7 +945,7 @@ export function ReaderNotes({
     place();
     // A sheet's body is placed again once it has its height and its bar's
     // padding, which settle after this commit.
-    if (embeddedNotebook) requestAnimationFrame(place);
+    if (embedded) requestAnimationFrame(place);
   }, [
     entries,
     notebook,
@@ -914,7 +955,7 @@ export function ReaderNotes({
     orderedEntries,
     currentChapterIndex,
     scrollerOf,
-    embeddedNotebook,
+    embedded,
   ]);
   const marginEntries = entries.filter(
     (entry) =>
@@ -998,6 +1039,7 @@ export function ReaderNotes({
     const field = (
       <NoteTextInput
         ref={inNotebook ? sidebarInput : input}
+        {...(inNotebook && docked ? dock.fieldProps : undefined)}
         autoFocus={desktop ? open && !inNotebook : island}
         aria-label={editingInComposer ? "Edit note" : "Write a note"}
         placeholder="Write a note…"
@@ -1061,7 +1103,7 @@ export function ReaderNotes({
       );
     // A sheet's field heads it, in the sheet's bar beside Back and the
     // order: a capsule that grows with the note, its send button inside.
-    if (inNotebook && embeddedNotebook)
+    if (inNotebook && embedded)
       return (
         <div className="min-w-0 flex-1">
           {error}
@@ -1163,7 +1205,7 @@ export function ReaderNotes({
         // In a detent sheet the entries flow in the sheet, which scrolls
         // them once it is at full height.
         className={
-          embeddedNotebook
+          embedded && !docked
             ? "flex flex-col"
             : "flex min-h-0 flex-1 flex-col overflow-hidden"
         }
@@ -1171,24 +1213,20 @@ export function ReaderNotes({
         {/* A sheet has no title row, and its filters and entries show what
             it holds: there the line is for a screen reader. */}
         <header
-          className={
-            embeddedNotebook ? "sr-only" : "flex items-center gap-3 px-4 py-2"
-          }
+          className={embedded ? "sr-only" : "flex items-center gap-3 px-4 py-2"}
         >
           <h2 className="flex flex-1 items-center gap-2 text-sm font-medium">
-            <span className={embeddedNotebook ? "sr-only" : undefined}>
-              Notebook
-            </span>{" "}
+            <span className={embedded ? "sr-only" : undefined}>Notebook</span>{" "}
             <span className="font-numeric text-[13px] font-normal text-muted-foreground tabular-nums">
               {filtering
                 ? `${shownEntries.length} of ${notebookEntries.length}`
-                : embeddedNotebook
+                : embedded
                   ? holdings(notebookEntries)
                   : notebookEntries.length}
             </span>
           </h2>
           {/* In a sheet the order waits in the sheet's bar, by the field. */}
-          {!embeddedNotebook && (
+          {!embedded && (
             <NotebookOrderMenu
               order={order}
               onChange={changeOrder}
@@ -1197,7 +1235,7 @@ export function ReaderNotes({
           )}
         </header>
         {/* A sheet pins them in its bar, under the field. */}
-        {!embeddedNotebook && notebookEntries.length > 0 && (
+        {!embedded && notebookEntries.length > 0 && (
           <NotebookFilters
             kind={kindFilter}
             colors={colorFilter}
@@ -1208,14 +1246,23 @@ export function ReaderNotes({
         <div
           ref={listRef}
           className={
-            embeddedNotebook
-              ? "relative px-4 pt-2 pb-4"
-              : `relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain p-4 ${desktop ? "flex-1" : ""}`
+            docked
+              ? // The dock's panel has its own height: the entries scroll in it.
+                "relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+1rem)]"
+              : embedded
+                ? "relative px-4 pt-2 pb-4"
+                : `relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain p-4 ${desktop ? "flex-1" : ""}`
           }
-          style={{
-            minHeight:
-              !desktop && filterHeight ? filterHeight : "min(9rem, 24dvh)",
-          }}
+          style={
+            docked
+              ? undefined
+              : {
+                  minHeight:
+                    !desktop && filterHeight
+                      ? filterHeight
+                      : "min(9rem, 24dvh)",
+                }
+          }
         >
           {notebookEntries.length > 0 && !shownEntries.length && (
             <div className="absolute inset-x-4 top-4 px-4 py-10 text-center">
@@ -1242,7 +1289,7 @@ export function ReaderNotes({
               transition={{ ...MOTION.enter, delay: reduceMotion ? 0 : 0.16 }}
               className="absolute inset-x-4 top-4 px-4 py-10 text-center font-serif text-lg text-muted-foreground"
             >
-              Write your first note {embeddedNotebook ? "above" : "below"}. Your
+              Write your first note {embedded ? "above" : "below"}. Your
               thoughts and saved quotes will appear here.
             </motion.p>
           )}
@@ -1439,7 +1486,8 @@ export function ReaderNotes({
       NotebookCard,
       order,
       desktop,
-      embeddedNotebook,
+      embedded,
+      docked,
       close,
       onVisit,
       reduceMotion,
@@ -1450,7 +1498,7 @@ export function ReaderNotes({
   return (
     <>
       {children(
-        embeddedNotebook ? (
+        docked ? null : embeddedNotebook ? (
           // The field, the order and the filters head the sheet in its bar,
           // so the entries take the rest of it. Space that removed entries
           // free shows below them.
@@ -1487,6 +1535,81 @@ export function ReaderNotes({
             )}
           </div>
         ),
+      )}
+      {docked && (
+        <>
+          {dock.present && (
+            // A tap on the page puts the Notebook away. It goes by the
+            // pointer, since the page takes touches before they are clicks,
+            // and stays for the fall, so that tap ends here.
+            <div
+              aria-hidden="true"
+              data-notebook-dock-backdrop=""
+              className="fixed inset-0 z-[44]"
+              onPointerDown={(event) => {
+                backdropPress.current = { x: event.clientX, y: event.clientY };
+              }}
+              onPointerUp={(event) => {
+                const from = backdropPress.current;
+                backdropPress.current = null;
+                if (!from || !notebook) return;
+                if (
+                  Math.hypot(event.clientX - from.x, event.clientY - from.y) <
+                  12
+                )
+                  close();
+              }}
+              onPointerCancel={() => {
+                backdropPress.current = null;
+              }}
+            />
+          )}
+          <KeyboardDock
+            dock={dock}
+            label="Notebook"
+            bar={
+              <div className="flex items-end gap-1.5 px-2.5 pt-1 pb-2.5">
+                <button
+                  type="button"
+                  aria-label={
+                    dock.mode === "keyboard" ? "Show notebook" : "Show keyboard"
+                  }
+                  {...dock.toggleProps}
+                  className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-[scale,background-color] duration-150 ease-out hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-90"
+                >
+                  {dock.mode === "keyboard" ? (
+                    <NotebookText className="size-[21px]" strokeWidth={1.6} />
+                  ) : (
+                    <Keyboard className="size-[21px]" strokeWidth={1.6} />
+                  )}
+                </button>
+                {renderNoteInput("notebook")}
+                {/* Over the keyboard there are no entries to order. */}
+                {dock.mode !== "keyboard" && (
+                  <NotebookOrderMenu
+                    order={order}
+                    onChange={changeOrder}
+                    className="size-9"
+                  />
+                )}
+              </div>
+            }
+            panel={
+              <>
+                {notebookEntries.length > 0 && (
+                  <NotebookFilters
+                    kind={kindFilter}
+                    colors={colorFilter}
+                    onKindChange={changeKindFilter}
+                    onColorsChange={changeColorFilter}
+                    className="shrink-0 pb-1"
+                  />
+                )}
+                {notebookPanel}
+              </>
+            }
+          />
+        </>
       )}
       {margin.enabled && !notebook && (
         <aside

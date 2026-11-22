@@ -87,21 +87,26 @@ export function ReaderDetentSheets({
   onOpenSheet,
   onCloseSheet,
   renderPage,
+  notesDocked = false,
 }: {
   activeSheet: ReaderSheetId | null;
   onOpenSheet: (sheet: ReaderSheetId) => void;
   onCloseSheet: () => void;
   renderPage: (page: ReaderSheetId) => ReactNode;
+  /**
+   * The Notebook is a keyboard dock that ReaderNotes draws (a Design
+   * idea): it has no sheet here, and Reader tools close for it.
+   */
+  notesDocked?: boolean;
 }) {
+  const stacks = (page: ReaderSheetId) =>
+    READER_SHEET_PAGES[page].stacks && !(notesDocked && page === "notes");
   // The lowest open sheet. Pages stack only over Reader tools.
   const [root, setRoot] = useState(activeSheet);
   const [previous, setPrevious] = useState(activeSheet);
   if (previous !== activeSheet) {
     setPrevious(activeSheet);
-    if (
-      activeSheet !== null &&
-      (previous === null || !READER_SHEET_PAGES[activeSheet].stacks)
-    )
+    if (activeSheet !== null && (previous === null || !stacks(activeSheet)))
       setRoot(activeSheet);
   }
   const stacked = root === "tools";
@@ -120,6 +125,7 @@ export function ReaderDetentSheets({
         {renderPage("tools")}
       </DetentSheet>
       {PAGES.map((page) => {
+        if (notesDocked && page === "notes") return null;
         const { title, snapPoints, height, fit, dim, bare } =
           READER_SHEET_PAGES[page];
         const close = stacked ? () => onOpenSheet("tools") : onCloseSheet;

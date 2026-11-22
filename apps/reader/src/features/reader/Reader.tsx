@@ -75,6 +75,10 @@ export function Reader() {
   const fontParam = searchParams.get("font");
   const previewFontFamily =
     debugEnabled && isReadingFontId(fontParam) ? fontParam : null;
+  // The phone Notebook as a keyboard dock, for Design ideas: `?notebook=dock`;
+  // Debug mode only.
+  const notebookDockIdea =
+    debugEnabled && searchParams.get("notebook") === "dock";
   // Paper for Design ideas and Debug: the curl, grain and show-through.
   const paper = resolvePaper(debugEnabled, usePaperPreference(), searchParams);
   // Set while the curl turns pages, so a tap turns the page the same way.
@@ -941,6 +945,7 @@ export function Reader() {
                     embeddedNotebook={
                       isMobile && chromeState.activeReaderSheet === "notes"
                     }
+                    notebookDock={isMobile && notebookDockIdea}
                     desktop={!isMobile}
                     commentPosition={commentPosition}
                     quote={noteQuote}
@@ -1008,6 +1013,7 @@ export function Reader() {
                         currentChapterHref={currentChapterEntry?.href ?? ""}
                         onNavigateToHref={sessionActions.openTocHref}
                         notesPanel={notesPanel}
+                        notesDocked={isMobile && notebookDockIdea}
                         searchPanel={
                           <ReaderSearchPanel
                             search={search}

@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useBooksWithStatuses } from "@/hooks/use-books-with-statuses";
+import { cn } from "@/lib/utils";
 import {
   DEVICES,
   DeviceFrame,
@@ -16,6 +17,11 @@ interface Idea {
   description: string;
   /** A route, or one built from the book you read last. */
   src: string | ((bookId: string) => string);
+  /**
+   * It is about the on-screen keyboard, which cannot show inside a frame:
+   * on a phone it opens full screen and has no frame.
+   */
+  keyboard?: boolean;
 }
 
 interface TopicIdeas {
@@ -511,14 +517,24 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
       description:
         "What ships: the Notebook is a sheet with its note field at its head. Open Reader tools, then Notebook: the sheet rises above the keyboard when you tap the field, and the notes move with it.",
       src: (bookId) => `/reader/${bookId}`,
+      keyboard: true,
     },
     ideas: [
       {
-        id: "composer-dock",
+        id: "composer-dock-reader",
         title: "Notes take the keyboard's place",
         description:
-          "After Telegram's message field and its stickers. The note field stays at the foot of the page, out of the sheet. Tap it and the keyboard comes; tap the button at its left and the notebook takes the keyboard's place, exactly as tall, so the field does not move. Save a note and the keyboard gives way to the notebook with the note at its top. The arrow, or a pull on the handle, takes the notebook to full height; a pull down or a tap on the page puts it away. On a phone this uses the real keyboard; a browser without one draws a stand-in.",
+          "After Telegram's message field and its stickers, in the Reader with your own notes. Open Reader tools, then Notebook: the note field sits out of the sheet, above your notes, which are exactly as tall as the keyboard. Tap the field and the keyboard slides over the notes; the field does not move. The button at its left brings the notes back and puts the keyboard away, and shows the keyboard again. Save a note and the keyboard gives way to the notes, yours among them. Pull the handle up for all of the notebook, down to put it away; a tap on the page puts it away too.",
+        src: (bookId) => `/reader/${bookId}?notebook=dock`,
+        keyboard: true,
+      },
+      {
+        id: "composer-dock",
+        title: "The dock alone",
+        description:
+          "The same dock on a made-up notebook, with nothing to open first. On a phone it uses the real keyboard; a browser without one draws a stand-in, so the motion can be judged at a desk.",
         src: "/debug/ideas/notes-keyboard",
+        keyboard: true,
       },
     ],
   },
@@ -791,19 +807,33 @@ function PhoneComparison({
         </p>
         <Link
           to={src}
-          className="mt-2 inline-flex h-8 items-center rounded-full bg-secondary px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className={cn(
+            "mt-2 inline-flex h-8 items-center rounded-full px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring",
+            shown.keyboard
+              ? "bg-primary text-primary-foreground"
+              : "bg-secondary text-foreground",
+          )}
         >
           Open full screen
         </Link>
       </div>
       <div ref={row} className="flex justify-center">
-        <DeviceFrame
-          key={shown.id}
-          device="phone"
-          src={src}
-          title={`${shown.title}, phone`}
-          scale={scale}
-        />
+        {shown.keyboard ? (
+          // A frame has no keyboard of its own: the phone's would move
+          // this whole page instead.
+          <p className="w-full rounded-2xl bg-secondary/50 px-5 py-10 text-center text-sm text-muted-foreground">
+            This one is about the keyboard, which cannot show inside a frame.
+            Open it full screen to try it.
+          </p>
+        ) : (
+          <DeviceFrame
+            key={shown.id}
+            device="phone"
+            src={src}
+            title={`${shown.title}, phone`}
+            scale={scale}
+          />
+        )}
       </div>
     </div>
   );

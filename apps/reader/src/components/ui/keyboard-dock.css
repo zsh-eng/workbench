@@ -20,18 +20,20 @@
     0 0 0 0.5px color-mix(in srgb, var(--foreground) 10%, transparent),
     0 -18px 48px -24px color-mix(in srgb, var(--foreground) 32%, transparent);
   color: var(--foreground);
-  transform: translate3d(
-    0,
-    calc(var(--dock-offset) - var(--dock-safe, 0px)),
-    0
-  );
+  transform: translate3d(0, var(--dock-offset), 0);
   transition: transform 420ms cubic-bezier(0.38, 0.7, 0.125, 1);
   will-change: transform;
 }
 
-/* Closed, the bar stands clear of the home indicator. */
-.keyboard-dock[data-keyboard-dock="closed"] {
-  --dock-safe: env(safe-area-inset-bottom);
+/* As tall as the window, whatever the keyboard does to the viewport. */
+.keyboard-dock-probe {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  visibility: hidden;
+  pointer-events: none;
 }
 
 .keyboard-dock[data-dragging] {
@@ -42,7 +44,7 @@
   flex: none;
 }
 
-/* The handle: pull up for the panel, further for all of it, down to close. */
+/* The handle: pull up for all of the panel, down to put the dock away. */
 .keyboard-dock-handle {
   display: grid;
   height: 16px;
