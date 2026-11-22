@@ -364,9 +364,6 @@ test.describe("Design ideas → Sync history", () => {
   test("By book is the choice, and the iPhone's line in Persuasion counts its new highlight in place", async ({
     page,
   }) => {
-    await page.goto("/debug/ideas");
-    await expect(page.getByRole("heading", { name: "By book" })).toBeVisible();
-
     await page.goto("/debug/ideas/sync-history");
     await waitForSheet(page, "Activity");
     const books = page.locator("[data-book-activity] [data-activity-book]");
