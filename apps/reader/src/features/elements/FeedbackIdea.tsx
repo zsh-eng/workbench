@@ -71,7 +71,7 @@ export function FeedbackIdea() {
       [7.2, '[aria-label="Delete note"]'],
       [8.8, "[data-feedback-island] [role=status] button"],
       [10.6, "[data-feedback-toast]"],
-      [12.2, ".wb-toast-action"],
+      [12.2, ".lift-toast-action"],
     ];
     const timers = steps.map(([at, selector]) =>
       window.setTimeout(() => tap(selector), at * 1000),

@@ -14,7 +14,8 @@ import { BackgroundActivityHost } from "@/features/background-activity/Backgroun
 import { InstallOfferHost } from "@/features/install/InstallOfferHost";
 import { hostsInstallOffer } from "@/features/install/install-offer";
 import { Devices } from "@/features/devices/Devices";
-import { Toaster } from "@/components/ui/sonner";
+import { LiftMenuHost } from "@/components/ui/lift-menu";
+import { LiftToastHost } from "@/components/ui/lift-toast";
 import { EpubImportProvider } from "@/features/library/use-epub-import";
 import { ReaderSettingsProvider } from "@/hooks/use-reader-settings";
 import { SyncProvider } from "@/hooks/use-sync";
@@ -416,7 +417,8 @@ function App() {
                       }
                     />
                   </Routes>
-                  <Toaster position="top-center" />
+                  <LiftMenuHost />
+                  <LiftToastHost />
                   {/* Specimen frames show one part; offline notices are noise there. */}
                   {!getLabRuntime() &&
                     !location.pathname.startsWith("/debug/elements/frame/") && (

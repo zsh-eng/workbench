@@ -6,7 +6,7 @@ import { getReaderStatusPrompt } from "@/features/reader/hooks/use-reader-status
 import { NotesCapsule } from "@/features/reader/NotesIsland";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   SAMPLE_CHAPTER_ENTRIES as CHAPTER_ENTRIES,
   SAMPLE_CHAPTER_START_PAGES as CHAPTER_START_PAGES,

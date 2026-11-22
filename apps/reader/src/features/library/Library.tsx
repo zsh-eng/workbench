@@ -82,6 +82,7 @@ import {
   DownloadAllForOffline,
   LibraryActivity,
   ON_DEVICE_FILTER,
+  useBooksOnDevice,
   useOnDeviceFilter,
 } from "@/features/background-activity/LibraryActivity";
 import { useRestoreUnfinished } from "@/features/background-activity/LibraryRestoreIsland";
@@ -144,8 +145,9 @@ export function Library() {
   const [filter, setFilter] = useState<
     LibraryFilter | typeof ON_DEVICE_FILTER.value
   >("all");
+  const onDevice = useBooksOnDevice(data?.books);
   const onDeviceIds = useOnDeviceFilter(
-    data?.books,
+    onDevice,
     filter === ON_DEVICE_FILTER.value,
   );
   const filterRow = useMoreToTheRight();
@@ -485,6 +487,7 @@ export function Library() {
   const bookProps = (book: Book) => ({
     book,
     status: data?.statuses.get(book.id) ?? null,
+    onDevice: onDevice?.has(book.id) ?? false,
     coverUrl: coverUrls.get(book.id),
     living: debugEnabled && view.livingCovers,
     onCoverRequest: requestCover,

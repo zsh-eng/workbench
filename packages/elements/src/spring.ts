@@ -30,6 +30,12 @@ export const SPRINGS = {
    * (mass 5, stiffness 900, damping 124), which keeps a hint of give.
    */
   release: { response: 0.32, dampingRatio: 0.92 },
+  /**
+   * Telegram's context menu as it opens: the pressed item and its menu ride
+   * one spring (mass 5, stiffness 900, damping 104, run so that it settles
+   * in 0.42 s: ω = 21.2 rad/s). It lands 2% past its place and comes back.
+   */
+  lift: { response: 0.296, dampingRatio: 0.775 },
   /** Small feedback that pops: pills and counters. */
   pop: { response: 0.32, dampingRatio: 0.72 },
   /**

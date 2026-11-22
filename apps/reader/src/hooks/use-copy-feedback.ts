@@ -1,6 +1,6 @@
 import { copyText } from "@/lib/clipboard";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 
 const COPIED_MS = 1400;
 

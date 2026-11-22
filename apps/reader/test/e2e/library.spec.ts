@@ -280,7 +280,7 @@ test("a full disk says so, leaves nothing behind, and Try again adds the book", 
   await waitForSheetToRest(page.getByRole("dialog"));
   await failed.getByRole("button", { name: "Try again", exact: true }).click();
   await waitForArrival(page);
-  await expect(page.locator("[data-sonner-toast]")).toHaveCount(0);
+  await expect(page.locator(".lift-toast")).toHaveCount(0);
   expect(await storedCounts(page)).toMatchObject({ books: 1 });
 });
 

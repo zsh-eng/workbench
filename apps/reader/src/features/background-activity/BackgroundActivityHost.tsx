@@ -8,7 +8,7 @@ import {
 import { startBackgroundActivity } from "@/lib/background-activity";
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 
 function atMoment(event: UpdateMomentEvent) {
   const update = getAppUpdate();

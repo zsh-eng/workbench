@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn() } }));
 
 afterEach(() => {
   cleanup();
@@ -42,7 +42,11 @@ describe("papers saved before day and night", () => {
 
   it("keep saved papers, and replace a paper on the wrong side", () => {
     expect(
-      readPapers({ theme: "dark", dayTheme: "flexoki-light", nightTheme: "night" }),
+      readPapers({
+        theme: "dark",
+        dayTheme: "flexoki-light",
+        nightTheme: "night",
+      }),
     ).toEqual({ dayTheme: "flexoki-light", nightTheme: "night" });
     expect(readPapers({ theme: "night", dayTheme: "dark" })).toEqual({
       dayTheme: "light",
@@ -68,8 +72,16 @@ function Probe() {
       null,
       `${appearanceMode}:${settings.theme}:${settings.dayTheme}:${settings.nightTheme}`,
     ),
-    createElement("button", { onClick: () => setAppearanceMode("light") }, "Light"),
-    createElement("button", { onClick: () => setAppearanceMode("dark") }, "Dark"),
+    createElement(
+      "button",
+      { onClick: () => setAppearanceMode("light") },
+      "Light",
+    ),
+    createElement(
+      "button",
+      { onClick: () => setAppearanceMode("dark") },
+      "Dark",
+    ),
     createElement(
       "button",
       { onClick: () => setAppearanceMode("system") },

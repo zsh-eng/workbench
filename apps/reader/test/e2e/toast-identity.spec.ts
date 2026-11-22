@@ -55,14 +55,14 @@ test("deletions share one toast, and Undo turns it into Restored", async ({
     "Second thought.",
     "Third thought.",
   ]);
-  const toasts = page.locator(".reader-toast");
+  const toasts = page.locator(".lift-toast");
 
   await remove("First thought.");
   const toast = page.getByRole("status").filter({ hasText: "Note deleted" });
   await expect(toast).toBeVisible();
   // Marks this toast's element, to find it again after it changes.
   await toast.evaluate((element) => element.setAttribute("data-probe", ""));
-  const same = page.locator(".reader-toast[data-probe]");
+  const same = page.locator(".lift-toast[data-probe]");
 
   // More deletions join the same toast, which counts them.
   await remove("Second thought.");
@@ -96,7 +96,7 @@ test("the countdown shows the seconds left, holds while pointed at, and starts a
     "First thought.",
     "Second thought.",
   ]);
-  const toast = page.locator(".reader-toast");
+  const toast = page.locator(".lift-toast");
   const digit = toast.locator(".wb-countdown-digit");
 
   await remove("First thought.");

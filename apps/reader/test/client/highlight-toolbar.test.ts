@@ -68,7 +68,12 @@ describe("HighlightToolbar", () => {
 it.each(["denied", "unavailable"])(
   "shows a copy error when clipboard access is %s",
   async (condition) => {
-    const { Toaster, toast } = await import("sonner");
+    const { toast } = await import("@/lib/toast");
+    const failed = vi.spyOn(toast, "error").mockReturnValue({
+      showing: true,
+      update: () => {},
+      dismiss: () => {},
+    });
     const consoleError = vi
       .spyOn(console, "error")
       .mockImplementation(() => {});
@@ -83,7 +88,6 @@ it.each(["denied", "unavailable"])(
             }
           : undefined,
     });
-    render(createElement(Toaster));
     render(
       createElement(HighlightToolbar, {
         position: { x: 200, y: 200 },
@@ -95,8 +99,12 @@ it.each(["denied", "unavailable"])(
     fireEvent.click(
       screen.getByRole("button", { name: "Copy highlighted text" }),
     );
-    await screen.findByText("Couldn’t copy highlight.");
-    toast.dismiss();
+    await waitFor(() =>
+      expect(failed).toHaveBeenCalledWith("Couldn’t copy highlight.", {
+        id: "copy-failed",
+      }),
+    );
+    failed.mockRestore();
     consoleError.mockRestore();
   },
 );

@@ -210,7 +210,7 @@ test("desktop status keeps the top toolbar visible until dismissed or saved", as
   await expect(start).toBeVisible();
   await start.click();
   const toast = page
-    .locator("[data-sonner-toast]")
+    .locator(".lift-toast")
     .filter({ hasText: "Changed status to Reading." });
   await expect(toast).toBeVisible();
   await expect.poll(readStatus).toBe("reading");
@@ -264,12 +264,12 @@ test("offers to finish at the last page", async ({ page, localBook }) => {
   expect(await readStatus()).toBeNull();
   await finish.click();
   await expect.poll(readStatus).toBe("finished");
-  await expect(page.locator("[data-sonner-toast]")).toContainText(
+  await expect(page.locator(".lift-toast")).toContainText(
     "Changed status to Finished.",
   );
   await expect(finish).toHaveCount(0);
   await page
-    .locator("[data-sonner-toast]")
+    .locator(".lift-toast")
     .getByRole("button", { name: "Back to library", exact: true })
     .click();
   await expect(page).toHaveURL(/\/$/);

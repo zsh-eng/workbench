@@ -4,10 +4,10 @@ import {
 } from "@/hooks/use-reader-settings";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn() } }));
 
 function Probe() {
   const { settings, appearanceMode, setAppearanceMode } = useReaderSettings();

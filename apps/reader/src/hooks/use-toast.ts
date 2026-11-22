@@ -1,41 +1,28 @@
-import type { MouseEvent, ReactNode } from "react";
-import { toast as sonnerToast } from "sonner";
+import { toast as notify } from "@/lib/toast";
+import type { ReactNode } from "react";
 
 interface ToastOptions {
   message: ReactNode;
   /** A second line: what happened, and what to do. */
   description?: ReactNode;
-  variant?: "default" | "destructive" | "loading";
+  variant?: "default" | "destructive";
   duration?: number;
   /** One subject keeps one toast: a toast with the same id changes in place. */
   id?: string;
-  /** `event.preventDefault()` keeps the toast open, to change it in place. */
-  action?: {
-    label: string;
-    onClick: (event: MouseEvent<HTMLButtonElement>) => void;
-  };
+  /** One thing to do about it. Choosing it closes the toast. */
+  action?: { label: string; onClick: () => void };
 }
 
 /** App notifications use one message, with optional actions. */
-function toast({
-  message,
-  description,
-  variant,
-  duration = 4000,
-  id,
-  action,
-}: ToastOptions) {
-  const notify =
-    variant === "destructive"
-      ? sonnerToast.error
-      : variant === "loading"
-        ? sonnerToast.loading
-        : sonnerToast.success;
-  return notify(message, { id, description, duration, action });
+function toast({ message, variant, ...extras }: ToastOptions) {
+  return (variant === "destructive" ? notify.error : notify.success)(
+    message,
+    extras,
+  );
 }
 
 function dismiss(id: string) {
-  sonnerToast.dismiss(id);
+  notify.dismiss(id);
 }
 
 export function useToast() {

@@ -1,0 +1,170 @@
+/*
+ * The lift toast: a dark pill above the bottom edge, after Telegram's undo
+ * bar. The sizes are Telegram's for iOS (UndoOverlayControllerNode): 12 px
+ * from the sides and the bottom, at least 50 px tall, a 25 px radius, the
+ * mark in a 50 px slot, 14 px words, a 17 px action. The colours are
+ * Reader's. The motion is in lift-toast.tsx.
+ */
+
+.lift-toast {
+  /* The action: the highlighter's blue, lightened for a dark pill. Mixed in
+     oklab: white has a hue of its own in oklch, and would turn it violet. */
+  --lift-toast-accent: color-mix(
+    in oklab,
+    var(--blue-line) 72%,
+    var(--background)
+  );
+  --lift-toast-warning: color-mix(
+    in oklab,
+    var(--destructive) 60%,
+    var(--background)
+  );
+  --wb-toast-numerals: var(--font-numeric);
+  position: fixed;
+  right: calc(env(safe-area-inset-right) + 12px);
+  bottom: calc(env(safe-area-inset-bottom) + 12px);
+  left: calc(env(safe-area-inset-left) + 12px);
+  /* Over sheets, dialogs and the lift menu. */
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  max-width: 420px;
+  min-height: 50px;
+  margin-inline: auto;
+  padding: 10px 16px;
+  border-radius: 25px;
+  background: color-mix(in srgb, var(--foreground) 84%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  backdrop-filter: blur(20px) saturate(1.6);
+  color: var(--background);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 18px;
+  opacity: 0;
+  will-change: transform, opacity;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Telegram's toast is dark on every theme. On a dark paper it is a step
+   lighter than the page, with the page's own ink. */
+:root:is(.dark, .night, .flexoki-dark) .lift-toast {
+  --lift-toast-accent: var(--blue-line);
+  --lift-toast-warning: var(--destructive);
+  background: color-mix(in srgb, var(--accent) 88%, transparent);
+  box-shadow: inset 0 0 0 0.5px
+    color-mix(in srgb, var(--foreground) 12%, transparent);
+  color: var(--foreground);
+}
+
+.lift-toast[data-mark] {
+  padding-left: 50px;
+}
+
+.lift-toast strong,
+.lift-toast-title {
+  font-weight: 600;
+}
+
+/* The icon, or Undo's countdown, centred in the pill's rounded end. */
+.lift-toast-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  width: 50px;
+  place-items: center;
+}
+
+.lift-toast-mark svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.8;
+}
+
+.lift-toast[data-tone="error"] .lift-toast-mark {
+  color: var(--lift-toast-warning);
+}
+
+/* Workbench's countdown, at Telegram's size: a 30 px ring. */
+.lift-toast-mark .wb-countdown {
+  width: 30px;
+  height: 30px;
+}
+
+.lift-toast-mark .wb-countdown svg {
+  width: 100%;
+  height: 100%;
+  stroke-width: 1.5;
+}
+
+.lift-toast-mark .wb-countdown-digit {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Focus in the toast, or a pointer on it, holds the time left. */
+.lift-toast:focus-within {
+  --wb-countdown-play: paused;
+}
+
+@media (hover: hover) {
+  .lift-toast:hover {
+    --wb-countdown-play: paused;
+  }
+}
+
+.lift-toast-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* A toast that changes in place keeps its shape; its new words fade in. */
+.lift-toast-words[data-again] {
+  animation: lift-toast-words 200ms ease-out backwards;
+}
+
+@keyframes lift-toast-words {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The action is its words, in the accent, as large as a button's. Its
+   target runs to the pill's edges. */
+.lift-toast-action {
+  flex: none;
+  align-self: stretch;
+  margin: -10px -16px -10px 4px;
+  padding: 0 16px 0 8px;
+  border: 0;
+  border-radius: 0 25px 25px 0;
+  background: none;
+  color: var(--lift-toast-accent);
+  font: inherit;
+  font-size: 17px;
+  line-height: 22px;
+  cursor: pointer;
+  transition: opacity 200ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.lift-toast-action[data-destructive] {
+  color: var(--lift-toast-warning);
+}
+
+/* Pressed, it dims at once; let go, it comes back in 0.2 s. */
+.lift-toast-action:active {
+  opacity: 0.4;
+  transition: none;
+}
+
+.lift-toast-action:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}

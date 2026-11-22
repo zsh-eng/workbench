@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Check, Copy, Pencil, Trash2, X } from "lucide-react";
 import { useIsPresent } from "motion/react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   ContextMenu,
   ContextMenuContent,

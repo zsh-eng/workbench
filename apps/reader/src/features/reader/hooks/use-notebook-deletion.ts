@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { showUndoToast, type UndoToast } from "@/components/UndoToast";
 
 /** A notebook entry: a note, or a highlight without a note. */

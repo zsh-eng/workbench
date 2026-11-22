@@ -25,7 +25,7 @@ import type { Beat } from "@workbench/elements";
 import { useFrameTime } from "@workbench/elements/frames";
 import { ArrowUpDown, PenLine } from "lucide-react";
 import { useEffect, useLayoutEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   SAMPLE_CHAPTER_ENTRIES,
   SAMPLE_CHAPTER_START_PAGES,

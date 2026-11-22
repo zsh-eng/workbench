@@ -27,7 +27,7 @@ import {
   type ReactNode,
 } from "react";
 
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 
 const STORAGE_KEY = "epub-reader-settings";
 const APPEARANCE_STORAGE_KEY = "epub-reader-appearance";

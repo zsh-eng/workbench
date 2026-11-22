@@ -14,7 +14,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useLiftMenu, type LiftMenuItem } from "@/components/ui/lift-menu";
+import { showLiftToast } from "@/components/ui/lift-toast";
 import {
+  downloadForOffline,
   DownloadForOfflineItem,
   LibraryCoverActivity,
 } from "@/features/background-activity/LibraryActivity";
@@ -27,9 +30,16 @@ import type { Book, ReadingStatus } from "@/lib/db";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
 import { cn } from "@/lib/utils";
 import { formatDistanceToNowStrict } from "date-fns";
-import { MoreHorizontal, Trash2 } from "lucide-react";
+import {
+  BookOpenText,
+  CircleCheck,
+  CloudDownload,
+  MoreHorizontal,
+  OctagonX,
+  Trash2,
+} from "lucide-react";
 import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
 // Living covers load their engine only when Debug mode turns them on.
@@ -43,6 +53,8 @@ const LivingCover = lazy(() =>
 export interface LibraryBookProps {
   book: Book;
   status: ReadingStatus | null;
+  /** The book's file is here; false while that is not known. */
+  onDevice: boolean;
   coverUrl: string | undefined;
   /** Draw the cover as a lit object (Debug mode). */
   living?: boolean;
@@ -208,25 +220,10 @@ export function Hairline({
 }
 
 /**
- * A book's actions: open, reading status, and remove. Pointer devices show
- * the button on hover and open the same menu on a right click; on a phone,
- * these actions live in the Reader's tools.
+ * What a book's two menus do: the reading status, and the question before
+ * a book is removed. One for each book, so both menus agree.
  */
-function BookActions({
-  book,
-  status,
-  open,
-  onOpenChange,
-  onRemove,
-  className,
-}: {
-  book: Book;
-  status: ReadingStatus | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onRemove: (bookId: string) => Promise<void>;
-  className?: string;
-}) {
+function useBookActions(book: Book, status: ReadingStatus | null) {
   const { toast } = useToast();
   const setStatus = useSetReadingStatus(book.id);
   const [removeOpen, setRemoveOpen] = useState(false);
@@ -235,25 +232,135 @@ function BookActions({
   const displayStatus =
     (setStatus.isPending ? setStatus.variables! : status) ?? "want-to-read";
 
-  const handleSetStatus = (next: ReadingStatus) => {
+  /** `lifted`: from the long press, whose toast starts with the tap. */
+  const changeStatus = (next: ReadingStatus, lifted = false) => {
     if (next === displayStatus || setStatus.isPending) return;
+    const message = (
+      <ReadingStatusChangeMessage
+        previousStatus={displayStatus}
+        status={next}
+      />
+    );
+    const failed = "Couldn’t change reading status.";
+    if (lifted)
+      showLiftToast({
+        message,
+        icon: READING_STATUS_OPTIONS.find((option) => option.value === next)
+          ?.icon,
+      });
     setStatus.mutate(next, {
-      onSuccess: () =>
-        toast({
-          message: (
-            <ReadingStatusChangeMessage
-              previousStatus={displayStatus}
-              status={next}
-            />
-          ),
-        }),
-      onError: () =>
-        toast({
-          message: "Couldn’t change reading status.",
-          variant: "destructive",
-        }),
+      onSuccess: () => {
+        if (!lifted) toast({ message });
+      },
+      onError: () => {
+        if (lifted)
+          showLiftToast({ message: failed, icon: OctagonX, tone: "error" });
+        else toast({ message: failed, variant: "destructive" });
+      },
     });
   };
+
+  return {
+    displayStatus,
+    pending: setStatus.isPending,
+    changeStatus,
+    removeOpen,
+    setRemoveOpen,
+  };
+}
+
+type BookActionsState = ReturnType<typeof useBookActions>;
+
+/**
+ * A book's actions under a long press, for touch: open, download (for a
+ * book that is not on this device), reading status, and remove. Returns
+ * the ref for the part of the page that takes the press.
+ */
+function useBookLiftMenu(
+  book: Book,
+  actions: BookActionsState,
+  { onDevice, plate = false }: { onDevice: boolean; plate?: boolean },
+) {
+  const navigate = useNavigate();
+  const download: LiftMenuItem = {
+    label: "Download for offline",
+    icon: CloudDownload,
+    onSelect: () => {
+      // The cover shows the download. The book may have arrived meanwhile.
+      void downloadForOffline(book).then((started) => {
+        if (!started)
+          showLiftToast({
+            message: `${book.title} is on this device.`,
+            icon: CircleCheck,
+          });
+      });
+    },
+  };
+  const items = (): LiftMenuItem[] => [
+    {
+      label: actions.displayStatus === "reading" ? "Continue reading" : "Open",
+      icon: BookOpenText,
+      when: "leaving",
+      onSelect: () => {
+        enterReadingFullscreen();
+        beginReaderTrace({
+          bookId: book.id,
+          bookTitle: book.title,
+          source: "library-lift-menu",
+        });
+        void navigate(`/reader/${book.id}`);
+      },
+    },
+    ...(onDevice ? [] : [download]),
+    { type: "separator" },
+    ...READING_STATUS_OPTIONS.map(
+      (option): LiftMenuItem => ({
+        label: option.label,
+        icon: option.icon,
+        checked: option.value === actions.displayStatus,
+        disabled: actions.pending,
+        onSelect: () => actions.changeStatus(option.value, true),
+      }),
+    ),
+    { type: "separator" },
+    {
+      label: "Remove book…",
+      icon: Trash2,
+      destructive: true,
+      // The question comes once the menu has gone.
+      when: "closed",
+      onSelect: () => actions.setRemoveOpen(true),
+    },
+  ];
+  return useLiftMenu({ label: `Actions for ${book.title}`, items, plate });
+}
+
+/**
+ * A book's actions: open, download (for a book that is not on this
+ * device), reading status, and remove. Pointer devices show
+ * the button on hover and open the same menu on a right click; a touch
+ * screen has them under a long press on the book (`useBookLiftMenu`), and
+ * in the Reader's tools.
+ */
+function BookActions({
+  book,
+  actions,
+  onDevice,
+  open,
+  onOpenChange,
+  onRemove,
+  className,
+}: {
+  book: Book;
+  actions: BookActionsState;
+  onDevice: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onRemove: (bookId: string) => Promise<void>;
+  className?: string;
+}) {
+  const { displayStatus, pending, changeStatus, removeOpen, setRemoveOpen } =
+    actions;
 
   return (
     <>
@@ -283,17 +390,17 @@ function BookActions({
           >
             {displayStatus === "reading" ? "Continue reading" : "Open"}
           </DropdownMenuItem>
-          <DownloadForOfflineItem book={book} />
+          {!onDevice && <DownloadForOfflineItem book={book} />}
           <DropdownMenuSeparator />
           <DropdownMenuRadioGroup
             value={displayStatus}
-            onValueChange={(value) => handleSetStatus(value as ReadingStatus)}
+            onValueChange={(value) => changeStatus(value as ReadingStatus)}
           >
             {READING_STATUS_OPTIONS.map((option) => (
               <DropdownMenuRadioItem
                 key={option.value}
                 value={option.value}
-                disabled={setStatus.isPending}
+                disabled={pending}
               >
                 {option.label}
               </DropdownMenuRadioItem>
@@ -342,6 +449,8 @@ function BookLink({
       ref={linkRef}
       to={`/reader/${book.id}`}
       aria-label={`Open ${book.title}`}
+      // A long press lifts the book; it does not pick the link up.
+      draggable={false}
       onClick={() => {
         enterReadingFullscreen();
         beginReaderTrace({ bookId: book.id, bookTitle: book.title, source });
@@ -400,6 +509,7 @@ export function ReadingShelf({
 export function ShelfBook({
   book,
   status,
+  onDevice,
   coverUrl,
   living,
   progress,
@@ -409,9 +519,11 @@ export function ShelfBook({
 }: LibraryBookProps & { progress: number }) {
   const [element, setElement] = useState<HTMLAnchorElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const actions = useBookActions(book, status);
+  const lift = useBookLiftMenu(book, actions, { onDevice });
   useCoverRequest(element, book, coverUrl, onCoverRequest);
   return (
-    <div className="group relative w-[92px] shrink-0 md:w-[300px]">
+    <div ref={lift} className="group relative w-[92px] shrink-0 md:w-[300px]">
       <BookLink
         book={book}
         source="library-shelf"
@@ -420,15 +532,17 @@ export function ShelfBook({
         linkRef={setElement}
         className="flex flex-col rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 md:flex-row md:items-end md:gap-4"
       >
-        <BookCover
-          book={book}
-          coverUrl={coverUrl}
-          living={living}
-          className={cn(
-            "h-[138px] w-[92px] shrink-0 rounded-[3px] md:h-[126px] md:w-[84px] transition-transform duration-200 ease-out [@media(hover:hover)]:group-hover:-translate-y-0.5 [@media(hover:hover)]:group-has-[[data-popup-open]]:-translate-y-0.5",
-            COVER_SHADOW,
-          )}
-        />
+        <span data-lift-preview="" className="block shrink-0">
+          <BookCover
+            book={book}
+            coverUrl={coverUrl}
+            living={living}
+            className={cn(
+              "h-[138px] w-[92px] shrink-0 rounded-[3px] md:h-[126px] md:w-[84px] transition-transform duration-200 ease-out [@media(hover:hover)]:group-hover:-translate-y-0.5 [@media(hover:hover)]:group-has-[[data-popup-open]]:-translate-y-0.5",
+              COVER_SHADOW,
+            )}
+          />
+        </span>
         <span className="min-w-0 flex-1 md:pr-6 md:pb-1">
           <h3 className="line-clamp-2 font-serif text-[18px] leading-[1.15] font-normal max-md:sr-only">
             {book.title}
@@ -450,7 +564,8 @@ export function ShelfBook({
       <div className="absolute top-1 right-1 md:top-0 md:right-0">
         <BookActions
           book={book}
-          status={status}
+          actions={actions}
+          onDevice={onDevice}
           open={menuOpen}
           onOpenChange={setMenuOpen}
           onRemove={onRemove}
@@ -465,6 +580,7 @@ export function ShelfBook({
 export function BookTile({
   book,
   status,
+  onDevice,
   coverUrl,
   living,
   onCoverRequest,
@@ -473,9 +589,11 @@ export function BookTile({
 }: LibraryBookProps) {
   const [element, setElement] = useState<HTMLAnchorElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const actions = useBookActions(book, status);
+  const lift = useBookLiftMenu(book, actions, { onDevice });
   useCoverRequest(element, book, coverUrl, onCoverRequest);
   return (
-    <li className="group relative min-w-0">
+    <li ref={lift} className="group relative min-w-0">
       <BookLink
         book={book}
         source="library-card"
@@ -484,15 +602,17 @@ export function BookTile({
         linkRef={setElement}
         className="block"
       >
-        <BookCover
-          book={book}
-          coverUrl={coverUrl}
-          living={living}
-          className={cn(
-            "aspect-[2/3] w-full rounded-[3px] transition-transform duration-200 ease-out group-focus-visible:ring-2 group-focus-visible:ring-ring [@media(hover:hover)]:group-hover:-translate-y-0.5 [@media(hover:hover)]:group-has-[[data-popup-open]]:-translate-y-0.5",
-            COVER_SHADOW,
-          )}
-        />
+        <span data-lift-preview="" className="block">
+          <BookCover
+            book={book}
+            coverUrl={coverUrl}
+            living={living}
+            className={cn(
+              "aspect-[2/3] w-full rounded-[3px] transition-transform duration-200 ease-out group-focus-visible:ring-2 group-focus-visible:ring-ring [@media(hover:hover)]:group-hover:-translate-y-0.5 [@media(hover:hover)]:group-has-[[data-popup-open]]:-translate-y-0.5",
+              COVER_SHADOW,
+            )}
+          />
+        </span>
         <h3 className="mt-3 line-clamp-2 font-serif text-[15.5px] leading-[1.18] font-normal">
           {book.title}
         </h3>
@@ -507,7 +627,8 @@ export function BookTile({
       <div className="absolute top-1.5 right-1.5">
         <BookActions
           book={book}
-          status={status}
+          actions={actions}
+          onDevice={onDevice}
           open={menuOpen}
           onOpenChange={setMenuOpen}
           onRemove={onRemove}
@@ -522,6 +643,7 @@ export function BookTile({
 export function BookRow({
   book,
   status,
+  onDevice,
   coverUrl,
   lastRead,
   onCoverRequest,
@@ -530,9 +652,15 @@ export function BookRow({
 }: LibraryBookProps & { lastRead: number | undefined }) {
   const [element, setElement] = useState<HTMLAnchorElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const actions = useBookActions(book, status);
+  // The row has no surface of its own, so it lifts on a card.
+  const lift = useBookLiftMenu(book, actions, { onDevice, plate: true });
   useCoverRequest(element, book, coverUrl, onCoverRequest);
   return (
-    <li className="group relative flex h-14 items-center gap-4 border-b border-foreground/[0.06]">
+    <li
+      ref={lift}
+      className="group relative flex h-14 items-center gap-4 border-b border-foreground/[0.06]"
+    >
       <BookLink
         book={book}
         source="library-row"
@@ -570,7 +698,8 @@ export function BookRow({
       </span>
       <BookActions
         book={book}
-        status={status}
+        actions={actions}
+        onDevice={onDevice}
         open={menuOpen}
         onOpenChange={setMenuOpen}
         onRemove={onRemove}

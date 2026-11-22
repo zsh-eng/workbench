@@ -9,7 +9,7 @@ import {
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { SamplePage } from "./SamplePage";
 
 export const TOAST_STATES = [
@@ -17,6 +17,7 @@ export const TOAST_STATES = [
   { id: "status", label: "Status saved" },
   { id: "finished", label: "Finished" },
   { id: "error", label: "Error" },
+  { id: "two-lines", label: "Two lines" },
   { id: "island-undo", label: "Island Undo" },
   { id: "island-saved", label: "Island saved" },
 ] as const;
@@ -66,6 +67,12 @@ export function ToastSpecimen({
         },
       );
     if (state === "error") toast.error("Could not copy the text.");
+    if (state === "two-lines")
+      toast.error("Couldn’t open Activity.", {
+        description: "Reload to try again.",
+        duration: 8000,
+        action: { label: "Reload", onClick: () => {} },
+      });
     if (!island) return;
     const undo = state === "island-undo";
     setNotice({
@@ -84,7 +91,15 @@ export function ToastSpecimen({
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-background">
       <SamplePage />
-      <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 bg-gradient-to-t from-background via-background/90 to-transparent px-6 pt-16 pb-[max(env(safe-area-inset-bottom),1.5rem)]">
+      <div
+        className={cn(
+          "absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 bg-gradient-to-t from-background via-background/90 to-transparent px-6 pt-16",
+          // A toast has the bottom edge: the button stands clear above it.
+          island
+            ? "pb-[max(env(safe-area-inset-bottom),1.5rem)]"
+            : "pb-[calc(env(safe-area-inset-bottom)+5.5rem)]",
+        )}
+      >
         {island && !isMobile && (
           <p className="text-center text-sm text-muted-foreground">
             The Notes Island is on phones only. Desktop shows a toast.

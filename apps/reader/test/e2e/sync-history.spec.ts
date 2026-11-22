@@ -98,13 +98,18 @@ async function twoDevices(
   await setDebug(page, debug);
   const now = Date.now();
   await page.evaluate(
-    async ({ path, row }) => {
+    async ({ path, row, added }) => {
       const { syncV2Db } = await import(path);
+      // The prepared book was stored when the run began. Activity calls a
+      // book added only in the ten minutes before its sync, and a full run
+      // is longer than that, so the book is added now.
+      await syncV2Db.books.update(row.bookId, { dateAdded: added });
       await syncV2Db.highlights.put(row);
     },
     {
       path: DATABASE_MODULE,
       row: highlight(bookId, "shared", "yellow", now - 60 * minute),
+      added: now,
     },
   );
   fromPhone(

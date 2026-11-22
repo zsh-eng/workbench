@@ -30,9 +30,10 @@ element for its whole life. A change to it changes its content in place.
   toast per deletion. A second "Link copied" is the same toast staying, not
   a new one arriving.
 - In code: `Toast` takes `undo.round` and `done`. In Reader,
-  `showUndoToast` returns `update` and `done`, which re-render the same
-  sonner id. In Arctic, `showToast(message, action, { key })` keeps the
-  element for the same key.
+  `showUndoToast` returns `update` and `done`, which change the toast on
+  screen in place, and a toast shown again with its `id` does the same. In
+  Arctic, `showToast(message, action, { key })` keeps the element for the
+  same key.
 
 **3. Icons morph, cross-fade or swap.**
 
@@ -277,6 +278,62 @@ From the source (`TelegramUI` and `Display`, revision `fb0e62ba`):
   spring; programmatic in and out over 0.25 s.
 - **ResizableSheet**: dismisses past `min(180 pt, 25%)` or 1000 pt/s, appears
   on a 0.5 s spring. Dragging up at the top is clamped.
+
+The long press and its toast, from `ContextUI`, `Display` and `UndoUI`
+(revision `24638bc`), checked against a 60 fps screen recording:
+
+- **ContextGesture**: nothing for 0.12 s, then 0.2 s in which the pressed
+  item shrinks at an even rate to `max(0.7, (width − 15) / width)`. The menu
+  opens at 0.32 s, with an impact haptic. A touch within 8 pt of the left
+  edge is the swipe back. A finger that lifts early lets the item grow back
+  in 0.2 s, ease-out.
+- **Open**: the item and the menu ride one spring, mass 5, stiffness 900,
+  damping 104, run so that it settles in 0.42 s: response 0.296 s, ratio
+  0.775, 2% past the target at 0.23 s (`SPRINGS.lift`). The menu grows from
+  1% of its size out of the item's lower edge and is opaque after 0.05 s.
+  The blur and the dimming fade in over 0.2 s; the dimming is
+  `rgba(0, 10, 38, 0.2)` by day and black at 0.6 by night.
+- **Close**: 0.2 s ease-in-out for all of it; the menu shrinks back into the
+  item's edge and the item goes back to its place.
+- **Layout**: 7 pt between item and menu, 12 pt from the screen's sides,
+  8 pt under the status bar, 10 pt above the bottom. The menu is 220–240 pt
+  wide with a 30 pt corner radius and 10 pt of padding; a row is 42 pt (11 pt
+  above and below 17 pt text), its icon is centred 36 pt in and its text
+  starts at 60 pt; a separator is 20 pt with a hairline inset 18 pt. One
+  highlight (10% of the text colour, 10 pt in from the sides, 20 pt radius)
+  follows the finger from row to row in 0.16 s.
+- **Undo toast**: 12 pt from the sides and the bottom, at least 50 pt tall,
+  25 pt radius, a dark blur with white 14 pt text on every theme, the icon in
+  a 50 pt slot. In: opacity over 0.3 s and scale from 0.96 on the `.spring`
+  above, the icon's own animation 0.2 s later. Out: opacity over 0.25 s
+  ease-out, scale back to 0.96 on the spring. A toast that replaces one on
+  screen rises from under the screen in 0.35 s on
+  `cubic-bezier(0.38, 0.7, 0.125, 1)` while the old one shrinks to a tenth
+  and fades in 0.3 s. A plain notice stays for 3 s. With a title, the first
+  line is semibold and the text sits 1 pt under it; the pill grows to its
+  words plus 20 pt. The action is 17 pt words in a lightened accent (a soft
+  red when it destroys), 16 pt from the pill's end; its target runs 8 pt left
+  of the words, to the pill's edge and over its height, and it dims to 40%
+  while pressed. Undo's countdown is a 30 pt ring in the icon's slot with the
+  seconds in it; each second the old number drops 10 pt and fades as the new
+  one comes down, in 0.12 s. A tap on the pill sends it away.
+
+On the web this is Reader's lift menu
+(`apps/reader/src/components/ui/lift-menu.tsx`) and its toast
+(`lift-toast.tsx`): the same numbers, with the Web Animations API on opacity
+and transform only. The toast's countdown is Workbench's own (`UndoCountdown`
+in `toast.tsx`, 8 s, held while a pointer is on it), and Undo changes the
+toast in place to say what was restored. Every toast in Reader is this one
+(`toast` in `lib/toast.ts`, `showUndoToast`, or `showLiftToast` itself).
+One shows at a time: a new toast takes the place of the one on screen, which
+ends an Undo still on offer. The page is blurred once,
+by one backdrop filter that fades in; the lifted item is a still copy above
+it, and the original hides until the copy is back. An action's toast is
+drawn by the same host, so it starts in the frame in which the menu starts
+to close. Timers, not animation events, drive the logic, so a page that
+draws no frames still answers. Measured in Chrome at 390 × 844: the item
+passes its place by 2.1% at 233 ms, the page is blurred at 200 ms, the menu
+is gone 200 ms after a tap, and the toast is opaque at 300 ms.
 
 ## The web sheets
 
@@ -609,9 +666,10 @@ rows collapse and settles once.
   status.
 - **Note deleted**: the note dissolves into the notice (blur, fade, a little
   scale) and Undo counts down. Undo brings back a **Note restored** notice.
-- **Toasts** open out of a pill at their centre on `SPRINGS.pop`
-  (`--wb-spring-pop` in `toast.css`), their words fading in once there is
-  room, and fold back as they leave.
+- **Toasts** in Arctic (the shared `Toast`) open out of a pill at their
+  centre on `SPRINGS.pop` (`--wb-spring-pop` in `toast.css`), their words
+  fading in once there is room, and fold back as they leave. Reader's are
+  the bar under "Telegram for iOS" above; it shares the countdown.
 - The island's shape changes on `SPRINGS.morph` (ratio 0.8, 1.5% overshoot).
 - With reduced motion, everything cross-fades: no flight, no shape change.
 

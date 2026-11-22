@@ -8,7 +8,7 @@ import { withReaderTraceSpan } from "@/lib/reader-performance-trace";
 import type { Highlight } from "@/types/highlight";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { SyncValueTooLargeError } from "@zsh-eng/local-sync";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 
 /**
  * Query keys for highlights

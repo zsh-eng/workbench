@@ -15,7 +15,7 @@ import {
 import { deleteHighlight, restoreHighlight } from "@/data/highlights";
 import { highlightKeys } from "@/hooks/use-highlights-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   createNoteLocationResolver,
   highlightNoteTarget,

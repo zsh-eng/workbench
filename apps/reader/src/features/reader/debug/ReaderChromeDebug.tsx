@@ -8,7 +8,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { ReadingStatusChangeMessage } from "@/components/ReadingStatusChangeMessage";
 import { cn } from "@/lib/utils";
 import {

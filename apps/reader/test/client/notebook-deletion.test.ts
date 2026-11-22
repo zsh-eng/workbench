@@ -2,31 +2,41 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useNotebookDeletion } from "@/features/reader/hooks/use-notebook-deletion";
 
-const mocks = vi.hoisted(() => ({
-  toast: Object.assign(
-    vi.fn(() => "toast-id"),
-    {
-      custom: vi.fn(() => "toast-id"),
-      dismiss: vi.fn(),
-      error: vi.fn(),
-    },
-  ),
-  hotkey: vi.fn(),
+type Shown = { message: string; undo?: { onUndo: () => void } };
+
+const mocks = vi.hoisted(() => {
+  const state: { shown: Record<string, unknown> | null } = { shown: null };
+  return {
+    state,
+    // The toast as the page would draw it: `update` changes it in place.
+    showLiftToast: vi.fn((options: Record<string, unknown>) => {
+      state.shown = { ...options };
+      return {
+        showing: true,
+        update: (next: Record<string, unknown>) => {
+          state.shown = { ...state.shown, ...next };
+        },
+        dismiss: () => {},
+      };
+    }),
+    error: vi.fn(),
+    hotkey: vi.fn(),
+  };
+});
+vi.mock("@/components/ui/lift-toast", () => ({
+  showLiftToast: mocks.showLiftToast,
 }));
-vi.mock("sonner", () => ({ toast: mocks.toast }));
+vi.mock("@/lib/toast", () => ({ toast: { error: mocks.error } }));
 vi.mock("@tanstack/react-hotkeys", () => ({ useHotkey: mocks.hotkey }));
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  mocks.state.shown = null;
 });
 
-/** The toast as last rendered: its sonner id and the Toast's props. */
+/** The toast as it stands now. Undone, it has no Undo left to offer. */
 function shownToast() {
-  const [render, options] = mocks.toast.custom.mock.lastCall as unknown as [
-    () => { props: { message: string; done?: boolean } },
-    { id: string },
-  ];
-  return { id: options.id, ...render().props };
+  return mocks.state.shown as unknown as Shown;
 }
 
 function pressUndo() {
@@ -59,7 +69,7 @@ it("keeps failed restores available and prevents duplicate Undo during a pending
   await act(async () => {
     expect(pressUndo().defaultPrevented).toBe(true);
   });
-  expect(mocks.toast.error).toHaveBeenCalled();
+  expect(mocks.error).toHaveBeenCalled();
   expect(result.current.restoredEntries.current.has("note")).toBe(false);
   await act(async () => {
     pressUndo();
@@ -71,7 +81,7 @@ it("keeps failed restores available and prevents duplicate Undo during a pending
   });
   expect(result.current.restoredEntries.current.has("note")).toBe(true);
   // The toast that offered Undo says so itself.
-  expect(shownToast()).toMatchObject({ message: "Restored", done: true });
+  expect(shownToast()).toMatchObject({ message: "Restored", undo: undefined });
   expect(pressUndo().defaultPrevented).toBe(false);
 });
 
@@ -90,12 +100,10 @@ it("gathers quick deletions into one toast, whose Undo restores them all in plac
     });
   const first = shownToast();
   expect(first.message).toBe("3 highlights deleted");
-  // Every render is the same toast.
-  expect(
-    new Set(mocks.toast.custom.mock.calls.map((call) => call[1]?.id)),
-  ).toEqual(new Set([first.id]));
+  // Every deletion joined the one toast.
+  expect(mocks.showLiftToast).toHaveBeenCalledOnce();
   await act(async () => {
-    (shownToast() as unknown as { undo: { onUndo: () => void } }).undo.onUndo();
+    shownToast().undo!.onUndo();
   });
   await vi.waitFor(() => expect(restore).toHaveBeenCalledTimes(3));
   expect(restore.mock.calls.map(([entry]) => entry.id)).toEqual([
@@ -103,11 +111,8 @@ it("gathers quick deletions into one toast, whose Undo restores them all in plac
     "b",
     "a",
   ]);
-  expect(shownToast()).toMatchObject({
-    id: first.id,
-    message: "Restored",
-    done: true,
-  });
+  expect(mocks.showLiftToast).toHaveBeenCalledOnce();
+  expect(shownToast()).toMatchObject({ message: "Restored", undo: undefined });
   expect(pressUndo().defaultPrevented).toBe(false);
 });
 
@@ -136,7 +141,7 @@ it("takes back one deletion at a time from the keyboard, and the toast counts do
     pressUndo();
   });
   expect(restore).toHaveBeenLastCalledWith({ kind: "note", id: "a" });
-  expect(shownToast()).toMatchObject({ message: "Restored", done: true });
+  expect(shownToast()).toMatchObject({ message: "Restored", undo: undefined });
 });
 
 it("does not add a failed deletion to the undo history", async () => {
@@ -155,5 +160,5 @@ it("does not add a failed deletion to the undo history", async () => {
   });
   expect(pressUndo().defaultPrevented).toBe(false);
   expect(restore).not.toHaveBeenCalled();
-  expect(mocks.toast.custom).not.toHaveBeenCalled();
+  expect(mocks.showLiftToast).not.toHaveBeenCalled();
 });

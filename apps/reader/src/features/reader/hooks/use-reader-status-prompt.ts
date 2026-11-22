@@ -1,7 +1,7 @@
 import { useReadingStatus } from "@/hooks/use-reading-status";
 import type { ReadingStatus } from "@/lib/db";
 import { createElement, useState } from "react";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import { useNavigate } from "react-router-dom";
 import { ReadingStatusChangeMessage } from "@/components/ReadingStatusChangeMessage";
 

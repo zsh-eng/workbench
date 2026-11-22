@@ -116,16 +116,25 @@ export function DownloadAllForOffline({ books }: { books: readonly Book[] }) {
   );
 }
 
+/**
+ * Starts a book's download for offline, unless it is on this device
+ * already. Resolves to whether a download started.
+ */
+export async function downloadForOffline(book: Book): Promise<boolean> {
+  const missing = await missingBooks([book]);
+  if (missing.length === 0) return false;
+  downloadBooks(missing);
+  return true;
+}
+
 /** "Download for offline", in a book's menu. */
 export function DownloadForOfflineItem({ book }: { book: Book }) {
   const { toast } = useToast();
   return (
     <DropdownMenuItem
       onClick={() => {
-        void missingBooks([book]).then((missing) => {
-          if (missing.length === 0)
-            toast({ message: `${book.title} is on this device.` });
-          else downloadBooks(missing);
+        void downloadForOffline(book).then((started) => {
+          if (!started) toast({ message: `${book.title} is on this device.` });
         });
       }}
     >
@@ -151,7 +160,7 @@ function finishedDownloads(): string {
 }
 
 /** The ids of the books on this device; null until they are known. */
-function useBooksOnDevice(
+export function useBooksOnDevice(
   books: readonly Book[] | undefined,
 ): ReadonlySet<string> | null {
   // Only a finished download changes the answer; progress does not render.
@@ -185,13 +194,13 @@ function useBooksOnDevice(
  * screen it keeps the books it showed when you chose it: a download that
  * finishes does not push a cover in between the others. The filter takes
  * in what changed when you choose it again or come back to the app.
- * `ids` is null while the filter is off or not yet known.
+ * `live` is `useBooksOnDevice`'s answer. Returns null while the filter is
+ * off or not yet known.
  */
 export function useOnDeviceFilter(
-  books: readonly Book[] | undefined,
+  live: ReadonlySet<string> | null,
   active: boolean,
 ): ReadonlySet<string> | null {
-  const live = useBooksOnDevice(books);
   const [view, setView] = useState<{
     active: boolean;
     held: ReadonlySet<string> | null;

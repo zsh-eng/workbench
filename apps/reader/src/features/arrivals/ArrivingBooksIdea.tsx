@@ -14,7 +14,7 @@ import {
 } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { importSummary } from "@/features/library/ImportOutcomes";
-import { toast } from "sonner";
+import { toast } from "@/lib/toast";
 import {
   createArrivalDemo,
   loadSceneAssets,

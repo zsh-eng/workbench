@@ -56,6 +56,7 @@ export function ShelfSpecimen({ state }: { state: string; nonce: number }) {
               key={book.id}
               book={book}
               status="reading"
+              onDevice
               coverUrl={coverUrl}
               progress={progress}
               onCoverRequest={noop}
@@ -71,6 +72,7 @@ export function ShelfSpecimen({ state }: { state: string; nonce: number }) {
               key={book.id}
               book={book}
               status={null}
+              onDevice
               coverUrl={coverUrl}
               onCoverRequest={noop}
               onPrefetch={noop}

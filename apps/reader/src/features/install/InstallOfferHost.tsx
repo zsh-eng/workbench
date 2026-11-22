@@ -25,7 +25,7 @@ export const CALM_MS = 4000;
 
 /** Anything the person is reading or answering: the offer waits for it. */
 const BUSY =
-  '[role="dialog"], [role="alertdialog"], [role="menu"], [data-sonner-toast]';
+  '[role="dialog"], [role="alertdialog"], [role="menu"], .lift-toast';
 
 /**
  * Renders the install sheet and decides when it opens by itself. It never

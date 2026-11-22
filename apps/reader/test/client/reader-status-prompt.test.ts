@@ -24,7 +24,7 @@ vi.mock("react-router-dom", async (importOriginal) => ({
   useNavigate: () => mocks.navigate,
 }));
 
-vi.mock("sonner", () => ({
+vi.mock("@/lib/toast", () => ({
   toast: Object.assign(mocks.prompt, {
     success: mocks.success,
     error: mocks.error,
