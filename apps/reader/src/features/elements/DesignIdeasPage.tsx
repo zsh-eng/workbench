@@ -483,6 +483,24 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
       },
     ],
   },
+  composer: {
+    current: {
+      id: "composer-sheet",
+      title: "The field in the sheet",
+      description:
+        "What ships: the Notebook is a sheet with its note field at its head. Open Reader tools, then Notebook: the sheet rises above the keyboard when you tap the field, and the notes move with it.",
+      src: (bookId) => `/reader/${bookId}`,
+    },
+    ideas: [
+      {
+        id: "composer-dock",
+        title: "Notes take the keyboard's place",
+        description:
+          "After Telegram's message field and its stickers. The note field stays at the foot of the page, out of the sheet. Tap it and the keyboard comes; tap the button at its left and the notebook takes the keyboard's place, exactly as tall, so the field does not move. Save a note and the keyboard gives way to the notebook with the note at its top. The arrow, or a pull on the handle, takes the notebook to full height; a pull down or a tap on the page puts it away. On a phone this uses the real keyboard; a browser without one draws a stand-in.",
+        src: "/debug/ideas/notes-keyboard",
+      },
+    ],
+  },
   reviews: {
     current: {
       id: "reviews-none",

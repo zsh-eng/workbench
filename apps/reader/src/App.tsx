@@ -126,6 +126,10 @@ const ReadingHistoryIdea = lazyPage(
   () => import("@/features/reading-history/ideas/ReadingHistoryIdea"),
   "ReadingHistoryIdea",
 );
+const NotesKeyboardIdea = lazyPage(
+  () => import("@/features/notes-keyboard/NotesKeyboardIdea"),
+  "NotesKeyboardIdea",
+);
 const ReviewsIdea = lazyPage(
   () => import("@/features/reviews/ideas/ReviewsIdea"),
   "ReviewsIdea",
@@ -393,6 +397,14 @@ function App() {
                       element={
                         <DebugPage>
                           <ReadingHistoryIdea />
+                        </DebugPage>
+                      }
+                    />
+                    <Route
+                      path="/debug/ideas/notes-keyboard"
+                      element={
+                        <DebugPage>
+                          <NotesKeyboardIdea />
                         </DebugPage>
                       }
                     />

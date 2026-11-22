@@ -1,0 +1,110 @@
+/*
+ * The keyboard dock: a sheet whose head is the composer. It is as tall as
+ * it ever gets and slides down by what is hidden (--dock-offset), so every
+ * change of mode is one transform. The curve is the one Telegram gives a
+ * move that follows the keyboard. The logic is in keyboard-dock.tsx.
+ */
+
+.keyboard-dock {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  max-width: 34rem;
+  margin-inline: auto;
+  border-radius: 26px 26px 0 0;
+  background: var(--background);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--foreground) 10%, transparent),
+    0 -18px 48px -24px color-mix(in srgb, var(--foreground) 32%, transparent);
+  color: var(--foreground);
+  transform: translate3d(
+    0,
+    calc(var(--dock-offset) - var(--dock-safe, 0px)),
+    0
+  );
+  transition: transform 420ms cubic-bezier(0.38, 0.7, 0.125, 1);
+  will-change: transform;
+}
+
+/* Closed, the bar stands clear of the home indicator. */
+.keyboard-dock[data-keyboard-dock="closed"] {
+  --dock-safe: env(safe-area-inset-bottom);
+}
+
+.keyboard-dock[data-dragging] {
+  transition: none;
+}
+
+.keyboard-dock-bar {
+  flex: none;
+}
+
+/* The handle: pull up for the panel, further for all of it, down to close. */
+.keyboard-dock-handle {
+  display: grid;
+  height: 16px;
+  place-items: end center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.keyboard-dock-handle span {
+  width: 36px;
+  height: 5px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--foreground) 16%, transparent);
+  transition: opacity 160ms ease-out;
+}
+
+/* Over the keyboard there is nothing to pull. */
+.keyboard-dock[data-keyboard-dock="keyboard"] .keyboard-dock-handle span {
+  opacity: 0;
+}
+
+.keyboard-dock-panel {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+}
+
+.keyboard-dock-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: opacity 180ms ease-out;
+}
+
+.keyboard-dock-content[data-covered] {
+  opacity: 0;
+  transition-duration: 120ms;
+}
+
+/* A drawn keyboard rises from the foot of the window, as the real one. */
+.keyboard-dock-stand-in {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  transform: translate3d(0, 105%, 0);
+  /* Gone once it is down: an expanded panel reaches below where it rests. */
+  visibility: hidden;
+  transition:
+    transform 420ms cubic-bezier(0.38, 0.7, 0.125, 1),
+    visibility 0s 420ms;
+}
+
+.keyboard-dock-stand-in[data-shown] {
+  transform: none;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .keyboard-dock,
+  .keyboard-dock-stand-in,
+  .keyboard-dock-content {
+    transition: none;
+  }
+}
