@@ -30,7 +30,7 @@ interface ReaderControlMenuProps {
   onOpenNotes?: () => void;
   onOpenSearch?: () => void;
   onCopyDebugDump?: () => void;
-  /** The book's reading so far, for a History card (Design ideas only). */
+  /** The book's reading so far, for a History card; none for a book not read. */
   history?: ReaderToolsHistory;
   onOpenHistory?: () => void;
 }

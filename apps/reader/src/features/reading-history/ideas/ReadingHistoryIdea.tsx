@@ -10,18 +10,26 @@ import {
 import { ReaderControlMenu } from "@/features/reader/ReaderControlMenu";
 import { MEDIUM_DETENT } from "@/features/reader/ReaderDetentSheets";
 import { ReaderHeader } from "@/features/reader/ReaderHeader";
+import { BookHistory } from "@/features/reading-history/BookHistory";
 import type { Book } from "@/lib/db";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { createHistorySample } from "./history-sample";
 import { HistoryArc } from "./HistoryArc";
-import { HistoryDiary } from "./HistoryDiary";
+import { HistoryFolded, HistoryLedger } from "./HistoryQuiet";
 import { HistoryTrace } from "./HistoryTrace";
 
-/** `none` is Reader tools as they ship, with no History. */
-type Variant = "none" | "trace" | "diary" | "arc";
-const VARIANTS: readonly Variant[] = ["none", "trace", "diary", "arc"];
+/** `none` is Reader tools with no History; `rail` is History as it ships. */
+type Variant = "none" | "rail" | "ledger" | "folded" | "trace" | "arc";
+const VARIANTS: readonly Variant[] = [
+  "none",
+  "rail",
+  "ledger",
+  "folded",
+  "trace",
+  "arc",
+];
 
 const SAMPLE_BOOK: Book = {
   id: "sample",
@@ -40,13 +48,14 @@ const SAMPLE_BOOK: Book = {
 /**
  * Design ideas → Reading history. The phone Reader on the sample book with
  * Reader tools open; tools gain a History card, and History opens over them
- * as `?variant=` says: `trace`, `diary` or `arc`. `none` is the tools as
- * they ship. The history is made up (history-sample.ts).
+ * as `?variant=` says: `rail` (what ships), `ledger`, `folded`, `trace` or
+ * `arc`. `none` is the tools with no History. The history is made up
+ * (history-sample.ts).
  */
 export function ReadingHistoryIdea() {
   const [params] = useSearchParams();
   const raw = params.get("variant") as Variant | null;
-  const variant = raw && VARIANTS.includes(raw) ? raw : "trace";
+  const variant = raw && VARIANTS.includes(raw) ? raw : "rail";
   const history = useMemo(() => createHistorySample(), []);
   const [open, setOpen] = useState<"tools" | "history" | null>(null);
 
@@ -59,8 +68,12 @@ export function ReadingHistoryIdea() {
   }, [variant, params]);
 
   const page =
-    variant === "diary" ? (
-      <HistoryDiary history={history} />
+    variant === "rail" ? (
+      <BookHistory history={history} />
+    ) : variant === "ledger" ? (
+      <HistoryLedger history={history} />
+    ) : variant === "folded" ? (
+      <HistoryFolded history={history} />
     ) : variant === "arc" ? (
       <HistoryArc history={history} />
     ) : (

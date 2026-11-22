@@ -62,6 +62,15 @@ const READER_SHEET_PAGES: Record<ReaderSheetId, ReaderSheetPage> = {
     dim: true,
     bare: true,
   },
+  // A long read has many days: it opens at the medium detent and scrolls.
+  history: {
+    title: "History",
+    snapPoints: [MEDIUM_DETENT],
+    height: "tall",
+    stacks: true,
+    dim: true,
+    bare: true,
+  },
 };
 
 const PAGES = (Object.keys(READER_SHEET_PAGES) as ReaderSheetId[]).filter(

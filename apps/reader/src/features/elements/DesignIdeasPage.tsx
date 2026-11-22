@@ -1,6 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useBooksWithStatuses } from "@/hooks/use-books-with-statuses";
+import { cn } from "@/lib/utils";
 import {
   DEVICES,
   DeviceFrame,
@@ -16,6 +17,11 @@ interface Idea {
   description: string;
   /** A route, or one built from the book you read last. */
   src: string | ((bookId: string) => string);
+  /**
+   * It is about the on-screen keyboard, which cannot show inside a frame:
+   * on a phone it opens full screen and has no frame.
+   */
+  keyboard?: boolean;
 }
 
 interface TopicIdeas {
@@ -460,13 +466,27 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
   },
   history: {
     current: {
-      id: "history-none",
-      title: "No history",
+      id: "history-rail",
+      title: "Rail",
       description:
-        "What ships: Reader tools with Contents, Appearance, Notebook and Search. A book's reading shows only on Sessions, mixed with every other book's.",
-      src: "/debug/ideas/reading-history?variant=none",
+        "The choice, shipped as Reader tools → History, here on a made-up history. A hairline runs down the left with a dot for each day you read. A day is two small lines: the date, then its chapters, pages and the colours of its marks, with the time at the right. A pause thins the line to dots and says how long. A month you read long ago is one line with a longer mark; tap it for its days. One line at the top gives the total and the time left.",
+      src: "/debug/ideas/reading-history?variant=rail",
     },
     ideas: [
+      {
+        id: "history-ledger",
+        title: "Ledger",
+        description:
+          "A line a day: the date, a hair of the book with that day's pages inked, and the time. A month fits a screen. Tap a day and it opens to its chapters, pages and marks; the newest day starts open.",
+        src: "/debug/ideas/reading-history?variant=ledger",
+      },
+      {
+        id: "history-folded",
+        title: "Folded",
+        description:
+          "The last seven days a line each, and every month before as one line with its days, pages and time. Tap a month to open its days. A book read over half a year stays a short list.",
+        src: "/debug/ideas/reading-history?variant=folded",
+      },
       {
         id: "history-trace",
         title: "Trace",
@@ -475,18 +495,64 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
         src: "/debug/ideas/reading-history?variant=trace",
       },
       {
-        id: "history-diary",
-        title: "Diary",
-        description:
-          "A reading journal: each day an entry with its date set large, the chapters it covered, its pages and time, the marks you made, and a thin strip of the book with those pages inked. Long pauses and going back are said in words.",
-        src: "/debug/ideas/reading-history?variant=diary",
-      },
-      {
         id: "history-arc",
         title: "Arc",
         description:
           "As Sessions shows all your reading: the totals, with the time left at your pace; a line of how far through the book you were each day, climbing while you read and resting while you don't; the days you read; and the chapters your time went to.",
         src: "/debug/ideas/reading-history?variant=arc",
+      },
+    ],
+  },
+  composer: {
+    current: {
+      id: "composer-dock-reader",
+      title: "Notes take the keyboard's place",
+      description:
+        "What ships, after Telegram's message field and its stickers. Tap the page, then Jot: the field is a bar on the keyboard. The button at its left puts the keyboard away and shows your notes in its place, exactly as tall, and brings the keyboard back; the field does not move. It is never taller: the whole Notebook is still Reader tools, then Notebook. Save a note you only wrote and you are back on the page; with your notes open, it joins them. A tap on the page puts it away.",
+      src: (bookId) => `/reader/${bookId}`,
+      keyboard: true,
+    },
+    ideas: [
+      {
+        id: "composer-island",
+        title: "Jot on its island",
+        description:
+          "What shipped before, kept to compare until the dock is settled: tap the page, then Jot, and a small field floats above the keyboard. To look at your notes you put it away and open the Notebook.",
+        src: (bookId) => `/reader/${bookId}?jot=island`,
+        keyboard: true,
+      },
+      {
+        id: "composer-dock",
+        title: "The dock alone",
+        description:
+          "The same dock on a made-up notebook: tap Jot. On a phone it uses the real keyboard; a browser without one draws a stand-in, so the motion can be judged at a desk.",
+        src: "/debug/ideas/notes-keyboard",
+        keyboard: true,
+      },
+    ],
+  },
+  reviews: {
+    current: {
+      id: "reviews-none",
+      title: "No reviews",
+      description:
+        "What ships: Finished is a reading status. The last page turns, a toast says the status changed, and nothing asks what you thought.",
+      src: "/debug/ideas/reviews?view=none",
+    },
+    ideas: [
+      {
+        id: "reviews-finish",
+        title: "Rate as you finish",
+        description:
+          "The last page turns and a sheet asks how it was, with what the reading took. Five stars in halves: tap a star's left half or its right, or slide across the row; a word under them says what the rating means. Once there is a rating, a field for a few words appears, with your highlights to begin from. Save answers with a toast that can reopen it. Not now leaves the book finished and unrated.",
+        src: "/debug/ideas/reviews?view=finish",
+      },
+      {
+        id: "reviews-page",
+        title: "Your reviews",
+        description:
+          "After Airbnb's reviews: your average set large in a wreath, how your ratings spread, three facts from your reading history, then each book with its stars, the day you finished it and your words, cut to three lines until you ask for more. A finished book with no rating waits at the top with Rate.",
+        src: "/debug/ideas/reviews?view=page",
       },
     ],
   },
@@ -734,19 +800,33 @@ function PhoneComparison({
         </p>
         <Link
           to={src}
-          className="mt-2 inline-flex h-8 items-center rounded-full bg-secondary px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          className={cn(
+            "mt-2 inline-flex h-8 items-center rounded-full px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring",
+            shown.keyboard
+              ? "bg-primary text-primary-foreground"
+              : "bg-secondary text-foreground",
+          )}
         >
           Open full screen
         </Link>
       </div>
       <div ref={row} className="flex justify-center">
-        <DeviceFrame
-          key={shown.id}
-          device="phone"
-          src={src}
-          title={`${shown.title}, phone`}
-          scale={scale}
-        />
+        {shown.keyboard ? (
+          // A frame has no keyboard of its own: the phone's would move
+          // this whole page instead.
+          <p className="w-full rounded-2xl bg-secondary/50 px-5 py-10 text-center text-sm text-muted-foreground">
+            This one is about the keyboard, which cannot show inside a frame.
+            Open it full screen to try it.
+          </p>
+        ) : (
+          <DeviceFrame
+            key={shown.id}
+            device="phone"
+            src={src}
+            title={`${shown.title}, phone`}
+            scale={scale}
+          />
+        )}
       </div>
     </div>
   );

@@ -1,5 +1,7 @@
 import { useReadingStatus } from "@/hooks/use-reading-status";
-import { useState, type ReactNode, type RefObject } from "react";
+import { BookHistory } from "@/features/reading-history/BookHistory";
+import { useBookReadingHistory } from "@/features/reading-history/use-book-reading-history";
+import { useMemo, useState, type ReactNode, type RefObject } from "react";
 import type { Book, TOCItem } from "@/lib/db";
 import type { ReaderSettings } from "@/types/reader.types";
 import { ReaderContentsPanel } from "./ReaderContentsPanel";
@@ -71,6 +73,20 @@ export function ReaderSheetHost({
   const [settingsTab, setSettingsTab] =
     useState<ReaderSettingsPanelTab>("type");
   const { status } = useReadingStatus(book.id);
+  const chapterTitles = useMemo(
+    () => chapterEntries.map((entry) => entry.title),
+    [chapterEntries],
+  );
+  // Read when the tools open, or the History panel on a wider window.
+  const history = useBookReadingHistory({
+    bookId: book.id,
+    addedAt: book.dateAdded,
+    chapterTitles,
+    chapterStartPages,
+    pages,
+    enabled: isMobile ? activeSheet !== null : activeSheet === "history",
+  });
+  const historyPanel = history && <BookHistory history={history} />;
   if (!isMobile) {
     return (
       <ReaderToolsSidebar
@@ -86,6 +102,7 @@ export function ReaderSheetHost({
         onNavigateToHref={onNavigateToHref}
         notesPanel={notesPanel}
         searchPanel={searchPanel}
+        historyPanel={historyPanel}
         layoutControl={layoutControl}
         paperControl={paperControl}
         onCopyDebugDump={onCopyDebugDump}
@@ -114,6 +131,9 @@ export function ReaderSheetHost({
           onOpenNotes={() => onOpenSheet("notes")}
           onOpenSearch={searchPanel ? () => onOpenSheet("search") : undefined}
           onCopyDebugDump={onCopyDebugDump}
+          // A book not read yet has no card.
+          history={history?.days.length ? history : undefined}
+          onOpenHistory={() => onOpenSheet("history")}
         />
       )}
       {page === "book-actions" && (
@@ -150,6 +170,7 @@ export function ReaderSheetHost({
       )}
       {page === "notes" && notesPanel}
       {page === "search" && searchPanel}
+      {page === "history" && historyPanel}
     </>
   );
 

@@ -15,6 +15,7 @@ import {
   PanelRight,
   ClipboardCopy,
   NotebookPen,
+  History,
   List,
   Search,
   Palette,
@@ -25,7 +26,12 @@ import { ReaderSettingsList } from "./ReaderSettingsPanel";
 import type { ChapterEntry, ReaderSheetId } from "./types";
 import { MOTION_MS } from "@/lib/motion";
 
-type ReaderSidebarPanel = "contents" | "search" | "settings" | "notes";
+type ReaderSidebarPanel =
+  | "contents"
+  | "search"
+  | "settings"
+  | "notes"
+  | "history";
 
 interface ReaderToolsSidebarProps {
   activeSheet: ReaderSheetId | null;
@@ -40,6 +46,8 @@ interface ReaderToolsSidebarProps {
   onNavigateToHref: (href: string) => boolean;
   notesPanel?: ReactNode;
   searchPanel?: ReactNode;
+  /** The book's reading history; empty until its sessions are read. */
+  historyPanel?: ReactNode;
   /** Pages or Scroll (Debug mode), in the settings panel's layout section. */
   layoutControl?: ReactNode;
   /** Highlights, after the settings panel's paper. */
@@ -58,12 +66,14 @@ const SIDEBAR_TOOLS: {
   { id: "search", label: "Search book", icon: Search },
   { id: "settings", label: "Reading appearance", icon: Palette },
   { id: "notes", label: "Notebook", icon: NotebookPen },
+  { id: "history", label: "History", icon: History },
 ];
 
 function resolveActivePanel(
   activeSheet: ReaderSheetId | null,
 ): ReaderSidebarPanel {
   if (activeSheet === "notes") return "notes";
+  if (activeSheet === "history") return "history";
   if (activeSheet === "search") return "search";
   if (activeSheet === "settings") return "settings";
   return "contents";
@@ -89,6 +99,7 @@ export function ReaderToolsSidebar({
   onCopyDebugDump,
   notesPanel,
   searchPanel,
+  historyPanel,
   layoutControl,
   paperControl,
   triggerRef,
@@ -279,6 +290,11 @@ export function ReaderToolsSidebar({
 
           <div className="min-h-0 flex-1 overflow-hidden">
             {activePanel === "notes" && notesPanel}
+            {activePanel === "history" && (
+              <div className="h-full overflow-y-auto overscroll-contain pt-1 select-text">
+                {historyPanel}
+              </div>
+            )}
             {activePanel === "contents" && (
               <ReaderContentsPanel
                 isOpen={isOpen}

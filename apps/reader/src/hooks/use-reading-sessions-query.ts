@@ -11,6 +11,8 @@ export const readingSessionKeys = {
   overview: ["readingSessions", "overview"] as const,
   bookTime: (bookId: string) =>
     ["readingSessions", "bookTime", bookId] as const,
+  bookHistory: (bookId: string) =>
+    ["readingSessions", "bookHistory", bookId] as const,
 };
 
 function isActiveRecord(record: { isDeleted: boolean }): boolean {

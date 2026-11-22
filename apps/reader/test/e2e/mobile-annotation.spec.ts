@@ -62,6 +62,8 @@ test("Notes Island annotation and retained draft", async ({
   const originalQuote = await quote.locator("span").first().innerText();
   await input.fill("This draft belongs to a passage.");
   const panel = page.locator("[data-note-composer]");
+  // The field's bar rests on the keyboard, and the dock holds its room.
+  const bar = panel.locator("[data-keyboard-dock-bar]");
   await page.evaluate(() => {
     Object.defineProperty(window.visualViewport!, "height", {
       configurable: true,
@@ -71,7 +73,7 @@ test("Notes Island annotation and retained draft", async ({
   });
   await expect
     .poll(async () => {
-      const box = (await panel.boundingBox())!;
+      const box = (await bar.boundingBox())!;
       return Math.round(box.y + box.height);
     })
     .toBe(page.viewportSize()!.height - 300);

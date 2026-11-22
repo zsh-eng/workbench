@@ -66,35 +66,28 @@ test("captures thoughts over a stable book and browses both notebook orders", as
   await expect(save).toBeEnabled();
   await input.fill("");
   await expect(save).toHaveCount(0);
-  // The composer rides above the phone keyboard. Emulate the viewport
-  // signal, not an actual iOS keyboard.
-  const composer = page.locator("[data-note-composer]");
+  // The field's bar rests on the phone keyboard, and the dock holds the
+  // keyboard's room under it. Emulate the viewport signal, not an actual
+  // iOS keyboard.
+  const bar = page.locator("[data-note-composer] [data-keyboard-dock-bar]");
   await page.evaluate(() => {
     Object.defineProperty(window.visualViewport!, "height", {
       configurable: true,
       value: window.innerHeight - 300,
     });
-    Object.defineProperty(window.visualViewport!, "offsetTop", {
-      configurable: true,
-      value: 40,
-    });
     window.visualViewport!.dispatchEvent(new Event("resize"));
-    window.visualViewport!.dispatchEvent(new Event("scroll"));
   });
   await expect
     .poll(() =>
-      composer.evaluate(
+      bar.evaluate(
         (element) =>
           element.getBoundingClientRect().bottom -
-          window.visualViewport!.offsetTop -
           window.visualViewport!.height,
       ),
     )
-    .toBeLessThanOrEqual(1);
+    .toBe(0);
   await page.evaluate(() => {
     delete (window.visualViewport as unknown as { height?: number }).height;
-    delete (window.visualViewport as unknown as { offsetTop?: number })
-      .offsetTop;
     window.visualViewport!.dispatchEvent(new Event("resize"));
   });
   await input.fill(

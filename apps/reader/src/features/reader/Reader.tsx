@@ -75,6 +75,15 @@ export function Reader() {
   const fontParam = searchParams.get("font");
   const previewFontFamily =
     debugEnabled && isReadingFontId(fontParam) ? fontParam : null;
+  // Jot on a phone is the keyboard dock. Debug mode only: `?jot=island` is
+  // the composer it replaced, and `?keyboard=system` is for a test, which
+  // has no on-screen keyboard to wait for.
+  const jotDock =
+    debugEnabled && searchParams.get("jot") === "island"
+      ? false
+      : debugEnabled && searchParams.get("keyboard") === "system"
+        ? "system"
+        : "auto";
   // Paper for Design ideas and Debug: the curl, grain and show-through.
   const paper = resolvePaper(debugEnabled, usePaperPreference(), searchParams);
   // Set while the curl turns pages, so a tap turns the page the same way.
@@ -112,7 +121,14 @@ export function Reader() {
 
   const { state: chromeState, actions: chromeActions } =
     useReaderChromeState(isMobile);
-  const { chromeInteractionMode } = useInputBehavior();
+  // The iOS Simulator reports the Mac's mouse, so a phone there reads as a
+  // hover device: `?input=touch` reads it as the phone it stands for.
+  // Debug mode only.
+  const inputBehavior = useInputBehavior();
+  const chromeInteractionMode =
+    debugEnabled && searchParams.get("input") === "touch"
+      ? "touch"
+      : inputBehavior.chromeInteractionMode;
   useReaderPerformanceTraceRoute(bookId);
 
   const stageSlotRef = useRef<HTMLDivElement>(null);
@@ -941,6 +957,7 @@ export function Reader() {
                     embeddedNotebook={
                       isMobile && chromeState.activeReaderSheet === "notes"
                     }
+                    jotDock={isMobile && jotDock}
                     desktop={!isMobile}
                     commentPosition={commentPosition}
                     quote={noteQuote}
