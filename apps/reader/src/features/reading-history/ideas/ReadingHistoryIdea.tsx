@@ -10,13 +10,13 @@ import {
 import { ReaderControlMenu } from "@/features/reader/ReaderControlMenu";
 import { MEDIUM_DETENT } from "@/features/reader/ReaderDetentSheets";
 import { ReaderHeader } from "@/features/reader/ReaderHeader";
+import { BookHistory } from "@/features/reading-history/BookHistory";
 import type { Book } from "@/lib/db";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { createHistorySample } from "./history-sample";
 import { HistoryArc } from "./HistoryArc";
-import { HistoryDiary } from "./HistoryDiary";
 import { HistoryTrace } from "./HistoryTrace";
 
 /** `none` is Reader tools as they ship, with no History. */
@@ -60,7 +60,7 @@ export function ReadingHistoryIdea() {
 
   const page =
     variant === "diary" ? (
-      <HistoryDiary history={history} />
+      <BookHistory history={history} />
     ) : variant === "arc" ? (
       <HistoryArc history={history} />
     ) : (

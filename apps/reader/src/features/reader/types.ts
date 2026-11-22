@@ -6,7 +6,8 @@ export type ReaderSheetId =
   | "book-actions"
   | "search"
   | "settings"
-  | "notes";
+  | "notes"
+  | "history";
 
 /**
  * Reader-facing chapter metadata derived from the EPUB spine.

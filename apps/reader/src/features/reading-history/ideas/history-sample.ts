@@ -3,7 +3,17 @@ import {
   SAMPLE_CHAPTER_START_PAGES,
   SAMPLE_TOTAL_PAGES,
 } from "@/features/elements/specimens/sample-book-fixture";
-import type { HighlightColor } from "@/lib/highlight-constants";
+import {
+  chapterAt,
+  groupHistoryDays,
+  HISTORY_DAY,
+  historyMidnight as midnight,
+  type HistoryChapter,
+  type HistoryDay as ModelDay,
+  type HistoryMark as ModelMark,
+  type HistoryVisit as ModelVisit,
+  type ReadingHistory,
+} from "../reading-history";
 
 /**
  * A made-up history of reading the sample book, for the Reading history
@@ -12,58 +22,27 @@ import type { HighlightColor } from "@/lib/highlight-constants";
  * highlights and notes, and its reading status log.
  */
 
-export interface HistoryVisit {
-  id: string;
-  startedAt: number;
-  activeMs: number;
-  fromPage: number;
-  toPage: number;
-  device: "iPhone" | "iPad";
-}
+export type HistoryVisit = ModelVisit & { device: "iPhone" | "iPad" };
 
-export interface HistoryMark {
-  id: string;
-  at: number;
-  page: number;
-  kind: "highlight" | "note";
-  color: Exclude<HighlightColor, "invisible">;
-}
+export type HistoryMark = ModelMark & { page: number };
 
-export interface HistoryChapter {
-  index: number;
-  /** "The Pool of Tears", without "Chapter 2." */
-  title: string;
-  startPage: number;
-  endPage: number;
-}
+export type { HistoryChapter };
 
-export interface HistoryDay {
-  /** Midnight, local time. */
-  day: number;
+export type HistoryDay = Omit<ModelDay, "visits" | "marks"> & {
   visits: HistoryVisit[];
-  activeMs: number;
-  fromPage: number;
-  toPage: number;
   marks: HistoryMark[];
-  /** Read from earlier in the book than the reading had reached. */
-  wentBack: boolean;
-}
+};
 
-export interface ReadingHistorySample {
-  now: number;
-  addedAt: number;
-  startedAt: number;
-  totalPages: number;
-  currentPage: number;
-  chapters: HistoryChapter[];
+export type ReadingHistorySample = Omit<
+  ReadingHistory,
+  "visits" | "marks" | "days"
+> & {
   visits: HistoryVisit[];
   marks: HistoryMark[];
   /** Newest first. */
   days: HistoryDay[];
-  activeMs: number;
-}
+};
 
-const DAY = 86_400_000;
 const MINUTE = 60_000;
 
 // Days before today, the time of day, pages, minutes and device. Reading
@@ -106,15 +85,6 @@ const MARKS: [number, number, HistoryMark["kind"], HistoryMark["color"]][] = [
   [6, 95, "highlight", "yellow"],
 ];
 
-function midnight(time: number) {
-  const date = new Date(time);
-  return new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate(),
-  ).getTime();
-}
-
 function at(now: number, daysAgo: number, clock: string) {
   // Today's visit ended a few minutes ago.
   if (!clock) return now - 40 * MINUTE;
@@ -126,15 +96,30 @@ function at(now: number, daysAgo: number, clock: string) {
 }
 
 export function createHistorySample(now = Date.now()): ReadingHistorySample {
+  const chapters = SAMPLE_CHAPTER_ENTRIES.map((entry, index) => ({
+    index,
+    title: entry.title.replace(/^Chapter \d+\.\s*/, ""),
+    startPage: SAMPLE_CHAPTER_START_PAGES[index],
+    endPage:
+      (SAMPLE_CHAPTER_START_PAGES[index + 1] ?? SAMPLE_TOTAL_PAGES + 1) - 1,
+  }));
+  let reached = 0;
   const visits = VISITS.map(
-    ([daysAgo, clock, fromPage, toPage, minutes, device], index) => ({
-      id: `visit-${index}`,
-      startedAt: at(now, daysAgo, clock),
-      activeMs: minutes * MINUTE,
-      fromPage,
-      toPage,
-      device,
-    }),
+    ([daysAgo, clock, fromPage, toPage, minutes, device], index) => {
+      const wentBack = fromPage < reached - 1;
+      reached = Math.max(reached, toPage);
+      return {
+        id: `visit-${index}`,
+        startedAt: at(now, daysAgo, clock),
+        activeMs: minutes * MINUTE,
+        fromChapter: chapterAt({ chapters }, fromPage).index,
+        toChapter: chapterAt({ chapters }, toPage).index,
+        fromPage,
+        toPage,
+        wentBack,
+        device,
+      };
+    },
   );
   // Each mark is made during the visit that read its page.
   const marks = MARKS.map(([daysAgo, page, kind, color], index) => {
@@ -156,41 +141,6 @@ export function createHistorySample(now = Date.now()): ReadingHistorySample {
       color,
     };
   });
-  const chapters = SAMPLE_CHAPTER_ENTRIES.map((entry, index) => ({
-    index,
-    title: entry.title.replace(/^Chapter \d+\.\s*/, ""),
-    startPage: SAMPLE_CHAPTER_START_PAGES[index],
-    endPage:
-      (SAMPLE_CHAPTER_START_PAGES[index + 1] ?? SAMPLE_TOTAL_PAGES + 1) - 1,
-  }));
-
-  const days: HistoryDay[] = [];
-  let reached = 0;
-  for (const visit of visits) {
-    const day = midnight(visit.startedAt);
-    let entry = days.at(-1);
-    if (entry?.day !== day) {
-      entry = {
-        day,
-        visits: [],
-        activeMs: 0,
-        fromPage: visit.fromPage,
-        toPage: visit.toPage,
-        marks: [],
-        wentBack: false,
-      };
-      days.push(entry);
-    }
-    entry.visits.push(visit);
-    entry.activeMs += visit.activeMs;
-    entry.fromPage = Math.min(entry.fromPage, visit.fromPage);
-    entry.toPage = Math.max(entry.toPage, visit.toPage);
-    if (visit.fromPage < reached - 1) entry.wentBack = true;
-    reached = Math.max(reached, visit.toPage);
-  }
-  for (const mark of marks) {
-    days.find((day) => day.day === midnight(mark.at))?.marks.push(mark);
-  }
 
   return {
     now,
@@ -201,21 +151,12 @@ export function createHistorySample(now = Date.now()): ReadingHistorySample {
     chapters,
     visits,
     marks,
-    days: days.reverse(),
+    days: groupHistoryDays(visits, marks) as HistoryDay[],
     activeMs: visits.reduce((sum, visit) => sum + visit.activeMs, 0),
   };
 }
 
-export function chapterAt(
-  history: ReadingHistorySample,
-  page: number,
-): HistoryChapter {
-  return (
-    [...history.chapters]
-      .reverse()
-      .find((chapter) => chapter.startPage <= page) ?? history.chapters[0]
-  );
-}
+export { chapterAt };
 
 /** Minutes a day spent in each chapter, by the pages it read in each. */
 export function timeByChapter(history: ReadingHistorySample) {
@@ -239,4 +180,4 @@ export function timeByChapter(history: ReadingHistorySample) {
   }));
 }
 
-export const HISTORY_DAY = DAY;
+export { HISTORY_DAY };
