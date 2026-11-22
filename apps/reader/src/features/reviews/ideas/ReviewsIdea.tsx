@@ -102,13 +102,13 @@ function RateSheet({
       titleHidden
       fit
     >
-      <div className="px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-        <div className="flex items-start gap-4">
+      <div className="px-6 pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+        <div className="flex items-start gap-5">
           <div className="min-w-0 flex-1 pt-0.5">
             <h2 className="font-serif text-[22px] leading-[1.18] text-balance">
               You finished {review.title}
             </h2>
-            <p className="mt-1.5 text-[13px] text-muted-foreground">
+            <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
               {review.days} days and {hoursRead(review.hours)} of reading,{" "}
               {review.highlights} highlights.
             </p>
@@ -116,7 +116,7 @@ function RateSheet({
           <Cover review={review} className="h-[84px] w-[56px]" />
         </div>
 
-        <div className="mt-5 flex flex-col items-center">
+        <div className="mt-7 flex flex-col items-center">
           <StarRating
             value={rating}
             onChange={setRating}
@@ -124,7 +124,7 @@ function RateSheet({
           />
           <p
             aria-live="polite"
-            className="mt-0.5 h-5 font-serif text-[15px] text-muted-foreground italic"
+            className="mt-2 h-5 font-serif text-[15px] text-muted-foreground italic"
           >
             {rated ? RATING_WORDS[rating] : "Tap a star, or slide across them"}
           </p>
@@ -144,14 +144,14 @@ function RateSheet({
               rows={3}
               aria-label="Your review"
               placeholder="What will you remember about it?"
-              className="mt-4 block w-full resize-none rounded-2xl bg-foreground/[0.04] px-4 py-3 text-[15px] leading-[1.5] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="mt-6 block w-full resize-none rounded-2xl bg-foreground/[0.04] px-4 py-3.5 text-[15px] leading-[1.5] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
             />
             {highlights.length > 0 && (
-              <div className="mt-2.5">
+              <div className="mt-4">
                 <p className="text-[12.5px] text-muted-foreground">
                   Begin from a highlight
                 </p>
-                <div className="-mx-5 mt-1.5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+                <div className="-mx-6 mt-2 flex gap-2 overflow-x-auto px-6 pb-1 [scrollbar-width:none]">
                   {highlights.map((quote) => (
                     <button
                       key={quote}
@@ -174,7 +174,7 @@ function RateSheet({
           </div>
         </div>
 
-        <div className="mt-4 flex items-center gap-2">
+        <div className="mt-6 flex items-center gap-2">
           <span className="min-w-0 flex-1 text-[12.5px] text-muted-foreground">
             Finished {format(finishedOn(review), "d MMMM")}
           </span>
@@ -328,29 +328,29 @@ function ReviewEntry({ review }: { review: SampleReview }) {
   const [open, setOpen] = useState(false);
   const long = (review.words?.length ?? 0) > 150;
   return (
-    <li className="border-b border-border/50 py-5 last:border-b-0">
-      <div className="flex gap-3.5">
+    <li className="border-b border-border/50 py-7 last:border-b-0">
+      <div className="flex gap-4">
         <Cover review={review} className="h-[66px] w-[44px]" />
         <div className="min-w-0 flex-1">
           <h3 className="font-serif text-[17px] leading-snug">
             {review.title}
           </h3>
           <p className="text-[12.5px] text-muted-foreground">{review.author}</p>
-          <p className="mt-1.5 flex items-center gap-2 text-[12.5px] text-muted-foreground">
+          <p className="mt-2 flex items-center gap-2 text-[12.5px] text-muted-foreground">
             <Stars value={review.rating} className="text-foreground" />
             <span>Finished {format(finishedOn(review), "d MMM")}</span>
           </p>
         </div>
       </div>
       {review.quote && (
-        <blockquote className="mt-3.5 border-l-2 border-[var(--yellow-secondary)] pl-3 font-serif text-[15.5px] leading-[1.45] italic">
+        <blockquote className="mt-5 border-l-2 border-[var(--yellow-secondary)] pl-3 font-serif text-[15.5px] leading-[1.45] italic">
           “{review.quote}”
         </blockquote>
       )}
       {review.words && (
         <p
           className={cn(
-            "mt-3 text-[14.5px] leading-[1.55]",
+            "mt-4 text-[14.5px] leading-[1.6]",
             long && !open && "line-clamp-3",
           )}
         >
@@ -361,12 +361,12 @@ function ReviewEntry({ review }: { review: SampleReview }) {
         <button
           type="button"
           onClick={() => setOpen((shown) => !shown)}
-          className="mt-1.5 text-[13.5px] font-medium underline underline-offset-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          className="mt-2.5 text-[13.5px] font-medium underline underline-offset-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
         >
           {open ? "Show less" : "Show more"}
         </button>
       )}
-      <p className="mt-2.5 text-[12px] text-muted-foreground">
+      <p className="mt-4 text-[12px] text-muted-foreground">
         {review.days} days, {hoursRead(review.hours)} of reading,{" "}
         {review.highlights} highlights
       </p>
@@ -409,7 +409,7 @@ function ReviewsPageView() {
       <div className="mx-auto max-w-[34rem] px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-[calc(env(safe-area-inset-bottom)+5rem)]">
         <h1 className="font-serif text-[28px] leading-tight">Reviews</h1>
 
-        <section aria-label="Your ratings" className="mt-6">
+        <section aria-label="Your ratings" className="mt-9">
           <div className="flex items-center justify-center gap-1">
             <Laurel />
             <p className="font-serif text-[64px] leading-none tabular-nums">
@@ -417,11 +417,11 @@ function ReviewsPageView() {
             </p>
             <Laurel mirrored />
           </div>
-          <p className="mt-2 text-center text-[13px] text-muted-foreground">
+          <p className="mt-3 text-center text-[13px] text-muted-foreground">
             Your average over {rated.length} books
           </p>
 
-          <ol className="mx-auto mt-5 max-w-[17rem] space-y-1.5">
+          <ol className="mx-auto mt-7 max-w-[17rem] space-y-2.5">
             {spread.map((row) => (
               <li
                 key={row.stars}
@@ -440,14 +440,14 @@ function ReviewsPageView() {
             ))}
           </ol>
 
-          <dl className="-mx-5 mt-6 flex overflow-x-auto border-y border-border/60 px-5 py-3.5 [scrollbar-width:none]">
+          <dl className="-mx-5 mt-9 flex overflow-x-auto border-y border-border/60 px-5 py-5 [scrollbar-width:none]">
             {facts.map(([label, value]) => (
               <div
                 key={label}
-                className="shrink-0 border-l border-border/60 px-4 first:border-l-0 first:pl-0"
+                className="shrink-0 border-l border-border/60 px-5 first:border-l-0 first:pl-0"
               >
                 <dt className="text-[12px] text-muted-foreground">{label}</dt>
-                <dd className="mt-0.5 font-serif text-[15.5px] whitespace-nowrap">
+                <dd className="mt-1 font-serif text-[15.5px] whitespace-nowrap">
                   {value}
                 </dd>
               </div>
@@ -458,13 +458,13 @@ function ReviewsPageView() {
         {waiting.map((review) => (
           <div
             key={review.id}
-            className="mt-5 flex items-center gap-3.5 rounded-[18px] bg-foreground/[0.04] p-3.5"
+            className="mt-8 flex items-center gap-4 rounded-[20px] bg-foreground/[0.04] p-4"
           >
             <Cover review={review} className="h-[54px] w-[36px]" />
             <div className="min-w-0 flex-1">
               <p className="truncate font-serif text-[16px]">{review.title}</p>
               <p className="text-[12.5px] text-muted-foreground">
-                Finished {review.finishedDaysAgo} days ago, not rated yet
+                Finished {review.finishedDaysAgo} days ago
               </p>
             </div>
             <Button
@@ -478,7 +478,7 @@ function ReviewsPageView() {
           </div>
         ))}
 
-        <div className="mt-7 flex items-center justify-between gap-3">
+        <div className="mt-10 flex items-center justify-between gap-3">
           <h2 className="font-serif text-[19px]">{rated.length} books rated</h2>
           <div
             role="group"
@@ -498,7 +498,7 @@ function ReviewsPageView() {
             ))}
           </div>
         </div>
-        <ol className="mt-1">
+        <ol className="mt-2">
           {shown.map((review) => (
             <ReviewEntry key={review.id} review={review} />
           ))}

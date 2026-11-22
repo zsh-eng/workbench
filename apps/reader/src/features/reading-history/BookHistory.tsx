@@ -22,7 +22,7 @@ function hoursAndMinutes(ms: number) {
  * A chapter's name without its number: "CHAPTER II. The Pool of Tears" is
  * "The Pool of Tears". A title that is only its number stays.
  */
-function chapterName(title: string) {
+export function chapterName(title: string) {
   const name = title.replace(
     /^\s*(?:chapter|part|book)\s+(?:\d+|[ivxlcdm]+)\s*[.:–—-]?\s*/i,
     "",

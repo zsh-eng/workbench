@@ -17,11 +17,27 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { createHistorySample } from "./history-sample";
 import { HistoryArc } from "./HistoryArc";
+import { HistoryFolded, HistoryLedger, HistoryRail } from "./HistoryQuiet";
 import { HistoryTrace } from "./HistoryTrace";
 
 /** `none` is Reader tools as they ship, with no History. */
-type Variant = "none" | "trace" | "diary" | "arc";
-const VARIANTS: readonly Variant[] = ["none", "trace", "diary", "arc"];
+type Variant =
+  | "none"
+  | "rail"
+  | "ledger"
+  | "folded"
+  | "trace"
+  | "diary"
+  | "arc";
+const VARIANTS: readonly Variant[] = [
+  "none",
+  "rail",
+  "ledger",
+  "folded",
+  "trace",
+  "diary",
+  "arc",
+];
 
 const SAMPLE_BOOK: Book = {
   id: "sample",
@@ -40,8 +56,9 @@ const SAMPLE_BOOK: Book = {
 /**
  * Design ideas → Reading history. The phone Reader on the sample book with
  * Reader tools open; tools gain a History card, and History opens over them
- * as `?variant=` says: `trace`, `diary` or `arc`. `none` is the tools as
- * they ship. The history is made up (history-sample.ts).
+ * as `?variant=` says: `rail`, `ledger` or `folded` (the quiet ones),
+ * `trace`, `diary` or `arc`. `none` is the tools as they ship. The history
+ * is made up (history-sample.ts).
  */
 export function ReadingHistoryIdea() {
   const [params] = useSearchParams();
@@ -61,6 +78,12 @@ export function ReadingHistoryIdea() {
   const page =
     variant === "diary" ? (
       <BookHistory history={history} />
+    ) : variant === "rail" ? (
+      <HistoryRail history={history} />
+    ) : variant === "ledger" ? (
+      <HistoryLedger history={history} />
+    ) : variant === "folded" ? (
+      <HistoryFolded history={history} />
     ) : variant === "arc" ? (
       <HistoryArc history={history} />
     ) : (

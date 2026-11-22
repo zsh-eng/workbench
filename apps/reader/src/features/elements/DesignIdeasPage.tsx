@@ -468,6 +468,27 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
     },
     ideas: [
       {
+        id: "history-rail",
+        title: "Rail",
+        description:
+          "The Diary's facts, quietly. A hairline runs down the left with a dot for each day you read. A day is two small lines: the date, then its chapters, pages and the colours of its marks, with the time at the right. A pause thins the line to dots and says how long. One line at the top gives the total and the time left.",
+        src: "/debug/ideas/reading-history?variant=rail",
+      },
+      {
+        id: "history-ledger",
+        title: "Ledger",
+        description:
+          "A line a day: the date, a hair of the book with that day's pages inked, and the time. A month fits a screen. Tap a day and it opens to its chapters, pages and marks; the newest day starts open.",
+        src: "/debug/ideas/reading-history?variant=ledger",
+      },
+      {
+        id: "history-folded",
+        title: "Folded",
+        description:
+          "The last seven days a line each, and every month before as one line with its days, pages and time. Tap a month to open its days. A book read over half a year stays a short list.",
+        src: "/debug/ideas/reading-history?variant=folded",
+      },
+      {
         id: "history-trace",
         title: "Trace",
         description:
