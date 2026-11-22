@@ -400,9 +400,10 @@ frame:
   IntersectionObserver sees none of it, and snapping stays off until React
   Aria closes it; snapping back on would pull it up to its detent.
 - The target is the nearest snap position, as the browser's own smooth
-  scroll does. In iOS Safari the range runs past full height. The spring
-  heads for the snap marker, so a detent that moves during the move (the
-  sheet's height changed) still gets the sheet.
+  scroll does, never the end of the range as such: in a Safari tab the two
+  were once 40 px apart. The spring heads for the snap marker, so a detent
+  that moves during the move (the sheet's height changed) still gets the
+  sheet.
 - The browser's own `scrollend` events are held back while the spring runs,
   and one is sent when it ends, since React Aria waits for it.
 - A finger or a wheel stops the spring where it is and the browser's
@@ -414,6 +415,58 @@ Measured in iOS Safari the same way: opening to the menu, opening to medium,
 to full height and back fit response 0.342–0.346 s and ratio 1.00 (residuals
 0.5–2 pt), still after 453–486 ms, first frame +18–80 ms. Telegram's spring
 (`SPRINGS.snappy`) fits 0.266–0.279 s.
+
+**Two scrollers, one touch.** A sheet with a list in it is two scrollers:
+the sheet's own, which moves it, and the list. On iOS a touch belongs to
+one scroller from the moment the finger moves until it lifts, and never
+passes to another on the way. Which one is settled at the start: the
+innermost scroller under the finger that can move the way the finger goes.
+And a scroller that is still moving (momentum, a snap, a bounce back)
+takes the next touch whatever is under the finger, without touch events
+reaching the page. So each scroller has to be at rest, at its edge, at the
+moment the other should take over:
+
+- **The list scrolls only at full height.** Below it the list is
+  `overflow: hidden`, and the sheet's scroller is the only one that can
+  move. The overlay's `data-sheet-full` says when, from the scroll offset
+  (`trackSheetFull`). React Aria's `data-expanded` is an
+  IntersectionObserver's view of it: on up to 58 px early, and off once
+  the sheet's top edge is off the screen.
+- **Full height is the end of the sheet's travel, and the sheet does not
+  stretch there**: `overscroll-behavior-y: none` on the scroller, and an
+  overscroll pad of 100 dvh where React Aria has 100 vh, which in a Safari
+  tab left 40 px of travel past full height. UIKit's sheet does not
+  stretch at large either.
+- **The list hands a pull down to the sheet from rest at its top.** There
+  it overscrolls (`auto`), and iOS gives a pull down to the sheet when the
+  gesture starts. Scrolled away from its top it does not overscroll
+  (`none`, `holdContentAtTop`): a flick back stops at the top without a
+  bounce. It overscrolls again once that scroll has ended there
+  (`scrollend`, so never under a finger). Within 240 px of its end a list
+  is left alone and bounces as usual.
+
+The bug these fix (November 2026, Contents on a phone): a drag from medium
+carried the sheet past full height, where it stretched and sprang back for
+half a second. Each swipe in that time moved the sheet again, and the list
+stayed locked, since the sheet's top edge was off the screen. In the other
+direction a list flicked back to its top bounced, a pull down during the
+bounce stretched the list again, and the sheet stayed up.
+
+Measured on the iOS 27 simulator in Safari, the offsets of both scrollers
+read each frame. Before: dragged up from medium, the sheet ran to 857 of
+a range of 852 with full height at 812, and three pulls down in a row on a
+scrolled list left the list at −169 px and the sheet at full height. Now:
+the sheet stops at 812, the end of its range, with the finger still down;
+a swipe that starts 18 ms after the finger lifts scrolls the list; a list
+flicked back comes to its top at 0 and no lower; and a pull that starts
+37–62 ms after that scroll ends lowers the sheet to medium.
+
+One gap is left. For some tens of milliseconds after a scroll ends, iOS
+still treats the list as moving: a touch then catches it, sends no touch
+events, and stretches it, since by then it overscrolls again. In five runs
+of four pulls 20 ms apart that happened once. A list that goes past its
+top under a finger the page knows of is held again at once
+(`holdContentAtTop`), which covers the touches that are reported.
 
 **Why scroll, not transforms.** Animating the sheet with a transform (FLIP
 on the compositor) would run at 120 Hz on ProMotion, but React Aria's
@@ -432,6 +485,14 @@ a busy main thread drops frames.
   release spring.
 - 60 Hz on a 120 Hz phone, and an opening that lags in Chrome on Android
   ("Chrome on Android").
+- One gesture does not cross from the sheet to its list or back. A drag
+  that brings the sheet to full height stops there, and one that brings a
+  list to its top stops there; the next touch carries on, at once. UIKit
+  crosses within the gesture. On the web that takes one scroller for both,
+  and then a list cannot keep a place of its own below full height, as
+  Contents opens at the current chapter; or moving one of the two from
+  touch events, which do not arrive for a touch that catches a moving
+  scroller.
 
 ## Chrome on Android
 
@@ -666,7 +727,10 @@ presentation layer.
 5. **Content animates in place.** Rows collapse and expand on their own
    curve inside the sheet. A height change never scrolls the content.
 6. **Scroll or move.** At a partial detent a swipe moves the sheet; the
-   content scrolls only at full height.
+   content scrolls only at full height. Full height is the end of the
+   sheet's travel, and it does not stretch past it. At full height a pull
+   down on content at its top lowers the sheet; content flicked back to
+   its top stops there without a bounce ("Two scrollers, one touch").
 7. **The keyboard.** A field at a partial detent raises the sheet to full
    height on `SPRINGS.snappy`; when the field lets go the sheet returns to
    the detent nearest where it was, never the closed place, on the same

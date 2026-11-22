@@ -173,6 +173,60 @@ test("A sheet floats below full height and meets the edges at full height", asyn
   await expect.poll(box).toEqual({ float: 1, expanded: false });
 });
 
+// On a phone a touch belongs to one scroller for the whole gesture, and a
+// scroller that is still moving takes the next touch. The sheet could be
+// pushed past full height, and a list bounced at its top: while either
+// sprang back, the next swipe moved the wrong one.
+test("A list scrolls only at full height, where the sheet's travel ends, and stops at its own top", async ({
+  page,
+}) => {
+  const sheet = await openScenario(page, "long", "Long list");
+  const state = () =>
+    sheet.evaluate((element) => {
+      const scroller = element.closest<HTMLElement>("[data-sheet-scroll]")!;
+      const list = element.querySelector<HTMLElement>("[data-detent-scroll]")!;
+      const end = scroller.scrollHeight - scroller.clientHeight;
+      return {
+        full: !!element.closest("[data-sheet-full]"),
+        list: getComputedStyle(list).overflowY,
+        atEnd: Math.abs(end - scroller.scrollTop) < 2,
+        stretches: getComputedStyle(scroller).overscrollBehaviorY,
+      };
+    });
+  await expect
+    .poll(state)
+    .toEqual({ full: false, list: "hidden", atEnd: false, stretches: "none" });
+  await sheet.getByRole("button", { name: "Full height" }).click();
+  await waitForSheetToRest(sheet);
+  // Full height is the end of the sheet's travel: there is nowhere past it
+  // to be pushed to.
+  await expect
+    .poll(state)
+    .toEqual({ full: true, list: "auto", atEnd: true, stretches: "none" });
+
+  // Scrolled away from its top, the list does not overscroll, so a flick
+  // back stops at the top. Once that scroll has ended there, it does
+  // again: that is what hands a pull down to the sheet.
+  const scrollList = (top: number) =>
+    sheet.evaluate((element, top) => {
+      element.querySelector("[data-detent-scroll]")!.scrollTop = top;
+    }, top);
+  const overscroll = () =>
+    sheet.evaluate(
+      (element) =>
+        element.querySelector<HTMLElement>("[data-detent-scroll]")!.style
+          .overscrollBehaviorY,
+    );
+  await scrollList(300);
+  await expect.poll(overscroll).toBe("none");
+  await scrollList(0);
+  await expect.poll(overscroll).toBe("");
+
+  await sheet.getByRole("button", { name: "Medium", exact: true }).click();
+  await waitForSheetToRest(sheet);
+  await expect.poll(state).toMatchObject({ full: false, list: "hidden" });
+});
+
 // A leaving sheet rests just below the screen. Its exit once took that for
 // a sheet still on screen and sent it out again, without end, when Escape
 // closed it from full height.

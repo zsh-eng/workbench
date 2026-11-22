@@ -247,6 +247,128 @@ export function holdRestOnResize(scroller: HTMLElement): () => void {
 }
 
 /**
+ * Marks the overlay `data-sheet-full` while its sheet is at full height:
+ * at the end of its travel, give or take two pixels. A sheet's content
+ * scrolls only there ("Scroll or move" in docs/MOTION.md), so this mark is
+ * what lets it. It reads the scroll offset, which is exact and changes in
+ * the frame the sheet arrives.
+ *
+ * React Aria's `data-expanded` is an IntersectionObserver's view of the
+ * same thing, and differs at both ends: a sheet up to 58 px short of full
+ * height counts as expanded (the observer's margin for Safari's toolbar),
+ * and one whose top edge is off the screen does not. Returns a function
+ * that stops.
+ */
+export function trackSheetFull(
+  overlay: HTMLElement,
+  scroller: HTMLElement,
+): () => void {
+  let full: number | null = null;
+  let frame = 0;
+  const mark = () => {
+    overlay.toggleAttribute(
+      "data-sheet-full",
+      full !== null && scroller.scrollTop >= full - 2,
+    );
+  };
+  // Full height moves with the window: with Safari's toolbar, a turn, or
+  // the keyboard.
+  const measure = () => {
+    frame = 0;
+    full = sheetSnaps(scroller).find((snap) => snap.full)?.position ?? null;
+    mark();
+  };
+  const request = () => {
+    if (!frame) frame = requestAnimationFrame(measure);
+  };
+  measure();
+  const resize = new ResizeObserver(request);
+  resize.observe(scroller);
+  scroller.addEventListener("scroll", mark, { passive: true });
+  window.addEventListener("resize", request);
+  return () => {
+    cancelAnimationFrame(frame);
+    resize.disconnect();
+    scroller.removeEventListener("scroll", mark);
+    window.removeEventListener("resize", request);
+    overlay.removeAttribute("data-sheet-full");
+  };
+}
+
+/**
+ * Keeps a sheet's content from bouncing at its top, so that a pull down
+ * there always reaches the sheet.
+ *
+ * iOS gives a touch to one scroller for the whole gesture, and a scroller
+ * that is still moving takes the next touch whatever is under the finger.
+ * A list flicked back to its top bounces there for half a second, and a
+ * pull down in that time stretched the list again instead of lowering the
+ * sheet. So while the content is scrolled away from its top it does not
+ * overscroll (`overscroll-behavior-y: none`): it stops at the top, at rest.
+ * Once a scroll has ended there, with the finger lifted, it overscrolls
+ * again (the stylesheet's `auto`), which is what hands the next pull to
+ * the sheet. Not before: a finger still on the list would stretch it. Near
+ * its end the content is left alone, so the end of a long list bounces.
+ *
+ * The change reaches iOS a frame or two after the style is set. A touch
+ * that lands in that gap starts on a list that does not overscroll yet,
+ * and would stretch it once the change arrives. A list that goes past its
+ * top under a finger is that case, and is held again.
+ *
+ * Listens on the sheet's scroller for the scrolls of what is inside it.
+ * Does nothing where scrolls do not report their end (`scrollend`).
+ * Returns a function that stops.
+ */
+export function holdContentAtTop(scroller: HTMLElement): () => void {
+  if (!("onscrollend" in window)) return () => {};
+  const held = new Set<HTMLElement>();
+  const set = (content: HTMLElement, hold: boolean) => {
+    if (hold === held.has(content)) return;
+    if (hold) held.add(content);
+    else held.delete(content);
+    content.style.overscrollBehaviorY = hold ? "none" : "";
+  };
+  const contentOf = (event: Event) =>
+    event.target instanceof HTMLElement && event.target !== scroller
+      ? event.target
+      : null;
+  const onScroll = (event: Event) => {
+    const content = contentOf(event);
+    if (!content) return;
+    const range = content.scrollHeight - content.clientHeight;
+    // Not a list that scrolls down the page: a row that scrolls sideways.
+    if (range < 1) return;
+    const top = content.scrollTop;
+    if (top > range - Math.min(range / 2, 240)) set(content, false);
+    else if (top > 0 || (top < 0 && touching)) set(content, true);
+  };
+  const onScrollEnd = (event: Event) => {
+    const content = contentOf(event);
+    if (content && content.scrollTop <= 0) set(content, false);
+  };
+  /** A finger is down, as far as the page is told. */
+  let touching = false;
+  const onTouch = (event: TouchEvent) => {
+    touching = event.touches.length > 0;
+  };
+  // Scroll events do not bubble; they are caught on the way down.
+  const options = { capture: true, passive: true };
+  scroller.addEventListener("scroll", onScroll, options);
+  scroller.addEventListener("scrollend", onScrollEnd, options);
+  scroller.addEventListener("touchstart", onTouch, options);
+  scroller.addEventListener("touchend", onTouch, options);
+  scroller.addEventListener("touchcancel", onTouch, options);
+  return () => {
+    scroller.removeEventListener("scroll", onScroll, options);
+    scroller.removeEventListener("scrollend", onScrollEnd, options);
+    scroller.removeEventListener("touchstart", onTouch, options);
+    scroller.removeEventListener("touchend", onTouch, options);
+    scroller.removeEventListener("touchcancel", onTouch, options);
+    for (const content of held) content.style.overscrollBehaviorY = "";
+  };
+}
+
+/**
  * Moves a sheet that `springSheetScroller` drives to `top` on another
  * spring than its own, once: the keyboard's, when a field raises the sheet.
  */
@@ -321,9 +443,9 @@ export function snapPosition(
 
 /**
  * Where a smooth scroll to `top` comes to rest, and the marker that holds
- * it there, as the browser snaps at the end of a smooth scroll. On iOS
- * Safari the scroll range runs past full height, under the toolbar, so the
- * end of the range is not a rest.
+ * it there, as the browser snaps at the end of a smooth scroll. The end of
+ * the range is not taken for a rest: sheet.css makes it full height, but
+ * left to React Aria the range runs past it in a Safari tab.
  */
 function snapTarget(
   scroller: HTMLElement,

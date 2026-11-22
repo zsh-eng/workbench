@@ -51,11 +51,14 @@
 
 /* At a partial detent, a swipe on the content moves the sheet. The content
    scrolls only once the sheet is at its full height, as on iOS. A list that
-   scrolls itself, not in a ScrollArea, marks itself with data-detent-scroll. */
-.reader-sheet-overlay[data-expanded] .reader-sheet-body {
+   scrolls itself, not in a ScrollArea, marks itself with data-detent-scroll.
+   `data-sheet-full` is the sheet's scroll offset at the end of its travel
+   (trackSheetFull); React Aria's data-expanded comes on 58 px early and
+   goes off when the sheet's top edge leaves the screen. */
+.reader-sheet-overlay[data-sheet-full] .reader-sheet-body {
   overflow-y: auto;
 }
-.reader-sheet-overlay:not([data-expanded])
+.reader-sheet-overlay:not([data-sheet-full])
   .reader-sheet-body
   :is([data-slot="scroll-area-viewport"], [data-detent-scroll]) {
   overflow: hidden !important;
