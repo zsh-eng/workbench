@@ -75,10 +75,15 @@ export function Reader() {
   const fontParam = searchParams.get("font");
   const previewFontFamily =
     debugEnabled && isReadingFontId(fontParam) ? fontParam : null;
-  // The phone Notebook as a keyboard dock, for Design ideas: `?notebook=dock`;
+  // Jot on a phone as a keyboard dock, for Design ideas: `?jot=dock`, and
+  // `&keyboard=system` where a test has no on-screen keyboard to wait for.
   // Debug mode only.
-  const notebookDockIdea =
-    debugEnabled && searchParams.get("notebook") === "dock";
+  const jotDockIdea =
+    debugEnabled && searchParams.get("jot") === "dock"
+      ? searchParams.get("keyboard") === "system"
+        ? "system"
+        : "auto"
+      : false;
   // Paper for Design ideas and Debug: the curl, grain and show-through.
   const paper = resolvePaper(debugEnabled, usePaperPreference(), searchParams);
   // Set while the curl turns pages, so a tap turns the page the same way.
@@ -116,7 +121,14 @@ export function Reader() {
 
   const { state: chromeState, actions: chromeActions } =
     useReaderChromeState(isMobile);
-  const { chromeInteractionMode } = useInputBehavior();
+  // The iOS Simulator reports the Mac's mouse, so a phone there reads as a
+  // hover device: `?input=touch` reads it as the phone it stands for.
+  // Debug mode only.
+  const inputBehavior = useInputBehavior();
+  const chromeInteractionMode =
+    debugEnabled && searchParams.get("input") === "touch"
+      ? "touch"
+      : inputBehavior.chromeInteractionMode;
   useReaderPerformanceTraceRoute(bookId);
 
   const stageSlotRef = useRef<HTMLDivElement>(null);
@@ -945,7 +957,7 @@ export function Reader() {
                     embeddedNotebook={
                       isMobile && chromeState.activeReaderSheet === "notes"
                     }
-                    notebookDock={isMobile && notebookDockIdea}
+                    jotDock={isMobile && jotDockIdea}
                     desktop={!isMobile}
                     commentPosition={commentPosition}
                     quote={noteQuote}
@@ -1013,7 +1025,6 @@ export function Reader() {
                         currentChapterHref={currentChapterEntry?.href ?? ""}
                         onNavigateToHref={sessionActions.openTocHref}
                         notesPanel={notesPanel}
-                        notesDocked={isMobile && notebookDockIdea}
                         searchPanel={
                           <ReaderSearchPanel
                             search={search}

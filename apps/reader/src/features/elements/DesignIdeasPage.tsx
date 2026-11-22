@@ -513,9 +513,9 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
   composer: {
     current: {
       id: "composer-sheet",
-      title: "The field in the sheet",
+      title: "Jot on its island",
       description:
-        "What ships: the Notebook is a sheet with its note field at its head. Open Reader tools, then Notebook: the sheet rises above the keyboard when you tap the field, and the notes move with it.",
+        "What ships: tap the page, then Jot, and a small field floats above the keyboard. To look at your notes you put it away and open the Notebook, a sheet with a field of its own.",
       src: (bookId) => `/reader/${bookId}`,
       keyboard: true,
     },
@@ -524,15 +524,15 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
         id: "composer-dock-reader",
         title: "Notes take the keyboard's place",
         description:
-          "After Telegram's message field and its stickers, in the Reader with your own notes. Open Reader tools, then Notebook: the note field sits out of the sheet, above your notes, which are exactly as tall as the keyboard. Tap the field and the keyboard slides over the notes; the field does not move. The button at its left brings the notes back and puts the keyboard away, and shows the keyboard again. Save a note and the keyboard gives way to the notes, yours among them. Pull the handle up for all of the notebook, down to put it away; a tap on the page puts it away too.",
-        src: (bookId) => `/reader/${bookId}?notebook=dock`,
+          "After Telegram's message field and its stickers, in the Reader with your own notes. Tap the page, then Jot: the field is a bar on the keyboard. The button at its left puts the keyboard away and shows your notes in its place, exactly as tall, and brings the keyboard back; the field does not move. It is never taller: the whole Notebook is still Reader tools, then Notebook. Save a note you only wrote and you are back on the page; with your notes open, it joins them. A tap on the page puts it away.",
+        src: (bookId) => `/reader/${bookId}?jot=dock`,
         keyboard: true,
       },
       {
         id: "composer-dock",
         title: "The dock alone",
         description:
-          "The same dock on a made-up notebook, with nothing to open first. On a phone it uses the real keyboard; a browser without one draws a stand-in, so the motion can be judged at a desk.",
+          "The same dock on a made-up notebook: tap Jot. On a phone it uses the real keyboard; a browser without one draws a stand-in, so the motion can be judged at a desk.",
         src: "/debug/ideas/notes-keyboard",
         keyboard: true,
       },

@@ -146,7 +146,7 @@ export function ReaderNotes({
   margin,
   desktop,
   embeddedNotebook = false,
-  notebookDock = false,
+  jotDock = false,
   commentPosition,
   quote: incomingTarget,
   onClearQuote,
@@ -183,11 +183,12 @@ export function ReaderNotes({
   desktop: boolean;
   embeddedNotebook?: boolean;
   /**
-   * The phone Notebook as a keyboard dock, not a sheet: the field stays
-   * above entries that are as tall as the keyboard, which slides over
-   * them. A Design idea; Reader passes it in Debug mode.
+   * Jot on a phone as a keyboard dock, not the island's composer: the
+   * field is a bar over the keyboard, and a button beside it shows the
+   * entries in the keyboard's place, never taller. The Notebook stays its
+   * sheet. A Design idea; Reader passes it in Debug mode.
    */
-  notebookDock?: boolean;
+  jotDock?: false | "auto" | "system";
   quote: NoteTarget | null;
   onClearQuote: () => void;
   margin: {
@@ -209,7 +210,9 @@ export function ReaderNotes({
   onVisit: (page: number) => void;
 }) {
   const reduceMotion = useReducedMotion();
-  const docked = !desktop && notebookDock;
+  const docked = !desktop && Boolean(jotDock);
+  // The entries show in the dock's panel, not in the Notebook's sheet.
+  const dockPanel = docked && !embeddedNotebook;
   // In a sheet or the dock the field heads the entries.
   const embedded = embeddedNotebook || docked;
   // Book order by default, so the notebook opens where you are reading.
@@ -300,7 +303,10 @@ export function ReaderNotes({
     desktop || embeddedNotebook || notebook
       ? "none"
       : composing
-        ? "compose"
+        ? // The dock is the composer, and the island waits under it.
+          docked
+          ? "none"
+          : "compose"
         : mobileAnnotation
           ? annotationNote && !toolsRequested
             ? "note"
@@ -728,23 +734,45 @@ export function ReaderNotes({
   const close = useCallback(() => {
     void flush().catch(() => {});
     sidebarInput.current?.blur();
-    input.current?.blur();
+    // The dock takes its own field's focus as it leaves.
+    if (!docked) input.current?.blur();
     setNotebook(false);
     onActiveChange(false);
     mobileAnnotation?.close();
     setKeyboardOpen(false);
     setToolsRequested(false);
-  }, [flush, setNotebook, onActiveChange, mobileAnnotation]);
-  const backdropPress = useRef<{ x: number; y: number } | null>(null);
+  }, [flush, setNotebook, onActiveChange, mobileAnnotation, docked]);
   const dock = useKeyboardDock({
-    open: docked && notebook,
-    onDismiss: close,
-    fieldRef: sidebarInput,
+    open: docked && composing,
+    opensTo: "keyboard",
+    fieldRef: input,
+    keyboard: jotDock === "system" ? "system" : "auto",
   });
-  // Escape puts the dock away, as it closes a sheet. In the field it is
-  // the field's own: it cancels an edit first.
+  // Without an on-screen keyboard the entries stay in view under the field.
+  const dockEntriesShown =
+    dock.mode === "panel" || (dock.mode === "keyboard" && dock.bare);
+  // The entries are drawn when they are first shown, so Jot opens at once.
+  const [dockEntriesDrawn, setDockEntriesDrawn] = useState(false);
+  if (dockEntriesShown && !dockEntriesDrawn) setDockEntriesDrawn(true);
+  if (!dock.present && dockEntriesDrawn) setDockEntriesDrawn(false);
+  /** The entries took the keyboard's place at some point of this visit. */
+  const dockPanelVisited = useRef(false);
+  if (dock.mode === "panel") dockPanelVisited.current = true;
+  else if (!dock.present) dockPanelVisited.current = false;
+  // The chrome stays away until the dock has gone, as it does for the
+  // island, which may have a notice to show after it.
+  const dockPresent = dock.present;
+  const islandShown = useRef(false);
+  islandShown.current = islandState !== "none";
+  useLayoutEffect(() => {
+    if (!docked) return;
+    if (dockPresent) onMobileComposerPresenceChange(true);
+    else if (!islandShown.current) onMobileComposerPresenceChange(false);
+  }, [docked, dockPresent, onMobileComposerPresenceChange]);
+  // Escape puts the dock away. In the field it is the field's own: it
+  // cancels an edit first.
   useEffect(() => {
-    if (!docked || !notebook) return;
+    if (!docked || !composing) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
@@ -753,8 +781,11 @@ export function ReaderNotes({
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [docked, notebook, close]);
+  }, [docked, composing, close]);
   async function send() {
+    // Where the dock goes afterwards is settled by what shows at the tap.
+    const joinsEntries = docked && dockEntriesShown;
+    const returnsToEntries = docked && dockPanelVisited.current;
     const editing = Boolean(notes.editingId);
     const color = quote?.color;
     const words = draft.trim();
@@ -768,10 +799,16 @@ export function ReaderNotes({
     onClearQuote();
     mobileAnnotation?.close();
     if (notebook) {
-      // In the dock the keyboard gives way to the entries, the note among
-      // them. A sheet keeps the field for the next note.
-      if (docked) dock.show("panel");
-      else sidebarInput.current?.focus();
+      // A sheet keeps the field for the next note.
+      sidebarInput.current?.focus();
+      return;
+    }
+    // With the entries in view the note joins them. If they were looked
+    // at on this visit, the keyboard gives way to them again. A note that
+    // was only written returns to the page, as from the island.
+    if (joinsEntries) return;
+    if (returnsToEntries) {
+      dock.show("panel");
       return;
     }
     close();
@@ -891,12 +928,13 @@ export function ReaderNotes({
   // In a sheet below full height the body cannot be scrolled by a finger,
   // which moves the sheet, but it can be placed.
   const previousList = useRef({ notebook: false, ids: new Set<string>() });
+  const listOpen = notebook || (docked && composing);
   useLayoutEffect(() => {
     const previous = previousList.current;
     const container = listElement;
     const ids = new Set(entries.map((entry) => entry.id));
-    previousList.current = { notebook: notebook && !!container, ids };
-    if (!notebook || !container) return;
+    previousList.current = { notebook: listOpen && !!container, ids };
+    if (!listOpen || !container) return;
     const opened = !previous.notebook;
     const added = entries.find(
       (entry) =>
@@ -948,7 +986,7 @@ export function ReaderNotes({
     if (embedded) requestAnimationFrame(place);
   }, [
     entries,
-    notebook,
+    listOpen,
     listElement,
     restoredEntries,
     order,
@@ -978,8 +1016,9 @@ export function ReaderNotes({
     "rounded-xl border border-border/80 bg-background/95 p-3 text-sm shadow-sm";
   /** One note field for three surfaces: the phone's Notes Island, the
    * notebook (phone sheet or desktop sidebar), and the desktop margin. */
-  function renderNoteInput(surface: "island" | "notebook" | "margin") {
+  function renderNoteInput(surface: "island" | "notebook" | "margin" | "dock") {
     const inNotebook = surface === "notebook";
+    const inDock = surface === "dock";
     const island = surface === "island";
     const editingInComposer = !desktop && Boolean(notes.editingId);
     const sendButton = (
@@ -991,6 +1030,9 @@ export function ReaderNotes({
           !notes.ready || notes.saving || !hasDraftText || inlineEditing
         }
         onPointerDown={(event) => event.preventDefault()}
+        // A tap on iOS is also a mouse press, and that press would take
+        // the field's focus, and the keyboard, before the click.
+        onMouseDown={inDock ? (event) => event.preventDefault() : undefined}
         onClick={() => send()}
         className={`${desktop || island ? "relative" : "absolute right-0 bottom-0"} ${island ? "mb-0.5" : ""} flex size-8 shrink-0 items-center justify-center rounded-full bg-primary before:absolute before:content-[''] before:-inset-1.5 text-primary-foreground transition-[opacity,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transform-none ${hasDraftText ? "[transform:scale(1)] opacity-100 disabled:opacity-30" : "pointer-events-none [transform:scale(0.9)] opacity-0"}`}
       >
@@ -1039,15 +1081,18 @@ export function ReaderNotes({
     const field = (
       <NoteTextInput
         ref={inNotebook ? sidebarInput : input}
-        {...(inNotebook && docked ? dock.fieldProps : undefined)}
+        {...(inDock ? dock.fieldProps : undefined)}
         autoFocus={desktop ? open && !inNotebook : island}
         aria-label={editingInComposer ? "Edit note" : "Write a note"}
         placeholder="Write a note…"
         value={draft}
         disabled={!notes.ready || inlineEditing}
-        readOnly={notes.saving}
+        // Read-only, iOS puts the keyboard away and takes the focus: in the
+        // dock the keyboard stays until the save says where to go.
+        readOnly={notes.saving && !inDock}
         rows={1}
         onChange={(event) => {
+          if (inDock && notes.saving) return;
           const nextTarget = target ?? resolver.capture(pagination.spread);
           if (nextTarget) notes.change(event.target.value, nextTarget);
         }}
@@ -1103,7 +1148,8 @@ export function ReaderNotes({
       );
     // A sheet's field heads it, in the sheet's bar beside Back and the
     // order: a capsule that grows with the note, its send button inside.
-    if (inNotebook && embedded)
+    // The dock's bar holds the same capsule.
+    if ((inNotebook && embedded) || inDock)
       return (
         <div className="min-w-0 flex-1">
           {error}
@@ -1205,7 +1251,7 @@ export function ReaderNotes({
         // In a detent sheet the entries flow in the sheet, which scrolls
         // them once it is at full height.
         className={
-          embedded && !docked
+          embedded && !dockPanel
             ? "flex flex-col"
             : "flex min-h-0 flex-1 flex-col overflow-hidden"
         }
@@ -1246,7 +1292,7 @@ export function ReaderNotes({
         <div
           ref={listRef}
           className={
-            docked
+            dockPanel
               ? // The dock's panel has its own height: the entries scroll in it.
                 "relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-2 pb-[calc(env(safe-area-inset-bottom)+1rem)]"
               : embedded
@@ -1254,7 +1300,7 @@ export function ReaderNotes({
                 : `relative min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain p-4 ${desktop ? "flex-1" : ""}`
           }
           style={
-            docked
+            dockPanel
               ? undefined
               : {
                   minHeight:
@@ -1487,7 +1533,7 @@ export function ReaderNotes({
       order,
       desktop,
       embedded,
-      docked,
+      dockPanel,
       close,
       onVisit,
       reduceMotion,
@@ -1498,7 +1544,7 @@ export function ReaderNotes({
   return (
     <>
       {children(
-        docked ? null : embeddedNotebook ? (
+        embeddedNotebook ? (
           // The field, the order and the filters head the sheet in its bar,
           // so the entries take the rest of it. Space that removed entries
           // free shows below them.
@@ -1537,64 +1583,32 @@ export function ReaderNotes({
         ),
       )}
       {docked && (
-        <>
-          {dock.present && (
-            // A tap on the page puts the Notebook away. It goes by the
-            // pointer, since the page takes touches before they are clicks,
-            // and stays for the fall, so that tap ends here.
-            <div
-              aria-hidden="true"
-              data-notebook-dock-backdrop=""
-              className="fixed inset-0 z-[44]"
-              onPointerDown={(event) => {
-                backdropPress.current = { x: event.clientX, y: event.clientY };
-              }}
-              onPointerUp={(event) => {
-                const from = backdropPress.current;
-                backdropPress.current = null;
-                if (!from || !notebook) return;
-                if (
-                  Math.hypot(event.clientX - from.x, event.clientY - from.y) <
-                  12
-                )
-                  close();
-              }}
-              onPointerCancel={() => {
-                backdropPress.current = null;
-              }}
-            />
-          )}
-          <KeyboardDock
-            dock={dock}
-            label="Notebook"
-            bar={
-              <div className="flex items-end gap-1.5 px-2.5 pt-1 pb-2.5">
-                <button
-                  type="button"
-                  aria-label={
-                    dock.mode === "keyboard" ? "Show notebook" : "Show keyboard"
-                  }
-                  {...dock.toggleProps}
-                  className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-[scale,background-color] duration-150 ease-out hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-90"
-                >
-                  {dock.mode === "keyboard" ? (
-                    <NotebookText className="size-[21px]" strokeWidth={1.6} />
-                  ) : (
-                    <Keyboard className="size-[21px]" strokeWidth={1.6} />
-                  )}
-                </button>
-                {renderNoteInput("notebook")}
-                {/* Over the keyboard there are no entries to order. */}
-                {dock.mode !== "keyboard" && (
-                  <NotebookOrderMenu
-                    order={order}
-                    onChange={changeOrder}
-                    className="size-9"
-                  />
+        <KeyboardDock
+          dock={dock}
+          label="Jot a note"
+          bar={
+            <div className="flex items-end gap-1.5 px-2.5 pt-2.5 pb-2.5">
+              <button
+                type="button"
+                aria-label={
+                  dock.mode === "panel" ? "Show keyboard" : "Show notes"
+                }
+                {...dock.toggleProps}
+                className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-[scale,background-color] duration-150 ease-out hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-90"
+              >
+                {dock.mode === "panel" ? (
+                  <Keyboard className="size-[21px]" strokeWidth={1.6} />
+                ) : (
+                  <NotebookText className="size-[21px]" strokeWidth={1.6} />
                 )}
-              </div>
-            }
-            panel={
+              </button>
+              {renderNoteInput("dock")}
+            </div>
+          }
+          panel={
+            // The Notebook's sheet has the entries while it is open.
+            dockEntriesDrawn &&
+            !embeddedNotebook && (
               <>
                 {notebookEntries.length > 0 && (
                   <NotebookFilters
@@ -1607,9 +1621,9 @@ export function ReaderNotes({
                 )}
                 {notebookPanel}
               </>
-            }
-          />
-        </>
+            )
+          }
+        />
       )}
       {margin.enabled && !notebook && (
         <aside

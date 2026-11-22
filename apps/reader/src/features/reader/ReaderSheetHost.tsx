@@ -29,8 +29,6 @@ interface ReaderSheetHostProps {
   currentChapterHref: string;
   onNavigateToHref: (href: string) => boolean;
   notesPanel?: ReactNode;
-  /** The phone Notebook is a keyboard dock, drawn by ReaderNotes. */
-  notesDocked?: boolean;
   /** Book search, for the sidebar or a phone sheet page. */
   searchPanel?: ReactNode;
   /** Pages or Scroll (Debug mode), for Appearance's Page tab. */
@@ -66,7 +64,6 @@ export function ReaderSheetHost({
   onNavigateToHref,
   onCopyDebugDump,
   notesPanel,
-  notesDocked,
   searchPanel,
   layoutControl,
   paperControl,
@@ -183,7 +180,6 @@ export function ReaderSheetHost({
       onOpenSheet={onOpenSheet}
       onCloseSheet={onCloseSheet}
       renderPage={renderPage}
-      notesDocked={notesDocked}
     />
   );
 }

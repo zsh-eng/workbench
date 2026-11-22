@@ -2,26 +2,20 @@ import { KeyboardDock, useKeyboardDock } from "@/components/ui/keyboard-dock";
 import { SamplePage } from "@/features/elements/specimens/SamplePage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import {
-  ArrowUp,
-  ChevronDown,
-  ChevronUp,
-  Keyboard,
-  NotebookText,
-} from "lucide-react";
+import { ArrowUp, Keyboard, NotebookText, PencilLine } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { DrawnKeyboard } from "./DrawnKeyboard";
 
 /*
  * Design ideas → Notes and the keyboard, on a made-up notebook: the
- * keyboard dock's specimen. The note field sits above a notebook that is
- * as tall as the keyboard, after Telegram's stickers. Tap the field and
- * the keyboard slides over the notebook; the field does not move. The
- * button at its left brings the notebook back. Saving a note puts the
- * keyboard away, and the note is at the top of the notebook.
+ * keyboard dock's specimen. Jot opens a note field on the keyboard, after
+ * Telegram's message field. The button at its left shows the notes in the
+ * keyboard's place, as Telegram shows stickers, and brings the keyboard
+ * back; the field does not move. A note that was only written returns to
+ * the page; with the notes looked at, it lands at their top.
  * `?keyboard=drawn` always draws the stand-in keyboard, `system` never.
- * The Reader's own Notebook does the same with `?notebook=dock`.
+ * The Reader's own Jot does the same with `?jot=dock`.
  */
 
 type Color = "yellow" | "green" | "blue" | "magenta";
@@ -162,19 +156,24 @@ export function NotesKeyboardIdea() {
   const [open, setOpen] = useState(false);
   const dock = useKeyboardDock({
     open,
-    onDismiss: () => setOpen(false),
+    opensTo: "keyboard",
     keyboard: wanted === "drawn" || wanted === "system" ? wanted : "auto",
   });
   const [entries, setEntries] = useState(ENTRIES);
   const [text, setText] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("all");
+  const [saved, setSaved] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  /** The notes took the keyboard's place at some point of this visit. */
+  const looked = useRef(false);
+  if (dock.mode === "panel") looked.current = true;
+  else if (!dock.present) looked.current = false;
 
-  // It rises once the page is there, as it would from Reader tools.
   useEffect(() => {
-    const timer = window.setTimeout(() => setOpen(true), 300);
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved(false), 1600);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [saved]);
 
   // The field grows with its words, to five lines.
   useLayoutEffect(() => {
@@ -201,9 +200,15 @@ export function NotesKeyboardIdea() {
     ]);
     setText("");
     setFilter("all");
-    // The keyboard gives way to the notebook, with the note at its top.
-    dock.show("panel");
-    list.current?.scrollTo({ top: 0 });
+    if (looked.current) {
+      // The keyboard gives way to the notes, with the note at their top.
+      dock.show("panel");
+      list.current?.scrollTo({ top: 0 });
+      return;
+    }
+    // A note that was only written: back to the page.
+    setOpen(false);
+    setSaved(true);
   };
   const shown = entries.filter(
     (entry) => filter === "all" || entry.kind === filter,
@@ -214,28 +219,38 @@ export function NotesKeyboardIdea() {
       <SamplePage onTap={() => setOpen(false)} />
       {!open && (
         <div className="absolute inset-x-0 bottom-0 flex justify-center pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
-          <Button
-            variant="secondary"
-            className="rounded-full"
-            onClick={() => setOpen(true)}
-          >
-            Open notebook
-          </Button>
+          {saved ? (
+            <p
+              role="status"
+              className="grid h-10 place-items-center rounded-full bg-foreground px-4 text-[13px] font-medium text-background"
+            >
+              Saved to notebook
+            </p>
+          ) : (
+            <Button
+              variant="secondary"
+              className="rounded-full"
+              onClick={() => setOpen(true)}
+            >
+              <PencilLine aria-hidden="true" />
+              Jot
+            </Button>
+          )}
         </div>
       )}
       <KeyboardDock
         dock={dock}
-        label="Notebook"
+        label="Jot a note"
         standIn={
           wanted === "system" ? undefined : (
             <DrawnKeyboard fieldRef={dock.fieldRef} />
           )
         }
         bar={
-          <div className="flex items-end gap-1.5 px-2.5 pt-1.5 pb-2.5">
+          <div className="flex items-end gap-1.5 px-2.5 pt-2.5 pb-2.5">
             <button
               type="button"
-              aria-label={typing ? "Show notebook" : "Show keyboard"}
+              aria-label={typing ? "Show notes" : "Show keyboard"}
               {...dock.toggleProps}
               className={cn(ROUND, "text-muted-foreground")}
             >
@@ -256,36 +271,19 @@ export function NotesKeyboardIdea() {
               // 16 px: a smaller field makes Safari zoom the page.
               className="min-h-10 min-w-0 flex-1 resize-none rounded-[20px] bg-foreground/[0.05] px-4 py-[9px] text-[16px] leading-[22px] outline-none placeholder:text-muted-foreground"
             />
-            {ready ? (
+            {ready && (
               <button
                 type="button"
                 aria-label="Save note"
+                // The press must not take the field's focus before the save.
+                // On iOS a tap is a mouse press too.
+                onPointerDown={(event) => event.preventDefault()}
+                onMouseDown={(event) => event.preventDefault()}
                 onClick={save}
                 className={cn(ROUND, "bg-foreground text-background")}
               >
                 <ArrowUp className="size-5" strokeWidth={2.2} />
               </button>
-            ) : (
-              !typing && (
-                <button
-                  type="button"
-                  aria-label={
-                    dock.mode === "expanded"
-                      ? "Smaller notebook"
-                      : "Full-height notebook"
-                  }
-                  onClick={() =>
-                    dock.show(dock.mode === "expanded" ? "panel" : "expanded")
-                  }
-                  className={cn(ROUND, "text-muted-foreground")}
-                >
-                  {dock.mode === "expanded" ? (
-                    <ChevronDown className="size-[22px]" strokeWidth={1.6} />
-                  ) : (
-                    <ChevronUp className="size-[22px]" strokeWidth={1.6} />
-                  )}
-                </button>
-              )
             )}
           </div>
         }

@@ -1,8 +1,7 @@
 /*
- * The keyboard dock: a sheet whose head is the composer. It is as tall as
- * it ever gets and slides down by what is hidden (--dock-offset), so every
- * change of mode is one transform. The curve is the one Telegram gives a
- * move that follows the keyboard. The logic is in keyboard-dock.tsx.
+ * The keyboard dock: a composer over a panel as tall as the keyboard. It
+ * slides away by its own height, and the curve is the one Telegram gives
+ * a move that follows the keyboard. The logic is in keyboard-dock.tsx.
  */
 
 .keyboard-dock {
@@ -10,8 +9,7 @@
   inset-inline: 0;
   bottom: 0;
   z-index: 45;
-  display: flex;
-  flex-direction: column;
+  overflow: clip;
   max-width: 34rem;
   margin-inline: auto;
   border-radius: 26px 26px 0 0;
@@ -20,9 +18,40 @@
     0 0 0 0.5px color-mix(in srgb, var(--foreground) 10%, transparent),
     0 -18px 48px -24px color-mix(in srgb, var(--foreground) 32%, transparent);
   color: var(--foreground);
-  transform: translate3d(0, var(--dock-offset), 0);
   transition: transform 420ms cubic-bezier(0.38, 0.7, 0.125, 1);
   will-change: transform;
+}
+
+/* Below the window, and its shadow with it. */
+.keyboard-dock[data-keyboard-dock="hidden"] {
+  transform: translate3d(0, calc(100% + 48px), 0);
+}
+
+/*
+ * Opening to the keyboard, the surface rises with it and what it holds
+ * moves against it, so the field is in its place from the first frame.
+ */
+.keyboard-dock[data-arriving] {
+  transition: none;
+  animation: keyboard-dock-rise 420ms cubic-bezier(0.38, 0.7, 0.125, 1)
+    backwards;
+}
+
+.keyboard-dock[data-arriving] .keyboard-dock-inner {
+  animation: keyboard-dock-hold 420ms cubic-bezier(0.38, 0.7, 0.125, 1)
+    backwards;
+}
+
+@keyframes keyboard-dock-rise {
+  from {
+    transform: translate3d(0, 100%, 0);
+  }
+}
+
+@keyframes keyboard-dock-hold {
+  from {
+    transform: translate3d(0, -100%, 0);
+  }
 }
 
 /* As tall as the window, whatever the keyboard does to the viewport. */
@@ -36,34 +65,14 @@
   pointer-events: none;
 }
 
-.keyboard-dock[data-dragging] {
-  transition: none;
+.keyboard-dock-inner {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
 }
 
 .keyboard-dock-bar {
   flex: none;
-}
-
-/* The handle: pull up for all of the panel, down to put the dock away. */
-.keyboard-dock-handle {
-  display: grid;
-  height: 16px;
-  place-items: end center;
-  cursor: grab;
-  touch-action: none;
-}
-
-.keyboard-dock-handle span {
-  width: 36px;
-  height: 5px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--foreground) 16%, transparent);
-  transition: opacity 160ms ease-out;
-}
-
-/* Over the keyboard there is nothing to pull. */
-.keyboard-dock[data-keyboard-dock="keyboard"] .keyboard-dock-handle span {
-  opacity: 0;
 }
 
 .keyboard-dock-panel {
@@ -74,6 +83,7 @@
 
 .keyboard-dock-content {
   display: flex;
+  height: 100%;
   flex-direction: column;
   overflow: hidden;
   transition: opacity 180ms ease-out;
@@ -87,10 +97,8 @@
 /* A drawn keyboard rises from the foot of the window, as the real one. */
 .keyboard-dock-stand-in {
   position: absolute;
-  inset-inline: 0;
-  top: 0;
+  inset: 0;
   transform: translate3d(0, 105%, 0);
-  /* Gone once it is down: an expanded panel reaches below where it rests. */
   visibility: hidden;
   transition:
     transform 420ms cubic-bezier(0.38, 0.7, 0.125, 1),
@@ -108,5 +116,10 @@
   .keyboard-dock-stand-in,
   .keyboard-dock-content {
     transition: none;
+  }
+
+  .keyboard-dock[data-arriving],
+  .keyboard-dock[data-arriving] .keyboard-dock-inner {
+    animation: none;
   }
 }

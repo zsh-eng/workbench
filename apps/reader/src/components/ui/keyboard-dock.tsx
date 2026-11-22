@@ -6,7 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type PointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -15,31 +14,27 @@ import "./keyboard-dock.css";
 /*
  * A composer that keeps its place while what is under it changes, after
  * Telegram's message field and its sticker panel. The bar holds a text
- * field. Under it is a panel exactly as tall as the on-screen keyboard.
+ * field. Under it is a panel exactly as tall as the on-screen keyboard,
+ * and it is never taller: what needs a whole sheet has its own.
  *
- * - `panel`: the panel shows, as stickers do. The dock opens here.
- * - `keyboard`: the field has focus and the system keyboard has slid up
- *   over the panel. The bar does not move, because the panel already held
- *   the keyboard's room. When the keyboard leaves, however it leaves, the
- *   panel is there again.
- * - `expanded`: the panel at full height, the bar at its top.
+ * - `keyboard`: the field has focus and the system keyboard is over the
+ *   panel. When the keyboard leaves, however it leaves, the panel is there.
+ * - `panel`: the panel shows, as stickers do.
  * - `hidden`: put away, below the window.
  *
- * The field is always above where the keyboard will be before it takes
- * focus, so the browser has no reason to pan the page to it. The
- * keyboard's height is what the visual viewport lost, read each time it
- * shows and remembered, so the next open is already the right height.
- * Only `transform` animates.
+ * The bar does not move between the two, because the panel already holds
+ * the keyboard's room. The field is in its place before it takes focus,
+ * so the browser has no reason to pan the page to it. The keyboard's
+ * height is what the visual viewport lost, read each time it shows and
+ * remembered, so the next open is already the right height.
  */
 
-export type DockMode = "hidden" | "keyboard" | "panel" | "expanded";
+export type DockMode = "hidden" | "keyboard" | "panel";
 type ShownMode = Exclude<DockMode, "hidden">;
 
 const HEIGHT_KEY = "reader-keyboard-height-v2";
 /** Less than this lost from the viewport is a toolbar, not a keyboard. */
 const MIN_KEYBOARD = 120;
-/** The page that stays in view above an expanded panel. */
-const TOP_GAP = 56;
 /** The move between modes, and how long a closing dock stays mounted. */
 const MOVE_MS = 420;
 
@@ -64,8 +59,8 @@ export interface KeyboardDockControl {
   /** The text field in the bar. */
   fieldRef: RefObject<HTMLTextAreaElement | null>;
   /**
-   * Shows the keyboard, the panel or the expanded panel. Call it from the
-   * tap itself: a phone shows its keyboard only for a focus made there.
+   * Shows the keyboard or the panel. Call it from the tap itself: a phone
+   * shows its keyboard only for a focus made there.
    */
   show: (mode: ShownMode) => void;
   /** For the field: its own focus and blur move the dock too. */
@@ -87,19 +82,27 @@ export interface KeyboardDockControl {
   /** For KeyboardDock. */
   internal: {
     probeRef: RefObject<HTMLDivElement | null>;
-    onDismiss: () => void;
+    arriving: boolean;
   };
 }
 
 export function useKeyboardDock({
   open,
-  onDismiss,
+  opensTo = "panel",
   fieldRef: givenFieldRef,
   keyboard = "auto",
 }: {
+  /**
+   * The owner opens and closes the dock. Closing, the dock takes the
+   * field's focus itself: an owner that blurred the field first would
+   * show the panel on the way out.
+   */
   open: boolean;
-  /** A pull down on the handle asks to put the dock away. */
-  onDismiss: () => void;
+  /**
+   * What each opening shows. `keyboard` gives the field focus as the dock
+   * opens, so `open` must turn true within a tap.
+   */
+  opensTo?: ShownMode;
   /** The field's own ref, when its owner already keeps one. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   /**
@@ -108,36 +111,60 @@ export function useKeyboardDock({
    */
   keyboard?: "auto" | "drawn" | "system";
 }): KeyboardDockControl {
-  const [shown, setShown] = useState<ShownMode>("panel");
-  const [present, setPresent] = useState(open);
-  const [entered, setEntered] = useState(false);
+  const [shown, setShown] = useState<ShownMode>(opensTo);
+  const [wasOpen, setWasOpen] = useState(open);
+  // Closing, it stays for the fall.
+  const [leaving, setLeaving] = useState(false);
+  // Opening to the panel, it mounts below the window, then rises.
+  const [risen, setRisen] = useState(false);
+  // Opening to the keyboard, it is in its place at once and its surface
+  // rises under the bar: a field that moved as it took focus would have
+  // the browser pan the page to it.
+  const [arriving, setArriving] = useState(false);
+  if (wasOpen !== open) {
+    setWasOpen(open);
+    setLeaving(!open);
+    setArriving(open && opensTo === "keyboard");
+    if (open) setShown(opensTo);
+  }
+  const present = open || leaving;
   const [keyboardHeight, setKeyboardHeight] = useState(rememberedHeight);
   const [bare, setBare] = useState(false);
   const ownFieldRef = useRef<HTMLTextAreaElement | null>(null);
   const fieldRef = givenFieldRef ?? ownFieldRef;
   const probeRef = useRef<HTMLDivElement | null>(null);
-  const mode: DockMode = open && entered ? shown : "hidden";
+  const up = opensTo === "keyboard" ? open : open && risen;
+  const mode: DockMode = up ? shown : "hidden";
   const modeRef = useRef(mode);
   modeRef.current = mode;
   /** The keyboard has been seen since the field last took focus. */
   const keyboardSeen = useRef(false);
 
-  // It mounts below the window, then rises; closing, it stays for the fall.
   useEffect(() => {
     if (open) {
-      setPresent(true);
       let frame = requestAnimationFrame(() => {
-        frame = requestAnimationFrame(() => setEntered(true));
+        frame = requestAnimationFrame(() => setRisen(true));
       });
       return () => cancelAnimationFrame(frame);
     }
-    setEntered(false);
+    setRisen(false);
+    // By now the dock is hidden, so this blur does not ask for the panel.
+    fieldRef.current?.blur();
+  }, [open, fieldRef]);
+  useEffect(() => {
+    if (!leaving && !arriving) return;
     const timer = window.setTimeout(() => {
-      setPresent(false);
-      setShown("panel");
+      setLeaving(false);
+      setArriving(false);
     }, MOVE_MS + 40);
     return () => window.clearTimeout(timer);
-  }, [open]);
+  }, [leaving, arriving]);
+  // In the commit of the tap that opened it, so a phone shows its keyboard.
+  useLayoutEffect(() => {
+    if (!open || opensTo !== "keyboard") return;
+    keyboardSeen.current = false;
+    fieldRef.current?.focus({ preventScroll: true });
+  }, [open, opensTo, fieldRef]);
 
   const show = useCallback(
     (next: ShownMode) => {
@@ -213,10 +240,10 @@ export function useKeyboardDock({
           }
         }, 150);
       } else if (keyboardSeen.current) {
-        // The keyboard left and the field kept its focus (a hardware
-        // keyboard, or the system's own dismissal): the panel returns.
+        // The keyboard left and the field kept its focus: a hardware
+        // keyboard took over. The field stays, with the panel under it.
         keyboardSeen.current = false;
-        show("panel");
+        setBare(true);
       }
     };
     viewport.addEventListener("resize", read);
@@ -226,7 +253,7 @@ export function useKeyboardDock({
       viewport.removeEventListener("resize", read);
       viewport.removeEventListener("scroll", read);
     };
-  }, [present, show]);
+  }, [present]);
 
   // A field with focus and no keyboard after a moment: there is none.
   useEffect(() => {
@@ -247,7 +274,7 @@ export function useKeyboardDock({
     return () => window.clearTimeout(timer);
   }, [keyboard, mode]);
 
-  const internal = useMemo(() => ({ probeRef, onDismiss }), [onDismiss]);
+  const internal = useMemo(() => ({ probeRef, arriving }), [arriving]);
   return {
     mode,
     present,
@@ -281,119 +308,55 @@ export function KeyboardDock({
   className?: string;
 }) {
   const { mode, present, keyboardHeight, bare } = dock;
-  const { probeRef, onDismiss } = dock.internal;
-  const root = useRef<HTMLDivElement>(null);
+  const { probeRef, arriving } = dock.internal;
   const barRef = useRef<HTMLDivElement>(null);
   const [barHeight, setBarHeight] = useState(60);
-  const [windowHeight, setWindowHeight] = useState(() => window.innerHeight);
 
   useLayoutEffect(() => {
-    const probe = probeRef.current!;
-    const sizes = new ResizeObserver(() => {
-      setWindowHeight(probe.offsetHeight);
-      if (barRef.current) setBarHeight(barRef.current.offsetHeight);
-    });
-    sizes.observe(probe);
-    if (barRef.current) sizes.observe(barRef.current);
-    setWindowHeight(probe.offsetHeight);
-    if (barRef.current) setBarHeight(barRef.current.offsetHeight);
+    const element = barRef.current;
+    if (!element) return;
+    const sizes = new ResizeObserver(() => setBarHeight(element.offsetHeight));
+    sizes.observe(element);
+    setBarHeight(element.offsetHeight);
     return () => sizes.disconnect();
-  }, [probeRef, present]);
+  }, [present]);
 
-  // The dock is as tall as it ever gets and slides down by what is hidden,
-  // so a change of mode moves one transform.
-  const full = Math.max(barHeight + keyboardHeight, windowHeight - TOP_GAP);
-  const visible =
-    mode === "hidden"
-      ? -48
-      : mode === "expanded"
-        ? full
-        : barHeight + keyboardHeight;
-  const offset = full - visible;
-
-  // A drag on the handle: up expands, down from full height returns to
-  // the panel, and down from the panel puts the dock away.
-  const drag = useRef<{ y: number; at: number; start: number } | null>(null);
-  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (mode === "keyboard" || mode === "hidden" || event.button !== 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { y: event.clientY, at: event.timeStamp, start: offset };
-    root.current!.dataset.dragging = "";
-  };
-  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const from = drag.current;
-    if (!from) return;
-    const next = Math.min(
-      full - barHeight,
-      Math.max(0, from.start + event.clientY - from.y),
-    );
-    root.current!.style.setProperty("--dock-offset", `${next}px`);
-  };
-  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
-    const from = drag.current;
-    if (!from) return;
-    drag.current = null;
-    delete root.current!.dataset.dragging;
-    root.current!.style.setProperty("--dock-offset", `${offset}px`);
-    const moved = event.clientY - from.y;
-    const speed = moved / Math.max(1, event.timeStamp - from.at);
-    if (Math.abs(moved) < 6) return;
-    const down = moved > 48 || speed > 0.5;
-    const up = moved < -48 || speed < -0.5;
-    if (mode === "expanded" && down) dock.show("panel");
-    else if (mode === "panel" && down) onDismiss();
-    else if (mode === "panel" && up) dock.show("expanded");
-  };
-
+  const height = barHeight + keyboardHeight;
   // Under the keyboard there is only the surface: nothing shows through a
   // translucent keyboard, and nothing takes a tap.
   const covered = mode === "keyboard" && (!bare || Boolean(standIn));
   return (
     <>
-      {/* As tall as the window, keyboard or no: what the dock measures by. */}
+      {/* As tall as the window, keyboard or no: what the keyboard is
+          measured against. */}
       <div ref={probeRef} className="keyboard-dock-probe" aria-hidden="true" />
       <div
-        ref={root}
         role="region"
         aria-label={label}
         data-keyboard-dock={mode}
+        data-arriving={arriving ? "" : undefined}
+        // The Reader leaves a press in a composer to the composer.
+        data-note-composer=""
         inert={mode === "hidden"}
         className={cn("keyboard-dock", className)}
-        style={
-          {
-            height: full,
-            visibility: present ? undefined : "hidden",
-            "--dock-offset": `${offset}px`,
-            "--dock-keyboard": `${keyboardHeight}px`,
-          } as React.CSSProperties
-        }
+        style={{
+          height,
+          visibility: present ? undefined : "hidden",
+        }}
       >
         {present && (
-          <>
+          <div className="keyboard-dock-inner">
             <div ref={barRef} className="keyboard-dock-bar">
-              <div
-                className="keyboard-dock-handle"
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                onPointerCancel={onPointerUp}
-              >
-                <span />
-              </div>
               {bar}
             </div>
             <div
               className="keyboard-dock-panel"
-              style={{ height: full - barHeight }}
+              style={{ height: keyboardHeight }}
             >
               <div
                 className="keyboard-dock-content"
                 inert={covered}
                 data-covered={covered ? "" : undefined}
-                style={{
-                  height:
-                    mode === "expanded" ? full - barHeight : keyboardHeight,
-                }}
               >
                 {panel}
               </div>
@@ -402,13 +365,12 @@ export function KeyboardDock({
                   className="keyboard-dock-stand-in"
                   data-shown={mode === "keyboard" && bare ? "" : undefined}
                   aria-hidden="true"
-                  style={{ height: keyboardHeight }}
                 >
                   {standIn}
                 </div>
               )}
             </div>
-          </>
+          </div>
         )}
       </div>
     </>
