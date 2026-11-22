@@ -40,10 +40,10 @@ test.describe("the specimen", () => {
     page,
   }) => {
     const overKeyboard = await restingTop(page);
-    // Under the keyboard the notes take no tap and show nothing.
-    const notes = dock(page).locator(".keyboard-dock-content");
+    // With the keyboard up, the notes' tray is put away and takes no tap.
+    const notes = dock(page).locator("[data-keyboard-dock-tray]");
     await expect(notes).toHaveAttribute("inert", "");
-    await expect(notes).toHaveCSS("opacity", "0");
+    await expect(notes).toBeHidden();
 
     await page.getByRole("button", { name: "Show notes" }).click();
     await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "panel");
@@ -52,6 +52,13 @@ test.describe("the specimen", () => {
       page.getByRole("button", { name: "Highlights", exact: true }),
     ).toBeVisible();
     expect(await restingTop(page)).toBe(overKeyboard);
+    // The tray is its own surface, 8 px under the field's bar, and the
+    // field's bar has none: the page shows around it.
+    await expect(notes).toBeVisible();
+    await expect(dock(page).locator("[data-keyboard-dock-bar]")).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
     // As tall as the keyboard and no taller: the dock is all in view.
     await expect
       .poll(async () => {

@@ -1,57 +1,34 @@
 /*
- * The keyboard dock: a composer over a panel as tall as the keyboard. It
- * slides away by its own height, and the curve is the one Telegram gives
- * a move that follows the keyboard. The logic is in keyboard-dock.tsx.
+ * The keyboard dock: a composer that floats over the page, and under it a
+ * tray exactly as tall as the keyboard. Nothing is drawn behind the
+ * composer, as nothing is behind Telegram's message field: the field and
+ * its buttons are glass, and the page shows around them. The logic is in
+ * keyboard-dock.tsx; the measures and curves are Telegram's, read from a
+ * screen recording (packages/elements/docs/MOTION.md, "Telegram for iOS").
  */
 
 .keyboard-dock {
+  /* The keyboard's own rise, measured: no ease-in, and 95% there in 175 ms. */
+  --dock-rise: linear(
+    0,
+    0.29 8%,
+    0.5 16%,
+    0.645 24%,
+    0.75 32%,
+    0.865 46%,
+    0.93 60%,
+    0.975 80%,
+    1
+  );
   position: fixed;
   inset-inline: 0;
   bottom: 0;
   z-index: 45;
-  overflow: clip;
   max-width: 34rem;
   margin-inline: auto;
-  border-radius: 26px 26px 0 0;
-  background: var(--background);
-  box-shadow:
-    0 0 0 0.5px color-mix(in srgb, var(--foreground) 10%, transparent),
-    0 -18px 48px -24px color-mix(in srgb, var(--foreground) 32%, transparent);
   color: var(--foreground);
-  transition: transform 420ms cubic-bezier(0.38, 0.7, 0.125, 1);
-  will-change: transform;
-}
-
-/* Below the window, and its shadow with it. */
-.keyboard-dock[data-keyboard-dock="hidden"] {
-  transform: translate3d(0, calc(100% + 48px), 0);
-}
-
-/*
- * Opening to the keyboard, the surface rises with it and what it holds
- * moves against it, so the field is in its place from the first frame.
- */
-.keyboard-dock[data-arriving] {
-  transition: none;
-  animation: keyboard-dock-rise 420ms cubic-bezier(0.38, 0.7, 0.125, 1)
-    backwards;
-}
-
-.keyboard-dock[data-arriving] .keyboard-dock-inner {
-  animation: keyboard-dock-hold 420ms cubic-bezier(0.38, 0.7, 0.125, 1)
-    backwards;
-}
-
-@keyframes keyboard-dock-rise {
-  from {
-    transform: translate3d(0, 100%, 0);
-  }
-}
-
-@keyframes keyboard-dock-hold {
-  from {
-    transform: translate3d(0, -100%, 0);
-  }
+  /* The page shows, and takes taps, wherever the dock draws nothing. */
+  pointer-events: none;
 }
 
 /* As tall as the window, whatever the keyboard does to the viewport. */
@@ -71,55 +48,87 @@
   flex-direction: column;
 }
 
+/*
+ * The composer. It is in its place from its first frame, and only fades:
+ * a field that moved as it took focus would have the browser pan the page.
+ */
 .keyboard-dock-bar {
   flex: none;
+  pointer-events: auto;
+  animation: keyboard-dock-in 160ms ease-out backwards;
+  transition:
+    opacity 140ms ease-in,
+    transform 160ms ease-in;
 }
 
-.keyboard-dock-panel {
+.keyboard-dock[data-keyboard-dock="hidden"] .keyboard-dock-bar {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+  pointer-events: none;
+}
+
+@keyframes keyboard-dock-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The field and its buttons: glass over the page. */
+.keyboard-dock-glass {
+  background: color-mix(in srgb, var(--background) 84%, transparent);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--foreground) 14%, transparent),
+    0 6px 20px -8px color-mix(in srgb, var(--foreground) 30%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+}
+
+/* The keyboard's room: the trays sit in it, and it draws nothing itself. */
+.keyboard-dock-well {
   position: relative;
   flex: none;
-  overflow: hidden;
 }
 
-.keyboard-dock-content {
-  display: flex;
-  height: 100%;
-  flex-direction: column;
-  overflow: hidden;
-  transition: opacity 180ms ease-out;
-}
-
-.keyboard-dock-content[data-covered] {
-  opacity: 0;
-  transition-duration: 120ms;
-}
-
-/* A drawn keyboard rises from the foot of the window, as the real one. */
-.keyboard-dock-stand-in {
+/*
+ * A tray: what takes the keyboard's place. It rises from the bottom edge
+ * on the keyboard's curve a beat after the keyboard starts to leave, and
+ * falls faster than it rose, as the keyboard does.
+ */
+.keyboard-dock-tray {
   position: absolute;
   inset: 0;
-  transform: translate3d(0, 105%, 0);
+  display: flex;
+  flex-direction: column;
+  overflow: clip;
+  border-radius: 28px 28px 0 0;
+  background: var(--background);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--foreground) 12%, transparent),
+    0 -10px 36px -18px color-mix(in srgb, var(--foreground) 34%, transparent);
+  transform: translate3d(0, calc(100% + 40px), 0);
   visibility: hidden;
   transition:
-    transform 420ms cubic-bezier(0.38, 0.7, 0.125, 1),
-    visibility 0s 420ms;
+    transform 170ms cubic-bezier(0.5, 0, 0.9, 0.6),
+    visibility 0s 170ms;
 }
 
-.keyboard-dock-stand-in[data-shown] {
+.keyboard-dock-tray[data-shown] {
   transform: none;
   visibility: visible;
-  transition-delay: 0s;
+  pointer-events: auto;
+  transition:
+    transform 340ms var(--dock-rise) var(--dock-tray-wait, 0ms),
+    visibility 0s var(--dock-tray-wait, 0ms);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .keyboard-dock,
-  .keyboard-dock-stand-in,
-  .keyboard-dock-content {
+  .keyboard-dock-bar {
+    animation: none;
     transition: none;
   }
 
-  .keyboard-dock[data-arriving],
-  .keyboard-dock[data-arriving] .keyboard-dock-inner {
-    animation: none;
+  .keyboard-dock-tray,
+  .keyboard-dock-tray[data-shown] {
+    transition: none;
   }
 }

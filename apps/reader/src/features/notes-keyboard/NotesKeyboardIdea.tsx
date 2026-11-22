@@ -2,7 +2,13 @@ import { KeyboardDock, useKeyboardDock } from "@/components/ui/keyboard-dock";
 import { SamplePage } from "@/features/elements/specimens/SamplePage";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { ArrowUp, Keyboard, NotebookText, PencilLine } from "lucide-react";
+import {
+  ArrowUp,
+  ChevronDown,
+  Keyboard,
+  NotebookText,
+  PencilLine,
+} from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { DrawnKeyboard } from "./DrawnKeyboard";
@@ -247,49 +253,60 @@ export function NotesKeyboardIdea() {
           )
         }
         bar={
-          <div className="flex items-end gap-1.5 px-2.5 pt-2.5 pb-2.5">
-            <button
-              type="button"
-              aria-label={typing ? "Show notes" : "Show keyboard"}
-              {...dock.toggleProps}
-              className={cn(ROUND, "text-muted-foreground")}
-            >
-              {typing ? (
-                <NotebookText className="size-[22px]" strokeWidth={1.6} />
-              ) : (
-                <Keyboard className="size-[22px]" strokeWidth={1.6} />
-              )}
-            </button>
-            <textarea
-              ref={dock.fieldRef}
-              {...dock.fieldProps}
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              rows={1}
-              aria-label="Write a note"
-              placeholder="Write a note…"
-              // 16 px: a smaller field makes Safari zoom the page.
-              className="min-h-10 min-w-0 flex-1 resize-none rounded-[20px] bg-foreground/[0.05] px-4 py-[9px] text-[16px] leading-[22px] outline-none placeholder:text-muted-foreground"
-            />
-            {ready && (
+          // Telegram's measures: 8 px from the edges and from the tray
+          // below, 6 px between the field and its button.
+          <div className="flex items-end gap-1.5 p-2">
+            <div className="keyboard-dock-glass relative flex min-w-0 flex-1 items-end rounded-[20px] py-1 pr-10 pl-4">
+              <textarea
+                ref={dock.fieldRef}
+                {...dock.fieldProps}
+                value={text}
+                onChange={(event) => setText(event.target.value)}
+                rows={1}
+                aria-label="Write a note"
+                placeholder="Write a note…"
+                // 16 px: a smaller field makes Safari zoom the page.
+                className="min-h-8 min-w-0 flex-1 resize-none bg-transparent py-1 text-[16px] leading-6 outline-none placeholder:text-muted-foreground"
+              />
               <button
                 type="button"
-                aria-label="Save note"
-                // The press must not take the field's focus before the save.
-                // On iOS a tap is a mouse press too.
-                onPointerDown={(event) => event.preventDefault()}
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={save}
-                className={cn(ROUND, "bg-foreground text-background")}
+                aria-label={typing ? "Show notes" : "Show keyboard"}
+                {...dock.toggleProps}
+                className="absolute right-1 bottom-1 grid size-8 place-items-center rounded-full text-muted-foreground outline-none transition-[scale] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-90"
               >
-                <ArrowUp className="size-5" strokeWidth={2.2} />
+                {typing ? (
+                  <NotebookText className="size-[21px]" strokeWidth={1.6} />
+                ) : (
+                  <Keyboard className="size-[21px]" strokeWidth={1.6} />
+                )}
               </button>
-            )}
+            </div>
+            <button
+              type="button"
+              aria-label={ready ? "Save note" : "Close note field"}
+              // The press must not take the field's focus before the save.
+              // On iOS a tap is a mouse press too.
+              onPointerDown={(event) => event.preventDefault()}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => (ready ? save() : setOpen(false))}
+              className={cn(
+                ROUND,
+                ready
+                  ? "bg-foreground text-background"
+                  : "keyboard-dock-glass text-muted-foreground",
+              )}
+            >
+              {ready ? (
+                <ArrowUp className="size-5" strokeWidth={2.2} />
+              ) : (
+                <ChevronDown className="size-[22px]" strokeWidth={1.8} />
+              )}
+            </button>
           </div>
         }
         panel={
           <>
-            <div className="flex shrink-0 items-center gap-1 px-4 pb-1.5 text-[13px]">
+            <div className="flex shrink-0 items-center gap-1 px-4 pt-3 pb-1.5 text-[13px]">
               {FILTERS.map(([id, label]) => (
                 <button
                   key={id}

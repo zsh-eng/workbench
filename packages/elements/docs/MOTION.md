@@ -335,6 +335,48 @@ draws no frames still answers. Measured in Chrome at 390 × 844: the item
 passes its place by 2.1% at 233 ms, the page is blurred at 200 ms, the menu
 is gone 200 ms after a tap, and the toast is opaque at 300 ms.
 
+The message field and its keyboard, read frame by frame from a 60 fps
+screen recording of a chat (1290 × 2796 at 3×); no source was read for
+these:
+
+- **Layout**: nothing is drawn behind the field. The attach button, the
+  field and the microphone are glass capsules on the chat: 8 pt from the
+  screen's sides, 40 pt tall, 6 pt apart, and 8 pt above the keyboard or
+  the sticker panel. The field is fully round, its 17 pt text about 13 pt
+  in, and the button that swaps the keyboard for the stickers is inside
+  its right end. The panel is the full width, with top corners of about
+  30 pt.
+- **Keyboard up**: the field and the keyboard move as one, 382 pt, with no
+  ease-in: 41% of the way in the first frame that moves, 95% by 175 ms,
+  still by 350 ms. An exponential ease-out with a time constant near 58 ms.
+- **Keyboard to stickers**: the keyboard is gone within two frames, the
+  chat is bare for about 115 ms, then the panel rises from the bottom edge
+  in about 200 ms, slowing. The field drifts 17 pt down.
+- **Stickers to keyboard**: the panel drops in about 65 ms while the
+  keyboard rises.
+- **Away**: both fall in 110–180 ms, speeding up.
+
+On the web this is Reader's keyboard dock
+(`apps/reader/src/components/ui/keyboard-dock.tsx` and `.css`), with the
+notebook's entries where the stickers are. Three things differ, each for a
+reason:
+
+- The field only fades in, over 160 ms. A field that moves as it takes
+  focus makes Safari pan the page under it, so it is in its place before
+  the focus; the system brings the keyboard on its own curve.
+- Safari, and a web app on the Home Screen, put the form bar (previous,
+  next, done; about 50 pt) between a web field and the keys. The tray is as
+  tall as the keys and that bar together, so the field does not move when
+  one takes the other's place.
+- The tray waits 110 ms when it follows the keyboard, rises in 340 ms on a
+  `linear()` curve fitted to the keyboard's ease-out, and falls in 170 ms,
+  speeding up.
+
+Measured on the iOS 27 simulator in Safari (60 fps recording): the keyboard
+is out about 110 ms after the tap and the tray starts as it goes, at rest
+330 ms later; back the other way the tray is gone in under 100 ms while the
+keyboard rises for 300 ms. The field is in the same place in every frame.
+
 ## The web sheets
 
 React Aria's `Sheet` is a 200 dvh scroll container that snaps to its

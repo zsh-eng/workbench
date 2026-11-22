@@ -41,16 +41,19 @@ On phones one surface owns note capture. It never floats over plain reading.
   and moves the draft to the new passage, keeping its text.
 - Tapping a highlight that has a note shows the latest note with Edit, Delete,
   and the colour tools.
-- Writing opens the keyboard dock (`components/ui/keyboard-dock.tsx`): the
-  field is a bar on the keyboard, over a panel exactly as tall as the
-  keyboard. The button left of the field puts the keyboard away and shows
-  the notebook's entries in its place, and brings the keyboard back; the
-  field does not move, and the dock is never taller. A tap on the page or
-  Escape puts it away. Saving a note that was only written shows Saved to
-  notebook on the island and returns to plain reading; with the entries
-  asked for, the note joins them and the dock stays. Where no on-screen
-  keyboard comes, the entries show under the field. Deleting from the
-  island shows Note deleted with Undo inside the island.
+- Writing opens the keyboard dock (`components/ui/keyboard-dock.tsx`), laid
+  out after Telegram's message field: the field floats as glass over the
+  page, 8 px above the keyboard, with nothing drawn behind it. The button in
+  its right end puts the keyboard away and shows the notebook's entries on a
+  tray in the keyboard's place, exactly as tall, and brings the keyboard
+  back; the field does not move, and the dock is never taller. The round
+  button beside the field saves once there are words, and closes the dock
+  while there are none. A tap on the page or Escape puts it away too. Saving
+  a note that was only written shows Saved to notebook on the island and
+  returns to plain reading; with the entries asked for, the note joins them
+  and the dock stays. Where no on-screen keyboard comes, the entries show
+  under the field. Deleting from the island shows Note deleted with Undo
+  inside the island.
 - Debug mode only: `?jot=island` is the composer the dock replaced, a field
   on the island above the keyboard, kept to compare until the dock is
   settled.
