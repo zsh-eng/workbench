@@ -544,7 +544,7 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
         id: "reviews-finish",
         title: "Rate as you finish",
         description:
-          "The last page turns and a sheet asks how it was, with what the reading took. Five stars in halves: tap a star's left half or its right, or slide across the row; a word under them says what the rating means. Once there is a rating, a field for a few words appears, with your highlights to begin from. Save answers with a toast that can reopen it. Not now leaves the book finished and unrated.",
+          "The last page turns and a sheet asks how it was, with what the reading took. Five stars in halves: tap a star's left half or its right, or slide across the row. A tap fills them one after another, as Airbnb's do, each swelling as its turn comes, and a word under them says what the rating means; five ends with a small wave. Once there is a rating, your highlights appear as cards to keep one line with the review, over a field for a few words. Save answers with a toast that can reopen it. Not now leaves the book finished and unrated.",
         src: "/debug/ideas/reviews?view=finish",
       },
       {
