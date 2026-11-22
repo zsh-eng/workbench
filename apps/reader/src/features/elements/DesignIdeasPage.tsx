@@ -460,11 +460,11 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
   },
   history: {
     current: {
-      id: "history-none",
-      title: "No history",
+      id: "history-diary",
+      title: "Diary",
       description:
-        "What ships: Reader tools with Contents, Appearance, Notebook and Search. A book's reading shows only on Sessions, mixed with every other book's.",
-      src: "/debug/ideas/reading-history?variant=none",
+        "The choice, shipped as Reader tools → History, here on a made-up history. A reading journal: each day an entry with its date set large, the chapters it covered, its pages and time, the marks you made, and a thin strip of the book with those pages inked. Long pauses and going back are said in words, and the header gives the time left at your pace.",
+      src: "/debug/ideas/reading-history?variant=diary",
     },
     ideas: [
       {
@@ -475,18 +475,36 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
         src: "/debug/ideas/reading-history?variant=trace",
       },
       {
-        id: "history-diary",
-        title: "Diary",
-        description:
-          "A reading journal: each day an entry with its date set large, the chapters it covered, its pages and time, the marks you made, and a thin strip of the book with those pages inked. Long pauses and going back are said in words.",
-        src: "/debug/ideas/reading-history?variant=diary",
-      },
-      {
         id: "history-arc",
         title: "Arc",
         description:
           "As Sessions shows all your reading: the totals, with the time left at your pace; a line of how far through the book you were each day, climbing while you read and resting while you don't; the days you read; and the chapters your time went to.",
         src: "/debug/ideas/reading-history?variant=arc",
+      },
+    ],
+  },
+  reviews: {
+    current: {
+      id: "reviews-none",
+      title: "No reviews",
+      description:
+        "What ships: Finished is a reading status. The last page turns, a toast says the status changed, and nothing asks what you thought.",
+      src: "/debug/ideas/reviews?view=none",
+    },
+    ideas: [
+      {
+        id: "reviews-finish",
+        title: "Rate as you finish",
+        description:
+          "The last page turns and a sheet asks how it was, with what the reading took. Five stars in halves: tap a star's left half or its right, or slide across the row; a word under them says what the rating means. Once there is a rating, a field for a few words appears, with your highlights to begin from. Save answers with a toast that can reopen it. Not now leaves the book finished and unrated.",
+        src: "/debug/ideas/reviews?view=finish",
+      },
+      {
+        id: "reviews-page",
+        title: "Your reviews",
+        description:
+          "After Airbnb's reviews: your average set large in a wreath, how your ratings spread, three facts from your reading history, then each book with its stars, the day you finished it and your words, cut to three lines until you ask for more. A finished book with no rating waits at the top with Rate.",
+        src: "/debug/ideas/reviews?view=page",
       },
     ],
   },

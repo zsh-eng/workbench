@@ -126,6 +126,10 @@ const ReadingHistoryIdea = lazyPage(
   () => import("@/features/reading-history/ideas/ReadingHistoryIdea"),
   "ReadingHistoryIdea",
 );
+const ReviewsIdea = lazyPage(
+  () => import("@/features/reviews/ideas/ReviewsIdea"),
+  "ReviewsIdea",
+);
 const SyncHistoryIdea = lazyPage(
   () => import("@/features/sync-history/ideas/SyncHistoryIdea"),
   "SyncHistoryIdea",
@@ -389,6 +393,14 @@ function App() {
                       element={
                         <DebugPage>
                           <ReadingHistoryIdea />
+                        </DebugPage>
+                      }
+                    />
+                    <Route
+                      path="/debug/ideas/reviews"
+                      element={
+                        <DebugPage>
+                          <ReviewsIdea />
                         </DebugPage>
                       }
                     />
