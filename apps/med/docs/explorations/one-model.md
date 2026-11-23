@@ -14,8 +14,7 @@ a chat with its versions inline. It is not on `main`.
 What it showed:
 
 - A chat-first page is the wrong shape for Med. Med is review-first: the diff
-  is the content and the session is beside it
-  ([Claude desktop](claude-desktop.md), section 3, said this already).
+  is the content and the session is beside it.
 - The page had no pull requests, no file views, no search, and no instant
   send. Each is part of daily use.
 - The model under it was simpler than what the panes had, and that part was

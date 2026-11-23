@@ -47,7 +47,7 @@ an iPad's library is a wall of text cards of different heights. A layout
 - In this repository: the phone's retained `GradientArticleCard`
   (`apps/arctic/Sources/LibraryCards.swift`): a wide image above a title on
   an opaque surface, "so its contrast does not depend on the publisher's
-  photograph"; and [UI performance](../../../../UI_PERFORMANCE.md) on image
+  photograph"; and [Arctic performance](../../PERFORMANCE.md) on image
   sizes and decoding.
 
 Not read, so not used: Safari's Reading List and Favourites (no current

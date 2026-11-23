@@ -3,8 +3,7 @@
 Research of 2026-11-22. Subject: the look and feel of Linear (web, desktop and
 mobile), Anthropic's Claude apps (desktop and mobile) and Telegram (iOS,
 Android and Web A). Purpose: decide what Med removes, what it refines and what
-new interaction it adds. [claude-desktop.md](claude-desktop.md) covers the
-structure of the Claude desktop app's Code tab; this page is about craft.
+new interaction it adds.
 
 ## How to read the sources
 
@@ -170,7 +169,7 @@ animates, an effect runs for 3 s, a status emoji loops twice and stops [T-WA].
 
 ## What Med already has
 
-Quiet chrome ([quiet.md](quiet.md)), state by type in the sidebar (a working
+Quiet chrome, state by type in the sidebar (a working
 thread shimmers; a dot means "needs you" or "new since you looked"), a turn's
 work behind one row, a view that follows a streaming reply and lets go at the
 reader's first move, palettes that open without animation from the keyboard,

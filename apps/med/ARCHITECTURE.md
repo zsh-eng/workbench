@@ -832,9 +832,3 @@ merge editing, and branch changes other than the Commit tab are out of scope.
 3. `src/web/data/`: response guards, cache policy, projection, and note sync.
 4. `src/web/App.tsx`, `components/`, and `theme.stylex.ts`: layout and controls.
 5. `tests/` and `scripts/`: behavior and reproducible measurements.
-
-Measurements: [file browsing](docs/validation/FILE_BROWSING.md),
-[interactions](docs/validation/INTERACTIONS.md),
-[file opening](docs/validation/FILE_OPENING_SECOND_PASS.md),
-[vault index](docs/validation/VAULT_INDEX.md), and
-[media](docs/validation/MEDIA.md).

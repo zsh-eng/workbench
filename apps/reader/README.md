@@ -4,19 +4,8 @@ The web EPUB reader in [Workbench](../../README.md). Run commands in this
 folder, or use the Reader commands at the repository root.
 
 See [Architecture and performance principles](docs/ARCHITECTURE.md) for the
-current design decisions and validation approach.
-
-## Reusable project guides
-
-- [Local-first data and sync](../../LOCAL_FIRST.md) — durable writes, files, cache ownership and loading order.
-- [Reading time](../../READING_TIME.md) — activity-based sessions, idle limits and lifecycle rules.
-- [UI performance](../../UI_PERFORMANCE.md) — frame diagnostics, viewport preloading, compact images and measured limits.
-- [Adapting design references](../../DESIGN_REFERENCES.md) — turn a useful reference into testable behavior.
-
-These guides describe transferable patterns. They distinguish the web Reader's
-sync from Arctic's native sync, which covers library state, titles and tags only.
-
-Plans are in [ROADMAP.md](ROADMAP.md).
+current design decisions and validation approach, and [ROADMAP.md](ROADMAP.md)
+for upcoming work.
 
 ## Commands
 
@@ -24,10 +13,9 @@ Plans are in [ROADMAP.md](ROADMAP.md).
 | ------------------------ | -------------------------------------------------------------------------------------------- |
 | `bun run dev`            | Starts the dev server.                                                                       |
 | `bun run dev:local-data` | Starts it with your own library (see below).                                                 |
-| `bun run build`          | Type-checks and builds the app and Worker.                                                   |
+| `bun run build`          | Type-checks and builds the app and static Worker.                                            |
 | `bun run lint`           | Runs oxlint.                                                                                 |
 | `bun run test:client`    | Runs the client tests (Vitest with happy-dom and fake IndexedDB).                            |
-| `bun run test:server`    | Runs the Worker tests (Cloudflare Vitest integration).                                       |
 | `bun run test:e2e`       | Runs the Playwright tests on their own dev server, port 5190. Set `E2E_PORT` to use another. |
 | `bun run e2e:serve`      | Keeps that dev server running on `E2E_PORT`, so that each `test:e2e` starts warm.            |
 

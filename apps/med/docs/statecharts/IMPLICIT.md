@@ -3,9 +3,9 @@
 Status, 8 November 2026: an inventory, read from the code. Each entry is a
 flow whose states are spread over several flags or nullable fields instead of
 one value, so some combinations of them mean nothing, and the code must keep
-them from happening. [FINDINGS.md](FINDINGS.md) has the four flows modelled in
-TLA+: editor drafts, the Commit tab, sent comments, and the agent's queue
-(`AgentQueue.tla`, the first two rows below).
+them from happening. Four flows are modelled in TLA+: editor drafts, the Commit
+tab, sent comments, and the agent's queue (`AgentQueue.tla`, the first two rows
+below).
 
 How they were found: React state that is a boolean, a nullable value, or an
 empty string (four or more in one component), mutable flags in the host's

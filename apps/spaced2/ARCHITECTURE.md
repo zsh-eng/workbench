@@ -14,10 +14,10 @@ import Spaced code.
 - FSRS-6 runs through ts-fsrs 5.4.2 with the fitted client defaults. Existing
   due dates are preserved. Statistics use the user's local study day, starting
   at 04:00. See `docs/FSRS_OPTIMIZATION.md`.
-- The `spaced2` Worker serves the built frontend. Production auth, sync, images,
-  and devices use `https://api.zsheng.app` in `apps/sync-server`, with namespace
-  `spaced`. Local records and images use API-origin-scoped browser stores.
-  Legacy app record/file writes return 410; old D1/R2 data is retained for recovery.
+- The `spaced2` Worker (`server/index.ts`) serves the built frontend static
+  assets only. Production auth, sync, images, and devices use
+  `https://api.zsheng.app` in `apps/sync-server`, with namespace `spaced`.
+  Local records and images use API-origin-scoped browser stores.
   Google callback: `https://api.zsheng.app/api/auth/callback/google`.
 
 ## Local writes and sync
@@ -103,18 +103,11 @@ read no longer asks `/sync/v3/state` first.
 - `src/elements`: the Elements page at `/debug/elements` (see
   `../../docs/ELEMENTS.md`). It loads lazily and shows production components
   on sample data. Pages under `/debug/elements` do not start sync.
-- `server`: auth, file routes, schema-independent sync and retirement handler.
-- `drizzle`: current backend migrations.
-- `scripts`: import compiler, migration, optimizer and benchmark tooling.
-- `tests` and colocated tests: browser-DOM, IndexedDB and server regressions.
+- `server`: static asset Worker entrypoint.
+- `scripts`: import compiler (`spaced-compile.ts`), FSRS optimizer, and restore/IDB labs.
+- `tests` and colocated tests: browser-DOM and IndexedDB regressions.
 
 From Workbench, run `bun run test:spaced2` and `bun run build:spaced2`.
 Run browser checks for interaction changes. `wrangler.jsonc` remains the app's
-production configuration. Migration, restore and retirement evidence is in
-`docs/`; historical reports retain their original paths and commit IDs.
-
-The earlier Workbench import changed source ownership only. The shared-backend
-cutover on 4 October 2026 is documented in `../sync-server/MIGRATION.md`.
-That earlier source import did not change browser
-origins, storage keys, Worker names, secrets, account identities or production
-records. See `../../docs/SPACED_MIGRATION.md`.
+production configuration. The shared-backend cutover on 4 October 2026 is
+documented in `../sync-server/MIGRATION.md`.

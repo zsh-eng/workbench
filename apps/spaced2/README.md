@@ -9,8 +9,7 @@ there is no app-local lockfile or separate Git repository.
 # From the Workbench root
 bun install --frozen-lockfile
 bun run dev:spaced2
-# In a second terminal
-bun run dev:spaced2-server
+bun run dev:shared    # local sync-server + Reader + Spaced
 bun run test:spaced2
 bun run build:spaced2
 ```
@@ -19,12 +18,10 @@ Tests: `bun run test:spaced2` (Bun with happy-dom, about 6 s). The phone
 tab-bar check runs Vite in Chromium:
 `SPACED_BROWSER_PORT=<port> bun run --cwd apps/spaced2 test:browser`.
 
-The UI uses port 5180 and the local API uses port 8791. App-local environment
-files and Wrangler state stay in this directory and out of Git. Production
-remains `https://spaced2.zsheng.app`; `bun run deploy:spaced2` is an explicit
-production deployment. Moving this repository does not migrate production data.
-Read [architecture](ARCHITECTURE.md) and the
-[migration notes](../../docs/SPACED_MIGRATION.md).
+The UI uses port 5180; production auth, sync, and files use `https://api.zsheng.app`
+(`apps/sync-server`). Production frontend remains `https://spaced2.zsheng.app`;
+`bun run deploy:spaced2` is an explicit production deployment.
+Read [architecture](ARCHITECTURE.md).
 
 ## What is this?
 

@@ -89,17 +89,10 @@ uses `wrangler.production.jsonc` and secrets stored on the Worker. Deploy with
 frontends separately with their owning app commands.
 
 The production defaults in both clients select the shared API. An explicit empty
-`VITE_SHARED_API_URL` selects the legacy profile for recovery tooling; it must not
-be used for a normal release. Old app Workers return 410 for legacy record and
-file writes. Their old databases and buckets remain available for recovery.
-Reader's independent Arctic/auth routes remain available.
-
-The [migration guide](MIGRATION.md) records backup sizes, full remote verification,
-and repeatable commands. The [design](../../docs/SHARED_SYNC_PLAN.md) defines the
-account, namespace, and local-state contracts. Fresh sign-in and restore are
-required after the client switch; old local stores are preserved, but old outboxes
-are not replayed automatically. Production Google sign-in completion, Safari,
-and installed-PWA restore remain manual checks until recorded there.
+Legacy app Worker sync, file, auth, and Arctic routes have been retired;
+Reader and Spaced Workers serve static assets only. The
+[migration guide](MIGRATION.md) records the 4 October 2026 cutover backups and
+verification.
 
 ### Download timing lab
 
@@ -112,10 +105,9 @@ commands and results. It never runs against a remote API.
 
 ## Arctic native sign-in (local implementation)
 
-`/api/arctic/auth/start`, `/finish`, and `/exchange` reuse the native PKCE
-handoff in `packages/arctic-sync-server`. The wrapper selects the shared
-`__Secure-workbench.session_token` cookie; legacy Reader-hosted auth retains its
-old cookie name. Google returns to `/api/auth/callback/google`, then the native
+`/api/arctic/auth/start`, `/finish`, and `/exchange` implement the native PKCE
+handoff in `src/native-auth-routes.ts` using the shared
+`__Secure-workbench.session_token` cookie. Google returns to `/api/auth/callback/google`, then the native
 flow returns a 60-second, one-use code to `articles://auth/callback`.
 
 Migration `0003_native_auth.sql` adds only flow/code tables and expiry indexes.

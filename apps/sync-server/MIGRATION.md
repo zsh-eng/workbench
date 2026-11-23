@@ -257,4 +257,4 @@ an explicit pending-data recovery before retiring the old backend.
    freeze and reconciliation of new changes; switching URLs alone loses work.
    Resource deletion and Arctic migration remain separate.
 
-See the [shared service plan](../../docs/SHARED_SYNC_PLAN.md) for the full contract.
+See [README.md](README.md) for the live service contract.

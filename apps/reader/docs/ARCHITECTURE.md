@@ -12,8 +12,10 @@ content, and full pagination separately. Full pagination must complete, but it
 does not need to block the first spread.
 
 Preserve coherent rendering: stable page geometry, native text selection,
-correct fonts and images, and predictable controls. A faster intermediate frame
-is not a win if the visible page then shifts or the reading position changes.
+correct fonts and images, and predictable controls. Reader text must remain
+native flowing paragraph text in the DOM (never per-line block boxes that break
+triple-click selection). A faster intermediate frame is not a win if the visible
+page then shifts or the reading position changes.
 
 ## Complete pagination and reuse prepared work
 
@@ -38,10 +40,9 @@ competes with rendering; more parallel work is not automatically faster.
 
 Production Reader uses `https://api.zsheng.app` for auth, sync, files, and devices,
 with namespace `reader`. `apps/sync-server` owns that service. Browser stores are
-scoped to the API origin; legacy local stores remain intact after the fresh
-sign-in and restore. The Reader Worker serves assets and retains independent
-Arctic/auth routes. Legacy Reader record/file writes return 410; old remote stores
-remain for recovery. See the [migration evidence](../../sync-server/MIGRATION.md).
+scoped to the API origin. The Reader Worker (`server/index.ts`) serves static
+assets only; legacy Reader sync, file, auth, and Arctic routes have been retired.
+See the [migration evidence](../../sync-server/MIGRATION.md).
 
 Domain data lives in IndexedDB. Local writes must work without the network;
 the sync outbox records durable changes with those writes. The server stores
@@ -145,6 +146,5 @@ hypotheses.
 - [Reader pipeline and diagnostic tools](../src/features/reader/README.md)
 - [Performance metrics and benchmark evidence](../src/features/reader/PERFORMANCE.md)
 - [New-device restore: critical path, lab and results](NEW_DEVICE_RESTORE.md)
-- [Reader terminology and rendering invariants](CONTEXT.md)
 - [Agent workflow and current storage contracts](../AGENTS.md)
 - [Product and platform roadmap](../ROADMAP.md)

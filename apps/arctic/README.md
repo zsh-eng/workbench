@@ -239,7 +239,7 @@ stays with the article. A page opened above another starts its own visit; the
 covered page cannot pause or end it.
 
 Records use separate local files and background checkpoints. They are not synced.
-See [the reusable session guide](../../READING_TIME.md) for rules and tests.
+See [activity-time](../../packages/activity-time/README.md) for rules and tests.
 
 ## Favourites
 
@@ -291,8 +291,9 @@ and reads the copy back before it commits. The old file stays unchanged as a
 backup. An unreadable file is never copied or overwritten; Arctic keeps using it.
 
 `../sync-server` owns the shared auth/v3 routes at `https://api.zsheng.app`.
-Reader position sync, and HTML or image upload, are not implemented. See the [release boundaries](../../packages/arctic-sync-server/README.md)
-and the [measured SQLite journal](Sync/PERFORMANCE.md).
+Reader position sync, and HTML or image upload, are not implemented. See
+[sync-server](../sync-server/README.md) and the
+[measured SQLite journal](Sync/PERFORMANCE.md).
 
 ## Open from another app
 

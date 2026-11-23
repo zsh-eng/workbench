@@ -205,8 +205,6 @@ notes that open rendered, with the Vim editor a keystroke away. `med stop` stops
 
 Build a self-contained executable with `bun run build:executable` from `apps/med`.
 Browser assets and offline guides are included. Git and optional search helpers
-remain separate. See [setup and vault commands](docs/VAULTS.md),
-[index measurements](docs/validation/VAULT_INDEX.md), and
-[service validation](docs/validation/SERVICE.md).
+remain separate. See [setup and vault commands](docs/VAULTS.md).
 
 Run `med docs agents`, `med docs usage`, `med docs vaults`, or `med docs reference` for offline guides.

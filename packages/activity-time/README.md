@@ -11,8 +11,7 @@ shape. The package exports TypeScript source and works with React 18 and 19.
 - `@workbench/activity-time/react`: `useActivityTracker` and
   `useActivitySession`.
 
-[Reading time](../../READING_TIME.md) explains why the rule counts time
-between actions. This page is the contract.
+This page is the contract for how time between user actions is counted and stored.
 
 ## The rule
 
