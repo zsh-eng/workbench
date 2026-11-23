@@ -79,17 +79,23 @@ export function usePageTitle(title: string | undefined) {
 export function Tip({
   label,
   keys,
+  side,
   children,
 }: {
   label: string;
   keys?: string;
+  side?: "top" | "bottom" | "left" | "right";
   children: ReactElement;
 }) {
   return (
     <Tooltip.Root>
       <Tooltip.Trigger render={children} />
       <Tooltip.Portal>
-        <Tooltip.Positioner className="popup-layer" sideOffset={8}>
+        <Tooltip.Positioner
+          className="popup-layer"
+          sideOffset={side === "right" ? 10 : 8}
+          side={side}
+        >
           <Tooltip.Popup className="tooltip">
             {label}
             {keys && <kbd>{keys}</kbd>}
@@ -535,8 +541,8 @@ function syncAction(session: Session, status: SyncSummary) {
   };
 }
 
-/** The account and its places. In the sidebar it is a row with the name. */
-export function AccountMenu({ row = false }: { row?: boolean }) {
+/** The account and its places; in the rail it opens beside it. */
+export function AccountMenu({ rail = false }: { rail?: boolean }) {
   const session = useSession();
   const status = useStatusText();
   const navigate = useNavigate();
@@ -597,30 +603,19 @@ export function AccountMenu({ row = false }: { row?: boolean }) {
     );
   return (
     <Menu.Root modal={false}>
-      {row ? (
-        <Menu.Trigger
-          className="side-item side-account"
-          aria-label="Account"
-          render={<button type="button" />}
-        >
-          <span className="avatar">{face}</span>
-          <span className="side-name">{account.name || account.email}</span>
-        </Menu.Trigger>
-      ) : (
-        <Menu.Trigger
-          className="avatar"
-          aria-label="Account"
-          render={<button type="button" />}
-        >
-          {face}
-        </Menu.Trigger>
-      )}
+      <Menu.Trigger
+        className="avatar"
+        aria-label="Account"
+        render={<button type="button" />}
+      >
+        {face}
+      </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner
           className="popup-layer"
           sideOffset={8}
-          align={row ? "start" : "end"}
-          side={row ? "top" : "bottom"}
+          align="end"
+          side={rail ? "right" : "bottom"}
         >
           <Menu.Popup className="menu">
             <div className="menu-account" title={status.detail}>

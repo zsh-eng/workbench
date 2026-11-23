@@ -116,37 +116,32 @@ function useShow() {
 
 /**
  * The library's + button where a pointer reaches it: a popover under the
- * button, or beside the sidebar's row with its shortcut. A phone saves from
- * its bottom bar instead (`LinkDock`).
+ * button, or beside the rail. A phone saves from its bottom bar instead
+ * (`LinkDock`).
  */
-export function AddLinkButton({ row = false }: { row?: boolean }) {
+export function AddLinkButton({ rail = false }: { rail?: boolean }) {
   const [open, setOpen] = useState(false);
-  const button = row ? (
-    <button type="button" className="side-item side-add">
-      <Plus size={16} />
-      Save a link
-      <kbd aria-hidden>⌘V</kbd>
-    </button>
-  ) : (
-    <button type="button" className="icon-button" aria-label="Save a link">
-      <Plus size={20} />
-    </button>
-  );
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      {row ? (
-        <Popover.Trigger render={button} />
-      ) : (
-        <Tip label="Save a link" keys="⌘V">
-          <Popover.Trigger render={button} />
-        </Tip>
-      )}
+      <Tip label="Save a link" keys="⌘V" side={rail ? "right" : undefined}>
+        <Popover.Trigger
+          render={
+            <button
+              type="button"
+              className={rail ? "rail-item" : "icon-button"}
+              aria-label="Save a link"
+            >
+              {rail ? <Plus size={19} strokeWidth={1.8} /> : <Plus size={20} />}
+            </button>
+          }
+        />
+      </Tip>
       <Popover.Portal>
         <Popover.Positioner
           className="popup-layer"
           sideOffset={8}
-          align={row ? "start" : "end"}
-          side={row ? "right" : "bottom"}
+          align={rail ? "start" : "end"}
+          side={rail ? "right" : "bottom"}
         >
           <Popover.Popup className="menu link-popover">
             <LinkForm onDone={() => setOpen(false)} />

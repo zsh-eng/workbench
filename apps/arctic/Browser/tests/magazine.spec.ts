@@ -97,11 +97,11 @@ function layout(page: Page) {
 
 for (const size of [
   { width: 820, height: 1180, picture: 366 },
-  // From 840 px the sidebar takes its share
+  // From 840 px the rail takes its share
   // (packages/elements/docs/SIZE_CLASSES.md).
-  { width: 1024, height: 1366, picture: 348 },
-  { width: 1180, height: 820, picture: 426 },
-  { width: 1366, height: 1024, picture: 519 },
+  { width: 1024, height: 1366, picture: 438 },
+  { width: 1180, height: 820, picture: 516 },
+  { width: 1366, height: 1024, picture: 608 },
 ])
   test(`At ${size.width}×${size.height}, two columns of og:images, a lead, and links without one as site covers and a band`, async ({
     page,
@@ -109,8 +109,9 @@ for (const size of [
     await page.setViewportSize(size);
     await page.goto("/");
     await expect(page.locator(".card[data-id]")).toHaveCount(links.length);
-    // Pictures below the first screen load lazily.
-    await page.locator(".card").last().scrollIntoViewIfNeeded();
+    // Pictures below the first screen load lazily, as each comes near.
+    for (const card of await page.locator(".card").all())
+      await card.scrollIntoViewIfNeeded();
     await expect(page.locator(".cover img[data-loaded]")).toHaveCount(4);
     await expect(page.locator(".site-cover")).toHaveCount(4);
     const { columns, cells } = await layout(page);
@@ -195,27 +196,39 @@ test("A link saved on an iPad leads at once in its picture's place, which its og
       const states: string[] = [];
       (window as unknown as { states: string[] }).states = states;
       new MutationObserver(() => {
-        const card = document.querySelector<HTMLElement>(`.card[data-id="${id}"]`);
+        const card = document.querySelector<HTMLElement>(
+          `.card[data-id="${id}"]`,
+        );
         if (!card) return;
         const image = card.querySelector<HTMLImageElement>(".cover img");
         const state = `${card.dataset.kind} ${card.querySelector(".cover") ? "cover" : "none"} ${image ? (image.complete && image.naturalWidth ? "decoded" : "loading") : "empty"}`;
         if (states.at(-1) !== state) states.push(state);
-      }).observe(document.body, { subtree: true, childList: true, attributes: true });
+      }).observe(document.body, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      });
     }, id);
     await page.getByRole("button", { name: "Save a link" }).click();
     await page.getByPlaceholder("Paste a link").fill(site.story);
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const lead = page.locator(`.card[data-id="${id}"]`);
     await expect(lead).toHaveAttribute("data-kind", "lead");
-    await expect(lead.locator(".card-title")).toHaveText("How sea ice keeps time");
+    await expect(lead.locator(".card-title")).toHaveText(
+      "How sea ice keeps time",
+    );
     await page.waitForTimeout(500);
     const before = await layout(page);
-    await expect(lead.locator(".card-title")).toHaveText("The quiet clock of sea ice");
+    await expect(lead.locator(".card-title")).toHaveText(
+      "The quiet clock of sea ice",
+    );
     await page.waitForTimeout(500);
     const after = await layout(page);
     // One change: the empty place, then the decoded picture in it.
     expect(
-      await page.evaluate(() => (window as unknown as { states: string[] }).states),
+      await page.evaluate(
+        () => (window as unknown as { states: string[] }).states,
+      ),
     ).toEqual(["lead cover empty", "lead cover decoded"]);
     // The picture's place keeps its size and position; the grid keeps its
     // cells (the old lead is now a tile).
@@ -223,7 +236,10 @@ test("A link saved on an iPad leads at once in its picture's place, which its og
     expect(after.cells.map((cell) => cell.kind)).toEqual(
       before.cells.map((cell) => cell.kind),
     );
-    expect(after.cells[1]).toMatchObject({ kind: "tile", title: "A floe at dawn" });
+    expect(after.cells[1]).toMatchObject({
+      kind: "tile",
+      title: "A floe at dawn",
+    });
   } finally {
     await site.close();
   }

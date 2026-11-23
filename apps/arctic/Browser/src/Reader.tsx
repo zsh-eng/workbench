@@ -11,6 +11,7 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { cleanByline } from "./content";
+import { DeskFocus, DeskSteps, useDesk } from "./Desk";
 import { edits, editLibrary, folders, minutes, type Article } from "./articles";
 import { SIZES, getSettings, updateSettings } from "./settings";
 import {
@@ -75,6 +76,9 @@ function Page({
 }) {
   const session = useSession();
   const actions = useActions();
+  // At a desk an archived article gives way to the next in the list.
+  const desk = useDesk();
+  const leave = desk ? desk.afterLeave : onBack;
   const location = useLocation();
   const file = article.copy?.file;
   const prose = useRef<HTMLDivElement>(null);
@@ -148,7 +152,7 @@ function Page({
       else if (key === "f" && article.saved) void actions.favourite(article);
       else if (key === "e" && article.saved) {
         void actions.archive(article);
-        if (!article.archived) onBack();
+        if (!article.archived) leave();
       } else if (key === "o")
         window.open(article.url, "_blank", "noopener,noreferrer");
       else if (key === "=" || key === "+" || key === "-") {
@@ -396,6 +400,7 @@ function ReaderBar({
   onReveal?: (id: string) => void;
 }) {
   const compact = useCompact();
+  const desk = useDesk();
   const bar = useRef<HTMLDivElement>(null);
   const label = useMemo(() => {
     const path = (from ?? "/").split("?")[0];
@@ -476,8 +481,9 @@ function ReaderBar({
     );
   return (
     <div className="bar reader-bar" ref={bar}>
-      {back}
+      {desk ? <DeskSteps /> : back}
       {actions}
+      {desk && <DeskFocus />}
       <div className="progress" />
     </div>
   );
@@ -494,6 +500,8 @@ function ArticleActions({
   onReveal?: (id: string) => void;
 }) {
   const actions = useActions();
+  const desk = useDesk();
+  const leave = desk ? desk.afterLeave : onBack;
   return (
     <div className="actions">
       {article.copy && onReveal && (
@@ -523,7 +531,7 @@ function ArticleActions({
               aria-label={article.archived ? "Move to Saved" : "Archive"}
               onClick={() => {
                 void actions.archive(article);
-                if (!article.archived) onBack();
+                if (!article.archived) leave();
               }}
             >
               {article.archived ? (
@@ -537,7 +545,7 @@ function ArticleActions({
       )}
       <ArticleMenu
         article={article}
-        onRemoved={onBack}
+        onRemoved={leave}
         trigger={
           <button type="button" className="icon-button" aria-label="More">
             <MoreHorizontal size={19} />

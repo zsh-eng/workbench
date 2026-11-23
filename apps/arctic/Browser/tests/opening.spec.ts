@@ -132,6 +132,13 @@ test("Arctic opens from what is stored while every request stays open", async ({
     timeout: 3000,
   });
   await page.getByRole("button", { name: "Archive" }).first().click();
+  // In a wide window the next article opens beside the list; the library
+  // no longer has this one.
+  await expect(page.locator(".article-title")).not.toHaveText(
+    "The tundra in winter",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(`${origin}/`);
   await expect(
     page.locator(".card-title", { hasText: "The tundra" }),
   ).toBeHidden();

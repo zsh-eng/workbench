@@ -174,7 +174,7 @@ test("with room, the restore island folds away by the count", async ({
 /**
  * The controls of the library's bars that the island covers (the phone's
  * strip, the bar and the shelf's tabs, or the desk's bar, title and
- * sidebar), and its distance from the window's centre line.
+ * rail), and its distance from the window's centre line.
  */
 function underIsland(page: Page) {
   return page.evaluate(() => {
@@ -182,7 +182,7 @@ function underIsland(page: Page) {
     if (!open) return null;
     const island = open.getBoundingClientRect();
     const bars = document.querySelectorAll(
-      ".strip, .bar, .shelf, .desk-bar, .desk-head, .sidebar, .library-dock",
+      ".strip, .bar, .shelf, .desk-bar, .desk-head, .rail, .library-dock",
     );
     const covered = [...bars]
       .flatMap((bar) => [...bar.querySelectorAll("a, button, input")])
@@ -226,7 +226,7 @@ test("at every width, the restore island floats at the top centre, below the bar
       [600, 900, 142],
       [768, 1024, 142],
       [1024, 768, 68],
-      [1280, 800, 68],
+      [1280, 800, 8],
       [1920, 1080, 8],
     ] as const) {
       await page.setViewportSize({ width, height });

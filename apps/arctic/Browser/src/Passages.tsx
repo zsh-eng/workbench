@@ -85,7 +85,11 @@ export function Passages({
     const layer = ink.current;
     const root = prose.current;
     if (!ready || !layer || !root) return;
-    const created = createInk(layer, root, (colour) => `var(--hl-ink-${colour})`);
+    const created = createInk(
+      layer,
+      root,
+      (colour) => `var(--hl-ink-${colour})`,
+    );
     pen.current = created;
     return () => {
       created.destroy();
@@ -297,99 +301,226 @@ export function Passages({
       : bar?.mode === "passage"
         ? resolved.get(bar.id)
         : undefined;
-  if (!bar || !range || (bar.mode === "passage" && !passage)) return null;
+  const marks = (
+    <Minimap
+      prose={prose}
+      ready={ready}
+      passages={annotations.filter((item) => resolved.has(item.id))}
+      ranges={resolved}
+    />
+  );
+  if (!bar || !range || (bar.mode === "passage" && !passage)) return marks;
   const text =
     bar.mode === "selection"
       ? bar.range.toString()
       : (passage!.quote?.exact ?? "");
+  return (
+    <>
+      {marks}
+      {createPortal(
+        <FloatingBar range={range}>
+          <div className="passage-row">
+            <div className="colours" role="group" aria-label="Highlight colour">
+              {COLOURS.map((colour) => (
+                <button
+                  key={colour}
+                  type="button"
+                  className="colour"
+                  data-colour={colour}
+                  aria-label={`Highlight ${colour}`}
+                  aria-pressed={
+                    passage?.isHighlighted &&
+                    (passage.colour ?? "yellow") === colour
+                  }
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() =>
+                    passage
+                      ? void editAnnotation(session, passage, {
+                          colour,
+                          isHighlighted: true,
+                        }).catch(reportError)
+                      : void highlight(colour)
+                  }
+                />
+              ))}
+            </div>
+            <span className="passage-rule" />
+            <Tip label={passage?.note ? "Edit note" : "Add a note"}>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Note"
+                aria-expanded={bar.mode === "passage" && bar.note}
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() =>
+                  passage
+                    ? setBar({
+                        mode: "passage",
+                        id: passage.id,
+                        note: !(bar.mode === "passage" && bar.note),
+                      })
+                    : void highlight("yellow", true)
+                }
+              >
+                <StickyNote size={17} />
+              </button>
+            </Tip>
+            <Tip label="Copy">
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Copy"
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() =>
+                  void navigator.clipboard.writeText(text).then(
+                    () => showToast("Copied"),
+                    () => showToast("Arctic could not copy the text."),
+                  )
+                }
+              >
+                <Copy size={16} />
+              </button>
+            </Tip>
+            {passage && (
+              <Tip label="Remove">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Remove"
+                  onClick={() => void remove(passage)}
+                >
+                  <Trash2 size={16} />
+                </button>
+              </Tip>
+            )}
+          </div>
+          {passage && bar.mode === "passage" && (bar.note || passage.note) && (
+            <NoteEditor
+              key={passage.id}
+              value={passage.note}
+              autoFocus={bar.mode === "passage" && bar.note}
+              onSave={(note) =>
+                void editAnnotation(session, passage, { note }).catch(
+                  reportError,
+                )
+              }
+            />
+          )}
+        </FloatingBar>,
+        document.body,
+      )}
+    </>
+  );
+}
+
+/*
+ * The article's marks along the window's edges, after Matter for Web's
+ * annotations minimap: each passage on the right, each heading on the left,
+ * where it falls in the text. A mark shows its words on hover and goes to
+ * them on a click. The marks follow the page's height as it settles.
+ */
+function Minimap({
+  prose,
+  ready,
+  passages,
+  ranges,
+}: {
+  prose: RefObject<HTMLDivElement | null>;
+  ready: boolean;
+  passages: Annotation[];
+  ranges: Map<string, Range>;
+}) {
+  const [layout, setLayout] = useState<{
+    marks: { id: string; at: number; colour: string; text: string }[];
+    heads: { at: number; text: string; element: HTMLElement }[];
+  }>({ marks: [], heads: [] });
+  useEffect(() => {
+    const root = prose.current;
+    if (!ready || !root) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const height = document.documentElement.scrollHeight;
+      if (!height) return;
+      const at = (top: number) => (top + window.scrollY) / height;
+      setLayout({
+        marks: passages.flatMap((passage) => {
+          const range = ranges.get(passage.id);
+          const rect = range?.getBoundingClientRect();
+          if (!rect || (!rect.width && !rect.height)) return [];
+          return [
+            {
+              id: passage.id,
+              at: at(rect.top),
+              colour: passage.colour ?? "yellow",
+              text: passage.quote?.exact ?? passage.note,
+            },
+          ];
+        }),
+        heads: [...root.querySelectorAll<HTMLElement>("h2, h3")].map(
+          (element) => ({
+            at: at(element.getBoundingClientRect().top),
+            text: element.textContent?.trim() ?? "",
+            element,
+          }),
+        ),
+      });
+    };
+    const request = () => {
+      frame ||= requestAnimationFrame(measure);
+    };
+    measure();
+    const resize = new ResizeObserver(request);
+    resize.observe(root);
+    return () => {
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+    };
+  }, [prose, ready, passages, ranges]);
+
+  const go = (top: number) =>
+    window.scrollTo({
+      top: Math.max(0, top + window.scrollY - innerHeight * 0.3),
+      behavior: "smooth",
+    });
+  if (!layout.marks.length && layout.heads.length < 2) return null;
   return createPortal(
-    <FloatingBar range={range}>
-      <div className="passage-row">
-        <div className="colours" role="group" aria-label="Highlight colour">
-          {COLOURS.map((colour) => (
+    <>
+      {layout.marks.length > 0 && (
+        <div className="minimap minimap-passages" aria-label="Passages">
+          {layout.marks.map((mark) => (
             <button
-              key={colour}
+              key={mark.id}
               type="button"
-              className="colour"
-              data-colour={colour}
-              aria-label={`Highlight ${colour}`}
-              aria-pressed={
-                passage?.isHighlighted &&
-                (passage.colour ?? "yellow") === colour
-              }
-              onPointerDown={(event) => event.preventDefault()}
-              onClick={() =>
-                passage
-                  ? void editAnnotation(session, passage, {
-                      colour,
-                      isHighlighted: true,
-                    }).catch(reportError)
-                  : void highlight(colour)
-              }
+              className="minimap-mark"
+              data-colour={mark.colour}
+              style={{ top: `${mark.at * 100}%` }}
+              aria-label={mark.text}
+              data-text={mark.text.slice(0, 140)}
+              onClick={() => {
+                const rect = ranges.get(mark.id)?.getBoundingClientRect();
+                if (rect) go(rect.top);
+              }}
             />
           ))}
         </div>
-        <span className="passage-rule" />
-        <Tip label={passage?.note ? "Edit note" : "Add a note"}>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Note"
-            aria-expanded={bar.mode === "passage" && bar.note}
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={() =>
-              passage
-                ? setBar({
-                    mode: "passage",
-                    id: passage.id,
-                    note: !(bar.mode === "passage" && bar.note),
-                  })
-                : void highlight("yellow", true)
-            }
-          >
-            <StickyNote size={17} />
-          </button>
-        </Tip>
-        <Tip label="Copy">
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Copy"
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={() =>
-              void navigator.clipboard.writeText(text).then(
-                () => showToast("Copied"),
-                () => showToast("Arctic could not copy the text."),
-              )
-            }
-          >
-            <Copy size={16} />
-          </button>
-        </Tip>
-        {passage && (
-          <Tip label="Remove">
-            <button
-              type="button"
-              className="icon-button"
-              aria-label="Remove"
-              onClick={() => void remove(passage)}
-            >
-              <Trash2 size={16} />
-            </button>
-          </Tip>
-        )}
-      </div>
-      {passage && bar.mode === "passage" && (bar.note || passage.note) && (
-        <NoteEditor
-          key={passage.id}
-          value={passage.note}
-          autoFocus={bar.mode === "passage" && bar.note}
-          onSave={(note) =>
-            void editAnnotation(session, passage, { note }).catch(reportError)
-          }
-        />
       )}
-    </FloatingBar>,
+      {layout.heads.length >= 2 && (
+        <div className="minimap minimap-heads" aria-label="Headings">
+          {layout.heads.map((head, index) => (
+            <button
+              key={index}
+              type="button"
+              className="minimap-mark"
+              style={{ top: `${head.at * 100}%` }}
+              aria-label={head.text}
+              data-text={head.text.slice(0, 80)}
+              onClick={() => go(head.element.getBoundingClientRect().top)}
+            />
+          ))}
+        </div>
+      )}
+    </>,
     document.body,
   );
 }

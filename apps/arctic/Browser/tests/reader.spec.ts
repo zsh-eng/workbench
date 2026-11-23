@@ -32,8 +32,12 @@ test("a card without text says so once the text records are here", async ({
 
   await page.goto("/");
   const card = (title: string) =>
-    page.locator(".card", { has: page.locator(".card-title", { hasText: title }) });
-  await expect(card("A floe at dawn").locator(".source")).toContainText("1 min");
+    page.locator(".card", {
+      has: page.locator(".card-title", { hasText: title }),
+    });
+  await expect(card("A floe at dawn").locator(".source")).toContainText(
+    "1 min",
+  );
   await expect(card("The tundra in winter").locator(".no-text")).toBeVisible();
   await expect(card("A floe at dawn").locator(".no-text")).toHaveCount(0);
 });
@@ -257,7 +261,7 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   await page.keyboard.press("Escape");
   await page.reload();
   await eventually(async () => (await strokeOf("rose")) !== null).toBe(true);
-  await page.getByRole("button", { name: "Notes" }).click();
+  await page.getByRole("button", { name: "Notes", exact: true }).click();
   await expect(page.locator(".notes-panel .passage")).toHaveText([
     /Paragraph 3\. Sea ice formsFloes keep a calendar\./,
     /Paragraph 7\./,

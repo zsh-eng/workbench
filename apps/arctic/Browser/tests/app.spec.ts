@@ -56,11 +56,13 @@ test("shows the phone's library, with topics, search and folders", async ({
   );
   await expect(page.locator(".shelf-count")).toHaveText("2 articles");
 
+  // In a wide window the topics are a panel beside the rail.
+  await page.getByRole("button", { name: "Topics", exact: true }).click();
   await page.getByRole("button", { name: /^Nature/ }).click();
   await expect(page.locator(".card-title")).toHaveText([
     "The tundra in winter",
   ]);
-  await page.getByRole("button", { name: "All", exact: true }).click();
+  await page.getByRole("button", { name: /^Show all topics/ }).click();
 
   await page.keyboard.press("/");
   await page.keyboard.type("floe");
@@ -171,7 +173,10 @@ test("archive and favourite write records in the phone's format and keep its fie
     page.getByRole("button", { name: "Favourite" }).first(),
   ).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("e");
-  await expect(page).toHaveURL(/\/$/);
+  // In a wide window the list is beside the article: the next one opens.
+  await expect(page.locator(".article-title")).toHaveText(
+    "The tundra in winter",
+  );
   await expect(page.locator(".toast")).toContainText("Archived");
 
   // The first Archive may upload before its Undo; wait for the final state.

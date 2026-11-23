@@ -61,20 +61,21 @@ Are.na (their help pages did not describe their grids).
    1200 × 630 image shows whole. A square or tall image is shown whole,
    centred on the site's colour, instead of cut to a band.
 2. **Two columns on every iPad.** Columns follow the list's own width, not
-   the device: one below 600 px, two to 1,240 px, three above (a wide
+   the device: one below 600 px, two to 1,420 px, three above (a wide
    desktop window). `useColumns` measures the list before the first paint.
 
    | Screen           | Pictures (Cards) | Magazine pictures |      Lead |
    | ---------------- | ---------------: | ----------------: | --------: |
    | 820 × 1180       |        364 × 182 |         366 × 192 | 756 × 396 |
-   | 1024 × 1366      |        346 × 173 |         348 × 182 | 720 × 377 |
-   | 1180 × 820       |        273 × 137 |         426 × 223 | 568 × 297 |
-   | 1366 × 1024      |        335 × 168 |         519 × 272 | 692 × 362 |
+   | 1024 × 1366      |        281 × 141 |         438 × 229 | 584 × 306 |
+   | 1180 × 820       |        333 × 167 |         516 × 270 | 688 × 360 |
+   | 1366 × 1024      |        289 × 145 |         608 × 318 | 811 × 424 |
    | 678 (Split View) |        293 × 147 |         295 × 154 | 614 × 321 |
    | 504 (Split View) |       one column |         468 × 245 |           |
 
-   At 1366 a third column would make the pictures Cards' size again, so
-   three columns wait for a wider window.
+   The wide window's rail is 60 px where the sidebar was 240, so the
+   three-column width moved from 1,240 to 1,420 px: three still begin at a
+   1,480 px window, and an iPad Pro on its side keeps two.
 
 3. **A lead.** When the first link has a picture, it leads: the picture
    spans the row, with the title in large type and the description beside

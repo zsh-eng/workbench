@@ -253,8 +253,10 @@ sign-in page reports "X asks to sign in".
 
 ## Design
 
-One system with the phone app: the platform sans-serif for interface and
-reading, a neutral palette, hairline rules, and untreated publisher images.
+One system with the phone app: the platform sans-serif for the interface, a
+neutral palette, hairline rules, and untreated publisher images. Text reads in
+the platform sans-serif on a phone and in a book serif, justified, in a wide
+window.
 Glacier blue marks only small details, such as the favourite star and the
 reading progress. Each width gets the layout that suits its hands:
 
@@ -275,9 +277,11 @@ reading progress. Each width gets the layout that suits its hands:
   down while you read on. A selection turns that toolbar into the highlight
   bar, clear of the system's selection menu.
 - **Wide** (840 px and wider, the expanded class, in a window 480 px or
-  taller, so not a phone on its side). A sidebar holds Save a link, the
-  folders and topics with counts, Highlights, Reading time and the
-  account; the search, title and cards share one left edge.
+  taller, so not a phone on its side). A rail of icons (`src/Rail.tsx`)
+  holds Search, Save a link, the folders, Topics, Highlights, Reading time
+  and the account, each named on hover with its key; the search, title and
+  cards share one left edge. Topics open in a panel beside the rail, with a
+  field to find one.
 - Between the two, the large folder tabs and the top bar remain.
 
 A card is a 2:1 cover, the source line and the title. An article without a
@@ -290,11 +294,37 @@ title, and Settings). Magazine is the default on a touch screen wider than a
 phone, such as an iPad; Cards on a screen without touch; List on a phone. A choice this
 browser saved stays. Magazine gives each link's og:image the card: 1.91:1
 pictures in two columns on every iPad (one below 600 px of list, three from
-1,240 px), a lead when the first link has a picture, and links without one as
+1,420 px), a lead when the first link has a picture, and links without one as
 site covers (the title on the site's colour) or, in longer runs, a band of
 headlines in whole rows. Its pictures show how far this browser has read
 each article. [docs/MAGAZINE.md](docs/MAGAZINE.md) has the design, its
 references and its sizes.
+
+**The reading desk** (`src/Desk.tsx`), after Matter for Web's two panels. In
+a window 1,100 px or wider, an article opens beside the list it came from,
+with its folder, topic and search, and the rail stays at the left. The bar
+shows ↑ and ↓ and the place in the list ("12 of 640") in place of Back;
+archiving opens the next article, and an archived one keeps its place in the
+list until another opens. Focus (`Return`, a double-click on a row, or the
+bar's last button) slides the rail and the list away and centres the text;
+`Escape` brings them back. Below 1,100 px an article is a page of its own.
+
+**⌘K** (`src/Palette.tsx`) is one field for nearly everything: articles by
+title or site (first, up to 12), the folders and pages, light or dark, and
+what the page in view adds (`usePaletteCommands`; the desk adds focus, next
+and previous). The rail's Search opens it too.
+
+**Typography** in a wide window follows Bringhurst: the text is justified
+with hyphens (at least two letters before a break and three after) and
+`text-wrap: pretty`, in the platform serif (New York on a Mac), with oldstyle
+figures in running text and lining figures in headings; the source line is
+in spaced capitals. A phone keeps the sans-serif, ragged right. Each is a
+default: the Aa panel and Settings change them.
+
+**The minimap** (`Minimap` in `src/Passages.tsx`) marks each highlight on the
+window's right edge in its colour, and the headings on the left, at their
+places in the article. Pointing at a mark shows its words; clicking scrolls
+to it. It hides below 900 px.
 
 **Sheets.** On a phone, Notes, Text and theme, More and the account are
 React Aria sheets (`src/sheet.tsx`, after the EPUB Reader's). The
@@ -343,11 +373,14 @@ System, Light or Dark; a theme is a pair of palettes: Arctic (neutral), Flexoki
 settings are the font (system sans, `ui-serif`, or Iowan Old Style), size,
 line spacing, width and alignment.
 
-Shortcuts: `/` searches, `⌘V` saves a copied link, and `⌘Z` takes back a
-change while its toast offers Undo. In the reader, `F` favourites, `E` archives
-and returns, `O` opens the original, `H` highlights the selection, `-` and `=`
-change the text size (also in the Aa panel), and `Escape` returns. While a
-sheet, menu or popover is open, the keys are its.
+Shortcuts: `⌘K` finds an article or runs a command, `/` searches, `G` then
+`1` to `4` goes to a folder, `T` opens Topics, `⌘V` saves a copied link, and
+`⌘Z` takes back a change while its toast offers Undo. In the reader, `F`
+favourites, `E` archives and returns (or, at the reading desk, opens the next),
+`O` opens the original, `H` highlights the selection, `-` and `=` change the
+text size (also in the Aa panel), and `Escape` returns. At the reading desk,
+`J` and `K` (or `↓` and `↑`) step through the list, `Return` is focus and
+`Escape` leaves it. While a sheet, menu or popover is open, the keys are its.
 
 A library of 600 or more articles stays quick:
 

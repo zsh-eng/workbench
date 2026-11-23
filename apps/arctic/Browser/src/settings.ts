@@ -22,11 +22,13 @@ export type Settings = {
 const DEFAULT_SETTINGS: Settings = {
   appearance: "system",
   theme: "arctic",
-  font: "sans",
+  // A wide window reads as a book does: a serif, justified, as Matter for
+  // Web sets it. A phone's narrow column stays ragged in the sans.
+  font: widthClass() === "expanded" ? "serif" : "sans",
   size: 20,
   spacing: "normal",
   width: "normal",
-  align: "left",
+  align: widthClass() === "expanded" ? "justify" : "left",
   // A phone shows more of the library as a list; a tablet, such as an
   // iPad, shows each link's picture (docs/MAGAZINE.md). The shared size
   // classes decide (@workbench/elements/size-class).
@@ -113,6 +115,7 @@ export function applySettings() {
   root.dataset.theme = current.theme;
   root.dataset.mode = mode;
   root.style.setProperty("--reading-font", FONTS[current.font].stack);
+  root.dataset.readingFont = current.font;
   root.style.setProperty("--reading-size", `${current.size}px`);
   root.style.setProperty("--reading-leading", String(SPACING[current.spacing]));
   root.style.setProperty("--measure", `${WIDTHS[current.width]}px`);

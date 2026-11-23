@@ -113,19 +113,19 @@ for (const size of [
     await expect(page.locator(".sheet-overlay")).toHaveCount(0);
   });
 
-// The sidebar needs an expanded width (840 px) and a window taller than a
+// The rail needs an expanded width (840 px) and a window taller than a
 // phone on its side (480 px); packages/elements/docs/SIZE_CLASSES.md.
-for (const [width, height, sidebar] of [
+for (const [width, height, rail] of [
   [820, 1180, false],
   [1024, 1366, true],
   [1008, 532, true],
   [844, 390, false],
 ] as const)
-  test(`At ${width}×${height} the library ${sidebar ? "has" : "has no"} sidebar`, async ({
+  test(`At ${width}×${height} the library ${rail ? "has" : "has no"} rail`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/");
     await expect(page.getByText("A floe at dawn")).toBeVisible();
-    await expect(page.locator(".sidebar")).toHaveCount(sidebar ? 1 : 0);
+    await expect(page.locator(".rail")).toHaveCount(rail ? 1 : 0);
   });

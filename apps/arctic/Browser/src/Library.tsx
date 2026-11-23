@@ -1,14 +1,10 @@
 import {
-  Archive,
-  Bookmark,
-  Clock,
-  Highlighter,
-  History,
   LayoutGrid,
   LayoutPanelTop,
   List,
   Search,
   Star,
+  X,
 } from "lucide-react";
 import {
   memo,
@@ -60,6 +56,7 @@ import { idlePrefetchable, isCover, prefetch } from "./text";
 import { useProgress } from "./position";
 import { AccountMenu, CardMenu, CardMenuButton } from "./ui";
 import { RestoreIsland } from "./RestoreIsland";
+import { Rail, RAIL_ICONS } from "./Rail";
 
 export function Library({ folder }: { folder: Folder }) {
   const articles = useArticles();
@@ -220,15 +217,13 @@ export function Library({ folder }: { folder: Folder }) {
     <button
       key={name ?? ""}
       type="button"
-      className={wide ? "side-item" : "topic"}
+      className="topic"
       aria-pressed={topic === name}
       onClick={() => setTopic(name === null || topic === name ? null : name)}
     >
       {label}
-      {(name !== null || compact || wide) && (
-        <span className={wide ? "side-count" : undefined} aria-hidden>
-          {n.toLocaleString()}
-        </span>
+      {(name !== null || compact) && (
+        <span aria-hidden>{n.toLocaleString()}</span>
       )}
     </button>
   );
@@ -306,60 +301,39 @@ export function Library({ folder }: { folder: Folder }) {
     </div>
   );
 
-  // A wide window: the folders, topics and places in a sidebar, so nothing
+  // A wide window: the folders, topics and places in the rail, so nothing
   // scrolls out of reach and the page has one left edge.
   if (wide)
     return (
       <div className="desk">
-        <aside className="sidebar">
-          <Link to="/" className="brand">
-            <img src="/icon-64.png" alt="" />
-            Arctic
-          </Link>
-          <AddLinkButton row />
-          <nav className="side-group" aria-label="Library">
-            {folders.map((item) => (
-              <Link
-                key={item.id}
-                to={
-                  item.path + (query ? `?q=${encodeURIComponent(query)}` : "")
-                }
-                className="side-item"
-                aria-current={item.id === folder ? "page" : undefined}
-              >
-                {FOLDER_ICONS[item.id]}
-                {item.title}
-                <span className="side-count" aria-hidden>
-                  {counts[item.id].toLocaleString()}
-                </span>
-              </Link>
-            ))}
-          </nav>
-          {showTopics && (
-            <div className="side-group" role="group" aria-label="Topics">
-              <h2 className="side-label">Topics</h2>
-              {topicButton(null, "All", shelf.length)}
-              {topics.map(([name, n]) => topicButton(name, name, n))}
-            </div>
-          )}
-          <nav className="side-group side-end" aria-label="Places">
-            <Link to="/highlights" className="side-item">
-              <Highlighter size={16} />
-              Highlights
-            </Link>
-            <Link to="/reading" className="side-item">
-              <Clock size={16} />
-              Reading time
-            </Link>
-            <AccountMenu row />
-          </nav>
-        </aside>
+        <Rail
+          folder={folder}
+          counts={counts}
+          icons={RAIL_ICONS}
+          query={query}
+          topics={
+            showTopics
+              ? { list: topics, all: shelf.length, topic, onTopic: setTopic }
+              : undefined
+          }
+        />
         <div className="desk-main">
           <DeskBar query={query} onQuery={setQuery} input={search}>
             {layoutToggle}
           </DeskBar>
           <header className="desk-head">
             <h1>{title.title}</h1>
+            {topic && (
+              <button
+                type="button"
+                className="desk-topic"
+                onClick={() => setTopic(null)}
+                aria-label={`Show all topics, not only ${topic}`}
+              >
+                {topic}
+                <X size={12} strokeWidth={2.2} aria-hidden />
+              </button>
+            )}
             {count}
           </header>
           <div
@@ -467,13 +441,6 @@ function Waiting({ layout }: { layout: string }) {
     </main>
   );
 }
-
-const FOLDER_ICONS: Record<Folder, ReactNode> = {
-  saved: <Bookmark size={16} />,
-  favourites: <Star size={16} />,
-  archive: <Archive size={16} />,
-  history: <History size={16} />,
-};
 
 /** The wide library's search, above the cards, with the layout beside it. */
 function DeskBar({
@@ -918,9 +885,7 @@ const Card = memo(function Card({
         </Link>
       )}
       {(kind === "lead" || (!pictured && kind === "card")) &&
-        article.subtitle && (
-        <p className="card-excerpt">{article.subtitle}</p>
-      )}
+        article.subtitle && <p className="card-excerpt">{article.subtitle}</p>}
     </article>
   );
 });
@@ -982,7 +947,7 @@ function magazineCells(
 /**
  * The magazine's columns, from the list's width (docs/MAGAZINE.md): one,
  * two from 600 px, so every iPad full screen has two, and three from
- * 1,240 px, a wide desktop window. Measured before the first paint, so the
+ * 1,420 px, a wide desktop window. Measured before the first paint, so the
  * grid never reflows into place.
  */
 function useColumns() {
@@ -990,7 +955,7 @@ function useColumns() {
   const ref = useCallback((area: HTMLElement | null) => {
     if (!area) return;
     const measure = (width: number) =>
-      setColumns(width >= 1240 ? 3 : width >= 600 ? 2 : 1);
+      setColumns(width >= 1420 ? 3 : width >= 600 ? 2 : 1);
     measure(area.getBoundingClientRect().width);
     const observer = new ResizeObserver(([entry]) =>
       measure(entry!.contentRect.width),

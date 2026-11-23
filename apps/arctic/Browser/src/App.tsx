@@ -18,7 +18,9 @@ import {
 } from "./api";
 import type { Folder } from "./articles";
 import { Copies } from "./Copies";
+import { ReadingDesk } from "./Desk";
 import { Library } from "./Library";
+import { Palette } from "./Palette";
 import { Reader } from "./Reader";
 import { HighlightsPage } from "./HighlightsPage";
 import { ReadingPage } from "./ReadingPage";
@@ -181,7 +183,10 @@ function Root() {
     <>
       <ScrollRestoration />
       <KeptLibrary folder={handle?.folder} />
-      <Outlet />
+      <ReadingDesk>
+        <Outlet />
+      </ReadingDesk>
+      <Palette />
       <Toaster />
     </>
   );
