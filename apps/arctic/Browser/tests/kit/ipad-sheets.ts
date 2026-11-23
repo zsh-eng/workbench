@@ -3,11 +3,16 @@ import type { KitContext } from "../../../../../packages/agent-kit/kit";
 
 /** Waits until an open sheet rests, with focus inside. */
 async function rested(page: Page) {
-  await page.waitForFunction(
-    () =>
+  await page.waitForFunction(() => {
+    const overlay = document.querySelector(".detent-sheet-overlay");
+    return (
       !!document.activeElement?.closest("[role=dialog]") &&
-      !document.querySelector("[data-sheet-spring]"),
-  );
+      !!overlay &&
+      overlay
+        .getAnimations({ subtree: true })
+        .every((animation) => animation.playState !== "running")
+    );
+  });
 }
 
 /**

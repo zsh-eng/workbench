@@ -246,7 +246,7 @@ test.describe("history footer", () => {
 
     // Once the sheet has gone, a tap on the page puts the chrome away, and
     // the next result, one more search jump, brings it back.
-    await expect(page.locator(".reader-sheet-overlay")).toHaveCount(0);
+    await expect(page.locator(".detent-sheet-overlay")).toHaveCount(0);
     await page.touchscreen.tap(195, 350);
     await expect(back).not.toBeInViewport();
     await stepper.getByRole("button", { name: "Next result" }).tap();

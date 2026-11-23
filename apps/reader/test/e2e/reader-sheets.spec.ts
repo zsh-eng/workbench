@@ -22,7 +22,7 @@ const FRAME = "/debug/elements/frame/sheets";
 /** The share of a sheet on screen. Overscroll padding is not the sheet. */
 function visibleShare(dialog: Locator) {
   return dialog.evaluate((element) => {
-    const sheet = element.closest(".reader-sheet") as HTMLElement;
+    const sheet = element.closest(".detent-sheet") as HTMLElement;
     const box = sheet.getBoundingClientRect();
     const padding = parseFloat(getComputedStyle(sheet).paddingBottom);
     const height = box.height - padding;
@@ -33,7 +33,7 @@ function visibleShare(dialog: Locator) {
 /** The share of the screen a sheet covers. Lists rest at 55% of it. */
 function screenShare(dialog: Locator) {
   return dialog.evaluate((element) => {
-    const sheet = element.closest(".reader-sheet") as HTMLElement;
+    const sheet = element.closest(".detent-sheet") as HTMLElement;
     return (innerHeight - sheet.getBoundingClientRect().top) / innerHeight;
   });
 }
@@ -80,14 +80,14 @@ test("Reader sheets rest on detents and stack over Reader tools", async ({
   const settings = await waitForSheet(page, "Appearance");
   await expect(tools).toBeHidden();
   await expect.poll(() => visibleShare(settings)).toBeCloseTo(1, 1);
-  await expect(page.locator(".reader-sheet-backdrop")).toHaveCount(0);
+  await expect(page.locator(".detent-sheet-backdrop")).toHaveCount(0);
 
   // The sheet fits its tab: the shorter Theme tab lowers its top edge, and
   // the page stays in view.
   const top = () =>
     settings.evaluate(
       (element) =>
-        element.closest(".reader-sheet")!.getBoundingClientRect().top,
+        element.closest(".detent-sheet")!.getBoundingClientRect().top,
     );
   const typeTop = await top();
   expect(typeTop).toBeGreaterThan(844 / 4);
@@ -341,11 +341,11 @@ test("In a 500 px window on an iPad, Reader tools and Contents are phone sheets"
   await sheet.getByRole("button", { name: /Contents/ }).click();
   const list = await waitForSheet(page, "Contents");
   const overlay = await list.evaluate(
-    (element) => element.closest<HTMLElement>(".reader-sheet-overlay")!.dataset,
+    (element) => element.closest<HTMLElement>(".detent-sheet-overlay")!.dataset,
   );
   expect(overlay.sheetLayout).toBe("phone");
   const box = await list.evaluate((element) =>
-    element.closest(".reader-sheet")!.getBoundingClientRect().toJSON(),
+    element.closest(".detent-sheet")!.getBoundingClientRect().toJSON(),
   );
   // A phone sheet is at most 28rem wide.
   expect(box.width).toBeCloseTo(448, 0);
@@ -365,5 +365,5 @@ test("In a 678 px window on an iPad, Reader tools are a sidebar", async ({
   await expect(
     sidebar.getByRole("button", { name: "Contents", exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".reader-sheet-overlay")).toHaveCount(0);
+  await expect(page.locator(".detent-sheet-overlay")).toHaveCount(0);
 });

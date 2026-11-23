@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { Menu } from "@base-ui/react/menu";
 import { Tooltip } from "@base-ui/react/tooltip";
 import {
@@ -777,13 +778,10 @@ export function Toaster() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [current, undo]);
-  return (
-    <div
-      className="toaster"
-      role="status"
-      aria-label="Notifications"
-      data-react-aria-top-layer=""
-    >
+  // In the body, so a toast stays live over a sheet, which makes the app
+  // inert while it is open.
+  return createPortal(
+    <div className="toaster" role="status" aria-label="Notifications">
       {shown && (
         <Toast
           key={shown.id}
@@ -809,6 +807,7 @@ export function Toaster() {
           }}
         />
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }

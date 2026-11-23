@@ -53,9 +53,9 @@ async function openCase(page: Page, id: string, title: string) {
  */
 function measure(sheet: Locator) {
   return sheet.evaluate((element) => {
-    const overlay = element.closest<HTMLElement>(".reader-sheet-overlay")!;
+    const overlay = element.closest<HTMLElement>(".detent-sheet-overlay")!;
     const box = element.getBoundingClientRect();
-    const backdrop = overlay.querySelector(".reader-sheet-backdrop");
+    const backdrop = overlay.querySelector(".detent-sheet-backdrop");
     const style = getComputedStyle(overlay);
     return {
       left: box.left,
@@ -64,8 +64,8 @@ function measure(sheet: Locator) {
       height: box.height,
       innerWidth,
       innerHeight,
-      inset: parseFloat(style.getPropertyValue("--reader-sheet-inset")),
-      float: parseFloat(style.getPropertyValue("--reader-sheet-float")),
+      inset: parseFloat(style.getPropertyValue("--detent-sheet-inset")),
+      float: parseFloat(style.getPropertyValue("--detent-sheet-float")),
       dim: backdrop ? Number(getComputedStyle(backdrop).opacity) : 0,
     };
   });
@@ -123,7 +123,7 @@ test("A centred form sheet moves to the middle of the space above the keyboard",
   // visual viewport's height on the overlay; a 400 px keyboard leaves 780.
   await sheet.evaluate((element) =>
     element
-      .closest<HTMLElement>(".reader-sheet-overlay")!
+      .closest<HTMLElement>(".detent-sheet-overlay")!
       .style.setProperty("--visual-viewport-height", "780px"),
   );
   // Its middle, 390 px down, within a few pixels.
@@ -140,17 +140,20 @@ test("A centred form sheet moves to the middle of the space above the keyboard",
 test("A phone keeps the bottom sheet in either orientation", async ({
   page,
 }) => {
-  for (const size of [
-    { width: 390, height: 844 },
-    { width: 844, height: 390 },
-  ]) {
+  // Upright, the sheet floats 8 px above the bottom. On its side the content
+  // outgrows the screen, so the sheet reaches full height, 20 px from the
+  // top, and meets the bottom edge, as a full-height sheet does on iOS.
+  for (const [size, gap] of [
+    [{ width: 390, height: 844 }, 8],
+    [{ width: 844, height: 390 }, 0],
+  ] as const) {
     await page.setViewportSize(size);
     await openLab(page);
     const sheet = await openCase(page, "fit", "Fitting sheet");
     await expect(readout(page)).toHaveAttribute("data-layout", "phone");
     const box = await measure(sheet);
-    // On the bottom edge: the floating phone sheet rests 8 px above the bottom.
-    expect(box.top + box.height).toBeCloseTo(size.height - 8, 0);
+    expect(box.top + box.height).toBeCloseTo(size.height - gap, 0);
+    if (!gap) expect(box.top).toBeCloseTo(20, 0);
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
   }

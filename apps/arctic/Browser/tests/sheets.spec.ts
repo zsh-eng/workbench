@@ -127,14 +127,19 @@ test("a sheet closes every way, from each place it rests, without an error", asy
   await addText(context.request, floe, paragraphs(12));
   const cdp = await context.newCDPSession(page);
 
-  // A sheet takes focus once it rests.
+  // A sheet takes focus, and rests when its springs have run.
   const rested = () =>
     eventually(() =>
-      page.evaluate(
-        () =>
+      page.evaluate(() => {
+        const overlay = document.querySelector(".detent-sheet-overlay");
+        return (
           !!document.activeElement?.closest("[role=dialog]") &&
-          !document.querySelector("[data-sheet-spring]"),
-      ),
+          !!overlay &&
+          overlay
+            .getAnimations({ subtree: true })
+            .every((animation) => animation.playState !== "running")
+        );
+      }),
     ).toBe(true);
   const open = async (trigger: Locator, name: string) => {
     await trigger.click();
@@ -143,7 +148,7 @@ test("a sheet closes every way, from each place it rests, without an error", asy
   };
   /** A finger on the sheet's handle that drags it down, or up if negative. */
   const drag = async (sheet: Locator, yDistance: number) => {
-    const handle = (await sheet.locator(".sheet-handle").boundingBox())!;
+    const handle = (await sheet.locator(".detent-sheet-handle").boundingBox())!;
     await cdp.send("Input.synthesizeScrollGesture", {
       x: handle.x + handle.width / 2,
       y: handle.y + handle.height / 2,
@@ -189,9 +194,9 @@ test("a sheet closes every way, from each place it rests, without an error", asy
       const sheet = await open(text, "Text and theme");
       if (full) {
         await drag(sheet, -800);
-        await expect(page.locator(".sheet-overlay[data-expanded]")).toHaveCount(
-          1,
-        );
+        await expect(
+          page.locator(".detent-sheet-overlay[data-sheet-full]"),
+        ).toHaveCount(1);
         await rested();
       }
       await close(sheet, way, full ? " at full height" : " at the detent");

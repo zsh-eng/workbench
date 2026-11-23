@@ -1,97 +1,16 @@
-/* React Aria's Sheet moves on native scrolling: the overlay is a scroll
-   container, snap markers are its detents, and view timelines drive every
-   animation from the sheet's position. These rules give it Arctic's look:
+/* Arctic's look for the shared sheet (@workbench/elements/detent-sheet):
    one raised surface, a hairline edge, and no ornament. */
 
-.sheet-overlay {
+.detent-sheet-overlay {
   z-index: 60;
-  /* The surface that @workbench/elements/sheet.css draws: it floats below
-     full height and meets the screen's edges at the large detent. */
-  --wb-sheet-surface: var(--raised);
-  --wb-sheet-edge: var(--edge);
-  --wb-sheet-shadow: 0 -12px 40px rgb(0 0 0 / 0.08);
-  --wb-sheet-float-shadow: 0 12px 40px rgb(0 0 0 / 0.14);
-  --wb-sheet-max-width: 560px;
-}
-:root[data-mode="dark"] .sheet-overlay {
-  --wb-sheet-shadow: 0 -12px 40px rgb(0 0 0 / 0.4);
-  --wb-sheet-float-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
-}
-
-.sheet {
-  max-height: var(--wb-sheet-full);
-  display: flex;
-  flex-direction: column;
-  color: var(--fg);
-  transform-origin: 50% 0;
-  outline: none;
-}
-
-.sheet-content {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  outline: none;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.sheet-body {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  padding-bottom: max(env(safe-area-inset-bottom), 12px);
-}
-
-/* At a partial detent a swipe on the content moves the sheet; the content
-   scrolls only at full height, as on iOS. There, a pull down at the top of
-   the content passes to the sheet and lowers it. */
-.sheet-overlay[data-expanded] .sheet-body {
-  overflow-y: auto;
-}
-
-.sheet-handle {
-  flex: none;
-  width: 36px;
-  height: 5px;
-  margin: 8px auto 6px;
-  border-radius: 3px;
-  background: var(--fill-2);
-  transition: opacity 150ms;
-}
-.sheet[data-has-descendants] .sheet-handle {
-  opacity: 0;
+  font-family: var(--ui);
+  --detent-sheet-background: var(--raised);
+  --detent-sheet-foreground: var(--fg);
+  --detent-sheet-border: var(--edge);
 }
 
 .sheet-title {
-  margin: 4px 20px 8px;
   font-size: 17px;
   font-weight: 650;
   letter-spacing: -0.01em;
-}
-
-/* Only the lowest sheet dims the page. */
-.sheet-backdrop[data-stack-index="0"] {
-  background: rgb(0 0 0 / 0.22);
-}
-:root[data-mode="dark"] .sheet-backdrop[data-stack-index="0"] {
-  background: rgb(0 0 0 / 0.5);
-}
-
-@keyframes sheet-backdrop {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-/* A sheet steps back while another opens over it. */
-@keyframes sheet-recede {
-  to {
-    transform: translateY(-8px) scale(0.94);
-  }
 }

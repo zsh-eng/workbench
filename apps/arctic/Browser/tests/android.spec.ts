@@ -28,7 +28,15 @@ async function open(page: Page, trigger: Locator, name: string) {
   await expect(sheet).toBeVisible();
   await expect
     .poll(() =>
-      page.evaluate(() => !document.querySelector("[data-sheet-spring]")),
+      page.evaluate(() => {
+        const overlay = document.querySelector(".detent-sheet-overlay");
+        return (
+          !!overlay &&
+          overlay
+            .getAnimations({ subtree: true })
+            .every((animation) => animation.playState !== "running")
+        );
+      }),
     )
     .toBe(true);
   return sheet;
@@ -51,10 +59,7 @@ async function swipeDown(page: Page, sheet: Locator) {
   await expect(sheet).toHaveCount(0);
 }
 
-// Text and theme rests at a partial detent, part of it below the screen,
-// and arrives touching the screen's edge. React Aria counts a sheet as
-// entered once its observer reports some of it in view; the patch in
-// patches/ lets it report that.
+// Text and theme rests at a partial detent.
 test("A fast swipe closes the article menu and Text and theme", async ({
   page,
 }) => {

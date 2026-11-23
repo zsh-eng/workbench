@@ -13,12 +13,15 @@
     "./sheet-fit": "./src/sheet-fit.ts",
     "./sheet-body": "./src/sheet-body.tsx",
     "./sheet.css": "./src/sheet.css",
-    "./size-class": "./src/size-class.ts"
+    "./size-class": "./src/size-class.ts",
+    "./detent-sheet": "./src/detent-sheet.tsx",
+    "./detent-sheet.css": "./src/detent-sheet.css"
   },
   "devDependencies": {
     "@types/react": "19.3.0"
   },
   "peerDependencies": {
-    "react": ">=18"
+    "react": ">=18",
+    "react-dom": ">=18"
   }
 }

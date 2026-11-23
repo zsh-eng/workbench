@@ -1,0 +1,7 @@
+/* Spaced's colours for the shared sheet. On the overlay, so a dark page's
+   tokens apply: shadcn's are HSL parts, read where they are used. */
+.detent-sheet-overlay {
+  --detent-sheet-background: hsl(var(--background));
+  --detent-sheet-foreground: hsl(var(--foreground));
+  --detent-sheet-border: hsl(var(--border));
+}

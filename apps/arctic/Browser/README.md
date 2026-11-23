@@ -327,23 +327,21 @@ places in the article. Pointing at a mark shows its words; clicking scrolls
 to it. It hides below 900 px.
 
 **Sheets.** On a phone, Notes, Text and theme, More and the account are
-React Aria sheets (`src/sheet.tsx`, after the EPUB Reader's). The
-browser's own scrolling moves them, so a drag follows the finger, keeps its
-momentum and rests on detents. Text and theme rests at half height without
-dimming, so each change shows on the page; Notes rests at 55% of the screen.
-A single field gets no sheet: it would cover the list to hold one line above
-the keyboard. Wider windows use Base UI popovers and menus with the same
-content (`src/surface.tsx` chooses).
+the sheet Reader and Spaced use (`DetentSheet` from
+`@workbench/elements/detent-sheet`, wrapped in `src/sheet.tsx` and themed in
+`src/sheet.css`). It moves on transforms with UIKit's springs: a drag follows
+the finger, a flick keeps its momentum, and it rests on detents; one drag
+carries from the sheet into its list and back. Text and theme rests at half
+height without dimming, so each change shows on the page; Notes rests at 55%
+of the screen. A single field gets no sheet: it would cover the list to hold
+one line above the keyboard. Wider windows use Base UI popovers and menus
+with the same content (`src/surface.tsx` chooses). How the sheet works:
+[`packages/elements/docs/MOTION.md`](../../../packages/elements/docs/MOTION.md#the-detent-sheet).
 
-React Aria brings a sheet in by scrolling one screen height, however tall the
-sheet is, so a half-height sheet spent the first part of that scroll below the
-screen. Arctic starts the scroll with the sheet's top at the bottom edge, so it
-moves from the first frame. On a production build in a phone-sized window with
-a 4× CPU slowdown, a sheet now shows 53–67 ms after the tap (82–211 ms before),
-and More comes to rest in 293 ms (503 ms). The sheet code (81 kB, 27 kB gzip)
-is a separate chunk that a phone loads just after the first page appears; the
-service worker keeps it, so a sheet opens offline. When the code cannot load,
-a toast says so, and the next tap tries again.
+The sheet code (22 kB, 7.6 kB gzip, and 9 kB of CSS) is a separate chunk
+that a phone loads just after the first page appears; the service worker
+keeps it, so a sheet opens offline. When the code cannot load, a toast says
+so, and the next tap tries again.
 
 **Toasts** say what just happened, centred above the bottom bar and the home
 indicator. A change that can be taken back offers Undo for eight seconds, with
@@ -420,7 +418,7 @@ prefetching), or 148 ms on a phone-sized window with a 4× CPU slowdown (177 ms
 before). The first cards of any folder paint 14–36 ms after the click, and
 Back from the reader takes 56 ms.
 
-The first load is 651 kB of JavaScript (213 kB gzip): React, React Router,
+The first load is 697 kB of JavaScript (229 kB gzip): React, React Router,
 Base UI menus, popovers and tooltips, DOMPurify, zod/mini (through local-sync),
-the file-batch downloader and the app. The sheet (81 kB, 27 kB gzip) and Defuddle (309 kB, 87 kB gzip,
-only to extract a page) load separately.
+the file-batch downloader and the app. The sheet (22 kB, 7.6 kB gzip) and
+Defuddle (309 kB, 87 kB gzip, only to extract a page) load separately.

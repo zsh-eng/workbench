@@ -33,7 +33,7 @@ export default async function sheetLabFrames({
 
   // A finger on the handle drags the sheet down 120 px and lets go: the
   // browser scrolls, and the sheet goes back to its detent.
-  const handle = (await sheet.locator(".reader-sheet-handle").boundingBox())!;
+  const handle = (await sheet.locator(".detent-sheet-handle").boundingBox())!;
   const cdp = await context.newCDPSession(page);
   await page.evaluate(() => performance.mark("kit:drag:start"));
   await cdp.send("Input.synthesizeScrollGesture", {

@@ -66,7 +66,7 @@ const entryIds = (sheet: Locator) =>
     .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-note-id")));
 
 for (const place of ["medium", "full"] as const)
-  test(`Entries swiped away one after another ${place === "full" ? "move the Notebook once in full view" : "leave the Notebook at its detent"}, and Undo puts them back in place`, async ({
+  test(`Entries swiped away one after another leave the Notebook ${place === "full" ? "at full height" : "at its detent"}, and Undo puts them back in place`, async ({
     page,
     localBook,
   }) => {
@@ -77,9 +77,14 @@ for (const place of ["medium", "full"] as const)
     await waitForSheetToRest(notebook);
     const cdp = await page.context().newCDPSession(page);
     if (place === "full") {
+      // A finger on the sheet's handle drags it up to full height.
+      const handle = (await notebook
+        .locator(".detent-sheet-handle")
+        .first()
+        .boundingBox())!;
       await cdp.send("Input.synthesizeScrollGesture", {
-        x: 195,
-        y: 260,
+        x: handle.x + handle.width / 2,
+        y: handle.y + handle.height / 2,
         yDistance: -500,
         gestureSourceType: "touch",
         speed: 1200,
@@ -92,8 +97,7 @@ for (const place of ["medium", "full"] as const)
     const before = await entryIds(notebook);
     expect(before).toHaveLength(place === "medium" ? 6 : 4);
 
-    // The sheet's height goes through `data-sheet-fit-state` as it follows
-    // the list; its top edge is sampled each frame.
+    // The sheet's top edge is sampled each frame.
     const recorded = await recordSheetMotion(notebook);
     for (const id of before.slice(0, 2)) {
       await swipeAway(page, cdp, id!);
@@ -101,21 +105,13 @@ for (const place of ["medium", "full"] as const)
     }
     await expect.poll(() => entryIds(notebook)).toEqual(before.slice(2));
     await waitForSheetToRest(notebook);
-    const { states, tops } = await recorded();
-    if (place === "medium") {
-      // It held while the entries collapsed. Only the part below the
-      // screen changed, at once.
-      expect(states).toEqual(["held", "rest"]);
-      // A fixed detent keeps its top edge: it never moves by a pixel.
-      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
-    } else {
-      // It held while the entries collapsed, then followed them once: the
-      // top edge goes down and never comes back up.
-      expect(states).toEqual(["held", "settling", "rest"]);
-      const rises = tops.filter((top, index) => top < tops[index - 1]!);
-      expect(rises).toHaveLength(0);
-      expect(tops.at(-1)!).toBeGreaterThan(tops[0]!);
-    }
+    const { tops } = await recorded();
+    // A detent keeps its top edge: only the part below the screen changes.
+    // At full height the sheet keeps its height, as UIKit's large detent
+    // does, so the entries leave room at the bottom and the top stays put.
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(
+      place === "medium" ? 1 : 2,
+    );
 
     // Both swipes joined one toast, so its Undo brings both entries back
     // where they were.

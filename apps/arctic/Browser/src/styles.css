@@ -2090,14 +2090,20 @@ a.article-source:hover {
   z-index: 40;
   display: grid;
   gap: 6px;
-  padding: 5px;
-  border-radius: 14px;
+  padding: 6px;
+  border-radius: 26px;
   background: var(--raised);
   box-shadow:
     0 0 0 0.5px var(--edge),
-    var(--shadow);
+    0 1px 2px rgb(0 0 0 / 0.06),
+    0 12px 32px -6px rgb(0 0 0 / 0.18);
   font: 14px/1.4 var(--ui);
-  animation: appear 0.12s var(--ease);
+  animation: appear 0.14s var(--ease);
+}
+/* With a note open the bar is a card, its corners concentric with the
+   field's. */
+.passage-bar:has(.note-editor) {
+  border-radius: 18px;
 }
 .passage-row {
   display: flex;
@@ -2105,46 +2111,94 @@ a.article-source:hover {
   gap: 2px;
 }
 .passage-row .icon-button {
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
 }
+.passage-row .icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+/* The colours, after Reader's: a 28 px dot in a 40 px target (44 px on a
+   phone), a ring on the current one, and a press that gives. */
 .colours {
   display: flex;
   gap: 2px;
-  padding: 0 2px;
 }
 .colour {
   position: relative;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .colour::before {
   content: "";
   position: absolute;
-  inset: 8px;
+  inset: 6px;
   border-radius: 50%;
-  background: var(--solid);
-  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
-  transition: transform 0.15s var(--ease);
+  background: radial-gradient(
+    circle at 34% 28%,
+    color-mix(in srgb, #fff 38%, var(--solid)),
+    var(--solid) 62%
+  );
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--fg) 10%, transparent),
+    0 1px 2px color-mix(in srgb, var(--solid) 40%, transparent);
+  transition: transform 0.16s var(--ease);
 }
-.colour:hover::before {
-  transform: scale(1.12);
-}
-.colour[aria-pressed="true"]::after {
+.colour::after {
   content: "";
   position: absolute;
-  inset: 4px;
+  inset: 2px;
   border-radius: 50%;
-  box-shadow: 0 0 0 1.5px var(--fg);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--fg) 70%, transparent);
+  opacity: 0;
+  transform: scale(0.9);
+  transition:
+    opacity 0.16s var(--ease),
+    transform 0.16s var(--ease);
+}
+.colour[aria-pressed="true"]::after {
+  opacity: 1;
+  transform: none;
+}
+.colour:active::before {
+  transform: scale(0.88);
+}
+.colour:focus-visible {
+  outline: none;
+}
+.colour:focus-visible::after {
+  opacity: 1;
+  transform: none;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+@media (hover: hover) {
+  .colour:hover::before {
+    transform: scale(1.08);
+  }
+  .colour:active::before {
+    transform: scale(0.88);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .colour::before,
+  .colour::after {
+    transition: none;
+  }
+  .colour:active::before {
+    transform: none;
+  }
 }
 .passage-rule {
   width: 1px;
-  height: 20px;
-  margin: 0 4px;
+  height: 24px;
+  margin: 0 6px;
   background: var(--rule);
 }
 .note-editor {
@@ -2652,6 +2706,16 @@ a.article-source:hover {
 }
 .passage-bar[data-docked] .passage-row {
   justify-content: space-between;
+}
+.passage-bar[data-docked] :is(.colour, .icon-button) {
+  width: 44px;
+  height: 44px;
+}
+.passage-bar[data-docked] .colour::before {
+  inset: 7px;
+}
+.passage-bar[data-docked] .colour::after {
+  inset: 3px;
 }
 .passage-bar[data-docked] .note-editor {
   width: 100%;

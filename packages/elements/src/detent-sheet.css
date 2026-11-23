@@ -1,5 +1,9 @@
 /*
- * Reader's compositor-driven iOS 26+ sheet (`detent-sheet.tsx`).
+ * A compositor-driven iOS 26+ sheet (`detent-sheet.tsx`), shared by Reader,
+ * Spaced and Arctic. An app sets its colours with --detent-sheet-background,
+ * --detent-sheet-foreground and --detent-sheet-border (shadcn's --background,
+ * --foreground and --border by default) and its title's type with the
+ * sheet's `titleClassName`.
  *
  * Position runs on GPU transforms via the Web Animations API (`springCurve`
  * sampled at 120 Hz), and a direction-locked touch coordinator handles
@@ -12,7 +16,7 @@
   initial-value: 1;
 }
 
-.reader-sheet-overlay {
+.detent-sheet-overlay {
   position: fixed;
   inset: 0;
   z-index: 50;
@@ -22,19 +26,21 @@
   --ns-display-radius: 47.33px;
   --ns-full: calc(100dvh - max(env(safe-area-inset-top), 12px) - 8px);
   --ns-max-width: 28rem;
-  --reader-sheet-float: 1;
-  --reader-sheet-inset: 8px;
-  --reader-sheet-corner: 39.33px;
+  --detent-sheet-float: 1;
+  --detent-sheet-inset: 8px;
+  --detent-sheet-corner: 39.33px;
 }
 
-.reader-sheet-overlay[data-sheet-layout="form"] {
+/* A docked form sheet with detents runs to the bottom edge, and the stage's
+   clip lifts it 20 px: at full height its top is 32 px down, as UIKit's. */
+.detent-sheet-overlay[data-sheet-layout="form"] {
   --ns-inset: 20px;
   --ns-max-width: 580px;
-  --ns-full: calc(100dvh - 32px - 20px);
+  --ns-full: calc(100dvh - 32px);
 }
 
-.reader-sheet-backdrop,
-.reader-sheet-dismiss {
+.detent-sheet-backdrop,
+.detent-sheet-dismiss {
   position: fixed;
   inset: 0;
   background: transparent;
@@ -42,20 +48,21 @@
   touch-action: none;
 }
 
-.reader-sheet-backdrop {
+.detent-sheet-backdrop {
   opacity: 0;
   will-change: opacity;
 }
 
 /* Only the lowest sheet dims the page; stacked sheets dim the lower sheet via
-   `.reader-sheet-dim` without double-dimming the page or lower sheet. */
-.reader-sheet-overlay[data-stack-base] .reader-sheet-backdrop {
+   `.detent-sheet-dim` without double-dimming the page or lower sheet. */
+.detent-sheet-overlay[data-stack-base] .detent-sheet-backdrop {
   background: rgb(0 0 0 / 0.2);
 }
 
 /* A closing sheet releases pointer events immediately so taps reach the page
    or lower sheet without waiting for the close animation (MOTION.md). */
-.reader-sheet-overlay[data-closing] :is(.reader-sheet-backdrop, .reader-sheet-dismiss) {
+.detent-sheet-overlay[data-closing]
+  :is(.detent-sheet-backdrop, .detent-sheet-dismiss) {
   pointer-events: none;
 }
 
@@ -64,7 +71,7 @@
    and widens edge-to-edge as --ns-float animates to 0. Always stays 100dvh so
    flex-end never shifts on dismiss; removing the clip lets closing sheets
    travel behind Safari's bottom bar. */
-.reader-sheet-stage {
+.detent-sheet-stage {
   position: fixed;
   inset: 0;
   height: 100dvh;
@@ -84,58 +91,59 @@
   );
 }
 
-.reader-sheet-overlay[data-sheet-layout="form"][data-position="bottom"]
-  .reader-sheet-stage {
+.detent-sheet-overlay[data-sheet-layout="form"][data-position="bottom"]
+  .detent-sheet-stage {
   --ns-bottom-corner: var(--ns-radius);
 }
 
 /* Centred iPad form sheet: centres inside the visual viewport above any
-   keyboard, keeping at least 32 px from the top edge. */
-.reader-sheet-overlay[data-sheet-layout="form"][data-position="center"]
-  .reader-sheet-stage {
+   keyboard, keeping at least 32 px from its top and bottom edges. */
+.detent-sheet-overlay[data-sheet-layout="form"][data-position="center"]
+  .detent-sheet-stage {
   height: var(--visual-viewport-height, 100dvh);
   align-items: center;
-  padding: 32px var(--ns-inset) var(--ns-inset);
+  padding: 32px var(--ns-inset);
   clip-path: none;
 }
 
-.reader-sheet-overlay[data-closing] .reader-sheet-stage {
+.detent-sheet-overlay[data-closing] .detent-sheet-stage {
   clip-path: none;
 }
 
 /* Outer panel owns vertical drag and open/close/detent translation. */
-.reader-sheet {
+.detent-sheet {
   position: relative;
   display: flex;
   flex-direction: column;
   width: min(calc(100dvw - 2 * var(--ns-inset)), var(--ns-max-width));
   max-height: var(--ns-full);
-  color: var(--foreground);
+  color: var(--detent-sheet-foreground, var(--foreground));
   pointer-events: auto;
   outline: none;
   will-change: transform;
   -webkit-tap-highlight-color: transparent;
 }
 
-.reader-sheet-overlay[data-sheet-layout="form"][data-position="center"]
-  .reader-sheet {
+.detent-sheet-overlay[data-sheet-layout="form"][data-position="center"]
+  .detent-sheet {
   max-height: calc(var(--visual-viewport-height, 100dvh) - 64px);
 }
 
-.reader-sheet-tall,
-.reader-sheet[data-tall] {
+.detent-sheet-tall,
+.detent-sheet[data-tall] {
   height: var(--ns-full);
 }
 
 /* Fitting sheets (and detent sheets whose content is shorter than the detent)
    rest inset above the bottom edge. */
-.reader-sheet-overlay[data-position="bottom"] .reader-sheet:not([data-clipped]) {
+.detent-sheet-overlay[data-position="bottom"]
+  .detent-sheet:not([data-clipped]) {
   margin-bottom: calc(var(--ns-inset) * var(--ns-float));
 }
 
 /* Inner wrapper owns stacked recession (`scale(0.92) translateY(-20px)`),
-   independent of `.reader-sheet`'s open/close/detent translation. */
-.reader-sheet-recede {
+   independent of `.detent-sheet`'s open/close/detent translation. */
+.detent-sheet-recede {
   position: relative;
   display: flex;
   flex: 1 1 auto;
@@ -147,7 +155,7 @@
   isolation: isolate;
 }
 
-.reader-sheet-content {
+.detent-sheet-content {
   position: relative;
   display: flex;
   flex: 1 1 auto;
@@ -162,47 +170,60 @@
     calc((var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float));
 }
 
-.reader-sheet-overlay[data-sheet-layout="form"] .reader-sheet-content {
+.detent-sheet-overlay[data-sheet-layout="form"] .detent-sheet-content {
   border-radius: var(--ns-radius);
 }
 
 /* Clipped detent sheets keep square bottom on the shell because the stage clips
    their visible bottom concentrically at the screen's foot. */
-.reader-sheet[data-clipped] .reader-sheet-content {
+.detent-sheet[data-clipped] .detent-sheet-content {
   border-radius: var(--ns-radius) var(--ns-radius) 0 0;
 }
 
 /* Surface widens into the inset gap without reflowing inner content width. */
-.reader-sheet-recede::before {
+.detent-sheet-recede::before {
   content: "";
   position: absolute;
   z-index: -1;
   inset: 0 calc(var(--ns-inset) * (var(--ns-float) - 1)) 0;
-  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--detent-sheet-border, var(--border)) 70%,
+      transparent
+    );
   border-radius: var(--ns-radius) var(--ns-radius)
     calc((var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float))
     calc((var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float));
-  background: var(--background);
+  background: var(--detent-sheet-background, var(--background));
   box-shadow: 0 -24px 60px
-    color-mix(in srgb, var(--foreground) 8%, transparent);
+    color-mix(
+      in srgb,
+      var(--detent-sheet-foreground, var(--foreground)) 8%,
+      transparent
+    );
   pointer-events: none;
 }
 
-.reader-sheet-overlay[data-sheet-layout="form"] .reader-sheet-recede::before {
+.detent-sheet-overlay[data-sheet-layout="form"] .detent-sheet-recede::before {
   inset: 0;
   border-radius: var(--ns-radius);
   box-shadow: 0 16px 60px
-    color-mix(in srgb, var(--foreground) 14%, transparent);
+    color-mix(
+      in srgb,
+      var(--detent-sheet-foreground, var(--foreground)) 14%,
+      transparent
+    );
 }
 
-.reader-sheet[data-clipped] .reader-sheet-recede::before {
+.detent-sheet[data-clipped] .detent-sheet-recede::before {
   bottom: -100vh;
   border-bottom: 0;
   border-radius: var(--ns-radius) var(--ns-radius) 0 0;
 }
 
 /* Dimming scrim applied to a lower sheet while another sheet sits over it. */
-.reader-sheet-dim {
+.detent-sheet-dim {
   position: absolute;
   inset: 0 calc(var(--ns-inset) * (var(--ns-float) - 1)) 0;
   z-index: 30;
@@ -215,31 +236,35 @@
   will-change: opacity;
 }
 
-.reader-sheet-overlay[data-sheet-layout="form"] .reader-sheet-dim {
+.detent-sheet-overlay[data-sheet-layout="form"] .detent-sheet-dim {
   inset: 0;
   border-radius: var(--ns-radius);
 }
 
-.reader-sheet[data-clipped] .reader-sheet-dim {
+.detent-sheet[data-clipped] .detent-sheet-dim {
   border-radius: var(--ns-radius) var(--ns-radius) 0 0;
 }
 
-.reader-sheet-handle {
+.detent-sheet-handle {
   flex: none;
   width: 2.5rem;
   height: 0.25rem;
   margin: 0.75rem auto 0.5rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--border) 80%, transparent);
+  background: color-mix(
+    in srgb,
+    var(--detent-sheet-border, var(--border)) 80%,
+    transparent
+  );
   transition: opacity 150ms;
   touch-action: none;
 }
 
-.reader-sheet[data-has-descendants] .reader-sheet-handle {
+.detent-sheet[data-has-descendants] .detent-sheet-handle {
   opacity: 0;
 }
 
-.reader-sheet-header {
+.detent-sheet-header {
   display: grid;
   height: 2.5rem;
   flex: none;
@@ -254,35 +279,35 @@
    handle, Back, and any controls of the page's own (SheetBar). The content
    starts below the bar and scrolls under it, fading out as it goes, so the
    sheet's own surface and corners show behind the bar. */
-.reader-sheet-bare {
+.detent-sheet-bare {
   position: relative;
   --sheet-bar-fade: 0.625rem;
 }
 
-.reader-sheet-bar {
+.detent-sheet-bar {
   position: absolute;
   inset: 0 0 auto;
   z-index: 20;
   padding-bottom: var(--sheet-bar-fade);
 }
 
-.reader-sheet-bar .reader-sheet-handle {
+.detent-sheet-bar .detent-sheet-handle {
   margin: 0.5rem auto 0;
 }
 
-.reader-sheet-bar-controls {
+.detent-sheet-bar-controls {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
   padding: 0.5rem 1rem 0;
 }
 
-.reader-sheet-bar-controls > button {
+.detent-sheet-bar-controls > button {
   width: 2.25rem;
   height: 2.25rem;
 }
 
-.reader-sheet-bar-slot {
+.detent-sheet-bar-slot {
   order: 1;
   display: flex;
   flex: 1;
@@ -291,44 +316,44 @@
   min-width: 0;
 }
 
-.reader-sheet-bar-below {
+.detent-sheet-bar-below {
   padding-top: 0.5rem;
 }
 
-.reader-sheet-bar-below:empty {
+.detent-sheet-bar-below:empty {
   display: none;
 }
 
-.reader-sheet-bar:has(.reader-sheet-bar-slot:empty) {
+.detent-sheet-bar:has(.detent-sheet-bar-slot:empty) {
   height: 2.75rem;
 }
 
-.reader-sheet-bar:has(.reader-sheet-bar-slot:empty) .reader-sheet-bar-controls {
+.detent-sheet-bar:has(.detent-sheet-bar-slot:empty) .detent-sheet-bar-controls {
   position: absolute;
   top: 0.375rem;
   left: 1rem;
   padding: 0;
 }
 
-.reader-sheet-bar:has(.reader-sheet-bar-slot:empty)
-  .reader-sheet-bar-controls
+.detent-sheet-bar:has(.detent-sheet-bar-slot:empty)
+  .detent-sheet-bar-controls
   > button {
   width: 2rem;
   height: 2rem;
 }
 
-.reader-sheet-bar:has(.reader-sheet-bar-slot:empty):not(
-    :has(.reader-sheet-bar-controls > button)
+.detent-sheet-bar:has(.detent-sheet-bar-slot:empty):not(
+    :has(.detent-sheet-bar-controls > button)
   ) {
   height: 1.25rem;
 }
 
-.reader-sheet-bare
-  .reader-sheet-body:not(
+.detent-sheet-bare
+  .detent-sheet-body:not(
     :has([data-slot="scroll-area-viewport"], [data-detent-scroll])
   ),
-.reader-sheet-bare
-  .reader-sheet-body
+.detent-sheet-bare
+  .detent-sheet-body
   :is([data-slot="scroll-area-viewport"], [data-detent-scroll]) {
   padding-top: var(--sheet-bar-space, 0px);
   mask-image: linear-gradient(
@@ -338,11 +363,11 @@
   );
 }
 
-.reader-sheet-bare .reader-sheet-body [data-slot="scroll-area"] {
+.detent-sheet-bare .detent-sheet-body [data-slot="scroll-area"] {
   padding-top: 0;
 }
 
-.reader-sheet-overlay .reader-sheet-body {
+.detent-sheet-overlay .detent-sheet-body {
   display: flex;
   flex: 1;
   min-height: 0;
@@ -351,24 +376,24 @@
   overscroll-behavior-y: contain;
 }
 
-.reader-sheet-overlay[data-sheet-full] .reader-sheet-body {
+.detent-sheet-overlay[data-sheet-full] .detent-sheet-body {
   overflow-y: auto;
 }
 
-.reader-sheet-overlay .reader-sheet-body [data-slot="scroll-area"] {
+.detent-sheet-overlay .detent-sheet-body [data-slot="scroll-area"] {
   display: flex;
   flex-direction: column;
   max-height: var(--ns-full);
 }
 
-.reader-sheet-overlay .reader-sheet-body [data-slot="scroll-area-viewport"] {
+.detent-sheet-overlay .detent-sheet-body [data-slot="scroll-area-viewport"] {
   flex: 1 1 auto;
   min-height: 0;
   max-height: var(--ns-full);
 }
 
-.reader-sheet-overlay
-  .reader-sheet-body
+.detent-sheet-overlay
+  .detent-sheet-body
   :is([data-detent-scroll], [data-slot="scroll-area-viewport"]) {
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
@@ -377,21 +402,21 @@
 /* Below full height, block native vertical scroll claims during the 5 px touch
    recognition window while keeping horizontal panning (filters/tabs) and
    programmatic continuous drag-to-scroll handoff active. */
-.reader-sheet-overlay:not([data-sheet-full])
-  .reader-sheet-body
+.detent-sheet-overlay:not([data-sheet-full])
+  .detent-sheet-body
   :is([data-detent-scroll], [data-slot="scroll-area-viewport"]) {
   touch-action: pan-x;
 }
 
 /* Pad scrollable lists above the phone's on-screen keyboard. */
-.reader-sheet-body [data-detent-scroll] {
+.detent-sheet-body [data-detent-scroll] {
   padding-bottom: calc(
     1rem + max(env(safe-area-inset-bottom), var(--sheet-scroll-padding-y, 0px))
   );
 }
 
 /* Hidden 100lvh probe used only on mount/resize to measure Safari toolbar gap. */
-.reader-sheet-lvh-probe {
+.detent-sheet-lvh-probe {
   position: fixed;
   top: 0;
   left: 0;
@@ -403,7 +428,57 @@
 
 /* Landscape on a phone covers the screen edge to edge, matching UIKit. */
 @media (orientation: landscape) and (max-height: 30rem) {
-  .reader-sheet-overlay[data-sheet-layout="phone"] .reader-sheet-stage {
+  .detent-sheet-overlay[data-sheet-layout="phone"] .detent-sheet-stage {
     --ns-float: 0 !important;
   }
+}
+
+/* The title row's Back, and its title: Reader's look, in plain CSS. */
+.detent-sheet-back {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid
+    color-mix(
+      in srgb,
+      var(--detent-sheet-border, var(--border)) 60%,
+      transparent
+    );
+  border-radius: 50%;
+  background: color-mix(
+    in srgb,
+    var(--detent-sheet-foreground, var(--foreground)) 4%,
+    transparent
+  );
+  color: var(--detent-sheet-foreground, var(--foreground));
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.detent-sheet-back:active {
+  background: color-mix(
+    in srgb,
+    var(--detent-sheet-foreground, var(--foreground)) 10%,
+    transparent
+  );
+}
+.detent-sheet-title {
+  margin: 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detent-sheet-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }

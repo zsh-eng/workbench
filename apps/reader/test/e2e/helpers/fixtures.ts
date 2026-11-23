@@ -231,9 +231,9 @@ export async function waitForSheet(
     .poll(
       () =>
         dialog.evaluate((element) => {
-          const overlay = element.closest(".reader-sheet-overlay");
+          const overlay = element.closest(".detent-sheet-overlay");
           if (!overlay) return true;
-          const sheet = element.closest(".reader-sheet")!;
+          const sheet = element.closest(".detent-sheet")!;
           return (
             !overlay.hasAttribute("data-entering") &&
             sheet.getBoundingClientRect().top < innerHeight
@@ -258,7 +258,7 @@ export async function waitForSheetToRest(sheet: Locator): Promise<void> {
       sheet.evaluate(
         (element) =>
           new Promise<boolean>((resolve) => {
-            const surface = element.closest(".reader-sheet") ?? element;
+            const surface = element.closest(".detent-sheet") ?? element;
             const fit = surface.querySelector<HTMLElement>("[data-sheet-fit]");
             if (fit && fit.dataset.sheetFitState !== "rest")
               return resolve(false);
@@ -295,7 +295,7 @@ export async function recordSheetMotion(
   sheet: Locator,
 ): Promise<() => Promise<SheetMotion>> {
   await sheet.evaluate((element) => {
-    const surface = element.closest<HTMLElement>(".reader-sheet") ?? element;
+    const surface = element.closest<HTMLElement>(".detent-sheet") ?? element;
     const fit = surface.querySelector<HTMLElement>("[data-sheet-fit]");
     const record: SheetMotion = { states: [], tops: [], holds: [] };
     (window as { __sheetMotion?: SheetMotion }).__sheetMotion = record;
@@ -353,7 +353,7 @@ export async function openReaderTool(
 export async function closeSheet(page: Page, sheet: Locator): Promise<void> {
   const top = await sheet.evaluate(
     (element) =>
-      (element.closest(".reader-sheet") ?? element).getBoundingClientRect().top,
+      (element.closest(".detent-sheet") ?? element).getBoundingClientRect().top,
   );
   await page.touchscreen.tap(195, Math.max(8, top / 2));
   await expect(sheet).not.toBeVisible();

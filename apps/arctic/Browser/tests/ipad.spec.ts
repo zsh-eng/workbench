@@ -5,13 +5,11 @@ import { addText, article, paragraphs, phone, signUp } from "./phone";
 // below 600 px (@workbench/elements/size-class), so an iPad shows them only
 // in a narrow window beside another app, as phone sheets. From 600 px a
 // control's popover or menu takes their place.
-// WebKit's own user agent is Safari's, as an iPad's is; React Aria's iOS
-// path depends on it (sheet-ipad.spec.ts in Reader runs with Chrome's).
 test.use({ browserName: "webkit", hasTouch: true });
 
 test.beforeEach(async ({ context }) => {
-  // iPadOS Safari reports a Mac with touch points, and React Aria takes it
-  // for iOS by them. WebKit under Playwright reports none.
+  // iPadOS Safari reports a Mac with touch points; WebKit under Playwright
+  // reports none.
   await context.addInitScript(() =>
     Object.defineProperty(Navigator.prototype, "maxTouchPoints", {
       get: () => 5,
@@ -26,14 +24,12 @@ test.beforeEach(async ({ context }) => {
 /** The sheet's layout, where its box shows, and how far it floats. */
 function measure(sheet: Locator) {
   return sheet.evaluate((element) => {
-    const overlay = element.closest<HTMLElement>(".wb-sheet-overlay")!;
-    const box = element.closest(".sheet")!.getBoundingClientRect();
-    const style = getComputedStyle(
-      overlay.querySelector("[data-sheet-scroll]")!,
-    );
+    const overlay = element.closest<HTMLElement>(".detent-sheet-overlay")!;
+    const box = element.closest(".detent-sheet")!.getBoundingClientRect();
+    const style = getComputedStyle(overlay);
     return {
-      inset: parseFloat(style.getPropertyValue("--wb-sheet-inset")),
-      float: parseFloat(style.getPropertyValue("--wb-sheet-float")),
+      inset: parseFloat(style.getPropertyValue("--detent-sheet-inset")),
+      float: parseFloat(style.getPropertyValue("--detent-sheet-float")),
       layout: `${overlay.dataset.sheetLayout}${overlay.dataset.position === "center" ? " centred" : ""}`,
       left: box.left,
       top: box.top,
@@ -50,19 +46,24 @@ async function open(page: Page, trigger: Locator, name: string) {
   await expect(sheet).toBeVisible();
   await expect
     .poll(() =>
-      page.evaluate(
-        () =>
+      page.evaluate(() => {
+        const overlay = document.querySelector(".detent-sheet-overlay");
+        return (
           !!document.activeElement?.closest("[role=dialog]") &&
-          !document.querySelector("[data-sheet-spring]"),
-      ),
+          !!overlay &&
+          overlay
+            .getAnimations({ subtree: true })
+            .every((animation) => animation.playState !== "running")
+        );
+      }),
     )
     .toBe(true);
   return sheet;
 }
 
 /**
- * A swipe down. WebKit under Playwright replays no touch drag; a trackpad's
- * scroll moves the sheet the same way, as the browser's own scrolling.
+ * A swipe down. WebKit under Playwright replays no touch drag; the sheet
+ * follows a trackpad's scroll as it follows a finger.
  */
 async function swipeDown(page: Page, sheet: Locator) {
   const box = (await sheet.boundingBox())!;
@@ -110,7 +111,7 @@ for (const size of [
     await page.goto("/");
     await more(page).click();
     await expect(page.getByRole("menu")).toBeVisible();
-    await expect(page.locator(".sheet-overlay")).toHaveCount(0);
+    await expect(page.locator(".detent-sheet-overlay")).toHaveCount(0);
   });
 
 // The rail needs an expanded width (840 px) and a window taller than a

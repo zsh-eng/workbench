@@ -146,10 +146,10 @@ test("A sheet floats below full height and meets the edges at full height", asyn
   await expect(readout(page)).toHaveAttribute("data-shape", "float");
   const box = () =>
     sheet.evaluate((element) => {
-      const overlay = element.closest<HTMLElement>(".reader-sheet-overlay")!;
+      const overlay = element.closest<HTMLElement>(".detent-sheet-overlay")!;
       const style = getComputedStyle(overlay);
       return {
-        float: Number(style.getPropertyValue("--reader-sheet-float")),
+        float: Number(style.getPropertyValue("--detent-sheet-float")),
         full: overlay.hasAttribute("data-sheet-full"),
       };
     });
@@ -168,7 +168,7 @@ test("A list blocks native vertical scroll below full height and contains oversc
   const sheet = await openScenario(page, "long", "Long list");
   const state = () =>
     sheet.evaluate((element) => {
-      const overlay = element.closest<HTMLElement>(".reader-sheet-overlay")!;
+      const overlay = element.closest<HTMLElement>(".detent-sheet-overlay")!;
       const list = element.querySelector<HTMLElement>("[data-detent-scroll]")!;
       const listStyle = getComputedStyle(list);
       return {

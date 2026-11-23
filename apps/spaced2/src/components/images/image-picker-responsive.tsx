@@ -5,7 +5,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Drawer, DrawerContent } from "@/components/ui/drawer";
+import { Sheet } from "@/components/ui/sheet";
 import { constructImageMarkdownLink } from "@/lib/files/upload";
 import { CachedImage, listUsableCachedImages } from "@/lib/images/db";
 import { useCompactWindow } from "@/components/hooks/use-compact-window";
@@ -96,11 +96,11 @@ export default function ImagePickerResponsive({
 
   if (isMobile) {
     return (
-      <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent>
+      <Sheet open={open} onOpenChange={onOpenChange} title="Recent images">
+        <div className="px-4 pb-4">
           <ImageGrid onImageSelect={handleImageSelect} />
-        </DrawerContent>
-      </Drawer>
+        </div>
+      </Sheet>
     );
   }
 

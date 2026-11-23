@@ -573,7 +573,7 @@ function Readout() {
     };
     const onTouch = (event: Event) => {
       if (part !== "rest") return;
-      if (!(event.target as Element).closest?.(".reader-sheet")) return;
+      if (!(event.target as Element).closest?.(".detent-sheet")) return;
       part = "touch";
       touchAt = performance.now();
     };
@@ -589,10 +589,10 @@ function Readout() {
       const element = ref.current;
       if (!element) return;
       const overlays = document.querySelectorAll<HTMLElement>(
-        ".reader-sheet-overlay:not([data-closing])",
+        ".detent-sheet-overlay:not([data-closing])",
       );
       const overlay = overlays[overlays.length - 1];
-      const sheet = overlay?.querySelector<HTMLElement>(".reader-sheet");
+      const sheet = overlay?.querySelector<HTMLElement>(".detent-sheet");
       const keyboard = Math.max(
         0,
         Math.round(innerHeight - (visualViewport?.height ?? innerHeight)),
@@ -613,14 +613,18 @@ function Readout() {
       const fitState = "rest";
       const shape = overlay.dataset.sheetShape ?? "";
       const style = getComputedStyle(overlay);
-      const float = parseFloat(style.getPropertyValue("--reader-sheet-float"));
-      const largest = parseFloat(style.getPropertyValue("--reader-sheet-inset"));
+      const float = parseFloat(style.getPropertyValue("--detent-sheet-float"));
+      const largest = parseFloat(
+        style.getPropertyValue("--detent-sheet-inset"),
+      );
       const inset =
         (Number.isFinite(largest) ? largest : 8) *
         (Number.isFinite(float) ? float : 1);
       // "phone", or an iPad's "form" layout, centred or on the bottom edge.
       const layout = `${overlay.dataset.sheetLayout ?? "phone"}${overlay.dataset.position === "center" ? " centred" : ""}`;
-      const corner = parseFloat(style.getPropertyValue("--reader-sheet-corner"));
+      const corner = parseFloat(
+        style.getPropertyValue("--detent-sheet-corner"),
+      );
       const detent = overlay.dataset.detent ?? "between";
       const atRest = detent.startsWith("detent") || detent === "full";
       if (part === "touch" && !atRest) {

@@ -1,12 +1,7 @@
 import EditFlashcardFooterActions from "@/components/card-actions/edit-flashcard-footer-actions";
 import { type EditFlashcardActions } from "@/components/card-actions/edit-flashcard-responsive";
 import { CreateUpdateFlashcardForm } from "@/components/create-flashcard";
-import {
-  Drawer,
-  DrawerContent,
-  DrawerHeader,
-  DrawerTitle,
-} from "@/components/ui/drawer";
+import { Sheet } from "@/components/ui/sheet";
 import { type MutableRefObject } from "react";
 import { type UseFormReturn } from "react-hook-form";
 import { CardContentFormValues } from "@/lib/form-schema";
@@ -34,12 +29,8 @@ export default function EditFlashcardDrawer({
   beforeAction,
 }: EditFlashcardDrawerProps) {
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
-      <DrawerContent className="w-full">
-        <DrawerHeader>
-          <DrawerTitle>Edit Flashcard</DrawerTitle>
-        </DrawerHeader>
-
+    <Sheet open={open} onOpenChange={onOpenChange} title="Edit Flashcard">
+      <div className="flex flex-col px-2 pb-2">
         <CreateUpdateFlashcardForm
           form={form}
           submitLock={submitLock}
@@ -56,7 +47,7 @@ export default function EditFlashcardDrawer({
             onClose={() => onOpenChange(false)}
           />
         )}
-      </DrawerContent>
-    </Drawer>
+      </div>
+    </Sheet>
   );
 }

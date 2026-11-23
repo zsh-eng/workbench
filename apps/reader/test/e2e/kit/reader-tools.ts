@@ -24,7 +24,7 @@ export default async function openReaderTools({ page }: { page: Page }) {
       const now = performance.now();
       const top = document
         .querySelector(
-          ".reader-sheet-overlay:not([data-entering]) .reader-sheet",
+          ".detent-sheet-overlay:not([data-entering]) .detent-sheet",
         )
         ?.getBoundingClientRect().top;
       if (top === undefined || top >= innerHeight || top !== last) moved = now;

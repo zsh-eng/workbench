@@ -92,7 +92,7 @@ function loadSheet() {
 }
 
 /**
- * React Aria's sheet stays out of the first load. A phone loads it just
+ * The sheet's code stays out of the first load. A phone loads it just
  * after the first page appears (24 kB compressed, from the service worker's
  * cache), so the first sheet opens at once.
  */

@@ -377,7 +377,49 @@ is out about 110 ms after the tap and the tray starts as it goes, at rest
 330 ms later; back the other way the tray is gone in under 100 ms while the
 keyboard rises for 300 ms. The field is in the same place in every frame.
 
-## The web sheets
+## The detent sheet
+
+Reader, Arctic and Spaced share one sheet, `DetentSheet`
+(`src/detent-sheet.tsx`, `src/detent-sheet.css`, exported as
+`@workbench/elements/detent-sheet`). Opening, closing, detent changes and a
+finger's release run on transforms, through WAAPI `linear()` curves sampled
+from UIKit's springs (`src/spring.ts`), so they stay smooth on the
+compositor. One touch coordinator owns every gesture: a drag that reaches
+full height carries on into the sheet's list, and a pull at the list's top
+takes the sheet down, without lifting the finger. A trackpad's swipe moves
+it the same way. An app themes it with `--detent-sheet-background`,
+`--detent-sheet-foreground` and `--detent-sheet-border` on
+`.detent-sheet-overlay`, and gives its title the app's type with
+`titleClassName`.
+
+How it keeps to the rules in [Sheet behaviour](#sheet-behaviour):
+
+- Every sheet has z-index 50, and the page's order stacks them. A menu or
+  toast opened from the top sheet portals after it, so it sits above it and
+  takes taps. A sheet that reopens while closing moves back to the end of
+  the page.
+- Closing a sheet that another sheet opened gives focus back to the
+  control that opened it, in the lower sheet. The page under every sheet
+  stays inert until the last one closes.
+- In full view (at full height, or at a detent taller than its content) a
+  sheet with detents keeps its height when its content shrinks, as UIKit's
+  detents do: a removed note leaves room at the bottom, and the top stays
+  put. Content that grows still lifts it, and at a partial detent it fits
+  its content again.
+- A trackpad swipe latches to the sheet: once it has moved the sheet, the
+  rest of the swipe moves it too, though the sheet slides out from under
+  the pointer.
+- On iPad a centred form sheet is centred in the space above the keyboard,
+  at least 32 px from both edges. A sheet with detents runs to the screen's
+  bottom edge and the stage's clip lifts it 20 px, so a detent's height and
+  full height (32 px down) are measured from that edge.
+
+The sections below describe the sheet it replaced, React Aria's `Sheet` on
+native scrolling (`src/sheet-body.tsx`, `src/sheet-motion.ts`,
+`src/sheet-fit.ts`, `src/sheet.css`). No app uses it now; what was learned
+about UIKit still holds.
+
+## The web sheets (before the detent sheet)
 
 React Aria's `Sheet` is a 200 dvh scroll container that snaps to its
 detents. Opening, closing and changing detent are smooth scrolls, and the
@@ -652,9 +694,9 @@ follow, and every source pulls frequent actions the other way:
 
 ## Sheet behaviour
 
-The rules every sheet in Reader and Arctic follows, taken from UIKit. The
-shared sheet carries them (`src/sheet-fit.ts`, `src/sheet.css`), so a
-screen gets them by being in it. Debug tools → Sheet Lab shows each one.
+The rules every sheet in Reader, Arctic and Spaced follows, taken from
+UIKit. The shared sheet carries them (`src/detent-sheet.tsx`), so a screen
+gets them by being in it. Debug tools → Sheet Lab shows each one.
 
 ### What UIKit does
 
@@ -711,16 +753,12 @@ presentation layer.
    moves its top edge, on the spring. A sheet shorter than its detent rests
    at both the detent and full view, and keeps the one it was at, as UIKit
    keeps the selected detent: content that grows again takes it back there.
-3. **A sheet that fits its content** (`fit`) follows it by kind of change:
-   - A change within one frame (a tab, a filter) moves the sheet at once on
-     `SPRINGS.sheet`.
-   - Growth over several frames is followed on `SPRINGS.sheet`. The
-     content runs on below the bottom edge meanwhile, and a footer
-     (`[data-sheet-footer]`, a field or a toolbar) stays on that edge.
-   - Shrinking over several frames (rows that collapse) is held. The freed
-     space shows at `[data-sheet-slack]`, where the screen puts it: in the
-     Notebook, below the list and above the field. Once the content has
-     been still for 250 ms, the sheet settles once.
+3. **Content changes.** A sheet without detents fits its content and
+   glides to a new height on `SPRINGS.snappy`, its bottom edge holding.
+   A sheet with detents in full view keeps its height when its content
+   shrinks, as UIKit's detents do, so rows that go leave room at the
+   bottom and the top stays put; content that grows lifts it. At a
+   partial detent it fits its content again.
 4. **Nothing resizes under a finger.** A touch, a mouse button, or a scroll
    the person started less than 120 ms ago holds every height change until
    it ends.
@@ -737,29 +775,28 @@ presentation layer.
    spring. Dragged below full height, the sheet puts the keyboard away.
 8. **Shape follows position.** Below its highest partial detent a sheet
    floats with the measured inset and corners. Between that detent and
-   full view the inset and the bottom corners follow the scroll position
-   (a scroll-driven animation, so a drag keeps them in step). A sheet
+   full view the inset and the bottom corners follow the sheet's position,
+   so a drag keeps them in step. A sheet
    shorter than its maximum height floats in full view too. On a phone in
    landscape, sheets meet the edges.
 9. **Reduced motion** makes every move instant, after the same waits, so
    the content still does not jump twice.
 
-**Markup.** A fitting sheet renders `[data-sheet-fit]` (its height) around
-`[data-sheet-fit-content]`. The fit box has `data-sheet-fit-state`: `rest`,
-`held` or `settling`; tests wait for `rest`. The overlay has
-`data-sheet-shape`: `float`, `attach` or `attached`. The sheet's own box
-keeps one width, so its content never reflows while the shape changes: the
-surface behind it (`::before`) widens, and a mask on the scroller lifts and
-rounds the bottom edge. A mask, not a clip-path: React Aria reads full view
-from an IntersectionObserver, which applies an ancestor's clip-path.
+**Markup.** The overlay (`.detent-sheet-overlay`) has `data-sheet-layout`
+(`phone` or `form`), `data-position` (`bottom` or `center`),
+`data-sheet-shape`, `data-sheet-full` at full height, `data-closing` while
+it leaves, and `data-stack-base` on the lowest open sheet. A sheet with
+detents (`.detent-sheet[data-clipped]`) runs on below the screen, and the
+stage's clip-path draws its floating inset and bottom corners. Tests wait
+for the sheet's animations to finish (`waitForSheetToRest`).
 
 **Why the Notebook jumped.** Its full position is a fitting detent, and its
 height was the content's in every frame. Each swiped row collapsed on a
 height tween, and the sheet's top edge followed every frame of it, three or
 four times in a row; Undo grew it back in a frame or two. Main-thread
 stalls of 60–100 ms in development builds (the whole list renders again on
-each delete) dropped frames in the middle. Now the sheet holds while the
-rows collapse and settles once.
+each delete) dropped frames in the middle. Now, in full view, the sheet
+keeps its height while rows go, and its top stays put.
 
 ## Feedback
 

@@ -234,7 +234,7 @@ function useDrivenSheet(page: ReaderSheetId | null) {
   const time = useFrameTime();
   useLayoutEffect(() => {
     const overlays = document.querySelectorAll<HTMLElement>(
-      ".reader-sheet-overlay:not([data-closing])",
+      ".detent-sheet-overlay:not([data-closing])",
     );
     const overlay = overlays[overlays.length - 1];
     if (!page || !overlay) return;
@@ -243,7 +243,7 @@ function useDrivenSheet(page: ReaderSheetId | null) {
         ? null
         : Math.min(1, Math.max(0, time / SHEET_TIMELINE.duration));
     overlay.dispatchEvent(
-      new CustomEvent("reader-sheet-scrub", { detail: { progress } }),
+      new CustomEvent("detent-sheet-scrub", { detail: { progress } }),
     );
   }, [page, time]);
 }

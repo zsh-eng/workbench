@@ -134,7 +134,7 @@ function Page({
       const target = event.target as HTMLElement;
       // A sheet, menu, or popover takes the keys while it is open, even
       // before focus moves into it; Escape closes it, not the article.
-      if (document.querySelector(".sheet-overlay")) return;
+      if (document.querySelector(".detent-sheet-overlay")) return;
       if (key === "escape" && document.querySelector(".menu, .passage-bar"))
         return;
       // Size keys also work in the text panel, where their changes show.
@@ -422,7 +422,7 @@ function ReaderBar({
       const y = window.scrollY;
       // A sheet holds the page still; its scrolls are not the reader's. The
       // bars come back when it closes.
-      if (document.querySelector(".sheet-overlay")) {
+      if (document.querySelector(".detent-sheet-overlay")) {
         covered = true;
         last = y;
         return;
