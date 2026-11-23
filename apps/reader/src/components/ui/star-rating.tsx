@@ -1,18 +1,25 @@
 import { cn } from "@/lib/utils";
-import { SPRINGS } from "@workbench/elements/spring";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
+  useState,
   type KeyboardEvent,
   type PointerEvent,
 } from "react";
-import { prefersReducedMotion, springTiming } from "./lift-motion";
+import { EASE_OUT, prefersReducedMotion } from "./lift-motion";
 
 /*
  * Five stars in halves. `Stars` shows a rating; `StarRating` sets one: tap a
  * star's left half for the half, its right half for the whole, or slide
  * across the row. Sliding off the left end clears it. The stars are the
  * text colour; an empty star is the same shape, faint.
+ *
+ * A rating set by a tap fills star by star, left to right, as Airbnb's
+ * does: each star's ink wipes in and the star swells, tips and settles, a
+ * beat after the one before. Stars that empty dip, right to left. Under a
+ * sliding finger each star answers at once. Five stars end with a small
+ * wave down the row.
  */
 
 /** Heroicons' solid star (MIT), in a 24 px box. */
@@ -32,27 +39,86 @@ export function formatStars(value: number): string {
   return value % 1 ? `${whole || ""}½` : String(whole);
 }
 
+/** How much of a star's ink shows: the rest is clipped from its right. */
+function clipOf(fill: number) {
+  return `inset(0 ${100 - fill * 100}% 0 0)`;
+}
+
+/** The beat between one star and the next, filling and emptying. */
+const FILL_BEAT = 55;
+const EMPTY_BEAT = 28;
+
+/** A filling star swells past its size, tips, and settles. */
+const SWELL: Keyframe[] = [
+  { transform: "scale(1) rotate(0deg)" },
+  { transform: "scale(1.32) rotate(-9deg)", offset: 0.28 },
+  { transform: "scale(0.93) rotate(3deg)", offset: 0.56 },
+  { transform: "scale(1.04) rotate(0deg)", offset: 0.78 },
+  { transform: "scale(1) rotate(0deg)" },
+];
+/** Under a sliding finger: a smaller swell, and no tip. */
+const NUDGE: Keyframe[] = [
+  { transform: "scale(1)" },
+  { transform: "scale(1.16)", offset: 0.4 },
+  { transform: "scale(1)" },
+];
+/** An emptying star dips. */
+const DIP: Keyframe[] = [
+  { transform: "scale(1)" },
+  { transform: "scale(0.86)", offset: 0.45 },
+  { transform: "scale(1)" },
+];
+/** Each keyframe eases out into the next, so the star never drifts. */
+const SETTLE = "cubic-bezier(0.3, 0.7, 0.4, 1)";
+
+/** How a star answers a change: when it starts, and whether it hurries. */
+interface StarMove {
+  delay: number;
+  /** Under a sliding finger: at once, and briefly. */
+  quick: boolean;
+}
+
+/** A star whose turn was not planned answers at once. */
+const STILL: StarMove = { delay: 0, quick: false };
+
 function Star({
   fill,
   size,
-  lively,
+  move,
 }: {
   fill: 0 | 0.5 | 1;
   size: number;
-  /** It pops as it fills. */
-  lively: boolean;
+  /** It moves as it fills and empties; without one it only shows. */
+  move?: StarMove;
 }) {
   const ref = useRef<SVGSVGElement>(null);
+  const ink = useRef<SVGPathElement>(null);
   const last = useRef(fill);
-  useEffect(() => {
-    const grew = fill > last.current;
+  const moveRef = useRef(move);
+  moveRef.current = move;
+  useLayoutEffect(() => {
+    const from = last.current;
     last.current = fill;
-    if (!lively || !grew || prefersReducedMotion()) return;
-    ref.current?.animate(
-      { transform: ["scale(0.78)", "scale(1)"] },
-      springTiming(SPRINGS.pop, size * 0.22),
+    const move = moveRef.current;
+    if (!move || from === fill || prefersReducedMotion()) return;
+    const grew = fill > from;
+    const { delay, quick } = move;
+    // The ink keeps its old edge until its turn.
+    ink.current?.animate(
+      { clipPath: [clipOf(from), clipOf(fill)] },
+      {
+        duration: quick ? 90 : grew ? 170 : 120,
+        delay,
+        easing: EASE_OUT,
+        fill: "backwards",
+      },
     );
-  }, [fill, lively, size]);
+    ref.current?.animate(grew ? (quick ? NUDGE : SWELL) : DIP, {
+      duration: grew ? (quick ? 200 : 480) : 200,
+      delay,
+      easing: SETTLE,
+    });
+  }, [fill]);
   return (
     <svg
       ref={ref}
@@ -63,13 +129,12 @@ function Star({
       className="block"
     >
       <path d={STAR} fill="currentColor" opacity={0.14} />
-      {fill > 0 && (
-        <path
-          d={STAR}
-          fill="currentColor"
-          style={fill === 0.5 ? { clipPath: "inset(0 50% 0 0)" } : undefined}
-        />
-      )}
+      <path
+        ref={ink}
+        d={STAR}
+        fill="currentColor"
+        style={{ clipPath: clipOf(fill) }}
+      />
     </svg>
   );
 }
@@ -91,12 +156,7 @@ export function Stars({
       className={cn("inline-flex gap-px align-middle", className)}
     >
       {PLACES.map((place) => (
-        <Star
-          key={place}
-          fill={fillOf(value, place)}
-          size={size}
-          lively={false}
-        />
+        <Star key={place} fill={fillOf(value, place)} size={size} />
       ))}
     </span>
   );
@@ -109,6 +169,7 @@ export function StarRating({
   size = 40,
   gap = 8,
   label = "Rating",
+  entrance = false,
   className,
 }: {
   value: number;
@@ -117,10 +178,60 @@ export function StarRating({
   size?: number;
   gap?: number;
   label?: string;
+  /** The stars arrive one after another when the row first shows. */
+  entrance?: boolean;
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const sliding = useRef(false);
+  // When each star answers the change now being made, by its place.
+  const [moves, setMoves] = useState<Record<number, StarMove>>({});
+
+  // The row arrives star by star, once.
+  useEffect(() => {
+    if (!entrance || prefersReducedMotion()) return;
+    const stars = ref.current?.querySelectorAll<HTMLElement>("[data-star]");
+    stars?.forEach((star, index) =>
+      star.animate(
+        [
+          { opacity: 0, transform: "scale(0.5)" },
+          { opacity: 1, transform: "scale(1.08)", offset: 0.6 },
+          { opacity: 1, transform: "scale(1)" },
+        ],
+        {
+          duration: 380,
+          delay: 160 + index * 50,
+          easing: SETTLE,
+          fill: "backwards",
+        },
+      ),
+    );
+  }, [entrance]);
+
+  // Five stars: once they have filled, a wave runs down the row.
+  const waved = useRef(value);
+  useEffect(() => {
+    const from = waved.current;
+    waved.current = value;
+    if (value !== 5 || from === 5 || prefersReducedMotion()) return;
+    const filling = Math.max(
+      0,
+      ...Object.values(moves).map((move) => (move.quick ? 0 : move.delay)),
+    );
+    const stars = ref.current?.querySelectorAll<HTMLElement>("[data-star]");
+    stars?.forEach((star, index) =>
+      star.animate(
+        [
+          { transform: "translateY(0)" },
+          { transform: "translateY(-7px)", offset: 0.4 },
+          { transform: "translateY(0)" },
+        ],
+        { duration: 340, delay: filling + 300 + index * 45, easing: SETTLE },
+      ),
+    );
+    // `moves` is the plan of this same change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
 
   const at = (clientX: number) => {
     const box = ref.current!.getBoundingClientRect();
@@ -129,8 +240,23 @@ export function StarRating({
     const stars = ((clientX - box.left) / box.width) * 5;
     return Math.min(5, Math.max(0.5, Math.ceil(stars * 2) / 2));
   };
-  const set = (next: number) => {
-    if (next !== value) onChange(next);
+  const set = (next: number, quick = false) => {
+    if (next === value) return;
+    // Stars that fill take their turns from the left; stars that empty,
+    // from the right.
+    const plan: Record<number, StarMove> = {};
+    const changed = PLACES.filter(
+      (place) => fillOf(next, place) !== fillOf(value, place),
+    );
+    const ordered = next > value ? changed : [...changed].reverse();
+    ordered.forEach((place, turn) => {
+      plan[place] = {
+        delay: quick ? 0 : turn * (next > value ? FILL_BEAT : EMPTY_BEAT),
+        quick,
+      };
+    });
+    setMoves(plan);
+    onChange(next);
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
@@ -140,7 +266,10 @@ export function StarRating({
     set(at(event.clientX));
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (sliding.current) set(at(event.clientX));
+    if (!sliding.current) return;
+    const next = at(event.clientX);
+    // A finger that moves to another value is sliding: no taking turns.
+    set(next, true);
   };
   const end = () => {
     sliding.current = false;
@@ -194,10 +323,15 @@ export function StarRating({
         // touch maps to a star by its place across the row.
         <span
           key={place}
+          data-star=""
           className="block"
           style={{ paddingInline: gap / 2, paddingBlock: gap / 2 }}
         >
-          <Star fill={fillOf(value, place)} size={size} lively />
+          <Star
+            fill={fillOf(value, place)}
+            size={size}
+            move={moves[place] ?? STILL}
+          />
         </span>
       ))}
     </div>

@@ -13,20 +13,22 @@ import "./keyboard-dock.css";
 
 /*
  * A composer that keeps its place while what is under it changes, after
- * Telegram's message field and its sticker panel. The bar holds a text
- * field. Under it is a panel exactly as tall as the on-screen keyboard,
- * and it is never taller: what needs a whole sheet has its own.
+ * Telegram's message field and its sticker panel. The bar floats over the
+ * page and holds a text field. Under it is the keyboard's room, exactly as
+ * tall as the on-screen keyboard and never taller: what needs a whole
+ * sheet has its own.
  *
- * - `keyboard`: the field has focus and the system keyboard is over the
- *   panel. When the keyboard leaves, however it leaves, the panel is there.
- * - `panel`: the panel shows, as stickers do.
- * - `hidden`: put away, below the window.
+ * - `keyboard`: the field has focus and the system keyboard is in the
+ *   room. Nothing of the dock is behind it, so the page shows through.
+ * - `panel`: a tray is in the room instead, as stickers are. It slides up
+ *   from the bottom edge as the keyboard goes.
+ * - `hidden`: put away. The bar fades and the tray falls.
  *
- * The bar does not move between the two, because the panel already holds
- * the keyboard's room. The field is in its place before it takes focus,
- * so the browser has no reason to pan the page to it. The keyboard's
- * height is what the visual viewport lost, read each time it shows and
- * remembered, so the next open is already the right height.
+ * The bar does not move between the two, because the room is the
+ * keyboard's size. The field is in its place before it takes focus, so the
+ * browser has no reason to pan the page to it. The keyboard's height is
+ * what the visual viewport lost, read each time it shows and remembered,
+ * so the next open is already the right height.
  */
 
 export type DockMode = "hidden" | "keyboard" | "panel";
@@ -35,8 +37,14 @@ type ShownMode = Exclude<DockMode, "hidden">;
 const HEIGHT_KEY = "reader-keyboard-height-v2";
 /** Less than this lost from the viewport is a toolbar, not a keyboard. */
 const MIN_KEYBOARD = 120;
-/** The move between modes, and how long a closing dock stays mounted. */
-const MOVE_MS = 420;
+/** How long a closing dock stays mounted: its fall. */
+const LEAVE_MS = 200;
+/**
+ * The tray waits this long behind a keyboard that is leaving, so the two
+ * do not cross: Telegram's panel starts about this long after its keyboard
+ * goes.
+ */
+const TRAY_WAIT_MS = 110;
 
 function rememberedHeight(): number {
   try {
@@ -82,7 +90,8 @@ export interface KeyboardDockControl {
   /** For KeyboardDock. */
   internal: {
     probeRef: RefObject<HTMLDivElement | null>;
-    arriving: boolean;
+    /** The tray comes after a keyboard that showed: it waits for it. */
+    afterKeyboard: boolean;
   };
 }
 
@@ -115,16 +124,11 @@ export function useKeyboardDock({
   const [wasOpen, setWasOpen] = useState(open);
   // Closing, it stays for the fall.
   const [leaving, setLeaving] = useState(false);
-  // Opening to the panel, it mounts below the window, then rises.
+  // Opening to the panel, it mounts put away, then shows.
   const [risen, setRisen] = useState(false);
-  // Opening to the keyboard, it is in its place at once and its surface
-  // rises under the bar: a field that moved as it took focus would have
-  // the browser pan the page to it.
-  const [arriving, setArriving] = useState(false);
   if (wasOpen !== open) {
     setWasOpen(open);
     setLeaving(!open);
-    setArriving(open && opensTo === "keyboard");
     if (open) setShown(opensTo);
   }
   const present = open || leaving;
@@ -152,13 +156,10 @@ export function useKeyboardDock({
     fieldRef.current?.blur();
   }, [open, fieldRef]);
   useEffect(() => {
-    if (!leaving && !arriving) return;
-    const timer = window.setTimeout(() => {
-      setLeaving(false);
-      setArriving(false);
-    }, MOVE_MS + 40);
+    if (!leaving) return;
+    const timer = window.setTimeout(() => setLeaving(false), LEAVE_MS + 40);
     return () => window.clearTimeout(timer);
-  }, [leaving, arriving]);
+  }, [leaving]);
   // In the commit of the tap that opened it, so a phone shows its keyboard.
   useLayoutEffect(() => {
     if (!open || opensTo !== "keyboard") return;
@@ -274,7 +275,18 @@ export function useKeyboardDock({
     return () => window.clearTimeout(timer);
   }, [keyboard, mode]);
 
-  const internal = useMemo(() => ({ probeRef, arriving }), [arriving]);
+  // Whether an on-screen keyboard was up when the panel was asked for.
+  const [afterKeyboard, setAfterKeyboard] = useState(false);
+  const wasMode = useRef(mode);
+  if (wasMode.current !== mode) {
+    if (mode === "panel")
+      setAfterKeyboard(wasMode.current === "keyboard" && !bare);
+    wasMode.current = mode;
+  }
+  const internal = useMemo(
+    () => ({ probeRef, afterKeyboard }),
+    [afterKeyboard],
+  );
   return {
     mode,
     present,
@@ -299,18 +311,22 @@ export function KeyboardDock({
   dock: KeyboardDockControl;
   /** Names the dock for a screen reader. */
   label: string;
-  /** The composer: a field with `dock.fieldRef` and `dock.fieldProps`. */
+  /**
+   * The composer: a field with `dock.fieldRef` and `dock.fieldProps`. It
+   * floats over the page, so it draws its own surfaces
+   * (`keyboard-dock-glass`).
+   */
   bar: ReactNode;
-  /** What takes the keyboard's place. */
+  /** What takes the keyboard's place, in a tray. */
   panel: ReactNode;
   /** A drawn keyboard, for a browser without one (Design ideas). */
   standIn?: ReactNode;
   className?: string;
 }) {
   const { mode, present, keyboardHeight, bare } = dock;
-  const { probeRef, arriving } = dock.internal;
+  const { probeRef, afterKeyboard } = dock.internal;
   const barRef = useRef<HTMLDivElement>(null);
-  const [barHeight, setBarHeight] = useState(60);
+  const [barHeight, setBarHeight] = useState(56);
 
   useLayoutEffect(() => {
     const element = barRef.current;
@@ -321,10 +337,10 @@ export function KeyboardDock({
     return () => sizes.disconnect();
   }, [present]);
 
-  const height = barHeight + keyboardHeight;
-  // Under the keyboard there is only the surface: nothing shows through a
-  // translucent keyboard, and nothing takes a tap.
-  const covered = mode === "keyboard" && (!bare || Boolean(standIn));
+  // The drawn keyboard stands where the real one would be. Without either,
+  // as with a hardware keyboard, the tray shows under a field in focus.
+  const drawn = Boolean(standIn) && mode === "keyboard" && bare;
+  const tray = mode === "panel" || (mode === "keyboard" && bare && !standIn);
   return (
     <>
       {/* As tall as the window, keyboard or no: what the keyboard is
@@ -334,13 +350,12 @@ export function KeyboardDock({
         role="region"
         aria-label={label}
         data-keyboard-dock={mode}
-        data-arriving={arriving ? "" : undefined}
         // The Reader leaves a press in a composer to the composer.
         data-note-composer={mode === "hidden" ? undefined : ""}
         inert={mode === "hidden"}
         className={cn("keyboard-dock", className)}
         style={{
-          height,
+          height: barHeight + keyboardHeight,
           visibility: present ? undefined : "hidden",
         }}
       >
@@ -354,20 +369,25 @@ export function KeyboardDock({
               {bar}
             </div>
             <div
-              className="keyboard-dock-panel"
+              className="keyboard-dock-well"
               style={{ height: keyboardHeight }}
             >
               <div
-                className="keyboard-dock-content"
-                inert={covered}
-                data-covered={covered ? "" : undefined}
+                className="keyboard-dock-tray"
+                data-keyboard-dock-tray=""
+                data-shown={tray ? "" : undefined}
+                inert={!tray}
+                style={{
+                  ["--dock-tray-wait" as string]:
+                    afterKeyboard || standIn ? `${TRAY_WAIT_MS}ms` : "0ms",
+                }}
               >
                 {panel}
               </div>
               {standIn && (
                 <div
-                  className="keyboard-dock-stand-in"
-                  data-shown={mode === "keyboard" && bare ? "" : undefined}
+                  className="keyboard-dock-tray"
+                  data-shown={drawn ? "" : undefined}
                   aria-hidden="true"
                 >
                   {standIn}

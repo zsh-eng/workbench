@@ -47,6 +47,7 @@ import {
   ArrowUp,
   ArrowUpDown,
   Check,
+  ChevronDown,
   Keyboard,
   NotebookText,
   PenLine,
@@ -1147,10 +1148,94 @@ export function ReaderNotes({
           </div>
         </div>
       );
+    // The dock's composer floats over the page, after Telegram's message
+    // field: a glass capsule 40 px high that grows with the note, with the
+    // button that swaps the keyboard and the notes inside its right end,
+    // and a round button beside it. That button saves once there are
+    // words; before, it puts the dock away.
+    if (inDock) {
+      const showsNotes = dock.mode === "panel";
+      return (
+        <>
+          <div className="min-w-0 flex-1">
+            {error}
+            <div
+              data-note-input-surface
+              className="keyboard-dock-glass min-w-0 rounded-[20px] p-1"
+            >
+              {editingInComposer && (
+                <div
+                  data-note-edit-strip
+                  className="flex h-7 items-center justify-between gap-2 pr-0.5 pl-3 text-xs text-muted-foreground"
+                >
+                  <span>Editing note</span>
+                  <button
+                    aria-label="Cancel editing"
+                    disabled={notes.saving}
+                    onPointerDown={(event) => event.preventDefault()}
+                    className="relative h-6 rounded-full px-2.5 before:absolute before:-inset-y-2 before:content-[''] hover:bg-secondary hover:text-foreground"
+                    onClick={() => notes.cancelEdit()}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+              {quoteRow}
+              <div className="relative flex items-end pr-9 pl-3">
+                {field}
+                <button
+                  type="button"
+                  aria-label={showsNotes ? "Show keyboard" : "Show notes"}
+                  {...dock.toggleProps}
+                  className="absolute right-0 bottom-0 grid size-8 place-items-center rounded-full text-muted-foreground outline-none transition-[scale,color] duration-150 ease-out before:absolute before:-inset-1 before:content-[''] focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-90"
+                >
+                  {showsNotes ? (
+                    <Keyboard className="size-[21px]" strokeWidth={1.6} />
+                  ) : (
+                    <NotebookText className="size-[21px]" strokeWidth={1.6} />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label={
+              hasDraftText
+                ? editingInComposer
+                  ? "Save changes"
+                  : "Save note"
+                : "Close note field"
+            }
+            disabled={
+              hasDraftText && (!notes.ready || notes.saving || inlineEditing)
+            }
+            // A tap on iOS is also a mouse press, and that press would take
+            // the field's focus, and the keyboard, before the click.
+            onPointerDown={(event) => event.preventDefault()}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => (hasDraftText ? send() : close())}
+            className={cn(
+              "grid size-10 shrink-0 place-items-center rounded-full outline-none transition-[scale,background-color,color] duration-150 ease-out focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-90 disabled:opacity-40",
+              hasDraftText
+                ? "bg-primary text-primary-foreground shadow-[0_6px_20px_-8px_color-mix(in_srgb,var(--foreground)_45%,transparent)]"
+                : "keyboard-dock-glass text-muted-foreground",
+            )}
+          >
+            {!hasDraftText ? (
+              <ChevronDown className="size-[22px]" strokeWidth={1.8} />
+            ) : editingInComposer ? (
+              <Check size={20} />
+            ) : (
+              <ArrowUp size={20} />
+            )}
+          </button>
+        </>
+      );
+    }
     // A sheet's field heads it, in the sheet's bar beside Back and the
     // order: a capsule that grows with the note, its send button inside.
-    // The dock's bar holds the same capsule.
-    if ((inNotebook && embedded) || inDock)
+    if (inNotebook && embedded)
       return (
         <div className="min-w-0 flex-1">
           {error}
@@ -1588,21 +1673,9 @@ export function ReaderNotes({
           dock={dock}
           label="Jot a note"
           bar={
-            <div className="flex items-end gap-1.5 px-2.5 pt-2.5 pb-2.5">
-              <button
-                type="button"
-                aria-label={
-                  dock.mode === "panel" ? "Show keyboard" : "Show notes"
-                }
-                {...dock.toggleProps}
-                className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-[scale,background-color] duration-150 ease-out hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-90"
-              >
-                {dock.mode === "panel" ? (
-                  <Keyboard className="size-[21px]" strokeWidth={1.6} />
-                ) : (
-                  <NotebookText className="size-[21px]" strokeWidth={1.6} />
-                )}
-              </button>
+            // Telegram's measures: 8 px from the edges and from the tray
+            // below, 6 px between the field and its button.
+            <div className="flex items-end gap-1.5 p-2">
               {renderNoteInput("dock")}
             </div>
           }
@@ -1617,7 +1690,7 @@ export function ReaderNotes({
                     colors={colorFilter}
                     onKindChange={changeKindFilter}
                     onColorsChange={changeColorFilter}
-                    className="shrink-0 pb-1"
+                    className="shrink-0 pt-3 pb-1"
                   />
                 )}
                 {notebookPanel}

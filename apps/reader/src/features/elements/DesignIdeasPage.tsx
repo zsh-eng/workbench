@@ -508,7 +508,7 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
       id: "composer-dock-reader",
       title: "Notes take the keyboard's place",
       description:
-        "What ships, after Telegram's message field and its stickers. Tap the page, then Jot: the field is a bar on the keyboard. The button at its left puts the keyboard away and shows your notes in its place, exactly as tall, and brings the keyboard back; the field does not move. It is never taller: the whole Notebook is still Reader tools, then Notebook. Save a note you only wrote and you are back on the page; with your notes open, it joins them. A tap on the page puts it away.",
+        "What ships, after Telegram's message field and its stickers. Tap the page, then Jot: the field floats on the page, just above the keyboard. The button inside it puts the keyboard away and slides your notes up in its place, exactly as tall, and brings the keyboard back; the field does not move. It is never taller: the whole Notebook is still Reader tools, then Notebook. The round button saves what you wrote, or closes the field while it is empty. Save a note you only wrote and you are back on the page; with your notes open, it joins them. A tap on the page puts it away.",
       src: (bookId) => `/reader/${bookId}`,
       keyboard: true,
     },
@@ -544,7 +544,7 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
         id: "reviews-finish",
         title: "Rate as you finish",
         description:
-          "The last page turns and a sheet asks how it was, with what the reading took. Five stars in halves: tap a star's left half or its right, or slide across the row; a word under them says what the rating means. Once there is a rating, a field for a few words appears, with your highlights to begin from. Save answers with a toast that can reopen it. Not now leaves the book finished and unrated.",
+          "The last page turns and a sheet asks how it was, with what the reading took. Five stars in halves: tap a star's left half or its right, or slide across the row. A tap fills them one after another, as Airbnb's do, each swelling as its turn comes, and a word under them says what the rating means; five ends with a small wave. Once there is a rating, your highlights appear as cards to keep one line with the review, over a field for a few words. Save answers with a toast that can reopen it. Not now leaves the book finished and unrated.",
         src: "/debug/ideas/reviews?view=finish",
       },
       {

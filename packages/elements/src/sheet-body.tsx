@@ -8,11 +8,13 @@ import {
 } from "react";
 import { fitSheetHeight, trackSheetShape } from "./sheet-fit";
 import {
+  holdContentAtTop,
   holdRestOnResize,
   sheetInView,
   sheetSnaps,
   springSheetScroller,
   springSheetTo,
+  trackSheetFull,
 } from "./sheet-motion";
 import { useTabletSheets } from "./size-class";
 import { SPRINGS, type Spring } from "./spring";
@@ -76,6 +78,10 @@ export interface SheetBodyOptions {
  *   height (`trackSheetShape`; `.wb-sheet-overlay` and `.wb-sheet`).
  * - Turning or resizing the window keeps it on its detent
  *   (`holdRestOnResize`).
+ * - The overlay has `data-sheet-full` while the sheet is at full height
+ *   (`trackSheetFull`), for the styles that let its content scroll there.
+ * - Its content does not bounce at its top (`holdContentAtTop`), so a pull
+ *   down there is always the sheet's.
  * - A closing sheet that a React commit stopped scrolls out again.
  * - With detents, the phone keyboard and the detents stay apart: the
  *   keyboard covers the lower screen without resizing the page. A field
@@ -112,6 +118,23 @@ export function useSheetBody(
     const scroller = ref.current?.closest<HTMLElement>("[data-sheet-scroll]");
     if (!scroller) return;
     return holdRestOnResize(scroller);
+  }, [ref]);
+
+  // The content scrolls only while the sheet is at full height: the overlay
+  // says when (`data-sheet-full`), from the sheet's scroll offset.
+  useLayoutEffect(() => {
+    const scroller = ref.current?.closest<HTMLElement>("[data-sheet-scroll]");
+    const overlay = scroller?.closest<HTMLElement>(".wb-sheet-overlay");
+    if (!scroller || !overlay) return;
+    return trackSheetFull(overlay, scroller);
+  }, [ref]);
+
+  // A list flicked back to its top stops there, so the next pull down
+  // reaches the sheet.
+  useLayoutEffect(() => {
+    const scroller = ref.current?.closest<HTMLElement>("[data-sheet-scroll]");
+    if (!scroller) return;
+    return holdContentAtTop(scroller);
   }, [ref]);
 
   // The sheet floats below full height and meets the screen's edges at

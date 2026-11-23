@@ -130,6 +130,20 @@
   box-shadow: none;
 }
 
+/* Full height is the end of the sheet's travel, and the sheet stops there.
+   React Aria lets the scroller rubber-band (`contain`) and pads the sheet
+   by 100vh, which in a Safari tab is more than the 100dvh its full-view
+   marker allows for: the sheet could be pushed past full height, and iOS
+   gives every touch to a scroller that is still springing back, so the
+   list inside did not scroll. UIKit's sheet does not stretch at large. */
+.wb-sheet-overlay [data-sheet-scroll] {
+  overscroll-behavior-y: none !important;
+}
+.wb-sheet-overlay[data-position="bottom"] .wb-sheet {
+  padding-bottom: 100dvh !important;
+  margin-bottom: -100dvh !important;
+}
+
 /* The surface: it widens to the screen's edges as the sheet attaches. Its
    bottom runs into the overscroll padding below the sheet. */
 .wb-sheet::before {

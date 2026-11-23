@@ -45,11 +45,27 @@ export const JUST_FINISHED: SampleReview = {
   highlights: 10,
 };
 
-/** Its highlights, to begin a review from. */
-export const JUST_FINISHED_HIGHLIGHTS = [
-  "Curiouser and curiouser!",
-  "We’re all mad here.",
-  "It’s no use going back to yesterday, because I was a different person then.",
+/** A highlight of the book, offered as the line a review keeps. */
+export interface SampleHighlight {
+  text: string;
+  page: number;
+  color: "yellow" | "green" | "blue" | "magenta";
+}
+
+/** Its highlights, newest first. */
+export const JUST_FINISHED_HIGHLIGHTS: SampleHighlight[] = [
+  {
+    text: "It’s no use going back to yesterday, because I was a different person then.",
+    page: 141,
+    color: "yellow",
+  },
+  { text: "We’re all mad here.", page: 78, color: "green" },
+  { text: "Curiouser and curiouser!", page: 12, color: "yellow" },
+  {
+    text: "Who in the world am I? Ah, that’s the great puzzle!",
+    page: 15,
+    color: "blue",
+  },
 ];
 
 export const SAMPLE_REVIEWS: SampleReview[] = [

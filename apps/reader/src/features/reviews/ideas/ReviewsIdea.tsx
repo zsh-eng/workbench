@@ -1,20 +1,22 @@
 import { ReadingStatusChangeMessage } from "@/components/ReadingStatusChangeMessage";
 import { Button } from "@/components/ui/button";
 import { DetentSheet } from "@/components/ui/detent-sheet";
+import { prefersReducedMotion } from "@/components/ui/lift-motion";
 import { dismissLiftToast, showLiftToast } from "@/components/ui/lift-toast";
 import { formatStars, StarRating, Stars } from "@/components/ui/star-rating";
 import { SamplePage } from "@/features/elements/specimens/SamplePage";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
-import { Star } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, Star } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   finishedOn,
   JUST_FINISHED,
   JUST_FINISHED_HIGHLIGHTS,
   SAMPLE_REVIEWS,
+  type SampleHighlight,
   type SampleReview,
 } from "./review-samples";
 
@@ -72,9 +74,113 @@ function Cover({
 }
 
 /**
- * The sheet that asks how a book was. The stars come first and alone; the
- * words appear once there is a rating, with the book's highlights to begin
- * from.
+ * What the rating says, under the stars. A new word rolls in from below
+ * when the rating rose and from above when it fell.
+ */
+function RatingWord({ rating }: { rating: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef(rating);
+  useLayoutEffect(() => {
+    const from = last.current;
+    last.current = rating;
+    if (from === rating || prefersReducedMotion()) return;
+    const rise = rating > from ? 1 : -1;
+    ref.current?.animate(
+      [
+        { opacity: 0, transform: `translateY(${rise * 7}px)` },
+        { opacity: 1, transform: "translateY(0)" },
+      ],
+      { duration: 220, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" },
+    );
+  }, [rating]);
+  return (
+    <p
+      aria-live="polite"
+      className="mt-2 h-5 overflow-hidden font-serif text-[15px] text-muted-foreground italic"
+    >
+      <span ref={ref} className="block">
+        {rating > 0 ? RATING_WORDS[rating] : "Tap a star, or slide across them"}
+      </span>
+    </p>
+  );
+}
+
+/**
+ * The book's highlights, a card each, to keep one line with the review.
+ * A tap chooses a card and a second tap lets it go.
+ */
+function Highlights({
+  highlights,
+  count,
+  chosen,
+  onChoose,
+}: {
+  highlights: readonly SampleHighlight[];
+  /** Every highlight in the book; the cards are its newest. */
+  count: number;
+  chosen: string | null;
+  onChoose: (quote: string | null) => void;
+}) {
+  return (
+    <div className="mt-6">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-[13px]">Keep a line with it</p>
+        <p className="text-[12px] text-muted-foreground tabular-nums">
+          {count} highlights
+        </p>
+      </div>
+      <ul className="-mx-6 mt-2.5 flex snap-x snap-mandatory scroll-px-6 gap-2.5 overflow-x-auto px-6 pb-1 [scrollbar-width:none]">
+        {highlights.map((highlight) => {
+          const on = chosen === highlight.text;
+          return (
+            <li
+              key={highlight.text}
+              className="w-[14.5rem] shrink-0 snap-start"
+            >
+              <button
+                type="button"
+                aria-pressed={on}
+                onClick={() => onChoose(on ? null : highlight.text)}
+                style={{
+                  ["--mark" as string]: `var(--${highlight.color}-secondary)`,
+                }}
+                className={cn(
+                  "flex h-full min-h-[6.75rem] w-full flex-col rounded-[18px] p-3.5 text-left outline-none transition-[background-color,scale] duration-200 ease-out focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset active:scale-[0.98]",
+                  on
+                    ? "bg-[color-mix(in_srgb,var(--mark)_42%,transparent)]"
+                    : "bg-foreground/[0.04]",
+                )}
+              >
+                <span className="line-clamp-3 border-l-[3px] border-[var(--mark)] pl-2.5 font-serif text-[15px] leading-[1.38]">
+                  {highlight.text}
+                </span>
+                <span className="mt-auto flex items-center justify-between pt-2.5 text-[12px] text-muted-foreground tabular-nums">
+                  p. {highlight.page}
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "grid size-[18px] place-items-center rounded-full transition-[background-color,box-shadow] duration-200",
+                      on
+                        ? "bg-foreground text-background"
+                        : "shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--foreground)_22%,transparent)]",
+                    )}
+                  >
+                    {on && <Check className="size-3" strokeWidth={3} />}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The sheet that asks how a book was. The stars come first and alone; once
+ * there is a rating, the book's highlights offer a line to keep, and a
+ * field takes a few words.
  */
 function RateSheet({
   review,
@@ -84,13 +190,14 @@ function RateSheet({
   onSave,
 }: {
   review: SampleReview;
-  highlights?: readonly string[];
+  highlights?: readonly SampleHighlight[];
   isOpen: boolean;
   onClose: () => void;
-  onSave: (rating: number, words: string) => void;
+  onSave: (rating: number, words: string, quote: string | null) => void;
 }) {
   const [rating, setRating] = useState(review.rating);
   const [words, setWords] = useState(review.words ?? "");
+  const [quote, setQuote] = useState<string | null>(review.quote ?? null);
   const rated = rating > 0;
   return (
     <DetentSheet
@@ -108,9 +215,12 @@ function RateSheet({
             <h2 className="font-serif text-[22px] leading-[1.18] text-balance">
               You finished {review.title}
             </h2>
+            {/* Each fact holds together: a line breaks between them. */}
             <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-              {review.days} days and {hoursRead(review.hours)} of reading,{" "}
-              {review.highlights} highlights.
+              <span className="whitespace-nowrap">{review.days} days,</span>{" "}
+              <span className="whitespace-nowrap">
+                {hoursRead(review.hours)} of reading
+              </span>
             </p>
           </div>
           <Cover review={review} className="h-[84px] w-[56px]" />
@@ -121,56 +231,38 @@ function RateSheet({
             value={rating}
             onChange={setRating}
             label={`Your rating of ${review.title}`}
+            entrance={!review.rating}
           />
-          <p
-            aria-live="polite"
-            className="mt-2 h-5 font-serif text-[15px] text-muted-foreground italic"
-          >
-            {rated ? RATING_WORDS[rating] : "Tap a star, or slide across them"}
-          </p>
+          <RatingWord rating={rating} />
         </div>
 
+        {/* As wide as the sheet, so the cards run off its edges. */}
         <div
           inert={!rated}
           className={cn(
-            "grid transition-[grid-template-rows,opacity] duration-300 ease-out",
+            "-mx-6 grid transition-[grid-template-rows,opacity] duration-300 ease-out",
             rated ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
           )}
         >
-          <div className="min-h-0 overflow-hidden">
+          <div className="min-h-0 overflow-hidden px-6">
+            {highlights.length > 0 && (
+              <Highlights
+                highlights={highlights}
+                count={review.highlights}
+                chosen={quote}
+                onChoose={setQuote}
+              />
+            )}
+            {/* The ring is drawn inside the field: this box clips at its
+                edges while it opens. */}
             <textarea
               value={words}
               onChange={(event) => setWords(event.target.value)}
               rows={3}
               aria-label="Your review"
               placeholder="What will you remember about it?"
-              className="mt-6 block w-full resize-none rounded-2xl bg-foreground/[0.04] px-4 py-3.5 text-[15px] leading-[1.5] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/60"
+              className="mt-4 block w-full resize-none rounded-[18px] bg-foreground/[0.04] px-4 py-3.5 text-[15px] leading-[1.5] outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-inset"
             />
-            {highlights.length > 0 && (
-              <div className="mt-4">
-                <p className="text-[12.5px] text-muted-foreground">
-                  Begin from a highlight
-                </p>
-                <div className="-mx-6 mt-2 flex gap-2 overflow-x-auto px-6 pb-1 [scrollbar-width:none]">
-                  {highlights.map((quote) => (
-                    <button
-                      key={quote}
-                      type="button"
-                      onClick={() =>
-                        setWords((text) =>
-                          text.includes(quote)
-                            ? text
-                            : `“${quote}”\n${text}`.trimEnd() + "\n",
-                        )
-                      }
-                      className="max-w-[15rem] shrink-0 truncate rounded-full bg-[color-mix(in_srgb,var(--yellow-secondary)_55%,transparent)] px-3 py-1.5 font-serif text-[13.5px] italic outline-none focus-visible:ring-2 focus-visible:ring-ring/60 active:scale-[0.97]"
-                    >
-                      “{quote}”
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         </div>
 
@@ -184,7 +276,7 @@ function RateSheet({
           <Button
             className="rounded-full px-5"
             disabled={!rated}
-            onClick={() => onSave(rating, words.trim())}
+            onClick={() => onSave(rating, words.trim(), quote)}
           >
             Save
           </Button>
@@ -511,11 +603,16 @@ function ReviewsPageView() {
           review={rating}
           isOpen
           onClose={() => setRating(null)}
-          onSave={(stars, words) => {
+          onSave={(stars, words, quote) => {
             setReviews((all) =>
               all.map((review) =>
                 review.id === rating.id
-                  ? { ...review, rating: stars, words: words || undefined }
+                  ? {
+                      ...review,
+                      rating: stars,
+                      words: words || undefined,
+                      quote: quote ?? undefined,
+                    }
                   : review,
               ),
             );
