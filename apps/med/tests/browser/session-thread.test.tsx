@@ -332,10 +332,10 @@ test("tabs switch between the session and its subagents, and Escape goes back", 
   await expect.element(tab("Main")).toHaveAttribute("aria-selected", "true");
   await expect
     .element(tab("Find every place that fetches"))
-    .toHaveAttribute("title", "Find every place that fetches · Working");
+    .toHaveAttribute("data-tooltip", "Find every place that fetches · Working");
   await expect
     .element(tab("Check the cache tests"))
-    .toHaveAttribute("title", "Check the cache tests · Done");
+    .toHaveAttribute("data-tooltip", "Check the cache tests · Done");
 
   await userEvent.click(tab("Find every place that fetches"));
   await expect.element(view.getByText("List each fetch path.")).toBeVisible();
@@ -1285,7 +1285,7 @@ test("a reply's actions show on hover and focus, the latest reply's stay, and a 
     .element(fork)
     .toHaveAttribute(
       "data-tooltip-detail",
-      "Starts a new session from this point. This one stays as it is.",
+      "Starts a new session from\nthis point. This one stays as it is.",
     );
   await userEvent.click(fork);
   expect(forks).toEqual(["r0"]);
