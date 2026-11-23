@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { expect, it } from "vitest";
 import worker from "../src/index";
-import { pkceChallenge } from "@workbench/arctic-sync-server/native-auth";
+import { pkceChallenge } from "../src/native-auth-routes";
 import { cookies, signedIn } from "./accounts";
 
 const origin = "https://localhost:8792";

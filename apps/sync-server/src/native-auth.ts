@@ -1,4 +1,4 @@
-import { createNativeAuthRoutes } from "@workbench/arctic-sync-server/native-auth";
+import { createNativeAuthRoutes } from "./native-auth-routes";
 import { createAuth } from "./auth";
 import type { AppEnv } from "./env";
 

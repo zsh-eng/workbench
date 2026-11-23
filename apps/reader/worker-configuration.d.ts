@@ -6,35 +6,10 @@ declare namespace Cloudflare {
     mainModule: typeof import("./server/index");
   }
   interface Env {
-    BETTER_AUTH_SECRET: string;
-    GOOGLE_CLIENT_ID: string;
-    GOOGLE_CLIENT_SECRET: string;
-    BETTER_AUTH_URL: string;
-    BASE_URL: string;
-    BOOK_STORAGE: R2Bucket;
-    DATABASE: D1Database;
-    ARCTIC_DATABASE: D1Database;
     ASSETS: Fetcher;
   }
 }
 interface Env extends Cloudflare.Env {}
-type StringifyValues<EnvType extends Record<string, unknown>> = {
-  [Binding in keyof EnvType]: EnvType[Binding] extends string
-    ? EnvType[Binding]
-    : string;
-};
-declare namespace NodeJS {
-  interface ProcessEnv extends StringifyValues<
-    Pick<
-      Cloudflare.Env,
-      | "BETTER_AUTH_SECRET"
-      | "GOOGLE_CLIENT_ID"
-      | "GOOGLE_CLIENT_SECRET"
-      | "BETTER_AUTH_URL"
-      | "BASE_URL"
-    >
-  > {}
-}
 
 // Begin runtime types
 /*! *****************************************************************************

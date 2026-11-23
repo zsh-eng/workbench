@@ -12,7 +12,6 @@ import {
 import { installSync, DexieSyncStorage } from "@zsh-eng/local-sync/dexie";
 import { SpacedDatabase } from "@/lib/db/persistence";
 import { syncTables, toStoredOperation } from "@/lib/sync/records";
-import { convertRow } from "../scripts/sync-migration/convert";
 import { operationSchema, type Operation } from "@/lib/sync/schema";
 import { createEmptyCard, Rating } from "ts-fsrs";
 import { gradeCard } from "@/lib/review/review";
@@ -226,45 +225,6 @@ test("invalid record family or identity fails before advancing the client cursor
     expect(await a.db.reviewLogOperations.count()).toBe(0);
   } finally {
     await a.close();
-  }
-});
-
-test("conversion preserves FSRS values and dates, backfills steps, and converts membership parity", () => {
-  const row = {
-    user_id: "user",
-    last_modified: 123,
-    last_modified_client: "legacy",
-    id: "card",
-    due: 120000,
-    stability: 12,
-    difficulty: 4,
-    elapsed_days: 2,
-    scheduled_days: 4,
-    reps: 3,
-    lapses: 1,
-    state: "Review",
-    last_review: 100000,
-  };
-  const { record } = convertRow("cards", row, 1);
-  const decoded = JSON.parse(record.value);
-  expect(decoded.payload).toMatchObject({
-    id: "card",
-    due: new Date(row.due).toISOString(),
-    stability: 12,
-    difficulty: 4,
-    reps: 3,
-    learning_steps: 0,
-    last_review: new Date(row.last_review).toISOString(),
-  });
-  expect(record.hlc.wallTimeMs).toBe(123);
-  for (const count of [0, 1, 2, 11, 12]) {
-    const r = convertRow(
-      "card_decks",
-      { ...row, deck_id: "deck", card_id: "card", cl_count: count },
-      2,
-    ).record;
-    expect(JSON.parse(r.value).payload.present).toBe(count % 2 === 1);
-    expect(r.isDeleted).toBe(count % 2 === 0);
   }
 });
 

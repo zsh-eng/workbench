@@ -35,7 +35,7 @@ export interface NativeAuthDatabase {
   batch(statements: NativeAuthStatement[]): Promise<unknown>;
 }
 export interface NativeAuthOptions<E extends Env> {
-  /** Host-specific Better Auth cookie; defaults to the legacy Reader host. */
+  /** Better Auth session cookie name used by the host. */
   sessionCookieName?: string;
   database(c: Context<E>): NativeAuthDatabase;
   secret(c: Context<E>): string;
