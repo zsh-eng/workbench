@@ -1,8 +1,10 @@
-import { DetentSheet } from "@/components/ui/detent-sheet";
+import {
+  DetentSheet,
+  useDetentSheetActions,
+} from "@/components/ui/detent-sheet";
 import { Switch } from "@/components/ui/switch";
 import { MEDIUM_DETENT } from "@/features/reader/ReaderDetentSheets";
 import { MOTION } from "@/lib/motion";
-import { sheetSnaps } from "@workbench/elements/sheet-motion";
 import {
   deviceClass,
   isCompactHeight,
@@ -125,33 +127,6 @@ function useRowMotion() {
 const PILL =
   "h-9 shrink-0 rounded-full bg-secondary px-3.5 text-[13px] font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40";
 
-function reduceMotion() {
-  return matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-/**
- * Moves a sheet to full height or to one of its detents, smallest first,
- * as React Aria's own moves do: a smooth scroll that the sheet's spring
- * runs.
- */
-function moveSheet(scroller: HTMLElement | null, to: "full" | number) {
-  if (!scroller) return;
-  const snaps = sheetSnaps(scroller);
-  const detents = snaps
-    .filter((snap) => snap.marker.hasAttribute("data-sheet-detent"))
-    .sort((a, b) => a.position - b.position);
-  const snap = to === "full" ? snaps.find((each) => each.full) : detents[to];
-  if (!snap) return;
-  scroller.scrollTo({
-    top: snap.position,
-    behavior: reduceMotion() ? "instant" : "smooth",
-  });
-}
-
-function scrollerOf(event: MouseEvent<HTMLElement>) {
-  return event.currentTarget.closest<HTMLElement>("[data-sheet-scroll]");
-}
-
 /** A row of controls at the top of a scenario's sheet. */
 function Controls({ children }: { children: ReactNode }) {
   return (
@@ -183,17 +158,12 @@ function Pill({
 }
 
 function DetentPills({ small = false }: { small?: boolean }) {
+  const actions = useDetentSheetActions();
   return (
     <>
-      {small && (
-        <Pill onClick={(event) => moveSheet(scrollerOf(event), 0)}>Small</Pill>
-      )}
-      <Pill onClick={(event) => moveSheet(scrollerOf(event), small ? 1 : 0)}>
-        Medium
-      </Pill>
-      <Pill onClick={(event) => moveSheet(scrollerOf(event), "full")}>
-        Full height
-      </Pill>
+      {small && <Pill onClick={() => actions?.snapTo(0)}>Small</Pill>}
+      <Pill onClick={() => actions?.snapTo(small ? 1 : 0)}>Medium</Pill>
+      <Pill onClick={() => actions?.snapTo("full")}>Full height</Pill>
     </>
   );
 }
@@ -463,31 +433,30 @@ function KeyboardScenario() {
 
 function MovingScenario() {
   const sections = useSections(0);
+  const actions = useDetentSheetActions();
   const later = (fn: () => void, ms: number) => window.setTimeout(fn, ms);
   return (
     <>
       <Controls>
         <Pill
-          onClick={(event) => {
-            const scroller = scrollerOf(event);
-            moveSheet(scroller, "full");
-            later(() => moveSheet(scroller, 0), 150);
+          onClick={() => {
+            actions?.snapTo("full");
+            later(() => actions?.snapTo(0), 150);
           }}
         >
           Full, then medium
         </Pill>
         <Pill
-          onClick={(event) => {
-            const scroller = scrollerOf(event);
-            moveSheet(scroller, 0);
-            later(() => moveSheet(scroller, "full"), 150);
+          onClick={() => {
+            actions?.snapTo(0);
+            later(() => actions?.snapTo("full"), 150);
           }}
         >
           Medium, then full
         </Pill>
         <Pill
-          onClick={(event) => {
-            moveSheet(scrollerOf(event), "full");
+          onClick={() => {
+            actions?.snapTo("full");
             later(sections.add, 120);
           }}
         >
@@ -620,19 +589,16 @@ function Readout() {
       const element = ref.current;
       if (!element) return;
       const overlays = document.querySelectorAll<HTMLElement>(
-        ".reader-sheet-overlay",
+        ".reader-sheet-overlay:not([data-closing])",
       );
       const overlay = overlays[overlays.length - 1];
-      const scroller = overlay?.querySelector<HTMLElement>(
-        "[data-sheet-scroll]",
-      );
       const sheet = overlay?.querySelector<HTMLElement>(".reader-sheet");
       const keyboard = Math.max(
         0,
         Math.round(innerHeight - (visualViewport?.height ?? innerHeight)),
       );
       const landscape = innerWidth > innerHeight;
-      if (!overlay || !scroller || !sheet) {
+      if (!overlay || !sheet) {
         if (part === "drag") performance.mark("kit:drag:end");
         if (part !== "open") part = null;
         const text = `No sheet · ${landscape ? "landscape" : "portrait"} · keyboard ${keyboard}`;
@@ -644,38 +610,18 @@ function Readout() {
         return;
       }
       const top = Math.round(sheet.getBoundingClientRect().top);
-      const fit = overlay.querySelector<HTMLElement>("[data-sheet-fit]");
-      const fitState = fit?.dataset.sheetFitState ?? "off";
+      const fitState = "rest";
       const shape = overlay.dataset.sheetShape ?? "";
-      const style = getComputedStyle(scroller);
-      const float = parseFloat(style.getPropertyValue("--wb-sheet-float"));
-      const largest = parseFloat(style.getPropertyValue("--wb-sheet-inset"));
+      const style = getComputedStyle(overlay);
+      const float = parseFloat(style.getPropertyValue("--reader-sheet-float"));
+      const largest = parseFloat(style.getPropertyValue("--reader-sheet-inset"));
       const inset =
         (Number.isFinite(largest) ? largest : 8) *
         (Number.isFinite(float) ? float : 1);
       // "phone", or an iPad's "form" layout, centred or on the bottom edge.
       const layout = `${overlay.dataset.sheetLayout ?? "phone"}${overlay.dataset.position === "center" ? " centred" : ""}`;
-      const corner = parseFloat(style.getPropertyValue("--wb-sheet-corner"));
-      const snaps = sheetSnaps(scroller);
-      const detents = snaps
-        .filter((snap) => snap.marker.hasAttribute("data-sheet-detent"))
-        .sort((a, b) => a.position - b.position);
-      const resting = snaps.find(
-        (snap) => Math.abs(snap.position - scroller.scrollTop) < 1,
-      );
-      let detent = scroller.hasAttribute("data-sheet-spring")
-        ? "moving"
-        : "between";
-      if (resting && !scroller.hasAttribute("data-sheet-spring")) {
-        const index = detents.indexOf(resting);
-        if (resting.full) detent = "full";
-        else if (index >= 0) detent = `detent ${index + 1}`;
-        else detent = "closed";
-        // A detent at the sheet's full height counts as full.
-        const full = snaps.find((snap) => snap.full);
-        if (full && Math.abs(full.position - resting.position) < 1)
-          detent = "full";
-      }
+      const corner = parseFloat(style.getPropertyValue("--reader-sheet-corner"));
+      const detent = overlay.dataset.detent ?? "between";
       const atRest = detent.startsWith("detent") || detent === "full";
       if (part === "touch" && !atRest) {
         performance.mark("kit:drag:start", { startTime: touchAt });

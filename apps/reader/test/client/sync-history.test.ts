@@ -1,4 +1,4 @@
-import { createSample } from "@/features/sync-history/ideas/sync-history-fixture";
+import { createSample } from "./fixtures/sync-history-fixture";
 import {
   holdRecentRows,
   recentRows,

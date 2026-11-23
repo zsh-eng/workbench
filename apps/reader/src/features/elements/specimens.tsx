@@ -46,7 +46,7 @@ export const SPECIMENS: Specimen[] = [
     label: "Sheets",
     title: "Reader sheets",
     description:
-      "The phone Reader's sheets with the real panels on a sample book, on React Aria's Sheet. It moves on native scrolling, rests on detents, and stacks pages over Reader tools. Drag a handle, flick, or tap the page behind. Menus fit their content and glide to a new height, as Appearance does between tabs; it does not dim, so the page stays in view while you change it.",
+      "The phone Reader's sheets with the real panels on a sample book, driven by GPU transforms and WAAPI springs. Drag continuously from medium into scrolling the list and back, flick, or tap the page behind. Menus fit their content and glide smoothly between heights, as Appearance does between tabs; it does not dim, so the page stays in view while you change it.",
     states: SHEET_STATES,
     variants: {
       device: "phone",

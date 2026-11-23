@@ -358,42 +358,6 @@ test.describe("on a desktop", () => {
   });
 });
 
-test.describe("Design ideas → Sync history", () => {
-  test.use({ viewport: { width: 390, height: 844 } });
-
-  test("By book is the choice, and the iPhone's line in Persuasion counts its new highlight in place", async ({
-    page,
-  }) => {
-    await page.goto("/debug/ideas/sync-history");
-    await waitForSheet(page, "Activity");
-    const books = page.locator("[data-book-activity] [data-activity-book]");
-    // What still waits comes first; Emma has a row today and yesterday.
-    await expect(books.first()).toHaveAttribute("data-activity-book", "emma");
-    await expect(books.first()).toContainText("Waiting");
-    await expect(books.filter({ hasText: "Emma" })).toHaveCount(2);
-    await expect(
-      page.getByRole("heading", { name: "Yesterday" }),
-    ).toBeVisible();
-    const persuasion = books.filter({ hasText: "Persuasion" });
-    const lines = persuasion.locator("[data-activity-line]");
-    // Its three highlights, or four if the page took three seconds to open,
-    // then its place on a line of its own.
-    await expect(lines).toHaveText([
-      /^[34] highlights and a bookmark/,
-      "Your place,\u00a038%",
-    ]);
-    await expect(persuasion.locator("[data-device-tag]")).toHaveText(
-      "your iPhone",
-    );
-    // Three seconds in, the iPhone sends another.
-    await expect(lines.first()).toContainText("4 highlights and a bookmark");
-    await expect(books.nth(1)).toHaveAttribute(
-      "data-activity-book",
-      "persuasion",
-    );
-  });
-});
-
 test.describe("an iPad in Safari", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

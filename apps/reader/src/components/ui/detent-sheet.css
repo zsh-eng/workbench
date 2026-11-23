@@ -1,85 +1,227 @@
-/* React Aria's Sheet moves on native scrolling: the overlay is a scroll
-   container, snap markers are its detents, and view timelines drive every
-   animation from the sheet's position. These rules give it Reader's look. */
+/*
+ * Reader's compositor-driven iOS 26+ sheet (`detent-sheet.tsx`).
+ *
+ * Position runs on GPU transforms via the Web Animations API (`springCurve`
+ * sampled at 120 Hz), and a direction-locked touch coordinator handles
+ * continuous drag <-> scroll handoff within a single gesture.
+ */
 
-/* Above the Reader's chrome, like the drawers it replaces. */
+@property --ns-float {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
+
 .reader-sheet-overlay {
+  position: fixed;
+  inset: 0;
   z-index: 50;
+  pointer-events: none;
+  --ns-inset: 8px;
+  --ns-radius: 38px;
+  --ns-display-radius: 47.33px;
+  --ns-full: calc(100dvh - max(env(safe-area-inset-top), 12px) - 8px);
+  --ns-max-width: 28rem;
+  --reader-sheet-float: 1;
+  --reader-sheet-inset: 8px;
+  --reader-sheet-corner: 39.33px;
 }
 
-.reader-sheet-overlay {
-  /* The surface that sheet.css draws: it floats below full height and
-     meets the screen's edges at the large detent. */
-  --wb-sheet-surface: var(--background);
-  --wb-sheet-edge: color-mix(in srgb, var(--border) 70%, transparent);
-  --wb-sheet-shadow: 0 -24px 60px
-    color-mix(in srgb, var(--foreground) 8%, transparent);
-  --wb-sheet-float-shadow: 0 16px 60px
-    color-mix(in srgb, var(--foreground) 14%, transparent);
-  --wb-sheet-max-width: 28rem;
+.reader-sheet-overlay[data-sheet-layout="form"] {
+  --ns-inset: 20px;
+  --ns-max-width: 580px;
+  --ns-full: calc(100dvh - 32px - 20px);
 }
 
+.reader-sheet-backdrop,
+.reader-sheet-dismiss {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.reader-sheet-backdrop {
+  opacity: 0;
+  will-change: opacity;
+}
+
+/* Only the lowest sheet dims the page; stacked sheets dim the lower sheet via
+   `.reader-sheet-dim` without double-dimming the page or lower sheet. */
+.reader-sheet-overlay[data-stack-base] .reader-sheet-backdrop {
+  background: rgb(0 0 0 / 0.2);
+}
+
+/* A closing sheet releases pointer events immediately so taps reach the page
+   or lower sheet without waiting for the close animation (MOTION.md). */
+.reader-sheet-overlay[data-closing] :is(.reader-sheet-backdrop, .reader-sheet-dismiss) {
+  pointer-events: none;
+}
+
+/* Clips the visible sheet cleanly to the floating iOS 26+ silhouette (8 px in
+   from sides and bottom, concentric 39.33 px bottom corners) below full height,
+   and widens edge-to-edge as --ns-float animates to 0. Always stays 100dvh so
+   flex-end never shifts on dismiss; removing the clip lets closing sheets
+   travel behind Safari's bottom bar. */
+.reader-sheet-stage {
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+  --ns-float: 1;
+  --ns-clip-x: calc(var(--ns-inset) * var(--ns-float));
+  --ns-clip-bottom: calc(var(--ns-inset) * var(--ns-float));
+  --ns-bottom-corner: calc(
+    (var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float)
+  );
+  clip-path: inset(
+    0px var(--ns-clip-x) var(--ns-clip-bottom) var(--ns-clip-x) round 0px 0px
+      var(--ns-bottom-corner) var(--ns-bottom-corner)
+  );
+}
+
+.reader-sheet-overlay[data-sheet-layout="form"][data-position="bottom"]
+  .reader-sheet-stage {
+  --ns-bottom-corner: var(--ns-radius);
+}
+
+/* Centred iPad form sheet: centres inside the visual viewport above any
+   keyboard, keeping at least 32 px from the top edge. */
+.reader-sheet-overlay[data-sheet-layout="form"][data-position="center"]
+  .reader-sheet-stage {
+  height: var(--visual-viewport-height, 100dvh);
+  align-items: center;
+  padding: 32px var(--ns-inset) var(--ns-inset);
+  clip-path: none;
+}
+
+.reader-sheet-overlay[data-closing] .reader-sheet-stage {
+  clip-path: none;
+}
+
+/* Outer panel owns vertical drag and open/close/detent translation. */
 .reader-sheet {
-  max-height: var(--wb-sheet-full);
+  position: relative;
   display: flex;
   flex-direction: column;
+  width: min(calc(100dvw - 2 * var(--ns-inset)), var(--ns-max-width));
+  max-height: var(--ns-full);
   color: var(--foreground);
-  transform-origin: 50% 0;
+  pointer-events: auto;
   outline: none;
-}
-
-.reader-sheet-tall {
-  height: var(--wb-sheet-full);
-}
-
-.reader-sheet-content {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  outline: none;
+  will-change: transform;
   -webkit-tap-highlight-color: transparent;
 }
 
-.reader-sheet-body {
+.reader-sheet-overlay[data-sheet-layout="form"][data-position="center"]
+  .reader-sheet {
+  max-height: calc(var(--visual-viewport-height, 100dvh) - 64px);
+}
+
+.reader-sheet-tall,
+.reader-sheet[data-tall] {
+  height: var(--ns-full);
+}
+
+/* Fitting sheets (and detent sheets whose content is shorter than the detent)
+   rest inset above the bottom edge. */
+.reader-sheet-overlay[data-position="bottom"] .reader-sheet:not([data-clipped]) {
+  margin-bottom: calc(var(--ns-inset) * var(--ns-float));
+}
+
+/* Inner wrapper owns stacked recession (`scale(0.92) translateY(-20px)`),
+   independent of `.reader-sheet`'s open/close/detent translation. */
+.reader-sheet-recede {
+  position: relative;
   display: flex;
-  flex: 1;
-  flex-direction: column;
+  flex: 1 1 auto;
   min-height: 0;
+  max-height: var(--ns-full);
+  flex-direction: column;
+  transform-origin: 50% 0;
+  will-change: transform;
+  isolation: isolate;
+}
+
+.reader-sheet-content {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: var(--ns-full);
+  flex-direction: column;
   overflow: hidden;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  border-radius: var(--ns-radius) var(--ns-radius)
+    calc((var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float))
+    calc((var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float));
 }
 
-/* At a partial detent, a swipe on the content moves the sheet. The content
-   scrolls only once the sheet is at its full height, as on iOS. A list that
-   scrolls itself, not in a ScrollArea, marks itself with data-detent-scroll.
-   `data-sheet-full` is the sheet's scroll offset at the end of its travel
-   (trackSheetFull); React Aria's data-expanded comes on 58 px early and
-   goes off when the sheet's top edge leaves the screen. */
-.reader-sheet-overlay[data-sheet-full] .reader-sheet-body {
-  overflow-y: auto;
-}
-.reader-sheet-overlay:not([data-sheet-full])
-  .reader-sheet-body
-  :is([data-slot="scroll-area-viewport"], [data-detent-scroll]) {
-  overflow: hidden !important;
-  overscroll-behavior: auto;
+.reader-sheet-overlay[data-sheet-layout="form"] .reader-sheet-content {
+  border-radius: var(--ns-radius);
 }
 
-/* At full height a list scrolled to its top hands a pull down to the
-   sheet, which goes back to its detent, as Apple Maps' does. */
-.reader-sheet-body
-  :is([data-slot="scroll-area-viewport"], [data-detent-scroll]) {
-  overscroll-behavior-y: auto;
+/* Clipped detent sheets keep square bottom on the shell because the stage clips
+   their visible bottom concentrically at the screen's foot. */
+.reader-sheet[data-clipped] .reader-sheet-content {
+  border-radius: var(--ns-radius) var(--ns-radius) 0 0;
 }
 
-/* The phone keyboard covers the bottom of the sheet without resizing it.
-   React Aria measures it as the gap between the screen and the visual
-   viewport. Such a list pads its end by that much, so its last rows can
-   scroll above the keyboard. */
-.reader-sheet-body [data-detent-scroll] {
-  padding-bottom: calc(
-    1rem + max(env(safe-area-inset-bottom), var(--sheet-scroll-padding-y, 0px))
-  );
+/* Surface widens into the inset gap without reflowing inner content width. */
+.reader-sheet-recede::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(var(--ns-inset) * (var(--ns-float) - 1)) 0;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: var(--ns-radius) var(--ns-radius)
+    calc((var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float))
+    calc((var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float));
+  background: var(--background);
+  box-shadow: 0 -24px 60px
+    color-mix(in srgb, var(--foreground) 8%, transparent);
+  pointer-events: none;
+}
+
+.reader-sheet-overlay[data-sheet-layout="form"] .reader-sheet-recede::before {
+  inset: 0;
+  border-radius: var(--ns-radius);
+  box-shadow: 0 16px 60px
+    color-mix(in srgb, var(--foreground) 14%, transparent);
+}
+
+.reader-sheet[data-clipped] .reader-sheet-recede::before {
+  bottom: -100vh;
+  border-bottom: 0;
+  border-radius: var(--ns-radius) var(--ns-radius) 0 0;
+}
+
+/* Dimming scrim applied to a lower sheet while another sheet sits over it. */
+.reader-sheet-dim {
+  position: absolute;
+  inset: 0 calc(var(--ns-inset) * (var(--ns-float) - 1)) 0;
+  z-index: 30;
+  border-radius: var(--ns-radius) var(--ns-radius)
+    calc((var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float))
+    calc((var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float));
+  background: rgb(0 0 0 / 0.12);
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.reader-sheet-overlay[data-sheet-layout="form"] .reader-sheet-dim {
+  inset: 0;
+  border-radius: var(--ns-radius);
+}
+
+.reader-sheet[data-clipped] .reader-sheet-dim {
+  border-radius: var(--ns-radius) var(--ns-radius) 0 0;
 }
 
 .reader-sheet-handle {
@@ -90,42 +232,56 @@
   border-radius: 999px;
   background: color-mix(in srgb, var(--border) 80%, transparent);
   transition: opacity 150ms;
+  touch-action: none;
 }
+
 .reader-sheet[data-has-descendants] .reader-sheet-handle {
   opacity: 0;
+}
+
+.reader-sheet-header {
+  display: grid;
+  height: 2.5rem;
+  flex: none;
+  grid-template-columns: 2rem 1fr 2rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding-inline: 1rem;
+  touch-action: none;
 }
 
 /* A bare sheet has no title row. Its bar floats over the content: the
    handle, Back, and any controls of the page's own (SheetBar). The content
    starts below the bar and scrolls under it, fading out as it goes, so the
-   sheet's own surface and corners show behind the bar. A touch on the bar
-   drags the sheet, as the title row did. */
+   sheet's own surface and corners show behind the bar. */
 .reader-sheet-bare {
   position: relative;
-  /* The bar's own padding below its controls, where the content fades. */
   --sheet-bar-fade: 0.625rem;
 }
+
 .reader-sheet-bar {
   position: absolute;
   inset: 0 0 auto;
   z-index: 20;
   padding-bottom: var(--sheet-bar-fade);
 }
+
 .reader-sheet-bar .reader-sheet-handle {
   margin: 0.5rem auto 0;
 }
-/* With the page's own controls, Back joins them in a row below the handle,
-   and they line up with the first line of a field that grows. */
+
 .reader-sheet-bar-controls {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
   padding: 0.5rem 1rem 0;
 }
+
 .reader-sheet-bar-controls > button {
   width: 2.25rem;
   height: 2.25rem;
 }
+
 .reader-sheet-bar-slot {
   order: 1;
   display: flex;
@@ -134,37 +290,39 @@
   gap: 0.5rem;
   min-width: 0;
 }
+
 .reader-sheet-bar-below {
   padding-top: 0.5rem;
 }
+
 .reader-sheet-bar-below:empty {
   display: none;
 }
-/* Back alone waits beside the handle, so the content starts high. Without
-   Back either, the bar is the handle alone. */
+
 .reader-sheet-bar:has(.reader-sheet-bar-slot:empty) {
   height: 2.75rem;
 }
+
 .reader-sheet-bar:has(.reader-sheet-bar-slot:empty) .reader-sheet-bar-controls {
   position: absolute;
   top: 0.375rem;
   left: 1rem;
   padding: 0;
 }
+
 .reader-sheet-bar:has(.reader-sheet-bar-slot:empty)
   .reader-sheet-bar-controls
   > button {
   width: 2rem;
   height: 2rem;
 }
+
 .reader-sheet-bar:has(.reader-sheet-bar-slot:empty):not(
     :has(.reader-sheet-bar-controls > button)
   ) {
   height: 1.25rem;
 }
-/* The content starts below the bar, in the list that scrolls itself or in
-   the body when the body scrolls, and fades out under it: through the bar's
-   padding, so none of it shows behind the controls. */
+
 .reader-sheet-bare
   .reader-sheet-body:not(
     :has([data-slot="scroll-area-viewport"], [data-detent-scroll])
@@ -179,27 +337,73 @@
     #000 var(--sheet-bar-space, 0px)
   );
 }
+
 .reader-sheet-bare .reader-sheet-body [data-slot="scroll-area"] {
   padding-top: 0;
 }
 
-/* Only the lowest sheet dims the page. */
-.reader-sheet-backdrop[data-stack-index="0"] {
-  background: rgb(0 0 0 / 0.2);
+.reader-sheet-overlay .reader-sheet-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  overflow: hidden;
+  overscroll-behavior-y: contain;
 }
 
-@keyframes reader-sheet-backdrop {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+.reader-sheet-overlay[data-sheet-full] .reader-sheet-body {
+  overflow-y: auto;
 }
 
-/* A sheet steps back while another sheet opens over it. */
-@keyframes reader-sheet-recede {
-  to {
-    transform: translateY(-0.5rem) scale(0.94);
+.reader-sheet-overlay .reader-sheet-body [data-slot="scroll-area"] {
+  display: flex;
+  flex-direction: column;
+  max-height: var(--ns-full);
+}
+
+.reader-sheet-overlay .reader-sheet-body [data-slot="scroll-area-viewport"] {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: var(--ns-full);
+}
+
+.reader-sheet-overlay
+  .reader-sheet-body
+  :is([data-detent-scroll], [data-slot="scroll-area-viewport"]) {
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Below full height, block native vertical scroll claims during the 5 px touch
+   recognition window while keeping horizontal panning (filters/tabs) and
+   programmatic continuous drag-to-scroll handoff active. */
+.reader-sheet-overlay:not([data-sheet-full])
+  .reader-sheet-body
+  :is([data-detent-scroll], [data-slot="scroll-area-viewport"]) {
+  touch-action: pan-x;
+}
+
+/* Pad scrollable lists above the phone's on-screen keyboard. */
+.reader-sheet-body [data-detent-scroll] {
+  padding-bottom: calc(
+    1rem + max(env(safe-area-inset-bottom), var(--sheet-scroll-padding-y, 0px))
+  );
+}
+
+/* Hidden 100lvh probe used only on mount/resize to measure Safari toolbar gap. */
+.reader-sheet-lvh-probe {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 100lvh;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Landscape on a phone covers the screen edge to edge, matching UIKit. */
+@media (orientation: landscape) and (max-height: 30rem) {
+  .reader-sheet-overlay[data-sheet-layout="phone"] .reader-sheet-stage {
+    --ns-float: 0 !important;
   }
 }

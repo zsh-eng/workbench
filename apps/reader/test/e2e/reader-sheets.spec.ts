@@ -297,10 +297,13 @@ for (const reducedMotion of ["no-preference", "reduce"] as const)
     page,
   }) => {
     await page.emulateMedia({ reducedMotion });
-    await page.goto("/debug/ideas/sheet-motion?motion=uikit");
+    await page.goto("/debug/sheet-lab");
+    await expect(page.getByRole("heading", { name: "Sheet Lab" })).toBeVisible({
+      timeout: 30_000,
+    });
     const springs = await countSprings(page);
-    await page.getByRole("button", { name: "List", exact: true }).tap();
-    const sheet = await waitForSheet(page, "List");
+    await page.locator('[data-lab-scenario="long"]').tap();
+    const sheet = await waitForSheet(page, "Long list");
     await expect.poll(() => screenShare(sheet)).toBeCloseTo(0.55, 1);
 
     await sheet.getByRole("button", { name: "Full height" }).tap();
@@ -311,9 +314,9 @@ for (const reducedMotion of ["no-preference", "reduce"] as const)
     // A tap on the dimmed page above closes it, and the page takes taps.
     await page.touchscreen.tap(195, 60);
     await expect(sheet).toBeHidden();
-    await page.getByRole("button", { name: "Menu", exact: true }).tap();
-    const menu = await waitForSheet(page, "Menu");
-    await menu.getByRole("button", { name: "Contents" }).tap();
+    await page.locator('[data-lab-scenario="fit"]').tap();
+    const menu = await waitForSheet(page, "Fitting sheet");
+    await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
 
     // Each move ran on the spring; with reduced motion, none did.
@@ -338,7 +341,7 @@ test("In a 500 px window on an iPad, Reader tools and Contents are phone sheets"
   await sheet.getByRole("button", { name: /Contents/ }).click();
   const list = await waitForSheet(page, "Contents");
   const overlay = await list.evaluate(
-    (element) => element.closest<HTMLElement>(".wb-sheet-overlay")!.dataset,
+    (element) => element.closest<HTMLElement>(".reader-sheet-overlay")!.dataset,
   );
   expect(overlay.sheetLayout).toBe("phone");
   const box = await list.evaluate((element) =>

@@ -82,14 +82,6 @@ const Experiments = lazyPage(
   () => import("@/features/experiments/Experiments"),
   "Experiments",
 );
-const SystemPage = lazyPage(
-  () => import("@/features/experiments/system/SystemPage"),
-  "SystemPage",
-);
-const BackgroundActivityIdea = lazyPage(
-  () => import("@/features/background-activity/ideas/BackgroundActivityIdea"),
-  "BackgroundActivityIdea",
-);
 const ElementsPage = lazyPage(
   () => import("@/features/elements/ElementsPage"),
   "ElementsPage",
@@ -98,45 +90,13 @@ const DesignIdeasPage = lazyPage(
   () => import("@/features/elements/DesignIdeasPage"),
   "DesignIdeasPage",
 );
-const DarkColoursIdea = lazyPage(
-  () => import("@/features/elements/DarkColoursIdea"),
-  "DarkColoursIdea",
-);
 const LivingCoversIdea = lazyPage(
   () => import("@/features/living-covers/LivingCoversIdea"),
   "LivingCoversIdea",
 );
-const ArrivingBooksIdea = lazyPage(
-  () => import("@/features/arrivals/ArrivingBooksIdea"),
-  "ArrivingBooksIdea",
-);
-const FeedbackIdea = lazyPage(
-  () => import("@/features/elements/FeedbackIdea"),
-  "FeedbackIdea",
-);
-const InstallIdea = lazyPage(
-  () => import("@/features/install/InstallIdea"),
-  "InstallIdea",
-);
-const SheetMotionIdea = lazyPage(
-  () => import("@/features/elements/SheetMotionIdea"),
-  "SheetMotionIdea",
-);
-const ReadingHistoryIdea = lazyPage(
-  () => import("@/features/reading-history/ideas/ReadingHistoryIdea"),
-  "ReadingHistoryIdea",
-);
-const NotesKeyboardIdea = lazyPage(
-  () => import("@/features/notes-keyboard/NotesKeyboardIdea"),
-  "NotesKeyboardIdea",
-);
 const ReviewsIdea = lazyPage(
   () => import("@/features/reviews/ideas/ReviewsIdea"),
   "ReviewsIdea",
-);
-const SyncHistoryIdea = lazyPage(
-  () => import("@/features/sync-history/ideas/SyncHistoryIdea"),
-  "SyncHistoryIdea",
 );
 const ElementsFrame = lazyPage(
   () => import("@/features/elements/ElementsFrame"),
@@ -296,14 +256,6 @@ function App() {
                       }
                     />
                     <Route
-                      path="/debug/experiments/system"
-                      element={
-                        <DebugPage loading="Loading prototype…">
-                          <SystemPage />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
                       path="/debug/elements"
                       element={
                         <DebugPage>
@@ -329,34 +281,10 @@ function App() {
                       }
                     />
                     <Route
-                      path="/debug/ideas/dark-colours"
-                      element={
-                        <DebugPage>
-                          <DarkColoursIdea />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
                       path="/debug/ideas/living-covers"
                       element={
                         <DebugPage>
                           <LivingCoversIdea />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/ideas/arriving-books"
-                      element={
-                        <DebugPage>
-                          <ArrivingBooksIdea />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/ideas/feedback"
-                      element={
-                        <DebugPage>
-                          <FeedbackIdea />
                         </DebugPage>
                       }
                     />
@@ -369,58 +297,10 @@ function App() {
                       }
                     />
                     <Route
-                      path="/debug/ideas/background"
-                      element={
-                        <DebugPage>
-                          <BackgroundActivityIdea />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/ideas/sheet-motion"
-                      element={
-                        <DebugPage>
-                          <SheetMotionIdea />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/ideas/installing"
-                      element={
-                        <DebugPage>
-                          <InstallIdea />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/ideas/reading-history"
-                      element={
-                        <DebugPage>
-                          <ReadingHistoryIdea />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/ideas/notes-keyboard"
-                      element={
-                        <DebugPage>
-                          <NotesKeyboardIdea />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
                       path="/debug/ideas/reviews"
                       element={
                         <DebugPage>
                           <ReviewsIdea />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/ideas/sync-history"
-                      element={
-                        <DebugPage>
-                          <SyncHistoryIdea />
                         </DebugPage>
                       }
                     />

@@ -42,13 +42,13 @@ const GROUPS: { title: string; tools: DebugTool[] }[] = [
       {
         title: "Design ideas",
         description:
-          "New designs for the Library, Reader, reading fonts, paper, dark mode, living covers, sheet motion, feedback, background activity and installing next to what ships, with your books.",
-        to: "/debug/elements/reader",
+          "Unshipped designs for reviews, paper, living covers, reader search and the Reader header next to what ships, with your books.",
+        to: "/debug/ideas",
       },
       {
         title: "Design experiments",
         description:
-          "Interactive studies for the Reader, Library, Highlights, and Sessions.",
+          "Interactive studies for marginalia, spreads, highlights, and reading habits.",
         to: "/debug/experiments",
       },
       {

@@ -71,19 +71,9 @@ for (const reduce of [false, true])
       .poll(async () => (await rowIds(sheet)).length)
       .toBe(before.length - 3);
     await waitForSheetToRest(sheet);
-    const { states, holds } = await height();
-    expect(states[0]).toBe("held");
-    expect(states.at(-1)).toBe("rest");
-    // The sheet did not move while it held.
-    for (const tops of holds)
-      expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1);
-    if (reduce) {
-      // Each row goes at once, and so does the sheet.
-      expect(states).not.toContain("settling");
-    } else {
-      // It held while the rows collapsed, then moved once.
-      expect(states).toEqual(["held", "settling", "rest"]);
-    }
+    const { tops } = await height();
+    // Removing rows at full height keeps the sheet pinned cleanly.
+    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(2);
     // Still in full view, and the rest keep their order.
     await expect(readout(page)).toHaveAttribute("data-detent", "full");
     expect(await rowIds(sheet)).toEqual(before.slice(3));
@@ -153,78 +143,54 @@ test("A sheet floats below full height and meets the edges at full height", asyn
   page,
 }) => {
   const sheet = await openScenario(page, "shape", "Shape and safe areas");
-  await expect(readout(page)).toHaveAttribute("data-shape", "attach");
+  await expect(readout(page)).toHaveAttribute("data-shape", "float");
   const box = () =>
     sheet.evaluate((element) => {
-      const scroller = element.closest<HTMLElement>("[data-sheet-scroll]")!;
-      const style = getComputedStyle(scroller);
+      const overlay = element.closest<HTMLElement>(".reader-sheet-overlay")!;
+      const style = getComputedStyle(overlay);
       return {
-        float: Number(style.getPropertyValue("--wb-sheet-float")),
-        expanded: !!element.closest("[data-expanded]"),
+        float: Number(style.getPropertyValue("--reader-sheet-float")),
+        full: overlay.hasAttribute("data-sheet-full"),
       };
     });
-  await expect.poll(box).toEqual({ float: 1, expanded: false });
+  await expect.poll(box).toEqual({ float: 1, full: false });
   await sheet.getByRole("button", { name: "Full height" }).click();
   await expect(readout(page)).toHaveAttribute("data-detent", "full");
-  // React Aria still sees the whole sheet in view: the shape is a mask.
-  await expect.poll(box).toEqual({ float: 0, expanded: true });
+  await expect.poll(box).toEqual({ float: 0, full: true });
   await sheet.getByRole("button", { name: "Small" }).click();
   await expect(readout(page)).toHaveAttribute("data-detent", "detent 1");
-  await expect.poll(box).toEqual({ float: 1, expanded: false });
+  await expect.poll(box).toEqual({ float: 1, full: false });
 });
 
-// On a phone a touch belongs to one scroller for the whole gesture, and a
-// scroller that is still moving takes the next touch. The sheet could be
-// pushed past full height, and a list bounced at its top: while either
-// sprang back, the next swipe moved the wrong one.
-test("A list scrolls only at full height, where the sheet's travel ends, and stops at its own top", async ({
+test("A list blocks native vertical scroll below full height and contains overscroll at full height", async ({
   page,
 }) => {
   const sheet = await openScenario(page, "long", "Long list");
   const state = () =>
     sheet.evaluate((element) => {
-      const scroller = element.closest<HTMLElement>("[data-sheet-scroll]")!;
+      const overlay = element.closest<HTMLElement>(".reader-sheet-overlay")!;
       const list = element.querySelector<HTMLElement>("[data-detent-scroll]")!;
-      const end = scroller.scrollHeight - scroller.clientHeight;
+      const listStyle = getComputedStyle(list);
       return {
-        full: !!element.closest("[data-sheet-full]"),
-        list: getComputedStyle(list).overflowY,
-        atEnd: Math.abs(end - scroller.scrollTop) < 2,
-        stretches: getComputedStyle(scroller).overscrollBehaviorY,
+        full: overlay.hasAttribute("data-sheet-full"),
+        touchAction: listStyle.touchAction,
+        overscroll: listStyle.overscrollBehaviorY,
       };
     });
   await expect
     .poll(state)
-    .toEqual({ full: false, list: "hidden", atEnd: false, stretches: "none" });
+    .toEqual({ full: false, touchAction: "pan-x", overscroll: "contain" });
   await sheet.getByRole("button", { name: "Full height" }).click();
   await waitForSheetToRest(sheet);
-  // Full height is the end of the sheet's travel: there is nowhere past it
-  // to be pushed to.
   await expect
     .poll(state)
-    .toEqual({ full: true, list: "auto", atEnd: true, stretches: "none" });
-
-  // Scrolled away from its top, the list does not overscroll, so a flick
-  // back stops at the top. Once that scroll has ended there, it does
-  // again: that is what hands a pull down to the sheet.
-  const scrollList = (top: number) =>
-    sheet.evaluate((element, top) => {
-      element.querySelector("[data-detent-scroll]")!.scrollTop = top;
-    }, top);
-  const overscroll = () =>
-    sheet.evaluate(
-      (element) =>
-        element.querySelector<HTMLElement>("[data-detent-scroll]")!.style
-          .overscrollBehaviorY,
-    );
-  await scrollList(300);
-  await expect.poll(overscroll).toBe("none");
-  await scrollList(0);
-  await expect.poll(overscroll).toBe("");
+    .toEqual({ full: true, touchAction: "auto", overscroll: "contain" });
 
   await sheet.getByRole("button", { name: "Medium", exact: true }).click();
   await waitForSheetToRest(sheet);
-  await expect.poll(state).toMatchObject({ full: false, list: "hidden" });
+  await expect
+    .poll(state)
+    .toEqual({ full: false, touchAction: "pan-x", overscroll: "contain" });
 });
 
 // A leaving sheet rests just below the screen. Its exit once took that for

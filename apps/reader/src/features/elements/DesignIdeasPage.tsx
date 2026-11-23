@@ -1,7 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useBooksWithStatuses } from "@/hooks/use-books-with-statuses";
-import { cn } from "@/lib/utils";
 import {
   DEVICES,
   DeviceFrame,
@@ -17,11 +16,6 @@ interface Idea {
   description: string;
   /** A route, or one built from the book you read last. */
   src: string | ((bookId: string) => string);
-  /**
-   * It is about the on-screen keyboard, which cannot show inside a frame:
-   * on a phone it opens full screen and has no frame.
-   */
-  keyboard?: boolean;
 }
 
 interface TopicIdeas {
@@ -31,35 +25,10 @@ interface TopicIdeas {
 }
 
 /**
- * Each part of the app as it ships, then its ideas. Add an idea with a
- * route that renders it full-window, and it joins the comparison.
+ * Each part of the app as it ships, then its unshipped ideas. Add an idea with
+ * a route that renders it full-window, and it joins the comparison.
  */
 const TOPICS: Record<IdeaTopic, TopicIdeas> = {
-  library: {
-    current: {
-      id: "current",
-      title: "Current Library",
-      description:
-        "What ships today: the Reading shelf, then every other book.",
-      src: "/",
-    },
-    ideas: [
-      {
-        id: "system-header",
-        title: "The System, no sidebar",
-        description:
-          "The prototype the Library came from. The page titles are the navigation; search, /, or typing narrows the page in place.",
-        src: "/debug/experiments/system?nav=header",
-      },
-      {
-        id: "system",
-        title: "The System, sidebar",
-        description:
-          "The same page with a sidebar that stays in the library and floats while reading.",
-        src: "/debug/experiments/system?nav=sidebar",
-      },
-    ],
-  },
   reader: {
     current: {
       id: "reader-current",
@@ -73,7 +42,7 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
         id: "reader-split",
         title: "Aa and Contents",
         description:
-          "Appearance and Contents get their own controls, as in the System prototype. The chapter follows the title. On a phone, Aa sits beside the menu.",
+          "Appearance and Contents get their own controls. The chapter follows the title. On a phone, Aa sits beside the menu.",
         src: (bookId) => `/reader/${bookId}?header=split`,
       },
     ],
@@ -100,45 +69,6 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
         description:
           "Nothing marks the other matches; the page stays quiet and the stepper says where the next one is.",
         src: (bookId) => `/reader/${bookId}?search=the&searchMarks=current`,
-      },
-    ],
-  },
-  fonts: {
-    current: {
-      id: "font-current",
-      title: "Your font",
-      description:
-        "The book you read last, in the font you chose in Appearance → Type.",
-      src: (bookId) => `/reader/${bookId}`,
-    },
-    ideas: [
-      {
-        id: "font-system",
-        title: "System",
-        description:
-          "San Francisco, the face of Apple's own apps: optical sizes and tracking tuned for the screen, nothing to download. Off Apple devices it shows Source Sans.",
-        src: (bookId) => `/reader/${bookId}?font=system`,
-      },
-      {
-        id: "font-seravek",
-        title: "Seravek",
-        description:
-          "The humanist sans of Apple Books, built into iOS and macOS: warm, open and a little narrow, so lines hold more words.",
-        src: (bookId) => `/reader/${bookId}?font=seravek`,
-      },
-      {
-        id: "font-source-sans",
-        title: "Source Sans",
-        description:
-          "Adobe's open-source humanist sans, bundled so it looks the same everywhere and offline. Its small x-height reads best a size up.",
-        src: (bookId) => `/reader/${bookId}?font=source-sans`,
-      },
-      {
-        id: "font-atkinson",
-        title: "Atkinson",
-        description:
-          "Atkinson Hyperlegible Next, from the Braille Institute: letters that never look alike, for small sizes and tired eyes.",
-        src: (bookId) => `/reader/${bookId}?font=atkinson`,
       },
     ],
   },
@@ -206,38 +136,6 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
       },
     ],
   },
-  dark: {
-    current: {
-      id: "dark-current",
-      title: "Today's dark colours",
-      description:
-        "What ships: the highlight fills on Dark, Night (true black) and Flexoki dark. Light comes first for the hues.",
-      src: "/debug/ideas/dark-colours",
-    },
-    ideas: [
-      {
-        id: "dark-mixed",
-        title: "Light hues on the dark page",
-        description:
-          "Each fill is the light theme's colour mixed into the page, so a yellow stays that yellow on every theme and darkens on true black.",
-        src: "/debug/ideas/dark-colours?palette=mixed",
-      },
-      {
-        id: "dark-quiet",
-        title: "Quieter fills",
-        description:
-          "Today's fills pulled toward the page, so highlights recede when reading at night.",
-        src: "/debug/ideas/dark-colours?palette=quiet",
-      },
-      {
-        id: "night-bright",
-        title: "Night with brighter text",
-        description:
-          "True black with text at 88% lightness instead of 78%, for when Night reads too dim. The fills stay as they are.",
-        src: "/debug/ideas/dark-colours?night=bright",
-      },
-    ],
-  },
   covers: {
     current: {
       id: "covers-current",
@@ -269,268 +167,6 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
       },
     ],
   },
-  arriving: {
-    current: {
-      id: "arriving-today",
-      title: "Today",
-      description:
-        "What ships: nothing shows while a file is read. One book then gets a toast with Open book; several appear one by one as each is done. The buttons at the top run one book, one already added, five, or a slow, a failed and a duplicate one; tap the chosen one again to replay.",
-      src: "/debug/ideas/arriving-books?look=today&state=one",
-    },
-    ideas: [
-      {
-        id: "arriving-sheet",
-        title: "One book: arrival sheet",
-        description:
-          "The recommendation for one book. A sheet at the medium detent shows it large: the cover spreads in as ink, in step with the import, then the title, the author, its chapters and Read now. Close the sheet and the cover comes down into its place in the grid; closed early, the book goes on arriving there in raking light. One already added shows the copy you have, with Read now.",
-        src: "/debug/ideas/arriving-books?look=light&state=one",
-      },
-      {
-        id: "arriving-light",
-        title: "Several books: raking light",
-        description:
-          "The recommendation for a batch, with no sheet. Every book holds its place at once, as paper. A low lamp crosses each cover from the spine as the book is prepared, and the colour returns where it has been. On a printed cover the light finds the board's tooth and a passing sheen; on a living cover, its hand-made relief. This is what the Library does.",
-        src: "/debug/ideas/arriving-books?look=light&state=five",
-      },
-      {
-        id: "arriving-develop",
-        title: "Develop",
-        description:
-          "Each cover develops like a print, shadows first through a fine grain, and the colour comes in over the black and white as the book is written. It follows the real steps and never runs ahead of them.",
-        src: "/debug/ideas/arriving-books?look=develop&state=five",
-      },
-      {
-        id: "arriving-ink",
-        title: "Ink in the grid",
-        description:
-          "The sheet's ink on every cover of a batch: three drops near the top bloom down in soft lobes along the fibres, deep while wet, with a faint tide line, and dry to the cover's own colour.",
-        src: "/debug/ideas/arriving-books?look=ink&state=five",
-      },
-      {
-        id: "arriving-calm",
-        title: "Calm (CSS)",
-        description:
-          "No shader: the black and white cover fades up when it is found, its colour when it is ready. What weak devices and an over-budget frame fall back to.",
-        src: "/debug/ideas/arriving-books?look=calm&state=five",
-      },
-      {
-        id: "arriving-still",
-        title: "Reduced motion",
-        description:
-          "With Reduce Motion on: places held as paper, and each cover appears in one short cross-fade when its book is ready. The sheet's cover does the same, and closing it moves nothing.",
-        src: "/debug/ideas/arriving-books?look=still&state=five",
-      },
-    ],
-  },
-  installing: {
-    current: {
-      id: "install-today",
-      title: "Today",
-      description:
-        "What shipped before: nothing. Installing was up to you, through Safari's menus, and launch showed a blank screen in the background colour.",
-      src: "/",
-    },
-    ideas: [
-      {
-        id: "install-list",
-        title: "Steps",
-        description:
-          "The recommendation, wired in the real app. One row per tap, each beside the control as Safari draws it: Page Menu, Share, View More, Add to Home Screen, Add. The sheet stays open while you tap through Safari's toolbar. It opens by itself once, in the Library at a calm moment after your first book or on a second visit, and always from Account → Install Reader or Settings.",
-        src: "/debug/ideas/installing?variant=list",
-      },
-      {
-        id: "install-walkthrough",
-        title: "Walkthrough",
-        description:
-          "Safari's own screens, one step at a time: the menu grows out of the Page Menu, the share sheet rises, View More unfolds, Add to Home Screen rises over it. Tap Next and Back.",
-        src: "/debug/ideas/installing?variant=walkthrough",
-      },
-      {
-        id: "install-sentence",
-        title: "One sentence",
-        description:
-          "The taps as one sentence, each control inline beside its name: the smallest sheet.",
-        src: "/debug/ideas/installing?variant=sentence",
-      },
-      {
-        id: "install-ios26",
-        title: "Steps on iOS 26",
-        description:
-          "The same steps where iOS 26 Safari puts Share behind ⋯ beside the address bar, not in the Page Menu.",
-        src: "/debug/ideas/installing?variant=list&ios=26",
-      },
-      {
-        id: "install-books",
-        title: "Books added in Safari",
-        description:
-          "An installed app keeps its own library on iPhone. When you have books and no account, the sheet says how to bring them.",
-        src: "/debug/ideas/installing?variant=list&books=1",
-      },
-      {
-        id: "install-chrome",
-        title: "Chrome and Edge",
-        description:
-          "Chromium installs with its own dialog, so the sheet is one Install button. Once installed, the button says so in place and the sheet closes. Here Install answers after a moment, where Chrome shows its dialog.",
-        src: "/debug/ideas/installing?platform=chromium",
-      },
-      {
-        id: "install-other-browser",
-        title: "Another iPhone browser",
-        description:
-          "Chrome, Firefox or an app's own browser on iPhone: open the page in Safari to install, with Copy link. Chrome and Edge can also add it from their Share menu.",
-        src: "/debug/ideas/installing?platform=ios-other",
-      },
-    ],
-  },
-  sheets: {
-    current: {
-      id: "sheet-scroll",
-      title: "Smooth scroll",
-      description:
-        "What shipped before: the browser's smooth scroll opens, closes and changes the detent, from a screen below. Tap Menu, then List, then Full height and Medium.",
-      src: "/debug/ideas/sheet-motion?motion=scroll",
-    },
-    ideas: [
-      {
-        id: "sheet-uikit",
-        title: "UIKit's spring",
-        description:
-          "What ships now: the spring measured from iOS sheets (response 0.344 s, no overshoot), from the bottom edge of the screen. A drag still uses the browser's own scrolling.",
-        src: "/debug/ideas/sheet-motion?motion=uikit",
-      },
-      {
-        id: "sheet-telegram",
-        title: "Telegram's spring",
-        description:
-          "Telegram's iOS 26 curve: the same shape, a quarter quicker (response 0.267 s).",
-        src: "/debug/ideas/sheet-motion?motion=telegram",
-      },
-    ],
-  },
-  feedback: {
-    current: {
-      id: "feedback-island",
-      title: "The island takes it in",
-      description:
-        "What ships: a saved note's words fly into the island's mark and its check draws itself; Copy draws its check; a deleted note dissolves into Undo, and Undo turns into a check. Tap the green passage.",
-      src: "/debug/ideas/feedback?idea=island",
-    },
-    ideas: [
-      {
-        id: "feedback-bubble",
-        title: "Into the notes bubble",
-        description:
-          "No notice at all: the words fly into the notes bubble, which swells as its count rolls on.",
-        src: "/debug/ideas/feedback?idea=bubble",
-      },
-      {
-        id: "feedback-pill",
-        title: "Out of the button",
-        description:
-          "A pill grows out of the button you tapped, says Copied or Saved, and folds back into it, as the Dynamic Island does.",
-        src: "/debug/ideas/feedback?idea=pill",
-      },
-    ],
-  },
-  background: {
-    current: {
-      id: "background-current",
-      title: "Covers with a glyph",
-      description:
-        "The choice, in the real Library. A glyph opens the activity sheet (before Search, or beside Sort and layout on a phone), for everyone. Covers fill as their books download: Sort and layout → Download all for offline.",
-      src: "/",
-    },
-    ideas: [
-      {
-        id: "background-together",
-        title: "Covers and a sheet",
-        description:
-          "The choice on simulated downloads. Tap Download 5, then the glyph: each row has its book's cover, finishes where it is, and nothing moves while the sheet is open. Open it again and the finished books are under Done.",
-        src: "/debug/ideas/background?idea=together",
-      },
-      {
-        id: "background-covers",
-        title: "On the covers",
-        description:
-          "Progress lives on each book's cover; one and two ticks for changes made offline; offline, books not on this device fade; the update is a chip in the header. A download scrolled off screen has no place to show, which is why the choice adds the glyph. Use the Try row.",
-        src: "/debug/ideas/background?idea=covers",
-      },
-      {
-        id: "background-glyph",
-        title: "A glyph and a sheet",
-        description:
-          "Nothing on the covers. A glyph beside the account shows only while work you asked for runs or something needs you, the update included; tap for the activity sheet.",
-        src: "/debug/ideas/background?idea=glyph",
-      },
-    ],
-  },
-  history: {
-    current: {
-      id: "history-rail",
-      title: "Rail",
-      description:
-        "The choice, shipped as Reader tools → History, here on a made-up history. A hairline runs down the left with a dot for each day you read. A day is two small lines: the date, then its chapters, pages and the colours of its marks, with the time at the right. A pause thins the line to dots and says how long. A month you read long ago is one line with a longer mark; tap it for its days. One line at the top gives the total and the time left.",
-      src: "/debug/ideas/reading-history?variant=rail",
-    },
-    ideas: [
-      {
-        id: "history-ledger",
-        title: "Ledger",
-        description:
-          "A line a day: the date, a hair of the book with that day's pages inked, and the time. A month fits a screen. Tap a day and it opens to its chapters, pages and marks; the newest day starts open.",
-        src: "/debug/ideas/reading-history?variant=ledger",
-      },
-      {
-        id: "history-folded",
-        title: "Folded",
-        description:
-          "The last seven days a line each, and every month before as one line with its days, pages and time. Tap a month to open its days. A book read over half a year stays a short list.",
-        src: "/debug/ideas/reading-history?variant=folded",
-      },
-      {
-        id: "history-trace",
-        title: "Trace",
-        description:
-          "The book runs across the sheet, a segment a chapter, and each day you read draws a stroke over its pages, newest at the top. Reading on climbs to the right; going back to reread steps left. Marks sit on the strokes in their colours. Tap a day to read where it went. Tools gain a History card: a mark for each day since you began.",
-        src: "/debug/ideas/reading-history?variant=trace",
-      },
-      {
-        id: "history-arc",
-        title: "Arc",
-        description:
-          "As Sessions shows all your reading: the totals, with the time left at your pace; a line of how far through the book you were each day, climbing while you read and resting while you don't; the days you read; and the chapters your time went to.",
-        src: "/debug/ideas/reading-history?variant=arc",
-      },
-    ],
-  },
-  composer: {
-    current: {
-      id: "composer-dock-reader",
-      title: "Notes take the keyboard's place",
-      description:
-        "What ships, after Telegram's message field and its stickers. Tap the page, then Jot: the field floats on the page, just above the keyboard. The button inside it puts the keyboard away and slides your notes up in its place, exactly as tall, and brings the keyboard back; the field does not move. It is never taller: the whole Notebook is still Reader tools, then Notebook. The round button saves what you wrote, or closes the field while it is empty. Save a note you only wrote and you are back on the page; with your notes open, it joins them. A tap on the page puts it away.",
-      src: (bookId) => `/reader/${bookId}`,
-      keyboard: true,
-    },
-    ideas: [
-      {
-        id: "composer-island",
-        title: "Jot on its island",
-        description:
-          "What shipped before, kept to compare until the dock is settled: tap the page, then Jot, and a small field floats above the keyboard. To look at your notes you put it away and open the Notebook.",
-        src: (bookId) => `/reader/${bookId}?jot=island`,
-        keyboard: true,
-      },
-      {
-        id: "composer-dock",
-        title: "The dock alone",
-        description:
-          "The same dock on a made-up notebook: tap Jot. On a phone it uses the real keyboard; a browser without one draws a stand-in, so the motion can be judged at a desk.",
-        src: "/debug/ideas/notes-keyboard",
-        keyboard: true,
-      },
-    ],
-  },
   reviews: {
     current: {
       id: "reviews-none",
@@ -553,38 +189,6 @@ const TOPICS: Record<IdeaTopic, TopicIdeas> = {
         description:
           "After Airbnb's reviews: your average set large in a wreath, how your ratings spread, three facts from your reading history, then each book with its stars, the day you finished it and your words, cut to three lines until you ask for more. A finished book with no rating waits at the top with Rate.",
         src: "/debug/ideas/reviews?view=page",
-      },
-    ],
-  },
-  sync: {
-    current: {
-      id: "sync-books",
-      title: "By book",
-      description:
-        'The choice, shipped as Account → Activity. Each book you touched, cover first, with a line for what each device did and a small tag for where: "your iPhone", and "this iPhone" with the ribbon. No device\'s state, and no lost edits, since sync keeps the newest edit. The title says Offline or Adding three books only when that\'s so. Three seconds in, the iPhone sends one more highlight and its book\'s line counts it.',
-      src: "/debug/ideas/sync-history?variant=books",
-    },
-    ideas: [
-      {
-        id: "sync-sections",
-        title: "Now, then Recent",
-        description:
-          "Shipped before By book. Recent puts lost edits and what still waits first, then what came from each device and what this device sent, newest first, by day.",
-        src: "/debug/ideas/sync-history?variant=sections",
-      },
-      {
-        id: "sync-timeline",
-        title: "One timeline",
-        description:
-          "Everything by time: a lost edit sits where it happened, among the groups, so the list reads as a log. Easier to follow, easier to miss a lost edit from this morning under the afternoon's syncs.",
-        src: "/debug/ideas/sync-history?variant=timeline",
-      },
-      {
-        id: "sync-devices",
-        title: "By device",
-        description:
-          'One row per device with the last changes this device has from it, and what this device last sent. Answers "did my iPad\'s notes arrive?" at a glance, and loses the older groups. Devices shows the same list behind Debug.',
-        src: "/debug/ideas/sync-history?variant=devices",
       },
     ],
   },
@@ -800,33 +404,19 @@ function PhoneComparison({
         </p>
         <Link
           to={src}
-          className={cn(
-            "mt-2 inline-flex h-8 items-center rounded-full px-3 text-xs font-medium focus-visible:outline-2 focus-visible:outline-ring",
-            shown.keyboard
-              ? "bg-primary text-primary-foreground"
-              : "bg-secondary text-foreground",
-          )}
+          className="mt-2 inline-flex h-8 items-center rounded-full bg-secondary px-3 text-xs font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring"
         >
           Open full screen
         </Link>
       </div>
       <div ref={row} className="flex justify-center">
-        {shown.keyboard ? (
-          // A frame has no keyboard of its own: the phone's would move
-          // this whole page instead.
-          <p className="w-full rounded-2xl bg-secondary/50 px-5 py-10 text-center text-sm text-muted-foreground">
-            This one is about the keyboard, which cannot show inside a frame.
-            Open it full screen to try it.
-          </p>
-        ) : (
-          <DeviceFrame
-            key={shown.id}
-            device="phone"
-            src={src}
-            title={`${shown.title}, phone`}
-            scale={scale}
-          />
-        )}
+        <DeviceFrame
+          key={shown.id}
+          device="phone"
+          src={src}
+          title={`${shown.title}, phone`}
+          scale={scale}
+        />
       </div>
     </div>
   );

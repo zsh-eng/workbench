@@ -380,20 +380,3 @@ test("with reduced motion an arriving cover never moves", async ({ page }) => {
   expect(looks).toContain("still");
   expect(looks.every((look) => look === "still" || look === "type")).toBe(true);
 });
-
-test("Design ideas compare the looks on a simulated batch", async ({
-  page,
-}) => {
-  await page.goto("/debug/ideas/arriving-books?look=develop&state=five");
-  await expect(
-    page.getByRole("heading", { name: "Library", exact: true }),
-  ).toBeVisible(READY);
-  await expect(page.getByText("Added 5 books.", { exact: true })).toBeVisible(
-    READY,
-  );
-  await page.getByRole("button", { name: "Replay" }).click();
-  await expect(page.locator("[data-arrival-tile]").first()).toBeVisible();
-  await expect(page.getByText("Added 5 books.", { exact: true })).toBeVisible(
-    READY,
-  );
-});

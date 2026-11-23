@@ -24,11 +24,6 @@ import { useStudioLibrary, type StudioSource } from "./data/use-studio-library";
 import { EASE_OUT, Kbd, SOFT_SPRING } from "./primitives";
 import "./studio.css";
 
-const SystemPrototype = lazy(() =>
-  import("./system/SystemPrototype").then((module) => ({
-    default: module.SystemPrototype,
-  })),
-);
 const Threads = lazy(() =>
   import("./edge/Threads").then((module) => ({ default: module.Threads })),
 );
@@ -63,7 +58,7 @@ const ReadingClock = lazy(() =>
   })),
 );
 
-type ChapterId = "system" | "edge" | "page" | "commonplace" | "habit";
+type ChapterId = "edge" | "page" | "commonplace" | "habit";
 
 interface ChapterDefinition {
   id: ChapterId;
@@ -86,32 +81,26 @@ interface PlateDefinition {
 
 const CHAPTERS: ChapterDefinition[] = [
   {
-    id: "system",
-    numeral: "I",
-    title: "The System",
-    line: "Newest: the library, the app sidebar and the reader’s panel designed as one product. One surface, one type pairing, one motion curve, and a page that is never covered.",
-  },
-  {
     id: "edge",
-    numeral: "II",
+    numeral: "I",
     title: "The Edge",
     line: "Notes tied to their passages, with threads that move as you read.",
   },
   {
     id: "page",
-    numeral: "III",
+    numeral: "II",
     title: "The Page",
     line: "Two ways to hold a text: as an object and as a reading lamp.",
   },
   {
     id: "commonplace",
-    numeral: "IV",
+    numeral: "III",
     title: "The Commonplace",
     line: "What you keep should be read again. Three forms for returning to passages: anthology, deck and concordance.",
   },
   {
     id: "habit",
-    numeral: "V",
+    numeral: "IV",
     title: "The Habit",
     line: "Your reading sessions on a twenty-four-hour clock: the shape of a reading habit.",
   },
@@ -119,37 +108,8 @@ const CHAPTERS: ChapterDefinition[] = [
 
 const PLATES: PlateDefinition[] = [
   {
-    id: "system",
-    number: 1,
-    chapter: "system",
-    name: "System",
-    subtitle: "One reader, from shelf to margin",
-    thesis:
-      "A desk holds the sidebar and the panels; each screen is a sheet on the desk. Opening a panel narrows the sheet, so the page moves aside instead of disappearing under it. The book speaks in serif and the app in sans. One panel with three labelled tabs, one search field and one row style replaces five icon tabs.",
-    tries: [
-      <>
-        Continue Walden from the library, then press <Kbd>T</Kbd>, <Kbd>N</Kbd>{" "}
-        or <Kbd>A</Kbd>
-      </>,
-      <>Select words on the page to highlight them or add a note</>,
-      <>
-        <Kbd>⌘</Kbd> <Kbd>K</Kbd> to search books and passages; <Kbd>[</Kbd> for
-        the sidebar
-      </>,
-      <a
-        key="full-screen"
-        href="/debug/experiments/system"
-        className="underline decoration-foreground/30 underline-offset-4 hover:text-foreground"
-      >
-        Open full screen
-      </a>,
-    ],
-    stageClassName: "h-[min(92svh,900px)] min-h-[680px]",
-    render: (library) => <SystemPrototype library={library} />,
-  },
-  {
     id: "threads",
-    number: 3,
+    number: 1,
     chapter: "edge",
     name: "Threads",
     subtitle: "Marginalia, tied to the text",
@@ -167,7 +127,7 @@ const PLATES: PlateDefinition[] = [
   },
   {
     id: "folio",
-    number: 7,
+    number: 2,
     chapter: "page",
     name: "Folio",
     subtitle: "The book as an object",
@@ -185,7 +145,7 @@ const PLATES: PlateDefinition[] = [
   },
   {
     id: "lumen",
-    number: 8,
+    number: 3,
     chapter: "page",
     name: "Lumen",
     subtitle: "A reading lamp for long scroll",
@@ -203,7 +163,7 @@ const PLATES: PlateDefinition[] = [
   },
   {
     id: "commonplace",
-    number: 10,
+    number: 4,
     chapter: "commonplace",
     name: "Commonplace",
     subtitle: "Highlights typeset as an anthology",
@@ -219,7 +179,7 @@ const PLATES: PlateDefinition[] = [
   },
   {
     id: "deck",
-    number: 11,
+    number: 5,
     chapter: "commonplace",
     name: "Deck",
     subtitle: "Resurfacing, by hand",
@@ -236,7 +196,7 @@ const PLATES: PlateDefinition[] = [
   },
   {
     id: "concordance",
-    number: 12,
+    number: 6,
     chapter: "commonplace",
     name: "Concordance",
     subtitle: "An index for everything you kept",
@@ -252,7 +212,7 @@ const PLATES: PlateDefinition[] = [
   },
   {
     id: "clock",
-    number: 14,
+    number: 7,
     chapter: "habit",
     name: "Rhythm",
     subtitle: "When you read, on a twenty-four-hour dial",
@@ -362,8 +322,7 @@ function Masthead({
 }) {
   const reducedMotion = useReducedMotion() ?? false;
   const lines: { id: ChapterId; text: ReactNode }[] = [
-    { id: "system", text: <>The System,</> },
-    { id: "edge", text: <>the Edge,</> },
+    { id: "edge", text: <>The Edge,</> },
     { id: "page", text: <>the Page,</> },
     { id: "commonplace", text: <>the Commonplace,</> },
 
@@ -424,9 +383,8 @@ function Masthead({
         className="mt-10 grid gap-8 md:mt-14 md:grid-cols-[minmax(0,34rem)_1fr] md:items-end"
       >
         <p className="xp-serif text-xl leading-snug text-balance text-foreground/85 md:text-2xl">
-          Working prototypes for the places a reader spends time. The newest
-          comes first: the library, the sidebar and the reader’s panels as one
-          calm system. Earlier, bolder rounds follow. Each plate is interactive.
+          Working prototypes for the places a reader spends time: marginalia,
+          spreads, highlights, and reading habits. Each plate is interactive.
         </p>
         <div className="md:hidden">{sourceSwitch}</div>
       </motion.div>

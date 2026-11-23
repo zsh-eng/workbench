@@ -11,11 +11,14 @@ import {
   type SyncPendingChange,
   type SyncRecord,
 } from "@zsh-eng/local-sync";
-import { SAMPLE_BOOKS } from "@/features/background-activity/ideas/sample-books";
+import { SAMPLE_BOOKS } from "./sample-books";
 import type { DeviceType } from "@/types/session";
-import type { ReaderLookup } from "../reader-describe";
-import type { DeviceNamer } from "../RecentHistory";
-import { deviceHere, type DevicePillNamer } from "../device-pill";
+import type { ReaderLookup } from "@/features/sync-history/reader-describe";
+import type { DeviceNamer } from "@/features/sync-history/RecentHistory";
+import {
+  deviceHere,
+  type DevicePillNamer,
+} from "@/features/sync-history/device-pill";
 
 const minute = 60_000;
 const hour = 60 * minute;

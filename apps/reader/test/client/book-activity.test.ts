@@ -4,7 +4,7 @@ import {
   placeMovedOn,
   type BookChange,
 } from "@/features/sync-history/book-activity";
-import { createSample } from "@/features/sync-history/ideas/sync-history-fixture";
+import { createSample } from "./fixtures/sync-history-fixture";
 import { describeReaderRecord } from "@/features/sync-history/reader-describe";
 import { summarizeSyncHistory } from "@zsh-eng/local-sync";
 import { describe, expect, it } from "vitest";

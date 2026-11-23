@@ -71,7 +71,6 @@ export const SHEET_TIMELINE = {
     { at: 3, label: "Full height" },
   ] satisfies Beat[],
 };
-const PEEK_SHARE = 0.12;
 
 const SAMPLE_SETTINGS: ReaderSettings = {
   fontSize: 17,
@@ -234,32 +233,18 @@ export function SheetsSpecimen({
 function useDrivenSheet(page: ReaderSheetId | null) {
   const time = useFrameTime();
   useLayoutEffect(() => {
-    const scrollers = document.querySelectorAll<HTMLElement>(
-      ".reader-sheet-overlay [data-sheet-scroll]",
+    const overlays = document.querySelectorAll<HTMLElement>(
+      ".reader-sheet-overlay:not([data-closing])",
     );
-    const scroller = scrollers[scrollers.length - 1];
-    const sheet = scroller?.querySelector<HTMLElement>(".reader-sheet");
-    if (!page || !scroller || !sheet) return;
-    if (time === null) {
-      scroller.style.scrollSnapType = "y mandatory";
-      return;
-    }
-    scroller.style.scrollSnapType = "none";
-    const height =
-      sheet.getBoundingClientRect().height -
-      parseFloat(getComputedStyle(sheet).paddingBottom);
-    // React Aria marks the first detent inside the sheet, as far down from
-    // its top edge as the detent shows.
-    const marker = sheet.querySelector<HTMLElement>("[data-sheet-initial]");
-    const detent = marker ? Math.min(marker.offsetTop, height) : height;
-    const progress = Math.min(1, Math.max(0, time / SHEET_TIMELINE.duration));
-    const lerp = (from: number, to: number, t: number) =>
-      from + (to - from) * t;
-    const visible =
-      progress <= 0.5
-        ? lerp(PEEK_SHARE * height, detent, progress / 0.5)
-        : lerp(detent, height, (progress - 0.5) / 0.5);
-    scroller.scrollTop = innerHeight - height + visible;
+    const overlay = overlays[overlays.length - 1];
+    if (!page || !overlay) return;
+    const progress =
+      time === null
+        ? null
+        : Math.min(1, Math.max(0, time / SHEET_TIMELINE.duration));
+    overlay.dispatchEvent(
+      new CustomEvent("reader-sheet-scrub", { detail: { progress } }),
+    );
   }, [page, time]);
 }
 

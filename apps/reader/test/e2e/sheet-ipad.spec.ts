@@ -53,11 +53,10 @@ async function openCase(page: Page, id: string, title: string) {
  */
 function measure(sheet: Locator) {
   return sheet.evaluate((element) => {
-    const overlay = element.closest<HTMLElement>(".wb-sheet-overlay")!;
+    const overlay = element.closest<HTMLElement>(".reader-sheet-overlay")!;
     const box = element.getBoundingClientRect();
     const backdrop = overlay.querySelector(".reader-sheet-backdrop");
-    const scroller = overlay.querySelector("[data-sheet-scroll]")!;
-    const style = getComputedStyle(scroller);
+    const style = getComputedStyle(overlay);
     return {
       left: box.left,
       top: box.top,
@@ -65,8 +64,8 @@ function measure(sheet: Locator) {
       height: box.height,
       innerWidth,
       innerHeight,
-      inset: parseFloat(style.getPropertyValue("--wb-sheet-inset")),
-      float: parseFloat(style.getPropertyValue("--wb-sheet-float")),
+      inset: parseFloat(style.getPropertyValue("--reader-sheet-inset")),
+      float: parseFloat(style.getPropertyValue("--reader-sheet-float")),
       dim: backdrop ? Number(getComputedStyle(backdrop).opacity) : 0,
     };
   });
@@ -124,7 +123,7 @@ test("A centred form sheet moves to the middle of the space above the keyboard",
   // visual viewport's height on the overlay; a 400 px keyboard leaves 780.
   await sheet.evaluate((element) =>
     element
-      .closest<HTMLElement>(".wb-sheet-overlay")!
+      .closest<HTMLElement>(".reader-sheet-overlay")!
       .style.setProperty("--visual-viewport-height", "780px"),
   );
   // Its middle, 390 px down, within a few pixels.
@@ -150,8 +149,8 @@ test("A phone keeps the bottom sheet in either orientation", async ({
     const sheet = await openCase(page, "fit", "Fitting sheet");
     await expect(readout(page)).toHaveAttribute("data-layout", "phone");
     const box = await measure(sheet);
-    // On the bottom edge: its box runs to the bottom of the screen.
-    expect(box.top + box.height).toBeCloseTo(size.height, 0);
+    // On the bottom edge: the floating phone sheet rests 8 px above the bottom.
+    expect(box.top + box.height).toBeCloseTo(size.height - 8, 0);
     await page.keyboard.press("Escape");
     await expect(sheet).toBeHidden();
   }
@@ -216,7 +215,8 @@ test("A window resized beside another app turns a form sheet into a phone sheet 
     await waitForSheetToRest(form);
     await expect(readout(page)).toHaveAttribute("data-detent", "full");
     const box = await measure(form);
-    if (layout === "phone") expect(box.top + box.height).toBeCloseTo(1180, 0);
+    if (layout === "phone")
+      expect(box.top + box.height).toBeCloseTo(1180 - 8, 0);
     else expect(Math.abs(box.top - (1180 - box.height) / 2)).toBeLessThan(2);
   }
 

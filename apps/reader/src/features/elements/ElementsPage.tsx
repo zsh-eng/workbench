@@ -42,9 +42,9 @@ export function ElementsPage() {
         title="Library"
         description={
           <>
-            The Library as it ships. Compare it with new ideas on{" "}
+            The Library as it ships. See upcoming ideas on{" "}
             <Link
-              to="/debug/elements/library"
+              to="/debug/ideas"
               className="underline underline-offset-4"
             >
               Design ideas

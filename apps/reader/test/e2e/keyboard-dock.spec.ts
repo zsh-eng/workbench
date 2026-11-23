@@ -2,11 +2,9 @@ import type { Page } from "@playwright/test";
 import { expect, test, waitForReaderReady } from "./helpers/fixtures";
 
 // The keyboard dock: Jot opens a note field on the keyboard, and a button
-// beside it shows the notes in the keyboard's place, never taller. First
-// its specimen, on Design ideas → Notes and the keyboard with a drawn
-// keyboard; then the Reader's own Jot. This browser has no on-screen
-// keyboard: `keyboard=system` has the Reader behave as a phone does, and
-// without it the entries stay in view under the field.
+// beside it shows the notes in the keyboard's place, never taller. This
+// browser has no on-screen keyboard: `keyboard=system` has the Reader behave
+// as a phone does, and without it the entries stay in view under the field.
 test.use({ viewport: { width: 390, height: 844 } });
 
 const dock = (page: Page) =>
@@ -26,94 +24,6 @@ async function restingTop(page: Page) {
     .toBe(true);
   return last;
 }
-
-test.describe("the specimen", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto("/debug/ideas/notes-keyboard?keyboard=drawn");
-    await page.getByRole("button", { name: "Jot", exact: true }).click();
-    // Jot is for writing: the field has the keyboard at once.
-    await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "keyboard");
-    await expect(field(page)).toBeFocused();
-  });
-
-  test("the field does not move when the notes take the keyboard's place", async ({
-    page,
-  }) => {
-    const overKeyboard = await restingTop(page);
-    // With the keyboard up, the notes' tray is put away and takes no tap.
-    const notes = dock(page).locator("[data-keyboard-dock-tray]");
-    await expect(notes).toHaveAttribute("inert", "");
-    await expect(notes).toBeHidden();
-
-    await page.getByRole("button", { name: "Show notes" }).click();
-    await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "panel");
-    await expect(field(page)).not.toBeFocused();
-    await expect(
-      page.getByRole("button", { name: "Highlights", exact: true }),
-    ).toBeVisible();
-    expect(await restingTop(page)).toBe(overKeyboard);
-    // The tray is its own surface, 8 px under the field's bar, and the
-    // field's bar has none: the page shows around it.
-    await expect(notes).toBeVisible();
-    await expect(dock(page).locator("[data-keyboard-dock-bar]")).toHaveCSS(
-      "background-color",
-      "rgba(0, 0, 0, 0)",
-    );
-    // As tall as the keyboard and no taller: the dock is all in view.
-    await expect
-      .poll(async () => {
-        const box = (await dock(page).boundingBox())!;
-        return Math.round(box.y + box.height);
-      })
-      .toBe(844);
-    expect((await dock(page).boundingBox())!.y).toBeGreaterThan(844 / 3);
-
-    await page.getByRole("button", { name: "Show keyboard" }).click();
-    await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "keyboard");
-    await expect(field(page)).toBeFocused();
-    expect(await restingTop(page)).toBe(overKeyboard);
-  });
-
-  test("the notes are there when the field loses its focus", async ({
-    page,
-  }) => {
-    await field(page).blur();
-    await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "panel");
-  });
-
-  test("a note that was only written returns to the page", async ({ page }) => {
-    await page.keyboard.type("A slow fall.");
-    await page.getByRole("button", { name: "Save note" }).click();
-    await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "hidden");
-    await expect(page.getByRole("status")).toHaveText("Saved to notebook");
-    // It is in the notes the next time they are looked at.
-    await page.getByRole("button", { name: "Jot", exact: true }).click();
-    await page.getByRole("button", { name: "Show notes" }).click();
-    await expect(
-      dock(page).getByRole("button").filter({ hasText: "p. " }).first(),
-    ).toContainText("A slow fall.");
-  });
-
-  test("with the notes looked at, a saved note lands at their top", async ({
-    page,
-  }) => {
-    await page.getByRole("button", { name: "Show notes" }).click();
-    await page.getByRole("button", { name: "Show keyboard" }).click();
-    await page.keyboard.type("Curiouser.");
-    await page.getByRole("button", { name: "Save note" }).click();
-    await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "panel");
-    await expect(field(page)).toHaveValue("");
-    await expect(
-      dock(page).getByRole("button").filter({ hasText: "p. " }).first(),
-    ).toContainText("Curiouser.");
-  });
-
-  test("a tap on the page puts it away", async ({ page }) => {
-    await page.mouse.click(195, 200);
-    await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "hidden");
-    await expect(page.getByRole("button", { name: "Jot" })).toBeVisible();
-  });
-});
 
 test.describe("the Reader's Jot", () => {
   // A phone: a tap on the page shows the footer that holds Jot.
