@@ -8,8 +8,7 @@ and shows it well. It offers practices as small skills to copy. It enforces a
 practice only when a repository opts in. Med is a view of changes and agents,
 not a scheduler or a gate.
 
-Inputs: [agent practices](../../../docs/AGENT_PRACTICES.md) (d)–(f), the
-agent-docs eval below, and the root [REVIEW.md](../../../REVIEW.md) as one
+Inputs: the agent-docs eval below, and the root [REVIEW.md](../../../REVIEW.md) as one
 repository's review rules.
 
 ## The agent-docs eval
