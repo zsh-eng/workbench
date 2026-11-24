@@ -45,6 +45,14 @@ test("Med starts Claude Code, sends review messages as prompts, and answers its 
       name: "Antigravity",
       kind: "agy",
       available: true,
+      capabilities: expect.objectContaining({ steer: false, approvals: "ask" }),
+    },
+    {
+      id: "pi",
+      name: "Pi",
+      kind: "pi",
+      available: true,
+      // Pi asks nothing itself: Med's rules decide its tools.
       capabilities: expect.objectContaining({ steer: false, approvals: "rules" }),
     },
     expect.objectContaining({ id: "missing", available: false }),

@@ -227,6 +227,31 @@ describe("agent session", () => {
     await expect.poll(current).toContain("Second prompt");
   });
 
+  test("a thread whose agent counts no tokens shows no spend, not $0.00", async () => {
+    await mountApp({
+      savedReview: true,
+      session: `event: reset\ndata: ${JSON.stringify({ events: [], idle: true, modifiedAt: 0, truncated: false })}\n\n`,
+      usage: {
+        spend: {
+          total: 0,
+          subagents: { count: 0, cost: 0 },
+          models: [],
+          missing: ["Antigravity"],
+        },
+        prices: {
+          version: 1,
+          source: "https://platform.claude.com/docs/en/about-claude/pricing",
+          readAt: "2026-10-29",
+        },
+      },
+    });
+    await page.getByRole("button", { name: "Show agent session" }).click();
+    const panel = page.getByRole("region", { name: "Agent session" });
+    await expect.element(panel.getByRole("form", { name: "Message Claude" })).toBeVisible();
+    await expect.element(panel.getByText("$0.00")).not.toBeInTheDocument();
+    await expect.element(panel.getByRole("region", { name: "Spend" })).not.toBeInTheDocument();
+  });
+
   test("the header shows the thread's context and spend, and a click shows where they come from", async () => {
     await mountApp({
       savedReview: true,
@@ -966,13 +991,14 @@ describe("agent session", () => {
     });
     // Before the transcript has a request, the header shows what the runner reports.
     await expect.element(page.getByRole("button", { name: /^Context 20% full/ })).toBeVisible();
-    // Model, effort, and mode are pickers, not commands. With two models, a
-    // click switches to the other.
+    // Model, effort, and mode are pickers, not commands.
     // They are under the message box, as in Claude Desktop.
-    const model = page.getByRole("button", { name: "Model: Default" });
+    const model = page.getByRole("combobox", { name: "Model", exact: true });
     expect(composer.element().contains(model.element())).toBe(false);
+    await expect.element(model).toHaveTextContent("Default");
     await userEvent.click(model);
-    await expect.element(page.getByRole("button", { name: "Model: Haiku" })).toBeVisible();
+    await page.getByRole("option", { name: "Haiku" }).click();
+    await expect.element(model).toHaveTextContent("Haiku");
     expect(ownedActions).toContainEqual({
       action: "setting",
       id: "model",

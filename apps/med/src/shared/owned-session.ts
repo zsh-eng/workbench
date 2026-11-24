@@ -4,7 +4,8 @@ import { sessionHaltSchema } from "./agent-status";
 /**
  * Sessions that Med starts and owns, as opposed to sessions it attaches to by
  * reading their transcripts. Med starts an agent that the user installed:
- * Claude Code with `stream-json`, or any agent through the Agent Client
+ * Claude Code with `stream-json`, Codex with its app server, Pi through Med's
+ * bridge to Pi's RPC (pi-acp.ts), or any agent through the Agent Client
  * Protocol (ACP), such as OpenCode.
  */
 
@@ -18,8 +19,8 @@ export const agentCapabilitiesSchema = z.object({
   /** Stops a turn: **Stop** and Esc. */
   interrupt: z.boolean(),
   /** How a tool that needs approval gets it: a card in Med ("ask"), or the
-   * mode and allow rules chosen before the turn ("rules"), as Antigravity's
-   * headless mode refuses what they do not allow. */
+   * agent's own rules ("rules"), for an agent that cannot ask: Pi runs its
+   * tools without asking, unless an extension of its own asks. */
   approvals: z.enum(["ask", "rules"]),
   /** Takes images in a prompt. */
   images: z.boolean(),
@@ -54,13 +55,29 @@ export const AGENT_CAPABILITIES: Record<AgentKind, AgentCapabilities> = {
     usage: true,
   },
   agy: {
+    // Antigravity's ACP server (`agy acp`): it asks, takes images and a
+    // stop, and its session goes on in a new process (`session/resume`).
+    steer: false,
+    interrupt: true,
+    approvals: "ask",
+    images: true,
+    resume: true,
+    // A subagent is one tool call; agy's ACP server names no transcript.
+    subagents: false,
+    // agy reports tokens, but Med has no Gemini prices.
+    usage: false,
+  },
+  pi: {
+    // Med queues a message for the turn's end, as for other ACP agents.
     steer: false,
     interrupt: true,
     approvals: "rules",
-    images: false,
+    images: true,
+    // Its session file: Med's bridge starts Pi on it again (`--session`).
     resume: true,
-    subagents: true,
-    // agy reports tokens, but Med has no Gemini prices or context windows.
+    subagents: false,
+    // Pi counts tokens and spend, but by its own prices: Med shows the
+    // context that it reports, and no spend.
     usage: false,
   },
   acp: {
@@ -74,7 +91,7 @@ export const AGENT_CAPABILITIES: Record<AgentKind, AgentCapabilities> = {
   },
 };
 
-export const agentKindSchema = z.enum(["claude", "codex", "agy", "acp"]);
+export const agentKindSchema = z.enum(["claude", "codex", "agy", "pi", "acp"]);
 export type AgentKind = z.infer<typeof agentKindSchema>;
 
 /** An installed agent that Med can start. */
@@ -101,6 +118,8 @@ export const ownedSettingSchema = z.object({
       description: z.string().optional(),
       /** A choice that asks first, such as Bypass: what it lets the agent do. */
       confirm: z.string().optional(),
+      /** Who offers it, such as a model's provider in Pi's long list. */
+      group: z.string().optional(),
     }),
   ),
   /** Changes only between turns, such as Claude Code's effort. */
@@ -283,7 +302,8 @@ export type AgentChoices = z.infer<typeof agentChoicesSchema>;
 
 /** Med's choices for a new session, where the agent offers them. Claude Code
  * starts in Auto, where a classifier allows safe actions and asks about risky
- * ones. */
+ * ones. Antigravity starts in its accept-edits mode: it edits without asking,
+ * and asks before a command. */
 export const AGENT_DEFAULTS: Record<string, AgentChoices> = {
   claude: { model: "opus", effort: "medium", mode: "auto" },
   codex: { model: "gpt-6-astra" },
@@ -360,3 +380,50 @@ export type PermissionReply = Omit<
   Extract<OwnedAction, { action: "permission" }>,
   "action" | "id" | "option"
 >;
+
+/** Applies one SSE event from `/owned/events` (`state` or lightweight
+ * `streaming` delta) to the last known OwnedState. */
+export function applyOwnedStreamEvent(
+  current: OwnedState | undefined,
+  event: { event: string; data: string },
+): OwnedState | undefined {
+  if (event.event === "streaming") {
+    if (!current) return undefined;
+    const patch = JSON.parse(event.data) as {
+      id?: string;
+      from?: number;
+      delta?: string;
+      ended?: boolean;
+      streaming?: OwnedState["streaming"] | null;
+      updatedAt?: number;
+    };
+    let streaming = current.streaming;
+    if ("streaming" in patch) {
+      streaming = patch.streaming ?? undefined;
+    } else if (typeof patch.id === "string" && typeof patch.delta === "string") {
+      const base = streaming && streaming.id === patch.id ? streaming.text : "";
+      let text: string;
+      if (typeof patch.from === "number" && base.length > patch.from) {
+        // Idempotent against POST /owned returning a newer snapshot before this
+        // buffered SSE delta is read.
+        const overlap = base.length - patch.from;
+        text = overlap >= patch.delta.length ? base : base + patch.delta.slice(overlap);
+      } else {
+        text = base + patch.delta;
+      }
+      streaming = {
+        id: patch.id,
+        text,
+        ...(patch.ended || (streaming?.id === patch.id && streaming.ended) ? { ended: true } : {}),
+      };
+    }
+    return {
+      ...current,
+      streaming,
+      ...(patch.updatedAt !== undefined ? { updatedAt: patch.updatedAt } : {}),
+    };
+  }
+  if (event.event !== "state") return undefined;
+  const parsed = ownedStateSchema.safeParse(JSON.parse(event.data));
+  return parsed.success ? parsed.data : undefined;
+}

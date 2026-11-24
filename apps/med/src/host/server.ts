@@ -263,7 +263,7 @@ export interface StartHostOptions {
    * reader chooses (default true). The CLI turns it off for a state folder
    * other than Med's own, so that a second Med lists only its own threads. */
   foundSessions?: boolean;
-  /** Offer Antigravity (`agy`): off unless `MED_AGY=1` (default false). */
+  /** Offer Antigravity (`agy`), where it is installed: on unless `MED_AGY=0`. */
   agy?: boolean;
   /** Pull each repository's base branch now and then (`BasePulls`): on for
    * Med's own service and review, off for tests and another state folder.
@@ -516,7 +516,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     offersFile: join(options.stateDir ?? temporaryState!, "agent-offers.json"),
     recordsFile: join(options.stateDir ?? temporaryState!, "owned-sessions.json"),
     environment: agentEnvironment,
-    agy: options.agy ?? process.env.MED_AGY === "1",
+    agy: options.agy ?? process.env.MED_AGY !== "0",
   });
   await ownedSessions.restore();
   /** The history of a fork before its first prompt, which has no transcript
@@ -1972,9 +1972,53 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             ownedStreams.add(response);
             // The agents keep working as the host closes. The page keeps their
             // last state, so its message box stays open while Med restarts.
+            let last: ReturnType<typeof runner.state> | undefined;
+            const onlyStreamingChanged = (
+              before: ReturnType<typeof runner.state>,
+              after: ReturnType<typeof runner.state>,
+            ) =>
+              before.sessionId === after.sessionId &&
+              before.preset === after.preset &&
+              before.name === after.name &&
+              before.status === after.status &&
+              before.settings === after.settings &&
+              before.commands === after.commands &&
+              before.permission === after.permission &&
+              before.context === after.context &&
+              before.turns === after.turns &&
+              before.images === after.images &&
+              before.capabilities === after.capabilities &&
+              before.error === after.error &&
+              before.halt === after.halt;
             const push = () => {
-              if (!closing)
-                response.write(`event: state\ndata: ${JSON.stringify(runner.state())}\n\n`);
+              if (closing) return;
+              const next = runner.state();
+              if (last && onlyStreamingChanged(last, next)) {
+                const prev = last.streaming;
+                const curr = next.streaming;
+                if (prev && curr && prev.id === curr.id && curr.text.startsWith(prev.text)) {
+                  response.write(
+                    `event: streaming\ndata: ${JSON.stringify({
+                      id: curr.id,
+                      from: prev.text.length,
+                      delta: curr.text.slice(prev.text.length),
+                      ...(curr.ended ? { ended: true } : {}),
+                      ...(next.updatedAt !== undefined ? { updatedAt: next.updatedAt } : {}),
+                    })}\n\n`,
+                  );
+                } else {
+                  response.write(
+                    `event: streaming\ndata: ${JSON.stringify({
+                      streaming: curr ?? null,
+                      ...(next.updatedAt !== undefined ? { updatedAt: next.updatedAt } : {}),
+                    })}\n\n`,
+                  );
+                }
+                last = next;
+                return;
+              }
+              last = next;
+              response.write(`event: state\ndata: ${JSON.stringify(next)}\n\n`);
             };
             const unsubscribe = runner.subscribe(push);
             response.once("close", () => {
