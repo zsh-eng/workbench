@@ -245,6 +245,7 @@ export const eventSchema = z.object({
   type: z.enum(["ready", "changed"]),
   repo: z.string(),
   revision: z.number().int().nonnegative(),
+  gitChanged: z.boolean().optional(),
 });
 
 export class HttpError extends Error {

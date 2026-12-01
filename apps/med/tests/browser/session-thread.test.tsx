@@ -56,8 +56,11 @@ test("the replay plays a recorded session into the thread and stops when paused"
   await userEvent.click(replay.getByRole("button", { name: "Play" }));
   await expect.element(replay.getByText(/Worked for \d+s/), { timeout: 10000 }).toBeVisible();
   await expect.element(replay.getByText("summary.ts:5", { exact: true })).toBeVisible();
-  // Rows that fold into a group make the thread shorter; the view still followed to the end.
-  await expect.element(replay.getByRole("button", { name: "Latest" })).not.toBeInTheDocument();
+  // Replay does not auto-pin as new turns arrive; Latest jumps cleanly to the end.
+  const latest = replay.getByRole("button", { name: "Latest" });
+  await expect.element(latest).toBeVisible();
+  await userEvent.click(latest);
+  await expect.element(latest).not.toBeInTheDocument();
 });
 
 test("a tool call opens to show its command and output", async () => {
@@ -1581,9 +1584,7 @@ test("session threads render LaTeX inline and display math with KaTeX styles loa
   await expect
     .poll(() => document.querySelectorAll('[data-message="agent"] .katex').length)
     .toBeGreaterThanOrEqual(3);
-  await expect
-    .poll(() => document.querySelectorAll('[data-message="user"] .katex').length)
-    .toBe(2);
+  await expect.poll(() => document.querySelectorAll('[data-message="user"] .katex').length).toBe(2);
   expect(document.querySelector('[data-message="agent"] .katex-display')).not.toBeNull();
   expect(document.querySelector('[data-message="agent"]')!.textContent).toContain("$HOME/$USER");
   expect(document.querySelector('[data-message="agent"]')!.textContent).toContain("$10-$20");
@@ -1626,13 +1627,17 @@ test("Cmd+F opens the Find bar in SessionThread, highlights matches, and steps a
   await expect.element(search).toBeVisible();
   const input = search.getByRole("textbox");
   await input.fill("cache");
-  await expect.element(search.getByText("1 of 3")).toBeVisible();
+  // Thread find starts at the newest (bottom-most) match and Enter walks backwards.
+  await expect.element(search.getByText("3 of 3")).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.element(search.getByText("2 of 3")).toBeVisible();
-  if (typeof CSS !== "undefined" && CSS.highlights) {
-    expect(CSS.highlights.get("med-session-find")?.size).toBe(3);
-    expect(CSS.highlights.get("med-session-find-current")?.size).toBe(1);
-  }
+  await userEvent.keyboard("{Enter}");
+  await expect.element(search.getByText("1 of 3")).toBeVisible();
+  // Shift+Enter steps forward toward newer messages.
+  await userEvent.keyboard("{Shift>}{Enter}{/Shift}");
+  await expect.element(search.getByText("2 of 3")).toBeVisible();
+  expect(CSS.highlights.get("med-session-find")?.size).toBe(3);
+  expect(CSS.highlights.get("med-session-find-current")?.size).toBe(1);
   await userEvent.keyboard("{Escape}");
   await expect.element(search).not.toBeInTheDocument();
 });
@@ -1654,7 +1659,10 @@ test("SessionThread Find unfolds a folded WorkUnit to reveal a match inside it",
       update: {
         sessionUpdate: "agent_message_chunk" as const,
         messageId: "hidden-work-step",
-        content: { type: "text" as const, text: "Found unique needle hyperion-telemetry in worker." },
+        content: {
+          type: "text" as const,
+          text: "Found unique needle hyperion-telemetry in worker.",
+        },
       },
     },
     {

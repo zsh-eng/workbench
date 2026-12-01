@@ -188,8 +188,41 @@ test("a thread that arrives in batches still renders only the units near the vie
     root!.render(<SessionThread snapshot={store.getSnapshot()} />);
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  // Scroll position does not pin to later batches, and virtualization stays lean.
+  expect(units().length).toBeLessThan(120);
+  const latest = page.getByRole("button", { name: "Latest" });
+  await expect.element(latest).toBeVisible();
+  await userEvent.click(latest);
   await expect.poll(() => units().at(-1)?.dataset.unit).toBe("r599");
   expect(units().length).toBeLessThan(120);
+});
+
+test("scrolling all the way to the bottom does not pin scrollTop as new messages arrive", async () => {
+  await page.viewport(1280, 900);
+  initializeTheme();
+  const store = longThread(40);
+  root!.render(<SessionThread snapshot={store.getSnapshot()} />);
+  await expect.poll(() => units().at(-1)?.dataset.unit).toBe("r39");
+  const scroller = threadScroller();
+  await expect
+    .poll(() => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight)
+    .toBeLessThan(32);
+
+  // Scroll up slightly then all the way back to the bottom.
+  await userEvent.wheel(scroller, { delta: { y: -300 } });
+  await userEvent.wheel(scroller, { delta: { y: 100_000 } });
+  await expect
+    .poll(() => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight)
+    .toBeLessThan(8);
+  await afterFrames(4);
+  const before = firstInView();
+
+  // New messages arrive: the content in view stays at its exact position without pinning down.
+  store.applyAll(turnEvents(40, 5));
+  root!.render(<SessionThread snapshot={store.getSnapshot()} />);
+  await afterFrames(8);
+  expect(Math.abs(topOf(before.key) - before.top)).toBeLessThan(2);
+  await expect.element(page.getByRole("button", { name: "Latest" })).toBeVisible();
 });
 
 test("a diagram turned at the end of a thread stays where the reader turned it", async () => {
@@ -458,7 +491,7 @@ test("a scroll event that comes before the units report a new height keeps the v
   scroller.scrollTop -= 1500;
   await expect.poll(() => document.querySelector("[data-unit] .med-session-plain")).toBeNull();
   // The view stands still before it is read.
-  for (let last = Number.NaN; scroller.scrollTop !== last;) {
+  for (let last = Number.NaN; scroller.scrollTop !== last; ) {
     last = scroller.scrollTop;
     await afterFrames(3);
   }

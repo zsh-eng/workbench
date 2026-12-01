@@ -715,7 +715,17 @@ export default function CommitView({
         });
         setText("");
         setComposing(false);
-        await Promise.all([readStatus(), readDiff()]);
+        const nextStatus = await api.status();
+        accept(nextStatus);
+        // When no files remain dirty (e.g. Commit All), clear the diff directly
+        // without spawning a redundant full-repo `POST /api/review`.
+        if (nextStatus.files.length === 0) {
+          shownDiff.current = null;
+          setDiff(null);
+          setSplits(new Map());
+        } else {
+          await readDiff();
+        }
         return `Committed ${short(result.head)} ${result.summary}`;
       } catch (error) {
         // A failed hook's output stays beside the message it rejected.
@@ -723,7 +733,20 @@ export default function CommitView({
         await readStatus().catch(() => {});
       }
     });
-  }, [api, commitAll, commitCount, diff, files, readDiff, readStatus, run, splits, status, text]);
+  }, [
+    accept,
+    api,
+    commitAll,
+    commitCount,
+    diff,
+    files,
+    readDiff,
+    readStatus,
+    run,
+    splits,
+    status,
+    text,
+  ]);
   const push = useCallback(
     (track = false) => {
       if (!status?.head || !status.branch) return;

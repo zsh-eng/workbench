@@ -52,7 +52,8 @@ export const isFileTab = (id: string) =>
   id !== "guide" &&
   id !== "commit" &&
   id !== "search" &&
-  id !== "files";
+  id !== "files" &&
+  id !== "dashboard";
 
 export function sourceKey(source: TabSource) {
   return JSON.stringify(

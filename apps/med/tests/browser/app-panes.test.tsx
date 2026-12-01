@@ -65,9 +65,7 @@ describe("graphical review", () => {
         bubbles: true,
       }),
     );
-    await expect
-      .element(page.getByRole("dialog", { name: "Open repository" }))
-      .toBeVisible();
+    await expect.element(page.getByRole("dialog", { name: "Open repository" })).toBeVisible();
   });
 
   test("side panes tile beside the review: zoom, resize, balance, and close", async () => {
@@ -241,9 +239,7 @@ describe("graphical review", () => {
   test("Find file opens a vault's note in the workspace's tabs; its links stay in the vault", async () => {
     await page.viewport(1280, 800);
     const { vaultWrites } = await mountApp({ vault: true });
-    window.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "o", metaKey: true, bubbles: true }),
-    );
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "o", metaKey: true, bubbles: true }));
     const find = page.getByRole("combobox", { name: "Find file", exact: true });
     await find.fill("notes");
     await expect.element(page.getByRole("option", { name: "Vault notes" })).toBeVisible();
@@ -767,5 +763,42 @@ describe("graphical review", () => {
     await userEvent.keyboard("i_{Escape}");
     await expect.poll(cursorLine).toBe("export const _workingContents = true;");
     await expect.poll(() => document.activeElement).toBe(editor.element());
+  });
+
+  test("switching branches and clicking Review keeps the chosen branch, and Dashboard opens as a panel via icon or ⌥D", async () => {
+    await page.viewport(1280, 800);
+    await mountApp({
+      savedReview: true,
+      session: `event: reset\ndata: ${JSON.stringify({ events: [], idle: true, modifiedAt: 0, truncated: false })}\n\n`,
+    });
+    // Switch to the second repository/branch.
+    await openBranch("feature");
+    const featureTab = page.getByRole("tab", { name: "feature / feature", exact: true });
+    await expect.element(featureTab).toHaveAttribute("aria-selected", "true");
+
+    // Clicking Review must display the review without reverting back to repo/main.
+    await page.getByRole("radio", { name: "Review", exact: true }).click();
+    await expect.element(page.getByRole("radio", { name: "Review", exact: true })).toBeChecked();
+    await expect.element(featureTab).toHaveAttribute("aria-selected", "true");
+
+    // Returning to Changes must stay on the chosen branch instead of teleporting back.
+    await page.getByRole("radio", { name: "Changes", exact: true }).click();
+    await expect.element(page.getByRole("radio", { name: "Changes", exact: true })).toBeChecked();
+    await expect.element(featureTab).toHaveAttribute("aria-selected", "true");
+
+    // Dashboard opens inside the secondary sidebar via icon click and ⌥D shortcut.
+    await page.getByRole("radio", { name: "Dashboard", exact: true }).click();
+    await expect.element(page.getByRole("radio", { name: "Dashboard", exact: true })).toBeChecked();
+    await expect.element(page.getByRole("region", { name: "Dashboard" })).toBeVisible();
+
+    await page.getByRole("radio", { name: "Changes", exact: true }).click();
+    await expect.element(page.getByRole("radio", { name: "Changes", exact: true })).toBeChecked();
+    await expect.element(featureTab).toHaveAttribute("aria-selected", "true");
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "∂", code: "KeyD", altKey: true, bubbles: true }),
+    );
+    await expect.element(page.getByRole("radio", { name: "Dashboard", exact: true })).toBeChecked();
+    await expect.element(page.getByRole("region", { name: "Dashboard" })).toBeVisible();
   });
 });

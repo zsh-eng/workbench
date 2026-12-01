@@ -62,7 +62,12 @@ function keyDistance(event: KeyboardEvent, node: HTMLElement) {
  * for the reader's. The caller can let go itself, as for a row that opens:
  * that view follows again whenever it is at the end.
  */
-export function followEnd(node: HTMLElement, stuck: { current: boolean }, changed = () => {}) {
+export function followEnd(
+  node: HTMLElement,
+  stuck: { current: boolean },
+  changed = () => {},
+  autoPin = true,
+) {
   let top = node.scrollTop;
   // When the reader last showed a move up or let go of the pointer, and
   // whether a pointer is down in the view.
@@ -86,8 +91,8 @@ export function followEnd(node: HTMLElement, stuck: { current: boolean }, change
         away = true;
       }
     }
-    // Down to the end, or past it, follows.
-    else if (node.scrollHeight - node.scrollTop - node.clientHeight - distance < END) {
+    // Down to the end, or past it, follows only when autoPin is enabled.
+    else if (autoPin && node.scrollHeight - node.scrollTop - node.clientHeight - distance < END) {
       stuck.current = true;
       away = false;
       heldBySelection = false;
@@ -158,7 +163,7 @@ export function followEnd(node: HTMLElement, stuck: { current: boolean }, change
       move(-1, true);
       return;
     }
-    if (heldBySelection && (!selection || selection.isCollapsed) && atEnd(node)) {
+    if (autoPin && heldBySelection && (!selection || selection.isCollapsed) && atEnd(node)) {
       heldBySelection = false;
       away = false;
       if (!stuck.current) {
@@ -196,9 +201,8 @@ export function followEnd(node: HTMLElement, stuck: { current: boolean }, change
         away = true;
         heldBySelection = false;
       }
-      // A move to the end follows again, and so does a view at the end that
-      // the reader did not take away.
-      else if (gap < END && (Math.abs(y - top) > 1 || !away)) {
+      // A move to the end follows again only when autoPin is enabled.
+      else if (autoPin && gap < END && (Math.abs(y - top) > 1 || !away)) {
         stuck.current = true;
         away = false;
         heldBySelection = false;

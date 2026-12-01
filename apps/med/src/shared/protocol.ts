@@ -321,6 +321,8 @@ export interface ChangeEvent {
   type: "changed" | "ready";
   repo: string;
   revision: number;
+  /** True when Git refs/HEAD/branches/worktrees may have changed; false for working-file-only edits. */
+  gitChanged?: boolean;
 }
 /** The body of every failed host request. The host always sends a code; clients read only the message. */
 export const apiErrorSchema = z.object({

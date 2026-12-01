@@ -279,18 +279,25 @@ export function usePaneTree({
   const [view] = useState(createPaneView);
   const [shown] = useState(createShownStore);
   // A pane stays mounted once shown, so it keeps its scroll and its stream.
+  const [mountedKey, setMountedKey] = useState(storageKey);
   const [mounted, setMounted] = useState<ReadonlySet<string>>(() => new Set(leaves(root)));
   const open = useMemo(() => leaves(root), [root]);
-  if (open.some((id) => !mounted.has(id))) setMounted(new Set([...mounted, ...open]));
+  if (mountedKey !== storageKey) {
+    setMountedKey(storageKey);
+    setMounted(new Set(open));
+  } else if (open.some((id) => !mounted.has(id))) {
+    setMounted(new Set([...mounted, ...open]));
+  }
 
   useEffect(() => {
-    if (!storageKey) return;
+    // Never persist an untouched default (`fresh`) layout: adoptPanes still owns it.
+    if (!storageKey || current.fresh) return;
     const timer = setTimeout(
       () => write(STORAGE + storageKey, root ? JSON.stringify({ root, zoom }) : null),
       150,
     );
     return () => clearTimeout(timer);
-  }, [storageKey, root, zoom]);
+  }, [storageKey, root, zoom, current.fresh]);
 
   // A change that leaves the layout as it was keeps the same state, so no
   // pane renders again for it.

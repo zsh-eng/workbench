@@ -130,14 +130,15 @@ export function PageSwitch({ pages, page, onPage }: ReviewPages) {
   );
 }
 
-/** Each page's place for ⌥1–⌥4, whichever pages the workspace has: a pull
- * request's page takes Commit's place, as it does in the switch. */
-export const PAGE_KEYS: Record<string, number> = {
+/** Each page's shortcut: ⌥1–⌥4 for the primary pages (pull request shares
+ * Commit's slot) and ⌥D for Dashboard, leaving ⌥5–⌥9 for open file tabs. */
+export const PAGE_KEYS: Record<string, number | string> = {
   review: 1,
   changes: 2,
   commit: 3,
   pull: 3,
   files: 4,
+  dashboard: "D",
 };
 
 /**

@@ -41,11 +41,13 @@ export interface ThreadWorkspace extends WorkspaceBase {
   path?: string;
   repositoryId?: string;
   branch?: string;
-  /** What the workspace shows, which a Review moves to the review's branch,
-   * as the workspace reported it last; not kept across reloads. */
+  /** What the workspace shows, persisted when the user explicitly switches
+   * repo or branch inside a thread so returning later never resets it. */
   viewingPath?: string;
   viewingBranch?: string;
   viewingRepository?: string;
+  viewingRepositoryId?: string;
+  viewingApart?: boolean;
 }
 export interface RepositoryWorkspace extends WorkspaceBase {
   kind: "repository";
@@ -92,6 +94,8 @@ export interface WorkspacePatch {
   viewingPath?: string;
   viewingBranch?: string;
   viewingRepository?: string;
+  viewingRepositoryId?: string;
+  viewingApart?: boolean;
 }
 export interface WorkspaceSnapshot {
   workspaces: Workspace[];
@@ -155,6 +159,15 @@ function parse(value: unknown): Workspace | null {
       ...(typeof entry.dashboard === "string" && entry.dashboard.startsWith("/dashboards/")
         ? { dashboard: entry.dashboard }
         : {}),
+      ...(optional(entry.viewingPath) ? { viewingPath: optional(entry.viewingPath) } : {}),
+      ...(optional(entry.viewingBranch) ? { viewingBranch: optional(entry.viewingBranch) } : {}),
+      ...(optional(entry.viewingRepository)
+        ? { viewingRepository: optional(entry.viewingRepository) }
+        : {}),
+      ...(optional(entry.viewingRepositoryId)
+        ? { viewingRepositoryId: optional(entry.viewingRepositoryId) }
+        : {}),
+      ...(entry.viewingApart === true ? { viewingApart: true } : {}),
       ...place,
     };
   // Lists from before sessions led: a review's workspace, or a found session's.
@@ -442,6 +455,8 @@ export function createWorkspaceStore(pathname: string, state?: unknown) {
                 "viewingPath",
                 "viewingBranch",
                 "viewingRepository",
+                "viewingRepositoryId",
+                "viewingApart",
               ]
             : current.kind === "pull"
               ? ["title", "repository", "detail", "jobId"]

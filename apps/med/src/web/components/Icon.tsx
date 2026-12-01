@@ -24,7 +24,8 @@ type DrawnName =
   | "turn"
   | "quote"
   | "usage"
-  | "bell";
+  | "bell"
+  | "dashboard";
 export type IconName = PierreName | DrawnName;
 
 /** Strokes on the 16-pixel grid, as wide as Pierre's lines. */
@@ -81,6 +82,15 @@ const drawn: Record<DrawnName, ReactNode> = {
   // A quiet notification bell on the 16-pixel grid.
   bell: (
     <path d="M12.25 9.75V6.5a4.25 4.25 0 1 0-8.5 0v3.25l-1.25 1.75h11zM6.5 13.25a1.6 1.6 0 0 0 3 0" />
+  ),
+  // A four-panel bento grid on the 16-pixel grid: distinct from the Display sliders icon.
+  dashboard: (
+    <>
+      <rect x="2.25" y="2.25" width="4.75" height="6.25" rx="1.25" />
+      <rect x="9" y="2.25" width="4.75" height="3.75" rx="1.25" />
+      <rect x="2.25" y="10.5" width="4.75" height="3.25" rx="1.25" />
+      <rect x="9" y="8" width="4.75" height="5.75" rx="1.25" />
+    </>
   ),
 };
 

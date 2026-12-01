@@ -8,7 +8,7 @@ import { git } from "./process";
 
 export interface WatchHandlers {
   /** A change, after a short delay that joins a burst of file events. */
-  change(): void;
+  change(gitChanged?: boolean): void;
   /** Each file event, at once, before the delay. */
   hint?(): void;
   /** The watchers are ready: from now on, they see each change. */
@@ -62,21 +62,28 @@ export async function watchRepository(
   let maximum: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
   let previousSignature = "";
+  let previousMetadata = "";
+  let pendingGitChange = false;
   let checking = false;
   const flush = () => {
     if (timer) clearTimeout(timer);
     if (maximum) clearTimeout(maximum);
     timer = undefined;
     maximum = undefined;
-    if (!closed) handlers.change();
+    const gitChanged = pendingGitChange;
+    pendingGitChange = false;
+    if (!closed) handlers.change(gitChanged);
   };
-  const hint = () => {
+  const hint = (gitChanged = true) => {
     if (closed) return;
+    if (gitChanged) pendingGitChange = true;
     handlers.hint?.();
     if (timer) clearTimeout(timer);
-    timer = setTimeout(flush, 200);
-    maximum ??= setTimeout(flush, 1000);
+    timer = setTimeout(flush, 150);
+    maximum ??= setTimeout(flush, 800);
   };
+  const isGitPath = (path: string) =>
+    gitDirectories.some((dir) => path === dir || path.startsWith(`${dir}/`));
   let watcher: FSWatcher | undefined;
   let native: NativeWatcher | undefined;
   if (events) {
@@ -86,15 +93,15 @@ export async function watchRepository(
       depth: 8,
       ignored: (path) => excludes.some((root) => path === root || path.startsWith(`${root}/`)),
     });
-    watcher.on("all", hint);
+    watcher.on("all", () => hint(true));
     if (live && (process.platform === "darwin" || process.platform === "win32")) {
       try {
         native = nativeWatch(repo, { recursive: true }, (_event, name) => {
           const path = name ? resolve(repo, name.toString()) : "";
           if (!path || !excludes.some((root) => path === root || path.startsWith(`${root}/`)))
-            hint();
+            hint(!path || isGitPath(path));
         });
-        native.on("error", () => hint());
+        native.on("error", () => hint(true));
       } catch {
         /* Periodic reconciliation recovers unavailable native watching. */
       }
@@ -103,52 +110,64 @@ export async function watchRepository(
       watcher.add(repo);
     }
   }
-  // A missed watcher hint is recovered by a periodic check: for working files,
-  // status plus file metadata; for Git metadata only, its signature, without Git.
+  // A missed watcher hint is recovered by a periodic check. Always check
+  // Git metadata signature (even in `live` mode) so newly created branches,
+  // HEAD changes, and worktrees are always indexed without waiting.
   const commonDir = gitDirectories[1] ?? gitDirectories[0]!;
   const reconcile = async () => {
     if (closed || checking) return;
     checking = true;
     try {
-      const metadata = live ? undefined : await gitSignature(commonDir, [repo]);
-      const status =
-        metadata !== undefined
-          ? Buffer.from(metadata)
-          : await git(
-              repo,
-              live
-                ? ["status", "--porcelain=v1", "-z", "--untracked-files=all"]
-                : ["show-ref", "--head"],
-              {
-                signal: abort.signal,
-                maxBytes: 2 * 1024 * 1024,
-                acceptedExitCodes: live ? [0] : [0, 1],
-              },
-            );
-      const hash = createHash("sha256").update(status);
+      const metadata = await gitSignature(commonDir, [repo]);
+      const refs =
+        metadata === undefined
+          ? await git(repo, ["show-ref", "--head"], {
+              signal: abort.signal,
+              maxBytes: 2 * 1024 * 1024,
+              acceptedExitCodes: [0, 1],
+            })
+          : undefined;
+      const metaToken = metadata ?? refs!.toString("utf8");
+      const status = live
+        ? await git(repo, ["status", "--porcelain=v1", "-z", "--untracked-files=all"], {
+            signal: abort.signal,
+            maxBytes: 2 * 1024 * 1024,
+            acceptedExitCodes: [0],
+          })
+        : Buffer.from(metaToken);
+      const hash = createHash("sha256");
+      hash.update(metaToken);
+      hash.update(status);
       const fields = live ? status.toString("utf8").split("\0") : [];
+      const paths: string[] = [];
       for (let i = 0; i < fields.length; i++) {
         const entry = fields[i]!;
         if (entry.length < 4) continue;
-        const path = entry.slice(3);
+        paths.push(entry.slice(3));
         if (entry[0] === "R" || entry[0] === "C") i++;
-        try {
-          const stat = await lstat(join(repo, path), { bigint: true });
-          hash.update(`${path}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`);
-        } catch {
-          hash.update(`${path}:missing`);
-        }
       }
+      const stats = await Promise.all(
+        paths.map(async (path) => {
+          try {
+            const info = await lstat(join(repo, path), { bigint: true });
+            return `${path}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
+          } catch {
+            return `${path}:missing`;
+          }
+        }),
+      );
+      for (const line of stats) hash.update(line);
       const signature = hash.digest("hex");
-      if (previousSignature && signature !== previousSignature) hint();
+      const metaChanged = previousMetadata !== "" && metaToken !== previousMetadata;
+      if (previousSignature && signature !== previousSignature) hint(metaChanged || !live);
       previousSignature = signature;
+      previousMetadata = metaToken;
     } catch {
-      if (!closed) hint();
+      if (!closed) hint(true);
     } finally {
       checking = false;
     }
   };
-  const first = reconcile();
   if (watcher) {
     watcher.on("error", () => {
       void reconcile();
@@ -157,10 +176,11 @@ export async function watchRepository(
       void reconcile();
       if (!closed) handlers.ready?.();
     });
-  } else
-    void first.then(() => {
+  } else {
+    void reconcile().then(() => {
       if (!closed) handlers.ready?.();
     });
+  }
   let unseen = 0;
   const interval = setInterval(() => {
     if ((handlers.shown?.() ?? true) || ++unseen >= 10) {
