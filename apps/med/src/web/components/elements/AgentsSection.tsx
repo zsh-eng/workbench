@@ -175,7 +175,7 @@ export function AgentsSection() {
     <Section
       id="agents"
       title="Agents that Med runs"
-      lede="Med starts an agent that you installed, in the review's repository, and runs it beside the review. Send a message: the agent reads a file, asks to edit it, and replies. Model, effort, and mode are pickers; / lists the agent's own commands; Stop or Esc ends a turn."
+      lede="Med starts an agent that you installed, in the review's repository, and runs it beside the review. Send a message: the agent reads a file, asks to edit it, and replies. Model, effort, and mode are pickers; / lists the agent's own commands; Stop ends a turn."
     >
       <Specimen
         title="Claude Code"

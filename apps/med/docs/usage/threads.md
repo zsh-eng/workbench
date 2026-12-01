@@ -477,7 +477,7 @@ Pi, and runs its tools without asking, as it does in its terminal; Pi keeps
 the model and thinking level you chose last as its own default. To have a thread's agent hand off its work with a guide, add the
 lines from `med skills instructions` to your CLAUDE.md or AGENTS.md. The agent
 gets your messages from Med as new turns. The message box has `/` commands
-and **Stop** (or `Esc`); the model picker, with the effort, and the mode
+and **Stop**; the model picker, with the effort, and the mode
 picker are under it, with the context and spend, as in Claude Desktop. They
 open from their right edge, as on the new thread page. Model and effort
 change while the agent works too, from its next step; Claude Code's max

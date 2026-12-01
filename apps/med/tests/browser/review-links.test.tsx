@@ -49,3 +49,46 @@ test("a link to a review of this Med's opens it here, not in a new window", asyn
   expect(own).toHaveBeenCalledOnce();
   expect(opened).not.toHaveBeenCalled();
 });
+
+test("review links and cards stay in-app with live cross-thread titles even when the current thread has no attached review yet", async () => {
+  initializeTheme();
+  frame = document.createElement("div");
+  document.body.append(frame);
+  root = createRoot(frame);
+  const opened = vi.spyOn(window, "open").mockReturnValue(null);
+  const otherId = "r_0123456789abcdef01234567";
+  root.render(
+    <HandoffContext.Provider
+      value={{
+        ownTitles: new Map(),
+        titles: new Map([[otherId, "Updated live title"]]),
+        openReview: () => {},
+      }}
+    >
+      <SessionMarkdown
+        text={[
+          `See [the inline link](http://127.0.0.1:6330/review/${otherId}) for details.`,
+          "",
+          `[Review changes here](http://127.0.0.1:6330/review/${otherId})`,
+        ].join("\n")}
+        streaming={false}
+      />
+    </HandoffContext.Provider>,
+  );
+
+  // Card resolves live title from cross-thread titles instead of stale "Review changes here"
+  // and recognizes loopback Med review URLs even on a different port.
+  const card = page.getByRole("button", { name: "Open the review: Updated live title" });
+  await expect.element(card).toBeVisible();
+  expect(card.element().textContent).toContain("Review in Med");
+  expect(card.element().textContent).not.toContain("new tab");
+  await card.click();
+  expect(location.pathname).toBe(`/review/${otherId}`);
+  expect(opened).not.toHaveBeenCalled();
+
+  // Inline link also stays in-app rather than opening a new browser tab.
+  history.replaceState(null, "", start);
+  await page.getByRole("link", { name: "the inline link" }).click();
+  expect(location.pathname).toBe(`/review/${otherId}`);
+  expect(opened).not.toHaveBeenCalled();
+});

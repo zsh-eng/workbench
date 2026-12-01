@@ -16,8 +16,11 @@ import { startHost, type RunningHost } from "../../src/host/server";
 export function clearAgentSession() {
   for (const name of [
     "CLAUDE_CODE_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "PI_SESSION_ID",
     "MED_SESSION",
     "MED_THREAD_KEY",
+    "MED_THREAD_SLUG",
     "MED_THREAD_REPO",
     "MED_PORT",
     "MED_STATE_DIR",

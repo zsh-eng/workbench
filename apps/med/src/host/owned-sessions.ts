@@ -197,6 +197,16 @@ const SESSION_VARIABLES = [
   "CLAUDE_AGENT_SDK_VERSION",
   "CLAUDE_AGENT_SDK_MCP_NO_PREFIX",
   "CLAUDE_PID",
+  "CODEX_THREAD_ID",
+  "PI_SESSION_ID",
+  "PI_SESSION_FILE",
+  "PI_SESSION_CWD",
+  "MED_SESSION",
+  "MED_PORT",
+  "MED_STATE_DIR",
+  "MED_THREAD_KEY",
+  "MED_THREAD_SLUG",
+  "MED_THREAD_REPO",
 ];
 /** The environment of an agent that Med starts: Med's own with the login
  * shell's variables when Med runs as the login service (shell-environment.ts),
@@ -304,8 +314,8 @@ const startMode = (mode: string | undefined) =>
 /** The modes that an approved plan can continue in, the first by default,
  * as Claude Code offers them after a plan. */
 const planModes = (bypass: boolean) =>
-  ["acceptEdits", "default", "auto", ...(bypass ? [BYPASS] : [])].map((value) =>
-    CLAUDE_MODES.find((mode) => mode.value === value)!,
+  ["acceptEdits", "default", "auto", ...(bypass ? [BYPASS] : [])].map(
+    (value) => CLAUDE_MODES.find((mode) => mode.value === value)!,
   );
 const questionsSchema = z.array(ownedQuestionSchema).min(1).max(8);
 
@@ -3377,12 +3387,32 @@ export class OwnedSessions {
     return this.runners.get(sessionId);
   }
   /** The newest session that Med runs for a thread's review key
-   * (`MED_THREAD_KEY`), which a hand-off without a session belongs to. */
+   * (`MED_THREAD_SLUG` / `MED_THREAD_KEY`), which a hand-off belongs to. */
   sessionOfKey(key: string): AgentSession | undefined {
     let newest: { at: number; session: AgentSession } | undefined;
     for (const [id, record] of Object.entries(this.records)) {
       const runner = record.key === key ? this.runners.get(id) : undefined;
       if (runner && (!newest || record.updatedAt > newest.at))
+        newest = { at: record.updatedAt, session: runner.session };
+    }
+    return newest?.session;
+  }
+  /** Maps a runner's canonical or inner agent session ID (e.g. Pi's
+   * `PI_SESSION_ID` stored in `record.agentSessionId`) to its canonical Med
+   * session, avoiding split/hidden threads for Pi and ACP runners. */
+  sessionOfAgentId(agent: AgentSession["agent"], id: string): AgentSession | undefined {
+    const direct = this.runners.get(id);
+    if (direct) return direct.session;
+    let newest: { at: number; session: AgentSession } | undefined;
+    for (const [runnerId, record] of Object.entries(this.records)) {
+      if (record.agentSessionId !== id) continue;
+      const runner = this.runners.get(runnerId);
+      if (!runner) continue;
+      const compatible =
+        runner.session.agent === agent ||
+        runner.session.agent === "acp" ||
+        (agent === "pi" && record.kind === "pi");
+      if (compatible && (!newest || record.updatedAt > newest.at))
         newest = { at: record.updatedAt, session: runner.session };
     }
     return newest?.session;

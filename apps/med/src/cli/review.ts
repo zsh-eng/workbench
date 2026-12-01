@@ -308,10 +308,12 @@ export async function parseReviewCommand(
     return found.session;
   };
   // A session that Med started for a thread knows the thread from its environment.
+  // MED_THREAD_SLUG avoids Codex's shell_environment_policy stripping `*KEY*`.
   const environment = sessionOptions.environment ?? process.env;
   const owned = environment.MED_SESSION === "owned";
+  const threadSlug = environment.MED_THREAD_SLUG || environment.MED_THREAD_KEY || undefined;
   const givenKey = values.key;
-  values.key ??= environment.MED_THREAD_KEY || undefined;
+  values.key ??= threadSlug;
   values["state-dir"] ??= environment.MED_STATE_DIR || undefined;
   const stateDir = getStateDirectory(values["state-dir"]);
   const port = await clientPort(stateDir, values.port, environment);
@@ -378,7 +380,9 @@ export async function parseReviewCommand(
     const key = reviewKeySchema.safeParse(values.key);
     if (!key.success) throw new Error(key.error.issues[0]!.message);
     const guide = values.guide === undefined ? undefined : await readGuide(values.guide);
-    const found = await linkedSession();
+    // Only update a review's linked session when `--session` was passed explicitly,
+    // so updating title/PR/guide never hijacks another thread's review.
+    const found = values.session !== undefined ? await linkedSession() : undefined;
     const repo = values.repo ?? (environment.MED_THREAD_REPO || undefined);
     return {
       ...common,
@@ -500,6 +504,16 @@ export async function parseReviewCommand(
   if (values.key !== undefined) input = { ...(input as object), key: values.key };
   const found = await linkedSession();
   if (found) input = { ...(input as object), session: found };
+  // Send the calling Med-owned thread's key separately so passing a custom `--key`
+  // (e.g. `--key feat/retry`) still attaches the review to the current session.
+  // When `--no-session` or a subagent/ambiguous Claude caller opted out, pass
+  // `noSession: true` so the host does not link via `input.key` fallback either.
+  if (values["no-session"] || caller.left) {
+    input = { ...(input as object), noSession: true };
+  } else if (threadSlug && values.session === undefined) {
+    const parsedCaller = reviewKeySchema.safeParse(threadSlug);
+    if (parsedCaller.success) input = { ...(input as object), callerKey: parsedCaller.data };
+  }
   const result = reviewManifestSchema.safeParse(input);
   if (!result.success)
     throw new Error(
@@ -907,8 +921,11 @@ async function prepareTargets(
 ) {
   const manifest = command.manifest!;
   const notes: string[] = [];
-  const running = command.caller?.detected;
-  const session = running ? { agent: "claude" as const, id: running } : undefined;
+  const detectedSession = manifest.session;
+  const session =
+    command.caller?.detected && detectedSession && detectedSession.agent !== "acp"
+      ? { agent: detectedSession.agent, id: detectedSession.id }
+      : undefined;
   const empty: string[] = [];
   for (const target of manifest.targets) {
     const comparison = target.comparison;

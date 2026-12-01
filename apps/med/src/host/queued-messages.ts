@@ -13,7 +13,7 @@ import type { OwnedRunner } from "./owned-sessions";
  *   terminal does with a queued message. Codex takes them in the turn that
  *   runs (`turn/steer`).
  * - **Queue** (`afterTurn` on the stored message): when the turn ends, or
- *   Esc stops it, as the next prompt.
+ *   Stop ends it, as the next prompt.
  *
  * An agent that can do neither, such as one through ACP, takes every message
  * when its turn ends. Between turns, the waiting messages go together, in
@@ -136,7 +136,7 @@ export function createQueuedMessages(options: {
     /** Waits until no delivery to the session runs, as when its runner's
      * last change has had its effect. */
     async settled(reviewId: string, sessionId: string) {
-      for (let running; (running = watched.get(key(reviewId, sessionId))?.running());)
+      for (let running; (running = watched.get(key(reviewId, sessionId))?.running()); )
         await running;
     },
     stop() {

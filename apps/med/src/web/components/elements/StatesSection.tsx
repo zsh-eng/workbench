@@ -131,7 +131,7 @@ const FRAMES: FrameSpec[] = [
     name: "Working",
     tag: "in-med",
     cause: "A turn runs. The row names what it does now.",
-    actions: "Stop (Esc), or send a message that waits for the turn.",
+    actions: "Stop, or send a message that waits for the turn.",
     thread: threadIn({ state: "working", turn: { activity: "Running bun test" } }),
     story: "running",
     bottom: <Composer owned={{ state: ownedIn("working"), act }} />,

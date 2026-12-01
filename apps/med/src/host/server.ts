@@ -840,6 +840,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       (review) => review.key && (!isPullReviewKey(review.key) || review.key === started),
     )?.key;
     if (keyed) return keyed;
+    if (started) return started;
     const entry = threads.entry(threadId);
     return threadSlug(entry?.name ?? entry?.title ?? reviews[0]?.title ?? "thread");
   };
@@ -2495,6 +2496,35 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           response.once("close", () => windows.delete(response));
           return;
         }
+        // Lightweight window broadcast: stays outside the `expensiveRequests` gate
+        // so busy diff/capture work never returns 503 and causes `med review` to
+        // spawn a redundant browser tab.
+        if (url.pathname === "/api/windows/review" && request.method === "POST") {
+          const input = z
+            .object({
+              id: z.string().regex(/^[A-Za-z0-9_-]+$/),
+              open: z.boolean().default(false),
+              // A new iteration of a review the windows may already have.
+              updated: z.boolean().default(false),
+            })
+            .parse(await readBody(request));
+          // A review's ID, or a thread's (`med thread adopt --open`).
+          const bundle = REVIEW_ID.test(input.id) ? await savedReviews.get(input.id) : undefined;
+          const thread = bundle ? threadOfReview(bundle) : input.id;
+          const title = bundle?.title ?? (await threads.open(thread)).title;
+          const event = {
+            type: "review",
+            ...(bundle && { id: bundle.id }),
+            thread,
+            title,
+            open: input.open,
+            updated: input.updated,
+          };
+          for (const window of windows)
+            window.write(`event: review\ndata: ${JSON.stringify(event)}\n\n`);
+          send({ windows: windows.size });
+          return;
+        }
         const stream = request.headers["x-med-latest"];
         const latest = typeof stream === "string" && /^[\w:-]{1,100}$/.test(stream) ? stream : "";
         if (latest) latestRequests.get(latest)?.();
@@ -2555,34 +2585,11 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             response.end(image.bytes);
             return;
           }
-          // Tells open windows about a saved review: added to their workspace
-          // list, and shown in the window used last when `open` is set.
-          if (url.pathname === "/api/windows/review" && request.method === "POST") {
-            const input = z
-              .object({
-                id: z.string().regex(/^[A-Za-z0-9_-]+$/),
-                open: z.boolean().default(false),
-                // A new iteration of a review the windows may already have.
-                updated: z.boolean().default(false),
-              })
-              .parse(await readBody(request));
-            // A review's ID, or a thread's (`med thread adopt --open`).
-            const bundle = REVIEW_ID.test(input.id) ? await savedReviews.get(input.id) : undefined;
-            const thread = bundle ? threadOfReview(bundle) : input.id;
-            const title = bundle?.title ?? (await threads.open(thread)).title;
-            const event = {
-              type: "review",
-              ...(bundle && { id: bundle.id }),
-              thread,
-              title,
-              open: input.open,
-              updated: input.updated,
-            };
+          const notifyReviewUpdated = (bundle: { id: string }) => {
+            const event = { type: "review-updated", id: bundle.id };
             for (const window of windows)
-              window.write(`event: review\ndata: ${JSON.stringify(event)}\n\n`);
-            send({ windows: windows.size });
-            return;
-          }
+              window.write(`event: review-updated\ndata: ${JSON.stringify(event)}\n\n`);
+          };
           // A comparison of a saved review, with its sources and images.
           const captureTarget = async (
             target: SavedReviewCreate["targets"][number],
@@ -2663,13 +2670,37 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
                 "Start med with Git repositories to create a review.",
                 422,
               );
-            const input = savedReviewCreateSchema.parse(
+            const parsedInput = savedReviewCreateSchema.parse(
               await readBody(request, MAX_GUIDE_BODY * 2),
             );
-            // An agent that Med runs hands off with its thread's key, which
-            // names its session when its command could not.
-            input.session ??= input.key ? ownedSessions.sessionOfKey(input.key) : undefined;
-            if (!input.session) delete input.session;
+            const { callerKey, noSession, ...input } = parsedInput;
+            // Attach to the calling Med-owned session cleanly unless explicitly opted out:
+            // 1. `callerKey` (from MED_THREAD_SLUG / MED_THREAD_KEY) keeps the review
+            //    in the calling thread even when the agent passed a custom `--key`
+            //    and resolves Pi/ACP runners to their canonical `acp-<id>` thread.
+            // 2. Otherwise, canonicalize detected sessions (CLAUDE_CODE_SESSION_ID,
+            //    CODEX_THREAD_ID, PI_SESSION_ID) through `ownedSessions` if owned.
+            // 3. Fallback: match `input.key` against owned sessions.
+            if (noSession) {
+              delete input.session;
+            } else {
+              const ownedByCaller = callerKey ? ownedSessions.sessionOfKey(callerKey) : undefined;
+              if (
+                ownedByCaller &&
+                (!input.session ||
+                  ownedByCaller.agent === "acp" ||
+                  ownedByCaller.id === input.session.id)
+              ) {
+                input.session = ownedByCaller;
+              } else if (input.session) {
+                input.session =
+                  ownedSessions.sessionOfAgentId(input.session.agent, input.session.id) ??
+                  input.session;
+              } else if (input.key) {
+                input.session = ownedSessions.sessionOfKey(input.key);
+              }
+              if (!input.session) delete input.session;
+            }
             const review = await savedReviews.create(input, captureTarget, assertRequestAccess);
             // A hand-off opens its thread as a tab, also a new version of an archived one.
             await threads.handedOff(review);
@@ -2691,6 +2722,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             );
             // As a hand-off does, a new version opens an archived thread as a tab.
             await threads.handedOff(review);
+            notifyReviewUpdated(review);
             send(review);
             return;
           }
@@ -3391,13 +3423,21 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
                 .object({ guide: z.unknown() })
                 .parse(await readBody(request, MAX_GUIDE_BODY));
               assertRequestAccess();
-              send(await savedReviews.setGuide(id!, input.guide ?? null, assertRequestAccess));
+              const updated = await savedReviews.setGuide(
+                id!,
+                input.guide ?? null,
+                assertRequestAccess,
+              );
+              notifyReviewUpdated(updated);
+              send(updated);
               return;
             }
             // Refresh: the review's comparisons, captured again as a new version.
             if (request.method === "POST" && action === "refresh") {
               assertRequestAccess();
-              send(await savedReviews.refresh(id!, captureTarget, assertRequestAccess));
+              const updated = await savedReviews.refresh(id!, captureTarget, assertRequestAccess);
+              notifyReviewUpdated(updated);
+              send(updated);
               return;
             }
             // The reader's pending review on GitHub: a Med comment or a reply
@@ -3472,8 +3512,16 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             }
             if (request.method === "POST" && action === "details") {
               const input = savedReviewDetailsSchema.parse(await readBody(request));
+              if (input.session) {
+                input.session =
+                  ownedSessions.sessionOfAgentId(input.session.agent, input.session.id) ??
+                  input.session;
+              }
               assertRequestAccess();
-              send(await savedReviews.details(id!, input, assertRequestAccess));
+              const updated = await savedReviews.details(id!, input, assertRequestAccess);
+              if (input.session) await threads.handedOff(updated);
+              notifyReviewUpdated(updated);
+              send(updated);
               return;
             }
             if (request.method === "POST" && action === "clear") {

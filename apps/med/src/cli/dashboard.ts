@@ -284,7 +284,7 @@ export async function runDashboardCommand(
   const title = dashboard?.title ?? entry.title;
   if (action === "link") return print(`[${title}](${linkOf(entry.id, given)})`);
   // An agent in a thread shows the dashboard beside its thread.
-  const key = process.env.MED_THREAD_KEY;
+  const key = process.env.MED_THREAD_SLUG || process.env.MED_THREAD_KEY;
   const thread = key
     ? await request(connection, "/api/threads/by-key", fetch, { key })
         .then((found) => (found as { thread?: unknown }).thread)

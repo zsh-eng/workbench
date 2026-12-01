@@ -255,7 +255,7 @@ The inbox keeps it as `pending` with `queued: true` (`queued-messages.ts`):
   `queued_command` attachment, which the thread shows where Claude read it.
   Codex takes it in the turn that runs (`turn/steer`). Before then, it waits.
 - **Queue** (`⇧⌘↩`, or `⌘↩` after the `⌘K` choice, `med:follow-up`): the
-  message waits for the turn's end, or for **Stop** (`Esc`), and goes as the
+  message waits for the turn's end, or for **Stop**, and goes as the
   next prompt, with the other waiting messages in order. The input's
   `afterTurn: true` asks for it, and the inbox keeps `afterTurn` on the stored
   message, so a restart keeps it. **Send now** on one

@@ -16,7 +16,7 @@ import { sessionHaltSchema } from "./agent-status";
 export const agentCapabilitiesSchema = z.object({
   /** Takes a message during its turn: **Send now** on a queued message. */
   steer: z.boolean(),
-  /** Stops a turn: **Stop** and Esc. */
+  /** Stops a turn: **Stop**. */
   interrupt: z.boolean(),
   /** How a tool that needs approval gets it: a card in Med ("ask"), or the
    * agent's own rules ("rules"), for an agent that cannot ask: Pi runs its

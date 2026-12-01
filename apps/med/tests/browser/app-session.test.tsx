@@ -1091,6 +1091,11 @@ describe("agent session", () => {
       id: "ask-1",
       option: "allow",
     });
+    // Escape must not stop a running agent; stopping requires clicking Stop.
+    await userEvent.click(input);
+    await userEvent.keyboard("{Escape}");
+    expect(ownedActions).not.toContainEqual({ action: "interrupt" });
+    await expect.element(composer.getByRole("button", { name: "Stop" })).toBeVisible();
     await userEvent.click(composer.getByRole("button", { name: "Stop" }));
     await expect.element(composer.getByRole("button", { name: "Send" })).toBeVisible();
     expect(ownedActions.at(-1)).toEqual({ action: "interrupt" });

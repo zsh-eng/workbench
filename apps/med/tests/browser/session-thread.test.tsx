@@ -1694,3 +1694,124 @@ test("SessionThread Find unfolds a folded WorkUnit to reveal a match inside it",
   await expect.element(search.getByText("1 of 1")).toBeVisible();
   await expect.element(page.getByText(/hyperion-telemetry/)).toBeVisible();
 });
+
+test("multiple HandoffCards show each call's own live review title and open their own review ID", async () => {
+  await page.viewport(1280, 900);
+  initializeTheme();
+  const idOne = "r_111111111111111111111111";
+  const idTwo = "r_222222222222222222222222";
+  const store = longThread(0);
+  store.applyAll([
+    {
+      at: 0,
+      update: {
+        sessionUpdate: "user_message_chunk" as const,
+        content: { type: "text" as const, text: "Hand off both changes." },
+      },
+    },
+    {
+      at: 1000,
+      update: {
+        sessionUpdate: "tool_call" as const,
+        toolCallId: "help-call",
+        title: "med review create --help",
+        kind: "execute" as const,
+        status: "completed" as const,
+        rawInput: { command: "med review create --help" },
+        content: [{ type: "content", content: { type: "text", text: "Usage: med review" } }],
+      },
+    },
+    {
+      at: 2000,
+      update: {
+        sessionUpdate: "tool_call" as const,
+        toolCallId: "handoff-1",
+        title: "med review create",
+        kind: "execute" as const,
+        status: "completed" as const,
+        rawInput: { command: 'med review create --working --title "Auth refactor"' },
+        content: [
+          {
+            type: "content",
+            content: {
+              type: "text",
+              text: `[Review changes here](http://127.0.0.1:6330/review/${idOne})`,
+            },
+          },
+        ],
+      },
+    },
+    {
+      at: 3000,
+      update: {
+        sessionUpdate: "tool_call" as const,
+        toolCallId: "handoff-2",
+        title: "med review create",
+        kind: "execute" as const,
+        status: "in_progress" as const,
+        rawInput: { command: 'med review create --working --title "Rate limiting"' },
+        content: [],
+      },
+    },
+  ]);
+  const openedIds: string[] = [];
+  const context = {
+    id: idOne,
+    title: "Auth refactor (renamed)",
+    open: () => openedIds.push(idOne),
+    ownTitles: new Map([
+      [idOne, "Auth refactor (renamed)"],
+      [idTwo, "Rate limiting v2"],
+    ]),
+    titles: new Map([
+      [idOne, "Auth refactor (renamed)"],
+      [idTwo, "Rate limiting v2"],
+    ]),
+    openReview: (id: string) => openedIds.push(id),
+  };
+  root!.render(
+    <HandoffContext.Provider value={context}>
+      <SessionThread snapshot={store.getSnapshot()} showWork />
+    </HandoffContext.Provider>,
+  );
+
+  // While handoff-2 is writing, it uses its own --title ("Rate limiting"), not handoff-1's title.
+  const writing = page.getByRole("button", { name: "Handing off Rate limiting" });
+  await expect.element(writing).toBeDisabled();
+  // `--help` was NOT turned into a HandoffCard.
+  expect(page.getByRole("button", { name: /Open the review:/ }).elements()).toHaveLength(1);
+
+  // Complete handoff-2 with its review URL.
+  store.applyAll([
+    {
+      at: 4000,
+      update: {
+        sessionUpdate: "tool_call_update" as const,
+        toolCallId: "handoff-2",
+        status: "completed" as const,
+        content: [
+          {
+            type: "content",
+            content: {
+              type: "text",
+              text: `[Review changes here](http://127.0.0.1:6330/review/${idTwo})`,
+            },
+          },
+        ],
+      },
+    },
+  ]);
+  root!.render(
+    <HandoffContext.Provider value={context}>
+      <SessionThread snapshot={store.getSnapshot()} showWork />
+    </HandoffContext.Provider>,
+  );
+
+  const cardOne = page.getByRole("button", { name: "Open the review: Auth refactor (renamed)" });
+  const cardTwo = page.getByRole("button", { name: "Open the review: Rate limiting v2" });
+  await expect.element(cardOne).toBeVisible();
+  await expect.element(cardTwo).toBeVisible();
+  await cardTwo.click();
+  await cardOne.click();
+  expect(openedIds).toEqual([idTwo, idOne]);
+});

@@ -130,6 +130,13 @@ export const generatedPatternsSchema = z.array(z.string().trim().min(1).max(1024
 export const savedReviewCreateSchema = z.object({
   title: z.string().trim().min(1).max(200),
   key: reviewKeySchema.optional(),
+  /** The calling Med-owned thread's key (`MED_THREAD_SLUG` / `MED_THREAD_KEY`),
+   * used by the host to attach the review to the active session even when the
+   * agent passed a custom `--key`. Not persisted on the review record. */
+  callerKey: reviewKeySchema.optional(),
+  /** Explicitly opt out of host-side session inference (e.g. `--no-session` or
+   * Claude subagent invocation). Not persisted on the review record. */
+  noSession: z.boolean().optional(),
   /** The agent session that hands off the review: the review is one of its
    * thread's. Without one, the review is a thread of its own. */
   session: agentSessionSchema.optional(),
