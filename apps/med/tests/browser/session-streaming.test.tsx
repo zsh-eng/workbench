@@ -10,7 +10,6 @@ import {
   afterFrames,
   cleanUp,
   firstInView,
-  follows,
   gapOf,
   holds,
   longThread,
@@ -29,7 +28,7 @@ import {
 
 afterEach(cleanUp);
 
-test("while a reply streams in, the reader's move up holds the view until the reader is back at the end", async () => {
+test("while a reply streams in, scroll stays at the reader's position without pinning at the bottom", async () => {
   await page.viewport(1280, 900);
   initializeTheme();
   const store = longThread(40);
@@ -59,84 +58,29 @@ test("while a reply streams in, the reader's move up holds the view until the re
     render();
   });
   const latest = page.getByRole("button", { name: "Latest" });
-  const following = async () => {
-    await follows(scroller);
-    await expect.element(latest).not.toBeInTheDocument();
-  };
   const held = async () => {
     await holds(scroller, reply);
     await expect.element(latest).toBeVisible();
   };
-  const back = async () => {
-    await userEvent.click(latest);
-    await following();
-    scroller.focus({ preventScroll: true });
-  };
   try {
-    await following();
-
-    // A trackpad's small steps up, each less than the end's margin.
-    for (let step = 0; step < 3; step++) await userEvent.wheel(scroller, { delta: { y: -8 } });
-    await held();
-    await back();
-
-    // Keys that scroll the focused thread up.
-    scroller.focus({ preventScroll: true });
-    for (const key of ["{ArrowUp}", "{PageUp}", "{Shift>} {/Shift}"]) {
-      await userEvent.keyboard(key);
-      await held();
-      await back();
-    }
-
-    // A touch that drags the content down.
-    const finger = (y: number) => [
-      new Touch({ identifier: 1, target: scroller, clientX: 200, clientY: y }),
-    ];
-    scroller.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: finger(300) }));
-    scroller.dispatchEvent(new TouchEvent("touchmove", { bubbles: true, touches: finger(306) }));
-    scroller.scrollTop -= 6;
-    await held();
-    scroller.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [] }));
-    await back();
-
-    // A drag of the scroll bar: a press on it, then a few pixels up. Headless
-    // Chromium hides scroll bars, so the press and the move are the page's.
-    const box = scroller.getBoundingClientRect();
-    const at = { bubbles: true, clientX: box.right - 3, clientY: box.bottom - 40 };
-    scroller.dispatchEvent(new PointerEvent("pointerdown", at));
-    scroller.scrollTop -= 6;
-    await held();
-    document.dispatchEvent(new PointerEvent("pointerup", at));
-    await held();
-    await back();
-
-    // A selection that the reader drags in the reply.
-    const live = document.querySelector<HTMLElement>('[data-unit="streaming-1"]')!;
-    const press = live.getBoundingClientRect();
-    live.dispatchEvent(
-      new PointerEvent("pointerdown", {
-        bubbles: true,
-        clientX: press.left + 4,
-        clientY: press.top + 4,
-      }),
-    );
-    getSelection()!.selectAllChildren(live);
-    await held();
-    document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
-    getSelection()!.removeAllRanges();
+    // Even without scrolling away, streaming words grow below without pinning scrollTop.
     await held();
 
-    // Back at the end, by End or by the wheel, the view follows again.
+    // Clicking Latest jumps to the end once, then holds position as more words stream.
+    await userEvent.click(latest);
+    await expect.poll(() => gapOf(scroller)).toBeLessThan(48);
+    await held();
+
+    // Scrolling all the way to the bottom via End or wheel also does not re-pin.
     scroller.focus({ preventScroll: true });
     await userEvent.keyboard("{End}");
-    await following();
+    await held();
     await userEvent.wheel(scroller, { delta: { y: -600 } });
     await held();
     await userEvent.wheel(scroller, { delta: { y: 100_000 } });
-    await following();
+    await held();
 
-    // A message that the reader sends brings the view to the end, and it
-    // follows. The message comes before the reply that streams.
+    // A message that the reader sends brings the view to the end once, then stays put.
     await userEvent.wheel(scroller, { delta: { y: -600 } });
     await held();
     sent = {
@@ -149,7 +93,9 @@ test("while a reply streams in, the reader's move up holds the view until the re
       createdAt: new Date(60_000).toISOString(),
       delivery: "sending",
     };
-    await following();
+    render();
+    await expect.element(page.getByText("Also check the import.")).toBeVisible();
+    await held();
   } finally {
     await reply.stop();
   }
@@ -179,7 +125,7 @@ test("a streaming reply shows whole blocks, and all of its text once it ends", a
   await expect.element(thread.getByText("The filters run first.")).toBeVisible();
 });
 
-test("new work glides in only while the view follows the end; a reader elsewhere sees nothing move", async () => {
+test("new streamed blocks land below without moving or gliding the reader's view", async () => {
   await page.viewport(1280, 900);
   initializeTheme();
   const store = longThread(40);
@@ -198,24 +144,9 @@ test("new work glides in only while the view follows the end; a reader elsewhere
   await afterFrames(30);
   const glides = () => log.getAnimations().filter((animation) => animation.playState === "running");
 
-  // At the end, a new block glides in.
-  count++;
-  show();
-  await expect.element(page.getByText(/^Paragraph 6\./)).toBeInTheDocument();
-  await expect.poll(() => glides().length).toBe(1);
-
-  // The reader moves up mid-glide: the content stays where it shows, and only
-  // the reader's own scroll moves it. (This wheel event scrolls nothing.)
-  const unit = units().at(-2)!;
-  const before = unit.getBoundingClientRect().top;
-  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -40, bubbles: true }));
-  expect(Math.abs(unit.getBoundingClientRect().top - before)).toBeLessThan(0.5);
-  expect(glides()).toHaveLength(0);
-  await expect.element(page.getByRole("button", { name: "Latest" })).toBeVisible();
-
-  // Away from the end, new blocks land below and nothing in view moves.
+  // Even when scrolled to the bottom, new blocks land below and nothing in view moves.
   const shown = firstInView();
-  for (let round = 0; round < 4; round++) {
+  for (let round = 0; round < 5; round++) {
     count++;
     show();
     for (let frame = 0; frame < 12; frame++) {
@@ -225,9 +156,10 @@ test("new work glides in only while the view follows the end; a reader elsewhere
     }
   }
   await expect.element(page.getByText(/^Paragraph 10\./)).toBeInTheDocument();
+  await expect.element(page.getByRole("button", { name: "Latest" })).toBeVisible();
 });
 
-test("a change above the view moves nothing, and a glide under way runs on as the turn ends", async () => {
+test("a change above the view moves nothing when scrolled at the bottom", async () => {
   await page.viewport(1280, 900);
   initializeTheme();
   const store = longThread(40);
@@ -251,9 +183,8 @@ test("a change above the view moves nothing, and a glide under way runs on as th
   await expect.poll(() => gapOf(scroller)).toBeLessThan(32);
   await afterFrames(30);
   const glides = () => log.getAnimations().filter((animation) => animation.playState === "running");
-  const offset = () => new DOMMatrixReadOnly(getComputedStyle(log).transform).m42;
 
-  // A unit above the view grows. The view keeps the end, so nothing on screen
+  // A unit above the view grows. The view keeps its place, so nothing on screen
   // moves, and nothing glides.
   const above = units()[0]!;
   expect(above.getBoundingClientRect().bottom).toBeLessThan(scroller.getBoundingClientRect().top);
@@ -267,19 +198,15 @@ test("a change above the view moves nothing, and a glide under way runs on as th
   }
   expect(gapOf(scroller)).toBeLessThan(32);
 
-  // The last block glides in, and the turn ends meanwhile: the glide runs on
-  // to its place, and the content does not jump there.
+  // When a new block arrives and the turn ends, the anchored unit at the top of the view stays still.
+  const shown = firstInView();
   count++;
   show();
-  await expect.poll(() => glides().length).toBe(1);
-  await nextFrame();
+  await expect.element(page.getByText(/^Paragraph 6\./)).toBeInTheDocument();
   show(false);
-  await afterFrames(2);
-  expect(glides()).toHaveLength(1);
-  expect(offset()).toBeGreaterThan(1);
-  await expect.poll(() => glides().length).toBe(0);
-  expect(offset()).toBe(0);
-  expect(gapOf(scroller)).toBeLessThan(32);
+  await afterFrames(4);
+  expect(glides()).toHaveLength(0);
+  expect(Math.abs(topOf(shown.key) - shown.top)).toBeLessThan(0.5);
 });
 
 test("a thread that shows again is still at its end, as after a new width or the message box; only work that comes in view moves", async () => {
@@ -342,39 +269,21 @@ test("a thread that shows again is still at its end, as after a new width or the
     expect(gapOf(scroller)).toBeLessThan(32);
   }
 
-  // Out of sight, as a thread that prepares to show, new work lands without
-  // a glide or a rise that would end on screen.
-  mount!.style.visibility = "hidden";
-  store.applyAll(turnEvents(6, 1));
-  show("visible");
-  await expect.element(page.getByText(/^Reply 6\./)).toBeInTheDocument();
-  mount!.style.visibility = "";
-  for (let frame = 0; frame < 12; frame++) {
-    await nextFrame();
-    expect(glides()).toHaveLength(0);
-    expect(rises()).toHaveLength(0);
-  }
-  expect(gapOf(scroller)).toBeLessThan(32);
-
-  // Work that lands while the thread is hidden shows with it, still.
+  // Work that lands while the thread is hidden stays below the reader's saved position.
+  const beforeHidden = scroller.scrollTop;
   show("hidden");
   store.applyAll(turnEvents(7, 1));
   show("hidden");
   await afterFrames(3);
   show("visible");
+  await nextFrame();
   await expect.element(page.getByText(/^Reply 7\./)).toBeInTheDocument();
-  expect(gapOf(scroller)).toBeLessThan(32);
+  expect(Math.abs(scroller.scrollTop - beforeHidden)).toBeLessThan(2);
   for (let frame = 0; frame < 12; frame++) {
     await nextFrame();
     expect(glides()).toHaveLength(0);
     expect(rises()).toHaveLength(0);
   }
-
-  // Work that comes in view rises and glides in, as before.
-  store.applyAll(turnEvents(8, 1));
-  show("visible");
-  await expect.element(page.getByText(/^Reply 8\./)).toBeInTheDocument();
-  await expect.poll(() => rises().length).toBeGreaterThan(0);
 });
 
 test("a reply that stops streaming stays until the transcript has it, so the reader's place holds", async () => {
@@ -424,7 +333,7 @@ test("a reply that stops streaming stays until the transcript has it, so the rea
   await expect.element(page.getByRole("button", { name: "Latest" })).toBeVisible();
 });
 
-test("a subagent's view lets go at the reader's move up while its reply streams, and follows again at the end", async () => {
+test("a subagent's view starts at the end and keeps scroll position without pinning as its reply streams", async () => {
   await page.viewport(1280, 900);
   initializeTheme();
   const store = longThread(0);
@@ -471,11 +380,12 @@ test("a subagent's view lets go at the reader's move up while its reply streams,
     render();
   });
   try {
-    await follows(scroller);
+    // At the bottom, new streamed words do not pin scrollTop.
+    await holds(scroller, reply);
     for (let step = 0; step < 3; step++) await userEvent.wheel(scroller, { delta: { y: -8 } });
     await holds(scroller, reply);
     await userEvent.wheel(scroller, { delta: { y: 100_000 } });
-    await follows(scroller);
+    await holds(scroller, reply);
   } finally {
     await reply.stop();
   }

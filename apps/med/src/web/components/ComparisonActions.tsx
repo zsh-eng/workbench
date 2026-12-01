@@ -21,9 +21,9 @@ export interface ComparisonActionsHandle {
 
 /** A checkout's branches and remotes, which the base branch menu and Push
  * need: undefined while Med reads them, with the error of a failed read. */
-export function useGitTargets(repo: string | undefined, head: string) {
+export function useGitTargets(repo: string | undefined, head: string, branchKey = "") {
   const api = useMemo(() => createApi(fetch, readBrowserToken()), []);
-  const key = repo ? `${repo}\0${head}` : "";
+  const key = repo ? `${repo}\0${head}\0${branchKey}` : "";
   const [read, setRead] = useState<{ key: string; targets?: GitTargets; error?: string }>({
     key: "",
   });

@@ -96,6 +96,25 @@ async function mergeBase(repo: string, base: string, head: string, signal?: Abor
   return ancestors[0]!;
 }
 
+const IO_CONCURRENCY = 32;
+
+async function mapPool<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index]!, index);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
 async function fingerprint(repo: string, path: string) {
   try {
     const stat = await lstat(safeRepoPath(repo, path), { bigint: true });
@@ -156,7 +175,7 @@ export async function readWorkingFile(repo: string, path: string) {
 export function parseRawDiff(data: Buffer): SourceFile[] {
   const fields = data.toString("utf8").split("\0");
   const files: SourceFile[] = [];
-  for (let i = 0; i < fields.length;) {
+  for (let i = 0; i < fields.length; ) {
     const header = fields[i++]!;
     if (!header) continue;
     const match = /^:(\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])\d*$/.exec(header);
@@ -652,7 +671,7 @@ export class ReviewService {
       label = "Unstaged changes";
     } else {
       let unborn = false;
-      base = await resolveCommit(repo, "HEAD", signal).catch(async (error) => {
+      const headPromise = resolveCommit(repo, "HEAD", signal).catch(async (error) => {
         signal?.throwIfAborted();
         const refs = await git(repo, ["rev-parse", "--verify", "HEAD"], {
           signal,
@@ -663,22 +682,26 @@ export class ReviewService {
         unborn = true;
         return emptyTree();
       });
+      const basePromise =
+        comparison.kind === "working" && comparison.base
+          ? resolveCommit(repo, comparison.base, signal).catch((error) => {
+              signal?.throwIfAborted();
+              if (!(error instanceof ProcessFailure)) throw error;
+              throw new HostError(
+                "unknown-base",
+                `There is no branch named ${comparison.base}. Choose another base branch.`,
+                422,
+              );
+            })
+          : undefined;
+      const [resolvedHead, resolvedBase] = await Promise.all([headPromise, basePromise]);
+      base = resolvedHead;
       if (comparison.kind === "working" && !unborn) headCommit = base;
       head = comparison.kind === "staged" ? "index" : "worktree";
       label = comparison.kind === "staged" ? "Staged changes" : "Working changes";
       // A branch's changes: from where it left its base, with the uncommitted ones.
-      if (comparison.kind === "working" && comparison.base) {
-        // A thread keeps its base, and the branch can go later.
-        const from = await resolveCommit(repo, comparison.base, signal).catch((error) => {
-          signal?.throwIfAborted();
-          if (!(error instanceof ProcessFailure)) throw error;
-          throw new HostError(
-            "unknown-base",
-            `There is no branch named ${comparison.base}. Choose another base branch.`,
-            422,
-          );
-        });
-        base = await mergeBase(repo, from, base, signal);
+      if (comparison.kind === "working" && comparison.base && resolvedBase) {
+        base = await mergeBase(repo, resolvedBase, base, signal);
         label = `Branch changes · since ${comparison.base}`;
       }
       args = comparison.kind === "staged" ? ["--cached", base] : [base];
@@ -742,119 +765,165 @@ export class ReviewService {
         );
       if (files.length > 10_000)
         throw new HostError("too-many-files", "This comparison exceeds 10,000 changed files.", 413);
-      if (live) for (const file of files) file.fingerprint = await fingerprint(repo, file.path);
-      try {
-        patch = none
-          ? ""
-          : (
-              await git(
-                repo,
-                ["diff", ...DIFF_FLAGS, "--patch", "--full-index", ...args, "--", ...pathspecs],
-                { signal, env, maxBytes: MAX_PATCH_BYTES },
-              )
-            ).toString("utf8");
-      } catch (error) {
-        if (!(error instanceof ProcessFailure) || error.code !== "output-too-large") throw error;
-        for (const file of files) file.tooLarge = true;
-        warnings.push(
-          "The tracked patch exceeds 16 MiB. All changed paths are listed, but their content and counts are omitted.",
-        );
-      }
-      if ((comparison.kind === "working" || comparison.kind === "unstaged") && !none)
-        untracked = (
-          await git(
+      // Run independent Git diff/ls-files queries and bounded file fingerprints in parallel.
+      const fingerprintTask = live
+        ? mapPool(files, IO_CONCURRENCY, async (file) => {
+            file.fingerprint = await fingerprint(repo, file.path);
+          })
+        : Promise.resolve();
+      const patchTask = none
+        ? Promise.resolve("")
+        : git(
             repo,
-            ["ls-files", "--others", "--exclude-standard", "-z", "--", ...pathspecs],
-            {
+            ["diff", ...DIFF_FLAGS, "--patch", "--full-index", ...args, "--", ...pathspecs],
+            { signal, env, maxBytes: MAX_PATCH_BYTES },
+          )
+            .then((buf) => buf.toString("utf8"))
+            .catch((error) => {
+              if (!(error instanceof ProcessFailure) || error.code !== "output-too-large")
+                throw error;
+              for (const file of files) file.tooLarge = true;
+              warnings.push(
+                "The tracked patch exceeds 16 MiB. All changed paths are listed, but their content and counts are omitted.",
+              );
+              return "";
+            });
+      const untrackedTask =
+        (comparison.kind === "working" || comparison.kind === "unstaged") && !none
+          ? git(repo, ["ls-files", "--others", "--exclude-standard", "-z", "--", ...pathspecs], {
               signal,
               env,
               maxBytes: 2 * 1024 * 1024,
-            },
-          )
-        )
-          .toString("utf8")
-          .split("\0")
-          .filter(Boolean);
-      // Branch changes start at the merge base, so some of their files can
-      // be as HEAD has them.
-      if (headCommit && comparison.kind === "working" && comparison.base && !none)
-        fromHead = (
-          await git(
-            repo,
-            [
-              "diff",
-              "--no-ext-diff",
-              "--no-textconv",
-              "--name-only",
-              "-z",
-              headCommit,
-              "--",
-              ...pathspecs,
-            ],
-            { signal, env, maxBytes: 4 * 1024 * 1024 },
-          )
-        )
-          .toString("utf8")
-          .split("\0")
-          .filter(Boolean);
+            }).then((buf) => buf.toString("utf8").split("\0").filter(Boolean))
+          : Promise.resolve([] as string[]);
+      const fromHeadTask =
+        headCommit && comparison.kind === "working" && comparison.base && !none
+          ? git(
+              repo,
+              [
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--name-only",
+                "-z",
+                headCommit,
+                "--",
+                ...pathspecs,
+              ],
+              { signal, env, maxBytes: 4 * 1024 * 1024 },
+            ).then((buf) => buf.toString("utf8").split("\0").filter(Boolean))
+          : Promise.resolve([] as string[]);
+      [, patch, untracked, fromHead] = await Promise.all([
+        fingerprintTask,
+        patchTask,
+        untrackedTask,
+        fromHeadTask,
+      ]);
     } finally {
       if (index) await rm(index.directory, { recursive: true, force: true });
     }
     applyPatchStats(files, patch);
     // Raster and SVG media use lazy image responses, never text parsing/highlighting.
-    patch = patch
-      .split(/(?=^diff --git )/m)
-      .filter((part) => part.startsWith("diff --git "))
-      .filter((_, i) => !mediaType(files[i]?.path ?? ""))
-      .join("");
+    if (files.some((file) => mediaType(file.path))) {
+      patch = patch
+        .split(/(?=^diff --git )/m)
+        .filter((part) => part.startsWith("diff --git "))
+        .filter((_, i) => !mediaType(files[i]?.path ?? ""))
+        .join("");
+    }
+    let patchBytes = Buffer.byteLength(patch);
     if (comparison.kind === "working" || comparison.kind === "unstaged") {
       if (files.length + untracked.length > 10_000)
         throw new HostError("too-many-files", "This comparison exceeds 10,000 changed files.", 413);
-      for (const path of untracked) {
-        signal?.throwIfAborted();
-        const before = await fingerprint(repo, path);
-        const file: SourceFile = {
-          path,
-          status: "A",
-          additions: 0,
-          deletions: 0,
-          binary: false,
-          untracked: true,
-          oldOid: "0",
-          newOid: "0",
-          oldMode: "000000",
-          newMode: "100644",
-          fingerprint: before,
-        };
-        if (mediaType(path)) {
-          const info = await lstat(safeRepoPath(repo, path));
-          if (!info.isFile()) file.newMode = info.isSymbolicLink() ? "120000" : "000000";
-          file.binary = true;
-          files.push(file);
-          continue;
-        }
-        try {
-          const text = await readWorkingFile(repo, path);
-          const added = addedPatch(path, text);
-          if (Buffer.byteLength(patch) + Buffer.byteLength(added.patch) > MAX_PATCH_BYTES) {
-            file.tooLarge = true;
-            warnings.push(`${path}: omitted because the review reached its 16 MiB patch limit`);
-          } else {
-            patch += added.patch;
-            file.additions = added.lines;
+      // Read untracked files in bounded batches so we avoid EMFILE and stop
+      // building patch text once the 16 MiB MAX_PATCH_BYTES budget is reached.
+      const extraPatches: string[] = [];
+      for (let start = 0; start < untracked.length; start += IO_CONCURRENCY) {
+        const batch = untracked.slice(start, start + IO_CONCURRENCY);
+        const budgetFull = patchBytes >= MAX_PATCH_BYTES;
+        const batchResults = await Promise.all(
+          batch.map(async (path) => {
+            signal?.throwIfAborted();
+            const before = await fingerprint(repo, path);
+            const file: SourceFile = {
+              path,
+              status: "A",
+              additions: 0,
+              deletions: 0,
+              binary: false,
+              untracked: true,
+              oldOid: "0",
+              newOid: "0",
+              oldMode: "000000",
+              newMode: "100644",
+              fingerprint: before,
+            };
+            if (mediaType(path)) {
+              const info = await lstat(safeRepoPath(repo, path));
+              if (!info.isFile()) file.newMode = info.isSymbolicLink() ? "120000" : "000000";
+              file.binary = true;
+              return {
+                file,
+                addedPatchText: "",
+                addedBytes: 0,
+                warning: undefined as string | undefined,
+              };
+            }
+            if (budgetFull) {
+              file.tooLarge = true;
+              return {
+                file,
+                addedPatchText: "",
+                addedBytes: 0,
+                warning: `${path}: omitted because the review reached its 16 MiB patch limit`,
+              };
+            }
+            try {
+              const text = await readWorkingFile(repo, path);
+              const added = addedPatch(path, text);
+              file.head = text.split("\n", HEADER_LINES);
+              file.additions = added.lines;
+              return {
+                file,
+                addedPatchText: added.patch,
+                addedBytes: Buffer.byteLength(added.patch),
+                warning: undefined as string | undefined,
+              };
+            } catch (error) {
+              if (error instanceof HostError && error.code === "binary-source") file.binary = true;
+              else if (error instanceof HostError && error.code === "source-too-large")
+                file.tooLarge = true;
+              else throw error;
+              return {
+                file,
+                addedPatchText: "",
+                addedBytes: 0,
+                warning: `${path}: ${file.binary ? "binary content" : "file exceeds source limit"}`,
+              };
+            }
+          }),
+        );
+        for (const entry of batchResults) {
+          if (entry.warning) warnings.push(entry.warning);
+          if (entry.addedPatchText) {
+            if (patchBytes + entry.addedBytes > MAX_PATCH_BYTES) {
+              entry.file.tooLarge = true;
+              entry.file.additions = 0;
+              warnings.push(
+                `${entry.file.path}: omitted because the review reached its 16 MiB patch limit`,
+              );
+            } else {
+              extraPatches.push(entry.addedPatchText);
+              patchBytes += entry.addedBytes;
+            }
           }
-          file.head = text.split("\n", HEADER_LINES);
-        } catch (error) {
-          if (error instanceof HostError && error.code === "binary-source") file.binary = true;
-          else if (error instanceof HostError && error.code === "source-too-large")
-            file.tooLarge = true;
-          else throw error;
-          warnings.push(`${path}: ${file.binary ? "binary content" : "file exceeds source limit"}`);
+          files.push(entry.file);
         }
-        files.push(file);
       }
+      if (extraPatches.length) patch += extraPatches.join("");
     }
-    await markGenerated(repo, files, {
+    // Run generated-file classification and mutable stability verification in parallel.
+    const generatedTask = markGenerated(repo, files, {
       attributes:
         comparison.kind === "staged"
           ? { kind: "index" }
@@ -864,24 +933,34 @@ export class ReviewService {
       worktree: live,
       signal,
     });
-    if (mutable && !none) {
-      const afterRaw = await git(repo, rawArgs, { signal, maxBytes: 4 * 1024 * 1024 });
-      if (!raw.equals(afterRaw))
-        throw new HostError(
-          "source-changed",
-          "Files or staging changed while loading. Retry the review.",
-          409,
-        );
-      if (live)
-        for (const file of files) {
-          if (file.fingerprint !== (await fingerprint(repo, file.path)))
-            throw new HostError(
-              "source-changed",
-              "A file changed while loading. Retry the review.",
-              409,
-            );
-        }
-    }
+    const verifyTask =
+      mutable && !none
+        ? Promise.all([
+            git(repo, rawArgs, { signal, maxBytes: 4 * 1024 * 1024 }),
+            live
+              ? mapPool(files, IO_CONCURRENCY, async (file) => ({
+                  expected: file.fingerprint,
+                  actual: await fingerprint(repo, file.path),
+                }))
+              : Promise.resolve([]),
+          ]).then(([afterRaw, checks]) => {
+            if (!raw.equals(afterRaw))
+              throw new HostError(
+                "source-changed",
+                "Files or staging changed while loading. Retry the review.",
+                409,
+              );
+            for (const check of checks) {
+              if (check.expected !== check.actual)
+                throw new HostError(
+                  "source-changed",
+                  "A file changed while loading. Retry the review.",
+                  409,
+                );
+            }
+          })
+        : Promise.resolve();
+    await Promise.all([generatedTask, verifyTask]);
     const id = createHash("sha256")
       .update(cacheKey)
       .update(raw)
@@ -911,7 +990,7 @@ export class ReviewService {
       metrics: {
         gitMs: 0,
         totalMs: performance.now() - started,
-        patchBytes: Buffer.byteLength(patch),
+        patchBytes,
         cacheHit: false,
       },
       ...(headCommit && {
@@ -931,7 +1010,7 @@ export class ReviewService {
         mutable,
         indexState: raw.toString("base64"),
       },
-      Buffer.byteLength(JSON.stringify(response)) * 2 + Buffer.byteLength(raw),
+      patchBytes * 2 + files.length * 512 + raw.length + 1024,
     );
     if (!mutable) {
       this.immutable.set(cacheKey, id);

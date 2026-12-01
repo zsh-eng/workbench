@@ -1820,13 +1820,13 @@ export function WorkspaceHost({
         !(workspace && drafts.unsavedFiles(workspace).length) &&
         landed(thread, {
           unread: read.isUnread(thread),
-          onScreen: thread.id === currentThread,
+          onScreen: thread.id === currentThread || thread.id === activeThread,
           quietFor: now - lastShown.current.get(thread.id)!,
         })
       );
     });
     if (done.length) void closeTabs(done, { auto: true });
-  }, [clock, closeTabs, currentThread, drafts, hasTabs, read, store, tabs, usedLast]);
+  }, [activeThread, clock, closeTabs, currentThread, drafts, hasTabs, read, store, tabs, usedLast]);
 
   // The palette reaches the tabs through one object that does not change, so
   // a change to the tabs does not render every mounted workspace again.
@@ -2281,9 +2281,14 @@ function createControllerPool(
             (REVIEW_ID.test(workspace.threadId) ? workspace.threadId : undefined))
           : undefined;
       // The thread's first hand-off joins the controller that shows its
-      // Changes, so the reader stays where they are. A thread that the list
-      // did not have yet, as one that opens again, starts on its review.
-      if (entry && !entry.reviewId && entry.listed && reviewId) {
+      // Changes (or user-chosen repo/branch), so the reader stays where they
+      // are instead of having their checkout reset when threadList arrives.
+      if (
+        entry &&
+        !entry.reviewId &&
+        reviewId &&
+        (entry.listed || entry.controller.getSnapshot().apart)
+      ) {
         entry.reviewId = reviewId;
         void entry.controller.attachSavedReview(reviewId);
       }
@@ -2306,6 +2311,16 @@ function createControllerPool(
           repositoryId: thread?.repository?.id ?? workspace.repositoryId,
           branch: workspace.kind === "repository" ? workspace.branch : undefined,
         };
+        const initialView =
+          workspace.kind === "thread" && workspace.viewingApart && workspace.viewingPath
+            ? {
+                path: workspace.viewingPath,
+                ...(workspace.viewingRepositoryId
+                  ? { repositoryId: workspace.viewingRepositoryId }
+                  : {}),
+                ...(workspace.viewingBranch ? { branch: workspace.viewingBranch } : {}),
+              }
+            : undefined;
         const controller = createReviewController({
           ...own,
           ...(workspace.kind === "thread"
@@ -2319,6 +2334,7 @@ function createControllerPool(
                 lead: () => leadReady(workspace.id),
               }
             : {}),
+          ...(initialView ? { initialView } : {}),
           ...(reviewId ? { savedReviewId: reviewId } : { start }),
         });
         entry = {
@@ -2343,13 +2359,10 @@ function createControllerPool(
         else controller.suspend();
       }
     },
-    /** A review that found no repository reads the list again, and opens the
-     * first one: Sources registered it while the review waited beneath. */
+    /** Refresh repository catalogues across all mounted workspaces when Sources change. */
     readRepositories() {
       for (const { controller } of live.values()) {
-        const state = controller.getSnapshot();
-        if (!state.session && !state.repositories.length && state.status === "idle")
-          void controller.refreshRepositories().catch(() => {});
+        void controller.refreshRepositories().catch(() => {});
       }
     },
     dispose() {

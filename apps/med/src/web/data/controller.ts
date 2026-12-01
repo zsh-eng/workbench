@@ -164,6 +164,8 @@ export interface ReviewControllerOptions {
   events?: boolean;
   /** A workspace's repository and branch; without it the host's default opens. */
   start?: { path?: string; repositoryId?: string; branch?: string };
+  /** Restored user-chosen checkout for a thread (survives reload / pool eviction). */
+  initialView?: { path: string; repositoryId?: string; branch?: string };
   /** The thread that the workspace shows: where its session works now, and
    * the base that the reader chose for that checkout's Changes. Changes show
    * it when the review on screen has no live checkout of its own. */
@@ -300,8 +302,18 @@ function immutableComparison(comparison: Comparison): boolean {
         objectId.test(comparison.base) &&
         objectId.test(comparison.head);
 }
-/** Conservative serialized-data budget; includes UTF-16 string storage and object allowance. */
+/** O(files) memory budget estimate without serializing multi-MB patches on the main thread. */
 function estimateRetainedBytes(value: unknown): number {
+  if (value && typeof value === "object" && "response" in value && "files" in value) {
+    const entry = value as {
+      response?: { patch?: string; metrics?: { patchBytes?: number } };
+      files?: readonly { path?: string; additions?: number; deletions?: number }[];
+    };
+    const patchBytes = entry.response?.metrics?.patchBytes ?? entry.response?.patch?.length ?? 0;
+    const fileOverhead = (entry.files?.length ?? 0) * 1024;
+    return Math.max(4096, patchBytes * 6 + fileOverhead);
+  }
+  if (typeof value === "string") return value.length * 4;
   return JSON.stringify(value).length * 4;
 }
 function message(error: unknown): string {
@@ -525,6 +537,8 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   /** A change event came, and its reload has not run yet. */
   let refreshPending = false;
+  /** Latched across debounced SSE notices so a working-file edit never masks a Git ref change. */
+  let pendingGitChanged = false;
   /** The checkout's revision that this workspace's event stream named last. A
    * stream that starts again after `resume()` compares its first one with it. */
   let eventRevision: { workspace: number; value: number } | undefined;
@@ -1048,6 +1062,7 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     eventAbort = undefined;
     clearTimeout(eventTimer);
     clearTimeout(refreshTimer);
+    pendingGitChanged = false;
   }
 
   /** A live load that Med did not answer, as in a restart, keeps what the
@@ -1056,11 +1071,11 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     return unanswered(error) && options.events !== false;
   }
 
-  /** Reload what live updates would have changed: sources, branches, and a
-   * mutable comparison. A saved review checks its capture instead. */
-  function reconcile() {
+  /** Reload what live updates would have changed: sources, branches (only when
+   * Git metadata changed), and a mutable comparison. */
+  function reconcile(gitChanged = true) {
     update({ sourceRevision: snapshot.sourceRevision + 1 });
-    void loadBranches(true);
+    if (gitChanged) void loadBranches(true);
     if (snapshot.savedView) void checkDrift();
     else if (!immutableComparison(snapshot.comparison))
       void selectComparison(snapshot.comparison, true, true);
@@ -1104,7 +1119,10 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
    * where the view started. A branch that Git shows with no checkout is. */
   const settle = () => {
     const home = ownChanges()?.path ?? (snapshot.savedReview ? undefined : origin);
-    const apart = !!view && (!!view.branch || view.path !== home);
+    const apart =
+      !!view &&
+      (!!snapshot.savedReview || !!options.thread) &&
+      (!!view.branch || view.path !== home);
     if (snapshot.apart !== apart) update({ apart });
   };
   /** Keeps the reader's choice of what the thread shows. */
@@ -1225,12 +1243,16 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
             eventRevision = { workspace, value: notice.revision };
             reconnectDelay = 500;
             if (needsRefresh) {
+              const gitChanged = notice.type !== "changed" || notice.gitChanged !== false;
+              if (gitChanged) pendingGitChanged = true;
               clearTimeout(refreshTimer);
               refreshPending = true;
               refreshTimer = setTimeout(() => {
                 refreshPending = false;
-                reconcile();
-              }, 150);
+                const hadGitChange = pendingGitChanged;
+                pendingGitChanged = false;
+                reconcile(hadGitChange);
+              }, 100);
             }
           },
           abort.signal,
@@ -1419,7 +1441,7 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
         historyRef: branchSnapshot ? `refs/heads/${branch.name}` : null,
       });
       startEvents();
-      await Promise.all([
+      const tasks: Promise<unknown>[] = [
         // A kept diff that failed loads again, unless another one took its place.
         kept
           ? kept.load.then(
@@ -1429,8 +1451,11 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
           : savedTarget
             ? loadSavedTarget(savedTarget)
             : selectComparison(comparison),
-        loadBranches(),
-      ]);
+      ];
+      // `/api/session` already refreshed this repository's branches; only run
+      // `/api/branches` when the session response did not populate them.
+      if (!session.repositories?.length) tasks.push(loadBranches());
+      await Promise.all(tasks);
     } catch (error) {
       if (disposed || generation !== workspaceGeneration) return;
       if (savedTarget && path) {
@@ -1671,7 +1696,11 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
 
   /** Resolves true when the diff shows. A `quiet` load keeps its failure off
    * screen: the load after the checkout's session tries again and reports it. */
-  async function loadSavedTarget(target: SavedReviewTarget, quiet = false): Promise<boolean> {
+  async function loadSavedTarget(
+    target: SavedReviewTarget,
+    quiet = false,
+    preserveCheckout = false,
+  ): Promise<boolean> {
     const saved = snapshot.savedReview;
     if (!saved || disposed) return false;
     const generation = ++reviewGeneration;
@@ -1680,12 +1709,12 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     cancelSources();
     iterationAbort?.abort();
     reviewSide = true;
-    // A review on screen leads: its place is the thread's again.
-    view = undefined;
+    // Only reset the user's chosen checkout when explicitly returning to the review's place.
+    if (!preserveCheckout) view = undefined;
     const since = sinceChoice;
     update({
       savedView: true,
-      apart: false,
+      ...(!preserveCheckout && { apart: false }),
       savedSince: since,
       inReview: true,
       savedTargetId: target.id,
@@ -1721,10 +1750,27 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     }
   }
 
-  async function selectSavedTarget(id: string): Promise<void> {
+  async function selectSavedTarget(id: string, preserveCheckout = false): Promise<void> {
     const target = snapshot.savedReview?.targets.find((entry) => entry.id === id);
     if (!target || disposed) return;
-    // A review leads from the moment it is chosen, before its checkout loads.
+    const gen = workspaceGeneration;
+    // When the user explicitly switched repo/branch (`view`) and clicks the Review
+    // tab, show the saved review read-only WITHOUT teleporting their repo/branch
+    // switcher back to the old branch.
+    if (preserveCheckout && view) {
+      await loadSavedTarget(target, false, true);
+      if (
+        !disposed &&
+        workspaceGeneration === gen &&
+        snapshot.savedTargetId === id &&
+        performance.now() - savedReadAt > SAVED_FRESH_MS
+      )
+        await refreshSavedMetadata().catch(() => {});
+      if (!disposed && workspaceGeneration === gen && snapshot.savedTargetId === id)
+        void checkDrift();
+      return;
+    }
+    // A review leads from the moment it is explicitly chosen, before its checkout loads.
     if (view) choose(undefined);
     // A thread's new worktree can be newer than the repository list that the
     // page read; read it again before the review falls back to the main checkout.
@@ -1736,7 +1782,7 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
       );
     if (!knows(snapshot.repositories)) {
       const result = await api.json("/api/repositories", repositoriesSchema).catch(() => undefined);
-      if (disposed) return;
+      if (disposed || workspaceGeneration !== gen) return;
       if (result) update({ repositories: result.repositories });
     }
     const repository = snapshot.repositories.find((entry) => entry.id === target.repositoryId);
@@ -1770,11 +1816,13 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     // The review that the window just read needs no second read.
     if (
       !disposed &&
+      workspaceGeneration === gen &&
       snapshot.savedTargetId === id &&
       performance.now() - savedReadAt > SAVED_FRESH_MS
     )
       await refreshSavedMetadata().catch(() => {});
-    if (!disposed && snapshot.savedTargetId === id) void checkDrift();
+    if (!disposed && workspaceGeneration === gen && snapshot.savedTargetId === id)
+      void checkDrift();
   }
 
   function preloadSources(path: string) {
@@ -2148,16 +2196,50 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     async initialize() {
       // Until the catalogue answers, a workspace is loading, not empty: the
       // "Add a repository" page shows only when the host has none.
+      const initGen = workspaceGeneration;
       update({ status: "loading" });
+      // Restore a user's persisted explicit repo/branch override in a thread so
+      // reloads or LRU pool evictions never reset back to the original checkout.
+      const openInitialView = async (
+        initial: NonNullable<ReviewControllerOptions["initialView"]>,
+      ) => {
+        const result = await readCatalogue().catch(() => undefined);
+        if (disposed || workspaceGeneration !== initGen) return true;
+        if (result) {
+          hasRepositoryCatalogue = true;
+          update({ repositories: result.repositories });
+        }
+        const repository =
+          snapshot.repositories.find((entry) => entry.id === initial.repositoryId) ??
+          snapshot.repositories.find(
+            (entry) =>
+              entry.path === initial.path ||
+              entry.worktrees.some((tree) => tree.path === initial.path),
+          );
+        const branch = initial.branch
+          ? repository?.branches.find((entry) => entry.name === initial.branch)
+          : undefined;
+        const resolvedPath = branch?.worktreePath ?? initial.path;
+        choose({
+          path: resolvedPath,
+          ...(branch && !branch.worktreePath ? { branch } : {}),
+        });
+        await openWorkspace(resolvedPath, branch, repository?.id ?? initial.repositoryId);
+        return true;
+      };
       if (!savedReviewId) {
         void loadFileComments().catch(() => {});
+        if (options.initialView) {
+          await openInitialView(options.initialView);
+          return;
+        }
         const start = options.start;
         // A branch opens once, at its worktree or at its head commit, so the
         // catalogue comes first.
         if (start?.branch)
           try {
             const result = await readCatalogue();
-            if (disposed) return;
+            if (disposed || workspaceGeneration !== initGen) return;
             hasRepositoryCatalogue = true;
             update({ repositories: result.repositories });
             const repository =
@@ -2169,6 +2251,7 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
           } catch {
             /* The path alone still opens the repository. */
           }
+        if (disposed || workspaceGeneration !== initGen) return;
         return openWorkspace(start?.path, undefined, start?.repositoryId);
       }
       try {
@@ -2177,9 +2260,13 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
         const savedReview = await readWarm(fetcher, savedPath, () =>
           api.json(savedPath, savedReviewSchema),
         );
-        if (disposed) return;
+        if (disposed || workspaceGeneration !== initGen) return;
         update({ savedReview });
         void loadFileComments().catch(() => {});
+        if (options.initialView) {
+          await openInitialView(options.initialView);
+          return;
+        }
         const first = currentTargets(savedReview)[0] ?? savedReview.targets[0];
         if (!first) throw new Error("This review has no comparison.");
         // The checkout's session reads its repository again from Git and lists
@@ -2198,13 +2285,14 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
         );
         // The checkout's Git state renders the review's tools, which wait too.
         await options.lead?.();
-        if (disposed) return;
+        if (disposed || workspaceGeneration !== initGen) return;
         if (!repositories) presession = null;
         hasRepositoryCatalogue = true;
         update({ repositories: repositories ?? (await readCatalogue()).repositories });
-        if (disposed) return;
+        if (disposed || workspaceGeneration !== initGen) return;
         await selectSavedTarget(first.id);
       } catch (error) {
+        if (disposed || workspaceGeneration !== initGen) return;
         update({
           status: "error",
           error:
@@ -2241,7 +2329,8 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
       sinceChoice = null;
       if (!id || (snapshot.savedView && !snapshot.savedSince && snapshot.savedTargetId === id))
         return Promise.resolve();
-      return selectSavedTarget(id);
+      // Preserve the user's explicitly chosen repo/branch (`view`) when viewing Review.
+      return selectSavedTarget(id, Boolean(view));
     },
     showSince(from) {
       const saved = snapshot.savedReview;
@@ -2255,7 +2344,7 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
         (snapshot.savedView && snapshot.savedSince === from && snapshot.savedTargetId === id)
       )
         return Promise.resolve();
-      return selectSavedTarget(id);
+      return selectSavedTarget(id, Boolean(view));
     },
     async markRead(version) {
       const saved = snapshot.savedReview;
@@ -2298,27 +2387,29 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     },
     async showChanges() {
       reviewSide = false;
-      // From a review, Changes are its checkout. Without one, or for a
-      // Review of a branch that no checkout has checked out, they are where
-      // the view started. (A place that the reader chose shows without this
-      // call: a review on screen drops the choice.)
+      // Respect the user's explicit repo/branch choice (`view`) first; otherwise
+      // use the review's own checkout or where the thread started.
       const fromReview = snapshot.savedView || snapshot.inReview;
       const own = ownChanges();
-      const home = own?.path ?? origin ?? snapshot.session?.repository.path;
+      const home = view?.path ?? own?.path ?? origin ?? snapshot.session?.repository.path;
       if (
         home &&
         snapshot.session &&
-        (snapshot.session.repository.path !== home || (fromReview && snapshot.historyRef))
+        (snapshot.session.repository.path !== home ||
+          (view?.branch && (fromReview || snapshot.activeBranch !== view.branch.name)) ||
+          (!view && fromReview && snapshot.historyRef))
       ) {
         liveChoice = choiceBeforeCommit = null;
         return openWorkspace(
           home,
-          undefined,
-          own
-            ? own.repositoryId
-            : origin && origin === place?.path
-              ? place.repositoryId
-              : (snapshot.activeRepositoryId ?? undefined),
+          view?.branch,
+          view
+            ? (snapshot.activeRepositoryId ?? undefined)
+            : own
+              ? own.repositoryId
+              : origin && origin === place?.path
+                ? place.repositoryId
+                : (snapshot.activeRepositoryId ?? undefined),
         );
       }
       const live = liveChoice ?? defaultChanges();
@@ -2508,10 +2599,11 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
       // The agent's new worktree can be newer than the list that the page
       // read: read it again before the choice does nothing.
       if (!repository && hasRepositoryCatalogue && options.thread) {
+        const gen = workspaceGeneration;
         const result = await api
           .json("/api/repositories", repositoriesSchema)
           .catch(() => undefined);
-        if (disposed) return;
+        if (disposed || workspaceGeneration !== gen) return;
         if (result) update({ repositories: result.repositories });
         repository = find();
       }
@@ -2520,8 +2612,8 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
         return;
       }
       const id = repository?.id ?? repositoryId ?? snapshot.activeRepositoryId ?? undefined;
-      // In a thread, the reader's choice is what the thread shows now.
-      if (options.thread) choose({ path });
+      // Record the reader's chosen checkout so switching to Review keeps it.
+      choose({ path });
       return openWorkspace(path, undefined, id);
     },
     selectBranch(name, repositoryId) {
@@ -2531,12 +2623,11 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
       const branch = repository?.branches.find((entry) => entry.name === name);
       if (!branch || !repository || snapshot.session?.repository.git === false)
         return Promise.resolve();
-      if (options.thread)
-        choose({
-          path: branch.worktreePath ?? repository.path,
-          // A branch that no checkout has: the thread shows it from Git.
-          ...(!branch.worktreePath && { branch }),
-        });
+      choose({
+        path: branch.worktreePath ?? repository.path,
+        // A branch that no checkout has: the view shows it from Git.
+        ...(!branch.worktreePath && { branch }),
+      });
       return openWorkspace(branch.worktreePath ?? repository.path, branch, repository.id);
     },
     refreshRepositories,

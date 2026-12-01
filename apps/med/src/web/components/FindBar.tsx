@@ -46,6 +46,7 @@ export function FindBar({
   onClose,
   placeholder = "Find",
   mark,
+  reverseDefault = false,
   inputRef,
 }: {
   query: string;
@@ -62,6 +63,8 @@ export function FindBar({
   placeholder?: string;
   /** Vim's search, forward (/) or back (?). */
   mark?: "/" | "?";
+  /** When true (session threads), Enter searches backwards (up/older) and Shift+Enter forwards (down/newer). */
+  reverseDefault?: boolean;
   inputRef?: Ref<HTMLInputElement>;
 }) {
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -69,8 +72,13 @@ export function FindBar({
     if (option) {
       onOptions({ ...options, [option.key]: !options[option.key] });
     } else if (event.key === "Enter") {
-      if (event.shiftKey) onPrevious();
-      else (onSubmit ?? onNext)();
+      if (reverseDefault) {
+        if (event.shiftKey) onNext();
+        else (onSubmit ?? onPrevious)();
+      } else {
+        if (event.shiftKey) onPrevious();
+        else (onSubmit ?? onNext)();
+      }
     } else if (event.key === "Escape") {
       onClose();
     } else return;
@@ -135,7 +143,7 @@ export function FindBar({
       <button
         type="button"
         aria-label="Previous match"
-        {...tooltip("Previous match", "Shift+Enter")}
+        {...tooltip("Previous match", reverseDefault ? "Enter" : "Shift+Enter")}
         disabled={!count || empty}
         onMouseDown={(event) => event.preventDefault()}
         onClick={onPrevious}
@@ -146,7 +154,7 @@ export function FindBar({
       <button
         type="button"
         aria-label="Next match"
-        {...tooltip("Next match", "Enter")}
+        {...tooltip("Next match", reverseDefault ? "Shift+Enter" : "Enter")}
         disabled={!count || empty}
         onMouseDown={(event) => event.preventDefault()}
         onClick={onNext}

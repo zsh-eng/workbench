@@ -595,21 +595,32 @@ export async function commitStaged(
         maxBytes: 16 * 1024 * 1024,
       }),
     );
-  let status = await readStatus();
-  if (status.indexKey !== input.indexKey)
-    throw new HostError(
-      "index-changed",
-      "The staged files or the branch changed since this view loaded. Check them, then commit again.",
-      409,
-    );
   const paths = input.files
     ? checkedPaths(input.repo, [...new Set(input.files.map((file) => file.path))])
     : [];
   if (input.all && !paths.length)
     throw new HostError("nothing-staged", "Choose the changes to commit.", 422);
-  const copy = input.all ? await indexCopy(input.repo, signal) : null;
+  // Start copying the index in parallel with the initial status check on Commit All,
+  // ensuring the temp copy directory is always cleaned up if readStatus() rejects.
+  const [statusResult, copyResult] = await Promise.allSettled([
+    readStatus(),
+    input.all ? indexCopy(input.repo, signal) : Promise.resolve(null),
+  ]);
+  const copy = copyResult.status === "fulfilled" ? copyResult.value : null;
+  if (statusResult.status === "rejected") {
+    if (copy) await rm(copy.directory, { recursive: true, force: true }).catch(() => {});
+    throw statusResult.reason;
+  }
+  if (copyResult.status === "rejected") throw copyResult.reason;
+  let status = statusResult.value;
   const env = copy ? { GIT_INDEX_FILE: copy.path } : undefined;
   try {
+    if (status.indexKey !== input.indexKey)
+      throw new HostError(
+        "index-changed",
+        "The staged files or the branch changed since this view loaded. Check them, then commit again.",
+        409,
+      );
     if (copy) {
       const named = pathspecInput(paths);
       await git(input.repo, ["add", "--all", ...named.args], {
@@ -725,20 +736,21 @@ async function checkShown(repo: string, status: ParsedStatus, files: readonly Sh
       "The staged files changed since you pressed Commit. Check them, then commit again.",
       409,
     );
-  for (const file of files) {
-    const same =
+  const results = await Promise.all(
+    files.map(async (file) =>
       file.object !== undefined
         ? status.objects.get(file.path) === file.object
         : file.text !== undefined
           ? (await workingTextHash(repo, file.path)) === file.text
-          : true;
-    if (!same)
-      throw new HostError(
-        "shown-changed",
-        "A file changed after the tab showed it. Check the changes, then commit again.",
-        409,
-      );
-  }
+          : true,
+    ),
+  );
+  if (results.some((same) => !same))
+    throw new HostError(
+      "shown-changed",
+      "A file changed after the tab showed it. Check the changes, then commit again.",
+      409,
+    );
 }
 
 /** The SHA-256 of a working file's text as the review shows it, or null. */

@@ -32,6 +32,7 @@ import {
 } from "../../data/dom-find";
 import { FindBar, NO_FIND_OPTIONS, type FindCount, type FindOptions } from "../FindBar";
 import { findThreadMatches, type ThreadMatch } from "./thread-find";
+import { stepThreadFindIndex } from "../../data/workspace-machine";
 import { Icon } from "../Icon";
 import { tooltip } from "../ToolButton";
 import { LinkedText } from "../FileRefs";
@@ -1134,6 +1135,27 @@ function AgentView({
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
+  const prevAgentId = useRef(agent.id);
+  const initialAgentSig = useRef<string | null>(null);
+  const agentSig = useMemo(() => {
+    const tail = agent.items.at(-1);
+    if (!tail) return "";
+    if (tail.kind === "agent" || tail.kind === "thought")
+      return `${agent.items.length}:${tail.id}:${tail.text.length}`;
+    if (tail.kind === "tool") return `${agent.items.length}:${tail.id}:${tail.call.status}`;
+    return `${agent.items.length}:${tail.id}`;
+  }, [agent.items]);
+  useLayoutEffect(() => {
+    if (prevAgentId.current !== agent.id) {
+      prevAgentId.current = agent.id;
+      initialAgentSig.current = agentSig || null;
+      stuck.current = true;
+      return;
+    }
+    if (!agentSig) return;
+    if (initialAgentSig.current === null) initialAgentSig.current = agentSig;
+    else if (initialAgentSig.current !== agentSig && stuck.current) stuck.current = false;
+  }, [agent.id, agentSig]);
   const live = agent.call.status === "pending" || agent.call.status === "in_progress";
   // Whether the subagent works, for its view's glide.
   const working = useRef(live);
@@ -1166,12 +1188,10 @@ function AgentView({
     const node = scroller.current;
     const inner = content.current;
     if (!node || !inner) return;
-    stuck.current = true;
     node.scrollTop = node.scrollHeight;
-    // As the session's thread does (thread-follow.ts, thread-glide.ts).
+    // Start at the end once on open (letting initial Markdown finish laying out),
+    // then keep the reader's scroll position without pinning on new chunks.
     const glide = glideContent(inner, OVERSCAN);
-    // Unknown at first, so the first follow jumps: the view opens, or shows
-    // again with its thread.
     let height = Number.NaN;
     const letGo = () => {
       if (stuck.current) return;
@@ -1180,7 +1200,7 @@ function AgentView({
       node.scrollTop -= rest;
       reader.wrote();
     };
-    const reader = followEnd(node, stuck, letGo);
+    const reader = followEnd(node, stuck, letGo, false);
     const onScroll = () => {
       reader.check();
       letGo();
@@ -1190,13 +1210,13 @@ function AgentView({
       if (stuck.current) {
         const from = node.scrollTop;
         node.scrollTop = node.scrollHeight;
-        // A glide under way runs on.
         if (working.current && node.clientHeight === height) glide.moved(node.scrollTop - from);
       }
       height = node.clientHeight;
       reader.wrote();
     });
     observer.observe(inner);
+    observer.observe(node);
     node.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       glide.stop();
@@ -1606,6 +1626,7 @@ export function SessionThread({
     go(key: string): void;
     hold(key: string): void;
     toEnd(sync: boolean): void;
+    syncScroll(): void;
   } | null>(null);
   // Units on screen report later changes, as when their Markdown arrives.
   const observer = useRef<ResizeObserver | null>(null);
@@ -1710,6 +1731,30 @@ export function SessionThread({
     };
   }, [readProbe]);
 
+  // Signature of the tail of the loaded thread so initial open can finish laying
+  // out (e.g., async Mermaid diagrams) while any subsequent new message or streamed
+  // chunk immediately releases initial bottom-follow before scroll/Activity effects run.
+  const initialOpenSig = useRef<string | null>(null);
+  const tailSignature = useMemo(() => {
+    if (!all.length) return "";
+    const tail = all.at(-1)!;
+    if ("work" in tail) return `${all.length}:${tail.key}:${tail.work.length}`;
+    if ("explore" in tail) return `${all.length}:${tail.key}:${tail.explore.length}`;
+    const item = tail.item;
+    if (item.kind === "agent" || item.kind === "thought")
+      return `${all.length}:${tail.key}:${item.text.length}`;
+    if (item.kind === "user") return `${all.length}:${tail.key}:${promptText(item).length}`;
+    if (item.kind === "tool") return `${all.length}:${tail.key}:${item.call.status}`;
+    return `${all.length}:${tail.key}`;
+  }, [all]);
+  useLayoutEffect(() => {
+    if (!tailSignature) return;
+    if (initialOpenSig.current === null) initialOpenSig.current = tailSignature;
+    else if (initialOpenSig.current !== tailSignature && stuck.current) stuck.current = false;
+  }, [tailSignature]);
+
+  // Track effect teardown from React <Activity mode="hidden"> so re-showing restores anchor.
+  const effectHidden = useRef(false);
   useLayoutEffect(() => {
     const node = scroller.current;
     const inner = content.current;
@@ -1837,13 +1882,23 @@ export function SessionThread({
     };
     // The reader's input lets go, and the view keeps its place from here; or
     // it follows again.
-    const reader = followEnd(node, stuck, () => {
-      if (!stuck.current) {
-        letGo();
-        record();
-      }
-      setAtBottom(stuck.current || atEnd(node));
-    });
+    // Track whether the pane was hidden via `display: none` or React <Activity> so
+    // re-showing restores anchor instead of adopting the browser-reset scrollTop (0).
+    let wasHidden = !node.clientHeight || effectHidden.current;
+    effectHidden.current = false;
+    // No auto-pinning at bottom: once initial open settles, stay at the exact scroll position.
+    const reader = followEnd(
+      node,
+      stuck,
+      () => {
+        if (!stuck.current) {
+          letGo();
+          record();
+        }
+        setAtBottom(atEnd(node));
+      },
+      false,
+    );
     // A view that stops following ends its glide where the reader sees the
     // content: the rest of the glide becomes scroll position, so nothing on
     // screen moves but by the reader's own scroll.
@@ -1872,27 +1927,38 @@ export function SessionThread({
         glide.moved(rose);
       height = node.clientHeight;
       see();
+      record();
     };
     // Browser scroll anchoring is off: it would count the spacers. The view
-    // keeps its first unit in place itself, or the end while it follows.
+    // keeps its first unit in place itself, or the end while opening.
     const restore = () => {
-      if (!node.clientHeight) return;
+      if (!node.clientHeight) {
+        wasHidden = true;
+        return;
+      }
+      const resumedFromHidden = wasHidden;
+      wasHidden = false;
       // The view moved since its anchor: a reader's scroll whose event has
       // not come yet, or the browser's clamp. The new place is the anchor.
-      if (moved(node.scrollTop, recorded)) {
+      if (!resumedFromHidden && moved(node.scrollTop, recorded)) {
         reader.check();
         if (!stuck.current) {
           record();
+          setAtBottom(atEnd(node));
           return;
         }
       }
       if (stuck.current) {
         followed();
         recorded = node.scrollTop;
+        setAtBottom(atEnd(node));
         return;
       }
       const saved = anchor.current;
-      if (!saved) return;
+      if (!saved) {
+        setAtBottom(atEnd(node));
+        return;
+      }
       const { offsets, index } = latest.current.model;
       const at =
         index.get(saved.key) ??
@@ -1921,6 +1987,7 @@ export function SessionThread({
       }
       recorded = node.scrollTop;
       if (lost) record();
+      setAtBottom(atEnd(node));
     };
     const place = (sync: boolean) => {
       const { model, metrics, range } = latest.current;
@@ -1973,28 +2040,33 @@ export function SessionThread({
       anchor.current = { key, delta: -GO_GAP };
       recorded = node.scrollTop;
       restore();
-      // Near the end the view follows again, so it goes all the way there.
-      if (atEnd(node)) {
-        stuck.current = true;
-        node.scrollTop = node.scrollHeight;
-        reader.wrote();
-        recorded = node.scrollTop;
-      }
       glide.stop();
       see();
       place(true);
+      setAtBottom(atEnd(node));
     };
-    // The view goes to the end and follows it again: Latest, or a message
-    // that the reader sends.
+    // The view jumps to the end once (Latest, or a message that the reader sends),
+    // then holds its scroll position rather than pinning to future output.
     const toEnd = (sync: boolean) => {
-      stuck.current = true;
-      setAtBottom(true);
+      stuck.current = false;
       glide.stop();
+      node.scrollTop = node.scrollHeight;
+      reader.wrote();
+      place(sync);
       node.scrollTop = node.scrollHeight;
       reader.wrote();
       see();
       record();
-      place(sync);
+      setAtBottom(atEnd(node));
+    };
+    // Keep scroll anchor & recorded position aligned after an imperative scroll (e.g. Find).
+    const syncScroll = () => {
+      stuck.current = false;
+      glide.stop();
+      reader.wrote();
+      see();
+      record();
+      setAtBottom(atEnd(node));
     };
     // A unit that changes below it, such as a turn's work that opens, keeps
     // its place in the view.
@@ -2007,13 +2079,23 @@ export function SessionThread({
       anchor.current = { key, delta: viewTop() - offsets[at]! };
       recorded = node.scrollTop;
     };
-    list.current = { record, restore, place, loadEarlier, go, hold, toEnd };
+    list.current = { record, restore, place, loadEarlier, go, hold, toEnd, syncScroll };
     const keep = (event: Event) => {
       const unit = (event.target as Element).closest<HTMLElement>("[data-unit]");
       if (unit?.dataset.unit !== undefined) hold(unit.dataset.unit);
     };
     inner.addEventListener(HOLD_PLACE, keep);
     const follow = () => {
+      if (!node.clientHeight) {
+        wasHidden = true;
+        setSized(false);
+        return;
+      }
+      if (wasHidden) {
+        restore();
+        setSized(true);
+        return;
+      }
       reader.check();
       if (stuck.current) followed();
       else {
@@ -2022,15 +2104,16 @@ export function SessionThread({
       }
       reader.wrote();
       if (stuck.current) recorded = node.scrollTop;
-      setAtBottom(stuck.current || atEnd(node));
-      setSized(node.clientHeight > 0);
+      setAtBottom(atEnd(node));
+      setSized(true);
     };
     const onScroll = () => {
+      if (!node.clientHeight) return;
       reader.check();
       if (!stuck.current) letGo();
       // The place the next glide measures from.
       see();
-      setAtBottom(stuck.current || atEnd(node));
+      setAtBottom(atEnd(node));
       // The event for a scroll that the view wrote itself keeps the anchor it
       // kept. The page can have changed since, as when a reply above renders
       // its Markdown, and the units report their heights only after this
@@ -2045,6 +2128,7 @@ export function SessionThread({
     node.addEventListener("scroll", onScroll, { passive: true });
     follow();
     return () => {
+      effectHidden.current = true;
       list.current = null;
       parts.disconnect();
       glide.stop();
@@ -2088,7 +2172,7 @@ export function SessionThread({
       if (from !== undefined && offsets[from + 1]! > y && offsets[from]! < y + node.clientHeight)
         at = from + direction;
       // At the end, the previous message is the latest.
-      else if (direction < 0 && stuck.current) at = all.length - 1;
+      else if (direction < 0 && (stuck.current || atEnd(node))) at = all.length - 1;
       else {
         // From the view: the next message starts below its top, the previous above it.
         at = indexAt(offsets, y);
@@ -2165,7 +2249,7 @@ export function SessionThread({
   const placeAt = useCallback(() => {
     const node = scroller.current;
     const { offsets, promptIndices } = latest.current.model;
-    if (!node || stuck.current || !latest.current.metrics) return -1;
+    if (!node || stuck.current || atEnd(node) || !latest.current.metrics) return -1;
     const y = node.scrollTop - (head.current?.offsetTop ?? 0);
     let lo = 0;
     let hi = promptIndices.length;
@@ -2230,6 +2314,10 @@ export function SessionThread({
     current: SESSION_FIND_CURRENT,
   });
 
+  const findOpenRef = useRef(findOpen);
+  findOpenRef.current = findOpen;
+  const findAnchor = useRef<{ unitKey: string; occurrence: number } | null>(null);
+
   const syncThreadFind = useCallback(
     (
       open: boolean,
@@ -2245,6 +2333,7 @@ export function SessionThread({
       if (!open || !query.trim()) {
         cancelAnimationFrame(findRevealRaf.current);
         pendingReveal.current = null;
+        findAnchor.current = null;
         findState.current = { matches: [], index: -1 };
         clearDomHighlights(SESSION_FIND_HIGHLIGHT, SESSION_FIND_CURRENT, owner);
         setFindCount(null);
@@ -2254,6 +2343,7 @@ export function SessionThread({
       if (!pattern) {
         cancelAnimationFrame(findRevealRaf.current);
         pendingReveal.current = null;
+        findAnchor.current = null;
         findState.current = { matches: [], index: -1 };
         clearDomHighlights(SESSION_FIND_HIGHLIGHT, SESSION_FIND_CURRENT, owner);
         setFindCount(null);
@@ -2262,6 +2352,7 @@ export function SessionThread({
       if (!(pattern instanceof RegExp)) {
         cancelAnimationFrame(findRevealRaf.current);
         pendingReveal.current = null;
+        findAnchor.current = null;
         findState.current = { matches: [], index: -1 };
         clearDomHighlights(SESSION_FIND_HIGHLIGHT, SESSION_FIND_CURRENT, owner);
         setFindCount({ error: pattern.error });
@@ -2274,19 +2365,28 @@ export function SessionThread({
         content.current,
       );
       let index = findState.current.index;
-      if (!matches.length) {
-        index = -1;
-      } else if (jump === "first") {
-        index = 0;
-      } else if (jump === "next") {
-        index = index < 0 ? 0 : (index + 1) % matches.length;
-      } else if (jump === "prev") {
-        index = index < 0 ? matches.length - 1 : (index - 1 + matches.length) % matches.length;
-      } else if (index < 0 || index >= matches.length) {
-        index = 0;
+      if (jump === "stay" && findAnchor.current && matches.length) {
+        const anchored = matches.findIndex(
+          (m) =>
+            m.unitKey === findAnchor.current!.unitKey &&
+            m.occurrence === findAnchor.current!.occurrence,
+        );
+        if (anchored >= 0) index = anchored;
       }
+      const intent =
+        jump === "first"
+          ? "initial"
+          : jump === "prev"
+            ? "older"
+            : jump === "next"
+              ? "newer"
+              : "stay";
+      index = stepThreadFindIndex(index, matches.length, intent);
       findState.current = { matches, index };
       const active = index >= 0 ? matches[index] : undefined;
+      findAnchor.current = active
+        ? { unitKey: active.unitKey, occurrence: active.occurrence }
+        : null;
       const allRanges: globalThis.Range[] = [];
       for (const listRanges of mountedRanges.values()) allRanges.push(...listRanges);
       const currentRange = active ? mountedRanges.get(active.unitKey)?.[active.occurrence] : null;
@@ -2311,14 +2411,23 @@ export function SessionThread({
         if (targetRange) {
           pendingReveal.current = null;
           scrollRangeIntoPane(scroller.current, targetRange, 72, Math.max(36, room + 20));
+          list.current?.syncScroll();
         }
       }
 
       if (active && jump !== "stay") {
+        // When the match's DOM range is already mounted, scroll directly to it without
+        // snapping the unit header to the top (which causes double-jumps).
+        if (!active.workKey && currentRange && scroller.current) {
+          scrollRangeIntoPane(scroller.current, currentRange, 72, Math.max(36, room + 20));
+          list.current?.syncScroll();
+          return;
+        }
+        pendingReveal.current = { unitKey: active.unitKey, occurrence: active.occurrence };
         if (active.workKey) openWorkUnit(active.workKey);
         list.current?.go(active.unitKey);
-        pendingReveal.current = { unitKey: active.unitKey, occurrence: active.occurrence };
         findRevealRaf.current = requestAnimationFrame(() => {
+          if (!findOpenRef.current) return;
           const after = findThreadMatches(latest.current.model.all, pattern, content.current);
           const refreshed: globalThis.Range[] = [];
           for (const listRanges of after.mountedRanges.values()) refreshed.push(...listRanges);
@@ -2338,6 +2447,7 @@ export function SessionThread({
           if (targetRange && scroller.current) {
             pendingReveal.current = null;
             scrollRangeIntoPane(scroller.current, targetRange, 72, Math.max(36, room + 20));
+            list.current?.syncScroll();
           }
         });
       }
@@ -2387,7 +2497,10 @@ export function SessionThread({
 
   const closeThreadFind = useCallback(() => {
     setFindOpen(false);
+    cancelAnimationFrame(findRevealRaf.current);
     pendingReveal.current = null;
+    findAnchor.current = null;
+    findState.current = { matches: [], index: -1 };
     clearDomHighlights(SESSION_FIND_HIGHLIGHT, SESSION_FIND_CURRENT, findOwner.current);
     scroller.current?.focus({ preventScroll: true });
   }, []);
@@ -2475,7 +2588,7 @@ export function SessionThread({
     list.current?.restore();
     if (grown) list.current?.place(false);
     list.current?.loadEarlier();
-  }, [model, all, start, end, metrics, heights, handled, earlier, grown, sized]);
+  }, [model, all, start, end, metrics, heights, handled, earlier, grown, sized, settled]);
 
   // The Markdown of replies just past the rendered range renders ahead in
   // the worker, so they show formatted when they scroll in.
@@ -2680,6 +2793,7 @@ export function SessionThread({
                 options={findOptions}
                 count={findCount}
                 placeholder="Find in thread"
+                reverseDefault
                 onQuery={(next) => {
                   findJumpIntent.current = "first";
                   setFindQuery(next);

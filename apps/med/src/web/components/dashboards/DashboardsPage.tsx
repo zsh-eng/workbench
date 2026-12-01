@@ -32,6 +32,7 @@ import {
 import { isRelative, momentRange, rangeLabel, type TimeRange } from "../../../shared/time-range";
 import { useDocumentTitle } from "../../data/document-title";
 import {
+  dashboardAddress,
   dashboardIdOf,
   keptDashboard,
   keptDashboards,
@@ -104,76 +105,183 @@ export function DashboardsPage() {
   );
 }
 
-/** A dashboard beside a thread, at the address that a reply linked to or
- * that its agent showed; the reader's changes move the pane's own address.
- * Its header lists the thread's other dashboards, as the thread's rail does. */
+/** A dashboard panel inside the secondary sidebar: shows the active dashboard
+ * (from a reply link, agent show, or picker) with a switcher over thread-linked
+ * and all discovered dashboards, or a calm picker when none is chosen yet. */
 export function DashboardPane({
   path,
   thread,
   controls,
+  embeddedInReview = false,
   onPath,
 }: {
-  path: string;
-  thread: string;
-  controls: ReactNode;
+  path?: string;
+  thread?: string;
+  controls?: ReactNode;
+  embeddedInReview?: boolean;
   /** `step`: a change that Back undoes. */
   onPath(path: string, step: boolean): void;
 }) {
-  const query = path.indexOf("?");
-  const id = dashboardIdOf(query < 0 ? path : path.slice(0, query));
-  const values = useMemo(() => valuesOfSearch(query < 0 ? "" : path.slice(query)), [path, query]);
-  const linked = useThreadDashboards(thread);
+  const [catalog, setCatalog] = useState(() => keptDashboards()?.dashboards ?? []);
+  useEffect(() => {
+    const abort = new AbortController();
+    void listDashboards(abort.signal)
+      .then((res) => {
+        if (!abort.signal.aborted) setCatalog(res.dashboards);
+      })
+      .catch(() => {});
+    return () => abort.abort();
+  }, []);
+  const linked = useThreadDashboards(thread ?? "");
+  const effectivePath = path || linked[0]?.path;
+  const query = effectivePath ? effectivePath.indexOf("?") : -1;
+  const id = effectivePath
+    ? dashboardIdOf(query < 0 ? effectivePath : effectivePath.slice(0, query))
+    : "";
+  const values = useMemo(
+    () => valuesOfSearch(effectivePath && query >= 0 ? effectivePath.slice(query) : ""),
+    [effectivePath, query],
+  );
   const scroller = useRef<HTMLDivElement>(null);
+  const activeEntry = catalog.find((entry) => entry.id === id);
+  const activeLinked = linked.find((link) => link.path === effectivePath);
+  const switcherLabel =
+    activeLinked?.title ?? activeEntry?.title ?? (id ? id.split("/").at(-1) : "Choose dashboard");
+  const menuSections = useMemo(() => {
+    const sections: {
+      label: string;
+      hint?: string;
+      checked?: boolean;
+      choice?: boolean;
+      onClick(): void;
+    }[][] = [];
+    if (linked.length > 0) {
+      sections.push(
+        linked.map((link) => ({
+          label: link.title,
+          hint: valuesInWords(link.path) || "In this thread",
+          checked: link.path === effectivePath,
+          choice: true,
+          onClick: () => {
+            if (link.path === effectivePath) return;
+            noteAgentShow(link.path);
+            scroller.current?.scrollTo({ top: 0 });
+            onPath(link.path, true);
+          },
+        })),
+      );
+    }
+    const others = catalog.filter(
+      (entry) => !linked.some((link) => link.path === dashboardAddress(entry.id)),
+    );
+    if (others.length > 0) {
+      sections.push(
+        others.map((entry) => {
+          const addr = dashboardAddress(entry.id);
+          return {
+            label: entry.title,
+            hint: entry.where,
+            checked: entry.id === id && !linked.some((link) => link.path === effectivePath),
+            choice: true,
+            onClick: () => {
+              scroller.current?.scrollTo({ top: 0 });
+              onPath(addr, true);
+            },
+          };
+        }),
+      );
+    }
+    return sections;
+  }, [catalog, effectivePath, id, linked, onPath]);
+
+  const switcher =
+    menuSections.length > 0 ? (
+      <ActionMenu
+        label={linked.length > 0 ? "This thread's dashboards" : "Choose dashboard"}
+        align="start"
+        trigger={[ui.button, styles.paneMenu]}
+        sections={menuSections}
+      >
+        <Icon name="display" size={13} />
+        {switcherLabel}
+        <Icon name="chevron" size={12} />
+      </ActionMenu>
+    ) : null;
+
+  const openFullButton = effectivePath ? (
+    <ToolButton
+      label="Open as a page"
+      icon="external"
+      onClick={() => {
+        history.pushState(null, "", effectivePath);
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      }}
+    />
+  ) : (
+    <ToolButton label="All dashboards" icon="external" onClick={() => openDashboards()} />
+  );
+
   return (
-    <div data-dashboard-pane="" {...stylex.props(styles.pane)}>
-      <PaneHeader
-        title="Dashboard"
-        detail={
-          linked.length > 0 ? (
-            <ActionMenu
-              label="This thread's dashboards"
-              align="start"
-              trigger={[ui.button, styles.paneMenu]}
-              sections={[
-                linked.map((link) => ({
-                  label: link.title,
-                  hint: valuesInWords(link.path),
-                  checked: link.path === path,
-                  choice: true,
-                  onClick: () => {
-                    if (link.path === path) return;
-                    noteAgentShow(link.path);
-                    scroller.current?.scrollTo({ top: 0 });
-                    onPath(link.path, true);
-                  },
-                })),
-              ]}
-            >
-              {linked.length === 1 ? "1 in this thread" : `${linked.length} in this thread`}
-              <Icon name="chevron" size={12} />
-            </ActionMenu>
-          ) : undefined
-        }
-        controls={
-          <>
-            <ToolButton
-              label="Open as a page"
-              icon="external"
-              onClick={() => {
-                history.pushState(null, "", path);
-                window.dispatchEvent(new PopStateEvent("popstate"));
-              }}
-            />
-            {controls}
-          </>
-        }
-      />
-      <div ref={scroller} {...stylex.props(styles.scroller)}>
-        <DashboardView
-          key={id}
-          id={id}
-          embedded={{ values, onValues: (next, step) => onPath(dashboardPath(id, next), step) }}
+    <div data-dashboard-pane="" role="region" aria-label="Dashboard" {...stylex.props(styles.pane)}>
+      {embeddedInReview ? (
+        (switcher || effectivePath) && (
+          <div {...stylex.props(styles.embeddedBar)}>
+            <div {...stylex.props(styles.embeddedBarLeft)}>{switcher}</div>
+            <div {...stylex.props(styles.embeddedBarRight)}>{openFullButton}</div>
+          </div>
+        )
+      ) : (
+        <PaneHeader
+          title="Dashboard"
+          detail={switcher ?? undefined}
+          controls={
+            <>
+              {openFullButton}
+              {controls}
+            </>
+          }
         />
+      )}
+      <div ref={scroller} {...stylex.props(styles.scroller)}>
+        {id ? (
+          <DashboardView
+            key={id}
+            id={id}
+            embedded={{ values, onValues: (next, step) => onPath(dashboardPath(id, next), step) }}
+          />
+        ) : (
+          <div {...stylex.props(styles.panelPicker)}>
+            {catalog.length === 0 ? (
+              <p {...stylex.props(styles.panelEmpty)}>
+                No dashboards found. Add a <code>.dashboard.yaml</code> file in{" "}
+                <code>~/.config/med/dashboards</code> or a repository, or open{" "}
+                <button
+                  type="button"
+                  {...stylex.props(ui.button, styles.inlineLink)}
+                  onClick={() => openDashboards()}
+                >
+                  Dashboards
+                </button>
+                .
+              </p>
+            ) : (
+              <div {...stylex.props(styles.panelList)}>
+                {catalog.map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    {...stylex.props(ui.button, styles.panelRow)}
+                    onClick={() => onPath(dashboardAddress(entry.id), true)}
+                  >
+                    <Icon name="display" size={14} />
+                    <span {...stylex.props(styles.panelRowTitle)}>{entry.title}</span>
+                    <span {...stylex.props(styles.panelRowWhere)}>{entry.where}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1253,4 +1361,74 @@ const styles = stylex.create({
   },
   cmdText: { fontFamily: tokens.code, fontSize: 12, color: tokens.text },
   emptyNote: { margin: 0, marginTop: 6, color: tokens.muted, fontSize: 13.5, lineHeight: 1.55 },
+  embeddedBar: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    minHeight: 38,
+    paddingInline: 12,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: tokens.line,
+    flexShrink: 0,
+  },
+  embeddedBarLeft: { display: "flex", alignItems: "center", gap: 6, minWidth: 0 },
+  embeddedBarRight: { display: "flex", alignItems: "center", gap: 4, flexShrink: 0 },
+  panelPicker: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+    padding: 20,
+    maxWidth: 520,
+  },
+  panelEmpty: {
+    margin: 0,
+    color: tokens.muted,
+    fontSize: 13,
+    lineHeight: 1.55,
+  },
+  inlineLink: {
+    display: "inline",
+    height: "auto",
+    minHeight: 0,
+    paddingBlock: 0,
+    paddingInline: 2,
+    color: tokens.accent,
+    fontSize: 13,
+    fontWeight: 500,
+    verticalAlign: "baseline",
+  },
+  panelList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 4,
+  },
+  panelRow: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-start",
+    gap: 10,
+    width: "100%",
+    height: 36,
+    paddingInline: 10,
+    borderRadius: `calc(8px * ${tokens.round})`,
+    backgroundColor: { default: "transparent", ":hover": tokens.fill },
+    color: tokens.text,
+    fontSize: 13,
+    textAlign: "left",
+  },
+  panelRowTitle: {
+    flex: "1",
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontWeight: 500,
+  },
+  panelRowWhere: {
+    flexShrink: 0,
+    color: tokens.faint,
+    fontSize: 12,
+  },
 });

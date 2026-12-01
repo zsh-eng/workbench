@@ -169,11 +169,15 @@ export async function holds(scroller: HTMLElement, reply: { count(): number }) {
     still = Math.abs(scroller.scrollTop - top) < 0.5 ? still + 1 : 0;
     top = scroller.scrollTop;
   }
+  const visible = scroller.querySelector("[data-unit]") ? firstInView() : null;
   // A view that jumps to the end does so in the frame after new text.
   const from = reply.count();
   await afterFrames(12);
   expect(reply.count()).toBeGreaterThan(from + 8);
-  expect(Math.abs(scroller.scrollTop - top)).toBeLessThan(1);
+  const drift = visible
+    ? Math.abs(topOf(visible.key) - visible.top)
+    : Math.abs(scroller.scrollTop - top);
+  expect(drift).toBeLessThan(1);
   expect(gapOf(scroller)).toBeGreaterThan(0);
 }
 /** A word of a streaming reply, and a paragraph's end now and then. */

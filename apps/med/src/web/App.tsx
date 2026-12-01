@@ -436,7 +436,6 @@ const PANE_PLACES: Record<string, { near?: string; side: Side; share: number }> 
   session: { near: "review", side: "left", share: 0.5 },
   review: { near: "session", side: "right", share: 0.5 },
   files: { near: "review", side: "right", share: 0.26 },
-  dashboard: { near: "session", side: "right", share: 0.58 },
   // At the right of the row, with room from the thread and the review alike,
   // so that an answer has room to read.
 };
@@ -453,7 +452,16 @@ const GUIDE_RAIL_MIN_WIDTH = 721;
 const SELECTION_BAR_FULL_WIDTH = 420;
 
 /** The review's pages, which Back and Forward show by name; other tabs are files. */
-const PAGES = new Set(["review", "changes", "commit", "pull", "search", "guide", "files"]);
+const PAGES = new Set([
+  "review",
+  "changes",
+  "commit",
+  "pull",
+  "search",
+  "guide",
+  "files",
+  "dashboard",
+]);
 
 export function App({
   controller,
@@ -567,26 +575,24 @@ export function App({
   // Markdown files now read rendered or show their source in the file view
   // (FullFileView), so a saved layout's Preview pane has nothing to show;
   // the changed files are the Changes page's sidebar, not a pane.
-  // The files' tree is the Files page's sidebar, not a pane.
+  // Retire legacy sibling panes: files tree is a sidebar and Dashboard is a
+  // page inside the secondary sidebar (`review` pane).
   const retiredPreview = panes.isOpen("preview");
   const retiredChanged = panes.isOpen("changed");
   const retiredFiles = panes.isOpen("files");
+  const retiredDashboard = panes.isOpen("dashboard");
   const closeRetired = panes.close;
   useEffect(() => {
     if (retiredPreview) closeRetired("preview");
     if (retiredChanged) closeRetired("changed");
     if (retiredFiles) closeRetired("files");
-  }, [retiredPreview, retiredChanged, retiredFiles, closeRetired]);
-  // A dashboard beside the thread, at the address that a reply linked to
-  // (DashboardLinkCard) or that its agent showed; the reader's changes move
-  // it. The thread's workspace keeps it, so it stays across a reload and
-  // each thread has its own. A layout that kept the pane without one closes it.
-  const besideDashboard = entry?.kind === "thread" ? entry.dashboard : undefined;
-  const dashboardPaneOpen = panes.isOpen("dashboard");
-  useEffect(() => {
-    if (dashboardPaneOpen && !besideDashboard) closeRetired("dashboard");
-  }, [dashboardPaneOpen, besideDashboard, closeRetired]);
-  const dashboardShown = dashboardPaneOpen ? besideDashboard : undefined;
+    if (retiredDashboard) closeRetired("dashboard");
+  }, [retiredPreview, retiredChanged, retiredFiles, retiredDashboard, closeRetired]);
+  // The active dashboard address shown inside the secondary sidebar's Dashboard
+  // panel. Thread workspaces persist it on the thread record; repository
+  // workspaces keep it in local panel state.
+  const [panelDashboard, setPanelDashboard] = useState<string | undefined>(undefined);
+  const besideDashboard = entry?.kind === "thread" ? entry.dashboard : panelDashboard;
   const comparisonActions = useRef<ComparisonActionsHandle>(null);
   const comparisonTrigger = useRef<HTMLButtonElement>(null);
   // The comparison's place in the review's row; empty while it is in ⋯.
@@ -779,6 +785,7 @@ export function App({
   const [addingRepository, setAddingRepository] = useState(false);
   const workspaceKey = state.session
     ? JSON.stringify([
+        ...(threadId ? ["thread", threadId] : []),
         state.activeRepositoryId,
         state.activeBranch ? "branch" : "worktree",
         state.activeBranch ?? state.session.repository.path,
@@ -901,7 +908,8 @@ export function App({
         : null,
     [browseSource, repositoryFiles.entries, repositoryFiles.truncated],
   );
-  const { show: revealPane } = panes;
+  const { show: showRawPane } = panes;
+  const revealPane = useCallback((id: string) => showRawPane(id, PANE_PLACES[id]), [showRawPane]);
   const fileRefs = useMemo<FileRefs>(
     () => ({
       index: fileIndex,
@@ -1146,10 +1154,11 @@ export function App({
   // workspace's main view. With the session hidden, hiding the review shows
   // the session again, as the review's Restore does.
   const toggleReview = useCallback(() => {
+    if (!threadLayout) return;
     if (!reviewVisible) return showPane("review");
     if (!sessionVisible) showPane("session");
     closePane("review");
-  }, [reviewVisible, sessionVisible, closePane, showPane]);
+  }, [threadLayout, reviewVisible, sessionVisible, closePane, showPane]);
   useEffect(() => {
     if (!workspaceId) return;
     const take = () => {
@@ -1974,9 +1983,13 @@ export function App({
       // The files of what the workspace shows: a screen of its own, with its
       // tree and its tabs, apart from the review's pages.
       ...(browseSource ? [{ value: "files", label: "Files", icon: "folder" as const }] : []),
+      // Dashboards live right beside Changes, Review, and Files in the secondary sidebar.
+      { value: "dashboard", label: "Dashboard", icon: "dashboard" as const },
     ],
     [reviewAvailable, commitApi, livePullUrl, hasPullTab, browseSource],
   );
+  const dashboardShown =
+    reviewVisible && fileState.active === "dashboard" ? besideDashboard : undefined;
   const reviewShown =
     reviewAvailable &&
     (fileState.active === "guide" || (fileState.active === "changes" && state.inReview));
@@ -2187,8 +2200,6 @@ export function App({
   // The tab row in order, for Alt+number and ⌘⇧[ / ⌘⇧]; empty when the row is hidden.
   // Keys read the store at event time, so a quick second key sees the first one's tab.
   const tabRow = useCallback(() => {
-    if (!browseSource && !hasPullTab && !reviewAvailable)
-      return { order: [] as string[], active: "" };
     const { tabs, active, search } = fileWorkspace.getSnapshot();
     const inReview =
       reviewAvailable &&
@@ -2199,6 +2210,7 @@ export function App({
         ...(hasPullTab ? ["pull"] : []),
         "changes",
         ...(commitApi ? ["commit"] : []),
+        "dashboard",
         ...(search !== undefined ? ["search"] : []),
         ...tabs.map((tab) => tab.id),
         // The Files page with no file open.
@@ -2206,7 +2218,7 @@ export function App({
       ],
       active: inReview ? "review" : active === "guide" ? "changes" : active,
     };
-  }, [browseSource, hasPullTab, reviewAvailable, commitApi, fileWorkspace, controller]);
+  }, [hasPullTab, reviewAvailable, commitApi, fileWorkspace, controller]);
   /** Shows a tab of the row: Review (its Guide, or its saved diff), Changes
    * (the checkout's live diff), Notes, Commit, or a file. */
   const showTab = useCallback(
@@ -2258,17 +2270,23 @@ export function App({
     showScreen.current = (screen) => {
       if (workspace && entry?.kind === "thread" && screen.review && screen.review !== entryReview)
         workspace.update(workspace.id, { reviewId: screen.review });
-      // The dashboard beside the thread, with the values it showed then.
-      if (workspace && entry?.kind === "thread" && screen.dashboard !== dashboardShown) {
-        if (screen.dashboard) {
+      // Restore dashboard address when navigating history.
+      if (screen.dashboard && screen.dashboard !== besideDashboard) {
+        if (workspace && entry?.kind === "thread") {
           workspace.update(workspace.id, { dashboard: screen.dashboard });
-          showPane("dashboard");
-        } else closePane("dashboard");
+        } else {
+          setPanelDashboard(screen.dashboard);
+        }
       }
       const tab = screen.tab;
       const known =
         tab && (PAGES.has(tab) || fileWorkspace.getSnapshot().tabs.some((each) => each.id === tab));
-      if (known && tab !== tabRow().active) showTab(tab);
+      if (known) {
+        if (!reviewVisible || tab !== tabRow().active) showTab(tab);
+      } else if (!tab && reviewVisible && threadLayout) {
+        if (!sessionVisible) showPane("session");
+        closePane("review");
+      }
     };
   });
   useEffect(() => {
@@ -2306,12 +2324,14 @@ export function App({
   /** The reader shows a tab: a step that Back goes back from. */
   const selectTab = useCallback(
     (id: string) => {
+      // Explicit user tab switch supersedes any pending history restoration.
+      restoring.current = null;
       const active = tabRow().active;
       const onFiles = active === "files" || active === "search" || isFileTab(active);
-      if (id !== active && !(id === "files" && onFiles)) step();
+      if (!reviewVisible || (id !== active && !(id === "files" && onFiles))) step();
       showTab(id);
     },
-    [showTab, tabRow],
+    [reviewVisible, showTab, tabRow],
   );
   // The files' tree is the Files page's sidebar: this shows the page with
   // it, or hides it there.
@@ -2405,8 +2425,10 @@ export function App({
     if (restored?.screen.tab && Date.now() < restored.until)
       return showScreen.current(restored.screen);
     if (!state.savedReview) return;
-    // The controller opens a thread with a hand-off on its Review's diff.
-    if (reviewAvailable) fileWorkspace.select(hasGuide ? "guide" : "changes");
+    // The controller opens a thread with a hand-off on its Review's diff,
+    // without clobbering a page the reader or reload already chose (e.g. Dashboard).
+    if (reviewAvailable && fileState.active === "changes")
+      fileWorkspace.select(hasGuide ? "guide" : "changes");
     else if (fileState.active === "guide" || fileState.active === "pull")
       fileWorkspace.select("changes");
   }, [
@@ -3186,9 +3208,9 @@ export function App({
       }
       const optionKey = event.code || `Key${event.key.toUpperCase()}`;
       // These Alt keys also work from the editor and the Search tab's query,
-      // so ⌥W, ⌥Z, and ⌥1–9 do not type there.
+      // so ⌥W, ⌥Z, ⌥D, and ⌥1–9 do not type there.
       const fromEditor =
-        (["KeyW", "KeyZ"].includes(optionKey) || /^Digit[1-9]$/.test(optionKey)) &&
+        (["KeyW", "KeyZ", "KeyD"].includes(optionKey) || /^Digit[1-9]$/.test(optionKey)) &&
         event
           .composedPath()
           .some(
@@ -3205,9 +3227,9 @@ export function App({
         !visibleElement('[role="dialog"]')
       ) {
         const key = optionKey;
-        // ⌥1–⌥4 show the pages, each always at its place, as the switch's
-        // tooltips say. ⌥5–⌥8 show the first four tabs under the file, and
-        // ⌥9 the last, as in browsers.
+        // ⌥1–⌥4 show Review, Changes, Commit/PR, and Files, each always at its
+        // place. ⌥5–⌥8 show the first four file tabs, and ⌥9 the last, as in
+        // browsers. ⌥D opens the Dashboard panel.
         if (/^Digit[1-9]$/.test(key) && !event.shiftKey && reviewPages.length) {
           event.preventDefault();
           event.stopPropagation();
@@ -3220,7 +3242,20 @@ export function App({
               : place === 9
                 ? strip.at(-1)
                 : strip[place - 5];
-          if (id && !event.repeat && id !== tabRow().active) selectTab(id);
+          // Always open the secondary sidebar if it is currently closed, even when
+          // tabRow().active already matches `id`.
+          if (id && !event.repeat && (!reviewVisible || id !== tabRow().active)) selectTab(id);
+          return;
+        }
+        if (
+          key === "KeyD" &&
+          !event.shiftKey &&
+          reviewPages.some((page) => page.value === "dashboard")
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat && (!reviewVisible || tabRow().active !== "dashboard"))
+            selectTab("dashboard");
           return;
         }
         if (["KeyW", "KeyO", "KeyB", "KeyR", "KeyZ"].includes(key)) {
@@ -3549,6 +3584,7 @@ export function App({
     commitApi,
     toggleCommit,
     reviewPages,
+    reviewVisible,
     tabRow,
     selectTab,
     streamShown,
@@ -3587,10 +3623,14 @@ export function App({
     setBranchPickerNew(newWorkspace);
     setBranchPickerRepos(repositoriesFirst);
     setBranchPickerOpen(true);
+    // Quietly refresh repositories & branches so newly created branches/worktrees appear.
+    void controller.refreshRepositories().catch(() => {});
   };
   // Plain ↵ opens a branch here, or shows the workspace that already has it;
   // ⌘↵ opens it in a new workspace.
   const openBranch = (entry: BranchEntry, newWorkspace: boolean) => {
+    // Explicit repo/branch selection supersedes any pending Back/Forward screen restoration.
+    restoring.current = null;
     if (!workspace) return branches.open(entry);
     const repository = state.repositories.find((item) => item.id === entry.repositoryId);
     const target = {
@@ -3685,6 +3725,8 @@ export function App({
         viewingPath: undefined,
         viewingBranch: undefined,
         viewingRepository: undefined,
+        viewingRepositoryId: undefined,
+        viewingApart: undefined,
       });
     reportTo(workspaceId, {
       ...(reportTitle ? { title: reportTitle } : {}),
@@ -3704,6 +3746,8 @@ export function App({
             viewingBranch: state.activeBranch ?? undefined,
             // A worktree goes by its repository's name, not by its folder's.
             viewingRepository: shownFamily?.name ?? reportRepository,
+            viewingRepositoryId: state.activeRepositoryId ?? undefined,
+            viewingApart: state.apart || undefined,
           }
         : {}),
     });
@@ -3722,6 +3766,7 @@ export function App({
     shownFamily?.name,
     state.activeRepositoryId,
     state.activeBranch,
+    state.apart,
   ]);
   const workingAvailable = gitAvailable && !state.historyRef;
   /** Opens a file of this checkout; `background` keeps the tab on screen. */
@@ -3998,7 +4043,15 @@ export function App({
         !!state.comparison.base)) &&
     state.session?.repository.git !== false;
   const pushable = FULL_OID.test(actionHead);
-  const gitTargets = useGitTargets(comparisonActionsShown ? actionRepo : undefined, actionHead);
+  const activeRepoBranchKey = useMemo(() => {
+    const activeRepo = state.repositories.find((entry) => entry.id === state.activeRepositoryId);
+    return activeRepo ? activeRepo.branches.map((b) => `${b.name}:${b.head}`).join(",") : "";
+  }, [state.repositories, state.activeRepositoryId]);
+  const gitTargets = useGitTargets(
+    comparisonActionsShown ? actionRepo : undefined,
+    actionHead,
+    activeRepoBranchKey,
+  );
   // Why Push… cannot open yet: its dialog needs a commit and the remotes.
   const pushBlocked = !pushable
     ? "No commit to push"
@@ -6143,7 +6196,6 @@ export function App({
     );
   // The tabs stay while a workspace loads, so the branch switch in them does
   // not mount again; only a review without Git has a plain header.
-  const plainHeader = state.session?.repository.git === false && !hasPullTab && !hasGuide;
   // Quiet chrome's row, after the tabs: what the diff compares and the few
   // controls that stay in view, then the ⋯ menu (in a saved review's header).
   // Where the Guide's rail hides, as beside the session, its parts step in
@@ -6225,25 +6277,29 @@ export function App({
   // Apart from the review, the row names the page, and the range beside it
   // names the branch.
   const reviewName =
-    pullName ||
-    (apart ? (
-      <ReviewTitle reviewed={false} title="Changes" />
+    fileState.active === "dashboard" ? (
+      <ReviewTitle reviewed={false} title="Dashboard" />
     ) : (
-      <ReviewTitle
-        reviewed={!!state.savedReview}
-        viewed={
-          viewedOf && {
-            share: viewedOf.viewed / viewedOf.total,
-            label: viewedLabel(viewedOf.viewed, viewedOf.total),
+      pullName ||
+      (apart ? (
+        <ReviewTitle reviewed={false} title="Changes" />
+      ) : (
+        <ReviewTitle
+          reviewed={!!state.savedReview}
+          viewed={
+            viewedOf && {
+              share: viewedOf.viewed / viewedOf.total,
+              label: viewedLabel(viewedOf.viewed, viewedOf.total),
+            }
           }
-        }
-        title={
-          state.savedReview
-            ? (threadName ?? state.savedReview.title)
-            : (state.session?.repository.path.split("/").at(-1) ?? "Changes")
-        }
-      />
-    ));
+          title={
+            state.savedReview
+              ? (threadName ?? state.savedReview.title)
+              : (state.session?.repository.path.split("/").at(-1) ?? "Changes")
+          }
+        />
+      ))
+    );
   // A thread with several reviews: a caret at the name's end lists them, and
   // a choice shows that review in this one's place, with its checkout. The
   // rail's list hides while the session is narrow; the name never does.
@@ -6287,13 +6343,17 @@ export function App({
   // the thread, and the page on screen, clicked again, hides it, so the
   // thread fills the workspace again.
   const choosePage = (value: string) => {
-    if (reviewVisible && value === shownPage && sessionVisible && hasSessions) closePane("review");
-    else selectTab(value);
+    if (reviewVisible && value === shownPage && threadLayout) {
+      if (!sessionVisible) showPane("session");
+      closePane("review");
+    } else {
+      selectTab(value);
+    }
   };
   const reviewTools = (
     <ReviewTools
       pages={{
-        pages: plainHeader ? [] : reviewPages,
+        pages: reviewPages,
         page: reviewVisible ? shownPage : null,
         onPage: choosePage,
       }}
@@ -6542,20 +6602,21 @@ export function App({
       },
     ];
   });
-  // The session's controls are at the title band's end while it shows and
-  // the review does not fill the workspace.
-  const sessionBandTools = sessionVisible && panes.zoom !== "review";
-  // Opening a dashboard beside the thread, or new values in it, is a step
-  // that Back undoes (the screen keeps it). The address goes first, so the
-  // pane never shows without one.
+  // The session's controls are at the title band's end while the session is on screen.
+  const sessionBandTools = sessionOnScreen;
+  // Opening a dashboard opens the Dashboard page inside the secondary sidebar
+  // (like Review, Changes, Pull request, and Files) instead of a separate 3rd pane.
   const showDashboardBeside = useCallback(
     (path: string) => {
-      if (!workspace || !threadId) return;
       step();
-      workspace.update(workspace.id, { dashboard: path });
-      showPane("dashboard");
+      if (workspace && entry?.kind === "thread") {
+        workspace.update(workspace.id, { dashboard: path });
+      } else {
+        setPanelDashboard(path);
+      }
+      selectTab("dashboard");
     },
-    [workspace, threadId, showPane],
+    [entry?.kind, selectTab, workspace],
   );
   const dashboardBeside = useMemo(
     () =>
@@ -6568,10 +6629,9 @@ export function App({
         : null,
     [threadId, showDashboardBeside, dashboardShown],
   );
-  // An agent's `med dashboard open` shows the dashboard beside its own
-  // thread while this window shows that thread; an agent with no thread
-  // changes the dashboard beside the thread on screen. Otherwise the window
-  // shows it as its page (Workspaces.tsx).
+  // An agent's `med dashboard open` shows the dashboard in the secondary sidebar
+  // while this window shows that thread; an agent with no thread changes the
+  // dashboard currently shown. Otherwise the window shows it as its page (Workspaces.tsx).
   useEffect(() => {
     if (!threadId) return;
     const offer = (event: Event) => {
@@ -6595,6 +6655,7 @@ export function App({
             label: "Session",
             ariaLabel: "Agent session",
             icon: leadIcon,
+            fixed: threadLayout,
             onClose: hideSession,
             preload: sessionReady && hasSessions,
             render: () => (
@@ -6691,30 +6752,6 @@ export function App({
           },
         ]
       : []),
-    ...(besideDashboard && threadId
-      ? [
-          {
-            id: "dashboard",
-            label: "Dashboard",
-            ariaLabel: "Dashboard",
-            icon: "display" as const,
-            render: (controls: ReactNode) => (
-              <Suspense fallback={null}>
-                <DashboardPane
-                  path={besideDashboard}
-                  thread={threadId}
-                  controls={controls}
-                  onPath={(path, isStep) => {
-                    if (!workspace) return;
-                    if (isStep) step();
-                    workspace.update(workspace.id, { dashboard: path });
-                  }}
-                />
-              </Suspense>
-            ),
-          },
-        ]
-      : []),
   ];
   const branchPicker = gitAvailable && (
     <BranchPicker
@@ -6769,9 +6806,9 @@ export function App({
       label: state.savedReview ? "Review" : "Changes",
       ariaLabel: "Review",
       icon: "diff",
-      fixed: true,
-      // While the session hides, the review's Expand is Restore, which shows it.
-      ...(!sessionVisible &&
+      fixed: !threadLayout,
+      // While the session hides (or is dropped by narrow width), Restore brings it back.
+      ...(!sessionOnScreen &&
         (state.savedReview || hasSessions) && {
           restore: {
             label: "Show agent session",
@@ -7111,7 +7148,7 @@ export function App({
                     {diffHover.element}
                     {items.length > 0 ? (
                       <ReviewCodeView
-                        key={`${streamScope}:${state.review?.id}`}
+                        key={streamScope}
                         ref={viewer}
                         onScroll={onReviewScroll}
                         items={items}
@@ -7205,6 +7242,25 @@ export function App({
                     draftKey={`med:commit-message:${commitRepo}`}
                     onOpenFile={openWorkingFile}
                     stageIn={!stageSlot || stageFits ? stageSlot : undefined}
+                  />
+                </Suspense>
+              </div>
+            )}
+            {fileState.active === "dashboard" && reviewVisible && (
+              <div {...stylex.props(styles.reviewSurface)}>
+                <Suspense fallback={null}>
+                  <DashboardPane
+                    path={besideDashboard}
+                    thread={threadId}
+                    embeddedInReview
+                    onPath={(path, isStep) => {
+                      if (isStep) step();
+                      if (workspace && entry?.kind === "thread") {
+                        workspace.update(workspace.id, { dashboard: path });
+                      } else {
+                        setPanelDashboard(path);
+                      }
+                    }}
                   />
                 </Suspense>
               </div>

@@ -1214,6 +1214,22 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       } else stream.write(frame);
     }
   };
+  // Notify every active stream belonging to a repository family when Git refs/branches/worktrees change.
+  const publishFamilyGitChange = (repo: string) => {
+    const owner = registry.owner(repo);
+    const familyPaths = owner
+      ? new Set([owner.path, ...owner.worktrees.map((tree) => tree.path)])
+      : new Set([repo]);
+    for (const peer of familyPaths) {
+      if (peer !== repo) revisions.changed(peer);
+      publish({
+        type: "changed",
+        repo: peer,
+        revision: revisions.revision(peer),
+        gitChanged: true,
+      });
+    }
+  };
   const observe = (repo: string, live = false) => {
     if (closing) return;
     if (watchers.has(repo) && watcherModes.get(repo) === live) {
@@ -1257,10 +1273,22 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       const stop = await watchRepository(
         repo,
         {
-          change() {
+          change(gitChanged = true) {
             if (!registry.owner(repo)) return;
             registry.refreshSearch(repo);
-            publish({ type: "changed", repo, revision: revisions.revision(repo) });
+            if (gitChanged) {
+              void registry
+                .refreshOwner(repo)
+                .catch(() => {})
+                .finally(() => publishFamilyGitChange(repo));
+            } else {
+              publish({
+                type: "changed",
+                repo,
+                revision: revisions.revision(repo),
+                gitChanged: false,
+              });
+            }
           },
           hint: () => revisions.changed(repo),
           ready() {
@@ -1307,7 +1335,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     const repositories = registry.snapshot();
     const owner = await registry.require(repo, signal);
     const info = await checkout;
-    observe(info.path, watcherModes.get(info.path) ?? false);
+    observe(info.path, watcherModes.get(info.path) ?? true);
     return {
       protocol: 1,
       repository: { ...info, git: true },
@@ -2826,6 +2854,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
               assertRequestAccess();
               await git(["worktree", "add", "-b", name, join(base, name)]);
               await registry.refreshOwner(entry.path);
+              publishFamilyGitChange(entry.path);
               const checkout = cwd;
               cwd = await requireRepo(join(base, name));
               key = name;
