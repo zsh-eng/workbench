@@ -94,6 +94,7 @@ import {
   useTabCommands,
   useThread,
   useThreadReviews,
+  useAllReviewTitles,
   useThreadReader,
   useWorkspace,
   useWorkspaceEntry,
@@ -213,7 +214,11 @@ interface DiffTokenEvent {
 import { matchReviewFile, parseBriefHref } from "./data/file-links";
 import { GuideRail } from "./components/guide/GuideRail";
 import { GuideStepper } from "./components/guide/GuideStepper";
-import { HandoffContext } from "./components/session/HandoffCard";
+import {
+  consumePendingReviewPane,
+  HandoffContext,
+  requestOpenReviewPane,
+} from "./components/session/HandoffCard";
 import { DashboardBeside } from "./components/session/DashboardLinkCard";
 import { ChangesRail } from "./components/ChangesRail";
 import { GuideOverview } from "./components/guide/GuideOverview";
@@ -2440,6 +2445,16 @@ export function App({
     fileState.active,
     fileWorkspace,
   ]);
+  // When a review card or link explicitly asked to open this review (from another
+  // thread or when switching reviews in this thread), reveal the Review pane and
+  // switch to the Review tab once the controller is ready (avoiding aborting
+  // initialize()'s fast presession path).
+  useEffect(() => {
+    if (!inView || state.status !== "ready" || !reviewAvailable || !state.savedReview) return;
+    if (!consumePendingReviewPane(state.savedReview.id)) return;
+    revealPane("review");
+    showTab("review");
+  }, [inView, state.status, reviewAvailable, state.savedReview, revealPane, showTab]);
   useEffect(() => {
     if (fileState.active === "commit" && !commitApi) fileWorkspace.select("changes");
   }, [commitApi, fileState.active, fileWorkspace]);
@@ -4244,14 +4259,27 @@ export function App({
   // The review on screen, as its thread lists it: its place and its pull
   // request. The panes show this one of the thread's reviews.
   const siblingReviews = useThreadReviews(threadId);
+  const allReviewTitles = useAllReviewTitles();
   const threadReview = siblingReviews.find((review) => review.id === state.savedReview?.id);
   // The host links a pull request that the review's branch opened later
-  // (src/host/pull-request-links.ts); the thread list names it first.
+  // (src/host/pull-request-links.ts); the thread list names it first. Also
+  // refresh savedReview when the thread feed reports a newer title.
   const linkedPullRequest = threadReview?.pullRequest?.url;
+  const threadReviewTitle = threadReview?.title;
+  const savedReviewDisplayTitle = state.savedReview?.pullRequestTitle ?? state.savedReview?.title;
   useEffect(() => {
-    if (linkedPullRequest && linkedPullRequest !== state.savedReview?.pullRequestUrl)
+    if (
+      (linkedPullRequest && linkedPullRequest !== state.savedReview?.pullRequestUrl) ||
+      (threadReviewTitle && state.savedReview && threadReviewTitle !== savedReviewDisplayTitle)
+    )
       void controller.refreshSavedReview().catch(() => {});
-  }, [linkedPullRequest, state.savedReview?.pullRequestUrl, controller]);
+  }, [
+    linkedPullRequest,
+    threadReviewTitle,
+    savedReviewDisplayTitle,
+    state.savedReview,
+    controller,
+  ]);
 
   // The turn recap (data/turn-recap.ts): a turn that ended while the reader
   // did not see its session ends the session thread with its facts, Review,
@@ -6445,34 +6473,55 @@ export function App({
         .filter(Boolean)
         .join(" · ")
     : undefined;
-  // A hand-off's card in the conversation opens the Review (HandoffCard.tsx).
+  // A hand-off's card or review link in the conversation opens the Review in Med
+  // (HandoffCard.tsx). Always provide a non-null context inside Med so review
+  // links never fall back to opening a new browser tab, even before a thread has
+  // its own attached review.
   const reviewsClock = useMinuteClock(siblingReviews.length > 1);
   const handoffTitle = reviewAvailable
     ? (state.savedReview?.pullRequestTitle ?? state.savedReview?.title ?? "Review")
-    : null;
-  const handoff = useMemo(
-    () =>
-      handoffTitle === null
-        ? null
-        : {
-            title: handoffTitle,
+    : undefined;
+  const handoff = useMemo(() => {
+    const ownTitles = new Map(siblingReviews.map((review) => [review.id, review.title]));
+    const titles = new Map(allReviewTitles);
+    for (const [id, title] of ownTitles) titles.set(id, title);
+    if (savedReviewId && handoffTitle) titles.set(savedReviewId, handoffTitle);
+    return {
+      ...(handoffTitle ? { title: handoffTitle } : {}),
+      ...(reviewAvailable
+        ? {
             open: () => {
               revealPane("review");
               selectTab("review");
             },
             id: savedReviewId,
-            titles: new Map(siblingReviews.map((review) => [review.id, review.title])),
-            openReview: (id: string) => {
-              // Another of the thread's reviews shows in its place.
-              pullWanted.current = null;
-              if (id !== savedReviewId && workspace)
-                workspace.update(workspace.id, { reviewId: id });
-              revealPane("review");
-              selectTab("review");
-            },
-          },
-    [handoffTitle, revealPane, selectTab, savedReviewId, siblingReviews, workspace],
-  );
+          }
+        : {}),
+      ownTitles,
+      titles,
+      openReview: (id: string) => {
+        // Another of the thread's reviews shows in its place, recording a Back step.
+        step();
+        pullWanted.current = null;
+        requestOpenReviewPane(id);
+        if (id !== savedReviewId && workspace) {
+          workspace.update(workspace.id, { reviewId: id });
+          return;
+        }
+        revealPane("review");
+        selectTab("review");
+      },
+    };
+  }, [
+    allReviewTitles,
+    handoffTitle,
+    reviewAvailable,
+    revealPane,
+    selectTab,
+    savedReviewId,
+    siblingReviews,
+    workspace,
+  ]);
   // The session rail lists what the thread has to read. Reviews: what the
   // agent handed off, newest first. Pull requests: each pull request of the
   // thread, which opens its own page. A review that Med captured from a

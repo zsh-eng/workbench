@@ -42,8 +42,13 @@ const firstCwd = (text: string) => {
 
 /** The directory a session started in, from the start of its transcript. */
 async function sessionDirectory(entry: Pick<AgentSession, "agent" | "id">, home: string) {
+  if (entry.agent === "acp") return undefined;
   const path = await findTranscript(entry, home);
-  return path ? firstCwd(await head(path).catch(() => "")) : undefined;
+  if (!path) return undefined;
+  const cwd = firstCwd(await head(path).catch(() => ""));
+  if (cwd || entry.agent !== "codex") return cwd;
+  // Codex's line-1 session_meta can exceed 64 KB when instructions are long.
+  return firstCwd(await head(path, 512 * 1024).catch(() => ""));
 }
 
 /** A subagent whose transcript changed this recently may run the command. */
@@ -175,24 +180,36 @@ export async function agentSession(
   const home = options.home ?? homedir();
   let wanted: { agent: AgentSession["agent"]; id: string } | undefined;
   if (value !== undefined) {
-    const match = /^(claude|codex|pi):(.+)$/.exec(value.trim());
+    const match = /^(claude|codex|pi|acp):(.+)$/.exec(value.trim());
     if (!match)
-      throw new Error("Use --session claude:<session-id>, codex:<session-id>, or pi:<session-id>.");
+      throw new Error(
+        "Use --session claude:<session-id>, codex:<session-id>, pi:<session-id>, or acp:<session-id>.",
+      );
     wanted = { agent: match[1] as AgentSession["agent"], id: match[2]! };
   }
   const running = environment.CLAUDE_CODE_SESSION_ID;
+  const codexId = environment.CODEX_THREAD_ID;
+  const piId = environment.PI_SESSION_ID;
   let detected: string | undefined;
   let note: string | undefined;
   let caller: Awaited<ReturnType<typeof claudeCaller>> | undefined;
   // The running session is the caller's only when the session itself, not
   // one of its subagents, runs the command.
-  if (running && !wanted && options.detect !== false) {
-    const words = (options.command ?? "review").trim().split(/\s+/).map(escape).join("\\s+");
-    caller = await claudeCaller(running, new RegExp(`\\b${words}\\b`), { home });
-    if (caller === "session") {
-      wanted = { agent: "claude", id: running };
-      detected = running;
-    } else note = callerNote(caller, running);
+  if (!wanted && options.detect !== false) {
+    if (running) {
+      const words = (options.command ?? "review").trim().split(/\s+/).map(escape).join("\\s+");
+      caller = await claudeCaller(running, new RegExp(`\\b${words}\\b`), { home });
+      if (caller === "session") {
+        wanted = { agent: "claude", id: running };
+        detected = running;
+      } else note = callerNote(caller, running);
+    } else if (codexId) {
+      wanted = { agent: "codex", id: codexId };
+      detected = codexId;
+    } else if (piId) {
+      wanted = { agent: "pi", id: piId };
+      detected = piId;
+    }
   }
   let session: AgentSession | undefined;
   if (wanted) {

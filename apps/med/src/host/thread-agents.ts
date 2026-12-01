@@ -33,7 +33,13 @@ export function ownedEnvironment(options: {
     MED_PORT: String(options.port),
     ...(options.stateDir ? { MED_STATE_DIR: options.stateDir } : {}),
     ...(options.thread
-      ? { MED_THREAD_KEY: options.thread.key, MED_THREAD_REPO: options.thread.repo }
+      ? {
+          MED_THREAD_KEY: options.thread.key,
+          // Alias without `KEY` so Codex CLI's default shell_environment_policy
+          // (which strips env vars containing KEY/SECRET/TOKEN) preserves it.
+          MED_THREAD_SLUG: options.thread.key,
+          MED_THREAD_REPO: options.thread.repo,
+        }
       : {}),
     ...(options.bin ? { PATH: [options.bin, process.env.PATH ?? ""].join(delimiter) } : {}),
   };

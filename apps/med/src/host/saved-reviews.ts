@@ -857,7 +857,8 @@ export class SavedReviewStore {
     saved.title = input.title.trim();
     if (guide) saved.guide = guide;
     if (input.pullRequestUrl) linkPullRequest(saved, input.pullRequestUrl, input.pullRequestTitle);
-    if (input.session) saved.session = input.session;
+    // Preserve an existing linked session rather than hijacking it across threads.
+    if (input.session && !saved.session) saved.session = input.session;
     this.fit(record);
     await this.write(record, beforeCommit);
     return this.describe(record);

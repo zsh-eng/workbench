@@ -16,7 +16,16 @@ import { readServerEvents } from "../../src/web/data/sse";
 // list, open, close, reopen, and delete the tabs. A thread is a session.
 
 beforeEach(() => {
-  for (const name of ["MED_PORT", "MED_STATE_DIR", "CLAUDE_CODE_SESSION_ID"]) vi.stubEnv(name, "");
+  for (const name of [
+    "MED_PORT",
+    "MED_STATE_DIR",
+    "MED_THREAD_KEY",
+    "MED_THREAD_SLUG",
+    "CLAUDE_CODE_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "PI_SESSION_ID",
+  ])
+    vi.stubEnv(name, "");
 });
 const directories: string[] = [];
 const hosts: RunningHost[] = [];

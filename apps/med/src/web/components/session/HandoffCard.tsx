@@ -2,42 +2,98 @@ import * as stylex from "@stylexjs/stylex";
 import { createContext, useContext } from "react";
 import { tokens, ui } from "../../theme.stylex";
 import { MedMark } from "../ReviewHeader";
-import type { ToolItem } from "./thread-model";
+import { medHandoffArgs, type ToolItem } from "./thread-model";
 
-/** The review that the session hands off, and how to open it and the
- * session's other reviews, by id. */
+/** The review that the session hands off, and how to open it and any other
+ * review in Med by id. */
 export const HandoffContext = createContext<Handoff | null>(null);
-type Handoff = {
-  title: string;
-  open(): void;
+export type Handoff = {
+  title?: string;
+  open?(): void;
   id?: string;
-  /** The session's other reviews' titles, by id. */
+  /** Titles of reviews belonging to this thread, by id. */
+  ownTitles?: ReadonlyMap<string, string>;
+  /** Titles of all known reviews (and open threads) across Med, by id. */
   titles?: ReadonlyMap<string, string>;
   openReview?(id: string): void;
 };
 
+/** Explicit "open the Review pane for this review ID" intent across workspace
+ * navigation or controller swaps (expires automatically if unused). */
+let pendingOpenReview: { id: string; until: number } | null = null;
+export function requestOpenReviewPane(id: string) {
+  pendingOpenReview = { id, until: Date.now() + 10_000 };
+}
+export function consumePendingReviewPane(id: string | undefined): boolean {
+  if (!id || !pendingOpenReview) return false;
+  if (Date.now() >= pendingOpenReview.until) {
+    pendingOpenReview = null;
+    return false;
+  }
+  if (pendingOpenReview.id !== id) return false;
+  pendingOpenReview = null;
+  return true;
+}
+
+const REVIEW_ID_IN_TEXT = /\/review\/(r_[a-f0-9]{24})(?:[/?#)\s"']|$)/i;
+const TITLE_FLAG = /(?:^|\s)--title(?:=|\s+)(?:"([^"]+)"|'([^']+)'|(\S+))/;
+
+/** Extracts the specific review ID (from tool output) and `--title` (from command)
+ * for a `med review create|update` tool call so each card identifies its own review. */
+function handoffCallInfo(call: ToolItem["call"]): { id?: string; title?: string } {
+  const input = call.rawInput as { command?: unknown } | undefined;
+  const cmd = typeof input?.command === "string" ? input.command : "";
+  const args = medHandoffArgs(cmd) ?? "";
+  const titleMatch = TITLE_FLAG.exec(args);
+  const title = (titleMatch?.[1] ?? titleMatch?.[2] ?? titleMatch?.[3])?.trim() || undefined;
+  let id: string | undefined;
+  for (const part of call.content) {
+    if (part.type !== "content" || part.content.type !== "text") continue;
+    const match = REVIEW_ID_IN_TEXT.exec(part.content.text);
+    if (match?.[1]) {
+      id = match[1];
+      break;
+    }
+  }
+  return { ...(id ? { id } : {}), ...(title ? { title } : {}) };
+}
+
 /**
  * A hand-off in the conversation: the agent's `med review create` as one card
- * with the review's mark, which opens the review. One still being written is
- * a dashed card that shimmers.
+ * with the review's mark, which opens that specific review. One still being
+ * written is a dashed card that shimmers.
  */
 export function HandoffCard({ item }: { item: ToolItem }) {
   const review = useContext(HandoffContext);
   const writing = item.call.status === "pending" || item.call.status === "in_progress";
-  const title = review?.title ?? "Review";
+  const { id: callId, title: cmdTitle } = handoffCallInfo(item.call);
+  const resolvedTitle = writing
+    ? (cmdTitle ?? review?.title ?? "Review")
+    : ((callId
+        ? review?.id === callId
+          ? review.title
+          : review?.titles?.get(callId)
+        : undefined) ??
+      cmdTitle ??
+      (!callId ? review?.title : undefined) ??
+      "Review");
+  const onOpen = writing ? undefined : callId ? () => openMedReview(callId, review) : review?.open;
   return (
     <ReviewCard
-      title={title}
+      title={resolvedTitle}
       meta={writing ? "Handing off a review…" : "Review handed off"}
       writing={writing}
-      onOpen={review?.open}
-      label={writing ? `Handing off ${title}` : `Open the review: ${title}`}
+      onOpen={onOpen}
+      label={writing ? `Handing off ${resolvedTitle}` : `Open the review: ${resolvedTitle}`}
     />
   );
 }
 
+const SAVED_REVIEW_ID = /^r_[a-f0-9]{24}$/i;
+
 /** The ID of a review of this Med's that a link names, as `med review create`
- * prints it: on this page's origin, or on this machine at this page's port. */
+ * prints it: on this page's origin, on this machine at this page's port, or any
+ * loopback URL naming a Med review ID (`r_<24 hex>`). */
 export function medReviewId(href: string): string | undefined {
   let url: URL;
   try {
@@ -50,14 +106,20 @@ export function medReviewId(href: string): string | undefined {
   const local = /^(?:127\.0\.0\.1|localhost|\[::1\])$/i;
   const ours =
     url.origin === location.origin ||
-    (local.test(url.hostname) && local.test(location.hostname) && url.port === location.port);
+    (local.test(url.hostname) &&
+      (SAVED_REVIEW_ID.test(id) || (local.test(location.hostname) && url.port === location.port)));
   return ours ? id : undefined;
 }
 
 /** Opens a review of this Med's in its workspace, as its address does. */
 export function openMedReview(id: string, context?: Handoff | null) {
-  if (context?.id === id) return context.open();
-  if (context?.openReview && context.titles?.has(id)) return context.openReview(id);
+  if (context?.id === id && context.open) return context.open();
+  if (
+    context?.openReview &&
+    (context.ownTitles?.has(id) || (!context.ownTitles && context.titles?.has(id)))
+  )
+    return context.openReview(id);
+  requestOpenReviewPane(id);
   history.pushState(null, "", `/review/${encodeURIComponent(id)}`);
   window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
 }
@@ -70,7 +132,7 @@ export function openMedReview(id: string, context?: Handoff | null) {
 export function ReviewLinkCard({ id, href, text }: { id: string; href: string; text: string }) {
   const review = useContext(HandoffContext);
   const own = review?.id === id;
-  const title = own ? review.title : (review?.titles?.get(id) ?? text);
+  const title = (own ? review?.title : undefined) ?? review?.titles?.get(id) ?? text;
   const open = review
     ? () => openMedReview(id, review)
     : () => window.open(href, "_blank", "noopener,noreferrer");

@@ -424,11 +424,6 @@ export function SessionComposer({
       event.preventDefault();
       // ⇧ does what ⌘↩ does not: send now, or queue.
       void send(queues(event.shiftKey));
-    } else if (event.key === "Escape" && working) {
-      // As in Claude Code, Escape stops the turn.
-      event.preventDefault();
-      event.stopPropagation();
-      void act({ action: "interrupt" });
     }
   };
   const ownedStatus = error
@@ -850,7 +845,7 @@ export function SessionComposer({
               <button
                 type="button"
                 aria-label="Stop"
-                {...tooltip("Stop", "Esc")}
+                {...tooltip("Stop")}
                 onClick={() => void act({ action: "interrupt" })}
                 {...stylex.props(
                   ui.button,

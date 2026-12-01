@@ -188,8 +188,8 @@ export interface ReviewController {
   subscribe(listener: () => void): () => void;
   initialize(): Promise<void>;
   /** A thread's first hand-off joins its workspace in place: the Review tab
-   * comes, and the reader stays where they are. */
-  attachSavedReview(id: string): Promise<void>;
+   * comes, and the reader stays where they are. Returns true when attached. */
+  attachSavedReview(id: string): Promise<boolean>;
   selectSavedTarget(id: string): Promise<void>;
   returnToSavedReview(): Promise<void>;
   /** The Review tab: the version shown last, or the current one. */
@@ -2158,23 +2158,45 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     });
   }
 
-  // An agent added an iteration: show its brief, and its comparison unless
-  // the review shows an earlier one on purpose.
+  // An agent added an iteration or updated review metadata: invalidate any warm
+  // cache, refresh `savedReview`, and advance `savedTargetId` to the latest
+  // iteration unless the reader explicitly chose an earlier iteration.
+  let reloadSeq = 0;
   const reloadSaved = async (event: Event) => {
     const id = (event as CustomEvent<{ id?: string }>).detail?.id;
     const before = snapshot.savedReview;
     if (disposed || !before || id !== before.id) return;
+    const seq = ++reloadSeq;
+    const writeEpoch = noteWriteEpoch;
+    const savedPath = `/api/reviews/${encodeURIComponent(before.id)}`;
+    warmed.get(fetcher)?.delete(savedPath);
     const shown = snapshot.savedTargetId;
     const wasCurrent = !shown || currentTargets(before).some((target) => target.id === shown);
-    const savedReview = await api
-      .json(`/api/reviews/${encodeURIComponent(before.id)}`, savedReviewSchema)
-      .catch(() => null);
-    if (!savedReview || disposed || snapshot.savedReview?.id !== before.id) return;
-    update({ savedReview });
-    // A Review that shows the current version moves to the new one; Changes stay.
+    const fetched = await api.json(savedPath, savedReviewSchema).catch(() => null);
+    if (!fetched || disposed || seq !== reloadSeq || snapshot.savedReview?.id !== before.id) return;
+    const currentSaved = snapshot.savedReview;
+    const keepCounts =
+      writingNotes || writeEpoch !== noteWriteEpoch || fetched.revision < currentSaved.revision;
+    const savedReview = keepCounts
+      ? {
+          ...fetched,
+          revision: currentSaved.revision,
+          commentCount: currentSaved.commentCount,
+        }
+      : fetched;
     const next = currentTargets(savedReview)[0];
-    if (wasCurrent && snapshot.savedView && next && next.id !== snapshot.savedTargetId)
-      await selectSavedTarget(next.id);
+    // Advance savedTargetId when off the Review tab (`!savedView && !inReview`), so
+    // clicking the Review card or tab later opens the newest iteration (v2) without
+    // shifting the comment target while browsing a commit inside Review.
+    const advanceTarget = wasCurrent && next && next.id !== snapshot.savedTargetId;
+    update({
+      savedReview,
+      ...(advanceTarget && !snapshot.savedView && !snapshot.inReview
+        ? { savedTargetId: next.id }
+        : {}),
+    });
+    // A Review that shows the current version moves to the new one; Changes stay.
+    if (advanceTarget && snapshot.savedView) await selectSavedTarget(next.id);
   };
   /** Reads the saved review again when the window comes back or it changes. */
   const listenSaved = () => {
@@ -2303,15 +2325,26 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
       }
     },
     async attachSavedReview(id) {
-      if (savedReviewId) return;
+      if (savedReviewId) return savedReviewId === id && !!snapshot.savedReview;
       savedReviewId = id;
       listenSaved();
       const savedReview = await api
         .json(`/api/reviews/${encodeURIComponent(id)}`, savedReviewSchema)
         .catch(() => null);
-      if (!savedReview || disposed || savedReviewId !== id) return;
+      if (disposed || savedReviewId !== id) return false;
+      if (!savedReview) {
+        // Release the slot on transient failure so a later retry can attach cleanly.
+        savedReviewId = undefined;
+        if (typeof window !== "undefined") {
+          window.removeEventListener("focus", refreshSavedOnFocus);
+          document.removeEventListener("visibilitychange", refreshSavedOnVisibility);
+          window.removeEventListener(REVIEW_UPDATED, reloadSaved);
+        }
+        return false;
+      }
       update({ savedReview });
       settle();
+      return true;
     },
     // Another version or comparison shows whole; the Guide asks for Since again.
     selectSavedTarget: (id) => {

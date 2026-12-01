@@ -16,7 +16,15 @@ import { removeFolder } from "./remove-folder";
 // effort. Its messages to other threads name it.
 
 beforeEach(() => {
-  for (const name of ["MED_PORT", "MED_STATE_DIR", "MED_THREAD_KEY"]) vi.stubEnv(name, "");
+  for (const name of [
+    "MED_PORT",
+    "MED_STATE_DIR",
+    "MED_THREAD_KEY",
+    "MED_THREAD_SLUG",
+    "CODEX_THREAD_ID",
+    "PI_SESSION_ID",
+  ])
+    vi.stubEnv(name, "");
 });
 const directories: string[] = [];
 const hosts: RunningHost[] = [];

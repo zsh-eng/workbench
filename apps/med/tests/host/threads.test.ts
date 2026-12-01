@@ -11,6 +11,7 @@ import type { SavedReview } from "../../src/shared/saved-review";
 import type { Thread, ThreadList } from "../../src/shared/threads";
 import { startHost, type RunningHost } from "../../src/host/server";
 import { runReviewCommand } from "../../src/cli/review";
+import { agentSession } from "../../src/cli/agent-sessions";
 import { readServerEvents } from "../../src/web/data/sse";
 import { removeFolder } from "./remove-folder";
 
@@ -339,4 +340,98 @@ test("a thread's agent hands off its work as the setup instructions say, with no
   expect(handedOff!.unread).toBe(true);
   expect((await api(`/api/reviews/${handedOff!.id}/read`, { version: 1 })).status).toBe(200);
   await vi.waitFor(async () => expect((await listed(thread)).reviews[0]!.unread).toBeUndefined());
+});
+
+test("med review attaches to the calling thread when MED_THREAD_KEY is stripped (Codex) or a custom --key is passed, and detects CODEX_THREAD_ID / PI_SESSION_ID", async () => {
+  const { host, stateDir, home, api, repositoryId, listed } = await fixture();
+  const created = await api<{ thread: string }>("/api/threads", {
+    repositoryId,
+    preset: "claude",
+    prompt: "Fix retry backoff",
+  });
+  expect(created.status).toBe(200);
+  const { thread } = created.data;
+  const shown = await listed(thread);
+  const worktree = shown.checkout!;
+  const session = shown.session!;
+
+  const project = join(home, ".claude", "projects", "-fake-repo");
+  const fullEnv = await vi.waitFor(
+    async () =>
+      JSON.parse(await readFile(join(project, `${session.id}.env.json`), "utf8")) as Record<
+        string,
+        string
+      >,
+  );
+  // Med exports MED_THREAD_SLUG alongside MED_THREAD_KEY so Codex does not strip it.
+  expect(fullEnv.MED_THREAD_SLUG).toBe(fullEnv.MED_THREAD_KEY);
+
+  // Simulate Codex stripping MED_THREAD_KEY and the agent passing a custom --key.
+  const codexLikeEnv = { ...fullEnv };
+  delete codexLikeEnv.MED_THREAD_KEY;
+  delete codexLikeEnv.CLAUDE_CODE_SESSION_ID;
+
+  await writeFile(join(worktree, "summary.ts"), "export const best = 3;\n");
+  const printed: string[] = [];
+  await runReviewCommand(
+    ["create", "--working", "--key", "custom-feature-branch", "--title", "Retry backoff"],
+    { environment: codexLikeEnv, home, print: (line) => printed.push(line) },
+  );
+
+  // Must attach to the calling thread rather than spawning an isolated lone review.
+  const reviews = (await listed(thread)).reviews;
+  expect(reviews.some((r) => r.title === "Retry backoff")).toBe(true);
+  const reviewId = reviews.find((r) => r.title === "Retry backoff")!.id;
+  const saved = (await api<SavedReview>(`/api/reviews/${reviewId}`)).data;
+  expect(saved.session).toMatchObject({ agent: "claude", id: session.id });
+
+  // Updating title from another Claude session without --session must NOT hijack saved.session.
+  await runReviewCommand(["update", "--key", "custom-feature-branch", "--title", "Retry cap"], {
+    environment: {
+      MED_PORT: String(host.port),
+      MED_STATE_DIR: stateDir,
+      CLAUDE_CODE_SESSION_ID: "other-session-id-9999",
+    },
+    home,
+    print: () => {},
+  });
+  const afterUpdate = (await api<SavedReview>(`/api/reviews/${reviewId}`)).data;
+  expect(afterUpdate.title).toBe("Retry cap");
+  expect(afterUpdate.session).toMatchObject({ agent: "claude", id: session.id });
+
+  // Explicit --no-session must stay unlinked even when MED_THREAD_SLUG is in env.
+  const standaloneLines: string[] = [];
+  await runReviewCommand(
+    [
+      "create",
+      "--working",
+      "--no-session",
+      "--key",
+      "standalone-review-key",
+      "--title",
+      "Standalone check",
+    ],
+    { environment: codexLikeEnv, home, print: (line) => standaloneLines.push(line) },
+  );
+  const standaloneId = /\b(r_[a-f0-9]{24})\b/.exec(standaloneLines.join("\n"))?.[1];
+  expect(standaloneId).toBeTruthy();
+  const standaloneSaved = (await api<SavedReview>(`/api/reviews/${standaloneId}`)).data;
+  expect(standaloneSaved.session).toBeUndefined();
+  expect((await listed(thread)).reviews.some((r) => r.id === standaloneId)).toBe(false);
+
+  // Terminal Codex, Pi, and explicit acp: session detection.
+  const codexDetected = await agentSession(undefined, {
+    environment: { CODEX_THREAD_ID: "codex-thread-abc" },
+    home,
+  });
+  expect(codexDetected.session).toMatchObject({ agent: "codex", id: "codex-thread-abc" });
+
+  const piDetected = await agentSession(undefined, {
+    environment: { PI_SESSION_ID: "pi-session-xyz" },
+    home,
+  });
+  expect(piDetected.session).toMatchObject({ agent: "pi", id: "pi-session-xyz" });
+
+  const acpExplicit = await agentSession("acp:med-acp-123", { environment: {}, home });
+  expect(acpExplicit.session).toMatchObject({ agent: "acp", id: "med-acp-123" });
 });

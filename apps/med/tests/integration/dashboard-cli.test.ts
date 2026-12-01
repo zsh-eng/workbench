@@ -13,6 +13,10 @@ beforeEach(async () => {
   vi.stubEnv("MED_PORT", "");
   vi.stubEnv("MED_STATE_DIR", "");
   vi.stubEnv("MED_THREAD_KEY", "");
+  vi.stubEnv("MED_THREAD_SLUG", "");
+  vi.stubEnv("CLAUDE_CODE_SESSION_ID", "");
+  vi.stubEnv("CODEX_THREAD_ID", "");
+  vi.stubEnv("PI_SESSION_ID", "");
   folder = await realpath(await mkdtemp(join(tmpdir(), "med-dashboard-cli-")));
 });
 afterEach(async () => {

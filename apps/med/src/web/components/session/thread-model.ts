@@ -26,15 +26,25 @@ export function isMedWait(call: ToolItem["call"]) {
 }
 
 /** The skill's `med review create` or `update`: the agent hands off a review. */
-const MED_HANDOFF = /(?:^|[\s;&|(])(?:\S*\/)?med review (?:create|update)\b/;
+export const MED_HANDOFF =
+  /(?:^|[;&|(\n])\s*(?:[A-Za-z_]\w*=\S+\s+)*(?:\S*\/)?med\s+review\s+(?:create|update)\b/;
+const HELP_FLAG = /(?:^|\s)(?:--help|-h)(?:\s|$)/;
+/** Arguments belonging to the matched `med review create|update` invocation,
+ * stopping before any heredoc, newline, or shell command separator. */
+export function medHandoffArgs(cmd: string): string | undefined {
+  const match = MED_HANDOFF.exec(cmd);
+  if (!match) return undefined;
+  return cmd.slice(match.index + match[0].length).split(/<<|\n|&&|\|\||[;|]/, 1)[0]!;
+}
 /** A hand-off, which the thread shows as a card that opens the review. */
 export function isMedHandoff(call: ToolItem["call"]) {
   const input = call.rawInput as { command?: unknown } | undefined;
-  return (
-    call.status !== "failed" &&
-    typeof input?.command === "string" &&
-    MED_HANDOFF.test(input.command)
-  );
+  if (call.status === "failed" || typeof input?.command !== "string") return false;
+  const args = medHandoffArgs(input.command);
+  if (args === undefined) return false;
+  // Inspect only unquoted flags of the matched `med review` command for --help/-h.
+  const unquoted = args.replace(/(["'])(?:\\.|(?!\1).)*\1/g, "");
+  return !HELP_FLAG.test(unquoted);
 }
 
 /** Tool calls, with the calls of their subagents. */
@@ -136,7 +146,7 @@ export function fold(
   isOpen: (key: string) => boolean,
 ): Unit[] {
   const result: Unit[] = [];
-  for (let at = 0; at < list.length;) {
+  for (let at = 0; at < list.length; ) {
     let end = at + 1;
     while (end < list.length && !isPrompt(list[end]!)) end++;
     const turn = list.slice(at, end);

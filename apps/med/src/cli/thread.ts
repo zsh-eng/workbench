@@ -371,7 +371,8 @@ export async function runThreadCommand(
       );
     // A message from another thread that Med started names it, and says
     // that an agent sent it, not the user: the agent reads it as a report.
-    const from = (options.environment ?? process.env).MED_THREAD_KEY;
+    const env = options.environment ?? process.env;
+    const from = env.MED_THREAD_SLUG || env.MED_THREAD_KEY;
     if (from) {
       if ((await threadByKey(call, from).catch(() => undefined)) === id)
         throw new Error("A thread can't send a message to itself.");
@@ -442,9 +443,8 @@ async function waitForThreads(
   const byKey = (key: string) => threadByKey(call, key);
   const named = [...command.ids!, ...(await Promise.all(command.keys!.map(byKey)))];
   // Without names: every tab but the caller's own thread.
-  const own = environment.MED_THREAD_KEY
-    ? await byKey(environment.MED_THREAD_KEY).catch(() => undefined)
-    : undefined;
+  const threadKeyEnv = environment.MED_THREAD_SLUG || environment.MED_THREAD_KEY;
+  const own = threadKeyEnv ? await byKey(threadKeyEnv).catch(() => undefined) : undefined;
   const deadline = Date.now() + command.timeout! * 1000;
   let version: string | undefined;
   let ids: string[] | undefined;

@@ -29,8 +29,11 @@ it("gives another state folder its own port, and names it in the advice it print
     MED_STATE_DIR: state,
     MED_PORT: "",
     CLAUDE_CODE_SESSION_ID: "",
+    CODEX_THREAD_ID: "",
+    PI_SESSION_ID: "",
     MED_SESSION: "",
     MED_THREAD_KEY: "",
+    MED_THREAD_SLUG: "",
     MED_THREAD_REPO: "",
   };
   const med = (...args: string[]) => exec("bun", [cli, ...args], { env, timeout: 60_000 });

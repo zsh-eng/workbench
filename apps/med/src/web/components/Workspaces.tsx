@@ -480,6 +480,39 @@ export function useThreadReviews(id: string | undefined): readonly ThreadReview[
   return useThread(id)?.reviews ?? NO_REVIEWS;
 }
 
+const EMPTY_TITLES: ReadonlyMap<string, string> = new Map();
+/** Live titles of every review (and thread) across all open threads in Med.
+ * Returns a stable Map reference unless any review/thread ID or title changed. */
+export function useAllReviewTitles(): ReadonlyMap<string, string> {
+  const store = use(Threads);
+  const cache = useRef<{ sig: string; map: ReadonlyMap<string, string> }>({
+    sig: "",
+    map: EMPTY_TITLES,
+  });
+  return useSyncExternalStore(store.subscribe, () => {
+    const entries = store.get();
+    if (!entries.size) return EMPTY_TITLES;
+    const parts: string[] = [];
+    for (const thread of entries.values()) {
+      parts.push(`${thread.id}\0${thread.title}`);
+      for (const review of thread.reviews ?? NO_REVIEWS) {
+        parts.push(`${review.id}\0${review.title}`);
+      }
+    }
+    const sig = parts.join("\n");
+    if (sig === cache.current.sig) return cache.current.map;
+    const map = new Map<string, string>();
+    for (const thread of entries.values()) {
+      map.set(thread.id, thread.title);
+      for (const review of thread.reviews ?? NO_REVIEWS) {
+        map.set(review.id, review.title);
+      }
+    }
+    cache.current = { sig, map };
+    return map;
+  });
+}
+
 /** A pull request that Med adds to the workspace's thread, with its job. */
 export interface AddingPull {
   url: string;
@@ -694,6 +727,12 @@ const reviewEvent = z.object({
 });
 
 type ReviewEvent = z.infer<typeof reviewEvent>;
+/** A metadata-only update to an existing review (title, guide, refresh, version):
+ * refreshes mounted controllers without opening tabs or switching active reviews. */
+const reviewUpdatedEvent = z.object({
+  type: z.literal("review-updated"),
+  id: z.string(),
+});
 /** A page that an agent shows the reader, as `med dashboard open` does: a
  * dashboard with the values it asked for, and the agent's thread, if any. */
 const showEvent = z.object({
@@ -715,6 +754,7 @@ async function listenForReviews(
   signal: AbortSignal,
   onReview: (review: ReviewEvent) => void,
   onShow: (show: DashboardShow) => void,
+  onReviewUpdated: (id: string) => void,
 ) {
   const api = createApi(fetcher, readBrowserToken());
   let attempt = 0;
@@ -733,6 +773,11 @@ async function listenForReviews(
                 .object({ path: z.string(), thread: z.string().optional() })
                 .safeParse(JSON.parse(event.data));
               if (show.success) onShow(show.data);
+              return;
+            }
+            if (event.event === "review-updated") {
+              const updated = reviewUpdatedEvent.safeParse(JSON.parse(event.data));
+              if (updated.success) onReviewUpdated(updated.data.id);
               return;
             }
             if (event.event !== "review") return;
@@ -1060,10 +1105,12 @@ export function WorkspaceHost({
         },
         false,
       );
-      // A new iteration: the review marks itself unread again and reloads.
-      if (known && updated) {
-        if (!here && store.getSnapshot().active !== workspace) store.setUnread(workspace, true);
-        window.dispatchEvent(new CustomEvent(REVIEW_UPDATED, { detail: { id } }));
+      // A new iteration or review mutation: mark unread if away and notify all
+      // mounted controllers (including warm-mounted workspaces).
+      if (updated) {
+        if (known && !here && store.getSnapshot().active !== workspace)
+          store.setUnread(workspace, true);
+        if (id) window.dispatchEvent(new CustomEvent(REVIEW_UPDATED, { detail: { id } }));
       }
       if (here) show(workspace);
     };
@@ -1080,10 +1127,14 @@ export function WorkspaceHost({
       if (`${location.pathname}${location.search}` !== path) history.pushState(null, "", path);
       window.dispatchEvent(new PopStateEvent("popstate"));
     };
+    const notifyUpdated = (id: string) =>
+      window.dispatchEvent(new CustomEvent(REVIEW_UPDATED, { detail: { id } }));
     const others = new BroadcastChannel(WINDOW_CHANNEL);
     others.onmessage = (event: MessageEvent) => {
       const shown = showEvent.safeParse(event.data);
       if (shown.success) return showDashboard(shown.data);
+      const updated = reviewUpdatedEvent.safeParse(event.data);
+      if (updated.success) return notifyUpdated(updated.data.id);
       const review = reviewEvent.safeParse(event.data);
       if (review.success) receive(review.data);
     };
@@ -1100,6 +1151,10 @@ export function WorkspaceHost({
           if (!show.success) return;
           others.postMessage(show.data);
           showDashboard(show.data);
+        },
+        (id) => {
+          others.postMessage({ type: "review-updated", id });
+          notifyUpdated(id);
         },
       );
     // One window holds the channel and passes reviews to the others, so each
@@ -2290,7 +2345,15 @@ function createControllerPool(
         (entry.listed || entry.controller.getSnapshot().apart)
       ) {
         entry.reviewId = reviewId;
-        void entry.controller.attachSavedReview(reviewId);
+        const targetEntry = entry;
+        void entry.controller.attachSavedReview(reviewId).then((attached) => {
+          if (
+            !attached &&
+            live.get(workspace.id) === targetEntry &&
+            targetEntry.reviewId === reviewId
+          )
+            targetEntry.reviewId = undefined;
+        });
       }
       // Another review of the thread takes the controller's place. The
       // workspace's view stays mounted, so what it owns stays too: its open
