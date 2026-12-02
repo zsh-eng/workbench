@@ -1155,11 +1155,15 @@ export function App({
     () => (sessionOnScreen ? hideSession() : showPane("session")),
     [sessionOnScreen, hideSession, showPane],
   );
+  // History screen-restore window (`Back`, `Forward`, reload); cleared on any
+  // explicit user tab or secondary-sidebar toggle so it never bounces back.
+  const restoring = useRef<{ screen: Screen; until: number } | null>(null);
   // ⌘⇧B shows or hides the review, the pane at the right: the session is the
   // workspace's main view. With the session hidden, hiding the review shows
   // the session again, as the review's Restore does.
   const toggleReview = useCallback(() => {
     if (!threadLayout) return;
+    restoring.current = null;
     if (!reviewVisible) return showPane("review");
     if (!sessionVisible) showPane("session");
     closePane("review");
@@ -1331,6 +1335,7 @@ export function App({
   const reviewId = state.review?.id;
   const explicitReveal = useRef(false);
   useEffect(() => {
+    if (!reviewVisible) return;
     if (fileState.active !== "changes" && fileState.active !== "guide") return;
     if (explicitReveal.current) {
       explicitReveal.current = false;
@@ -1350,7 +1355,7 @@ export function App({
       cancelAnimationFrame(frame);
       restoringScroll.current = true;
     };
-  }, [fileState.active, streamScope, reviewId]);
+  }, [fileState.active, streamScope, reviewId, reviewVisible]);
   const metadataRows = useRef(new Map<string, HTMLDivElement>());
   const filterRef = useRef<HTMLInputElement>(null);
   const findRef = useRef<HTMLInputElement>(null);
@@ -1766,10 +1771,10 @@ export function App({
     (id: string) => {
       const active = fileWorkspace.getSnapshot().active;
       if (active === "guide" && streamFilesRef.current.some((file) => file.id === id)) return;
-      explicitReveal.current = active !== "changes";
+      explicitReveal.current = active !== "changes" || !reviewVisible;
       fileWorkspace.select("changes");
     },
-    [fileWorkspace],
+    [fileWorkspace, reviewVisible],
   );
   const reveal = useCallback(
     (id: string) => {
@@ -2269,7 +2274,6 @@ export function App({
   // or Forward reaches shows them again, with no step of its own.
   const inView = useWorkspaceInView();
   const entryReview = entry?.kind === "thread" ? entry.reviewId : undefined;
-  const restoring = useRef<{ screen: Screen; until: number } | null>(null);
   const showScreen = useRef<(screen: Screen) => void>(() => {});
   useEffect(() => {
     showScreen.current = (screen) => {
@@ -6372,6 +6376,7 @@ export function App({
   // thread fills the workspace again.
   const choosePage = (value: string) => {
     if (reviewVisible && value === shownPage && threadLayout) {
+      restoring.current = null;
       if (!sessionVisible) showPane("session");
       closePane("review");
     } else {
@@ -6856,6 +6861,7 @@ export function App({
       ariaLabel: "Review",
       icon: "diff",
       fixed: !threadLayout,
+      ...(threadLayout && { onClose: toggleReview }),
       // While the session hides (or is dropped by narrow width), Restore brings it back.
       ...(!sessionOnScreen &&
         (state.savedReview || hasSessions) && {

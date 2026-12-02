@@ -845,3 +845,83 @@ test("with Antigravity turned off (MED_AGY=0), Med does not offer it or continue
     await terminal.end();
   }
 });
+
+test("Pi reviews and aliased pi-<uuid> routes stay attached to the canonical acp-<med-uuid> thread without spawning a second Pi process", async () => {
+  const { api, home, repo, stateDir, thread, start } = await fixture();
+  const session = await start("pi");
+  expect(session.thread).toBe(`acp-${session.id}`);
+  await session.until((state) => state.status === "idle" && state.settings.length > 0);
+  const replies = await thread(session.id);
+
+  // Trigger one turn so fake-pi persists its native session file with its own UUID.
+  await session.act({ action: "prompt", text: "Say hello." });
+  await vi.waitFor(() => expect(replies().at(-1)).toContain("Say hello."));
+  await session.until((state) => state.status === "idle");
+
+  const records = JSON.parse(
+    await readFile(join(stateDir, "owned-sessions.json"), "utf8"),
+  ) as Record<string, { agentSessionId?: string }>;
+  const piId = records[session.id]?.agentSessionId;
+  expect(piId).toBeTruthy();
+  expect(piId).not.toBe(session.id);
+
+  const runsBefore = (await readFile(join(home, "pi-runs.jsonl"), "utf8"))
+    .trim()
+    .split("\n")
+    .filter(Boolean).length;
+
+  // 1. Creating a review with Pi's inner session ID canonicalizes to `acp-<med-uuid>`.
+  const createdByInner = await api<{ id: string; session?: { agent: string; id: string } }>(
+    "/api/reviews",
+    {
+      title: "Pi inner handoff",
+      key: "pi-inner-handoff",
+      session: { agent: "pi", id: piId!, cwd: repo },
+      targets: [{ repo, comparison: { kind: "working" } }],
+    },
+  );
+  expect(createdByInner.status).toBe(200);
+  expect(createdByInner.data.session).toMatchObject({ agent: "acp", id: session.id });
+
+  // 2. Creating a review with `callerThreadId` + custom `--key` attaches to `acp-<med-uuid>`.
+  const createdByCaller = await api<{ id: string; session?: { agent: string; id: string } }>(
+    "/api/reviews",
+    {
+      title: "Pi caller handoff",
+      key: "custom-pi-review-key",
+      callerThreadId: session.thread,
+      targets: [{ repo, comparison: { kind: "working" } }],
+    },
+  );
+  expect(createdByCaller.status).toBe(200);
+  expect(createdByCaller.data.session).toMatchObject({ agent: "acp", id: session.id });
+
+  // Both reviews appear in the sidebar under `acp-<med-uuid>`, with no split `pi-<piId>` tab.
+  const list = (await api<ThreadList>("/api/threads")).data.threads;
+  expect(list.some((entry) => entry.id === `pi-${piId}`)).toBe(false);
+  const canonicalTab = list.find((entry) => entry.id === session.thread);
+  expect(canonicalTab?.reviews.map((r) => r.id)).toEqual(
+    expect.arrayContaining([createdByInner.data.id, createdByCaller.data.id]),
+  );
+
+  // 3. Opening `pi-<piId>` redirects to canonical `acp-<med-uuid>`.
+  const opened = await api<{ thread: { id: string } }>(`/api/threads/pi-${piId}/open`, {});
+  expect(opened.status).toBe(200);
+  expect(opened.data.thread.id).toBe(session.thread);
+
+  // 4. Sending a message to `pi-<piId>` routes to the existing canonical runner
+  //    without spawning a second Pi process, and appears on `acp-<med-uuid>`'s stream.
+  const sent = await api(`/api/sessions/pi-${piId}/agent/messages`, {
+    text: "Via aliased route.",
+    noteIds: [],
+  });
+  expect(sent.status).toBe(200);
+  await vi.waitFor(() => expect(replies().at(-1)).toContain("Via aliased route."));
+  await session.until((state) => state.status === "idle");
+
+  const runsAfter = (await readFile(join(home, "pi-runs.jsonl"), "utf8"))
+    .trim()
+    .split("\n")
+    .filter(Boolean).length;
+  expect(runsAfter).toBe(runsBefore);
+});

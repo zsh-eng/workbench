@@ -1136,13 +1136,24 @@ function AgentView({
   const content = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   const prevAgentId = useRef(agent.id);
+  const positionedAgent = useRef<string | null>(null);
+  const savedTop = useRef(0);
   const initialAgentSig = useRef<string | null>(null);
+  const live = agent.call.status === "pending" || agent.call.status === "in_progress";
   const agentSig = useMemo(() => {
     const tail = agent.items.at(-1);
     if (!tail) return "";
     if (tail.kind === "agent" || tail.kind === "thought")
       return `${agent.items.length}:${tail.id}:${tail.text.length}`;
-    if (tail.kind === "tool") return `${agent.items.length}:${tail.id}:${tail.call.status}`;
+    if (tail.kind === "tool") {
+      const outLen = tail.call.content.reduce(
+        (sum, part) =>
+          sum +
+          (part.type === "content" && part.content.type === "text" ? part.content.text.length : 0),
+        0,
+      );
+      return `${agent.items.length}:${tail.id}:${tail.call.status}:${outLen}:${tail.items.length}`;
+    }
     return `${agent.items.length}:${tail.id}`;
   }, [agent.items]);
   useLayoutEffect(() => {
@@ -1156,7 +1167,6 @@ function AgentView({
     if (initialAgentSig.current === null) initialAgentSig.current = agentSig;
     else if (initialAgentSig.current !== agentSig && stuck.current) stuck.current = false;
   }, [agent.id, agentSig]);
-  const live = agent.call.status === "pending" || agent.call.status === "in_progress";
   // Whether the subagent works, for its view's glide.
   const working = useRef(live);
   useLayoutEffect(() => {
@@ -1188,7 +1198,15 @@ function AgentView({
     const node = scroller.current;
     const inner = content.current;
     if (!node || !inner) return;
-    node.scrollTop = node.scrollHeight;
+    // Scroll to the end only the first time this subagent opens; hiding and
+    // re-showing via <Activity> restores the reader's saved scroll position.
+    if (positionedAgent.current !== agent.id) {
+      positionedAgent.current = agent.id;
+      node.scrollTop = node.scrollHeight;
+      savedTop.current = node.scrollTop;
+    } else {
+      node.scrollTop = savedTop.current;
+    }
     // Start at the end once on open (letting initial Markdown finish laying out),
     // then keep the reader's scroll position without pinning on new chunks.
     const glide = glideContent(inner, OVERSCAN);
@@ -1202,10 +1220,13 @@ function AgentView({
     };
     const reader = followEnd(node, stuck, letGo, false);
     const onScroll = () => {
+      if (!node.clientHeight) return;
       reader.check();
       letGo();
+      savedTop.current = node.scrollTop;
     };
     const observer = new ResizeObserver(() => {
+      if (!node.clientHeight) return;
       reader.check();
       if (stuck.current) {
         const from = node.scrollTop;
@@ -1213,6 +1234,7 @@ function AgentView({
         if (working.current && node.clientHeight === height) glide.moved(node.scrollTop - from);
       }
       height = node.clientHeight;
+      savedTop.current = node.scrollTop;
       reader.wrote();
     });
     observer.observe(inner);
@@ -1260,6 +1282,7 @@ function AgentView({
       </div>
       <div
         ref={scroller}
+        data-keeps-place=""
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         tabIndex={0}
         {...slim(stylex.props(styles.scroller))}
@@ -1604,9 +1627,25 @@ export function SessionThread({
   const [sized, setSized] = useState(false);
 
   // The latest values for the scroll and resize handlers.
-  const latest = useRef({ model, metrics, range: { start, end }, earlier, shift, settled });
+  const latest = useRef({
+    model,
+    metrics,
+    range: { start, end },
+    earlier,
+    shift,
+    settled,
+    running: snapshot.running,
+  });
   useLayoutEffect(() => {
-    latest.current = { model, metrics, range: { start, end }, earlier, shift, settled };
+    latest.current = {
+      model,
+      metrics,
+      range: { start, end },
+      earlier,
+      shift,
+      settled,
+      running: snapshot.running,
+    };
   });
 
   // The first unit that starts in view, and how far the view is below its
@@ -1627,6 +1666,7 @@ export function SessionThread({
     hold(key: string): void;
     toEnd(sync: boolean): void;
     syncScroll(): void;
+    stopGlide(): void;
   } | null>(null);
   // Units on screen report later changes, as when their Markdown arrives.
   const observer = useRef<ResizeObserver | null>(null);
@@ -1698,6 +1738,9 @@ export function SessionThread({
 
   // The thread's sizes come from a hidden sample of its parts. They change
   // with the width, the theme, and fonts that finish loading.
+  // Marks a width/font metrics change until `restore()` completes so a browser
+  // scrollTop clamp during secondary-sidebar widen never overwrites `anchor`.
+  const pendingResize = useRef(false);
   const readProbe = useCallback(
     (force = false) => {
       const element = probe.current;
@@ -1706,6 +1749,7 @@ export function SessionThread({
       knownMetrics.set(themeId, next);
       const current = latest.current.metrics;
       if (!force && current && JSON.stringify(current) === JSON.stringify(next)) return;
+      if (current) pendingResize.current = true;
       // Heights of units out of view were for the old width or fonts.
       for (const key of heights.measured.keys())
         if (!heights.elements.has(key)) heights.measured.delete(key);
@@ -1732,26 +1776,66 @@ export function SessionThread({
   }, [readProbe]);
 
   // Signature of the tail of the loaded thread so initial open can finish laying
-  // out (e.g., async Mermaid diagrams) while any subsequent new message or streamed
-  // chunk immediately releases initial bottom-follow before scroll/Activity effects run.
+  // out (e.g., async Mermaid diagrams) while any subsequent new message, running
+  // turn, or streamed chunk immediately releases initial bottom-follow.
   const initialOpenSig = useRef<string | null>(null);
   const tailSignature = useMemo(() => {
     if (!all.length) return "";
     const tail = all.at(-1)!;
-    if ("work" in tail) return `${all.length}:${tail.key}:${tail.work.length}`;
-    if ("explore" in tail) return `${all.length}:${tail.key}:${tail.explore.length}`;
+    const toolLen = (item: SessionItem) =>
+      item.kind === "tool"
+        ? item.call.content.reduce(
+            (sum, part) =>
+              sum +
+              (part.type === "content" && part.content.type === "text"
+                ? part.content.text.length
+                : 0),
+            0,
+          ) + item.items.length
+        : 0;
+    if ("work" in tail) {
+      const last = tail.work.at(-1);
+      const lastLen = !last
+        ? 0
+        : "item" in last
+          ? last.item.kind === "thought" || last.item.kind === "agent"
+            ? last.item.text.length
+            : toolLen(last.item)
+          : "explore" in last
+            ? last.explore.reduce((sum, entry) => sum + toolLen(entry), 0)
+            : 0;
+      return `${all.length}:${tail.key}:${tail.work.length}:${lastLen}`;
+    }
+    if ("explore" in tail) {
+      const last = tail.explore.at(-1);
+      return `${all.length}:${tail.key}:${tail.explore.length}:${last ? toolLen(last) : 0}`;
+    }
     const item = tail.item;
     if (item.kind === "agent" || item.kind === "thought")
       return `${all.length}:${tail.key}:${item.text.length}`;
     if (item.kind === "user") return `${all.length}:${tail.key}:${promptText(item).length}`;
-    if (item.kind === "tool") return `${all.length}:${tail.key}:${item.call.status}`;
+    if (item.kind === "tool")
+      return `${all.length}:${tail.key}:${item.call.status}:${toolLen(item)}`;
     return `${all.length}:${tail.key}`;
   }, [all]);
+  const prevRunning = useRef(snapshot.running);
   useLayoutEffect(() => {
+    const startedTurn = snapshot.running && !prevRunning.current;
+    prevRunning.current = snapshot.running;
+    // When an already-settled idle thread starts a new turn, release bottom-follow
+    // immediately so mounting Thinking/Working or streaming output never pins.
+    if (settled && startedTurn && stuck.current) {
+      stuck.current = false;
+      list.current?.stopGlide();
+    }
     if (!tailSignature) return;
-    if (initialOpenSig.current === null) initialOpenSig.current = tailSignature;
-    else if (initialOpenSig.current !== tailSignature && stuck.current) stuck.current = false;
-  }, [tailSignature]);
+    if (initialOpenSig.current === null) {
+      initialOpenSig.current = tailSignature;
+    } else if (initialOpenSig.current !== tailSignature && stuck.current) {
+      stuck.current = false;
+      list.current?.stopGlide();
+    }
+  }, [tailSignature, settled, snapshot.running]);
 
   // Track effect teardown from React <Activity mode="hidden"> so re-showing restores anchor.
   const effectHidden = useRef(false);
@@ -1938,9 +2022,13 @@ export function SessionThread({
       }
       const resumedFromHidden = wasHidden;
       wasHidden = false;
+      const maxScroll = Math.max(0, node.scrollHeight - node.clientHeight);
+      const clamped = recorded > maxScroll + 1 && Math.abs(node.scrollTop - maxScroll) <= 1;
+      const fromResize = pendingResize.current || clamped;
+      pendingResize.current = false;
       // The view moved since its anchor: a reader's scroll whose event has
-      // not come yet, or the browser's clamp. The new place is the anchor.
-      if (!resumedFromHidden && moved(node.scrollTop, recorded)) {
+      // not come yet. Ignore browser scrollTop clamps caused by pane widening.
+      if (!resumedFromHidden && !fromResize && moved(node.scrollTop, recorded)) {
         reader.check();
         if (!stuck.current) {
           record();
@@ -1965,6 +2053,9 @@ export function SessionThread({
         index.get(`explore-${saved.key}`) ??
         (saved.key.startsWith("explore-")
           ? index.get(saved.key.slice("explore-".length))
+          : undefined) ??
+        (saved.key.startsWith("streaming-")
+          ? index.get(saved.key.slice("streaming-".length))
           : undefined);
       if (at === undefined) return;
       // A unit on the page keeps its place by where it is, or its part is;
@@ -1972,9 +2063,11 @@ export function SessionThread({
       const unit = heights.elements.get(saved.key);
       const edge = viewEdge();
       const kept = saved.part && partMove(saved.part.unit, saved.part.place, edge);
-      // The part went, as when its unit's Markdown rendered: the unit keeps
-      // the place, and the part now at the top keeps it from here.
-      const lost = !!saved.part && kept === undefined;
+      // The part went (as when its unit's Markdown rendered), or the anchor was
+      // recorded before its unit mounted (e.g. a fast scrollbar jump): upgrade
+      // to the part now at the top so width changes anchor to the exact paragraph.
+      const needsPart =
+        (!!saved.part && kept === undefined) || (!saved.part && !!unit && saved.delta > 0);
       const move =
         kept ?? (unit ? unit.getBoundingClientRect().top + saved.delta - edge : undefined);
       const target =
@@ -1986,7 +2079,7 @@ export function SessionThread({
         reader.wrote();
       }
       recorded = node.scrollTop;
-      if (lost) record();
+      if (needsPart) record();
       setAtBottom(atEnd(node));
     };
     const place = (sync: boolean) => {
@@ -2079,7 +2172,17 @@ export function SessionThread({
       anchor.current = { key, delta: viewTop() - offsets[at]! };
       recorded = node.scrollTop;
     };
-    list.current = { record, restore, place, loadEarlier, go, hold, toEnd, syncScroll };
+    list.current = {
+      record,
+      restore,
+      place,
+      loadEarlier,
+      go,
+      hold,
+      toEnd,
+      syncScroll,
+      stopGlide: () => glide.stop(),
+    };
     const keep = (event: Event) => {
       const unit = (event.target as Element).closest<HTMLElement>("[data-unit]");
       if (unit?.dataset.unit !== undefined) hold(unit.dataset.unit);
@@ -2118,6 +2221,9 @@ export function SessionThread({
       // kept. The page can have changed since, as when a reply above renders
       // its Markdown, and the units report their heights only after this
       // event: read from the page, the anchor would take that shift.
+      const maxScroll = Math.max(0, node.scrollHeight - node.clientHeight);
+      const clamped = recorded > maxScroll + 1 && Math.abs(node.scrollTop - maxScroll) <= 1;
+      if (pendingResize.current || clamped) return;
       if (moved(node.scrollTop, recorded)) record();
       place(true);
       loadEarlier();
@@ -2557,8 +2663,9 @@ export function SessionThread({
         if (unit.item.kind === "agent") continue;
         break;
       }
-      if (unit.item.sent?.delivery !== "sending" || sending.has(unit.item.id)) continue;
-      sending.add(unit.item.id);
+      const sentKey = unit.item.sent?.id ?? unit.item.id;
+      if (unit.item.sent?.delivery !== "sending" || sending.has(sentKey)) continue;
+      sending.add(sentKey);
       sent = true;
     }
     if (sent) list.current?.toEnd(false);
