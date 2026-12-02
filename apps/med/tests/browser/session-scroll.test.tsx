@@ -423,6 +423,23 @@ test("a new width keeps the text at the view's top in a reply taller than the vi
     expect(after.text).toBe(before.text);
     expect(Math.abs(after.offset - before.offset)).toBeLessThan(LINE_CHARACTERS);
   }
+  // Widening from a narrow pane (like closing the secondary sidebar) in the
+  // lower half of the thread shrinks scrollHeight sharply and clamps scrollTop;
+  // the browser clamp must not abandon the reader's anchor and jump to bottom.
+  mount!.style.width = "420px";
+  await settled();
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true }));
+  scroller.scrollTop = Math.round(scroller.scrollHeight * 0.72);
+  await settled();
+  // Position clearly inside the visible reply (away from a 4px paragraph seam).
+  scroller.scrollTop += 40;
+  await settled();
+  const narrowBefore = paragraph();
+  mount!.style.width = "1280px";
+  await settled();
+  const wideAfter = paragraph();
+  expect(wideAfter.text).toBe(narrowBefore.text);
+  expect(Math.abs(wideAfter.offset - narrowBefore.offset)).toBeLessThan(LINE_CHARACTERS);
 });
 
 test("an update that renders during the reader's scroll does not pull the view back", async () => {

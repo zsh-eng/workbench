@@ -803,6 +803,11 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       const review = await savedReviews.get(id);
       return review.session && threadSession(sessionKey(review.session));
     }
+    // If this session key names an inner agent ID owned by a canonical ACP/Pi
+    // runner (e.g. `pi-<pi-uuid>` -> `acp-<med-uuid>`), route to the canonical
+    // session so SSE streams and messages never split or spawn a duplicate Pi.
+    const canonical = ownedSessions.sessionOfAgentId(parsed.agent, parsed.id);
+    if (canonical && canonical.id !== parsed.id) return canonical;
     // Only a session that Med lists: one it keeps or runs, one that handed
     // off a review, or one it found. Med does not read other transcripts.
     const kept = store.entry(id)?.session ?? ownedSessions.get(parsed.id)?.session;
@@ -2246,7 +2251,13 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             url.pathname,
           );
         if (agentRoute) {
-          const threadId = agentRoute[1]!;
+          const rawThreadId = agentRoute[1]!;
+          // Canonicalize aliased session keys (e.g. `pi-<pi-uuid>` -> `acp-<med-uuid>`)
+          // once for every agent inbox route (GET, SSE, messages, take, send-now, delete-comments).
+          const canonicalOwned = REVIEW_ID.test(rawThreadId)
+            ? undefined
+            : ownedSessions.sessionOfThreadId(rawThreadId);
+          const threadId = canonicalOwned ? sessionKey(canonicalOwned) : rawThreadId;
           const action = agentRoute[2];
           const inboxState = () => threadInbox(threadId);
           if (!action && request.method === "GET") {
@@ -2510,7 +2521,13 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             .parse(await readBody(request));
           // A review's ID, or a thread's (`med thread adopt --open`).
           const bundle = REVIEW_ID.test(input.id) ? await savedReviews.get(input.id) : undefined;
-          const thread = bundle ? threadOfReview(bundle) : input.id;
+          const resolvedByAlias = bundle
+            ? ((await threads.threadOf(bundle.id)) ?? threadOfReview(bundle))
+            : (() => {
+                const owned = ownedSessions.sessionOfThreadId(input.id);
+                return owned ? sessionKey(owned) : input.id;
+              })();
+          const thread = resolvedByAlias;
           const title = bundle?.title ?? (await threads.open(thread)).title;
           const event = {
             type: "review",
@@ -2673,18 +2690,24 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             const parsedInput = savedReviewCreateSchema.parse(
               await readBody(request, MAX_GUIDE_BODY * 2),
             );
-            const { callerKey, noSession, ...input } = parsedInput;
+            const { callerKey, callerThreadId, noSession, ...input } = parsedInput;
             // Attach to the calling Med-owned session cleanly unless explicitly opted out:
-            // 1. `callerKey` (from MED_THREAD_SLUG / MED_THREAD_KEY) keeps the review
-            //    in the calling thread even when the agent passed a custom `--key`
-            //    and resolves Pi/ACP runners to their canonical `acp-<id>` thread.
-            // 2. Otherwise, canonicalize detected sessions (CLAUDE_CODE_SESSION_ID,
+            // 1. `callerThreadId` (`MED_THREAD_ID`, e.g. `acp-<uuid>`) uniquely identifies
+            //    the calling runner even when multiple threads share a slug or Pi has an
+            //    inner session ID.
+            // 2. `callerKey` (`MED_THREAD_SLUG` / `MED_THREAD_KEY`) keeps the review in
+            //    the calling thread even when the agent passed a custom `--key`.
+            // 3. Otherwise, canonicalize detected sessions (CLAUDE_CODE_SESSION_ID,
             //    CODEX_THREAD_ID, PI_SESSION_ID) through `ownedSessions` if owned.
-            // 3. Fallback: match `input.key` against owned sessions.
+            // 4. Fallback: match `input.key` against owned sessions.
             if (noSession) {
               delete input.session;
             } else {
-              const ownedByCaller = callerKey ? ownedSessions.sessionOfKey(callerKey) : undefined;
+              const ownedByThread = callerThreadId
+                ? ownedSessions.sessionOfThreadId(callerThreadId)
+                : undefined;
+              const ownedByCaller =
+                ownedByThread ?? (callerKey ? ownedSessions.sessionOfKey(callerKey) : undefined);
               if (
                 ownedByCaller &&
                 (!input.session ||
@@ -2701,7 +2724,18 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
               }
               if (!input.session) delete input.session;
             }
-            const review = await savedReviews.create(input, captureTarget, assertRequestAccess);
+            let review = await savedReviews.create(input, captureTarget, assertRequestAccess);
+            // Heal a pre-existing review whose stored session was a non-canonical
+            // alias (e.g. `pi:<pi-uuid>`) of this canonical `acp:<med-uuid>` session.
+            if (
+              review.session &&
+              input.session &&
+              sessionKey(review.session) !== sessionKey(input.session) &&
+              ownedSessions.sessionOfAgentId(review.session.agent, review.session.id)?.id ===
+                input.session.id
+            ) {
+              review = await savedReviews.details(review.id, { session: input.session });
+            }
             // A hand-off opens its thread as a tab, also a new version of an archived one.
             await threads.handedOff(review);
             send(review);
@@ -3186,7 +3220,9 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             const { key } = z.object({ key: reviewKeySchema }).parse(await readBody(request));
             const review = await savedReviews.byKey(key).catch(() => undefined);
             const running = ownedSessions.sessionOfKey(key);
-            const thread = review ? threadOfReview(review) : running && sessionKey(running);
+            const thread = review
+              ? ((await threads.threadOf(review.id)) ?? threadOfReview(review))
+              : running && sessionKey(running);
             if (!thread)
               throw new HostError("thread-not-found", `Med has no thread with key ${key}.`, 404);
             send({ thread });

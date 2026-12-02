@@ -292,11 +292,13 @@ export function usePaneTree({
   useEffect(() => {
     // Never persist an untouched default (`fresh`) layout: adoptPanes still owns it.
     if (!storageKey || current.fresh) return;
-    const timer = setTimeout(
-      () => write(STORAGE + storageKey, root ? JSON.stringify({ root, zoom }) : null),
-      150,
-    );
-    return () => clearTimeout(timer);
+    const persist = () => write(STORAGE + storageKey, root ? JSON.stringify({ root, zoom }) : null);
+    const timer = setTimeout(persist, 150);
+    window.addEventListener("pagehide", persist);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", persist);
+    };
   }, [storageKey, root, zoom, current.fresh]);
 
   // A change that leaves the layout as it was keeps the same state, so no

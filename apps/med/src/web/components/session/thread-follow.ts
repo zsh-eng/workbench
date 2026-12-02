@@ -83,8 +83,9 @@ export function followEnd(
     const was = stuck.current;
     if (distance < 0) {
       up = performance.now();
-      // Up lets go, unless the view is at its top.
-      if (node.scrollTop > 0) {
+      // Up lets go when scrolled past top, or always when autoPin is off so a
+      // short thread about to overflow does not pin once streaming begins.
+      if (node.scrollTop > 0 || !autoPin) {
         if (!fromSelection) heldBySelection = false;
         else if (stuck.current) heldBySelection = true;
         stuck.current = false;
@@ -100,8 +101,14 @@ export function followEnd(
     if (stuck.current !== was) changed();
   };
   const onWheel = (event: WheelEvent) => {
-    // A pinch is a wheel with Control, and a wheel across a wide block scrolls it.
-    if (!event.deltaY || event.ctrlKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
+    // A pinch is a wheel with Control; ignore horizontal-dominant downward wheels
+    // across wide blocks, but never ignore an upward vertical delta that scrolls up.
+    if (
+      !event.deltaY ||
+      event.ctrlKey ||
+      (event.deltaY > 0 && Math.abs(event.deltaX) > Math.abs(event.deltaY))
+    )
+      return;
     // A region inside the view that can scroll that way takes the wheel.
     for (
       let at = event.target instanceof Element ? event.target : null;

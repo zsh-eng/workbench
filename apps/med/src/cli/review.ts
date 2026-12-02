@@ -312,6 +312,7 @@ export async function parseReviewCommand(
   const environment = sessionOptions.environment ?? process.env;
   const owned = environment.MED_SESSION === "owned";
   const threadSlug = environment.MED_THREAD_SLUG || environment.MED_THREAD_KEY || undefined;
+  const threadId = environment.MED_THREAD_ID || undefined;
   const givenKey = values.key;
   values.key ??= threadSlug;
   values["state-dir"] ??= environment.MED_STATE_DIR || undefined;
@@ -510,9 +511,13 @@ export async function parseReviewCommand(
   // `noSession: true` so the host does not link via `input.key` fallback either.
   if (values["no-session"] || caller.left) {
     input = { ...(input as object), noSession: true };
-  } else if (threadSlug && values.session === undefined) {
-    const parsedCaller = reviewKeySchema.safeParse(threadSlug);
-    if (parsedCaller.success) input = { ...(input as object), callerKey: parsedCaller.data };
+  } else if (values.session === undefined) {
+    if (threadId && /^[A-Za-z0-9_-]{1,160}$/.test(threadId))
+      input = { ...(input as object), callerThreadId: threadId };
+    if (threadSlug) {
+      const parsedCaller = reviewKeySchema.safeParse(threadSlug);
+      if (parsedCaller.success) input = { ...(input as object), callerKey: parsedCaller.data };
+    }
   }
   const result = reviewManifestSchema.safeParse(input);
   if (!result.success)

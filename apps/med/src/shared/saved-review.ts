@@ -134,6 +134,14 @@ export const savedReviewCreateSchema = z.object({
    * used by the host to attach the review to the active session even when the
    * agent passed a custom `--key`. Not persisted on the review record. */
   callerKey: reviewKeySchema.optional(),
+  /** The calling Med-owned thread's canonical ID (`MED_THREAD_ID`, e.g.
+   * `acp-<uuid>`), used by the host to attach deterministically even when
+   * multiple threads share a key or a Pi runner has an inner session ID.
+   * Not persisted on the review record. */
+  callerThreadId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,160}$/)
+    .optional(),
   /** Explicitly opt out of host-side session inference (e.g. `--no-session` or
    * Claude subagent invocation). Not persisted on the review record. */
   noSession: z.boolean().optional(),

@@ -21,6 +21,7 @@ beforeEach(() => {
     "MED_STATE_DIR",
     "MED_THREAD_KEY",
     "MED_THREAD_SLUG",
+    "MED_THREAD_ID",
     "CLAUDE_CODE_SESSION_ID",
     "CODEX_THREAD_ID",
     "PI_SESSION_ID",

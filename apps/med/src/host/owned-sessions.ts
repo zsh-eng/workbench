@@ -23,6 +23,7 @@ import {
   type PermissionReply,
 } from "../shared/owned-session";
 import type { AgentSession } from "../shared/saved-review";
+import { parseSessionKey, sessionKey } from "../shared/threads";
 import { compactUpdate, findTranscript, transcriptPoint } from "./agent-transcripts";
 import { heldLocks, lockFolders, processCwd } from "./agent-locks";
 import { agyHistory, agyTitle } from "./agy-transcript";
@@ -206,6 +207,7 @@ const SESSION_VARIABLES = [
   "MED_STATE_DIR",
   "MED_THREAD_KEY",
   "MED_THREAD_SLUG",
+  "MED_THREAD_ID",
   "MED_THREAD_REPO",
 ];
 /** The environment of an agent that Med starts: Med's own with the login
@@ -1042,6 +1044,7 @@ export function startClaude(
         cwd,
         env: agentEnvironment({
           ...options.env?.(),
+          MED_THREAD_ID: sessionKey({ agent: "claude", id: sessionId }),
           ...(autoCompact ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(autoCompact) } : {}),
         }),
       },
@@ -1938,6 +1941,7 @@ export function startAcp(
   const restore = (checkpoint: any) => {
     if (!checkpoint?.state) return;
     acpSession = checkpoint.acpSession;
+    if (typeof acpSession === "string" && acpSession) onAgentSession?.(acpSession);
     legacy.clear();
     for (const id of checkpoint.legacy ?? []) legacy.add(id);
     lastId = Math.max(lastId, Number(checkpoint.lastId) || 0);
@@ -2029,7 +2033,10 @@ export function startAcp(
         command: agent.command,
         args: agent.args,
         cwd,
-        env: agentEnvironment(typeof env === "function" ? env() : env),
+        env: agentEnvironment({
+          ...(typeof env === "function" ? env() : env),
+          MED_THREAD_ID: sessionKey(session),
+        }),
       },
       events(token, () => {}),
     );
@@ -2910,6 +2917,14 @@ export class OwnedSessions {
    * it starts, so it resumes after a restart too.
    */
   async resume(session: AgentSession, { key }: { key?: string } = {}): Promise<OwnedRunner> {
+    // If this session ID is an inner agent ID owned by a canonical ACP/Pi runner
+    // (e.g. `pi-<pi-uuid>` owned by `acp-<med-uuid>`), return that canonical runner
+    // instead of spawning a second conflicting process on the same transcript.
+    const canonical = this.sessionOfAgentId(session.agent, session.id);
+    if (canonical && canonical.id !== session.id) {
+      const owned = this.runners.get(canonical.id);
+      if (owned) return owned;
+    }
     const current = this.runners.get(session.id);
     if (current) return current;
     if (session.agent === "codex") return this.resumeCodex(session, key);
@@ -3386,11 +3401,29 @@ export class OwnedSessions {
   get(sessionId: string) {
     return this.runners.get(sessionId);
   }
-  /** The newest session that Med runs for a thread's review key
+  private sessionFromRecord(id: string, record: SessionRecord): AgentSession {
+    return {
+      agent:
+        record.sessionAgent ??
+        (record.kind === "agy" || record.kind === "pi" ? "acp" : record.kind),
+      ...(record.kind === "acp" || record.kind === "agy" || record.kind === "pi"
+        ? { name: record.name }
+        : {}),
+      id,
+      cwd: record.cwd,
+    };
+  }
+  /** The newest canonical session that Med runs for a thread's review key
    * (`MED_THREAD_SLUG` / `MED_THREAD_KEY`), which a hand-off belongs to. */
   sessionOfKey(key: string): AgentSession | undefined {
+    const aliases = new Set(
+      Object.entries(this.records).flatMap(([id, record]) =>
+        record.agentSessionId && record.agentSessionId !== id ? [record.agentSessionId] : [],
+      ),
+    );
     let newest: { at: number; session: AgentSession } | undefined;
     for (const [id, record] of Object.entries(this.records)) {
+      if (aliases.has(id)) continue;
       const runner = record.key === key ? this.runners.get(id) : undefined;
       if (runner && (!newest || record.updatedAt > newest.at))
         newest = { at: record.updatedAt, session: runner.session };
@@ -3401,21 +3434,40 @@ export class OwnedSessions {
    * `PI_SESSION_ID` stored in `record.agentSessionId`) to its canonical Med
    * session, avoiding split/hidden threads for Pi and ACP runners. */
   sessionOfAgentId(agent: AgentSession["agent"], id: string): AgentSession | undefined {
+    // Check canonical ACP/owned records owning this inner agent ID first, so a
+    // legacy or duplicate `pi-<pi-uuid>` runner never shadows `acp-<med-uuid>`.
+    let canonical: { at: number; session: AgentSession } | undefined;
+    for (const [runnerId, record] of Object.entries(this.records)) {
+      if (record.agentSessionId !== id || runnerId === id) continue;
+      const session = this.sessionFromRecord(runnerId, record);
+      const compatible =
+        session.agent === agent ||
+        session.agent === "acp" ||
+        (agent === "pi" && record.kind === "pi");
+      if (compatible && (!canonical || record.updatedAt > canonical.at))
+        canonical = { at: record.updatedAt, session };
+    }
+    if (canonical) return canonical.session;
     const direct = this.runners.get(id);
     if (direct) return direct.session;
-    let newest: { at: number; session: AgentSession } | undefined;
-    for (const [runnerId, record] of Object.entries(this.records)) {
-      if (record.agentSessionId !== id) continue;
-      const runner = this.runners.get(runnerId);
-      if (!runner) continue;
-      const compatible =
-        runner.session.agent === agent ||
-        runner.session.agent === "acp" ||
-        (agent === "pi" && record.kind === "pi");
-      if (compatible && (!newest || record.updatedAt > newest.at))
-        newest = { at: record.updatedAt, session: runner.session };
+    const record = this.records[id];
+    if (record) {
+      const session = this.sessionFromRecord(id, record);
+      if (
+        session.agent === agent ||
+        session.agent === "acp" ||
+        (agent === "pi" && record.kind === "pi")
+      )
+        return session;
     }
-    return newest?.session;
+    return undefined;
+  }
+  /** Resolves a canonical thread ID (`MED_THREAD_ID`, e.g. `acp-<uuid>` or
+   * `claude-<uuid>`) to its owned session, canonicalizing any inner alias ID. */
+  sessionOfThreadId(threadId: string): AgentSession | undefined {
+    const parsed = parseSessionKey(threadId);
+    if (!parsed) return undefined;
+    return this.sessionOfAgentId(parsed.agent, parsed.id);
   }
   /** The review key that Med gave the session when it started or resumed it. */
   keyOf(sessionId: string): string | undefined {

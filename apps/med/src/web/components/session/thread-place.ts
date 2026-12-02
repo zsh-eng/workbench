@@ -11,8 +11,9 @@ export interface PartPlace {
   part: Element;
   /** How far the view's top was below the part's top; negative above it. */
   delta: number;
-  /** The part's height then: a view inside a part keeps its share of it. */
+  /** The part's size then: a view inside a part keeps its share only when its width changed. */
   height: number;
+  width: number;
 }
 
 /**
@@ -33,7 +34,7 @@ export function partAt(unit: Element, y: number, end: number): PartPlace | undef
         stopped = true;
         return undefined;
       }
-      const place = { part: node, delta: y - box.top, height: box.height };
+      const place = { part: node, delta: y - box.top, height: box.height, width: box.width };
       if (box.top >= y) return place;
       across = place;
       const inner = visit(node);
@@ -55,7 +56,11 @@ export function partMove(unit: Element, place: PartPlace, y: number): number | u
   if (!unit.isConnected || !place.part.isConnected || !unit.contains(place.part)) return undefined;
   const box = place.part.getBoundingClientRect();
   if (!box.height) return undefined;
-  // A view inside the part keeps its share of the part's height.
-  const delta = place.delta > 0 ? (place.delta * box.height) / place.height : place.delta;
+  // Scale proportionally only when the part's width changed (text rewrapped).
+  // When width is unchanged, height growth comes from streaming content appended
+  // below, so keep the exact pixel offset from the part's top.
+  const rewrapped = Math.abs(box.width - place.width) > 1;
+  const delta =
+    place.delta > 0 && rewrapped ? (place.delta * box.height) / place.height : place.delta;
   return box.top + delta - y;
 }

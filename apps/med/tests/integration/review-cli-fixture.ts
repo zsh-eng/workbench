@@ -21,6 +21,7 @@ export function clearAgentSession() {
     "MED_SESSION",
     "MED_THREAD_KEY",
     "MED_THREAD_SLUG",
+    "MED_THREAD_ID",
     "MED_THREAD_REPO",
     "MED_PORT",
     "MED_STATE_DIR",

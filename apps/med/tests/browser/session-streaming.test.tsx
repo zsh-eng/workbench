@@ -448,3 +448,51 @@ test("a repeated short reply still streams and hands off to the transcript witho
   expect(document.querySelector('[data-unit="streaming-m2"]')).toBeNull();
   expect(document.querySelector<HTMLElement>('[data-unit="m2"]')?.dataset.rise).toBeUndefined();
 });
+
+test("streaming growth inside a tall block at the same width does not drag scrollTop downward", async () => {
+  await page.viewport(1280, 900);
+  initializeTheme();
+  const store = longThread(8);
+  const longLine = (n: number) =>
+    `Step ${n}: verifying streaming growth without dragging scrollTop downward. `.repeat(2);
+  let thoughtText = Array.from({ length: 40 }, (_, i) => longLine(i)).join("\n");
+  const show = (running: boolean) => {
+    const base = store.getSnapshot();
+    const items = [
+      ...base.items,
+      {
+        kind: "user" as const,
+        id: "u-live",
+        at: 89_000,
+        content: [{ type: "text" as const, text: "Run the check." }],
+      },
+      { kind: "thought" as const, id: "live-thought", at: 90_000, text: thoughtText },
+    ];
+    root!.render(<SessionThread snapshot={{ ...base, items, running }} />);
+  };
+  // Start with a live thought block at the tail, open it so its `<p>` crosses the top edge.
+  show(true);
+  const toggle = page.getByRole("button", { name: /Thinking|Thought/ }).last();
+  await expect.element(toggle).toBeVisible();
+  const scroller = threadScroller();
+  await expect.poll(() => gapOf(scroller)).toBeLessThan(32);
+  await afterFrames(15);
+
+  await toggle.click();
+  await afterFrames(10);
+  // Position inside the middle of the tall thought block so it crosses the top edge.
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, bubbles: true }));
+  scroller.scrollTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight - 250);
+  await afterFrames(10);
+  const pinnedTop = scroller.scrollTop;
+
+  // Turn starts running and appends many lines to the same connected thought `<p>`.
+  for (let round = 1; round <= 4; round++) {
+    thoughtText +=
+      "\n" + Array.from({ length: 15 }, (_, i) => longLine(40 + round * 15 + i)).join("\n");
+    show(true);
+    await afterFrames(8);
+  }
+  // Width did not change, so scrollTop must stay fixed (not dragged down by partMove).
+  expect(Math.abs(scroller.scrollTop - pinnedTop)).toBeLessThan(2);
+});

@@ -114,6 +114,34 @@ export function createThreadService(options: ThreadServiceOptions) {
   const prompted = new Set<string>();
   let prompting: Promise<void> | undefined;
 
+  /** Maps each ACP/Pi inner agent ID (`entry.agentId`) to its canonical owned
+   * session and thread ID (`acp-<med-uuid>`), so reviews and open requests for
+   * an aliased session (e.g. `pi-<pi-uuid>`) resolve to the canonical thread. */
+  const aliasMap = () => {
+    const map = new Map<string, { threadId: string; session: AgentSession }>();
+    for (const entry of options.owned()) {
+      if (entry.agentId)
+        map.set(entry.agentId, { threadId: sessionKey(entry.session), session: entry.session });
+    }
+    return map;
+  };
+  const canonicalReview = (
+    review: Pick<IndexedReview, "id" | "session">,
+    aliases = aliasMap(),
+  ): { id: string; session?: AgentSession } => {
+    const alias = review.session ? aliases.get(review.session.id) : undefined;
+    if (alias) return { id: alias.threadId, session: alias.session };
+    return {
+      id: threadOfReview(review),
+      ...(review.session ? { session: review.session } : {}),
+    };
+  };
+  const canonicalThreadId = (id: string, aliases = aliasMap()): string => {
+    const parsed = parseSessionKey(id);
+    const alias = parsed ? aliases.get(parsed.id) : undefined;
+    return alias ? alias.threadId : id;
+  };
+
   /**
    * Every saved review's description, read again after a write or after
    * INDEX_MS. A review that the store does not know, such as a hand-off from
@@ -125,15 +153,15 @@ export function createThreadService(options: ThreadServiceOptions) {
     indexing ??= (async () => {
       const changes = savedReviews.changes;
       const reviews = await savedReviews.list();
+      const aliases = aliasMap();
       const known = new Set(index?.reviews.map((review) => review.id));
       for (const review of reviews) {
         if (index && known.has(review.id)) continue;
-        const id = threadOfReview(review);
-        if (!store.known(id))
-          store.open(id, review.session ? { session: review.session, kept: true } : {});
+        const { id, session } = canonicalReview(review, aliases);
+        if (!store.known(id)) store.open(id, session ? { session, kept: true } : {});
         // A session that hands off a review is kept, wherever it works.
-        else if (review.session && !store.entry(id)?.kept)
-          store.remember(id, { kept: true, session: store.entry(id)?.session ?? review.session });
+        else if (session && !store.entry(id)?.kept)
+          store.remember(id, { kept: true, session: store.entry(id)?.session ?? session });
       }
       index = { at: now(), changes, reviews };
       return reviews;
@@ -145,9 +173,10 @@ export function createThreadService(options: ThreadServiceOptions) {
 
   /** The reviews of each thread, newest first. */
   const reviewsByThread = (reviews: readonly IndexedReview[]) => {
+    const aliases = aliasMap();
     const byThread = new Map<string, IndexedReview[]>();
     for (const review of reviews) {
-      const id = threadOfReview(review);
+      const id = canonicalReview(review, aliases).id;
       byThread.set(id, [...(byThread.get(id) ?? []), review]);
     }
     for (const list of byThread.values()) list.sort((a, b) => b.modifiedAt - a.modifiedAt);
@@ -547,6 +576,7 @@ export function createThreadService(options: ThreadServiceOptions) {
       const byThread = reviewsByThread(reviews);
       const threads: Thread[] = [];
       const listed = new Set<string>();
+      const aliases = aliasIds();
       for (const entry of store.closed()) {
         if (REVIEW_ID.test(entry.id)) {
           const review = reviews.find((item) => item.id === entry.id);
@@ -555,13 +585,14 @@ export function createThreadService(options: ThreadServiceOptions) {
           listed.add(entry.id);
           continue;
         }
+        const parsed = parseSessionKey(entry.id);
+        if (parsed && aliases.has(parsed.id)) continue;
         const own = byThread.get(entry.id) ?? [];
         const session = sessionOf(entry.id, own);
         if (!session) continue;
         listed.add(entry.id);
         threads.push({ ...coldSession(entry.id, session, own, repositories), open: false });
       }
-      const aliases = aliasIds();
       for (const session of options.sessions.found()) {
         if (listed.has(session.key) || store.isOpen(session.key) || aliases.has(session.id))
           continue;
@@ -582,16 +613,19 @@ export function createThreadService(options: ThreadServiceOptions) {
     /** Opens a thread as a tab and returns it. */
     async open(id: string): Promise<Thread> {
       const reviews = await reviewIndex();
+      const aliases = aliasMap();
       if (REVIEW_ID.test(id)) {
         const review = reviews.find((entry) => entry.id === id);
         if (!review)
           throw new HostError("thread-not-found", "Med has no thread with this ID.", 404);
-        // A session's review opens its session's thread.
-        if (review.session) return service.open(threadOfReview(review));
+        // A session's review opens its session's canonical thread.
+        if (review.session) return service.open(canonicalReview(review, aliases).id);
         store.open(id);
         await store.save();
         return named({ ...reviewTab(review, options.repositories()), open: true });
       }
+      const targetId = canonicalThreadId(id, aliases);
+      if (targetId !== id) return service.open(targetId);
       const parsed = parseSessionKey(id);
       if (!parsed) throw new HostError("thread-not-found", "Med has no thread with this ID.", 404);
       const own = reviewsByThread(reviews).get(id) ?? [];
@@ -633,8 +667,8 @@ export function createThreadService(options: ThreadServiceOptions) {
     /** A hand-off opens its thread as a tab, also a new version of an
      * archived one. */
     async handedOff(review: SavedReview) {
-      const id = threadOfReview(review);
-      store.open(id, review.session ? { session: review.session, kept: true } : {});
+      const { id, session } = canonicalReview(review);
+      store.open(id, session ? { session, kept: true } : {});
       await store.save();
       return id;
     },
@@ -681,7 +715,7 @@ export function createThreadService(options: ThreadServiceOptions) {
     /** The thread of a review. */
     async threadOf(reviewId: string) {
       const review = (await reviewIndex()).find((entry) => entry.id === reviewId);
-      return review && threadOfReview(review);
+      return review && canonicalReview(review).id;
     },
 
     /** The reviews of a thread, newest first. */
@@ -689,7 +723,7 @@ export function createThreadService(options: ThreadServiceOptions) {
       const reviews = await reviewIndex();
       return REVIEW_ID.test(id)
         ? reviews.filter((review) => review.id === id)
-        : (reviewsByThread(reviews).get(id) ?? []);
+        : (reviewsByThread(reviews).get(canonicalThreadId(id)) ?? []);
     },
 
     /** Archives a tab. True when this call archived it. Archiving never
