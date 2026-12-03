@@ -382,7 +382,7 @@ export async function runThreadCommand(
       ? `From ${sender} (an agent in Med, not the user):\n\n${command.message}`
       : command.message!;
     const { message } = z
-      .object({ message: z.object({ delivery: z.string().optional() }).passthrough() })
+      .object({ message: z.looseObject({ delivery: z.string().optional() }) })
       .parse(
         await call(`/api/sessions/${id}/agent/messages`, {
           id: crypto.randomUUID(),

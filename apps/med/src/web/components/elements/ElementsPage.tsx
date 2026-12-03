@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { tokens, ui } from "../../theme.stylex";
 import { themeController, themes, useTheme } from "../../themes";
 import { ChoiceSelect, SegmentedControl } from "../Controls";
@@ -68,6 +68,7 @@ export default function ElementsPage() {
     }
     return () => observer.disconnect();
   }, []);
+  const stage = useMemo(() => ({ zoom: Number(zoom) }), [zoom]);
   return (
     <div {...stylex.props(styles.page)} data-outlines={outlines || undefined}>
       <header {...stylex.props(styles.bar)}>
@@ -146,7 +147,7 @@ export default function ElementsPage() {
           </p>
         </nav>
         <main {...stylex.props(styles.main)}>
-          <StageContext.Provider value={{ zoom: Number(zoom) }}>
+          <StageContext.Provider value={stage}>
             <FoundationsSection onPickTheme={(id) => themeController.preview(id)} />
             <ControlsSection />
             <ReviewSection />

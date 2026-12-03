@@ -65,10 +65,12 @@ const modified = (path: string) =>
 async function repository(path: string): Promise<FoundSource> {
   const git = join(path, ".git");
   // The index changes on status and staging, the HEAD log on commits and checkouts.
-  const times = await Promise.all(
-    ["index", "HEAD", "logs/HEAD", "FETCH_HEAD"].map((name) => modified(join(git, name))),
-  );
-  const head = await readFile(join(git, "HEAD"), "utf8").catch(() => "");
+  const [times, head] = await Promise.all([
+    Promise.all(
+      ["index", "HEAD", "logs/HEAD", "FETCH_HEAD"].map((name) => modified(join(git, name))),
+    ),
+    readFile(join(git, "HEAD"), "utf8").catch(() => ""),
+  ]);
   const branch = /^ref: refs\/heads\/(.+)$/m.exec(head)?.[1];
   return {
     path,

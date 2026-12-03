@@ -53,8 +53,7 @@ export async function textPatch(path: string, before: string, after: string, sig
   return inTemp(async (dir) => {
     // The files are named a/<path> and b/<path>, so with no prefix the header
     // names the path as Git would, quoted where Git quotes it.
-    const a = await put(dir, `a/${name}`, before);
-    const b = await put(dir, `b/${name}`, after);
+    const [a, b] = await Promise.all([put(dir, `a/${name}`, before), put(dir, `b/${name}`, after)]);
     const patch = await git(dir, ["diff", ...FLAGS, "--no-prefix", "--full-index", "--", a, b], {
       signal,
       acceptedExitCodes: [0, 1],
@@ -72,8 +71,7 @@ export async function lineChanges(
 ): Promise<LineChange[]> {
   if (before === after) return [];
   return inTemp(async (dir) => {
-    const a = await put(dir, "a", before);
-    const b = await put(dir, "b", after);
+    const [a, b] = await Promise.all([put(dir, "a", before), put(dir, "b", after)]);
     const patch = (
       await git(dir, ["diff", ...FLAGS, "--unified=0", "--", a, b], {
         signal,

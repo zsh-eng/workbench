@@ -146,6 +146,7 @@ export function useOwnedSession(
       while (!signal.aborted) {
         try {
           const response = await api.stream(`${path}/events`, signal);
+          if (signal.aborted) return;
           // Med does not run this session; its thread comes from the transcript only.
           if (response.status === 404) return setState(null);
           if (!response.ok || !response.body) throw new Error("The session stream closed.");
@@ -153,6 +154,7 @@ export function useOwnedSession(
           await readServerEvents(
             response.body,
             (event) => {
+              if (signal.aborted) return;
               if (event.event !== "state" && event.event !== "streaming") return;
               setState((current) => {
                 const base = current?.id === sessionId ? current.value : undefined;

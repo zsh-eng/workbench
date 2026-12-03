@@ -23,19 +23,18 @@ function Command({ command }: { command: string }) {
     const timer = setTimeout(() => setCopied(false), 1600);
     return () => clearTimeout(timer);
   }, [copied]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopied(true);
+    } catch {
+      // Clipboard write can be denied in restricted contexts.
+    }
+  };
   return (
     <span {...stylex.props(styles.command)}>
       <code {...stylex.props(styles.commandText)}>{command}</code>
-      <button
-        type="button"
-        onClick={() =>
-          void navigator.clipboard.writeText(command).then(
-            () => setCopied(true),
-            () => {},
-          )
-        }
-        {...stylex.props(styles.copy)}
-      >
+      <button type="button" onClick={() => void copy()} {...stylex.props(styles.copy)}>
         <Icon name={copied ? "check" : "copy"} size={12} />
         {copied ? "Copied" : "Copy"}
       </button>

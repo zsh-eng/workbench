@@ -4,6 +4,8 @@ import { ToolButton, tooltip } from "./ToolButton";
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -70,7 +72,9 @@ export function LocalFiles({ children }: { children: ReactNode }) {
   );
   const sequence = useRef(0);
   const currentTabs = useRef(tabs);
-  currentTabs.current = tabs;
+  useLayoutEffect(() => {
+    currentTabs.current = tabs;
+  }, [tabs]);
   const dropUrls = useRef(new Set<string>());
   useEffect(
     () => () => {
@@ -323,42 +327,42 @@ export function LocalFiles({ children }: { children: ReactNode }) {
       window.removeEventListener("drop", drop);
     };
   }, [drafts]);
-  useEffect(() => {
-    if (!visible) return;
-    const shortcuts = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
-      if (
-        event.altKey &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !event.shiftKey &&
-        event.code === "KeyW" &&
-        active &&
-        !visibleElement('[role="dialog"]')
-      ) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        if (!event.repeat) close(active.id);
-        return;
-      }
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing)
-        return;
-      const key = event.key.toLowerCase();
-      if (key !== "k" && key !== "o") return;
+  const onShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if (
+      event.altKey &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      event.code === "KeyW" &&
+      active &&
+      !visibleElement('[role="dialog"]')
+    ) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      setThemes(false);
-      if (key === "k") {
-        setOpening(false);
-        setCommands((value) => !value);
-      } else {
-        setCommands(false);
-        setOpening(true);
-      }
-    };
-    window.addEventListener("keydown", shortcuts, true);
-    return () => window.removeEventListener("keydown", shortcuts, true);
-  }, [visible, active, close]);
+      if (!event.repeat) close(active.id);
+      return;
+    }
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.isComposing)
+      return;
+    const key = event.key.toLowerCase();
+    if (key !== "k" && key !== "o") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    setThemes(false);
+    if (key === "k") {
+      setOpening(false);
+      setCommands((value) => !value);
+    } else {
+      setCommands(false);
+      setOpening(true);
+    }
+  });
+  useEffect(() => {
+    if (!visible) return;
+    window.addEventListener("keydown", onShortcut, true);
+    return () => window.removeEventListener("keydown", onShortcut, true);
+  }, [visible]);
   return (
     <>
       {reviewMounted && (
@@ -497,7 +501,7 @@ export function LocalFiles({ children }: { children: ReactNode }) {
             />
           ) : (
             <div className="med-local-empty">
-              <button {...stylex.props(ui.button)} onClick={() => setOpening(true)}>
+              <button type="button" {...stylex.props(ui.button)} onClick={() => setOpening(true)}>
                 Open file… <span>⌘O</span>
               </button>
               <p>Drop a file to preview it.</p>
@@ -576,7 +580,9 @@ export function LocalFiles({ children }: { children: ReactNode }) {
                   {error && <p role="alert">{error}</p>}
                   <div className="med-local-dialog-actions">
                     <Dialog.Close>Cancel</Dialog.Close>
-                    <button disabled={!path.trim() || loading}>Open file</button>
+                    <button type="submit" disabled={!path.trim() || loading}>
+                      Open file
+                    </button>
                   </div>
                 </form>
               </Dialog.Popup>

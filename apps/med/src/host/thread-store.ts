@@ -85,8 +85,10 @@ function readStore(text: string): { state?: StoreState; partial: boolean } {
   const whole = stateSchema.safeParse(raw);
   if (whole.success) return { state: whole.data, partial: false };
   const file = z
-    .object({ version: z.literal(2), entries: z.record(z.string(), z.unknown()) })
-    .passthrough()
+    .looseObject({
+      version: z.literal(2),
+      entries: z.record(z.string(), z.unknown()),
+    })
     .safeParse(raw);
   if (!file.success) return { partial: true };
   const entries: StoreState["entries"] = {};

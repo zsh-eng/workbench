@@ -75,6 +75,7 @@ export function placeThreads(
         reason: `${lines} This comparison shows ${shows}, so they are listed here.`,
       },
     };
+  const fileByPath = new Map(files.map((file) => [file.path, file]));
   for (const thread of data.threads) {
     const line = thread.line;
     if (line === null) {
@@ -89,7 +90,7 @@ export function placeThreads(
       reasons.set(thread.id, `${thread.path} has changes after the pull request head.`);
       continue;
     }
-    const metadata = files.find((file) => file.path === thread.path)?.metadata;
+    const metadata = fileByPath.get(thread.path)?.metadata;
     const visible = metadata?.hunks.some((hunk) => {
       const start = thread.side === "old" ? hunk.deletionStart : hunk.additionStart;
       const count = thread.side === "old" ? hunk.deletionCount : hunk.additionCount;

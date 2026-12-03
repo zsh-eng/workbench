@@ -98,10 +98,10 @@ export async function readServerEvents(
   try {
     while (!signal?.aborted) {
       const chunk = await reader.read();
-      if (chunk.done) break;
+      if (chunk.done || signal?.aborted) break;
       consume(decoder.decode(chunk.value, { stream: true }));
     }
-    consume(decoder.decode());
+    if (!signal?.aborted) consume(decoder.decode());
     // SSE requires a blank line to dispatch an event. An incomplete final frame is discarded.
   } finally {
     signal?.removeEventListener("abort", abort);

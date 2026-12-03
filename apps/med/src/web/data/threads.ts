@@ -42,6 +42,7 @@ export function useThreads(fetcher: typeof fetch): ThreadList | null {
       while (!signal.aborted) {
         try {
           const response = await api.stream("/api/threads/events", signal);
+          if (signal.aborted) return;
           // A host without threads lists none.
           if (response.status === 404) return setList(NO_THREADS);
           if (!response.ok || !response.body) throw new Error("The thread stream closed.");
@@ -49,7 +50,7 @@ export function useThreads(fetcher: typeof fetch): ThreadList | null {
           await readServerEvents(
             response.body,
             (event) => {
-              if (event.event !== "state") return;
+              if (signal.aborted || event.event !== "state") return;
               const parsed = threadListSchema.safeParse(JSON.parse(event.data));
               if (!parsed.success) return;
               setList(keep(parsed.data));

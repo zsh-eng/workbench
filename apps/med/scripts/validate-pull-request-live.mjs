@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
 import { removeGitEnvironment } from "./git-environment.mjs";
-import { useFakeGh } from "./fake-gh.mjs";
+import { installFakeGh } from "./fake-gh.mjs";
 import {
   conflictPull,
   draftPull,
@@ -24,7 +24,7 @@ import {
 
 removeGitEnvironment();
 // Med must never reach GitHub here: gh is a stand-in.
-const fakeGh = useFakeGh();
+const fakeGh = installFakeGh();
 for (const name of [
   "CLAUDE_CODE_SESSION_ID",
   "MED_SESSION",

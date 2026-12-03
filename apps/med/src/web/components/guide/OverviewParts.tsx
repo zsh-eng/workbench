@@ -318,6 +318,15 @@ export function dismissOffer(id: string) {
 export function PracticeOffer({ offer, onDismiss }: { offer: Offer; onDismiss(): void }) {
   const [copied, setCopied] = useState(false);
   const { action } = offer;
+  const activate = async () => {
+    if (action.kind === "run") return action.run();
+    try {
+      await navigator.clipboard.writeText(action.text);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
   return (
     <aside aria-label={offer.title} {...stylex.props(styles.offer)}>
       <div {...stylex.props(styles.offerBody)}>
@@ -327,13 +336,7 @@ export function PracticeOffer({ offer, onDismiss }: { offer: Offer; onDismiss():
       <div {...stylex.props(styles.offerActions)}>
         <button
           type="button"
-          onClick={() => {
-            if (action.kind === "run") return action.run();
-            void navigator.clipboard.writeText(action.text).then(
-              () => setCopied(true),
-              () => setCopied(false),
-            );
-          }}
+          onClick={() => void activate()}
           {...stylex.props(ui.button, ui.outlined, ui.pressable)}
         >
           {action.kind === "copy" && <Icon name={copied ? "check" : "copy"} size={12} />}

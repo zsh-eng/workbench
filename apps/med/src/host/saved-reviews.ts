@@ -520,14 +520,14 @@ export class SavedReviewStore {
       const record = recordSchema.parse(JSON.parse(await handle.readFile("utf8")));
       if (record.saved.id !== id || record.saved.targets.length !== record.captures.length)
         throw new Error("Record identity does not match.");
-      const ids = new Set(record.saved.targets.map((target) => target.id));
+      const targetById = new Map(record.saved.targets.map((target) => [target.id, target]));
       if (
-        ids.size !== record.captures.length ||
-        new Set(record.captures.map((item) => item.targetId)).size !== ids.size
+        targetById.size !== record.captures.length ||
+        new Set(record.captures.map((item) => item.targetId)).size !== targetById.size
       )
         throw new Error("Duplicate targets.");
       for (const capture of record.captures) {
-        const target = record.saved.targets.find((item) => item.id === capture.targetId);
+        const target = targetById.get(capture.targetId);
         if (
           !target ||
           target.repo !== capture.review.repo ||
@@ -536,10 +536,11 @@ export class SavedReviewStore {
           capture.sources.some((source) => source.reviewId !== capture.review.id)
         )
           throw new Error("Capture identity does not match.");
-        const noteIds = new Set(capture.notes.notes.map((note) => note.id));
-        if (noteIds.size !== capture.notes.notes.length) throw new Error("Duplicate notes.");
+        const noteById = new Map(capture.notes.notes.map((note) => [note.id, note]));
+        if (noteById.size !== capture.notes.notes.length) throw new Error("Duplicate notes.");
+        const sourceByPath = new Map(capture.sources.map((item) => [item.path, item]));
         for (const note of capture.notes.notes) {
-          const source = capture.sources.find((item) => item.path === note.path);
+          const source = sourceByPath.get(note.path);
           if (!source) throw new Error("Note source is missing.");
           validateReviewNoteInput(note, source, capture.notes.notes);
           const ancestors = new Set([note.id]);
@@ -547,7 +548,7 @@ export class SavedReviewStore {
           while (parentId) {
             if (ancestors.has(parentId)) throw new Error("Note replies form a cycle.");
             ancestors.add(parentId);
-            parentId = capture.notes.notes.find((item) => item.id === parentId)?.parentId;
+            parentId = noteById.get(parentId)?.parentId;
           }
         }
       }
@@ -1068,6 +1069,8 @@ export class SavedReviewStore {
     if (earlier?.id === target.id) return delta;
     const sections = patchSections(now.review.patch);
     const oldFiles = new Map(before?.review.files.map((file) => [file.path, file]));
+    const nowSources = new Map(now.sources.map((entry) => [entry.path, entry]));
+    const beforeSources = new Map(before?.sources.map((entry) => [entry.path, entry]));
     const matched = new Set<string>();
     for (const file of now.review.files) {
       const path = oldFiles.has(file.path)
@@ -1075,7 +1078,7 @@ export class SavedReviewStore {
         : file.previousPath && oldFiles.has(file.previousPath)
           ? file.previousPath
           : undefined;
-      const source = now.sources.find((entry) => entry.path === file.path);
+      const source = nowSources.get(file.path);
       const whole = {
         file,
         change: "new" as const,
@@ -1087,7 +1090,7 @@ export class SavedReviewStore {
         continue;
       }
       matched.add(path);
-      const old = before.sources.find((entry) => entry.path === path);
+      const old = beforeSources.get(path);
       if (!source || !old || file.status === "D") {
         // No text to compare: the whole change shows, when it is not the same.
         if (sideKey(before, path) !== sideKey(now, file.path))
@@ -1836,6 +1839,7 @@ export class SavedReviewStore {
       // that no other comment of the review shares (`med reply` takes it).
       const ids = record.captures.flatMap((target) => target.notes.notes.map((note) => note.id));
       const several = new Set(record.saved.targets.map((target) => target.repo)).size > 1;
+      const targetById = new Map(record.saved.targets.map((item) => [item.id, item]));
       const repositories = new Set<string>();
       let index = 0;
       let example: string | undefined;
@@ -1844,7 +1848,7 @@ export class SavedReviewStore {
           (note) => !note.parentId && (!include || include.has(note.id)),
         );
         if (!threads.length) continue;
-        const info = record.saved.targets.find((item) => item.id === target.targetId)!;
+        const info = targetById.get(target.targetId)!;
         repositories.add(info.repositoryId);
         let parsed: FileDiffMetadata[] = [];
         try {

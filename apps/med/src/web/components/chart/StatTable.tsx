@@ -164,6 +164,7 @@ function Sparkline({
   /** On a dashboard: along the panel's foot, edge to edge. */
   bleed?: boolean;
 }) {
+  const id = `spark-${useId().replace(/[^\w-]/g, "")}`;
   const values = points.filter((value): value is number => value !== null);
   if (values.length < 2) return null;
   const min = Math.min(...values);
@@ -186,7 +187,6 @@ function Sparkline({
     pen = true;
   });
   const area = `${path}L${width},${height}L0,${height}Z`;
-  const id = `spark-${useId().replace(/[^\w-]/g, "")}`;
   const pointAt = (event: PointerEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const fraction = Math.min(1, Math.max(0, (event.clientX - box.left) / (box.width || 1)));

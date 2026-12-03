@@ -51,7 +51,7 @@ process.exit(rule.exitCode ?? 0);
  * reach GitHub. Call this before the script starts Med, as
  * removeGitEnvironment. The scratch folder goes when the process exits.
  */
-export function useFakeGh() {
+export function installFakeGh() {
   // The real path, as the fake finds its own (macOS links /var to /private/var).
   const home = realpathSync(mkdtempSync(join(tmpdir(), "med-fake-gh-")));
   const bin = join(home, "bin");

@@ -4,6 +4,7 @@ import {
   memo,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type KeyboardEvent,
@@ -392,49 +393,85 @@ export function SessionSidebar({
     const at = others.findIndex((thread) => thread.updatedAt < dragging.updatedAt);
     return others.toSpliced(at < 0 ? others.length : at, 0, dragging);
   })();
-  const row = (thread: Thread, index: number, list: readonly Thread[]) => (
-    <SessionRow
-      key={thread.id}
-      thread={thread}
-      placeholder={drag?.id === thread.id}
-      menuBoundary={nav}
-      current={!newThread && thread.id === current}
-      unread={read.isUnread(thread)}
-      draft={!!thread.session && drafted.has(draftKeyOf(thread.id, thread.session.id))}
-      peeked={peek?.id === thread.id}
-      editing={renaming === thread.id}
-      actions={{
-        open: () => onOpen(thread),
-        prefetch: () => onPrefetch(thread),
-        rename: () => onRenaming(thread),
-        renamed: (name) => {
-          onRenaming(null);
-          if (name !== null) onRename(thread, name);
-        },
-        pin: () => onPin(thread, !thread.pinned),
-        later: () =>
-          moveTo(
-            thread,
-            laters.includes(thread.id) ? { shelf: null } : { shelf: "later", at: laters.length },
-          ),
-        unread: (unread) => read.setUnread(thread, unread),
-        archive: () => onArchive(thread),
-        delete: () => onDelete(thread),
-        press: (event) => press(thread, event),
-        dragged: () => dragged.current,
-        point: (over) => {
-          if (over) pointed.current = thread.id;
-          else if (pointed.current === thread.id) pointed.current = null;
-        },
-        ...(list === pinnedShown || list === laterShown
-          ? {
-              ...(index > 0 && { up: () => move(thread, -1) }),
-              ...(index < list.length - 1 && { down: () => move(thread, 1) }),
-            }
-          : {}),
-      }}
-    />
+  const rowDeps = useRef({
+    onOpen,
+    onPrefetch,
+    onRenaming,
+    onRename,
+    onPin,
+    moveTo,
+    laters,
+    read,
+    onArchive,
+    onDelete,
+    press,
+    move,
+  });
+  useLayoutEffect(() => {
+    rowDeps.current = {
+      onOpen,
+      onPrefetch,
+      onRenaming,
+      onRename,
+      onPin,
+      moveTo,
+      laters,
+      read,
+      onArchive,
+      onDelete,
+      press,
+      move,
+    };
+  });
+  const rowActions = useMemo<RowActions>(
+    () => ({
+      open: (thread) => rowDeps.current.onOpen(thread),
+      prefetch: (thread) => rowDeps.current.onPrefetch(thread),
+      rename: (thread) => rowDeps.current.onRenaming(thread),
+      renamed: (thread, name) => {
+        rowDeps.current.onRenaming(null);
+        if (name !== null) rowDeps.current.onRename(thread, name);
+      },
+      pin: (thread) => rowDeps.current.onPin(thread, !thread.pinned),
+      later: (thread) => {
+        const { laters, moveTo } = rowDeps.current;
+        moveTo(
+          thread,
+          laters.includes(thread.id) ? { shelf: null } : { shelf: "later", at: laters.length },
+        );
+      },
+      unread: (thread, unread) => rowDeps.current.read.setUnread(thread, unread),
+      archive: (thread) => rowDeps.current.onArchive(thread),
+      delete: (thread) => rowDeps.current.onDelete(thread),
+      press: (thread, event) => rowDeps.current.press(thread, event),
+      dragged: () => dragged.current,
+      point: (thread, over) => {
+        if (over) pointed.current = thread.id;
+        else if (pointed.current === thread.id) pointed.current = null;
+      },
+      move: (thread, by) => rowDeps.current.move(thread, by),
+    }),
+    [],
   );
+  const row = (thread: Thread, index: number, list: readonly Thread[]) => {
+    const reorderable = list === pinnedShown || list === laterShown;
+    return (
+      <SessionRow
+        key={thread.id}
+        thread={thread}
+        placeholder={drag?.id === thread.id}
+        menuBoundary={nav}
+        current={!newThread && thread.id === current}
+        unread={read.isUnread(thread)}
+        draft={!!thread.session && drafted.has(draftKeyOf(thread.id, thread.session.id))}
+        peeked={peek?.id === thread.id}
+        editing={renaming === thread.id}
+        canUp={reorderable && index > 0}
+        canDown={reorderable && index < list.length - 1}
+        actions={rowActions}
+      />
+    );
+  };
   // The peek: the session whose card shows while Space is down, and where
   // its row is.
   const [peek, setPeek] = useState<{ id: string; top: number; right: number } | null>(null);
@@ -834,26 +871,25 @@ function SuperagentRow({
 }
 
 interface RowActions {
-  open(): void;
-  prefetch(): void;
-  rename(): void;
-  renamed(name: string | null): void;
-  pin(): void;
+  open(thread: Thread): void;
+  prefetch(thread: Thread): void;
+  rename(thread: Thread): void;
+  renamed(thread: Thread, name: string | null): void;
+  pin(thread: Thread): void;
   /** Into Later, or out of it to Recent. */
-  later(): void;
-  unread(unread: boolean): void;
-  archive(): void;
-  delete(): void;
+  later(thread: Thread): void;
+  unread(thread: Thread, unread: boolean): void;
+  archive(thread: Thread): void;
+  delete(thread: Thread): void;
   /** A press that may become a drag. */
-  press(event: ReactPointerEvent<HTMLElement>): void;
+  press(thread: Thread, event: ReactPointerEvent<HTMLElement>): void;
   /** The press was a drag, so its click opens nothing. */
   dragged(): boolean;
   /** The pointer came onto the row, or left it: Space peeks at the row
    * under the pointer. */
-  point(over: boolean): void;
-  /** A pinned session's place, one up or down; absent at the ends. */
-  up?(): void;
-  down?(): void;
+  point(thread: Thread, over: boolean): void;
+  /** A pinned session's place, one up or down. */
+  move(thread: Thread, by: -1 | 1): void;
 }
 
 const SessionRow = memo(function SessionRow({
@@ -864,6 +900,8 @@ const SessionRow = memo(function SessionRow({
   peeked = false,
   editing,
   placeholder = false,
+  canUp = false,
+  canDown = false,
   menuBoundary,
   actions,
 }: {
@@ -877,6 +915,9 @@ const SessionRow = memo(function SessionRow({
   editing: boolean;
   /** The row drags: its place in the list is where it would land. */
   placeholder?: boolean;
+  /** Whether the row can move up or down within Pinned or Later. */
+  canUp?: boolean;
+  canDown?: boolean;
   /** The menu stays inside this, the sidebar. */
   menuBoundary?: { current: HTMLElement | null };
   actions: RowActions;
@@ -884,6 +925,7 @@ const SessionRow = memo(function SessionRow({
   const [menu, setMenu] = useState<{ x: number; y: number } | "button" | null>(null);
   const more = useRef<HTMLButtonElement>(null);
   const rest = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(rest.current), []);
   const working = thread.state === "working" && !thread.halt;
   const dot = dotOf(thread, current, unread);
   const unsent = unsentOf(thread, current, draft);
@@ -901,18 +943,22 @@ const SessionRow = memo(function SessionRow({
         setMenu({ x: event.clientX, y: event.clientY });
       }}
       onPointerEnter={(event) => {
-        rest.current = setTimeout(actions.prefetch, 120);
-        if (event.pointerType === "mouse") actions.point(true);
+        rest.current = setTimeout(() => actions.prefetch(thread), 120);
+        if (event.pointerType === "mouse") actions.point(thread, true);
       }}
       onPointerLeave={() => {
         clearTimeout(rest.current);
-        actions.point(false);
+        actions.point(thread, false);
       }}
       {...stylex.props(styles.rowBox, stylex.defaultMarker())}
     >
       {editing ? (
         <div {...stylex.props(styles.row, styles.editing)}>
-          <RenameField thread={thread} onDone={actions.renamed} xstyle={styles.field} />
+          <RenameField
+            thread={thread}
+            onDone={(name) => actions.renamed(thread, name)}
+            xstyle={styles.field}
+          />
         </div>
       ) : (
         <button
@@ -921,13 +967,13 @@ const SessionRow = memo(function SessionRow({
           aria-current={current ? "page" : undefined}
           aria-busy={working || undefined}
           {...clippedTooltip(thread.title)}
-          onPointerDown={actions.press}
+          onPointerDown={(event) => actions.press(thread, event)}
           onClick={() => {
-            if (!actions.dragged()) actions.open();
+            if (!actions.dragged()) actions.open(thread);
           }}
           onDoubleClick={(event) => {
             event.preventDefault();
-            actions.rename();
+            actions.rename(thread);
           }}
           {...stylex.props(
             styles.row,
@@ -978,7 +1024,13 @@ const SessionRow = memo(function SessionRow({
             collisionPadding={6}
             {...stylex.props(styles.positioner)}
           >
-            <SessionMenu thread={thread} unread={unread} actions={actions} />
+            <SessionMenu
+              thread={thread}
+              unread={unread}
+              canUp={canUp}
+              canDown={canDown}
+              actions={actions}
+            />
           </Menu.Positioner>
         </Menu.Portal>
       </Menu.Root>
@@ -990,10 +1042,14 @@ const SessionRow = memo(function SessionRow({
 function SessionMenu({
   thread,
   unread,
+  canUp,
+  canDown,
   actions,
 }: {
   thread: Thread;
   unread: boolean;
+  canUp: boolean;
+  canDown: boolean;
   actions: RowActions;
 }) {
   const session = thread.session;
@@ -1010,23 +1066,49 @@ function SessionMenu({
           {
             key: "C",
             label: "Copy resume command",
-            run: () => navigator.clipboard.writeText(resume),
+            run: () => void navigator.clipboard.writeText(resume).catch(() => {}),
           },
         ]
       : []),
-    { key: "P", label: thread.pinned ? "Unpin" : "Pin", run: actions.pin },
-    { key: "L", label: thread.later ? "Move to Recent" : "Move to Later", run: actions.later },
+    {
+      key: "P",
+      label: thread.pinned ? "Unpin" : "Pin",
+      run: () => actions.pin(thread),
+    },
+    {
+      key: "L",
+      label: thread.later ? "Move to Recent" : "Move to Later",
+      run: () => actions.later(thread),
+    },
     {
       key: "U",
       label: unread ? "Mark as read" : "Mark as unread",
-      run: () => actions.unread(!unread),
+      run: () => actions.unread(thread, !unread),
     },
-    { key: "R", label: "Rename", run: actions.rename },
+    { key: "R", label: "Rename", run: () => actions.rename(thread) },
     // A place in Pinned or Later, as dragging it does.
-    ...(actions.up ? [{ label: "Move up", run: actions.up, rule: true }] : []),
-    ...(actions.down ? [{ label: "Move down", run: actions.down, rule: !actions.up }] : []),
-    { key: "A", label: "Archive", run: actions.archive, rule: !!(actions.up || actions.down) },
-    { key: "D", label: "Delete", run: actions.delete, danger: true },
+    ...(canUp ? [{ label: "Move up", run: () => actions.move(thread, -1), rule: true }] : []),
+    ...(canDown
+      ? [
+          {
+            label: "Move down",
+            run: () => actions.move(thread, 1),
+            rule: !canUp,
+          },
+        ]
+      : []),
+    {
+      key: "A",
+      label: "Archive",
+      run: () => actions.archive(thread),
+      rule: canUp || canDown,
+    },
+    {
+      key: "D",
+      label: "Delete",
+      run: () => actions.delete(thread),
+      danger: true,
+    },
   ];
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -1290,6 +1372,7 @@ const noActions: RowActions = {
   press() {},
   dragged: () => false,
   point() {},
+  move() {},
 };
 
 /** Rows without their list, for the elements page. */

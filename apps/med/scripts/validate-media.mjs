@@ -18,11 +18,11 @@ import { once } from "node:events";
 import { performance } from "node:perf_hooks";
 import { chromium } from "playwright";
 import { removeGitEnvironment } from "./git-environment.mjs";
-import { useFakeGh } from "./fake-gh.mjs";
+import { installFakeGh } from "./fake-gh.mjs";
 
 removeGitEnvironment();
 // Med must never reach GitHub here: gh is a stand-in (scripts/fake-gh.mjs).
-const fakeGh = useFakeGh();
+const fakeGh = installFakeGh();
 const root = await realpath(await mkdtemp(join(tmpdir(), "med-media-")));
 const repo = join(root, "repo"),
   state = join(root, "state");

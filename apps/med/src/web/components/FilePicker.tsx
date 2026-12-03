@@ -139,6 +139,7 @@ type PickerResult = {
 };
 type PickerSession = { query: string; selected: string | null; scroll: Map<string, number> };
 const emptyPaths: string[] = [];
+const emptyRepositories: RepositoryScope[] = [];
 
 export function FilePicker(props: FilePickerProps) {
   const [scopeQuery, setScopeQuery] = useState<string>();
@@ -362,7 +363,7 @@ function PickerSessionView({
 }
 
 function PickerContents({
-  repositoryScopes = [],
+  repositoryScopes = emptyRepositories,
   scopedRepository,
   onRepository,
   open,

@@ -321,31 +321,29 @@ const planModes = (bypass: boolean) =>
   );
 const questionsSchema = z.array(ownedQuestionSchema).min(1).max(8);
 
-const claudeInitSchema = z
-  .object({
-    commands: z
-      .array(
-        z.object({
-          name: z.string(),
-          description: z.string().default(""),
-          argumentHint: z.string().optional(),
-          builtin: z.boolean().optional(),
-        }),
-      )
-      .default([]),
-    models: z
-      .array(
-        z.object({
-          value: z.string(),
-          displayName: z.string().optional(),
-          description: z.string().optional(),
-          supportedEffortLevels: z.array(z.string()).optional(),
-        }),
-      )
-      .default([]),
-    current_permission_mode: z.string().optional(),
-  })
-  .passthrough();
+const claudeInitSchema = z.looseObject({
+  commands: z
+    .array(
+      z.object({
+        name: z.string(),
+        description: z.string().default(""),
+        argumentHint: z.string().optional(),
+        builtin: z.boolean().optional(),
+      }),
+    )
+    .default([]),
+  models: z
+    .array(
+      z.object({
+        value: z.string(),
+        displayName: z.string().optional(),
+        description: z.string().optional(),
+        supportedEffortLevels: z.array(z.string()).optional(),
+      }),
+    )
+    .default([]),
+  current_permission_mode: z.string().optional(),
+});
 type ClaudeModel = z.infer<typeof claudeInitSchema>["models"][number];
 
 const modelOption = (entry: ClaudeModel) => ({
@@ -3148,11 +3146,12 @@ export class OwnedSessions {
     if (!records) return;
     this.records = records;
     const agents = await this.options.agents();
+    const agentById = new Map(agents.map((entry) => [entry.id, entry]));
     const holders = this.options.holderDirectory;
     const runners: OwnedRunner[] = [];
     for (const [id, record] of Object.entries(this.records)) {
       if (this.runners.has(id)) continue;
-      const agent = agents.find((entry) => entry.id === record.preset);
+      const agent = agentById.get(record.preset);
       const session: AgentSession = {
         agent:
           record.sessionAgent ??

@@ -71,9 +71,12 @@ const file =
 // The recording names the Med that it recorded as this origin, so links to
 // its reviews open here (apps/med-site/scripts/screenshots/capture.ts).
 const RECORDED_ORIGIN = "http://med.demo.invalid";
-const recording: Recording = await fetch(new URL(file, document.baseURI))
-  .then((response) => response.text())
-  .then((text) => JSON.parse(text.replaceAll(RECORDED_ORIGIN, location.origin)));
+const recordingResponse = await fetch(new URL(file, document.baseURI));
+if (!recordingResponse.ok)
+  throw new Error(`Could not load demo recording (${recordingResponse.status}).`);
+const recording: Recording = JSON.parse(
+  (await recordingResponse.text()).replaceAll(RECORDED_ORIGIN, location.origin),
+);
 modernize(recording);
 if (scene === "replies") answerComment(recording);
 if (scene === "files" || scene === "comments") commentedFile(recording);
@@ -89,9 +92,15 @@ function modernize(recording: Recording) {
   const threads = new Map<string, string>();
   for (const entry of recording.entries) {
     if (entry.method !== "GET" || !/^\/api\/reviews\/r_[a-f0-9]+$/.test(entry.url)) continue;
-    const { sessions: list = [], ...review } = JSON.parse(entry.text) as SavedReview & {
-      sessions?: AgentSession[];
-    };
+    let parsed: SavedReview & { sessions?: AgentSession[] };
+    try {
+      parsed = JSON.parse(entry.text) as SavedReview & {
+        sessions?: AgentSession[];
+      };
+    } catch {
+      continue;
+    }
+    const { sessions: list = [], ...review } = parsed;
     for (const session of list) sessions.set(session.id, session);
     const session = list.at(-1);
     if (session) review.session = session;
@@ -1605,7 +1614,12 @@ const plays: Record<string, () => Promise<void>> = {
     if (!message?.body) return;
     await pause(900);
     const field = visible(`${session} [data-composer-input]`) as HTMLElement | undefined;
-    const { text } = JSON.parse(message.body) as { text: string };
+    let text = "";
+    try {
+      text = (JSON.parse(message.body) as { text?: string }).text ?? "";
+    } catch {
+      return;
+    }
     if (field && text) await type(field, text, 45);
     await pause(400);
     start();

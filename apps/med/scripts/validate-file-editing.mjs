@@ -7,11 +7,11 @@ import { createHash } from "node:crypto";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 import { removeGitEnvironment } from "./git-environment.mjs";
-import { useFakeGh } from "./fake-gh.mjs";
+import { installFakeGh } from "./fake-gh.mjs";
 
 removeGitEnvironment();
 // Med must never reach GitHub here: gh is a stand-in (scripts/fake-gh.mjs).
-const fakeGh = useFakeGh();
+const fakeGh = installFakeGh();
 const corpus = resolve(".benchmarks/bun-large-ui/corpus/http2.ts");
 let source;
 try {
@@ -153,9 +153,13 @@ try {
             resolve({ positions, duration: timing.duration, easing: timing.easing });
           }
           caret.addEventListener("transitionrun", onTransition);
-          document
-            .querySelector(".cm-content")
-            .dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+          document.querySelector(".cm-content").dispatchEvent(
+            new KeyboardEvent("keydown", {
+              key,
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
         }),
       { key, property },
     );

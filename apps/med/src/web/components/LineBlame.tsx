@@ -38,11 +38,15 @@ export function LineBlame({
 }) {
   const [openLine, setOpenLine] = useState<number | null>(null);
   const [details, setDetails] = useState(() => new Map<string, CommitDetails | null>());
-  const requested = useRef(new Set<string>());
-  const loaders = useRef(new AbortController());
+  const [requested] = useState(() => new Set<string>());
+  const loaders = useRef<AbortController | null>(null);
   useEffect(() => {
-    const abort = loaders.current;
-    return () => abort.abort();
+    const abort = new AbortController();
+    loaders.current = abort;
+    return () => {
+      abort.abort();
+      loaders.current = null;
+    };
   }, []);
   if (!blame) return null;
   const { entry, now } = blame;
@@ -53,13 +57,21 @@ export function LineBlame({
     : `${entry.author}${Number.isFinite(time) ? `, ${relativeTime(time, now)}` : ""}`;
   const key = `${file?.source.repo}\0${entry.commit}`;
   const prefetch = () => {
-    if (local || !file || !loadCommit || requested.current.has(key)) return;
-    requested.current.add(key);
+    const abort = loaders.current;
+    if (local || !file || !loadCommit || !abort || requested.has(key)) return;
+    requested.add(key);
     const settle = (value: CommitDetails | null) =>
       setDetails((current) => new Map(current).set(key, value));
-    loadCommit(file.source.repo, entry.commit, loaders.current.signal).then(settle, () => {
-      if (!loaders.current.signal.aborted) settle(null);
-    });
+    loadCommit(file.source.repo, entry.commit, abort.signal).then(
+      (value) => {
+        if (!abort.signal.aborted) settle(value);
+        else requested.delete(key);
+      },
+      () => {
+        if (!abort.signal.aborted) settle(null);
+        else requested.delete(key);
+      },
+    );
   };
   return (
     <PreviewCard.Root

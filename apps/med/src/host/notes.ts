@@ -10,6 +10,7 @@ import { HostError } from "./runtime/errors";
 import { reviewRangeCoveredByHunks } from "../shared/hunk/geometry";
 
 interface NoteScope {
+  repo: string;
   state: NoteState;
   identities: Map<string, string>;
 }
@@ -22,9 +23,10 @@ export class NoteService {
 
   private describe(reviewId: string) {
     const review = this.reviews.get(reviewId);
+    const repo = review.response.repo;
     const comparison = review.response.comparison;
     const scope = JSON.stringify([
-      review.response.repo,
+      repo,
       comparison.kind === "patch" || comparison.kind === "files"
         ? comparison
         : review.mutable
@@ -37,27 +39,30 @@ export class NoteService {
         JSON.stringify([file.oldOid, file.newOid, file.fingerprint, file.oldMode, file.newMode]),
       ]),
     );
-    return { scope, identities };
+    return { repo, scope, identities };
   }
 
   adopt(reviewId: string): NoteState {
-    const { scope, identities } = this.describe(reviewId);
+    const { repo, scope, identities } = this.describe(reviewId);
     const previous = this.scopes.get(scope);
     if (!previous) return { reviewId, revision: 0, notes: [] };
     if (previous.state.reviewId === reviewId) return previous.state;
     const next: NoteState = {
       reviewId,
       revision: previous.state.revision + 1,
-      notes: previous.state.notes.map((note): Note => ({
-        ...note,
-        resolution: !identities.has(note.path)
-          ? "orphaned"
-          : identities.get(note.path) !== previous.identities.get(note.path)
-            ? "stale"
-            : (note.resolution ?? "active"),
-      })),
+      notes: previous.state.notes.map(
+        (note): Note => ({
+          ...note,
+          resolution: !identities.has(note.path)
+            ? "orphaned"
+            : identities.get(note.path) !== previous.identities.get(note.path)
+              ? "stale"
+              : (note.resolution ?? "active"),
+        }),
+      ),
     };
     this.scopes.set(scope, {
+      repo,
       state: next,
       identities: new Map(
         next.notes.map((note) => [note.path, identities.get(note.path) ?? "missing"]),
@@ -147,7 +152,7 @@ export class NoteService {
     // Source reads yield, so validate the authoritative revision again before commit.
     if (this.get(reviewId).revision !== expectedRevision)
       throw new HostError("stale-notes", "The notes changed. Refresh notes before retrying.", 409);
-    const { scope, identities } = this.describe(reviewId);
+    const { repo, scope, identities } = this.describe(reviewId);
     const next = { reviewId, revision: state.revision + 1, notes };
     let total = Buffer.byteLength(JSON.stringify(next));
     for (const [key, entry] of this.scopes)
@@ -159,6 +164,7 @@ export class NoteService {
         413,
       );
     this.scopes.set(scope, {
+      repo,
       state: next,
       identities: new Map(notes.map((note) => [note.path, identities.get(note.path) ?? "missing"])),
     });
@@ -166,8 +172,7 @@ export class NoteService {
   }
 
   removeRepositories(paths: ReadonlySet<string>) {
-    for (const scope of this.scopes.keys())
-      if (paths.has((JSON.parse(scope) as [string])[0])) this.scopes.delete(scope);
+    for (const [scope, entry] of this.scopes) if (paths.has(entry.repo)) this.scopes.delete(scope);
   }
 
   clear() {

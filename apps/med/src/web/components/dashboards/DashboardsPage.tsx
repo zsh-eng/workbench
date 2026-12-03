@@ -293,34 +293,56 @@ function DashboardList() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now);
-  const read = async (signal?: AbortSignal) => {
+  const readSeq = useRef(0);
+  const readAbort = useRef<AbortController | null>(null);
+  const read = useCallback(async () => {
+    const seq = ++readSeq.current;
+    readAbort.current?.abort();
+    const abort = new AbortController();
+    readAbort.current = abort;
     setBusy(true);
     try {
-      setList(await listDashboards(signal));
+      const next = await listDashboards(abort.signal);
+      if (abort.signal.aborted || seq !== readSeq.current) return;
+      setList(next);
       setError("");
     } catch (reason) {
-      if (!signal?.aborted) setError(reason instanceof Error ? reason.message : String(reason));
+      if (!abort.signal.aborted && seq === readSeq.current)
+        setError(reason instanceof Error ? reason.message : String(reason));
     } finally {
-      if (!signal?.aborted) setBusy(false);
-      setNow(Date.now());
+      if (!abort.signal.aborted && seq === readSeq.current) {
+        setBusy(false);
+        setNow(Date.now());
+      }
     }
-  };
+  }, []);
+  const cancelRead = useCallback(() => {
+    readSeq.current++;
+    readAbort.current?.abort();
+  }, []);
   useEffect(() => {
-    const abort = new AbortController();
-    const first = setTimeout(() => void read(abort.signal));
+    const first = setTimeout(() => void read());
     const timer = setInterval(() => {
-      if (document.visibilityState === "visible") void read(abort.signal);
+      if (document.visibilityState === "visible") void read();
     }, LIST_EVERY);
     return () => {
-      abort.abort();
+      cancelRead();
       clearTimeout(first);
       clearInterval(timer);
     };
-  }, []);
+  }, [cancelRead, read]);
   const groups = new Map<string, DashboardEntry[]>();
   for (const entry of list?.dashboards ?? [])
     groups.set(entry.where, [...(groups.get(entry.where) ?? []), entry]);
   const [copiedDoc, setCopiedDoc] = useState(false);
+  const copyDoc = async () => {
+    try {
+      await navigator.clipboard.writeText("med docs dashboards");
+      setCopiedDoc(true);
+    } catch {
+      /* Clipboard unavailable. */
+    }
+  };
   useEffect(() => {
     if (!copiedDoc) return;
     const timer = setTimeout(() => setCopiedDoc(false), 1500);
@@ -479,16 +501,7 @@ function DashboardList() {
             <code {...stylex.props(styles.code)}>.dashboard.yaml</code>, checks it with{" "}
             <code {...stylex.props(styles.code)}>med dashboard check</code>, and it appears here.
           </p>
-          <button
-            type="button"
-            onClick={() =>
-              void navigator.clipboard.writeText("med docs dashboards").then(
-                () => setCopiedDoc(true),
-                () => {},
-              )
-            }
-            {...stylex.props(styles.cmdPill)}
-          >
+          <button type="button" onClick={() => void copyDoc()} {...stylex.props(styles.cmdPill)}>
             <code {...stylex.props(styles.cmdText)}>med docs dashboards</code>
             <Icon name={copiedDoc ? "check" : "copy"} size={12} />
           </button>
@@ -600,9 +613,12 @@ function DashboardView({ id, embedded }: { id: string; embedded?: Embedded }) {
   useEffect(() => {
     const abort = new AbortController();
     let last = "";
+    let seq = 0;
     const read = async () => {
+      const current = ++seq;
       try {
         const next = await readDashboard(id, abort.signal);
+        if (abort.signal.aborted || current !== seq) return;
         // The file, or the options that its inputs read from elsewhere.
         const seen = JSON.stringify([next.text, next.dashboard?.inputs, next.problems]);
         if (seen !== last) {
@@ -611,7 +627,7 @@ function DashboardView({ id, embedded }: { id: string; embedded?: Embedded }) {
         }
         setError("");
       } catch (reason) {
-        if (!abort.signal.aborted)
+        if (!abort.signal.aborted && current === seq)
           setError(reason instanceof Error ? reason.message : String(reason));
       }
     };
@@ -696,13 +712,15 @@ function DashboardView({ id, embedded }: { id: string; embedded?: Embedded }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, shownKey]);
   const leftWith = useRef(shownValues);
-  leftWith.current = shownValues;
   useEffect(
     () => () => {
       if (leftWith.current) report(id, leftWith.current, false);
     },
     [id],
   );
+  useEffect(() => {
+    leftWith.current = shownValues;
+  }, [shownValues]);
   // A live dashboard reads again each minute while it ends now; a range in
   // the past does not change.
   const live = !!dashboard?.live && (!range || isRelative(range.to));

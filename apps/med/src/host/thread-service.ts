@@ -572,6 +572,7 @@ export function createThreadService(options: ThreadServiceOptions) {
     /** Archived threads, and found sessions that are not tabs, newest first. */
     async history(): Promise<Thread[]> {
       const reviews = await reviewIndex();
+      const reviewById = new Map(reviews.map((item) => [item.id, item]));
       const repositories = options.repositories();
       const byThread = reviewsByThread(reviews);
       const threads: Thread[] = [];
@@ -579,7 +580,7 @@ export function createThreadService(options: ThreadServiceOptions) {
       const aliases = aliasIds();
       for (const entry of store.closed()) {
         if (REVIEW_ID.test(entry.id)) {
-          const review = reviews.find((item) => item.id === entry.id);
+          const review = reviewById.get(entry.id);
           if (review && !review.session)
             threads.push({ ...reviewTab(review, repositories), open: false });
           listed.add(entry.id);
