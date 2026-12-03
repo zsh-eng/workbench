@@ -67,6 +67,14 @@ const settingsSection = (): SettingsSection | null => {
   const part = /^\/settings\/([a-z-]+)\/?$/.exec(location.pathname)?.[1];
   return SECTIONS.find((section) => section === part) ?? null;
 };
+const decodePath = (value: string): string => {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+};
+
 const route = () => ({
   visible:
     location.pathname === "/sources" ||
@@ -79,7 +87,7 @@ const route = () => ({
   pulls: location.pathname === PULLS_PATH,
   dashboards: isDashboardsAddress(location.pathname),
   usage: location.pathname === USAGE_PATH,
-  id: location.pathname.startsWith("/vault/") ? decodeURIComponent(location.pathname.slice(7)) : "",
+  id: location.pathname.startsWith("/vault/") ? decodePath(location.pathname.slice(7)) : "",
   file: new URLSearchParams(location.search).get("file") ?? "",
 });
 

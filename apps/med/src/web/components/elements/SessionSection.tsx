@@ -473,14 +473,16 @@ function WorkingTime() {
   }));
   const store = useMemo(() => {
     const store = createSessionStore();
-    const clock = CLOCKS.find((entry) => entry.id === pick.id)!;
+    const clock = CLOCKS.find((entry) => entry.id === pick.id) ?? CLOCKS[0]!;
     store.applyAll(workingEvents(pick.at - clock.ago, pick.id === "end"));
     store.setRunning(true);
     return store;
   }, [pick]);
   useEffect(() => {
     if (pick.id !== "end") return;
-    const startedAt = pick.at - CLOCKS.find((entry) => entry.id === "end")!.ago;
+    const endClock = CLOCKS.find((entry) => entry.id === "end");
+    if (!endClock) return;
+    const startedAt = pick.at - endClock.ago;
     const timer = setTimeout(() => store.applyAll(endings(startedAt, Date.now())), 1000);
     return () => clearTimeout(timer);
   }, [pick, store]);

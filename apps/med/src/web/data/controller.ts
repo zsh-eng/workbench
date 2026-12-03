@@ -493,9 +493,11 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
   let catalogueAbort: AbortController | undefined;
   let activeTarget: string | undefined;
   let restoreFilePath: string | null = null;
+  let activeTargetRepositoryId: string | null = null;
   const navigation = new Map<
     string,
     {
+      repositoryId: string | null;
       comparison: Comparison;
       filter: string;
       selectedFileId: string | null;
@@ -508,6 +510,7 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     if (!activeTarget || !snapshot.session) return;
     navigation.delete(activeTarget);
     navigation.set(activeTarget, {
+      repositoryId: activeTargetRepositoryId,
       comparison: snapshot.comparison,
       filter: snapshot.filter,
       selectedFileId: snapshot.selectedFileId,
@@ -930,12 +933,15 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
       snapshot.activeRepositoryId !== null &&
       !repositories.some((repository) => repository.id === snapshot.activeRepositoryId);
     if (removedIds.size) {
-      for (const key of navigation.keys())
-        if (removedIds.has(JSON.parse(key)[0])) navigation.delete(key);
+      for (const [key, entry] of navigation)
+        if (entry.repositoryId && removedIds.has(entry.repositoryId)) navigation.delete(key);
       reviewCache.clear();
       lastLive = undefined;
     }
-    if (removedActive) activeTarget = undefined;
+    if (removedActive) {
+      activeTarget = undefined;
+      activeTargetRepositoryId = null;
+    }
     update({
       repositories,
       branches:
@@ -1025,6 +1031,7 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
     stopEvents();
     sourceCache.clear();
     activeTarget = undefined;
+    activeTargetRepositoryId = null;
     restoreFilePath = null;
     update({
       session: null,
@@ -1389,6 +1396,7 @@ export function createReviewController(options: ReviewControllerOptions = {}): R
         branch?.name ??
         (session.repository.branch === "Detached HEAD" ? null : session.repository.branch || null);
       activeTarget = targetKey(id, session.repository.path, activeBranch);
+      activeTargetRepositoryId = id;
       const saved = navigation.get(activeTarget);
       restoreFilePath = kept ? null : (saved?.selectedFilePath ?? null);
       const branchSnapshot =

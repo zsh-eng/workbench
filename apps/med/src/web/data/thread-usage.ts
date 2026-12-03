@@ -45,7 +45,7 @@ export function useThreadUsage(
     return () => {
       live = false;
       clearTimeout(timer);
-      if (interval) clearInterval(interval);
+      clearInterval(interval);
     };
   }, [key, version, fetcher, pollMs]);
   return usage?.key === key ? usage.value : (kept.get(key) ?? null);

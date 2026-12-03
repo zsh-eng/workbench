@@ -6,11 +6,11 @@ import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 import { removeGitEnvironment } from "./git-environment.mjs";
-import { useFakeGh } from "./fake-gh.mjs";
+import { installFakeGh } from "./fake-gh.mjs";
 
 removeGitEnvironment();
 // Med must never reach GitHub here: gh is a stand-in (scripts/fake-gh.mjs).
-const fakeGh = useFakeGh();
+const fakeGh = installFakeGh();
 const directory = await realpath(await mkdtemp(join(tmpdir(), "med-local-ui-")));
 const repo = join(directory, "example"),
   state = join(directory, "state");

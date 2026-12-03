@@ -22,6 +22,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -480,7 +481,7 @@ export function App({
   /** Reads agent session streams; tests pass a fake host. */
   sessionFetch?: typeof fetch;
   /** The Commit tab's Git writes for a checkout; tests pass a fake repository. */
-  commitApi?: (repo: string) => CommitApi;
+  commitApi?: CommitApi;
   browseApi?: BrowseApi;
   loadBlame?: BlameLoader;
   loadCommit?: CommitLoader;
@@ -498,7 +499,7 @@ export function App({
   const commitApi = useMemo(
     () =>
       commitRepo
-        ? (providedCommitApi?.(commitRepo) ??
+        ? (providedCommitApi ??
           createCommitApi(
             createApi(globalThis.fetch.bind(globalThis), readBrowserToken()),
             commitRepo,
@@ -1297,7 +1298,7 @@ export function App({
   const [headRef, setHeadRef] = useState("HEAD");
   const [rangeOpen, setRangeOpen] = useState(false);
   const viewer = useRef<CodeViewHandle<Annotation, undefined>>(null);
-  const reviewScroll = useRef(new Map<string, number>());
+  const reviewScroll = useRef(new Map<string, { repoId: string | null; position: number }>());
   // A saved target's diff shows before its checkout's Git state, and stays
   // mounted when that state arrives.
   const shownTarget = state.savedView
@@ -1326,8 +1327,8 @@ export function App({
     for (const id of previous.ids) {
       if (current.has(id)) continue;
       fileWorkspace.forgetRepository(id);
-      for (const scope of reviewScroll.current.keys())
-        if (JSON.parse(scope)[0] === id) reviewScroll.current.delete(scope);
+      for (const [scope, entry] of reviewScroll.current)
+        if (entry.repoId === id) reviewScroll.current.delete(scope);
     }
     previousRepositories.current = { controller, ids: current };
   }, [controller, fileWorkspace, state.repositories]);
@@ -1344,7 +1345,7 @@ export function App({
     }
     if (!reviewId) return;
     restoringScroll.current = true;
-    const position = reviewScroll.current.get(streamScope) ?? 0;
+    const position = reviewScroll.current.get(streamScope)?.position ?? 0;
     const frame = requestAnimationFrame(() => {
       // The stream reports its scroll position, but places a position below
       // its sticky file header: the place comes back with the header added.
@@ -1383,35 +1384,44 @@ export function App({
   // The comparison whose group is open: another comparison starts folded.
   const [generatedOpenScope, setGeneratedOpenScope] = useState<string | null>(null);
   const generatedOpen = generatedOpenScope === reviewScope;
-  const generatedOpenRef = useRef(generatedOpen);
   /** The generated files that the open group folded once; a later one folds too. */
-  const generatedFolded = useRef(new Set<string>());
+  const [foldedGenerated, setFoldedGenerated] = useState<{
+    scope: string | null;
+    ids: ReadonlySet<string>;
+  }>(() => ({ scope: null, ids: new Set() }));
+  if (!generatedOpen && foldedGenerated.scope !== null) {
+    setFoldedGenerated({ scope: null, ids: new Set() });
+  } else if (generatedOpen) {
+    const joined = [...generatedFiles.marks.keys()].filter(
+      (id) => foldedGenerated.scope !== reviewScope || !foldedGenerated.ids.has(id),
+    );
+    if (joined.length) {
+      const nextFolded = new Set(
+        foldedGenerated.scope === reviewScope ? foldedGenerated.ids : undefined,
+      );
+      for (const id of joined) nextFolded.add(id);
+      setFoldedGenerated({ scope: reviewScope, ids: nextFolded });
+      setCollapsed((current) => {
+        const next = new Set(current);
+        for (const id of joined) next.add(id);
+        return next;
+      });
+    }
+  }
+  const generatedOpenRef = useRef(generatedOpen);
   useLayoutEffect(() => {
     generatedOpenRef.current = generatedOpen;
-    if (!generatedOpen) {
-      generatedFolded.current.clear();
-      return;
-    }
-    // A generated file that joins the open group, such as a bun.lock in live
-    // Changes after `bun install`, shows folded to its header.
-    const joined = [...generatedFiles.marks.keys()].filter(
-      (id) => !generatedFolded.current.has(id),
-    );
-    if (!joined.length) return;
-    for (const id of joined) generatedFolded.current.add(id);
-    setCollapsed((current) => {
-      const next = new Set(current);
-      for (const id of joined) next.add(id);
-      return next;
-    });
-  }, [generatedOpen, generatedFiles]);
+  }, [generatedOpen]);
   /** Opens the group, each file folded to its header but `show`. */
   const openGenerated = useCallback(
     (show?: string) => {
       if (generatedOpenRef.current) return;
       generatedOpenRef.current = true;
       setGeneratedOpenScope(reviewScope);
-      for (const id of generatedFiles.marks.keys()) generatedFolded.current.add(id);
+      setFoldedGenerated({
+        scope: reviewScope,
+        ids: new Set(generatedFiles.marks.keys()),
+      });
       setCollapsed((current) => {
         const next = new Set(current);
         for (const id of generatedFiles.marks.keys()) if (id !== show) next.add(id);
@@ -1706,6 +1716,7 @@ export function App({
     const byPath = new Map<string, { finding: CodexFinding; run: CodexReviewRun }[]>();
     const inline = new Set<string>();
     const reasons = new Map<string, string>();
+    const fileByPath = new Map(files.map((file) => [file.path, file]));
     for (const run of codexReviews.runs ?? []) {
       const head = run.commit
         ? `Lines refer to ${run.commit.slice(0, 7)}, the commit that Codex reviewed.`
@@ -1724,7 +1735,7 @@ export function App({
         );
       else
         for (const finding of run.findings) {
-          const metadata = files.find((file) => file.path === finding.path)?.metadata;
+          const metadata = fileByPath.get(finding.path)?.metadata;
           const shown = metadata?.hunks.some(
             (hunk) =>
               finding.endLine >= hunk.additionStart &&
@@ -2150,12 +2161,13 @@ export function App({
     guideTab && guideScope.kind === "overview" && sinceRow?.files && state.savedReview
       ? `${state.savedReview.id} ${shownIteration}`
       : null;
-  const openedFresh = useRef<string | null>(null);
-  useEffect(() => {
-    if (!freshKey || openedFresh.current === freshKey) return;
-    openedFresh.current = freshKey;
-    openGuide({ kind: "since" });
-  }, [freshKey, openGuide]);
+  const [openedFresh, setOpenedFresh] = useState<string | null>(null);
+  if (freshKey && openedFresh !== freshKey) {
+    setOpenedFresh(freshKey);
+    setGuideScope({ kind: "since" });
+    setSelection(null);
+    setPendingGuideFile(null);
+  }
   // j and k step through the segments.
   const stepGuide = useCallback(
     (delta: number) => {
@@ -2375,14 +2387,14 @@ export function App({
   }, [fileWorkspace]);
   // `q` in a file's Vim Normal or Visual mode (FileEditor, use-file-vim),
   // which keeps the key from the handler below: the workspace on screen.
+  const onCommitKey = useEffectEvent(() => {
+    if (shown() && !visibleElement('[role="dialog"]')) toggleCommit();
+  });
   useEffect(() => {
     if (!commitApi) return;
-    const press = () => {
-      if (shown() && !visibleElement('[role="dialog"]')) toggleCommit();
-    };
-    window.addEventListener(COMMIT_KEY, press);
-    return () => window.removeEventListener(COMMIT_KEY, press);
-  }, [commitApi, shown, toggleCommit]);
+    window.addEventListener(COMMIT_KEY, onCommitKey);
+    return () => window.removeEventListener(COMMIT_KEY, onCommitKey);
+  }, [commitApi]);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const showToast = useCallback(
     (text: string) => setToast((current) => ({ id: (current?.id ?? 0) + 1, text })),
@@ -5412,12 +5424,15 @@ export function App({
         !restoringScroll.current
       ) {
         reviewScroll.current.delete(streamScope);
-        reviewScroll.current.set(streamScope, position);
+        reviewScroll.current.set(streamScope, {
+          repoId: scopeRepository,
+          position,
+        });
         while (reviewScroll.current.size > 256)
           reviewScroll.current.delete(reviewScroll.current.keys().next().value!);
       }
     },
-    [fileState.active, streamScope],
+    [fileState.active, scopeRepository, streamScope],
   );
   // What the generated files and the dependency changes say in words, and
   // what the agent did to the generated files (docs/GENERATED.md): the
@@ -5439,16 +5454,16 @@ export function App({
     state.files,
     generatedFiles,
   );
-  const manifestPaths = useMemo(
+  const manifestFiles = useMemo(
     () =>
       guideDiff
         ? []
         : state.files
             .filter((file) => /(?:^|\/)package\.json$/.test(file.path) && !file.info.binary)
-            .slice(0, 8)
-            .map((file) => file.path),
+            .slice(0, 8),
     [guideDiff, state.files],
   );
+  const manifestPaths = useMemo(() => manifestFiles.map((file) => file.path), [manifestFiles]);
   const loadManifest = useCallback(
     async (path: string) => {
       // After the diff: a read waits while others load.
@@ -5487,12 +5502,12 @@ export function App({
   const dependencyInfo = useDependencyInfo(sessionFetch, lookupPackages, dependencyLookups);
   const dependencyCard = useMemo(
     () =>
-      manifestPaths.length > 0 && (
+      manifestFiles.length > 0 && (
         <DependencyCard
-          manifests={manifestPaths.map((path) => ({
-            id: state.files.find((file) => file.path === path)!.id,
-            path,
-            state: manifests.get(path) ?? "loading",
+          manifests={manifestFiles.map((file) => ({
+            id: file.id,
+            path: file.path,
+            state: manifests.get(file.path) ?? "loading",
           }))}
           lockfiles={state.files.flatMap((file) => {
             const summary = generatedSummaries.get(file.id);
@@ -5506,7 +5521,7 @@ export function App({
         />
       ),
     [
-      manifestPaths,
+      manifestFiles,
       state.files,
       manifests,
       generatedSummaries,
@@ -6686,20 +6701,20 @@ export function App({
   // An agent's `med dashboard open` shows the dashboard in the secondary sidebar
   // while this window shows that thread; an agent with no thread changes the
   // dashboard currently shown. Otherwise the window shows it as its page (Workspaces.tsx).
+  const onDashboardShow = useEffectEvent((event: Event) => {
+    const { path, thread } = (event as CustomEvent<DashboardShow>).detail;
+    // On screen, and not under a page such as the dashboard's own, which
+    // the Superagent changes in place.
+    if (event.defaultPrevented || !shown() || overlayAddress(location.pathname)) return;
+    if (thread ? thread !== threadId : !dashboardShown) return;
+    event.preventDefault();
+    showDashboardBeside(path);
+  });
   useEffect(() => {
     if (!threadId) return;
-    const offer = (event: Event) => {
-      const { path, thread } = (event as CustomEvent<DashboardShow>).detail;
-      // On screen, and not under a page such as the dashboard's own, which
-      // the Superagent changes in place.
-      if (event.defaultPrevented || !shown() || overlayAddress(location.pathname)) return;
-      if (thread ? thread !== threadId : !dashboardShown) return;
-      event.preventDefault();
-      showDashboardBeside(path);
-    };
-    window.addEventListener(DASHBOARD_SHOW, offer);
-    return () => window.removeEventListener(DASHBOARD_SHOW, offer);
-  }, [threadId, shown, dashboardShown, showDashboardBeside]);
+    window.addEventListener(DASHBOARD_SHOW, onDashboardShow);
+    return () => window.removeEventListener(DASHBOARD_SHOW, onDashboardShow);
+  }, [threadId]);
   const sidePanes: PaneSpec[] = [
     // A thread's session, or the session of a review that opens on its own.
     ...(entry?.kind === "thread" || state.savedReview

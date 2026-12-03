@@ -105,8 +105,6 @@ export type BeginFileSymbolPreview = () => FileSymbolPreview;
 export interface FullFileViewProps {
   file: BrowseRead | null;
   previewControl?: ReactNode;
-  /** A Markdown file shows rendered, or not, such as for a status line. */
-  onReadingChange?(reading: boolean): void;
   onSourcePosition?(line: number, reason: "cursor" | "scroll"): void;
   markdownNavigation?: MarkdownModel;
   path?: string;
@@ -216,9 +214,11 @@ function ReadOnlyFileView({
   };
   const shownBox = box && box.path === file?.path && !compact ? box : null;
   const commentsRef = useRef(comments);
-  commentsRef.current = comments;
   const openBoxRef = useRef(openBox);
-  openBoxRef.current = openBox;
+  useLayoutEffect(() => {
+    commentsRef.current = comments;
+    openBoxRef.current = openBox;
+  });
   const fileLines = (from: number, to: number) =>
     (file?.kind === "text" ? (file.text ?? "") : "").split("\n").slice(from - 1, to);
   const { active } = useTheme();
@@ -329,28 +329,37 @@ function ReadOnlyFileView({
       vim.pane.current?.focus({ preventScroll: true });
   }, [compact, loading, file?.identity, file?.kind, vim.pane]);
   const effectiveHighlightQuery = symbolHighlight ?? (vim.highlightQuery || highlightQuery);
+  const hasVimHighlight = Boolean(vim.highlightQuery);
+  const effectiveHighlightOptions = useMemo(
+    () =>
+      symbolHighlight !== null
+        ? { caseSensitive: true, wholeWord: true }
+        : hasVimHighlight
+          ? {
+              caseSensitive: vim.highlightOptions.caseSensitive,
+              wholeWord: vim.highlightOptions.wholeWord,
+            }
+          : { caseSensitive: false, wholeWord: false },
+    [
+      symbolHighlight,
+      hasVimHighlight,
+      vim.highlightOptions.caseSensitive,
+      vim.highlightOptions.wholeWord,
+    ],
+  );
   const currentHighlightQuery = useRef(effectiveHighlightQuery);
-  currentHighlightQuery.current = effectiveHighlightQuery;
-  const currentHighlightOptions = useRef(vim.highlightOptions);
-  currentHighlightOptions.current =
-    symbolHighlight !== null
-      ? { caseSensitive: true, wholeWord: true }
-      : vim.highlightQuery
-        ? vim.highlightOptions
-        : { caseSensitive: false, wholeWord: false };
+  const currentHighlightOptions = useRef(effectiveHighlightOptions);
   const vimRender = useRef(vim.onPostRender);
-  vimRender.current = vim.onPostRender;
+  useLayoutEffect(() => {
+    currentHighlightQuery.current = effectiveHighlightQuery;
+    currentHighlightOptions.current = effectiveHighlightOptions;
+    vimRender.current = vim.onPostRender;
+  });
   const highlightId = `med-search-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const highlights = useMemo(() => createSearchHighlights(highlightId), [highlightId]);
   useLayoutEffect(() => {
-    highlights.refresh(effectiveHighlightQuery, currentHighlightOptions.current);
-  }, [
-    highlights,
-    effectiveHighlightQuery,
-    vim.highlightOptions.wholeWord,
-    vim.highlightOptions.caseSensitive,
-    symbolHighlight,
-  ]);
+    highlights.refresh(effectiveHighlightQuery, effectiveHighlightOptions);
+  }, [highlights, effectiveHighlightQuery, effectiveHighlightOptions]);
   useLayoutEffect(() => () => highlights.dispose(), [highlights]);
   const [localBlameEnabled, setLocalBlameEnabled] = useState(false);
   const blameOpen = !compact && (blameEnabled ?? localBlameEnabled);
@@ -695,7 +704,7 @@ function ReadOnlyFileView({
                 items={items}
                 options={options}
                 renderAnnotation={(...args) => {
-                  const current = commentsRef.current;
+                  const current = comments;
                   const shown = args[0].metadata;
                   if (!current || !shown) return null;
                   if (shown.box) {
@@ -1024,8 +1033,6 @@ export const FullFileView = memo(function FullFileView(props: FullFileViewProps)
   const [mode, setMode] = useState(() => ({ key: sourceKey, reading: readingFor(sourceKey) }));
   if (mode.key !== sourceKey) setMode({ key: sourceKey, reading: readingFor(sourceKey) });
   const reading = markdown && mode.reading;
-  const onReadingChange = props.onReadingChange;
-  useEffect(() => onReadingChange?.(reading), [onReadingChange, reading]);
   // The bridge remains stable through disk saves and editor draft notifications.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const markdownModel = useMemo(() => createMarkdownModel(shown?.text ?? ""), [sourceKey]);

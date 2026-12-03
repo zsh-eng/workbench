@@ -267,7 +267,7 @@ function render(commit?: CommitApi) {
             <App
               controller={controller}
               browseApi={browse}
-              {...(commit ? { commitApi: () => commit } : {})}
+              {...(commit ? { commitApi: commit } : {})}
             />
           )}
         </WorkspaceViews>

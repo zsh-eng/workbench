@@ -6,11 +6,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
 import { removeGitEnvironment } from "./git-environment.mjs";
-import { useFakeGh } from "./fake-gh.mjs";
+import { installFakeGh } from "./fake-gh.mjs";
 
 removeGitEnvironment();
 // Med must never reach GitHub here: gh is a stand-in (scripts/fake-gh.mjs).
-const fakeGh = useFakeGh();
+const fakeGh = installFakeGh();
 
 // Use the built CLI or standalone executable with isolated repositories and state.
 // A run from inside an agent session, or a Med thread, must not link that

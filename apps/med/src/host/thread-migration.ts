@@ -21,27 +21,25 @@ const oldSchema = z.object({
   order: z.array(z.string()),
   entries: z.record(
     z.string(),
-    z
-      .object({
-        closedAt: z.number().optional(),
-        auto: z.boolean().optional(),
-        prompt: z.string().max(400).optional(),
-        name: z.string().max(120).optional(),
-        stub: z
-          .object({
-            title: z.string().max(400),
-            createdAt: z.string().max(64).optional(),
-            repository: z.object({ id: z.string(), name: z.string(), path: z.string() }).optional(),
-            checkout: z.string().optional(),
-            linked: z.boolean().optional(),
-            branch: z.string().optional(),
-            sessions: z.array(agentSessionSchema).default([]),
-            pullRequestUrl: z.string().optional(),
-            updatedAt: z.number().optional(),
-          })
-          .optional(),
-      })
-      .passthrough(),
+    z.looseObject({
+      closedAt: z.number().optional(),
+      auto: z.boolean().optional(),
+      prompt: z.string().max(400).optional(),
+      name: z.string().max(120).optional(),
+      stub: z
+        .object({
+          title: z.string().max(400),
+          createdAt: z.string().max(64).optional(),
+          repository: z.object({ id: z.string(), name: z.string(), path: z.string() }).optional(),
+          checkout: z.string().optional(),
+          linked: z.boolean().optional(),
+          branch: z.string().optional(),
+          sessions: z.array(agentSessionSchema).default([]),
+          pullRequestUrl: z.string().optional(),
+          updatedAt: z.number().optional(),
+        })
+        .optional(),
+    }),
   ),
   pins: z.array(z.string()).optional(),
   prunedAt: z.number().optional(),

@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -2410,8 +2411,11 @@ export function SessionThread({
   const [findQuery, setFindQuery] = useState("");
   const [findOptions, setFindOptions] = useState<FindOptions>(NO_FIND_OPTIONS);
   const [findCount, setFindCount] = useState<FindCount | null>(null);
-  const findState = useRef<{ matches: ThreadMatch[]; index: number }>({ matches: [], index: -1 });
-  const findOwner = useRef(Symbol("session-find"));
+  const findState = useRef<{ matches: ThreadMatch[]; index: number }>({
+    matches: [],
+    index: -1,
+  });
+  const [findOwner] = useState(() => Symbol("session-find"));
   const findJumpIntent = useRef<"stay" | "first">("stay");
   const pendingReveal = useRef<{ unitKey: string; occurrence: number } | null>(null);
   const findRevealRaf = useRef(0);
@@ -2421,7 +2425,9 @@ export function SessionThread({
   });
 
   const findOpenRef = useRef(findOpen);
-  findOpenRef.current = findOpen;
+  useLayoutEffect(() => {
+    findOpenRef.current = findOpen;
+  }, [findOpen]);
   const findAnchor = useRef<{ unitKey: string; occurrence: number } | null>(null);
 
   const syncThreadFind = useCallback(
@@ -2431,7 +2437,7 @@ export function SessionThread({
       options: FindOptions,
       jump: "stay" | "first" | "next" | "prev" = "stay",
     ) => {
-      const owner = findOwner.current;
+      const owner = findOwner;
       if (jump !== "stay") {
         cancelAnimationFrame(findRevealRaf.current);
         pendingReveal.current = null;
@@ -2558,7 +2564,7 @@ export function SessionThread({
         });
       }
     },
-    [openWorkUnit, room],
+    [findOwner, openWorkUnit, room],
   );
 
   useLayoutEffect(() => {
@@ -2569,29 +2575,30 @@ export function SessionThread({
   }, [findOpen, findQuery, findOptions, all, start, end, syncThreadFind]);
 
   // Re-apply highlights when async SessionMarkdown finishes rendering a mounted unit.
+  const resyncFind = useEffectEvent(() => syncThreadFind(true, findQuery, findOptions, "stay"));
+  const observingFind = findOpen && !!findQuery.trim();
   useEffect(() => {
-    if (!findOpen || !findQuery.trim()) return;
+    if (!observingFind) return;
     const node = content.current;
     if (!node) return;
     let raf = 0;
     const observer = new MutationObserver(() => {
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => syncThreadFind(true, findQuery, findOptions, "stay"));
+      raf = requestAnimationFrame(resyncFind);
     });
     observer.observe(node, { childList: true, subtree: true });
     return () => {
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [findOpen, findQuery, findOptions, syncThreadFind]);
+  }, [observingFind]);
 
   useEffect(() => {
-    const owner = findOwner.current;
     return () => {
       cancelAnimationFrame(findRevealRaf.current);
-      clearDomHighlights(SESSION_FIND_HIGHLIGHT, SESSION_FIND_CURRENT, owner);
+      clearDomHighlights(SESSION_FIND_HIGHLIGHT, SESSION_FIND_CURRENT, findOwner);
     };
-  }, []);
+  }, [findOwner]);
 
   const openThreadFind = useCallback(() => {
     setFindOpen(true);
@@ -2607,9 +2614,9 @@ export function SessionThread({
     pendingReveal.current = null;
     findAnchor.current = null;
     findState.current = { matches: [], index: -1 };
-    clearDomHighlights(SESSION_FIND_HIGHLIGHT, SESSION_FIND_CURRENT, findOwner.current);
+    clearDomHighlights(SESSION_FIND_HIGHLIGHT, SESSION_FIND_CURRENT, findOwner);
     scroller.current?.focus({ preventScroll: true });
-  }, []);
+  }, [findOwner]);
 
   useLayoutEffect(() => {
     onFindReady?.(openThreadFind);
@@ -2638,7 +2645,10 @@ export function SessionThread({
     const key = all.find(
       (unit) => unit.key === reveal.id || itemsOf(unit).some((item) => item.id === reveal.id),
     )?.key;
-    if (key !== undefined) setHandled({ nonce: reveal.nonce, key });
+    if (key !== undefined) {
+      setHandled({ nonce: reveal.nonce, key });
+      setCurrent(key);
+    }
   }
   const revealed = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
@@ -2646,7 +2656,6 @@ export function SessionThread({
     revealed.current = handled.nonce;
     stuck.current = false;
     anchor.current = { key: handled.key, delta: 0 };
-    setCurrent(handled.key);
     scroller.current?.focus({ preventScroll: true });
   }, [handled]);
 
@@ -3179,7 +3188,7 @@ function ThreadProbe({ probe }: { probe: RefObject<HTMLDivElement | null> }) {
           <p data-probe="pweb">
             <span data-probe="web" className="med-web-link">
               <span className="med-web-link-lead">
-                <img className="med-web-link-icon" alt="" />
+                <span className="med-web-link-icon" />
                 <span data-probe="webText">probe</span>
               </span>
             </span>

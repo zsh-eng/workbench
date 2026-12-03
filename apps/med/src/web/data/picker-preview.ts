@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { BrowseSource } from "../../shared/browse";
 import type { FileRead } from "../../shared/local-file";
-import { browseSourceKey, type BrowseApi } from "./browse";
+import { browseSourceKey, parseBrowseSourceKey, type BrowseApi } from "./browse";
 
 export interface FilePreviewReader {
   scope: string;
@@ -32,10 +32,9 @@ export function usePickerPreview(
     const controller = new AbortController();
     const read = () => {
       if (reader) return reader.read(path, controller.signal);
-      const [kind, repo, oid] = JSON.parse(scope) as ["worktree" | "commit", string, string?];
-      const requestSource: BrowseSource =
-        kind === "commit" ? { kind, repo, oid: oid! } : { kind, repo };
-      return api!.read(requestSource, path, controller.signal);
+      const requestSource = parseBrowseSourceKey(scope);
+      if (!requestSource || !api) return Promise.reject(new Error("Invalid preview source."));
+      return api.read(requestSource, path, controller.signal);
     };
     const load = read();
     void load

@@ -134,9 +134,22 @@ function Connect({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
   const secret = from === "keychain" ? item : token;
   const ready = /^https?:\/\/\S+$/.test(address.trim()) && secret.trim() !== "" && !busy;
   const command = keychainCommand(item.trim() || "grafana-acme");
+  const copyCommand = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopied(true);
+    } catch {
+      // Clipboard write can be denied in restricted contexts.
+    }
+  };
   const connect = async () => {
     if (!ready) return;
     setBusy(true);
@@ -194,12 +207,7 @@ function Connect({
             <code {...stylex.props(styles.code)}>{command}</code>
             <button
               type="button"
-              onClick={() =>
-                void navigator.clipboard.writeText(command).then(() => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
-                })
-              }
+              onClick={() => void copyCommand()}
               {...stylex.props(settingStyles.link)}
             >
               {copied ? "Copied" : "Copy"}

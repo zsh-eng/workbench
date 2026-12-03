@@ -12,7 +12,7 @@ import {
   type CodeViewItem,
   type CodeViewReactOptions,
 } from "@pierre/diffs/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ReviewFile } from "../../shared/protocol";
 import { normalizeDiffMetadataPaths } from "../../shared/hunk/diffPaths";
@@ -388,6 +388,8 @@ async function shownToCommit(
  * writes the message, Mod+Enter commits, P pushes. A file's stage shows at
  * once; Git's answer follows.
  */
+const RESOLVED = Promise.resolve();
+
 export default function CommitView({
   api,
   revision,
@@ -446,7 +448,7 @@ export default function CommitView({
   const confirmButton = useRef<HTMLButtonElement>(null);
   const cancelDiscard = useRef<HTMLButtonElement>(null);
   const viewer = useRef<CodeViewHandle<undefined, undefined>>(null);
-  const queue = useRef(Promise.resolve());
+  const queue = useRef(RESOLVED);
   // Writes in the queue that Git has not answered.
   const inFlight = useRef(0);
   const shownDiff = useRef<ParsedDiff | null>(null);
@@ -1021,94 +1023,75 @@ export default function CommitView({
   );
 
   // The lazygit keys, while this view is on screen and no field has focus.
+  const onCommitKeydown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || !workspaceShown()) return;
+    const target = event.target instanceof HTMLElement ? event.target : null;
+    if (keys === "view" && !root.current?.contains(target)) return;
+    const typing =
+      !!target &&
+      (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
+    // A key from a dialog, such as the Esc that closes it, stays there.
+    if (typing || visibleElement('[role="dialog"]') || target?.closest('[role="dialog"]')) return;
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      compose();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    // Escape leaves the hunks; outside them, as in a search, it clears the
+    // filter.
+    if (event.key === "Escape") {
+      if (hunkFile || filter) {
+        event.preventDefault();
+        if (hunkFile) setHunkFocus(null);
+        else setFilter("");
+      }
+      return;
+    }
+    const both: Record<string, () => void> = {
+      a: () => void toggleShown(),
+      "/": () => search.current?.focus(),
+      c: compose,
+      d: () => void askDiscard(),
+      o: () => open(hunkFile ?? focusedFile),
+      P: () => void push(),
+    };
+    const bindings: Record<string, () => void> = hunkFile
+      ? {
+          ...both,
+          j: () => moveHunk(1),
+          ArrowDown: () => moveHunk(1),
+          k: () => moveHunk(-1),
+          ArrowUp: () => moveHunk(-1),
+          " ": () => hunksReady && focusedHunk && void toggleHunk(hunkFile, focusedHunk),
+        }
+      : {
+          ...both,
+          j: () => move(1),
+          ArrowDown: () => move(1),
+          k: () => move(-1),
+          ArrowUp: () => move(-1),
+          " ": () => focusedFile && void toggle(focusedFile),
+          Enter: () => focusedFile && enterHunks(focusedFile),
+        };
+    // Shift with a letter is its capital, whatever the key event reports.
+    const name = event.shiftKey && event.key.length === 1 ? event.key.toUpperCase() : event.key;
+    const action = bindings[name];
+    if (!action) return;
+    // Enter or Space on a focused button or link presses it.
+    if (
+      (name === "Enter" || name === " ") &&
+      target?.closest("button, a, [role='button'], [role='link']")
+    )
+      return;
+    event.preventDefault();
+    action();
+  });
   useEffect(() => {
     if (!active) return;
-    const keydown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || !workspaceShown()) return;
-      const target = event.target instanceof HTMLElement ? event.target : null;
-      if (keys === "view" && !root.current?.contains(target)) return;
-      const typing =
-        !!target &&
-        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
-      // A key from a dialog, such as the Esc that closes it, stays there.
-      if (typing || visibleElement('[role="dialog"]') || target?.closest('[role="dialog"]')) return;
-      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-        event.preventDefault();
-        compose();
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      // Escape leaves the hunks; outside them, as in a search, it clears the
-      // filter.
-      if (event.key === "Escape") {
-        if (hunkFile || filter) {
-          event.preventDefault();
-          if (hunkFile) setHunkFocus(null);
-          else setFilter("");
-        }
-        return;
-      }
-      const both: Record<string, () => void> = {
-        a: () => void toggleShown(),
-        "/": () => search.current?.focus(),
-        c: compose,
-        d: () => void askDiscard(),
-        o: () => open(hunkFile ?? focusedFile),
-        P: () => void push(),
-      };
-      const bindings: Record<string, () => void> = hunkFile
-        ? {
-            ...both,
-            j: () => moveHunk(1),
-            ArrowDown: () => moveHunk(1),
-            k: () => moveHunk(-1),
-            ArrowUp: () => moveHunk(-1),
-            " ": () => hunksReady && focusedHunk && void toggleHunk(hunkFile, focusedHunk),
-          }
-        : {
-            ...both,
-            j: () => move(1),
-            ArrowDown: () => move(1),
-            k: () => move(-1),
-            ArrowUp: () => move(-1),
-            " ": () => focusedFile && void toggle(focusedFile),
-            Enter: () => focusedFile && enterHunks(focusedFile),
-          };
-      // Shift with a letter is its capital, whatever the key event reports.
-      const name = event.shiftKey && event.key.length === 1 ? event.key.toUpperCase() : event.key;
-      const action = bindings[name];
-      if (!action) return;
-      // Enter or Space on a focused button or link presses it.
-      if (
-        (name === "Enter" || name === " ") &&
-        target?.closest("button, a, [role='button'], [role='link']")
-      )
-        return;
-      event.preventDefault();
-      action();
-    };
-    window.addEventListener("keydown", keydown);
-    return () => window.removeEventListener("keydown", keydown);
-  }, [
-    active,
-    askDiscard,
-    compose,
-    enterHunks,
-    filter,
-    focusedFile,
-    focusedHunk,
-    hunkFile,
-    hunksReady,
-    keys,
-    move,
-    moveHunk,
-    open,
-    push,
-    toggle,
-    toggleHunk,
-    toggleShown,
-    workspaceShown,
-  ]);
+    window.addEventListener("keydown", onCommitKeydown);
+    return () => window.removeEventListener("keydown", onCommitKeydown);
+  }, [active]);
 
   const options = useMemo<CodeViewReactOptions<undefined, undefined>>(
     () => ({

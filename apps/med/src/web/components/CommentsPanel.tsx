@@ -43,6 +43,15 @@ export function CommentsButton({
   const shown = resolved ? comments : unresolved;
   const hidden = comments.length - unresolved.length;
   const unread = comments.filter((comment) => comment.unread);
+  const handleCopy = async () => {
+    if (!onCopy) return;
+    try {
+      const done = await onCopy();
+      if (!done) setOpen(false);
+    } catch {
+      setOpen(false);
+    }
+  };
   return (
     <Popover.Root
       open={open}
@@ -103,11 +112,7 @@ export function CommentsButton({
                   aria-label="Copy comments"
                   data-copied={copied}
                   {...tooltip(copied ? "Copied" : "Copy comments")}
-                  onClick={() =>
-                    void onCopy().then((done) => {
-                      if (!done) setOpen(false);
-                    })
-                  }
+                  onClick={() => void handleCopy()}
                   {...stylex.props(ui.button, ui.iconButton)}
                 >
                   <Icon name={copied ? "check" : "copy"} size={14} />

@@ -219,6 +219,14 @@ export function CopyButton({ text, label }: { text: () => string; label: string 
     const timer = setTimeout(() => setState("idle"), 1600);
     return () => clearTimeout(timer);
   }, [state]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text());
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+  };
   const title = state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : label;
   return (
     <button
@@ -226,12 +234,7 @@ export function CopyButton({ text, label }: { text: () => string; label: string 
       {...tooltip(title)}
       aria-label={title}
       {...stylex.props(ui.button, ui.iconButton, styles.tool)}
-      onClick={() =>
-        void navigator.clipboard.writeText(text()).then(
-          () => setState("copied"),
-          () => setState("failed"),
-        )
-      }
+      onClick={() => void copy()}
     >
       <Icon name={state === "copied" ? "check" : "copy"} size={13} />
     </button>

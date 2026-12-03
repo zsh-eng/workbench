@@ -184,15 +184,19 @@ export function BranchPicker({
     setAdding(false);
     input.current?.focus();
   }
+  const manageSeq = useRef(0);
   async function manage(action: () => Promise<unknown>) {
+    const seq = ++manageSeq.current;
     setPending(true);
     setError(null);
     try {
       await action();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Cannot update repositories.");
+      if (manageSeq.current === seq) {
+        setError(cause instanceof Error ? cause.message : "Cannot update repositories.");
+      }
     } finally {
-      setPending(false);
+      if (manageSeq.current === seq) setPending(false);
     }
   }
   function openPull(row: (typeof pullRows)[number] | undefined) {

@@ -184,6 +184,8 @@ export function sessionLink(
   return { path, ...(line ? { line: Number(line[1]) } : {}) };
 }
 
+const NO_ATTACHMENTS: ComposerAttachment[] = [];
+
 /**
  * A thread's agent session, beside its review: read from its transcript and
  * followed while the agent works.
@@ -198,7 +200,7 @@ export function SessionPanel({
   onSideRoom,
   fetcher,
   inbox,
-  attachments = [],
+  attachments = NO_ATTACHMENTS,
   onRemoveAttachment,
   bandTools = true,
   lead,

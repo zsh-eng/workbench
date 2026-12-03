@@ -131,6 +131,28 @@ interface Bucket {
   agents: Map<string, number>;
 }
 
+const MONTH_SHORT_FORMAT = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+});
+const DAY_SHORT_FORMAT = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short",
+});
+const MONTH_LONG_FORMAT = new Intl.DateTimeFormat(undefined, {
+  month: "long",
+  year: "numeric",
+});
+const DAY_LONG_FORMAT = new Intl.DateTimeFormat(undefined, {
+  weekday: "short",
+  day: "numeric",
+  month: "long",
+});
+const PERIOD_FORMAT = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
 /** The range's days, or its months past three months of days. */
 function bucketsOf(report: UsageReport): Bucket[] {
   const start = dateOf(report.from);
@@ -139,16 +161,8 @@ function bucketsOf(report: UsageReport): Bucket[] {
   const byMonth = days > 92;
   const keyOf = (day: string) => (byMonth ? day.slice(0, 7) : day);
   const buckets = new Map<string, Bucket>();
-  const short = new Intl.DateTimeFormat(
-    undefined,
-    byMonth ? { month: "short" } : { day: "numeric", month: "short" },
-  );
-  const long = new Intl.DateTimeFormat(
-    undefined,
-    byMonth
-      ? { month: "long", year: "numeric" }
-      : { weekday: "short", day: "numeric", month: "long" },
-  );
+  const short = byMonth ? MONTH_SHORT_FORMAT : DAY_SHORT_FORMAT;
+  const long = byMonth ? MONTH_LONG_FORMAT : DAY_LONG_FORMAT;
   for (
     let date = new Date(start);
     date <= end;
@@ -220,11 +234,7 @@ export function UsagePage({ fetcher }: { fetcher?: typeof fetch }) {
     };
   }, [report]);
 
-  const period = new Intl.DateTimeFormat(undefined, {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  }).formatRange(dateOf(range.from), dateOf(range.to));
+  const period = PERIOD_FORMAT.formatRange(dateOf(range.from), dateOf(range.to));
 
   return (
     <div {...stylex.props(styles.page)}>

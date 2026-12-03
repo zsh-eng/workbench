@@ -57,7 +57,7 @@ internal method call.
 
 Tests and validations never reach GitHub. Host tests pass a fake gh
 (`tests/fixtures/gh/fake-gh.mjs`). Each `scripts/validate-*.mjs` calls
-`useFakeGh` from `scripts/fake-gh.mjs` before it starts Med: a stand-in `gh`
+`installFakeGh` from `scripts/fake-gh.mjs` before it starts Med: a stand-in `gh`
 comes first on PATH, with a scratch `GH_CONFIG_DIR` and no GitHub token, for
 `dist/cli.js` and `MED_EXECUTABLE` alike. The stand-in answers only the fixed
 answers that a script sets, such as the pull request and its comments in

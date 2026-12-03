@@ -257,7 +257,9 @@ function rowCheck(header: readonly string[], cells: readonly string[]): ProofChe
   const resultAt = named >= 0 ? named : cells.length - 1;
   const at = cells.findIndex((cell) => /`[^`]+`/.test(cell));
   if (at < 0 || (at >= resultAt && cells.length > 1)) return undefined;
-  const command = /`([^`]+)`/.exec(cells[at]!)![1]!.trim();
+  const cell = cells[at];
+  const command = cell ? /`([^`]+)`/.exec(cell)?.[1]?.trim() : undefined;
+  if (!command) return undefined;
   const media = MEDIA.test(command);
   MEDIA.lastIndex = 0;
   if (media) return undefined;

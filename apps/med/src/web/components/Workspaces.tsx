@@ -9,6 +9,7 @@ import {
   use,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -173,6 +174,11 @@ const subscribeNarrow = (listener: () => void) => {
   const query = matchMedia(NARROW);
   query.addEventListener("change", listener);
   return () => query.removeEventListener("change", listener);
+};
+const getPathname = () => location.pathname;
+const subscribePopstate = (listener: () => void) => {
+  window.addEventListener("popstate", listener);
+  return () => window.removeEventListener("popstate", listener);
 };
 
 const Actions = createContext<WorkspaceActions | null>(null);
@@ -1204,12 +1210,7 @@ export function WorkspaceHost({
 
   // A page that covers the workspaces, such as Sources, has no checkout for
   // the title band to name.
-  const [pathname, setPathname] = useState(() => location.pathname);
-  useEffect(() => {
-    const follow = () => setPathname(location.pathname);
-    window.addEventListener("popstate", follow);
-    return () => window.removeEventListener("popstate", follow);
-  }, []);
+  const pathname = useSyncExternalStore(subscribePopstate, getPathname);
   // Search is a tab of each workspace. An old search link (`/search?q=…`)
   // opens the Search tab of the workspace on screen, or of a repository's.
   useEffect(() => {
@@ -1230,38 +1231,36 @@ export function WorkspaceHost({
   }, [show, store]);
   // A Search tab's match in another repository opens in that repository's
   // workspace, which opens if it is not open.
+  const onSearchOpen = useEffectEvent((event: Event) => {
+    const match = (event as CustomEvent<SearchOpen>).detail;
+    const id =
+      store
+        .getSnapshot()
+        .workspaces.find(
+          (entry) => entry.kind === "repository" && entry.path === match.repository.path,
+        )?.id ||
+      store.open(
+        {
+          kind: "repository",
+          repositoryId: match.repository.id,
+          path: match.repository.path,
+          title: match.repository.name,
+        },
+        false,
+      );
+    requestFileOpen(id, {
+      path: match.path,
+      line: match.line,
+      source: match.source,
+      label:
+        match.source.kind === "commit" ? `Commit ${match.source.oid.slice(0, 8)}` : "Working files",
+    });
+    show(id);
+  });
   useEffect(() => {
-    const open = (event: Event) => {
-      const match = (event as CustomEvent<SearchOpen>).detail;
-      const id =
-        store
-          .getSnapshot()
-          .workspaces.find(
-            (entry) => entry.kind === "repository" && entry.path === match.repository.path,
-          )?.id ||
-        store.open(
-          {
-            kind: "repository",
-            repositoryId: match.repository.id,
-            path: match.repository.path,
-            title: match.repository.name,
-          },
-          false,
-        );
-      requestFileOpen(id, {
-        path: match.path,
-        line: match.line,
-        source: match.source,
-        label:
-          match.source.kind === "commit"
-            ? `Commit ${match.source.oid.slice(0, 8)}`
-            : "Working files",
-      });
-      show(id);
-    };
-    window.addEventListener(SEARCH_OPEN_EVENT, open);
-    return () => window.removeEventListener(SEARCH_OPEN_EVENT, open);
-  }, [show, store]);
+    window.addEventListener(SEARCH_OPEN_EVENT, onSearchOpen);
+    return () => window.removeEventListener(SEARCH_OPEN_EVENT, onSearchOpen);
+  }, []);
 
   // Registered vaults are pinned first. A vault that is removed closes.
   useEffect(() => {
@@ -1310,22 +1309,22 @@ export function WorkspaceHost({
   // ⌃Tab opens the switcher: the tabs and the other workspaces, the most
   // recently shown first. Typing in it searches archived threads too.
   const hostHasTabs = useRef(false);
+  const onSwitchKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || event.altKey) return;
+    if (overlayAddress(location.pathname) || visibleElement('[role="dialog"]')) return;
+    // Without tabs and history, the switcher needs two workspaces.
+    if (!hostHasTabs.current && orderedWorkspaces(store.getSnapshot()).length < 2) return;
+    if (event.key === "Tab" && event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      rememberFocus();
+      setSwitcher({ held: true, reverse: event.shiftKey });
+    }
+  });
   useEffect(() => {
-    const keydown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.altKey) return;
-      if (overlayAddress(location.pathname) || visibleElement('[role="dialog"]')) return;
-      // Without tabs and history, the switcher needs two workspaces.
-      if (!hostHasTabs.current && orderedWorkspaces(store.getSnapshot()).length < 2) return;
-      if (event.key === "Tab" && event.ctrlKey && !event.metaKey) {
-        event.preventDefault();
-        event.stopPropagation();
-        rememberFocus();
-        setSwitcher({ held: true, reverse: event.shiftKey });
-      }
-    };
-    window.addEventListener("keydown", keydown, true);
-    return () => window.removeEventListener("keydown", keydown, true);
-  }, [rememberFocus, store]);
+    window.addEventListener("keydown", onSwitchKey, true);
+    return () => window.removeEventListener("keydown", onSwitchKey, true);
+  }, []);
 
   // The sidebar lists the tabs, in the reader's order, and the repositories.
   const hostList = useThreads(fetcher);
@@ -1398,14 +1397,18 @@ export function WorkspaceHost({
   const [overlay, setOverlay] = useState(false);
   if (overlay && !narrow) setOverlay(false);
   const showsSidebar = narrow ? overlay : sidebarVisible;
+  const sidebarVisibleRef = useRef(sidebarVisible);
+  useLayoutEffect(() => {
+    sidebarVisibleRef.current = sidebarVisible;
+  });
   const toggleSidebar = useCallback(() => {
     markSidebarToggled();
     if (isNarrow()) return setOverlay((open) => !open);
-    setSidebarVisible((visible) => {
-      viewSettings.sidebar.set(visible ? "hidden" : "shown");
-      return !visible;
-    });
-  }, [setOverlay, setSidebarVisible]);
+    const next = !sidebarVisibleRef.current;
+    sidebarVisibleRef.current = next;
+    viewSettings.sidebar.set(next ? "shown" : "hidden");
+    setSidebarVisible(next);
+  }, []);
   useEffect(() => {
     if (!overlay) return;
     const keydown = (event: KeyboardEvent) => {
@@ -1771,40 +1774,40 @@ export function WorkspaceHost({
 
   // ⌘1–⌘9 show the tab at that place in the sidebar; ⌘0 the next that needs
   // the reader; ⌘⌥W closes the tab on screen and ⌘⌥T opens it again.
-  useEffect(() => {
-    const keydown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || event.shiftKey) return;
-      if (!(event.metaKey || event.ctrlKey)) return;
-      if (overlayAddress(location.pathname) || visibleElement('[role="dialog"]')) return;
-      const take = () => {
-        event.preventDefault();
-        event.stopPropagation();
-      };
-      if (event.altKey) {
-        if (event.code === "KeyW") {
-          const thread = tabsRef.current.find((entry) => entry.id === currentRef.current);
-          if (!thread) return;
-          take();
-          void closeTabs([thread]);
-        } else if (event.code === "KeyT" && hostHasTabs.current) {
-          take();
-          void reopenLast();
-        }
-        return;
-      }
-      if (event.code === "Digit0") {
-        if (nextAttention()) take();
-        return;
-      }
-      const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
-      const thread = digit && tabOrder(tabsRef.current)[Number(digit) - 1];
-      if (!thread) return;
-      take();
-      openTab(thread);
+  const onTabShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing || event.shiftKey) return;
+    if (!(event.metaKey || event.ctrlKey)) return;
+    if (overlayAddress(location.pathname) || visibleElement('[role="dialog"]')) return;
+    const take = () => {
+      event.preventDefault();
+      event.stopPropagation();
     };
-    window.addEventListener("keydown", keydown, true);
-    return () => window.removeEventListener("keydown", keydown, true);
-  }, [closeTabs, nextAttention, openTab, reopenLast]);
+    if (event.altKey) {
+      if (event.code === "KeyW") {
+        const thread = tabsRef.current.find((entry) => entry.id === currentRef.current);
+        if (!thread) return;
+        take();
+        void closeTabs([thread]);
+      } else if (event.code === "KeyT" && hostHasTabs.current) {
+        take();
+        void reopenLast();
+      }
+      return;
+    }
+    if (event.code === "Digit0") {
+      if (nextAttention()) take();
+      return;
+    }
+    const digit = /^Digit([1-9])$/.exec(event.code)?.[1];
+    const thread = digit && tabOrder(tabsRef.current)[Number(digit) - 1];
+    if (!thread) return;
+    take();
+    openTab(thread);
+  });
+  useEffect(() => {
+    window.addEventListener("keydown", onTabShortcut, true);
+    return () => window.removeEventListener("keydown", onTabShortcut, true);
+  }, []);
 
   // The host's tabs and this window's workspaces agree. A tab that closes
   // elsewhere, as with `med thread close`, closes here too.
@@ -3136,12 +3139,13 @@ function WorkspaceSwitcher({
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const rows = useMemo<SwitchRow[]>(() => {
     const ordered = orderedWorkspaces(snapshot);
+    const workspaceById = new Map(ordered.map((entry) => [entry.id, entry]));
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const list: SwitchRow[] = [];
     const shown = new Set<string>();
     if (!historyMode) {
       for (const id of snapshot.recent) {
-        const workspace = ordered.find((entry) => entry.id === id);
+        const workspace = workspaceById.get(id);
         if (!workspace) continue;
         const threadId = workspaceThread(workspace);
         if (threadId) shown.add(threadId);
@@ -3157,10 +3161,11 @@ function WorkspaceSwitcher({
           list.push({ kind: "tab", key: `tab:${thread.id}`, thread });
     }
     if (past && (historyMode || words.length)) {
+      const tabIds = new Set(tabs.map((tab) => tab.id));
       let count = 0;
       for (const thread of past) {
         if (count >= HISTORY_ROWS) break;
-        if (tabs.some((tab) => tab.id === thread.id)) continue;
+        if (tabIds.has(thread.id)) continue;
         if (!matches(words, threadFields(thread))) continue;
         list.push({ kind: "history", key: `history:${thread.id}`, thread });
         count++;
@@ -3221,57 +3226,65 @@ function WorkspaceSwitcher({
     if (held) list.current?.focus({ preventScroll: true });
     else input.current?.focus({ preventScroll: true });
   }, [held]);
-  useLayoutEffect(() => {
+  const checkQuickRelease = useEffectEvent(() => {
     // Control was released before this listened: a quick tap toggles back.
-    if (held && !controlHeld() && selected) return choose(selected);
+    if (held && !controlHeld() && selected) {
+      choose(selected);
+      return true;
+    }
+    return false;
+  });
+  const onSwitcherKeydown = useEffectEvent((event: KeyboardEvent) => {
     const step = (by: number) =>
       rows.length && setIndex((value) => (value + by + rows.length) % rows.length);
-    const keydown = (event: KeyboardEvent) => {
-      // A letter while ⌃Tab is held starts a search.
-      if (
-        held &&
-        hasHistory &&
-        event.key.length === 1 &&
-        event.key !== " " &&
-        !event.metaKey &&
-        !event.altKey
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-        setHeld(false);
-        setQuery((value) => value + event.key);
-        return;
-      }
-      const deleting = selected?.kind === "history" && confirming === selected.thread.id;
-      const keys: Record<string, () => void> = {
-        Tab: () => step(event.shiftKey ? -1 : 1),
-        ArrowDown: () => step(1),
-        ArrowUp: () => step(-1),
-        Enter: () => (deleting ? remove(selected.thread) : choose(selected)),
-        Escape: () => (confirming ? setConfirming(null) : onCancel()),
-        // ⌘⌫ deletes a thread in history, after a second Return.
-        ...(selected?.kind === "history" && (event.metaKey || event.ctrlKey)
-          ? { Backspace: () => setConfirming(selected.thread.id) }
-          : {}),
-      };
-      const action = keys[event.key];
-      if (!action) return;
+    // A letter while ⌃Tab is held starts a search.
+    if (
+      held &&
+      hasHistory &&
+      event.key.length === 1 &&
+      event.key !== " " &&
+      !event.metaKey &&
+      !event.altKey
+    ) {
       event.preventDefault();
       event.stopPropagation();
-      action();
+      setHeld(false);
+      setQuery((value) => value + event.key);
+      return;
+    }
+    const deleting = selected?.kind === "history" && confirming === selected.thread.id;
+    const keys: Record<string, () => void> = {
+      Tab: () => step(event.shiftKey ? -1 : 1),
+      ArrowDown: () => step(1),
+      ArrowUp: () => step(-1),
+      Enter: () => (deleting ? remove(selected.thread) : choose(selected)),
+      Escape: () => (confirming ? setConfirming(null) : onCancel()),
+      // ⌘⌫ deletes a thread in history, after a second Return.
+      ...(selected?.kind === "history" && (event.metaKey || event.ctrlKey)
+        ? { Backspace: () => setConfirming(selected.thread.id) }
+        : {}),
     };
-    const keyup = (event: KeyboardEvent) => {
-      if (held && event.key === "Control" && selected) choose(selected);
-    };
-    window.addEventListener("keydown", keydown, true);
-    window.addEventListener("keyup", keyup, true);
-    window.addEventListener("blur", onCancel);
+    const action = keys[event.key];
+    if (!action) return;
+    event.preventDefault();
+    event.stopPropagation();
+    action();
+  });
+  const onSwitcherKeyup = useEffectEvent((event: KeyboardEvent) => {
+    if (held && event.key === "Control" && selected) choose(selected);
+  });
+  const onSwitcherBlur = useEffectEvent(() => onCancel());
+  useLayoutEffect(() => {
+    if (checkQuickRelease()) return;
+    window.addEventListener("keydown", onSwitcherKeydown, true);
+    window.addEventListener("keyup", onSwitcherKeyup, true);
+    window.addEventListener("blur", onSwitcherBlur);
     return () => {
-      window.removeEventListener("keydown", keydown, true);
-      window.removeEventListener("keyup", keyup, true);
-      window.removeEventListener("blur", onCancel);
+      window.removeEventListener("keydown", onSwitcherKeydown, true);
+      window.removeEventListener("keyup", onSwitcherKeyup, true);
+      window.removeEventListener("blur", onSwitcherBlur);
     };
-  }, [choose, confirming, controlHeld, hasHistory, held, onCancel, remove, rows.length, selected]);
+  }, []);
   useLayoutEffect(() => {
     if (!selected) return;
     document.getElementById(optionId(selected.key))?.scrollIntoView({ block: "nearest" });

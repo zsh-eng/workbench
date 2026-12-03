@@ -130,6 +130,14 @@ function CopyHash({ id }: { id: string }) {
     const timer = setTimeout(() => setState("idle"), 1600);
     return () => clearTimeout(timer);
   }, [state]);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(id);
+      setState("copied");
+    } catch {
+      setState("failed");
+    }
+  };
   const title =
     state === "copied" ? "Copied" : state === "failed" ? "Could not copy" : "Copy commit hash";
   return (
@@ -138,12 +146,7 @@ function CopyHash({ id }: { id: string }) {
       {...tooltip(title)}
       aria-label={title}
       {...stylex.props(styles.hash, styles.copy)}
-      onClick={() =>
-        void navigator.clipboard.writeText(id).then(
-          () => setState("copied"),
-          () => setState("failed"),
-        )
-      }
+      onClick={() => void copy()}
     >
       {id.slice(0, 7)}
       <Icon name={state === "copied" ? "check" : "copy"} size={11} />

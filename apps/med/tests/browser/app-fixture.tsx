@@ -922,7 +922,7 @@ export async function mountApp(
         write: options.readOnly ? undefined : browse.write,
       }}
       loadBlame={options.loadBlame}
-      commitApi={options.commitApi && (() => options.commitApi!)}
+      commitApi={options.commitApi}
       sessionFetch={fetcher}
     />,
   );

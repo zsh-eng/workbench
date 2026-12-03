@@ -96,7 +96,19 @@ function connect(token: string): Live {
         stream,
         (event) => {
           if (event.event === "live") {
-            resolve((JSON.parse(event.data) as { id: string }).id);
+            try {
+              const parsed: unknown = JSON.parse(event.data);
+              const id =
+                typeof parsed === "object" &&
+                parsed !== null &&
+                "id" in parsed &&
+                typeof parsed.id === "string"
+                  ? parsed.id
+                  : undefined;
+              resolve(id);
+            } catch {
+              resolve(undefined);
+            }
             return;
           }
           const split = event.event.indexOf(":");

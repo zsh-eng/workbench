@@ -283,8 +283,11 @@ export default function MarkdownPreview({
   const [findQuery, setFindQuery] = useState("");
   const [findOptions, setFindOptions] = useState<FindOptions>(NO_FIND_OPTIONS);
   const [findCount, setFindCount] = useState<FindCount | null>(null);
-  const findState = useRef<{ ranges: Range[]; index: number }>({ ranges: [], index: -1 });
-  const findOwner = useRef(Symbol("markdown-find"));
+  const findState = useRef<{ ranges: Range[]; index: number }>({
+    ranges: [],
+    index: -1,
+  });
+  const [findOwner] = useState(() => Symbol("markdown-find"));
   useFindHighlightStyle(findOpen, "markdown-preview", {
     match: MD_FIND_HIGHLIGHT,
     current: MD_FIND_CURRENT,
@@ -306,7 +309,7 @@ export default function MarkdownPreview({
       options: FindOptions,
       jump: "stay" | "first" | "next" | "prev" = "stay",
     ) => {
-      const owner = findOwner.current;
+      const owner = findOwner;
       if (!open || !query.trim()) {
         findState.current = { ranges: [], index: -1 };
         clearDomHighlights(MD_FIND_HIGHLIGHT, MD_FIND_CURRENT, owner);
@@ -349,7 +352,7 @@ export default function MarkdownPreview({
       setFindCount({ current: index >= 0 ? index + 1 : 0, total: ranges.length });
       if (current && jump !== "stay") revealMatch(current);
     },
-    [revealMatch],
+    [findOwner, revealMatch],
   );
 
   useLayoutEffect(() => {
@@ -358,9 +361,8 @@ export default function MarkdownPreview({
   }, [findOpen, findQuery, findOptions, result, syncFind]);
 
   useEffect(() => {
-    const owner = findOwner.current;
-    return () => clearDomHighlights(MD_FIND_HIGHLIGHT, MD_FIND_CURRENT, owner);
-  }, []);
+    return () => clearDomHighlights(MD_FIND_HIGHLIGHT, MD_FIND_CURRENT, findOwner);
+  }, [findOwner]);
 
   const openFindBar = useCallback(() => {
     setFindOpen(true);
@@ -372,9 +374,9 @@ export default function MarkdownPreview({
 
   const closeFindBar = useCallback(() => {
     setFindOpen(false);
-    clearDomHighlights(MD_FIND_HIGHLIGHT, MD_FIND_CURRENT, findOwner.current);
+    clearDomHighlights(MD_FIND_HIGHLIGHT, MD_FIND_CURRENT, findOwner);
     scroller.current?.focus({ preventScroll: true });
-  }, []);
+  }, [findOwner]);
 
   // Register in layout phase so unmounting Preview cleans up BEFORE mounting FileEditor registers.
   useLayoutEffect(() => {

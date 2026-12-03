@@ -27,6 +27,20 @@ export function browseSourceKey(source: BrowseSource): string {
   );
 }
 
+export function parseBrowseSourceKey(key: string): BrowseSource | null {
+  try {
+    const parsed: unknown = JSON.parse(key);
+    if (!Array.isArray(parsed)) return null;
+    const [kind, repo, oid] = parsed;
+    if (typeof repo !== "string") return null;
+    if (kind === "worktree") return { kind, repo };
+    if (kind === "commit" && typeof oid === "string") return { kind, repo, oid };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function createBrowseApi(fetcher: typeof fetch, token: string) {
   const api = createApi(fetcher, token);
   // Each query replaces the last one on the host, which stops its work.
@@ -320,10 +334,9 @@ export function useBrowseFiles(
   const cached = current && state.error === null;
   useEffect(() => {
     if (!enabled || !sourceKey || cached) return;
+    const requestSource = parseBrowseSourceKey(sourceKey);
+    if (!requestSource) return;
     const controller = new AbortController();
-    const [kind, repo, oid] = JSON.parse(sourceKey) as ["worktree" | "commit", string, string?];
-    const requestSource: BrowseSource =
-      kind === "commit" ? { kind, repo, oid: oid! } : { kind, repo };
     void api
       .list(requestSource, ignored, controller.signal)
       .then((result) => {

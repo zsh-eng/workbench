@@ -8,7 +8,7 @@ import type { LivePullRequest } from "../../src/shared/protocol";
 // @ts-expect-error A plain script, shared with the validations, has no types.
 import * as fixtures from "../fixtures/gh/live-pull-requests.mjs";
 // @ts-expect-error A plain script, shared with the validations, has no types.
-import { useFakeGh } from "../../scripts/fake-gh.mjs";
+import { installFakeGh } from "../../scripts/fake-gh.mjs";
 import { removeFolder } from "./remove-folder";
 
 const { conflictPull, draftPull, FAILED_JOB, failingPull, liveRules, mergedPull, sharedRules } =
@@ -36,7 +36,7 @@ const live = async (pull: { url: string }, query = "?refresh=1") => {
 };
 
 beforeAll(async () => {
-  fakeGh = useFakeGh();
+  fakeGh = installFakeGh();
   fakeGh.answer([
     ...[draftPull, failingPull, mergedPull, conflictPull].flatMap((pull) => liveRules(pull)),
     ...sharedRules(),

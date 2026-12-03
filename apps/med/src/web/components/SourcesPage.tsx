@@ -345,10 +345,7 @@ function FoundSection({
           )}
           {found.skipped.length > 0 && (
             <p {...stylex.props(styles.line, styles.lineParts, styles.under)}>
-              <span>
-                Not searched:{" "}
-                {new Intl.ListFormat("en", { type: "conjunction" }).format(found.skipped)}.
-              </span>
+              <span>Not searched: {listFormat.format(found.skipped)}.</span>
               <button
                 type="button"
                 disabled={found.searching}
@@ -427,29 +424,33 @@ function FoundSourceRow({
   );
 }
 
+const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+
 /** A folder that the search missed, by its path. Enter adds it. */
 function AddFolder({ onAdd, home }: { onAdd(path: string): Promise<void>; home?: string }) {
   const [path, setPath] = useState("");
   const [state, setState] = useState({ busy: false, error: "" });
+  const submit = async () => {
+    const value = path.trim();
+    if (!value || state.busy) return;
+    setState({ busy: true, error: "" });
+    try {
+      await onAdd(value);
+      setPath("");
+      setState({ busy: false, error: "" });
+    } catch (reason) {
+      setState({
+        busy: false,
+        error: reason instanceof Error ? reason.message : String(reason),
+      });
+    }
+  };
   return (
     <form
       {...stylex.props(styles.addFolder)}
       onSubmit={(event) => {
         event.preventDefault();
-        const value = path.trim();
-        if (!value || state.busy) return;
-        setState({ busy: true, error: "" });
-        onAdd(value).then(
-          () => {
-            setPath("");
-            setState({ busy: false, error: "" });
-          },
-          (reason) =>
-            setState({
-              busy: false,
-              error: reason instanceof Error ? reason.message : String(reason),
-            }),
-        );
+        void submit();
       }}
     >
       <div {...stylex.props(styles.row, styles.folderRow)}>

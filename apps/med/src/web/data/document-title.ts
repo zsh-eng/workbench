@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useState } from "react";
 
 // File/vault surfaces can cover a still-mounted review. The visible surface owns
 // the title, and closing it restores the review's latest title.
@@ -7,15 +7,14 @@ function updateTitle() {
   document.title = [...titles.values()].sort((a, b) => b.priority - a.priority)[0]?.title ?? "Med";
 }
 export function useDocumentTitle(title: string, priority = 0, visible = true) {
-  const key = useRef(Symbol("title"));
+  const [id] = useState(() => Symbol("title"));
   useEffect(() => {
     if (!visible) return;
-    const id = key.current;
     titles.set(id, { title, priority });
     updateTitle();
     return () => {
       titles.delete(id);
       updateTitle();
     };
-  }, [title, priority, visible]);
+  }, [id, title, priority, visible]);
 }

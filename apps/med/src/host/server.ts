@@ -937,13 +937,19 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
   /** What a thread's message box shows: its messages, its comments that wait
    * to be sent, and where its session is open. */
   const threadInbox = async (threadId: string): Promise<AgentInboxState> => {
-    const messages = await inbox.messages(threadId);
-    const session = await threadSession(threadId).catch(() => undefined);
+    const [messages, session] = await Promise.all([
+      inbox.messages(threadId),
+      threadSession(threadId).catch(() => undefined),
+    ]);
+    const [places, drafts] = await Promise.all([
+      sessionPlaces(session ? [session] : []),
+      threadDrafts(threadId, messages),
+    ]);
     return {
       messages,
-      ...(await sessionPlaces(session ? [session] : [])),
+      ...places,
       owned: session && ownedSessions.get(session.id) ? [session.id] : [],
-      ...(await threadDrafts(threadId, messages)),
+      ...drafts,
     };
   };
   // How many comments wait in each thread's message box, for its row in the
@@ -1360,8 +1366,8 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       workingStatus(await requireRepo(repo ?? null), signal),
     ),
     route(commitRoutes.changes, async (input, { requireRepo, signal }) => {
-      const repo = await requireRepo(input.repo ?? null);
       if (!input.path) throw new HostError("invalid-path", "Choose a changed file.");
+      const repo = await requireRepo(input.repo ?? null);
       return workingFileChanges(
         repo,
         { path: input.path, previousPath: input.previousPath },
@@ -3007,14 +3013,14 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
                   "Saved comments require a Git comparison.",
                   422,
                 );
-              const owner = await registry.require(review.repo, abort.signal);
-              const info = await resolveRepository(review.repo, abort.signal);
               if (review.files.length > 500)
                 throw new HostError(
                   "saved-review-too-large",
                   "Narrow this comparison to at most 500 changed files.",
                   413,
                 );
+              const owner = await registry.require(review.repo, abort.signal);
+              const info = await resolveRepository(review.repo, abort.signal);
               const sources = [];
               const images = await captureImages(review);
               let bytes =

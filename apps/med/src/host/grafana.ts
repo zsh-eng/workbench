@@ -996,16 +996,15 @@ export function createGrafana(options: GrafanaOptions) {
     },
     /** Checks a token: Grafana's version, and the organization it reads. */
     async check(address: string, token: string, signal?: AbortSignal) {
-      const health = await call<{ version?: string }>(
-        address,
-        undefined,
-        "/api/health",
-        signal,
-      ).catch((reason: unknown) => {
-        if (reason instanceof HostError && reason.code === "grafana-unreachable") throw reason;
-        return {} as { version?: string };
-      });
-      const organization = await call<{ name?: string }>(address, token, "/api/org", signal);
+      const [health, organization] = await Promise.all([
+        call<{ version?: string }>(address, undefined, "/api/health", signal).catch(
+          (reason: unknown) => {
+            if (reason instanceof HostError && reason.code === "grafana-unreachable") throw reason;
+            return {} as { version?: string };
+          },
+        ),
+        call<{ name?: string }>(address, token, "/api/org", signal),
+      ]);
       return {
         ...(health.version ? { version: health.version } : {}),
         ...(organization.name ? { organization: organization.name } : {}),

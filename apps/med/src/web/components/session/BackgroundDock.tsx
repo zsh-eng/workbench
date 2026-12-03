@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { SessionItem } from "../../data/session-store";
 import { tokens, ui } from "../../theme.stylex";
 import { Icon } from "../Icon";
@@ -71,43 +71,39 @@ function useDone(tasks: readonly ToolItem[]) {
   const [state, setState] = useState(() => ({
     tasks,
     running: new Set(tasks.filter(isRunning).map(idOf)),
-    done: new Set<string>(),
+    done: new Map<string, number>(),
   }));
   // Read in the render that sees a task end, so its row changes in place.
   if (state.tasks !== tasks) {
     const ended = tasks
       .filter((task) => !isRunning(task) && !failed(task) && state.running.has(idOf(task)))
       .map(idOf);
+    let done = state.done;
+    if (ended.length) {
+      const expiresAt = Date.now() + DONE_MS;
+      done = new Map(state.done);
+      for (const id of ended) if (!done.has(id)) done.set(id, expiresAt);
+    }
     setState({
       tasks,
       running: new Set(tasks.filter(isRunning).map(idOf)),
-      done: ended.length ? new Set([...state.done, ...ended]) : state.done,
+      done,
     });
   }
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   useEffect(() => {
-    const map = timers.current;
-    for (const id of state.done)
-      if (!map.has(id))
-        map.set(
-          id,
-          setTimeout(() => {
-            map.delete(id);
-            setState((current) => ({
-              ...current,
-              done: new Set([...current.done].filter((entry) => entry !== id)),
-            }));
-          }, DONE_MS),
-        );
+    if (!state.done.size) return;
+    let nextExpiry = Number.POSITIVE_INFINITY;
+    for (const expiresAt of state.done.values()) if (expiresAt < nextExpiry) nextExpiry = expiresAt;
+    const wait = Math.max(0, nextExpiry - Date.now());
+    const timer = setTimeout(() => {
+      const cutoff = Math.max(Date.now(), nextExpiry);
+      setState((current) => {
+        const remaining = new Map([...current.done].filter(([, expiresAt]) => expiresAt > cutoff));
+        return remaining.size === current.done.size ? current : { ...current, done: remaining };
+      });
+    }, wait);
+    return () => clearTimeout(timer);
   }, [state.done]);
-  useEffect(() => {
-    const map = timers.current;
-    return () => {
-      map.forEach((timer) => clearTimeout(timer));
-      // Effects that run again set them again.
-      map.clear();
-    };
-  }, []);
   return state.done;
 }
 

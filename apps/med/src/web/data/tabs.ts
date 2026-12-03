@@ -146,6 +146,8 @@ interface SentMark {
   refused?: boolean;
   /** The posts that failed, such as while the host restarted. */
   tries?: number;
+  /** Next retry timestamp after a failed post. */
+  retryAt?: number;
 }
 
 /** A tab's mark: this window's while the host's list lacks it, else the host's. */
@@ -196,34 +198,61 @@ export function useReadState(
 
   // The host gets each mark once, a moment after it is set.
   const posted = useRef(new Map<string, number>());
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   useEffect(() => {
     for (const id of [...posted.current.keys()]) if (!sent.has(id)) posted.current.delete(id);
-    const due = [...sent].filter(
-      ([id, mark]) => !mark.refused && posted.current.get(id) !== mark.at,
-    );
-    if (!due.length) return;
-    const timer = setTimeout(() => {
-      for (const [id, mark] of due) {
-        posted.current.set(id, mark.at);
-        // A failed post goes again later, as when the host restarts; after
-        // five tries the mark counts no longer and the host's stands.
-        seeThread(id, mark.at, fetcher).catch(() => {
-          const tries = (mark.tries ?? 0) + 1;
-          setTimeout(
-            () => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    const schedule = () => {
+      if (cancelled) return;
+      const pending = [...sent].filter(
+        ([id, mark]) => !mark.refused && posted.current.get(id) !== mark.at,
+      );
+      if (!pending.length) return;
+      const now = Date.now();
+      const targetAt = Math.min(
+        ...pending.map(([, mark]) => (mark.retryAt !== undefined ? mark.retryAt : now + 150)),
+      );
+      timer = setTimeout(
+        () => {
+          const runAt = Math.max(Date.now(), targetAt);
+          for (const [id, mark] of pending) {
+            if (mark.retryAt !== undefined && mark.retryAt > runAt) continue;
+            posted.current.set(id, mark.at);
+            // A failed post goes again later, as when the host restarts; after
+            // five tries the mark counts no longer and the host's stands.
+            seeThread(id, mark.at, fetcher).catch(() => {
+              if (!mounted.current) return;
+              const tries = (mark.tries ?? 0) + 1;
               posted.current.delete(id);
               setSent((value) =>
                 value.get(id)?.at === mark.at
-                  ? new Map(value).set(id, { ...mark, tries, refused: tries >= 5 })
+                  ? new Map(value).set(id, {
+                      ...mark,
+                      tries,
+                      refused: tries >= 5,
+                      retryAt: Date.now() + Math.min(30_000, 1000 * 2 ** tries),
+                    })
                   : value,
               );
-            },
-            Math.min(30_000, 1000 * 2 ** tries),
-          );
-        });
-      }
-    }, 150);
-    return () => clearTimeout(timer);
+            });
+          }
+          schedule();
+        },
+        Math.max(0, targetAt - now),
+      );
+    };
+    schedule();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
   }, [fetcher, sent]);
 
   // Once, the marks that this browser kept before the host kept them.

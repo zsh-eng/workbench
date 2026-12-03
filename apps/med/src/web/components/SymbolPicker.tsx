@@ -5,7 +5,7 @@ import { Combobox } from "@base-ui/react/combobox";
 import * as stylex from "@stylexjs/stylex";
 import type { BrowseRead, BrowseSource } from "../../shared/browse";
 import type { SymbolMatch, SymbolSearch } from "../../shared/symbols";
-import { browseSourceKey, type BrowseApi } from "../data/browse";
+import { browseSourceKey, parseBrowseSourceKey, type BrowseApi } from "../data/browse";
 import { usePickerPreview } from "../data/picker-preview";
 import { findSymbolKeys, symbolKeys, symbolMatchId } from "../../shared/symbol-matches";
 import { picked, tokens, ui } from "../theme.stylex";
@@ -99,9 +99,8 @@ function SymbolPickerContents({
     !definitionResult && !!source && !!api.symbols && (mode === "file" ? !!path : true);
   useEffect(() => {
     if (!enabled || !sourceKey || !api.symbols) return;
-    const [kind, repo, oid] = JSON.parse(sourceKey) as ["worktree" | "commit", string, string?];
-    const requestSource: BrowseSource =
-      kind === "commit" ? { kind, repo, oid: oid! } : { kind, repo };
+    const requestSource = parseBrowseSourceKey(sourceKey);
+    if (!requestSource) return;
     const controller = new AbortController();
     void api
       .symbols(

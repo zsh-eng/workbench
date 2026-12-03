@@ -36,13 +36,13 @@ export function usePullJob(jobId: string | undefined, fetcher = browserFetch) {
         let finished = false;
         // A finished job sends nothing more, so its stream closes.
         const stream = new AbortController();
-        const stop = () => stream.abort();
-        signal.addEventListener("abort", stop, { once: true });
+        const combined = AbortSignal.any([signal, stream.signal]);
         try {
           const response = await api.stream(
             `/api/pulls/${encodeURIComponent(jobId)}/events`,
-            stream.signal,
+            combined,
           );
+          if (signal.aborted) return;
           if (response.status === 404) {
             setState({ id: jobId, value: "lost" });
             return;
@@ -52,18 +52,17 @@ export function usePullJob(jobId: string | undefined, fetcher = browserFetch) {
           await readServerEvents(
             response.body,
             (event) => {
+              if (combined.aborted) return;
               const parsed = pullJobSchema.safeParse(JSON.parse(event.data));
               if (!parsed.success) return;
               setState({ id: jobId, value: parsed.data });
               finished = parsed.data.status !== "running";
               if (finished) stream.abort();
             },
-            stream.signal,
+            combined,
           );
         } catch {
           if (signal.aborted) return;
-        } finally {
-          signal.removeEventListener("abort", stop);
         }
         if (finished) return;
         await reconnectPause(attempt++, signal);

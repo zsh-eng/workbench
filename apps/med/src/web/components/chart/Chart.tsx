@@ -8,7 +8,6 @@ import { Dialog } from "@base-ui/react/dialog";
 import {
   useCallback,
   useContext,
-  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -112,10 +111,10 @@ function useTween<T extends Record<string, number>>(
       if (progress < 1) tween.frame = requestAnimationFrame(step);
     };
     tween.frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(tween.frame);
     // The key holds the target's numbers.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, jump]);
-  useEffect(() => () => cancelAnimationFrame(state.current.frame), []);
   return value;
 }
 
