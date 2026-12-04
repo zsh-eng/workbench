@@ -110,6 +110,8 @@ export function createThreadService(options: ThreadServiceOptions) {
   let index: { at: number; changes: number; reviews: IndexedReview[] } | undefined;
   let indexing: Promise<IndexedReview[]> | undefined;
   let pruneTimer: ReturnType<typeof setInterval> | undefined;
+  let stopped = false;
+  let pruning: Promise<unknown> | undefined;
   /** Archived sessions whose first prompt was looked for. */
   const prompted = new Set<string>();
   let prompting: Promise<void> | undefined;
@@ -836,35 +838,50 @@ export function createThreadService(options: ThreadServiceOptions) {
     /** The archive does not grow without limit: a thread archived 180 days
      * ago is forgotten, with its reviews. */
     async prune() {
-      const time = now();
-      const reviews = await reviewIndex();
-      const byThread = reviewsByThread(reviews);
-      let deleted = 0;
-      for (const entry of store.closed()) {
-        if (time - entry.closedAt <= ARCHIVE_KEPT_MS) continue;
-        for (const review of byThread.get(entry.id) ?? []) {
-          await savedReviews.delete(review.id).catch(() => {});
-          deleted++;
+      const work = (async () => {
+        if (stopped) return { deleted: 0 };
+        const time = now();
+        const reviews = await reviewIndex();
+        if (stopped) return { deleted: 0 };
+        const byThread = reviewsByThread(reviews);
+        let deleted = 0;
+        for (const entry of store.closed()) {
+          if (stopped) return { deleted };
+          if (time - entry.closedAt <= ARCHIVE_KEPT_MS) continue;
+          for (const review of byThread.get(entry.id) ?? []) {
+            if (stopped) return { deleted };
+            await savedReviews.delete(review.id).catch(() => {});
+            deleted++;
+          }
+          store.forget(entry.id);
         }
-        store.forget(entry.id);
-      }
-      store.setPrunedAt(time);
-      await store.save();
-      return { deleted };
+        if (stopped) return { deleted };
+        store.setPrunedAt(time);
+        await store.save();
+        return { deleted };
+      })();
+      const tracked = work.finally(() => {
+        if (pruning === tracked) pruning = undefined;
+      });
+      pruning = tracked;
+      return work;
     },
 
     /** Loads the store, and prunes now and once a day. A first start reads
      * an older Med's tabs (`migrate`). */
     async start(migrate?: () => Promise<void>) {
       if (!(await store.load()) && migrate) await migrate();
-      await service.prune().catch(() => {});
+      if (stopped) return;
+      void service.prune().catch(() => {});
       pruneTimer = setInterval(() => void service.prune().catch(() => {}), DAY);
       pruneTimer.unref?.();
     },
 
-    /** Stops the daily pruning. */
+    /** Stops the daily pruning and awaits any active prune write. */
     stop() {
+      stopped = true;
       clearInterval(pruneTimer);
+      return pruning?.catch(() => {}) ?? Promise.resolve();
     },
 
     /** Shows or hides found sessions, or one of them. */

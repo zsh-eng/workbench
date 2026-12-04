@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { lstat } from "node:fs/promises";
 import { watch as nativeWatch, type FSWatcher as NativeWatcher } from "node:fs";
 import { join, resolve } from "node:path";
-import { watch, type FSWatcher } from "chokidar";
+import type { FSWatcher } from "chokidar";
 import { gitSignature } from "../repository/cache";
 import { git } from "./process";
 
@@ -87,6 +87,7 @@ export async function watchRepository(
   let watcher: FSWatcher | undefined;
   let native: NativeWatcher | undefined;
   if (events) {
+    const { watch } = await import("chokidar");
     watcher = watch([...new Set(gitDirectories)], {
       ignoreInitial: true,
       followSymlinks: false,

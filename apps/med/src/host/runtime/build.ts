@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { codePath } from "../service/self";
 
 const HASH_LIMIT = 8 * 1024 * 1024;
@@ -13,19 +14,41 @@ async function fingerprint(path: string) {
     .digest("hex");
 }
 
+function defaultCodePaths(): string[] {
+  const paths = [codePath()];
+  try {
+    const modulePath = fileURLToPath(import.meta.url);
+    if (
+      modulePath &&
+      !modulePath.includes("$bunfs") &&
+      !modulePath.includes("~BUN") &&
+      !paths.includes(modulePath)
+    )
+      paths.push(modulePath);
+  } catch {
+    /* Compiled executables do not have a filesystem module URL. */
+  }
+  return paths;
+}
+
 /** Reports whether the code on disk differs from the code this process started
- * with. A rebuild replaces the CLI entry, whose imports name the new chunks. */
-export function createCodeCheck(path = codePath()) {
-  const initial = fingerprint(path).catch(() => null);
+ * with. A rebuild replaces the CLI entry and/or server chunk on disk. */
+export function createCodeCheck(path?: string) {
+  const targets = path ? [path] : defaultCodePaths();
+  const initial = Promise.all(targets.map((target) => fingerprint(target).catch(() => null)));
   return async () => {
-    const start = await initial;
-    if (!start) return false;
-    try {
-      return (await fingerprint(path)) !== start;
-    } catch {
-      // A rebuild can remove the file briefly; report a change only once it exists.
-      return false;
+    const starts = await initial;
+    for (let i = 0; i < targets.length; i++) {
+      const start = starts[i];
+      if (!start) continue;
+      try {
+        if ((await fingerprint(targets[i]!)) !== start) return true;
+      } catch {
+        // A server chunk with a new hash removes the old filename on disk.
+        if (i > 0) return true;
+      }
     }
+    return false;
   };
 }
 

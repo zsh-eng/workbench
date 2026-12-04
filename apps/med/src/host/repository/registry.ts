@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
 import { lstat, realpath, stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import type { RegisteredRepository } from "../../shared/protocol";
 import { HostError } from "../runtime/errors";
 import { git } from "../runtime/process";
 import { ZoektSearchService, type SearchOptions } from "../search/service";
 import { gitSignature } from "./cache";
-import { listBranches, listWorktrees, resolveRepository } from "./history";
+import { listBranches, listWorktrees } from "./history";
 
 interface Entry {
   catalogue: RegisteredRepository;
@@ -124,22 +124,37 @@ export class RepositoryRegistry {
       );
     const worktrees = await listWorktrees(path, signal);
     const paths = new Set<string>([path]);
+    const checked = await Promise.all(
+      worktrees
+        .filter((worktree) => !worktree.bare)
+        .map(async (worktree) => {
+          try {
+            const canonical = await realpath(worktree.path);
+            if ((await this.commonDirectory(canonical, signal)) !== entry.commonDir) return null;
+            return {
+              worktree: { ...worktree, path: canonical },
+              canonical,
+              raw: resolve(worktree.path),
+            };
+          } catch {
+            signal?.throwIfAborted();
+            // Git can retain a prunable entry after its working folder is deleted.
+            return null;
+          }
+        }),
+    );
     const availableWorktrees = [];
-    for (const worktree of worktrees) {
-      if (worktree.bare) continue;
-      try {
-        const canonical = await realpath(worktree.path);
-        if ((await this.commonDirectory(canonical, signal)) !== entry.commonDir) continue;
-        availableWorktrees.push({ ...worktree, path: canonical });
-        paths.add(canonical);
-        paths.add(resolve(worktree.path));
-      } catch {
-        signal?.throwIfAborted();
-        // Git can retain a prunable entry after its working folder is deleted.
-      }
+    for (const item of checked) {
+      if (!item) continue;
+      availableWorktrees.push(item.worktree);
+      paths.add(item.canonical);
+      paths.add(item.raw);
     }
-    const branches = await listBranches(path, signal, availableWorktrees);
-    const defaultBranch = await landingBranchName(path, branches, signal);
+    const [branches, remoteHead] = await Promise.all([
+      listBranches(path, signal, availableWorktrees),
+      readOriginHead(path, signal),
+    ]);
+    const defaultBranch = chooseLandingBranch(remoteHead, branches);
     if (path !== entry.catalogue.path) {
       await entry.search?.close();
       entry.search = undefined;
@@ -163,11 +178,103 @@ export class RepositoryRegistry {
     return signature && `${entry.commonDir}\n${signature}`;
   }
 
+  private async resolveRootAndCommon(input: string, signal?: AbortSignal) {
+    const resolved = await realpath(resolve(input));
+    const lines = (
+      await git(
+        resolved,
+        ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
+        {
+          signal,
+          maxBytes: 16384,
+        },
+      )
+    )
+      .toString("utf8")
+      .trim()
+      .split("\n");
+    const toplevel = lines[0]?.trim();
+    const rawCommon = lines[1]?.trim();
+    if (!toplevel || !rawCommon)
+      throw new HostError("not-a-repository", "Choose a folder inside a Git repository.", 422);
+    const [path, commonDir] = await Promise.all([realpath(toplevel), realpath(rawCommon)]);
+    const marker = await lstat(join(path, ".git")).then(
+      (info) => `${info.dev}:${info.ino}:${info.birthtimeMs}:${info.mtimeMs}:${info.size}`,
+      () => undefined,
+    );
+    if (marker) {
+      if (this.checkouts.size >= 1024) this.checkouts.clear();
+      this.checkouts.set(path, { marker, commonDir });
+    }
+    return { path, name: basename(path) || path, commonDir };
+  }
+
+  private async prepareEntry(input: string, signal?: AbortSignal) {
+    const { path, name, commonDir } = await this.resolveRootAndCommon(input, signal);
+    const id = createHash("sha256").update(commonDir).digest("hex").slice(0, 32);
+    const entry: Entry = {
+      catalogue: { id, path, name, branches: [], worktrees: [] },
+      commonDir,
+      directoryIdentity: await this.directoryIdentity(commonDir),
+      paths: new Set([path]),
+      retainedPaths: new Set([path]),
+      searchUsers: 0,
+      used: 0,
+    };
+    await this.refresh(entry, signal);
+    signal?.throwIfAborted();
+    return { id, path, entry };
+  }
+
+  /** Registers multiple repositories in parallel while committing sequentially. */
+  async registerMany(inputs: readonly string[], signal?: AbortSignal) {
+    const settled = await Promise.allSettled(
+      inputs.map((input) => this.prepareEntry(input, signal)),
+    );
+    return this.serialize(async () => {
+      const results: { input: string; ok: boolean; error?: unknown }[] = [];
+      for (let i = 0; i < inputs.length; i++) {
+        const outcome = settled[i]!;
+        if (outcome.status === "rejected") {
+          results.push({ input: inputs[i]!, ok: false, error: outcome.reason });
+          continue;
+        }
+        const { id, entry } = outcome.value;
+        const previous = this.entries.get(id);
+        if (previous) {
+          if (previous.catalogue.path !== entry.catalogue.path) {
+            await previous.search?.close();
+            previous.search = undefined;
+          }
+          previous.catalogue = entry.catalogue;
+          previous.paths = entry.paths;
+          for (const p of entry.paths) previous.retainedPaths.add(p);
+          previous.signature = entry.signature;
+          results.push({ input: inputs[i]!, ok: true });
+          continue;
+        }
+        if (this.entries.size >= 32) {
+          results.push({
+            input: inputs[i]!,
+            ok: false,
+            error: new HostError(
+              "repository-limit",
+              "Open at most 32 repositories at one time.",
+              413,
+            ),
+          });
+          continue;
+        }
+        this.entries.set(id, entry);
+        results.push({ input: inputs[i]!, ok: true });
+      }
+      return results;
+    });
+  }
+
   register(input: string, signal?: AbortSignal) {
     return this.serialize(async () => {
-      const info = await resolveRepository(await realpath(resolve(input)), signal);
-      const path = await realpath(info.path);
-      const commonDir = await this.commonDirectory(path, signal);
+      const { path, name, commonDir } = await this.resolveRootAndCommon(input, signal);
       const id = createHash("sha256").update(commonDir).digest("hex").slice(0, 32);
       const previous = this.entries.get(id);
       if (previous) {
@@ -177,7 +284,7 @@ export class RepositoryRegistry {
       if (this.entries.size >= 32)
         throw new HostError("repository-limit", "Open at most 32 repositories at one time.", 413);
       const entry: Entry = {
-        catalogue: { id, path, name: info.name, branches: [], worktrees: [] },
+        catalogue: { id, path, name, branches: [], worktrees: [] },
         commonDir,
         directoryIdentity: await this.directoryIdentity(commonDir),
         paths: new Set([path]),
@@ -373,12 +480,8 @@ const USUAL_DEFAULTS = ["main", "master", "develop", "trunk"];
 /** The branch that work lands on: origin's default branch, as a local branch
  * or, when no local branch has it, as origin's (origin/develop, where develop
  * lives only on origin); else main, master, develop, or trunk. */
-async function landingBranchName(
-  path: string,
-  branches: readonly { name: string }[],
-  signal?: AbortSignal,
-) {
-  const remote = (
+async function readOriginHead(path: string, signal?: AbortSignal) {
+  return (
     await git(path, ["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"], {
       signal,
       acceptedExitCodes: [0, 1, 128],
@@ -388,6 +491,9 @@ async function landingBranchName(
     .toString("utf8")
     .trim()
     .replace(/^origin\//, "");
+}
+
+function chooseLandingBranch(remote: string, branches: readonly { name: string }[]) {
   const names = new Set(branches.map((branch) => branch.name));
   if (remote) return names.has(remote) ? remote : `origin/${remote}`;
   return USUAL_DEFAULTS.find((name) => names.has(name));

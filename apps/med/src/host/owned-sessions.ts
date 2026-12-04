@@ -3143,13 +3143,15 @@ export class OwnedSessions {
     const records = await readRecords(file, (id, value) =>
       /^[A-Za-z0-9_-]{1,128}$/.test(id) ? recordSchema.safeParse(value).data : undefined,
     ).catch(() => undefined);
-    if (!records) return;
+    if (!records || this.closing) return;
     this.records = records;
     const agents = await this.options.agents();
+    if (this.closing) return;
     const agentById = new Map(agents.map((entry) => [entry.id, entry]));
     const holders = this.options.holderDirectory;
     const runners: OwnedRunner[] = [];
     for (const [id, record] of Object.entries(this.records)) {
+      if (this.closing) break;
       if (this.runners.has(id)) continue;
       const agent = agentById.get(record.preset);
       const session: AgentSession = {
@@ -3184,6 +3186,7 @@ export class OwnedSessions {
         });
       else if (record.kind === "codex" && agent?.kind === "codex" && agent.available) {
         const attach = !!(await readHolder(holders, record.holder ?? id));
+        if (this.closing) break;
         runner = this.codexRunner(agent, record.cwd, id, record.key, {
           ...(record.holder ? { holder: record.holder } : {}),
           choices: record.choices,
@@ -3198,10 +3201,12 @@ export class OwnedSessions {
         agent.available &&
         (record.agentSessionId || (await readHolder(holders, id)))
       ) {
+        if (this.closing) break;
         const pi = record.kind === "pi";
         const earlier = this.options.logDirectory
           ? await SessionLog.read(join(this.options.logDirectory, `${id}.jsonl`))
           : [];
+        if (this.closing) break;
         // Its holder runs, or its session sleeps until the next prompt.
         const place = (await readHolder(holders, id))
           ? { attach: { sessionId: id, earlier } }
@@ -3221,6 +3226,7 @@ export class OwnedSessions {
                   : {}),
               },
             };
+        if (this.closing) break;
         runner = startAcp(
           pi ? viaBridge(agent) : { ...agent, args: [...agent.args, "acp"] },
           record.cwd,
@@ -3240,7 +3246,12 @@ export class OwnedSessions {
             ...place,
           },
         );
-      } else if (record.kind === "acp" && (await readHolder(holders, id)))
+      } else if (record.kind === "acp" && (await readHolder(holders, id))) {
+        if (this.closing) break;
+        const earlier = this.options.logDirectory
+          ? await SessionLog.read(join(this.options.logDirectory, `${id}.jsonl`))
+          : [];
+        if (this.closing) break;
         runner = startAcp(
           { id: record.preset, name: record.name, command: "", args: [] },
           record.cwd,
@@ -3249,15 +3260,17 @@ export class OwnedSessions {
             ...(this.options.logDirectory ? { logDirectory: this.options.logDirectory } : {}),
             attach: {
               sessionId: id,
-              earlier: this.options.logDirectory
-                ? await SessionLog.read(join(this.options.logDirectory, `${id}.jsonl`))
-                : [],
+              earlier,
             },
             autoCompact: () => this.autoCompact(record.preset),
             onAgentSession: (agentSessionId) => this.noteAgentSession(id, agentSessionId),
           },
         );
-      else runner = stoppedRunner(session, record.preset, record.name);
+      } else runner = stoppedRunner(session, record.preset, record.name);
+      if (this.closing) {
+        runner.detach();
+        break;
+      }
       this.track(runner, record, false);
       runners.push(runner);
     }

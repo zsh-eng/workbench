@@ -21,7 +21,7 @@ import { basename, dirname, extname, resolve, relative, isAbsolute, join } from 
 import { homedir, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
-import { parsePatchFiles, type FileDiffMetadata } from "@pierre/diffs";
+import { loadPatchParser, type FileDiffMetadata } from "./repository/patch-parser";
 import { normalizeDiffMetadataPaths } from "../shared/hunk/diffPaths";
 import {
   apiErrorMessage,
@@ -133,8 +133,8 @@ import {
 } from "./owned-sessions";
 import { loadShellEnvironment, shellEnvironment, withoutClaudeSession } from "./shell-environment";
 import { createChartSources, sourcesOf } from "./chart-sources";
-import { createDashboards } from "./dashboards";
-import { createPalettes } from "./palettes";
+import type { createDashboards as createDashboardsType } from "./dashboards";
+import type { createPalettes as createPalettesType } from "./palettes";
 import { createDashboardHistory } from "./dashboard-history";
 import { createAgentStatus } from "./agent-status";
 import { createSessionIndex } from "./session-index";
@@ -283,6 +283,23 @@ export interface StartHostOptions {
   /** Repository watchers. Tests turn file events off, change the safety
    * check, and learn when a watcher that sees file edits is ready. */
   watch?: WatchOptions & { onReady?: (repo: string) => void };
+  /** PID of a previous Med server currently shutting down on this port. */
+  replacePid?: number;
+  /** Runs as soon as the TCP listening socket and connection file are released during close(). */
+  onPortReleased?: () => Promise<void> | void;
+  /** An HTTP server already bound by `med serve` so control-plane routes answer before full host modules finish loading. */
+  prebound?: {
+    server: ReturnType<typeof createServer>;
+    sockets: Set<Socket>;
+    port: number;
+    token: string;
+    instance: string;
+    clearConnection: () => Promise<void>;
+    attach: (
+      handle: (request: IncomingMessage, response: ServerResponse) => void,
+      upgrade: (request: IncomingMessage, socket: Duplex, head: Buffer) => void,
+    ) => void;
+  };
 }
 export interface RunningHost {
   url: string;
@@ -356,12 +373,14 @@ function captureChanged(saved: ReviewResponse, live: ReviewResponse) {
 }
 
 function json(response: ServerResponse, status: number, body: unknown) {
+  const payload = JSON.stringify(body);
   response.writeHead(status, {
     "content-type": "application/json; charset=utf-8",
+    "content-length": Buffer.byteLength(payload),
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
   });
-  response.end(JSON.stringify(body));
+  response.end(payload);
 }
 
 /** Serve one local review process; Git operations never change the checkout. */
@@ -390,12 +409,14 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       git: false,
     };
   }
-  const token = options.stateDir
-    ? await getPersistentToken(options.stateDir)
-    : randomBytes(32).toString("base64url");
+  const token =
+    options.prebound?.token ??
+    (options.stateDir
+      ? await getPersistentToken(options.stateDir)
+      : randomBytes(32).toString("base64url"));
   const tokenDigest = createHash("sha256").update(token).digest();
   // Names this server process, so a page can tell when a restart has finished.
-  const instance = randomBytes(8).toString("hex");
+  const instance = options.prebound?.instance ?? randomBytes(8).toString("hex");
   const reviews = new ReviewService(
     new Set((options.allowedInputPaths ?? []).map((path) => resolve(path))),
   );
@@ -503,7 +524,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
   const imageDirectory = join(options.stateDir ?? temporaryState!, "images");
   void pruneImages(imageDirectory);
   const bin = options.cli ? join(options.stateDir ?? temporaryState!, "bin") : undefined;
-  if (bin) await writeMedCommand(bin, options.cli!);
+  const deferStartup = Boolean(options.service);
   /** The environment of an agent that Med starts, in a thread when the review has a key. */
   const agentEnvironment = (key: string | undefined, repo: string) =>
     ownedEnvironment({
@@ -512,9 +533,6 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       ...(bin ? { bin } : {}),
       ...(key ? { thread: { key, repo } } : {}),
     });
-  // The login service reads the user's shell environment before any agent
-  // starts, so agents get the tokens and PATH that a terminal gives them.
-  await loadShellEnvironment();
   // Med's settings file. The agents' defaults in it (agent-defaults.ts) are
   // read as each agent starts and as an ACP agent's turn ends: Med keeps
   // the file's settings as they are now.
@@ -530,10 +548,6 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       (snapshot) => (settingsNow = snapshot.settings),
       () => {},
     );
-  await settingsFile.snapshot().then(
-    (snapshot) => (settingsNow = snapshot.settings),
-    () => {},
-  );
   const stopSettings = settingsFile.subscribe(readSettings);
   // Sessions that Med starts. ACP sessions keep their updates in the state
   // directory, and the sessions from before a restart come back first.
@@ -547,7 +561,20 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     autoCompact: (agent) => autoCompactOf(settingsNow, agent),
     agy: options.agy ?? process.env.MED_AGY !== "0",
   });
-  await ownedSessions.restore();
+  const initEnvironment = async () => {
+    await Promise.all([
+      bin ? writeMedCommand(bin, options.cli!) : undefined,
+      // The login service reads the user's shell environment before any agent
+      // starts, so agents get the tokens and PATH that a terminal gives them.
+      loadShellEnvironment(),
+      settingsFile.snapshot().then(
+        (snapshot) => (settingsNow = snapshot.settings),
+        () => {},
+      ),
+    ]);
+    await ownedSessions.restore();
+  };
+  if (!deferStartup) await initEnvironment();
   /** The history of a fork before its first prompt, which has no transcript
    * yet: the transcript of the session that it forks, up to the fork's
    * message (`end`, a byte offset). */
@@ -598,8 +625,11 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     inbox,
     runner: (sessionId) => ownedSessions.get(sessionId),
   });
-  for (const { reviewId, sessionId } of await inbox.queued())
-    queuedMessages.watch(reviewId, sessionId);
+  const initQueued = async () => {
+    for (const { reviewId, sessionId } of await inbox.queued())
+      queuedMessages.watch(reviewId, sessionId);
+  };
+  if (!deferStartup) await initQueued();
   const ownedStreams = new Set<ServerResponse>();
   const codexReviews = new CodexReviews();
   const reviewStatus = createAgentStatus({
@@ -731,25 +761,34 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
   });
   // Dashboards: files in the repositories Med knows and in a folder beside
   // the settings, whose panels read through the chart sources above.
-  const dashboards = createDashboards({
-    folder: join(dirname(settingsFile.path), "dashboards"),
-    repositories: () => visibleRepositories(),
-    sources: async () => sourcesOf((await settingsFile.snapshot()).settings),
-    readLink: (input, signal) => chartSources.read(input, signal),
-    readGrafana: (input, signal) => grafana.panel(input, signal),
-  });
+  // Loaded lazily on first dashboard request to keep yaml out of boot.
+  let dashboardsPromise: Promise<ReturnType<typeof createDashboardsType>> | undefined;
+  const getDashboards = () =>
+    (dashboardsPromise ??= import("./dashboards").then(({ createDashboards }) =>
+      createDashboards({
+        folder: join(dirname(settingsFile.path), "dashboards"),
+        repositories: () => visibleRepositories(),
+        sources: async () => sourcesOf((await settingsFile.snapshot()).settings),
+        readLink: (input, signal) => chartSources.read(input, signal),
+        readGrafana: (input, signal) => grafana.panel(input, signal),
+      }),
+    ));
   // The values each dashboard showed, for its History menu, in every window.
   const dashboardHistory = createDashboardHistory(
     join(options.stateDir ?? temporaryState!, "dashboard-history.json"),
   );
   // Custom palettes (`*.palette.yaml`): cached step sources + zoxide frecency.
-  const palettes = createPalettes({
-    folder: join(dirname(settingsFile.path), "palettes"),
-    cacheDir: join(options.stateDir ?? temporaryState!, "palette-cache"),
-    frecencyFile: join(options.stateDir ?? temporaryState!, "palette-frecency.json"),
-    repositories: () => visibleRepositories(),
-    env: () => ({ ...withoutClaudeSession(process.env), ...shellEnvironment() }),
-  });
+  let palettesPromise: Promise<ReturnType<typeof createPalettesType>> | undefined;
+  const getPalettes = () =>
+    (palettesPromise ??= import("./palettes").then(({ createPalettes }) =>
+      createPalettes({
+        folder: join(dirname(settingsFile.path), "palettes"),
+        cacheDir: join(options.stateDir ?? temporaryState!, "palette-cache"),
+        frecencyFile: join(options.stateDir ?? temporaryState!, "palette-frecency.json"),
+        repositories: () => visibleRepositories(),
+        env: () => ({ ...withoutClaudeSession(process.env), ...shellEnvironment() }),
+      }),
+    ));
   const pullRequestLinks = createPullRequestLinks({
     gh: options.gh ?? { command: "gh", args: [] },
     refs: (checkout) => checkoutState(checkout, false),
@@ -1143,7 +1182,6 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     },
     typeof options.basePull === "object" ? options.basePull : {},
   );
-  if (options.basePull) basePulls.start();
   /** Removes a linked worktree with `git worktree remove`. Git keeps one with
    * changes; an agent that works there keeps it too. */
   const removeLinkedWorktree = async (input: string, signal: AbortSignal) => {
@@ -1197,25 +1235,47 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       )) === "github",
     file: join(options.stateDir ?? temporaryState!, "pull-requests.json"),
   });
+  const initThreads = async () => {
+    // An older Med's tabs move to the thread store on the first start;
+    // history prunes in the background and daily.
+    await threads.start(async () => {
+      await migrateTabs({
+        tabsFile: join(options.stateDir ?? temporaryState!, "tabs.json"),
+        store,
+        savedReviews,
+      });
+    });
+  };
   if (repository.git !== false) {
     await registry.register(repository.path);
-    for (const path of options.repos ?? []) await registry.register(path);
+    if (options.repos?.length) {
+      const failed = (await registry.registerMany(options.repos)).find((entry) => !entry.ok);
+      if (failed) throw failed.error;
+    }
   }
-  await options.service?.attach(registry);
-  // The Superagent's folder, once Med has made it, so its thread opens after
-  // a restart; the service registers only its own sources.
-  if (existsSync(join(superagentPath, ".git")))
-    await registry.register(superagentPath).catch(() => {});
-  // An older Med's tabs move to the thread store on the first start;
-  // history prunes now and daily.
-  await threads.start(async () => {
-    await migrateTabs({
-      tabsFile: join(options.stateDir ?? temporaryState!, "tabs.json"),
-      store,
-      savedReviews,
-    });
-  });
-  releaseClosedTabs();
+  // Attach registered sources, threads, sessions, and the Superagent checkout
+  // concurrently with listening so control-plane routes respond immediately
+  // while repository/thread routes transparently await completion.
+  const attachReady: Promise<void> = (async () => {
+    await Promise.all([
+      deferStartup ? initEnvironment().then(() => (closing ? undefined : initQueued())) : undefined,
+      deferStartup ? initThreads() : undefined,
+      options.service?.attach(registry),
+      existsSync(join(superagentPath, ".git"))
+        ? registry.register(superagentPath).catch(() => {})
+        : undefined,
+    ]);
+    if (!closing) {
+      if (deferStartup) releaseClosedTabs();
+      if (options.basePull) basePulls.start();
+    }
+  })();
+  // Prevent unhandled rejection if the server stops before any API request awaits attachReady.
+  attachReady.catch(() => {});
+  if (!deferStartup) {
+    await initThreads();
+    releaseClosedTabs();
+  }
   const publish = (event: ChangeEvent) => {
     const frame = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
     for (const [stream, path] of streams) {
@@ -1428,9 +1488,11 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     // A Grafana panel for a chart in a reply (grafana.ts).
     route(chartRoutes.grafana, (input, { signal }) => grafana.panel(input, signal)),
     route(chartRoutes.link, (input, { signal }) => chartSources.read(input, signal)),
-    route(dashboardRoutes.list, () => dashboards.list()),
-    route(dashboardRoutes.read, (input) => dashboards.read(input.id)),
-    route(dashboardRoutes.check, (input, { signal }) => dashboards.check(input, signal)),
+    route(dashboardRoutes.list, async () => (await getDashboards()).list()),
+    route(dashboardRoutes.read, async (input) => (await getDashboards()).read(input.id)),
+    route(dashboardRoutes.check, async (input, { signal }) =>
+      (await getDashboards()).check(input, signal),
+    ),
     // What the reader's window shows on a dashboard, so an agent that the
     // reader asks sees the same page, and changes it.
     route(dashboardRoutes.report, async (input) => {
@@ -1453,11 +1515,15 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     route(dashboardRoutes.keep, async (input) => ({
       entries: await dashboardHistory.keep(input.id, input.values, input.by),
     })),
-    route(paletteRoutes.list, () => palettes.list()),
-    route(paletteRoutes.items, (input, { signal }) => palettes.items(input, signal)),
-    route(paletteRoutes.frecency, async () => ({ entries: await palettes.listFrecency() })),
+    route(paletteRoutes.list, async () => (await getPalettes()).list()),
+    route(paletteRoutes.items, async (input, { signal }) =>
+      (await getPalettes()).items(input, signal),
+    ),
+    route(paletteRoutes.frecency, async () => ({
+      entries: await (await getPalettes()).listFrecency(),
+    })),
     route(paletteRoutes.visit, async (input) => ({
-      entries: await palettes.recordVisit(input.paletteId, input.values, input.labels),
+      entries: await (await getPalettes()).recordVisit(input.paletteId, input.values, input.labels),
     })),
     route(chartRoutes.sites, async () => ({ sites: await grafanaSettings.list() })),
     route(chartRoutes.connect, (input, { signal }) =>
@@ -1579,6 +1645,49 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
           send({ authenticated: true });
           return;
         }
+        // Control-plane endpoints stay outside both `attachReady` and the
+        // `expensiveRequests` gate so status, build checks, stop, and restart
+        // remain responsive immediately on boot and under heavy load.
+        if (url.pathname === "/api/build" && request.method === "GET") {
+          send({
+            stale: await codeChanged(),
+            entry: await currentWebEntry(),
+            restart: options.service?.canRestart ?? false,
+            instance,
+          });
+          return;
+        }
+        if (
+          options.service &&
+          request.method === "POST" &&
+          (url.pathname === "/api/service/status" ||
+            url.pathname === "/api/service/stop" ||
+            url.pathname === "/api/service/restart")
+        ) {
+          const action = url.pathname.slice("/api/service/".length);
+          const deferred: (() => void)[] = [];
+          const result = await options.service.request(action, await readBody(request), (work) => {
+            deferred.push(work);
+          });
+          if (deferred.length) {
+            response.setHeader("connection", "close");
+            let ran = false;
+            const run = () => {
+              if (ran) return;
+              ran = true;
+              for (const work of deferred) work();
+            };
+            response.once("finish", () => {
+              const sock = response.socket;
+              if (sock && !sock.destroyed) sock.once("close", run);
+              setTimeout(run, 20).unref();
+            });
+            setTimeout(run, 50).unref();
+          }
+          send(action === "restart" ? { ...(result as object), instance } : result);
+          return;
+        }
+        await attachReady;
         if (url.pathname === "/api/live" && request.method === "GET") {
           if (lives.size >= 32)
             throw new HostError("too-many-streams", "Too many live streams are open.", 503);
@@ -2978,7 +3087,8 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             // A commit of the Review's range (`?target=`): the target's comments
             // show on the commit's lines too (SavedReviewStore.lens).
             const lensTarget = url.searchParams.get("target");
-            const commitLens = (): CommitLens => {
+            const commitLens = async (): Promise<CommitLens> => {
+              const parsePatchFiles = await loadPatchParser();
               const stored = reviews.get(reviewId!).response;
               let parsed: Map<string, FileDiffMetadata> | undefined;
               const fileOf = (path: string) => {
@@ -3088,13 +3198,18 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
                 })
                 .parse(await readBody(request));
               send({
-                lines: await savedReviews.lensPlace(id!, lensTarget, commitLens(), input.lines),
+                lines: await savedReviews.lensPlace(
+                  id!,
+                  lensTarget,
+                  await commitLens(),
+                  input.lines,
+                ),
               });
               return;
             }
             if (request.method === "GET") {
               if (lensTarget) {
-                send(await savedReviews.lensNotes(id!, lensTarget, commitLens()));
+                send(await savedReviews.lensNotes(id!, lensTarget, await commitLens()));
                 return;
               }
               const state = target
@@ -3113,7 +3228,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
                 await savedReviews.lensMutate(
                   id!,
                   lensTarget,
-                  commitLens(),
+                  await commitLens(),
                   input.expectedRevision,
                   input.mutation,
                   assertRequestAccess,
@@ -3580,15 +3695,6 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
               "This saved review action is not supported.",
               405,
             );
-          }
-          if (url.pathname === "/api/build" && request.method === "GET") {
-            send({
-              stale: await codeChanged(),
-              entry: await currentWebEntry(),
-              restart: options.service?.canRestart ?? false,
-              instance,
-            });
-            return;
           }
           if (url.pathname === "/api/session" && request.method === "GET") {
             send(await session(await requireRepo(url.searchParams.get("repo")), abort.signal));
@@ -4236,6 +4342,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         path.startsWith("/settings/") ||
         path === "/sessions" ||
         path === "/elements" ||
+        path === "/design" ||
         path.startsWith("/vault/") ||
         path === "/file" ||
         path.startsWith("/file/") ||
@@ -4325,17 +4432,9 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         activeRequests.delete(abort);
       });
   };
-  const server = createServer(handle);
-  // Bun's closeAllConnections() keeps a connection whose request still runs,
-  // such as a pull request's comments from gh, so close() ends each socket.
-  const sockets = new Set<Socket>();
-  server.on("connection", (socket: Socket) => {
-    sockets.add(socket);
-    socket.once("close", () => sockets.delete(socket));
-  });
   // A page's live stream as a WebSocket: the same events as /api/live sends,
   // without holding one of the browser's six connections to the host.
-  server.on("upgrade", async (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+  const handleUpgrade = async (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const host = request.headers.host;
     const url = new URL(request.url ?? "/", `http://${host ?? "127.0.0.1"}`);
     const cookie = request.headers.cookie
@@ -4370,28 +4469,70 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       lives.delete(id);
       for (const channel of channels.values()) channel.destroy();
     });
-  });
-  server.requestTimeout = 35_000;
-  server.headersTimeout = 10_000;
-  await new Promise<void>((resolvePromise, reject) => {
-    server.once("error", reject);
-    server.listen(options.port ?? 0, "127.0.0.1", () => {
-      server.removeListener("error", reject);
-      resolvePromise();
+  };
+  let server: ReturnType<typeof createServer>;
+  let sockets: Set<Socket>;
+  let clearConnection: (() => Promise<void>) | undefined;
+  if (options.prebound) {
+    server = options.prebound.server;
+    sockets = options.prebound.sockets;
+    port = options.prebound.port;
+    clearConnection = options.prebound.clearConnection;
+    options.prebound.attach(handle, handleUpgrade);
+  } else {
+    server = createServer(handle);
+    // Bun's closeAllConnections() keeps a connection whose request still runs,
+    // such as a pull request's comments from gh, so close() ends each socket.
+    sockets = new Set<Socket>();
+    server.on("connection", (socket: Socket) => {
+      sockets.add(socket);
+      socket.once("close", () => sockets.delete(socket));
     });
-  });
-  const address = server.address();
-  if (!address || typeof address === "string")
-    throw new Error("The local server did not open a TCP port.");
-  port = address.port;
-  const clearConnection = options.stateDir
-    ? await publishConnection(options.stateDir, {
-        origin: `http://127.0.0.1:${port}`,
-        token,
-        pid: process.pid,
-        version: 1,
-      })
-    : undefined;
+    server.on("upgrade", handleUpgrade);
+    server.requestTimeout = 35_000;
+    server.headersTimeout = 10_000;
+    const listenOnce = () =>
+      new Promise<void>((resolvePromise, reject) => {
+        const onError = (error: Error) => {
+          server.removeListener("listening", onListening);
+          reject(error);
+        };
+        const onListening = () => {
+          server.removeListener("error", onError);
+          resolvePromise();
+        };
+        server.once("error", onError);
+        server.once("listening", onListening);
+        server.listen(options.port ?? 0, "127.0.0.1");
+      });
+    if (options.replacePid && options.port) {
+      const deadline = Date.now() + 5_000;
+      while (true) {
+        try {
+          await listenOnce();
+          break;
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE" || Date.now() >= deadline)
+            throw error;
+          await new Promise((done) => setTimeout(done, 10));
+        }
+      }
+    } else {
+      await listenOnce();
+    }
+    const address = server.address();
+    if (!address || typeof address === "string")
+      throw new Error("The local server did not open a TCP port.");
+    port = address.port;
+    clearConnection = options.stateDir
+      ? await publishConnection(options.stateDir, {
+          origin: `http://127.0.0.1:${port}`,
+          token,
+          pid: process.pid,
+          version: 1,
+        })
+      : undefined;
+  }
   if (options.open) {
     const command =
       process.platform === "darwin"
@@ -4424,7 +4565,6 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       clearInterval(heartbeat);
       basePulls.close();
       queuedMessages.stop();
-      await ownedSessions.detachAll();
       closeTranscripts();
       found.close();
       checkoutWork.close();
@@ -4434,7 +4574,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       for (const done of [...threadWaits]) done(undefined);
       threadFeed.close();
       checkoutChanges.close();
-      threads.stop();
+      const threadsStopped = threads.stop();
       for (const abort of activeRequests.keys()) abort.abort();
       for (const stream of [...streams.keys(), ...windows]) stream.end();
       // A channel's handler stops when its response closes. Bun does not emit
@@ -4445,22 +4585,39 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
       }
       streams.clear();
       windows.clear();
-      await Promise.allSettled([...watchers.values()].map(async (stop) => (await stop)()));
-      await Promise.allSettled(retiringWatchers);
-      await options.service?.close();
-      await registry.close();
+      // Release the TCP port, connection descriptor, and all state-file owners
+      // (owned sessions, thread pruning, service mutations/SQLite) before
+      // releasing service.lock so a replacement never races on state files.
+      await Promise.all([
+        ownedSessions.detachAll(),
+        threadsStopped,
+        options.service?.close(),
+        clearConnection?.(),
+        new Promise<void>((resolvePromise) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) return;
+            settled = true;
+            resolvePromise();
+          };
+          server.close(finish);
+          server.closeAllConnections();
+          for (const socket of sockets) socket.destroy();
+          // Bun's node:http keeps waiting for a socket that a page's WebSocket
+          // upgraded, after it ends. The port is free once `close` returns.
+          setTimeout(finish, 50).unref();
+        }),
+      ]);
+      await options.onPortReleased?.();
+      const teardown = Promise.allSettled([
+        ...[...watchers.values()].map(async (stop) => (await stop)()),
+        ...retiringWatchers,
+        registry.close(),
+      ]);
+      await Promise.race([teardown, new Promise((done) => setTimeout(done, 1500).unref())]);
       reviews.clear();
       notes.clear();
-      await clearConnection?.();
       if (temporaryState) await rm(temporaryState, { recursive: true, force: true });
-      await new Promise<void>((resolvePromise) => {
-        server.close(() => resolvePromise());
-        server.closeAllConnections();
-        for (const socket of sockets) socket.destroy();
-        // Bun's node:http keeps waiting for a socket that a page's WebSocket
-        // upgraded, after it ends. The port is free once `close` returns.
-        setTimeout(resolvePromise, 500).unref();
-      });
       await options.onClose?.();
     },
   };

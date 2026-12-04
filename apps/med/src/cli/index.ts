@@ -1,15 +1,10 @@
 #!/usr/bin/env node
 import { parseArgs } from "node:util";
 import { spawn } from "node:child_process";
-import { resolve } from "node:path";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { startHost } from "../host/server";
-import { ownCommand } from "../host/thread-agents";
 import type { Comparison } from "../shared/protocol";
-import { ctagsSetupMessage, discoverCtags } from "../host/search/symbols";
-import { installSearchTools } from "../host/search/install";
 import {
   DEFAULT_PORT,
   defaultStateDirectory,
@@ -18,8 +13,6 @@ import {
 } from "../host/runtime/connection";
 import { disableCrashReports } from "../host/runtime/crash-reports";
 import { exitStatus, nearest, UsageError } from "./exit-status";
-import { runOpenCommand } from "./open";
-import { runReviewCommand } from "./review";
 
 import { version } from "../../package.json";
 
@@ -29,6 +22,7 @@ const COMMANDS = [
   "add",
   "status",
   "stop",
+  "restart",
   "review",
   "reply",
   "pr",
@@ -60,6 +54,7 @@ Start:
   add       Register a repository or a vault
   status    Show the server, its sources, and the agent skill
   stop      Stop the server. The agents that it started keep working.
+  restart   Restart the server quickly (or start it if stopped)
 
 Hand off work:
   review    Hand off a change for review
@@ -129,8 +124,18 @@ async function main(args: string[]) {
     await runSourcesCommand("vault", ["index", ...rest]);
     return;
   }
+  if (command === "__check-startable") {
+    await Promise.all([
+      import("./service"),
+      import("../host/server"),
+      import("../host/service/manager"),
+    ]);
+    return;
+  }
   if (
-    ["web", "add", "list", "remove", "index", "status", "stop", "serve"].includes(command ?? "")
+    ["web", "add", "list", "remove", "index", "status", "stop", "restart", "serve"].includes(
+      command ?? "",
+    )
   ) {
     const { runServiceCommand } = await import("./service");
     await runServiceCommand(command!, rest);
@@ -152,6 +157,7 @@ async function main(args: string[]) {
     return;
   }
   if (command === "open") {
+    const { runOpenCommand } = await import("./open");
     await runOpenCommand(rest);
     return;
   }
@@ -161,10 +167,12 @@ async function main(args: string[]) {
     return;
   }
   if (command === "review") {
+    const { runReviewCommand } = await import("./review");
     await runReviewCommand(rest);
     return;
   }
   if (command === "reply") {
+    const { runReviewCommand } = await import("./review");
     await runReviewCommand(["reply", ...rest]);
     return;
   }
@@ -213,6 +221,10 @@ async function main(args: string[]) {
     console.log(mainHelp);
   } else if (values["setup-search"]) {
     console.log("Setting up pinned Zoekt search tools…");
+    const [{ installSearchTools }, { ctagsSetupMessage, discoverCtags }] = await Promise.all([
+      import("../host/search/install"),
+      import("../host/search/symbols"),
+    ]);
     const result = await installSearchTools();
     console.log(`Search tools ready: ${result.binDir}`);
     const ctags = await discoverCtags();
@@ -275,6 +287,10 @@ async function main(args: string[]) {
     const cleanup = async () => {
       if (ownedTemporary) await rm(ownedTemporary, { recursive: true, force: true });
     };
+    const [{ startHost }, { ownCommand }] = await Promise.all([
+      import("../host/server"),
+      import("../host/thread-agents"),
+    ]);
     const host = await startHost({
       repo: initialComparison ? process.cwd() : resolve(positionals[0] ?? process.cwd()),
       ...(!initialComparison ? { repos: positionals.slice(1).map((path) => resolve(path)) } : {}),

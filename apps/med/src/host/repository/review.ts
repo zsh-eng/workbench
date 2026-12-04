@@ -25,7 +25,7 @@ import { ByteLru } from "../../shared/byte-lru";
 import { HostError } from "../runtime/errors";
 import { git, measureGit, ProcessFailure } from "../runtime/process";
 import { resolveCommit } from "./history";
-import { parsePatchFiles } from "@pierre/diffs";
+import { loadPatchParser, type ParsedPatch } from "./patch-parser";
 import type { ReviewHunkSpan } from "../../shared/hunk/geometry";
 import { HEADER_LINES } from "../../shared/generated";
 import { markGenerated, patchHead } from "./generated";
@@ -414,7 +414,8 @@ export class ReviewService {
         .replace(/^\+\+\+ [^\n]*\n/m, `+++ ${b}\n`)
         .replace(/^Binary files [^\n]* differ$/m, `Binary files ${a} and ${b} differ`);
     }
-    let metadata: ReturnType<typeof parsePatchFiles>;
+    const parsePatchFiles = await loadPatchParser();
+    let metadata: ParsedPatch[];
     try {
       metadata = parsePatchFiles(patch);
     } catch {

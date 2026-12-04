@@ -50,6 +50,7 @@ const highlighterOptions = {
 // again only for its own state, so showing a hidden one does not render it.
 const WorkspaceApp = memo(App);
 const ElementsPage = lazy(() => import("./components/elements/ElementsPage"));
+const DesignPage = lazy(() => import("../v2/design/DesignPage"));
 const ScreensPage = lazy(() => import("./components/screens/ScreensPage"));
 const Prototype = lazy(() => import("./components/screens/prototypes/Prototype"));
 
@@ -58,6 +59,12 @@ function Root() {
     return (
       <Suspense fallback={null}>
         <ElementsPage />
+      </Suspense>
+    );
+  if (location.pathname === "/design")
+    return (
+      <Suspense fallback={null}>
+        <DesignPage />
       </Suspense>
     );
   // A design tool, like Storybook: its frames need the dev server's demo page.

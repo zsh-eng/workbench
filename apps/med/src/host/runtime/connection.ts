@@ -2,19 +2,33 @@ import { randomBytes } from "node:crypto";
 import { chmod, link, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { z } from "zod";
 import { HostError } from "./errors";
 import { shellWord } from "./shell-word";
 
 /** "med" on a phone keypad. Vite's preview server takes 4173, Med's old default. */
 export const DEFAULT_PORT = 6330;
-const connectionSchema = z.object({
-  version: z.literal(1),
-  origin: z.string(),
-  token: z.string().regex(/^[A-Za-z0-9_-]{32,128}$/),
-  pid: z.number().int().positive(),
-});
-export type RunningConnection = z.infer<typeof connectionSchema>;
+const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
+export interface RunningConnection {
+  version: 1;
+  origin: string;
+  token: string;
+  pid: number;
+}
+function parseConnection(raw: unknown): RunningConnection {
+  if (typeof raw !== "object" || raw === null) throw new Error("Invalid connection record.");
+  const value = raw as Record<string, unknown>;
+  if (
+    value.version !== 1 ||
+    typeof value.origin !== "string" ||
+    typeof value.token !== "string" ||
+    !TOKEN_PATTERN.test(value.token) ||
+    typeof value.pid !== "number" ||
+    !Number.isInteger(value.pid) ||
+    value.pid <= 0
+  )
+    throw new Error("Invalid connection record.");
+  return { version: 1, origin: value.origin, token: value.token, pid: value.pid };
+}
 
 /** The state folder of the user's own Med, whose server has port 6330. */
 export const defaultStateDirectory = () => resolve(join(homedir(), ".local", "state", "med"));
@@ -97,8 +111,14 @@ async function privateDirectory(path: string) {
 
 /** This credential is local state, never part of a saved review link. */
 export async function getPersistentToken(stateDir: string): Promise<string> {
-  await privateDirectory(stateDir);
   const path = join(stateDir, "credential");
+  try {
+    const existing = (await readFile(path, "utf8")).trim();
+    if (TOKEN_PATTERN.test(existing)) return existing;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  await privateDirectory(stateDir);
   const temporary = `${path}.${randomBytes(8).toString("hex")}.tmp`;
   try {
     await writeFile(temporary, randomBytes(32).toString("base64url"), { flag: "wx", mode: 0o600 });
@@ -113,7 +133,7 @@ export async function getPersistentToken(stateDir: string): Promise<string> {
   }
   await chmod(path, 0o600);
   const token = (await readFile(path, "utf8")).trim();
-  if (!/^[A-Za-z0-9_-]{32,128}$/.test(token))
+  if (!TOKEN_PATTERN.test(token))
     throw new Error("The med credential is invalid. Check the configured state directory.");
   return token;
 }
@@ -127,7 +147,7 @@ export async function publishConnection(
   stateDir: string,
   connection: RunningConnection,
 ): Promise<() => Promise<void>> {
-  const parsed = connectionSchema.parse(connection);
+  const parsed = parseConnection(connection);
   const url = new URL(parsed.origin);
   const port = Number(url.port);
   if (parsed.origin !== `http://127.0.0.1:${port}` || port < 1 || port > 65535)
@@ -204,7 +224,7 @@ export async function readConnection(
 ): Promise<RunningConnection> {
   let connection: RunningConnection;
   try {
-    connection = connectionSchema.parse(
+    connection = parseConnection(
       JSON.parse(await readFile(connectionPath(stateDir, port), "utf8")),
     );
     if (connection.origin !== `http://127.0.0.1:${port}`) throw new Error("Invalid origin");

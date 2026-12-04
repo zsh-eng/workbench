@@ -15,7 +15,11 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { parsePatchFiles, type FileDiffMetadata } from "@pierre/diffs";
+import {
+  loadPatchParser,
+  type FileDiffMetadata,
+  type ParsePatchFiles,
+} from "./repository/patch-parser";
 import type { SentComment } from "../shared/agent-inbox";
 import { lastSaid, type LastSaid } from "../shared/comment-thread";
 import { ByteLru } from "../shared/byte-lru";
@@ -215,7 +219,7 @@ export interface CommitLens {
 }
 
 /** Each file's part of a patch, by its new path. */
-function patchSections(patch: string) {
+function patchSections(patch: string, parsePatchFiles: ParsePatchFiles) {
   const sections = new Map<string, string>();
   for (const section of patch.split(/(?=^diff --git )/m)) {
     if (!section.startsWith("diff --git ")) continue;
@@ -230,11 +234,15 @@ function patchSections(patch: string) {
 }
 
 /** What a captured file's new side is: its text, else its blob ID, else its counts. */
-function sideKey(capture: SavedRecord["captures"][number], path: string) {
+function sideKey(
+  capture: SavedRecord["captures"][number],
+  path: string,
+  parsePatchFiles: ParsePatchFiles,
+) {
   const source = capture.sources.find((entry) => entry.path === path);
   if (source) return createHash("sha1").update(source.new).digest("hex");
   const file = capture.review.files.find((entry) => entry.path === path);
-  const section = patchSections(capture.review.patch).get(path);
+  const section = patchSections(capture.review.patch, parsePatchFiles).get(path);
   const oid = section && /^index [0-9a-f]+\.\.([0-9a-f]+)/m.exec(section)?.[1];
   return oid && !/^0+$/.test(oid) ? oid : `${file?.status}:${file?.additions}:${file?.deletions}`;
 }
@@ -1067,7 +1075,8 @@ export class SavedReviewStore {
       earlier && earlier.id !== target.id ? this.target(record, earlier.id) : undefined;
     const delta: Delta = { files: [], gone: [], moved: [], mixed: [], commits: [] };
     if (earlier?.id === target.id) return delta;
-    const sections = patchSections(now.review.patch);
+    const parsePatchFiles = await loadPatchParser();
+    const sections = patchSections(now.review.patch, parsePatchFiles);
     const oldFiles = new Map(before?.review.files.map((file) => [file.path, file]));
     const nowSources = new Map(now.sources.map((entry) => [entry.path, entry]));
     const beforeSources = new Map(before?.sources.map((entry) => [entry.path, entry]));
@@ -1093,7 +1102,7 @@ export class SavedReviewStore {
       const old = beforeSources.get(path);
       if (!source || !old || file.status === "D") {
         // No text to compare: the whole change shows, when it is not the same.
-        if (sideKey(before, path) !== sideKey(now, file.path))
+        if (sideKey(before, path, parsePatchFiles) !== sideKey(now, file.path, parsePatchFiles))
           delta.files.push({ ...whole, change: "changed" });
         continue;
       }
@@ -1839,6 +1848,7 @@ export class SavedReviewStore {
       // that no other comment of the review shares (`med reply` takes it).
       const ids = record.captures.flatMap((target) => target.notes.notes.map((note) => note.id));
       const several = new Set(record.saved.targets.map((target) => target.repo)).size > 1;
+      const parsePatchFiles = await loadPatchParser();
       const targetById = new Map(record.saved.targets.map((item) => [item.id, item]));
       const repositories = new Set<string>();
       let index = 0;

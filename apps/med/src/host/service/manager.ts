@@ -2,19 +2,14 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { watch, type FSWatcher } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { realpath, stat } from "node:fs/promises";
-import { z } from "zod";
 import { SourceCatalogue, type SavedSource } from "../vault/sources";
-import { VaultIndex } from "../vault/index";
-import { resolver } from "../vault/metadata";
-import { catalogue } from "../vault/catalogue";
-import { markdownAsset } from "../markdown-assets";
+import type { catalogue as loadCatalogue } from "../vault/catalogue";
 import type { RepositoryRegistry } from "../repository/registry";
 import { selfCommand } from "./self";
 import { HostError } from "../runtime/errors";
 import { DEFAULT_PORT } from "../runtime/connection";
 import { medCommand } from "../runtime/med-command";
-import { discoverSources, userHome } from "./discover";
-import { loginItem, setLoginItem } from "./login-item";
+import { userHome } from "./discover";
 
 interface Job {
   state: "queued" | "indexing" | "ready" | "error";
@@ -31,12 +26,15 @@ export class ServiceManager {
   private child?: ChildProcess;
   private active?: string;
   private stopped = false;
-  private catalogues = new Map<string, Awaited<ReturnType<typeof catalogue>>>();
+  private catalogues = new Map<string, Awaited<ReturnType<typeof loadCatalogue>>>();
   private reconcile?: ReturnType<typeof setInterval>;
   private mutations: Promise<unknown> = Promise.resolve();
+  private resolvedHome?: Promise<string>;
   onStop: () => void = () => {};
   /** Set by a managed server that can replace itself with the code on disk. */
-  onRestart?: () => Promise<void>;
+  onRestart?: (after?: (work: () => void) => void) => Promise<void>;
+  /** Whether launchd supervises this server process. */
+  launchd = false;
   /** The port this server listens on, for the login item. */
   port = DEFAULT_PORT;
   get canRestart() {
@@ -51,20 +49,66 @@ export class ServiceManager {
   }
   async attach(registry: RepositoryRegistry) {
     this.registry = registry;
-    for (const source of this.sources.list()) {
-      try {
-        await this.sources.require(source.id);
-        await this.activate(source);
-      } catch (error) {
-        this.jobs.set(source.id, { state: "error", revision: 0, error: String(error) });
+    const all = this.sources.list();
+    const checked = await Promise.all(
+      all.map(async (source) => {
+        try {
+          await this.sources.require(source.id);
+          return { source, ok: true as const };
+        } catch (error) {
+          return { source, ok: false as const, error };
+        }
+      }),
+    );
+    if (this.stopped) return;
+    const validRepos: SavedSource[] = [];
+    const vaults: SavedSource[] = [];
+    for (const outcome of checked) {
+      if (!outcome.ok) {
+        this.jobs.set(outcome.source.id, {
+          state: "error",
+          revision: 0,
+          error: String(outcome.error),
+        });
+      } else if (outcome.source.kind === "repo") {
+        validRepos.push(outcome.source);
+      } else {
+        vaults.push(outcome.source);
       }
     }
+    await Promise.all([
+      (async () => {
+        if (!validRepos.length || this.stopped) return;
+        const outcomes = await registry.registerMany(validRepos.map((source) => source.path));
+        for (let i = 0; i < validRepos.length; i++) {
+          const outcome = outcomes[i]!;
+          if (!outcome.ok)
+            this.jobs.set(validRepos[i]!.id, {
+              state: "error",
+              revision: 0,
+              error: String(outcome.error),
+            });
+        }
+      })(),
+      Promise.all(
+        vaults.map(async (source) => {
+          if (this.stopped) return;
+          try {
+            await this.activate(source, true);
+          } catch (error) {
+            this.jobs.set(source.id, { state: "error", revision: 0, error: String(error) });
+          }
+        }),
+      ),
+    ]);
+    if (this.stopped) return;
     this.reconcile = setInterval(() => {
       for (const s of this.sources.list()) if (s.kind === "vault") this.enqueue(s.id);
     }, 60_000);
     this.reconcile.unref();
   }
-  private async activate(source: SavedSource) {
+  private async activate(source: SavedSource, deferIndex = false) {
+    if (this.stopped) return;
     if (source.kind === "repo") {
       await this.registry!.register(source.path);
       return;
@@ -96,7 +140,16 @@ export class ServiceManager {
     } catch {
       /* Periodic reconciliation remains available if native watching is unavailable. */
     }
-    this.enqueue(source.id);
+    if (deferIndex) {
+      const timer = setTimeout(() => {
+        this.timers.delete(source.id);
+        this.enqueue(source.id);
+      }, 500);
+      timer.unref();
+      this.timers.set(source.id, timer);
+    } else {
+      this.enqueue(source.id);
+    }
   }
   enqueue(id: string) {
     if (this.stopped || !this.sources.list().some((s) => s.id === id && s.kind === "vault")) return;
@@ -166,40 +219,47 @@ export class ServiceManager {
       watching: this.watchers.has(s.id),
     }));
   }
-  async request(action: string, body: unknown) {
+  async request(action: string, body: unknown, after?: (work: () => void) => void) {
     if (action === "status")
       return {
         service: "med",
         version: 1,
         pid: process.pid,
+        launchd: this.launchd,
         // The home that discovery searches, as real as the sources' paths, so
         // the page shortens every path alike.
-        home: await realpath(userHome()).catch(() => userHome()),
+        home: await (this.resolvedHome ??= realpath(userHome()).catch(() => userHome())),
         sources: this.snapshot(),
       };
     // First-run setup: what is registered, where to find more, and the login item.
-    if (action === "setup")
+    if (action === "setup") {
+      const { loginItem } = await import("./login-item");
       return {
         sources: this.snapshot(),
         login: await loginItem(this.stateDir),
       };
-    if (action === "discover") {
-      const { deep } = z.object({ deep: z.boolean().default(false) }).parse(body ?? {});
-      return discoverSources({ deep });
-    }
-    if (action === "login") {
-      const { enabled } = z.object({ enabled: z.boolean() }).parse(body);
-      return setLoginItem(this.stateDir, this.port, enabled);
     }
     if (action === "stop") {
-      setTimeout(() => this.onStop(), 25);
-      return { stopping: true };
+      if (after) after(() => this.onStop());
+      else setTimeout(() => this.onStop(), 25);
+      return { stopping: true, pid: process.pid };
     }
     if (action === "restart") {
       if (!this.onRestart)
         throw new HostError("restart-unavailable", "Restart this server from its terminal.", 409);
-      await this.onRestart();
-      return { restarting: true };
+      await this.onRestart(after);
+      return { restarting: true, pid: process.pid };
+    }
+    const { z } = await import("zod");
+    if (action === "discover") {
+      const { deep } = z.object({ deep: z.boolean().default(false) }).parse(body ?? {});
+      const { discoverSources } = await import("./discover");
+      return discoverSources({ deep });
+    }
+    if (action === "login") {
+      const { enabled } = z.object({ enabled: z.boolean() }).parse(body);
+      const { setLoginItem } = await import("./login-item");
+      return setLoginItem(this.stateDir, this.port, enabled);
     }
     if (action === "add" || action === "remove") {
       const work = this.mutations.then(async () => {
@@ -268,6 +328,7 @@ export class ServiceManager {
     const source = await this.sources.require(input.id, "vault");
     if (action === "backlinks") {
       try {
+        const { VaultIndex } = await import("../vault/index");
         const index = await VaultIndex.read(source.path, this.sources.indexPath(source.id));
         try {
           return {
@@ -300,6 +361,7 @@ export class ServiceManager {
         return { path, vault: { id: source.id, path: input.path } };
       }
       if (action === "resolve") {
+        const { resolver } = await import("../vault/metadata");
         const target = resolver(files.map((f) => f.path))(input.path, {
           destination: (input.href ?? "").split("#")[0]!,
           syntax: input.syntax ?? "wiki",
@@ -314,6 +376,7 @@ export class ServiceManager {
   private async files(source: SavedSource) {
     let files = this.catalogues.get(source.id);
     if (!files) {
+      const { catalogue } = await import("../vault/catalogue");
       files = await catalogue(source.path);
       this.catalogues.set(source.id, files);
     }
@@ -339,6 +402,10 @@ export class ServiceManager {
     if (!source) throw new Error("Open a registered vault before loading its images.");
     await this.sources.require(source.id, "vault");
     {
+      const [{ resolver }, { markdownAsset }] = await Promise.all([
+        import("../vault/metadata"),
+        import("../markdown-assets"),
+      ]);
       const result = resolver((await this.files(source)).map((f) => f.path))(
         relative(source.path, document),
         { destination: href.split("|")[0]!, syntax },
@@ -355,8 +422,13 @@ export class ServiceManager {
     if (this.child) {
       const child = this.child;
       await new Promise<void>((done) => {
-        child.once("close", () => done());
-        child.kill();
+        const timer = setTimeout(done, 150);
+        timer.unref();
+        child.once("close", () => {
+          clearTimeout(timer);
+          done();
+        });
+        child.kill("SIGKILL");
       });
     }
     await this.mutations;

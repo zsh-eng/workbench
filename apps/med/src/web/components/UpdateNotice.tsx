@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiErrorMessage } from "../../shared/protocol";
+import { readBrowserToken } from "../data/auth";
 import { tokens, ui } from "../theme.stylex";
 import { Icon } from "./Icon";
 import { tooltip } from "./ToolButton";
@@ -27,9 +28,18 @@ const pageEntry = () =>
     .querySelector<HTMLScriptElement>('script[type="module"][src^="/assets/"]')
     ?.getAttribute("src") ?? null;
 
-async function readBuild(): Promise<BuildStatus | null> {
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = readBrowserToken();
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : { ...extra };
+}
+
+async function readBuild(timeoutMs = 2000): Promise<BuildStatus | null> {
   try {
-    const response = await fetch("/api/build", { cache: "no-store" });
+    const response = await fetch("/api/build", {
+      cache: "no-store",
+      headers: authHeaders(),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     return response.ok ? ((await response.json()) as BuildStatus) : null;
   } catch {
     return null;
@@ -51,18 +61,32 @@ async function restartServer() {
   if (before && !before.restart) throw new RestartUnavailable();
   const response = await fetch("/api/service/restart", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: authHeaders({ "content-type": "application/json" }),
     body: "{}",
+    signal: AbortSignal.timeout(15_000),
   });
+  const data: unknown = await response.json().catch(() => null);
   if (!response.ok) {
-    const data: unknown = await response.json().catch(() => null);
     throw new Error(apiErrorMessage(data) ?? "Med could not restart.");
   }
+  const previousInstance =
+    (typeof data === "object" &&
+    data !== null &&
+    "instance" in data &&
+    typeof data.instance === "string"
+      ? data.instance
+      : undefined) ?? before?.instance;
   const deadline = Date.now() + 30_000;
+  let sawDown = false;
   while (Date.now() < deadline) {
-    await new Promise((done) => setTimeout(done, 400));
-    const build = await readBuild();
-    if (build && !build.stale && build.instance !== before?.instance) {
+    await new Promise((done) => setTimeout(done, 80));
+    const build = await readBuild(1500);
+    if (!build) {
+      sawDown = true;
+      continue;
+    }
+    const changed = previousInstance ? build.instance !== previousInstance : sawDown;
+    if (changed) {
       location.reload();
       return;
     }
@@ -169,6 +193,7 @@ export function UpdateNotice({ interval = 60_000 }: { interval?: number }) {
       <span {...stylex.props(styles.text)}>{text}</span>
       {action && (
         <button
+          type="button"
           {...stylex.props(ui.button, ui.primary, ui.pressable, styles.action)}
           onClick={() => (action === "Reload" ? location.reload() : restart())}
         >
@@ -177,6 +202,7 @@ export function UpdateNotice({ interval = 60_000 }: { interval?: number }) {
       )}
       {notice.kind !== "restarting" && (
         <button
+          type="button"
           aria-label="Dismiss"
           {...tooltip("Dismiss")}
           onClick={() => setDismissed(key)}
