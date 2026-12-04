@@ -209,6 +209,103 @@ describe("v2 token-input behavior", () => {
     expect(state.selectedTokenId).toBeNull();
     expect(state.segments).toHaveLength(countBefore - 1);
   });
+
+  it("supports Cmd+Z undo and Cmd+Shift+Z redo across text and tokens", () => {
+    let state = createTokenInputState();
+    state = tokenInputReducer(state, { type: "set-draft", text: "Review" });
+    state = tokenInputReducer(state, { type: "set-draft", text: "Review " });
+    state = tokenInputReducer(state, { type: "toggle-trigger", char: "@" });
+    state = tokenInputReducer(state, {
+      type: "insert-token",
+      option: catalog[0]!,
+      fromTrigger: true,
+    });
+    expect(serializeTokenInput(state).text).toBe("Review @src/app.ts");
+    expect(state.segments.filter((s) => s.type === "token")).toHaveLength(1);
+
+    // Type trailing text, then undo trailing text, then undo token insertion cleanly without dangling "@".
+    state = tokenInputReducer(state, { type: "set-draft", text: "now" });
+    expect(serializeTokenInput(state).text).toBe("Review @src/app.ts now");
+
+    state = tokenInputReducer(state, { type: "undo" });
+    expect(serializeTokenInput(state).text).toBe("Review @src/app.ts");
+    expect(state.draftText).toBe("");
+
+    state = tokenInputReducer(state, { type: "undo" });
+    expect(state.segments).toHaveLength(0);
+    expect(state.draftText).toBe("Review ");
+    expect(state.trigger).toBeNull();
+
+    // Redo restores the token and then the trailing text.
+    state = tokenInputReducer(state, { type: "redo" });
+    expect(serializeTokenInput(state).text).toBe("Review @src/app.ts");
+    state = tokenInputReducer(state, { type: "redo" });
+    expect(serializeTokenInput(state).text).toBe("Review @src/app.ts now");
+
+    // Deleting a token via remove-token is undoable.
+    const tokenId = state.segments.find((s) => s.type === "token")!.token.id;
+    state = tokenInputReducer(state, { type: "remove-token", id: tokenId });
+    expect(state.segments.filter((s) => s.type === "token")).toHaveLength(0);
+    state = tokenInputReducer(state, { type: "undo" });
+    expect(state.segments.filter((s) => s.type === "token")).toHaveLength(1);
+  });
+
+  it("toggles and swaps triggers idempotently without spamming @@@", () => {
+    let state = createTokenInputState([], "Inspect");
+    // First click opens "@" trigger.
+    state = tokenInputReducer(state, { type: "toggle-trigger", char: "@" });
+    expect(state.draftText).toBe("Inspect @");
+    expect(state.trigger?.char).toBe("@");
+
+    // Second click on "@" dismisses and removes the lone "@" instead of appending "@@".
+    state = tokenInputReducer(state, { type: "toggle-trigger", char: "@" });
+    expect(state.draftText).toBe("Inspect ");
+    expect(state.trigger).toBeNull();
+
+    // Opening "@" then clicking "#" swaps cleanly to "#".
+    state = tokenInputReducer(state, { type: "toggle-trigger", char: "@" });
+    expect(state.draftText).toBe("Inspect @");
+    state = tokenInputReducer(state, { type: "toggle-trigger", char: "#" });
+    expect(state.draftText).toBe("Inspect #");
+    expect(state.trigger?.char).toBe("#");
+
+    // Pressing Escape leaves "#", clicking "@" reuses/swaps it without duplicating.
+    state = tokenInputReducer(state, { type: "dismiss-trigger" });
+    expect(state.trigger).toBeNull();
+    state = tokenInputReducer(state, { type: "toggle-trigger", char: "@" });
+    expect(state.draftText).toBe("Inspect @");
+    expect(state.trigger?.char).toBe("@");
+
+    // Undoing after toggle-trigger restores prior draft cleanly and clears stale redo stack.
+    state = tokenInputReducer(state, { type: "undo" });
+    expect(state.draftText).toBe("Inspect #");
+    state = tokenInputReducer(state, { type: "toggle-trigger", char: "/" });
+    expect(state.future).toHaveLength(0);
+    expect(state.draftText).toBe("Inspect /");
+  });
+
+  it("handles empty clear, mid-string edits, and same-length replacements in undo history", () => {
+    // Clearing an already-empty buffer without resetHistory preserves past undo entries.
+    let state = createTokenInputState([], "hello");
+    state = tokenInputReducer(state, { type: "set-draft", text: "" });
+    expect(state.past.length).toBeGreaterThan(0);
+    state = tokenInputReducer(state, { type: "clear" });
+    expect(state.past.length).toBeGreaterThan(0);
+    state = tokenInputReducer(state, { type: "undo" });
+    expect(state.draftText).toBe("hello");
+
+    // Same-length replacement (e.g. pasting over selected text) records an undo boundary.
+    state = tokenInputReducer(state, { type: "set-draft", text: "world", caret: 5 });
+    state = tokenInputReducer(state, { type: "undo" });
+    expect(state.draftText).toBe("hello");
+
+    // Mid-string typing before trailing space does not snapshot every single character.
+    state = createTokenInputState([], "ab ");
+    state = tokenInputReducer(state, { type: "set-draft", text: "axb ", caret: 2 });
+    const depthAfterFirst = state.past.length;
+    state = tokenInputReducer(state, { type: "set-draft", text: "axyb ", caret: 3 });
+    expect(state.past.length).toBe(depthAfterFirst);
+  });
 });
 
 describe("v2 stream-store and scroll-anchor behaviors", () => {

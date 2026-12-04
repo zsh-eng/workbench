@@ -311,17 +311,37 @@ export function FlowsTab() {
           flexWrap: "wrap",
         }}
       >
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-          {FLOW_PRESETS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`v2-btn ${preset === item.id ? "v2-btn-primary" : ""}`}
-              onClick={() => applyPreset(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div
+          style={{
+            display: "inline-flex",
+            padding: 2,
+            borderRadius: 9,
+            background: "var(--v2-fill)",
+            gap: 2,
+            flexWrap: "wrap",
+          }}
+        >
+          {FLOW_PRESETS.map((item) => {
+            const active = preset === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className="v2-btn v2-btn-ghost"
+                style={{
+                  height: 26,
+                  padding: "0 10px",
+                  fontSize: 12,
+                  background: active ? "var(--v2-menu)" : "transparent",
+                  color: active ? "var(--v2-text)" : "var(--v2-muted)",
+                  boxShadow: active ? "0 1px 2px rgb(0 0 0 / 0.14)" : "none",
+                }}
+                onClick={() => applyPreset(item.id)}
+              >
+                {item.label}
+              </button>
+            );
+          })}
         </div>
         <div style={{ display: "flex", gap: 6 }}>
           {ws.mainView.kind === "thread" && (
@@ -394,12 +414,15 @@ export function FlowsTab() {
               style={{
                 height: 26,
                 padding: "0 8px",
-                borderRadius: "var(--v2-radius-sm)",
-                border: "1px solid var(--v2-line-strong)",
-                background: "var(--v2-canvas)",
+                borderRadius: 6,
+                border: 0,
+                background: "var(--v2-fill)",
                 color: "var(--v2-text)",
-                fontSize: 12,
-                fontWeight: 550,
+                fontFamily: "var(--v2-font-ui)",
+                fontSize: 12.5,
+                fontWeight: 520,
+                cursor: "pointer",
+                outline: "none",
               }}
             >
               {SAMPLE_REPOS.map((repo) => (
@@ -419,11 +442,13 @@ export function FlowsTab() {
               style={{
                 height: 26,
                 padding: "0 8px",
-                borderRadius: "var(--v2-radius-sm)",
-                border: "1px solid var(--v2-line-strong)",
-                background: "var(--v2-canvas)",
+                borderRadius: 6,
+                border: 0,
+                background: "transparent",
                 color: "var(--v2-muted)",
                 fontSize: 11.5,
+                cursor: "pointer",
+                outline: "none",
               }}
             >
               {currentRepo.branches.map((branch) => (
@@ -613,9 +638,8 @@ export function FlowsTab() {
                 </div>
                 {diffSubMode === "branch" ? (
                   <BranchDiffView
-                    repoName={currentRepo.name}
-                    branch={ws.branch}
-                    baseBranch="main"
+                    baseRef="main"
+                    headRef={ws.branch}
                     files={branchFiles}
                     onToggleStage={(path) =>
                       setBranchFiles((prev) =>
@@ -648,10 +672,15 @@ export function FlowsTab() {
                 >
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span
-                      className="v2-pill"
-                      style={{ background: "var(--v2-purple-soft)", color: "var(--v2-purple)" }}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 5,
+                        fontWeight: 550,
+                        color: "var(--v2-purple)",
+                      }}
                     >
-                      <V2Icon name="note" size={11} />
+                      <V2Icon name="note" size={12} />
                       {activeNote.sourceName}
                     </span>
                     <span className="v2-mono" style={{ color: "var(--v2-muted)" }}>
@@ -682,8 +711,8 @@ export function FlowsTab() {
               {ws.rightPanel === "review" && (
                 <GuidedReviewView
                   review={SAMPLE_GUIDED_REVIEW}
-                  comments={agentComments}
-                  onAddComment={(path, line, body) =>
+                  agentComments={agentComments}
+                  onAddAgentComment={(path, line, body) =>
                     dispatchAgent({
                       type: "add-draft",
                       id: `ac-${Date.now()}`,
@@ -693,8 +722,7 @@ export function FlowsTab() {
                       createdAt: "just now",
                     })
                   }
-                  onSendAllToAgent={() => dispatchAgent({ type: "send-to-agent" })}
-                  onSendOne={(id) => {
+                  onSendAgentComment={(id) => {
                     dispatchAgent({ type: "send-to-agent", ids: [id] });
                     const timer = window.setTimeout(() => {
                       dispatchAgent({
@@ -708,7 +736,7 @@ export function FlowsTab() {
                     }, 300);
                     replyTimersRef.current.push(timer);
                   }}
-                  onUserReply={(threadId, body) =>
+                  onUserReplyAgent={(threadId, body) =>
                     dispatchAgent({
                       type: "user-reply",
                       threadId,
@@ -717,16 +745,15 @@ export function FlowsTab() {
                       createdAt: "just now",
                     })
                   }
-                  onToggleResolve={(threadId) =>
+                  onToggleResolveAgent={(threadId) =>
                     dispatchAgent({ type: "toggle-resolve", threadId })
                   }
                 />
               )}
               {ws.rightPanel === "changes" && (
                 <BranchDiffView
-                  repoName={currentRepo.name}
-                  branch={ws.branch}
-                  baseBranch="main"
+                  baseRef="main"
+                  headRef={ws.branch}
                   files={branchFiles}
                   onToggleStage={(path) =>
                     setBranchFiles((prev) =>

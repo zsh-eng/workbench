@@ -15,7 +15,11 @@ export function DashboardPanel({ spec }: { spec: DashboardSpec }) {
             <div style={{ fontSize: 11.5, color: "var(--v2-muted)" }}>{spec.description}</div>
           )}
         </div>
-        <span style={{ fontSize: 11, color: "var(--v2-faint)" }}>Updated {spec.updatedAt}</span>
+        <span
+          style={{ fontSize: 11, color: "var(--v2-faint)", whiteSpace: "nowrap", flexShrink: 0 }}
+        >
+          Updated {spec.updatedAt}
+        </span>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
@@ -88,17 +92,28 @@ export function DashboardPanel({ spec }: { spec: DashboardSpec }) {
               </div>
             )}
             {panel.data.kind === "table" && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 11.5 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 5, fontSize: 11.5 }}>
                 <div
                   style={{
                     display: "grid",
-                    gridTemplateColumns: `repeat(${panel.data.columns.length}, 1fr)`,
+                    gridTemplateColumns:
+                      panel.data.columns.length === 3
+                        ? "minmax(0, 0.85fr) minmax(0, 1.6fr) auto"
+                        : `repeat(${panel.data.columns.length}, minmax(0, 1fr))`,
+                    gap: 10,
                     color: "var(--v2-faint)",
                     fontWeight: 550,
                   }}
                 >
-                  {panel.data.columns.map((col) => (
-                    <span key={col}>{col}</span>
+                  {panel.data.columns.map((col, idx, cols) => (
+                    <span
+                      key={col}
+                      style={{
+                        textAlign: cols.length === 3 && idx === 2 ? "right" : "left",
+                      }}
+                    >
+                      {col}
+                    </span>
                   ))}
                 </div>
                 {panel.data.rows.map((row, idx) => (
@@ -107,13 +122,29 @@ export function DashboardPanel({ spec }: { spec: DashboardSpec }) {
                     className="v2-mono"
                     style={{
                       display: "grid",
-                      gridTemplateColumns: `repeat(${row.length}, 1fr)`,
-                      paddingTop: 4,
+                      gridTemplateColumns:
+                        row.length === 3
+                          ? "minmax(0, 0.85fr) minmax(0, 1.6fr) auto"
+                          : `repeat(${row.length}, minmax(0, 1fr))`,
+                      gap: 10,
+                      paddingTop: 5,
                       borderTop: "1px solid var(--v2-line)",
                     }}
                   >
                     {row.map((cell, ci) => (
-                      <span key={ci}>{cell}</span>
+                      <span
+                        key={ci}
+                        style={{
+                          minWidth: 0,
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                          textAlign: row.length === 3 && ci === 2 ? "right" : "left",
+                          color: ci === 0 ? "var(--v2-text)" : "var(--v2-muted)",
+                        }}
+                      >
+                        {cell}
+                      </span>
                     ))}
                   </div>
                 ))}
@@ -206,13 +237,14 @@ export function PaletteOverlay({
                   setActivePluginId(entry.id);
                   setHighlight(0);
                 }}
-                className="v2-pill"
+                className="v2-btn v2-btn-ghost"
                 style={{
-                  border: active ? "1px solid var(--v2-line-strong)" : "1px solid transparent",
-                  background: active ? "var(--v2-canvas)" : "transparent",
+                  background: active ? "var(--v2-fill-strong)" : "transparent",
                   color: active ? "var(--v2-text)" : "var(--v2-muted)",
                   cursor: "pointer",
-                  height: 22,
+                  height: 24,
+                  padding: "0 9px",
+                  fontSize: 12,
                 }}
               >
                 {entry.title}
@@ -327,11 +359,10 @@ export function PaletteOverlay({
                 </div>
                 {item.badge && (
                   <span
-                    className="v2-pill"
                     style={{
-                      background: "var(--v2-panel)",
-                      border: "1px solid var(--v2-line)",
-                      color: "var(--v2-muted)",
+                      fontSize: 11,
+                      fontWeight: 500,
+                      color: "var(--v2-faint)",
                     }}
                   >
                     {item.badge}

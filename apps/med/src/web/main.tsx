@@ -27,12 +27,15 @@ if (import.meta.env.DEV) {
   document.head.append(css);
 }
 
-watchTitleBar();
-await authorizeBrowser().catch(() => {});
-await routeFirstRun();
+const isDesignRoute = location.pathname === "/design";
+if (!isDesignRoute) {
+  watchTitleBar();
+  await authorizeBrowser().catch(() => {});
+  await routeFirstRun();
+}
 initializeTheme();
 // The settings file and the page's settings stay the same while it is open.
-startSettingsFile();
+if (!isDesignRoute) startSettingsFile();
 const controllerOptions = {};
 const poolOptions = {
   workerFactory: () => new PierreWorker(),
@@ -59,12 +62,6 @@ function Root() {
     return (
       <Suspense fallback={null}>
         <ElementsPage />
-      </Suspense>
-    );
-  if (location.pathname === "/design")
-    return (
-      <Suspense fallback={null}>
-        <DesignPage />
       </Suspense>
     );
   // A design tool, like Storybook: its frames need the dev server's demo page.
@@ -96,14 +93,20 @@ function Root() {
 const root = document.getElementById("root");
 if (!root) throw new Error("Application root is missing");
 createRoot(root).render(
-  <WorkerPoolContextProvider poolOptions={poolOptions} highlighterOptions={highlighterOptions}>
-    <Tooltip.Provider delay={400} closeDelay={80} timeout={500}>
-      <div className="med-titlebar-band" aria-hidden="true" />
-      <PierreThemeSync />
-      <CodeSizeSync />
-      <UpdateNotice />
-      <AppTooltip />
-      <Root />
-    </Tooltip.Provider>
-  </WorkerPoolContextProvider>,
+  isDesignRoute ? (
+    <Suspense fallback={null}>
+      <DesignPage />
+    </Suspense>
+  ) : (
+    <WorkerPoolContextProvider poolOptions={poolOptions} highlighterOptions={highlighterOptions}>
+      <Tooltip.Provider delay={400} closeDelay={80} timeout={500}>
+        <div className="med-titlebar-band" aria-hidden="true" />
+        <PierreThemeSync />
+        <CodeSizeSync />
+        <UpdateNotice />
+        <AppTooltip />
+        <Root />
+      </Tooltip.Provider>
+    </WorkerPoolContextProvider>
+  ),
 );

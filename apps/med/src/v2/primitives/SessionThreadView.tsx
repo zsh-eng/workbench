@@ -21,7 +21,8 @@ import { TokenInput } from "./TokenInput";
 
 /**
  * Layer B: Pure Turn Renderer — zero scroll logic, zero fetching.
- * Renders markdown prose, collapsible tool calls, and live-attached review cards.
+ * Matches real Med's quiet user card, borderless inline tool rows (ToolCall.tsx),
+ * and calm HandoffCard (HandoffCard.tsx).
  */
 export function PureTurnItem({
   turn,
@@ -43,33 +44,31 @@ export function PureTurnItem({
       data-role={turn.role}
       data-highlighted={highlighted ? "true" : "false"}
       style={{
-        padding: isUser ? "10px 14px" : "6px 4px",
-        borderRadius: isUser ? "var(--v2-radius-md)" : 0,
+        padding: isUser ? "11px 15px" : "2px 2px",
+        borderRadius: isUser ? 12 : 8,
         background: isUser ? "var(--v2-panel)" : "transparent",
-        border: highlighted
-          ? "1px solid var(--v2-accent)"
-          : isUser
-            ? "1px solid var(--v2-line)"
-            : "1px solid transparent",
-        boxShadow: highlighted ? "0 0 0 2px var(--v2-accent-soft)" : undefined,
+        boxShadow: highlighted ? "0 0 0 1.5px var(--v2-accent)" : undefined,
+        transition: "box-shadow 140ms var(--v2-ease-out)",
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 6,
-          marginBottom: 6,
-          fontSize: 11.5,
-          color: "var(--v2-faint)",
-        }}
-      >
-        <span style={{ fontWeight: 600, color: isUser ? "var(--v2-text)" : "var(--v2-muted)" }}>
-          {isUser ? "You" : (turn.agentLabel ?? "Agent")}
-        </span>
-        <span>·</span>
-        <span>{turn.createdAt}</span>
-      </div>
+      {!isUser && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            marginBottom: 5,
+            fontSize: 11.5,
+            color: "var(--v2-faint)",
+          }}
+        >
+          <span style={{ fontWeight: 520, color: "var(--v2-muted)" }}>
+            {turn.agentLabel ?? "Agent"}
+          </span>
+          <span>·</span>
+          <span>{turn.createdAt}</span>
+        </div>
+      )}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {turn.blocks.map((block) => {
@@ -79,15 +78,7 @@ export function PureTurnItem({
           if (block.kind === "tool") {
             const open = Boolean(expandedTools[block.id]);
             return (
-              <div
-                key={block.id}
-                style={{
-                  borderRadius: "var(--v2-radius-sm)",
-                  border: "1px solid var(--v2-line)",
-                  background: "var(--v2-panel)",
-                  fontSize: 12,
-                }}
-              >
+              <div key={block.id}>
                 <button
                   type="button"
                   onClick={() =>
@@ -98,45 +89,64 @@ export function PureTurnItem({
                     display: "flex",
                     alignItems: "center",
                     gap: 8,
-                    padding: "6px 10px",
+                    minHeight: 26,
+                    padding: "2px 0",
                     border: 0,
                     background: "transparent",
-                    color: "var(--v2-text)",
-                    fontSize: 12,
+                    color: "var(--v2-muted)",
+                    fontFamily: "var(--v2-font-ui)",
+                    fontSize: 12.5,
                     cursor: "pointer",
                     textAlign: "left",
                   }}
                 >
-                  <span
-                    className={block.status === "running" ? "v2-pulse" : undefined}
+                  <V2Icon
+                    name="terminal"
+                    size={13}
                     style={{
-                      width: 7,
-                      height: 7,
-                      borderRadius: "50%",
-                      background:
-                        block.status === "done"
-                          ? "var(--v2-green)"
-                          : block.status === "error"
-                            ? "var(--v2-red)"
-                            : "var(--v2-accent)",
+                      color:
+                        block.status === "error"
+                          ? "var(--v2-red)"
+                          : block.status === "running"
+                            ? "var(--v2-accent)"
+                            : "var(--v2-faint)",
                     }}
                   />
-                  <span className="v2-mono" style={{ fontWeight: 600 }}>
-                    {block.name}
+                  <span style={{ color: "var(--v2-text)", fontWeight: 480 }}>{block.name}</span>
+                  <span
+                    className="v2-mono"
+                    style={{
+                      color: "var(--v2-faint)",
+                      fontSize: 11.5,
+                      flex: 1,
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {block.summary}
                   </span>
-                  <span style={{ color: "var(--v2-muted)", flex: 1 }}>{block.summary}</span>
-                  <span style={{ color: "var(--v2-faint)", fontSize: 11 }}>
-                    {open ? "Hide" : "Details"}
-                  </span>
+                  <V2Icon
+                    name="chevron"
+                    size={11}
+                    style={{
+                      color: "var(--v2-faint)",
+                      transform: open ? "rotate(0deg)" : "rotate(-90deg)",
+                      transition: "transform 160ms var(--v2-ease-out)",
+                    }}
+                  />
                 </button>
                 {open && block.detail && (
                   <pre
                     className="v2-mono"
                     style={{
-                      margin: 0,
+                      margin: "4px 0 2px 21px",
                       padding: "8px 10px",
-                      borderTop: "1px solid var(--v2-line)",
+                      borderRadius: 8,
+                      background: "var(--v2-code-bg)",
+                      boxShadow: "inset 0 0 0 1px var(--v2-line)",
                       fontSize: 11.5,
+                      lineHeight: 1.55,
                       color: "var(--v2-muted)",
                       overflowX: "auto",
                     }}
@@ -147,6 +157,7 @@ export function PureTurnItem({
               </div>
             );
           }
+          // Discreet HandoffCard matching apps/med/src/web/components/session/HandoffCard.tsx
           return (
             <div
               key={block.id}
@@ -154,52 +165,69 @@ export function PureTurnItem({
               style={{
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "space-between",
-                gap: 12,
+                gap: 11,
                 padding: "10px 12px",
-                borderRadius: "var(--v2-radius-md)",
-                border: "1px solid var(--v2-agent-border)",
-                background: "var(--v2-agent-bg)",
+                borderRadius: 10,
+                border: "1px solid var(--v2-line)",
+                background: "var(--v2-panel)",
               }}
             >
-              <div style={{ minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 3 }}>
-                  <V2Icon name="review" size={13} style={{ color: "var(--v2-agent-accent)" }} />
-                  <span style={{ fontWeight: 600, fontSize: 13 }}>{block.title}</span>
+              <span
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: 28,
+                  height: 28,
+                  borderRadius: 7,
+                  background: "var(--v2-fill)",
+                  color: "var(--v2-muted)",
+                  flexShrink: 0,
+                }}
+              >
+                <V2Icon name="review" size={14} />
+              </span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
                   <span
-                    className="v2-pill v2-mono"
                     style={{
-                      background: "var(--v2-canvas)",
-                      border: "1px solid var(--v2-agent-border)",
-                      color: "var(--v2-agent-accent)",
+                      fontWeight: 550,
+                      fontSize: 13,
+                      color: "var(--v2-text)",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
                     }}
                   >
+                    {block.title}
+                  </span>
+                  <span className="v2-mono" style={{ fontSize: 11, color: "var(--v2-faint)" }}>
                     r{block.revision}
                   </span>
                 </div>
-                <div style={{ fontSize: 12, color: "var(--v2-muted)" }}>{block.summary}</div>
                 <div
                   className="v2-mono"
                   style={{
-                    marginTop: 4,
-                    fontSize: 11,
+                    marginTop: 2,
+                    fontSize: 11.5,
                     display: "flex",
-                    gap: 10,
+                    gap: 8,
                     color: "var(--v2-faint)",
                   }}
                 >
                   <span>{block.files} files</span>
                   <span style={{ color: "var(--v2-green)" }}>+{block.added}</span>
                   <span style={{ color: "var(--v2-red)" }}>−{block.removed}</span>
-                  <span>{block.comments} comments</span>
+                  <span>· {block.comments} notes</span>
                 </div>
               </div>
               <button
                 type="button"
-                className="v2-btn v2-btn-primary"
+                className="v2-btn v2-btn-ghost"
+                style={{ height: 28, fontSize: 12.5, color: "var(--v2-text)" }}
                 onClick={() => onOpenReview?.(block.reviewId)}
               >
-                Open in panel
+                Open
               </button>
             </div>
           );
@@ -212,7 +240,7 @@ export function PureTurnItem({
 /**
  * Layer C: Viewport Shell layered cleanly ON TOP of StreamStore + PureTurnItem.
  * - Preserves exact scroll position while tokens stream in (never auto-pins).
- * - Shows a quiet "Jump to latest" pill only when new content arrives below viewport.
+ * - Shows a floating "New output below" pill only when new content arrives below viewport.
  * - Backward-first Cmd+F search (newest match first).
  * - Explicit Stop button in composer (Escape never aborts streaming).
  */
@@ -241,14 +269,14 @@ export function SessionThreadView({
     undefined,
     createScrollAnchorState,
   );
-
-  useEffect(() => {
-    if (anchor.findOpen) findInputRef.current?.focus();
-  }, [anchor.findOpen]);
   const [composer, dispatchComposer] = useReducer(tokenInputReducer, undefined, () =>
     createTokenInputState(),
   );
   const prevSeq = useRef(store.seq);
+
+  useEffect(() => {
+    if (anchor.findOpen) findInputRef.current?.focus();
+  }, [anchor.findOpen]);
 
   const searchable = useMemo(
     () => store.turns.map((turn) => ({ id: turn.id, text: extractTurnSearchText(turn) })),
@@ -259,10 +287,8 @@ export function SessionThreadView({
     [searchable, anchor.findQuery],
   );
   const activeMatch = matches[anchor.activeMatchIndex];
-
   const activeMatchTurnId = activeMatch?.turnId;
 
-  // Wire Cmd+F / Ctrl+F to open backward-first search inside the thread.
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
@@ -290,8 +316,6 @@ export function SessionThreadView({
     });
   }, [store.seq]);
 
-  // Scroll only when the reader opens Find, edits the query, or steps to another match —
-  // never on streaming updates to the same match.
   useEffect(() => {
     if (!anchor.findOpen || !activeMatchTurnId) return;
     turnRefs.current[activeMatchTurnId]?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -315,55 +339,46 @@ export function SessionThreadView({
         background: "var(--v2-canvas)",
       }}
     >
-      {/* Top quiet utility bar: Find trigger + scroll invariant indicator */}
+      {/* Quiet top bar */}
       <div
         style={{
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
           gap: 8,
-          padding: "6px 12px",
+          height: 36,
+          padding: "0 14px",
           borderBottom: "1px solid var(--v2-line)",
-          fontSize: 11.5,
-          color: "var(--v2-muted)",
+          fontSize: 12,
+          color: "var(--v2-faint)",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span
-            className={store.status === "streaming" ? "v2-pulse" : undefined}
-            style={{
-              width: 7,
-              height: 7,
-              borderRadius: "50%",
-              background: store.status === "streaming" ? "var(--v2-accent)" : "var(--v2-green)",
-            }}
-          />
-          <span>
-            {store.status === "streaming"
-              ? "Streaming · scroll position preserved (never auto-pinned)"
-              : `${store.turns.length} turns`}
-          </span>
+          <span>{anchor.atBottom ? "At latest" : "Reading history"}</span>
+          {store.status === "streaming" && (
+            <span style={{ color: "var(--v2-accent)", fontWeight: 500 }}>Streaming</span>
+          )}
         </div>
         <button
           type="button"
-          className="v2-btn v2-btn-ghost"
-          style={{ height: 22, padding: "0 7px", fontSize: 11.5 }}
+          className="v2-icon-btn"
+          aria-label="Find in thread"
+          title="Find in thread (⌘F)"
           onClick={() => dispatchAnchor({ type: anchor.findOpen ? "close-find" : "open-find" })}
         >
-          <V2Icon name="search" size={12} />
-          Find (bottom-up)
+          <V2Icon name="search" size={13} />
         </button>
       </div>
 
       {/* Backward-first Find bar */}
       {anchor.findOpen && (
         <div
-          data-slot="thread-find"
+          data-slot="thread-find-bar"
           style={{
             display: "flex",
             alignItems: "center",
             gap: 6,
-            padding: "6px 12px",
+            padding: "6px 14px",
             borderBottom: "1px solid var(--v2-line)",
             background: "var(--v2-panel)",
           }}
@@ -377,30 +392,28 @@ export function SessionThreadView({
               dispatchAnchor({ type: "set-find-query", query: event.target.value })
             }
             onKeyDown={(event) => {
+              if (event.key === "Escape") dispatchAnchor({ type: "close-find" });
               if (event.key === "Enter") {
                 dispatchAnchor({
                   type: "step-match",
                   direction: event.shiftKey ? "newer" : "older",
                   totalMatches: matches.length,
                 });
-              } else if (event.key === "Escape") {
-                dispatchAnchor({ type: "close-find" });
               }
             }}
-            placeholder="Search backwards from bottom…"
-            aria-label="Search thread from bottom"
+            placeholder="Find from newest…"
             style={{
               flex: 1,
-              height: 24,
               border: 0,
               background: "transparent",
               color: "var(--v2-text)",
+              fontFamily: "var(--v2-font-ui)",
               fontSize: 12.5,
               outline: "none",
             }}
           />
           <span className="v2-mono" style={{ fontSize: 11, color: "var(--v2-faint)" }}>
-            {matches.length ? `${anchor.activeMatchIndex + 1} / ${matches.length}` : "0 matches"}
+            {matches.length === 0 ? "0" : `${anchor.activeMatchIndex + 1}/${matches.length}`}
           </span>
           <button
             type="button"
@@ -441,10 +454,10 @@ export function SessionThreadView({
         </div>
       )}
 
-      {/* Scrollable viewport — never forced down on stream appends */}
+      {/* Scrollable transcript */}
       <div
         ref={scrollRef}
-        data-slot="thread-viewport"
+        data-slot="thread-scroll-viewport"
         onScroll={(event) => {
           const el = event.currentTarget;
           dispatchAnchor({
@@ -460,67 +473,71 @@ export function SessionThreadView({
           flex: 1,
           minHeight: 0,
           overflowY: "auto",
-          overflowAnchor: "auto",
-          padding: "16px 20px 28px",
-          display: "flex",
-          flexDirection: "column",
-          gap: 14,
+          padding: "16px 20px 24px",
         }}
       >
-        {store.turns.map((turn) => (
-          <div
-            key={turn.id}
-            ref={(el) => {
-              turnRefs.current[turn.id] = el;
-            }}
-          >
-            <PureTurnItem
-              turn={turn}
-              highlighted={activeMatch?.turnId === turn.id}
-              onOpenReview={onOpenReview}
-              onWikiLink={onWikiLink}
-            />
-          </div>
-        ))}
+        <div
+          style={{
+            maxWidth: 740,
+            margin: "0 auto",
+            display: "flex",
+            flexDirection: "column",
+            gap: 18,
+          }}
+        >
+          {store.turns.map((turn) => (
+            <div
+              key={turn.id}
+              ref={(node) => {
+                turnRefs.current[turn.id] = node;
+              }}
+            >
+              <PureTurnItem
+                turn={turn}
+                highlighted={anchor.findOpen && activeMatchTurnId === turn.id}
+                onOpenReview={onOpenReview}
+                onWikiLink={onWikiLink}
+              />
+            </div>
+          ))}
+        </div>
       </div>
 
-      {/* Quiet "Jump to latest" pill when streaming content arrives below the reader */}
-      {!anchor.atBottom && anchor.unseenBelow > 0 && (
+      {/* Floating Latest pill matching session-styles.ts */}
+      {anchor.unseenBelow > 0 && (
         <div
           style={{
             position: "absolute",
             left: "50%",
-            bottom: 108,
+            bottom: 112,
             transform: "translateX(-50%)",
-            zIndex: 10,
+            zIndex: 15,
           }}
         >
           <button
             type="button"
-            className="v2-btn"
+            className="v2-floating-pill"
+            data-slot="jump-to-latest"
             onClick={jumpToBottom}
-            style={{
-              borderRadius: 999,
-              boxShadow: "var(--v2-shadow-pop)",
-              padding: "0 12px",
-            }}
           >
-            <V2Icon name="arrow-down" size={12} />
-            New output below ({anchor.unseenBelow})
+            <V2Icon name="arrow-down" size={12} style={{ color: "var(--v2-muted)" }} />
+            New output below
           </button>
         </div>
       )}
 
-      {/* Composer */}
-      <div style={{ padding: "8px 14px 12px", borderTop: "1px solid var(--v2-line)" }}>
-        <TokenInput
-          state={composer}
-          dispatch={dispatchComposer}
-          options={triggerOptions}
-          streaming={store.status === "streaming"}
-          onSubmit={onSend}
-          onStop={onStop}
-        />
+      {/* Composer dock */}
+      <div style={{ padding: "8px 16px 14px" }}>
+        <div style={{ maxWidth: 740, margin: "0 auto" }}>
+          <TokenInput
+            state={composer}
+            dispatch={dispatchComposer}
+            options={triggerOptions}
+            streaming={store.status === "streaming"}
+            onSubmit={onSend}
+            onStop={onStop}
+          />
+        </div>
       </div>
     </div>
   );

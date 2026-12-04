@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { AgentCommentThread, GitHubCommentThread } from "../behaviors/comments";
 import { V2Icon } from "../theme/icons";
 import { AgentCommentCard, GitHubCommentCard } from "./CommentCards";
@@ -47,6 +47,85 @@ export interface CommitDiffData {
   readonly files: readonly DiffFile[];
 }
 
+const TS_KEYWORDS = new Set([
+  "export",
+  "import",
+  "from",
+  "function",
+  "const",
+  "let",
+  "var",
+  "return",
+  "if",
+  "else",
+  "for",
+  "while",
+  "switch",
+  "case",
+  "break",
+  "continue",
+  "type",
+  "interface",
+  "readonly",
+  "async",
+  "await",
+  "new",
+  "throw",
+  "try",
+  "catch",
+  "true",
+  "false",
+  "null",
+  "undefined",
+  "typeof",
+  "in",
+  "of",
+  "as",
+]);
+
+const TOKEN_RE =
+  /(\/\/.*$|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b[A-Za-z_$][A-Za-z0-9_$]*\b(?=\s*\()|\b[A-Za-z_$][A-Za-z0-9_$]*\b)/g;
+
+/** Lightweight syntax tinting using Codex Dark / Codex Light token classes. */
+function highlightCodeLine(text: string): ReactNode {
+  if (!text) return " ";
+  const nodes: ReactNode[] = [];
+  let cursor = 0;
+  TOKEN_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+  while ((match = TOKEN_RE.exec(text)) !== null) {
+    if (match.index > cursor) {
+      nodes.push(text.slice(cursor, match.index));
+    }
+    const token = match[0];
+    let cls: string | null = null;
+    if (token.startsWith("//")) {
+      cls = "v2-syn-cmt";
+    } else if (token.startsWith('"') || token.startsWith("'") || token.startsWith("`")) {
+      cls = "v2-syn-str";
+    } else if (/^\d/.test(token)) {
+      cls = "v2-syn-num";
+    } else if (TS_KEYWORDS.has(token)) {
+      cls = "v2-syn-kw";
+    } else if (text[match.index + token.length] === "(") {
+      cls = "v2-syn-fn";
+    }
+    if (cls) {
+      nodes.push(
+        <span key={idx++} className={cls}>
+          {token}
+        </span>,
+      );
+    } else {
+      nodes.push(token);
+    }
+    cursor = match.index + token.length;
+  }
+  if (cursor < text.length) nodes.push(text.slice(cursor));
+  return nodes;
+}
+
 function HunkBlock({
   file,
   commentMode,
@@ -84,6 +163,11 @@ function HunkBlock({
     if (draftTarget !== null) draftInputRef.current?.focus();
   }, [draftTarget]);
 
+  const highlighted = useMemo(
+    () => file.lines.map((line) => highlightCodeLine(line.text)),
+    [file.lines],
+  );
+
   const submitDraft = () => {
     if (draftTarget === null || !draftBody.trim()) return;
     if (commentMode === "agent") onAddAgentComment?.(file.path, draftTarget.line, draftBody.trim());
@@ -97,30 +181,33 @@ function HunkBlock({
     <div
       data-slot="diff-file"
       style={{
-        borderRadius: "var(--v2-radius-md)",
+        borderRadius: 10,
         border: "1px solid var(--v2-line)",
         background: "var(--v2-canvas)",
         overflow: "hidden",
       }}
     >
+      {/* Quiet file header */}
       <div
         style={{
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
           gap: 8,
-          padding: "7px 10px",
+          height: 34,
+          padding: "0 12px",
           background: "var(--v2-panel)",
           borderBottom: "1px solid var(--v2-line)",
           fontSize: 12,
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-          <V2Icon name="files" size={13} style={{ color: "var(--v2-muted)" }} />
+          <V2Icon name="files" size={13} style={{ color: "var(--v2-faint)" }} />
           <span
             className="v2-mono"
             style={{
-              fontWeight: 550,
+              fontWeight: 500,
+              color: "var(--v2-text)",
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
@@ -128,7 +215,7 @@ function HunkBlock({
           >
             {file.path}
           </span>
-          <span className="v2-mono" style={{ fontSize: 11, display: "inline-flex", gap: 4 }}>
+          <span className="v2-mono" style={{ fontSize: 11, display: "inline-flex", gap: 5 }}>
             <span style={{ color: "var(--v2-green)" }}>+{file.added}</span>
             <span style={{ color: "var(--v2-red)" }}>−{file.removed}</span>
           </span>
@@ -136,15 +223,16 @@ function HunkBlock({
         {onToggleStage && (
           <button
             type="button"
-            className="v2-btn"
-            style={{ height: 22, padding: "0 8px", fontSize: 11 }}
+            className="v2-btn v2-btn-ghost"
+            style={{ height: 24, padding: "0 8px", fontSize: 11.5 }}
             onClick={() => onToggleStage(file.path)}
           >
-            {file.staged ? "Unstage" : "Stage file"}
+            {file.staged ? "Unstage" : "Stage"}
           </button>
         )}
       </div>
 
+      {/* Hunk header */}
       <div
         className="v2-mono"
         style={{
@@ -158,7 +246,8 @@ function HunkBlock({
         {file.hunkHeader}
       </div>
 
-      <div className="v2-mono" style={{ fontSize: 12, lineHeight: 1.65 }}>
+      {/* Code lines — hover-revealed + comment affordance */}
+      <div className="v2-mono" style={{ fontSize: 12, lineHeight: "20px", paddingBlock: 3 }}>
         {file.lines.map((line, index) => {
           const lineNumber = line.newLine ?? line.oldLine ?? index + 1;
           const isNewSide = line.kind !== "del";
@@ -188,21 +277,14 @@ function HunkBlock({
 
           return (
             <div key={index}>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "36px 36px 22px 18px 1fr",
-                  alignItems: "center",
-                  background: bg,
-                  paddingRight: 10,
-                }}
-              >
+              <div className="v2-diff-line" style={{ backgroundColor: bg }}>
                 <span
                   style={{
                     textAlign: "right",
-                    paddingRight: 6,
+                    paddingRight: 7,
                     color: "var(--v2-faint)",
                     fontSize: 11,
+                    userSelect: "none",
                   }}
                 >
                   {line.oldLine ?? ""}
@@ -210,9 +292,10 @@ function HunkBlock({
                 <span
                   style={{
                     textAlign: "right",
-                    paddingRight: 6,
+                    paddingRight: 7,
                     color: "var(--v2-faint)",
                     fontSize: 11,
+                    userSelect: "none",
                   }}
                 >
                   {line.newLine ?? ""}
@@ -221,49 +304,41 @@ function HunkBlock({
                   {canComment && (
                     <button
                       type="button"
+                      className="v2-diff-add-btn"
+                      data-open={draftTarget?.row === index ? "true" : "false"}
                       aria-label={`Comment on ${file.path}:${lineNumber}`}
                       title={
                         commentMode === "github"
                           ? `Add GitHub review comment on line ${lineNumber}`
-                          : `Add agent comment on line ${lineNumber}`
+                          : `Add agent note on line ${lineNumber}`
                       }
                       onClick={() =>
                         setDraftTarget(
                           draftTarget?.row === index ? null : { row: index, line: lineNumber },
                         )
                       }
-                      style={{
-                        width: 16,
-                        height: 16,
-                        padding: 0,
-                        borderRadius: 4,
-                        border: "1px solid var(--v2-line-strong)",
-                        background: "var(--v2-raised)",
-                        color:
-                          commentMode === "github" ? "var(--v2-text)" : "var(--v2-agent-accent)",
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        cursor: "pointer",
-                      }}
                     >
                       <V2Icon name="plus" size={10} />
                     </button>
                   )}
                 </span>
-                <span style={{ color: prefixColor, textAlign: "center" }}>{prefix}</span>
-                <span style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{line.text}</span>
+                <span style={{ color: prefixColor, textAlign: "center", userSelect: "none" }}>
+                  {prefix}
+                </span>
+                <span style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                  {highlighted[index]}
+                </span>
               </div>
 
               {draftTarget?.row === index && (
                 <div
                   style={{
                     fontFamily: "var(--v2-font-ui)",
-                    padding: "8px 12px",
-                    background:
-                      commentMode === "github" ? "var(--v2-gh-head)" : "var(--v2-agent-bg)",
-                    borderTop: "1px solid var(--v2-line)",
-                    borderBottom: "1px solid var(--v2-line)",
+                    margin: "6px 12px",
+                    padding: "8px 10px",
+                    borderRadius: 10,
+                    background: commentMode === "github" ? "var(--v2-gh-head)" : "var(--v2-panel)",
+                    border: "1px solid var(--v2-line-strong)",
                     display: "flex",
                     alignItems: "center",
                     gap: 8,
@@ -286,17 +361,18 @@ function HunkBlock({
                     style={{
                       flex: 1,
                       height: 28,
-                      padding: "0 8px",
-                      borderRadius: "var(--v2-radius-sm)",
-                      border: "1px solid var(--v2-line-strong)",
+                      padding: "0 9px",
+                      borderRadius: 7,
+                      border: "1px solid var(--v2-line)",
                       background: "var(--v2-canvas)",
                       color: "var(--v2-text)",
+                      fontFamily: "var(--v2-font-ui)",
                       fontSize: 12.5,
                       outline: "none",
                     }}
                   />
                   <button type="button" className="v2-btn v2-btn-primary" onClick={submitDraft}>
-                    {commentMode === "github" ? "Add pending" : "Add draft"}
+                    {commentMode === "github" ? "Add pending" : "Add note"}
                   </button>
                   <button
                     type="button"
@@ -308,17 +384,14 @@ function HunkBlock({
                 </div>
               )}
 
-              {matchingAgent.length > 0 && (
+              {(matchingAgent.length > 0 || matchingGitHub.length > 0) && (
                 <div
                   style={{
                     fontFamily: "var(--v2-font-ui)",
-                    padding: "8px 12px",
+                    padding: "8px 12px 10px 76px",
                     display: "flex",
                     flexDirection: "column",
                     gap: 8,
-                    background: "var(--v2-canvas)",
-                    borderTop: "1px solid var(--v2-line)",
-                    borderBottom: "1px solid var(--v2-line)",
                   }}
                 >
                   {matchingAgent.map((thread) => (
@@ -330,22 +403,6 @@ function HunkBlock({
                       onToggleResolve={onToggleResolveAgent}
                     />
                   ))}
-                </div>
-              )}
-
-              {matchingGitHub.length > 0 && (
-                <div
-                  style={{
-                    fontFamily: "var(--v2-font-ui)",
-                    padding: "8px 12px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 8,
-                    background: "var(--v2-canvas)",
-                    borderTop: "1px solid var(--v2-line)",
-                    borderBottom: "1px solid var(--v2-line)",
-                  }}
-                >
                   {matchingGitHub.map((thread) => (
                     <GitHubCommentCard
                       key={thread.id}
@@ -365,112 +422,95 @@ function HunkBlock({
   );
 }
 
-/** Mode 1: Guided Review — ordered narrative sections + rearranged diff hunks + Agent feedback. */
+/**
+ * Diff Type 1: Guided Review — arranged narrative sections + markdown + agent notes.
+ */
 export function GuidedReviewView({
   review,
-  comments,
-  onAddComment,
-  onSendAllToAgent,
-  onSendOne,
-  onUserReply,
-  onToggleResolve,
+  agentComments,
+  onAddAgentComment,
+  onSendAgentComment,
+  onUserReplyAgent,
+  onToggleResolveAgent,
 }: {
   review: GuidedReviewData;
-  comments: readonly AgentCommentThread[];
-  onAddComment?: (path: string, line: number, body: string) => void;
-  onSendAllToAgent?: () => void;
-  onSendOne?: (id: string) => void;
-  onUserReply?: (id: string, body: string) => void;
-  onToggleResolve?: (id: string) => void;
+  agentComments: readonly AgentCommentThread[];
+  onAddAgentComment: (path: string, line: number, body: string) => void;
+  onSendAgentComment: (id: string) => void;
+  onUserReplyAgent: (id: string, body: string) => void;
+  onToggleResolveAgent: (id: string) => void;
 }) {
   const [activeSectionId, setActiveSectionId] = useState(review.sections[0]?.id ?? "");
-  const draftCount = comments.filter((c) => c.status === "draft").length;
   const activeSection = review.sections.find((s) => s.id === activeSectionId) ?? review.sections[0];
 
   return (
-    <div data-slot="guided-review" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: 10,
-          paddingBottom: 12,
-          borderBottom: "1px solid var(--v2-line)",
-        }}
-      >
-        <div style={{ minWidth: 0, flex: "1 1 240px" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-            <span
-              className="v2-pill"
-              style={{
-                background: "var(--v2-agent-head)",
-                color: "var(--v2-agent-accent)",
-                border: "1px solid var(--v2-agent-border)",
-              }}
-            >
-              <V2Icon name="review" size={11} />
-              Guided review · r{review.revision}
+    <div data-slot="guided-review" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {/* Clean review header */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            flexWrap: "wrap",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <V2Icon name="review" size={14} style={{ color: "var(--v2-muted)" }} />
+            <span style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-0.015em" }}>
+              {review.title}
             </span>
-            {review.attachedToSession && (
-              <span
-                className="v2-pill"
-                style={{ background: "var(--v2-panel)", color: "var(--v2-muted)" }}
-              >
-                Attached to session: {review.attachedToSession}
-              </span>
-            )}
+            <span className="v2-mono" style={{ fontSize: 11.5, color: "var(--v2-faint)" }}>
+              rev {review.revision}
+            </span>
           </div>
-          <h2 style={{ margin: "4px 0 4px", fontSize: 16, fontWeight: 600 }}>{review.title}</h2>
-          <p style={{ margin: 0, fontSize: 12.5, color: "var(--v2-muted)" }}>{review.summary}</p>
+          {review.attachedToSession && (
+            <span style={{ fontSize: 11.5, color: "var(--v2-faint)" }}>
+              Attached to {review.attachedToSession}
+            </span>
+          )}
         </div>
-        {onSendAllToAgent && (
-          <button
-            type="button"
-            className="v2-btn v2-btn-primary"
-            disabled={draftCount === 0}
-            onClick={onSendAllToAgent}
-          >
-            <V2Icon name="send" size={12} />
-            Send {draftCount > 0 ? `${draftCount} ` : ""}to agent
-          </button>
-        )}
+        <p style={{ margin: 0, fontSize: 13, color: "var(--v2-muted)", lineHeight: 1.55 }}>
+          {review.summary}
+        </p>
       </div>
 
-      {/* Section rail */}
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      {/* Quiet step strip */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
         {review.sections.map((section, idx) => {
           const active = section.id === activeSection?.id;
           return (
             <button
               key={section.id}
               type="button"
-              className="v2-btn"
-              onClick={() => setActiveSectionId(section.id)}
+              className="v2-btn v2-btn-ghost"
               style={{
-                background: active ? "var(--v2-selected)" : "var(--v2-panel)",
-                borderColor: active ? "var(--v2-line-strong)" : "var(--v2-line)",
-                fontWeight: active ? 600 : 450,
+                height: 28,
+                padding: "0 10px",
+                fontSize: 12,
+                background: active ? "var(--v2-fill-strong)" : undefined,
+                color: active ? "var(--v2-text)" : "var(--v2-muted)",
               }}
+              onClick={() => setActiveSectionId(section.id)}
             >
-              <span className="v2-mono" style={{ color: "var(--v2-faint)", fontSize: 11 }}>
-                0{idx + 1}
+              <span className="v2-num" style={{ color: "var(--v2-faint)" }}>
+                {idx + 1}.
               </span>
-              {section.title}
+              <span>{section.title}</span>
             </button>
           );
         })}
       </div>
 
       {activeSection && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div
             style={{
-              padding: "12px 14px",
-              borderRadius: "var(--v2-radius-md)",
-              border: "1px solid var(--v2-line)",
+              padding: "14px 16px",
+              borderRadius: 10,
               background: "var(--v2-panel)",
+              border: "1px solid var(--v2-line)",
             }}
           >
             <MarkdownSurface markdown={activeSection.narrative} />
@@ -480,11 +520,11 @@ export function GuidedReviewView({
               key={file.path}
               file={file}
               commentMode="agent"
-              agentComments={comments}
-              onAddAgentComment={onAddComment}
-              onSendAgentComment={onSendOne}
-              onUserReplyAgent={onUserReply}
-              onToggleResolveAgent={onToggleResolve}
+              agentComments={agentComments}
+              onAddAgentComment={onAddAgentComment}
+              onSendAgentComment={onSendAgentComment}
+              onUserReplyAgent={onUserReplyAgent}
+              onToggleResolveAgent={onToggleResolveAgent}
             />
           ))}
         </div>
@@ -493,28 +533,26 @@ export function GuidedReviewView({
   );
 }
 
-/** Mode 2: Branch / Working Changes Diff with file list + stage/commit actions. */
+/**
+ * Diff Type 2: Branch / Working Changes Diff — borderless file list, stage/unstage, commit bar.
+ */
 export function BranchDiffView({
-  repoName,
-  branch,
-  baseBranch,
+  baseRef,
+  headRef,
   files,
-  isWorktree = true,
   onToggleStage,
   onCommit,
 }: {
-  repoName: string;
-  branch: string;
-  baseBranch: string;
+  baseRef: string;
+  headRef: string;
   files: readonly DiffFile[];
-  isWorktree?: boolean;
   onToggleStage?: (path: string) => void;
   onCommit?: (message: string) => void;
 }) {
   const [selectedPath, setSelectedPath] = useState(files[0]?.path ?? "");
   const [commitMessage, setCommitMessage] = useState("");
-  const stagedCount = files.filter((file) => file.staged).length;
-  const visible = files.find((f) => f.path === selectedPath) ?? files[0];
+  const activeFile = files.find((f) => f.path === selectedPath) ?? files[0];
+  const stagedCount = files.filter((f) => f.staged).length;
 
   return (
     <div data-slot="branch-diff" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -524,76 +562,38 @@ export function BranchDiffView({
           alignItems: "center",
           justifyContent: "space-between",
           gap: 10,
-          paddingBottom: 10,
-          borderBottom: "1px solid var(--v2-line)",
           flexWrap: "wrap",
+          paddingBottom: 6,
+          borderBottom: "1px solid var(--v2-line)",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span
-            className="v2-pill"
-            style={{ background: "var(--v2-panel)", border: "1px solid var(--v2-line)" }}
-          >
-            <V2Icon name="branch" size={11} />
-            {repoName} ·{" "}
-            <span className="v2-mono">
-              {baseBranch}…{branch}
-            </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
+          <V2Icon name="branch" size={14} style={{ color: "var(--v2-muted)" }} />
+          <span className="v2-mono" style={{ color: "var(--v2-muted)" }}>
+            {baseRef}
           </span>
-          <span style={{ fontSize: 12, color: "var(--v2-muted)" }}>
-            {isWorktree ? "Working tree" : "Committed snapshot (read-only)"}
+          <span style={{ color: "var(--v2-faint)" }}>→</span>
+          <span className="v2-mono" style={{ fontWeight: 550 }}>
+            {headRef}
           </span>
         </div>
-        {isWorktree && onCommit && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <input
-              type="text"
-              value={commitMessage}
-              onChange={(event) => setCommitMessage(event.target.value)}
-              placeholder={`Commit message (${stagedCount} staged)…`}
-              style={{
-                width: 220,
-                height: 28,
-                padding: "0 8px",
-                borderRadius: "var(--v2-radius-sm)",
-                border: "1px solid var(--v2-line-strong)",
-                background: "var(--v2-canvas)",
-                color: "var(--v2-text)",
-                fontSize: 12,
-                outline: "none",
-              }}
-            />
-            <button
-              type="button"
-              className="v2-btn v2-btn-primary"
-              disabled={stagedCount === 0 || !commitMessage.trim()}
-              onClick={() => {
-                onCommit(commitMessage.trim());
-                setCommitMessage("");
-              }}
-            >
-              Commit ({stagedCount})
-            </button>
-          </div>
-        )}
+        <span style={{ fontSize: 12, color: "var(--v2-faint)" }}>
+          {files.length} changed · {stagedCount} staged
+        </span>
       </div>
 
       <div
-        style={{ display: "grid", gridTemplateColumns: "210px 1fr", gap: 12, alignItems: "start" }}
+        style={{
+          display: "grid",
+          gridTemplateColumns: "216px 1fr",
+          gap: 14,
+          alignItems: "start",
+        }}
       >
-        <div
-          style={{
-            borderRadius: "var(--v2-radius-md)",
-            border: "1px solid var(--v2-line)",
-            background: "var(--v2-panel)",
-            padding: 6,
-            display: "flex",
-            flexDirection: "column",
-            gap: 2,
-          }}
-        >
+        {/* Discreet file tree */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
           {files.map((file) => {
-            const active = file.path === visible?.path;
+            const active = file.path === activeFile?.path;
             return (
               <button
                 key={file.path}
@@ -602,95 +602,126 @@ export function BranchDiffView({
                 style={{
                   display: "flex",
                   alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 6,
-                  padding: "6px 8px",
-                  borderRadius: "var(--v2-radius-sm)",
+                  gap: 7,
+                  height: 30,
+                  padding: "0 9px",
                   border: 0,
-                  background: active ? "var(--v2-selected)" : "transparent",
+                  borderRadius: 7,
+                  background: active ? "var(--v2-fill-strong)" : "transparent",
                   color: "var(--v2-text)",
-                  fontSize: 12,
-                  cursor: "pointer",
+                  fontFamily: "var(--v2-font-ui)",
+                  fontSize: 12.5,
                   textAlign: "left",
+                  cursor: "pointer",
                 }}
               >
                 <span
-                  className="v2-mono"
-                  style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                >
-                  {file.path.split("/").at(-1)}
-                </span>
+                  title={file.staged ? "Staged" : "Unstaged"}
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: "50%",
+                    background: file.staged ? "var(--v2-green)" : "var(--v2-line-strong)",
+                    flexShrink: 0,
+                  }}
+                />
                 <span
-                  style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}
+                  className="v2-mono"
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    fontSize: 11.5,
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                  }}
                 >
-                  {file.staged && (
-                    <span
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: "50%",
-                        background: "var(--v2-green)",
-                      }}
-                      title="Staged"
-                    />
-                  )}
-                  <span className="v2-mono" style={{ fontSize: 10.5, color: "var(--v2-green)" }}>
-                    +{file.added}
-                  </span>
+                  {file.path.split("/").pop()}
+                </span>
+                <span className="v2-mono" style={{ fontSize: 10.5, color: "var(--v2-green)" }}>
+                  +{file.added}
                 </span>
               </button>
             );
           })}
+          {onCommit && (
+            <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 6 }}>
+              <input
+                type="text"
+                value={commitMessage}
+                onChange={(event) => setCommitMessage(event.target.value)}
+                placeholder="Commit message…"
+                style={{
+                  height: 28,
+                  padding: "0 8px",
+                  borderRadius: 7,
+                  border: "1px solid var(--v2-line)",
+                  background: "var(--v2-canvas)",
+                  color: "var(--v2-text)",
+                  fontFamily: "var(--v2-font-ui)",
+                  fontSize: 12,
+                  outline: "none",
+                }}
+              />
+              <button
+                type="button"
+                className="v2-btn v2-btn-primary"
+                disabled={stagedCount === 0 || !commitMessage.trim()}
+                onClick={() => {
+                  if (!commitMessage.trim()) return;
+                  onCommit(commitMessage.trim());
+                  setCommitMessage("");
+                }}
+              >
+                Commit ({stagedCount})
+              </button>
+            </div>
+          )}
         </div>
-        {visible && (
-          <HunkBlock
-            file={visible}
-            commentMode="none"
-            onToggleStage={isWorktree ? onToggleStage : undefined}
-          />
-        )}
+
+        <div style={{ minWidth: 0 }}>
+          {activeFile && (
+            <HunkBlock file={activeFile} commentMode="none" onToggleStage={onToggleStage} />
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
-/** Mode 3: Commit Diff — immutable single-commit view with SHA/parent header. */
+/**
+ * Diff Type 3: Commit Diff — immutable single-commit snapshot.
+ */
 export function CommitDiffView({ commit }: { commit: CommitDiffData }) {
   return (
     <div data-slot="commit-diff" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div
         style={{
-          padding: "10px 12px",
-          borderRadius: "var(--v2-radius-md)",
-          border: "1px solid var(--v2-line)",
-          background: "var(--v2-panel)",
           display: "flex",
-          alignItems: "center",
+          alignItems: "baseline",
           justifyContent: "space-between",
-          gap: 10,
           flexWrap: "wrap",
+          gap: 10,
+          padding: "10px 14px",
+          borderRadius: 10,
+          background: "var(--v2-panel)",
+          border: "1px solid var(--v2-line)",
         }}
       >
-        <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
-            <V2Icon name="commit" size={14} style={{ color: "var(--v2-accent)" }} />
-            <span style={{ fontWeight: 600, fontSize: 13.5 }}>{commit.title}</span>
-          </div>
-          <div style={{ fontSize: 11.5, color: "var(--v2-muted)" }}>
-            {commit.author} · {commit.authoredAt} · parent{" "}
-            <span className="v2-mono">{commit.parentSha}</span>
-          </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <V2Icon name="commit" size={14} style={{ color: "var(--v2-muted)" }} />
+          <span style={{ fontWeight: 550, fontSize: 13.5 }}>{commit.title}</span>
         </div>
-        <span
-          className="v2-pill v2-mono"
-          style={{
-            background: "var(--v2-canvas)",
-            border: "1px solid var(--v2-line-strong)",
-            color: "var(--v2-text)",
-          }}
+        <div
+          className="v2-mono"
+          style={{ display: "flex", gap: 10, fontSize: 11.5, color: "var(--v2-faint)" }}
         >
-          {commit.shortSha}
-        </span>
+          <span style={{ color: "var(--v2-text)" }}>{commit.shortSha}</span>
+          <span>parent {commit.parentSha}</span>
+          <span>
+            {commit.author} · {commit.authoredAt}
+          </span>
+        </div>
       </div>
       {commit.files.map((file) => (
         <HunkBlock key={file.path} file={file} commentMode="none" />
@@ -699,7 +730,9 @@ export function CommitDiffView({ commit }: { commit: CommitDiffData }) {
   );
 }
 
-/** Shared export for PR Files Changed (diff with GitHub PR comment layer). */
+/**
+ * Diff helper for GitHub PR Files Changed tab (remote GitHub review comments).
+ */
 export function PullRequestFilesDiff({
   files,
   githubComments,

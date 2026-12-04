@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { V2Icon } from "../theme/icons";
 import type { MedThemeMode } from "../theme/tokens";
 import "../theme/v2.css";
@@ -10,10 +10,14 @@ type ThemeStage = MedThemeMode | "split";
 
 export default function DesignPage() {
   const [tab, setTab] = useState<DesignTab>("elements");
-  const [stage, setStage] = useState<ThemeStage>("light");
+  const [stage, setStage] = useState<ThemeStage>("dark");
   const [resetKey, setResetKey] = useState(0);
 
-  const outerTheme: MedThemeMode = stage === "dark" ? "dark" : "light";
+  useEffect(() => {
+    document.title = "Med · Design";
+  }, []);
+
+  const outerTheme: MedThemeMode = stage === "light" ? "light" : "dark";
 
   return (
     <div
@@ -23,20 +27,21 @@ export default function DesignPage() {
         minHeight: "100vh",
         display: "flex",
         flexDirection: "column",
-        background: "var(--v2-canvas)",
+        background: tab === "elements" ? "var(--v2-bento-bg)" : "var(--v2-canvas)",
         color: "var(--v2-text)",
       }}
     >
-      {/* Sticky workbench bar */}
+      {/* Quiet sticky header */}
       <header
         style={{
           position: "sticky",
           top: 0,
           zIndex: 40,
-          height: 48,
+          height: 46,
           padding: "0 20px",
           borderBottom: "1px solid var(--v2-line)",
-          background: "var(--v2-panel)",
+          background: "color-mix(in srgb, var(--v2-panel) 92%, transparent)",
+          backdropFilter: "blur(12px)",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -50,23 +55,22 @@ export default function DesignPage() {
               fontSize: 12.5,
               color: "var(--v2-muted)",
               textDecoration: "none",
-              fontWeight: 500,
+              fontWeight: 480,
             }}
           >
             ← Med
           </a>
-          <span style={{ fontWeight: 650, fontSize: 14, letterSpacing: "-0.015em" }}>Design</span>
+          <span style={{ fontWeight: 600, fontSize: 13.5, letterSpacing: "-0.015em" }}>Design</span>
 
-          {/* Two top-level tabs: Elements | Flows */}
+          {/* Two top-level tabs: Elements | Core Flows */}
           <div
             role="tablist"
             aria-label="Design workbench views"
             style={{
               display: "inline-flex",
-              padding: 3,
-              borderRadius: "var(--v2-radius-sm)",
-              border: "1px solid var(--v2-line)",
-              background: "var(--v2-canvas)",
+              padding: 2,
+              borderRadius: 8,
+              background: "var(--v2-fill)",
               gap: 2,
             }}
           >
@@ -85,17 +89,19 @@ export default function DesignPage() {
                   aria-selected={active}
                   onClick={() => {
                     setTab(item.id);
-                    if (item.id === "flows" && stage === "split") setStage("light");
+                    if (item.id === "flows" && stage === "split") setStage("dark");
                   }}
                   style={{
                     height: 24,
                     padding: "0 10px",
                     border: 0,
-                    borderRadius: 4,
-                    background: active ? "var(--v2-text)" : "transparent",
-                    color: active ? "var(--v2-canvas)" : "var(--v2-muted)",
+                    borderRadius: 6,
+                    background: active ? "var(--v2-menu)" : "transparent",
+                    color: active ? "var(--v2-text)" : "var(--v2-muted)",
+                    boxShadow: active ? "0 1px 2px rgb(0 0 0 / 0.14)" : "none",
+                    fontFamily: "var(--v2-font-ui)",
                     fontSize: 12,
-                    fontWeight: 550,
+                    fontWeight: active ? 550 : 480,
                     cursor: "pointer",
                   }}
                 >
@@ -106,24 +112,23 @@ export default function DesignPage() {
           </div>
         </div>
 
-        {/* Theme switcher: Light | Dark | Side-by-side Split + Reset */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        {/* Theme switcher: Dark | Light | Split + Reset */}
+        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <div
             role="group"
             aria-label="Theme preview"
             style={{
               display: "inline-flex",
-              padding: 3,
-              borderRadius: "var(--v2-radius-sm)",
-              border: "1px solid var(--v2-line)",
-              background: "var(--v2-canvas)",
+              padding: 2,
+              borderRadius: 8,
+              background: "var(--v2-fill)",
               gap: 2,
             }}
           >
             {(
               [
-                { id: "light", label: "Light", icon: "sun" },
                 { id: "dark", label: "Dark", icon: "moon" },
+                { id: "light", label: "Light", icon: "sun" },
                 ...(tab === "elements"
                   ? [{ id: "split" as const, label: "Split", icon: "split" as const }]
                   : []),
@@ -140,13 +145,15 @@ export default function DesignPage() {
                     alignItems: "center",
                     gap: 5,
                     height: 24,
-                    padding: "0 8px",
+                    padding: "0 9px",
                     border: 0,
-                    borderRadius: 4,
-                    background: active ? "var(--v2-selected)" : "transparent",
+                    borderRadius: 6,
+                    background: active ? "var(--v2-menu)" : "transparent",
                     color: active ? "var(--v2-text)" : "var(--v2-muted)",
+                    boxShadow: active ? "0 1px 2px rgb(0 0 0 / 0.14)" : "none",
+                    fontFamily: "var(--v2-font-ui)",
                     fontSize: 12,
-                    fontWeight: active ? 600 : 500,
+                    fontWeight: active ? 550 : 480,
                     cursor: "pointer",
                   }}
                 >
@@ -159,12 +166,12 @@ export default function DesignPage() {
 
           <button
             type="button"
-            className="v2-btn"
+            className="v2-icon-btn"
             onClick={() => setResetKey((k) => k + 1)}
             title="Reset interactive fixture state"
+            aria-label="Reset interactive fixture state"
           >
-            <V2Icon name="refresh" size={12} />
-            Reset
+            <V2Icon name="refresh" size={13} />
           </button>
         </div>
       </header>

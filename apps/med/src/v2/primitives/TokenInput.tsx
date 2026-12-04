@@ -1,10 +1,13 @@
 import { useMemo, useRef, type KeyboardEvent } from "react";
 import {
+  canRedoTokenInput,
+  canUndoTokenInput,
   filterTriggerOptions,
   serializeTokenInput,
   type PromptToken,
   type TokenInputAction,
   type TokenInputState,
+  type TriggerChar,
   type TriggerOption,
 } from "../behaviors/token-input";
 import { V2Icon, type V2IconName } from "../theme/icons";
@@ -33,7 +36,7 @@ export function TokenInput({
   state,
   dispatch,
   options,
-  placeholder = "Ask agent… Type @ for files/notes, # for branch, / for command",
+  placeholder = "Ask anything…  @ file or note  # branch  / command",
   streaming = false,
   modelLabel = "Claude Opus · High",
   onSubmit,
@@ -47,14 +50,34 @@ export function TokenInput({
   const menuOpen = Boolean(state.trigger) && filtered.length > 0;
   const serialized = useMemo(() => serializeTokenInput(state), [state]);
   const canSend = serialized.text.length > 0 || serialized.tokens.length > 0;
+  const canUndo = canUndoTokenInput(state);
+  const canRedo = canRedoTokenInput(state);
 
   const commitSend = () => {
     if (!canSend || streaming) return;
     onSubmit?.(serialized);
-    dispatch({ type: "clear" });
+    dispatch({ type: "clear", resetHistory: true });
+  };
+
+  const handleUndoRedoShortcut = (event: KeyboardEvent<HTMLElement>): boolean => {
+    const mod = event.metaKey || event.ctrlKey;
+    if (!mod || event.altKey) return false;
+    const key = event.key.toLowerCase();
+    if (key === "z") {
+      event.preventDefault();
+      dispatch({ type: event.shiftKey ? "redo" : "undo" });
+      return true;
+    }
+    if (key === "y" && event.ctrlKey && !event.metaKey) {
+      event.preventDefault();
+      dispatch({ type: "redo" });
+      return true;
+    }
+    return false;
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (handleUndoRedoShortcut(event)) return;
     if (menuOpen) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -96,18 +119,24 @@ export function TokenInput({
     }
   };
 
+  const toggleTrigger = (char: TriggerChar) => {
+    dispatch({ type: "toggle-trigger", char });
+    inputRef.current?.focus();
+  };
+
   return (
     <div
+      role="group"
+      aria-label="Prompt composer"
       data-slot="token-input"
-      style={{
-        position: "relative",
-        borderRadius: "var(--v2-radius-lg)",
-        border: "1px solid var(--v2-line-strong)",
-        background: "var(--v2-raised)",
-        boxShadow: "var(--v2-shadow-card)",
+      className="v2-composer-card"
+      onKeyDown={(event) => {
+        if (event.target !== inputRef.current) {
+          handleUndoRedoShortcut(event);
+        }
       }}
     >
-      {/* Inline TriggerMenu positioned directly above the editor */}
+      {/* Floating TriggerMenu directly above the composer */}
       {menuOpen && (
         <div
           role="listbox"
@@ -115,21 +144,21 @@ export function TokenInput({
           data-slot="trigger-menu"
           style={{
             position: "absolute",
-            left: 8,
-            right: 8,
-            bottom: "calc(100% + 6px)",
+            left: 10,
+            right: 10,
+            bottom: "calc(100% + 8px)",
             zIndex: 30,
-            maxHeight: 220,
+            maxHeight: 224,
             overflowY: "auto",
-            padding: 4,
-            borderRadius: "var(--v2-radius-md)",
-            background: "var(--v2-raised)",
+            padding: 5,
+            borderRadius: 12,
+            background: "var(--v2-menu)",
             boxShadow: "var(--v2-shadow-pop)",
           }}
         >
           <div
             style={{
-              padding: "4px 8px",
+              padding: "4px 8px 5px",
               fontSize: 11,
               color: "var(--v2-faint)",
               display: "flex",
@@ -143,7 +172,7 @@ export function TokenInput({
                   ? "Branches"
                   : "Commands"}
             </span>
-            <span>Enter / Tab to insert</span>
+            <span>Enter or Tab</span>
           </div>
           {filtered.map((option, index) => {
             const active = index === state.highlightedIndex;
@@ -164,11 +193,13 @@ export function TokenInput({
                   display: "flex",
                   alignItems: "center",
                   gap: 8,
-                  padding: "6px 8px",
+                  height: 30,
+                  padding: "0 8px",
                   border: 0,
-                  borderRadius: "var(--v2-radius-sm)",
-                  background: active ? "var(--v2-selected)" : "transparent",
+                  borderRadius: 7,
+                  background: active ? "var(--v2-fill-strong)" : "transparent",
                   color: "var(--v2-text)",
+                  fontFamily: "var(--v2-font-ui)",
                   fontSize: 12.5,
                   textAlign: "left",
                   cursor: "pointer",
@@ -179,7 +210,7 @@ export function TokenInput({
                   size={13}
                   style={{ color: "var(--v2-muted)" }}
                 />
-                <span style={{ fontWeight: 500 }}>{option.label}</span>
+                <span style={{ fontWeight: 480 }}>{option.label}</span>
                 {option.meta && (
                   <span
                     className="v2-mono"
@@ -201,7 +232,7 @@ export function TokenInput({
         </div>
       )}
 
-      {/* Hybrid segment + editor surface */}
+      {/* Hybrid token chips + text buffer */}
       <div
         role="presentation"
         onMouseDown={(event) => {
@@ -215,7 +246,7 @@ export function TokenInput({
           flexWrap: "wrap",
           alignItems: "center",
           gap: 6,
-          padding: "10px 12px 6px",
+          padding: "12px 14px 6px",
           minHeight: 48,
           cursor: "text",
         }}
@@ -238,7 +269,9 @@ export function TokenInput({
               data-selected={selected ? "true" : "false"}
               className="v2-token-chip"
             >
-              <V2Icon name={TOKEN_ICON[token.kind]} size={12} />
+              <span className="v2-token-icon">
+                <V2Icon name={TOKEN_ICON[token.kind]} size={12} />
+              </span>
               <span>{token.label}</span>
               <button
                 type="button"
@@ -252,10 +285,9 @@ export function TokenInput({
                   display: "inline-flex",
                   border: 0,
                   padding: 0,
-                  marginLeft: 2,
+                  marginLeft: 1,
                   background: "transparent",
-                  color: "inherit",
-                  opacity: 0.7,
+                  color: "var(--v2-faint)",
                   cursor: "pointer",
                 }}
               >
@@ -292,58 +324,82 @@ export function TokenInput({
         />
       </div>
 
-      {/* Footer toolbar */}
+      {/* Quiet bottom bar matching SessionComposer.tsx */}
       <div
         style={{
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
           gap: 8,
-          padding: "6px 10px 8px",
-          borderTop: "1px solid var(--v2-line)",
+          padding: "4px 10px 8px",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-          <span
-            className="v2-pill"
-            style={{
-              background: "var(--v2-panel)",
-              border: "1px solid var(--v2-line)",
-              color: "var(--v2-muted)",
-            }}
-          >
-            <V2Icon name="sparkle" size={11} />
-            {modelLabel}
-          </span>
-          {(["@", "#", "/"] as const).map((char) => (
-            <button
-              key={char}
-              type="button"
-              className="v2-btn v2-btn-ghost"
-              style={{ height: 22, padding: "0 6px", fontSize: 11.5 }}
-              onClick={() => {
-                const next =
-                  state.draftText.endsWith(" ") || !state.draftText
-                    ? `${state.draftText}${char}`
-                    : `${state.draftText} ${char}`;
-                dispatch({ type: "set-draft", text: next, caret: next.length });
-                inputRef.current?.focus();
+        <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+          {(
+            [
+              { char: "@", label: "Attach", title: "Attach file, note, or review (@)" },
+              { char: "#", label: "Branch", title: "Reference branch (#)" },
+              { char: "/", label: "Command", title: "Run command (/)" },
+            ] as const
+          ).map((item) => {
+            const active = state.trigger?.char === item.char;
+            return (
+              <button
+                key={item.char}
+                type="button"
+                className="v2-btn v2-btn-ghost v2-btn-pill"
+                data-trigger-btn={item.char}
+                data-active={active ? "true" : "false"}
+                title={item.title}
+                style={{
+                  height: 28,
+                  padding: "0 9px",
+                  fontSize: 12,
+                  background: active ? "var(--v2-fill-strong)" : undefined,
+                  color: active ? "var(--v2-text)" : "var(--v2-muted)",
+                }}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                }}
+                onClick={() => {
+                  toggleTrigger(item.char);
+                }}
+              >
+                <span className="v2-mono" style={{ fontSize: 11.5, color: "var(--v2-faint)" }}>
+                  {item.char}
+                </span>
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+          {(canUndo || canRedo) && (
+            <span
+              className="v2-mono"
+              style={{
+                marginLeft: 6,
+                fontSize: 10.5,
+                color: "var(--v2-faint)",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
               }}
+              title="Undo with ⌘Z · Redo with ⇧⌘Z"
             >
-              <span className="v2-mono">{char}</span>
-              <span>{char === "@" ? "Attach" : char === "#" ? "Branch" : "Cmd"}</span>
-            </button>
-          ))}
+              ⌘Z
+            </span>
+          )}
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <span style={{ fontSize: 12, color: "var(--v2-faint)" }}>{modelLabel}</span>
           {streaming ? (
             <button
               type="button"
-              className="v2-btn v2-btn-danger"
+              className="v2-btn v2-btn-danger v2-btn-pill"
+              data-slot="stop-agent-btn"
               onClick={onStop}
-              aria-label="Stop agent"
-              title="Stop agent (Escape does not stop)"
+              aria-label="Stop running agent"
+              style={{ height: 30, padding: "0 11px", fontSize: 12 }}
             >
               <V2Icon name="stop" size={12} />
               Stop
@@ -352,12 +408,18 @@ export function TokenInput({
             <button
               type="button"
               className="v2-btn v2-btn-primary"
+              data-slot="send-btn"
               disabled={!canSend}
               onClick={commitSend}
               aria-label="Send message"
+              style={{
+                width: 30,
+                height: 30,
+                padding: 0,
+                borderRadius: 999,
+              }}
             >
-              <V2Icon name="send" size={12} />
-              Send
+              <V2Icon name="arrow-up" size={14} />
             </button>
           )}
         </div>

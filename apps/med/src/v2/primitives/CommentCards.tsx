@@ -8,9 +8,10 @@ import type {
 import { V2Icon } from "../theme/icons";
 
 /**
- * Local Agent Comment Card:
- * Warm amber-tinted local surface, distinct "Draft / Sent to Agent / Replied" badge,
- * inline user reply + agent reply simulation or real dispatch.
+ * Local Agent Comment Card (grounded in Med's NoteCard.tsx):
+ * Quiet panel surface, no loud header banner or boxed pills. Text leads;
+ * a delicate left rail marks it as a private local note for the agent,
+ * and hover/focus reveals Resolve & Reply tools.
  */
 export function AgentCommentCard({
   thread,
@@ -23,157 +24,208 @@ export function AgentCommentCard({
   onUserReply?: (threadId: string, body: string) => void;
   onToggleResolve?: (threadId: string) => void;
 }) {
+  const [replyOpen, setReplyOpen] = useState(false);
   const [reply, setReply] = useState("");
-  const badgeText =
+  const statusWord =
     thread.status === "draft"
-      ? "Local draft"
+      ? { text: "Draft", color: "var(--v2-muted)" }
       : thread.status === "sent"
-        ? "Sent to agent"
+        ? { text: "Sent to agent", color: "var(--v2-accent)" }
         : thread.status === "replied"
-          ? "Agent replied"
-          : "Resolved";
+          ? { text: "Replied", color: "var(--v2-green)" }
+          : { text: "Resolved", color: "var(--v2-faint)" };
 
   return (
     <div
       data-slot="agent-comment"
       data-status={thread.status}
+      className="v2-note-card"
       style={{
-        borderRadius: "var(--v2-radius-md)",
-        border: "1px solid var(--v2-agent-border)",
-        borderLeftWidth: 3,
+        position: "relative",
+        borderRadius: 10,
+        border: "1px solid var(--v2-line)",
         background: "var(--v2-agent-bg)",
-        overflow: "hidden",
-        opacity: thread.status === "resolved" ? 0.68 : 1,
+        padding: "10px 12px 9px 14px",
+        opacity: thread.status === "resolved" ? 0.62 : 1,
+        transition: "border-color 140ms var(--v2-ease-out), opacity 140ms var(--v2-ease-out)",
       }}
     >
+      {/* Subtle 2px local-note rail */}
+      <span
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          left: 0,
+          top: 9,
+          bottom: 9,
+          width: 2,
+          borderRadius: 2,
+          background: "var(--v2-agent-rail)",
+        }}
+      />
+
+      {/* Quiet inline metadata row — no filled banner, no pill borders */}
       <div
         style={{
           display: "flex",
           alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-          padding: "7px 10px",
-          background: "var(--v2-agent-head)",
-          borderBottom: "1px solid var(--v2-agent-border)",
-          fontSize: 11.5,
+          gap: 7,
+          marginBottom: 5,
+          minHeight: 20,
+          fontSize: 12,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-          <V2Icon name="sparkle" size={12} style={{ color: "var(--v2-agent-accent)" }} />
-          <span style={{ fontWeight: 600, color: "var(--v2-agent-accent)" }}>Agent note</span>
-          <span
-            className="v2-mono"
-            style={{
-              color: "var(--v2-muted)",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {thread.path}:{thread.line}
-          </span>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span
-            className="v2-pill"
-            style={{
-              background: "var(--v2-canvas)",
-              border: "1px solid var(--v2-agent-border)",
-              color: "var(--v2-agent-accent)",
-            }}
-          >
-            {badgeText}
-          </span>
+        <V2Icon name="sparkle" size={12} style={{ color: "var(--v2-muted)" }} />
+        <span style={{ fontWeight: 550, color: "var(--v2-text)" }}>Agent note</span>
+        <span
+          className="v2-mono"
+          style={{
+            fontSize: 11,
+            color: "var(--v2-faint)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {thread.path}:{thread.line}
+        </span>
+        <span
+          style={{
+            marginLeft: "auto",
+            fontSize: 11.5,
+            fontWeight: 500,
+            color: statusWord.color,
+            flexShrink: 0,
+          }}
+        >
+          {statusWord.text}
+        </span>
+        <span className="v2-card-tools">
+          {onUserReply && thread.status !== "resolved" && (
+            <button
+              type="button"
+              className="v2-icon-btn"
+              aria-label="Reply to agent note"
+              title="Reply"
+              style={{ width: 22, height: 22 }}
+              onClick={() => setReplyOpen((open) => !open)}
+            >
+              <V2Icon name="reply" size={12} />
+            </button>
+          )}
           {onToggleResolve && (
             <button
               type="button"
-              className="v2-btn v2-btn-ghost"
-              style={{ height: 22, padding: "0 6px", fontSize: 11 }}
+              className="v2-icon-btn"
+              aria-label={thread.status === "resolved" ? "Reopen note" : "Resolve note"}
+              title={thread.status === "resolved" ? "Reopen" : "Resolve"}
+              style={{ width: 22, height: 22 }}
               onClick={() => onToggleResolve(thread.id)}
             >
-              {thread.status === "resolved" ? "Reopen" : "Resolve"}
+              <V2Icon name="check" size={12} />
             </button>
           )}
-        </div>
+        </span>
       </div>
 
-      <div style={{ padding: "9px 11px", display: "flex", flexDirection: "column", gap: 8 }}>
-        {thread.replies.map((entry) => (
+      {/* Replies — clean prose stack */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {thread.replies.map((entry, idx) => (
           <div
             key={entry.id}
             style={{
-              paddingLeft: entry.role === "agent" ? 8 : 0,
-              borderLeft: entry.role === "agent" ? "2px solid var(--v2-agent-accent)" : undefined,
+              paddingLeft: entry.role === "agent" ? 10 : 0,
+              borderLeft: entry.role === "agent" ? "1.5px solid var(--v2-line-strong)" : undefined,
             }}
           >
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                marginBottom: 2,
-                fontSize: 11.5,
-              }}
-            >
-              <span style={{ fontWeight: 600 }}>{entry.author}</span>
-              {entry.role === "agent" && (
-                <span
-                  className="v2-pill"
-                  style={{
-                    height: 16,
-                    fontSize: 10,
-                    background: "var(--v2-agent-head)",
-                    color: "var(--v2-agent-accent)",
-                  }}
-                >
-                  agent
-                </span>
-              )}
-              <span style={{ color: "var(--v2-faint)", marginLeft: "auto" }}>
-                {entry.createdAt}
-              </span>
+            {(idx > 0 || entry.role === "agent") && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  marginBottom: 2,
+                  fontSize: 11.5,
+                }}
+              >
+                <span style={{ fontWeight: 550, color: "var(--v2-text)" }}>{entry.author}</span>
+                <span style={{ color: "var(--v2-faint)", fontSize: 11 }}>{entry.createdAt}</span>
+              </div>
+            )}
+            <div style={{ fontSize: 13, lineHeight: "20px", color: "var(--v2-text)" }}>
+              {entry.body}
             </div>
-            <div style={{ fontSize: 12.5, lineHeight: 1.5 }}>{entry.body}</div>
+            {idx === 0 && entry.role === "user" && (
+              <div
+                style={{
+                  marginTop: 5,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  fontSize: 11.5,
+                  color: "var(--v2-faint)",
+                }}
+              >
+                <span>
+                  {entry.author} · {entry.createdAt}
+                </span>
+                {thread.status === "draft" && onSendToAgent && (
+                  <button
+                    type="button"
+                    className="v2-btn v2-btn-primary v2-btn-pill"
+                    style={{ height: 24, padding: "0 10px", fontSize: 11.5 }}
+                    onClick={() => onSendToAgent(thread.id)}
+                  >
+                    Send to agent
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         ))}
 
-        {thread.status !== "resolved" && (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, paddingTop: 4 }}>
-            {onUserReply && (
-              <input
-                type="text"
-                value={reply}
-                onChange={(event) => setReply(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && reply.trim()) {
-                    onUserReply(thread.id, reply.trim());
-                    setReply("");
-                  }
-                }}
-                placeholder="Follow up with agent…"
-                style={{
-                  flex: 1,
-                  height: 28,
-                  padding: "0 8px",
-                  borderRadius: "var(--v2-radius-sm)",
-                  border: "1px solid var(--v2-line-strong)",
-                  background: "var(--v2-canvas)",
-                  color: "var(--v2-text)",
-                  fontSize: 12,
-                  outline: "none",
-                }}
-              />
-            )}
-            {thread.status === "draft" && onSendToAgent && (
-              <button
-                type="button"
-                className="v2-btn v2-btn-primary"
-                onClick={() => onSendToAgent(thread.id)}
-              >
-                <V2Icon name="send" size={12} />
-                Send to agent
-              </button>
-            )}
+        {replyOpen && thread.status !== "resolved" && onUserReply && (
+          <div style={{ display: "flex", alignItems: "center", gap: 6, paddingTop: 2 }}>
+            <input
+              type="text"
+              value={reply}
+              onChange={(event) => setReply(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && reply.trim()) {
+                  onUserReply(thread.id, reply.trim());
+                  setReply("");
+                  setReplyOpen(false);
+                }
+                if (event.key === "Escape") setReplyOpen(false);
+              }}
+              placeholder="Follow up with agent…"
+              style={{
+                flex: 1,
+                height: 28,
+                padding: "0 9px",
+                borderRadius: 7,
+                border: "1px solid var(--v2-line-strong)",
+                background: "var(--v2-canvas)",
+                color: "var(--v2-text)",
+                fontFamily: "var(--v2-font-ui)",
+                fontSize: 12.5,
+                outline: "none",
+              }}
+            />
+            <button
+              type="button"
+              className="v2-btn v2-btn-primary"
+              disabled={!reply.trim()}
+              onClick={() => {
+                if (!reply.trim()) return;
+                onUserReply(thread.id, reply.trim());
+                setReply("");
+                setReplyOpen(false);
+              }}
+            >
+              Send
+            </button>
           </div>
         )}
       </div>
@@ -182,9 +234,9 @@ export function AgentCommentCard({
 }
 
 /**
- * Remote GitHub PR Comment Card:
- * Cool GitHub-framed surface with host badge (supports Enterprise domains),
- * Pending / Submitted / Outdated / Resolved status, and explicit connector guard.
+ * Remote GitHub PR Comment Card (grounded in Med's PullRequestComments.tsx):
+ * Unmistakably remote GitHub via its crisp top header strip, GitHub mark,
+ * @author, Enterprise host, and word-colored state — yet equally restrained.
  */
 export function GitHubCommentCard({
   thread,
@@ -197,76 +249,106 @@ export function GitHubCommentCard({
   onReply?: (threadId: string, body: string) => void;
   onToggleResolve?: (threadId: string) => void;
 }) {
+  const [replyOpen, setReplyOpen] = useState(false);
   const [reply, setReply] = useState("");
-  const stateTone =
+  const stateWord =
     thread.state === "pending"
-      ? { bg: "var(--v2-warning-soft)", fg: "var(--v2-warning)", label: "Pending review" }
+      ? { color: "var(--v2-warning)", label: "Pending" }
       : thread.state === "resolved"
-        ? { bg: "var(--v2-purple-soft)", fg: "var(--v2-purple)", label: "Resolved" }
+        ? { color: "var(--v2-faint)", label: "Resolved" }
         : thread.state === "outdated"
-          ? { bg: "var(--v2-hover)", fg: "var(--v2-muted)", label: "Outdated" }
-          : { bg: "var(--v2-green-soft)", fg: "var(--v2-green)", label: "On GitHub" };
+          ? { color: "var(--v2-faint)", label: "Outdated" }
+          : { color: "var(--v2-green)", label: "On GitHub" };
 
   return (
     <div
       data-slot="github-comment"
       data-state={thread.state}
+      className="v2-note-card"
       style={{
-        borderRadius: "var(--v2-radius-md)",
+        borderRadius: 10,
         border: "1px solid var(--v2-gh-border)",
         background: "var(--v2-gh-bg)",
         overflow: "hidden",
-        opacity: thread.state === "resolved" ? 0.72 : 1,
+        opacity: thread.state === "resolved" ? 0.65 : 1,
       }}
     >
+      {/* Distinct GitHub header bar */}
       <div
         style={{
           display: "flex",
           alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-          padding: "7px 10px",
+          gap: 7,
+          padding: "7px 12px",
           background: "var(--v2-gh-head)",
-          borderBottom: "1px solid var(--v2-gh-border)",
-          fontSize: 11.5,
+          borderBottom: "1px solid var(--v2-line)",
+          fontSize: 12,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-          <V2Icon name="github" size={13} style={{ color: "var(--v2-text)" }} />
-          <span style={{ fontWeight: 600 }}>GitHub PR #{thread.prNumber}</span>
-          <span className="v2-mono" style={{ color: "var(--v2-faint)", fontSize: 11 }}>
-            {thread.host}
-          </span>
-          <span
-            className="v2-mono"
-            style={{
-              color: "var(--v2-muted)",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-            {thread.path}:{thread.line}
-          </span>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <span className="v2-pill" style={{ background: stateTone.bg, color: stateTone.fg }}>
-            {stateTone.label}
-          </span>
+        <V2Icon name="github" size={13} style={{ color: "var(--v2-muted)" }} />
+        <span
+          style={{
+            fontWeight: 550,
+            color: "var(--v2-text)",
+            whiteSpace: "nowrap",
+            flexShrink: 0,
+          }}
+        >
+          PR #{thread.prNumber}
+        </span>
+        <span
+          className="v2-mono"
+          style={{
+            fontSize: 11,
+            color: "var(--v2-faint)",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+          }}
+        >
+          {thread.host} · {thread.path}:{thread.line}
+        </span>
+        <span
+          style={{
+            marginLeft: "auto",
+            fontSize: 11.5,
+            fontWeight: 500,
+            color: stateWord.color,
+            flexShrink: 0,
+          }}
+        >
+          {stateWord.label}
+        </span>
+        <span className="v2-card-tools">
+          {connectorReady && onReply && thread.state !== "resolved" && (
+            <button
+              type="button"
+              className="v2-icon-btn"
+              aria-label="Reply on GitHub"
+              title="Reply on GitHub"
+              style={{ width: 22, height: 22 }}
+              onClick={() => setReplyOpen((open) => !open)}
+            >
+              <V2Icon name="reply" size={12} />
+            </button>
+          )}
           {onToggleResolve && connectorReady && thread.state !== "pending" && (
             <button
               type="button"
-              className="v2-btn v2-btn-ghost"
-              style={{ height: 22, padding: "0 6px", fontSize: 11 }}
+              className="v2-icon-btn"
+              aria-label={thread.state === "resolved" ? "Unresolve thread" : "Resolve thread"}
+              title={thread.state === "resolved" ? "Unresolve" : "Resolve"}
+              style={{ width: 22, height: 22 }}
               onClick={() => onToggleResolve(thread.id)}
             >
-              {thread.state === "resolved" ? "Unresolve" : "Resolve"}
+              <V2Icon name="check" size={12} />
             </button>
           )}
-        </div>
+        </span>
       </div>
 
-      <div style={{ padding: "9px 11px", display: "flex", flexDirection: "column", gap: 9 }}>
+      {/* Comments stack */}
+      <div style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 10 }}>
         {thread.replies.map((entry) => (
           <div key={entry.id}>
             <div
@@ -274,36 +356,21 @@ export function GitHubCommentCard({
                 display: "flex",
                 alignItems: "center",
                 gap: 6,
-                fontSize: 11.5,
-                marginBottom: 2,
+                marginBottom: 3,
+                fontSize: 12,
               }}
             >
-              <span
-                style={{
-                  width: 18,
-                  height: 18,
-                  borderRadius: "50%",
-                  background: "var(--v2-selected)",
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: 10,
-                  fontWeight: 600,
-                }}
-              >
-                {entry.author.slice(0, 1).toUpperCase()}
-              </span>
-              <span style={{ fontWeight: 600 }}>@{entry.author}</span>
-              <span style={{ color: "var(--v2-faint)", marginLeft: "auto" }}>
-                {entry.createdAt}
-              </span>
+              <span style={{ fontWeight: 550, color: "var(--v2-text)" }}>@{entry.author}</span>
+              <span style={{ fontSize: 11, color: "var(--v2-faint)" }}>{entry.createdAt}</span>
             </div>
-            <div style={{ fontSize: 12.5, lineHeight: 1.5, paddingLeft: 24 }}>{entry.body}</div>
+            <div style={{ fontSize: 13, lineHeight: "20px", color: "var(--v2-text)" }}>
+              {entry.body}
+            </div>
           </div>
         ))}
 
-        {connectorReady && onReply && thread.state !== "resolved" ? (
-          <div style={{ display: "flex", alignItems: "center", gap: 6, paddingLeft: 24 }}>
+        {connectorReady && onReply && thread.state !== "resolved" && replyOpen && (
+          <div style={{ display: "flex", alignItems: "center", gap: 6, paddingTop: 2 }}>
             <input
               type="text"
               value={reply}
@@ -312,55 +379,58 @@ export function GitHubCommentCard({
                 if (event.key === "Enter" && reply.trim()) {
                   onReply(thread.id, reply.trim());
                   setReply("");
+                  setReplyOpen(false);
                 }
+                if (event.key === "Escape") setReplyOpen(false);
               }}
               placeholder={`Reply on ${thread.host}…`}
               style={{
                 flex: 1,
                 height: 28,
-                padding: "0 8px",
-                borderRadius: "var(--v2-radius-sm)",
-                border: "1px solid var(--v2-gh-border)",
+                padding: "0 9px",
+                borderRadius: 7,
+                border: "1px solid var(--v2-line-strong)",
                 background: "var(--v2-canvas)",
                 color: "var(--v2-text)",
-                fontSize: 12,
+                fontFamily: "var(--v2-font-ui)",
+                fontSize: 12.5,
                 outline: "none",
               }}
             />
             <button
               type="button"
-              className="v2-btn"
+              className="v2-btn v2-btn-primary"
               disabled={!reply.trim()}
               onClick={() => {
                 if (!reply.trim()) return;
                 onReply(thread.id, reply.trim());
                 setReply("");
+                setReplyOpen(false);
               }}
             >
               Post to GitHub
             </button>
           </div>
-        ) : (
-          !connectorReady && (
-            <div
-              style={{
-                fontSize: 11.5,
-                color: "var(--v2-faint)",
-                paddingLeft: 24,
-              }}
-            >
-              Read-only — run{" "}
-              <code className="v2-mono">gh auth login --hostname {thread.host}</code> to post
-              comments.
-            </div>
-          )
+        )}
+
+        {!connectorReady && (
+          <div
+            className="v2-mono"
+            style={{
+              fontSize: 11,
+              color: "var(--v2-faint)",
+              paddingTop: 2,
+            }}
+          >
+            gh auth login --hostname {thread.host} to reply
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-/** Explicit remote submission bar for batched pending GitHub review comments. */
+/** Quiet pending review submit box matching PullRequestComments.tsx. */
 export function GitHubReviewSubmitBar({
   review,
   onSubmit,
@@ -368,64 +438,72 @@ export function GitHubReviewSubmitBar({
   review: GitHubReviewState;
   onSubmit: (event: GitHubReviewEvent) => void;
 }) {
-  const pendingCount = review.threads.filter((thread) => thread.state === "pending").length;
+  const [event, setEvent] = useState<GitHubReviewEvent>("COMMENT");
+  const pendingCount = review.threads.filter((t) => t.state === "pending").length;
+
   return (
     <div
+      data-slot="github-review-submit"
       style={{
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
+        flexWrap: "wrap",
         gap: 10,
-        padding: "8px 12px",
-        borderRadius: "var(--v2-radius-md)",
-        border: "1px solid var(--v2-gh-border)",
+        padding: "9px 12px",
+        borderRadius: 10,
+        boxShadow: "inset 0 0 0 1px var(--v2-line)",
         background: "var(--v2-gh-head)",
-        fontSize: 12,
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <V2Icon name="github" size={14} />
-        {review.connectorReady ? (
-          <span>
-            <strong>{pendingCount}</strong> pending {pendingCount === 1 ? "comment" : "comments"}{" "}
-            for <span className="v2-mono">{review.host}</span>
-            {review.lastSubmitted && (
-              <span style={{ color: "var(--v2-muted)", marginLeft: 8 }}>
-                · Last submitted: {review.lastSubmitted.event} ({review.lastSubmitted.count})
-              </span>
-            )}
-          </span>
-        ) : (
-          <span style={{ color: "var(--v2-muted)" }}>
-            GitHub connector disconnected for <span className="v2-mono">{review.host}</span>
-          </span>
-        )}
+      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
+        <V2Icon name="github" size={14} style={{ color: "var(--v2-muted)" }} />
+        <span style={{ fontWeight: 550 }}>
+          {pendingCount > 0 ? `${pendingCount} pending` : "GitHub review"}
+        </span>
+        <span className="v2-mono" style={{ fontSize: 11, color: "var(--v2-faint)" }}>
+          {review.host}
+          {review.threads[0] ? ` · #${review.threads[0].prNumber}` : ""}
+        </span>
       </div>
+
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        {(
+          [
+            { id: "COMMENT", label: "Comment" },
+            { id: "APPROVE", label: "Approve" },
+            { id: "REQUEST_CHANGES", label: "Request changes" },
+          ] as const
+        ).map((opt) => (
+          <button
+            key={opt.id}
+            type="button"
+            className="v2-btn v2-btn-ghost"
+            style={{
+              height: 26,
+              padding: "0 9px",
+              fontSize: 12,
+              background: event === opt.id ? "var(--v2-fill-strong)" : undefined,
+              color: event === opt.id ? "var(--v2-text)" : "var(--v2-muted)",
+            }}
+            onClick={() => setEvent(opt.id)}
+          >
+            {opt.label}
+          </button>
+        ))}
         <button
           type="button"
-          className="v2-btn"
-          disabled={!review.connectorReady}
-          onClick={() => onSubmit("COMMENT")}
+          className="v2-btn v2-btn-primary"
+          disabled={!review.connectorReady || pendingCount === 0}
+          title={
+            review.connectorReady
+              ? "Submit review via gh CLI"
+              : "Connect gh CLI first to publish to GitHub"
+          }
+          onClick={() => onSubmit(event)}
+          style={{ height: 26, fontSize: 12 }}
         >
-          Comment
-        </button>
-        <button
-          type="button"
-          className="v2-btn"
-          disabled={!review.connectorReady}
-          onClick={() => onSubmit("REQUEST_CHANGES")}
-        >
-          Request changes
-        </button>
-        <button
-          type="button"
-          className="v2-btn v2-btn-accent"
-          disabled={!review.connectorReady}
-          onClick={() => onSubmit("APPROVE")}
-        >
-          <V2Icon name="check" size={12} />
-          Approve on GitHub
+          Submit review
         </button>
       </div>
     </div>
