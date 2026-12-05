@@ -443,6 +443,32 @@ const groups = {
     await row("Forgiving station search").click();
     await page.waitForTimeout(600);
 
+    // Sidebar: a row drags to a new place, and the drop is not a click.
+    const threadRows = page.locator('[role="listbox"][aria-label="Threads"] [role="option"]');
+    const order = async () =>
+      (await threadRows.allInnerTexts()).map((t) => t.split("\n")[0].trim());
+    const orderBefore = await order();
+    const dragged = threadRows.filter({ hasText: "Daylight saving times" }).first();
+    const from = await dragged.boundingBox();
+    const to = await threadRows.first().boundingBox();
+    const selectedBefore = await selected();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    for (let step = 1; step <= 12; step++) {
+      const y = from.y + from.height / 2 + ((to.y + 2 - (from.y + from.height / 2)) * step) / 12;
+      await page.mouse.move(from.x + from.width / 2, y);
+      await page.waitForTimeout(30);
+    }
+    await page.mouse.up();
+    await page.waitForTimeout(700);
+    const orderAfter = await order();
+    check(
+      "drag: the row moves to the top of its shelf",
+      orderAfter.indexOf("Daylight saving times") < orderBefore.indexOf("Daylight saving times"),
+      `${orderBefore.indexOf("Daylight saving times")} -> ${orderAfter.indexOf("Daylight saving times")} of ${orderAfter.length}`,
+    );
+    check("drag: the drop does not select the row", (await selected()) === selectedBefore);
+
     // Review: Reply focuses its field.
     await page.locator('button[aria-pressed][aria-label="Review"]').click();
     await page.waitForLoadState("networkidle").catch(() => {});

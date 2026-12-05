@@ -89,7 +89,7 @@ Open:
 ### Lint and effects (2026-12-05)
 
 - `src/v2` and `tests/v2` pass oxlint with zero warnings. The rules are in [README.md](README.md), Lint.
-- A component has no effect: the linter refuses the import outside a `use-*.ts` module. 39 effects became 16, in 11 hook modules (`effects/`, `app/use-*.ts`, `primitives/use-thread-scroll.ts`, `primitives/use-pele-diagram.ts`, `design/use-playhead.ts`).
+- A component has no effect: the linter refuses the import outside a `use-*.ts` module. 39 effects became 16, in 11 hook modules (`effects/`, `app/use-*.ts`, `primitives/thread/use-thread-scroll.ts`, `primitives/use-pele-diagram.ts`, `design/use-playhead.ts`).
 - The selection that waits for a new thread's row is in the sidebar reducer (`awaitedId`), not in a ref of the window.
 - Classic `src/web` is not under these rules. With `unicorn`, `promise`, `oxc` and `import` on for the whole app it has about 80 more findings (for example `unicorn/no-invalid-fetch-options`, `unicorn/no-thenable`); it has 10 warnings today.
 
@@ -100,11 +100,11 @@ No new features. Each item ends with the checks in [README.md](README.md), a fre
 Gate: the user asked that this work starts only when the session "Reader logo design explorations" and its subagents are quiet. Until item 1 is checked, look at that session first (`get_session`: not running, no activity for 10 minutes).
 
 - [x] 1. The work so far is committed (`535d7fb4`, `ec013d25`).
-- [x] 2. The browser checks are in the repository: `bun run v2:check` (`scripts/v2/validate.mjs`), 54 checks in two groups on the demo world. The demo stage no longer starts a real agent when a Claude Code session runs it (`MED_SHELL_ENVIRONMENT=0` in `scripts/explorations/stage.mjs`).
+- [x] 2. The browser checks are in the repository: `bun run v2:check` (`scripts/v2/validate.mjs`), 56 checks in two groups on the demo world. The demo stage no longer starts a real agent when a Claude Code session runs it (`MED_SHELL_ENVIRONMENT=0` in `scripts/explorations/stage.mjs`).
 - [x] 3. Dead code is out: the connector and registry interfaces and `ghCommandEnv` (nothing implemented or called them), the sidebar reducer's old drag model, repo grouping and `move-selection` (the list drags and moves by itself), two stream events, six icon names, one curve, `formatTokens`, the undo and redo probes. `stylex/no-unused` is now an error; it found no unused style.
-- [ ] 4. Split the three large primitives into parts with one job each: `SessionThreadView.tsx` (1,190 lines), `SidebarList.tsx` (1,020), `DiffViewer.tsx` (810). No change of behaviour or pixels (`v2:shots --compare`).
+- [x] 4. The three large primitives are split into parts with one job each; no file of theirs is over 440 lines. `SessionThreadView.tsx` composes `thread/` (turn item, work rows, review card, recap, find bar, `useVirtualTurns`, `useTurnFolds`). `SidebarList.tsx` composes `sidebar/` (row, row menu, fields, status dot, `useLiftDrag`). `DiffViewer.tsx` re-exports `diff/` (one file's hunks, the three views, the highlighter) and the types in `behaviors/diff.ts`. Screenshots are identical.
 - [x] 5. `/design` Core Flows is removed, not rebuilt: it was a fixture copy of the window (1,270 lines, old metrics), and the real window on the demo world (`v2:check`, `v2:shots`, `tour.mjs`) shows the same flows on real data paths. With it went `behaviors/workspace-shell.ts`, the stream reducer (the app builds the thread from the host's snapshot) and four fixtures. The pull request page, which the window does not have yet, is now a cell on the Elements page. To get the tab back: `git show 26fcf1f3:apps/med/src/v2/design/FlowsTab.tsx`.
-- [ ] 6. The thread list registers each turn's ref again on every render (`SessionThreadView.tsx`, the inline `ref`). Measure with a trace; fix only if the trace shows a cost.
+- [x] 6. A thread row has a stable ref (`thread/TurnItem.tsx`, `TurnRow`): the size observer takes a row once when it mounts. Counted on the demo thread of 4 rows: 24 registrations on open before, 4 after; 16 for two fold toggles before, 0 after. No timing was measured.
 
 ---
 
