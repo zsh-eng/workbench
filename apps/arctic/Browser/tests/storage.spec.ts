@@ -6,6 +6,7 @@ import {
   paragraphs,
   phone,
   signUp,
+  TITLE,
 } from "./phone";
 import { xxh64 } from "../src/sync/xxh64";
 
@@ -82,7 +83,7 @@ test("a copy that a longer one replaced leaves this browser", async ({
   await page.goto("/");
   const prose = page.locator(".prose");
   for (const title of ["A floe at dawn", "The tundra in winter"]) {
-    await page.locator(".card-title", { hasText: title }).click();
+    await page.locator(TITLE, { hasText: title }).click();
     await expect(prose).toContainText("Paragraph 12.");
     await page.goBack();
   }
@@ -96,6 +97,6 @@ test("a copy that a longer one replaced leaves this browser", async ({
     (await keptCopies(page)).includes(fileId(first)),
   ).toBe(false);
   expect(await keptCopies(page)).toContain(fileId(kept));
-  await page.locator(".card-title", { hasText: "A floe at dawn" }).click();
+  await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(prose).toContainText("Paragraph 20.");
 });

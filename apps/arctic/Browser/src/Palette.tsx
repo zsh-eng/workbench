@@ -79,7 +79,7 @@ export function typing(event: KeyboardEvent) {
 export function Palette() {
   const shown = useSyncExternalStore(subscribe, () => open);
   const navigate = useNavigate();
-  // ⌘K anywhere. G then 1 to 4 goes to a folder, as the rail's labels say.
+  // ⌘K anywhere. G then 1 to 4 goes to a folder.
   useEffect(() => {
     let go = 0;
     const key = (event: KeyboardEvent) => {

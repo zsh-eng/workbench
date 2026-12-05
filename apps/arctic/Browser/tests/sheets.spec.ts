@@ -6,6 +6,7 @@ import {
   paragraphs,
   phone,
   signUp,
+  TITLE,
 } from "./phone";
 
 // A phone: sheets, and the bottom bar under the toasts.
@@ -28,7 +29,7 @@ test("a sheet whose code failed to load opens on the next tap", async ({
     offline ? route.abort("internetdisconnected") : route.continue(),
   );
   await page.goto("/");
-  await page.locator(".card-title", { hasText: "A floe at dawn" }).click();
+  await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
   const text = page
     .getByRole("toolbar", { name: "Article" })
@@ -69,9 +70,7 @@ test("Undo takes archives back, from the toast, with ⌘Z, and several at once",
       page.evaluate(() => !!document.activeElement?.closest("[role=dialog]")),
     ).toBe(true);
     await sheet.getByRole("button", { name: "Archive" }).click();
-    await expect(page.locator(".card-title", { hasText: title })).toHaveCount(
-      0,
-    );
+    await expect(page.locator(TITLE, { hasText: title })).toHaveCount(0);
   };
 
   await archive("A polynya in winter");
@@ -178,13 +177,11 @@ test("a sheet closes every way, from each place it rests, without an error", asy
   const actions = await open(more, "Actions for Brash ice");
   await actions.getByRole("button", { name: "Archive" }).click();
   await expect(actions).toHaveCount(0);
-  await expect(
-    page.locator(".card-title", { hasText: "Brash ice" }),
-  ).toHaveCount(0);
+  await expect(page.locator(TITLE, { hasText: "Brash ice" })).toHaveCount(0);
   expect(errors, "closed by Archive").toEqual([]);
 
   // A sheet with a detent, from the detent and from full height.
-  await page.locator(".card-title", { hasText: "A floe at dawn" }).click();
+  await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
   const text = page
     .getByRole("toolbar", { name: "Article" })

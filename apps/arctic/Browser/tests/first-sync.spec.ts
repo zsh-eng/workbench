@@ -53,7 +53,9 @@ test("a new device shows its library once, in order, then its texts and highligh
     const seen = { count: "", top: "" };
     (window as { __first?: typeof seen }).__first = seen;
     const look = () => {
-      const top = document.querySelector(".card[data-id] .card-title");
+      const top = document.querySelector(
+        ".card[data-id] :is(.card-title, .row-title)",
+      );
       if (top) {
         seen.top = top.textContent ?? "";
         seen.count = document.querySelector(".shelf-count")?.textContent ?? "";
@@ -72,13 +74,14 @@ test("a new device shows its library once, in order, then its texts and highligh
     await page.evaluate(
       () => (window as { __first?: { count: string; top: string } }).__first,
     ),
-  ).toMatchObject({ count: "300 articles", top: "Floe 299" });
+  ).toMatchObject({ count: "300", top: "Floe 299" });
 
   // Texts and highlights arrive after the links.
   await expect(
-    page.locator(".card", { hasText: "Floe 299" }).locator(".source"),
+    page.locator(".card", { hasText: "Floe 299" }).locator(".row-time"),
   ).toContainText("min");
-  await page.getByRole("link", { name: "Highlights" }).click();
+  await page.getByRole("button", { name: "Account" }).click();
+  await page.getByRole("menuitem", { name: "Highlights" }).click();
   await expect(page.getByText("Paragraph 3. Sea ice forms")).toBeVisible();
 
   // The account check brought the links' scope, and nothing was pushed.
@@ -163,18 +166,18 @@ test("with room, the restore island folds away by the count", async ({
 }) => {
   const release = await holdLinks(page);
   await page.goto("/");
-  const island = page.locator(".desk-head .ba-island-slot");
+  const island = page.locator(".one-field .ba-island-slot");
   await expect(island.getByRole("status")).toHaveText("Getting your library…");
   release();
   await expect(island.getByRole("status")).toHaveText("Library ready");
   await expect(island).toHaveAttribute("data-island", "rest");
-  await expect(island.locator(".shelf-count")).toHaveText("300 articles");
+  await expect(island.locator(".shelf-count")).toHaveText("300");
 });
 
 /**
  * The controls of the library's bars that the island covers (the phone's
- * strip, the bar and the shelf's tabs, or the desk's bar, title and
- * rail), and its distance from the window's centre line.
+ * strip, the bar and the shelf's tabs, or the wide masthead and its
+ * field), and its distance from the window's centre line.
  */
 function underIsland(page: Page) {
   return page.evaluate(() => {
@@ -182,7 +185,7 @@ function underIsland(page: Page) {
     if (!open) return null;
     const island = open.getBoundingClientRect();
     const bars = document.querySelectorAll(
-      ".strip, .bar, .shelf, .desk-bar, .desk-head, .rail, .library-dock",
+      ".strip, .bar, .shelf, .masthead, .one-field, .library-dock",
     );
     const covered = [...bars]
       .flatMap((bar) => [...bar.querySelectorAll("a, button, input")])
@@ -218,14 +221,14 @@ test("at every width, the restore island floats at the top centre, below the bar
   await page.goto("/");
   try {
     // The top below which it floats: under the phone's strip, the bar and
-    // the shelf's tabs, or the desk's bar where its search field reaches
-    // the centre, and at the top with room beside the search field.
+    // the shelf's tabs, or at the top of a wide window, in the masthead's
+    // middle, clear of its shelves and account button.
     for (const [width, height, top] of [
       [320, 640, 61],
       [390, 844, 61],
       [600, 900, 142],
       [768, 1024, 142],
-      [1024, 768, 68],
+      [1024, 768, 8],
       [1280, 800, 8],
       [1920, 1080, 8],
     ] as const) {

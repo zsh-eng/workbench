@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 import type { Article } from "./articles";
-import { getSettings } from "./settings";
 import type { Session } from "./sync/session";
 
 /**
  * Keeps saved articles' text in this browser for offline reading. Opened
- * articles are kept anyway; this downloads the rest, many in each request.
+ * articles are kept anyway; this downloads the rest, many in each request,
+ * after every sync (`downloadNew`), and when Settings asks (`downloadAll`).
  */
 type Offline = {
   running: boolean;
@@ -49,13 +49,22 @@ export async function countKept(session: Session, articles: Article[]) {
   return { kept, files };
 }
 
+/**
+ * Downloads every saved article's text, and asks the browser not to clear it
+ * when space runs low. Firefox asks the reader about that, so only a
+ * reader's own request asks.
+ */
 export async function downloadAll(session: Session, articles: Article[]) {
+  if (state.running) return;
+  void navigator.storage?.persist?.().catch(() => false);
+  await download(session, articles);
+}
+
+async function download(session: Session, articles: Article[]) {
   if (state.running) return;
   stop = new AbortController();
   const signal = stop.signal;
   set({ running: true, failed: 0 });
-  // Ask the browser not to clear the text when space runs low.
-  void navigator.storage?.persist?.().catch(() => false);
   try {
     const { kept, files } = await countKept(session, articles);
     const sizes = new Map(
@@ -92,10 +101,18 @@ export function stopDownload() {
   stop?.abort();
 }
 
-/** After a sync, new text downloads when the setting is on. */
+/** Whether the browser asks to save data (the Save-Data hint). */
+export const saveData = () =>
+  (navigator as Navigator & { connection?: { saveData?: boolean } }).connection
+    ?.saveData === true;
+
+/**
+ * After each sync, new text downloads, whatever the Offline setting says
+ * (`offline` in settings.ts stays for older saves): online, and not when
+ * the browser asks to save data.
+ */
 export function downloadNew(session: Session, articles: Article[]) {
-  if (getSettings().offline && navigator.onLine)
-    void downloadAll(session, articles);
+  if (navigator.onLine && !saveData()) void download(session, articles);
 }
 
 function savedFiles(articles: Article[]) {

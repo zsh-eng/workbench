@@ -18,10 +18,19 @@ export async function publisher(options: { delayMs?: number } = {}) {
     hits.push(path);
     if (path === "/cover.svg") {
       // ?tone=1–4 gives other links their own picture.
-      const tone = new URL(request.url ?? "/", "http://localhost").searchParams.get("tone");
+      const tone = new URL(
+        request.url ?? "/",
+        "http://localhost",
+      ).searchParams.get("tone");
       response.writeHead(200, { "Content-Type": "image/svg+xml" });
       response.end(
-        svg(1200, 630, ["#5d7f99", "#8a9a6b", "#a5786a", "#6f6a94", "#7c8c94"][Number(tone) || 0]!),
+        svg(
+          1200,
+          630,
+          ["#5d7f99", "#8a9a6b", "#a5786a", "#6f6a94", "#7c8c94"][
+            Number(tone) || 0
+          ]!,
+        ),
       );
       return;
     }
@@ -41,6 +50,25 @@ export async function publisher(options: { delayMs?: number } = {}) {
           <link rel="icon" href="/icon.svg">
         </head><body><article><p>Sea ice.</p></article></body></html>`);
       }, options.delayMs ?? 0);
+      return;
+    }
+    if (path === "/stories/long-read" || path === "/stories/teaser") {
+      // An article with its text (tests/fetch-text.spec.ts), and a paywalled
+      // site's teaser: short, and marked not free to read.
+      const teaser = path === "/stories/teaser";
+      const paragraphs = Array.from(
+        { length: teaser ? 8 : 24 },
+        (_, index) =>
+          `<p>Paragraph ${index + 1}. Through the polar night the ice keeps its own calendar, and the people who read it walk out each week to measure how thick it has grown.</p>`,
+      ).join("");
+      response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      response.end(`<!doctype html><html><head>
+        <title>${teaser ? "Behind the paywall" : "The long polar night"} | Polar Desk</title>
+        <meta name="author" content="Ada Frost">
+        ${teaser ? '<script type="application/ld+json">{"@context":"https://schema.org","@type":"NewsArticle","headline":"Behind the paywall","isAccessibleForFree":false}</script>' : ""}
+      </head><body><nav><a href="/">Polar Desk</a></nav><main><article>
+        <h1>${teaser ? "Behind the paywall" : "The long polar night"}</h1>${paragraphs}
+      </article></main><footer>Polar Desk</footer></body></html>`);
       return;
     }
     if (path === "/stories/only-an-icon") {
@@ -64,6 +92,10 @@ export async function publisher(options: { delayMs?: number } = {}) {
     origin,
     /** The article, with a slug that gives the address's own title first. */
     story: `${origin}/stories/how-sea-ice-keeps-time`,
+    /** An article of 24 paragraphs, about 700 words, by Ada Frost. */
+    longRead: `${origin}/stories/long-read`,
+    /** A paywall's teaser: 8 paragraphs, marked `isAccessibleForFree: false`. */
+    teaser: `${origin}/stories/teaser`,
     hits,
     close: () => new Promise<void>((resolve) => server.close(() => resolve())),
   };

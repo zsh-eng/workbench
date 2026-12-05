@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { addText, article, paragraphs, phone, signUp } from "./phone";
+import { addText, article, paragraphs, phone, signUp, TITLE } from "./phone";
 
 // Chrome on Android: Chromium as a mobile browser with touch, at the OPPO
 // Pad Mini's size at density 3 (560 × 840, a phone to the size classes:
@@ -71,7 +71,7 @@ test("A fast swipe closes the article menu and Text and theme", async ({
   );
   await swipeDown(page, menu);
 
-  await page.locator(".card-title", { hasText: "A floe at dawn" }).click();
+  await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
   const text = await open(
     page,

@@ -38,7 +38,7 @@ export function isFresh(id: string) {
  * Saves a link and says so, with Undo. A new link goes to the top of Saved;
  * one already there is pointed out instead.
  */
-async function addLink(session: Session, input: string, show: () => void) {
+export async function addLink(session: Session, input: string, show: () => void) {
   const known = projected(session);
   // The card renders as the records are written, so it is marked first.
   // With view transitions, the list motion brings it in instead.
@@ -105,7 +105,7 @@ export function usePasteToSave() {
 }
 
 /** Shows Saved, where a saved link appears first. */
-function useShow() {
+export function useShow() {
   const navigate = useNavigate();
   return () => {
     if (location.pathname !== "/" || location.search)
@@ -115,23 +115,23 @@ function useShow() {
 }
 
 /**
- * The library's + button where a pointer reaches it: a popover under the
- * button, or beside the rail. A phone saves from its bottom bar instead
- * (`LinkDock`).
+ * The + button of a middle-width window's bar: a popover under it. A wide
+ * window saves from its one field (Index.tsx), and a phone from its bottom
+ * bar (`LinkDock`).
  */
-export function AddLinkButton({ rail = false }: { rail?: boolean }) {
+export function AddLinkButton() {
   const [open, setOpen] = useState(false);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Tip label="Save a link" keys="⌘V" side={rail ? "right" : undefined}>
+      <Tip label="Save a link" keys="⌘V">
         <Popover.Trigger
           render={
             <button
               type="button"
-              className={rail ? "rail-item" : "icon-button"}
+              className="icon-button"
               aria-label="Save a link"
             >
-              {rail ? <Plus size={19} strokeWidth={1.8} /> : <Plus size={20} />}
+              <Plus size={20} />
             </button>
           }
         />
@@ -140,8 +140,8 @@ export function AddLinkButton({ rail = false }: { rail?: boolean }) {
         <Popover.Positioner
           className="popup-layer"
           sideOffset={8}
-          align={rail ? "start" : "end"}
-          side={rail ? "right" : "bottom"}
+          align="end"
+          side="bottom"
         >
           <Popover.Popup className="menu link-popover">
             <LinkForm onDone={() => setOpen(false)} />

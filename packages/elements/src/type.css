@@ -1,0 +1,47 @@
+/*
+ * Workbench's type, from Med: Geist for words and Paper Mono for figures,
+ * addresses and small notes beside them. Both are self-hosted variable WOFF2
+ * files under SIL OFL 1.1 (fonts/GEIST-OFL.txt, fonts/PAPER-MONO-OFL.txt), so
+ * a page makes no request to a font service.
+ *
+ * Import this file once. It declares the faces and the type tokens; an app
+ * chooses where each applies.
+ */
+@font-face {
+  font-family: "Geist";
+  src: url("./fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Paper Mono";
+  src: url("./fonts/PaperMono-Variable.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+:root {
+  --type-sans:
+    "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui,
+    sans-serif;
+  --type-mono:
+    "Paper Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  /*
+   * Med's weights. Geist is variable, so the steps between the usual ones are
+   * real: 450 for interface text, a little firmer than 400 on a light ground;
+   * 550 for a label that must hold next to 500 titles.
+   */
+  --type-regular: 400;
+  --type-ui: 450;
+  --type-medium: 500;
+  --type-firm: 550;
+  --type-bold: 600;
+  /*
+   * Tracking tightens as size grows: display type at -0.035em (Med's heading
+   * tracking), headings at -0.02em, text at 0. Paper Mono stays at 0.
+   */
+  --type-display-tracking: -0.035em;
+  --type-heading-tracking: -0.02em;
+  /* Long prose: Med's leading for its 15 px notes, opened up for 17 to 19 px. */
+  --type-prose-leading: 1.65;
+}

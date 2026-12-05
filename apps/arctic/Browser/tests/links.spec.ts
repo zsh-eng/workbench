@@ -7,6 +7,7 @@ import {
   paragraphs,
   phone,
   signUp,
+  TITLE,
 } from "./phone";
 
 test.beforeEach(async ({ context }) => {
@@ -41,7 +42,7 @@ test("a pasted link is saved first, in the phone's format, and Undo takes it bac
   // Prose is not a link; it is left alone.
   await paste(page, "Sea ice keeps time https://example.com");
   await paste(page, "HTTPS://Example.com:443/notes/how-sea-ice-keeps-time#top");
-  await expect(page.locator(".card-title")).toHaveText([
+  await expect(page.locator(TITLE)).toHaveText([
     "How sea ice keeps time",
     "Older reading",
   ]);
@@ -94,15 +95,17 @@ test("a pasted link is saved first, in the phone's format, and Undo takes it bac
     url,
   });
 
-  // The same link again is pointed out, not saved twice.
-  await page.getByRole("button", { name: "Save a link" }).click();
-  const field = page.getByPlaceholder("Paste a link");
+  // In the wide library's field, words are a search and a link offers
+  // Save; the same link again is pointed out, not saved twice.
+  const field = page.getByPlaceholder("Search or paste a link");
+  const save = page.locator(".one-field-save");
   await field.fill("not a link");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.locator(".link-note")).toContainText("not a web address");
+  await expect(save).toHaveCount(0);
   await field.fill("example.com/notes/how-sea-ice-keeps-time");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(save).toBeVisible();
+  await field.press("Enter");
   await expect(page.locator(".toast")).toHaveText("Already in Saved");
+  await expect(field).toHaveValue("");
   await expect(page.locator(".card")).toHaveCount(2);
 
   // A second link, then Undo: its records become tombstones.
@@ -163,7 +166,7 @@ test("a phone keeps the reader's actions in thumb reach, in sheets", async ({
   await field.fill("https://example.com/polar-night");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(add).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator(".card-title").first()).toHaveText("Polar night");
+  await expect(page.locator(TITLE).first()).toHaveText("Polar night");
 
   // Paste saves the copied link at once.
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -173,9 +176,9 @@ test("a phone keeps the reader's actions in thumb reach, in sheets", async ({
   await add.click();
   await page.getByRole("button", { name: "Paste", exact: true }).click();
   await expect(add).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator(".card-title").first()).toHaveText("Sea smoke");
+  await expect(page.locator(TITLE).first()).toHaveText("Sea smoke");
 
-  await page.locator(".card-title", { hasText: "A floe at dawn" }).click();
+  await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 30.");
   const toolbar = page.getByRole("toolbar", { name: "Article" });
   await expect(toolbar).toBeVisible();
@@ -242,7 +245,7 @@ test("a phone keeps the reader's actions in thumb reach, in sheets", async ({
   // Archive returns to the library, which no longer shows the article.
   await toolbar.getByRole("button", { name: "Archive" }).click();
   await expect(page.locator(".toast")).toContainText("Archived");
-  await expect(page.locator(".card-title").first()).toHaveText("Sea smoke");
+  await expect(page.locator(TITLE).first()).toHaveText("Sea smoke");
   await expect(page.getByText("A floe at dawn")).toHaveCount(0);
   await eventually(
     async () =>
@@ -298,10 +301,7 @@ test("the phone's link bar saves nothing after Cancel, and shows what it saves",
   await field.fill("https://example.com/sea-smoke");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.locator(".toast")).toContainText("Saved");
-  await expect(page.locator(".card-title")).toHaveText([
-    "Sea smoke",
-    "Older reading",
-  ]);
+  await expect(page.locator(TITLE)).toHaveText(["Sea smoke", "Older reading"]);
   await expect(search).toHaveValue("");
   await expect(page).toHaveURL(/\/$/);
 });

@@ -6,6 +6,7 @@ import {
   paragraphs,
   phone,
   signUp,
+  TITLE,
 } from "./phone";
 
 test.beforeEach(async ({ context }) => {
@@ -33,11 +34,12 @@ test("a card without text says so once the text records are here", async ({
   await page.goto("/");
   const card = (title: string) =>
     page.locator(".card", {
-      has: page.locator(".card-title", { hasText: title }),
+      has: page.locator(TITLE, { hasText: title }),
     });
-  await expect(card("A floe at dawn").locator(".source")).toContainText(
-    "1 min",
-  );
+  // A card's source line, or a wide row's time.
+  await expect(
+    card("A floe at dawn").locator(":is(.source, .row-time)"),
+  ).toContainText("1 min");
   await expect(card("The tundra in winter").locator(".no-text")).toBeVisible();
   await expect(card("A floe at dawn").locator(".no-text")).toHaveCount(0);
 });
@@ -72,7 +74,7 @@ test("shows the cover image once when the text starts with it", async ({
   await expect(page.locator(".card[data-copy]")).toHaveCount(2);
   const prose = page.locator(".prose");
   const open = async (title: string) => {
-    await page.locator(".card-title", { hasText: title }).click();
+    await page.locator(TITLE, { hasText: title }).click();
     await expect(prose).toContainText("Paragraph 12.");
   };
 
@@ -107,7 +109,7 @@ test("counts reading time as the phone does and syncs it in the phone's format",
   await addText(context.request, ice, paragraphs(40));
   await page.clock.install();
   await page.goto("/");
-  await page.locator(".card-title", { hasText: "sea ice" }).click();
+  await page.locator(TITLE, { hasText: "sea ice" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 40.");
   // Read offline: a jump of the clock would time out a sync in flight. The
   // time counts all the same and uploads when the network returns.
@@ -173,7 +175,7 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   await addText(context.request, floe, paragraphs(12));
   await page.goto("/");
   await expect(page.locator(".card[data-copy]")).toHaveCount(1);
-  await page.locator(".card-title", { hasText: "Notes on a floe" }).click();
+  await page.locator(TITLE, { hasText: "Notes on a floe" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
 
   // Select the start of the third paragraph, as a reader would.
@@ -230,8 +232,9 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   // Select the highlight, and write a note on it.
   const box = (await strokeOf("sage"))!;
   await page.mouse.click(box.x, box.y);
+  // With room beside the sheet, the note opens as a card in its margin.
   await page.getByRole("button", { name: "Note", exact: true }).click();
-  await page.getByPlaceholder("Add a note").fill("Floes keep a calendar.");
+  await page.getByPlaceholder("Write a note").fill("Floes keep a calendar.");
   await eventually(
     async () =>
       JSON.parse([...(await annotations.records()).values()][0]!.value).note,
@@ -261,6 +264,9 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   await page.keyboard.press("Escape");
   await page.reload();
   await eventually(async () => (await strokeOf("rose")) !== null).toBe(true);
+  await expect(page.locator(".margin .note-card")).toHaveText([
+    /Floes keep a calendar\./,
+  ]);
   await page.getByRole("button", { name: "Notes", exact: true }).click();
   await expect(page.locator(".notes-panel .passage")).toHaveText([
     /Paragraph 3\. Sea ice formsFloes keep a calendar\./,
@@ -290,7 +296,7 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   await eventually(async () => (await strokeOf("rose")) !== null).toBe(true);
   const rose = (await strokeOf("rose"))!;
   await page.mouse.click(rose.x, rose.y);
-  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
   await eventually(
     async () =>
       JSON.parse(

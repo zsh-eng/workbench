@@ -59,7 +59,9 @@ export default async function ipadSheets({ page, context }: KitContext) {
   await rested(page);
   await page.waitForTimeout(500);
   await swipeAway(page, context, "Actions for A floe at dawn");
-  await page.locator(".card-title", { hasText: "A floe at dawn" }).click();
+  await page
+    .locator(":is(.card-title, .row-title)", { hasText: "A floe at dawn" })
+    .click();
   await page.locator(".prose").getByText("Paragraph 12.").waitFor();
   await page
     .getByRole("toolbar", { name: "Article" })

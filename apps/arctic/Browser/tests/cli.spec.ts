@@ -16,6 +16,8 @@ import {
   phone,
   signUp,
   sorted,
+  TITLE,
+  saveInField,
 } from "./phone";
 
 /**
@@ -59,9 +61,7 @@ function wb(token: string, args: string[]) {
 }
 
 async function saveInWeb(page: Page, url: string) {
-  await page.getByRole("button", { name: "Save a link" }).click();
-  await page.getByPlaceholder("Paste a link").fill(url);
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await saveInField(page, url);
   await expect(page.locator(".toast")).toContainText(/saved/i);
 }
 
@@ -209,7 +209,7 @@ test("wb arctic save writes the web's records, restores History as the web does,
   // the new one under its host until the phone fetches its title.
   const reader = await terminal.newPage();
   await reader.goto("/");
-  await expect(reader.locator(".card-title")).toHaveText([
+  await expect(reader.locator(TITLE)).toHaveText([
     "Polar night",
     "example.com",
     "On the shelf",

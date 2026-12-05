@@ -18,6 +18,7 @@ import {
   paragraphs,
   phone,
   signUp,
+  TITLE,
 } from "./phone";
 
 // The production project: the opening policy (../../OPENING.md). This server
@@ -95,18 +96,20 @@ test("Arctic opens from what is stored while every request stays open", async ({
     ),
   );
   const hold = () => new Promise<void>(() => {});
-  // The app reads ahead, so this text stays out of its reach.
+  // The app reads ahead, and keeps every saved text after a sync, many in
+  // one request, so this text stays out of its reach.
   await context.route(
     `${API}/api/apps/arctic-content/files/${notStored}`,
     hold,
   );
+  await context.route(`${API}/api/apps/arctic-content/files/batch`, hold);
 
   // A day of use: the worker, the library and two opened texts are stored.
   await page.goto(origin);
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(async () => !!(await caches.match("/")));
   for (const title of ["A floe", "The tundra"]) {
-    await page.locator(".card-title", { hasText: title }).click();
+    await page.locator(TITLE, { hasText: title }).click();
     await expect(page.locator(".prose")).toContainText("Paragraph 12.");
     await page.goBack();
   }
@@ -118,7 +121,7 @@ test("Arctic opens from what is stored while every request stays open", async ({
 
   const started = Date.now();
   await page.goto(origin, { waitUntil: "commit", timeout: 3000 });
-  await expect(page.locator(".card-title").first()).toBeVisible({
+  await expect(page.locator(TITLE).first()).toBeVisible({
     timeout: 3000,
   });
   expect(Date.now() - started).toBeLessThan(3000);
@@ -127,33 +130,26 @@ test("Arctic opens from what is stored while every request stays open", async ({
   await eventually(() => held.length).toBeGreaterThan(0);
 
   // First use: stored text, and an edit that waits for no one.
-  await page.locator(".card-title", { hasText: "The tundra" }).click();
+  await page.locator(TITLE, { hasText: "The tundra" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.", {
     timeout: 3000,
   });
-  await page.getByRole("button", { name: "Archive" }).first().click();
-  // In a wide window the next article opens beside the list; the library
-  // no longer has this one.
-  await expect(page.locator(".article-title")).not.toHaveText(
-    "The tundra in winter",
-  );
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  // Done archives it; the last in its run goes back to the library, which
+  // no longer has it.
   await expect(page).toHaveURL(`${origin}/`);
-  await expect(
-    page.locator(".card-title", { hasText: "The tundra" }),
-  ).toBeHidden();
+  await expect(page.locator(".toast")).toContainText("Archived");
+  await expect(page.locator(TITLE, { hasText: "The tundra" })).toBeHidden();
 
   // An open that comes back later finds the same library, and the edit.
   await page.goto(origin, { waitUntil: "commit", timeout: 3000 });
-  await expect(
-    page.locator(".card-title", { hasText: "A floe at dawn" }),
-  ).toBeVisible({ timeout: 3000 });
-  await expect(
-    page.locator(".card-title", { hasText: "The tundra" }),
-  ).toBeHidden();
+  await expect(page.locator(TITLE, { hasText: "A floe at dawn" })).toBeVisible({
+    timeout: 3000,
+  });
+  await expect(page.locator(TITLE, { hasText: "The tundra" })).toBeHidden();
 
   // A text that is not stored has a limit, then a way forward.
-  await page.locator(".card-title", { hasText: "A fjord" }).click();
+  await page.locator(TITLE, { hasText: "A fjord" }).click();
   const retry = page.getByRole("button", { name: "Try again" });
   await expect(retry).toBeVisible({ timeout: 20_000 });
   await context.unrouteAll({ behavior: "ignoreErrors" });

@@ -15,7 +15,8 @@
     "./sheet.css": "./src/sheet.css",
     "./size-class": "./src/size-class.ts",
     "./detent-sheet": "./src/detent-sheet.tsx",
-    "./detent-sheet.css": "./src/detent-sheet.css"
+    "./detent-sheet.css": "./src/detent-sheet.css",
+    "./type.css": "./src/type.css"
   },
   "devDependencies": {
     "@types/react": "19.3.0"

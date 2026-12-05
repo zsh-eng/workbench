@@ -4,6 +4,7 @@ import {
   Archive,
   ArchiveRestore,
   ArrowUpRight,
+  Check,
   ChevronLeft,
   MoreHorizontal,
   Star,
@@ -11,7 +12,8 @@ import {
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { cleanByline } from "./content";
-import { DeskFocus, DeskSteps, useDesk } from "./Desk";
+import { useDesk } from "./Desk";
+import { Favicon } from "./Index";
 import { edits, editLibrary, folders, minutes, type Article } from "./articles";
 import { SIZES, getSettings, updateSettings } from "./settings";
 import {
@@ -19,8 +21,15 @@ import {
   ReadingControls,
   TextControls,
 } from "./SettingsPage";
-import { useArticles, useDerived, useSession, useSyncing } from "./state";
+import {
+  useArticles,
+  useCopiesRestored,
+  useDerived,
+  useSession,
+  useSyncing,
+} from "./state";
 import { articleText, isCover, readyText, type Text } from "./text";
+import { fetchTextNow, useTextFetch } from "./fetch-text";
 import { duration, readingSessions, useReadingClock } from "./reading";
 import { readPosition, savePosition } from "./position";
 import { NotesPanel, Passages } from "./Passages";
@@ -153,7 +162,8 @@ function Page({
       else if (key === "e" && article.saved) {
         void actions.archive(article);
         if (!article.archived) leave();
-      } else if (key === "o")
+      } else if (key === "n" && desk?.next) desk.step(1);
+      else if (key === "o")
         window.open(article.url, "_blank", "noopener,noreferrer");
       else if (key === "=" || key === "+" || key === "-") {
         const size = getSettings().size + (key === "-" ? -1 : 1);
@@ -188,7 +198,7 @@ function Page({
         article={article}
         onReveal={(id) => setReveal({ id })}
       />
-      <article className="article">
+      <article className="article sheet">
         <div className="passage-ink" ref={ink} aria-hidden="true" />
         <a
           className="article-source"
@@ -201,9 +211,7 @@ function Page({
           )}
           {article.host}
         </a>
-        <h1 className="article-title" style={{ viewTransitionName: "title" }}>
-          {article.title}
-        </h1>
+        <h1 className="article-title">{article.title}</h1>
         {article.subtitle && !repeats && (
           <p className="dek">{article.subtitle}</p>
         )}
@@ -219,7 +227,7 @@ function Page({
           </div>
         )}
         {cover && (
-          <figure className="hero" style={{ viewTransitionName: "cover" }}>
+          <figure className="hero">
             <img
               src={article.image}
               alt=""
@@ -264,57 +272,12 @@ function Page({
           />
         )}
         {(!file || (text && "html" in text)) && (
-          <footer className="end">
-            {article.saved ? (
-              <button
-                type="button"
-                className="button primary"
-                onClick={() => {
-                  void actions.archive(article);
-                  if (!article.archived) onBack();
-                }}
-              >
-                {article.archived ? (
-                  <ArchiveRestore size={17} />
-                ) : (
-                  <Archive size={17} />
-                )}
-                {article.archived ? "Move to Saved" : "Archive"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="button primary"
-                onClick={() => void actions.save(article)}
-              >
-                Save to library
-              </button>
-            )}
-            {article.saved && (
-              <button
-                type="button"
-                className="button"
-                aria-pressed={article.favourite}
-                onClick={() => void actions.favourite(article)}
-              >
-                <Star
-                  size={17}
-                  fill={article.favourite ? "currentColor" : "none"}
-                />
-                Favourite
-              </button>
-            )}
-            <a
-              className="button quiet"
-              href={article.url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Original <ArrowUpRight size={16} />
-            </a>
-          </footer>
+          <Finish article={article} onLeave={leave} />
         )}
       </article>
+      {(!file || (text && "html" in text)) && desk?.next && (
+        <NextSheet article={desk.next} onOpen={() => desk.step(1)} />
+      )}
       <Passages
         article={article}
         prose={prose}
@@ -323,6 +286,113 @@ function Page({
         reveal={reveal}
       />
     </>
+  );
+}
+
+/**
+ * The end of an article: Done archives it and opens the next in the run,
+ * which waits below like the next sheet in a pile (NextSheet). After the
+ * last one, Done returns to the list.
+ */
+function Finish({
+  article,
+  onLeave,
+}: {
+  article: Article;
+  onLeave: () => void;
+}) {
+  const actions = useActions();
+  const desk = useDesk();
+  const last = !desk?.next;
+  return (
+    <footer className="end">
+      {article.saved ? (
+        article.archived ? (
+          <button
+            type="button"
+            className="button"
+            onClick={() => void actions.archive(article)}
+          >
+            <ArchiveRestore size={17} />
+            Move to Saved
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => {
+              void actions.archive(article);
+              onLeave();
+            }}
+          >
+            <Check size={17} strokeWidth={2.2} />
+            {last ? "Done" : "Done, next"}
+            <kbd>E</kbd>
+          </button>
+        )
+      ) : (
+        <button
+          type="button"
+          className="button primary"
+          onClick={() => void actions.save(article)}
+        >
+          Save to library
+        </button>
+      )}
+      {article.saved && (
+        <button
+          type="button"
+          className="button quiet"
+          aria-pressed={article.favourite}
+          onClick={() => void actions.favourite(article)}
+        >
+          <Star size={16} fill={article.favourite ? "currentColor" : "none"} />
+          Favourite
+        </button>
+      )}
+      <a
+        className="button quiet"
+        href={article.url}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Original <ArrowUpRight size={15} />
+      </a>
+      {last && desk && (
+        <p className="end-note">The last one in {desk.title}.</p>
+      )}
+    </footer>
+  );
+}
+
+/** The next article in the run, its top showing below this one's sheet. */
+function NextSheet({
+  article,
+  onOpen,
+}: {
+  article: Article;
+  onOpen: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="next-sheet"
+      onClick={onOpen}
+      aria-label={`Next: ${article.title}`}
+    >
+      <span className="next-sheet-label">
+        Up next <kbd>N</kbd>
+      </span>
+      <span className="next-sheet-source">
+        <Favicon src={article.favicon} host={article.host} />
+        {article.host}
+        {article.copy && <> · {minutes(article.copy.words)} min</>}
+      </span>
+      <span className="next-sheet-title">{article.title}</span>
+      {article.subtitle && (
+        <span className="next-sheet-dek">{article.subtitle}</span>
+      )}
+    </button>
   );
 }
 
@@ -363,11 +433,37 @@ function ReadFor({ url }: { url: string }) {
   );
 }
 
+/**
+ * An article without text. Opening it asks for the page's text at once; while
+ * that runs, the page says so, and the text replaces this when it arrives.
+ * A page that gave none says why, with the original a click away.
+ */
 function Missing({ article }: { article: Article }) {
+  const session = useSession();
+  const fetch = useTextFetch(article.id);
+  // A new device asks once its text records are here, so a copy on its way
+  // is not fetched again.
+  const restored = useCopiesRestored();
+  useEffect(() => {
+    if (restored) void fetchTextNow(session, article);
+    // Once for each article opened.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, article.id, restored]);
+  if (fetch === "fetching")
+    return (
+      <div className="missing fetching" role="status">
+        <p>
+          <strong>Getting the text from {article.host}…</strong>
+          It shows here in a moment, and on your other devices after.
+        </p>
+      </div>
+    );
   return (
     <div className="missing">
       <p>
-        <strong>The text of this article is not in your account yet.</strong>
+        <strong>
+          {fetch ? `No text: ${fetch.failed}.` : "No text for this article yet."}
+        </strong>
         Read it at {article.host}. Arctic can keep a copy of a page you open in
         this browser, so the text is here next time.
       </p>
@@ -400,7 +496,6 @@ function ReaderBar({
   onReveal?: (id: string) => void;
 }) {
   const compact = useCompact();
-  const desk = useDesk();
   const bar = useRef<HTMLDivElement>(null);
   const label = useMemo(() => {
     const path = (from ?? "/").split("?")[0];
@@ -481,9 +576,8 @@ function ReaderBar({
     );
   return (
     <div className="bar reader-bar" ref={bar}>
-      {desk ? <DeskSteps /> : back}
+      {back}
       {actions}
-      {desk && <DeskFocus />}
       <div className="progress" />
     </div>
   );
@@ -501,7 +595,9 @@ function ArticleActions({
 }) {
   const actions = useActions();
   const desk = useDesk();
+  const compact = useCompact();
   const leave = desk ? desk.afterLeave : onBack;
+  const done = !compact && article.saved && !article.archived;
   return (
     <div className="actions">
       {article.copy && onReveal && (
@@ -524,23 +620,28 @@ function ArticleActions({
               <Star size={19} />
             </button>
           </Tip>
-          <Tip label={article.archived ? "Move to Saved" : "Archive"} keys="E">
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={article.archived ? "Move to Saved" : "Archive"}
-              onClick={() => {
-                void actions.archive(article);
-                if (!article.archived) leave();
-              }}
+          {!done && (
+            <Tip
+              label={article.archived ? "Move to Saved" : "Archive"}
+              keys="E"
             >
-              {article.archived ? (
-                <ArchiveRestore size={19} />
-              ) : (
-                <Archive size={19} />
-              )}
-            </button>
-          </Tip>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={article.archived ? "Move to Saved" : "Archive"}
+                onClick={() => {
+                  void actions.archive(article);
+                  if (!article.archived) leave();
+                }}
+              >
+                {article.archived ? (
+                  <ArchiveRestore size={19} />
+                ) : (
+                  <Archive size={19} />
+                )}
+              </button>
+            </Tip>
+          )}
         </>
       )}
       <ArticleMenu
@@ -552,6 +653,24 @@ function ArticleActions({
           </button>
         }
       />
+      {done && (
+        <Tip
+          label={desk?.next ? "Archive, and open the next" : "Archive"}
+          keys="E"
+        >
+          <button
+            type="button"
+            className="done-button"
+            onClick={() => {
+              void actions.archive(article);
+              leave();
+            }}
+          >
+            <Check size={15} strokeWidth={2.4} />
+            Done
+          </button>
+        </Tip>
+      )}
     </div>
   );
 }

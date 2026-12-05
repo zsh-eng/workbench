@@ -1,10 +1,24 @@
 import {
+  type Page,
   expect,
   type APIRequestContext,
   type BrowserContext,
 } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { xxh64 } from "../src/sync/xxh64";
+
+/** An article's title in the library: a card's, or a row's in the wide list. */
+export const TITLE = ":is(.card-title, .row-title)";
+
+/**
+ * Saves a link from the wide library's one field: typed, then Enter.
+ * A phone saves from its Save a link button instead.
+ */
+export async function saveInField(page: Page, url: string) {
+  const field = page.getByPlaceholder("Search or paste a link");
+  await field.fill(url);
+  await field.press("Enter");
+}
 
 export const API = `http://localhost:${process.env.E2E_API_PORT ?? "8792"}`;
 const origin = { Origin: `http://localhost:${process.env.E2E_PORT ?? "5186"}` };

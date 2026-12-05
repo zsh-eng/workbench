@@ -12,6 +12,7 @@ import { parseHTML } from "linkedom";
 import { chromium, type Browser, type BrowserContext } from "playwright";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
+import { notFree } from "../src/paywall";
 import {
   CHALLENGE,
   DownloadError,
@@ -49,19 +50,6 @@ function usable(result: DefuddleResponse) {
   const text = textOf(result.content).trim();
   return (
     text.length >= 200 && !isNotATitle(result.title) && !isChallengeText(text)
-  );
-}
-/** Paywalled news sites mark their articles `isAccessibleForFree: false` in JSON-LD. */
-function notFree(data: unknown): boolean {
-  if (Array.isArray(data)) return data.some(notFree);
-  if (!data || typeof data !== "object") return false;
-  const item = data as Record<string, unknown>;
-  const free = item.isAccessibleForFree;
-  return (
-    free === false ||
-    (typeof free === "string" && free.toLowerCase() === "false") ||
-    notFree(item["@graph"]) ||
-    notFree(item.hasPart)
   );
 }
 export function fromHTML(html: string, url: string) {
