@@ -1,11 +1,11 @@
 import type { LayoutCursor, PreparedTextWithSegments } from "@chenglou/pretext";
-import { layoutNextLine, prepareWithSegments } from "@chenglou/pretext";
 import {
-  layoutNextRichInlineLineRange,
-  materializeRichInlineLineRange,
-  prepareRichInline,
-  type RichInlineCursor,
-} from "@chenglou/pretext/rich-inline";
+  layoutNextLine,
+  layoutNextLineRange,
+  layoutWithLines,
+  materializeLineRange,
+  prepareWithSegments,
+} from "@chenglou/pretext";
 import type { HyphenPoints } from "./hyphenation";
 import {
   LINE_START_CURSOR,
@@ -109,6 +109,8 @@ function layoutTextLinesGreedy(
   safeWidth: number,
   firstLineIndentPx = 0,
 ): PageLine[] {
+  if (items.length === 0) return [];
+
   const hasZeroWidthBreaks = items.some((item) =>
     item.rawText.includes(ZERO_WIDTH_BREAK),
   );
@@ -118,61 +120,214 @@ function layoutTextLinesGreedy(
   );
   const layoutWidth = Math.max(1, safeWidth - wrapSafety);
   const words = groupItemsIntoWords(items);
-  const prepared = prepareRichInline(
-    words.map(({ item }) => ({
-      text: item.leadingGap > 0 ? ` ${item.rawText}` : item.rawText,
-      font: item.font,
-      extraWidth: item.chromeWidth,
-    })),
-  );
+
+  // Fast path: single group with no first-line indent and no inline chrome uses
+  // Pretext's single-pass batch line walker directly on the already-prepared text.
+  if (words.length === 1 && firstLineIndentPx === 0) {
+    const group = words[0]!;
+    if (group.item.chromeWidth === 0) {
+      const { lines: layoutLines } = layoutWithLines(
+        group.item.prepared,
+        layoutWidth,
+        1,
+      );
+      const lines: PageLine[] = [];
+      for (const line of layoutLines) {
+        if (!line.text) continue;
+        const fragments = splitGroupFragment(items, group, {
+          text: line.text,
+          gapBefore: 0,
+          start: line.start,
+          end: line.end,
+        });
+        if (fragments.length === 0) continue;
+        lines.push({
+          fragments,
+          startOffset: groupCursorToItemOffset(
+            items,
+            group,
+            line.start,
+            "start",
+          ),
+          endOffset: groupCursorToItemOffset(items, group, line.end, "end"),
+          isLastInBlock: false,
+        });
+      }
+      return lines;
+    }
+  }
+
+  // General multi-item greedy stepper directly over already-prepared items,
+  // avoiding redundant prepareWithSegments() calls during layout and relayout.
+  const breakBeforeGroup: boolean[] = new Array(words.length);
+  let breakAfterPrevious = false;
+  for (let i = 0; i < words.length; i++) {
+    const item = words[i]!.item;
+    breakBeforeGroup[i] = item.leadingGap > 0 || breakAfterPrevious;
+    breakAfterPrevious =
+      item.prepared.kinds[item.prepared.kinds.length - 1] ===
+      "zero-width-break";
+  }
+
   const lines: PageLine[] = [];
-  let cursor: RichInlineCursor | undefined;
+  let groupIndex = 0;
+  let segCursor: LayoutCursor = LINE_START_CURSOR;
   let isFirstLine = true;
 
-  while (true) {
+  while (groupIndex < words.length) {
     const indentPx = isFirstLine
       ? Math.min(firstLineIndentPx, safeWidth - 1)
       : 0;
     const currentLayoutWidth = Math.max(1, layoutWidth - indentPx);
-    const richLineRange = layoutNextRichInlineLineRange(
-      prepared,
-      currentLayoutWidth,
-      cursor,
-    );
-    if (!richLineRange) break;
 
-    const richLine = materializeRichInlineLineRange(prepared, richLineRange);
-    const fragments = richLine.fragments.flatMap((fragment) => {
-      const group = words[fragment.itemIndex];
-      if (!group || !fragment.text) return [];
-      return splitGroupFragment(items, group, fragment);
-    });
-    const firstFragment = richLine.fragments[0];
-    const lastFragment = richLine.fragments[richLine.fragments.length - 1];
-    const firstGroup = firstFragment && words[firstFragment.itemIndex];
-    const lastGroup = lastFragment && words[lastFragment.itemIndex];
+    let hasContent = false;
+    let lineWidth = 0;
+    let remainingWidth = currentLayoutWidth;
+    const fragments: PageFragment[] = [];
+    let startOffset: TextCursorOffset | undefined;
+    let endOffset: TextCursorOffset | undefined;
 
-    if (fragments.length > 0 && firstGroup && lastGroup) {
+    lineLoop: while (groupIndex < words.length) {
+      const group = words[groupIndex]!;
+      const { item } = group;
+      const atItemStart =
+        segCursor.segmentIndex === 0 && segCursor.graphemeIndex === 0;
+
+      if (
+        !atItemStart &&
+        segCursor.segmentIndex === item.prepared.segments.length &&
+        segCursor.graphemeIndex === 0
+      ) {
+        groupIndex++;
+        segCursor = LINE_START_CURSOR;
+        continue;
+      }
+
+      const gapBefore = hasContent ? item.leadingGap : 0;
+      const reservedWidth = gapBefore + item.chromeWidth;
+      if (hasContent && reservedWidth > remainingWidth) {
+        break lineLoop;
+      }
+
+      // Whole-item fast path: no line stepping needed when the entire item fits.
+      if (atItemStart && reservedWidth + item.fullWidth <= remainingWidth) {
+        const wholeText = item.prepared.kinds.includes("soft-hyphen")
+          ? getPreparedTextBetween(
+              item.prepared,
+              LINE_START_CURSOR,
+              item.endCursor,
+            )
+          : item.fullText;
+        if (wholeText) {
+          fragments.push(
+            ...splitGroupFragment(items, group, {
+              text: wholeText,
+              gapBefore,
+              start: LINE_START_CURSOR,
+              end: item.endCursor,
+            }),
+          );
+          startOffset ??= groupCursorToItemOffset(
+            items,
+            group,
+            LINE_START_CURSOR,
+            "start",
+          );
+          endOffset = groupCursorToItemOffset(
+            items,
+            group,
+            item.endCursor,
+            "end",
+          );
+        }
+        hasContent = true;
+        lineWidth += reservedWidth + item.fullWidth;
+        remainingWidth = currentLayoutWidth - lineWidth;
+        groupIndex++;
+        segCursor = LINE_START_CURSOR;
+        continue;
+      }
+
+      const availableWidth = Math.max(1, remainingWidth - reservedWidth);
+      const range = layoutNextLineRange(
+        item.prepared,
+        segCursor,
+        availableWidth,
+      );
+      if (
+        !range ||
+        (segCursor.segmentIndex === range.end.segmentIndex &&
+          segCursor.graphemeIndex === range.end.graphemeIndex)
+      ) {
+        groupIndex++;
+        segCursor = LINE_START_CURSOR;
+        continue;
+      }
+
+      const lineWidthContribution = reservedWidth + range.width;
+      if (
+        hasContent &&
+        atItemStart &&
+        (lineWidthContribution > remainingWidth ||
+          (breakBeforeGroup[groupIndex] &&
+            range.end.segmentIndex === 0 &&
+            range.end.graphemeIndex > 0))
+      ) {
+        break lineLoop;
+      }
+
+      const materialized = materializeLineRange(item.prepared, range);
+      if (materialized.text) {
+        fragments.push(
+          ...splitGroupFragment(items, group, {
+            text: materialized.text,
+            gapBefore,
+            start: materialized.start,
+            end: materialized.end,
+          }),
+        );
+        startOffset ??= groupCursorToItemOffset(
+          items,
+          group,
+          materialized.start,
+          "start",
+        );
+        endOffset = groupCursorToItemOffset(
+          items,
+          group,
+          materialized.end,
+          "end",
+        );
+      }
+
+      hasContent = true;
+      lineWidth += lineWidthContribution;
+      remainingWidth = currentLayoutWidth - lineWidth;
+
+      if (
+        range.end.segmentIndex === item.prepared.segments.length &&
+        range.end.graphemeIndex === 0
+      ) {
+        groupIndex++;
+        segCursor = LINE_START_CURSOR;
+        continue;
+      }
+
+      segCursor = range.end;
+      break lineLoop;
+    }
+
+    if (!hasContent) break;
+
+    if (fragments.length > 0 && startOffset && endOffset) {
       lines.push({
         fragments,
-        startOffset: groupCursorToItemOffset(
-          items,
-          firstGroup,
-          firstFragment.start,
-          "start",
-        ),
-        endOffset: groupCursorToItemOffset(
-          items,
-          lastGroup,
-          lastFragment.end,
-          "end",
-        ),
+        startOffset,
+        endOffset,
         isLastInBlock: false,
         ...(indentPx > 0 ? { indentPx } : {}),
       });
     }
-
-    cursor = richLine.end;
     isFirstLine = false;
   }
 
@@ -1031,6 +1186,45 @@ function layoutTextLinesJustified(
   const indentPx = Math.min(firstLineIndentPx, maxWidth - 1);
   const firstLineWidth = maxWidth - indentPx;
   const groups = groupItemsIntoWords(items);
+
+  // Fast path: a single-group paragraph that fits well inside the first line
+  // needs no break collection, hyphenation, or Knuth-Plass DP table.
+  if (groups.length === 1) {
+    const group = groups[0]!;
+    const { item } = group;
+    if (
+      item.chromeWidth + item.fullWidth <=
+        firstLineWidth - JUSTIFY_EDGE_SLACK_PX &&
+      !item.prepared.kinds.includes("soft-hyphen")
+    ) {
+      const fragments = splitGroupFragment(items, group, {
+        text: item.fullText,
+        gapBefore: 0,
+        start: LINE_START_CURSOR,
+        end: item.endCursor,
+      });
+      return [
+        {
+          fragments,
+          startOffset: groupCursorToItemOffset(
+            items,
+            group,
+            LINE_START_CURSOR,
+            "start",
+          ),
+          endOffset: groupCursorToItemOffset(
+            items,
+            group,
+            item.endCursor,
+            "end",
+          ),
+          isLastInBlock: false,
+          ...(indentPx > 0 ? { indentPx } : {}),
+        },
+      ];
+    }
+  }
+
   const breaksByHyphenation = new Map<boolean, LineBreak[]>();
 
   for (const pass of JUSTIFY_PASSES) {

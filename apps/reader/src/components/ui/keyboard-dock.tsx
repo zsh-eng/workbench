@@ -6,6 +6,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -27,16 +29,18 @@ import "./keyboard-dock.css";
  * The bar does not move between the two, because the room is the
  * keyboard's size. The field is in its place before it takes focus, so the
  * browser has no reason to pan the page to it. The keyboard's height is
- * what the visual viewport lost, read each time it shows and remembered,
- * so the next open is already the right height.
+ * what the visual viewport lost, read each time it shows and remembered per
+ * orientation and display mode, so the next open is already the right height.
  */
 
 export type DockMode = "hidden" | "keyboard" | "panel";
 type ShownMode = Exclude<DockMode, "hidden">;
 
-const HEIGHT_KEY = "reader-keyboard-height-v2";
+const HEIGHT_KEY_PREFIX = "reader-keyboard-height-v3";
 /** Less than this lost from the viewport is a toolbar, not a keyboard. */
 const MIN_KEYBOARD = 120;
+/** Space kept above the keyboard well so the floating composer stays on screen. */
+const MIN_ROOM_ABOVE_WELL = 112;
 /** How long a closing dock stays mounted: its fall. */
 const LEAVE_MS = 200;
 /**
@@ -46,18 +50,43 @@ const LEAVE_MS = 200;
  */
 const TRAY_WAIT_MS = 110;
 
-function rememberedHeight(): number {
+function heightStorageKey(viewportHeight: number): string {
+  const orientation =
+    window.innerWidth > viewportHeight ? "landscape" : "portrait";
+  const standalone = window.matchMedia?.("(display-mode: standalone)").matches
+    ? "pwa"
+    : "browser";
+  return `${HEIGHT_KEY_PREFIX}:${orientation}:${standalone}`;
+}
+
+function clampKeyboardHeight(height: number, viewportHeight: number): number {
+  const maxForRoom = Math.max(
+    MIN_KEYBOARD,
+    Math.round(
+      Math.min(viewportHeight * 0.62, viewportHeight - MIN_ROOM_ABOVE_WELL),
+    ),
+  );
+  return Math.max(MIN_KEYBOARD, Math.min(Math.round(height), maxForRoom));
+}
+
+function rememberedHeight(viewportHeight = window.innerHeight): number {
+  const maxAllowed = Math.min(
+    viewportHeight * 0.68,
+    viewportHeight - MIN_ROOM_ABOVE_WELL,
+  );
   try {
-    const stored = Number(localStorage.getItem(HEIGHT_KEY));
-    if (stored >= MIN_KEYBOARD && stored < window.innerHeight * 0.7)
-      return stored;
+    const stored = Number(localStorage.getItem(heightStorageKey(viewportHeight)));
+    if (stored >= MIN_KEYBOARD && stored <= maxAllowed)
+      return clampKeyboardHeight(stored, viewportHeight);
   } catch {
     // A blocked store: the estimate below.
   }
+  const landscape = window.innerWidth > viewportHeight;
   // A little more than an iPhone's keyboard with its bar of suggestions.
   // Too tall leaves a gap under the field until the keyboard is measured;
   // too short puts the field under the keyboard, and the page pans.
-  return Math.round(Math.min(380, window.innerHeight * 0.46));
+  const estimate = Math.min(380, viewportHeight * (landscape ? 0.48 : 0.46));
+  return clampKeyboardHeight(estimate, viewportHeight);
 }
 
 export interface KeyboardDockControl {
@@ -74,11 +103,14 @@ export interface KeyboardDockControl {
   /** For the field: its own focus and blur move the dock too. */
   fieldProps: { onFocus: () => void; onBlur: () => void };
   /**
-   * For the button that swaps the keyboard and the panel. A press can
-   * take the field's focus before its click, so the button goes by what
-   * showed when it was pressed.
+   * For the button that swaps the keyboard and the panel. Prevents blur on
+   * pointer-down so the click alone swaps cleanly without double transitions.
    */
-  toggleProps: { onPointerDown: () => void; onClick: () => void };
+  toggleProps: {
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
+    onMouseDown: (event: ReactMouseEvent<HTMLElement>) => void;
+    onClick: () => void;
+  };
   /** The keyboard's height, measured or estimated. */
   keyboardHeight: number;
   /**
@@ -89,9 +121,12 @@ export interface KeyboardDockControl {
   bare: boolean;
   /** For KeyboardDock. */
   internal: {
+    dockRef: RefObject<HTMLDivElement | null>;
     probeRef: RefObject<HTMLDivElement | null>;
     /** The tray comes after a keyboard that showed: it waits for it. */
     afterKeyboard: boolean;
+    /** Smoothly transitions runtime keyboard-height corrections (not rotation). */
+    animateHeight: boolean;
   };
 }
 
@@ -132,26 +167,38 @@ export function useKeyboardDock({
     if (open) setShown(opensTo);
   }
   const present = open || leaving;
-  const [keyboardHeight, setKeyboardHeight] = useState(rememberedHeight);
+  const [keyboardHeight, setKeyboardHeight] = useState(() => rememberedHeight());
+  const [animateHeight, setAnimateHeight] = useState(false);
   const [bare, setBare] = useState(false);
   const ownFieldRef = useRef<HTMLTextAreaElement | null>(null);
   const fieldRef = givenFieldRef ?? ownFieldRef;
+  const dockRef = useRef<HTMLDivElement | null>(null);
   const probeRef = useRef<HTMLDivElement | null>(null);
+  const probeHeight = () => probeRef.current?.offsetHeight || window.innerHeight;
   const up = opensTo === "keyboard" ? open : open && risen;
   const mode: DockMode = up ? shown : "hidden";
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const openRef = useRef(open);
+  openRef.current = open;
   /** The keyboard has been seen since the field last took focus. */
   const keyboardSeen = useRef(false);
+  /** A press landed outside the dock: defer blur->panel so dismissal does not flash the tray. */
+  const outsidePointerDown = useRef(false);
+  const deferredBlurTimer = useRef(0);
 
   useEffect(() => {
     if (open) {
+      setAnimateHeight(false);
+      setKeyboardHeight(rememberedHeight(probeHeight()));
       let frame = requestAnimationFrame(() => {
         frame = requestAnimationFrame(() => setRisen(true));
       });
       return () => cancelAnimationFrame(frame);
     }
     setRisen(false);
+    setAnimateHeight(false);
+    window.clearTimeout(deferredBlurTimer.current);
     // By now the dock is hidden, so this blur does not ask for the panel.
     fieldRef.current?.blur();
   }, [open, fieldRef]);
@@ -160,6 +207,11 @@ export function useKeyboardDock({
     const timer = window.setTimeout(() => setLeaving(false), LEAVE_MS + 40);
     return () => window.clearTimeout(timer);
   }, [leaving]);
+  // Clear any visual-viewport pan offset whenever leaving keyboard mode.
+  useEffect(() => {
+    if (mode !== "keyboard")
+      dockRef.current?.style.setProperty("--dock-vv-offset", "0px");
+  }, [mode]);
   // In the commit of the tap that opened it, so a phone shows its keyboard.
   useLayoutEffect(() => {
     if (!open || opensTo !== "keyboard") return;
@@ -167,8 +219,61 @@ export function useKeyboardDock({
     fieldRef.current?.focus({ preventScroll: true });
   }, [open, opensTo, fieldRef]);
 
+  // Re-read the orientation-keyed height when the full layout window turns or
+  // resizes. Observes the fixed probe rather than `window.resize` because
+  // Safari shrinks `window.innerHeight` when the on-screen keyboard appears.
+  useEffect(() => {
+    const probe = probeRef.current;
+    if (!probe) return;
+    let lastHeight = probe.offsetHeight || window.innerHeight;
+    let lastOrientation =
+      window.innerWidth > lastHeight ? "landscape" : "portrait";
+    const onProbeResize = () => {
+      const nextHeight = probe.offsetHeight || window.innerHeight;
+      const nextOrientation =
+        window.innerWidth > nextHeight ? "landscape" : "portrait";
+      if (nextOrientation === lastOrientation && nextHeight === lastHeight)
+        return;
+      lastOrientation = nextOrientation;
+      lastHeight = nextHeight;
+      setAnimateHeight(false);
+      setKeyboardHeight(rememberedHeight(nextHeight));
+    };
+    const observer = new ResizeObserver(onProbeResize);
+    observer.observe(probe);
+    return () => observer.disconnect();
+  }, []);
+
+  // Track outside presses so tapping the page to close does not briefly flip
+  // keyboard -> panel (and mount the notebook list) between pointerdown and click.
+  useEffect(() => {
+    if (!present) return;
+    let clearFrame = 0;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      outsidePointerDown.current = !target?.closest("[data-keyboard-dock]");
+    };
+    const onPointerUp = () => {
+      cancelAnimationFrame(clearFrame);
+      clearFrame = requestAnimationFrame(() => {
+        outsidePointerDown.current = false;
+      });
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", onPointerUp, true);
+    window.addEventListener("pointercancel", onPointerUp, true);
+    return () => {
+      cancelAnimationFrame(clearFrame);
+      outsidePointerDown.current = false;
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", onPointerUp, true);
+      window.removeEventListener("pointercancel", onPointerUp, true);
+    };
+  }, [present]);
+
   const show = useCallback(
     (next: ShownMode) => {
+      window.clearTimeout(deferredBlurTimer.current);
       // The mode first, so the field's own focus and blur find it settled.
       modeRef.current = next;
       setShown(next);
@@ -183,17 +288,28 @@ export function useKeyboardDock({
   const fieldProps = useMemo(
     () => ({
       onFocus: () => {
+        window.clearTimeout(deferredBlurTimer.current);
         if (modeRef.current === "keyboard" || modeRef.current === "hidden")
           return;
         keyboardSeen.current = false;
         modeRef.current = "keyboard";
         setShown("keyboard");
       },
-      // The keyboard went with the focus: the panel is there again.
+      // The keyboard went with the focus: the panel is there again, unless a
+      // tap outside the dock is about to close it.
       onBlur: () => {
         if (modeRef.current !== "keyboard") return;
-        modeRef.current = "panel";
-        setShown("panel");
+        const switchToPanel = () => {
+          if (!openRef.current || modeRef.current !== "keyboard") return;
+          modeRef.current = "panel";
+          setShown("panel");
+        };
+        if (outsidePointerDown.current) {
+          window.clearTimeout(deferredBlurTimer.current);
+          deferredBlurTimer.current = window.setTimeout(switchToPanel, 80);
+          return;
+        }
+        switchToPanel();
       },
     }),
     [],
@@ -202,8 +318,12 @@ export function useKeyboardDock({
   const pressed = useRef<DockMode>("panel");
   const toggleProps = useMemo(
     () => ({
-      onPointerDown: () => {
+      onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
+        event.preventDefault();
         pressed.current = modeRef.current;
+      },
+      onMouseDown: (event: ReactMouseEvent<HTMLElement>) => {
+        event.preventDefault();
       },
       onClick: () =>
         show(pressed.current === "keyboard" ? "panel" : "keyboard"),
@@ -218,24 +338,40 @@ export function useKeyboardDock({
     const viewport = window.visualViewport;
     if (!viewport || !present) return;
     let settle = 0;
+    const dockElement = dockRef.current;
+    const setVisualOffset = (offsetTop: number) => {
+      dockElement?.style.setProperty(
+        "--dock-vv-offset",
+        `${Math.max(0, Math.round(offsetTop))}px`,
+      );
+    };
     const read = () => {
-      if (modeRef.current !== "keyboard") return;
+      if (modeRef.current !== "keyboard") {
+        setVisualOffset(0);
+        return;
+      }
       if (Math.abs(viewport.scale - 1) > 0.01) return;
-      // Safari may pan to a focused field that is already in view. The
-      // dock is fixed, so the page goes back.
+      // Safari may pan to a focused field that is already in view. Try to put
+      // the layout scroll back and compensate any remaining visual pan.
       if (viewport.offsetTop > 0) window.scrollTo(0, 0);
-      const windowHeight = probeRef.current?.offsetHeight ?? 0;
+      setVisualOffset(viewport.offsetTop);
+      const windowHeight = probeRef.current?.offsetHeight ?? window.innerHeight;
       const lost = Math.round(windowHeight - viewport.height);
       window.clearTimeout(settle);
       if (lost >= MIN_KEYBOARD) {
         keyboardSeen.current = true;
         setBare(false);
+        const clamped = clampKeyboardHeight(lost, windowHeight);
         // The viewport passes through other heights as the keyboard
         // arrives: the one it rests at is the keyboard's.
         settle = window.setTimeout(() => {
-          setKeyboardHeight(lost);
+          setAnimateHeight(true);
+          setKeyboardHeight(clamped);
           try {
-            localStorage.setItem(HEIGHT_KEY, String(lost));
+            localStorage.setItem(
+              heightStorageKey(windowHeight),
+              String(clamped),
+            );
           } catch {
             // Kept for this visit only.
           }
@@ -251,6 +387,7 @@ export function useKeyboardDock({
     viewport.addEventListener("scroll", read);
     return () => {
       window.clearTimeout(settle);
+      setVisualOffset(0);
       viewport.removeEventListener("resize", read);
       viewport.removeEventListener("scroll", read);
     };
@@ -277,15 +414,14 @@ export function useKeyboardDock({
 
   // Whether an on-screen keyboard was up when the panel was asked for.
   const [afterKeyboard, setAfterKeyboard] = useState(false);
-  const wasMode = useRef(mode);
-  if (wasMode.current !== mode) {
-    if (mode === "panel")
-      setAfterKeyboard(wasMode.current === "keyboard" && !bare);
-    wasMode.current = mode;
+  const [wasMode, setWasMode] = useState(mode);
+  if (wasMode !== mode) {
+    setWasMode(mode);
+    if (mode === "panel") setAfterKeyboard(wasMode === "keyboard" && !bare);
   }
   const internal = useMemo(
-    () => ({ probeRef, afterKeyboard }),
-    [afterKeyboard],
+    () => ({ dockRef, probeRef, afterKeyboard, animateHeight }),
+    [afterKeyboard, animateHeight],
   );
   return {
     mode,
@@ -324,7 +460,7 @@ export function KeyboardDock({
   className?: string;
 }) {
   const { mode, present, keyboardHeight, bare } = dock;
-  const { probeRef, afterKeyboard } = dock.internal;
+  const { dockRef, probeRef, afterKeyboard, animateHeight } = dock.internal;
   const barRef = useRef<HTMLDivElement>(null);
   const [barHeight, setBarHeight] = useState(56);
 
@@ -347,9 +483,11 @@ export function KeyboardDock({
           measured against. */}
       <div ref={probeRef} className="keyboard-dock-probe" aria-hidden="true" />
       <div
+        ref={dockRef}
         role="region"
         aria-label={label}
         data-keyboard-dock={mode}
+        data-dock-animate-height={animateHeight ? "" : undefined}
         // The Reader leaves a press in a composer to the composer.
         data-note-composer={mode === "hidden" ? undefined : ""}
         inert={mode === "hidden"}

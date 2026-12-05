@@ -318,3 +318,44 @@ it("keeps when the place last moved apart from when the book was last read", asy
     await database.getCurrentDeviceReadingCheckpoint(bookId),
   ).toMatchObject({ lastRead: 300, movedAt: 300 });
 });
+
+it("does not trigger extra Reader renders when checkpoint writes settle on page turns", async () => {
+  let renders = 0;
+  const view = renderHook(
+    ({ page }: { page: number }) => {
+      renders += 1;
+      const query = useReaderCheckpointQuery(bookId, {
+        freezeAfterSuccess: true,
+      });
+      const initial = useSessionInitialReaderLocation({
+        bookId,
+        totalChapters: 10,
+        checkpoint: query.data?.checkpoint,
+        checkpointReady: query.isSuccess,
+      });
+      useReaderCheckpointController({
+        bookId,
+        spread: spread(page),
+        isFullyPaginated: true,
+      });
+      return initial;
+    },
+    { wrapper, initialProps: { page: 1 } },
+  );
+
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  const rendersAfterOpen = renders;
+
+  view.rerender({ page: 2 });
+  await waitFor(() => expect(client.isMutating()).toBe(0));
+  await waitFor(async () => {
+    expect(
+      await database.getCurrentDeviceReadingCheckpoint(bookId),
+    ).toMatchObject({ scrollProgress: 25 });
+  });
+
+  // Only the explicit page prop rerender should run — zero extra renders from
+  // mutation pending/success transitions or self-written checkpoint cache updates.
+  expect(renders).toBe(rendersAfterOpen + 1);
+  expect(view.result.current?.chapterIndex).toBe(0);
+});

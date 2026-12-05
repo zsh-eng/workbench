@@ -113,18 +113,24 @@ function resolveColors(el: HTMLElement): CanvasColors {
   };
 }
 
+interface CanvasSize {
+  width: number;
+  height: number;
+}
+
 function drawCanvas(
   canvas: HTMLCanvasElement,
   displayPage: number,
   totalPages: number,
   chapterStartSet: Set<number>,
   colors: CanvasColors,
+  size: CanvasSize,
 ) {
   if (totalPages <= 0) return;
 
   const dpr = window.devicePixelRatio || 1;
-  const W = canvas.offsetWidth;
-  const H = canvas.offsetHeight;
+  const W = size.width;
+  const H = size.height;
   if (W === 0 || H === 0) return;
 
   if (canvas.width !== W * dpr || canvas.height !== H * dpr) {
@@ -148,83 +154,114 @@ function drawCanvas(
   const endPg = Math.min(totalPages, Math.ceil(displayPage + halfVisible));
   ctx.lineCap = "round";
 
+  // Batch full-opacity interior ticks (edgeAlpha === 1) into 3 path strokes
+  // instead of 60+ individual beginPath/stroke calls per animation frame.
+  const regularInterior: number[] = [];
+  const mod10Interior: number[] = [];
+  const mod20Interior: number[] = [];
+  const chapterInterior: number[] = [];
+  const labels: { text: string; x: number; alpha: number }[] = [];
+
   for (let p = startPg; p <= endPg; p++) {
     const x = cx + (p - displayPage) * TICK_SPACING;
     if (x < -TICK_SPACING || x > W + TICK_SPACING) continue;
 
     // Edge fade
     const distFromEdge = Math.min(x, W - x);
-    const edgeAlpha = smoothstep(0, FADE_ZONE, distFromEdge);
+    const edgeAlpha =
+      distFromEdge >= FADE_ZONE ? 1 : smoothstep(0, FADE_ZONE, distFromEdge);
     if (edgeAlpha <= 0) continue;
 
     // Tick type
     const isChapter = chapterStartSet.has(p);
     const isMod20 = p % 20 === 0;
-    const isMod10 = p % 10 === 0;
-
-    let tickH: number;
-    let tickTopOffset: number; // extra top offset so chapter ticks cover "middle" of range
-    let lineWidth: number;
-    let color: string;
-    let baseAlpha: number;
-
-    if (isMod20) {
-      tickH = 34;
-      tickTopOffset = 0;
-      lineWidth = 0.9;
-      color = colors.mutedFg;
-      baseAlpha = 0.7;
-    } else if (isMod10) {
-      tickH = 31;
-      tickTopOffset = 0;
-      lineWidth = 0.9;
-      color = colors.mutedFg;
-      baseAlpha = 0.5;
-    } else {
-      tickH = 28;
-      tickTopOffset = 0;
-      lineWidth = 0.75;
-      color = colors.mutedFg;
-      baseAlpha = 0.3;
-    }
+    const isMod10 = !isMod20 && p % 10 === 0;
+    const tickH = isMod20 ? 34 : isMod10 ? 31 : 28;
 
     // Dip: top keeps full playhead gap; bottom can dip less to keep the bump shallower.
     const dist = p - displayPage;
     const dipOffset = MAX_CENTER_DIP_OFFSET * getDipFactor(dist);
     const bottomDipOffset = dipOffset * BOTTOM_DIP_FRACTION;
-    const tickTop = TOP_PAD + tickTopOffset + dipOffset;
-    const tickBottom = TOP_PAD + tickTopOffset + tickH + bottomDipOffset;
+    const tickTop = TOP_PAD + dipOffset;
+    const tickBottom = TOP_PAD + tickH + bottomDipOffset;
 
-    ctx.globalAlpha = edgeAlpha * baseAlpha;
-    ctx.strokeStyle = color;
-    ctx.lineWidth = lineWidth;
-    ctx.beginPath();
-    ctx.moveTo(x, tickTop);
-    ctx.lineTo(x, tickBottom);
-    ctx.stroke();
-
-    if (isChapter) {
-      const markerCenterY = (tickTop + tickBottom) / 2;
-      const markerTop = markerCenterY - CHAPTER_MARKER_H / 2;
-      const markerBottom = markerCenterY + CHAPTER_MARKER_H / 2;
-
-      ctx.globalAlpha = edgeAlpha * CHAPTER_MARKER_ALPHA;
-      ctx.strokeStyle = colors.fg;
-      ctx.lineWidth = CHAPTER_MARKER_W;
+    if (edgeAlpha === 1) {
+      if (isMod20) {
+        mod20Interior.push(x, tickTop, tickBottom);
+      } else if (isMod10) {
+        mod10Interior.push(x, tickTop, tickBottom);
+      } else {
+        regularInterior.push(x, tickTop, tickBottom);
+      }
+      if (isChapter) {
+        const markerCenterY = (tickTop + tickBottom) / 2;
+        chapterInterior.push(
+          x,
+          markerCenterY - CHAPTER_MARKER_H / 2,
+          markerCenterY + CHAPTER_MARKER_H / 2,
+        );
+      }
+    } else {
+      ctx.globalAlpha = edgeAlpha * (isMod20 ? 0.7 : isMod10 ? 0.5 : 0.3);
+      ctx.strokeStyle = colors.mutedFg;
+      ctx.lineWidth = isMod20 || isMod10 ? 0.9 : 0.75;
       ctx.beginPath();
-      ctx.moveTo(x, markerTop);
-      ctx.lineTo(x, markerBottom);
+      ctx.moveTo(x, tickTop);
+      ctx.lineTo(x, tickBottom);
       ctx.stroke();
+
+      if (isChapter) {
+        const markerCenterY = (tickTop + tickBottom) / 2;
+        ctx.globalAlpha = edgeAlpha * CHAPTER_MARKER_ALPHA;
+        ctx.strokeStyle = colors.fg;
+        ctx.lineWidth = CHAPTER_MARKER_W;
+        ctx.beginPath();
+        ctx.moveTo(x, markerCenterY - CHAPTER_MARKER_H / 2);
+        ctx.lineTo(x, markerCenterY + CHAPTER_MARKER_H / 2);
+        ctx.stroke();
+      }
     }
 
     // Number label every 20 pages
     if (isMod20 && distFromEdge > FADE_ZONE * 0.35) {
-      ctx.globalAlpha = edgeAlpha * 0.55;
-      ctx.fillStyle = colors.mutedFg;
-      ctx.font = `500 9px ${colors.uiFont}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "top";
-      ctx.fillText(String(p), x, TOP_PAD + 34 + 5);
+      labels.push({ text: String(p), x, alpha: edgeAlpha * 0.55 });
+    }
+  }
+
+  const strokeBatch = (
+    coords: number[],
+    alpha: number,
+    strokeStyle: string,
+    lineWidth: number,
+  ) => {
+    if (coords.length === 0) return;
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = lineWidth;
+    ctx.beginPath();
+    for (let i = 0; i < coords.length; i += 3) {
+      const x = coords[i]!;
+      ctx.moveTo(x, coords[i + 1]!);
+      ctx.lineTo(x, coords[i + 2]!);
+    }
+    ctx.stroke();
+  };
+
+  strokeBatch(regularInterior, 0.3, colors.mutedFg, 0.75);
+  strokeBatch(mod10Interior, 0.5, colors.mutedFg, 0.9);
+  strokeBatch(mod20Interior, 0.7, colors.mutedFg, 0.9);
+  strokeBatch(chapterInterior, CHAPTER_MARKER_ALPHA, colors.fg, CHAPTER_MARKER_W);
+
+  if (labels.length > 0) {
+    ctx.fillStyle = colors.mutedFg;
+    ctx.font = `500 9px ${colors.uiFont}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const labelY = TOP_PAD + 34 + 5;
+    for (let i = 0; i < labels.length; i++) {
+      const label = labels[i]!;
+      ctx.globalAlpha = label.alpha;
+      ctx.fillText(label.text, label.x, labelY);
     }
   }
 
@@ -261,6 +298,7 @@ export function FooterScrubberCanvas({
   const momentumRafRef = useRef<number>(0);
   const isMomentumRef = useRef(false);
   const colorsRef = useRef<CanvasColors | null>(null);
+  const sizeRef = useRef<CanvasSize | null>(null);
   const chapterStartSet = useMemo(
     () => new Set(chapterStartPages.filter((p): p is number => p !== null)),
     [chapterStartPages],
@@ -278,12 +316,23 @@ export function FooterScrubberCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
     if (!colorsRef.current) colorsRef.current = resolveColors(canvas);
+    if (
+      !sizeRef.current ||
+      sizeRef.current.width === 0 ||
+      sizeRef.current.height === 0
+    ) {
+      sizeRef.current = {
+        width: canvas.offsetWidth,
+        height: canvas.offsetHeight,
+      };
+    }
     drawCanvas(
       canvas,
       displayPageRef.current,
       totalPages,
       chapterStartSet,
       colorsRef.current,
+      sizeRef.current,
     );
   }, [chapterStartSet, totalPages]);
 
@@ -335,6 +384,13 @@ export function FooterScrubberCanvas({
   // Observers keep their lifetime while drawing the latest committed data.
   const redrawObservedCanvas = useEffectEvent(() => {
     colorsRef.current = null;
+    const canvas = canvasRef.current;
+    if (canvas) {
+      sizeRef.current = {
+        width: canvas.offsetWidth,
+        height: canvas.offsetHeight,
+      };
+    }
     redraw();
   });
 

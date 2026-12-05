@@ -1,7 +1,8 @@
 import { parseCssDeclarations } from "./font-face-parser";
 import {
-  cascadeDeclarations,
+  cascadeDeclarationsIndexed,
   cleanCssValue,
+  createCssRuleIndex,
   parseCssRules,
   type CascadedStyle,
 } from "./css-cascade";
@@ -122,12 +123,13 @@ export function createBookPageBreakHintResolver(
   });
   if (rules.length === 0 && doc.querySelector("[style]") === null) return null;
 
+  const ruleIndex = createCssRuleIndex(rules);
   const cascadedCache = new WeakMap<Element, CascadedStyle>();
   const getCascadedStyle = (element: Element): CascadedStyle => {
     const cached = cascadedCache.get(element);
     if (cached) return cached;
 
-    const cascaded = cascadeDeclarations(element, rules);
+    const cascaded = cascadeDeclarationsIndexed(element, ruleIndex);
     cascadedCache.set(element, cascaded);
     return cascaded;
   };

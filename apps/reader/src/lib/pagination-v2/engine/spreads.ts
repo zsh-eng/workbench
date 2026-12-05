@@ -33,7 +33,7 @@ type SpreadMapCell =
 
 type SpreadMap = Array<Array<SpreadMapCell>>;
 
-interface SpreadProjection {
+export interface SpreadProjection {
   spreadMap: SpreadMap;
   spreadIndexByGlobalPage: Map<number, number>;
 }
@@ -47,6 +47,7 @@ interface SpreadComputationState {
   spreadConfig: SpreadConfig;
   totalChapters: number;
   totalPages: number;
+  projection?: SpreadProjection;
 }
 
 function buildResolvedLeafPage(
@@ -67,8 +68,8 @@ function buildResolvedLeafPage(
   };
 }
 
-function buildSpreadProjection(
-  state: Omit<SpreadComputationState, "anchor" | "totalPages">,
+export function buildSpreadProjection(
+  state: Omit<SpreadComputationState, "anchor" | "totalPages" | "projection">,
 ): SpreadProjection {
   const {
     chapterPageOffsets,
@@ -183,7 +184,7 @@ export function buildResolvedSpreadWindow(
   );
   if (anchorGlobalPage === null) return null;
 
-  const projection = buildSpreadProjection(state);
+  const projection = state.projection ?? buildSpreadProjection(state);
   const spreadIndex = projection.spreadIndexByGlobalPage.get(anchorGlobalPage);
   if (spreadIndex === undefined) return null;
 
@@ -280,21 +281,24 @@ export function resolveCurrentSpreadIndex(
   );
   if (anchorGlobalPage === null) return null;
 
-  const projection = buildSpreadProjection(state);
+  const projection = state.projection ?? buildSpreadProjection(state);
   return projection.spreadIndexByGlobalPage.get(anchorGlobalPage) ?? null;
 }
 
 export function countTotalSpreads(
   state: Omit<SpreadComputationState, "anchor" | "totalPages">,
 ): number {
-  return Math.max(1, buildSpreadProjection(state).spreadMap.length);
+  return Math.max(
+    1,
+    (state.projection ?? buildSpreadProjection(state)).spreadMap.length,
+  );
 }
 
 export function resolveAnchorForSpreadIndex(
   spreadIndex: number,
   state: Omit<SpreadComputationState, "anchor" | "totalPages">,
 ): ContentAnchor | null {
-  const { spreadMap } = buildSpreadProjection(state);
+  const { spreadMap } = state.projection ?? buildSpreadProjection(state);
   if (spreadIndex < 0 || spreadIndex >= spreadMap.length) {
     return null;
   }

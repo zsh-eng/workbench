@@ -292,17 +292,23 @@ function getFollowingMinimumHeight(
   getTablePlan: (table: PreparedTableBlock) => TablePlan,
   /** Height left on the page under the current block. */
   remainingAfterBlock: number,
+  getTextPlan?: (
+    textBlock: PreparedTextBlock,
+    followsParagraph: boolean,
+  ) => TextLayoutPlan,
 ): number | null {
   if (!nextBlock || nextBlock.type === "page-break") return null;
   if (hasHardPageBreakBefore(nextBlock)) return null;
 
   if (nextBlock.type === "text") {
-    const nextPlan = createTextLayoutPlan(
-      nextBlock,
-      theme,
-      safeWidth,
-      currentBlock.tag === "p",
-    );
+    const nextPlan = getTextPlan
+      ? getTextPlan(nextBlock, currentBlock.tag === "p")
+      : createTextLayoutPlan(
+          nextBlock,
+          theme,
+          safeWidth,
+          currentBlock.tag === "p",
+        );
     const lineCount = nextPlan.lines.length;
     if (lineCount === 0) return 0;
     const gap = getResolvedCollapsedBlockGap(
@@ -447,6 +453,28 @@ export function layoutPages(
   let previousBlockKind: PreviousBlockKind | null = null;
   let totalLineCount = 0;
   const getTablePlan = createTablePlanner(preparedBlocks, theme, safeWidth);
+  // Reuse lookahead text layout plans computed for breakAfter: "avoid" headings
+  // on the immediately following iteration instead of laying out the paragraph twice.
+  let lookaheadPlan: {
+    block: PreparedTextBlock;
+    followsParagraph: boolean;
+    plan: TextLayoutPlan;
+  } | null = null;
+  const getOrCreateTextPlan = (
+    textBlock: PreparedTextBlock,
+    followsParagraph: boolean,
+  ): TextLayoutPlan => {
+    if (
+      lookaheadPlan &&
+      lookaheadPlan.block === textBlock &&
+      lookaheadPlan.followsParagraph === followsParagraph
+    ) {
+      const plan = lookaheadPlan.plan;
+      lookaheadPlan = null;
+      return plan;
+    }
+    return createTextLayoutPlan(textBlock, theme, safeWidth, followsParagraph);
+  };
 
   const pushPage = () => {
     const { usedHeight: _, ...page } = current;
@@ -652,10 +680,8 @@ export function layoutPages(
     // Text block
     const textBlock = block as PreparedTextBlock;
     const previousBlock = preparedBlocks[blockIndex - 1];
-    const textPlan = createTextLayoutPlan(
+    const textPlan = getOrCreateTextPlan(
       textBlock,
-      theme,
-      safeWidth,
       previousBlock?.type === "text" && previousBlock.tag === "p",
     );
     const { lines, renderMode, lineHeight, spacing, insets, textAlign } =
@@ -696,6 +722,20 @@ export function layoutPages(
             safeHeight,
             getTablePlan,
             availableBeforeBlock - effectiveGap - blockHeight,
+            (nextTextBlock, followsParagraph) => {
+              const plan = createTextLayoutPlan(
+                nextTextBlock,
+                theme,
+                safeWidth,
+                followsParagraph,
+              );
+              lookaheadPlan = {
+                block: nextTextBlock,
+                followsParagraph,
+                plan,
+              };
+              return plan;
+            },
           )
         : null;
     const leavesOrphan =

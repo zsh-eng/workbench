@@ -1,7 +1,6 @@
 // Anchor helpers for the pagination engine: resolve between content anchors,
 // pages, and fragment targets without owning any engine state directly.
 import {
-  sliceShowsBlock,
   textSlicesOf,
   type Block,
   type Page,
@@ -81,6 +80,43 @@ function resolveTextItemTargetAnchor(
   return null;
 }
 
+/** Lazily indexed blockId -> sorted local page indices per chapter Pages array. */
+const blockPagesCache = new WeakMap<Page[], Map<string, number[]>>();
+
+function getBlockPagesIndex(pages: Page[]): Map<string, number[]> {
+  let index = blockPagesCache.get(pages);
+  if (index) return index;
+
+  index = new Map<string, number[]>();
+  const record = (blockId: string, pageIndex: number) => {
+    const list = index!.get(blockId);
+    if (!list) {
+      index!.set(blockId, [pageIndex]);
+    } else if (list[list.length - 1] !== pageIndex) {
+      list.push(pageIndex);
+    }
+  };
+
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i];
+    if (!page) continue;
+    for (const slice of page.slices) {
+      record(slice.blockId, i);
+      if (slice.type === "table") {
+        for (const row of slice.rows) {
+          if (row.repeated) continue;
+          for (const cell of row.cells) {
+            record(cell.slice.blockId, i);
+          }
+        }
+      }
+    }
+  }
+
+  blockPagesCache.set(pages, index);
+  return index;
+}
+
 export function resolveAnchorToPage(
   pagesByChapter: (Page[] | null)[],
   anchor: ContentAnchor,
@@ -89,32 +125,27 @@ export function resolveAnchorToPage(
   if (!pages) return null;
 
   const { blockId } = anchor;
-
-  if (anchor.type === "block") {
-    for (let i = 0; i < pages.length; i++) {
-      const page = pages[i];
-      if (!page) continue;
-      for (const slice of page.slices) {
-        if (sliceShowsBlock(slice, blockId)) {
-          return { chapterIndex: anchor.chapterIndex, localPageIndex: i };
-        }
-      }
-    }
+  const candidatePages = getBlockPagesIndex(pages).get(blockId);
+  if (!candidatePages || candidatePages.length === 0) {
     return { chapterIndex: anchor.chapterIndex, localPageIndex: 0 };
   }
 
+  if (anchor.type === "block") {
+    return {
+      chapterIndex: anchor.chapterIndex,
+      localPageIndex: candidatePages[0]!,
+    };
+  }
+
   const { offset: anchorOffset } = anchor;
-  let firstBlockPage: number | null = null;
+  const firstBlockPage = candidatePages[0]!;
   let nearestPrecedingPage: number | null = null;
   let nearestPrecedingEnd: TextCursorOffset | null = null;
 
-  for (let i = 0; i < pages.length; i++) {
+  for (let c = 0; c < candidatePages.length; c++) {
+    const i = candidatePages[c]!;
     const page = pages[i];
     if (!page) continue;
-    for (const slice of page.slices) {
-      if (!sliceShowsBlock(slice, blockId)) continue;
-      if (firstBlockPage === null) firstBlockPage = i;
-    }
     // Table cells are text slices inside the table's slice.
     for (const slice of textSlicesOf(page.slices)) {
       if (slice.blockId !== blockId) continue;
@@ -147,13 +178,10 @@ export function resolveAnchorToPage(
       localPageIndex: nearestPrecedingPage,
     };
   }
-  if (firstBlockPage !== null) {
-    return {
-      chapterIndex: anchor.chapterIndex,
-      localPageIndex: firstBlockPage,
-    };
-  }
-  return { chapterIndex: anchor.chapterIndex, localPageIndex: 0 };
+  return {
+    chapterIndex: anchor.chapterIndex,
+    localPageIndex: firstBlockPage,
+  };
 }
 
 /** A grid cell's or caption's id: the table's id and the cell's number. */

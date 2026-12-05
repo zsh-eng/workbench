@@ -22,7 +22,7 @@ import {
   toCssTextAlign,
 } from "@/types/reader.types";
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
-import { Fragment } from "react";
+import { Fragment, memo } from "react";
 import { LazyImage } from "./shared/LazyImage";
 
 const HEADING_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6"]);
@@ -61,14 +61,19 @@ const NO_FLUSH_EDGES: FlushHighlightEdges = {
  */
 function getFlushHighlightEdges(
   fragments: PageFragment[],
-): FlushHighlightEdges[] {
-  const edges = fragments.map(() => NO_FLUSH_EDGES);
+): FlushHighlightEdges[] | null {
+  if (fragments.length <= 1) return null;
+  let edges: FlushHighlightEdges[] | null = null;
   for (let index = 0; index < fragments.length - 1; index++) {
     const next = fragments[index + 1]!;
     if (next.leadingGap > 0) continue;
-    const ending = fragments[index]!.highlightMarks?.filter((m) => m.isEnd);
-    const starting = next.highlightMarks?.filter((m) => m.isStart);
-    if (!ending?.length || !starting?.length) continue;
+    const currentMarks = fragments[index]!.highlightMarks;
+    const nextMarks = next.highlightMarks;
+    if (!currentMarks?.length || !nextMarks?.length) continue;
+    const ending = currentMarks.filter((m) => m.isEnd);
+    const starting = nextMarks.filter((m) => m.isStart);
+    if (!ending.length || !starting.length) continue;
+    edges ??= fragments.map(() => NO_FLUSH_EDGES);
     edges[index] = {
       start: edges[index]!.start,
       end: new Set(ending.map((mark) => mark.id)),
@@ -94,20 +99,23 @@ function renderFragmentSequence(
     if (!fragment) break;
 
     if (!isClusteredLinkFragment(fragment)) {
-      nodes.push(
-        renderLeadingGap(
-          fragment,
-          fragments[index - 1],
-          `${keyPrefix}-gap-${index}`,
-          getStyle(fragment, index),
-        ),
-      );
+      const style = getStyle(fragment, index);
+      if (fragment.leadingGap > 0) {
+        nodes.push(
+          renderLeadingGap(
+            fragment,
+            fragments[index - 1],
+            `${keyPrefix}-gap-${index}`,
+            style,
+          ),
+        );
+      }
       nodes.push(
         renderInlineFragment(
           fragment,
           `${keyPrefix}-frag-${index}`,
-          getStyle(fragment, index),
-          flushEdges[index],
+          style,
+          flushEdges ? flushEdges[index] : NO_FLUSH_EDGES,
         ),
       );
       index += 1;
@@ -133,20 +141,23 @@ function renderFragmentSequence(
     }
 
     if (group.length === 1) {
-      nodes.push(
-        renderLeadingGap(
-          fragment,
-          fragments[index - 1],
-          `${keyPrefix}-gap-${index}`,
-          getStyle(fragment, index),
-        ),
-      );
+      const style = getStyle(fragment, index);
+      if (fragment.leadingGap > 0) {
+        nodes.push(
+          renderLeadingGap(
+            fragment,
+            fragments[index - 1],
+            `${keyPrefix}-gap-${index}`,
+            style,
+          ),
+        );
+      }
       nodes.push(
         renderInlineFragment(
           fragment,
           `${keyPrefix}-frag-${index}`,
-          getStyle(fragment, index),
-          flushEdges[index],
+          style,
+          flushEdges ? flushEdges[index] : NO_FLUSH_EDGES,
         ),
       );
       index = groupEnd;
@@ -158,20 +169,26 @@ function renderFragmentSequence(
         key={`${keyPrefix}-cluster-${index}`}
         className="reader-inline-link-cluster"
       >
-        {group.flatMap((groupFragment, groupOffset) => [
-          renderLeadingGap(
-            groupFragment,
-            fragments[index + groupOffset - 1],
-            `${keyPrefix}-gap-${index + groupOffset}`,
-            getStyle(groupFragment, index + groupOffset),
-          ),
-          renderInlineFragment(
-            groupFragment,
-            `${keyPrefix}-frag-${index + groupOffset}`,
-            getStyle(groupFragment, index + groupOffset),
-            flushEdges[index + groupOffset],
-          ),
-        ])}
+        {group.flatMap((groupFragment, groupOffset) => {
+          const fragIndex = index + groupOffset;
+          const style = getStyle(groupFragment, fragIndex);
+          return [
+            groupFragment.leadingGap > 0
+              ? renderLeadingGap(
+                  groupFragment,
+                  fragments[fragIndex - 1],
+                  `${keyPrefix}-gap-${fragIndex}`,
+                  style,
+                )
+              : null,
+            renderInlineFragment(
+              groupFragment,
+              `${keyPrefix}-frag-${fragIndex}`,
+              style,
+              flushEdges ? flushEdges[fragIndex] : NO_FLUSH_EDGES,
+            ),
+          ];
+        })}
       </span>,
     );
     index = groupEnd;
@@ -256,46 +273,82 @@ function getFragmentAnchorData(fragment: PageFragment) {
   };
 }
 
+const FRAGMENT_STYLE_CACHE_MAX = 512;
+const fragmentTypographyStyleCache = new Map<string, CSSProperties>();
+const sliceBaseTypographyStyleCache = new Map<string, CSSProperties>();
+
 function getFragmentTypographyStyle(font: string): CSSProperties {
+  const cached = fragmentTypographyStyleCache.get(font);
+  if (cached) return cached;
+
   const match = FONT_SHORTHAND_RE.exec(font.trim());
+  let resolved: CSSProperties;
+  let baseResolved: CSSProperties;
   if (!match) {
-    return {
+    resolved = {
       font,
+      lineHeight: "inherit",
+    };
+    baseResolved = { font };
+  } else {
+    const [, fontStyle, fontWeight, fontSizePx, fontFamily] = match;
+    // Avoid rendering the CSS font shorthand because it resets line-height before
+    // lineHeight is re-applied, which makes inline line metrics harder to reason
+    // about across browsers.
+    baseResolved = {
+      fontFamily,
+      fontSize: `${fontSizePx}px`,
+      fontStyle: fontStyle ?? "normal",
+      fontWeight,
+    };
+    resolved = {
+      ...baseResolved,
       lineHeight: "inherit",
     };
   }
 
-  const [, fontStyle, fontWeight, fontSizePx, fontFamily] = match;
-
-  // Avoid rendering the CSS font shorthand because it resets line-height before
-  // lineHeight is re-applied, which makes inline line metrics harder to reason
-  // about across browsers.
-  return {
-    fontFamily,
-    fontSize: `${fontSizePx}px`,
-    fontStyle: fontStyle ?? "normal",
-    fontWeight,
-    lineHeight: "inherit",
-  };
+  if (fragmentTypographyStyleCache.size >= FRAGMENT_STYLE_CACHE_MAX) {
+    fragmentTypographyStyleCache.clear();
+    sliceBaseTypographyStyleCache.clear();
+  }
+  fragmentTypographyStyleCache.set(font, resolved);
+  sliceBaseTypographyStyleCache.set(font, baseResolved);
+  return resolved;
 }
 
 function getSliceBaseTypographyStyle(
   slice: Extract<PageSlice, { type: "text" }>,
   baseFontSize: number,
 ): CSSProperties {
-  const firstTextFragment = slice.lines
-    .flatMap((line) => line.fragments)
-    .find((fragment) => fragment.kind === "text" && fragment.text.length > 0);
-
-  if (!firstTextFragment) {
-    return {
-      fontSize: Math.round(baseFontSize),
-    };
+  for (let i = 0; i < slice.lines.length; i++) {
+    const fragments = slice.lines[i]!.fragments;
+    for (let j = 0; j < fragments.length; j++) {
+      const fragment = fragments[j]!;
+      if (fragment.kind === "text" && fragment.text.length > 0) {
+        getFragmentTypographyStyle(fragment.font);
+        return sliceBaseTypographyStyleCache.get(fragment.font)!;
+      }
+    }
   }
 
-  const typographyStyle = getFragmentTypographyStyle(firstTextFragment.font);
-  const { lineHeight: _lineHeight, ...fontStyle } = typographyStyle;
-  return fontStyle;
+  return {
+    fontSize: Math.round(baseFontSize),
+  };
+}
+
+function getInlineFragmentClassName(fragment: PageFragment): string | undefined {
+  const isLink = Boolean(fragment.link) && fragment.inlineRole !== "note-ref";
+  const isCode = fragment.isCode;
+  const isSup = fragment.inlineRole === "superscript";
+  const isNoteRef = fragment.inlineRole === "note-ref";
+  if (!isLink && !isCode && !isSup && !isNoteRef) return undefined;
+
+  let className = "";
+  if (isLink) className = "reader-inline-link";
+  if (isCode) className = className ? `${className} reader-inline-code` : "reader-inline-code";
+  if (isSup) className = className ? `${className} reader-inline-superscript` : "reader-inline-superscript";
+  if (isNoteRef) className = className ? `${className} reader-note-ref` : "reader-note-ref";
+  return className;
 }
 
 function renderLeadingGap(
@@ -322,52 +375,53 @@ function renderInlineFragment(
   style: CSSProperties,
   flushEdges?: FlushHighlightEdges,
 ) {
-  const className = cn({
-    "reader-inline-link":
-      Boolean(fragment.link) && fragment.inlineRole !== "note-ref",
-    "reader-inline-code": fragment.isCode,
-    "reader-inline-superscript": fragment.inlineRole === "superscript",
-    "reader-note-ref": fragment.inlineRole === "note-ref",
-  });
+  const className = getInlineFragmentClassName(fragment);
   const content = wrapInHighlightMarks(
     fragment.text,
     fragment.highlightMarks,
     flushEdges,
   );
   const anchorData = getFragmentAnchorData(fragment);
-  const raisePx = getInlineRaisePx(fragment.inlineRole, fragment.font);
-  const noteRefMetrics =
-    fragment.inlineRole === "note-ref"
-      ? getNoteRefMetrics(
-          fragment.font,
-          measureTextWidth(fragment.text, fragment.font),
-        )
-      : null;
+  const isSuperscript = fragment.inlineRole === "superscript";
+  const isNoteRef = fragment.inlineRole === "note-ref";
+  const raisePx = isSuperscript
+    ? getInlineRaisePx(fragment.inlineRole, fragment.font)
+    : 0;
+  const noteRefMetrics = isNoteRef
+    ? getNoteRefMetrics(
+        fragment.font,
+        measureTextWidth(fragment.text, fragment.font),
+      )
+    : null;
 
   if (fragment.link) {
+    const linkStyle =
+      isSuperscript || noteRefMetrics
+        ? {
+            ...style,
+            ...(isSuperscript
+              ? {
+                  display: "inline-block",
+                  lineHeight: 1,
+                  transform: `translateY(-${raisePx}px)`,
+                }
+              : {}),
+            ...(noteRefMetrics
+              ? {
+                  boxSizing: "border-box" as const,
+                  minWidth: `${noteRefMetrics.totalWidthPx}px`,
+                  height: `${noteRefMetrics.heightPx}px`,
+                  lineHeight: 1,
+                  transform: `translateY(-${noteRefMetrics.raisePx}px)`,
+                }
+              : {}),
+          }
+        : style;
     return (
       <a
         key={key}
         href={fragment.link.href}
-        style={{
-          ...style,
-          ...(fragment.inlineRole === "superscript"
-            ? {
-                display: "inline-block",
-                lineHeight: 1,
-                transform: `translateY(-${raisePx}px)`,
-              }
-            : {}),
-          ...(noteRefMetrics
-            ? {
-                boxSizing: "border-box",
-                minWidth: `${noteRefMetrics.totalWidthPx}px`,
-                height: `${noteRefMetrics.heightPx}px`,
-                lineHeight: 1,
-                transform: `translateY(-${noteRefMetrics.raisePx}px)`,
-              }
-            : {}),
-        }}
+        style={linkStyle}
         className={className}
         {...anchorData}
       >
@@ -376,19 +430,19 @@ function renderInlineFragment(
     );
   }
 
+  const spanStyle = isSuperscript
+    ? {
+        ...style,
+        display: "inline-block",
+        lineHeight: 1,
+        transform: `translateY(-${raisePx}px)`,
+      }
+    : style;
+
   return (
     <span
       key={key}
-      style={{
-        ...style,
-        ...(fragment.inlineRole === "superscript"
-          ? {
-              display: "inline-block",
-              lineHeight: 1,
-              transform: `translateY(-${raisePx}px)`,
-            }
-          : {}),
-      }}
+      style={spanStyle}
       className={className}
       {...anchorData}
     >
@@ -396,6 +450,9 @@ function renderInlineFragment(
     </span>
   );
 }
+
+const getFragmentStyle = (fragment: PageFragment) =>
+  getFragmentTypographyStyle(fragment.font);
 
 /**
  * A text slice's lines: each a `nowrap` span, so the page keeps the worker's
@@ -427,9 +484,7 @@ function renderSliceLines(slice: TextSlice, key: string): ReactNode {
           {renderFragmentSequence(
             line.fragments,
             `${key}-line-${lineIndex}`,
-            (fragment) => ({
-              ...getFragmentTypographyStyle(fragment.font),
-            }),
+            getFragmentStyle,
           )}
         </span>
         {!isJustified && lineIndex < slice.lines.length - 1 ? <br /> : null}
@@ -578,7 +633,7 @@ function TableSliceView({
   );
 }
 
-export function PageSliceView({
+export const PageSliceView = memo(function PageSliceView({
   slice,
   sliceIndex,
   baseFontSize,
@@ -680,4 +735,4 @@ export function PageSliceView({
       {renderSliceLines(slice, key)}
     </p>
   );
-}
+});

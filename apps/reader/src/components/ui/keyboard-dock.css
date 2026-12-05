@@ -27,8 +27,16 @@
   max-width: 34rem;
   margin-inline: auto;
   color: var(--foreground);
+  transform: translate3d(0, var(--dock-vv-offset, 0px), 0);
   /* The page shows, and takes taps, wherever the dock draws nothing. */
   pointer-events: none;
+}
+
+/* Smoothly glide when runtime keyboard height changes (first measure, emoji,
+   or QuickType bar toggle), without animating orientation changes. */
+.keyboard-dock[data-dock-animate-height],
+.keyboard-dock[data-dock-animate-height] .keyboard-dock-well {
+  transition: height 220ms var(--dock-rise);
 }
 
 /* As tall as the window, whatever the keyboard does to the viewport. */
@@ -122,6 +130,11 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .keyboard-dock[data-dock-animate-height],
+  .keyboard-dock[data-dock-animate-height] .keyboard-dock-well {
+    transition: none;
+  }
+
   .keyboard-dock-bar {
     animation: none;
     transition: none;

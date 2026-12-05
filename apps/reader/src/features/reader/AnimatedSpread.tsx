@@ -2,7 +2,7 @@ import type { PaginationConfig } from "@/lib/pagination-v2";
 import { getBodyLineHeight } from "@/lib/pagination-v2/shared/spacing";
 import type { ResolvedSpread, SpreadConfig } from "@/lib/pagination-v2/types";
 import { motion, useIsPresent, usePresenceData } from "motion/react";
-import { lazy, Suspense, useState } from "react";
+import { lazy, memo, Suspense, useState } from "react";
 import { PageFurniture } from "./PageFurniture";
 import { PageSliceView } from "./PageSliceView";
 import type { PaperGrain } from "./paper/paper-grain";
@@ -70,7 +70,7 @@ interface AnimatedSpreadProps extends SpreadViewProps {
 export const PAGE_PADDING_X = 32;
 export const PAGE_PADDING_Y = 48;
 
-export function SpreadView({
+export const SpreadView = memo(function SpreadView({
   spread,
   spreadConfig,
   columnSpacingPx,
@@ -194,7 +194,7 @@ export function SpreadView({
       </div>
     </div>
   );
-}
+});
 
 /**
  * A tap, a key or a button turns the page with a cross-fade: the new page

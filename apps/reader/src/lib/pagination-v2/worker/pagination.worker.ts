@@ -91,31 +91,20 @@ const scheduler = new PaginationJobScheduler(
 // Event loop helpers
 // ---------------------------------------------------------------------------
 
-async function yieldToEventLoop(): Promise<void> {
-  const browserScheduler = (
-    globalThis as {
-      scheduler?: {
-        postTask?: (
-          callback: () => void,
-          options?: {
-            priority?: "user-blocking" | "user-visible" | "background";
-          },
-        ) => Promise<void>;
-        yield?: () => Promise<void>;
-      };
-    }
-  ).scheduler;
-  if (typeof browserScheduler?.postTask === "function") {
-    await browserScheduler.postTask(() => undefined, {
-      priority: "background",
+// Fast macrotask yield via MessageChannel so the worker lets incoming
+// navigation commands preempt background chapters without Chrome's 4ms
+// setTimeout clamp or background postTask throttling.
+const yieldChannel =
+  typeof MessageChannel !== "undefined" ? new MessageChannel() : null;
+
+function yieldToEventLoop(): Promise<void> {
+  if (yieldChannel) {
+    return new Promise<void>((resolve) => {
+      yieldChannel.port1.onmessage = () => resolve();
+      yieldChannel.port2.postMessage(null);
     });
-    return;
   }
-  if (typeof browserScheduler?.yield === "function") {
-    await browserScheduler.yield();
-    return;
-  }
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  return new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
 // ---------------------------------------------------------------------------
@@ -138,10 +127,10 @@ function prepareJobStep(job: ScheduledPaginationJob): void {
 function schedulePump(): void {
   if (pumpScheduled || isPumping) return;
   pumpScheduled = true;
-  setTimeout(() => {
+  queueMicrotask(() => {
     pumpScheduled = false;
     void pump();
-  }, 0);
+  });
 }
 
 async function pump(): Promise<void> {
@@ -289,7 +278,14 @@ self.onmessage = (e: MessageEvent<PaginationWorkerMessage>) => {
     return;
   }
 
-  commandFontsReady = waitForCommandFonts(command);
+  if (
+    command.type === "init" ||
+    command.type === "updatePaginationConfig" ||
+    command.type === "addChapter" ||
+    command.type === "updateChapter"
+  ) {
+    commandFontsReady = waitForCommandFonts(command);
+  }
 
   if (command.type === "init") {
     void commandFontsReady.then(() => {

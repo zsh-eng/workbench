@@ -826,3 +826,72 @@ mark {
   );
   mix-blend-mode: normal;
 }
+
+/* Compositor-only footer loading scrubber animation (zero main-thread JS ticks). */
+@keyframes reader-scrubber-drift {
+  0%,
+  100% {
+    transform: translate3d(-2.2px, 0, 0);
+  }
+  33% {
+    transform: translate3d(1.6px, 0, 0);
+  }
+  67% {
+    transform: translate3d(-0.8px, 0, 0);
+  }
+}
+
+@keyframes reader-scrubber-shimmer {
+  0% {
+    transform: translate3d(-88px, 0, 0);
+    opacity: 0.08;
+  }
+  26% {
+    transform: translate3d(14px, 0, 0);
+    opacity: 0.48;
+  }
+  100% {
+    transform: translate3d(116px, 0, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes reader-scrubber-mark-pulse {
+  0% {
+    opacity: var(--mark-op-start);
+    transform: translate3d(0, 0, 0) scaleY(var(--mark-sy-start));
+  }
+  24% {
+    opacity: var(--mark-op-peak);
+    transform: translate3d(var(--mark-x-peak), var(--mark-y-peak), 0)
+      scaleY(var(--mark-sy-peak));
+  }
+  100% {
+    opacity: var(--mark-op-end);
+    transform: translate3d(0, 0, 0) scaleY(var(--mark-sy-end));
+  }
+}
+
+.reader-scrubber-drift {
+  animation: reader-scrubber-drift 2.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.reader-scrubber-shimmer {
+  animation: reader-scrubber-shimmer 2.7s cubic-bezier(0.22, 1, 0.36, 1)
+    infinite;
+  will-change: transform, opacity;
+}
+
+.reader-scrubber-mark {
+  animation: reader-scrubber-mark-pulse 2.3s ease-in-out infinite both;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-scrubber-drift,
+  .reader-scrubber-shimmer,
+  .reader-scrubber-mark {
+    animation: none;
+  }
+}

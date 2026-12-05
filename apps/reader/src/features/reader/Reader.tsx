@@ -5,7 +5,7 @@ import { useCompactWindow } from "@/hooks/use-compact-window";
 import { useReaderSettings } from "@/hooks/use-reader-settings";
 import { useDeviceClass } from "@workbench/elements/size-class";
 import { useToast } from "@/hooks/use-toast";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { isInteractiveTapTarget } from "./hooks/use-touch-spread-tap-nav";
 import { highlightNoteTarget } from "./note-locations";
@@ -277,7 +277,9 @@ export function Reader() {
     },
     notesActive: noteViewportHeight !== null || noteComposerPresent,
   });
-  selectionHandedOver.current = selectAcross.onSelectionHandedOver;
+  useLayoutEffect(() => {
+    selectionHandedOver.current = selectAcross.onSelectionHandedOver;
+  }, [selectAcross.onSelectionHandedOver]);
 
   const searchOpen = chromeState.activeReaderSheet === "search";
   // Search ideas for Design ideas, Debug mode only: `?search=` steps to the

@@ -1,3 +1,4 @@
+import type { ReadingCheckpoint } from "@/lib/db";
 import type { FileId } from "@/lib/files";
 import {
   endReaderTraceSpan,
@@ -6,7 +7,11 @@ import {
 } from "@/lib/reader-performance-trace";
 import { ensurePublisherFontsReadyFromBlocks } from "@/lib/pagination-v2/shared/publisher-fonts";
 import type { Highlight } from "@/types/highlight";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useQuery,
+  useQueryClient,
+  type NotifyOnChangeProps,
+} from "@tanstack/react-query";
 import {
   useCallback,
   useEffect,
@@ -35,6 +40,7 @@ import {
   readerChapterArtifactQueryOptions,
   readerCheckpointQueryOptions,
   readerCheckpointsQueryOptions,
+  type ReaderCheckpointsData,
 } from "./queries";
 
 export type { ReaderBodyCacheLoadKind };
@@ -76,15 +82,121 @@ export function useReaderBodyCacheQuery(
   return useQuery(readerBodyCacheQueryOptions(options));
 }
 
-export function useReaderCheckpointQuery(bookId: string | undefined) {
-  return useQuery(readerCheckpointQueryOptions(bookId));
+type NotifyOnChangePropsValue = Exclude<
+  NotifyOnChangeProps,
+  (...args: never[]) => unknown
+>;
+
+const SETTLED_CHECKPOINT_PROPS: NotifyOnChangePropsValue = [];
+const INITIAL_CHECKPOINT_PROPS: NotifyOnChangePropsValue = [
+  "data",
+  "isSuccess",
+  "status",
+];
+
+export function useReaderCheckpointQuery(
+  bookId: string | undefined,
+  options?: { freezeAfterSuccess?: boolean },
+) {
+  const freezeAfterSuccess = options?.freezeAfterSuccess ?? false;
+  const settledBookIdRef = useRef<string | null>(null);
+  const baseOptions = readerCheckpointQueryOptions(bookId);
+
+  // Called by TanStack Query outside render when deciding whether to notify
+  // subscribers. Once this book's initial checkpoint has committed, ignore
+  // self-written setQueryData and Dexie invalidation updates on page turns.
+  const notifyOnChangeProps = useCallback((): NotifyOnChangePropsValue => {
+    if (!freezeAfterSuccess || !bookId) return "all";
+    return settledBookIdRef.current === bookId
+      ? SETTLED_CHECKPOINT_PROPS
+      : INITIAL_CHECKPOINT_PROPS;
+  }, [bookId, freezeAfterSuccess]);
+
+  const query = useQuery({
+    ...baseOptions,
+    ...(freezeAfterSuccess ? { notifyOnChangeProps } : {}),
+  });
+
+  useLayoutEffect(() => {
+    if (
+      freezeAfterSuccess &&
+      bookId &&
+      (query.status === "success" || query.status === "error")
+    ) {
+      settledBookIdRef.current = bookId;
+    } else {
+      settledBookIdRef.current = null;
+    }
+  }, [bookId, freezeAfterSuccess, query.status]);
+
+  return query;
+}
+
+function areCheckpointsEqual(
+  a: readonly ReadingCheckpoint[],
+  b: readonly ReadingCheckpoint[],
+): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i];
+    const right = b[i];
+    if (
+      left.id !== right.id ||
+      left.bookId !== right.bookId ||
+      left.deviceId !== right.deviceId ||
+      left.currentSpineIndex !== right.currentSpineIndex ||
+      left.scrollProgress !== right.scrollProgress ||
+      left.bookProgress !== right.bookProgress ||
+      left.lastRead !== right.lastRead ||
+      left.movedAt !== right.movedAt
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function shareCheckpointsData(oldData: unknown, newData: unknown): unknown {
+  const oldCheckpoints = (oldData as ReaderCheckpointsData | undefined)
+    ?.checkpoints;
+  const newCheckpoints = (newData as ReaderCheckpointsData | undefined)
+    ?.checkpoints;
+  if (
+    oldCheckpoints &&
+    newCheckpoints &&
+    areCheckpointsEqual(oldCheckpoints, newCheckpoints)
+  ) {
+    return oldData;
+  }
+  return newData;
 }
 
 export function useReaderCheckpointsQuery(
   bookId: string | undefined,
   enabled = true,
+  options?: { excludeDeviceId?: string | null },
 ) {
-  return useQuery(readerCheckpointsQueryOptions(bookId, enabled));
+  const excludeDeviceId = options?.excludeDeviceId ?? null;
+  const select = useCallback(
+    (data: ReaderCheckpointsData): ReaderCheckpointsData => {
+      if (!excludeDeviceId) return data;
+      return {
+        checkpoints: data.checkpoints.filter(
+          (checkpoint) => checkpoint.deviceId !== excludeDeviceId,
+        ),
+      };
+    },
+    [excludeDeviceId],
+  );
+  // Only track data and isSuccess so background refetches triggered by our own
+  // checkpoint writes (Dexie storagemutated) do not re-render Reader while
+  // remote device checkpoints remain unchanged.
+  return useQuery({
+    ...readerCheckpointsQueryOptions(bookId, enabled),
+    select,
+    structuralSharing: shareCheckpointsData,
+    notifyOnChangeProps: ["data", "isSuccess"] as const,
+  });
 }
 
 export type ReaderChapterArtifactEvent =

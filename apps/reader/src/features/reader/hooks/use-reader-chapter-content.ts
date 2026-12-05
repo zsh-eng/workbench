@@ -72,7 +72,9 @@ export function useReaderChapterContent({
         (entry) => entry.spineItemId === target.spineItemId,
       )
     : -1;
-  const checkpointQuery = useReaderCheckpointQuery(bookId);
+  const checkpointQuery = useReaderCheckpointQuery(bookId, {
+    freezeAfterSuccess: true,
+  });
   const initialLocation = useSessionInitialReaderLocation({
     bookId,
     totalChapters: chapterEntries.length,

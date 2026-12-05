@@ -47,7 +47,17 @@ const graphemeSegmenter =
     ? new Intl.Segmenter(undefined, { granularity: "grapheme" })
     : null;
 
+/** ASCII without CR has one UTF-16 code unit per grapheme cluster (CRLF is one). */
+function isSimpleAscii(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= 0x80 || code === 0x0d) return false;
+  }
+  return true;
+}
+
 export function countGraphemes(text: string): number {
+  if (isSimpleAscii(text)) return text.length;
   if (!graphemeSegmenter) return Array.from(text).length;
   let count = 0;
   for (const _ of graphemeSegmenter.segment(text)) count++;
@@ -60,6 +70,7 @@ export function graphemePrefixLength(
   graphemeCount: number,
 ): number {
   if (graphemeCount <= 0) return 0;
+  if (isSimpleAscii(text)) return Math.min(graphemeCount, text.length);
   if (!graphemeSegmenter) {
     return Array.from(text).slice(0, graphemeCount).join("").length;
   }

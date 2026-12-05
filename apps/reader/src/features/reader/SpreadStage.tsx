@@ -11,7 +11,9 @@ import {
   lazy,
   Suspense,
   useCallback,
+  useDeferredValue,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -206,7 +208,9 @@ export function SpreadStage({
     ? (leafTurn ?? LEAF_LOADING)
     : swipe;
 
-  if (turnRef) turnRef.current = curled && swipeEnabled ? turn : null;
+  useLayoutEffect(() => {
+    if (turnRef) turnRef.current = curled && swipeEnabled ? turn : null;
+  }, [curled, swipeEnabled, turn, turnRef]);
 
   const keys = {
     previous: previousSpread ? getSpreadContentKey(previousSpread) : null,
@@ -246,20 +250,47 @@ export function SpreadStage({
     (offset) => `translate3d(${stageWidth + Math.min(0, offset)}px, 0, 0)`,
   );
 
-  const spreadViewProps = {
-    spreadConfig,
-    columnSpacingPx,
-    paginationConfig,
-    showDebugOutlines,
-    paddingTopPx,
-    paddingBottomPx,
-    paddingLeftPx,
-    paddingRightPx,
-    paper,
-    ink,
-    nib,
-    mark,
-  };
+  const deferredPreviousSpread = useDeferredValue(previousSpread);
+  const deferredNextSpread = useDeferredValue(nextSpread);
+  // While idle (tap/keyboard turns), paint the visible current spread first and
+  // update offscreen adjacent swipe layers in a deferred render. During active
+  // swipes or page curls, keep adjacent layers strictly synchronous.
+  const deferAdjacent = !isInteractionActive && !curled;
+  const renderedPreviousSpread = deferAdjacent
+    ? deferredPreviousSpread
+    : previousSpread;
+  const renderedNextSpread = deferAdjacent ? deferredNextSpread : nextSpread;
+
+  const spreadViewProps = useMemo(
+    () => ({
+      spreadConfig,
+      columnSpacingPx,
+      paginationConfig,
+      showDebugOutlines,
+      paddingTopPx,
+      paddingBottomPx,
+      paddingLeftPx,
+      paddingRightPx,
+      paper,
+      ink,
+      nib,
+      mark,
+    }),
+    [
+      spreadConfig,
+      columnSpacingPx,
+      paginationConfig,
+      showDebugOutlines,
+      paddingTopPx,
+      paddingBottomPx,
+      paddingLeftPx,
+      paddingRightPx,
+      paper,
+      ink,
+      nib,
+      mark,
+    ],
+  );
 
   const handlePageContentClick: MouseEventHandler<HTMLDivElement> = (event) => {
     if (!onLinkActivate) return;
@@ -302,7 +333,7 @@ export function SpreadStage({
           } as CSSProperties
         }
       >
-        {renderAdjacentSpreads && stageWidth > 0 && previousSpread && (
+        {renderAdjacentSpreads && stageWidth > 0 && renderedPreviousSpread && (
           <motion.div
             ref={previousLayerRef}
             data-reader-spread-layer="previous"
@@ -311,7 +342,7 @@ export function SpreadStage({
             className="pointer-events-none absolute inset-0 z-0 h-full w-full select-none overflow-hidden bg-background"
             style={layerStyle(previousTransform)}
           >
-            <SpreadView spread={previousSpread} {...spreadViewProps} />
+            <SpreadView spread={renderedPreviousSpread} {...spreadViewProps} />
           </motion.div>
         )}
 
@@ -335,7 +366,7 @@ export function SpreadStage({
           </AnimatePresence>
         </motion.div>
 
-        {renderAdjacentSpreads && stageWidth > 0 && nextSpread && (
+        {renderAdjacentSpreads && stageWidth > 0 && renderedNextSpread && (
           <motion.div
             ref={nextLayerRef}
             data-reader-spread-layer="next"
@@ -348,7 +379,7 @@ export function SpreadStage({
             }
             style={layerStyle(nextTransform)}
           >
-            <SpreadView spread={nextSpread} {...spreadViewProps} />
+            <SpreadView spread={renderedNextSpread} {...spreadViewProps} />
           </motion.div>
         )}
 

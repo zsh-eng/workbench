@@ -1,7 +1,7 @@
 import { useSyncDeviceNames } from "@/features/sync-history/device-names";
 import type { ReadingCheckpoint } from "@/lib/db";
 import { getOrCreateDeviceId } from "@/lib/device";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useReaderCheckpointsQuery } from "../data/reader-cache/hooks";
 import type { ReaderHandoffPrompt } from "../types";
 
@@ -43,17 +43,9 @@ export interface UseReaderHandoffPromptResult {
 }
 
 function useStableSessionStartedAt(explicitStartedAt: number | undefined) {
-  const startedAtRef = useRef<number | null>(null);
+  const [fallbackStartedAt] = useState(() => explicitStartedAt ?? Date.now());
 
-  if (explicitStartedAt !== undefined) {
-    return explicitStartedAt;
-  }
-
-  if (startedAtRef.current === null) {
-    startedAtRef.current = Date.now();
-  }
-
-  return startedAtRef.current;
+  return explicitStartedAt ?? fallbackStartedAt;
 }
 
 function useCurrentDeviceId(explicitDeviceId: string | undefined): string {
@@ -219,15 +211,21 @@ export function useReaderHandoffPrompt({
 }: UseReaderHandoffPromptOptions): UseReaderHandoffPromptResult {
   const currentDeviceId = useCurrentDeviceId(explicitCurrentDeviceId);
   const sessionStartedAt = useStableSessionStartedAt(explicitSessionStartedAt);
-  const checkpointsQuery = useReaderCheckpointsQuery(bookId, enabled);
-  const checkpoints = enabled
-    ? (checkpointsQuery.data?.checkpoints ?? EMPTY_READING_CHECKPOINTS)
-    : EMPTY_READING_CHECKPOINTS;
   const [sessionStart, setSessionStart] =
     useState<ReaderHandoffSessionStart | null>(null);
   const [dismissedCheckpointVersion, setDismissedCheckpointVersion] = useState<
     string | null
   >(null);
+  // Once sessionStart has captured the current device's initial checkpoint,
+  // filter out the current device in the query selector so local page turns
+  // (which write to db.readingCheckpoints and trigger Dexie invalidation) do
+  // not re-render Reader while remote checkpoints are unchanged.
+  const checkpointsQuery = useReaderCheckpointsQuery(bookId, enabled, {
+    excludeDeviceId: sessionStart !== null ? currentDeviceId : null,
+  });
+  const checkpoints = enabled
+    ? (checkpointsQuery.data?.checkpoints ?? EMPTY_READING_CHECKPOINTS)
+    : EMPTY_READING_CHECKPOINTS;
 
   useEffect(() => {
     setSessionStart(null);

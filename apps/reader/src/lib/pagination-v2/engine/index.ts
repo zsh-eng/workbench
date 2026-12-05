@@ -44,9 +44,11 @@ import {
 import { createCanonicalOffsetLocator } from "./highlight-selection";
 import {
   buildResolvedSpreadWindow,
+  buildSpreadProjection,
   countTotalSpreads,
   resolveAnchorForSpreadIndex,
   resolveCurrentSpreadIndex,
+  type SpreadProjection,
 } from "./spreads";
 
 /** Text offsets placed between yields, so a page turn can run between. */
@@ -137,6 +139,14 @@ export class PaginationEngine {
   private pagesByChapter: (Page[] | null)[] = [];
   private chapterDiagnosticsByChapter: (PaginationChapterDiagnostics | null)[] =
     [];
+  private receivedChapterCount = 0;
+  private cachedChapterPageOffsets: number[] | null = null;
+  private cachedTotalPages: number | null = null;
+  private cachedSpreadProjection: {
+    leadingGapSlots: number;
+    isFullyLoaded: boolean;
+    projection: SpreadProjection;
+  } | null = null;
 
   /** Always non-null after init(). Updated only by navigation commands. */
   private anchor!: ContentAnchor;
@@ -156,10 +166,13 @@ export class PaginationEngine {
   }
 
   get receivedChapters(): number {
-    return this.blocksByChapter.reduce(
-      (count, blocks) => count + (blocks === null ? 0 : 1),
-      0,
-    );
+    return this.receivedChapterCount;
+  }
+
+  private invalidateLayoutCaches(): void {
+    this.cachedChapterPageOffsets = null;
+    this.cachedTotalPages = null;
+    this.cachedSpreadProjection = null;
   }
 
   /** The chapter a waiting jump needs, so the worker lays it out next. */
@@ -362,6 +375,8 @@ export class PaginationEngine {
       }).fill(null);
 
     this.blocksByChapter[this.initialChapterIndex] = firstChapterBlocks;
+    this.receivedChapterCount = 1;
+    this.invalidateLayoutCaches();
 
     const diagnostics = this.prepareAndLayoutChapter(this.initialChapterIndex);
 
@@ -449,6 +464,7 @@ export class PaginationEngine {
     if (this.blocksByChapter[chapterIndex] !== null) return;
 
     this.blocksByChapter[chapterIndex] = blocks;
+    this.receivedChapterCount++;
     const diagnostics = this.prepareAndLayoutChapter(chapterIndex);
     const jump =
       this.pendingJump?.chapterIndex === chapterIndex ? this.pendingJump : null;
@@ -651,6 +667,7 @@ export class PaginationEngine {
     if (this.areSpreadConfigsEqual(this.spreadConfig, nextSpreadConfig)) return;
     this.spreadConfig = nextSpreadConfig;
     this.preferredAnchorSlotIndex = null;
+    this.cachedSpreadProjection = null;
     if (this.receivedChapters === 0) return;
 
     this.emitPageContent(intent);
@@ -958,6 +975,7 @@ export class PaginationEngine {
       layoutTheme,
     );
     this.pagesByChapter[chapterIndex] = result.pages;
+    this.invalidateLayoutCaches();
 
     const diagnostics: PaginationChapterDiagnostics = {
       chapterIndex,
@@ -1006,31 +1024,60 @@ export class PaginationEngine {
   }
 
   private get chapterPageOffsets(): number[] {
-    const offsets: number[] = [];
+    if (this.cachedChapterPageOffsets) return this.cachedChapterPageOffsets;
+    const offsets: number[] = new Array(this.totalChapters);
     let running = 0;
     for (let i = 0; i < this.totalChapters; i++) {
       offsets[i] = running;
       running += this.pagesByChapter[i]?.length ?? 0;
     }
+    this.cachedChapterPageOffsets = offsets;
+    this.cachedTotalPages = Math.max(1, running);
     return offsets;
   }
 
   private get totalPages(): number {
-    let total = 0;
-    for (const pages of this.pagesByChapter) {
-      total += pages?.length ?? 0;
-    }
-    return Math.max(1, total);
+    if (this.cachedTotalPages !== null) return this.cachedTotalPages;
+    void this.chapterPageOffsets;
+    return this.cachedTotalPages!;
   }
 
-  private get totalSpreads(): number {
-    return countTotalSpreads({
+  private getSpreadProjection(leadingGapSlots: number): SpreadProjection {
+    const isFullyLoaded = this.isFullyLoaded();
+    const cached = this.cachedSpreadProjection;
+    if (
+      cached &&
+      cached.leadingGapSlots === leadingGapSlots &&
+      cached.isFullyLoaded === isFullyLoaded
+    ) {
+      return cached.projection;
+    }
+    const projection = buildSpreadProjection({
       chapterPageOffsets: this.chapterPageOffsets,
-      isFullyLoaded: this.isFullyLoaded(),
-      leadingGapSlots: this.getLeadingGapSlots(),
+      isFullyLoaded,
+      leadingGapSlots,
       pagesByChapter: this.pagesByChapter,
       spreadConfig: this.spreadConfig,
       totalChapters: this.totalChapters,
+    });
+    this.cachedSpreadProjection = {
+      leadingGapSlots,
+      isFullyLoaded,
+      projection,
+    };
+    return projection;
+  }
+
+  private get totalSpreads(): number {
+    const leadingGapSlots = this.getLeadingGapSlots();
+    return countTotalSpreads({
+      chapterPageOffsets: this.chapterPageOffsets,
+      isFullyLoaded: this.isFullyLoaded(),
+      leadingGapSlots,
+      pagesByChapter: this.pagesByChapter,
+      spreadConfig: this.spreadConfig,
+      totalChapters: this.totalChapters,
+      projection: this.getSpreadProjection(leadingGapSlots),
     });
   }
 
@@ -1041,15 +1088,18 @@ export class PaginationEngine {
   }
 
   private buildResolvedSpreadState() {
+    const leadingGapSlots = this.getLeadingGapSlots();
+    const chapterPageOffsets = this.chapterPageOffsets;
     return {
       anchor: this.anchor,
-      chapterPageOffsets: this.chapterPageOffsets,
+      chapterPageOffsets,
       isFullyLoaded: this.isFullyLoaded(),
-      leadingGapSlots: this.getLeadingGapSlots(),
+      leadingGapSlots,
       pagesByChapter: this.pagesByChapter,
       spreadConfig: this.spreadConfig,
       totalChapters: this.totalChapters,
       totalPages: this.totalPages,
+      projection: this.getSpreadProjection(leadingGapSlots),
     };
   }
 
@@ -1058,13 +1108,15 @@ export class PaginationEngine {
   }
 
   private setAnchorFromSpreadIndex(spreadIndex: number): boolean {
+    const leadingGapSlots = this.getLeadingGapSlots();
     const anchor = resolveAnchorForSpreadIndex(spreadIndex, {
       chapterPageOffsets: this.chapterPageOffsets,
       isFullyLoaded: this.isFullyLoaded(),
-      leadingGapSlots: this.getLeadingGapSlots(),
+      leadingGapSlots,
       pagesByChapter: this.pagesByChapter,
       spreadConfig: this.spreadConfig,
       totalChapters: this.totalChapters,
+      projection: this.getSpreadProjection(leadingGapSlots),
     });
     if (!anchor) return false;
 

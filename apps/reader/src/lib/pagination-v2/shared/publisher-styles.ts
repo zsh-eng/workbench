@@ -1,9 +1,8 @@
 import {
-  cascadeDeclarations,
+  cascadeDeclarationsIndexed,
   cleanCssValue,
-  getElementPath,
+  createCssRuleIndex,
   parseCssRules,
-  type CssRule,
   type CascadedStyle,
 } from "./css-cascade";
 import { stripCssQuotes } from "./font-face-parser";
@@ -308,29 +307,54 @@ function applyInheritedDeclarations(
   return next;
 }
 
-function getAncestorInset(
+function getAncestorInsetCached(
   element: Element,
-  rules: readonly CssRule[],
-  side: "left" | "right",
-): PublisherLength | undefined {
-  let current = element.parentElement;
-  let total: PublisherLength | undefined;
-
-  while (current && current.tagName.toLowerCase() !== "body") {
-    const role = resolveRole(current, current.tagName.toLowerCase() as BlockTag);
-    if (role !== "body" && role !== "list") {
-      const declarations = cascadeDeclarations(current, rules).declarations;
-      const margin = parseLengthToParts(getMarginDeclaration(declarations, side));
-      const padding = parseLengthToParts(
-        getPaddingDeclaration(declarations, side),
-      );
-      total = combineLengthParts(total, margin, padding);
-    }
-
-    current = current.parentElement;
+  getCascadedStyle: (element: Element) => CascadedStyle,
+  ancestorInsetCache: WeakMap<
+    Element,
+    { left: PublisherLength | undefined; right: PublisherLength | undefined }
+  >,
+): { left: PublisherLength | undefined; right: PublisherLength | undefined } {
+  const parent = element.parentElement;
+  if (!parent || parent.tagName.toLowerCase() === "body") {
+    return { left: undefined, right: undefined };
   }
 
-  return total;
+  const cached = ancestorInsetCache.get(parent);
+  if (cached) return cached;
+
+  const parentAncestors = getAncestorInsetCached(
+    parent,
+    getCascadedStyle,
+    ancestorInsetCache,
+  );
+  const role = resolveRole(parent, parent.tagName.toLowerCase() as BlockTag);
+  let result = parentAncestors;
+  if (role !== "body" && role !== "list") {
+    const declarations = getCascadedStyle(parent).declarations;
+    const leftMargin = parseLengthToParts(
+      getMarginDeclaration(declarations, "left"),
+    );
+    const leftPadding = parseLengthToParts(
+      getPaddingDeclaration(declarations, "left"),
+    );
+    const rightMargin = parseLengthToParts(
+      getMarginDeclaration(declarations, "right"),
+    );
+    const rightPadding = parseLengthToParts(
+      getPaddingDeclaration(declarations, "right"),
+    );
+    result = {
+      left: combineLengthParts(leftMargin, leftPadding, parentAncestors.left),
+      right: combineLengthParts(
+        rightMargin,
+        rightPadding,
+        parentAncestors.right,
+      ),
+    };
+  }
+  ancestorInsetCache.set(parent, result);
+  return result;
 }
 
 function normalizePublisherStyle(style: PublisherTextStyle): PublisherTextStyle {
@@ -446,14 +470,39 @@ export function createPublisherStyleResolver(
   const rules = parseCssRules(stylesheets);
   if (rules.length === 0) return null;
 
+  const ruleIndex = createCssRuleIndex(rules);
   const cascadedCache = new WeakMap<Element, CascadedStyle>();
+  const inheritedCache = new WeakMap<Element, InheritedPublisherStyle>();
+  const ancestorInsetCache = new WeakMap<
+    Element,
+    { left: PublisherLength | undefined; right: PublisherLength | undefined }
+  >();
+
   const getCascadedStyle = (element: Element): CascadedStyle => {
     const cached = cascadedCache.get(element);
     if (cached) return cached;
 
-    const cascaded = cascadeDeclarations(element, rules);
+    const cascaded = cascadeDeclarationsIndexed(element, ruleIndex);
     cascadedCache.set(element, cascaded);
     return cascaded;
+  };
+
+  const getInheritedStyle = (element: Element): InheritedPublisherStyle => {
+    const cached = inheritedCache.get(element);
+    if (cached) return cached;
+
+    const parent = element.parentElement;
+    const baseInherited: InheritedPublisherStyle =
+      parent && element.tagName.toLowerCase() !== "body"
+        ? getInheritedStyle(parent)
+        : { fontScale: 1 };
+    const declarations = getCascadedStyle(element).declarations;
+    const inherited =
+      declarations.size === 0
+        ? baseInherited
+        : applyInheritedDeclarations(baseInherited, declarations);
+    inheritedCache.set(element, inherited);
+    return inherited;
   };
 
   const resolveElementStyle = (
@@ -466,17 +515,10 @@ export function createPublisherStyleResolver(
     | undefined => {
     if (!doc.body.contains(element)) return undefined;
 
-    const path = getElementPath(element);
-    let inherited: InheritedPublisherStyle = { fontScale: 1 };
-    let targetDeclarations = new Map<string, string>();
-
-    for (const pathElement of path) {
-      const declarations = getCascadedStyle(pathElement).declarations;
-      inherited = applyInheritedDeclarations(inherited, declarations);
-      if (pathElement === element) targetDeclarations = declarations;
-    }
-
-    return { inherited, targetDeclarations };
+    return {
+      inherited: getInheritedStyle(element),
+      targetDeclarations: getCascadedStyle(element).declarations,
+    };
   };
 
   return {
@@ -492,15 +534,18 @@ export function createPublisherStyleResolver(
       const targetMarginRight = parseLengthToParts(
         getMarginDeclaration(targetDeclarations, "right"),
       );
-      const ancestorMarginLeft = getAncestorInset(element, rules, "left");
-      const ancestorMarginRight = getAncestorInset(element, rules, "right");
+      const ancestorInset = getAncestorInsetCached(
+        element,
+        getCascadedStyle,
+        ancestorInsetCache,
+      );
       const marginLeft = combineLengthParts(
         targetMarginLeft,
-        ancestorMarginLeft,
+        ancestorInset.left,
       );
       const marginRight = combineLengthParts(
         targetMarginRight,
-        ancestorMarginRight,
+        ancestorInset.right,
       );
       const textIndent = parseLengthToParts(
         targetDeclarations.get("text-indent"),
