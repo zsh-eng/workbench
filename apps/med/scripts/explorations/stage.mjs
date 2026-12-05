@@ -6,7 +6,7 @@ import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
 
-const cli = resolve(import.meta.dirname, "../../dist/cli.js");
+const builtCli = resolve(import.meta.dirname, "../../dist/cli.js");
 
 /** The overlay: a caption bar, a title card, and a pointer. Pages call
  * `window.__stage` to change them; none of it takes pointer events. */
@@ -112,17 +112,38 @@ const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
  * Starts the host on the world and opens the stage. `record` writes frames
  * for a video into `out`; otherwise `shot()` writes screenshots there.
  */
-export async function openStage({
-  world,
-  port,
-  out,
-  record = false,
-  width = 1440,
-  height = 900,
-  theme,
-}) {
+export async function openStage(options) {
+  const started = {};
+  try {
+    return await start(options, started);
+  } catch (error) {
+    await started.browser?.close().catch(() => {});
+    started.host?.kill("SIGTERM");
+    throw error;
+  }
+}
+
+/** `started` takes the host and the browser as they start, so that a failed
+ * start can stop them. */
+async function start(
+  {
+    world,
+    port,
+    out,
+    record = false,
+    width = 1440,
+    height = 900,
+    theme,
+    // Another build of Med, e.g. one in .test-artifacts that the everyday
+    // service does not serve.
+    cli = builtCli,
+  },
+  started,
+) {
   await mkdir(out, { recursive: true });
-  const env = { ...process.env, ...world.env, CLAUDE_CODE_SESSION_ID: "" };
+  // A host that a Claude Code session starts reads the login shell's PATH,
+  // which drops the world's fake agents: New thread would start a real one.
+  const env = { ...process.env, ...world.env, MED_SHELL_ENVIRONMENT: "0" };
   delete env.CLAUDE_CODE_SESSION_ID;
   const run = (args, extra = {}) =>
     execFileSync("node", [cli, ...args, "--state-dir", world.state, "--port", String(port)], {
@@ -130,10 +151,24 @@ export async function openStage({
       env: { ...env, ...extra },
       stdio: ["ignore", "pipe", "pipe"],
     });
+  // An answer before the host starts is another server: the stage would
+  // drive that one, so it refuses the port.
+  const taken = await fetch(`http://127.0.0.1:${port}/`).then(
+    () => true,
+    () => false,
+  );
+  if (taken) throw new Error(`Port ${port} is in use. Give a free one with --port.`);
   const host = spawn("node", [cli, "serve", "--state-dir", world.state, "--port", String(port)], {
     env,
     stdio: ["ignore", "pipe", "pipe"],
   });
+  started.host = host;
+  // An interrupt must not leave the host behind.
+  for (const signal of ["SIGINT", "SIGTERM"])
+    process.once(signal, () => {
+      host.kill("SIGTERM");
+      process.exit(1);
+    });
   let hostLog = "";
   host.stdout.on("data", (chunk) => (hostLog += chunk));
   host.stderr.on("data", (chunk) => (hostLog += chunk));
@@ -153,6 +188,7 @@ export async function openStage({
     headless: !record,
     args: record ? ["--window-position=0,0"] : [],
   });
+  started.browser = browser;
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 2,
