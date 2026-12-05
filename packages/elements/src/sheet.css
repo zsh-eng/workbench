@@ -130,13 +130,12 @@
   box-shadow: none;
 }
 
-/* Full height is the end of the sheet's travel, and the sheet stops there.
-   React Aria lets the scroller rubber-band (`contain`) and pads the sheet
-   by 100vh, which in a Safari tab is more than the 100dvh its full-view
-   marker allows for: the sheet could be pushed past full height, and iOS
-   gives every touch to a scroller that is still springing back, so the
-   list inside did not scroll. UIKit's sheet does not stretch at large. */
-.wb-sheet-overlay [data-sheet-scroll] {
+/* Full height is the end of a tall sheet's travel, and it stops there without
+   stretching (UIKit's sheet does not stretch at large, and stretching trapped
+   touches away from the inner list). Short floating menus and centered iPad
+   form sheets keep native upward give (`contain`). */
+.wb-sheet-overlay:is([data-sheet-shape="attach"], [data-sheet-shape="attached"])
+  [data-sheet-scroll] {
   overscroll-behavior-y: none !important;
 }
 .wb-sheet-overlay[data-position="bottom"] .wb-sheet {
@@ -174,13 +173,15 @@
   }
 }
 .wb-sheet-overlay[data-sheet-shape="attach"] [data-sheet-scroll],
-.wb-sheet-overlay[data-sheet-shape="attach"] .wb-sheet::before {
+.wb-sheet-overlay[data-sheet-shape="attach"] .wb-sheet::before,
+.wb-sheet-overlay[data-sheet-shape="attach"] .wb-sheet::after {
   animation: wb-sheet-attach linear both;
   animation-timeline: --wb-sheet-scroll;
   animation-range: var(--wb-sheet-attach-start) var(--wb-sheet-attach-end);
 }
 .wb-sheet-overlay[data-sheet-shape="attached"] [data-sheet-scroll],
-.wb-sheet-overlay[data-sheet-shape="attached"] .wb-sheet::before {
+.wb-sheet-overlay[data-sheet-shape="attached"] .wb-sheet::before,
+.wb-sheet-overlay[data-sheet-shape="attached"] .wb-sheet::after {
   --wb-sheet-float: 0;
 }
 
@@ -188,7 +189,8 @@
    does in compact height: no float. */
 @media (orientation: landscape) and (max-height: 30rem) {
   .wb-sheet-overlay [data-sheet-scroll],
-  .wb-sheet-overlay .wb-sheet::before {
+  .wb-sheet-overlay .wb-sheet::before,
+  .wb-sheet-overlay .wb-sheet::after {
     animation: none !important;
     --wb-sheet-float: 0;
   }
@@ -208,7 +210,8 @@
   --wb-sheet-full: calc(100dvh - 32px);
 }
 .wb-sheet-overlay[data-sheet-layout="form"] [data-sheet-scroll],
-.wb-sheet-overlay[data-sheet-layout="form"] .wb-sheet::before {
+.wb-sheet-overlay[data-sheet-layout="form"] .wb-sheet::before,
+.wb-sheet-overlay[data-sheet-layout="form"] .wb-sheet::after {
   animation: none !important;
   --wb-sheet-float: 1;
 }

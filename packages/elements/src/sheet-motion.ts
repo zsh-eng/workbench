@@ -178,27 +178,79 @@ export function springSheetScroller(
       scroller.style.scrollSnapType = snap;
     }
   };
-  // A finger or a wheel that moves the sheet takes it from wherever the
-  // spring has it, and the browser's own scrolling carries on. A tap does
-  // not: it leaves the sheet to settle. Snapping returns once that scroll
-  // ends; changing it during a throw would stop the throw in Safari.
+  // A finger or a wheel that moves the sheet vertically takes it from wherever
+  // the spring has it, and the browser's own scrolling carries on. A tap or a
+  // horizontal swipe (such as filter chips or a sideways card row) leaves the
+  // spring to settle. Snapping returns once that scroll ends; if no scroll
+  // happened after an interrupted touch, a short fallback restores it so the
+  // sheet never freezes unsnapped.
+  let touchStart: { x: number; y: number } | null = null;
+  let scrollTopAtInterrupt = 0;
+  let snapRestoreTimer = 0;
+  const onTouchStart = (event: TouchEvent) => {
+    window.clearTimeout(snapRestoreTimer);
+    if (event.touches.length !== 1) {
+      touchStart = null;
+      return;
+    }
+    const touch = event.touches[0]!;
+    touchStart = { x: touch.clientX, y: touch.clientY };
+  };
   const interrupt = () => {
     if (!run) return;
     cancelAnimationFrame(run.frame);
     run = null;
     scroller.removeAttribute("data-sheet-spring");
+    scrollTopAtInterrupt = scroller.scrollTop;
     userScroll = true;
   };
+  const onTouchMove = (event: TouchEvent) => {
+    if (!run || !touchStart || event.touches.length !== 1) return;
+    const touch = event.touches[0]!;
+    const dx = Math.abs(touch.clientX - touchStart.x);
+    const dy = Math.abs(touch.clientY - touchStart.y);
+    if (dx < 6 && dy < 6) return;
+    if (dx >= dy) {
+      // Horizontal gesture: leave the opening/detent spring alone.
+      touchStart = null;
+      return;
+    }
+    touchStart = null;
+    interrupt();
+  };
+  const onTouchEnd = () => {
+    touchStart = null;
+    if (!userScroll) return;
+    window.clearTimeout(snapRestoreTimer);
+    snapRestoreTimer = window.setTimeout(() => {
+      if (userScroll && Math.abs(scroller.scrollTop - scrollTopAtInterrupt) < 1) {
+        userScroll = false;
+        scroller.style.scrollSnapType = snap;
+      }
+    }, 180);
+  };
+  const onWheel = (event: WheelEvent) => {
+    if (!run) return;
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    interrupt();
+  };
   window.addEventListener("scrollend", onScrollEnd, true);
-  scroller.addEventListener("touchmove", interrupt, { passive: true });
-  scroller.addEventListener("wheel", interrupt, { passive: true });
+  scroller.addEventListener("touchstart", onTouchStart, { passive: true });
+  scroller.addEventListener("touchmove", onTouchMove, { passive: true });
+  scroller.addEventListener("touchend", onTouchEnd, { passive: true });
+  scroller.addEventListener("touchcancel", onTouchEnd, { passive: true });
+  scroller.addEventListener("wheel", onWheel, { passive: true });
 
   return () => {
+    window.clearTimeout(snapRestoreTimer);
     finish(false);
     delete (scroller as { scrollTo?: unknown }).scrollTo;
     window.removeEventListener("scrollend", onScrollEnd, true);
-    scroller.removeEventListener("touchmove", interrupt);
-    scroller.removeEventListener("wheel", interrupt);
+    scroller.removeEventListener("touchstart", onTouchStart);
+    scroller.removeEventListener("touchmove", onTouchMove);
+    scroller.removeEventListener("touchend", onTouchEnd);
+    scroller.removeEventListener("touchcancel", onTouchEnd);
+    scroller.removeEventListener("wheel", onWheel);
   };
 }
 
@@ -262,17 +314,23 @@ export function holdRestOnResize(scroller: HTMLElement): () => void {
 export function trackSheetFull(
   overlay: HTMLElement,
   scroller: HTMLElement,
+  onChange?: (state: { full: boolean; offset: number | null }) => void,
 ): () => void {
   let full: number | null = null;
+  let wasFull: boolean | null = null;
+  let lastOffset: number | null = null;
   let frame = 0;
   const mark = () => {
-    overlay.toggleAttribute(
-      "data-sheet-full",
-      full !== null && scroller.scrollTop >= full - 2,
-    );
+    const isFull = full !== null && scroller.scrollTop >= full - 2;
+    overlay.toggleAttribute("data-sheet-full", isFull);
+    if (isFull !== wasFull || full !== lastOffset) {
+      wasFull = isFull;
+      lastOffset = full;
+      onChange?.({ full: isFull, offset: full });
+    }
   };
-  // Full height moves with the window: with Safari's toolbar, a turn, or
-  // the keyboard.
+  // Full height moves with the window: with Safari's toolbar, a turn,
+  // the keyboard, or a fitting sheet's height change.
   const measure = () => {
     frame = 0;
     full = sheetSnaps(scroller).find((snap) => snap.full)?.position ?? null;
@@ -284,6 +342,8 @@ export function trackSheetFull(
   measure();
   const resize = new ResizeObserver(request);
   resize.observe(scroller);
+  const sheet = scroller.querySelector<HTMLElement>(".wb-sheet");
+  if (sheet) resize.observe(sheet);
   scroller.addEventListener("scroll", mark, { passive: true });
   window.addEventListener("resize", request);
   return () => {
@@ -319,7 +379,14 @@ export function trackSheetFull(
  * Does nothing where scrolls do not report their end (`scrollend`).
  * Returns a function that stops.
  */
-export function holdContentAtTop(scroller: HTMLElement): () => void {
+/** Sheet-owned list scrollers whose top edge hands pulls back to the sheet. */
+const SHEET_LIST_SCROLLER =
+  '[data-slot="scroll-area-viewport"], [data-detent-scroll], [data-detent-body]';
+
+export function holdContentAtTop(
+  scroller: HTMLElement,
+  body?: HTMLElement | null,
+): () => void {
   if (!("onscrollend" in window)) return () => {};
   const held = new Set<HTMLElement>();
   const set = (content: HTMLElement, hold: boolean) => {
@@ -328,19 +395,29 @@ export function holdContentAtTop(scroller: HTMLElement): () => void {
     else held.delete(content);
     content.style.overscrollBehaviorY = hold ? "none" : "";
   };
+  const isSheetList = (element: Element): element is HTMLElement =>
+    element instanceof HTMLElement &&
+    element !== scroller &&
+    (element === body || element.matches(SHEET_LIST_SCROLLER));
   const contentOf = (event: Event) =>
-    event.target instanceof HTMLElement && event.target !== scroller
+    event.target instanceof Element && isSheetList(event.target)
       ? event.target
       : null;
-  const onScroll = (event: Event) => {
-    const content = contentOf(event);
-    if (!content) return;
+  const sync = (content: HTMLElement) => {
     const range = content.scrollHeight - content.clientHeight;
     // Not a list that scrolls down the page: a row that scrolls sideways.
     if (range < 1) return;
     const top = content.scrollTop;
-    if (top > range - Math.min(range / 2, 240)) set(content, false);
+    // Keep short lists held through their whole range so a quick flick back to
+    // top cannot cross the release zone before WebKit applies `none`.
+    const bottomBounceZone = range > 160 ? Math.min(range * 0.2, 120) : 0;
+    if (bottomBounceZone > 0 && top > range - bottomBounceZone)
+      set(content, false);
     else if (top > 0 || (top < 0 && touching)) set(content, true);
+  };
+  const onScroll = (event: Event) => {
+    const content = contentOf(event);
+    if (content) sync(content);
   };
   const onScrollEnd = (event: Event) => {
     const content = contentOf(event);
@@ -350,7 +427,23 @@ export function holdContentAtTop(scroller: HTMLElement): () => void {
   let touching = false;
   const onTouch = (event: TouchEvent) => {
     touching = event.touches.length > 0;
+    // Pre-scrolled lists (e.g. Contents opened at the current chapter, set in
+    // a child layout effect before this attached) must already be held before
+    // the first flick upward.
+    if (touching && event.target instanceof Element) {
+      let node: Element | null = event.target;
+      while (node && node !== scroller) {
+        if (isSheetList(node)) {
+          sync(node);
+          break;
+        }
+        node = node.parentElement;
+      }
+    }
   };
+  if (body && scroller.contains(body)) sync(body);
+  for (const list of scroller.querySelectorAll<HTMLElement>(SHEET_LIST_SCROLLER))
+    sync(list);
   // Scroll events do not bubble; they are caught on the way down.
   const options = { capture: true, passive: true };
   scroller.addEventListener("scroll", onScroll, options);

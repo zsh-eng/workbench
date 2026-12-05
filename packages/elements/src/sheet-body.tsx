@@ -103,6 +103,17 @@ export function useSheetBody(
 ) {
   /** Where a field took the sheet from, to return there when it lets go. */
   const raisedFrom = useRef<number | null>(null);
+  /** Exact full-height state from the scroll offset (`trackSheetFull`). */
+  const fullRef = useRef(isExpanded);
+  const fullOffsetRef = useRef<number | null>(null);
+  const blurIfFocused = useRef(() => {});
+  blurIfFocused.current = () => {
+    if (!hasDetents) return;
+    raisedFrom.current = null;
+    const field = document.activeElement;
+    const sheet = ref.current?.closest(".wb-sheet") ?? ref.current;
+    if (isTextField(field) && sheet?.contains(field)) field.blur();
+  };
 
   // React Aria opens, closes and changes detents with smooth scrolls. The
   // sheet's spring runs them instead, from the bottom edge of the screen.
@@ -121,12 +132,36 @@ export function useSheetBody(
   }, [ref]);
 
   // The content scrolls only while the sheet is at full height: the overlay
-  // says when (`data-sheet-full`), from the sheet's scroll offset.
+  // says when (`data-sheet-full`), from the sheet's scroll offset. Dragging
+  // down past 16 px from full height puts the keyboard away right away rather
+  // than waiting ~58 px for React Aria's IntersectionObserver.
   useLayoutEffect(() => {
     const scroller = ref.current?.closest<HTMLElement>("[data-sheet-scroll]");
     const overlay = scroller?.closest<HTMLElement>(".wb-sheet-overlay");
     if (!scroller || !overlay) return;
-    return trackSheetFull(overlay, scroller);
+    let wasFull = false;
+    const stopFull = trackSheetFull(overlay, scroller, ({ full, offset }) => {
+      fullRef.current = full;
+      fullOffsetRef.current = offset;
+      if (full) wasFull = true;
+    });
+    const onScroll = () => {
+      if (!wasFull || scroller.hasAttribute("data-sheet-spring")) return;
+      const maxScroll = scroller.scrollHeight - scroller.clientHeight;
+      // A fitting sheet that shrinks while still at full height clamps scrollTop
+      // to the new end of its range; do not treat that as a downward drag.
+      if (scroller.scrollTop >= maxScroll - 2) return;
+      const fullOffset = fullOffsetRef.current;
+      if (fullOffset !== null && scroller.scrollTop < fullOffset - 16) {
+        wasFull = false;
+        blurIfFocused.current();
+      }
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      stopFull();
+      scroller.removeEventListener("scroll", onScroll);
+    };
   }, [ref]);
 
   // A list flicked back to its top stops there, so the next pull down
@@ -134,7 +169,7 @@ export function useSheetBody(
   useLayoutEffect(() => {
     const scroller = ref.current?.closest<HTMLElement>("[data-sheet-scroll]");
     if (!scroller) return;
-    return holdContentAtTop(scroller);
+    return holdContentAtTop(scroller, ref.current);
   }, [ref]);
 
   // The sheet floats below full height and meets the screen's edges at
@@ -185,7 +220,7 @@ export function useSheetBody(
 
   return {
     onFocus(event: FocusEvent<HTMLElement>) {
-      if (!hasDetents || isExpanded || !isTextField(event.target)) return;
+      if (!hasDetents || fullRef.current || !isTextField(event.target)) return;
       const sheet = event.currentTarget.closest<HTMLElement>(".wb-sheet");
       const scroller = event.currentTarget.closest<HTMLElement>(
         "[data-sheet-scroll]",
