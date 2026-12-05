@@ -22,13 +22,6 @@ export interface SidebarItem {
 
 export type DropPlacement = "before" | "after";
 
-export interface SidebarDragState {
-  readonly draggedId: string;
-  readonly overId: string | null;
-  readonly placement: DropPlacement;
-  readonly targetSection: "pinned" | "unpinned";
-}
-
 export interface SidebarListState {
   readonly items: readonly SidebarItem[];
   readonly selectedId: string | null;
@@ -37,9 +30,7 @@ export interface SidebarListState {
    * the selection waits for its row. It counts only while it is the selection.
    */
   readonly awaitedId: string | null;
-  readonly groupByRepo: boolean;
   readonly filter: string;
-  readonly drag: SidebarDragState | null;
 }
 
 export type SidebarListAction =
@@ -57,16 +48,6 @@ export type SidebarListAction =
   | { type: "unarchive"; id: string }
   | { type: "delete"; id: string }
   | { type: "set-filter"; query: string }
-  | { type: "set-group-by-repo"; enabled: boolean }
-  | { type: "move-selection"; delta: -1 | 1 }
-  | { type: "drag-start"; id: string }
-  | {
-      type: "drag-over";
-      overId: string | null;
-      placement: DropPlacement;
-      targetSection: "pinned" | "unpinned";
-    }
-  | { type: "drag-end"; commit: boolean }
   | {
       type: "reorder";
       draggedId: string;
@@ -77,11 +58,6 @@ export type SidebarListAction =
 
 export interface SidebarSections {
   readonly pinned: readonly SidebarItem[];
-  readonly groups: readonly {
-    readonly repoId: string;
-    readonly repoName: string;
-    readonly items: readonly SidebarItem[];
-  }[];
   readonly flat: readonly SidebarItem[];
   readonly archived: readonly SidebarItem[];
   readonly visibleOrder: readonly string[];
@@ -95,9 +71,7 @@ export function createSidebarListState(
     items: [...items],
     selectedId: selectedId ?? items.find((item) => !item.archived)?.id ?? null,
     awaitedId: null,
-    groupByRepo: false,
     filter: "",
-    drag: null,
   };
 }
 
@@ -115,20 +89,8 @@ export function selectSidebarSections(state: SidebarListState): SidebarSections 
   const archived = state.items.filter((item) => Boolean(item.archived) && matches(item));
   const pinned = visible.filter((item) => item.pinned);
   const unpinned = visible.filter((item) => !item.pinned);
-  const groupMap = new Map<string, { repoId: string; repoName: string; items: SidebarItem[] }>();
-  for (const item of unpinned) {
-    let group = groupMap.get(item.repoId);
-    if (!group) {
-      group = { repoId: item.repoId, repoName: item.repoName, items: [] };
-      groupMap.set(item.repoId, group);
-    }
-    group.items.push(item);
-  }
-  const groups = [...groupMap.values()];
-  const visibleOrder = state.groupByRepo
-    ? [...pinned.map((i) => i.id), ...groups.flatMap((g) => g.items.map((i) => i.id))]
-    : [...pinned.map((i) => i.id), ...unpinned.map((i) => i.id)];
-  return { pinned, groups, flat: unpinned, archived, visibleOrder };
+  const visibleOrder = [...pinned, ...unpinned].map((item) => item.id);
+  return { pinned, flat: unpinned, archived, visibleOrder };
 }
 
 function applyReorder(
@@ -259,58 +221,9 @@ export function sidebarListReducer(
     }
     case "set-filter":
       return { ...state, filter: action.query };
-    case "set-group-by-repo":
-      return { ...state, groupByRepo: action.enabled };
-    case "move-selection": {
-      const { visibleOrder } = selectSidebarSections(state);
-      if (!visibleOrder.length) return state;
-      const currentIndex = state.selectedId ? visibleOrder.indexOf(state.selectedId) : -1;
-      const nextIndex =
-        currentIndex === -1
-          ? action.delta > 0
-            ? 0
-            : visibleOrder.length - 1
-          : Math.max(0, Math.min(visibleOrder.length - 1, currentIndex + action.delta));
-      return { ...state, selectedId: visibleOrder[nextIndex]! };
-    }
-    case "drag-start": {
-      const item = state.items.find((entry) => entry.id === action.id);
-      if (!item) return state;
-      return {
-        ...state,
-        drag: {
-          draggedId: action.id,
-          overId: null,
-          placement: "before",
-          targetSection: item.pinned ? "pinned" : "unpinned",
-        },
-      };
-    }
-    case "drag-over":
-      if (!state.drag) return state;
-      return {
-        ...state,
-        drag: {
-          ...state.drag,
-          overId: action.overId,
-          placement: action.placement,
-          targetSection: action.targetSection,
-        },
-      };
-    case "drag-end": {
-      if (!state.drag) return state;
-      if (!action.commit) return { ...state, drag: null };
-      const { draggedId, overId, placement, targetSection } = state.drag;
-      return {
-        ...state,
-        drag: null,
-        items: applyReorder(state.items, draggedId, overId, placement, targetSection),
-      };
-    }
     case "reorder":
       return {
         ...state,
-        drag: null,
         items: applyReorder(
           state.items,
           action.draggedId,

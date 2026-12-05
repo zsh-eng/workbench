@@ -84,7 +84,8 @@
               }
             ]
           }
-        ]
+        ],
+        "stylex/no-unused": "error"
       }
     },
     {

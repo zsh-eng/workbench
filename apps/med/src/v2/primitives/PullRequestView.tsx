@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import type { GitHubReviewEvent, GitHubReviewState } from "@/v2/behaviors/comments";
-import type { PullRequestDetail } from "@/v2/behaviors/connectors";
+import type { PullRequestDetail } from "@/v2/behaviors/pull-request";
 import { GitHubReviewSubmitBar } from "@/v2/primitives/CommentCards";
 import { Button } from "@/v2/primitives/controls";
 import { PullRequestFilesDiff, type DiffFile } from "@/v2/primitives/DiffViewer";

@@ -13,7 +13,6 @@ import {
   type AgentCommentThread,
   type GitHubReviewState,
 } from "@/v2/behaviors/comments";
-import { ghCommandEnv } from "@/v2/behaviors/connectors";
 import { parseBlocks } from "@/v2/behaviors/markdown";
 import {
   computeVirtualWindow,
@@ -162,14 +161,13 @@ describe("v2 sidebar-list behavior (pin + drag-and-drop)", () => {
   it("supports pinning, drag-and-drop across sections, and reordering", () => {
     let state = createSidebarListState(seed, "a");
     // Drag "c" before "a" in pinned section -> becomes pinned and first.
-    state = sidebarListReducer(state, { type: "drag-start", id: "c" });
     state = sidebarListReducer(state, {
-      type: "drag-over",
+      type: "reorder",
+      draggedId: "c",
       overId: "a",
       placement: "before",
       targetSection: "pinned",
     });
-    state = sidebarListReducer(state, { type: "drag-end", commit: true });
 
     const sections = selectSidebarSections(state);
     expect(sections.pinned.map((i) => i.id)).toEqual(["c", "a"]);
@@ -355,7 +353,7 @@ describe("v2 token-input behavior", () => {
 });
 
 describe("v2 stream-store and scroll-anchor behaviors", () => {
-  it("accumulates streaming deltas and updates review cards in place", () => {
+  it("accumulates streaming deltas into one block", () => {
     let store = createStreamStore("t1");
     store = streamStoreReducer(store, { type: "assistant-start", id: "a1", createdAt: "14:00" });
     store = streamStoreReducer(store, {
@@ -370,39 +368,9 @@ describe("v2 stream-store and scroll-anchor behaviors", () => {
       blockId: "b1",
       delta: "world",
     });
-    store = streamStoreReducer(store, {
-      type: "review-upsert",
-      turnId: "a1",
-      blockId: "rev",
-      reviewId: "r1",
-      title: "Draft",
-      summary: "v1",
-      files: 1,
-      added: 10,
-      removed: 2,
-      comments: 0,
-      revision: 1,
-    });
-    store = streamStoreReducer(store, {
-      type: "review-upsert",
-      turnId: "a1",
-      blockId: "rev-2",
-      reviewId: "r1",
-      title: "Final",
-      summary: "v2",
-      files: 2,
-      added: 20,
-      removed: 4,
-      comments: 1,
-      revision: 2,
-    });
-    expect(store.turns[0]?.blocks).toHaveLength(2);
-    expect(store.turns[0]?.blocks[0]).toMatchObject({ kind: "markdown", text: "Hello world" });
-    expect(store.turns[0]?.blocks[1]).toMatchObject({
-      kind: "review-card",
-      title: "Final",
-      revision: 2,
-    });
+    expect(store.turns[0]?.blocks).toEqual([
+      expect.objectContaining({ kind: "markdown", text: "Hello world" }),
+    ]);
   });
 
   it("never auto-pins scroll on stream append and searches backward from bottom by default", () => {
@@ -523,16 +491,6 @@ describe("v2 separated comments & enterprise gh connector", () => {
     });
     gh = githubReviewReducer(gh, { type: "toggle-resolve", threadId: "g2" });
     expect(gh.threads.find((t) => t.id === "g2")?.state).toBe("pending");
-
-    // Multi-host gh CLI uses GH_HOST env for Enterprise domains (works across all gh subcommands).
-    expect(ghCommandEnv("github.com", ["pr", "view", "1"])).toEqual({
-      args: ["pr", "view", "1"],
-      env: {},
-    });
-    expect(ghCommandEnv("github.enterprise.corp", ["pr", "view", "418"])).toEqual({
-      args: ["pr", "view", "418"],
-      env: { GH_HOST: "github.enterprise.corp" },
-    });
   });
 
   it("terminates cleanly when parsing partial headings and fenced code info strings", () => {

@@ -16,8 +16,6 @@ import { Icon, type IconName } from "@/web/components/Icon";
 export type V2IconName =
   | "sidebar-left"
   | "sidebar-right"
-  | "pin"
-  | "grip"
   | "thread"
   | "inspector"
   | "changes"
@@ -31,7 +29,6 @@ export type V2IconName =
   | "commit"
   | "search"
   | "command"
-  | "send"
   | "stop"
   | "check"
   | "x"
@@ -45,11 +42,8 @@ export type V2IconName =
   | "arrow-down"
   | "arrow-up"
   | "refresh"
-  | "folder"
   | "external"
   | "reply"
-  | "check-circle"
-  | "ci-failed"
   | "clock"
   | "merged"
   | "more"
@@ -67,8 +61,6 @@ export type V2IconName =
 const MAP: Record<V2IconName, IconName> = {
   "sidebar-left": "panelLeft",
   "sidebar-right": "panelRight",
-  pin: "pin",
-  grip: "more",
   thread: "sessions",
   inspector: "sessionRail",
   changes: "diff",
@@ -82,7 +74,6 @@ const MAP: Record<V2IconName, IconName> = {
   commit: "commit",
   search: "search",
   command: "command",
-  send: "arrowUp",
   stop: "stop",
   check: "check",
   x: "close",
@@ -96,11 +87,8 @@ const MAP: Record<V2IconName, IconName> = {
   "arrow-down": "arrowDown",
   "arrow-up": "arrowUp",
   refresh: "refresh",
-  folder: "folder",
   external: "external",
   reply: "reply",
-  "check-circle": "checkCircle",
-  "ci-failed": "ciFailed",
   clock: "clock",
   merged: "merged",
   more: "more",
@@ -115,40 +103,6 @@ const MAP: Record<V2IconName, IconName> = {
   repo: "repository",
   fork: "fork",
 };
-
-export const V2_ICON_NAMES: readonly V2IconName[] = [
-  "sidebar-left",
-  "sidebar-right",
-  "pin",
-  "thread",
-  "changes",
-  "review",
-  "pr",
-  "files",
-  "comments",
-  "dashboard",
-  "note",
-  "branch",
-  "commit",
-  "search",
-  "command",
-  "send",
-  "stop",
-  "check",
-  "x",
-  "alert",
-  "plus",
-  "sparkle",
-  "github",
-  "sun",
-  "moon",
-  "split",
-  "arrow-down",
-  "arrow-up",
-  "refresh",
-  "folder",
-  "external",
-];
 
 interface V2IconProps {
   name: V2IconName;

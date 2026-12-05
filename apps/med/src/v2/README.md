@@ -96,7 +96,8 @@ the module graph; `import/default` is off, for classic's 10 findings.)
 - Structure: `import/no-relative-parent-imports`, `import/no-cycle`,
   `import/no-duplicates`, `typescript/consistent-type-imports`,
   `promise/catch-or-return`, `react/button-has-type`,
-  `react/jsx-no-useless-fragment`, and no `style` or `className`.
+  `react/jsx-no-useless-fragment`, `stylex/no-unused` (no style that nothing
+  applies), and no `style` or `className`.
 
 The folder has zero warnings. A rule is turned off for one line only, with
 the reason after `--`.

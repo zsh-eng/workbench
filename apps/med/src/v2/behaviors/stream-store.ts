@@ -79,28 +79,6 @@ export type StreamEvent =
   | { type: "user-turn"; id: string; createdAt: string; text: string }
   | { type: "assistant-start"; id: string; createdAt: string; agentLabel?: string }
   | { type: "text-delta"; turnId: string; blockId: string; delta: string }
-  | {
-      type: "tool-upsert";
-      turnId: string;
-      blockId: string;
-      name: string;
-      summary: string;
-      detail?: string;
-      status: "running" | "done" | "error";
-    }
-  | {
-      type: "review-upsert";
-      turnId: string;
-      blockId: string;
-      reviewId: string;
-      title: string;
-      summary: string;
-      files: number;
-      added: number;
-      removed: number;
-      comments: number;
-      revision: number;
-    }
   | { type: "assistant-done"; turnId: string; status?: Exclude<AgentRunStatus, "streaming"> };
 
 export function createStreamStore(
@@ -182,56 +160,6 @@ export function streamStoreReducer(state: StreamStoreState, event: StreamEvent):
           if (existing.kind !== "markdown") return turn;
           const blocks = [...turn.blocks];
           blocks[idx] = { ...existing, text: existing.text + event.delta };
-          return { ...turn, blocks };
-        }),
-      };
-    }
-    case "tool-upsert": {
-      return {
-        ...state,
-        seq: state.seq + 1,
-        turns: mapTurn(state.turns, event.turnId, (turn) => {
-          const nextBlock: TurnBlock = {
-            id: event.blockId,
-            kind: "tool",
-            name: event.name,
-            summary: event.summary,
-            detail: event.detail,
-            status: event.status,
-          };
-          const idx = turn.blocks.findIndex((block) => block.id === event.blockId);
-          if (idx === -1) return { ...turn, blocks: [...turn.blocks, nextBlock] };
-          const blocks = [...turn.blocks];
-          blocks[idx] = nextBlock;
-          return { ...turn, blocks };
-        }),
-      };
-    }
-    case "review-upsert": {
-      const nextBlock: TurnBlock = {
-        id: event.blockId,
-        kind: "review-card",
-        reviewId: event.reviewId,
-        title: event.title,
-        summary: event.summary,
-        files: event.files,
-        added: event.added,
-        removed: event.removed,
-        comments: event.comments,
-        revision: event.revision,
-      };
-      return {
-        ...state,
-        seq: state.seq + 1,
-        turns: mapTurn(state.turns, event.turnId, (turn) => {
-          const idx = turn.blocks.findIndex(
-            (block) =>
-              block.id === event.blockId ||
-              (block.kind === "review-card" && block.reviewId === event.reviewId),
-          );
-          if (idx === -1) return { ...turn, blocks: [...turn.blocks, nextBlock] };
-          const blocks = [...turn.blocks];
-          blocks[idx] = nextBlock;
           return { ...turn, blocks };
         }),
       };

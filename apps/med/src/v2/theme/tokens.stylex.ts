@@ -154,9 +154,8 @@ export const radius = stylex.defineConsts({
   pill: "999px",
 });
 
-/** Curves: `out` for what enters, `inOut` for what moves on screen, `press` for a press. */
+/** Curves: `out` for what enters, `press` for a press. */
 export const ease = stylex.defineConsts({
   out: "cubic-bezier(0.23, 1, 0.32, 1)",
-  inOut: "cubic-bezier(0.77, 0, 0.175, 1)",
   press: "cubic-bezier(0.2, 0, 0, 1)",
 });

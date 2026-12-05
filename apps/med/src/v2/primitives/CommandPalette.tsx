@@ -1,16 +1,10 @@
 import * as stylex from "@stylexjs/stylex";
 import { Fragment, useCallback, useId, useMemo, useState } from "react";
-import {
-  searchPalette,
-  type MatchRange,
-  type PaletteCommandItem,
-  type PalettePlugin,
-} from "@/v2/behaviors/palette";
+import { searchPalette, type MatchRange, type PalettePlugin } from "@/v2/behaviors/palette";
 import { focusWhileMounted, scrollIntoViewOnMount } from "@/v2/effects/focus";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { font, tokens } from "@/v2/theme/tokens.stylex";
 
-export type CommandPaletteItem = PaletteCommandItem<V2IconName>;
 export type CommandPalettePlugin = PalettePlugin<V2IconName>;
 
 /**

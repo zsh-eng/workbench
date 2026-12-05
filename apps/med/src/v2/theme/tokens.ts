@@ -105,16 +105,6 @@ export const MOTION_CURVES: readonly MotionCurveSpec[] = [
     durationMs: 240,
   },
   {
-    id: "in-out",
-    token: "--ease-in-out",
-    label: "Sidebar glide",
-    p1x: 0.77,
-    p1y: 0,
-    p2x: 0.175,
-    p2y: 1,
-    durationMs: 280,
-  },
-  {
     id: "press",
     token: "--ease-press",
     label: "Tactile snap",

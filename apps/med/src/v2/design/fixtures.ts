@@ -1,5 +1,6 @@
 import type { AgentCommentThread, GitHubReviewState } from "@/v2/behaviors/comments";
-import type { DashboardSpec, NoteEntry, PullRequestDetail } from "@/v2/behaviors/connectors";
+import type { DashboardSpec } from "@/v2/behaviors/dashboard";
+import type { PullRequestDetail } from "@/v2/behaviors/pull-request";
 import type { SidebarItem } from "@/v2/behaviors/sidebar-list";
 import type { SessionTurn } from "@/v2/behaviors/stream-store";
 import type { TriggerOption } from "@/v2/behaviors/token-input";
@@ -653,7 +654,17 @@ export const SAMPLE_GITHUB_REVIEW: GitHubReviewState = {
   ],
 };
 
-export const SAMPLE_OBSIDIAN_NOTES: readonly (NoteEntry & { markdown: string })[] = [
+interface SampleNote {
+  readonly sourceId: string;
+  readonly sourceName: string;
+  readonly path: string;
+  readonly title: string;
+  readonly updatedAt: string;
+  readonly excerpt: string;
+  readonly markdown: string;
+}
+
+export const SAMPLE_OBSIDIAN_NOTES: readonly SampleNote[] = [
   {
     sourceId: "obsidian",
     sourceName: "Obsidian Vault",

@@ -498,13 +498,6 @@ export function parseUnifiedPatchToDiffFiles(
   return files;
 }
 
-/** A token count in the inspector's spend lines: 1.2k, 3.40M. */
-export function formatTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
-  return String(n);
-}
-
 /** Groups the daemon's flat review notes into v2 comment threads: a root and its replies. */
 export function mapDaemonNotesToAgentThreads(
   notes: z.infer<typeof notesSchema>["notes"],

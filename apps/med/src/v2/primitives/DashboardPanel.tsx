@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import type { DashboardSpec } from "@/v2/behaviors/connectors";
+import type { DashboardSpec } from "@/v2/behaviors/dashboard";
 import { text } from "@/v2/theme/shared";
 import { radius, tokens } from "@/v2/theme/tokens.stylex";
 

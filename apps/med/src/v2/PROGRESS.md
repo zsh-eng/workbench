@@ -24,7 +24,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 - [x] `comments.ts` — Strictly separated Local Agent Comments and connector-gated GitHub PR Review Comments.
 - [x] `markdown.ts` — Block parser for prose (moved out of `MarkdownSurface` so tests need no StyleX).
 - [x] `turn-work.ts` — The fold of a finished turn's work ("Worked for 24 min · 8 tool calls"), durations, relative time, and the rule that a notice is never the reply.
-- [x] `connectors.ts` — Multi-host `gh` CLI (`GH_HOST`), provider-agnostic Dashboard spec, Obsidian note source, and Palette plugin contracts.
+- [x] `pull-request.ts`, `dashboard.ts` — what the pull request page and a dashboard draw. (The connector and registry interfaces that nothing implemented are gone; see the overnight list.)
 - [x] Unit test suite in `apps/med/tests/v2/behaviors.test.ts` (20/20 passing; includes the turn fold, timing, and the daemon adapter).
 
 ### Layer 2: Theme and primitives (`theme/`, `primitives/`, `design/`)
@@ -100,9 +100,9 @@ No new features. Each item ends with the checks in [README.md](README.md), a fre
 
 Gate: the user asked that this work starts only when the session "Reader logo design explorations" and its subagents are quiet. Until item 1 is checked, look at that session first (`get_session`: not running, no activity for 10 minutes).
 
-- [ ] 1. Commit the work so far: StyleX and structure, data flow, the palette, lint and effects.
-- [x] 2. The browser checks are in the repository: `bun run v2:check` (`scripts/v2/validate.mjs`), 54 checks in two groups on the demo world. The demo stage no longer starts a real agent when a Claude Code session runs it (`MED_SHELL_ENVIRONMENT=0` in `scripts/explorations/stage.mjs`). Not committed yet: it goes with item 1.
-- [ ] 3. Remove dead code: exports that nothing reads (`behaviors/connectors.ts` registry types, `formatTokens`, `canUndoTokenInput`, `canRedoTokenInput`, `V2_ICON_NAMES`, `CommandPaletteItem`), then anything that falls out with them.
+- [x] 1. The work so far is committed (`535d7fb4`, `ec013d25`).
+- [x] 2. The browser checks are in the repository: `bun run v2:check` (`scripts/v2/validate.mjs`), 54 checks in two groups on the demo world. The demo stage no longer starts a real agent when a Claude Code session runs it (`MED_SHELL_ENVIRONMENT=0` in `scripts/explorations/stage.mjs`).
+- [x] 3. Dead code is out: the connector and registry interfaces and `ghCommandEnv` (nothing implemented or called them), the sidebar reducer's old drag model, repo grouping and `move-selection` (the list drags and moves by itself), two stream events, six icon names, one curve, `formatTokens`, the undo and redo probes. `stylex/no-unused` is now an error; it found no unused style.
 - [ ] 4. Split the three large primitives into parts with one job each: `SessionThreadView.tsx` (1,190 lines), `SidebarList.tsx` (1,020), `DiffViewer.tsx` (810). No change of behaviour or pixels (`v2:shots --compare`).
 - [ ] 5. `/design` Core Flows (`FlowsTab.tsx`, 1,270 lines) is a second copy of the window. Make the `app/` parts take their data as props, draw Core Flows with them on fixtures, and delete the copy and `behaviors/workspace-shell.ts`.
 - [ ] 6. The thread list registers each turn's ref again on every render (`SessionThreadView.tsx`, the inline `ref`). Measure with a trace; fix only if the trace shows a cost.
