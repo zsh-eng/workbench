@@ -105,6 +105,14 @@ Gate: the user asked that this work starts only when the session "Reader logo de
 - [x] 4. The three large primitives are split into parts with one job each; no file of theirs is over 440 lines. `SessionThreadView.tsx` composes `thread/` (turn item, work rows, review card, recap, find bar, `useVirtualTurns`, `useTurnFolds`). `SidebarList.tsx` composes `sidebar/` (row, row menu, fields, status dot, `useLiftDrag`). `DiffViewer.tsx` re-exports `diff/` (one file's hunks, the three views, the highlighter) and the types in `behaviors/diff.ts`. Screenshots are identical.
 - [x] 5. `/design` Core Flows is removed, not rebuilt: it was a fixture copy of the window (1,270 lines, old metrics), and the real window on the demo world (`v2:check`, `v2:shots`, `tour.mjs`) shows the same flows on real data paths. With it went `behaviors/workspace-shell.ts`, the stream reducer (the app builds the thread from the host's snapshot) and four fixtures. The pull request page, which the window does not have yet, is now a cell on the Elements page. To get the tab back: `git show 26fcf1f3:apps/med/src/v2/design/FlowsTab.tsx`.
 - [x] 6. A thread row has a stable ref (`thread/TurnItem.tsx`, `TurnRow`): the size observer takes a row once when it mounts. Counted on the demo thread of 4 rows: 24 registrations on open before, 4 after; 16 for two fold toggles before, 0 after. No timing was measured.
+- [x] A fresh review of the three overnight commits found no Important fault; its two nits on the design page's pull request cell are fixed (`9ecf3cf6`).
+
+Candidates for the next window, in order. Each is a cleanup, not a feature:
+
+- [ ] `CommentCards.tsx` (586 lines) has two cards, for an agent note and for a GitHub comment, that repeat the folded bar, the reply field and the header. Give them one shared frame.
+- [ ] `stylex.defaultMarker()` is the hover marker of more than one nested component (see Drift). Give each its own `defineMarker`.
+- [ ] A long-thread fixture for `v2:check`, so that the virtual window has a browser check.
+- [ ] The row of a sidebar drag is not the same DOM element after the drop (seen in a check, also before the split). It has no visible fault; find why before relying on it.
 
 ---
 
