@@ -65,13 +65,28 @@ const FLOW_PRESETS: readonly { id: FlowPresetId; label: string; note: string }[]
 ];
 
 const RIGHT_PANELS: readonly { id: RightPanelKind; icon: V2IconName; label: string }[] = [
-  { id: "changes", icon: "changes", label: "Changes" },
+  { id: "inspector", icon: "thread", label: "Thread inspector" },
   { id: "review", icon: "review", label: "Review" },
+  { id: "changes", icon: "changes", label: "Changes" },
   { id: "pr", icon: "pr", label: "PR" },
   { id: "comments", icon: "comments", label: "Comments" },
   { id: "dashboard", icon: "dashboard", label: "Dashboard" },
   { id: "files", icon: "files", label: "Notes" },
 ];
+
+const INSPECTOR_REVIEWS = [
+  {
+    id: "rev-prebound-1",
+    title: "Prebound bootstrap & restart",
+    meta: "3 files new",
+    unread: true,
+  },
+  { id: "rev-scroll", title: "Decouple thread scroll anchor", meta: "Today", unread: true },
+  { id: "rev-tokens", title: "Token input undo & select-all", meta: "Yesterday", unread: true },
+  { id: "rev-sidebar", title: "Sidebar lift-up drag & glide", meta: "2 Dec", unread: false },
+  { id: "rev-comments", title: "Foldable Slack-style comments", meta: "1 Dec", unread: false },
+  { id: "rev-pr", title: "GitHub PR timeline & checks", meta: "29 Nov", unread: false },
+] as const;
 
 export function FlowsTab() {
   const [preset, setPreset] = useState<FlowPresetId>("session");
@@ -158,6 +173,7 @@ export function FlowsTab() {
       dispatchShell({ type: "select-workspace", workspaceId: "ws-restart" });
       dispatchSidebar({ type: "select", id: "ws-restart" });
       dispatchShell({ type: "set-main-view", view: { kind: "thread", threadId: "ws-restart" } });
+      dispatchShell({ type: "open-right-panel", panel: "inspector" });
     } else if (id === "guided-review") {
       dispatchShell({ type: "select-workspace", workspaceId: "ws-restart" });
       dispatchSidebar({ type: "select", id: "ws-restart" });
@@ -363,150 +379,106 @@ export function FlowsTab() {
 
       <div style={{ fontSize: 12, color: "var(--v2-muted)" }}>{activePresetInfo.note}</div>
 
-      {/* Live App Shell Frame (preserving Med's clean spatial hierarchy without extra clutter) */}
+      {/* 1:1 Original Med App Shell Frame (full-height left sidebar, 44px top workspace bar, zero bottom rail) */}
       <div
         data-slot="v2-app-shell"
         style={{
           position: "relative",
-          height: 680,
-          borderRadius: "var(--v2-radius-lg)",
+          height: 700,
+          borderRadius: 12,
           border: "1px solid var(--v2-line-strong)",
           background: "var(--v2-canvas)",
           overflow: "hidden",
           display: "flex",
-          flexDirection: "column",
         }}
       >
-        {/* Top quiet workspace bar */}
-        <header
-          style={{
-            height: 40,
-            flexShrink: 0,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 10,
-            padding: "0 10px",
-            borderBottom: "1px solid var(--v2-line)",
-            background: "var(--v2-panel)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <button
-              type="button"
-              className="v2-icon-btn"
-              data-active={shell.leftSidebarOpen ? "true" : "false"}
-              aria-label="Toggle sidebar"
-              onClick={() => dispatchShell({ type: "toggle-left-sidebar" })}
-            >
-              <V2Icon name="sidebar-left" size={15} />
-            </button>
-
-            {/* Deterministic Repo + Branch pickers (immune to right-panel switches) */}
-            <select
-              aria-label="Active repository"
-              value={ws.repoId}
-              onChange={(event) => {
-                const repo =
-                  SAMPLE_REPOS.find((r) => r.id === event.target.value) ?? SAMPLE_REPOS[0];
-                dispatchShell({ type: "set-repo", repoId: repo.id, branch: repo.branches[0] });
-              }}
+        {/* Full-height Left Sidebar matching original Med */}
+        {shell.leftSidebarOpen && (
+          <aside
+            style={{
+              width: 244,
+              flexShrink: 0,
+              borderRight: "1px solid var(--v2-line)",
+              background: "var(--v2-panel)",
+              display: "flex",
+              flexDirection: "column",
+              minHeight: 0,
+            }}
+          >
+            {/* Sidebar top row aligned with 44px workspace bar */}
+            <div
               style={{
-                height: 26,
-                padding: "0 8px",
-                borderRadius: 6,
-                border: 0,
-                background: "var(--v2-fill)",
-                color: "var(--v2-text)",
-                fontFamily: "var(--v2-font-ui)",
-                fontSize: 12.5,
-                fontWeight: 520,
-                cursor: "pointer",
-                outline: "none",
-              }}
-            >
-              {SAMPLE_REPOS.map((repo) => (
-                <option key={repo.id} value={repo.id}>
-                  {repo.name}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Active branch"
-              value={ws.branch}
-              onChange={(event) =>
-                dispatchShell({ type: "set-branch", branch: event.target.value })
-              }
-              className="v2-mono"
-              style={{
-                height: 26,
-                padding: "0 8px",
-                borderRadius: 6,
-                border: 0,
-                background: "transparent",
-                color: "var(--v2-muted)",
-                fontSize: 11.5,
-                cursor: "pointer",
-                outline: "none",
-              }}
-            >
-              {currentRepo.branches.map((branch) => (
-                <option key={branch} value={branch}>
-                  {branch}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Right sidebar panel icon strip — decoupled from repo/branch */}
-          <div style={{ display: "flex", alignItems: "center", gap: 3 }}>
-            {RIGHT_PANELS.map((panel) => {
-              const active = ws.rightSidebarOpen && ws.rightPanel === panel.id;
-              return (
-                <button
-                  key={panel.id}
-                  type="button"
-                  className="v2-icon-btn"
-                  data-active={active ? "true" : "false"}
-                  title={panel.label}
-                  aria-label={`${panel.label} panel`}
-                  onClick={() => dispatchShell({ type: "select-right-panel", panel: panel.id })}
-                >
-                  <V2Icon name={panel.icon} size={14} />
-                </button>
-              );
-            })}
-            <span style={{ width: 1, height: 16, background: "var(--v2-line)", margin: "0 4px" }} />
-            <button
-              type="button"
-              className="v2-icon-btn"
-              data-active={ws.rightSidebarOpen ? "true" : "false"}
-              aria-label="Toggle secondary sidebar"
-              onClick={() => dispatchShell({ type: "toggle-right-sidebar" })}
-            >
-              <V2Icon name="sidebar-right" size={15} />
-            </button>
-          </div>
-        </header>
-
-        {/* Body: Left Sidebar + Focused Main + Independent Right Sidebar */}
-        <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-          {shell.leftSidebarOpen && (
-            <aside
-              style={{
-                width: 264,
+                height: 44,
                 flexShrink: 0,
-                borderRight: "1px solid var(--v2-line)",
-                background: "var(--v2-panel)",
-                padding: 10,
-                overflowY: "auto",
                 display: "flex",
-                flexDirection: "column",
-                justifyContent: "space-between",
-                gap: 12,
+                alignItems: "center",
+                gap: 2,
+                padding: "0 10px",
+                color: "var(--v2-muted)",
               }}
             >
+              <button
+                type="button"
+                className="v2-icon-btn"
+                aria-label="Hide sidebar"
+                onClick={() => dispatchShell({ type: "toggle-left-sidebar" })}
+              >
+                <V2Icon name="sidebar-left" size={15} />
+              </button>
+              <button type="button" className="v2-icon-btn" aria-label="Back" disabled>
+                <V2Icon name="arrow-left" size={14} />
+              </button>
+              <button type="button" className="v2-icon-btn" aria-label="Forward" disabled>
+                <V2Icon name="arrow-right" size={14} />
+              </button>
+            </div>
+
+            {/* Quiet top actions (+ New, Notifications — no Superagent) */}
+            <div style={{ padding: "0 8px 6px", display: "flex", flexDirection: "column", gap: 1 }}>
+              <button
+                type="button"
+                className="v2-btn v2-btn-ghost"
+                style={{
+                  height: 32,
+                  padding: "0 10px",
+                  justifyContent: "flex-start",
+                  gap: 9,
+                  fontSize: 13,
+                  color: "var(--v2-text)",
+                }}
+                onClick={() => applyPreset("session")}
+              >
+                <V2Icon name="plus" size={14} style={{ color: "var(--v2-muted)" }} />
+                <span>New</span>
+              </button>
+              <button
+                type="button"
+                className="v2-btn v2-btn-ghost"
+                style={{
+                  height: 32,
+                  padding: "0 10px",
+                  justifyContent: "flex-start",
+                  gap: 9,
+                  fontSize: 13,
+                  color: "var(--v2-text)",
+                }}
+                onClick={() => dispatchShell({ type: "open-palette" })}
+              >
+                <V2Icon name="bell" size={14} style={{ color: "var(--v2-muted)" }} />
+                <span style={{ flex: 1, textAlign: "left" }}>Notifications</span>
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: "50%",
+                    background: "var(--v2-accent)",
+                  }}
+                />
+              </button>
+            </div>
+
+            {/* Flat Pinned + Recent list with 1:1 pointer lift-up drag-and-drop */}
+            <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 8px" }}>
               <SidebarList
                 state={sidebar}
                 dispatch={dispatchSidebar}
@@ -514,128 +486,564 @@ export function FlowsTab() {
                   dispatchShell({ type: "select-workspace", workspaceId: item.id })
                 }
               />
+            </div>
 
-              {/* Quiet footer shortcuts matching Med's existing calm design */}
-              <div
+            {/* Bottom quiet navigation links (matching original Med — no bottom status rail) */}
+            <div
+              style={{ padding: "8px 8px 10px", display: "flex", flexDirection: "column", gap: 1 }}
+            >
+              {(
+                [
+                  {
+                    icon: "history",
+                    label: "Archived",
+                    run: () => dispatchShell({ type: "open-palette" }),
+                  },
+                  { icon: "pr", label: "Pull requests", run: () => applyPreset("github-pr") },
+                  {
+                    icon: "dashboard",
+                    label: "Dashboards",
+                    run: () => dispatchShell({ type: "open-right-panel", panel: "dashboard" }),
+                  },
+                  {
+                    icon: "note",
+                    label: "Notes",
+                    run: () => dispatchShell({ type: "open-palette", pluginId: "obsidian" }),
+                  },
+                  {
+                    icon: "settings",
+                    label: "Settings",
+                    run: () => dispatchShell({ type: "open-palette" }),
+                  },
+                ] as const
+              ).map((entry) => (
+                <button
+                  key={entry.label}
+                  type="button"
+                  className="v2-btn v2-btn-ghost"
+                  style={{
+                    height: 30,
+                    padding: "0 10px",
+                    justifyContent: "flex-start",
+                    gap: 9,
+                    fontSize: 13,
+                    color: "var(--v2-muted)",
+                  }}
+                  onClick={entry.run}
+                >
+                  <V2Icon name={entry.icon} size={14} />
+                  <span>{entry.label}</span>
+                </button>
+              ))}
+            </div>
+          </aside>
+        )}
+
+        {/* Right Workspace Area: 44px Top Bar + Main Canvas + Right Sidebar */}
+        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <header
+            style={{
+              height: 44,
+              flexShrink: 0,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              padding: "0 14px",
+              borderBottom: "1px solid var(--v2-line)",
+              background: "var(--v2-canvas)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+              {!shell.leftSidebarOpen && (
+                <button
+                  type="button"
+                  className="v2-icon-btn"
+                  aria-label="Show sidebar"
+                  onClick={() => dispatchShell({ type: "toggle-left-sidebar" })}
+                >
+                  <V2Icon name="sidebar-left" size={15} />
+                </button>
+              )}
+
+              {/* Quiet inline repo + branch header matching original Med */}
+              <button
+                type="button"
+                className="v2-btn v2-btn-ghost"
+                aria-label={`Repository: ${currentRepo.name}`}
+                title="Switch repository"
                 style={{
-                  borderTop: "1px solid var(--v2-line)",
-                  paddingTop: 8,
+                  height: 28,
+                  padding: "0 6px",
+                  fontSize: 13,
+                  fontWeight: 560,
+                  color: "var(--v2-text)",
+                }}
+                onClick={() => {
+                  const idx = SAMPLE_REPOS.findIndex((r) => r.id === ws.repoId);
+                  const next = SAMPLE_REPOS[(idx + 1) % SAMPLE_REPOS.length]!;
+                  dispatchShell({ type: "set-repo", repoId: next.id, branch: next.branches[0] });
+                }}
+              >
+                {currentRepo.name}
+              </button>
+              <button
+                type="button"
+                className="v2-btn v2-btn-ghost"
+                aria-label={`Branch: ${ws.branch}`}
+                title="Switch branch"
+                style={{
+                  height: 28,
+                  padding: "0 6px",
+                  fontSize: 12.5,
+                  color: "var(--v2-muted)",
+                  gap: 5,
+                }}
+                onClick={() => {
+                  const branches: readonly string[] = currentRepo.branches;
+                  const idx = branches.indexOf(ws.branch);
+                  const next = branches[(idx + 1) % branches.length]!;
+                  dispatchShell({ type: "set-branch", branch: next });
+                }}
+              >
+                <V2Icon name="branch" size={13} style={{ color: "var(--v2-faint)" }} />
+                <span>{ws.branch}</span>
+              </button>
+              {statusBanner && (
+                <span style={{ fontSize: 12, color: "var(--v2-accent)" }}>· {statusBanner}</span>
+              )}
+            </div>
+
+            {/* Quiet borderless icon strip matching original Med top-right */}
+            <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+              {RIGHT_PANELS.map((panel) => {
+                const active = ws.rightSidebarOpen && ws.rightPanel === panel.id;
+                return (
+                  <button
+                    key={panel.id}
+                    type="button"
+                    className="v2-icon-btn"
+                    data-active={active ? "true" : "false"}
+                    title={panel.label}
+                    aria-label={`${panel.label} panel`}
+                    onClick={() => dispatchShell({ type: "select-right-panel", panel: panel.id })}
+                  >
+                    <V2Icon name={panel.icon} size={15} />
+                  </button>
+                );
+              })}
+              <span
+                style={{ width: 1, height: 15, background: "var(--v2-line)", margin: "0 4px" }}
+              />
+              <button
+                type="button"
+                className="v2-icon-btn"
+                data-active={ws.rightSidebarOpen ? "true" : "false"}
+                aria-label="Toggle secondary sidebar"
+                onClick={() => dispatchShell({ type: "toggle-right-sidebar" })}
+              >
+                <V2Icon name="sidebar-right" size={15} />
+              </button>
+            </div>
+          </header>
+
+          {/* Main + Right Sidebar body (stretches cleanly to bottom — zero bottom rail!) */}
+          <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
+            <main style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto" }}>
+              {ws.mainView.kind === "thread" && (
+                <SessionThreadView
+                  store={stream}
+                  triggerOptions={SAMPLE_TRIGGER_OPTIONS}
+                  height="100%"
+                  reviewDock={{
+                    reviewId: "rev-prebound-1",
+                    files: 3,
+                    added: 142,
+                    removed: 28,
+                  }}
+                  onSend={(payload) => {
+                    dispatchStream({
+                      type: "user-turn",
+                      id: `u-${Date.now()}`,
+                      createdAt: "just now",
+                      text: payload.text,
+                    });
+                    startStreamReplay();
+                  }}
+                  onStop={stopReplay}
+                  onOpenReview={(reviewId) =>
+                    dispatchShell({ type: "attach-review", reviewId, openPanel: true })
+                  }
+                  onWikiLink={openNoteByName}
+                />
+              )}
+
+              {ws.mainView.kind === "pull-request" && (
+                <div style={{ padding: "18px 22px" }}>
+                  <PullRequestView
+                    pr={SAMPLE_PR_DETAIL}
+                    files={SAMPLE_DIFF_FILES}
+                    review={ghReview}
+                    onToggleConnector={() =>
+                      dispatchGh({
+                        type: "set-connector",
+                        ready: !ghReview.connectorReady,
+                        viewerLogin: "zsheng",
+                      })
+                    }
+                    onAddGitHubComment={(path, line, body) =>
+                      dispatchGh({
+                        type: "add-pending",
+                        id: `gh-${Date.now()}`,
+                        prNumber: SAMPLE_PR_DETAIL.number,
+                        path,
+                        line,
+                        body,
+                        createdAt: "just now",
+                      })
+                    }
+                    onReplyGitHub={(threadId, body) =>
+                      dispatchGh({
+                        type: "reply",
+                        threadId,
+                        replyId: `gh-r-${Date.now()}`,
+                        body,
+                        createdAt: "just now",
+                      })
+                    }
+                    onToggleResolveGitHub={(threadId) =>
+                      dispatchGh({ type: "toggle-resolve", threadId })
+                    }
+                    onSubmitReview={(event) =>
+                      dispatchGh({ type: "submit-review", event, submittedAt: "just now" })
+                    }
+                    onOpenInThread={() => applyPreset("session")}
+                  />
+                </div>
+              )}
+
+              {ws.mainView.kind === "diff" && (
+                <div
+                  style={{
+                    padding: "16px 20px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 12,
+                  }}
+                >
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <button
+                      type="button"
+                      className={`v2-btn ${diffSubMode === "branch" ? "v2-btn-primary" : ""}`}
+                      onClick={() => setDiffSubMode("branch")}
+                    >
+                      Working / Branch Diff
+                    </button>
+                    <button
+                      type="button"
+                      className={`v2-btn ${diffSubMode === "commit" ? "v2-btn-primary" : ""}`}
+                      onClick={() => setDiffSubMode("commit")}
+                    >
+                      Commit Diff
+                    </button>
+                  </div>
+                  {diffSubMode === "branch" ? (
+                    <BranchDiffView
+                      baseRef="main"
+                      headRef={ws.branch}
+                      files={branchFiles}
+                      onToggleStage={(path) =>
+                        setBranchFiles((prev) =>
+                          prev.map((f) => (f.path === path ? { ...f, staged: !f.staged } : f)),
+                        )
+                      }
+                      onCommit={(msg) => {
+                        setStatusBanner(`Committed "${msg}" on ${ws.branch}`);
+                        setBranchFiles((prev) => prev.map((f) => ({ ...f, staged: false })));
+                      }}
+                    />
+                  ) : (
+                    <CommitDiffView commit={SAMPLE_COMMIT_DIFF} />
+                  )}
+                </div>
+              )}
+
+              {ws.mainView.kind === "note" && (
+                <div style={{ padding: "18px 24px" }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingBottom: 10,
+                      marginBottom: 14,
+                      borderBottom: "1px solid var(--v2-line)",
+                      fontSize: 12,
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 6,
+                          fontWeight: 520,
+                          color: "var(--v2-text)",
+                        }}
+                      >
+                        <V2Icon name="note" size={13} style={{ color: "var(--v2-muted)" }} />
+                        {activeNote.sourceName}
+                      </span>
+                      <span className="v2-mono" style={{ color: "var(--v2-faint)" }}>
+                        {activeNote.path}
+                      </span>
+                    </div>
+                    <span style={{ color: "var(--v2-faint)" }}>{activeNote.updatedAt}</span>
+                  </div>
+                  <MarkdownSurface markdown={activeNote.markdown} onWikiLink={openNoteByName} />
+                </div>
+              )}
+            </main>
+
+            {/* Independent Right Secondary Sidebar */}
+            {ws.rightSidebarOpen && (
+              <aside
+                data-slot="right-sidebar"
+                data-panel={ws.rightPanel}
+                style={{
+                  width: ws.rightPanel === "inspector" ? 284 : 440,
+                  flexShrink: 0,
+                  borderLeft: "1px solid var(--v2-line)",
+                  background:
+                    ws.rightPanel === "inspector" ? "var(--v2-canvas)" : "var(--v2-panel)",
+                  padding: ws.rightPanel === "inspector" ? "14px 14px 12px" : 12,
+                  overflowY: "auto",
                   display: "flex",
                   flexDirection: "column",
-                  gap: 2,
                 }}
               >
-                <button
-                  type="button"
-                  className="v2-btn v2-btn-ghost"
-                  style={{ justifyContent: "flex-start" }}
-                  onClick={() => applyPreset("github-pr")}
-                >
-                  <V2Icon name="pr" size={13} />
-                  Pull requests
-                </button>
-                <button
-                  type="button"
-                  className="v2-btn v2-btn-ghost"
-                  style={{ justifyContent: "flex-start" }}
-                  onClick={() => dispatchShell({ type: "open-palette", pluginId: "obsidian" })}
-                >
-                  <V2Icon name="note" size={13} />
-                  Obsidian notes
-                </button>
-              </div>
-            </aside>
-          )}
-
-          {/* Main focused canvas */}
-          <main style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto" }}>
-            {ws.mainView.kind === "thread" && (
-              <SessionThreadView
-                store={stream}
-                triggerOptions={SAMPLE_TRIGGER_OPTIONS}
-                height="100%"
-                onSend={(payload) => {
-                  dispatchStream({
-                    type: "user-turn",
-                    id: `u-${Date.now()}`,
-                    createdAt: "just now",
-                    text: payload.text,
-                  });
-                  startStreamReplay();
-                }}
-                onStop={stopReplay}
-                onOpenReview={(reviewId) =>
-                  dispatchShell({ type: "attach-review", reviewId, openPanel: true })
-                }
-                onWikiLink={openNoteByName}
-              />
-            )}
-
-            {ws.mainView.kind === "pull-request" && (
-              <div style={{ padding: "18px 22px" }}>
-                <PullRequestView
-                  pr={SAMPLE_PR_DETAIL}
-                  files={SAMPLE_DIFF_FILES}
-                  review={ghReview}
-                  onToggleConnector={() =>
-                    dispatchGh({
-                      type: "set-connector",
-                      ready: !ghReview.connectorReady,
-                      viewerLogin: "zsheng",
-                    })
-                  }
-                  onAddGitHubComment={(path, line, body) =>
-                    dispatchGh({
-                      type: "add-pending",
-                      id: `gh-${Date.now()}`,
-                      prNumber: SAMPLE_PR_DETAIL.number,
-                      path,
-                      line,
-                      body,
-                      createdAt: "just now",
-                    })
-                  }
-                  onReplyGitHub={(threadId, body) =>
-                    dispatchGh({
-                      type: "reply",
-                      threadId,
-                      replyId: `gh-r-${Date.now()}`,
-                      body,
-                      createdAt: "just now",
-                    })
-                  }
-                  onToggleResolveGitHub={(threadId) =>
-                    dispatchGh({ type: "toggle-resolve", threadId })
-                  }
-                  onSubmitReview={(event) =>
-                    dispatchGh({ type: "submit-review", event, submittedAt: "just now" })
-                  }
-                  onOpenInThread={() => applyPreset("session")}
-                />
-              </div>
-            )}
-
-            {ws.mainView.kind === "diff" && (
-              <div
-                style={{ padding: "16px 20px", display: "flex", flexDirection: "column", gap: 12 }}
-              >
-                <div style={{ display: "flex", gap: 6 }}>
-                  <button
-                    type="button"
-                    className={`v2-btn ${diffSubMode === "branch" ? "v2-btn-primary" : ""}`}
-                    onClick={() => setDiffSubMode("branch")}
+                {ws.rightPanel === "inspector" && (
+                  <div
+                    style={{
+                      flex: 1,
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: 18,
+                      fontSize: 13,
+                    }}
                   >
-                    Working / Branch Diff
-                  </button>
-                  <button
-                    type="button"
-                    className={`v2-btn ${diffSubMode === "commit" ? "v2-btn-primary" : ""}`}
-                    onClick={() => setDiffSubMode("commit")}
-                  >
-                    Commit Diff
-                  </button>
-                </div>
-                {diffSubMode === "branch" ? (
+                    {/* Thread section */}
+                    <div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 500,
+                          color: "var(--v2-muted)",
+                          marginBottom: 8,
+                        }}
+                      >
+                        Thread
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <V2Icon name="repo" size={14} style={{ color: "var(--v2-faint)" }} />
+                          <span>{currentRepo.name}</span>
+                        </div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <V2Icon name="branch" size={14} style={{ color: "var(--v2-faint)" }} />
+                          <span style={{ color: "var(--v2-text)" }}>{ws.branch}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Agent section */}
+                    <div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 500,
+                          color: "var(--v2-muted)",
+                          marginBottom: 8,
+                        }}
+                      >
+                        Agent
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <V2Icon name="sparkle" size={14} style={{ color: "var(--v2-muted)" }} />
+                        <span style={{ flex: 1 }}>Claude Opus</span>
+                        <span style={{ fontSize: 12, color: "var(--v2-faint)" }}>
+                          {stream.status === "streaming" ? "Running" : "Not running"}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Reviews list matching original Med right rail */}
+                    <div style={{ flex: 1, minHeight: 0 }}>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 500,
+                          color: "var(--v2-muted)",
+                          marginBottom: 6,
+                        }}
+                      >
+                        Reviews
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                        {INSPECTOR_REVIEWS.map((rev, idx) => {
+                          const isCurrent = ws.activeReviewId
+                            ? ws.activeReviewId === rev.id
+                            : idx === 0;
+                          return (
+                            <button
+                              key={rev.id}
+                              type="button"
+                              onClick={() =>
+                                dispatchShell({
+                                  type: "attach-review",
+                                  reviewId: rev.id,
+                                  openPanel: true,
+                                })
+                              }
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 8,
+                                height: 30,
+                                padding: "0 8px",
+                                marginInline: -8,
+                                border: 0,
+                                borderRadius: 7,
+                                background: isCurrent ? "var(--v2-fill)" : "transparent",
+                                color: "var(--v2-text)",
+                                fontFamily: "var(--v2-font-ui)",
+                                fontSize: 12.5,
+                                textAlign: "left",
+                                cursor: "pointer",
+                              }}
+                            >
+                              <V2Icon
+                                name="review"
+                                size={13}
+                                style={{ color: "var(--v2-faint)" }}
+                              />
+                              <span
+                                style={{
+                                  flex: 1,
+                                  minWidth: 0,
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {rev.title}
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: 11.5,
+                                  color: "var(--v2-faint)",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {rev.meta}
+                              </span>
+                              {rev.unread && !isCurrent && (
+                                <span
+                                  style={{
+                                    width: 6,
+                                    height: 6,
+                                    borderRadius: "50%",
+                                    background: "var(--v2-accent)",
+                                    flexShrink: 0,
+                                  }}
+                                />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* Spend footer inside right inspector */}
+                    <div
+                      style={{
+                        borderTop: "1px solid var(--v2-line)",
+                        paddingTop: 10,
+                        fontSize: 12,
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          marginBottom: 4,
+                        }}
+                      >
+                        <span style={{ color: "var(--v2-muted)", fontWeight: 500 }}>Spend</span>
+                        <span className="v2-num" style={{ color: "var(--v2-text)" }}>
+                          $14.20
+                        </span>
+                      </div>
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          fontSize: 11.5,
+                          color: "var(--v2-faint)",
+                        }}
+                      >
+                        <span>Claude Opus</span>
+                        <span className="v2-num">$14.20</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {ws.rightPanel === "review" && (
+                  <GuidedReviewView
+                    review={SAMPLE_GUIDED_REVIEW}
+                    agentComments={agentComments}
+                    onAddAgentComment={(path, line, body) =>
+                      dispatchAgent({
+                        type: "add-draft",
+                        id: `ac-${Date.now()}`,
+                        path,
+                        line,
+                        body,
+                        createdAt: "just now",
+                      })
+                    }
+                    onSendAgentComment={(id) => {
+                      dispatchAgent({ type: "send-to-agent", ids: [id] });
+                      const timer = window.setTimeout(() => {
+                        dispatchAgent({
+                          type: "agent-reply",
+                          threadId: id,
+                          replyId: `reply-${Date.now()}`,
+                          agentName: "Claude Opus",
+                          body: "Updated and verified via unit tests.",
+                          createdAt: "just now",
+                        });
+                      }, 300);
+                      replyTimersRef.current.push(timer);
+                    }}
+                    onUserReplyAgent={(threadId, body) =>
+                      dispatchAgent({
+                        type: "user-reply",
+                        threadId,
+                        replyId: `u-${Date.now()}`,
+                        body,
+                        createdAt: "just now",
+                      })
+                    }
+                    onToggleResolveAgent={(threadId) =>
+                      dispatchAgent({ type: "toggle-resolve", threadId })
+                    }
+                  />
+                )}
+                {ws.rightPanel === "changes" && (
                   <BranchDiffView
                     baseRef="main"
                     headRef={ws.branch}
@@ -645,233 +1053,86 @@ export function FlowsTab() {
                         prev.map((f) => (f.path === path ? { ...f, staged: !f.staged } : f)),
                       )
                     }
-                    onCommit={(msg) => {
-                      setStatusBanner(`Committed "${msg}" on ${ws.branch}`);
-                      setBranchFiles((prev) => prev.map((f) => ({ ...f, staged: false })));
-                    }}
                   />
-                ) : (
-                  <CommitDiffView commit={SAMPLE_COMMIT_DIFF} />
                 )}
-              </div>
-            )}
-
-            {ws.mainView.kind === "note" && (
-              <div style={{ padding: "18px 24px" }}>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    paddingBottom: 10,
-                    marginBottom: 14,
-                    borderBottom: "1px solid var(--v2-line)",
-                    fontSize: 12,
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 6,
-                        fontWeight: 520,
-                        color: "var(--v2-text)",
-                      }}
-                    >
-                      <V2Icon name="note" size={13} style={{ color: "var(--v2-muted)" }} />
-                      {activeNote.sourceName}
-                    </span>
-                    <span className="v2-mono" style={{ color: "var(--v2-faint)" }}>
-                      {activeNote.path}
-                    </span>
+                {ws.rightPanel === "dashboard" && <DashboardPanel spec={SAMPLE_DASHBOARD} />}
+                {ws.rightPanel === "comments" && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 550 }}>Comments</div>
+                    {agentComments.map((thread) => (
+                      <AgentCommentCard
+                        key={thread.id}
+                        thread={thread}
+                        showLocation
+                        onSendToAgent={(id) => dispatchAgent({ type: "send-to-agent", ids: [id] })}
+                        onToggleResolve={(id) =>
+                          dispatchAgent({ type: "toggle-resolve", threadId: id })
+                        }
+                      />
+                    ))}
                   </div>
-                  <span style={{ color: "var(--v2-faint)" }}>{activeNote.updatedAt}</span>
-                </div>
-                <MarkdownSurface markdown={activeNote.markdown} onWikiLink={openNoteByName} />
-              </div>
-            )}
-          </main>
-
-          {/* Independent Right Secondary Sidebar */}
-          {ws.rightSidebarOpen && (
-            <aside
-              data-slot="right-sidebar"
-              data-panel={ws.rightPanel}
-              style={{
-                width: 440,
-                flexShrink: 0,
-                borderLeft: "1px solid var(--v2-line)",
-                background: "var(--v2-panel)",
-                padding: 12,
-                overflowY: "auto",
-              }}
-            >
-              {ws.rightPanel === "review" && (
-                <GuidedReviewView
-                  review={SAMPLE_GUIDED_REVIEW}
-                  agentComments={agentComments}
-                  onAddAgentComment={(path, line, body) =>
-                    dispatchAgent({
-                      type: "add-draft",
-                      id: `ac-${Date.now()}`,
-                      path,
-                      line,
-                      body,
-                      createdAt: "just now",
-                    })
-                  }
-                  onSendAgentComment={(id) => {
-                    dispatchAgent({ type: "send-to-agent", ids: [id] });
-                    const timer = window.setTimeout(() => {
-                      dispatchAgent({
-                        type: "agent-reply",
-                        threadId: id,
-                        replyId: `reply-${Date.now()}`,
-                        agentName: "Claude Opus",
-                        body: "Updated and verified via unit tests.",
-                        createdAt: "just now",
-                      });
-                    }, 300);
-                    replyTimersRef.current.push(timer);
-                  }}
-                  onUserReplyAgent={(threadId, body) =>
-                    dispatchAgent({
-                      type: "user-reply",
-                      threadId,
-                      replyId: `u-${Date.now()}`,
-                      body,
-                      createdAt: "just now",
-                    })
-                  }
-                  onToggleResolveAgent={(threadId) =>
-                    dispatchAgent({ type: "toggle-resolve", threadId })
-                  }
-                />
-              )}
-              {ws.rightPanel === "changes" && (
-                <BranchDiffView
-                  baseRef="main"
-                  headRef={ws.branch}
-                  files={branchFiles}
-                  onToggleStage={(path) =>
-                    setBranchFiles((prev) =>
-                      prev.map((f) => (f.path === path ? { ...f, staged: !f.staged } : f)),
-                    )
-                  }
-                />
-              )}
-              {ws.rightPanel === "dashboard" && <DashboardPanel spec={SAMPLE_DASHBOARD} />}
-              {ws.rightPanel === "comments" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 550 }}>Comments</div>
-                  {agentComments.map((thread) => (
-                    <AgentCommentCard
-                      key={thread.id}
-                      thread={thread}
-                      showLocation
-                      onSendToAgent={(id) => dispatchAgent({ type: "send-to-agent", ids: [id] })}
-                      onToggleResolve={(id) =>
-                        dispatchAgent({ type: "toggle-resolve", threadId: id })
-                      }
-                    />
-                  ))}
-                </div>
-              )}
-              {ws.rightPanel === "pr" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600 }}>Linked Enterprise PR</div>
-                  <div
-                    style={{
-                      padding: 12,
-                      borderRadius: "var(--v2-radius-md)",
-                      border: "1px solid var(--v2-gh-border)",
-                      background: "var(--v2-gh-bg)",
-                      fontSize: 12.5,
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                      #{SAMPLE_PR_DETAIL.number} {SAMPLE_PR_DETAIL.title}
-                    </div>
+                )}
+                {ws.rightPanel === "pr" && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 550 }}>Pull request</div>
                     <div
-                      className="v2-mono"
-                      style={{ fontSize: 11, color: "var(--v2-muted)", marginBottom: 10 }}
-                    >
-                      {SAMPLE_PR_DETAIL.host}/{SAMPLE_PR_DETAIL.owner}/{SAMPLE_PR_DETAIL.repo}
-                    </div>
-                    <button
-                      type="button"
-                      className="v2-btn v2-btn-primary"
-                      onClick={() => applyPreset("github-pr")}
-                    >
-                      Open full PR view
-                    </button>
-                  </div>
-                </div>
-              )}
-              {ws.rightPanel === "files" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 4 }}>
-                    Obsidian Notes
-                  </div>
-                  {SAMPLE_OBSIDIAN_NOTES.map((note) => (
-                    <button
-                      key={note.path}
-                      type="button"
-                      onClick={() => openNoteByName(note.path)}
                       style={{
-                        padding: "8px 10px",
-                        borderRadius: "var(--v2-radius-sm)",
-                        border: "1px solid var(--v2-line)",
-                        background: "var(--v2-canvas)",
-                        color: "var(--v2-text)",
-                        textAlign: "left",
-                        cursor: "pointer",
+                        padding: 12,
+                        borderRadius: 10,
+                        border: "1px solid var(--v2-gh-border)",
+                        background: "var(--v2-gh-bg)",
+                        fontSize: 12.5,
                       }}
                     >
-                      <div style={{ fontSize: 12.5, fontWeight: 550 }}>{note.title}</div>
-                      <div className="v2-mono" style={{ fontSize: 11, color: "var(--v2-faint)" }}>
-                        {note.path}
+                      <div style={{ fontWeight: 550, marginBottom: 4 }}>
+                        #{SAMPLE_PR_DETAIL.number} {SAMPLE_PR_DETAIL.title}
                       </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </aside>
-          )}
+                      <div
+                        className="v2-mono"
+                        style={{ fontSize: 11, color: "var(--v2-faint)", marginBottom: 10 }}
+                      >
+                        {SAMPLE_PR_DETAIL.owner}/{SAMPLE_PR_DETAIL.repo}
+                      </div>
+                      <button
+                        type="button"
+                        className="v2-btn v2-btn-primary"
+                        onClick={() => applyPreset("github-pr")}
+                      >
+                        Open PR
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {ws.rightPanel === "files" && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 550, marginBottom: 4 }}>Notes</div>
+                    {SAMPLE_OBSIDIAN_NOTES.map((note) => (
+                      <button
+                        key={note.path}
+                        type="button"
+                        onClick={() => openNoteByName(note.path)}
+                        style={{
+                          padding: "8px 10px",
+                          borderRadius: 8,
+                          border: "1px solid var(--v2-line)",
+                          background: "var(--v2-canvas)",
+                          color: "var(--v2-text)",
+                          textAlign: "left",
+                          cursor: "pointer",
+                        }}
+                      >
+                        <div style={{ fontSize: 12.5, fontWeight: 520 }}>{note.title}</div>
+                        <div className="v2-mono" style={{ fontSize: 11, color: "var(--v2-faint)" }}>
+                          {note.path}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </aside>
+            )}
+          </div>
         </div>
-
-        {/* Quiet Bottom Bar */}
-        <footer
-          style={{
-            height: 26,
-            flexShrink: 0,
-            padding: "0 12px",
-            borderTop: "1px solid var(--v2-line)",
-            background: "var(--v2-panel)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            fontSize: 11,
-            color: "var(--v2-muted)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-              <span
-                style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--v2-green)" }}
-              />
-              Ready
-            </span>
-            <span className="v2-mono" style={{ color: "var(--v2-faint)" }}>
-              {currentRepo.name} · {ws.branch}
-            </span>
-            {statusBanner && <span style={{ color: "var(--v2-accent)" }}>· {statusBanner}</span>}
-          </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--v2-faint)" }}>
-            <span>⌘K Palette</span>
-          </div>
-        </footer>
 
         {/* Extensible Plugin Command Palette */}
         {shell.paletteOpen && (

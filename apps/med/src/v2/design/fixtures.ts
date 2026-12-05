@@ -80,7 +80,7 @@ export const SAMPLE_WORKSPACES: readonly WorkspaceContext[] = [
     branch: "feat/fast-restart",
     mainView: { kind: "thread", threadId: "ws-restart" },
     rightSidebarOpen: true,
-    rightPanel: "review",
+    rightPanel: "inspector",
     activeReviewId: "rev-prebound-1",
   },
   {

@@ -57,7 +57,15 @@ describe("v2 workspace-shell FSM", () => {
     ]);
 
     state = shellReducer(state, { type: "set-repo", repoId: "ledger", branch: "hotfix/lock" });
-    const panels: RightPanelKind[] = ["review", "changes", "pr", "comments", "dashboard", "files"];
+    const panels: RightPanelKind[] = [
+      "inspector",
+      "review",
+      "changes",
+      "pr",
+      "comments",
+      "dashboard",
+      "files",
+    ];
     for (let i = 0; i < 60; i++) {
       state =
         i % 3 === 0

@@ -8,7 +8,14 @@
  *    an orphan window.
  */
 
-export type RightPanelKind = "changes" | "review" | "pr" | "files" | "comments" | "dashboard";
+export type RightPanelKind =
+  | "inspector"
+  | "changes"
+  | "review"
+  | "pr"
+  | "files"
+  | "comments"
+  | "dashboard";
 
 export type MainView =
   | { kind: "thread"; threadId: string }

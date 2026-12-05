@@ -376,27 +376,31 @@
 .v2-sidebar-row[data-selected="true"] {
   background: var(--v2-fill-strong);
 }
-.v2-sidebar-row[data-dragging="true"] {
+.v2-sidebar-slot {
+  height: 32px;
+  border-radius: 8px;
   background: var(--v2-fill);
   box-shadow: inset 0 0 0 1px var(--v2-line);
-  opacity: 0.42;
 }
-.v2-sidebar-row[data-drop="before"]::before,
-.v2-sidebar-row[data-drop="after"]::after {
-  content: "";
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  height: 1.5px;
-  background: var(--v2-accent);
-  border-radius: 2px;
+.v2-sidebar-lifted {
+  position: fixed;
+  top: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--v2-menu);
+  box-shadow:
+    0 0 0 1px var(--v2-line-strong),
+    0 10px 24px -8px rgb(0 0 0 / 0.32);
+  color: var(--v2-text);
+  font-family: var(--v2-font-ui);
+  font-size: 13px;
   pointer-events: none;
-}
-.v2-sidebar-row[data-drop="before"]::before {
-  top: -1px;
-}
-.v2-sidebar-row[data-drop="after"]::after {
-  bottom: -1px;
+  will-change: transform;
 }
 .v2-sidebar-row .v2-row-meta {
   display: inline-flex;

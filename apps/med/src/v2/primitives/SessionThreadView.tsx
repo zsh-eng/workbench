@@ -247,6 +247,7 @@ export function PureTurnItem({
 export function SessionThreadView({
   store,
   triggerOptions,
+  reviewDock,
   onSend,
   onStop,
   onOpenReview,
@@ -255,6 +256,12 @@ export function SessionThreadView({
 }: {
   store: StreamStoreState;
   triggerOptions: readonly TriggerOption[];
+  reviewDock?: {
+    readonly reviewId: string;
+    readonly files: number;
+    readonly added: number;
+    readonly removed: number;
+  };
   onSend?: (payload: { text: string; tokens: readonly PromptToken[] }) => void;
   onStop?: () => void;
   onOpenReview?: (reviewId: string) => void;
@@ -262,8 +269,11 @@ export function SessionThreadView({
   height?: number | string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const composerDockRef = useRef<HTMLDivElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
   const turnRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [dismissedReviewId, setDismissedReviewId] = useState<string | null>(null);
+  const showReviewDock = Boolean(reviewDock) && dismissedReviewId !== reviewDock?.reviewId;
   const [anchor, dispatchAnchor] = useReducer(
     scrollAnchorReducer,
     undefined,
@@ -339,38 +349,7 @@ export function SessionThreadView({
         background: "var(--v2-canvas)",
       }}
     >
-      {/* Quiet top bar */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-          height: 36,
-          padding: "0 14px",
-          borderBottom: "1px solid var(--v2-line)",
-          fontSize: 12,
-          color: "var(--v2-faint)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span>{anchor.atBottom ? "At latest" : "Reading history"}</span>
-          {store.status === "streaming" && (
-            <span style={{ color: "var(--v2-accent)", fontWeight: 500 }}>Streaming</span>
-          )}
-        </div>
-        <button
-          type="button"
-          className="v2-icon-btn"
-          aria-label="Find in thread"
-          title="Find in thread (⌘F)"
-          onClick={() => dispatchAnchor({ type: anchor.findOpen ? "close-find" : "open-find" })}
-        >
-          <V2Icon name="search" size={13} />
-        </button>
-      </div>
-
-      {/* Backward-first Find bar */}
+      {/* Backward-first Find bar (only shown when invoked via Cmd+F) */}
       {anchor.findOpen && (
         <div
           data-slot="thread-find-bar"
@@ -509,7 +488,7 @@ export function SessionThreadView({
           style={{
             position: "absolute",
             left: "50%",
-            bottom: 112,
+            bottom: showReviewDock ? 176 : 112,
             transform: "translateX(-50%)",
             zIndex: 15,
           }}
@@ -526,9 +505,68 @@ export function SessionThreadView({
         </div>
       )}
 
-      {/* Composer dock */}
-      <div style={{ padding: "8px 16px 14px" }}>
-        <div style={{ maxWidth: 740, margin: "0 auto" }}>
+      {/* Composer dock (with 1:1 original Med review dock strip directly above composer) */}
+      <div ref={composerDockRef} style={{ padding: "4px 20px 16px" }}>
+        <div
+          style={{
+            maxWidth: 740,
+            margin: "0 auto",
+            display: "flex",
+            flexDirection: "column",
+            gap: 10,
+          }}
+        >
+          {showReviewDock && reviewDock && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 7, paddingInline: 4 }}>
+              <div
+                className="v2-mono"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 8,
+                  fontSize: 12,
+                  color: "var(--v2-muted)",
+                }}
+              >
+                <span>{reviewDock.files} files</span>
+                <span style={{ color: "var(--v2-green)" }}>+{reviewDock.added}</span>
+                <span style={{ color: "var(--v2-red)" }}>−{reviewDock.removed}</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn-primary v2-btn-pill"
+                  style={{ height: 28, padding: "0 12px", fontSize: 12.5 }}
+                  onClick={() => onOpenReview?.(reviewDock.reviewId)}
+                >
+                  <span>Review</span>
+                  <span style={{ opacity: 0.65, fontSize: 11 }}>⌥↵</span>
+                </button>
+                <button
+                  type="button"
+                  className="v2-btn v2-btn-ghost"
+                  style={{ height: 28, padding: "0 8px", fontSize: 12.5, color: "var(--v2-text)" }}
+                  onClick={() => {
+                    setDismissedReviewId(reviewDock.reviewId);
+                    composerDockRef.current
+                      ?.querySelector<HTMLInputElement>('[data-slot="token-input"] input')
+                      ?.focus();
+                  }}
+                >
+                  Reply
+                </button>
+                <button
+                  type="button"
+                  className="v2-icon-btn"
+                  aria-label="Dismiss review prompt"
+                  style={{ marginLeft: "auto", width: 24, height: 24 }}
+                  onClick={() => setDismissedReviewId(reviewDock.reviewId)}
+                >
+                  <V2Icon name="x" size={12} />
+                </button>
+              </div>
+            </div>
+          )}
           <TokenInput
             state={composer}
             dispatch={dispatchComposer}

@@ -53,7 +53,14 @@ export type V2IconName =
   | "more"
   | "chevron"
   | "terminal"
-  | "copy";
+  | "copy"
+  | "bell"
+  | "arrow-left"
+  | "arrow-right"
+  | "history"
+  | "settings"
+  | "repo"
+  | "fork";
 
 const MAP: Record<V2IconName, IconName> = {
   "sidebar-left": "panelLeft",
@@ -97,6 +104,13 @@ const MAP: Record<V2IconName, IconName> = {
   chevron: "chevron",
   terminal: "terminal",
   copy: "copy",
+  bell: "bell",
+  "arrow-left": "arrowLeft",
+  "arrow-right": "arrowRight",
+  history: "history",
+  settings: "settings",
+  repo: "repository",
+  fork: "fork",
 };
 
 export const V2_ICON_NAMES: readonly V2IconName[] = [
