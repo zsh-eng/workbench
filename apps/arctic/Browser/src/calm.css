@@ -168,7 +168,7 @@
 .one-field-count {
   padding-right: 8px;
   color: var(--fg-3);
-  font: 12px/1 var(--mono);
+  font: var(--type-regular) 13px/1 var(--ui);
   font-variant-numeric: tabular-nums;
 }
 .one-field-save {
@@ -191,7 +191,7 @@
   height: 20px;
   border-radius: 5px;
   background: color-mix(in oklab, var(--sheet) 18%, transparent);
-  font: 11px/1 var(--mono);
+  font: var(--type-medium) 11px/1 var(--ui);
 }
 
 .index-topic {
@@ -271,7 +271,7 @@
   gap: 12px;
   padding-left: 12px;
   color: var(--fg-3);
-  font: 12px/22px var(--mono);
+  font: var(--type-regular) 13px/22px var(--ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition: opacity 0.14s;
@@ -360,37 +360,128 @@
 
 /* ---------- The reader ---------- */
 
-/* Type for reading, in Geist by default (Settings may choose a serif). */
+/* Type for reading, in Geist by default (Settings may choose a serif).
+   The title is discreet: a few steps above the text's own headings, never
+   a poster. */
 .article-title {
+  overflow-wrap: break-word;
   font-weight: var(--type-bold);
-  font-size: clamp(32px, 2.4vw + 16px, 46px);
-  line-height: 1.08;
-  letter-spacing: var(--type-display-tracking);
+  font-size: clamp(27px, 1vw + 20px, 34px);
+  line-height: 1.14;
+  letter-spacing: -0.025em;
 }
 .dek {
   font-size: 20px;
   line-height: 1.45;
   letter-spacing: -0.008em;
 }
+/* The site, quietly, as a running head: its icon and name in the UI's
+   type, a step lighter than the text. */
 .article-source {
-  gap: 10px;
-  font: 12.5px/1 var(--mono);
-  font-weight: 400;
+  gap: 9px;
+  width: fit-content;
+  font: var(--type-ui) 13.5px/1.2 var(--ui);
   letter-spacing: 0;
   text-transform: none;
   color: var(--fg-3);
+  transition: color 0.15s;
 }
 .article-source img {
   width: 16px;
   height: 16px;
+  border-radius: 4px;
 }
+
+/* Who wrote it, then how long and when, parted by hairlines rather than
+   dots. The author is the one name in the text's ink; the rest recedes. */
 .byline {
-  margin-top: 24px;
-  font: 12.5px/1.6 var(--mono);
+  align-items: baseline;
+  gap: 4px 0;
+  margin-top: 26px;
+  font: var(--type-regular) 14px/1.5 var(--ui);
+  font-variant-numeric: tabular-nums;
   color: var(--fg-3);
+}
+.byline > * + *::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 0.8em;
+  margin: 0 12px;
+  vertical-align: -0.05em;
+  background: var(--rule);
+}
+.byline-author {
+  font-weight: var(--type-medium);
+  color: var(--fg-2);
+}
+/* With a serif for reading, the author is in its italic. */
+:root:is([data-reading-font="serif"], [data-reading-font="book"])
+  .byline-author {
+  font: italic 400 16px/1.4 var(--reading-font);
+  letter-spacing: 0;
 }
 .byline a {
   color: inherit;
+}
+
+/* A long read opens as a magazine feature: the title centred, with room
+   above it and below, and the byline set on two lines under it. The text
+   itself stays ragged right. */
+.article[data-opening="feature"] {
+  --feature-room: clamp(24px, 9vh, 104px);
+}
+.article[data-opening="feature"] .article-source {
+  margin: var(--feature-room) auto 0;
+}
+/* The feature's room does the work, not its size: the title is only a step
+   larger than usual, and steps down with its length (Reader.tsx
+   titleLength), so it keeps to three lines on a desk and four on a phone,
+   inside the measure. */
+.article[data-opening="feature"] .article-title {
+  max-width: 14em;
+  margin: 26px auto 0;
+  font-size: clamp(30px, 1.2vw + 22px, 40px);
+  line-height: 1.1;
+  text-align: center;
+}
+.article[data-opening="feature"] .article-title[data-length="medium"] {
+  max-width: 17em;
+  font-size: clamp(28px, 0.9vw + 21px, 36px);
+  line-height: 1.12;
+}
+.article[data-opening="feature"] .article-title[data-length="long"] {
+  max-width: 21em;
+  font-size: clamp(26px, 0.6vw + 20px, 32px);
+  line-height: 1.16;
+}
+/* A long title in the usual opening steps down too. */
+.article-title[data-length="long"] {
+  font-size: clamp(25px, 0.6vw + 20px, 30px);
+  line-height: 1.18;
+}
+.article[data-opening="feature"] .dek {
+  max-width: 31em;
+  margin: 20px auto 0;
+  text-align: center;
+  text-wrap: balance;
+}
+.article[data-opening="feature"] .byline {
+  justify-content: center;
+  margin-top: 30px;
+  text-align: center;
+}
+.article[data-opening="feature"] .byline-author {
+  flex-basis: 100%;
+}
+.article[data-opening="feature"] .byline-author + *::before {
+  display: none;
+}
+.article[data-opening="feature"] .hero {
+  margin-top: var(--feature-room);
+}
+.article[data-opening="feature"]:not(:has(> .hero)) > .prose {
+  margin-top: var(--feature-room);
 }
 .prose {
   letter-spacing: -0.003em;
@@ -412,7 +503,7 @@
   padding: 0 5px;
   border-radius: 5px;
   background: color-mix(in oklab, currentColor 14%, transparent);
-  font: 11px/1 var(--mono);
+  font: var(--type-medium) 11px/1 var(--ui);
 }
 .end {
   gap: 8px;
@@ -488,7 +579,7 @@
   height: 18px;
   border-radius: 5px;
   box-shadow: inset 0 0 0 1px var(--rule);
-  font: 10.5px/1 var(--mono);
+  font: var(--type-medium) 10.5px/1 var(--ui);
 }
 .next-sheet-source {
   display: flex;
@@ -496,11 +587,21 @@
   gap: 8px;
   margin-top: 8px;
   color: var(--fg-3);
-  font: 12px/1 var(--mono);
+  font: var(--type-regular) 13px/1 var(--ui);
+  font-variant-numeric: tabular-nums;
+}
+.next-sheet-minutes::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 0.8em;
+  margin: 0 10px 0 2px;
+  vertical-align: -0.05em;
+  background: var(--rule);
 }
 .next-sheet-title {
-  font: var(--type-bold) 26px/1.15 var(--ui);
-  letter-spacing: -0.03em;
+  font: var(--type-bold) 23px/1.2 var(--ui);
+  letter-spacing: -0.022em;
   text-wrap: balance;
 }
 .next-sheet-dek {
@@ -678,7 +779,7 @@
   height: 24px;
   margin-top: 8px;
   color: var(--fg-3);
-  font: 11.5px/1 var(--mono);
+  font: var(--type-regular) 12px/1 var(--ui);
 }
 .note-card-dot {
   width: 8px;
@@ -757,4 +858,166 @@
 .one-field-count .shelf-count {
   font: inherit;
   color: inherit;
+}
+
+
+/* ---------- The page's finishing touches (typeset.ts) ---------- */
+
+/* Footnotes. A mark is a small figure in the accent, not a link's blue;
+   beside the text (Margin.tsx) its note is a sidenote: plain small type
+   under its number, quieter than the cards of one's own notes. */
+.prose sup[id^="fnref:"] a {
+  padding: 0 0.15em;
+  border-radius: 4px;
+  color: var(--accent);
+  font: var(--type-medium) 0.72em var(--ui);
+  font-variant-numeric: lining-nums;
+  text-decoration: none;
+}
+.prose sup[id^="fnref:"] a:hover {
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+.sidenote {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  width: 100%;
+  padding: 2px 8px 2px 0;
+  color: var(--fg-2);
+  font: var(--type-regular) 13.5px/1.5 var(--ui);
+  overflow-wrap: anywhere;
+  transition:
+    transform 0.3s cubic-bezier(0.23, 1, 0.32, 1),
+    color 0.3s;
+}
+.sidenote-label {
+  color: var(--accent);
+  font-weight: var(--type-medium);
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.sidenote-text > :first-child {
+  margin-top: 0;
+}
+.sidenote-text > :last-child {
+  margin-bottom: 0;
+}
+.sidenote-text p {
+  margin: 0 0 0.5em;
+}
+.sidenote-text a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 2px;
+}
+.sidenote-text code {
+  font: 0.88em var(--mono);
+}
+/* Following a mark lights its note for a moment. */
+.sidenote[data-flash] {
+  color: var(--fg);
+}
+.sidenote[data-flash] .sidenote-label {
+  color: var(--fg);
+}
+@media (width >= 1200px) and (height >= 480px) {
+  .article[data-sidenotes] .prose :is(#footnotes, hr:has(+ #footnotes)) {
+    display: none;
+  }
+}
+
+/* A picture reaches past the measure into the sheet's margins, as the
+   cover does; a small one keeps its size. Its caption stays with the text,
+   small and grey. */
+@media (width >= 840px) {
+  .sheet .prose [data-figure] {
+    margin-inline: calc(var(--sheet-side, 0px) * -0.5);
+  }
+}
+.prose [data-figure] img {
+  margin-block: 0;
+}
+.prose p[data-figure],
+.prose picture[data-figure] {
+  display: block;
+  margin-block: 2em;
+}
+.prose figcaption {
+  max-width: var(--measure);
+  margin: 12px auto 0;
+  padding-inline: calc(var(--sheet-side, 0px) * 0.5);
+  color: var(--fg-3);
+  font: var(--type-regular) 13.5px/1.5 var(--ui);
+  text-wrap: pretty;
+}
+.sheet .prose figure[data-figure] figcaption {
+  max-width: none;
+}
+
+/* A feature's first paragraph opens with a three-line initial in a serif
+   (the reading serif, when one is chosen). */
+.article {
+  --initial-face: "Iowan Old Style", "Sitka Text", Palatino, "Book Antiqua",
+    Georgia, serif;
+}
+:root:is([data-reading-font="serif"], [data-reading-font="book"]) .article {
+  --initial-face: var(--reading-font);
+}
+.prose p[data-drop]::first-letter {
+  float: left;
+  margin: 0.06em 0.12em 0 -0.02em;
+  font-family: var(--initial-face);
+  font-size: calc(var(--reading-leading) * 3em - 0.1em);
+  font-weight: 500;
+  line-height: 0.86;
+  color: var(--fg);
+}
+@supports (initial-letter: 3) or (-webkit-initial-letter: 3) {
+  .prose p[data-drop]::first-letter {
+    float: none;
+    margin: 0 0.14em 0 0;
+    font-size: inherit;
+    line-height: inherit;
+    -webkit-initial-letter: 3;
+    initial-letter: 3;
+  }
+}
+
+/* The end mark: a small hexagon of ice after the text's last word. */
+.prose p[data-end]::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.56em;
+  margin-left: 0.4em;
+  vertical-align: -0.02em;
+  background: var(--accent);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  opacity: 0.8;
+}
+
+/* The footnotes at the end, where the margin has no room for them: small,
+   grey, and each ↩ a quiet way back to its mark. */
+.prose #footnotes {
+  color: var(--fg-2);
+  font: var(--type-regular) 15px/1.55 var(--ui);
+}
+.prose #footnotes li {
+  margin: 0.6em 0;
+}
+.prose #footnotes li::marker {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.prose #footnotes p {
+  margin: 0;
+}
+.prose #footnotes a[href*="#fnref"] {
+  margin-left: 0.3em;
+  color: var(--fg-3);
+  text-decoration: none;
 }

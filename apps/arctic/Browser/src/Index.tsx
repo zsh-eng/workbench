@@ -221,6 +221,7 @@ export const IndexList = memo(function IndexList({
   folder,
   searching,
   copies,
+  sites,
   state,
   listRef,
   intent,
@@ -230,6 +231,8 @@ export const IndexList = memo(function IndexList({
   searching: boolean;
   /** Every text record is here: an article without one has none. */
   copies: boolean;
+  /** Each host's own name (siteNames). */
+  sites: Map<string, string>;
   state: { from: string };
   listRef: RefObject<HTMLElement | null>;
   intent: Record<string, unknown>;
@@ -249,7 +252,12 @@ export const IndexList = memo(function IndexList({
         <section key={group.label || "all"} className="index-group">
           {group.label && <h2 className="index-label">{group.label}</h2>}
           {group.articles.map((article) => (
-            <Row key={article.id} article={article} state={state} />
+            <Row
+              key={article.id}
+              article={article}
+              site={article.site ?? sites.get(article.host) ?? article.host}
+              state={state}
+            />
           ))}
         </section>
       ))}
@@ -259,9 +267,12 @@ export const IndexList = memo(function IndexList({
 
 const Row = memo(function Row({
   article,
+  site,
   state,
 }: {
   article: Article;
+  /** The site's name, or its host. */
+  site: string;
   state: { from: string };
 }) {
   const progress = useProgress(article.id);
@@ -282,7 +293,7 @@ const Row = memo(function Row({
         </span>
         <span className="row-title">{article.title}</span>
         <span className="row-meta">
-          <span className="row-host">{article.host}</span>
+          <span className="row-host">{site}</span>
           <RowTime article={article} left={left} />
         </span>
       </Link>

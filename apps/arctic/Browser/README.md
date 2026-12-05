@@ -273,8 +273,8 @@ sign-in page reports "X asks to sign in".
 ## Design
 
 Calm, with few things on screen: a soft ground (the desk), white sheets on
-it, and Med's type, Geist for words and Paper Mono for the small facts beside
-them (an address, minutes, a date). The fonts and their tokens come from
+it, and Med's type: Geist for words and the small facts beside them (a site,
+minutes, a date), and Paper Mono only for code. The fonts and their tokens come from
 `@workbench/elements/type.css`. Hierarchy is weight and ink, not boxes;
 publisher images stay untreated. Glacier blue marks only small details, such
 as the minutes left in a started article. Each width gets the layout that
@@ -303,7 +303,7 @@ suits its hands:
   a link (an address pasted into it saves at once, a typed one offers Save),
   with the shelf's topics in a tray under it while it has focus; and the
   articles as titles, grouped by the day or month they were saved, each with
-  its site and minutes in Paper Mono. A started article shows the minutes
+  its site's name and minutes in quiet Geist. A started article shows the minutes
   left; one whose text is on its way says Fetching, and one whose page gave
   none says No text. History, Highlights, Reading time, Article text and
   Settings are in the account menu and ⌘K.
@@ -337,6 +337,36 @@ one where it is; `J` and `K` step through the run. After the last one, Done
 returns to the list. An archived article keeps its place in the run until
 another opens.
 
+**The opening.** Above the text, the site's icon and name, the title, the
+description (unless the text opens with it) and a byline: the author, then
+the minutes and the day it was saved, parted by hairlines, in Geist (or the
+author in the reading serif's italic). A long read (10 minutes or more) with
+a title of at most 90 characters opens as a magazine feature: the title
+centred, with room above it and below, and the author on a line of their
+own. Titles are discreet: 34 px at most in the usual opening, and a
+feature's is only a step larger, its size following its length
+(`titleLength` in `src/Reader.tsx`): up to 32 characters it reaches 40 px, up
+to 60 it reaches 36 px, and longer ones 32 px (30, 28 and 26 px on a phone).
+So a feature title takes at most three lines in a wide window and four on a
+phone, and a long word breaks rather than runs off the sheet. The text
+itself stays ragged right. A title's publisher suffix that names the
+site ("| Internals for Interns" on internals-for-interns.com) is dropped, as
+on the phone, and becomes the site's name wherever the article shows its
+source: the opening, the list's rows and the next sheet. Nothing new is
+synced for it; the name comes from the title each time.
+
+**Finishing touches** (`src/typeset.ts`) are attributes on the text's own
+elements, so the text never changes and passages keep their places. A
+picture with no words beside it reaches past the measure in a wide window,
+and its caption stays small and grey. A feature's first paragraph opens with
+a three-line initial in a serif (Iowan Old Style, or the reading serif when
+one is chosen), when it is long enough and starts with a letter. The last
+paragraph ends with a small glacier mark. A footnote's mark stays in the
+page: in a window 1,200 px or wider its note sits in the margin beside it,
+as a sidenote, and following the mark lights the note; the list at the end
+is hidden once every note is in the margin. Narrower windows scroll to the
+note in that list, set small under the text.
+
 **Notes in the margin** (`src/Margin.tsx`). In a window 1,200 px or wider a
 passage with a note has a card beside the sheet at its height, as comments
 sit beside a document; the sheet steps left to leave them a column, and stays
@@ -352,7 +382,7 @@ previous).
 
 **Typography** is Med's. Text reads in Geist at 18 px, ragged right, with
 `text-wrap: pretty`; titles are set tight (-0.035em, Med's heading
-tracking), and the source line and byline are in Paper Mono. The Aa panel
+tracking), and the source line and byline are in Geist, small and grey. The Aa panel
 and Settings still offer the platform serif and Iowan Old Style, justified or
 not. Settings saved before this type (version 2 of `arctic:settings`) give up
 their type fields once, so the new defaults apply.

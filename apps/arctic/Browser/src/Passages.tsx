@@ -31,6 +31,7 @@ import { reportError, showToast, useDerived, useSession } from "./state";
 import { keyboardHeight, Sheet, useCompact } from "./surface";
 import { Tip } from "./ui";
 import { Margin, useMarginRoom } from "./Margin";
+import type { Footnote } from "./typeset";
 
 /** The account's passages and notes, for one article or all, oldest first. */
 export function useAnnotations(articleURL?: string) {
@@ -64,12 +65,15 @@ export function Passages({
   ink,
   ready,
   reveal,
+  footnotes,
 }: {
   article: Article;
   prose: RefObject<HTMLDivElement | null>;
   ink: RefObject<HTMLDivElement | null>;
   ready: boolean;
   reveal?: { id: string };
+  /** The text's footnotes, for the margin beside it (typeset.ts). */
+  footnotes: Footnote[];
 }) {
   const session = useSession();
   const annotations = useAnnotations(article.url);
@@ -347,6 +351,7 @@ export function Passages({
         <Margin
           article={sheet}
           passages={annotations}
+          footnotes={footnotes}
           ranges={resolved}
           active={bar?.mode === "passage" ? bar.id : undefined}
           editing={editing}

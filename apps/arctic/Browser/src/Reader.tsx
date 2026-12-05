@@ -9,12 +9,27 @@ import {
   MoreHorizontal,
   Star,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { cleanByline } from "./content";
 import { useDesk } from "./Desk";
 import { Favicon } from "./Index";
-import { edits, editLibrary, folders, minutes, type Article } from "./articles";
+import {
+  edits,
+  editLibrary,
+  folders,
+  minutes,
+  siteNames,
+  type Article,
+} from "./articles";
+import { useTypeset } from "./typeset";
 import { SIZES, getSettings, updateSettings } from "./settings";
 import {
   AppearanceControls,
@@ -38,7 +53,8 @@ import { ArticleMenu, Tip, useActions, usePageTitle } from "./ui";
 
 export function Reader() {
   const { id = "" } = useParams();
-  const article = useArticles().find((item) => item.id === id);
+  const articles = useArticles();
+  const article = articles.find((item) => item.id === id);
   const syncing = useSyncing();
   const session = useSession();
   const navigate = useNavigate();
@@ -71,15 +87,28 @@ export function Reader() {
         </div>
       </>
     );
-  return <Page key={article.id} article={article} from={from} onBack={back} />;
+  return (
+    <Page
+      key={article.id}
+      article={article}
+      site={
+        article.site ?? siteNames(articles).get(article.host) ?? article.host
+      }
+      from={from}
+      onBack={back}
+    />
+  );
 }
 
 function Page({
   article,
+  site,
   from,
   onBack,
 }: {
   article: Article;
+  /** The site's name, or its host. */
+  site: string;
   from?: string;
   onBack: () => void;
 }) {
@@ -105,10 +134,11 @@ function Page({
   const [textCover] = useState(
     () => !!body && "html" in body && body.withoutLead !== undefined,
   );
-  // A description that the text repeats in its opening is said once. A text
-  // that arrives late keeps it, so nothing moves.
-  const [repeats] = useState(
-    () => !!body && "html" in body && opensWith(body.html, article.subtitle),
+  // A description that the text repeats in its opening is said once. It is
+  // weighed when the text first arrives, before that frame is painted, so it
+  // never shows and then goes.
+  const [repeats, setRepeats] = useState(() =>
+    body && "html" in body ? opensWith(body.html, article.subtitle) : undefined,
   );
 
   // Try again asks for a text that could not load, once more.
@@ -133,6 +163,24 @@ function Page({
   const cover = !!article.image && !(textCover && leads) && !smallCover;
 
   const readable = !!text && "html" in text;
+  useLayoutEffect(() => {
+    if (repeats === undefined && text && "html" in text)
+      setRepeats(opensWith(text.html, article.subtitle));
+  }, [repeats, text, article.subtitle]);
+  // Without a text to weigh it against (none yet, or none at all), the
+  // description shows.
+  const dek =
+    !!article.subtitle &&
+    (repeats === false ||
+      (repeats === undefined && (!file || (!!text && !("html" in text)))));
+  const html =
+    text && "html" in text
+      ? cover
+        ? (text.withoutLead ?? text.html)
+        : text.html
+      : undefined;
+  const feature = isFeature(article);
+  const footnotes = useTypeset(prose, html, feature);
   useReadingPosition(article.id, readable);
   useReadingClock(session, article.url, readable);
 
@@ -176,19 +224,19 @@ function Page({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const meta = [
-    cleanByline(article.copy?.byline),
+  const author = cleanByline(article.copy?.byline);
+  const details = [
     article.copy && `${minutes(article.copy.words)} min read`,
     article.savedAt &&
       `Saved ${new Date(article.savedAt).toLocaleDateString(undefined, {
         day: "numeric",
-        month: "short",
+        month: "long",
         year:
           new Date(article.savedAt).getFullYear() === new Date().getFullYear()
             ? undefined
             : "numeric",
       })}`,
-  ].filter(Boolean);
+  ].filter((item): item is string => !!item);
 
   return (
     <>
@@ -198,7 +246,10 @@ function Page({
         article={article}
         onReveal={(id) => setReveal({ id })}
       />
-      <article className="article sheet">
+      <article
+        className="article sheet"
+        data-opening={feature ? "feature" : undefined}
+      >
         <div className="passage-ink" ref={ink} aria-hidden="true" />
         <a
           className="article-source"
@@ -209,19 +260,17 @@ function Page({
           {article.favicon && (
             <img src={article.favicon} alt="" referrerPolicy="no-referrer" />
           )}
-          {article.host}
+          {site}
         </a>
-        <h1 className="article-title">{article.title}</h1>
-        {article.subtitle && !repeats && (
-          <p className="dek">{article.subtitle}</p>
-        )}
-        {meta.length > 0 && (
+        <h1 className="article-title" data-length={titleLength(article.title)}>
+          {article.title}
+        </h1>
+        {dek && <p className="dek">{article.subtitle}</p>}
+        {(author || details.length > 0) && (
           <div className="byline">
-            {meta.map((item, index) => (
-              <span key={index}>
-                {index > 0 && <span className="dot">· </span>}
-                {item}
-              </span>
+            {author && <span className="byline-author">{author}</span>}
+            {details.map((item) => (
+              <span key={item}>{item}</span>
             ))}
             <ReadFor url={article.url} />
           </div>
@@ -266,9 +315,8 @@ function Page({
           <div
             className="prose"
             ref={prose}
-            dangerouslySetInnerHTML={{
-              __html: cover ? (text.withoutLead ?? text.html) : text.html,
-            }}
+            dangerouslySetInnerHTML={{ __html: html! }}
+            onClick={followFootnote}
           />
         )}
         {(!file || (text && "html" in text)) && (
@@ -284,6 +332,7 @@ function Page({
         ink={ink}
         ready={readable}
         reveal={reveal}
+        footnotes={footnotes}
       />
     </>
   );
@@ -373,6 +422,9 @@ function NextSheet({
   article: Article;
   onOpen: () => void;
 }) {
+  const articles = useArticles();
+  const site =
+    article.site ?? siteNames(articles).get(article.host) ?? article.host;
   return (
     <button
       type="button"
@@ -385,8 +437,12 @@ function NextSheet({
       </span>
       <span className="next-sheet-source">
         <Favicon src={article.favicon} host={article.host} />
-        {article.host}
-        {article.copy && <> · {minutes(article.copy.words)} min</>}
+        <span>{site}</span>
+        {article.copy && (
+          <span className="next-sheet-minutes">
+            {minutes(article.copy.words)} min
+          </span>
+        )}
       </span>
       <span className="next-sheet-title">{article.title}</span>
       {article.subtitle && (
@@ -400,6 +456,8 @@ function NextSheet({
 function opensWith(html: string, description: string) {
   const words = (value: string) =>
     value
+      // A footnote's mark is not in the description: "palantir¹ from".
+      .replace(/<sup\b[^>]*>[\s\S]*?<\/sup>/gi, " ")
       .replace(/<[^>]*>/g, " ")
       .replace(/&[a-z#0-9]+;/gi, " ")
       .replace(/[^\p{L}\p{N}]+/gu, " ")
@@ -424,12 +482,59 @@ function ReadFor({ url }: { url: string }) {
   );
   if (seconds < 30) return null;
   return (
-    <span>
-      <span className="dot">· </span>
-      <Link to="/reading" className="read-for">
-        Read for {duration(seconds)}
-      </Link>
-    </span>
+    <Link to="/reading" className="read-for">
+      Read for {duration(seconds)}
+    </Link>
+  );
+}
+
+/**
+ * A title's length, for its size: a short one can be set large, and a long
+ * one steps down so it stays within three or four lines (calm.css).
+ */
+function titleLength(title: string) {
+  const length = [...title].length;
+  return length <= 32 ? "short" : length <= 60 ? "medium" : "long";
+}
+
+/**
+ * A footnote's mark goes to its note, and the note's ↩ back to the mark,
+ * here rather than on the publisher's page: in the margin, the note there
+ * answers (Margin.tsx); otherwise the page scrolls to it.
+ */
+function followFootnote(event: MouseEvent<HTMLElement>) {
+  const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+  const hash = link && /#(fn(?:ref)?:[^#]+)$/.exec(link.href)?.[1];
+  if (!link || !hash) return;
+  const target = event.currentTarget.querySelector<HTMLElement>(
+    `[id="${CSS.escape(decodeURIComponent(hash))}"]`,
+  );
+  if (!target) return;
+  event.preventDefault();
+  const note = hash.startsWith("fn:")
+    ? document.querySelector<HTMLElement>(
+        `.sidenote[data-id="${CSS.escape(decodeURIComponent(hash))}"]`,
+      )
+    : null;
+  if (note) {
+    note.dataset.flash = "";
+    setTimeout(() => delete note.dataset.flash, 1400);
+    return;
+  }
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+/**
+ * A long read whose title is short enough to centre opens as a magazine
+ * feature does: the title centred, with room above and below it.
+ */
+const FEATURE_MINUTES = 10;
+const FEATURE_TITLE = 90;
+function isFeature(article: Article) {
+  return (
+    !!article.copy &&
+    minutes(article.copy.words) >= FEATURE_MINUTES &&
+    article.title.length <= FEATURE_TITLE
   );
 }
 
@@ -462,7 +567,9 @@ function Missing({ article }: { article: Article }) {
     <div className="missing">
       <p>
         <strong>
-          {fetch ? `No text: ${fetch.failed}.` : "No text for this article yet."}
+          {fetch
+            ? `No text: ${fetch.failed}.`
+            : "No text for this article yet."}
         </strong>
         Read it at {article.host}. Arctic can keep a copy of a page you open in
         this browser, so the text is here next time.

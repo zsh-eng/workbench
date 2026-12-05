@@ -307,3 +307,56 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   ).toBeGreaterThan(800_000_000);
   await eventually(async () => await strokeOf("rose")).toBe(null);
 });
+
+test("a long read opens as a feature, under its site's name, with an initial, an end mark and its footnotes beside the text", async ({
+  page,
+  context,
+}) => {
+  // The publisher suffix names the site; the first paragraph is long
+  // enough for a three-line initial.
+  const floe = article("https://example.com/long-floe", {
+    title: "The long floe | Example",
+  });
+  const opening = `<p>${"Sea ice keeps time in layers. ".repeat(16)}</p>`;
+  const marked = `<p>A floe with a note<sup id="fnref:1"><a href="https://example.com/long-floe#fn:1">1</a></sup> beside it.</p>`;
+  const notes = `<hr><div id="footnotes"><ol><li id="fn:1"><p>Ice remembers.<a title="return to article" href="https://example.com/long-floe#fnref:1">↩</a></p></li></ol></div>`;
+  await phone(context.request).push(floe.records);
+  await addText(
+    context.request,
+    floe,
+    `${opening}${paragraphs(100)}${marked}${notes}`,
+  );
+
+  await page.goto("/");
+  await expect(page.locator(".row-host")).toHaveText("Example");
+  await page.locator(TITLE, { hasText: "The long floe" }).click();
+  await expect(page.locator(".article")).toHaveAttribute(
+    "data-opening",
+    "feature",
+  );
+  await expect(page.locator(".article-title")).toHaveText("The long floe");
+  await expect(page.locator(".article-title")).toHaveAttribute(
+    "data-length",
+    "short",
+  );
+  await expect(page.locator(".article-source")).toHaveText("Example");
+  await expect(page.locator(".prose p[data-drop]")).toContainText(
+    "Sea ice keeps time",
+  );
+  await expect(page.locator(".prose p[data-end]")).toContainText("beside it.");
+
+  // With room beside the sheet, the note is in the margin and the list at
+  // the end goes; its mark lights it, and opens no other page.
+  const note = page.locator('.sidenote[data-id="fn:1"]');
+  await expect(note).toContainText("Ice remembers.");
+  await expect(note).not.toContainText("↩");
+  await expect(page.locator("#footnotes")).toBeHidden();
+  await page.locator('sup[id="fnref:1"] a').click();
+  await expect(note).toHaveAttribute("data-flash", "");
+  expect(context.pages()).toHaveLength(1);
+
+  // A phone keeps the list at the end.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".sidenote")).toHaveCount(0);
+  await expect(page.locator("#footnotes")).toBeVisible();
+});

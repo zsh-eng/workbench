@@ -32,6 +32,7 @@ import {
   inFolder,
   matches,
   minutes,
+  siteNames,
   sortFolder,
   type Article,
   type Folder,
@@ -358,6 +359,7 @@ export function Library({ folder }: { folder: Folder }) {
               folder={folder}
               searching={!!deferredQuery || !!topic}
               copies={copiesRestored}
+              sites={siteNames(articles)}
               state={opened}
               listRef={grid}
               intent={intent}

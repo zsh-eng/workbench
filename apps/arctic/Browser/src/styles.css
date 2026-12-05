@@ -684,9 +684,6 @@ a.article-source:hover {
   font-size: 14px;
   color: var(--fg-2);
 }
-.byline .dot {
-  color: var(--fg-3);
-}
 .hero {
   width: min(100vw - 2 * var(--gutter), calc(var(--measure) + 160px));
   margin: 36px 0 0 50%;

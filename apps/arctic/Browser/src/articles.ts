@@ -12,6 +12,11 @@ export type Article = {
   id: string;
   url: string;
   host: string;
+  /**
+   * The site's own name, from the publisher suffix its title carried
+   * ("Internals for Interns" on internals-for-interns.com); see siteNames.
+   */
+  site?: string;
   title: string;
   subtitle: string;
   image?: string;
@@ -139,11 +144,13 @@ function toArticle(id: string, values: Values): Article | undefined {
   }
   const tags = parse(values[2]);
   const copy = parse(values[3]);
+  const named = displayTitle(String(metadata.title || host), host);
   return {
     id,
     url: metadata.url,
     host,
-    title: displayTitle(String(metadata.title || host), host),
+    site: named.site,
+    title: named.title,
     // A description without words, such as Substack's "...", is none.
     subtitle:
       typeof metadata.subtitle === "string" &&
@@ -267,11 +274,17 @@ export async function removeArticle(
 
 /**
  * The source appears beside every title, so a matching publisher suffix is
- * display noise. Mirrors `ArticleTitle.display` in the phone app.
+ * display noise. Mirrors `ArticleTitle.display` in the phone app; the suffix
+ * it drops is kept as the site's name.
  */
-function displayTitle(title: string, host: string) {
-  const site = siteKey(host);
-  if (site.length < 3) return title;
+function displayTitle(
+  title: string,
+  host: string,
+): { title: string; site?: string } {
+  // Letters and digits only, as the suffix is compared: "internalsforinterns"
+  // for internals-for-interns.com.
+  const site = siteKey(host).replace(/[^\p{L}\p{N}]/gu, "");
+  if (site.length < 3) return { title };
   for (const separator of [" | ", " – ", " — ", " · ", " - ", " :: "]) {
     const index = title.lastIndexOf(separator);
     if (index < 0) continue;
@@ -282,9 +295,31 @@ function displayTitle(title: string, host: string) {
     if (key.startsWith("the") && !site.startsWith("the")) key = key.slice(3);
     const head = title.slice(0, index).trim();
     if (key.length < 3 || key.length > 40 || head.length < 3) continue;
-    if (site.startsWith(key) || key.startsWith(site)) return head;
+    if (site.startsWith(key) || key.startsWith(site))
+      return {
+        title: head,
+        site: title.slice(index + separator.length).trim(),
+      };
   }
-  return title;
+  return { title };
+}
+
+const named = new WeakMap<Article[], Map<string, string>>();
+
+/**
+ * Each host's own name, from any of its articles whose title carried it, so
+ * every article from internals-for-interns.com is from Internals for
+ * Interns. Worked out once for each list of articles.
+ */
+export function siteNames(articles: Article[]) {
+  let names = named.get(articles);
+  if (names) return names;
+  names = new Map();
+  for (const article of articles)
+    if (article.site && !names.has(article.host))
+      names.set(article.host, article.site);
+  named.set(articles, names);
+  return names;
 }
 
 function siteKey(host: string) {

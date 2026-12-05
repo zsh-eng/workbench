@@ -8,6 +8,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { Annotation } from "./annotations";
+import { allInMargin, type Footnote } from "./typeset";
 
 /*
  * Notes in the margin, as a document's comments sit beside it: in a window
@@ -15,6 +16,9 @@ import type { Annotation } from "./annotations";
  * desk at its height. A card stays in line with its words, and steps down
  * when the one above runs long. Choosing a note's passage (or the bar's
  * note button) opens its card to write in.
+ *
+ * The text's own footnotes sit in the same column as sidenotes, beside
+ * their marks, as a book sets them; the list at the end then goes.
  */
 
 /** Room for the sheet and a margin beside it: 1,200 px and more. */
@@ -40,6 +44,7 @@ const GAP = 10;
 export function Margin({
   article,
   passages,
+  footnotes,
   ranges,
   active,
   editing,
@@ -52,6 +57,7 @@ export function Margin({
   /** The sheet the cards are set beside. */
   article: HTMLElement;
   passages: Annotation[];
+  footnotes: Footnote[];
   ranges: Map<string, Range>;
   /** The passage chosen in the text. */
   active?: string;
@@ -64,6 +70,7 @@ export function Margin({
   onHover: (id: string | undefined) => void;
 }) {
   const column = useRef<HTMLDivElement>(null);
+  const marks = new Map(footnotes.map((note) => [note.id, note.mark]));
   const shown = passages
     .filter(
       (item) =>
@@ -81,16 +88,24 @@ export function Margin({
     const place = () => {
       frame = 0;
       const origin = article.getBoundingClientRect().top;
-      const cards = [...element.querySelectorAll<HTMLElement>(".note-card")];
-      const wants = cards.map((card) => {
-        const range = ranges.get(card.dataset.id!);
-        const rect = range?.getClientRects()[0];
-        return rect ? rect.top - origin : 0;
-      });
-      const heights = cards.map((card) => card.offsetHeight);
+      // Each card where its words are, in the order they come.
+      const cards = [
+        ...element.querySelectorAll<HTMLElement>(".note-card, .sidenote"),
+      ]
+        .map((card) => {
+          const anchor =
+            card.dataset.kind === "footnote"
+              ? marks.get(card.dataset.id!)
+              : ranges.get(card.dataset.id!);
+          const rect = anchor?.getClientRects()[0];
+          return { card, want: rect ? rect.top - origin : 0 };
+        })
+        .sort((a, b) => a.want - b.want);
+      const wants = cards.map(({ want }) => want);
+      const heights = cards.map(({ card }) => card.offsetHeight);
       const tops = [...wants];
       const anchor = cards.findIndex(
-        (card) => card.dataset.id === (editing ?? active),
+        ({ card }) => card.dataset.id === (editing ?? active),
       );
       // Below the anchor, each card clears the one above it; above it, each
       // card clears the one below.
@@ -105,7 +120,7 @@ export function Margin({
           wants[index]!,
           tops[index + 1]! - heights[index]! - GAP,
         );
-      cards.forEach((card, index) => {
+      cards.forEach(({ card }, index) => {
         card.style.transform = `translateY(${Math.round(tops[index]!)}px)`;
       });
     };
@@ -115,7 +130,7 @@ export function Margin({
     };
     const observer = new ResizeObserver(schedule);
     observer.observe(article);
-    for (const card of element.querySelectorAll(".note-card"))
+    for (const card of element.querySelectorAll(".note-card, .sidenote"))
       observer.observe(card);
     return () => {
       cancelAnimationFrame(frame);
@@ -123,9 +138,31 @@ export function Margin({
     };
   });
 
-  if (!shown.length) return null;
+  // With every footnote beside its mark, the list at the end is not needed.
+  useLayoutEffect(() => {
+    const prose = article.querySelector<HTMLElement>(".prose");
+    const beside = !!prose && allInMargin(prose, footnotes);
+    article.toggleAttribute("data-sidenotes", beside);
+    return () => article.removeAttribute("data-sidenotes");
+  }, [article, footnotes]);
+
+  if (!shown.length && !footnotes.length) return null;
   return createPortal(
     <div className="margin" ref={column} aria-label="Notes">
+      {footnotes.map((note) => (
+        <aside
+          key={note.id}
+          className="sidenote"
+          data-kind="footnote"
+          data-id={note.id}
+        >
+          <span className="sidenote-label">{note.label}</span>
+          <div
+            className="sidenote-text"
+            dangerouslySetInnerHTML={{ __html: note.html }}
+          />
+        </aside>
+      ))}
       {shown.map((item) => (
         <NoteCard
           key={item.id}
