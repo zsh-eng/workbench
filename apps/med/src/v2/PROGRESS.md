@@ -112,7 +112,7 @@ Candidates for the next window, in order. Each is a cleanup, not a feature:
 - [x] The two comment cards share one frame (`primitives/comments/frame.tsx`: the folded line, the open card with its messages and tools, the reply line, the fold state). `CommentCards.tsx` is 286 lines and says only what differs between a note for the agent and a GitHub thread. The window's screenshots are identical. (Morning of 12-06.)
 - [x] One named marker per component (`theme/markers.stylex.ts`); `stylex.defaultMarker()` is not used.
 - [ ] A long-thread fixture for `v2:check`, so that the virtual window has a browser check.
-- [ ] The row of a sidebar drag is not the same DOM element after the drop (seen in a check, also before the split). It has no visible fault; find why before relying on it.
+- [ ] The row of a sidebar drag is not the same DOM element after the drop (seen in a check, also before the split). It has no visible fault; find why before relying on it. A first look (12-06) did not find the cause: while a row is lifted, `SidebarRow` returns an empty slot `div` with the same key, which React should keep as one element. Examine the check itself first, then a move between the Pinned and Recent shelves (a new parent makes a new element).
 
 ---
 
