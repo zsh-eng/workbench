@@ -90,13 +90,10 @@ try {
   for (const theme of ["dark", "light"]) {
     if (!wanted("design")) break;
     await page.goto(`${origin}/design`);
-    await page.getByRole("tab", { name: "Elements" }).waitFor();
+    await page.locator('[data-slot="design-page"]').waitFor();
     await button(theme === "dark" ? "Dark" : "Light").click();
     await page.waitForTimeout(900);
     await whole(`design-elements-${theme}`);
-    await page.getByRole("tab", { name: "Core Flows" }).click();
-    await page.waitForTimeout(600);
-    await whole(`design-flows-${theme}`);
   }
 
   // The app on the demo world.

@@ -26,11 +26,7 @@ import {
   sidebarListReducer,
   type SidebarItem,
 } from "@/v2/behaviors/sidebar-list";
-import {
-  createStreamStore,
-  streamStoreReducer,
-  type SessionTurn,
-} from "@/v2/behaviors/stream-store";
+import { type SessionTurn } from "@/v2/behaviors/stream-store";
 import { foldTurn, formatWorked, relativeTime, replyIndex } from "@/v2/behaviors/turn-work";
 import {
   createTokenInputState,
@@ -40,89 +36,6 @@ import {
   tokenInputReducer,
   type TriggerOption,
 } from "@/v2/behaviors/token-input";
-import {
-  activeWorkspace,
-  createShellState,
-  shellReducer,
-  type RightPanelKind,
-} from "@/v2/behaviors/workspace-shell";
-
-describe("v2 workspace-shell FSM", () => {
-  it("never resets repoId or branch across arbitrary right-sidebar toggles and panel switches", () => {
-    let state = createShellState([
-      {
-        id: "w1",
-        repoId: "workbench",
-        branch: "feat/fast-restart",
-        mainView: { kind: "thread", threadId: "w1" },
-        rightSidebarOpen: false,
-        rightPanel: "changes",
-      },
-      {
-        id: "w2",
-        repoId: "ledger",
-        branch: "feat/pr-timeline",
-        mainView: { kind: "thread", threadId: "w2" },
-        rightSidebarOpen: true,
-        rightPanel: "review",
-      },
-    ]);
-
-    state = shellReducer(state, { type: "set-repo", repoId: "ledger", branch: "hotfix/lock" });
-    const panels: RightPanelKind[] = [
-      "inspector",
-      "review",
-      "changes",
-      "pr",
-      "comments",
-      "dashboard",
-      "files",
-    ];
-    for (let i = 0; i < 60; i++) {
-      state =
-        i % 3 === 0
-          ? shellReducer(state, { type: "toggle-right-sidebar" })
-          : shellReducer(state, { type: "select-right-panel", panel: panels[i % panels.length]! });
-      const ws = activeWorkspace(state)!;
-      expect(ws.repoId).toBe("ledger");
-      expect(ws.branch).toBe("hotfix/lock");
-    }
-
-    // Switching workspace and returning preserves chosen repo/branch and panel state.
-    const savedOpen = activeWorkspace(state)!.rightSidebarOpen;
-    const savedPanel = activeWorkspace(state)!.rightPanel;
-    state = shellReducer(state, { type: "select-workspace", workspaceId: "w2" });
-    expect(activeWorkspace(state)!.branch).toBe("feat/pr-timeline");
-    state = shellReducer(state, { type: "select-workspace", workspaceId: "w1" });
-    expect(activeWorkspace(state)).toMatchObject({
-      repoId: "ledger",
-      branch: "hotfix/lock",
-      rightSidebarOpen: savedOpen,
-      rightPanel: savedPanel,
-    });
-  });
-
-  it("attaches guided reviews directly into the active workspace panel", () => {
-    let state = createShellState([
-      {
-        id: "w1",
-        repoId: "workbench",
-        branch: "main",
-        mainView: { kind: "thread", threadId: "w1" },
-        rightSidebarOpen: false,
-        rightPanel: "changes",
-      },
-    ]);
-    state = shellReducer(state, { type: "attach-review", reviewId: "rev-42", openPanel: true });
-    expect(activeWorkspace(state)).toMatchObject({
-      activeReviewId: "rev-42",
-      rightSidebarOpen: true,
-      rightPanel: "review",
-      repoId: "workbench",
-      branch: "main",
-    });
-  });
-});
 
 describe("v2 sidebar-list behavior (pin + drag-and-drop)", () => {
   const seed: SidebarItem[] = [
@@ -352,27 +265,7 @@ describe("v2 token-input behavior", () => {
   });
 });
 
-describe("v2 stream-store and scroll-anchor behaviors", () => {
-  it("accumulates streaming deltas into one block", () => {
-    let store = createStreamStore("t1");
-    store = streamStoreReducer(store, { type: "assistant-start", id: "a1", createdAt: "14:00" });
-    store = streamStoreReducer(store, {
-      type: "text-delta",
-      turnId: "a1",
-      blockId: "b1",
-      delta: "Hello ",
-    });
-    store = streamStoreReducer(store, {
-      type: "text-delta",
-      turnId: "a1",
-      blockId: "b1",
-      delta: "world",
-    });
-    expect(store.turns[0]?.blocks).toEqual([
-      expect.objectContaining({ kind: "markdown", text: "Hello world" }),
-    ]);
-  });
-
+describe("v2 scroll-anchor behaviors", () => {
   it("never auto-pins scroll on stream append and searches backward from bottom by default", () => {
     let anchor = createScrollAnchorState();
     anchor = scrollAnchorReducer(anchor, {
@@ -407,7 +300,7 @@ describe("v2 stream-store and scroll-anchor behaviors", () => {
   });
 });
 
-describe("v2 separated comments & enterprise gh connector", () => {
+describe("v2 separated comments", () => {
   it("keeps local agent comments and connector-gated GitHub reviews strictly separate", () => {
     let agent: readonly AgentCommentThread[] = [];
     agent = agentCommentsReducer(agent, {

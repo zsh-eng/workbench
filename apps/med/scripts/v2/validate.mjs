@@ -531,7 +531,7 @@ const groups = {
 
     // The design workbench: its title, the long thread, the curve.
     await page.goto(`${origin}/design`);
-    await page.getByRole("tab", { name: "Elements" }).waitFor();
+    await page.locator('[data-slot="design-page"]').waitFor();
     await page.waitForTimeout(1200);
     check("design: the title", (await page.title()) === "Med · Design", await page.title());
     const virtual = await page.locator('[data-virtualized="true"]').count();

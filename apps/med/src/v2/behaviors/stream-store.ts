@@ -1,9 +1,7 @@
 /**
- * Layer A of the Session Thread architecture: pure in-memory stream store.
- *
- * Normalizes agent events (Claude, Codex, Pi) into an immutable Turn/Block list
- * with zero DOM or scroll coupling. Session-attached reviews live directly in
- * the turn stream as live-updating blocks rather than orphan links.
+ * The shape of a thread for the thread view: turns, and blocks in a turn.
+ * It has no DOM or scroll in it. `app/daemon-adapter.ts` builds it from the
+ * host's session snapshot.
  */
 
 export type AgentRunStatus = "idle" | "streaming" | "interrupted" | "error";
@@ -73,104 +71,6 @@ export interface StreamStoreState {
   readonly status: AgentRunStatus;
   readonly turns: readonly SessionTurn[];
   readonly seq: number;
-}
-
-export type StreamEvent =
-  | { type: "user-turn"; id: string; createdAt: string; text: string }
-  | { type: "assistant-start"; id: string; createdAt: string; agentLabel?: string }
-  | { type: "text-delta"; turnId: string; blockId: string; delta: string }
-  | { type: "assistant-done"; turnId: string; status?: Exclude<AgentRunStatus, "streaming"> };
-
-export function createStreamStore(
-  threadId: string,
-  turns: readonly SessionTurn[] = [],
-  status: AgentRunStatus = "idle",
-): StreamStoreState {
-  return { threadId, status, turns: [...turns], seq: 0 };
-}
-
-function mapTurn(
-  turns: readonly SessionTurn[],
-  turnId: string,
-  updater: (turn: SessionTurn) => SessionTurn,
-): readonly SessionTurn[] {
-  let changed = false;
-  const next = turns.map((turn) => {
-    if (turn.id !== turnId) return turn;
-    changed = true;
-    return updater(turn);
-  });
-  return changed ? next : turns;
-}
-
-export function streamStoreReducer(state: StreamStoreState, event: StreamEvent): StreamStoreState {
-  switch (event.type) {
-    case "user-turn": {
-      if (state.turns.some((turn) => turn.id === event.id)) return state;
-      return {
-        ...state,
-        seq: state.seq + 1,
-        turns: [
-          ...state.turns,
-          {
-            id: event.id,
-            role: "user",
-            createdAt: event.createdAt,
-            blocks: [{ id: `${event.id}:md`, kind: "markdown", text: event.text }],
-          },
-        ],
-      };
-    }
-    case "assistant-start": {
-      if (state.turns.some((turn) => turn.id === event.id)) {
-        return { ...state, status: "streaming", seq: state.seq + 1 };
-      }
-      return {
-        ...state,
-        status: "streaming",
-        seq: state.seq + 1,
-        turns: [
-          ...state.turns,
-          {
-            id: event.id,
-            role: "assistant",
-            createdAt: event.createdAt,
-            agentLabel: event.agentLabel,
-            blocks: [],
-          },
-        ],
-      };
-    }
-    case "text-delta": {
-      return {
-        ...state,
-        status: "streaming",
-        seq: state.seq + 1,
-        turns: mapTurn(state.turns, event.turnId, (turn) => {
-          const idx = turn.blocks.findIndex(
-            (block) => block.id === event.blockId && block.kind === "markdown",
-          );
-          if (idx === -1) {
-            return {
-              ...turn,
-              blocks: [...turn.blocks, { id: event.blockId, kind: "markdown", text: event.delta }],
-            };
-          }
-          const existing = turn.blocks[idx]!;
-          if (existing.kind !== "markdown") return turn;
-          const blocks = [...turn.blocks];
-          blocks[idx] = { ...existing, text: existing.text + event.delta };
-          return { ...turn, blocks };
-        }),
-      };
-    }
-    case "assistant-done":
-      return {
-        ...state,
-        status: event.status ?? "idle",
-        seq: state.seq + 1,
-      };
-  }
 }
 
 export function extractTurnSearchText(turn: SessionTurn): string {

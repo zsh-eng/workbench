@@ -16,10 +16,9 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 
 ### Layer 1: Pure Headless Behaviors (`apps/med/src/v2/behaviors/`, zero React/DOM)
 
-- [x] `workspace-shell.ts` — Deterministic Workspace FSM guaranteeing right-sidebar/panel toggles never reset active `repoId` or `branch`, and session-attached reviews open inside the active workspace.
 - [x] `sidebar-list.ts` — Flat `Pinned` + `Recent` ordering, pinning, reordering, and keyboard selection.
 - [x] `token-input.ts` — Hybrid text + atomic token segments (`@`, `#`, `/`), idempotent trigger toggle/swap (no `@@@`), single-press Backspace deletion, unified `Cmd+A` select-all across tokens + text, and full `Cmd+Z` / `Cmd+Shift+Z` undo/redo history.
-- [x] `stream-store.ts` — Pure normalized Turn/Block store with in-place review card upserts.
+- [x] `stream-store.ts` — the shape of a thread for the thread view: turns and blocks. The app builds it from the host's snapshot.
 - [x] `scroll-anchor.ts` — Strict non-auto-pinning viewport state machine + backward-first `Cmd+F` search.
 - [x] `comments.ts` — Strictly separated Local Agent Comments and connector-gated GitHub PR Review Comments.
 - [x] `markdown.ts` — Block parser for prose (moved out of `MarkdownSurface` so tests need no StyleX).
@@ -33,7 +32,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 - [x] **1:1 values.** The two themes are classic Med's Codex Dark and Codex Light, value for value, with the system sans and 1.4× corners. The numbers came from a computed-style probe of classic Med on the demo world, not from the eye.
 - [x] **Controls** (`primitives/controls.tsx`): `Button`, `IconButton`, `FloatingPill`.
 - [x] **Icon adapter** (`theme/icons.tsx`) on classic Med's `Icon.tsx`. Bespoke icons are deferred.
-- [x] **`/design` Elements tab**: controls, colour ramp, type, motion curves, Token Input, sidebar, comments, three diff modes, prose and Pele diagrams, dashboard.
+- [x] **`/design`**: one page of primitives on fixtures: controls, colour ramp, type, motion curves, Token Input, sidebar, comments, three diff modes, prose and Pele diagrams, dashboard, pull request.
 - [x] **Comments** (`CommentCards.tsx`): flat stack, foldable threads, resolved ones collapsed; agent notes and GitHub comments stay separate.
 - [x] **Diffs** (`DiffViewer.tsx`): guided review, branch or working diff, commit diff. An empty summary, an empty narrative, and a one-step strip do not draw.
 - [x] **Token Input** (`TokenInput.tsx`): classic message box with one "+" and a round send or stop button.
@@ -70,7 +69,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 
 ### Drift
 
-- [ ] `/design` Core Flows (`FlowsTab.tsx`) has its own copy of the shell with the old 44px bar and sidebar metrics. Build it from the `app/` parts with fixture data, then delete the copy.
+- [x] `/design` Core Flows had its own copy of the shell with old metrics. It is removed (2026-12-06): the `/v2` window on the demo world shows the flows, and `/design` is the page of primitives.
 - [ ] `stylex.defaultMarker()` is used for row hover in more than one nested component. A named `defineMarker` per component removes the risk that an outer hover lights an inner child.
 
 ### Data flow (fixed 2026-12-05, except one host gap)
@@ -104,7 +103,7 @@ Gate: the user asked that this work starts only when the session "Reader logo de
 - [x] 2. The browser checks are in the repository: `bun run v2:check` (`scripts/v2/validate.mjs`), 54 checks in two groups on the demo world. The demo stage no longer starts a real agent when a Claude Code session runs it (`MED_SHELL_ENVIRONMENT=0` in `scripts/explorations/stage.mjs`).
 - [x] 3. Dead code is out: the connector and registry interfaces and `ghCommandEnv` (nothing implemented or called them), the sidebar reducer's old drag model, repo grouping and `move-selection` (the list drags and moves by itself), two stream events, six icon names, one curve, `formatTokens`, the undo and redo probes. `stylex/no-unused` is now an error; it found no unused style.
 - [ ] 4. Split the three large primitives into parts with one job each: `SessionThreadView.tsx` (1,190 lines), `SidebarList.tsx` (1,020), `DiffViewer.tsx` (810). No change of behaviour or pixels (`v2:shots --compare`).
-- [ ] 5. `/design` Core Flows (`FlowsTab.tsx`, 1,270 lines) is a second copy of the window. Make the `app/` parts take their data as props, draw Core Flows with them on fixtures, and delete the copy and `behaviors/workspace-shell.ts`.
+- [x] 5. `/design` Core Flows is removed, not rebuilt: it was a fixture copy of the window (1,270 lines, old metrics), and the real window on the demo world (`v2:check`, `v2:shots`, `tour.mjs`) shows the same flows on real data paths. With it went `behaviors/workspace-shell.ts`, the stream reducer (the app builds the thread from the host's snapshot) and four fixtures. The pull request page, which the window does not have yet, is now a cell on the Elements page. To get the tab back: `git show 26fcf1f3:apps/med/src/v2/design/FlowsTab.tsx`.
 - [ ] 6. The thread list registers each turn's ref again on every render (`SessionThreadView.tsx`, the inline `ref`). Measure with a trace; fix only if the trace shows a cost.
 
 ---
@@ -116,7 +115,6 @@ Gate: the user asked that this work starts only when the session "Reader logo de
 - [x] Fix the data flow faults (2026-12-05).
 - [x] Clear the lint debt in `src/v2`: zero warnings, and effects only in hook modules (2026-12-05).
 - [ ] A host call that saves the resolve of a review note.
-- [ ] Rebuild `/design` Core Flows on the `app/` parts.
 - [ ] Playwright e2e for the window on the demo world: select a thread, Back and Forward, open the fold, open the review, add two quick notes, archive, ⌘K and its scopes, themes.
 
 ### Phase 2 — Parity

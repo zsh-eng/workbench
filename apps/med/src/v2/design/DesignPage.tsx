@@ -1,20 +1,13 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { ElementsTab } from "@/v2/design/ElementsTab";
-import { FlowsTab } from "@/v2/design/FlowsTab";
 import { IconButton } from "@/v2/primitives/controls";
 import { V2Icon } from "@/v2/theme/icons";
 import { ThemeScope } from "@/v2/theme/ThemeScope";
 import type { MedThemeMode } from "@/v2/theme/tokens";
 import { font, tokens } from "@/v2/theme/tokens.stylex";
 
-type DesignTab = "elements" | "flows";
 type ThemeStage = MedThemeMode | "split";
-
-const TABS = [
-  { id: "elements", label: "Elements" },
-  { id: "flows", label: "Core Flows" },
-] as const;
 
 const STAGES = [
   { id: "dark", label: "Dark", icon: "moon" },
@@ -23,70 +16,41 @@ const STAGES = [
 ] as const;
 
 export default function DesignPage() {
-  const [tab, setTab] = useState<DesignTab>("elements");
   const [stage, setStage] = useState<ThemeStage>("dark");
   const [resetKey, setResetKey] = useState(0);
 
   const outerTheme: MedThemeMode = stage === "light" ? "light" : "dark";
 
   return (
-    <ThemeScope theme={outerTheme} xstyle={[styles.page, tab === "elements" && styles.pageBento]}>
+    <ThemeScope theme={outerTheme} data-slot="design-page" xstyle={[styles.page, styles.pageBento]}>
       <header {...stylex.props(styles.header)}>
         <div {...stylex.props(styles.headerStart)}>
           <a href="/sources" {...stylex.props(styles.back)}>
             ← Med
           </a>
           <span {...stylex.props(styles.title)}>Design</span>
-
-          <div
-            role="tablist"
-            aria-label="Design workbench views"
-            {...stylex.props(styles.segments)}
-          >
-            {TABS.map((item) => {
-              const active = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => {
-                    setTab(item.id);
-                    if (item.id === "flows" && stage === "split") setStage("dark");
-                  }}
-                  {...stylex.props(styles.segment, active && styles.segmentActive)}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </div>
         </div>
 
         <div {...stylex.props(styles.headerEnd)}>
           <div role="group" aria-label="Theme preview" {...stylex.props(styles.segments)}>
-            {/* Split shows both themes side by side; only Elements has room for it. */}
-            {STAGES.filter((option) => option.id !== "split" || tab === "elements").map(
-              (option) => {
-                const active = stage === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => setStage(option.id)}
-                    {...stylex.props(
-                      styles.segment,
-                      styles.segmentIcon,
-                      active && styles.segmentActive,
-                    )}
-                  >
-                    <V2Icon name={option.icon} size={12} />
-                    {option.label}
-                  </button>
-                );
-              },
-            )}
+            {STAGES.map((option) => {
+              const active = stage === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  onClick={() => setStage(option.id)}
+                  {...stylex.props(
+                    styles.segment,
+                    styles.segmentIcon,
+                    active && styles.segmentActive,
+                  )}
+                >
+                  <V2Icon name={option.icon} size={12} />
+                  {option.label}
+                </button>
+              );
+            })}
           </div>
 
           <IconButton
@@ -100,9 +64,7 @@ export default function DesignPage() {
       </header>
 
       <div key={resetKey} {...stylex.props(styles.body)}>
-        {tab === "flows" ? (
-          <FlowsTab />
-        ) : stage === "split" ? (
+        {stage === "split" ? (
           <div {...stylex.props(styles.split)}>
             <ThemeScope theme="light" xstyle={[styles.half, styles.halfStart]}>
               <ElementsTab theme="light" />

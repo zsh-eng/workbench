@@ -177,8 +177,6 @@ try {
     [
       "Pull request page and its place in the rail.",
       "The row menu, quote-reply and fork against a live agent.",
-      "The /design flows tab on the same shell parts as the app.",
-      "The 16 data-flow faults found while splitting the shell.",
     ],
   );
 } catch (error) {

@@ -2,9 +2,7 @@ import type { AgentCommentThread, GitHubReviewState } from "@/v2/behaviors/comme
 import type { DashboardSpec } from "@/v2/behaviors/dashboard";
 import type { PullRequestDetail } from "@/v2/behaviors/pull-request";
 import type { SidebarItem } from "@/v2/behaviors/sidebar-list";
-import type { SessionTurn } from "@/v2/behaviors/stream-store";
 import type { TriggerOption } from "@/v2/behaviors/token-input";
-import type { WorkspaceContext } from "@/v2/behaviors/workspace-shell";
 import type { CommitDiffData, DiffFile, GuidedReviewData } from "@/v2/primitives/DiffViewer";
 
 export const SAMPLE_SIDEBAR_ITEMS: readonly SidebarItem[] = [
@@ -74,66 +72,6 @@ export const SAMPLE_SIDEBAR_ITEMS: readonly SidebarItem[] = [
   },
 ];
 
-export const SAMPLE_WORKSPACES: readonly WorkspaceContext[] = [
-  {
-    id: "ws-restart",
-    repoId: "workbench",
-    branch: "feat/fast-restart",
-    mainView: { kind: "thread", threadId: "ws-restart" },
-    rightSidebarOpen: true,
-    rightPanel: "inspector",
-    activeReviewId: "rev-prebound-1",
-  },
-  {
-    id: "ws-pr-timeline",
-    repoId: "ledger",
-    branch: "feat/pr-timeline",
-    mainView: {
-      kind: "pull-request",
-      host: "github.enterprise.corp",
-      owner: "platform",
-      repo: "ledger",
-      number: 418,
-    },
-    rightSidebarOpen: false,
-    rightPanel: "pr",
-  },
-  {
-    id: "ws-scroll",
-    repoId: "workbench",
-    branch: "fix/scroll-anchor",
-    mainView: { kind: "thread", threadId: "ws-scroll" },
-    rightSidebarOpen: true,
-    rightPanel: "changes",
-  },
-  {
-    id: "ws-tokens",
-    repoId: "workbench",
-    branch: "feat/token-input",
-    mainView: { kind: "diff", mode: "branch" },
-    rightSidebarOpen: true,
-    rightPanel: "dashboard",
-  },
-  {
-    id: "ws-notes",
-    repoId: "notes",
-    branch: "main",
-    mainView: { kind: "note", sourceId: "obsidian", path: "Architecture/Clean-Slate-Med.md" },
-    rightSidebarOpen: false,
-    rightPanel: "files",
-  },
-];
-
-export const SAMPLE_REPOS = [
-  {
-    id: "workbench",
-    name: "workbench",
-    branches: ["main", "feat/fast-restart", "fix/scroll-anchor", "feat/token-input"],
-  },
-  { id: "ledger", name: "ledger", branches: ["main", "feat/pr-timeline", "hotfix/retry-lock"] },
-  { id: "notes", name: "obsidian-notes", branches: ["main"] },
-] as const;
-
 export const SAMPLE_TRIGGER_OPTIONS: readonly TriggerOption[] = [
   {
     id: "f1",
@@ -199,102 +137,6 @@ export const SAMPLE_TRIGGER_OPTIONS: readonly TriggerOption[] = [
     label: "/compact",
     meta: "Summarize context window",
   },
-];
-
-export const SAMPLE_THREAD_TURNS: readonly SessionTurn[] = [
-  {
-    id: "t1",
-    role: "user",
-    createdAt: "14:02",
-    blocks: [
-      {
-        id: "t1:md",
-        kind: "markdown",
-        text: "Make `med restart` finish in under 200 ms and ensure the review stays attached to this thread instead of opening an orphan window. See [[Clean-Slate-Med]] for constraints.",
-      },
-    ],
-  },
-  {
-    id: "t2",
-    role: "assistant",
-    agentLabel: "Claude Opus",
-    createdAt: "14:03",
-    // The turn folds into "Worked for 1m 05s · 1 tool call".
-    work: { durationMs: 65_000, toolCalls: 1 },
-    blocks: [
-      {
-        id: "t2:tool-1",
-        kind: "tool",
-        name: "benchmark",
-        summary: "Profiled CLI & daemon startup across 10 sources",
-        detail:
-          "baseline stop && web: 1,826 ms\nprebound bootstrap + node:net client: 118 ms (Bun) / 249 ms (Node)",
-        status: "done",
-      },
-      {
-        id: "t2:md-1",
-        kind: "markdown",
-        text: [
-          "Split startup into a **prebound control-plane HTTP server** that binds the TCP socket and answers `/api/service/status` before parsing the full host bundle:",
-          "",
-          "```mermaid",
-          "flowchart LR",
-          '  CLI["med restart"] -->|node:net POST| Old["Old Daemon"]',
-          '  CLI -->|spawn replace-pid| New["Prebound Bootstrap"]',
-          '  New -->|15ms listen| Ready["Ready under 150ms"]',
-          '  New -.->|async| Full["Full Host Attach"]',
-          "```",
-          "",
-          "I also attached a session-scoped guided review below so you can inspect the handoff without leaving this thread.",
-        ].join("\n"),
-      },
-      {
-        id: "t2:rev",
-        kind: "review-card",
-        reviewId: "rev-prebound-1",
-        title: "Prebound bootstrap & lock-safe restart",
-        summary: "2 sections · control-plane bind order, socket drain, and service.lock handoff",
-        files: 3,
-        added: 184,
-        removed: 42,
-        comments: 1,
-        revision: 2,
-      },
-    ],
-  },
-  {
-    id: "t3",
-    role: "user",
-    createdAt: "14:06",
-    blocks: [
-      {
-        id: "t3:md",
-        kind: "markdown",
-        text: "Nice — can you also double check that toggling the right sidebar never resets the active repository or branch?",
-      },
-    ],
-  },
-  {
-    id: "t4",
-    role: "assistant",
-    agentLabel: "Claude Opus",
-    createdAt: "14:06",
-    blocks: [
-      {
-        id: "t4:md",
-        kind: "markdown",
-        text: "Confirmed. In `workspace-shell.ts`, `select-right-panel` and `toggle-right-sidebar` only update `rightSidebarOpen` and `rightPanel` on the active workspace record — `repoId` and `branch` are untouched by construction.",
-      },
-    ],
-  },
-];
-
-export const STREAM_REPLAY_CHUNKS: readonly string[] = [
-  "Running a deterministic check across all 6 right-sidebar panels (`changes`, `review`, `pr`, `files`, `comments`, `dashboard`)…\n\n",
-  "- **Scroll anchor invariant:** Appending streamed blocks never calls `scrollTo` or pins the viewport.\n",
-  "- **Find-in-thread:** Searches bottom-up so the newest match highlights first.\n",
-  "- **Stop affordance:** Only the explicit **Stop** button halts a turn; `Escape` stays safe for dismissing menus.\n\n",
-  "All 18 behavior state-machine assertions passed in **4 ms**.",
 ];
 
 export const SAMPLE_DIFF_FILES: readonly DiffFile[] = [

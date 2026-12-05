@@ -17,6 +17,7 @@ import {
   SAMPLE_GITHUB_REVIEW,
   SAMPLE_GUIDED_REVIEW,
   SAMPLE_OBSIDIAN_NOTES,
+  SAMPLE_PR_DETAIL,
   SAMPLE_SIDEBAR_ITEMS,
   SAMPLE_TRIGGER_OPTIONS,
 } from "@/v2/design/fixtures";
@@ -25,6 +26,7 @@ import { Button, FloatingPill, IconButton } from "@/v2/primitives/controls";
 import { BranchDiffView, CommitDiffView, GuidedReviewView } from "@/v2/primitives/DiffViewer";
 import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
 import { DashboardPanel } from "@/v2/primitives/DashboardPanel";
+import { PullRequestView } from "@/v2/primitives/PullRequestView";
 import { SidebarList } from "@/v2/primitives/SidebarList";
 import { TokenInput } from "@/v2/primitives/TokenInput";
 import { V2Icon } from "@/v2/theme/icons";
@@ -502,6 +504,52 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
 
           <div {...stylex.props(styles.caption)}>
             <strong {...stylex.props(styles.captionTitle)}>Dashboard</strong>
+          </div>
+        </section>
+
+        {/* ROW 7: the pull request page, which the window does not have yet (12 cols) */}
+        <section {...stylex.props(styles.card, styles.span12)}>
+          <div {...stylex.props(styles.fill)}>
+            <PullRequestView
+              pr={SAMPLE_PR_DETAIL}
+              files={SAMPLE_DIFF_FILES}
+              review={ghReview}
+              onToggleConnector={() =>
+                dispatchGh({
+                  type: "set-connector",
+                  ready: !ghReview.connectorReady,
+                  viewerLogin: "zsheng",
+                })
+              }
+              onAddGitHubComment={(path, line, body) =>
+                dispatchGh({
+                  type: "add-pending",
+                  id: `gh-${Date.now()}`,
+                  prNumber: SAMPLE_PR_DETAIL.number,
+                  path,
+                  line,
+                  body,
+                  createdAt: "just now",
+                })
+              }
+              onReplyGitHub={(threadId, body) =>
+                dispatchGh({
+                  type: "reply",
+                  threadId,
+                  replyId: `gh-r-${Date.now()}`,
+                  body,
+                  createdAt: "just now",
+                })
+              }
+              onToggleResolveGitHub={(threadId) => dispatchGh({ type: "toggle-resolve", threadId })}
+              onSubmitReview={(event) =>
+                dispatchGh({ type: "submit-review", event, submittedAt: "just now" })
+              }
+            />
+          </div>
+
+          <div {...stylex.props(styles.caption)}>
+            <strong {...stylex.props(styles.captionTitle)}>Pull request</strong>
           </div>
         </section>
       </div>
