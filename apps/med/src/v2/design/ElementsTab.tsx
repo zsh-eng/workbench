@@ -143,6 +143,8 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
   );
   const [agentComments, dispatchAgent] = useReducer(agentCommentsReducer, SAMPLE_AGENT_COMMENTS);
   const [ghReview, dispatchGh] = useReducer(githubReviewReducer, SAMPLE_GITHUB_REVIEW);
+  // The pull request cell has its own review, so the comment cell does not change with it.
+  const [prReview, dispatchPr] = useReducer(githubReviewReducer, SAMPLE_GITHUB_REVIEW);
   const [diffMode, setDiffMode] = useState<"guided" | "branch" | "commit">("guided");
   const [branchFiles, setBranchFiles] = useState(SAMPLE_DIFF_FILES);
   const [clickedWiki, setClickedWiki] = useState<string | null>(null);
@@ -513,16 +515,16 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
             <PullRequestView
               pr={SAMPLE_PR_DETAIL}
               files={SAMPLE_DIFF_FILES}
-              review={ghReview}
+              review={prReview}
               onToggleConnector={() =>
-                dispatchGh({
+                dispatchPr({
                   type: "set-connector",
-                  ready: !ghReview.connectorReady,
+                  ready: !prReview.connectorReady,
                   viewerLogin: "zsheng",
                 })
               }
               onAddGitHubComment={(path, line, body) =>
-                dispatchGh({
+                dispatchPr({
                   type: "add-pending",
                   id: `gh-${Date.now()}`,
                   prNumber: SAMPLE_PR_DETAIL.number,
@@ -533,7 +535,7 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
                 })
               }
               onReplyGitHub={(threadId, body) =>
-                dispatchGh({
+                dispatchPr({
                   type: "reply",
                   threadId,
                   replyId: `gh-r-${Date.now()}`,
@@ -541,10 +543,12 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
                   createdAt: "just now",
                 })
               }
-              onToggleResolveGitHub={(threadId) => dispatchGh({ type: "toggle-resolve", threadId })}
+              onToggleResolveGitHub={(threadId) => dispatchPr({ type: "toggle-resolve", threadId })}
               onSubmitReview={(event) =>
-                dispatchGh({ type: "submit-review", event, submittedAt: "just now" })
+                dispatchPr({ type: "submit-review", event, submittedAt: "just now" })
               }
+              // The page has no thread to open; the handler is here so that the button shows.
+              onOpenInThread={() => {}}
             />
           </div>
 
