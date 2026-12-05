@@ -8,6 +8,7 @@ import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
 import { ReviewCard } from "@/v2/primitives/thread/ReviewCard";
 import { FoldRow, WorkRow } from "@/v2/primitives/thread/WorkRow";
 import { V2Icon } from "@/v2/theme/icons";
+import { threadReply } from "@/v2/theme/markers.stylex";
 import { ease, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 type MarkdownBlock = Extract<TurnBlock, { kind: "markdown" }>;
@@ -131,7 +132,7 @@ export function PureTurnItem({
         if (block.kind === "markdown") {
           const isReply = block.id === reply?.id;
           return (
-            <div key={block.id} {...stylex.props(styles.unit, isReply && stylex.defaultMarker())}>
+            <div key={block.id} {...stylex.props(styles.unit, isReply && threadReply)}>
               <div {...stylex.props(styles.reply)}>
                 <MarkdownSurface size="thread" markdown={block.text} onWikiLink={onWikiLink} />
               </div>
@@ -289,8 +290,8 @@ const styles = stylex.create({
     marginInline: -6,
     opacity: {
       default: 0,
-      [stylex.when.ancestor(":hover")]: 1,
-      [stylex.when.ancestor(":focus-within")]: 1,
+      [stylex.when.ancestor(":hover", threadReply)]: 1,
+      [stylex.when.ancestor(":focus-within", threadReply)]: 1,
       "@media (hover: none)": 1,
     },
     transitionProperty: "opacity",

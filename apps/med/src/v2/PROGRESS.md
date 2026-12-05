@@ -33,7 +33,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 - [x] **Controls** (`primitives/controls.tsx`): `Button`, `IconButton`, `FloatingPill`.
 - [x] **Icon adapter** (`theme/icons.tsx`) on classic Med's `Icon.tsx`. Bespoke icons are deferred.
 - [x] **`/design`**: one page of primitives on fixtures: controls, colour ramp, type, motion curves, Token Input, sidebar, comments, three diff modes, prose and Pele diagrams, dashboard, pull request.
-- [x] **Comments** (`CommentCards.tsx`): flat stack, foldable threads, resolved ones collapsed; agent notes and GitHub comments stay separate.
+- [x] **Comments** (`CommentCards.tsx`, `comments/frame.tsx`): flat stack, foldable threads, resolved ones collapsed; agent notes and GitHub comments stay separate.
 - [x] **Diffs** (`DiffViewer.tsx`): guided review, branch or working diff, commit diff. An empty summary, an empty narrative, and a one-step strip do not draw.
 - [x] **Token Input** (`TokenInput.tsx`): classic message box with one "+" and a round send or stop button.
 - [x] **Sidebar** (`SidebarList.tsx`, `SidebarViews.tsx`): flat list, pointer lift-up drag, row menu, Notifications and Archived views.
@@ -70,7 +70,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 ### Drift
 
 - [x] `/design` Core Flows had its own copy of the shell with old metrics. It is removed (2026-12-06): the `/v2` window on the demo world shows the flows, and `/design` is the page of primitives.
-- [ ] `stylex.defaultMarker()` is used for row hover in more than one nested component. A named `defineMarker` per component removes the risk that an outer hover lights an inner child.
+- [x] `stylex.defaultMarker()` was the hover marker of more than one nested component. Each has a named marker now (`theme/markers.stylex.ts`, 2026-12-06), so an outer hover cannot show an inner child.
 
 ### Data flow (fixed 2026-12-05, except one host gap)
 
@@ -109,8 +109,8 @@ Gate: the user asked that this work starts only when the session "Reader logo de
 
 Candidates for the next window, in order. Each is a cleanup, not a feature:
 
-- [ ] `CommentCards.tsx` (586 lines) has two cards, for an agent note and for a GitHub comment, that repeat the folded bar, the reply field and the header. Give them one shared frame.
-- [ ] `stylex.defaultMarker()` is the hover marker of more than one nested component (see Drift). Give each its own `defineMarker`.
+- [x] The two comment cards share one frame (`primitives/comments/frame.tsx`: the folded line, the open card with its messages and tools, the reply line, the fold state). `CommentCards.tsx` is 286 lines and says only what differs between a note for the agent and a GitHub thread. The window's screenshots are identical. (Morning of 12-06.)
+- [x] One named marker per component (`theme/markers.stylex.ts`); `stylex.defaultMarker()` is not used.
 - [ ] A long-thread fixture for `v2:check`, so that the virtual window has a browser check.
 - [ ] The row of a sidebar drag is not the same DOM element after the drop (seen in a check, also before the split). It has no visible fault; find why before relying on it.
 

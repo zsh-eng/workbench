@@ -8,6 +8,7 @@ import { Button } from "@/v2/primitives/controls";
 import { highlightCodeLine } from "@/v2/primitives/diff/highlight";
 import { V2Icon } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
+import { diffLine } from "@/v2/theme/markers.stylex";
 import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 /** One file of a diff: its header, the hunk header, the lines, the comment draft and the comment cards. */
@@ -103,7 +104,7 @@ export function HunkBlock({
 
           return (
             <div key={index}>
-              <div {...stylex.props(styles.line, lineStyles[line.kind], stylex.defaultMarker())}>
+              <div {...stylex.props(styles.line, lineStyles[line.kind], diffLine)}>
                 <span {...stylex.props(styles.lineNumber)}>{line.oldLine ?? ""}</span>
                 <span {...stylex.props(styles.lineNumber)}>{line.newLine ?? ""}</span>
                 <span {...stylex.props(styles.commentSlot)}>
@@ -277,12 +278,12 @@ const styles = stylex.create({
     opacity: {
       default: 0,
       ":focus-visible": 1,
-      [stylex.when.ancestor(":hover")]: 1,
+      [stylex.when.ancestor(":hover", diffLine)]: 1,
     },
     transform: {
       default: "scale(0.92)",
       ":focus-visible": "scale(1)",
-      [stylex.when.ancestor(":hover")]: "scale(1)",
+      [stylex.when.ancestor(":hover", diffLine)]: "scale(1)",
     },
     transitionProperty: "opacity, transform, color",
     transitionDuration: "110ms",

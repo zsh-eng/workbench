@@ -37,6 +37,7 @@ import {
   type MedThemeMode,
   type MotionCurveSpec,
 } from "@/v2/theme/tokens";
+import { paletteBand } from "@/v2/theme/markers.stylex";
 import { ease, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 /** Evaluates a cubic-bezier(p1x, p1y, p2x, p2y) curve at parameter t in [0, 1]. */
@@ -258,7 +259,7 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
                   {...stylex.props(
                     styles.paletteBand,
                     styles.paletteBandColor(hex, ink),
-                    stylex.defaultMarker(),
+                    paletteBand,
                   )}
                 >
                   <div {...stylex.props(styles.paletteBandLabel)}>
@@ -715,10 +716,10 @@ const styles = stylex.create({
     fontSize: 10.5,
     fontWeight: 500,
     letterSpacing: "0.01em",
-    opacity: { default: 0, [stylex.when.ancestor(":hover")]: 1 },
+    opacity: { default: 0, [stylex.when.ancestor(":hover", paletteBand)]: 1 },
     transform: {
       default: "translateY(3px)",
-      [stylex.when.ancestor(":hover")]: "translateY(0)",
+      [stylex.when.ancestor(":hover", paletteBand)]: "translateY(0)",
     },
     transitionProperty: "opacity, transform",
     transitionDuration: "150ms",

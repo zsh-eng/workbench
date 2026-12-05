@@ -40,9 +40,10 @@ element in this folder.
   style for its role (`header`, `rowSelected`), not its look.
 - State is a conditional style, not an attribute selector:
   `stylex.props(styles.row, selected && styles.rowSelected)`.
-- A child that follows its ancestor's hover or focus uses a marker:
-  `stylex.defaultMarker()` on the ancestor and
-  `[stylex.when.ancestor(":hover")]` in the child's style.
+- A child that follows its ancestor's hover or focus uses a named marker from
+  `theme/markers.stylex.ts`, one per component: `sidebarRow` on the ancestor
+  and `[stylex.when.ancestor(":hover", sidebarRow)]` in the child's style.
+  Do not use `stylex.defaultMarker()`: nested components would share it.
 - A value known only at run time (a drag position, a measured width, a
   fixture's colour) is a dynamic style: `at: (x: number) => ({ left: x })`.
 - StyleX takes longhands: `paddingBlock`/`paddingInline`, `borderWidth` +
@@ -67,7 +68,7 @@ one of these, in this order:
    value is set (`useExpiringState`), scroll where the key is handled.
 3. **Follow a prop in render** when state must change with it: keep the last
    value in state and compare (`useSidebarList`, `useThreadHistory`,
-   `useThreadFold` in `CommentCards.tsx`). No frame shows the stale state.
+   `useThreadFold` in `primitives/comments/frame.tsx`). No frame shows the stale state.
 4. **Use a ref callback** for work that lasts as long as an element: focus
    (`effects/focus.ts`), an observer on the node (return its cleanup).
 5. **Use a named hook** from `effects/`: `useWindowEvent`, `useDocumentEvent`,

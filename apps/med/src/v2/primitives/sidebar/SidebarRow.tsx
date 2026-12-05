@@ -6,6 +6,7 @@ import { RenameField } from "@/v2/primitives/sidebar/fields";
 import { StatusIndicator } from "@/v2/primitives/sidebar/StatusIndicator";
 import { V2Icon } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
+import { sidebarRow } from "@/v2/theme/markers.stylex";
 import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 /**
@@ -66,7 +67,7 @@ export function SidebarRow({
         styles.row,
         selected && styles.rowSelected,
         editing && styles.rowEditing,
-        stylex.defaultMarker(),
+        sidebarRow,
       )}
       onPointerDown={onPointerDown}
       onContextMenu={onContextMenu}
@@ -175,8 +176,8 @@ const styles = stylex.create({
     flexShrink: 0,
     opacity: {
       default: 1,
-      [stylex.when.ancestor(":hover")]: 0,
-      [stylex.when.ancestor(":focus-within")]: 0,
+      [stylex.when.ancestor(":hover", sidebarRow)]: 0,
+      [stylex.when.ancestor(":focus-within", sidebarRow)]: 0,
     },
     transitionProperty: "opacity",
     transitionDuration: "110ms",
@@ -193,13 +194,13 @@ const styles = stylex.create({
     gap: 2,
     opacity: {
       default: 0,
-      [stylex.when.ancestor(":hover")]: 1,
-      [stylex.when.ancestor(":focus-within")]: 1,
+      [stylex.when.ancestor(":hover", sidebarRow)]: 1,
+      [stylex.when.ancestor(":focus-within", sidebarRow)]: 1,
     },
     pointerEvents: {
       default: "none",
-      [stylex.when.ancestor(":hover")]: "auto",
-      [stylex.when.ancestor(":focus-within")]: "auto",
+      [stylex.when.ancestor(":hover", sidebarRow)]: "auto",
+      [stylex.when.ancestor(":focus-within", sidebarRow)]: "auto",
     },
     transitionProperty: "opacity",
     transitionDuration: "110ms",
