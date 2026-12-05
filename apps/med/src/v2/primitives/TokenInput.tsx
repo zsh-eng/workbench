@@ -1,7 +1,5 @@
-import { useMemo, useRef, type KeyboardEvent } from "react";
+import { useMemo, useRef, type ClipboardEvent, type KeyboardEvent } from "react";
 import {
-  canRedoTokenInput,
-  canUndoTokenInput,
   filterTriggerOptions,
   serializeTokenInput,
   type PromptToken,
@@ -38,7 +36,7 @@ export function TokenInput({
   options,
   placeholder = "Ask anything…  @ file or note  # branch  / command",
   streaming = false,
-  modelLabel = "Claude Opus · High",
+  modelLabel = "Claude Opus",
   onSubmit,
   onStop,
 }: TokenInputProps) {
@@ -50,8 +48,6 @@ export function TokenInput({
   const menuOpen = Boolean(state.trigger) && filtered.length > 0;
   const serialized = useMemo(() => serializeTokenInput(state), [state]);
   const canSend = serialized.text.length > 0 || serialized.tokens.length > 0;
-  const canUndo = canUndoTokenInput(state);
-  const canRedo = canRedoTokenInput(state);
 
   const commitSend = () => {
     if (!canSend || streaming) return;
@@ -59,13 +55,17 @@ export function TokenInput({
     dispatch({ type: "clear", resetHistory: true });
   };
 
-  const handleUndoRedoShortcut = (event: KeyboardEvent<HTMLElement>): boolean => {
+  const handleGlobalShortcut = (event: KeyboardEvent<HTMLElement>): boolean => {
     const mod = event.metaKey || event.ctrlKey;
     if (!mod || event.altKey) return false;
     const key = event.key.toLowerCase();
     if (key === "z") {
       event.preventDefault();
       dispatch({ type: event.shiftKey ? "redo" : "undo" });
+      if (state.allSelected && inputRef.current) {
+        const len = inputRef.current.value.length;
+        inputRef.current.setSelectionRange(len, len);
+      }
       return true;
     }
     if (key === "y" && event.ctrlKey && !event.metaKey) {
@@ -73,11 +73,72 @@ export function TokenInput({
       dispatch({ type: "redo" });
       return true;
     }
+    if (key === "a" && !event.shiftKey) {
+      if (state.segments.length > 0) {
+        event.preventDefault();
+        inputRef.current?.focus();
+        inputRef.current?.select();
+        dispatch({ type: "select-all" });
+        return true;
+      }
+      return false;
+    }
     return false;
   };
 
+  const handleCopy = (event: ClipboardEvent<HTMLElement>) => {
+    if (!state.allSelected) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", serialized.text);
+  };
+
+  const handleCut = (event: ClipboardEvent<HTMLElement>) => {
+    if (!state.allSelected) return;
+    event.preventDefault();
+    event.clipboardData.setData("text/plain", serialized.text);
+    dispatch({ type: "replace-all", text: "" });
+  };
+
+  const handlePaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    if (!state.allSelected) return;
+    event.preventDefault();
+    const pasted = event.clipboardData.getData("text/plain");
+    dispatch({ type: "replace-all", text: pasted });
+  };
+
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (handleUndoRedoShortcut(event)) return;
+    if (handleGlobalShortcut(event)) return;
+
+    if (state.allSelected) {
+      if (event.key === "Backspace" || event.key === "Delete") {
+        event.preventDefault();
+        dispatch({ type: "replace-all", text: "" });
+        return;
+      }
+      if (
+        event.key === "Escape" ||
+        event.key === "ArrowLeft" ||
+        event.key === "ArrowRight" ||
+        event.key === "ArrowUp" ||
+        event.key === "ArrowDown" ||
+        event.key === "Home" ||
+        event.key === "End"
+      ) {
+        if (event.key === "Escape" && inputRef.current) {
+          const len = inputRef.current.value.length;
+          inputRef.current.setSelectionRange(len, len);
+        }
+        dispatch({ type: "clear-selection" });
+        return;
+      }
+      // Printable character replaces the entire selection even when identical to old draftText.
+      if (!event.metaKey && !event.ctrlKey && !event.altKey && event.key.length === 1) {
+        event.preventDefault();
+        dispatch({ type: "replace-all", text: event.key });
+        return;
+      }
+    }
+
     if (menuOpen) {
       if (event.key === "ArrowDown") {
         event.preventDefault();
@@ -101,15 +162,15 @@ export function TokenInput({
         return;
       }
     }
+
     if (
       event.key === "Backspace" &&
       event.currentTarget.selectionStart === 0 &&
-      event.currentTarget.selectionEnd === 0
+      event.currentTarget.selectionEnd === 0 &&
+      state.segments.length > 0
     ) {
-      if (state.draftText.length === 0 && state.segments.length > 0) {
-        event.preventDefault();
-        dispatch({ type: "backspace-at-start" });
-      }
+      event.preventDefault();
+      dispatch({ type: "backspace-at-start" });
       return;
     }
     // Escape intentionally NEVER stops a running agent — explicit Stop button required.
@@ -129,10 +190,13 @@ export function TokenInput({
       role="group"
       aria-label="Prompt composer"
       data-slot="token-input"
+      data-all-selected={state.allSelected ? "true" : "false"}
       className="v2-composer-card"
+      onCopy={handleCopy}
+      onCut={handleCut}
       onKeyDown={(event) => {
         if (event.target !== inputRef.current) {
-          handleUndoRedoShortcut(event);
+          handleGlobalShortcut(event);
         }
       }}
     >
@@ -236,6 +300,7 @@ export function TokenInput({
       <div
         role="presentation"
         onMouseDown={(event) => {
+          if (state.allSelected) dispatch({ type: "clear-selection" });
           if (event.target === event.currentTarget) {
             event.preventDefault();
             inputRef.current?.focus();
@@ -246,27 +311,34 @@ export function TokenInput({
           flexWrap: "wrap",
           alignItems: "center",
           gap: 6,
-          padding: "12px 14px 6px",
-          minHeight: 48,
+          padding: "13px 15px 8px",
+          minHeight: 50,
           cursor: "text",
         }}
       >
         {state.segments.map((segment, index) => {
           if (segment.type === "text") {
             return (
-              <span key={`txt:${index}`} style={{ fontSize: 13.5, lineHeight: 1.5 }}>
+              <span
+                key={`txt:${index}`}
+                style={{
+                  fontSize: 13.5,
+                  lineHeight: 1.5,
+                  borderRadius: 3,
+                  background: state.allSelected ? "var(--v2-accent-soft)" : undefined,
+                }}
+              >
                 {segment.text}
               </span>
             );
           }
           const { token } = segment;
-          const selected = state.selectedTokenId === token.id;
           return (
             <span
               key={token.id}
               data-slot="token-chip"
               data-kind={token.kind}
-              data-selected={selected ? "true" : "false"}
+              data-selected={state.allSelected ? "true" : "false"}
               className="v2-token-chip"
             >
               <span className="v2-token-icon">
@@ -300,13 +372,21 @@ export function TokenInput({
           ref={inputRef}
           type="text"
           value={state.draftText}
-          onChange={(event) =>
-            dispatch({
-              type: "set-draft",
-              text: event.target.value,
-              caret: event.target.selectionStart ?? event.target.value.length,
-            })
-          }
+          onChange={(event) => {
+            if (state.allSelected) {
+              dispatch({ type: "replace-all", text: event.target.value });
+            } else {
+              dispatch({
+                type: "set-draft",
+                text: event.target.value,
+                caret: event.target.selectionStart ?? event.target.value.length,
+              });
+            }
+          }}
+          onPaste={handlePaste}
+          onBlur={() => {
+            if (state.allSelected) dispatch({ type: "clear-selection" });
+          }}
           onKeyDown={handleKeyDown}
           placeholder={state.segments.length === 0 ? placeholder : "Continue typing…"}
           aria-label="Prompt input with tokens"
@@ -331,7 +411,7 @@ export function TokenInput({
           alignItems: "center",
           justifyContent: "space-between",
           gap: 8,
-          padding: "4px 10px 8px",
+          padding: "4px 10px 9px",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
@@ -372,22 +452,6 @@ export function TokenInput({
               </button>
             );
           })}
-          {(canUndo || canRedo) && (
-            <span
-              className="v2-mono"
-              style={{
-                marginLeft: 6,
-                fontSize: 10.5,
-                color: "var(--v2-faint)",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 4,
-              }}
-              title="Undo with ⌘Z · Redo with ⇧⌘Z"
-            >
-              ⌘Z
-            </span>
-          )}
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

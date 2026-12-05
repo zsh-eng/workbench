@@ -78,7 +78,7 @@ export function createSidebarListState(
   return {
     items: [...items],
     selectedId: selectedId ?? items.find((item) => !item.archived)?.id ?? null,
-    groupByRepo: true,
+    groupByRepo: false,
     filter: "",
     drag: null,
   };

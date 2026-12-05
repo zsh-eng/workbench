@@ -208,20 +208,21 @@ function renderInline(text: string, onWikiLink?: (target: string) => void) {
           style={{
             display: "inline-flex",
             alignItems: "center",
-            gap: 3,
-            padding: "0 5px",
+            gap: 4,
+            padding: "0 4px",
             margin: "0 1px",
             borderRadius: 4,
-            border: "1px solid color-mix(in srgb, var(--v2-purple) 30%, transparent)",
-            background: "var(--v2-purple-soft)",
-            color: "var(--v2-purple)",
+            border: 0,
+            borderBottom: "1px solid var(--v2-line-strong)",
+            background: "var(--v2-fill)",
+            color: "var(--v2-text)",
             fontFamily: "var(--v2-font-ui)",
-            fontSize: "0.92em",
-            fontWeight: 500,
+            fontSize: "0.93em",
+            fontWeight: 480,
             cursor: "pointer",
           }}
         >
-          <V2Icon name="note" size={11} />
+          <V2Icon name="note" size={11} style={{ color: "var(--v2-muted)" }} />
           {alias ?? target}
         </button>
       );

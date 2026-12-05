@@ -80,14 +80,6 @@ export const PALETTE_RAMP: readonly PaletteBand[] = [
     inkLight: "#ffffff",
     inkDark: "#2b0b0a",
   },
-  {
-    cssVar: "--v2-purple",
-    name: "Notes",
-    light: "#751ed9",
-    dark: "#b06dff",
-    inkLight: "#ffffff",
-    inkDark: "#1d0c33",
-  },
 ];
 
 export interface MotionCurveSpec {

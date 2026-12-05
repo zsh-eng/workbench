@@ -43,7 +43,7 @@ export function PullRequestView({
     pr.state === "open"
       ? { color: "var(--v2-green)", label: "Open", icon: "pr" as const }
       : pr.state === "merged"
-        ? { color: "var(--v2-purple)", label: "Merged", icon: "merged" as const }
+        ? { color: "var(--v2-accent)", label: "Merged", icon: "merged" as const }
         : pr.state === "draft"
           ? { color: "var(--v2-muted)", label: "Draft", icon: "pr" as const }
           : { color: "var(--v2-red)", label: "Closed", icon: "pr" as const };
@@ -67,7 +67,7 @@ export function PullRequestView({
               style={{
                 display: "flex",
                 alignItems: "center",
-                gap: 7,
+                gap: 6,
                 fontSize: 11.5,
                 color: "var(--v2-faint)",
                 marginBottom: 4,
@@ -75,7 +75,7 @@ export function PullRequestView({
             >
               <V2Icon name="github" size={12} />
               <span>
-                {pr.host}/{pr.owner}/{pr.repo}#{pr.number}
+                {pr.owner}/{pr.repo}#{pr.number}
               </span>
             </div>
             <h1
@@ -92,22 +92,14 @@ export function PullRequestView({
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-            {onToggleConnector && (
+            {onToggleConnector && !review.connectorReady && (
               <button
                 type="button"
                 className="v2-btn v2-btn-ghost"
                 onClick={onToggleConnector}
                 style={{ fontSize: 12 }}
               >
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: "50%",
-                    background: review.connectorReady ? "var(--v2-green)" : "var(--v2-faint)",
-                  }}
-                />
-                gh: {review.connectorReady ? "connected" : "offline"}
+                Reconnect GitHub
               </button>
             )}
             {onOpenInThread && (
@@ -417,7 +409,7 @@ export function PullRequestView({
                       setIssueComment("");
                     }
                   }}
-                  placeholder={`Comment on ${pr.host}…`}
+                  placeholder="Write a comment…"
                   style={{
                     flex: 1,
                     height: 32,

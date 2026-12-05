@@ -12,9 +12,6 @@ interface SidebarListProps {
   state: SidebarListState;
   dispatch: (action: SidebarListAction) => void;
   onSelect?: (item: SidebarItem) => void;
-  compact?: boolean;
-  /** Optional quiet title for the list header (e.g. "Sessions"). */
-  heading?: string;
 }
 
 /** At most one discreet 7px dot per row, matching SessionSidebar.tsx. */
@@ -66,13 +63,12 @@ function StatusIndicator({ item }: { item: SidebarItem }) {
   return null;
 }
 
-export function SidebarList({
-  state,
-  dispatch,
-  onSelect,
-  compact = false,
-  heading = "Threads",
-}: SidebarListProps) {
+/**
+ * Discreet flat thread list (Pinned + Recent), matching real Med's SessionSidebar.tsx:
+ * no repo/folder grouping, no grip dots, no noisy chrome — just single-line rows,
+ * hover-revealed Pin, and smooth drag-and-drop across Pinned and Recent.
+ */
+export function SidebarList({ state, dispatch, onSelect }: SidebarListProps) {
   const sections = useMemo(() => selectSidebarSections(state), [state]);
   const [filterOpen, setFilterOpen] = useState(Boolean(state.filter));
   const filterRef = useRef<HTMLInputElement>(null);
@@ -172,32 +168,24 @@ export function SidebarList({
             textOverflow: "ellipsis",
             whiteSpace: "nowrap",
             fontWeight: item.unread ? 540 : 420,
-            color: isSelected ? "var(--v2-text)" : "var(--v2-text)",
+            color: "var(--v2-text)",
           }}
         >
           {item.title}
         </span>
 
-        {/* Discreet right-hand status: yields smoothly to hover actions */}
+        {/* Single discreet status dot: yields smoothly to hover pin action */}
         <span className="v2-row-meta">
-          {!compact && item.diffStat && item.activity === "idle" && !item.unread && (
-            <span
-              className="v2-mono"
-              style={{ fontSize: 11, color: "var(--v2-faint)", whiteSpace: "nowrap" }}
-            >
-              +{item.diffStat.added}
-            </span>
-          )}
           <StatusIndicator item={item} />
         </span>
 
-        {/* Hover/focus-revealed pin button taking the dot's place */}
+        {/* Hover/focus-revealed pin button */}
         <div className="v2-row-actions">
           <button
             type="button"
             className="v2-icon-btn v2-pin-btn"
             aria-label={item.pinned ? `Unpin ${item.title}` : `Pin ${item.title}`}
-            title={item.pinned ? "Unpin (P)" : "Pin (P)"}
+            title={item.pinned ? "Unpin" : "Pin"}
             style={{
               width: 24,
               height: 24,
@@ -221,15 +209,12 @@ export function SidebarList({
     fontSize: 12,
     fontWeight: 500,
     color: "var(--v2-muted)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
   } as const;
 
   return (
     <div
       role="listbox"
-      aria-label={heading}
+      aria-label="Threads"
       tabIndex={0}
       onKeyDown={handleKeyDown}
       style={{
@@ -239,84 +224,51 @@ export function SidebarList({
         outline: "none",
       }}
     >
-      {/* Discreet top bar: quiet title + filter & group icons */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 6,
-          padding: "2px 4px 4px 10px",
-          minHeight: 28,
-        }}
-      >
-        {filterOpen ? (
-          <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-            <V2Icon name="search" size={13} style={{ color: "var(--v2-faint)" }} />
-            <input
-              ref={filterRef}
-              type="text"
-              value={state.filter}
-              onChange={(event) => dispatch({ type: "set-filter", query: event.target.value })}
-              placeholder="Filter threads…"
-              aria-label="Filter threads"
-              style={{
-                flex: 1,
-                minWidth: 0,
-                border: 0,
-                background: "transparent",
-                color: "var(--v2-text)",
-                fontFamily: "var(--v2-font-ui)",
-                fontSize: 12.5,
-                outline: "none",
-              }}
-            />
-            <button
-              type="button"
-              className="v2-icon-btn"
-              aria-label="Close filter"
-              style={{ width: 22, height: 22 }}
-              onClick={() => {
-                dispatch({ type: "set-filter", query: "" });
-                setFilterOpen(false);
-              }}
-            >
-              <V2Icon name="x" size={12} />
-            </button>
-          </div>
-        ) : (
-          <>
-            <span style={{ fontSize: 12.5, fontWeight: 550, color: "var(--v2-muted)" }}>
-              {heading}
-            </span>
-            <div style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
-              <button
-                type="button"
-                className="v2-icon-btn"
-                title="Filter threads (/)"
-                aria-label="Filter threads"
-                style={{ width: 24, height: 24 }}
-                onClick={() => setFilterOpen(true)}
-              >
-                <V2Icon name="search" size={13} />
-              </button>
-              <button
-                type="button"
-                className="v2-icon-btn"
-                data-active={state.groupByRepo ? "true" : "false"}
-                title={state.groupByRepo ? "Grouped by repository" : "Flat list"}
-                aria-label="Toggle group by repository"
-                style={{ width: 24, height: 24 }}
-                onClick={() => dispatch({ type: "set-group-by-repo", enabled: !state.groupByRepo })}
-              >
-                <V2Icon name="folder" size={13} />
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+      {/* Inline filter appears only when triggered via / */}
+      {filterOpen && (
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            padding: "4px 6px 6px 10px",
+          }}
+        >
+          <V2Icon name="search" size={13} style={{ color: "var(--v2-faint)" }} />
+          <input
+            ref={filterRef}
+            type="text"
+            value={state.filter}
+            onChange={(event) => dispatch({ type: "set-filter", query: event.target.value })}
+            placeholder="Filter…"
+            aria-label="Filter threads"
+            style={{
+              flex: 1,
+              minWidth: 0,
+              border: 0,
+              background: "transparent",
+              color: "var(--v2-text)",
+              fontFamily: "var(--v2-font-ui)",
+              fontSize: 12.5,
+              outline: "none",
+            }}
+          />
+          <button
+            type="button"
+            className="v2-icon-btn"
+            aria-label="Close filter"
+            style={{ width: 22, height: 22 }}
+            onClick={() => {
+              dispatch({ type: "set-filter", query: "" });
+              setFilterOpen(false);
+            }}
+          >
+            <V2Icon name="x" size={12} />
+          </button>
+        </div>
+      )}
 
-      {/* Pinned section (drops into Pinned) */}
+      {/* Pinned section */}
       {(sections.pinned.length > 0 || state.drag) && (
         <div
           onDragOver={(event) => {
@@ -335,9 +287,7 @@ export function SidebarList({
             dispatch({ type: "drag-end", commit: true });
           }}
         >
-          <div style={{ ...sectionLabelStyle, paddingTop: 6 }}>
-            <span>Pinned</span>
-          </div>
+          <div style={{ ...sectionLabelStyle, paddingTop: 4 }}>Pinned</div>
           {sections.pinned.length === 0 ? (
             <div
               style={{
@@ -351,7 +301,7 @@ export function SidebarList({
                 color: "var(--v2-faint)",
               }}
             >
-              Drop here to pin
+              Drop to pin
             </div>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
@@ -361,7 +311,7 @@ export function SidebarList({
         </div>
       )}
 
-      {/* Unpinned rows (grouped by repo or flat Recent) */}
+      {/* Flat chronological Recent section (never grouped by folder/project) */}
       <div
         onDragOver={(event) => {
           event.preventDefault();
@@ -379,30 +329,17 @@ export function SidebarList({
           dispatch({ type: "drag-end", commit: true });
         }}
       >
-        {state.groupByRepo ? (
-          sections.groups.map((group) => (
-            <div key={group.repoId}>
-              <div style={sectionLabelStyle}>
-                <span>{group.repoName}</span>
-                <span className="v2-num" style={{ fontSize: 11.5, color: "var(--v2-faint)" }}>
-                  {group.items.length}
-                </span>
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                {group.items.map((item) => renderRow(item, "unpinned"))}
-              </div>
-            </div>
-          ))
-        ) : (
-          <div>
-            <div style={sectionLabelStyle}>
-              <span>Recent</span>
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              {sections.flat.map((item) => renderRow(item, "unpinned"))}
-            </div>
-          </div>
-        )}
+        <div
+          style={{
+            ...sectionLabelStyle,
+            paddingTop: sections.pinned.length > 0 || state.drag ? 14 : 4,
+          }}
+        >
+          Recent
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+          {sections.flat.map((item) => renderRow(item, "unpinned"))}
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   AgentCommentThread,
   GitHubCommentThread,
@@ -9,186 +9,264 @@ import { V2Icon } from "../theme/icons";
 
 /**
  * Local Agent Comment Card (grounded in Med's NoteCard.tsx):
- * Quiet panel surface, no loud header banner or boxed pills. Text leads;
- * a delicate left rail marks it as a private local note for the agent,
- * and hover/focus reveals Resolve & Reply tools.
+ * Ultra-discreet panel card. Text leads with zero header banner, no left rail,
+ * and no redundant filename/line path unless `showLocation` is explicitly true
+ * (e.g. in an "All comments" summary list). Replies stack flush like Slack
+ * threads. Supports folding and auto-collapses when resolved.
  */
 export function AgentCommentCard({
   thread,
+  showLocation = false,
   onSendToAgent,
   onUserReply,
   onToggleResolve,
 }: {
   thread: AgentCommentThread;
+  /** Show path:line only in aggregate lists; inline diff comments omit it. */
+  showLocation?: boolean;
   onSendToAgent?: (threadId: string) => void;
   onUserReply?: (threadId: string, body: string) => void;
   onToggleResolve?: (threadId: string) => void;
 }) {
+  const isResolved = thread.status === "resolved";
+  const [folded, setFolded] = useState(isResolved);
   const [replyOpen, setReplyOpen] = useState(false);
   const [reply, setReply] = useState("");
-  const statusWord =
-    thread.status === "draft"
-      ? { text: "Draft", color: "var(--v2-muted)" }
-      : thread.status === "sent"
-        ? { text: "Sent to agent", color: "var(--v2-accent)" }
-        : thread.status === "replied"
-          ? { text: "Replied", color: "var(--v2-green)" }
-          : { text: "Resolved", color: "var(--v2-faint)" };
+  const replyInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setFolded(isResolved);
+    if (isResolved) setReplyOpen(false);
+  }, [isResolved]);
+
+  useEffect(() => {
+    if (replyOpen) replyInputRef.current?.focus();
+  }, [replyOpen]);
+
+  const first = thread.replies[0];
+  const last = thread.replies[thread.replies.length - 1];
+
+  // Collapsed / resolved single-line bar (GitHub-style quiet disclosure)
+  if (folded) {
+    return (
+      <div
+        data-slot="agent-comment"
+        data-status={thread.status}
+        data-folded="true"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          height: 32,
+          padding: "0 11px",
+          borderRadius: 9,
+          border: "1px solid var(--v2-line)",
+          background: "var(--v2-panel)",
+          fontSize: 12,
+          color: "var(--v2-muted)",
+        }}
+      >
+        <button
+          type="button"
+          data-slot="fold-thread"
+          aria-expanded={false}
+          onClick={() => setFolded(false)}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 7,
+            padding: 0,
+            border: 0,
+            background: "transparent",
+            color: "inherit",
+            fontFamily: "var(--v2-font-ui)",
+            fontSize: 12,
+            textAlign: "left",
+            cursor: "pointer",
+          }}
+        >
+          <V2Icon
+            name="chevron"
+            size={11}
+            style={{ color: "var(--v2-faint)", transform: "rotate(-90deg)" }}
+          />
+          {isResolved ? (
+            <span style={{ color: "var(--v2-faint)", flexShrink: 0 }}>Resolved</span>
+          ) : (
+            <span style={{ color: "var(--v2-text)", fontWeight: 500, flexShrink: 0 }}>
+              {first?.author ?? "You"}
+            </span>
+          )}
+          <span
+            style={{
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              color: "var(--v2-faint)",
+            }}
+          >
+            {first?.body}
+          </span>
+          {thread.replies.length > 1 && (
+            <span style={{ color: "var(--v2-faint)", flexShrink: 0 }}>
+              · {thread.replies.length} messages
+            </span>
+          )}
+          {!isResolved && (
+            <span style={{ marginLeft: "auto", fontSize: 11.5, color: "var(--v2-muted)" }}>
+              Show
+            </span>
+          )}
+        </button>
+        {isResolved && onToggleResolve && (
+          <button
+            type="button"
+            className="v2-btn v2-btn-ghost"
+            style={{ height: 22, padding: "0 6px", fontSize: 11.5 }}
+            onClick={() => onToggleResolve(thread.id)}
+          >
+            Reopen
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
       data-slot="agent-comment"
       data-status={thread.status}
+      data-folded="false"
       className="v2-note-card"
       style={{
-        position: "relative",
         borderRadius: 10,
         border: "1px solid var(--v2-line)",
         background: "var(--v2-agent-bg)",
-        padding: "10px 12px 9px 14px",
-        opacity: thread.status === "resolved" ? 0.62 : 1,
-        transition: "border-color 140ms var(--v2-ease-out), opacity 140ms var(--v2-ease-out)",
+        padding: "11px 13px 10px",
       }}
     >
-      {/* Subtle 2px local-note rail */}
-      <span
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          left: 0,
-          top: 9,
-          bottom: 9,
-          width: 2,
-          borderRadius: 2,
-          background: "var(--v2-agent-rail)",
-        }}
-      />
-
-      {/* Quiet inline metadata row — no filled banner, no pill borders */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 7,
-          marginBottom: 5,
-          minHeight: 20,
-          fontSize: 12,
-        }}
-      >
-        <V2Icon name="sparkle" size={12} style={{ color: "var(--v2-muted)" }} />
-        <span style={{ fontWeight: 550, color: "var(--v2-text)" }}>Agent note</span>
-        <span
+      {showLocation && (
+        <div
           className="v2-mono"
           style={{
             fontSize: 11,
             color: "var(--v2-faint)",
+            marginBottom: 6,
             overflow: "hidden",
             textOverflow: "ellipsis",
             whiteSpace: "nowrap",
           }}
         >
           {thread.path}:{thread.line}
-        </span>
-        <span
-          style={{
-            marginLeft: "auto",
-            fontSize: 11.5,
-            fontWeight: 500,
-            color: statusWord.color,
-            flexShrink: 0,
-          }}
-        >
-          {statusWord.text}
-        </span>
-        <span className="v2-card-tools">
-          {onUserReply && thread.status !== "resolved" && (
-            <button
-              type="button"
-              className="v2-icon-btn"
-              aria-label="Reply to agent note"
-              title="Reply"
-              style={{ width: 22, height: 22 }}
-              onClick={() => setReplyOpen((open) => !open)}
-            >
-              <V2Icon name="reply" size={12} />
-            </button>
-          )}
-          {onToggleResolve && (
-            <button
-              type="button"
-              className="v2-icon-btn"
-              aria-label={thread.status === "resolved" ? "Reopen note" : "Resolve note"}
-              title={thread.status === "resolved" ? "Reopen" : "Resolve"}
-              style={{ width: 22, height: 22 }}
-              onClick={() => onToggleResolve(thread.id)}
-            >
-              <V2Icon name="check" size={12} />
-            </button>
-          )}
-        </span>
-      </div>
+        </div>
+      )}
 
-      {/* Replies — clean prose stack */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {/* Slack-style flat chronological stack — zero indentation */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 11 }}>
         {thread.replies.map((entry, idx) => (
           <div
             key={entry.id}
             style={{
-              paddingLeft: entry.role === "agent" ? 10 : 0,
-              borderLeft: entry.role === "agent" ? "1.5px solid var(--v2-line-strong)" : undefined,
+              paddingTop: idx > 0 ? 10 : 0,
+              borderTop: idx > 0 ? "1px solid var(--v2-line)" : undefined,
             }}
           >
-            {(idx > 0 || entry.role === "agent") && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  marginBottom: 2,
-                  fontSize: 11.5,
-                }}
-              >
-                <span style={{ fontWeight: 550, color: "var(--v2-text)" }}>{entry.author}</span>
-                <span style={{ color: "var(--v2-faint)", fontSize: 11 }}>{entry.createdAt}</span>
-              </div>
-            )}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                marginBottom: 3,
+                minHeight: 20,
+                fontSize: 12,
+              }}
+            >
+              {entry.role === "agent" && (
+                <V2Icon name="sparkle" size={11} style={{ color: "var(--v2-muted)" }} />
+              )}
+              <span style={{ fontWeight: 540, color: "var(--v2-text)" }}>{entry.author}</span>
+              <span style={{ fontSize: 11, color: "var(--v2-faint)" }}>{entry.createdAt}</span>
+              {idx === 0 && thread.status === "draft" && (
+                <span style={{ fontSize: 11, color: "var(--v2-faint)" }}>· Draft</span>
+              )}
+              {idx === 0 && thread.status === "sent" && (
+                <span style={{ fontSize: 11, color: "var(--v2-accent)" }}>· Sent</span>
+              )}
+              {idx === 0 && isResolved && (
+                <span style={{ fontSize: 11, color: "var(--v2-faint)" }}>· Resolved</span>
+              )}
+
+              {/* Hover-revealed quiet actions on the first row */}
+              {idx === 0 && (
+                <span className="v2-card-tools" style={{ marginLeft: "auto" }}>
+                  {onUserReply && !isResolved && (
+                    <button
+                      type="button"
+                      className="v2-icon-btn"
+                      aria-label="Reply"
+                      title="Reply"
+                      style={{ width: 22, height: 22 }}
+                      onClick={() => setReplyOpen((open) => !open)}
+                    >
+                      <V2Icon name="reply" size={12} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-slot="fold-thread"
+                    aria-expanded={true}
+                    className="v2-icon-btn"
+                    aria-label="Fold thread"
+                    title="Fold"
+                    style={{ width: 22, height: 22 }}
+                    onClick={() => setFolded(true)}
+                  >
+                    <V2Icon name="chevron" size={11} />
+                  </button>
+                  {onToggleResolve && (
+                    <button
+                      type="button"
+                      className="v2-icon-btn"
+                      aria-label={isResolved ? "Reopen" : "Resolve"}
+                      title={isResolved ? "Reopen" : "Resolve"}
+                      style={{ width: 22, height: 22 }}
+                      onClick={() => onToggleResolve(thread.id)}
+                    >
+                      <V2Icon name="check" size={12} />
+                    </button>
+                  )}
+                </span>
+              )}
+            </div>
+
             <div style={{ fontSize: 13, lineHeight: "20px", color: "var(--v2-text)" }}>
               {entry.body}
             </div>
-            {idx === 0 && entry.role === "user" && (
-              <div
-                style={{
-                  marginTop: 5,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  fontSize: 11.5,
-                  color: "var(--v2-faint)",
-                }}
-              >
-                <span>
-                  {entry.author} · {entry.createdAt}
-                </span>
-                {thread.status === "draft" && onSendToAgent && (
-                  <button
-                    type="button"
-                    className="v2-btn v2-btn-primary v2-btn-pill"
-                    style={{ height: 24, padding: "0 10px", fontSize: 11.5 }}
-                    onClick={() => onSendToAgent(thread.id)}
-                  >
-                    Send to agent
-                  </button>
-                )}
-              </div>
-            )}
           </div>
         ))}
 
-        {replyOpen && thread.status !== "resolved" && onUserReply && (
+        {/* Inline Send to agent action when draft */}
+        {thread.status === "draft" && onSendToAgent && (
+          <div style={{ display: "flex", justifyContent: "flex-end", paddingTop: 2 }}>
+            <button
+              type="button"
+              className="v2-btn v2-btn-primary v2-btn-pill"
+              style={{ height: 24, padding: "0 10px", fontSize: 11.5 }}
+              onClick={() => onSendToAgent(thread.id)}
+            >
+              Send to agent
+            </button>
+          </div>
+        )}
+
+        {replyOpen && !isResolved && onUserReply && (
           <div style={{ display: "flex", alignItems: "center", gap: 6, paddingTop: 2 }}>
             <input
+              ref={replyInputRef}
               type="text"
+              aria-label="Reply to agent note"
               value={reply}
               onChange={(event) => setReply(event.target.value)}
               onKeyDown={(event) => {
@@ -199,7 +277,7 @@ export function AgentCommentCard({
                 }
                 if (event.key === "Escape") setReplyOpen(false);
               }}
-              placeholder="Follow up with agent…"
+              placeholder={last?.role === "agent" ? "Reply to agent…" : "Add follow-up…"}
               style={{
                 flex: 1,
                 height: 28,
@@ -235,70 +313,123 @@ export function AgentCommentCard({
 
 /**
  * Remote GitHub PR Comment Card (grounded in Med's PullRequestComments.tsx):
- * Unmistakably remote GitHub via its crisp top header strip, GitHub mark,
- * @author, Enterprise host, and word-colored state — yet equally restrained.
+ * Unmistakably GitHub via its crisp GitHub mark and subtle top frame, with zero
+ * redundant hostname, PR number, or inline filename clutter. Replies stack flat
+ * like Slack threads, foldable into one line, and resolved threads collapse by default.
  */
 export function GitHubCommentCard({
   thread,
   connectorReady,
+  showLocation = false,
   onReply,
   onToggleResolve,
 }: {
   thread: GitHubCommentThread;
   connectorReady: boolean;
+  showLocation?: boolean;
   onReply?: (threadId: string, body: string) => void;
   onToggleResolve?: (threadId: string) => void;
 }) {
+  const isResolved = thread.state === "resolved";
+  const [folded, setFolded] = useState(isResolved);
   const [replyOpen, setReplyOpen] = useState(false);
   const [reply, setReply] = useState("");
-  const stateWord =
-    thread.state === "pending"
-      ? { color: "var(--v2-warning)", label: "Pending" }
-      : thread.state === "resolved"
-        ? { color: "var(--v2-faint)", label: "Resolved" }
-        : thread.state === "outdated"
-          ? { color: "var(--v2-faint)", label: "Outdated" }
-          : { color: "var(--v2-green)", label: "On GitHub" };
+  const replyInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setFolded(isResolved);
+    if (isResolved) setReplyOpen(false);
+  }, [isResolved]);
+
+  useEffect(() => {
+    if (replyOpen) replyInputRef.current?.focus();
+  }, [replyOpen]);
+
+  const first = thread.replies[0];
+
+  if (folded) {
+    return (
+      <div
+        data-slot="github-comment"
+        data-state={thread.state}
+        data-folded="true"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          height: 32,
+          padding: "0 11px",
+          borderRadius: 9,
+          border: "1px solid var(--v2-gh-border)",
+          background: "var(--v2-gh-head)",
+          fontSize: 12,
+          color: "var(--v2-muted)",
+        }}
+      >
+        <button
+          type="button"
+          data-slot="fold-thread"
+          aria-expanded={false}
+          onClick={() => setFolded(false)}
+          style={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 7,
+            padding: 0,
+            border: 0,
+            background: "transparent",
+            color: "inherit",
+            fontFamily: "var(--v2-font-ui)",
+            fontSize: 12,
+            textAlign: "left",
+            cursor: "pointer",
+          }}
+        >
+          <V2Icon name="github" size={12} style={{ color: "var(--v2-faint)" }} />
+          <span style={{ color: "var(--v2-faint)", flexShrink: 0 }}>
+            {isResolved ? "Resolved" : `@${first?.author ?? "reviewer"}`}
+          </span>
+          <span
+            style={{
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              color: "var(--v2-faint)",
+            }}
+          >
+            {isResolved && first ? `· @${first.author}` : first?.body}
+          </span>
+          {thread.replies.length > 1 && (
+            <span style={{ color: "var(--v2-faint)", flexShrink: 0 }}>
+              · {thread.replies.length} comments
+            </span>
+          )}
+          <span style={{ marginLeft: "auto", fontSize: 11.5, color: "var(--v2-muted)" }}>Show</span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
       data-slot="github-comment"
       data-state={thread.state}
+      data-folded="false"
       className="v2-note-card"
       style={{
         borderRadius: 10,
         border: "1px solid var(--v2-gh-border)",
         background: "var(--v2-gh-bg)",
         overflow: "hidden",
-        opacity: thread.state === "resolved" ? 0.65 : 1,
       }}
     >
-      {/* Distinct GitHub header bar */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 7,
-          padding: "7px 12px",
-          background: "var(--v2-gh-head)",
-          borderBottom: "1px solid var(--v2-line)",
-          fontSize: 12,
-        }}
-      >
-        <V2Icon name="github" size={13} style={{ color: "var(--v2-muted)" }} />
-        <span
-          style={{
-            fontWeight: 550,
-            color: "var(--v2-text)",
-            whiteSpace: "nowrap",
-            flexShrink: 0,
-          }}
-        >
-          PR #{thread.prNumber}
-        </span>
-        <span
+      {showLocation && (
+        <div
           className="v2-mono"
           style={{
+            padding: "6px 13px 0",
             fontSize: 11,
             color: "var(--v2-faint)",
             overflow: "hidden",
@@ -306,73 +437,99 @@ export function GitHubCommentCard({
             whiteSpace: "nowrap",
           }}
         >
-          {thread.host} · {thread.path}:{thread.line}
-        </span>
-        <span
-          style={{
-            marginLeft: "auto",
-            fontSize: 11.5,
-            fontWeight: 500,
-            color: stateWord.color,
-            flexShrink: 0,
-          }}
-        >
-          {stateWord.label}
-        </span>
-        <span className="v2-card-tools">
-          {connectorReady && onReply && thread.state !== "resolved" && (
-            <button
-              type="button"
-              className="v2-icon-btn"
-              aria-label="Reply on GitHub"
-              title="Reply on GitHub"
-              style={{ width: 22, height: 22 }}
-              onClick={() => setReplyOpen((open) => !open)}
-            >
-              <V2Icon name="reply" size={12} />
-            </button>
-          )}
-          {onToggleResolve && connectorReady && thread.state !== "pending" && (
-            <button
-              type="button"
-              className="v2-icon-btn"
-              aria-label={thread.state === "resolved" ? "Unresolve thread" : "Resolve thread"}
-              title={thread.state === "resolved" ? "Unresolve" : "Resolve"}
-              style={{ width: 22, height: 22 }}
-              onClick={() => onToggleResolve(thread.id)}
-            >
-              <V2Icon name="check" size={12} />
-            </button>
-          )}
-        </span>
-      </div>
+          {thread.path}:{thread.line}
+        </div>
+      )}
 
-      {/* Comments stack */}
-      <div style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 10 }}>
-        {thread.replies.map((entry) => (
-          <div key={entry.id}>
+      {/* Flat Slack-style chronological stack — GitHub mark leads the first entry */}
+      <div style={{ padding: "11px 13px 10px", display: "flex", flexDirection: "column", gap: 11 }}>
+        {thread.replies.map((entry, idx) => (
+          <div
+            key={entry.id}
+            style={{
+              paddingTop: idx > 0 ? 10 : 0,
+              borderTop: idx > 0 ? "1px solid var(--v2-line)" : undefined,
+            }}
+          >
             <div
               style={{
                 display: "flex",
                 alignItems: "center",
                 gap: 6,
                 marginBottom: 3,
+                minHeight: 20,
                 fontSize: 12,
               }}
             >
-              <span style={{ fontWeight: 550, color: "var(--v2-text)" }}>@{entry.author}</span>
+              {idx === 0 && <V2Icon name="github" size={12} style={{ color: "var(--v2-muted)" }} />}
+              <span style={{ fontWeight: 540, color: "var(--v2-text)" }}>@{entry.author}</span>
               <span style={{ fontSize: 11, color: "var(--v2-faint)" }}>{entry.createdAt}</span>
+              {idx === 0 && thread.state === "pending" && (
+                <span style={{ fontSize: 11.5, fontWeight: 500, color: "var(--v2-warning)" }}>
+                  · Pending
+                </span>
+              )}
+              {idx === 0 && thread.state === "outdated" && (
+                <span style={{ fontSize: 11, color: "var(--v2-faint)" }}>· Outdated</span>
+              )}
+              {idx === 0 && isResolved && (
+                <span style={{ fontSize: 11, color: "var(--v2-faint)" }}>· Resolved</span>
+              )}
+
+              {idx === 0 && (
+                <span className="v2-card-tools" style={{ marginLeft: "auto" }}>
+                  {connectorReady && onReply && !isResolved && (
+                    <button
+                      type="button"
+                      className="v2-icon-btn"
+                      aria-label="Reply on GitHub"
+                      title="Reply"
+                      style={{ width: 22, height: 22 }}
+                      onClick={() => setReplyOpen((open) => !open)}
+                    >
+                      <V2Icon name="reply" size={12} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-slot="fold-thread"
+                    aria-expanded={true}
+                    className="v2-icon-btn"
+                    aria-label="Fold thread"
+                    title="Fold"
+                    style={{ width: 22, height: 22 }}
+                    onClick={() => setFolded(true)}
+                  >
+                    <V2Icon name="chevron" size={11} />
+                  </button>
+                  {onToggleResolve && connectorReady && thread.state !== "pending" && (
+                    <button
+                      type="button"
+                      className="v2-icon-btn"
+                      aria-label={isResolved ? "Unresolve" : "Resolve"}
+                      title={isResolved ? "Unresolve" : "Resolve"}
+                      style={{ width: 22, height: 22 }}
+                      onClick={() => onToggleResolve(thread.id)}
+                    >
+                      <V2Icon name="check" size={12} />
+                    </button>
+                  )}
+                </span>
+              )}
             </div>
+
             <div style={{ fontSize: 13, lineHeight: "20px", color: "var(--v2-text)" }}>
               {entry.body}
             </div>
           </div>
         ))}
 
-        {connectorReady && onReply && thread.state !== "resolved" && replyOpen && (
+        {connectorReady && onReply && !isResolved && replyOpen && (
           <div style={{ display: "flex", alignItems: "center", gap: 6, paddingTop: 2 }}>
             <input
+              ref={replyInputRef}
               type="text"
+              aria-label="Reply on GitHub"
               value={reply}
               onChange={(event) => setReply(event.target.value)}
               onKeyDown={(event) => {
@@ -383,7 +540,7 @@ export function GitHubCommentCard({
                 }
                 if (event.key === "Escape") setReplyOpen(false);
               }}
-              placeholder={`Reply on ${thread.host}…`}
+              placeholder="Write a reply…"
               style={{
                 flex: 1,
                 height: 28,
@@ -408,21 +565,14 @@ export function GitHubCommentCard({
                 setReplyOpen(false);
               }}
             >
-              Post to GitHub
+              Reply
             </button>
           </div>
         )}
 
         {!connectorReady && (
-          <div
-            className="v2-mono"
-            style={{
-              fontSize: 11,
-              color: "var(--v2-faint)",
-              paddingTop: 2,
-            }}
-          >
-            gh auth login --hostname {thread.host} to reply
+          <div style={{ fontSize: 11.5, color: "var(--v2-faint)", paddingTop: 2 }}>
+            Sign in with GitHub CLI to reply
           </div>
         )}
       </div>
@@ -458,12 +608,8 @@ export function GitHubReviewSubmitBar({
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 }}>
         <V2Icon name="github" size={14} style={{ color: "var(--v2-muted)" }} />
-        <span style={{ fontWeight: 550 }}>
-          {pendingCount > 0 ? `${pendingCount} pending` : "GitHub review"}
-        </span>
-        <span className="v2-mono" style={{ fontSize: 11, color: "var(--v2-faint)" }}>
-          {review.host}
-          {review.threads[0] ? ` · #${review.threads[0].prNumber}` : ""}
+        <span style={{ fontWeight: 540 }}>
+          {pendingCount > 0 ? `${pendingCount} pending` : "Review"}
         </span>
       </div>
 
@@ -495,11 +641,6 @@ export function GitHubReviewSubmitBar({
           type="button"
           className="v2-btn v2-btn-primary"
           disabled={!review.connectorReady || pendingCount === 0}
-          title={
-            review.connectorReady
-              ? "Submit review via gh CLI"
-              : "Connect gh CLI first to publish to GitHub"
-          }
           onClick={() => onSubmit(event)}
           style={{ height: 26, fontSize: 12 }}
         >

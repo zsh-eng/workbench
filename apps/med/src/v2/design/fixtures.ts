@@ -452,7 +452,7 @@ export const SAMPLE_PR_DETAIL: PullRequestDetail = {
     "```",
     "",
     "- Zero schema migration required (`idempotency_key` column already indexed)",
-    "- Verified via `gh --hostname github.enterprise.corp` enterprise check runner",
+    "- Covered by replay soak and property tests across batch windows",
   ].join("\n"),
   reviewers: [
     { login: "alex-r", state: "approved" },
@@ -619,8 +619,32 @@ export const SAMPLE_GITHUB_REVIEW: GitHubReviewState = {
           id: "gh-2:0",
           author: "zsheng",
           role: "github-reviewer",
-          body: "Nit: love how clean this panel toggle guard is. Ready to approve after submitting.",
+          body: "Clean panel toggle guard — ready to approve once checks settle.",
           createdAt: "just now",
+        },
+      ],
+    },
+    {
+      id: "gh-3",
+      host: "github.enterprise.corp",
+      prNumber: 418,
+      path: "apps/med/src/cli/service.ts",
+      line: 504,
+      state: "resolved",
+      replies: [
+        {
+          id: "gh-3:0",
+          author: "alex-r",
+          role: "github-reviewer",
+          body: "Should `Connection: close` be set before calling `writeJson`?",
+          createdAt: "2h ago",
+        },
+        {
+          id: "gh-3:1",
+          author: "maya-chen",
+          role: "github-reviewer",
+          body: "Yes — moved directly above `response.once('finish')`.",
+          createdAt: "1h ago",
         },
       ],
     },
@@ -676,15 +700,13 @@ export const SAMPLE_OBSIDIAN_NOTES: readonly (NoteEntry & { markdown: string })[
 
 export const SAMPLE_DASHBOARD: DashboardSpec = {
   id: "local-ops",
-  title: "Med Runtime & Queue Health",
-  description:
-    "Provider-agnostic Dashboard connector (data & caching supplied by dashboard author).",
+  title: "Runtime & queue",
   updatedAt: "4s ago",
   panels: [
     {
       id: "p1",
       title: "med restart (Bun)",
-      data: { kind: "stat", value: "118 ms", delta: "−93% vs 1.8s", tone: "good" },
+      data: { kind: "stat", value: "118 ms", delta: "−93%", tone: "good" },
     },
     {
       id: "p2",
@@ -693,7 +715,7 @@ export const SAMPLE_DASHBOARD: DashboardSpec = {
     },
     {
       id: "p3",
-      title: "Diff load latency (p50, ms)",
+      title: "Diff latency (p50)",
       width: "full",
       data: {
         kind: "series",
@@ -710,13 +732,13 @@ export const SAMPLE_DASHBOARD: DashboardSpec = {
     },
     {
       id: "p4",
-      title: "Connector status",
+      title: "Connectors",
       width: "full",
       data: {
         kind: "table",
-        columns: ["Connector", "Target", "State"],
+        columns: ["Source", "Target", "State"],
         rows: [
-          ["gh CLI", "github.enterprise.corp", "ready"],
+          ["GitHub", "gh CLI", "ready"],
           ["Agents", "Claude · Codex · Pi", "3 ready"],
           ["Obsidian", "~/Notes/Work", "linked"],
         ],

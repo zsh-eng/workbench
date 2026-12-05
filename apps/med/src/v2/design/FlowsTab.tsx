@@ -54,8 +54,8 @@ const FLOW_PRESETS: readonly { id: FlowPresetId; label: string; note: string }[]
   },
   {
     id: "github-pr",
-    label: "4. GitHub PR (Enterprise gh)",
-    note: "Timeline, commits, CI check logs, Files Changed, and remote GitHub review comments on github.enterprise.corp.",
+    label: "4. GitHub PR",
+    note: "Timeline, commits, CI check logs, Files Changed, and remote GitHub review comments.",
   },
   {
     id: "obsidian-palette",
@@ -510,7 +510,6 @@ export function FlowsTab() {
               <SidebarList
                 state={sidebar}
                 dispatch={dispatchSidebar}
-                compact
                 onSelect={(item) =>
                   dispatchShell({ type: "select-workspace", workspaceId: item.id })
                 }
@@ -675,15 +674,15 @@ export function FlowsTab() {
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
-                        gap: 5,
-                        fontWeight: 550,
-                        color: "var(--v2-purple)",
+                        gap: 6,
+                        fontWeight: 520,
+                        color: "var(--v2-text)",
                       }}
                     >
-                      <V2Icon name="note" size={12} />
+                      <V2Icon name="note" size={13} style={{ color: "var(--v2-muted)" }} />
                       {activeNote.sourceName}
                     </span>
-                    <span className="v2-mono" style={{ color: "var(--v2-muted)" }}>
+                    <span className="v2-mono" style={{ color: "var(--v2-faint)" }}>
                       {activeNote.path}
                     </span>
                   </div>
@@ -765,11 +764,12 @@ export function FlowsTab() {
               {ws.rightPanel === "dashboard" && <DashboardPanel spec={SAMPLE_DASHBOARD} />}
               {ws.rightPanel === "comments" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <div style={{ fontSize: 12.5, fontWeight: 600 }}>Session Agent Comments</div>
+                  <div style={{ fontSize: 12.5, fontWeight: 550 }}>Comments</div>
                   {agentComments.map((thread) => (
                     <AgentCommentCard
                       key={thread.id}
                       thread={thread}
+                      showLocation
                       onSendToAgent={(id) => dispatchAgent({ type: "send-to-agent", ids: [id] })}
                       onToggleResolve={(id) =>
                         dispatchAgent({ type: "toggle-resolve", threadId: id })
@@ -861,16 +861,15 @@ export function FlowsTab() {
               <span
                 style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--v2-green)" }}
               />
-              Connected
+              Ready
             </span>
-            <span className="v2-mono">
+            <span className="v2-mono" style={{ color: "var(--v2-faint)" }}>
               {currentRepo.name} · {ws.branch}
             </span>
             {statusBanner && <span style={{ color: "var(--v2-accent)" }}>· {statusBanner}</span>}
           </div>
-          <div className="v2-mono" style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span>right panel: {ws.rightSidebarOpen ? ws.rightPanel : "hidden"}</span>
-            <span>gh: {ghReview.connectorReady ? ghReview.host : "off"}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, color: "var(--v2-faint)" }}>
+            <span>⌘K Palette</span>
           </div>
         </footer>
 

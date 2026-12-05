@@ -168,7 +168,7 @@ describe("v2 token-input behavior", () => {
     { id: "c1", kind: "command", value: "review", label: "/review" },
   ];
 
-  it("detects triggers including paths/branches with /, keeps token IDs unique, and handles two-step backspace", () => {
+  it("detects triggers including paths/branches with /, keeps token IDs unique, and supports 1-delete + Cmd+A", () => {
     expect(detectTrigger("Check @Notes/rf")).toEqual({
       char: "@",
       query: "Notes/rf",
@@ -200,14 +200,39 @@ describe("v2 token-input behavior", () => {
     const tokenIds = state.segments.filter((s) => s.type === "token").map((s) => s.token.id);
     expect(new Set(tokenIds).size).toBe(tokenIds.length);
 
-    // Two-step atomic backspace: highlight first, delete second.
+    // Single-press Backspace immediately deletes the preceding token (even with trailing draftText).
     const countBefore = state.segments.length;
+    state = tokenInputReducer(state, { type: "set-draft", text: "keep" });
     state = tokenInputReducer(state, { type: "backspace-at-start" });
-    expect(state.selectedTokenId).not.toBeNull();
-    expect(state.segments).toHaveLength(countBefore);
-    state = tokenInputReducer(state, { type: "backspace-at-start" });
-    expect(state.selectedTokenId).toBeNull();
     expect(state.segments).toHaveLength(countBefore - 1);
+    expect(state.draftText).toBe("keep");
+    state = tokenInputReducer(state, { type: "undo" });
+    expect(state.segments).toHaveLength(countBefore);
+
+    // Backspace across a trailing text segment merges and trims cleanly.
+    let textMerge = createTokenInputState();
+    textMerge = tokenInputReducer(textMerge, { type: "set-draft", text: "alpha" });
+    textMerge = tokenInputReducer(textMerge, { type: "insert-token", option: catalog[0]! });
+    textMerge = tokenInputReducer(textMerge, { type: "backspace-at-start" });
+    textMerge = tokenInputReducer(textMerge, { type: "backspace-at-start" });
+    expect(textMerge.segments).toHaveLength(0);
+    expect(textMerge.draftText).toBe("alph");
+
+    // Cmd+A select-all + Backspace/replace-all clears tokens and text together, undoable via Cmd+Z.
+    state = tokenInputReducer(state, { type: "set-draft", text: "tail" });
+    state = tokenInputReducer(state, { type: "select-all" });
+    expect(state.allSelected).toBe(true);
+    state = tokenInputReducer(state, { type: "backspace-at-start" });
+    expect(state.allSelected).toBe(false);
+    expect(state.segments).toHaveLength(0);
+    expect(state.draftText).toBe("");
+    state = tokenInputReducer(state, { type: "undo" });
+    expect(state.segments).toHaveLength(countBefore);
+    expect(state.draftText).toBe("tail");
+    state = tokenInputReducer(state, { type: "select-all" });
+    state = tokenInputReducer(state, { type: "replace-all", text: "fresh" });
+    expect(state.segments).toHaveLength(0);
+    expect(state.draftText).toBe("fresh");
   });
 
   it("supports Cmd+Z undo and Cmd+Shift+Z redo across text and tokens", () => {

@@ -1,15 +1,11 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import {
   agentCommentsReducer,
   githubReviewReducer,
   type AgentCommentThread,
 } from "../behaviors/comments";
 import { createSidebarListState, sidebarListReducer } from "../behaviors/sidebar-list";
-import {
-  createTokenInputState,
-  serializeTokenInput,
-  tokenInputReducer,
-} from "../behaviors/token-input";
+import { createTokenInputState, tokenInputReducer } from "../behaviors/token-input";
 import { AgentCommentCard, GitHubCommentCard } from "../primitives/CommentCards";
 import { BranchDiffView, CommitDiffView, GuidedReviewView } from "../primitives/DiffViewer";
 import { MarkdownSurface } from "../primitives/MarkdownSurface";
@@ -106,18 +102,15 @@ function MotionCurveGraph({ curve, playToken }: { curve: MotionCurveSpec; playTo
     >
       <svg
         viewBox="0 0 128 144"
-        style={{ width: "100%", maxWidth: 136, height: "auto", overflow: "visible" }}
+        style={{ width: "100%", maxWidth: 132, height: "auto", overflow: "visible" }}
       >
-        {/* Axes */}
         <path
           d={`M${x0} ${y1} V${y0} H${x1}`}
           fill="none"
           stroke="var(--v2-line-strong)"
           strokeWidth={1}
         />
-        {/* Linear reference */}
         <line x1={x0} y1={y0} x2={x1} y2={y1} stroke="var(--v2-line)" strokeWidth={1} />
-        {/* Bezier curve */}
         <path
           d={`M${x0} ${y0} C${c1x} ${c1y}, ${c2x} ${c2y}, ${x1} ${y1}`}
           fill="none"
@@ -125,13 +118,10 @@ function MotionCurveGraph({ curve, playToken }: { curve: MotionCurveSpec; playTo
           strokeWidth={1.75}
           strokeLinecap="round"
         />
-        {/* Curve playhead */}
-        <circle cx={dotX} cy={dotY} r={3.8} fill="var(--v2-accent)" />
-        <circle cx={dotX} cy={dotY} r={7} fill="var(--v2-accent)" opacity={0.18} />
-
-        {/* Synchronized horizontal motion track */}
+        <circle cx={dotX} cy={dotY} r={3.6} fill="var(--v2-accent)" />
+        <circle cx={dotX} cy={dotY} r={6.8} fill="var(--v2-accent)" opacity={0.18} />
         <line x1={x0} y1={134} x2={x1} y2={134} stroke="var(--v2-line-strong)" strokeWidth={1} />
-        <circle cx={trackX} cy={134} r={3.5} fill="var(--v2-accent)" />
+        <circle cx={trackX} cy={134} r={3.3} fill="var(--v2-accent)" />
       </svg>
       <span className="v2-mono" style={{ fontSize: 11, color: "var(--v2-muted)" }}>
         {curve.token}
@@ -164,7 +154,7 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
           label: "Clean-Slate-Architecture.md",
         },
       ],
-      "Add undo stack and verify",
+      "Verify undo and select-all",
     ),
   );
   const [agentComments, dispatchAgent] = useReducer(agentCommentsReducer, SAMPLE_AGENT_COMMENTS);
@@ -172,7 +162,6 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
   const [diffMode, setDiffMode] = useState<"guided" | "branch" | "commit">("guided");
   const [branchFiles, setBranchFiles] = useState(SAMPLE_DIFF_FILES);
   const [clickedWiki, setClickedWiki] = useState<string | null>(null);
-  const [submittedNotice, setSubmittedNotice] = useState<string | null>(null);
   const replyTimersRef = useRef<number[]>([]);
 
   useEffect(() => {
@@ -182,8 +171,6 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
     };
   }, []);
 
-  const serializedToken = useMemo(() => serializeTokenInput(tokenState), [tokenState]);
-
   const sendToAgent = (threadId: string) => {
     dispatchAgent({ type: "send-to-agent", ids: [threadId] });
     const timer = window.setTimeout(() => {
@@ -192,7 +179,7 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
         threadId,
         replyId: `ar-${Date.now()}`,
         agentName: "Claude Opus",
-        body: "Updated `GhCliConnector` to accept `GH_HOST` per request with unit test coverage.",
+        body: "Updated and covered with regression tests.",
         createdAt: "just now",
       });
     }, 320);
@@ -202,8 +189,8 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
   return (
     <div className="v2-bento-stage">
       <div className="v2-bento-grid">
-        {/* ROW 1 LEFT: Tactile Controls & Physicality (5 cols) */}
-        <section className="v2-bento-card v2-span-5" style={{ minHeight: 204 }}>
+        {/* ROW 1 LEFT: Controls (5 cols) */}
+        <section className="v2-bento-card v2-span-5" style={{ minHeight: 224 }}>
           <div
             style={{
               flex: 1,
@@ -211,22 +198,16 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
               flexDirection: "column",
               alignItems: "center",
               justifyContent: "center",
-              gap: 20,
+              gap: 22,
               paddingBlock: 8,
             }}
           >
-            {/* Top floating chrome bar */}
             <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
               <button
                 type="button"
                 className="v2-icon-btn"
                 title="Toggle left sidebar"
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 999,
-                  background: "var(--v2-fill)",
-                }}
+                style={{ width: 32, height: 32, borderRadius: 999, background: "var(--v2-fill)" }}
               >
                 <V2Icon name="sidebar-left" size={14} />
               </button>
@@ -235,7 +216,6 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
                 type="button"
                 className="v2-floating-pill"
                 onClick={() => setAgentLive((live) => !live)}
-                title="Toggle live status"
               >
                 <span
                   className={agentLive ? "v2-pulse" : undefined}
@@ -253,19 +233,13 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
                 type="button"
                 className="v2-icon-btn"
                 title="Toggle right panel"
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 999,
-                  background: "var(--v2-fill)",
-                }}
+                style={{ width: 32, height: 32, borderRadius: 999, background: "var(--v2-fill)" }}
               >
                 <V2Icon name="sidebar-right" size={14} />
               </button>
             </div>
 
-            {/* Bottom tactile action row */}
-            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <div
                 style={{
                   display: "inline-flex",
@@ -300,7 +274,7 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
                 style={{ height: 32, padding: "0 15px", fontSize: 12.5 }}
                 onClick={() => setAgentLive((live) => !live)}
               >
-                {agentLive ? "Running" : "Send to agent"}
+                {agentLive ? "Running" : "Send"}
               </button>
 
               <button
@@ -315,13 +289,12 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
           </div>
 
           <div className="v2-bento-caption">
-            <strong>Controls & Physicality</strong>
-            <span className="v2-mono">scale(0.97) · 120ms</span>
+            <strong>Controls</strong>
           </div>
         </section>
 
-        {/* ROW 1 RIGHT: Seamless Full-Bleed Color Palette Strip (7 cols) */}
-        <section className="v2-bento-card v2-bento-card-flush v2-span-7" style={{ minHeight: 204 }}>
+        {/* ROW 1 RIGHT: Seamless Color Ramp (7 cols) */}
+        <section className="v2-bento-card v2-bento-card-flush v2-span-7" style={{ minHeight: 224 }}>
           <div className="v2-palette-strip" aria-label={`Med ${theme} color ramp`}>
             {PALETTE_RAMP.map((band) => {
               const hex = theme === "dark" ? band.dark : band.light;
@@ -345,16 +318,15 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
           </div>
         </section>
 
-        {/* ROW 2 LEFT: Expressive Aa Typography Specimen (5 cols) */}
-        <section className="v2-bento-card v2-span-5" style={{ minHeight: 236 }}>
+        {/* ROW 2 LEFT: Typography (5 cols) */}
+        <section className="v2-bento-card v2-span-5" style={{ minHeight: 244 }}>
           <div
             style={{
               flex: 1,
               display: "grid",
               gridTemplateColumns: "1.15fr 1fr",
-              gap: 16,
+              gap: 18,
               alignItems: "center",
-              paddingBlock: 6,
             }}
           >
             <div>
@@ -373,7 +345,7 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
                 className="v2-mono"
                 style={{ marginTop: 12, fontSize: 11, color: "var(--v2-faint)" }}
               >
-                Geist · −0.05em
+                Geist
               </div>
             </div>
 
@@ -381,21 +353,17 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
               style={{
                 display: "grid",
                 gridTemplateColumns: "1fr 1fr",
-                gap: "14px 12px",
+                gap: "16px 12px",
                 alignItems: "end",
               }}
             >
               <div>
                 <div style={{ fontSize: 28, fontWeight: 420, lineHeight: 1.05 }}>Aa</div>
-                <div style={{ marginTop: 4, fontSize: 10.5, color: "var(--v2-faint)" }}>
-                  420 Body
-                </div>
+                <div style={{ marginTop: 4, fontSize: 10.5, color: "var(--v2-faint)" }}>420</div>
               </div>
               <div>
                 <div style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.05 }}>Aa</div>
-                <div style={{ marginTop: 4, fontSize: 10.5, color: "var(--v2-faint)" }}>
-                  600 Title
-                </div>
+                <div style={{ marginTop: 4, fontSize: 10.5, color: "var(--v2-faint)" }}>600</div>
               </div>
               <div>
                 <div
@@ -429,21 +397,19 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
 
           <div className="v2-bento-caption">
             <strong>Typography</strong>
-            <span>Geist UI & Prose · Paper Mono Code</span>
           </div>
         </section>
 
-        {/* ROW 2 RIGHT: Interactive Motion / Easing Curves (7 cols) */}
-        <section className="v2-bento-card v2-span-7" style={{ minHeight: 236 }}>
+        {/* ROW 2 RIGHT: Motion Curves (7 cols) */}
+        <section className="v2-bento-card v2-span-7" style={{ minHeight: 244 }}>
           <div
             style={{
               flex: 1,
               display: "grid",
               gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-              gap: 14,
+              gap: 16,
               alignItems: "center",
               justifyItems: "center",
-              paddingBlock: 4,
             }}
           >
             {MOTION_CURVES.map((curve) => (
@@ -452,7 +418,7 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
           </div>
 
           <div className="v2-bento-caption">
-            <strong>Motion Curves</strong>
+            <strong>Motion</strong>
             <button
               type="button"
               className="v2-btn v2-btn-ghost"
@@ -465,7 +431,7 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
           </div>
         </section>
 
-        {/* ROW 3 LEFT: Token Input Composer (7 cols) */}
+        {/* ROW 3 LEFT: Token Input floating in open space (7 cols) */}
         <section className="v2-bento-card v2-span-7" style={{ overflow: "visible" }}>
           <div
             style={{
@@ -473,85 +439,23 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
               display: "flex",
               flexDirection: "column",
               justifyContent: "center",
-              gap: 14,
-              paddingBlock: 6,
+              paddingBlock: 24,
+              paddingInline: 8,
             }}
           >
             <TokenInput
               state={tokenState}
               dispatch={dispatchToken}
               options={SAMPLE_TRIGGER_OPTIONS}
-              onSubmit={(payload) => setSubmittedNotice(`Queued: ${payload.text}`)}
             />
-
-            {/* Live serialized prompt & undo history inspector */}
-            <div
-              style={{
-                borderRadius: 12,
-                background: "var(--v2-panel)",
-                boxShadow: "inset 0 0 0 1px var(--v2-line)",
-                padding: "11px 13px",
-                display: "flex",
-                flexDirection: "column",
-                gap: 8,
-              }}
-            >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                  fontSize: 11,
-                  color: "var(--v2-faint)",
-                }}
-              >
-                <span>Serialized prompt</span>
-                <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <span className="v2-mono">
-                    {serializedToken.tokens.length} tokens · {tokenState.past.length} undo
-                  </span>
-                  <button
-                    type="button"
-                    className="v2-btn v2-btn-ghost"
-                    disabled={tokenState.past.length === 0}
-                    onClick={() => dispatchToken({ type: "undo" })}
-                    style={{ height: 22, padding: "0 7px", fontSize: 11 }}
-                  >
-                    Undo ⌘Z
-                  </button>
-                  <button
-                    type="button"
-                    className="v2-btn v2-btn-ghost"
-                    disabled={tokenState.future.length === 0}
-                    onClick={() => dispatchToken({ type: "redo" })}
-                    style={{ height: 22, padding: "0 7px", fontSize: 11 }}
-                  >
-                    Redo ⇧⌘Z
-                  </button>
-                </div>
-              </div>
-              <div
-                className="v2-mono"
-                style={{
-                  fontSize: 11.5,
-                  lineHeight: 1.55,
-                  color: "var(--v2-muted)",
-                  wordBreak: "break-word",
-                }}
-              >
-                {submittedNotice ?? (serializedToken.text || "Empty prompt")}
-              </div>
-            </div>
           </div>
 
           <div className="v2-bento-caption">
-            <strong>Token Input</strong>
-            <span>@ # / toggle · ⌘Z undo · 2-step backspace</span>
+            <strong>Token input</strong>
           </div>
         </section>
 
-        {/* ROW 3 RIGHT: Discreet Sidebar List (5 cols) */}
+        {/* ROW 3 RIGHT: Flat Discreet Sidebar (5 cols) */}
         <section className="v2-bento-card v2-span-5">
           <div
             style={{
@@ -559,26 +463,20 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
               borderRadius: 12,
               background: "var(--v2-panel)",
               boxShadow: "inset 0 0 0 1px var(--v2-line)",
-              padding: "10px 8px",
+              padding: "10px 8px 12px",
             }}
           >
-            <SidebarList
-              state={sidebarState}
-              dispatch={dispatchSidebar}
-              compact
-              heading="Threads"
-            />
+            <SidebarList state={sidebarState} dispatch={dispatchSidebar} />
           </div>
 
           <div className="v2-bento-caption">
-            <strong>Sidebar List</strong>
-            <span>Hover pin · drag to reorder · / filter</span>
+            <strong>Sidebar</strong>
           </div>
         </section>
 
-        {/* ROW 4 LEFT: Local Agent Comment (6 cols) */}
+        {/* ROW 4 LEFT: Local Agent Comments (6 cols) */}
         <section className="v2-bento-card v2-span-6">
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 12 }}>
             {agentComments.map((thread: AgentCommentThread) => (
               <AgentCommentCard
                 key={thread.id}
@@ -599,14 +497,13 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
           </div>
 
           <div className="v2-bento-caption">
-            <strong>Local Agent Notes</strong>
-            <span>Private to session · hover for tools</span>
+            <strong>Agent comments</strong>
           </div>
         </section>
 
-        {/* ROW 4 RIGHT: Remote GitHub PR Comment (6 cols) */}
+        {/* ROW 4 RIGHT: GitHub PR Comments — flat Slack threads + collapsed resolved (6 cols) */}
         <section className="v2-bento-card v2-span-6">
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 10 }}>
+          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 12 }}>
             {ghReview.threads.map((thread) => (
               <GitHubCommentCard
                 key={thread.id}
@@ -627,38 +524,13 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
           </div>
 
           <div className="v2-bento-caption">
-            <strong>GitHub PR Comments</strong>
-            <button
-              type="button"
-              className="v2-btn v2-btn-ghost"
-              style={{ height: 22, padding: "0 7px", fontSize: 11.5 }}
-              onClick={() => dispatchGh({ type: "set-connector", ready: !ghReview.connectorReady })}
-            >
-              <span
-                style={{
-                  width: 6,
-                  height: 6,
-                  borderRadius: "50%",
-                  background: ghReview.connectorReady ? "var(--v2-green)" : "var(--v2-faint)",
-                }}
-              />
-              gh: {ghReview.connectorReady ? "connected" : "offline"}
-            </button>
+            <strong>GitHub comments</strong>
           </div>
         </section>
 
-        {/* ROW 5 FULL WIDTH: Three Diff Modes (12 cols) */}
+        {/* ROW 5 FULL WIDTH: Diff Modes (12 cols) */}
         <section className="v2-bento-card v2-span-12">
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 12,
-              marginBottom: 14,
-              flexWrap: "wrap",
-            }}
-          >
+          <div style={{ marginBottom: 18 }}>
             <div
               style={{
                 display: "inline-flex",
@@ -670,9 +542,9 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
             >
               {(
                 [
-                  { id: "guided", label: "Guided Review" },
-                  { id: "branch", label: "Branch / Working Diff" },
-                  { id: "commit", label: "Commit Diff" },
+                  { id: "guided", label: "Guided review" },
+                  { id: "branch", label: "Branch diff" },
+                  { id: "commit", label: "Commit diff" },
                 ] as const
               ).map((item) => (
                 <button
@@ -693,9 +565,6 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
                 </button>
               ))}
             </div>
-            <span style={{ fontSize: 11.5, color: "var(--v2-faint)" }}>
-              Hover any new line to add a comment
-            </span>
           </div>
 
           {diffMode === "guided" && (
@@ -738,8 +607,7 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
                   prev.map((f) => (f.path === path ? { ...f, staged: !f.staged } : f)),
                 )
               }
-              onCommit={(message) => {
-                setSubmittedNotice(`Committed: ${message}`);
+              onCommit={() => {
                 setBranchFiles((prev) => prev.map((f) => ({ ...f, staged: false })));
               }}
             />
@@ -748,12 +616,11 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
           {diffMode === "commit" && <CommitDiffView commit={SAMPLE_COMMIT_DIFF} />}
 
           <div className="v2-bento-caption">
-            <strong>Diff Surfaces</strong>
-            <span>Guided narrative · working tree · immutable commit</span>
+            <strong>Diffs</strong>
           </div>
         </section>
 
-        {/* ROW 6 LEFT: Markdown, Pele Mermaid & Wikilinks (7 cols) */}
+        {/* ROW 6 LEFT: Prose & Diagrams (7 cols) */}
         <section className="v2-bento-card v2-span-7">
           <div style={{ flex: 1 }}>
             <MarkdownSurface
@@ -761,49 +628,28 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
               onWikiLink={(target) => setClickedWiki(target)}
             />
             {clickedWiki && (
-              <div style={{ marginTop: 10, fontSize: 12, color: "var(--v2-accent)" }}>
-                Opened Obsidian note: [[{clickedWiki}]]
+              <div style={{ marginTop: 10, fontSize: 12, color: "var(--v2-muted)" }}>
+                Opened {clickedWiki}
               </div>
             )}
           </div>
 
           <div className="v2-bento-caption">
-            <strong>Rendered Prose & Diagrams</strong>
-            <span>Markdown · Pele Mermaid · Obsidian [[wikilinks]]</span>
+            <strong>Prose & diagrams</strong>
           </div>
         </section>
 
-        {/* ROW 6 RIGHT: Generic Dashboard Connector (5 cols) */}
+        {/* ROW 6 RIGHT: Dashboard (5 cols) */}
         <section className="v2-bento-card v2-span-5">
           <div style={{ flex: 1 }}>
             <DashboardPanel spec={SAMPLE_DASHBOARD} />
           </div>
 
           <div className="v2-bento-caption">
-            <strong>Dashboard Connector</strong>
-            <span>Provider-agnostic · external loaders & cache</span>
+            <strong>Dashboard</strong>
           </div>
         </section>
       </div>
-
-      {/* Quiet studio note */}
-      <footer
-        style={{
-          maxWidth: 1220,
-          margin: "24px auto 0",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          flexWrap: "wrap",
-          gap: 10,
-          paddingInline: 6,
-          fontSize: 11.5,
-          color: "var(--v2-faint)",
-        }}
-      >
-        <span>Med Design System · Codex Dark &amp; Light</span>
-        <span>Icons currently use Med&apos;s Pierre set · high-res custom pass deferred</span>
-      </footer>
     </div>
   );
 }

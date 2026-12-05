@@ -388,7 +388,7 @@ function HunkBlock({
                 <div
                   style={{
                     fontFamily: "var(--v2-font-ui)",
-                    padding: "8px 12px 10px 76px",
+                    padding: "8px 12px 10px 12px",
                     display: "flex",
                     flexDirection: "column",
                     gap: 8,
@@ -446,30 +446,12 @@ export function GuidedReviewView({
   return (
     <div data-slot="guided-review" style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       {/* Clean review header */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 8,
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <V2Icon name="review" size={14} style={{ color: "var(--v2-muted)" }} />
-            <span style={{ fontSize: 15, fontWeight: 600, letterSpacing: "-0.015em" }}>
-              {review.title}
-            </span>
-            <span className="v2-mono" style={{ fontSize: 11.5, color: "var(--v2-faint)" }}>
-              rev {review.revision}
-            </span>
-          </div>
-          {review.attachedToSession && (
-            <span style={{ fontSize: 11.5, color: "var(--v2-faint)" }}>
-              Attached to {review.attachedToSession}
-            </span>
-          )}
+      <div style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <V2Icon name="review" size={14} style={{ color: "var(--v2-muted)" }} />
+          <span style={{ fontSize: 15, fontWeight: 580, letterSpacing: "-0.015em" }}>
+            {review.title}
+          </span>
         </div>
         <p style={{ margin: 0, fontSize: 13, color: "var(--v2-muted)", lineHeight: 1.55 }}>
           {review.summary}

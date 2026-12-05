@@ -3,8 +3,8 @@
  *
  * Value is an ordered sequence of plain text fragments and atomic typed tokens
  * (`file`, `branch`, `note`, `review`, `comment`, `command`), with inline trigger
- * detection (`@`, `#`, `/`), idempotent trigger toggling, keyboard menu
- * navigation, atomic backspace deletion, and full Cmd+Z / Cmd+Shift+Z undo/redo.
+ * detection (`@`, `#`, `/`), idempotent trigger toggling, single-press Backspace
+ * deletion, unified Cmd+A select-all across tokens + text, and full Cmd+Z / Cmd+Shift+Z undo/redo.
  */
 
 export type PromptTokenKind = "file" | "branch" | "note" | "review" | "comment" | "command";
@@ -51,7 +51,8 @@ export interface TokenInputState {
   readonly draftText: string;
   readonly trigger: ActiveTrigger | null;
   readonly highlightedIndex: number;
-  readonly selectedTokenId: string | null;
+  /** True when Cmd+A / Ctrl+A has selected all tokens and text together. */
+  readonly allSelected: boolean;
   readonly nextTokenSeq: number;
   readonly past: readonly TokenInputSnapshot[];
   readonly future: readonly TokenInputSnapshot[];
@@ -64,6 +65,9 @@ export type TokenInputAction =
   | { type: "insert-token"; option: TriggerOption; fromTrigger?: boolean }
   | { type: "remove-token"; id: string }
   | { type: "backspace-at-start" }
+  | { type: "select-all" }
+  | { type: "clear-selection" }
+  | { type: "replace-all"; text: string }
   | { type: "move-highlight"; delta: -1 | 1; optionCount: number }
   | { type: "dismiss-trigger" }
   | { type: "undo" }
@@ -145,7 +149,7 @@ export function createTokenInputState(
     draftText,
     trigger: detectTrigger(draftText),
     highlightedIndex: 0,
-    selectedTokenId: null,
+    allSelected: false,
     nextTokenSeq: initialTokens.length + 1,
     past: [],
     future: [],
@@ -196,7 +200,8 @@ export function tokenInputReducer(
       const caret = action.caret ?? action.text.length;
       if (action.text === state.draftText) {
         const trigger = detectTrigger(action.text, caret);
-        return trigger === state.trigger ? state : { ...state, trigger };
+        if (trigger === state.trigger && !state.allSelected) return state;
+        return { ...state, trigger, allSelected: false };
       }
       const delta = action.text.length - state.draftText.length;
       const editKind: DraftEditKind = delta > 0 ? "insert" : delta < 0 ? "delete" : null;
@@ -217,47 +222,74 @@ export function tokenInputReducer(
         draftText: action.text,
         trigger,
         highlightedIndex: 0,
-        selectedTokenId: null,
+        allSelected: false,
         past,
         future: [],
         lastEditKind: editKind,
       };
     }
 
+    case "select-all": {
+      if (state.segments.length === 0 && state.draftText.length === 0) return state;
+      return {
+        ...state,
+        allSelected: true,
+        trigger: null,
+        highlightedIndex: 0,
+      };
+    }
+
+    case "clear-selection": {
+      if (!state.allSelected) return state;
+      return { ...state, allSelected: false };
+    }
+
+    case "replace-all": {
+      const empty = state.segments.length === 0 && state.draftText.length === 0;
+      const past = empty ? state.past : pushPast(state.past, snapshotOf(state));
+      const trigger = detectTrigger(action.text);
+      return {
+        ...state,
+        segments: [],
+        draftText: action.text,
+        trigger,
+        highlightedIndex: 0,
+        allSelected: false,
+        past,
+        future: [],
+        lastEditKind: action.text ? "insert" : null,
+      };
+    }
+
     case "toggle-trigger": {
       const { char } = action;
-      // 1. Active trigger exists.
       if (state.trigger) {
         if (state.trigger.char === char) {
-          // Clicking the same trigger button toggles it off without spamming @@@.
           if (state.trigger.query.length === 0) {
             const before = state.draftText.slice(0, state.trigger.startOffset);
             const after = state.draftText.slice(state.trigger.startOffset + 1);
-            const nextDraft = `${before}${after}`;
             return {
               ...state,
-              draftText: nextDraft,
+              draftText: `${before}${after}`,
               trigger: null,
               highlightedIndex: 0,
-              selectedTokenId: null,
+              allSelected: false,
               past: pushPast(state.past, snapshotOf(state)),
               future: [],
               lastEditKind: null,
             };
           }
-          return { ...state, trigger: null, highlightedIndex: 0 };
+          return { ...state, trigger: null, highlightedIndex: 0, allSelected: false };
         }
-        // Different trigger char while current trigger has an empty query: swap cleanly (# -> @).
         if (state.trigger.query.length === 0) {
           const before = state.draftText.slice(0, state.trigger.startOffset);
           const after = state.draftText.slice(state.trigger.startOffset + 1);
-          const nextDraft = `${before}${char}${after}`;
           return {
             ...state,
-            draftText: nextDraft,
+            draftText: `${before}${char}${after}`,
             trigger: { char, query: "", startOffset: state.trigger.startOffset },
             highlightedIndex: 0,
-            selectedTokenId: null,
+            allSelected: false,
             past: pushPast(state.past, snapshotOf(state)),
             future: [],
             lastEditKind: null,
@@ -265,7 +297,6 @@ export function tokenInputReducer(
         }
       }
 
-      // 2. No active trigger, but a dangling bare trigger char sits at the end (e.g. after Escape).
       const dangling = /(^|\s)([@#/])$/.exec(state.draftText);
       if (dangling) {
         const startOffset = state.draftText.length - 1;
@@ -280,24 +311,22 @@ export function tokenInputReducer(
           draftText: nextDraft,
           trigger: { char, query: "", startOffset },
           highlightedIndex: 0,
-          selectedTokenId: null,
+          allSelected: false,
           past: changed ? pushPast(state.past, snapshotOf(state)) : state.past,
           future: changed ? [] : state.future,
           lastEditKind: changed ? null : state.lastEditKind,
         };
       }
 
-      // 3. Fresh trigger insertion at the end of draftText.
       const needsSpace = state.draftText.length > 0 && !/\s$/.test(state.draftText);
       const prefix = needsSpace ? `${state.draftText} ` : state.draftText;
       const startOffset = prefix.length;
-      const nextDraft = `${prefix}${char}`;
       return {
         ...state,
-        draftText: nextDraft,
+        draftText: `${prefix}${char}`,
         trigger: { char, query: "", startOffset },
         highlightedIndex: 0,
-        selectedTokenId: null,
+        allSelected: false,
         past: pushPast(state.past, snapshotOf(state)),
         future: [],
         lastEditKind: null,
@@ -314,8 +343,6 @@ export function tokenInputReducer(
       };
       const segments = [...state.segments];
       let nextDraft = state.draftText;
-      // Record a clean pre-insert snapshot: if the trigger was empty (e.g. from clicking @),
-      // undo restores the clean text before the lone trigger character rather than leaving a dangling "@".
       const preInsertDraft =
         action.fromTrigger && state.trigger && state.trigger.query.length === 0
           ? state.draftText.slice(0, state.trigger.startOffset) +
@@ -345,7 +372,7 @@ export function tokenInputReducer(
         draftText: nextDraft,
         trigger: null,
         highlightedIndex: 0,
-        selectedTokenId: null,
+        allSelected: false,
         nextTokenSeq: state.nextTokenSeq + 1,
         past,
         future: [],
@@ -361,7 +388,7 @@ export function tokenInputReducer(
       return {
         ...state,
         segments: nextSegments,
-        selectedTokenId: state.selectedTokenId === action.id ? null : state.selectedTokenId,
+        allSelected: false,
         past: pushPast(state.past, snapshotOf(state)),
         future: [],
         lastEditKind: null,
@@ -369,27 +396,40 @@ export function tokenInputReducer(
     }
 
     case "backspace-at-start": {
-      if (state.draftText.length > 0 || state.segments.length === 0) return state;
+      if (state.allSelected) {
+        return {
+          ...state,
+          segments: [],
+          draftText: "",
+          trigger: null,
+          highlightedIndex: 0,
+          allSelected: false,
+          past: pushPast(state.past, snapshotOf(state)),
+          future: [],
+          lastEditKind: null,
+        };
+      }
+      if (state.segments.length === 0) return state;
       const last = state.segments[state.segments.length - 1]!;
       if (last.type === "text") {
+        // Pull the previous text fragment back into the editor cleanly.
+        const merged =
+          state.draftText.length > 0 ? `${last.text}${state.draftText}` : last.text.slice(0, -1);
         return {
           ...state,
           segments: state.segments.slice(0, -1),
-          draftText: last.text,
-          selectedTokenId: null,
+          draftText: merged,
+          allSelected: false,
           past: pushPast(state.past, snapshotOf(state)),
           future: [],
           lastEditKind: "delete",
         };
       }
-      // Two-step atomic backspace: first press highlights token, second removes it.
-      if (state.selectedTokenId !== last.token.id) {
-        return { ...state, selectedTokenId: last.token.id };
-      }
+      // Single-press immediate token deletion (works even before non-empty draftText; undoable via Cmd+Z).
       return {
         ...state,
         segments: state.segments.slice(0, -1),
-        selectedTokenId: null,
+        allSelected: false,
         past: pushPast(state.past, snapshotOf(state)),
         future: [],
         lastEditKind: null,
@@ -417,7 +457,7 @@ export function tokenInputReducer(
         draftText: previous.draftText,
         trigger: null,
         highlightedIndex: 0,
-        selectedTokenId: null,
+        allSelected: false,
         past,
         future,
         lastEditKind: null,
@@ -435,7 +475,7 @@ export function tokenInputReducer(
         draftText: next.draftText,
         trigger: null,
         highlightedIndex: 0,
-        selectedTokenId: null,
+        allSelected: false,
         past,
         future,
         lastEditKind: null,
@@ -454,7 +494,7 @@ export function tokenInputReducer(
         draftText: "",
         trigger: null,
         highlightedIndex: 0,
-        selectedTokenId: null,
+        allSelected: false,
         nextTokenSeq: state.nextTokenSeq,
         past,
         future: action.resetHistory || !empty ? [] : state.future,
