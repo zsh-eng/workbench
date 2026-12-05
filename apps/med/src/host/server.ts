@@ -4343,6 +4343,8 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
         path === "/sessions" ||
         path === "/elements" ||
         path === "/design" ||
+        path === "/v2" ||
+        path.startsWith("/v2/") ||
         path.startsWith("/vault/") ||
         path === "/file" ||
         path.startsWith("/file/") ||

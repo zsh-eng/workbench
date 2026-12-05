@@ -1,0 +1,284 @@
+import * as stylex from "@stylexjs/stylex";
+import { useMemo } from "react";
+import type { Thread } from "@/shared/threads";
+import { ComposerBanner } from "@/v2/app/ComposerBanner";
+import { ChangesPanel } from "@/v2/app/panels/ChangesPanel";
+import { InspectorPanel } from "@/v2/app/panels/InspectorPanel";
+import { NotesPanel } from "@/v2/app/panels/NotesPanel";
+import { ReviewPanel } from "@/v2/app/panels/ReviewPanel";
+import type { RightPanel, VaultNote } from "@/v2/app/types";
+import { useGuidedReview } from "@/v2/app/use-guided-review";
+import { useThreadSession } from "@/v2/app/use-thread-session";
+import { useWorkingChanges } from "@/v2/app/use-working-changes";
+import type { TriggerOption } from "@/v2/behaviors/token-input";
+import { SessionThreadView } from "@/v2/primitives/SessionThreadView";
+import { tokens } from "@/v2/theme/tokens.stylex";
+import { openIn } from "@/web/data/agent-inbox";
+import { browserFetch } from "@/web/data/live";
+import { forkSession } from "@/web/data/owned-session";
+import { useMinuteClock } from "@/web/data/relative-time";
+
+interface ThreadWorkspaceProps {
+  thread: Thread;
+  /** A note covers the thread: it stays mounted, so its stream and draft stay. */
+  hidden: boolean;
+  rightSidebarOpen: boolean;
+  rightPanel: RightPanel;
+  onSelectRightPanel: (panel: RightPanel) => void;
+  /** The composer's note options; the thread adds its session's commands. */
+  noteTriggerOptions: readonly TriggerOption[];
+  vaultNotes: readonly VaultNote[];
+  onOpenVaultNote: (vaultId: string, vaultName: string, path: string) => Promise<void>;
+  onOpenObsidianPalette: () => void;
+  onSelectThread: (id: string) => void;
+  onNotice: (message: string | null) => void;
+}
+
+/** The active thread: its session in the main column, and the right panel beside it. */
+export function ThreadWorkspace({
+  thread,
+  hidden,
+  rightSidebarOpen,
+  rightPanel,
+  onSelectRightPanel,
+  noteTriggerOptions,
+  vaultNotes,
+  onOpenVaultNote,
+  onOpenObsidianPalette,
+  onSelectThread,
+  onNotice,
+}: ThreadWorkspaceProps) {
+  const { isSession, streamConn, owned, inbox, usage, agentLabel, commands, streamState } =
+    useThreadSession(thread);
+  const triggerOptions = useMemo(
+    () => [...commands, ...noteTriggerOptions],
+    [commands, noteTriggerOptions],
+  );
+
+  // Live working diff (Changes panel): read again when the thread or its diff count changes.
+  const activeRepoPath = thread.checkout ?? thread.repository?.path;
+  const changes = useWorkingChanges(
+    rightSidebarOpen,
+    rightPanel,
+    activeRepoPath,
+    `${thread.updatedAt}:${thread.changes?.additions ?? 0}:${thread.changes?.deletions ?? 0}`,
+  );
+
+  // Live saved review (Review panel) + daemon-persisted review notes.
+  const review = useGuidedReview(thread, rightSidebarOpen, rightPanel, onNotice);
+  const openReview = (reviewId: string) => {
+    review.setSelectedReviewId(reviewId);
+    onSelectRightPanel("review");
+  };
+
+  const latestReview = thread.reviews[0];
+  const reviewDock = latestReview
+    ? {
+        reviewId: latestReview.id,
+        files: latestReview.changes?.files ?? 0,
+        added: latestReview.changes?.additions ?? 0,
+        removed: latestReview.changes?.deletions ?? 0,
+      }
+    : undefined;
+
+  // The clock for each reply's age ("27 min ago"): the thread view takes it
+  // as a prop, so it reads no clock of its own.
+  const now = useMinuteClock(!hidden);
+
+  // Permission prompt, elsewhere line, or lost stream above the composer.
+  const permission = owned.state?.permission;
+  const elsewherePlace = isSession ? openIn(inbox.state, thread.id) : undefined;
+  const reconnecting = streamConn?.status === "error";
+  const composerBanner =
+    permission || elsewherePlace || reconnecting || !isSession ? (
+      <ComposerBanner
+        reconnecting={reconnecting}
+        permission={permission}
+        onAnswerPermission={(id, option) => {
+          void owned
+            .act({ action: "permission", id, option })
+            .catch((err: unknown) =>
+              onNotice(err instanceof Error ? err.message : "Could not answer permission."),
+            );
+        }}
+        elsewherePlace={elsewherePlace}
+        isSession={isSession}
+      />
+    ) : undefined;
+
+  return (
+    <div {...stylex.props(styles.workspace, hidden && styles.hidden)}>
+      <main {...stylex.props(styles.main)}>
+        <SessionThreadView
+          height="100%"
+          store={streamState}
+          placeholder={`Message ${agentLabel}, or @ to mention…`}
+          now={now}
+          loading={isSession && (streamConn === null || streamConn.status === "connecting")}
+          triggerOptions={triggerOptions}
+          reviewDock={reviewDock}
+          composerBanner={composerBanner}
+          hideComposer={!isSession}
+          onSend={(payload) => {
+            if (!isSession || (!payload.text.trim() && payload.tokens.length === 0)) return;
+            const attachments = payload.tokens.map((tok) => ({
+              label: tok.label,
+              text: tok.value,
+            }));
+            void inbox
+              .send({
+                id: crypto.randomUUID(),
+                text: payload.text.trim() || payload.tokens.map((t) => t.label).join(" "),
+                noteIds: [],
+                ...(attachments.length > 0 ? { attachments } : {}),
+              })
+              .catch((err: unknown) => {
+                onNotice(err instanceof Error ? err.message : "Could not send message.");
+              });
+          }}
+          onStop={
+            owned.state
+              ? () => {
+                  void owned.act({ action: "interrupt" }).catch(() => {});
+                }
+              : undefined
+          }
+          onForkTurn={
+            isSession && thread.agent === "claude"
+              ? (turnId) => {
+                  void forkSession(thread.id, { at: turnId }, browserFetch)
+                    .then((forked) => {
+                      if (forked.id) onSelectThread(forked.id);
+                    })
+                    .catch((err: unknown) => {
+                      onNotice(err instanceof Error ? err.message : "Could not fork turn.");
+                    });
+                }
+              : undefined
+          }
+          onOpenReview={openReview}
+          onWikiLink={(target) => {
+            const match = vaultNotes.find(
+              (n) =>
+                n.title.toLowerCase() === target.toLowerCase() ||
+                n.path.toLowerCase().includes(target.toLowerCase()),
+            );
+            if (match) {
+              void onOpenVaultNote(match.vaultId, match.vaultName, match.path);
+            } else {
+              onOpenObsidianPalette();
+            }
+          }}
+        />
+      </main>
+
+      {rightSidebarOpen && (
+        <aside
+          data-slot="v2-right-sidebar"
+          {...stylex.props(
+            styles.sidebar,
+            rightPanel === "inspector" ? styles.sidebarNarrow : styles.sidebarWide,
+          )}
+        >
+          {/* One box for every panel: its scroll position stays when the panel changes. */}
+          <div
+            {...stylex.props(
+              styles.panel,
+              rightPanel === "inspector"
+                ? styles.panelInspector
+                : rightPanel === "notes"
+                  ? styles.panelNotes
+                  : styles.panelDiff,
+            )}
+          >
+            {rightPanel === "inspector" ? (
+              <InspectorPanel
+                thread={thread}
+                agentLabel={agentLabel}
+                ownedState={owned.state}
+                activeReviewId={review.activeReviewId}
+                onOpenReview={openReview}
+                usage={usage}
+                onCompact={
+                  isSession
+                    ? () => {
+                        void inbox
+                          .send({
+                            id: crypto.randomUUID(),
+                            text: "/compact",
+                            noteIds: [],
+                            afterTurn: true,
+                          })
+                          .catch((err: unknown) =>
+                            onNotice(
+                              err instanceof Error ? err.message : "Could not send /compact.",
+                            ),
+                          );
+                      }
+                    : undefined
+                }
+              />
+            ) : rightPanel === "changes" ? (
+              <ChangesPanel thread={thread} changes={changes} />
+            ) : rightPanel === "review" ? (
+              <ReviewPanel
+                review={review}
+                isSession={isSession}
+                inbox={inbox}
+                onNotice={onNotice}
+              />
+            ) : (
+              <NotesPanel vaultNotes={vaultNotes} onOpenVaultNote={onOpenVaultNote} />
+            )}
+          </div>
+        </aside>
+      )}
+    </div>
+  );
+}
+
+const styles = stylex.create({
+  workspace: {
+    flex: "1",
+    minHeight: 0,
+    display: "flex",
+    overflow: "hidden",
+  },
+  hidden: { display: "none" },
+  main: {
+    flex: "1",
+    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+    minHeight: 0,
+  },
+  // The right panel, on the canvas: a hairline at its left edge, drawn
+  // inside it, so the inspector's content is its whole 300 pixels less the padding.
+  sidebar: {
+    maxWidth: "48%",
+    flexShrink: 0,
+    boxShadow: `inset 1px 0 0 0 ${tokens.line}`,
+    backgroundColor: tokens.canvas,
+    display: "flex",
+    flexDirection: "column",
+    minHeight: 0,
+  },
+  sidebarNarrow: { width: 300 },
+  sidebarWide: { width: 440 },
+  // Each panel's padding and flow inside the shared scroll box.
+  panel: { flex: "1", minHeight: 0, overflowY: "auto" },
+  panelInspector: {
+    paddingTop: 0,
+    paddingInline: 16,
+    paddingBottom: 16,
+    display: "flex",
+    flexDirection: "column",
+  },
+  panelDiff: { padding: 14 },
+  panelNotes: {
+    padding: 14,
+    display: "flex",
+    flexDirection: "column",
+    gap: 4,
+  },
+});

@@ -1,0 +1,472 @@
+import * as stylex from "@stylexjs/stylex";
+import { Fragment, useCallback, useId, useMemo, useState } from "react";
+import {
+  searchPalette,
+  type MatchRange,
+  type PaletteCommandItem,
+  type PalettePlugin,
+} from "@/v2/behaviors/palette";
+import { focusWhileMounted, scrollIntoViewOnMount } from "@/v2/effects/focus";
+import { V2Icon, type V2IconName } from "@/v2/theme/icons";
+import { font, tokens } from "@/v2/theme/tokens.stylex";
+
+export type CommandPaletteItem = PaletteCommandItem<V2IconName>;
+export type CommandPalettePlugin = PalettePlugin<V2IconName>;
+
+/**
+ * The keyboard palette, as in classic Med: the search band, one hairline,
+ * then the list. Its placeholder names it. The first plugin is the root
+ * list; a row that `opens` another plugin shows that list in place, and
+ * Backspace in an empty query goes back.
+ *
+ * The pointer moves the keyboard's selection, so a row has no hover tint.
+ */
+export function CommandPalette({
+  plugins,
+  initialPluginId,
+  onClose,
+}: {
+  plugins: readonly CommandPalettePlugin[];
+  /** A scope to open on, such as the notes list. */
+  initialPluginId?: string;
+  onClose: () => void;
+}) {
+  const root = plugins[0];
+  const [scopeId, setScopeId] = useState(initialPluginId);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const id = useId();
+
+  const plugin = plugins.find((entry) => entry.id === scopeId) ?? root;
+  const inScope = plugin !== root;
+  const results = useMemo(
+    () => searchPalette(plugin ? plugin.items() : [], query),
+    [plugin, query],
+  );
+  const rows = results.rows;
+  const safeActive = Math.min(active, Math.max(0, rows.length - 1));
+
+  // A new query or list starts at its top.
+  const showFirst = () => {
+    setActive(0);
+    document.getElementById(`${id}-results`)?.scrollTo({ top: 0 });
+  };
+
+  const openScope = (next: string | undefined) => {
+    setScopeId(next);
+    setQuery("");
+    showFirst();
+  };
+
+  const run = (index: number) => {
+    const item = rows[index]?.item;
+    if (!item) return;
+    if (item.opens) {
+      openScope(item.opens);
+      return;
+    }
+    // Close first: a command may move focus, or open the palette again.
+    onClose();
+    item.run?.();
+  };
+
+  // While more rows wait below the visible ones, the list's foot fades out.
+  const [more, setMore] = useState(false);
+  const fade = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const update = () => setMore(node.scrollTop + node.clientHeight < node.scrollHeight - 1);
+    update();
+    const resize = new ResizeObserver(update);
+    resize.observe(node);
+    const changes = new MutationObserver(update);
+    changes.observe(node, { childList: true, subtree: true });
+    node.addEventListener("scroll", update, { passive: true });
+    return () => {
+      resize.disconnect();
+      changes.disconnect();
+      node.removeEventListener("scroll", update);
+    };
+  }, []);
+
+  let position = 0;
+  return (
+    <div
+      role="presentation"
+      data-slot="palette-overlay"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+        // The query keeps the focus: every key of the palette is handled there.
+        else if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+      }}
+      {...stylex.props(styles.scrim)}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={plugin?.title ?? "Commands"}
+        aria-describedby={`${id}-help`}
+        {...stylex.props(styles.palette)}
+      >
+        <p id={`${id}-help`} {...stylex.props(styles.srOnly)}>
+          {inScope
+            ? "Arrow keys select; Enter opens; Backspace in an empty query goes back."
+            : "Arrow keys select; Enter runs the command; Tab opens a list."}
+        </p>
+        <div {...stylex.props(styles.band)}>
+          <V2Icon name="search" size={16} />
+          {/* Focus goes to the query, and back to where it was when the palette closes. */}
+          <input
+            ref={focusWhileMounted}
+            type="text"
+            value={query}
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(event) => {
+              setQuery(event.target.value);
+              showFirst();
+            }}
+            onKeyDown={(event) => {
+              // The window's shortcuts do not run under the open palette.
+              event.stopPropagation();
+              if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+                event.preventDefault();
+                onClose();
+              } else if (event.key === "ArrowDown") {
+                event.preventDefault();
+                setActive(Math.min(safeActive + 1, Math.max(0, rows.length - 1)));
+              } else if (event.key === "ArrowUp") {
+                event.preventDefault();
+                setActive(Math.max(0, safeActive - 1));
+              } else if (event.key === "Tab") {
+                // Focus stays in the palette; on a scope row, Tab opens it.
+                event.preventDefault();
+                const opens = rows[safeActive]?.item.opens;
+                if (opens) openScope(opens);
+              } else if (event.key === "Enter") {
+                // The Enter that confirms an IME composition is not a command.
+                if (event.nativeEvent.isComposing) return;
+                event.preventDefault();
+                run(safeActive);
+              } else if (event.key === "Backspace" && !query && inScope) {
+                event.preventDefault();
+                // A held Backspace that cleared the query does not also leave the scope.
+                if (!event.repeat) openScope(undefined);
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                onClose();
+              }
+            }}
+            placeholder={plugin?.placeholder ?? "Search…"}
+            aria-label={plugin?.title ?? "Search"}
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={`${id}-results`}
+            aria-activedescendant={rows.length ? `${id}-opt-${safeActive}` : undefined}
+            {...stylex.props(styles.field)}
+          />
+        </div>
+        <div
+          id={`${id}-results`}
+          ref={fade}
+          role="listbox"
+          tabIndex={-1}
+          aria-label={plugin?.title ?? "Results"}
+          hidden={!rows.length}
+          {...stylex.props(styles.list, more && styles.listMore)}
+        >
+          {results.sections.map((section, sectionIndex) => {
+            const options = section.rows.map(({ item, ranges }) => {
+              const index = position++;
+              const selected = index === safeActive;
+              return (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  id={`${id}-opt-${index}`}
+                  key={item.id}
+                  // The selected row stays in view while the arrow keys move it.
+                  ref={selected ? scrollIntoViewOnMount : undefined}
+                  role="option"
+                  aria-selected={selected}
+                  onMouseMove={() => setActive(index)}
+                  onClick={() => run(index)}
+                  {...stylex.props(styles.row, selected && styles.rowOn)}
+                >
+                  <span {...stylex.props(styles.rowIcon, selected && styles.rowIconOn)}>
+                    <V2Icon name={item.icon ?? "command"} size={16} />
+                  </span>
+                  <span {...stylex.props(styles.rowText)}>
+                    <Matched text={item.title} ranges={ranges} />
+                  </span>
+                  {selected && item.opens ? (
+                    <span aria-hidden="true" {...stylex.props(styles.action)}>
+                      Open
+                      <kbd {...stylex.props(styles.keys, styles.keysOn)}>⇥</kbd>
+                    </span>
+                  ) : (
+                    <>
+                      {item.aside && <span {...stylex.props(styles.aside)}>{item.aside}</span>}
+                      {item.shortcut && (
+                        <kbd {...stylex.props(styles.keys, selected && styles.keysOn)}>
+                          {item.shortcut}
+                        </kbd>
+                      )}
+                    </>
+                  )}
+                </button>
+              );
+            });
+            if (!section.group) return <Fragment key={sectionIndex}>{options}</Fragment>;
+            const labelId = `${id}-group-${sectionIndex}`;
+            return (
+              <div
+                key={sectionIndex}
+                role="group"
+                aria-labelledby={labelId}
+                {...stylex.props(styles.group)}
+              >
+                <div id={labelId} {...stylex.props(styles.section)}>
+                  {section.group}
+                </div>
+                {options}
+              </div>
+            );
+          })}
+        </div>
+        {/* Always present, so that a screen reader hears its text change. */}
+        <p role="status" {...stylex.props(rows.length ? styles.srOnly : styles.empty)}>
+          {rows.length
+            ? ""
+            : query.trim()
+              ? `No ${plugin?.noun ?? "rows"} match “${query.trim()}”`
+              : `No ${plugin?.noun ?? "rows"}`}
+        </p>
+        {results.total > rows.length && (
+          <p {...stylex.props(styles.capped)}>
+            The first {rows.length} of {results.total.toLocaleString()}. Type to narrow the list.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A title with the typed match in bold. */
+function Matched({ text, ranges }: { text: string; ranges?: readonly MatchRange[] }) {
+  if (!ranges?.length) return text;
+  const parts: React.ReactNode[] = [];
+  let at = 0;
+  for (const [start, end] of ranges) {
+    if (start > at) parts.push(text.slice(at, start));
+    parts.push(
+      <b key={start} {...stylex.props(styles.match)}>
+        {text.slice(start, end)}
+      </b>,
+    );
+    at = end;
+  }
+  if (at < text.length) parts.push(text.slice(at));
+  return parts;
+}
+
+// Classic Med's palette at Codex's 1.4 rounding. The glass, the section
+// labels, and each row's icon share one left edge, 18px in; all text starts
+// 46px in.
+const styles = stylex.create({
+  // The page dims behind the palette, from its own canvas.
+  scrim: {
+    position: "absolute",
+    inset: 0,
+    zIndex: 110,
+    backgroundColor: `color-mix(in srgb, ${tokens.canvas} 55%, transparent)`,
+  },
+  palette: {
+    position: "absolute",
+    top: "12%",
+    left: 0,
+    right: 0,
+    marginInline: "auto",
+    width: "min(640px, calc(100% - 32px))",
+    maxHeight: "calc(88% - 16px)",
+    display: "flex",
+    flexDirection: "column",
+    boxSizing: "border-box",
+    backgroundColor: tokens.menu,
+    color: tokens.text,
+    fontFamily: font.ui,
+    fontSize: 13,
+    borderRadius: 19.6,
+    boxShadow: tokens.shadowPalette,
+    overflow: "hidden",
+    outline: "none",
+  },
+  srOnly: {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    margin: 0,
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+    whiteSpace: "nowrap",
+  },
+  // The search band: the glass, then the query. One hairline under it, the
+  // palette's only rule.
+  band: {
+    display: "flex",
+    alignItems: "center",
+    gap: 12,
+    flexShrink: 0,
+    boxSizing: "border-box",
+    height: 54,
+    paddingInlineStart: 18,
+    paddingInlineEnd: 12,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: tokens.paletteRule,
+    color: tokens.faint,
+  },
+  field: {
+    flex: "1",
+    minWidth: 0,
+    height: "100%",
+    padding: 0,
+    borderWidth: 0,
+    outline: "none",
+    backgroundColor: "transparent",
+    color: tokens.text,
+    fontFamily: font.ui,
+    fontSize: 15,
+    letterSpacing: "-0.006em",
+    "::placeholder": { color: tokens.faint },
+  },
+  // Rows sit 6px in, so a row's corner and the palette's stay concentric.
+  list: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minHeight: 0,
+    maxHeight: 412,
+    overflowY: "auto",
+    boxSizing: "border-box",
+    padding: 6,
+    // The selected row stops above the fade at the foot.
+    scrollPaddingTop: 6,
+    scrollPaddingBottom: 44,
+    outline: "none",
+  },
+  listMore: {
+    maskImage: "linear-gradient(to bottom, #000 calc(100% - 44px), transparent)",
+  },
+  // A section: its label is 26px tall, 30 after the first section.
+  group: { paddingTop: { default: 4, ":first-child": 0 } },
+  section: {
+    display: "flex",
+    alignItems: "flex-end",
+    boxSizing: "border-box",
+    height: 26,
+    paddingBottom: 7,
+    paddingInlineStart: 12,
+    paddingInlineEnd: 10,
+    color: tokens.faint,
+    fontSize: 11.5,
+    fontWeight: 500,
+    lineHeight: 1.2,
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  row: {
+    display: "flex",
+    alignItems: "center",
+    gap: 12,
+    boxSizing: "border-box",
+    width: "100%",
+    minHeight: 36,
+    margin: 0,
+    paddingBlock: 0,
+    paddingInlineStart: 12,
+    paddingInlineEnd: 10,
+    borderWidth: 0,
+    borderRadius: 11.2,
+    backgroundColor: "transparent",
+    color: tokens.text,
+    fontFamily: font.ui,
+    fontSize: 13,
+    fontWeight: 400,
+    lineHeight: 1.4,
+    textAlign: "start",
+    cursor: "default",
+    outline: "none",
+  },
+  rowOn: { backgroundColor: tokens.palettePick },
+  rowIcon: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    width: 16,
+    height: 16,
+    color: tokens.faint,
+  },
+  rowIconOn: { color: tokens.text },
+  rowText: {
+    flex: "1",
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  match: { fontWeight: 600, color: "inherit" },
+  // Quiet text at the row's end, such as a note's folder.
+  aside: {
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: "50%",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    color: tokens.faint,
+    fontSize: 12,
+  },
+  // A shortcut: one quiet run of glyphs, such as ⌘⇧K.
+  keys: {
+    flexShrink: 0,
+    fontFamily: font.ui,
+    fontSize: 12,
+    fontWeight: 400,
+    fontVariantNumeric: "tabular-nums",
+    letterSpacing: "0.12em",
+    whiteSpace: "nowrap",
+    color: tokens.faint,
+  },
+  keysOn: { color: tokens.muted },
+  // The selected scope row's action, in place of its end text.
+  action: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 0,
+    color: tokens.muted,
+    fontSize: 12,
+    whiteSpace: "nowrap",
+  },
+  empty: {
+    margin: 0,
+    paddingTop: 40,
+    paddingBottom: 44,
+    paddingInline: 18,
+    textAlign: "center",
+    color: tokens.faint,
+    fontSize: 13,
+    overflowWrap: "anywhere",
+  },
+  // Under a list that stops at a limit: faint, so it reads as a footnote.
+  capped: {
+    flexShrink: 0,
+    margin: 0,
+    paddingTop: 4,
+    paddingBottom: 10,
+    paddingInline: 18,
+    color: tokens.faint,
+    fontSize: 12,
+  },
+});

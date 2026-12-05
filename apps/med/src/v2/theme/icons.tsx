@@ -9,8 +9,9 @@
  * optically scaled down to 14–16px) once all v2 behaviors and surfaces are locked.
  */
 
-import type { CSSProperties } from "react";
-import { Icon, type IconName } from "../../web/components/Icon";
+import * as stylex from "@stylexjs/stylex";
+import type { StyleXStyles } from "@stylexjs/stylex";
+import { Icon, type IconName } from "@/web/components/Icon";
 
 export type V2IconName =
   | "sidebar-left"
@@ -18,6 +19,7 @@ export type V2IconName =
   | "pin"
   | "grip"
   | "thread"
+  | "inspector"
   | "changes"
   | "review"
   | "pr"
@@ -68,8 +70,9 @@ const MAP: Record<V2IconName, IconName> = {
   pin: "pin",
   grip: "more",
   thread: "sessions",
+  inspector: "sessionRail",
   changes: "diff",
-  review: "brief",
+  review: "guide",
   pr: "pullRequest",
   files: "file",
   comments: "note",
@@ -150,11 +153,10 @@ export const V2_ICON_NAMES: readonly V2IconName[] = [
 interface V2IconProps {
   name: V2IconName;
   size?: number;
-  filled?: boolean;
-  style?: CSSProperties;
-  className?: string;
+  /** An icon takes the text colour; `xstyle` sets another colour or a margin. */
+  xstyle?: StyleXStyles;
 }
 
-export function V2Icon({ name, size = 15, style }: V2IconProps) {
-  return <Icon name={MAP[name]} size={size} style={style} />;
+export function V2Icon({ name, size = 15, xstyle }: V2IconProps) {
+  return <Icon name={MAP[name]} size={size} {...stylex.props(xstyle)} />;
 }

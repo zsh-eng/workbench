@@ -9,7 +9,16 @@
 export type AgentRunStatus = "idle" | "streaming" | "interrupted" | "error";
 
 export type TurnBlock =
-  | { readonly id: string; readonly kind: "markdown"; readonly text: string }
+  | {
+      readonly id: string;
+      readonly kind: "markdown";
+      readonly text: string;
+      /**
+       * The text is a notice from the session, not the agent's words, so it is
+       * never the turn's reply. `scheduled` is a prompt that a schedule enqueued.
+       */
+      readonly notice?: "info" | "warning" | "error" | "scheduled";
+    }
   | {
       readonly id: string;
       readonly kind: "tool";
@@ -35,7 +44,27 @@ export interface SessionTurn {
   readonly id: string;
   readonly role: "user" | "assistant";
   readonly createdAt: string;
+  /** When the turn's last item came, in epoch milliseconds: the thread shows its age. */
+  readonly at?: number;
   readonly agentLabel?: string;
+  /** Transcript message ID valid for `POST /api/sessions/:id/fork`; empty string if non-forkable. */
+  readonly forkId?: string;
+  /**
+   * An assistant turn's work, for its "Worked for" row: the time from the
+   * prompt that started the turn to its final reply, and its tool calls with
+   * those of its subagents.
+   */
+  readonly work?: { readonly durationMs: number; readonly toolCalls: number };
+  /**
+   * A user message that the agent has not taken: why it waits, or that it
+   * failed. `waits` is a message that the turn that runs takes or that waits
+   * for its end; it starts no turn of its own.
+   */
+  readonly delivery?: {
+    readonly text: string;
+    readonly failed?: boolean;
+    readonly waits?: boolean;
+  };
   readonly blocks: readonly TurnBlock[];
 }
 

@@ -9,8 +9,8 @@
  * - Agents invoke typed behaviors (CLI or RPC) instead of legacy foreground CLI modes.
  */
 
-import type { GitHubReviewEvent } from "./comments";
-import type { StreamEvent } from "./stream-store";
+import type { GitHubReviewEvent } from "@/v2/behaviors/comments";
+import type { StreamEvent } from "@/v2/behaviors/stream-store";
 
 /** Multi-host GitHub connector powered by `gh` CLI (supports github.com + Enterprise domains). */
 export interface GitHubHostConfig {
@@ -194,25 +194,6 @@ export interface NoteEntry {
 export interface NotesSource {
   list(query?: string): Promise<readonly NoteEntry[]>;
   read(sourceId: string, path: string): Promise<{ entry: NoteEntry; markdown: string }>;
-}
-
-/** Extensible Palette plugin contract (custom palettes, commands, Obsidian note pickers). */
-export interface PaletteCommandItem {
-  readonly id: string;
-  readonly title: string;
-  readonly subtitle?: string;
-  readonly badge?: string;
-  readonly shortcut?: string;
-  readonly kind: "command" | "thread" | "note" | "pr" | "file" | "plugin";
-  readonly run: () => void;
-}
-
-export interface PalettePlugin {
-  readonly id: string;
-  readonly title: string;
-  readonly keyword?: string;
-  readonly placeholder: string;
-  items(query: string): readonly PaletteCommandItem[];
 }
 
 /** Uniform agent connector contract (Claude Code, Codex, Pi). */

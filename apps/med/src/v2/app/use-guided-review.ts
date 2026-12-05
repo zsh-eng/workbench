@@ -1,0 +1,233 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import type { z } from "zod";
+import { savedReviewSchema, type SavedReview } from "@/shared/saved-review";
+import type { Thread } from "@/shared/threads";
+import {
+  mapDaemonNotesToAgentThreads,
+  parseUnifiedPatchToDiffFiles,
+} from "@/v2/app/daemon-adapter";
+import type { RightPanel } from "@/v2/app/types";
+import {
+  agentCommentsReducer,
+  type AgentCommentsAction,
+  type AgentCommentThread,
+} from "@/v2/behaviors/comments";
+import { createRevisionChain, type RevisionChain } from "@/v2/behaviors/revision-chain";
+import type { DiffFile, GuidedReviewData } from "@/v2/primitives/DiffViewer";
+import { createApi, HttpError, notesSchema, reviewSchema } from "@/web/data/api";
+import { readBrowserToken } from "@/web/data/auth";
+import { browserFetch } from "@/web/data/live";
+
+type Notes = z.infer<typeof notesSchema>;
+
+/** What the host gave for one saved review. Each field is for `reviewId` only. */
+interface LoadedReview {
+  reviewId: string;
+  /** Null when the review could not be read. */
+  review: GuidedReviewData | null;
+  /** The comments that the daemon keeps, when the review's target has them. */
+  notes: { notesUrl: string; threads: readonly AgentCommentThread[] } | null;
+}
+
+type Drafts = Readonly<Record<string, readonly AgentCommentThread[]>>;
+const NO_COMMENTS: readonly AgentCommentThread[] = [];
+
+/** The drafts of each review: a draft shows only on the review that it was written on. */
+function draftsReducer(
+  drafts: Drafts,
+  { reviewId, action }: { reviewId: string; action: AgentCommentsAction },
+): Drafts {
+  return { ...drafts, [reviewId]: agentCommentsReducer(drafts[reviewId] ?? NO_COMMENTS, action) };
+}
+
+/**
+ * The saved review that the Review panel shows, read each time the panel
+ * shows, and its comments: the daemon's notes when the review has them, else
+ * drafts that live in this window. What the hook gives is always for the
+ * active review: another review's answer, notes or drafts never show, and a
+ * comment never goes to another review's notes.
+ */
+export function useGuidedReview(
+  thread: Thread,
+  rightSidebarOpen: boolean,
+  rightPanel: RightPanel,
+  onNotice: (message: string | null) => void,
+) {
+  const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
+  const activeReviewId = selectedReviewId ?? thread.reviews[0]?.id ?? null;
+  const [loaded, setLoaded] = useState<LoadedReview | null>(null);
+  const [drafts, dispatchDrafts] = useReducer(draftsReducer, {});
+  // The writes of each notes URL, in order. A chain lasts past a new read of
+  // its review, so a write in flight and the read agree on the revision.
+  const chains = useRef(new Map<string, RevisionChain<Notes>>());
+
+  const shownReviewId = rightSidebarOpen && rightPanel === "review" ? activeReviewId : null;
+  const current = loaded && loaded.reviewId === activeReviewId ? loaded : null;
+  const noteContext = current?.notes ?? null;
+  const localComments = (activeReviewId ? drafts[activeReviewId] : undefined) ?? NO_COMMENTS;
+
+  useEffect(() => {
+    if (!shownReviewId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const api = createApi(browserFetch, readBrowserToken());
+    void (async () => {
+      try {
+        const reviewUrl = `/api/reviews/${encodeURIComponent(shownReviewId)}`;
+        const saved: SavedReview = await api.json(reviewUrl, savedReviewSchema, { signal });
+        const primaryTarget = saved.targets[0];
+        let diffFiles: DiffFile[] = [];
+        let notes: LoadedReview["notes"] = null;
+        if (primaryTarget) {
+          const targetBase = `${reviewUrl}/targets/${encodeURIComponent(primaryTarget.id)}`;
+          const notesUrl = `${targetBase}/notes`;
+          const [targetReview, targetNotes] = await Promise.all([
+            api.json(`${targetBase}/review`, reviewSchema, { signal }),
+            api.json(notesUrl, notesSchema, { signal }).catch(() => null),
+          ]);
+          diffFiles = parseUnifiedPatchToDiffFiles(targetReview.patch, targetReview.files);
+          if (targetNotes) {
+            let chain = chains.current.get(notesUrl);
+            if (chain && chain.latest().reviewId === targetNotes.reviewId) {
+              chain.observe(targetNotes);
+            } else {
+              chain = createRevisionChain(targetNotes);
+              chains.current.set(notesUrl, chain);
+            }
+            notes = { notesUrl, threads: mapDaemonNotesToAgentThreads(chain.latest().notes) };
+          }
+        }
+        if (signal.aborted) return;
+        const guideSections = saved.guide?.segments?.length
+          ? saved.guide.segments.map((seg, idx) => ({
+              id: `seg-${idx}`,
+              title: seg.title,
+              narrative: seg.summary ?? "",
+              files: diffFiles.filter(
+                (file) => !seg.files.length || seg.files.some((f) => f === file.path),
+              ),
+            }))
+          : [
+              {
+                id: "all-changes",
+                title: "Changed files",
+                narrative: saved.guide?.summary ?? "",
+                files: diffFiles,
+              },
+            ];
+        setLoaded({
+          reviewId: shownReviewId,
+          review: {
+            id: saved.id,
+            title: saved.title,
+            summary: saved.guide?.summary ?? "",
+            revision: saved.iterations?.length ?? Math.max(1, saved.revision),
+            attachedToSession: thread.id,
+            sections: guideSections,
+          },
+          notes,
+        });
+      } catch {
+        if (!signal.aborted) setLoaded({ reviewId: shownReviewId, review: null, notes: null });
+      }
+    })();
+    return () => controller.abort();
+  }, [shownReviewId, thread.id]);
+
+  const notesUrl = noteContext?.notesUrl;
+  const persistNoteMutation = useCallback(
+    async (mutation: {
+      type: "add";
+      note: { path: string; side: "new"; line: number; text: string; parentId?: string };
+    }) => {
+      const chain = notesUrl ? chains.current.get(notesUrl) : undefined;
+      if (!notesUrl || !chain) return false;
+      const api = createApi(browserFetch, readBrowserToken());
+      const { reviewId } = chain.latest();
+      // The notes show only while the panel still has this review's notes.
+      const show = () => {
+        const threads = mapDaemonNotesToAgentThreads(chain.latest().notes);
+        setLoaded((previous) =>
+          previous?.notes?.notesUrl === notesUrl
+            ? { ...previous, notes: { notesUrl, threads } }
+            : previous,
+        );
+      };
+      const post = async (expectedRevision: number) => {
+        const answer = await api.json(notesUrl, notesSchema, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reviewId, expectedRevision, mutation }),
+        });
+        if (answer.reviewId !== reviewId) throw new Error("Notes belong to a different review.");
+        return answer;
+      };
+      try {
+        await chain.write(async (expectedRevision) => {
+          try {
+            return await post(expectedRevision);
+          } catch (err: unknown) {
+            if (!(err instanceof HttpError && err.status === 409)) throw err;
+            // Another window or an agent wrote first, as when the agent answers
+            // a comment. Take the host's notes and send the comment once more:
+            // the host refused it, and a new comment does not need the old revision.
+            const fresh = await api.json(notesUrl, notesSchema).catch(() => null);
+            if (!fresh || fresh.reviewId !== reviewId || !chain.observe(fresh)) throw err;
+            show();
+            return post(fresh.revision);
+          }
+        });
+        show();
+        return true;
+      } catch (err: unknown) {
+        onNotice(err instanceof Error ? err.message : "Could not save review comment.");
+        return false;
+      }
+    },
+    [notesUrl, onNotice],
+  );
+
+  /**
+   * Shows a daemon note as resolved or open again. The host has no call that
+   * saves this for a review note, so it lasts until the next read of the notes.
+   */
+  const toggleNoteResolved = useCallback((id: string) => {
+    setLoaded((previous) =>
+      previous?.notes
+        ? {
+            ...previous,
+            notes: {
+              ...previous.notes,
+              threads: previous.notes.threads.map((c) =>
+                c.id === id
+                  ? { ...c, status: c.status === "resolved" ? "replied" : "resolved" }
+                  : c,
+              ),
+            },
+          }
+        : previous,
+    );
+  }, []);
+
+  const dispatchLocalComments = useCallback(
+    (action: AgentCommentsAction) => {
+      if (activeReviewId) dispatchDrafts({ reviewId: activeReviewId, action });
+    },
+    [activeReviewId],
+  );
+
+  return {
+    activeReviewId,
+    setSelectedReviewId,
+    guidedReview: current?.review ?? null,
+    // The first read of a review. A later read keeps the review on screen.
+    reviewLoading: shownReviewId !== null && !current,
+    noteContext,
+    displayedAgentComments: noteContext ? noteContext.threads : localComments,
+    toggleNoteResolved,
+    dispatchLocalComments,
+    persistNoteMutation,
+  };
+}
+
+export type GuidedReview = ReturnType<typeof useGuidedReview>;

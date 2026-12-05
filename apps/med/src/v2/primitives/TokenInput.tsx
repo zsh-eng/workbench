@@ -1,3 +1,4 @@
+import * as stylex from "@stylexjs/stylex";
 import { useMemo, useRef, type ClipboardEvent, type KeyboardEvent } from "react";
 import {
   filterTriggerOptions,
@@ -5,10 +6,12 @@ import {
   type PromptToken,
   type TokenInputAction,
   type TokenInputState,
-  type TriggerChar,
   type TriggerOption,
-} from "../behaviors/token-input";
-import { V2Icon, type V2IconName } from "../theme/icons";
+} from "@/v2/behaviors/token-input";
+import { Button, IconButton } from "@/v2/primitives/controls";
+import { V2Icon, type V2IconName } from "@/v2/theme/icons";
+import { text } from "@/v2/theme/shared";
+import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 const TOKEN_ICON: Record<PromptToken["kind"], V2IconName> = {
   file: "files",
@@ -23,9 +26,10 @@ interface TokenInputProps {
   state: TokenInputState;
   dispatch: (action: TokenInputAction) => void;
   options: readonly TriggerOption[];
+  /** What the empty box says, with the agent's name: "Message Claude, or @ to mention…". */
   placeholder?: string;
+  /** The agent runs: the send button is the stop button. */
   streaming?: boolean;
-  modelLabel?: string;
   onSubmit?: (payload: { text: string; tokens: readonly PromptToken[] }) => void;
   onStop?: () => void;
 }
@@ -34,9 +38,8 @@ export function TokenInput({
   state,
   dispatch,
   options,
-  placeholder = "Ask anything…  @ file or note  # branch  / command",
+  placeholder = "Message Claude, or @ to mention…",
   streaming = false,
-  modelLabel = "Claude Opus",
   onSubmit,
   onStop,
 }: TokenInputProps) {
@@ -180,18 +183,20 @@ export function TokenInput({
     }
   };
 
-  const toggleTrigger = (char: TriggerChar) => {
-    dispatch({ type: "toggle-trigger", char });
+  const mentionsOpen = state.trigger?.char === "@";
+  const toggleMentions = () => {
+    dispatch({ type: "toggle-trigger", char: "@" });
     inputRef.current?.focus();
   };
 
   return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- copy and cut come up from the field and the tokens inside.
     <div
       role="group"
       aria-label="Prompt composer"
       data-slot="token-input"
       data-all-selected={state.allSelected ? "true" : "false"}
-      className="v2-composer-card"
+      {...stylex.props(styles.card)}
       onCopy={handleCopy}
       onCut={handleCut}
       onKeyDown={(event) => {
@@ -206,29 +211,9 @@ export function TokenInput({
           role="listbox"
           aria-label="Insert reference token"
           data-slot="trigger-menu"
-          style={{
-            position: "absolute",
-            left: 10,
-            right: 10,
-            bottom: "calc(100% + 8px)",
-            zIndex: 30,
-            maxHeight: 224,
-            overflowY: "auto",
-            padding: 5,
-            borderRadius: 12,
-            background: "var(--v2-menu)",
-            boxShadow: "var(--v2-shadow-pop)",
-          }}
+          {...stylex.props(styles.menu)}
         >
-          <div
-            style={{
-              padding: "4px 8px 5px",
-              fontSize: 11,
-              color: "var(--v2-faint)",
-              display: "flex",
-              justifyContent: "space-between",
-            }}
-          >
+          <div {...stylex.props(styles.menuHeader)}>
             <span>
               {state.trigger?.char === "@"
                 ? "Files, Notes & Reviews"
@@ -252,41 +237,12 @@ export function TokenInput({
                   dispatch({ type: "insert-token", option, fromTrigger: true });
                   inputRef.current?.focus();
                 }}
-                style={{
-                  width: "100%",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  height: 30,
-                  padding: "0 8px",
-                  border: 0,
-                  borderRadius: 7,
-                  background: active ? "var(--v2-fill-strong)" : "transparent",
-                  color: "var(--v2-text)",
-                  fontFamily: "var(--v2-font-ui)",
-                  fontSize: 12.5,
-                  textAlign: "left",
-                  cursor: "pointer",
-                }}
+                {...stylex.props(styles.option, active && styles.optionActive)}
               >
-                <V2Icon
-                  name={TOKEN_ICON[option.kind]}
-                  size={13}
-                  style={{ color: "var(--v2-muted)" }}
-                />
-                <span style={{ fontWeight: 480 }}>{option.label}</span>
+                <V2Icon name={TOKEN_ICON[option.kind]} size={13} xstyle={styles.optionIcon} />
+                <span {...stylex.props(styles.optionLabel)}>{option.label}</span>
                 {option.meta && (
-                  <span
-                    className="v2-mono"
-                    style={{
-                      marginLeft: "auto",
-                      fontSize: 11,
-                      color: "var(--v2-faint)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
+                  <span {...stylex.props(text.mono, text.truncate, styles.optionMeta)}>
                     {option.meta}
                   </span>
                 )}
@@ -306,27 +262,14 @@ export function TokenInput({
             inputRef.current?.focus();
           }
         }}
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          gap: 6,
-          padding: "13px 15px 8px",
-          minHeight: 50,
-          cursor: "text",
-        }}
+        {...stylex.props(styles.buffer)}
       >
         {state.segments.map((segment, index) => {
           if (segment.type === "text") {
             return (
               <span
                 key={`txt:${index}`}
-                style={{
-                  fontSize: 13.5,
-                  lineHeight: 1.5,
-                  borderRadius: 3,
-                  background: state.allSelected ? "var(--v2-accent-soft)" : undefined,
-                }}
+                {...stylex.props(styles.segment, state.allSelected && styles.segmentSelected)}
               >
                 {segment.text}
               </span>
@@ -339,9 +282,9 @@ export function TokenInput({
               data-slot="token-chip"
               data-kind={token.kind}
               data-selected={state.allSelected ? "true" : "false"}
-              className="v2-token-chip"
+              {...stylex.props(styles.chip, state.allSelected && styles.chipSelected)}
             >
-              <span className="v2-token-icon">
+              <span {...stylex.props(styles.chipIcon)}>
                 <V2Icon name={TOKEN_ICON[token.kind]} size={12} />
               </span>
               <span>{token.label}</span>
@@ -353,15 +296,7 @@ export function TokenInput({
                   dispatch({ type: "remove-token", id: token.id });
                   inputRef.current?.focus();
                 }}
-                style={{
-                  display: "inline-flex",
-                  border: 0,
-                  padding: 0,
-                  marginLeft: 1,
-                  background: "transparent",
-                  color: "var(--v2-faint)",
-                  cursor: "pointer",
-                }}
+                {...stylex.props(styles.chipRemove)}
               >
                 <V2Icon name="x" size={11} />
               </button>
@@ -388,106 +323,213 @@ export function TokenInput({
             if (state.allSelected) dispatch({ type: "clear-selection" });
           }}
           onKeyDown={handleKeyDown}
-          placeholder={state.segments.length === 0 ? placeholder : "Continue typing…"}
+          placeholder={state.segments.length === 0 ? placeholder : undefined}
           aria-label="Prompt input with tokens"
-          style={{
-            flex: "1 1 160px",
-            minWidth: 120,
-            border: 0,
-            background: "transparent",
-            color: "var(--v2-text)",
-            fontFamily: "var(--v2-font-ui)",
-            fontSize: 13.5,
-            lineHeight: 1.5,
-            outline: "none",
-          }}
+          {...stylex.props(styles.input)}
         />
       </div>
 
-      {/* Quiet bottom bar matching SessionComposer.tsx */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-          padding: "4px 10px 9px",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
-          {(
-            [
-              { char: "@", label: "Attach", title: "Attach file, note, or review (@)" },
-              { char: "#", label: "Branch", title: "Reference branch (#)" },
-              { char: "/", label: "Command", title: "Run command (/)" },
-            ] as const
-          ).map((item) => {
-            const active = state.trigger?.char === item.char;
-            return (
-              <button
-                key={item.char}
-                type="button"
-                className="v2-btn v2-btn-ghost v2-btn-pill"
-                data-trigger-btn={item.char}
-                data-active={active ? "true" : "false"}
-                title={item.title}
-                style={{
-                  height: 28,
-                  padding: "0 9px",
-                  fontSize: 12,
-                  background: active ? "var(--v2-fill-strong)" : undefined,
-                  color: active ? "var(--v2-text)" : "var(--v2-muted)",
-                }}
-                onMouseDown={(event) => {
-                  event.preventDefault();
-                }}
-                onClick={() => {
-                  toggleTrigger(item.char);
-                }}
-              >
-                <span className="v2-mono" style={{ fontSize: 11.5, color: "var(--v2-faint)" }}>
-                  {item.char}
-                </span>
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span style={{ fontSize: 12, color: "var(--v2-faint)" }}>{modelLabel}</span>
-          {streaming ? (
-            <button
-              type="button"
-              className="v2-btn v2-btn-danger v2-btn-pill"
-              data-slot="stop-agent-btn"
-              onClick={onStop}
-              aria-label="Stop running agent"
-              style={{ height: 30, padding: "0 11px", fontSize: 12 }}
-            >
-              <V2Icon name="stop" size={12} />
-              Stop
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="v2-btn v2-btn-primary"
-              data-slot="send-btn"
-              disabled={!canSend}
-              onClick={commitSend}
-              aria-label="Send message"
-              style={{
-                width: 30,
-                height: 30,
-                padding: 0,
-                borderRadius: 999,
-              }}
-            >
-              <V2Icon name="arrow-up" size={14} />
-            </button>
-          )}
-        </div>
+      {/* The box's bar, as classic Med's: "+" at its start, send or stop at its end. */}
+      <div {...stylex.props(styles.bar)}>
+        <IconButton
+          aria-label="Add a mention"
+          aria-expanded={mentionsOpen}
+          data-trigger-btn="@"
+          data-active={mentionsOpen ? "true" : "false"}
+          active={mentionsOpen}
+          xstyle={styles.add}
+          onMouseDown={(event) => {
+            event.preventDefault();
+          }}
+          onClick={toggleMentions}
+        >
+          <V2Icon name="plus" size={15} />
+        </IconButton>
+        {streaming ? (
+          <Button
+            variant="primary"
+            data-slot="stop-agent-btn"
+            // An agent that Med does not run cannot be stopped from here.
+            disabled={!onStop}
+            onClick={onStop}
+            aria-label="Stop running agent"
+            title="Stop"
+            xstyle={styles.send}
+          >
+            <V2Icon name="stop" size={13} />
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            data-slot="send-btn"
+            disabled={!canSend}
+            onClick={commitSend}
+            aria-label="Send message"
+            xstyle={styles.send}
+          >
+            <V2Icon name="arrow-up" size={15} />
+          </Button>
+        )}
       </div>
     </div>
   );
 }
+
+const styles = stylex.create({
+  // The message box, as classic Med's: a raised card with a hairline that
+  // firms while anything inside has the focus, and a soft shadow under it.
+  card: {
+    position: "relative",
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+    paddingTop: 12,
+    paddingInline: 14,
+    paddingBottom: 8,
+    borderRadius: radius.xl,
+    backgroundColor: tokens.raised,
+    boxShadow: {
+      default: `0 0 0 1px ${tokens.line}, 0 1px 2px rgb(0 0 0 / 0.1), 0 10px 28px -16px rgb(0 0 0 / 0.4)`,
+      ":focus-within": `0 0 0 1px ${tokens.lineStrong}, 0 1px 2px rgb(0 0 0 / 0.1), 0 10px 28px -16px rgb(0 0 0 / 0.4)`,
+    },
+    transitionProperty: "box-shadow",
+    transitionDuration: "160ms",
+    transitionTimingFunction: ease.out,
+  },
+
+  menu: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: "calc(100% + 8px)",
+    zIndex: 30,
+    maxHeight: 224,
+    overflowY: "auto",
+    padding: 5,
+    borderRadius: 12,
+    backgroundColor: tokens.menu,
+    boxShadow: tokens.shadowPop,
+  },
+  menuHeader: {
+    paddingTop: 4,
+    paddingInline: 8,
+    paddingBottom: 5,
+    fontSize: 11,
+    color: tokens.faint,
+    display: "flex",
+    justifyContent: "space-between",
+  },
+  option: {
+    width: "100%",
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    height: 30,
+    paddingBlock: 0,
+    paddingInline: 8,
+    borderWidth: 0,
+    borderRadius: 7,
+    backgroundColor: "transparent",
+    color: tokens.text,
+    fontFamily: font.ui,
+    fontSize: 12.5,
+    textAlign: "left",
+    cursor: "pointer",
+  },
+  optionActive: { backgroundColor: tokens.fillStrong },
+  optionIcon: { color: tokens.muted },
+  optionLabel: { fontWeight: 480 },
+  optionMeta: {
+    marginLeft: "auto",
+    fontSize: 11,
+    color: tokens.faint,
+  },
+
+  // Chips and the text input wrap together as lines of prose, from the top
+  // of a box two lines high.
+  buffer: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    alignContent: "flex-start",
+    columnGap: 6,
+    rowGap: 4,
+    minHeight: 44,
+    cursor: "text",
+  },
+  segment: {
+    fontSize: 14,
+    lineHeight: 1.55,
+    borderRadius: 3,
+  },
+  segmentSelected: { backgroundColor: tokens.accentSoft },
+  chip: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 5,
+    height: 24,
+    paddingBlock: 0,
+    paddingRight: 7,
+    paddingLeft: 8,
+    borderRadius: 6,
+    fontSize: 12.5,
+    fontWeight: 450,
+    backgroundColor: `color-mix(in srgb, ${tokens.text} 7%, transparent)`,
+    boxShadow: `inset 0 0 0 1px ${tokens.line}`,
+    color: tokens.text,
+    transitionProperty: "background-color, box-shadow",
+    transitionDuration: "120ms",
+    transitionTimingFunction: ease.out,
+  },
+  chipSelected: {
+    backgroundColor: tokens.accentSoft,
+    boxShadow: `inset 0 0 0 1px ${tokens.accentLine}`,
+  },
+  chipIcon: {
+    color: tokens.muted,
+    display: "inline-flex",
+    alignItems: "center",
+  },
+  chipRemove: {
+    display: "inline-flex",
+    borderWidth: 0,
+    padding: 0,
+    marginLeft: 1,
+    backgroundColor: "transparent",
+    color: tokens.faint,
+    cursor: "pointer",
+  },
+  input: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 160,
+    minWidth: 120,
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: "transparent",
+    color: tokens.text,
+    fontFamily: font.ui,
+    fontSize: 14,
+    lineHeight: 1.55,
+    outline: "none",
+    "::placeholder": { color: tokens.faint },
+  },
+
+  // The buttons reach past the text's edge by their padding, so the "+"
+  // lines up with the text and send sits in the corner's curve.
+  bar: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginLeft: -8,
+    marginRight: -6,
+  },
+  add: { width: 28, height: 28, borderRadius: radius.pill },
+  send: {
+    width: 28,
+    height: 28,
+    paddingInline: 0,
+    borderRadius: radius.pill,
+    flexShrink: 0,
+  },
+});

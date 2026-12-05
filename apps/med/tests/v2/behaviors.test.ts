@@ -1,25 +1,38 @@
 import { describe, expect, it } from "vitest";
+import type { Thread } from "@/shared/threads";
+import type { SessionSnapshot } from "@/web/data/session-store";
+import {
+  parseUnifiedPatchToDiffFiles,
+  sessionSnapshotToStreamStore,
+  threadsToSidebarItems,
+  threadToSidebarItem,
+} from "@/v2/app/daemon-adapter";
 import {
   agentCommentsReducer,
   githubReviewReducer,
   type AgentCommentThread,
   type GitHubReviewState,
-} from "../../src/v2/behaviors/comments";
-import { ghCommandEnv } from "../../src/v2/behaviors/connectors";
-import { parseBlocks } from "../../src/v2/primitives/MarkdownSurface";
+} from "@/v2/behaviors/comments";
+import { ghCommandEnv } from "@/v2/behaviors/connectors";
+import { parseBlocks } from "@/v2/behaviors/markdown";
 import {
   computeVirtualWindow,
   createScrollAnchorState,
   findMatchesBackward,
   scrollAnchorReducer,
-} from "../../src/v2/behaviors/scroll-anchor";
+} from "@/v2/behaviors/scroll-anchor";
 import {
   createSidebarListState,
   selectSidebarSections,
   sidebarListReducer,
   type SidebarItem,
-} from "../../src/v2/behaviors/sidebar-list";
-import { createStreamStore, streamStoreReducer } from "../../src/v2/behaviors/stream-store";
+} from "@/v2/behaviors/sidebar-list";
+import {
+  createStreamStore,
+  streamStoreReducer,
+  type SessionTurn,
+} from "@/v2/behaviors/stream-store";
+import { foldTurn, formatWorked, relativeTime, replyIndex } from "@/v2/behaviors/turn-work";
 import {
   createTokenInputState,
   detectTrigger,
@@ -27,13 +40,13 @@ import {
   serializeTokenInput,
   tokenInputReducer,
   type TriggerOption,
-} from "../../src/v2/behaviors/token-input";
+} from "@/v2/behaviors/token-input";
 import {
   activeWorkspace,
   createShellState,
   shellReducer,
   type RightPanelKind,
-} from "../../src/v2/behaviors/workspace-shell";
+} from "@/v2/behaviors/workspace-shell";
 
 describe("v2 workspace-shell FSM", () => {
   it("never resets repoId or branch across arbitrary right-sidebar toggles and panel switches", () => {
@@ -528,5 +541,323 @@ describe("v2 separated comments & enterprise gh connector", () => {
       { kind: "code", lang: "ts", code: "const x = 1;" },
       { kind: "paragraph", text: "Hello" },
     ]);
+  });
+});
+
+describe("v2 sidebar menu mutations, virtualization, and daemon adapter", () => {
+  it("supports rename, toggle-unread, archive/unarchive, delete, and replace-items", () => {
+    const items: SidebarItem[] = [
+      {
+        id: "t1",
+        title: "First",
+        repoId: "r1",
+        repoName: "workbench",
+        branch: "main",
+        pinned: true,
+        unread: false,
+        activity: "idle",
+        agent: "claude",
+        updatedAt: 200,
+      },
+      {
+        id: "t2",
+        title: "Second",
+        repoId: "r1",
+        repoName: "workbench",
+        branch: "feat",
+        pinned: false,
+        unread: true,
+        activity: "idle",
+        agent: "codex",
+        updatedAt: 100,
+      },
+    ];
+    let state = createSidebarListState(items, "t1");
+    state = sidebarListReducer(state, { type: "rename", id: "t1", title: "Renamed first" });
+    expect(state.items[0]?.title).toBe("Renamed first");
+
+    state = sidebarListReducer(state, { type: "toggle-unread", id: "t1" });
+    expect(state.items[0]?.unread).toBe(true);
+
+    state = sidebarListReducer(state, { type: "archive", id: "t1" });
+    expect(selectSidebarSections(state).archived.map((i) => i.id)).toEqual(["t1"]);
+    expect(state.selectedId).toBe("t2");
+
+    state = sidebarListReducer(state, { type: "unarchive", id: "t1" });
+    expect(selectSidebarSections(state).archived).toHaveLength(0);
+    expect(state.items.find((i) => i.id === "t1")?.pinned).toBe(false);
+
+    state = sidebarListReducer(state, { type: "delete", id: "t2" });
+    expect(state.items.map((i) => i.id)).toEqual(["t1"]);
+    expect(state.selectedId).toBe("t1");
+
+    state = sidebarListReducer(state, { type: "replace-items", items });
+    expect(state.items.map((i) => i.id)).toEqual(["t1", "t2"]);
+    expect(state.selectedId).toBe("t1");
+  });
+
+  it("virtualizes 500-turn transcripts into a bounded slice with exact spacers", () => {
+    const heights = Array.from({ length: 500 }, () => 120);
+    const win = computeVirtualWindow(heights, 24000, 600, 360);
+    expect(win.startIndex).toBe(196);
+    expect(win.endIndex).toBe(208);
+    expect(win.topSpacer).toBe(196 * 120);
+    expect(win.bottomSpacer).toBe((500 - 209) * 120);
+  });
+
+  it("maps live daemon threads, snapshots, and unified diffs cleanly while excluding Superagent", () => {
+    const baseThread = (overrides: Partial<Thread>): Thread => ({
+      id: "claude-abc",
+      kind: "session",
+      title: "Work",
+      createdAt: "2026-12-05T00:00:00Z",
+      updatedAt: 5000,
+      repository: { id: "r1", name: "workbench", path: "/tmp/wb" },
+      branch: "main",
+      agent: "claude",
+      state: "idle",
+      reviews: [],
+      ...overrides,
+    });
+
+    const threads: Thread[] = [
+      baseThread({ id: "claude-super", title: "Super", superagent: true }),
+      baseThread({ id: "claude-p2", title: "Pin 2", pinned: 2, updatedAt: 100 }),
+      baseThread({ id: "claude-p1", title: "Pin 1", pinned: 1, updatedAt: 50 }),
+      baseThread({ id: "codex-r1", title: "Recent older", agent: "codex", updatedAt: 200 }),
+      baseThread({
+        id: "pi-r2",
+        title: "Recent newer",
+        agent: "pi",
+        updatedAt: 900,
+        seen: 500,
+        state: "waiting",
+      }),
+    ];
+
+    expect(threadToSidebarItem(threads[0]!)).toBeNull();
+    const mapped = threadsToSidebarItems(threads);
+    expect(mapped.map((m) => m.id)).toEqual(["claude-p1", "claude-p2", "pi-r2", "codex-r1"]);
+    expect(mapped[2]?.activity).toBe("needs-input");
+    expect(mapped[2]?.unread).toBe(true);
+
+    const snapshot: SessionSnapshot = {
+      running: true,
+      toolCalls: 1,
+      plan: [],
+      items: [
+        { kind: "user", id: "u1", at: 1000, content: [{ type: "text", text: "Check server.ts" }] },
+        {
+          kind: "tool",
+          id: "tool-1",
+          at: 1001,
+          call: {
+            toolCallId: "tc1",
+            title: "Read server.ts",
+            kind: "read",
+            status: "completed",
+            content: [{ type: "content", content: { type: "text", text: "line 1" } }],
+            locations: [],
+            tool: "Read",
+          },
+          items: [],
+        },
+        { kind: "agent", id: "a1", at: 1002, text: "Found the lock issue." },
+      ],
+    };
+
+    const store = sessionSnapshotToStreamStore("claude-p1", snapshot, {
+      streamingText: "Drafting the fix now…",
+      agentLabel: "Claude Opus",
+    });
+    expect(store.status).toBe("streaming");
+    expect(store.turns).toHaveLength(2);
+    expect(store.turns[1]?.blocks.map((b) => b.kind)).toEqual(["tool", "markdown", "markdown"]);
+
+    const patch = [
+      "diff --git a/src/a.ts b/src/a.ts",
+      "index 111..222 100644",
+      "--- a/src/a.ts",
+      "+++ b/src/a.ts",
+      "@@ -10,3 +10,4 @@ function demo() {",
+      " const a = 1;",
+      "-const b = 2;",
+      "+const b = 3;",
+      "+const c = 4;",
+    ].join("\n");
+    const files = parseUnifiedPatchToDiffFiles(patch);
+    expect(files).toHaveLength(1);
+    expect(files[0]?.added).toBe(2);
+    expect(files[0]?.removed).toBe(1);
+    expect(files[0]?.lines.map((l) => [l.kind, l.oldLine, l.newLine])).toEqual([
+      ["context", 10, 10],
+      ["del", 11, undefined],
+      ["add", undefined, 11],
+      ["add", undefined, 12],
+    ]);
+  });
+});
+
+describe("v2 turn work fold", () => {
+  const turn: SessionTurn = {
+    id: "a1",
+    role: "assistant",
+    createdAt: "10:45 AM",
+    blocks: [
+      { id: "t0", kind: "tool", name: "Thought", summary: "Plan", status: "done" },
+      { id: "m0", kind: "markdown", text: "I will read the file first." },
+      { id: "t1", kind: "tool", name: "Read", summary: "src/search.ts", status: "done" },
+      { id: "t2", kind: "tool", name: "Bash", summary: "bun test", status: "error" },
+      { id: "m1", kind: "markdown", text: "Search now ignores case." },
+      {
+        id: "r1",
+        kind: "review-card",
+        reviewId: "r_1",
+        title: "Forgiving station search",
+        summary: "",
+        files: 4,
+        added: 59,
+        removed: 2,
+        comments: 0,
+        revision: 1,
+      },
+    ],
+  };
+
+  it("folds a finished turn's work and keeps the reply, failures and review cards in view", () => {
+    const folded = foldTurn(turn, false);
+    expect(folded.work.map((block) => block.id)).toEqual(["t0", "m0", "t1"]);
+    expect(folded.shown.map((block) => block.id)).toEqual(["t2", "m1", "r1"]);
+  });
+
+  it("does not fold the turn that runs, a user turn, or a turn with no work", () => {
+    expect(foldTurn(turn, true)).toEqual({ work: [], shown: turn.blocks });
+    const user: SessionTurn = { ...turn, role: "user" };
+    expect(foldTurn(user, false).work).toEqual([]);
+    const reply: SessionTurn = { ...turn, blocks: [turn.blocks[4]!] };
+    expect(foldTurn(reply, false)).toEqual({ work: [], shown: reply.blocks });
+  });
+
+  it("never takes a notice for the reply, and keeps an error notice in view", () => {
+    const noticed: SessionTurn = {
+      ...turn,
+      blocks: [
+        turn.blocks[0]!,
+        { id: "n0", kind: "markdown", text: "> **Retrying**", notice: "warning" },
+        turn.blocks[4]!,
+        { id: "n1", kind: "markdown", text: "> **Interrupted**", notice: "info" },
+      ],
+    };
+    expect(replyIndex(noticed)).toBe(2);
+    const folded = foldTurn(noticed, false);
+    expect(folded.work.map((block) => block.id)).toEqual(["t0", "n0"]);
+    expect(folded.shown.map((block) => block.id)).toEqual(["m1", "n1"]);
+
+    const failed: SessionTurn = {
+      ...turn,
+      blocks: [
+        turn.blocks[2]!,
+        { id: "n2", kind: "markdown", text: "> **API error**", notice: "error" },
+      ],
+    };
+    expect(replyIndex(failed)).toBe(-1);
+    expect(foldTurn(failed, false).shown.map((block) => block.id)).toEqual(["n2"]);
+  });
+
+  it("words the fold row as classic Med does", () => {
+    expect(formatWorked(24 * 60_000, 8)).toBe("Worked for 24 min · 8 tool calls");
+    expect(formatWorked(65_000, 1)).toBe("Worked for 1m 05s · 1 tool call");
+    expect(formatWorked(42_000, 0)).toBe("Worked for 42s");
+    expect(formatWorked(3_900_000, 12)).toBe("Worked for 1h 05m · 12 tool calls");
+    expect(formatWorked(400, 2)).toBe("Worked · 2 tool calls");
+  });
+
+  it("words a reply's age as classic Med does", () => {
+    const at = Date.UTC(2026, 11, 5, 12);
+    expect(relativeTime(at, at + 59_000)).toBe("just now");
+    expect(relativeTime(at, at + 27 * 60_000 + 30_000)).toBe("27 min ago");
+    expect(relativeTime(at, at + 2 * 3_600_000)).toBe("2 hr ago");
+    expect(relativeTime(at, at + 24 * 3_600_000)).toBe("1 day ago");
+    expect(relativeTime(at, at + 3 * 24 * 3_600_000)).toBe("3 days ago");
+    expect(relativeTime(at, at - 5 * 60_000)).toBe("in 5 min");
+  });
+
+  it("times each turn and counts its tool calls as classic Med's fold does", () => {
+    const tool = (
+      id: string,
+      at: number,
+      endedAt: number,
+      items: SessionSnapshot["items"] = [],
+    ): SessionSnapshot["items"][number] => ({
+      kind: "tool",
+      id,
+      at,
+      endedAt,
+      call: {
+        toolCallId: id,
+        title: `Run ${id}`,
+        kind: "execute",
+        status: "completed",
+        content: [],
+        locations: [],
+        tool: "Bash",
+      },
+      items,
+    });
+    const T = 1_800_000_000_000;
+    const snapshot: SessionSnapshot = {
+      running: false,
+      toolCalls: 4,
+      plan: [],
+      items: [
+        { kind: "user", id: "u1", at: T, content: [{ type: "text", text: "Fix search" }] },
+        { kind: "thought", id: "th1", at: T + 1_000, text: "Read the file first." },
+        tool("c1", T + 2_000, T + 3_000),
+        // A subagent's two calls count with the call that started it.
+        tool("c2", T + 4_000, T + 60_000, [
+          tool("c2a", T + 5_000, T + 6_000),
+          { kind: "thought", id: "th2", at: T + 7_000, text: "Nested thought." },
+          tool("c2b", T + 8_000, T + 9_000),
+        ]),
+        { kind: "compaction", id: "cp1", at: T + 61_000, summary: "Earlier work" },
+        { kind: "agent", id: "a1", at: T + 65_000, text: "Search is fixed.", endsTurn: true },
+        // Work without a prompt, and without a reply: from its first item to its last end.
+        tool("c3", T + 100_000, T + 130_000),
+        // A queued message does not split the turn that runs; it shows after it.
+        {
+          kind: "user",
+          id: "u2",
+          at: T + 105_000,
+          queued: true,
+          content: [{ type: "text", text: "Also the accents" }],
+        },
+        { kind: "thought", id: "th3", at: T + 110_000, text: "Still going." },
+      ],
+    };
+    const store = sessionSnapshotToStreamStore("claude-t", snapshot);
+    expect(store.turns.map((turn) => turn.role)).toEqual([
+      "user",
+      "assistant",
+      "assistant",
+      "user",
+    ]);
+    const [prompt, first, second, queued] = store.turns;
+    expect(prompt?.at).toBe(T);
+    expect(prompt?.delivery).toBeUndefined();
+    // From the prompt to the final reply; thoughts and the compaction are not calls.
+    expect(first?.work).toEqual({ durationMs: 65_000, toolCalls: 4 });
+    expect(first?.at).toBe(T + 65_000);
+    expect(second?.work).toEqual({ durationMs: 30_000, toolCalls: 1 });
+    expect(second?.at).toBe(T + 110_000);
+    expect(second?.blocks.map((block) => block.id)).toEqual(["c3", "th3"]);
+    expect(queued?.delivery).toEqual({ text: "Queued", waits: true });
+    expect(queued?.blocks).toEqual([{ id: "u2:md", kind: "markdown", text: "Also the accents" }]);
+
+    // The row's words come from the turn's own figures.
+    const folded = foldTurn(first!, false);
+    expect(folded.shown.map((block) => block.id)).toEqual(["a1:md"]);
+    expect(formatWorked(first!.work!.durationMs, first!.work!.toolCalls)).toBe(
+      "Worked for 1m 05s · 4 tool calls",
+    );
   });
 });

@@ -1,22 +1,37 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
-import { agentCommentsReducer, githubReviewReducer } from "../behaviors/comments";
-import type { PalettePlugin } from "../behaviors/connectors";
-import { createSidebarListState, sidebarListReducer } from "../behaviors/sidebar-list";
-import { createStreamStore, streamStoreReducer } from "../behaviors/stream-store";
+import * as stylex from "@stylexjs/stylex";
+import { useCallback, useMemo, useReducer, useRef, useState } from "react";
+import { useWindowEvent } from "@/v2/effects/use-event";
+import { useUnmount } from "@/v2/effects/use-unmount";
+import { agentCommentsReducer, githubReviewReducer } from "@/v2/behaviors/comments";
+import {
+  selectSidebarSections,
+  createSidebarListState,
+  sidebarListReducer,
+} from "@/v2/behaviors/sidebar-list";
+import { createStreamStore, streamStoreReducer } from "@/v2/behaviors/stream-store";
 import {
   activeWorkspace,
   createShellState,
   shellReducer,
   type RightPanelKind,
-} from "../behaviors/workspace-shell";
-import { AgentCommentCard } from "../primitives/CommentCards";
-import { BranchDiffView, CommitDiffView, GuidedReviewView } from "../primitives/DiffViewer";
-import { MarkdownSurface } from "../primitives/MarkdownSurface";
-import { DashboardPanel, PaletteOverlay } from "../primitives/PaletteAndDashboard";
-import { PullRequestView } from "../primitives/PullRequestView";
-import { SessionThreadView } from "../primitives/SessionThreadView";
-import { SidebarList } from "../primitives/SidebarList";
-import { V2Icon, type V2IconName } from "../theme/icons";
+} from "@/v2/behaviors/workspace-shell";
+import { AgentCommentCard } from "@/v2/primitives/CommentCards";
+import { Button, IconButton } from "@/v2/primitives/controls";
+import { BranchDiffView, CommitDiffView, GuidedReviewView } from "@/v2/primitives/DiffViewer";
+import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
+import { CommandPalette, type CommandPalettePlugin } from "@/v2/primitives/CommandPalette";
+import { DashboardPanel } from "@/v2/primitives/DashboardPanel";
+import { PullRequestView } from "@/v2/primitives/PullRequestView";
+import { SessionThreadView } from "@/v2/primitives/SessionThreadView";
+import { SidebarList } from "@/v2/primitives/SidebarList";
+import {
+  ArchivedView,
+  NotificationsView,
+  type V2NotificationItem,
+} from "@/v2/primitives/SidebarViews";
+import { V2Icon, type V2IconName } from "@/v2/theme/icons";
+import { text } from "@/v2/theme/shared";
+import { font, tokens } from "@/v2/theme/tokens.stylex";
 import {
   SAMPLE_AGENT_COMMENTS,
   SAMPLE_COMMIT_DIFF,
@@ -32,7 +47,7 @@ import {
   SAMPLE_TRIGGER_OPTIONS,
   SAMPLE_WORKSPACES,
   STREAM_REPLAY_CHUNKS,
-} from "./fixtures";
+} from "@/v2/design/fixtures";
 
 type FlowPresetId = "session" | "guided-review" | "diff-commit" | "github-pr" | "obsidian-palette";
 
@@ -88,14 +103,82 @@ const INSPECTOR_REVIEWS = [
   { id: "rev-pr", title: "GitHub PR timeline & checks", meta: "29 Nov", unread: false },
 ] as const;
 
+const INITIAL_NOTIFICATIONS: readonly V2NotificationItem[] = [
+  {
+    id: "n-pr-needs",
+    threadId: "ws-pr-timeline",
+    title: "PR timeline & Enterprise gh host",
+    detail: "Needs input · Approve gh api call for github.enterprise.corp",
+    age: "3m",
+    unread: true,
+    kind: "needs-you",
+  },
+  {
+    id: "n-reply-lock",
+    threadId: "ws-restart",
+    title: "Fast daemon restart & prebound HTTP",
+    detail: "Claude replied on server.ts:144 · Prebound socket handoff verified",
+    age: "12m",
+    unread: true,
+    kind: "reply",
+  },
+  {
+    id: "n-review-ready",
+    threadId: "ws-tokens",
+    title: "Token input primitive & trigger menu",
+    detail: "Guided review ready · 4 files, +221 -14",
+    age: "1h",
+    unread: false,
+    kind: "review",
+  },
+];
+
 export function FlowsTab() {
   const [preset, setPreset] = useState<FlowPresetId>("session");
+  const [sidebarView, setSidebarView] = useState<"threads" | "notifications" | "archived">(
+    "threads",
+  );
+  const [notifications, setNotifications] =
+    useState<readonly V2NotificationItem[]>(INITIAL_NOTIFICATIONS);
   const [shell, dispatchShell] = useReducer(shellReducer, undefined, () =>
     createShellState(SAMPLE_WORKSPACES, "ws-restart"),
   );
   const [sidebar, dispatchSidebar] = useReducer(sidebarListReducer, undefined, () =>
-    createSidebarListState(SAMPLE_SIDEBAR_ITEMS, "ws-restart"),
+    createSidebarListState(
+      [
+        ...SAMPLE_SIDEBAR_ITEMS,
+        {
+          id: "ws-archived-icons",
+          title: "Pierre icon adapter & contrast audit",
+          repoId: "workbench",
+          repoName: "workbench",
+          branch: "chore/icons",
+          pinned: false,
+          unread: false,
+          archived: true,
+          activity: "idle",
+          agent: "claude",
+          updatedAt: 1733300000,
+        },
+        {
+          id: "ws-archived-bench",
+          title: "Benchmark Bun daemon boot latency",
+          repoId: "workbench",
+          repoName: "workbench",
+          branch: "perf/boot",
+          pinned: false,
+          unread: false,
+          archived: true,
+          activity: "idle",
+          agent: "codex",
+          updatedAt: 1733290000,
+        },
+      ],
+      "ws-restart",
+    ),
   );
+  const archivedItems = useMemo(() => selectSidebarSections(sidebar).archived, [sidebar]);
+  const unreadNotifications = notifications.filter((n) => n.unread).length;
   const [stream, dispatchStream] = useReducer(streamStoreReducer, undefined, () =>
     createStreamStore("ws-restart", SAMPLE_THREAD_TURNS, "idle"),
   );
@@ -146,25 +229,18 @@ export function FlowsTab() {
     }, 450);
   };
 
-  useEffect(() => {
-    const replyTimers = replyTimersRef.current;
-    return () => {
-      if (streamTimerRef.current !== null) window.clearInterval(streamTimerRef.current);
-      for (const timer of replyTimers) window.clearTimeout(timer);
-    };
-  }, []);
+  useUnmount(() => {
+    if (streamTimerRef.current !== null) window.clearInterval(streamTimerRef.current);
+    for (const timer of replyTimersRef.current) window.clearTimeout(timer);
+  });
 
   // Keyboard shortcut Cmd+K opens extensible Plugin Palette.
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        dispatchShell({ type: shell.paletteOpen ? "close-palette" : "open-palette" });
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [shell.paletteOpen]);
+  useWindowEvent("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      dispatchShell({ type: shell.paletteOpen ? "close-palette" : "open-palette" });
+    }
+  });
 
   const applyPreset = useCallback((id: FlowPresetId) => {
     setPreset(id);
@@ -221,88 +297,72 @@ export function FlowsTab() {
     });
   };
 
-  const palettePlugins: readonly PalettePlugin[] = useMemo(
+  const palettePlugins: readonly CommandPalettePlugin[] = useMemo(
     () => [
       {
         id: "core",
         title: "Commands",
-        placeholder: "Run a Med command, open a PR, or switch view…",
-        items: (q) => {
-          const all = [
-            {
-              id: "cmd-pr",
-              title: "Open Enterprise PR #418 (ledger)",
-              subtitle: "github.enterprise.corp/platform/ledger",
-              badge: "gh",
-              kind: "pr" as const,
-              run: () => applyPreset("github-pr"),
-            },
-            {
-              id: "cmd-review",
-              title: "Open session Guided Review",
-              subtitle: "Prebound bootstrap & lock-safe restart (r2)",
-              badge: "Review",
-              kind: "command" as const,
-              run: () =>
-                dispatchShell({
-                  type: "attach-review",
-                  reviewId: "rev-prebound-1",
-                  openPanel: true,
-                }),
-            },
-            {
-              id: "cmd-dash",
-              title: "Toggle Dashboard panel",
-              subtitle: "Provider-agnostic runtime health dashboard",
-              badge: "Panel",
-              kind: "command" as const,
-              run: () => dispatchShell({ type: "select-right-panel", panel: "dashboard" }),
-            },
-            {
-              id: "cmd-restart",
-              title: "Restart Med daemon",
-              subtitle: "Prebound handoff (<150 ms on Bun)",
-              badge: "Daemon",
-              kind: "command" as const,
-              run: () => setStatusBanner("Daemon restarted in 118 ms (PID 76968)."),
-            },
-          ];
-          const needle = q.trim().toLowerCase();
-          return needle
-            ? all.filter(
-                (i) =>
-                  i.title.toLowerCase().includes(needle) ||
-                  (i.subtitle?.toLowerCase().includes(needle) ?? false),
-              )
-            : all;
-        },
+        placeholder: "Search commands…",
+        noun: "commands",
+        items: () => [
+          {
+            id: "cmd-pr",
+            group: "Go to",
+            icon: "pr",
+            title: "Open pull request #418",
+            aside: "platform/ledger",
+            keywords: "github enterprise",
+            run: () => applyPreset("github-pr"),
+          },
+          { id: "cmd-notes", group: "Go to", icon: "note", title: "Open note", opens: "obsidian" },
+          {
+            id: "cmd-review",
+            group: "View",
+            icon: "review",
+            title: "Show Review",
+            shortcut: "⌥↵",
+            run: () =>
+              dispatchShell({
+                type: "attach-review",
+                reviewId: "rev-prebound-1",
+                openPanel: true,
+              }),
+          },
+          {
+            id: "cmd-dash",
+            group: "View",
+            icon: "dashboard",
+            title: "Show Dashboard",
+            run: () => dispatchShell({ type: "select-right-panel", panel: "dashboard" }),
+          },
+          {
+            id: "cmd-restart",
+            group: "Settings",
+            icon: "refresh",
+            title: "Restart Med",
+            keywords: "daemon",
+            run: () => setStatusBanner("Daemon restarted in 118 ms (PID 76968)."),
+          },
+        ],
       },
       {
         id: "obsidian",
-        title: "Obsidian Notes (Plugin)",
-        keyword: "note",
-        placeholder: "Jump to any Obsidian note written by you or your agents…",
-        items: (q) => {
-          const needle = q.trim().toLowerCase();
-          return SAMPLE_OBSIDIAN_NOTES.filter(
-            (n) =>
-              !needle ||
-              n.title.toLowerCase().includes(needle) ||
-              n.path.toLowerCase().includes(needle) ||
-              n.excerpt.toLowerCase().includes(needle),
-          ).map((note) => ({
+        title: "Notes",
+        placeholder: "Find a note…",
+        noun: "notes",
+        items: () =>
+          SAMPLE_OBSIDIAN_NOTES.map((note) => ({
             id: `note:${note.path}`,
+            icon: "note" as const,
             title: note.title,
-            subtitle: `${note.path} · ${note.updatedAt}`,
-            badge: "Obsidian",
-            kind: "note" as const,
+            aside: note.path.split("/").slice(0, -1).join("/"),
+            keywords: `${note.path} ${note.excerpt}`,
             run: () =>
               dispatchShell({
                 type: "set-main-view",
                 view: { kind: "note", sourceId: note.sourceId, path: note.path },
               }),
-          }));
-        },
+          })),
       },
     ],
     [applyPreset],
@@ -316,269 +376,198 @@ export function FlowsTab() {
   const activePresetInfo = FLOW_PRESETS.find((p) => p.id === preset)!;
 
   return (
-    <div style={{ padding: "16px 20px 28px", display: "flex", flexDirection: "column", gap: 12 }}>
+    <div {...stylex.props(styles.page)}>
       {/* Flow scenario switcher */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 10,
-          flexWrap: "wrap",
-        }}
-      >
-        <div
-          style={{
-            display: "inline-flex",
-            padding: 2,
-            borderRadius: 9,
-            background: "var(--v2-fill)",
-            gap: 2,
-            flexWrap: "wrap",
-          }}
-        >
+      <div {...stylex.props(styles.toolbar)}>
+        <div {...stylex.props(styles.presets)}>
           {FLOW_PRESETS.map((item) => {
             const active = preset === item.id;
             return (
-              <button
+              <Button
                 key={item.id}
-                type="button"
-                className="v2-btn v2-btn-ghost"
-                style={{
-                  height: 26,
-                  padding: "0 10px",
-                  fontSize: 12,
-                  background: active ? "var(--v2-menu)" : "transparent",
-                  color: active ? "var(--v2-text)" : "var(--v2-muted)",
-                  boxShadow: active ? "0 1px 2px rgb(0 0 0 / 0.14)" : "none",
-                }}
+                variant="ghost"
+                xstyle={[styles.preset, active && styles.presetActive]}
                 onClick={() => applyPreset(item.id)}
               >
                 {item.label}
-              </button>
+              </Button>
             );
           })}
         </div>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div {...stylex.props(styles.buttonRow)}>
           {ws.mainView.kind === "thread" && (
-            <button type="button" className="v2-btn" onClick={startStreamReplay}>
+            <Button onClick={startStreamReplay}>
               <V2Icon name="sparkle" size={12} />
               Stream reply
-            </button>
+            </Button>
           )}
-          <button
-            type="button"
-            className="v2-btn"
-            onClick={() => dispatchShell({ type: "open-palette", pluginId: "obsidian" })}
-          >
+          <Button onClick={() => dispatchShell({ type: "open-palette", pluginId: "obsidian" })}>
             <V2Icon name="command" size={12} />
             Palette (⌘K)
-          </button>
+          </Button>
         </div>
       </div>
 
-      <div style={{ fontSize: 12, color: "var(--v2-muted)" }}>{activePresetInfo.note}</div>
+      <div {...stylex.props(styles.presetNote)}>{activePresetInfo.note}</div>
 
       {/* 1:1 Original Med App Shell Frame (full-height left sidebar, 44px top workspace bar, zero bottom rail) */}
-      <div
-        data-slot="v2-app-shell"
-        style={{
-          position: "relative",
-          height: 700,
-          borderRadius: 12,
-          border: "1px solid var(--v2-line-strong)",
-          background: "var(--v2-canvas)",
-          overflow: "hidden",
-          display: "flex",
-        }}
-      >
+      <div data-slot="v2-app-shell" {...stylex.props(styles.shell)}>
         {/* Full-height Left Sidebar matching original Med */}
         {shell.leftSidebarOpen && (
-          <aside
-            style={{
-              width: 244,
-              flexShrink: 0,
-              borderRight: "1px solid var(--v2-line)",
-              background: "var(--v2-panel)",
-              display: "flex",
-              flexDirection: "column",
-              minHeight: 0,
-            }}
-          >
+          <aside {...stylex.props(styles.leftSidebar)}>
             {/* Sidebar top row aligned with 44px workspace bar */}
-            <div
-              style={{
-                height: 44,
-                flexShrink: 0,
-                display: "flex",
-                alignItems: "center",
-                gap: 2,
-                padding: "0 10px",
-                color: "var(--v2-muted)",
-              }}
-            >
-              <button
-                type="button"
-                className="v2-icon-btn"
+            <div {...stylex.props(styles.leftSidebarBar)}>
+              <IconButton
                 aria-label="Hide sidebar"
                 onClick={() => dispatchShell({ type: "toggle-left-sidebar" })}
               >
                 <V2Icon name="sidebar-left" size={15} />
-              </button>
-              <button type="button" className="v2-icon-btn" aria-label="Back" disabled>
+              </IconButton>
+              <IconButton aria-label="Back" disabled>
                 <V2Icon name="arrow-left" size={14} />
-              </button>
-              <button type="button" className="v2-icon-btn" aria-label="Forward" disabled>
+              </IconButton>
+              <IconButton aria-label="Forward" disabled>
                 <V2Icon name="arrow-right" size={14} />
-              </button>
+              </IconButton>
             </div>
 
             {/* Quiet top actions (+ New, Notifications — no Superagent) */}
-            <div style={{ padding: "0 8px 6px", display: "flex", flexDirection: "column", gap: 1 }}>
-              <button
-                type="button"
-                className="v2-btn v2-btn-ghost"
-                style={{
-                  height: 32,
-                  padding: "0 10px",
-                  justifyContent: "flex-start",
-                  gap: 9,
-                  fontSize: 13,
-                  color: "var(--v2-text)",
-                }}
+            <div {...stylex.props(styles.topActions)}>
+              <Button
+                variant="ghost"
+                xstyle={[styles.navRow, styles.actionRow]}
                 onClick={() => applyPreset("session")}
               >
-                <V2Icon name="plus" size={14} style={{ color: "var(--v2-muted)" }} />
+                <V2Icon name="plus" size={14} xstyle={styles.muted} />
                 <span>New</span>
-              </button>
-              <button
-                type="button"
-                className="v2-btn v2-btn-ghost"
-                style={{
-                  height: 32,
-                  padding: "0 10px",
-                  justifyContent: "flex-start",
-                  gap: 9,
-                  fontSize: 13,
-                  color: "var(--v2-text)",
-                }}
-                onClick={() => dispatchShell({ type: "open-palette" })}
+              </Button>
+              <Button
+                variant="ghost"
+                xstyle={[
+                  styles.navRow,
+                  styles.actionRow,
+                  sidebarView === "notifications" ? styles.navRowActive : styles.navRowStill,
+                ]}
+                onClick={() =>
+                  setSidebarView((v) => (v === "notifications" ? "threads" : "notifications"))
+                }
               >
-                <V2Icon name="bell" size={14} style={{ color: "var(--v2-muted)" }} />
-                <span style={{ flex: 1, textAlign: "left" }}>Notifications</span>
-                <span
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: "50%",
-                    background: "var(--v2-accent)",
-                  }}
-                />
-              </button>
+                <V2Icon name="bell" size={14} xstyle={styles.muted} />
+                <span {...stylex.props(styles.navLabel)}>Notifications</span>
+                {unreadNotifications > 0 && <span {...stylex.props(styles.unreadDot)} />}
+              </Button>
             </div>
 
-            {/* Flat Pinned + Recent list with 1:1 pointer lift-up drag-and-drop */}
-            <div style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: "0 8px" }}>
-              <SidebarList
-                state={sidebar}
-                dispatch={dispatchSidebar}
-                onSelect={(item) =>
-                  dispatchShell({ type: "select-workspace", workspaceId: item.id })
-                }
-              />
+            {/* Sidebar body: Threads (Pinned + Recent), Notifications, or Archived */}
+            <div {...stylex.props(styles.leftSidebarBody)}>
+              {sidebarView === "notifications" ? (
+                <NotificationsView
+                  items={notifications}
+                  onBack={() => setSidebarView("threads")}
+                  onSelect={(item) => {
+                    setNotifications((prev) =>
+                      prev.map((entry) =>
+                        entry.id === item.id ? { ...entry, unread: false } : entry,
+                      ),
+                    );
+                    dispatchSidebar({ type: "select", id: item.threadId });
+                    dispatchShell({ type: "select-workspace", workspaceId: item.threadId });
+                    setSidebarView("threads");
+                  }}
+                  onMarkAllRead={() =>
+                    setNotifications((prev) => prev.map((entry) => ({ ...entry, unread: false })))
+                  }
+                />
+              ) : sidebarView === "archived" ? (
+                <ArchivedView
+                  items={archivedItems}
+                  onBack={() => setSidebarView("threads")}
+                  onRestore={(item) => {
+                    dispatchSidebar({ type: "unarchive", id: item.id });
+                    setSidebarView("threads");
+                  }}
+                  onDelete={(item) => dispatchSidebar({ type: "delete", id: item.id })}
+                />
+              ) : (
+                <SidebarList
+                  state={sidebar}
+                  dispatch={dispatchSidebar}
+                  onSelect={(item) =>
+                    dispatchShell({ type: "select-workspace", workspaceId: item.id })
+                  }
+                />
+              )}
             </div>
 
             {/* Bottom quiet navigation links (matching original Med — no bottom status rail) */}
-            <div
-              style={{ padding: "8px 8px 10px", display: "flex", flexDirection: "column", gap: 1 }}
-            >
+            <div {...stylex.props(styles.bottomLinks)}>
               {(
                 [
                   {
                     icon: "history",
                     label: "Archived",
-                    run: () => dispatchShell({ type: "open-palette" }),
+                    active: sidebarView === "archived",
+                    run: () => setSidebarView((v) => (v === "archived" ? "threads" : "archived")),
                   },
-                  { icon: "pr", label: "Pull requests", run: () => applyPreset("github-pr") },
+                  {
+                    icon: "pr",
+                    label: "Pull requests",
+                    active: false,
+                    run: () => applyPreset("github-pr"),
+                  },
                   {
                     icon: "dashboard",
                     label: "Dashboards",
+                    active: false,
                     run: () => dispatchShell({ type: "open-right-panel", panel: "dashboard" }),
                   },
                   {
                     icon: "note",
                     label: "Notes",
+                    active: false,
                     run: () => dispatchShell({ type: "open-palette", pluginId: "obsidian" }),
                   },
                   {
                     icon: "settings",
                     label: "Settings",
+                    active: false,
                     run: () => dispatchShell({ type: "open-palette" }),
                   },
                 ] as const
               ).map((entry) => (
-                <button
+                <Button
                   key={entry.label}
-                  type="button"
-                  className="v2-btn v2-btn-ghost"
-                  style={{
-                    height: 30,
-                    padding: "0 10px",
-                    justifyContent: "flex-start",
-                    gap: 9,
-                    fontSize: 13,
-                    color: "var(--v2-muted)",
-                  }}
+                  variant="ghost"
+                  xstyle={[styles.navRow, styles.linkRow, entry.active && styles.navRowActive]}
                   onClick={entry.run}
                 >
                   <V2Icon name={entry.icon} size={14} />
                   <span>{entry.label}</span>
-                </button>
+                </Button>
               ))}
             </div>
           </aside>
         )}
 
         {/* Right Workspace Area: 44px Top Bar + Main Canvas + Right Sidebar */}
-        <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-          <header
-            style={{
-              height: 44,
-              flexShrink: 0,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 10,
-              padding: "0 14px",
-              borderBottom: "1px solid var(--v2-line)",
-              background: "var(--v2-canvas)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+        <div {...stylex.props(styles.workspace)}>
+          <header {...stylex.props(styles.workspaceBar)}>
+            <div {...stylex.props(styles.workspaceBarStart)}>
               {!shell.leftSidebarOpen && (
-                <button
-                  type="button"
-                  className="v2-icon-btn"
+                <IconButton
                   aria-label="Show sidebar"
                   onClick={() => dispatchShell({ type: "toggle-left-sidebar" })}
                 >
                   <V2Icon name="sidebar-left" size={15} />
-                </button>
+                </IconButton>
               )}
 
               {/* Quiet inline repo + branch header matching original Med */}
-              <button
-                type="button"
-                className="v2-btn v2-btn-ghost"
+              <Button
+                variant="ghost"
                 aria-label={`Repository: ${currentRepo.name}`}
                 title="Switch repository"
-                style={{
-                  height: 28,
-                  padding: "0 6px",
-                  fontSize: 13,
-                  fontWeight: 560,
-                  color: "var(--v2-text)",
-                }}
+                xstyle={[styles.crumb, styles.crumbRepo]}
                 onClick={() => {
                   const idx = SAMPLE_REPOS.findIndex((r) => r.id === ws.repoId);
                   const next = SAMPLE_REPOS[(idx + 1) % SAMPLE_REPOS.length]!;
@@ -586,19 +575,12 @@ export function FlowsTab() {
                 }}
               >
                 {currentRepo.name}
-              </button>
-              <button
-                type="button"
-                className="v2-btn v2-btn-ghost"
+              </Button>
+              <Button
+                variant="ghost"
                 aria-label={`Branch: ${ws.branch}`}
                 title="Switch branch"
-                style={{
-                  height: 28,
-                  padding: "0 6px",
-                  fontSize: 12.5,
-                  color: "var(--v2-muted)",
-                  gap: 5,
-                }}
+                xstyle={[styles.crumb, styles.crumbBranch]}
                 onClick={() => {
                   const branches: readonly string[] = currentRepo.branches;
                   const idx = branches.indexOf(ws.branch);
@@ -606,50 +588,44 @@ export function FlowsTab() {
                   dispatchShell({ type: "set-branch", branch: next });
                 }}
               >
-                <V2Icon name="branch" size={13} style={{ color: "var(--v2-faint)" }} />
+                <V2Icon name="branch" size={13} xstyle={styles.faint} />
                 <span>{ws.branch}</span>
-              </button>
-              {statusBanner && (
-                <span style={{ fontSize: 12, color: "var(--v2-accent)" }}>· {statusBanner}</span>
-              )}
+              </Button>
+              {statusBanner && <span {...stylex.props(styles.statusBanner)}>· {statusBanner}</span>}
             </div>
 
             {/* Quiet borderless icon strip matching original Med top-right */}
-            <div style={{ display: "flex", alignItems: "center", gap: 2 }}>
+            <div {...stylex.props(styles.panelToggles)}>
               {RIGHT_PANELS.map((panel) => {
                 const active = ws.rightSidebarOpen && ws.rightPanel === panel.id;
                 return (
-                  <button
+                  <IconButton
                     key={panel.id}
-                    type="button"
-                    className="v2-icon-btn"
+                    active={active}
                     data-active={active ? "true" : "false"}
                     title={panel.label}
                     aria-label={`${panel.label} panel`}
                     onClick={() => dispatchShell({ type: "select-right-panel", panel: panel.id })}
                   >
                     <V2Icon name={panel.icon} size={15} />
-                  </button>
+                  </IconButton>
                 );
               })}
-              <span
-                style={{ width: 1, height: 15, background: "var(--v2-line)", margin: "0 4px" }}
-              />
-              <button
-                type="button"
-                className="v2-icon-btn"
+              <span {...stylex.props(styles.panelTogglesRule)} />
+              <IconButton
+                active={ws.rightSidebarOpen}
                 data-active={ws.rightSidebarOpen ? "true" : "false"}
                 aria-label="Toggle secondary sidebar"
                 onClick={() => dispatchShell({ type: "toggle-right-sidebar" })}
               >
                 <V2Icon name="sidebar-right" size={15} />
-              </button>
+              </IconButton>
             </div>
           </header>
 
           {/* Main + Right Sidebar body (stretches cleanly to bottom — zero bottom rail!) */}
-          <div style={{ flex: 1, minHeight: 0, display: "flex" }}>
-            <main style={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto" }}>
+          <div {...stylex.props(styles.workspaceBody)}>
+            <main {...stylex.props(styles.main)}>
               {ws.mainView.kind === "thread" && (
                 <SessionThreadView
                   store={stream}
@@ -679,7 +655,7 @@ export function FlowsTab() {
               )}
 
               {ws.mainView.kind === "pull-request" && (
-                <div style={{ padding: "18px 22px" }}>
+                <div {...stylex.props(styles.pullRequestView)}>
                   <PullRequestView
                     pr={SAMPLE_PR_DETAIL}
                     files={SAMPLE_DIFF_FILES}
@@ -723,29 +699,20 @@ export function FlowsTab() {
               )}
 
               {ws.mainView.kind === "diff" && (
-                <div
-                  style={{
-                    padding: "16px 20px",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 12,
-                  }}
-                >
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <button
-                      type="button"
-                      className={`v2-btn ${diffSubMode === "branch" ? "v2-btn-primary" : ""}`}
+                <div {...stylex.props(styles.diffView)}>
+                  <div {...stylex.props(styles.buttonRow)}>
+                    <Button
+                      variant={diffSubMode === "branch" ? "primary" : "outline"}
                       onClick={() => setDiffSubMode("branch")}
                     >
                       Working / Branch Diff
-                    </button>
-                    <button
-                      type="button"
-                      className={`v2-btn ${diffSubMode === "commit" ? "v2-btn-primary" : ""}`}
+                    </Button>
+                    <Button
+                      variant={diffSubMode === "commit" ? "primary" : "outline"}
                       onClick={() => setDiffSubMode("commit")}
                     >
                       Commit Diff
-                    </button>
+                    </Button>
                   </div>
                   {diffSubMode === "branch" ? (
                     <BranchDiffView
@@ -769,36 +736,16 @@ export function FlowsTab() {
               )}
 
               {ws.mainView.kind === "note" && (
-                <div style={{ padding: "18px 24px" }}>
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      paddingBottom: 10,
-                      marginBottom: 14,
-                      borderBottom: "1px solid var(--v2-line)",
-                      fontSize: 12,
-                    }}
-                  >
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <span
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          fontWeight: 520,
-                          color: "var(--v2-text)",
-                        }}
-                      >
-                        <V2Icon name="note" size={13} style={{ color: "var(--v2-muted)" }} />
+                <div {...stylex.props(styles.noteView)}>
+                  <div {...stylex.props(styles.noteHead)}>
+                    <div {...stylex.props(styles.inlineRow)}>
+                      <span {...stylex.props(styles.noteSource)}>
+                        <V2Icon name="note" size={13} xstyle={styles.muted} />
                         {activeNote.sourceName}
                       </span>
-                      <span className="v2-mono" style={{ color: "var(--v2-faint)" }}>
-                        {activeNote.path}
-                      </span>
+                      <span {...stylex.props(text.mono, styles.faint)}>{activeNote.path}</span>
                     </div>
-                    <span style={{ color: "var(--v2-faint)" }}>{activeNote.updatedAt}</span>
+                    <span {...stylex.props(styles.faint)}>{activeNote.updatedAt}</span>
                   </div>
                   <MarkdownSurface markdown={activeNote.markdown} onWikiLink={openNoteByName} />
                 </div>
@@ -810,86 +757,48 @@ export function FlowsTab() {
               <aside
                 data-slot="right-sidebar"
                 data-panel={ws.rightPanel}
-                style={{
-                  width: ws.rightPanel === "inspector" ? 284 : 440,
-                  flexShrink: 0,
-                  borderLeft: "1px solid var(--v2-line)",
-                  background:
-                    ws.rightPanel === "inspector" ? "var(--v2-canvas)" : "var(--v2-panel)",
-                  padding: ws.rightPanel === "inspector" ? "14px 14px 12px" : 12,
-                  overflowY: "auto",
-                  display: "flex",
-                  flexDirection: "column",
-                }}
+                {...stylex.props(
+                  styles.rightSidebar,
+                  ws.rightPanel === "inspector"
+                    ? styles.rightSidebarInspector
+                    : styles.rightSidebarPanel,
+                )}
               >
                 {ws.rightPanel === "inspector" && (
-                  <div
-                    style={{
-                      flex: 1,
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 18,
-                      fontSize: 13,
-                    }}
-                  >
+                  <div {...stylex.props(styles.inspector)}>
                     {/* Thread section */}
                     <div>
-                      <div
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 500,
-                          color: "var(--v2-muted)",
-                          marginBottom: 8,
-                        }}
-                      >
-                        Thread
-                      </div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                          <V2Icon name="repo" size={14} style={{ color: "var(--v2-faint)" }} />
+                      <div {...stylex.props(styles.sectionLabel)}>Thread</div>
+                      <div {...stylex.props(styles.panelStackTight)}>
+                        <div {...stylex.props(styles.inlineRow)}>
+                          <V2Icon name="repo" size={14} xstyle={styles.faint} />
                           <span>{currentRepo.name}</span>
                         </div>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                          <V2Icon name="branch" size={14} style={{ color: "var(--v2-faint)" }} />
-                          <span style={{ color: "var(--v2-text)" }}>{ws.branch}</span>
+                        <div {...stylex.props(styles.inlineRow)}>
+                          <V2Icon name="branch" size={14} xstyle={styles.faint} />
+                          <span {...stylex.props(styles.value)}>{ws.branch}</span>
                         </div>
                       </div>
                     </div>
 
                     {/* Agent section */}
                     <div>
-                      <div
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 500,
-                          color: "var(--v2-muted)",
-                          marginBottom: 8,
-                        }}
-                      >
-                        Agent
-                      </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <V2Icon name="sparkle" size={14} style={{ color: "var(--v2-muted)" }} />
-                        <span style={{ flex: 1 }}>Claude Opus</span>
-                        <span style={{ fontSize: 12, color: "var(--v2-faint)" }}>
+                      <div {...stylex.props(styles.sectionLabel)}>Agent</div>
+                      <div {...stylex.props(styles.inlineRow)}>
+                        <V2Icon name="sparkle" size={14} xstyle={styles.muted} />
+                        <span {...stylex.props(styles.agentName)}>Claude Opus</span>
+                        <span {...stylex.props(styles.agentState)}>
                           {stream.status === "streaming" ? "Running" : "Not running"}
                         </span>
                       </div>
                     </div>
 
                     {/* Reviews list matching original Med right rail */}
-                    <div style={{ flex: 1, minHeight: 0 }}>
-                      <div
-                        style={{
-                          fontSize: 12,
-                          fontWeight: 500,
-                          color: "var(--v2-muted)",
-                          marginBottom: 6,
-                        }}
-                      >
+                    <div {...stylex.props(styles.reviews)}>
+                      <div {...stylex.props(styles.sectionLabel, styles.sectionLabelTight)}>
                         Reviews
                       </div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+                      <div {...stylex.props(styles.reviewList)}>
                         {INSPECTOR_REVIEWS.map((rev, idx) => {
                           const isCurrent = ws.activeReviewId
                             ? ws.activeReviewId === rev.id
@@ -905,58 +814,18 @@ export function FlowsTab() {
                                   openPanel: true,
                                 })
                               }
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: 8,
-                                height: 30,
-                                padding: "0 8px",
-                                marginInline: -8,
-                                border: 0,
-                                borderRadius: 7,
-                                background: isCurrent ? "var(--v2-fill)" : "transparent",
-                                color: "var(--v2-text)",
-                                fontFamily: "var(--v2-font-ui)",
-                                fontSize: 12.5,
-                                textAlign: "left",
-                                cursor: "pointer",
-                              }}
+                              {...stylex.props(
+                                styles.reviewRow,
+                                isCurrent && styles.reviewRowCurrent,
+                              )}
                             >
-                              <V2Icon
-                                name="review"
-                                size={13}
-                                style={{ color: "var(--v2-faint)" }}
-                              />
-                              <span
-                                style={{
-                                  flex: 1,
-                                  minWidth: 0,
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
+                              <V2Icon name="review" size={13} xstyle={styles.faint} />
+                              <span {...stylex.props(text.truncate, styles.reviewTitle)}>
                                 {rev.title}
                               </span>
-                              <span
-                                style={{
-                                  fontSize: 11.5,
-                                  color: "var(--v2-faint)",
-                                  whiteSpace: "nowrap",
-                                }}
-                              >
-                                {rev.meta}
-                              </span>
+                              <span {...stylex.props(styles.reviewMeta)}>{rev.meta}</span>
                               {rev.unread && !isCurrent && (
-                                <span
-                                  style={{
-                                    width: 6,
-                                    height: 6,
-                                    borderRadius: "50%",
-                                    background: "var(--v2-accent)",
-                                    flexShrink: 0,
-                                  }}
-                                />
+                                <span {...stylex.props(styles.unreadDot, styles.unreadDotFixed)} />
                               )}
                             </button>
                           );
@@ -965,37 +834,14 @@ export function FlowsTab() {
                     </div>
 
                     {/* Spend footer inside right inspector */}
-                    <div
-                      style={{
-                        borderTop: "1px solid var(--v2-line)",
-                        paddingTop: 10,
-                        fontSize: 12,
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          marginBottom: 4,
-                        }}
-                      >
-                        <span style={{ color: "var(--v2-muted)", fontWeight: 500 }}>Spend</span>
-                        <span className="v2-num" style={{ color: "var(--v2-text)" }}>
-                          $14.20
-                        </span>
+                    <div {...stylex.props(styles.spend)}>
+                      <div {...stylex.props(styles.spendRow, styles.spendTotal)}>
+                        <span {...stylex.props(styles.spendLabel)}>Spend</span>
+                        <span {...stylex.props(text.num, styles.value)}>$14.20</span>
                       </div>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          fontSize: 11.5,
-                          color: "var(--v2-faint)",
-                        }}
-                      >
+                      <div {...stylex.props(styles.spendRow, styles.spendShare)}>
                         <span>Claude Opus</span>
-                        <span className="v2-num">$14.20</span>
+                        <span {...stylex.props(text.num)}>$14.20</span>
                       </div>
                     </div>
                   </div>
@@ -1057,8 +903,8 @@ export function FlowsTab() {
                 )}
                 {ws.rightPanel === "dashboard" && <DashboardPanel spec={SAMPLE_DASHBOARD} />}
                 {ws.rightPanel === "comments" && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 550 }}>Comments</div>
+                  <div {...stylex.props(styles.panelStack)}>
+                    <div {...stylex.props(styles.panelHeading)}>Comments</div>
                     {agentComments.map((thread) => (
                       <AgentCommentCard
                         key={thread.id}
@@ -1073,58 +919,35 @@ export function FlowsTab() {
                   </div>
                 )}
                 {ws.rightPanel === "pr" && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 550 }}>Pull request</div>
-                    <div
-                      style={{
-                        padding: 12,
-                        borderRadius: 10,
-                        border: "1px solid var(--v2-gh-border)",
-                        background: "var(--v2-gh-bg)",
-                        fontSize: 12.5,
-                      }}
-                    >
-                      <div style={{ fontWeight: 550, marginBottom: 4 }}>
+                  <div {...stylex.props(styles.panelStack)}>
+                    <div {...stylex.props(styles.panelHeading)}>Pull request</div>
+                    <div {...stylex.props(styles.pullRequestCard)}>
+                      <div {...stylex.props(styles.pullRequestTitle)}>
                         #{SAMPLE_PR_DETAIL.number} {SAMPLE_PR_DETAIL.title}
                       </div>
-                      <div
-                        className="v2-mono"
-                        style={{ fontSize: 11, color: "var(--v2-faint)", marginBottom: 10 }}
-                      >
+                      <div {...stylex.props(text.mono, styles.path, styles.pullRequestRepo)}>
                         {SAMPLE_PR_DETAIL.owner}/{SAMPLE_PR_DETAIL.repo}
                       </div>
-                      <button
-                        type="button"
-                        className="v2-btn v2-btn-primary"
-                        onClick={() => applyPreset("github-pr")}
-                      >
+                      <Button variant="primary" onClick={() => applyPreset("github-pr")}>
                         Open PR
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 )}
                 {ws.rightPanel === "files" && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 550, marginBottom: 4 }}>Notes</div>
+                  <div {...stylex.props(styles.panelStackTight)}>
+                    <div {...stylex.props(styles.panelHeading, styles.panelHeadingSpaced)}>
+                      Notes
+                    </div>
                     {SAMPLE_OBSIDIAN_NOTES.map((note) => (
                       <button
                         key={note.path}
                         type="button"
                         onClick={() => openNoteByName(note.path)}
-                        style={{
-                          padding: "8px 10px",
-                          borderRadius: 8,
-                          border: "1px solid var(--v2-line)",
-                          background: "var(--v2-canvas)",
-                          color: "var(--v2-text)",
-                          textAlign: "left",
-                          cursor: "pointer",
-                        }}
+                        {...stylex.props(styles.noteLink)}
                       >
-                        <div style={{ fontSize: 12.5, fontWeight: 520 }}>{note.title}</div>
-                        <div className="v2-mono" style={{ fontSize: 11, color: "var(--v2-faint)" }}>
-                          {note.path}
-                        </div>
+                        <div {...stylex.props(styles.noteLinkTitle)}>{note.title}</div>
+                        <div {...stylex.props(text.mono, styles.path)}>{note.path}</div>
                       </button>
                     ))}
                   </div>
@@ -1136,7 +959,7 @@ export function FlowsTab() {
 
         {/* Extensible Plugin Command Palette */}
         {shell.paletteOpen && (
-          <PaletteOverlay
+          <CommandPalette
             plugins={palettePlugins}
             initialPluginId={shell.palettePluginId}
             onClose={() => dispatchShell({ type: "close-palette" })}
@@ -1146,3 +969,300 @@ export function FlowsTab() {
     </div>
   );
 }
+
+const styles = stylex.create({
+  page: {
+    paddingTop: 16,
+    paddingInline: 20,
+    paddingBottom: 28,
+    display: "flex",
+    flexDirection: "column",
+    gap: 12,
+  },
+
+  // The row above the shell: the flow presets and the fixture actions.
+  toolbar: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    flexWrap: "wrap",
+  },
+  presets: {
+    display: "inline-flex",
+    padding: 2,
+    borderRadius: 9,
+    backgroundColor: tokens.fill,
+    gap: 2,
+    flexWrap: "wrap",
+  },
+  // Plain values: a preset does not change on hover.
+  preset: {
+    height: 26,
+    paddingBlock: 0,
+    paddingInline: 10,
+    fontSize: 12,
+    backgroundColor: "transparent",
+    color: tokens.muted,
+    boxShadow: "none",
+  },
+  presetActive: {
+    backgroundColor: tokens.menu,
+    color: tokens.text,
+    boxShadow: "0 1px 2px rgb(0 0 0 / 0.14)",
+  },
+  buttonRow: { display: "flex", gap: 6 },
+  presetNote: { fontSize: 12, color: tokens.muted },
+
+  shell: {
+    position: "relative",
+    height: 700,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: tokens.lineStrong,
+    backgroundColor: tokens.canvas,
+    overflow: "hidden",
+    display: "flex",
+  },
+
+  leftSidebar: {
+    width: 244,
+    flexShrink: 0,
+    borderRightWidth: 1,
+    borderRightStyle: "solid",
+    borderRightColor: tokens.line,
+    backgroundColor: tokens.panel,
+    display: "flex",
+    flexDirection: "column",
+    minHeight: 0,
+  },
+  leftSidebarBar: {
+    height: 44,
+    flexShrink: 0,
+    display: "flex",
+    alignItems: "center",
+    gap: 2,
+    paddingBlock: 0,
+    paddingInline: 10,
+    color: tokens.muted,
+  },
+  topActions: {
+    paddingTop: 0,
+    paddingInline: 8,
+    paddingBottom: 6,
+    display: "flex",
+    flexDirection: "column",
+    gap: 1,
+  },
+  leftSidebarBody: {
+    flex: "1",
+    minHeight: 0,
+    overflowY: "auto",
+    paddingBlock: 0,
+    paddingInline: 8,
+  },
+  bottomLinks: {
+    paddingTop: 8,
+    paddingInline: 8,
+    paddingBottom: 10,
+    display: "flex",
+    flexDirection: "column",
+    gap: 1,
+  },
+
+  // A full-width row in the left sidebar: an icon, then a label.
+  navRow: {
+    paddingBlock: 0,
+    paddingInline: 10,
+    justifyContent: "flex-start",
+    gap: 9,
+    fontSize: 13,
+  },
+  // A top action keeps the text colour; it takes the ghost button's hover fill.
+  actionRow: { height: 32, color: tokens.text },
+  // A bottom link is muted and does not change on hover.
+  linkRow: { height: 30, color: tokens.muted, backgroundColor: "transparent" },
+  navRowActive: { color: tokens.text, backgroundColor: tokens.fill },
+  // Notifications, when its view is closed, does not fill on hover.
+  navRowStill: { backgroundColor: "transparent" },
+  navLabel: { flex: "1", textAlign: "left" },
+  unreadDot: {
+    width: 6,
+    height: 6,
+    borderRadius: "50%",
+    backgroundColor: tokens.accent,
+  },
+  unreadDotFixed: { flexShrink: 0 },
+
+  // Tones for an icon or a short piece of text.
+  muted: { color: tokens.muted },
+  faint: { color: tokens.faint },
+  value: { color: tokens.text },
+  // An icon or a name and the text after it, on one line.
+  inlineRow: { display: "flex", alignItems: "center", gap: 8 },
+  // A path under a title, in code type.
+  path: { fontSize: 11, color: tokens.faint },
+
+  workspace: { flex: "1", minWidth: 0, display: "flex", flexDirection: "column" },
+  workspaceBar: {
+    height: 44,
+    flexShrink: 0,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    paddingBlock: 0,
+    paddingInline: 14,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: tokens.line,
+    backgroundColor: tokens.canvas,
+  },
+  workspaceBarStart: { display: "flex", alignItems: "center", gap: 10, minWidth: 0 },
+  // The repository and the branch in the bar. Each keeps its colour on hover.
+  crumb: { height: 28, paddingBlock: 0, paddingInline: 6 },
+  crumbRepo: { fontSize: 13, fontWeight: 560, color: tokens.text },
+  crumbBranch: { fontSize: 12.5, color: tokens.muted, gap: 5 },
+  statusBanner: { fontSize: 12, color: tokens.accent },
+  panelToggles: { display: "flex", alignItems: "center", gap: 2 },
+  panelTogglesRule: {
+    width: 1,
+    height: 15,
+    backgroundColor: tokens.line,
+    marginBlock: 0,
+    marginInline: 4,
+  },
+  workspaceBody: { flex: "1", minHeight: 0, display: "flex" },
+  main: { flex: "1", minWidth: 0, minHeight: 0, overflowY: "auto" },
+
+  pullRequestView: { paddingBlock: 18, paddingInline: 22 },
+  diffView: {
+    paddingBlock: 16,
+    paddingInline: 20,
+    display: "flex",
+    flexDirection: "column",
+    gap: 12,
+  },
+  noteView: { paddingBlock: 18, paddingInline: 24 },
+  noteHead: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingBottom: 10,
+    marginBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: tokens.line,
+    fontSize: 12,
+  },
+  noteSource: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 6,
+    fontWeight: 520,
+    color: tokens.text,
+  },
+
+  rightSidebar: {
+    flexShrink: 0,
+    borderLeftWidth: 1,
+    borderLeftStyle: "solid",
+    borderLeftColor: tokens.line,
+    overflowY: "auto",
+    display: "flex",
+    flexDirection: "column",
+  },
+  rightSidebarInspector: {
+    width: 284,
+    backgroundColor: tokens.canvas,
+    paddingTop: 14,
+    paddingInline: 14,
+    paddingBottom: 12,
+  },
+  rightSidebarPanel: {
+    width: 440,
+    backgroundColor: tokens.panel,
+    padding: 12,
+  },
+
+  inspector: {
+    flex: "1",
+    display: "flex",
+    flexDirection: "column",
+    gap: 18,
+    fontSize: 13,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: 500,
+    color: tokens.muted,
+    marginBottom: 8,
+  },
+  sectionLabelTight: { marginBottom: 6 },
+  agentName: { flex: "1" },
+  agentState: { fontSize: 12, color: tokens.faint },
+  reviews: { flex: "1", minHeight: 0 },
+  reviewList: { display: "flex", flexDirection: "column", gap: 1 },
+  reviewRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    height: 30,
+    paddingBlock: 0,
+    paddingInline: 8,
+    marginInline: -8,
+    borderWidth: 0,
+    borderRadius: 7,
+    backgroundColor: "transparent",
+    color: tokens.text,
+    fontFamily: font.ui,
+    fontSize: 12.5,
+    textAlign: "left",
+    cursor: "pointer",
+  },
+  reviewRowCurrent: { backgroundColor: tokens.fill },
+  reviewTitle: { flex: "1", minWidth: 0 },
+  reviewMeta: { fontSize: 11.5, color: tokens.faint, whiteSpace: "nowrap" },
+  spend: {
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: tokens.line,
+    paddingTop: 10,
+    fontSize: 12,
+  },
+  spendRow: { display: "flex", alignItems: "center", justifyContent: "space-between" },
+  spendTotal: { marginBottom: 4 },
+  spendShare: { fontSize: 11.5, color: tokens.faint },
+  spendLabel: { color: tokens.muted, fontWeight: 500 },
+
+  // The other right panels: a heading over a column of cards.
+  panelStack: { display: "flex", flexDirection: "column", gap: 10 },
+  panelStackTight: { display: "flex", flexDirection: "column", gap: 6 },
+  panelHeading: { fontSize: 12.5, fontWeight: 550 },
+  panelHeadingSpaced: { marginBottom: 4 },
+  pullRequestCard: {
+    padding: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: tokens.ghBorder,
+    backgroundColor: tokens.ghBg,
+    fontSize: 12.5,
+  },
+  pullRequestTitle: { fontWeight: 550, marginBottom: 4 },
+  pullRequestRepo: { marginBottom: 10 },
+  noteLink: {
+    paddingBlock: 8,
+    paddingInline: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: tokens.line,
+    backgroundColor: tokens.canvas,
+    color: tokens.text,
+    textAlign: "left",
+    cursor: "pointer",
+  },
+  noteLinkTitle: { fontSize: 12.5, fontWeight: 520 },
+});

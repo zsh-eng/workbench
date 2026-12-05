@@ -1,0 +1,547 @@
+/**
+ * Pure adapters translating Med's live daemon payloads (Thread, SessionSnapshot,
+ * OwnedState, ReviewResponse, CommentReplyNotification) into v2 headless
+ * behavior states with zero React or DOM coupling.
+ */
+
+import type { z } from "zod";
+import type { OwnedState } from "@/shared/owned-session";
+import { finishedUnseen, needsYou, type Thread } from "@/shared/threads";
+import type { AgentCommentThread } from "@/v2/behaviors/comments";
+import type { SidebarItem } from "@/v2/behaviors/sidebar-list";
+import type {
+  AgentRunStatus,
+  SessionTurn,
+  StreamStoreState,
+  TurnBlock,
+} from "@/v2/behaviors/stream-store";
+import type { DiffFile, DiffLine } from "@/v2/primitives/DiffViewer";
+import { withSentMessages, type SentMessage } from "@/web/data/agent-inbox";
+import type { notesSchema } from "@/web/data/api";
+import type { SessionItem, SessionSnapshot, ToolCallState } from "@/web/data/session-store";
+
+export function formatRelativeAge(atMs: number, nowMs = Date.now()): string {
+  if (!Number.isFinite(atMs) || atMs <= 0) return "";
+  const seconds = Math.max(0, Math.round((nowMs - atMs) / 1000));
+  if (seconds < 60) return "now";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.round(hours / 24);
+  if (days < 7) return `${days}d`;
+  return new Date(atMs).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function mapAgentKind(agent: Thread["agent"]): SidebarItem["agent"] {
+  if (agent === "codex") return "codex";
+  if (agent === "pi") return "pi";
+  return "claude";
+}
+
+/** Converts a live daemon Thread into a v2 SidebarItem (omitting Superagent). */
+export function threadToSidebarItem(thread: Thread): SidebarItem | null {
+  if (thread.superagent) return null;
+  return {
+    id: thread.id,
+    title: thread.title || "Untitled thread",
+    repoId: thread.repository?.id ?? thread.checkout ?? "workspace",
+    repoName: thread.repository?.name ?? thread.checkout?.split("/").at(-1) ?? "workspace",
+    branch: thread.branch ?? "",
+    pinned: Boolean(thread.pinned),
+    unread: finishedUnseen(thread),
+    archived: thread.open === false,
+    activity: needsYou(thread) ? "needs-input" : thread.state === "working" ? "working" : "idle",
+    ...(thread.changes
+      ? { diffStat: { added: thread.changes.additions, removed: thread.changes.deletions } }
+      : {}),
+    agent: mapAgentKind(thread.agent),
+    updatedAt: thread.updatedAt,
+  };
+}
+
+/** Sorts live daemon threads in 1:1 flat Pinned + Recent order (no Superagent). */
+export function threadsToSidebarItems(threads: readonly Thread[]): SidebarItem[] {
+  const pinned = threads
+    .filter((t) => t.pinned && !t.superagent)
+    .toSorted((a, b) => (a.pinned ?? 0) - (b.pinned ?? 0));
+  const recent = threads
+    .filter((t) => !t.pinned && !t.superagent)
+    .toSorted((a, b) => b.updatedAt - a.updatedAt);
+
+  const items: SidebarItem[] = [];
+  for (const thread of [...pinned, ...recent]) {
+    const mapped = threadToSidebarItem(thread);
+    if (mapped) items.push(mapped);
+  }
+  return items;
+}
+
+function formatTurnTime(atMs: number): string {
+  if (!Number.isFinite(atMs) || atMs <= 0) return "";
+  return new Date(atMs).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+function extractToolDetail(call: ToolCallState): string | undefined {
+  const parts: string[] = [];
+  for (const entry of call.content) {
+    if (entry.type === "content" && entry.content.type === "text" && entry.content.text.trim()) {
+      parts.push(entry.content.text.trim());
+    } else if (entry.type === "diff") {
+      parts.push(`Modified ${entry.path}`);
+    }
+  }
+  if (parts.length > 0) return parts.join("\n\n").slice(0, 4000);
+  if (call.rawOutput && typeof call.rawOutput === "string" && call.rawOutput.trim()) {
+    return call.rawOutput.trim().slice(0, 4000);
+  }
+  if (call.rawInput && typeof call.rawInput === "object") {
+    try {
+      const json = JSON.stringify(call.rawInput, null, 2);
+      if (json && json !== "{}") return json.slice(0, 1200);
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+function mapToolStatus(status: ToolCallState["status"]): "running" | "done" | "error" {
+  if (status === "failed") return "error";
+  if (status === "completed") return "done";
+  return "running";
+}
+
+function userTextOf(item: Extract<SessionItem, { kind: "user" }>): string {
+  return item.content
+    .map((block) => {
+      if (block.type === "text") return block.text;
+      if (block.type === "image") return `[image: ${block.mimeType}]`;
+      return "";
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/** Tool calls, with the calls of their subagents. Thoughts and compactions are not calls. */
+const countCalls = (items: readonly SessionItem[]): number =>
+  items.reduce((sum, item) => sum + (item.kind === "tool" ? 1 + countCalls(item.items) : 0), 0);
+
+const AGENT_NAMES = { claude: "Claude", codex: "Codex", pi: "Pi", acp: "the agent" } as const;
+
+/** Why a message from Med waits, or that it failed, in classic Med's words. */
+function deliveryOf(item: Extract<SessionItem, { kind: "user" }>): SessionTurn["delivery"] {
+  const message = item.sent;
+  if (!message) return item.queued ? { text: "Queued", waits: true } : undefined;
+  const agent = AGENT_NAMES[message.agent];
+  switch (message.delivery) {
+    case "sending":
+      return { text: "Sending…", waits: true };
+    case "pending":
+      if (!message.queued) return { text: `Waiting for ${agent} to take it` };
+      // Queue, or an agent that takes messages only between turns.
+      return message.afterTurn || (message.agent !== "claude" && message.agent !== "codex")
+        ? { text: `Queued until ${agent}'s turn ends`, waits: true }
+        : { text: `Queued for ${agent}'s next step`, waits: true };
+    case "queued":
+      return { text: `Queued for ${agent}`, waits: true };
+    case "failed":
+      return { text: `Not sent: ${message.error ?? "an error occurred"}`, failed: true };
+    case "delivered":
+      return undefined;
+  }
+}
+
+/** A real time, not the 0 of an item whose time is unknown. */
+const timed = (at: number) => Number.isFinite(at) && at > 0;
+
+export interface SnapshotToStreamOptions {
+  streamingText?: string;
+  agentLabel?: string;
+  ownedStatus?: OwnedState["status"];
+  sentMessages?: readonly SentMessage[];
+  truncated?: boolean;
+  seq?: number;
+}
+
+/** Converts Med's live SessionSnapshot + streaming delta into v2 StreamStoreState. */
+export function sessionSnapshotToStreamStore(
+  threadId: string,
+  snapshot: SessionSnapshot,
+  options: SnapshotToStreamOptions = {},
+): StreamStoreState {
+  const turns: SessionTurn[] = [];
+  let currentAssistant: {
+    id: string;
+    createdAt: string;
+    agentLabel?: string;
+    forkId: string;
+    blocks: TurnBlock[];
+    /** The prompt that started the turn, or its first item when none did. */
+    startedAt: number;
+    /** The turn's last reply. */
+    repliedAt?: number;
+    /** The latest end of an item: the turn's end when it has no reply. */
+    endedAt: number;
+    /** The turn's last item. */
+    at: number;
+    toolCalls: number;
+  } | null = null;
+  // A prompt that the agent took, until the turn that it starts has its first item.
+  let promptAt: number | undefined;
+  // Queued messages: they show after the turn that runs, which they do not split.
+  let waiting: SessionTurn[] = [];
+
+  const flushAssistant = () => {
+    if (currentAssistant && currentAssistant.blocks.length > 0) {
+      turns.push({
+        id: currentAssistant.id,
+        role: "assistant",
+        createdAt: currentAssistant.createdAt,
+        ...(timed(currentAssistant.at) ? { at: currentAssistant.at } : {}),
+        agentLabel: currentAssistant.agentLabel,
+        forkId: currentAssistant.forkId,
+        // As classic Med's fold(): from the prompt to the final reply, or to
+        // the end of the last item when the turn has no reply.
+        work: {
+          durationMs: timed(currentAssistant.startedAt)
+            ? Math.max(
+                0,
+                (currentAssistant.repliedAt ?? currentAssistant.endedAt) -
+                  currentAssistant.startedAt,
+              )
+            : 0,
+          toolCalls: currentAssistant.toolCalls,
+        },
+        blocks: currentAssistant.blocks,
+      });
+    }
+    currentAssistant = null;
+    turns.push(...waiting);
+    waiting = [];
+  };
+
+  /** The turn that `item` belongs to, with the item's time and end counted. */
+  const ensureAssistant = (id: string, at: number, endedAt = at) => {
+    if (!currentAssistant) {
+      currentAssistant = {
+        id,
+        createdAt: formatTurnTime(at),
+        agentLabel: options.agentLabel,
+        forkId: "",
+        blocks: [],
+        startedAt: promptAt ?? at,
+        endedAt,
+        at,
+        toolCalls: 0,
+      };
+      promptAt = undefined;
+    }
+    currentAssistant.at = at;
+    currentAssistant.endedAt = Math.max(currentAssistant.endedAt, endedAt);
+    return currentAssistant;
+  };
+
+  const mergedItems = options.sentMessages?.length
+    ? withSentMessages(snapshot.items, [...options.sentMessages], {
+        truncated: options.truncated ?? false,
+      })
+    : snapshot.items;
+
+  for (const item of mergedItems) {
+    switch (item.kind) {
+      case "user": {
+        // A message that waits for the turn that runs, or that failed, starts
+        // no turn and does not end the one that runs, as in classic Med's
+        // fold(): it shows after that turn.
+        const delivery = deliveryOf(item);
+        const parked = Boolean(item.queued || delivery?.waits || delivery?.failed);
+        if (!parked) {
+          flushAssistant();
+          promptAt = item.at;
+        }
+        const text = userTextOf(item).trim();
+        if (!text) break;
+        (parked ? waiting : turns).push({
+          id: item.id,
+          role: "user",
+          createdAt: formatTurnTime(item.at),
+          ...(timed(item.at) ? { at: item.at } : {}),
+          ...(delivery ? { delivery } : {}),
+          blocks: [{ id: `${item.id}:md`, kind: "markdown", text }],
+        });
+        break;
+      }
+      case "agent": {
+        if (!item.text.trim()) break;
+        const turn = ensureAssistant(item.id, item.at);
+        // Only real transcript agent message IDs (not tool/thought/stream IDs) are valid fork targets.
+        if (!item.id.startsWith("stream:")) {
+          turn.forkId = item.id;
+        }
+        turn.repliedAt = item.at;
+        turn.blocks.push({ id: `${item.id}:md`, kind: "markdown", text: item.text });
+        if (item.endsTurn) flushAssistant();
+        break;
+      }
+      case "tool": {
+        const turn = ensureAssistant(item.id, item.at, item.endedAt ?? item.at);
+        turn.toolCalls += 1 + countCalls(item.items);
+        turn.blocks.push({
+          id: item.id,
+          kind: "tool",
+          name: item.call.tool ?? item.call.kind,
+          summary: item.call.title || item.call.kind,
+          detail: extractToolDetail(item.call),
+          status: mapToolStatus(item.call.status),
+        });
+        break;
+      }
+      case "thought": {
+        if (!item.text.trim()) break;
+        const turn = ensureAssistant(item.id, item.at);
+        const firstLine =
+          item.text
+            .trim()
+            .split("\n")
+            .find((line) => line.trim())
+            ?.slice(0, 96) ?? "Reasoning";
+        turn.blocks.push({
+          id: item.id,
+          kind: "tool",
+          name: "Thought",
+          summary: firstLine,
+          detail: item.text.trim().slice(0, 4000),
+          status: "done",
+        });
+        break;
+      }
+      case "notice": {
+        const body = item.description
+          ? `> **${item.title}**\n> ${item.description}`
+          : `> **${item.title}**`;
+        // A prompt that a schedule enqueued starts a turn, as the user's does:
+        // it stands alone before the turn, whose work it times.
+        if (item.scheduled === true) flushAssistant();
+        ensureAssistant(item.id, item.at).blocks.push({
+          id: `${item.id}:notice`,
+          kind: "markdown",
+          text: body,
+          notice: item.scheduled === true ? "scheduled" : item.severity,
+        });
+        if (item.scheduled === true) {
+          flushAssistant();
+          promptAt = item.at;
+        }
+        break;
+      }
+      case "compaction": {
+        const turn = ensureAssistant(item.id, item.at);
+        turn.blocks.push({
+          id: item.id,
+          kind: "tool",
+          name: "Context",
+          summary: item.failed ? "Compaction failed" : "Compacted earlier conversation",
+          detail: item.summary,
+          status: item.failed ? "error" : "done",
+        });
+        break;
+      }
+    }
+  }
+
+  // Append live streaming delta from owned-session if not already committed to transcript.
+  const delta = options.streamingText?.trim();
+  if (delta) {
+    // Text that streams is not an item: it sets no time on a turn that has one.
+    const openTurn = () => currentAssistant;
+    const turn = openTurn() ?? ensureAssistant(`stream:${threadId}`, Date.now());
+    const lastBlock = turn.blocks.at(-1);
+    const alreadyPresent = lastBlock?.kind === "markdown" && lastBlock.text.trim() === delta;
+    if (!alreadyPresent) {
+      turn.blocks.push({
+        id: `stream:${threadId}:md`,
+        kind: "markdown",
+        text: options.streamingText!,
+      });
+    }
+  }
+
+  flushAssistant();
+
+  const isStreaming =
+    snapshot.running ||
+    options.ownedStatus === "working" ||
+    options.ownedStatus === "starting" ||
+    Boolean(delta);
+
+  const status: AgentRunStatus = isStreaming ? "streaming" : "idle";
+
+  return {
+    threadId,
+    status,
+    turns,
+    seq: options.seq ?? turns.length,
+  };
+}
+
+export interface PatchFileMeta {
+  readonly path: string;
+  readonly status: string;
+  readonly additions: number;
+  readonly deletions: number;
+}
+
+function mapFileStatus(status: string | undefined): DiffFile["status"] {
+  const s = (status ?? "").toLowerCase();
+  if (s === "added" || s === "a" || s === "untracked") return "added";
+  if (s === "deleted" || s === "d") return "deleted";
+  return "modified";
+}
+
+/** Parses a unified git patch into v2 DiffFile entries for BranchDiffView / GuidedReviewView. */
+export function parseUnifiedPatchToDiffFiles(
+  patch: string,
+  meta: readonly PatchFileMeta[] = [],
+): DiffFile[] {
+  const metaByPath = new Map(meta.map((entry) => [entry.path, entry]));
+  const files: DiffFile[] = [];
+
+  if (!patch.trim()) {
+    return meta.map((entry) => ({
+      path: entry.path,
+      status: mapFileStatus(entry.status),
+      added: entry.additions,
+      removed: entry.deletions,
+      hunkHeader: "@@ -0,0 +0,0 @@",
+      lines: [],
+    }));
+  }
+
+  const sections = patch.split(/^diff --git /m).filter((chunk) => chunk.trim().length > 0);
+  for (const section of sections) {
+    const rawLines = section.split("\n");
+    const header = rawLines[0] ?? "";
+    const pathMatch = /a\/(.+?)\s+b\/(.+)$/.exec(header);
+    let path = pathMatch?.[2] ?? "";
+    let isNew = false;
+    let isDeleted = false;
+    let hunkHeader = "";
+    const lines: DiffLine[] = [];
+    let oldLine = 0;
+    let newLine = 0;
+    let added = 0;
+    let removed = 0;
+    let inHunk = false;
+
+    for (let i = 1; i < rawLines.length; i++) {
+      const line = rawLines[i]!;
+      if (line.startsWith("new file mode")) {
+        isNew = true;
+        continue;
+      }
+      if (line.startsWith("deleted file mode")) {
+        isDeleted = true;
+        continue;
+      }
+      if (line.startsWith("+++ b/")) {
+        path = line.slice(6);
+        continue;
+      }
+      if (line.startsWith("--- ") || line.startsWith("+++ ") || line.startsWith("index ")) {
+        continue;
+      }
+      if (line.startsWith("@@")) {
+        inHunk = true;
+        if (!hunkHeader) hunkHeader = line;
+        const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+        oldLine = m ? Number(m[1]) : 1;
+        newLine = m ? Number(m[2]) : 1;
+        continue;
+      }
+      if (!inHunk) continue;
+      if (line.startsWith("\\ No newline at end of file")) continue;
+      if (line.startsWith("+")) {
+        added++;
+        lines.push({ kind: "add", newLine: newLine++, text: line.slice(1) });
+      } else if (line.startsWith("-")) {
+        removed++;
+        lines.push({ kind: "del", oldLine: oldLine++, text: line.slice(1) });
+      } else if (line.startsWith(" ")) {
+        lines.push({
+          kind: "context",
+          oldLine: oldLine++,
+          newLine: newLine++,
+          text: line.slice(1),
+        });
+      }
+    }
+
+    if (!path) continue;
+    const entry = metaByPath.get(path);
+    files.push({
+      path,
+      status: entry
+        ? mapFileStatus(entry.status)
+        : isNew
+          ? "added"
+          : isDeleted
+            ? "deleted"
+            : "modified",
+      added: entry ? entry.additions : added,
+      removed: entry ? entry.deletions : removed,
+      hunkHeader: hunkHeader || "@@ -1,1 +1,1 @@",
+      lines,
+    });
+  }
+
+  return files;
+}
+
+/** A token count in the inspector's spend lines: 1.2k, 3.40M. */
+export function formatTokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return String(n);
+}
+
+/** Groups the daemon's flat review notes into v2 comment threads: a root and its replies. */
+export function mapDaemonNotesToAgentThreads(
+  notes: z.infer<typeof notesSchema>["notes"],
+): AgentCommentThread[] {
+  const roots = notes.filter((n) => !n.parentId);
+  const childrenByParent = new Map<string, typeof notes>();
+  for (const note of notes) {
+    if (!note.parentId) continue;
+    const list = childrenByParent.get(note.parentId) ?? [];
+    list.push(note);
+    childrenByParent.set(note.parentId, list);
+  }
+  return roots.map((root) => {
+    const childReplies = childrenByParent.get(root.id) ?? [];
+    const hasAgentReply = childReplies.some((r) => Boolean(r.author));
+    return {
+      id: root.id,
+      path: root.path,
+      line: root.line,
+      ...(root.endLine ? { endLine: root.endLine } : {}),
+      status: hasAgentReply ? "replied" : "draft",
+      replies: [
+        {
+          id: root.id,
+          author: root.author?.name ?? "You",
+          role: root.author ? "agent" : "user",
+          body: root.text,
+          createdAt: formatRelativeAge(Date.parse(root.createdAt)) || "now",
+        },
+        ...childReplies.map((child) => ({
+          id: child.id,
+          author: child.author?.name ?? "You",
+          role: (child.author ? "agent" : "user") as "agent" | "user",
+          body: child.text,
+          createdAt: formatRelativeAge(Date.parse(child.createdAt)) || "now",
+        })),
+      ],
+    };
+  });
+}

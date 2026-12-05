@@ -1,10 +1,10 @@
-import type { AgentCommentThread, GitHubReviewState } from "../behaviors/comments";
-import type { DashboardSpec, NoteEntry, PullRequestDetail } from "../behaviors/connectors";
-import type { SidebarItem } from "../behaviors/sidebar-list";
-import type { SessionTurn } from "../behaviors/stream-store";
-import type { TriggerOption } from "../behaviors/token-input";
-import type { WorkspaceContext } from "../behaviors/workspace-shell";
-import type { CommitDiffData, DiffFile, GuidedReviewData } from "../primitives/DiffViewer";
+import type { AgentCommentThread, GitHubReviewState } from "@/v2/behaviors/comments";
+import type { DashboardSpec, NoteEntry, PullRequestDetail } from "@/v2/behaviors/connectors";
+import type { SidebarItem } from "@/v2/behaviors/sidebar-list";
+import type { SessionTurn } from "@/v2/behaviors/stream-store";
+import type { TriggerOption } from "@/v2/behaviors/token-input";
+import type { WorkspaceContext } from "@/v2/behaviors/workspace-shell";
+import type { CommitDiffData, DiffFile, GuidedReviewData } from "@/v2/primitives/DiffViewer";
 
 export const SAMPLE_SIDEBAR_ITEMS: readonly SidebarItem[] = [
   {
@@ -218,6 +218,8 @@ export const SAMPLE_THREAD_TURNS: readonly SessionTurn[] = [
     role: "assistant",
     agentLabel: "Claude Opus",
     createdAt: "14:03",
+    // The turn folds into "Worked for 1m 05s · 1 tool call".
+    work: { durationMs: 65_000, toolCalls: 1 },
     blocks: [
       {
         id: "t2:tool-1",

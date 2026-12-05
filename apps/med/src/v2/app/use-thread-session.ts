@@ -1,0 +1,112 @@
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { Thread } from "@/shared/threads";
+import { sessionSnapshotToStreamStore } from "@/v2/app/daemon-adapter";
+import type { TriggerOption } from "@/v2/behaviors/token-input";
+import { useAgentInbox } from "@/web/data/agent-inbox";
+import { browserFetch } from "@/web/data/live";
+import { useOwnedSession } from "@/web/data/owned-session";
+import {
+  followSession,
+  keptSessionStore,
+  type SessionStreamState,
+} from "@/web/data/session-stream";
+import { useThreadUsage } from "@/web/data/thread-usage";
+
+const EMPTY_SNAPSHOT = { items: [], plan: [], running: false, toolCalls: 0 };
+const NOOP_SUBSCRIBE = () => () => {};
+const NOOP_FETCH: typeof fetch = () => Promise.resolve(new Response(null, { status: 404 }));
+
+/**
+ * A thread's live session: its transcript stream, the session that Med runs,
+ * the agent inbox, and the spend, as the state that `SessionThreadView` draws.
+ * `commands` is the session's slash commands, for the composer.
+ */
+export function useThreadSession(thread: Thread) {
+  const isSession = thread.kind === "session";
+  const sessionFetch = isSession ? browserFetch : NOOP_FETCH;
+  const sessionStore = useMemo(
+    () => (isSession ? keptSessionStore(thread.id) : null),
+    [isSession, thread.id],
+  );
+  const sessionSnapshot = useSyncExternalStore(
+    sessionStore ? sessionStore.subscribe : NOOP_SUBSCRIBE,
+    sessionStore ? sessionStore.getSnapshot : () => EMPTY_SNAPSHOT,
+  );
+  // The stream's state with the store that it is for: another thread's state, or
+  // one from before the thread stopped being a session, counts as none.
+  const [conn, setConn] = useState<{
+    store: typeof sessionStore;
+    state: SessionStreamState;
+  } | null>(null);
+  const streamConn = sessionStore && conn?.store === sessionStore ? conn.state : null;
+
+  useEffect(() => {
+    if (!sessionStore) return;
+    const controller = new AbortController();
+    void followSession(
+      thread.id,
+      sessionStore,
+      (state) => setConn({ store: sessionStore, state }),
+      controller.signal,
+      browserFetch,
+    );
+    return () => controller.abort();
+  }, [sessionStore, thread.id]);
+
+  // Non-session (review-only) threads receive NOOP_FETCH so zero network calls fire.
+  const owned = useOwnedSession(thread.id, sessionFetch);
+  const inbox = useAgentInbox(isSession ? thread.id : null, browserFetch);
+  const usage = useThreadUsage(
+    thread.id,
+    `${sessionSnapshot.items.length}:${thread.updatedAt}`,
+    sessionFetch,
+  );
+
+  // The session's slash commands as trigger options (`meta` is the TokenInput menu's detail).
+  // They are this thread's own state: with no thread, or another, there are none to go stale.
+  const sessionCommands = owned.state?.commands;
+  const commands = useMemo<readonly TriggerOption[]>(
+    () =>
+      (sessionCommands ?? []).slice(0, 20).map((cmd) => ({
+        id: `cmd:${cmd.name}`,
+        kind: "command",
+        label: `/${cmd.name}`,
+        value: `/${cmd.name}`,
+        meta: cmd.description,
+      })),
+    [sessionCommands],
+  );
+
+  const agentLabel =
+    owned.state?.name ??
+    (thread.agent === "codex" ? "Codex" : thread.agent === "pi" ? "Pi" : "Claude");
+
+  const stream = useMemo(
+    () =>
+      sessionSnapshotToStreamStore(thread.id, sessionSnapshot, {
+        streamingText: owned.state?.streaming?.text,
+        agentLabel,
+        ownedStatus: owned.state?.status,
+        sentMessages: inbox.state?.messages,
+        truncated: streamConn?.truncated,
+      }),
+    [
+      thread.id,
+      sessionSnapshot,
+      owned.state?.streaming?.text,
+      owned.state?.status,
+      agentLabel,
+      inbox.state?.messages,
+      streamConn?.truncated,
+    ],
+  );
+  // A count of the stream's changes, for the thread view's scroll anchor. It
+  // is state that follows `stream` in render: a ref that counts inside
+  // `useMemo` also counts the renders that React throws away.
+  const [counted, setCounted] = useState({ stream, seq: 1 });
+  const seq = counted.stream === stream ? counted.seq : counted.seq + 1;
+  if (counted.stream !== stream) setCounted({ stream, seq });
+  const streamState = useMemo(() => ({ ...stream, seq }), [stream, seq]);
+
+  return { isSession, streamConn, owned, inbox, usage, agentLabel, commands, streamState };
+}

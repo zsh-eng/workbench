@@ -1,24 +1,14 @@
-import { useEffect, useReducer, useRef, useState } from "react";
+import * as stylex from "@stylexjs/stylex";
+import { useReducer, useRef, useState } from "react";
+import { usePlayhead } from "@/v2/design/use-playhead";
+import { useUnmount } from "@/v2/effects/use-unmount";
 import {
   agentCommentsReducer,
   githubReviewReducer,
   type AgentCommentThread,
-} from "../behaviors/comments";
-import { createSidebarListState, sidebarListReducer } from "../behaviors/sidebar-list";
-import { createTokenInputState, tokenInputReducer } from "../behaviors/token-input";
-import { AgentCommentCard, GitHubCommentCard } from "../primitives/CommentCards";
-import { BranchDiffView, CommitDiffView, GuidedReviewView } from "../primitives/DiffViewer";
-import { MarkdownSurface } from "../primitives/MarkdownSurface";
-import { DashboardPanel } from "../primitives/PaletteAndDashboard";
-import { SidebarList } from "../primitives/SidebarList";
-import { TokenInput } from "../primitives/TokenInput";
-import { V2Icon } from "../theme/icons";
-import {
-  MOTION_CURVES,
-  PALETTE_RAMP,
-  type MedThemeMode,
-  type MotionCurveSpec,
-} from "../theme/tokens";
+} from "@/v2/behaviors/comments";
+import { createSidebarListState, sidebarListReducer } from "@/v2/behaviors/sidebar-list";
+import { createTokenInputState, tokenInputReducer } from "@/v2/behaviors/token-input";
 import {
   SAMPLE_AGENT_COMMENTS,
   SAMPLE_COMMIT_DIFF,
@@ -29,7 +19,23 @@ import {
   SAMPLE_OBSIDIAN_NOTES,
   SAMPLE_SIDEBAR_ITEMS,
   SAMPLE_TRIGGER_OPTIONS,
-} from "./fixtures";
+} from "@/v2/design/fixtures";
+import { AgentCommentCard, GitHubCommentCard } from "@/v2/primitives/CommentCards";
+import { Button, FloatingPill, IconButton } from "@/v2/primitives/controls";
+import { BranchDiffView, CommitDiffView, GuidedReviewView } from "@/v2/primitives/DiffViewer";
+import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
+import { DashboardPanel } from "@/v2/primitives/DashboardPanel";
+import { SidebarList } from "@/v2/primitives/SidebarList";
+import { TokenInput } from "@/v2/primitives/TokenInput";
+import { V2Icon } from "@/v2/theme/icons";
+import { motion, text } from "@/v2/theme/shared";
+import {
+  MOTION_CURVES,
+  PALETTE_RAMP,
+  type MedThemeMode,
+  type MotionCurveSpec,
+} from "@/v2/theme/tokens";
+import { ease, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 /** Evaluates a cubic-bezier(p1x, p1y, p2x, p2y) curve at parameter t in [0, 1]. */
 function evalCubicBezier(t: number, p1: number, p2: number): number {
@@ -39,30 +45,8 @@ function evalCubicBezier(t: number, p1: number, p2: number): number {
 
 /** Interactive SVG cubic-bezier visualizer with synchronized live playhead dot. */
 function MotionCurveGraph({ curve, playToken }: { curve: MotionCurveSpec; playToken: number }) {
-  const [progress, setProgress] = useState(1);
   const [localPlay, setLocalPlay] = useState(0);
-  const rafRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    const start = performance.now();
-    const duration = Math.max(curve.durationMs * 2.6, 520);
-    let active = true;
-    const tick = (now: number) => {
-      if (!active) return;
-      const elapsed = now - start;
-      const t = Math.min(1, elapsed / duration);
-      setProgress(t);
-      if (t < 1) {
-        rafRef.current = requestAnimationFrame(tick);
-      }
-    };
-    setProgress(0);
-    rafRef.current = requestAnimationFrame(tick);
-    return () => {
-      active = false;
-      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
-    };
-  }, [curve.durationMs, playToken, localPlay]);
+  const progress = usePlayhead(Math.max(curve.durationMs * 2.6, 520), playToken + localPlay);
 
   const pad = 12;
   const size = 104;
@@ -87,45 +71,43 @@ function MotionCurveGraph({ curve, playToken }: { curve: MotionCurveSpec; playTo
       type="button"
       onClick={() => setLocalPlay((n) => n + 1)}
       title={`Replay ${curve.token} (${curve.durationMs}ms)`}
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        gap: 6,
-        padding: 0,
-        border: 0,
-        background: "transparent",
-        cursor: "pointer",
-        color: "var(--v2-text)",
-        minWidth: 0,
-      }}
+      {...stylex.props(styles.curve)}
     >
-      <svg
-        viewBox="0 0 128 144"
-        style={{ width: "100%", maxWidth: 132, height: "auto", overflow: "visible" }}
-      >
+      <svg viewBox="0 0 128 144" {...stylex.props(styles.curveGraph)}>
         <path
           d={`M${x0} ${y1} V${y0} H${x1}`}
           fill="none"
-          stroke="var(--v2-line-strong)"
           strokeWidth={1}
+          {...stylex.props(styles.curveAxis)}
         />
-        <line x1={x0} y1={y0} x2={x1} y2={y1} stroke="var(--v2-line)" strokeWidth={1} />
+        <line
+          x1={x0}
+          y1={y0}
+          x2={x1}
+          y2={y1}
+          strokeWidth={1}
+          {...stylex.props(styles.curveLinear)}
+        />
         <path
           d={`M${x0} ${y0} C${c1x} ${c1y}, ${c2x} ${c2y}, ${x1} ${y1}`}
           fill="none"
-          stroke="var(--v2-accent)"
           strokeWidth={1.75}
           strokeLinecap="round"
+          {...stylex.props(styles.curveLine)}
         />
-        <circle cx={dotX} cy={dotY} r={3.6} fill="var(--v2-accent)" />
-        <circle cx={dotX} cy={dotY} r={6.8} fill="var(--v2-accent)" opacity={0.18} />
-        <line x1={x0} y1={134} x2={x1} y2={134} stroke="var(--v2-line-strong)" strokeWidth={1} />
-        <circle cx={trackX} cy={134} r={3.3} fill="var(--v2-accent)" />
+        <circle cx={dotX} cy={dotY} r={3.6} {...stylex.props(styles.curveDot)} />
+        <circle cx={dotX} cy={dotY} r={6.8} opacity={0.18} {...stylex.props(styles.curveDot)} />
+        <line
+          x1={x0}
+          y1={134}
+          x2={x1}
+          y2={134}
+          strokeWidth={1}
+          {...stylex.props(styles.curveAxis)}
+        />
+        <circle cx={trackX} cy={134} r={3.3} {...stylex.props(styles.curveDot)} />
       </svg>
-      <span className="v2-mono" style={{ fontSize: 11, color: "var(--v2-muted)" }}>
-        {curve.token}
-      </span>
+      <span {...stylex.props(text.mono, styles.curveToken)}>{curve.token}</span>
     </button>
   );
 }
@@ -164,12 +146,9 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
   const [clickedWiki, setClickedWiki] = useState<string | null>(null);
   const replyTimersRef = useRef<number[]>([]);
 
-  useEffect(() => {
-    const timers = replyTimersRef.current;
-    return () => {
-      for (const id of timers) window.clearTimeout(id);
-    };
-  }, []);
+  useUnmount(() => {
+    for (const id of replyTimersRef.current) window.clearTimeout(id);
+  });
 
   const sendToAgent = (threadId: string) => {
     dispatchAgent({ type: "send-to-agent", ids: [threadId] });
@@ -187,130 +166,100 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
   };
 
   return (
-    <div className="v2-bento-stage">
-      <div className="v2-bento-grid">
+    <div {...stylex.props(styles.stage)}>
+      <div {...stylex.props(styles.grid)}>
         {/* ROW 1 LEFT: Controls (5 cols) */}
-        <section className="v2-bento-card v2-span-5" style={{ minHeight: 224 }}>
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 22,
-              paddingBlock: 8,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-              <button
-                type="button"
-                className="v2-icon-btn"
+        <section {...stylex.props(styles.card, styles.span5, styles.cardFirstRow)}>
+          <div {...stylex.props(styles.controls)}>
+            <div {...stylex.props(styles.controlsBar)}>
+              <IconButton
                 title="Toggle left sidebar"
-                style={{ width: 32, height: 32, borderRadius: 999, background: "var(--v2-fill)" }}
+                aria-label="Toggle left sidebar"
+                xstyle={styles.roundIconButton}
               >
                 <V2Icon name="sidebar-left" size={14} />
-              </button>
+              </IconButton>
 
-              <button
-                type="button"
-                className="v2-floating-pill"
-                onClick={() => setAgentLive((live) => !live)}
-              >
+              <FloatingPill onClick={() => setAgentLive((live) => !live)}>
                 <span
-                  className={agentLive ? "v2-pulse" : undefined}
-                  style={{
-                    width: 6,
-                    height: 6,
-                    borderRadius: "50%",
-                    background: agentLive ? "var(--v2-accent)" : "var(--v2-green)",
-                  }}
+                  {...stylex.props(
+                    styles.agentDot,
+                    agentLive && styles.agentDotLive,
+                    agentLive && motion.pulse,
+                  )}
                 />
                 <span>{agentLive ? "Claude Opus · streaming" : "Claude Opus · ready"}</span>
-              </button>
+              </FloatingPill>
 
-              <button
-                type="button"
-                className="v2-icon-btn"
+              <IconButton
                 title="Toggle right panel"
-                style={{ width: 32, height: 32, borderRadius: 999, background: "var(--v2-fill)" }}
+                aria-label="Toggle right panel"
+                xstyle={styles.roundIconButton}
               >
                 <V2Icon name="sidebar-right" size={14} />
-              </button>
+              </IconButton>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <div
-                style={{
-                  display: "inline-flex",
-                  padding: 2,
-                  borderRadius: 999,
-                  background: "var(--v2-fill)",
-                }}
-              >
+            <div {...stylex.props(styles.controlsActions)}>
+              <div {...stylex.props(styles.pillSegments)}>
                 {(["unified", "split"] as const).map((mode) => (
-                  <button
+                  <Button
                     key={mode}
-                    type="button"
-                    className="v2-btn v2-btn-ghost v2-btn-pill"
+                    variant="ghost"
+                    pill
                     onClick={() => setDiffDisplay(mode)}
-                    style={{
-                      height: 26,
-                      padding: "0 11px",
-                      fontSize: 12,
-                      background: diffDisplay === mode ? "var(--v2-menu)" : "transparent",
-                      color: diffDisplay === mode ? "var(--v2-text)" : "var(--v2-muted)",
-                      boxShadow: diffDisplay === mode ? "0 1px 2px rgb(0 0 0 / 0.14)" : "none",
-                    }}
+                    xstyle={[
+                      styles.segment,
+                      styles.segmentInPill,
+                      diffDisplay === mode && styles.segmentActive,
+                    ]}
                   >
                     {mode === "unified" ? "Unified" : "Split"}
-                  </button>
+                  </Button>
                 ))}
               </div>
 
-              <button
-                type="button"
-                className="v2-btn v2-btn-primary v2-btn-pill"
-                style={{ height: 32, padding: "0 15px", fontSize: 12.5 }}
+              <Button
+                variant="primary"
+                pill
+                xstyle={styles.send}
                 onClick={() => setAgentLive((live) => !live)}
               >
                 {agentLive ? "Running" : "Send"}
-              </button>
+              </Button>
 
-              <button
-                type="button"
-                className="v2-btn v2-btn-primary"
-                aria-label="Send"
-                style={{ width: 32, height: 32, padding: 0, borderRadius: 999 }}
-              >
+              <Button variant="primary" aria-label="Send" xstyle={styles.sendRound}>
                 <V2Icon name="arrow-up" size={14} />
-              </button>
+              </Button>
             </div>
           </div>
 
-          <div className="v2-bento-caption">
-            <strong>Controls</strong>
+          <div {...stylex.props(styles.caption)}>
+            <strong {...stylex.props(styles.captionTitle)}>Controls</strong>
           </div>
         </section>
 
         {/* ROW 1 RIGHT: Seamless Color Ramp (7 cols) */}
-        <section className="v2-bento-card v2-bento-card-flush v2-span-7" style={{ minHeight: 224 }}>
-          <div className="v2-palette-strip" aria-label={`Med ${theme} color ramp`}>
+        <section
+          {...stylex.props(styles.card, styles.cardFlush, styles.span7, styles.cardFirstRow)}
+        >
+          <div aria-label={`Med ${theme} color ramp`} {...stylex.props(styles.paletteStrip)}>
             {PALETTE_RAMP.map((band) => {
               const hex = theme === "dark" ? band.dark : band.light;
               const ink = theme === "dark" ? band.inkDark : band.inkLight;
               return (
                 <div
                   key={band.cssVar}
-                  className="v2-palette-band"
-                  style={{ background: `var(${band.cssVar})`, color: ink }}
                   title={`${band.name} · ${hex}`}
+                  {...stylex.props(
+                    styles.paletteBand,
+                    styles.paletteBandColor(hex, ink),
+                    stylex.defaultMarker(),
+                  )}
                 >
-                  <div className="v2-palette-band-label">
+                  <div {...stylex.props(styles.paletteBandLabel)}>
                     <div>{band.name}</div>
-                    <div className="v2-mono" style={{ fontSize: 9.5, opacity: 0.78 }}>
-                      {hex}
-                    </div>
+                    <div {...stylex.props(text.mono, styles.paletteBandHex)}>{hex}</div>
                   </div>
                 </div>
               );
@@ -319,130 +268,64 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
         </section>
 
         {/* ROW 2 LEFT: Typography (5 cols) */}
-        <section className="v2-bento-card v2-span-5" style={{ minHeight: 244 }}>
-          <div
-            style={{
-              flex: 1,
-              display: "grid",
-              gridTemplateColumns: "1.15fr 1fr",
-              gap: 18,
-              alignItems: "center",
-            }}
-          >
+        <section {...stylex.props(styles.card, styles.span5, styles.cardSecondRow)}>
+          <div {...stylex.props(styles.type)}>
             <div>
-              <div
-                style={{
-                  fontSize: 78,
-                  fontWeight: 650,
-                  letterSpacing: "-0.05em",
-                  lineHeight: 0.92,
-                  color: "var(--v2-text)",
-                }}
-              >
-                Aa
-              </div>
-              <div
-                className="v2-mono"
-                style={{ marginTop: 12, fontSize: 11, color: "var(--v2-faint)" }}
-              >
-                Geist
-              </div>
+              <div {...stylex.props(styles.typeHero)}>Aa</div>
+              <div {...stylex.props(text.mono, styles.typeFamily)}>Geist</div>
             </div>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: "16px 12px",
-                alignItems: "end",
-              }}
-            >
+            <div {...stylex.props(styles.typeSamples)}>
               <div>
-                <div style={{ fontSize: 28, fontWeight: 420, lineHeight: 1.05 }}>Aa</div>
-                <div style={{ marginTop: 4, fontSize: 10.5, color: "var(--v2-faint)" }}>420</div>
+                <div {...stylex.props(styles.typeSample, styles.typeSampleRegular)}>Aa</div>
+                <div {...stylex.props(styles.typeSampleLabel)}>420</div>
               </div>
               <div>
-                <div style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.05 }}>Aa</div>
-                <div style={{ marginTop: 4, fontSize: 10.5, color: "var(--v2-faint)" }}>600</div>
+                <div {...stylex.props(styles.typeSample, styles.typeSampleSemibold)}>Aa</div>
+                <div {...stylex.props(styles.typeSampleLabel)}>600</div>
               </div>
               <div>
-                <div
-                  className="v2-mono"
-                  style={{ fontSize: 26, fontWeight: 450, lineHeight: 1.05 }}
-                >
-                  01
-                </div>
-                <div style={{ marginTop: 4, fontSize: 10.5, color: "var(--v2-faint)" }}>
-                  Paper Mono
-                </div>
+                <div {...stylex.props(text.mono, styles.typeSample, styles.typeSampleMono)}>01</div>
+                <div {...stylex.props(styles.typeSampleLabel)}>Paper Mono</div>
               </div>
               <div>
-                <div
-                  className="v2-mono"
-                  style={{
-                    fontSize: 24,
-                    fontWeight: 500,
-                    lineHeight: 1.05,
-                    color: "var(--v2-green)",
-                  }}
-                >
+                <div {...stylex.props(text.mono, styles.typeSample, styles.typeSampleTabular)}>
                   +42
                 </div>
-                <div style={{ marginTop: 4, fontSize: 10.5, color: "var(--v2-faint)" }}>
-                  Tabular
-                </div>
+                <div {...stylex.props(styles.typeSampleLabel)}>Tabular</div>
               </div>
             </div>
           </div>
 
-          <div className="v2-bento-caption">
-            <strong>Typography</strong>
+          <div {...stylex.props(styles.caption)}>
+            <strong {...stylex.props(styles.captionTitle)}>Typography</strong>
           </div>
         </section>
 
         {/* ROW 2 RIGHT: Motion Curves (7 cols) */}
-        <section className="v2-bento-card v2-span-7" style={{ minHeight: 244 }}>
-          <div
-            style={{
-              flex: 1,
-              display: "grid",
-              gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-              gap: 16,
-              alignItems: "center",
-              justifyItems: "center",
-            }}
-          >
+        <section {...stylex.props(styles.card, styles.span7, styles.cardSecondRow)}>
+          <div {...stylex.props(styles.curves)}>
             {MOTION_CURVES.map((curve) => (
               <MotionCurveGraph key={curve.id} curve={curve} playToken={motionPlay} />
             ))}
           </div>
 
-          <div className="v2-bento-caption">
-            <strong>Motion</strong>
-            <button
-              type="button"
-              className="v2-btn v2-btn-ghost"
-              style={{ height: 22, padding: "0 7px", fontSize: 11.5 }}
+          <div {...stylex.props(styles.caption)}>
+            <strong {...stylex.props(styles.captionTitle)}>Motion</strong>
+            <Button
+              variant="ghost"
+              xstyle={styles.replay}
               onClick={() => setMotionPlay((n) => n + 1)}
             >
               <V2Icon name="refresh" size={11} />
               Replay
-            </button>
+            </Button>
           </div>
         </section>
 
         {/* ROW 3 LEFT: Token Input floating in open space (7 cols) */}
-        <section className="v2-bento-card v2-span-7" style={{ overflow: "visible" }}>
-          <div
-            style={{
-              flex: 1,
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "center",
-              paddingBlock: 24,
-              paddingInline: 8,
-            }}
-          >
+        <section {...stylex.props(styles.card, styles.span7, styles.cardUnclipped)}>
+          <div {...stylex.props(styles.tokenInput)}>
             <TokenInput
               state={tokenState}
               dispatch={dispatchToken}
@@ -450,33 +333,25 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
             />
           </div>
 
-          <div className="v2-bento-caption">
-            <strong>Token input</strong>
+          <div {...stylex.props(styles.caption)}>
+            <strong {...stylex.props(styles.captionTitle)}>Token input</strong>
           </div>
         </section>
 
         {/* ROW 3 RIGHT: Flat Discreet Sidebar (5 cols) */}
-        <section className="v2-bento-card v2-span-5">
-          <div
-            style={{
-              flex: 1,
-              borderRadius: 12,
-              background: "var(--v2-panel)",
-              boxShadow: "inset 0 0 0 1px var(--v2-line)",
-              padding: "10px 8px 12px",
-            }}
-          >
+        <section {...stylex.props(styles.card, styles.span5)}>
+          <div {...stylex.props(styles.sidebar)}>
             <SidebarList state={sidebarState} dispatch={dispatchSidebar} />
           </div>
 
-          <div className="v2-bento-caption">
-            <strong>Sidebar</strong>
+          <div {...stylex.props(styles.caption)}>
+            <strong {...stylex.props(styles.captionTitle)}>Sidebar</strong>
           </div>
         </section>
 
         {/* ROW 4 LEFT: Local Agent Comments (6 cols) */}
-        <section className="v2-bento-card v2-span-6">
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 12 }}>
+        <section {...stylex.props(styles.card, styles.span6)}>
+          <div {...stylex.props(styles.threads)}>
             {agentComments.map((thread: AgentCommentThread) => (
               <AgentCommentCard
                 key={thread.id}
@@ -496,14 +371,14 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
             ))}
           </div>
 
-          <div className="v2-bento-caption">
-            <strong>Agent comments</strong>
+          <div {...stylex.props(styles.caption)}>
+            <strong {...stylex.props(styles.captionTitle)}>Agent comments</strong>
           </div>
         </section>
 
         {/* ROW 4 RIGHT: GitHub PR Comments — flat Slack threads + collapsed resolved (6 cols) */}
-        <section className="v2-bento-card v2-span-6">
-          <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 12 }}>
+        <section {...stylex.props(styles.card, styles.span6)}>
+          <div {...stylex.props(styles.threads)}>
             {ghReview.threads.map((thread) => (
               <GitHubCommentCard
                 key={thread.id}
@@ -523,23 +398,15 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
             ))}
           </div>
 
-          <div className="v2-bento-caption">
-            <strong>GitHub comments</strong>
+          <div {...stylex.props(styles.caption)}>
+            <strong {...stylex.props(styles.captionTitle)}>GitHub comments</strong>
           </div>
         </section>
 
         {/* ROW 5 FULL WIDTH: Diff Modes (12 cols) */}
-        <section className="v2-bento-card v2-span-12">
-          <div style={{ marginBottom: 18 }}>
-            <div
-              style={{
-                display: "inline-flex",
-                gap: 2,
-                padding: 2,
-                borderRadius: 8,
-                background: "var(--v2-fill)",
-              }}
-            >
+        <section {...stylex.props(styles.card, styles.span12)}>
+          <div {...stylex.props(styles.diffModes)}>
+            <div {...stylex.props(styles.segments)}>
               {(
                 [
                   { id: "guided", label: "Guided review" },
@@ -547,22 +414,14 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
                   { id: "commit", label: "Commit diff" },
                 ] as const
               ).map((item) => (
-                <button
+                <Button
                   key={item.id}
-                  type="button"
-                  className="v2-btn v2-btn-ghost"
-                  style={{
-                    height: 26,
-                    padding: "0 10px",
-                    fontSize: 12,
-                    background: diffMode === item.id ? "var(--v2-menu)" : "transparent",
-                    color: diffMode === item.id ? "var(--v2-text)" : "var(--v2-muted)",
-                    boxShadow: diffMode === item.id ? "0 1px 2px rgb(0 0 0 / 0.14)" : "none",
-                  }}
+                  variant="ghost"
+                  xstyle={[styles.segment, diffMode === item.id && styles.segmentActive]}
                   onClick={() => setDiffMode(item.id)}
                 >
                   {item.label}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -615,41 +474,264 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
 
           {diffMode === "commit" && <CommitDiffView commit={SAMPLE_COMMIT_DIFF} />}
 
-          <div className="v2-bento-caption">
-            <strong>Diffs</strong>
+          <div {...stylex.props(styles.caption)}>
+            <strong {...stylex.props(styles.captionTitle)}>Diffs</strong>
           </div>
         </section>
 
         {/* ROW 6 LEFT: Prose & Diagrams (7 cols) */}
-        <section className="v2-bento-card v2-span-7">
-          <div style={{ flex: 1 }}>
+        <section {...stylex.props(styles.card, styles.span7)}>
+          <div {...stylex.props(styles.fill)}>
             <MarkdownSurface
               markdown={SAMPLE_OBSIDIAN_NOTES[0]?.markdown ?? ""}
               onWikiLink={(target) => setClickedWiki(target)}
             />
-            {clickedWiki && (
-              <div style={{ marginTop: 10, fontSize: 12, color: "var(--v2-muted)" }}>
-                Opened {clickedWiki}
-              </div>
-            )}
+            {clickedWiki && <div {...stylex.props(styles.wikiNote)}>Opened {clickedWiki}</div>}
           </div>
 
-          <div className="v2-bento-caption">
-            <strong>Prose & diagrams</strong>
+          <div {...stylex.props(styles.caption)}>
+            <strong {...stylex.props(styles.captionTitle)}>Prose & diagrams</strong>
           </div>
         </section>
 
         {/* ROW 6 RIGHT: Dashboard (5 cols) */}
-        <section className="v2-bento-card v2-span-5">
-          <div style={{ flex: 1 }}>
+        <section {...stylex.props(styles.card, styles.span5)}>
+          <div {...stylex.props(styles.fill)}>
             <DashboardPanel spec={SAMPLE_DASHBOARD} />
           </div>
 
-          <div className="v2-bento-caption">
-            <strong>Dashboard</strong>
+          <div {...stylex.props(styles.caption)}>
+            <strong {...stylex.props(styles.captionTitle)}>Dashboard</strong>
           </div>
         </section>
       </div>
     </div>
   );
 }
+
+const narrow = "@container (max-width: 860px)";
+
+const styles = stylex.create({
+  // The motion-curve graph: a button that replays its own curve.
+  curve: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: 6,
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: "transparent",
+    cursor: "pointer",
+    color: tokens.text,
+    minWidth: 0,
+  },
+  curveGraph: { width: "100%", maxWidth: 132, height: "auto", overflow: "visible" },
+  curveAxis: { stroke: tokens.lineStrong },
+  curveLinear: { stroke: tokens.line },
+  curveLine: { stroke: tokens.accent },
+  curveDot: { fill: tokens.accent },
+  curveToken: { fontSize: 11, color: tokens.muted },
+
+  // The bento: a stage that is a container, a 12-column grid, and its cards.
+  stage: {
+    containerType: "inline-size",
+    backgroundColor: tokens.bentoBg,
+    paddingTop: 36,
+    paddingInline: 32,
+    paddingBottom: 64,
+  },
+  grid: {
+    maxWidth: 1180,
+    marginBlock: 0,
+    marginInline: "auto",
+    display: "grid",
+    gridTemplateColumns: "repeat(12, minmax(0, 1fr))",
+    gap: { default: 20, [narrow]: 16 },
+  },
+  span5: { gridColumn: { default: "span 5", [narrow]: "span 12" } },
+  span6: { gridColumn: { default: "span 6", [narrow]: "span 12" } },
+  span7: { gridColumn: { default: "span 7", [narrow]: "span 12" } },
+  span12: { gridColumn: "span 12" },
+  card: {
+    position: "relative",
+    display: "flex",
+    flexDirection: "column",
+    borderRadius: radius.xl,
+    backgroundColor: tokens.bentoCard,
+    boxShadow: tokens.shadowCard,
+    paddingTop: 30,
+    paddingInline: 32,
+    paddingBottom: 22,
+    overflow: "hidden",
+    minWidth: 0,
+  },
+  cardFlush: { paddingTop: 0, paddingInline: 0, paddingBottom: 0 },
+  cardFirstRow: { minHeight: 224 },
+  cardSecondRow: { minHeight: 244 },
+  // The token input's menu opens past the card's edge.
+  cardUnclipped: { overflow: "visible" },
+  caption: {
+    marginTop: "auto",
+    paddingTop: 22,
+    display: "flex",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    gap: 12,
+    fontSize: 12,
+    color: tokens.faint,
+  },
+  captionTitle: { fontWeight: 500, color: tokens.muted },
+  fill: { flex: "1" },
+
+  // Controls.
+  controls: {
+    flex: "1",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 22,
+    paddingBlock: 8,
+  },
+  controlsBar: { display: "flex", alignItems: "center", gap: 14 },
+  controlsActions: { display: "flex", alignItems: "center", gap: 10 },
+  roundIconButton: {
+    width: 32,
+    height: 32,
+    borderRadius: radius.pill,
+    backgroundColor: tokens.fill,
+  },
+  agentDot: {
+    width: 6,
+    height: 6,
+    borderRadius: "50%",
+    backgroundColor: tokens.green,
+  },
+  agentDotLive: { backgroundColor: tokens.accent },
+  pillSegments: {
+    display: "inline-flex",
+    padding: 2,
+    borderRadius: radius.pill,
+    backgroundColor: tokens.fill,
+  },
+  segments: {
+    display: "inline-flex",
+    gap: 2,
+    padding: 2,
+    borderRadius: 8,
+    backgroundColor: tokens.fill,
+  },
+  // Plain values: a segment does not change when it is hovered.
+  segment: {
+    height: 26,
+    paddingInline: 10,
+    fontSize: 12,
+    backgroundColor: "transparent",
+    color: tokens.muted,
+    boxShadow: "none",
+  },
+  segmentInPill: { paddingInline: 11 },
+  segmentActive: {
+    backgroundColor: tokens.menu,
+    color: tokens.text,
+    boxShadow: "0 1px 2px rgb(0 0 0 / 0.14)",
+  },
+  send: { height: 32, paddingInline: 15, fontSize: 12.5 },
+  sendRound: { width: 32, height: 32, paddingInline: 0, borderRadius: radius.pill },
+  replay: { height: 22, paddingInline: 7, fontSize: 11.5 },
+
+  // The colour ramp: full-bleed bands; a band's label shows when it is hovered.
+  paletteStrip: {
+    display: "grid",
+    gridAutoFlow: "column",
+    gridAutoColumns: "1fr",
+    width: "100%",
+    height: "100%",
+    minHeight: 176,
+  },
+  paletteBand: {
+    position: "relative",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "flex-end",
+    paddingBlock: 12,
+    paddingInline: 10,
+    cursor: "default",
+  },
+  paletteBandColor: (bg: string, ink: string) => ({ backgroundColor: bg, color: ink }),
+  paletteBandLabel: {
+    fontSize: 10.5,
+    fontWeight: 500,
+    letterSpacing: "0.01em",
+    opacity: { default: 0, [stylex.when.ancestor(":hover")]: 1 },
+    transform: {
+      default: "translateY(3px)",
+      [stylex.when.ancestor(":hover")]: "translateY(0)",
+    },
+    transitionProperty: "opacity, transform",
+    transitionDuration: "150ms",
+    transitionTimingFunction: ease.out,
+  },
+  paletteBandHex: { fontSize: 9.5, opacity: 0.78 },
+
+  // Typography.
+  type: {
+    flex: "1",
+    display: "grid",
+    gridTemplateColumns: "1.15fr 1fr",
+    gap: 18,
+    alignItems: "center",
+  },
+  typeHero: {
+    fontSize: 78,
+    fontWeight: 650,
+    letterSpacing: "-0.05em",
+    lineHeight: 0.92,
+    color: tokens.text,
+  },
+  typeFamily: { marginTop: 12, fontSize: 11, color: tokens.faint },
+  typeSamples: {
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
+    rowGap: 16,
+    columnGap: 12,
+    alignItems: "end",
+  },
+  typeSample: { lineHeight: 1.05 },
+  typeSampleRegular: { fontSize: 28, fontWeight: 420 },
+  typeSampleSemibold: { fontSize: 28, fontWeight: 600 },
+  typeSampleMono: { fontSize: 26, fontWeight: 450 },
+  typeSampleTabular: { fontSize: 24, fontWeight: 500, color: tokens.green },
+  typeSampleLabel: { marginTop: 4, fontSize: 10.5, color: tokens.faint },
+
+  // Motion.
+  curves: {
+    flex: "1",
+    display: "grid",
+    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+    gap: 16,
+    alignItems: "center",
+    justifyItems: "center",
+  },
+
+  tokenInput: {
+    flex: "1",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "center",
+    paddingBlock: 24,
+    paddingInline: 8,
+  },
+  sidebar: {
+    flex: "1",
+    borderRadius: 12,
+    backgroundColor: tokens.panel,
+    boxShadow: `inset 0 0 0 1px ${tokens.line}`,
+    paddingTop: 10,
+    paddingInline: 8,
+    paddingBottom: 12,
+  },
+  threads: { flex: "1", display: "flex", flexDirection: "column", gap: 12 },
+  diffModes: { marginBottom: 18 },
+  wikiNote: { marginTop: 10, fontSize: 12, color: tokens.muted },
+});

@@ -1,85 +1,49 @@
-import { useEffect, useState } from "react";
-import { V2Icon } from "../theme/icons";
-import type { MedThemeMode } from "../theme/tokens";
-import "../theme/v2.css";
-import { ElementsTab } from "./ElementsTab";
-import { FlowsTab } from "./FlowsTab";
+import * as stylex from "@stylexjs/stylex";
+import { useState } from "react";
+import { ElementsTab } from "@/v2/design/ElementsTab";
+import { FlowsTab } from "@/v2/design/FlowsTab";
+import { IconButton } from "@/v2/primitives/controls";
+import { V2Icon } from "@/v2/theme/icons";
+import { ThemeScope } from "@/v2/theme/ThemeScope";
+import type { MedThemeMode } from "@/v2/theme/tokens";
+import { font, tokens } from "@/v2/theme/tokens.stylex";
 
 type DesignTab = "elements" | "flows";
 type ThemeStage = MedThemeMode | "split";
+
+const TABS = [
+  { id: "elements", label: "Elements" },
+  { id: "flows", label: "Core Flows" },
+] as const;
+
+const STAGES = [
+  { id: "dark", label: "Dark", icon: "moon" },
+  { id: "light", label: "Light", icon: "sun" },
+  { id: "split", label: "Split", icon: "split" },
+] as const;
 
 export default function DesignPage() {
   const [tab, setTab] = useState<DesignTab>("elements");
   const [stage, setStage] = useState<ThemeStage>("dark");
   const [resetKey, setResetKey] = useState(0);
 
-  useEffect(() => {
-    document.title = "Med · Design";
-  }, []);
-
   const outerTheme: MedThemeMode = stage === "light" ? "light" : "dark";
 
   return (
-    <div
-      className="v2-scope"
-      data-med-theme={outerTheme}
-      style={{
-        minHeight: "100vh",
-        display: "flex",
-        flexDirection: "column",
-        background: tab === "elements" ? "var(--v2-bento-bg)" : "var(--v2-canvas)",
-        color: "var(--v2-text)",
-      }}
-    >
-      {/* Quiet sticky header */}
-      <header
-        style={{
-          position: "sticky",
-          top: 0,
-          zIndex: 40,
-          height: 46,
-          padding: "0 20px",
-          borderBottom: "1px solid var(--v2-line)",
-          background: "color-mix(in srgb, var(--v2-panel) 92%, transparent)",
-          backdropFilter: "blur(12px)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 16,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <a
-            href="/sources"
-            style={{
-              fontSize: 12.5,
-              color: "var(--v2-muted)",
-              textDecoration: "none",
-              fontWeight: 480,
-            }}
-          >
+    <ThemeScope theme={outerTheme} xstyle={[styles.page, tab === "elements" && styles.pageBento]}>
+      <header {...stylex.props(styles.header)}>
+        <div {...stylex.props(styles.headerStart)}>
+          <a href="/sources" {...stylex.props(styles.back)}>
             ← Med
           </a>
-          <span style={{ fontWeight: 600, fontSize: 13.5, letterSpacing: "-0.015em" }}>Design</span>
+          <span {...stylex.props(styles.title)}>Design</span>
 
-          {/* Two top-level tabs: Elements | Core Flows */}
           <div
             role="tablist"
             aria-label="Design workbench views"
-            style={{
-              display: "inline-flex",
-              padding: 2,
-              borderRadius: 8,
-              background: "var(--v2-fill)",
-              gap: 2,
-            }}
+            {...stylex.props(styles.segments)}
           >
-            {(
-              [
-                { id: "elements", label: "Elements" },
-                { id: "flows", label: "Core Flows" },
-              ] as const
-            ).map((item) => {
+            {TABS.map((item) => {
               const active = tab === item.id;
               return (
                 <button
@@ -91,19 +55,7 @@ export default function DesignPage() {
                     setTab(item.id);
                     if (item.id === "flows" && stage === "split") setStage("dark");
                   }}
-                  style={{
-                    height: 24,
-                    padding: "0 10px",
-                    border: 0,
-                    borderRadius: 6,
-                    background: active ? "var(--v2-menu)" : "transparent",
-                    color: active ? "var(--v2-text)" : "var(--v2-muted)",
-                    boxShadow: active ? "0 1px 2px rgb(0 0 0 / 0.14)" : "none",
-                    fontFamily: "var(--v2-font-ui)",
-                    fontSize: 12,
-                    fontWeight: active ? 550 : 480,
-                    cursor: "pointer",
-                  }}
+                  {...stylex.props(styles.segment, active && styles.segmentActive)}
                 >
                   {item.label}
                 </button>
@@ -112,101 +64,132 @@ export default function DesignPage() {
           </div>
         </div>
 
-        {/* Theme switcher: Dark | Light | Split + Reset */}
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <div
-            role="group"
-            aria-label="Theme preview"
-            style={{
-              display: "inline-flex",
-              padding: 2,
-              borderRadius: 8,
-              background: "var(--v2-fill)",
-              gap: 2,
-            }}
-          >
-            {(
-              [
-                { id: "dark", label: "Dark", icon: "moon" },
-                { id: "light", label: "Light", icon: "sun" },
-                ...(tab === "elements"
-                  ? [{ id: "split" as const, label: "Split", icon: "split" as const }]
-                  : []),
-              ] as const
-            ).map((opt) => {
-              const active = stage === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setStage(opt.id)}
-                  style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 5,
-                    height: 24,
-                    padding: "0 9px",
-                    border: 0,
-                    borderRadius: 6,
-                    background: active ? "var(--v2-menu)" : "transparent",
-                    color: active ? "var(--v2-text)" : "var(--v2-muted)",
-                    boxShadow: active ? "0 1px 2px rgb(0 0 0 / 0.14)" : "none",
-                    fontFamily: "var(--v2-font-ui)",
-                    fontSize: 12,
-                    fontWeight: active ? 550 : 480,
-                    cursor: "pointer",
-                  }}
-                >
-                  <V2Icon name={opt.icon} size={12} />
-                  {opt.label}
-                </button>
-              );
-            })}
+        <div {...stylex.props(styles.headerEnd)}>
+          <div role="group" aria-label="Theme preview" {...stylex.props(styles.segments)}>
+            {/* Split shows both themes side by side; only Elements has room for it. */}
+            {STAGES.filter((option) => option.id !== "split" || tab === "elements").map(
+              (option) => {
+                const active = stage === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setStage(option.id)}
+                    {...stylex.props(
+                      styles.segment,
+                      styles.segmentIcon,
+                      active && styles.segmentActive,
+                    )}
+                  >
+                    <V2Icon name={option.icon} size={12} />
+                    {option.label}
+                  </button>
+                );
+              },
+            )}
           </div>
 
-          <button
-            type="button"
-            className="v2-icon-btn"
-            onClick={() => setResetKey((k) => k + 1)}
+          <IconButton
+            onClick={() => setResetKey((key) => key + 1)}
             title="Reset interactive fixture state"
             aria-label="Reset interactive fixture state"
           >
             <V2Icon name="refresh" size={13} />
-          </button>
+          </IconButton>
         </div>
       </header>
 
-      {/* Main workbench body */}
-      <div key={resetKey} style={{ flex: 1 }}>
-        {tab === "elements" ? (
-          stage === "split" ? (
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }}>
-              <div
-                className="v2-scope"
-                data-med-theme="light"
-                style={{
-                  borderRight: "1px solid var(--v2-line)",
-                  minWidth: 0,
-                  overflowX: "hidden",
-                }}
-              >
-                <ElementsTab theme="light" />
-              </div>
-              <div
-                className="v2-scope"
-                data-med-theme="dark"
-                style={{ minWidth: 0, overflowX: "hidden" }}
-              >
-                <ElementsTab theme="dark" />
-              </div>
-            </div>
-          ) : (
-            <ElementsTab theme={stage === "dark" ? "dark" : "light"} />
-          )
-        ) : (
+      <div key={resetKey} {...stylex.props(styles.body)}>
+        {tab === "flows" ? (
           <FlowsTab />
+        ) : stage === "split" ? (
+          <div {...stylex.props(styles.split)}>
+            <ThemeScope theme="light" xstyle={[styles.half, styles.halfStart]}>
+              <ElementsTab theme="light" />
+            </ThemeScope>
+            <ThemeScope theme="dark" xstyle={styles.half}>
+              <ElementsTab theme="dark" />
+            </ThemeScope>
+          </div>
+        ) : (
+          <ElementsTab theme={outerTheme} />
         )}
       </div>
-    </div>
+    </ThemeScope>
   );
 }
+
+const styles = stylex.create({
+  page: {
+    minHeight: "100vh",
+    display: "flex",
+    flexDirection: "column",
+  },
+  pageBento: { backgroundColor: tokens.bentoBg },
+  header: {
+    position: "sticky",
+    top: 0,
+    zIndex: 40,
+    height: 46,
+    paddingBlock: 0,
+    paddingInline: 20,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: tokens.line,
+    backgroundColor: `color-mix(in srgb, ${tokens.panel} 92%, transparent)`,
+    backdropFilter: "blur(12px)",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 16,
+  },
+  headerStart: { display: "flex", alignItems: "center", gap: 14 },
+  headerEnd: { display: "flex", alignItems: "center", gap: 6 },
+  back: {
+    fontSize: 12.5,
+    color: tokens.muted,
+    textDecoration: "none",
+    fontWeight: 480,
+  },
+  title: { fontWeight: 600, fontSize: 13.5, letterSpacing: "-0.015em" },
+  segments: {
+    display: "inline-flex",
+    padding: 2,
+    borderRadius: 8,
+    backgroundColor: tokens.fill,
+    gap: 2,
+  },
+  segment: {
+    height: 24,
+    paddingBlock: 0,
+    paddingInline: 10,
+    borderWidth: 0,
+    borderRadius: 6,
+    backgroundColor: "transparent",
+    color: tokens.muted,
+    fontFamily: font.ui,
+    fontSize: 12,
+    fontWeight: 480,
+    cursor: "pointer",
+  },
+  segmentIcon: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 5,
+    paddingInline: 9,
+  },
+  segmentActive: {
+    backgroundColor: tokens.menu,
+    color: tokens.text,
+    boxShadow: "0 1px 2px rgb(0 0 0 / 0.14)",
+    fontWeight: 550,
+  },
+  body: { flex: "1" },
+  split: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" },
+  half: { minWidth: 0, overflowX: "hidden" },
+  halfStart: {
+    borderRightWidth: 1,
+    borderRightStyle: "solid",
+    borderRightColor: tokens.line,
+  },
+});
