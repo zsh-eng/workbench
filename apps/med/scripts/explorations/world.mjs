@@ -276,7 +276,10 @@ test("filters by region", () => {
     say: "Search now ignores case, ranks names that start with your text first, and takes `region:` filters, such as `tide sa region:atlantic`. The parser is in `src/filters.ts`. All 6 tests pass.",
   },
   { end: true },
-  { user: "Accents still fail: alesund does not find Ålesund. Can you check?" },
+  {
+    // Two lines and a type: a prompt is plain text, so both show as typed.
+    user: "Accents still fail: alesund does not find Ålesund.\nIs the Map<string, Station> keyed by the name as typed? Can you check?",
+  },
   {
     think:
       "fold() only lowercases. Ålesund needs Unicode decomposition, then the combining marks removed.",

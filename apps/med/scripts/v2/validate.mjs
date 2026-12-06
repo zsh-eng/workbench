@@ -505,6 +505,16 @@ const groups = {
       );
     await page.locator('button[aria-pressed][aria-label="Thread inspector"]').click();
 
+    // What the user typed is plain text: its `<tag>` and its line break show.
+    const typed = await page
+      .locator('[data-role="user"]', { hasText: "Accents still fail" })
+      .allTextContents();
+    check(
+      "thread: a message keeps its tag and its line break",
+      typed.some((text) => text.includes("Ålesund.\nIs the Map<string, Station> keyed")),
+      JSON.stringify(typed).slice(0, 160),
+    );
+
     // New thread: the prompt has the focus; the new thread takes the selection and keeps it.
     await page.getByRole("button", { name: "New", exact: true }).click();
     await page.waitForTimeout(300);
@@ -655,6 +665,44 @@ const groups = {
     const virtual = await page.locator('[data-virtualized="true"]').count();
     results.push(`INFO design: ${virtual} virtualized thread(s) on the Elements tab`);
     await page.screenshot({ path: join(out, "design.png") });
+
+    // Markdown: the note on the Elements tab holds what classic Med draws.
+    const prose = page.locator('[data-slot="markdown-surface"]', { has: page.locator("table") });
+    await prose.locator('[data-slot="formula"][data-drawn="true"]').waitFor();
+    const drawn = await prose.evaluate((surface) => ({
+      cells: [...surface.querySelectorAll("th")].map((cell) => getComputedStyle(cell).textAlign),
+      boxes: [...surface.querySelectorAll('input[type="checkbox"]')].map((box) => box.checked),
+      nested: surface.querySelectorAll("ol ul li").length,
+      deleted: surface.querySelector("del")?.textContent,
+      link: surface.querySelector('a[target="_blank"]')?.getAttribute("rel"),
+      fold: surface.querySelector("details summary")?.textContent,
+      note: surface.querySelector(":scope > section li")?.textContent?.trim(),
+      wiki: surface.querySelectorAll("[data-md-wiki]").length,
+    }));
+    check(
+      "markdown: a table, a task list, a nested list, a fold, a footnote, math",
+      drawn.cells.join() === "left,left,right" &&
+        drawn.boxes.join() === "true,false" &&
+        drawn.nested === 1 &&
+        drawn.deleted === "a deleted word" &&
+        drawn.link === "noopener noreferrer" &&
+        drawn.fold === "A fold" &&
+        drawn.note?.startsWith("A footnote goes to the end") &&
+        drawn.wiki === 2,
+      JSON.stringify(drawn),
+    );
+    // A footnote's mark goes to the footnote, in this note and not by the page's address.
+    await prose.locator("sup a").click();
+    check(
+      "markdown: a footnote's mark keeps the page's address",
+      new URL(page.url()).hash === "",
+      page.url(),
+    );
+    await prose.locator("[data-md-wiki]").first().click();
+    check(
+      "markdown: a wiki link opens its note",
+      (await page.getByText("Opened Enterprise-GH").count()) === 1,
+    );
 
     // A resolved thread: its line opens it, and the same line, as the card's
     // head, folds it again.

@@ -1,0 +1,510 @@
+import * as stylex from "@stylexjs/stylex";
+import { createElement, Fragment, type ReactNode } from "react";
+import {
+  isWikiAddress,
+  wikiTarget,
+  classesOf,
+  languageOf,
+  textOf,
+  type MarkdownElement,
+  type MarkdownNode,
+} from "@/v2/behaviors/markdown";
+import { Formula } from "@/v2/primitives/markdown/Formula";
+import { MermaidDiagram } from "@/v2/primitives/markdown/MermaidDiagram";
+import { tooltip } from "@/v2/primitives/Tooltip";
+import { V2Icon } from "@/v2/theme/icons";
+import { text } from "@/v2/theme/shared";
+import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
+
+/**
+ * What a block needs from its surface, as plain values: a block is drawn
+ * again only when one of them changes. A link says what it opens in a
+ * `data-md-*` attribute, and the surface's one click handler opens it.
+ */
+export interface NodeContext {
+  /** Before every id, so that two documents on a page do not share one. */
+  idPrefix: string;
+  /** A `[[wiki link]]` opens a note. Otherwise its address is not one that Med opens. */
+  wikiLinks: boolean;
+  /** A relative link opens a file. Otherwise it is text. */
+  fileLinks: boolean;
+  /** The note that the images of a vault are read for. */
+  vaultDocument?: string;
+  /** How many lists are around the node. */
+  listDepth: number;
+}
+
+/**
+ * The URL that an image loads from, as classic Med decides it
+ * (`web/markdown/images.ts`): another site's https image, a small data image,
+ * or a vault's image through the host. Any other source is not loaded.
+ */
+function imageUrl(raw: string, vaultDocument: string | undefined): string | undefined {
+  if (isWikiAddress(raw)) {
+    const href = wikiTarget(raw);
+    return vaultDocument && href !== undefined
+      ? `/api/vault/image?${new URLSearchParams({ document: vaultDocument, href, syntax: "wiki" })}`
+      : undefined;
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const url = new URL(raw);
+      return url.origin === location.origin ? undefined : url.href;
+    } catch {
+      return undefined;
+    }
+  }
+  if (
+    /^data:image\/(png|jpeg|gif|webp|avif);base64,[a-z\d+/=\s]+$/i.test(raw) &&
+    raw.length < 2_000_000
+  )
+    return raw;
+  if (vaultDocument && !/^(?:[a-z][\w+.-]*:|\/)/i.test(raw))
+    return `/api/vault/image?${new URLSearchParams({ document: vaultDocument, href: raw, syntax: "markdown" })}`;
+  return undefined;
+}
+
+function image(node: MarkdownElement, key: number, context: NodeContext): ReactNode {
+  const raw = String(node.properties.src ?? "");
+  const alt = String(node.properties.alt ?? "");
+  const url = imageUrl(raw, context.vaultDocument);
+  if (!url)
+    return (
+      <span key={key} {...tooltip("This image is not loaded")} {...stylex.props(styles.imageNone)}>
+        {alt || raw}
+      </span>
+    );
+  const width = Number(node.properties.width) || undefined;
+  const height = Number(node.properties.height) || undefined;
+  return (
+    <img
+      key={key}
+      src={url}
+      alt={alt}
+      width={width}
+      height={height}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      {...stylex.props(styles.image)}
+    />
+  );
+}
+
+function link(node: MarkdownElement, key: number, context: NodeContext): ReactNode {
+  const href = String(node.properties.href ?? "");
+  const inside = renderNodes(node.children, context);
+  const id = node.properties.id ? context.idPrefix + String(node.properties.id) : undefined;
+  // Raw HTML never renders, and only these schemes leave the window.
+  if (/^(https?:|mailto:)/i.test(href))
+    return (
+      <a
+        key={key}
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        {...stylex.props(styles.link)}
+      >
+        {inside}
+      </a>
+    );
+  const note = context.wikiLinks ? wikiTarget(href) : undefined;
+  if (note !== undefined)
+    return (
+      <button key={key} type="button" data-md-wiki={note} {...stylex.props(styles.wikiLink)}>
+        <V2Icon name="note" size={11} xstyle={styles.wikiLinkIcon} />
+        {inside}
+      </button>
+    );
+  if (href.startsWith("#")) {
+    // A footnote's own id, or a heading by its words.
+    const name = href.slice(1);
+    const target =
+      context.idPrefix +
+      (/^(?:user-content-|fn-|fnref-|footnote-label)/.test(name)
+        ? name
+        : `md-${name.replace(/^md-/, "")}`);
+    return (
+      <a
+        key={key}
+        id={id}
+        href={`#${target}`}
+        data-md-anchor={target}
+        aria-label={node.properties.ariaLabel ? String(node.properties.ariaLabel) : undefined}
+        {...stylex.props(styles.link)}
+      >
+        {inside}
+      </a>
+    );
+  }
+  if (href && context.fileLinks && !/^(?:[a-z][a-z\d+.-]*:|\/)/i.test(href))
+    return (
+      <button key={key} type="button" data-md-file={href} {...stylex.props(styles.fileLink)}>
+        {inside}
+      </button>
+    );
+  // A link that Med cannot open here is its words.
+  return (
+    <span
+      key={key}
+      {...tooltip(href && !isWikiAddress(href) ? `Relative link: ${href}` : undefined)}
+    >
+      {inside}
+    </span>
+  );
+}
+
+function codeBlock(node: MarkdownElement, key: number): ReactNode {
+  const code = node.children.find(
+    (child): child is MarkdownElement => child.type === "element" && child.tagName === "code",
+  );
+  const language = code ? languageOf(code) : "text";
+  const source = textOf(node).replace(/\n$/, "");
+  if (language === "mermaid") return <MermaidDiagram key={key} source={source} />;
+  if (language === "math") return <Formula key={key} tex={source} display />;
+  return (
+    <div key={key} data-slot="code-block" data-language={language} {...stylex.props(styles.code)}>
+      <div {...stylex.props(text.mono, styles.codeLanguage)}>{language}</div>
+      <pre {...stylex.props(text.mono, styles.codeSource)}>{source}</pre>
+    </div>
+  );
+}
+
+/** The elements of a list or of a table's part: the line breaks between them are not text. */
+const withoutSpace = (nodes: readonly MarkdownNode[]) =>
+  nodes.filter((node) => node.type !== "text" || node.value.trim() !== "");
+
+/** One node of a document as React, with the type and the rhythm of prose. */
+function renderNode(node: MarkdownNode, key: number, context: NodeContext): ReactNode {
+  if (node.type === "text") return node.value;
+  if (node.type !== "element") return null;
+  const { tagName, properties } = node;
+  const classes = classesOf(node);
+  const id = properties.id ? context.idPrefix + String(properties.id) : undefined;
+  const plain = (
+    tag: string,
+    style: stylex.StyleXStyles,
+    more?: Record<string, unknown>,
+    children: ReactNode[] = renderNodes(node.children, context),
+  ) => createElement(tag, { key, ...stylex.props(style), ...more }, ...children);
+
+  switch (tagName) {
+    case "p":
+      return plain("p", styles.paragraph);
+    case "h1":
+    case "h2":
+    case "h3":
+    case "h4":
+    case "h5":
+    case "h6": {
+      // The name of the footnotes is for a screen reader; the section says it.
+      if (classes.includes("sr-only")) return null;
+      const level =
+        tagName === "h1"
+          ? styles.heading1
+          : tagName === "h2"
+            ? styles.heading2
+            : tagName === "h3"
+              ? styles.heading3
+              : styles.heading4;
+      return plain(tagName, [styles.heading, level], { id });
+    }
+    case "ul":
+    case "ol": {
+      const inner = { ...context, listDepth: context.listDepth + 1 };
+      return plain(
+        tagName,
+        [
+          styles.list,
+          context.listDepth > 0 && styles.listInList,
+          classes.includes("contains-task-list") && styles.taskList,
+        ],
+        { start: typeof properties.start === "number" ? properties.start : undefined },
+        renderNodes(withoutSpace(node.children), inner),
+      );
+    }
+    case "li":
+      return plain("li", [styles.item, classes.includes("task-list-item") && styles.task], { id });
+    case "input":
+      return (
+        <input
+          key={key}
+          type="checkbox"
+          checked={Boolean(properties.checked)}
+          disabled
+          readOnly
+          {...stylex.props(styles.checkbox)}
+        />
+      );
+    case "blockquote":
+      return plain("blockquote", styles.quote);
+    case "strong":
+      return plain("strong", styles.strong);
+    case "em":
+      return plain("em", styles.emphasis);
+    case "del":
+    case "s":
+      return plain("del", styles.deleted);
+    case "kbd":
+      return plain("kbd", styles.key);
+    case "sub":
+      return plain("sub", styles.small);
+    case "sup":
+      return plain("sup", styles.small);
+    case "hr":
+      return plain("hr", styles.rule, undefined, []);
+    case "br":
+      return <br key={key} />;
+    case "wbr":
+      return <wbr key={key} />;
+    case "table":
+      return (
+        <div key={key} {...stylex.props(styles.tableScroll)}>
+          <table {...stylex.props(styles.table)}>
+            {renderNodes(withoutSpace(node.children), context)}
+          </table>
+        </div>
+      );
+    case "thead":
+    case "tbody":
+    case "tr":
+      return plain(
+        tagName,
+        styles.tablePart,
+        undefined,
+        renderNodes(withoutSpace(node.children), context),
+      );
+    case "th":
+    case "td":
+      return plain(tagName, [
+        styles.cell,
+        tagName === "th" && styles.cellHead,
+        properties.align === "center" && styles.cellCentre,
+        properties.align === "right" && styles.cellRight,
+      ]);
+    case "details":
+      return plain("details", styles.fold, { open: properties.open === true ? true : undefined });
+    case "summary":
+      return plain("summary", styles.foldSummary);
+    case "section":
+      return plain("section", classes.includes("footnotes") ? styles.footnotes : styles.section);
+    case "a":
+      return link(node, key, context);
+    case "img":
+      return image(node, key, context);
+    case "pre":
+      return codeBlock(node, key);
+    case "code":
+      if (classes.includes("language-math"))
+        return <Formula key={key} tex={textOf(node)} display={classes.includes("math-display")} />;
+      return plain("code", [text.mono, styles.inlineCode]);
+    // Raw HTML that renders nothing.
+    case "template":
+      return null;
+    default:
+      return <Fragment key={key}>{renderNodes(node.children, context)}</Fragment>;
+  }
+}
+
+export function renderNodes(nodes: readonly MarkdownNode[], context: NodeContext): ReactNode[] {
+  return nodes.map((node, index) => renderNode(node, index, context));
+}
+
+const styles = stylex.create({
+  paragraph: {
+    marginTop: 0,
+    marginInline: 0,
+    marginBottom: { default: 10, ":last-child": 0 },
+  },
+  heading: {
+    marginTop: { default: 16, ":first-child": 0 },
+    marginInline: 0,
+    marginBottom: 8,
+    fontWeight: 600,
+    letterSpacing: "-0.02em",
+    lineHeight: 1.3,
+  },
+  heading1: { fontSize: 17 },
+  heading2: { fontSize: 14.5 },
+  heading3: { fontSize: 13.5 },
+  heading4: { fontSize: 13.5, color: tokens.muted },
+
+  strong: { fontWeight: 600 },
+  emphasis: { fontStyle: "italic" },
+  deleted: { color: tokens.muted, textDecorationLine: "line-through" },
+  small: { fontSize: "0.78em", lineHeight: 0 },
+  key: {
+    paddingBlock: "0.08em",
+    paddingInline: "0.38em",
+    borderRadius: 5,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: tokens.lineStrong,
+    borderBottomWidth: 2,
+    fontFamily: font.ui,
+    fontSize: "0.86em",
+    color: tokens.muted,
+  },
+  // Inline code follows the size of its prose: 0.867em is 12.6px in a thread.
+  inlineCode: {
+    fontSize: "0.867em",
+    paddingBlock: "0.1em",
+    paddingInline: "0.3em",
+    borderRadius: radius.xs,
+    backgroundColor: `color-mix(in srgb, ${tokens.text} 6%, transparent)`,
+    color: tokens.text,
+  },
+
+  link: {
+    color: tokens.accent,
+    textDecorationLine: { default: "none", ":hover": "underline" },
+    textUnderlineOffset: "0.18em",
+    overflowWrap: "anywhere",
+  },
+  // A link to a file, which a button opens: it reads as a link in its line.
+  fileLink: {
+    display: "inline",
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: "transparent",
+    color: tokens.accent,
+    fontFamily: "inherit",
+    fontSize: "inherit",
+    textAlign: "inherit",
+    textDecorationLine: { default: "none", ":hover": "underline" },
+    textUnderlineOffset: "0.18em",
+    cursor: "pointer",
+  },
+  wikiLink: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: 4,
+    paddingBlock: 0,
+    paddingInline: 4,
+    marginBlock: 0,
+    marginInline: 1,
+    borderRadius: 4,
+    borderWidth: 0,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: tokens.lineStrong,
+    backgroundColor: tokens.fill,
+    color: tokens.text,
+    fontFamily: font.ui,
+    fontSize: "0.93em",
+    fontWeight: 480,
+    cursor: "pointer",
+  },
+  wikiLinkIcon: { color: tokens.muted },
+
+  list: {
+    marginTop: 6,
+    marginInline: 0,
+    marginBottom: { default: 10, ":last-child": 0 },
+    paddingLeft: 20,
+  },
+  listInList: { marginTop: 2, marginBottom: 2 },
+  taskList: { paddingLeft: "0.2em", listStyleType: "none" },
+  item: { marginBlock: 3, marginInline: 0 },
+  task: { listStyleType: "none" },
+  checkbox: {
+    width: "0.95em",
+    height: "0.95em",
+    marginBlock: 0,
+    marginLeft: 0,
+    marginRight: "0.5em",
+    verticalAlign: "-0.1em",
+    accentColor: tokens.accent,
+  },
+
+  quote: {
+    marginBlock: 10,
+    marginInline: 0,
+    paddingBlock: 4,
+    paddingInline: 12,
+    borderLeftWidth: 2,
+    borderLeftStyle: "solid",
+    borderLeftColor: tokens.lineStrong,
+    color: tokens.muted,
+  },
+  rule: {
+    height: 1,
+    marginBlock: 16,
+    marginInline: 0,
+    borderWidth: 0,
+    backgroundColor: tokens.line,
+  },
+
+  // A wide table scrolls in its own box; the column keeps its width.
+  tableScroll: {
+    marginBlock: 10,
+    marginInline: 0,
+    overflowX: "auto",
+  },
+  table: {
+    borderCollapse: "collapse",
+    fontSize: "0.93em",
+    lineHeight: 1.5,
+  },
+  tablePart: {},
+  cell: {
+    paddingBlock: "0.42em",
+    paddingLeft: 0,
+    paddingRight: "1.4em",
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: tokens.line,
+    textAlign: "left",
+    verticalAlign: "top",
+  },
+  cellHead: { fontWeight: 560, color: tokens.muted, borderBottomColor: tokens.lineStrong },
+  cellCentre: { textAlign: "center" },
+  cellRight: { textAlign: "right" },
+
+  fold: { marginBlock: 10, marginInline: 0 },
+  foldSummary: { cursor: "pointer", color: tokens.muted },
+  section: {},
+  footnotes: {
+    marginTop: "1.6em",
+    paddingTop: "0.9em",
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: tokens.line,
+    fontSize: "0.9em",
+    color: tokens.muted,
+  },
+
+  image: { maxWidth: "100%", height: "auto", borderRadius: 6, verticalAlign: "middle" },
+  imageNone: { color: tokens.faint, fontStyle: "italic" },
+
+  // A code block: its language, then its source on a code surface.
+  code: {
+    marginBlock: 10,
+    marginInline: 0,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: tokens.line,
+    backgroundColor: tokens.codeBg,
+    overflow: "hidden",
+  },
+  codeLanguage: {
+    paddingBlock: 4,
+    paddingInline: 10,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: tokens.line,
+    fontSize: 11,
+    color: tokens.faint,
+  },
+  codeSource: {
+    marginBlock: 0,
+    marginInline: 0,
+    paddingBlock: 10,
+    paddingInline: 12,
+    fontSize: 12,
+    lineHeight: 1.55,
+    overflowX: "auto",
+    color: tokens.text,
+  },
+});

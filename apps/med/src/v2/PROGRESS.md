@@ -21,7 +21,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 - [x] `stream-store.ts` — the shape of a thread for the thread view: turns and blocks. The app builds it from the host's snapshot.
 - [x] `scroll-anchor.ts` — Strict non-auto-pinning viewport state machine + backward-first `Cmd+F` search.
 - [x] `comments.ts` — Strictly separated Local Agent Comments and connector-gated GitHub PR Review Comments.
-- [x] `markdown.ts` — Block parser for prose (moved out of `MarkdownSurface` so tests need no StyleX).
+- [x] `markdown.ts` — The adapter of Med's Markdown parser, Pierre Words: blocks with a signature and a key, and headings.
 - [x] `turn-work.ts` — The fold of a finished turn's work ("Worked for 24 min · 8 tool calls"), durations, relative time, and the rule that a notice is never the reply.
 - [x] `pull-request.ts`, `dashboard.ts` — what the pull request page and a dashboard draw. (The connector and registry interfaces that nothing implemented are gone; see the overnight list.)
 - [x] Unit test suite in `apps/med/tests/v2/behaviors.test.ts` (20/20 passing; includes the turn fold, timing, and the daemon adapter).
@@ -178,3 +178,36 @@ Decisions, for all four pages:
 - [ ] Replace legacy `App.tsx` / `Workspaces.tsx` / `SessionThread.tsx` with the v2 shell; remove Superagent and unused theme code. Update the Med skill and docs with the behaviour.
 - [ ] Full Playwright regression suite and performance traces (60/120 fps scroll, sidebar lift-drag, `<150 ms` restart).
 - [ ] Icon craft pass: bespoke icons to replace the adapter in `theme/icons.tsx`.
+
+## Markdown, 2026-12-06
+
+v2 drew Markdown with a parser of its own: three heading levels, flat lists,
+bold, code, wiki links. It now draws what classic Med draws, from the same
+parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
+55 KB).
+
+- [x] Tables, task lists, nested and numbered lists, links, images,
+      strikethrough, footnotes, folds, math (KaTeX, loaded with the first
+      formula), Mermaid diagrams. `tests/v2/markdown.test.ts`.
+- [x] A block that did not change is not drawn again (signature and key).
+      The key is the block's tag and its number, so the block that grows in a
+      reply that streams stays mounted.
+- [x] What the user typed is plain text, with its line breaks and its
+      `<tags>`, unless it holds Markdown (classic's `hasPromptMarkdown`).
+- [ ] Code blocks have no syntax colours. They wait for Pierre, which will
+      draw all code in v2.
+- [ ] A `chart` block shows its source. Classic draws it with `ChartBlock`.
+- [ ] A web link is a plain link. Classic's replies draw it with its site's icon.
+- [ ] A note's images: the vault serves them for a note's full path, and the
+      window knows only the path in the vault. `vaultDocument` is the prop.
+- [ ] A relative link is text. `onFileLink` is the prop; no place gives it yet.
+- [x] Comments in the file, the model (`behaviors/markdown-comments.ts`,
+      `tests/v2/markdown-comments.test.ts`): a mark is `[words][^c1]`, a
+      comment on a block is its id after the block, a thread is a footnote
+      definition. Read, add, reply, resolve and remove are text to text.
+      `parseMarkdown(text, { comments: true })` gives the marks as `mark`
+      elements and the threads apart from the blocks.
+- [ ] Comments in the file, the window: the highlight, the threads in the
+      margin or under the paragraph, a comment from a selection, the contents
+      list, and find. No place turns `comments` on yet. The design is on the
+      Claude Design canvas "Med documents and comments".

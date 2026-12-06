@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { memo, useCallback } from "react";
+import { promptMarkdown } from "@/v2/behaviors/markdown";
 import type { SessionTurn, TurnBlock } from "@/v2/behaviors/stream-store";
 import { foldTurn, formatWorked, relativeTime, replyIndex } from "@/v2/behaviors/turn-work";
 import { useExpiringState } from "@/v2/effects/use-expiring-state";
@@ -76,16 +77,25 @@ export function PureTurnItem({
         <div {...stylex.props(styles.unit)}>
           <div {...stylex.props(styles.userRow)}>
             <div {...stylex.props(styles.userBubble)}>
-              {turn.blocks.map((block) =>
-                block.kind === "markdown" ? (
+              {turn.blocks.map((block) => {
+                if (block.kind !== "markdown") return null;
+                // What the user typed is plain text, with its line breaks and
+                // its `<tags>`, unless it holds Markdown.
+                const markdown = promptMarkdown(block.text);
+                return markdown === undefined ? (
+                  <div key={block.id} {...stylex.props(styles.userText)}>
+                    {block.text}
+                  </div>
+                ) : (
                   <MarkdownSurface
                     key={block.id}
                     size="thread"
-                    markdown={block.text}
+                    kind="reply"
+                    markdown={markdown}
                     onWikiLink={onWikiLink}
                   />
-                ) : null,
-              )}
+                );
+              })}
             </div>
             {turn.delivery && (
               <span
@@ -135,7 +145,12 @@ export function PureTurnItem({
           return (
             <div key={block.id} {...stylex.props(styles.unit, isReply && threadReply)}>
               <div {...stylex.props(styles.reply)}>
-                <MarkdownSurface size="thread" markdown={block.text} onWikiLink={onWikiLink} />
+                <MarkdownSurface
+                  size="thread"
+                  kind="reply"
+                  markdown={block.text}
+                  onWikiLink={onWikiLink}
+                />
               </div>
               {isReply && (
                 <div
@@ -266,6 +281,13 @@ const styles = stylex.create({
     borderRadius: radius.lg,
     backgroundColor: tokens.fill,
     color: tokens.text,
+  },
+  // A message without Markdown, at the size of the thread's prose.
+  userText: {
+    fontSize: 14.5,
+    lineHeight: 1.6,
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
   },
   // Why a message waits, or that it failed, under its bubble.
   delivery: {

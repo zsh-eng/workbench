@@ -131,7 +131,7 @@ export function PullRequestView({
           <div {...stylex.props(styles.main)}>
             {/* PR Description */}
             <div {...stylex.props(styles.description)}>
-              <MarkdownSurface markdown={pr.body} />
+              <MarkdownSurface kind="description" markdown={pr.body} />
             </div>
 
             {/* Chronological Timeline */}

@@ -13,7 +13,7 @@ import {
   type AgentCommentThread,
   type GitHubReviewState,
 } from "@/v2/behaviors/comments";
-import { parseBlocks } from "@/v2/behaviors/markdown";
+import { languageOf, parseMarkdown, textOf, type MarkdownElement } from "@/v2/behaviors/markdown";
 import {
   computeVirtualWindow,
   createScrollAnchorState,
@@ -387,11 +387,15 @@ describe("v2 separated comments", () => {
   });
 
   it("terminates cleanly when parsing partial headings and fenced code info strings", () => {
-    const blocks = parseBlocks('# \n## \n```ts title="app.ts"\nconst x = 1;\n```\nHello');
-    expect(blocks).toEqual([
-      { kind: "code", lang: "ts", code: "const x = 1;" },
-      { kind: "paragraph", text: "Hello" },
-    ]);
+    const { blocks, headings } = parseMarkdown(
+      '# \n## \n```ts title="app.ts"\nconst x = 1;\n```\nHello',
+    );
+    expect(headings).toEqual([]);
+    expect(blocks.map((block) => block.node.tagName)).toEqual(["pre", "p"]);
+    const code = blocks[0]!.node.children[0] as MarkdownElement;
+    expect(languageOf(code)).toBe("ts");
+    expect(textOf(blocks[0]!.node)).toBe("const x = 1;\n");
+    expect(textOf(blocks[1]!.node)).toBe("Hello");
   });
 });
 
