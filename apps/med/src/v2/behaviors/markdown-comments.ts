@@ -17,6 +17,9 @@
  *
  *         Is the rename one step?
  *
+ * `src/store.ts:45` is line 45 of the file after the change, `:45-48` is
+ * lines 45 to 48, and `:45 (old)` is a line that the change removed.
+ *
  * Any Markdown renderer shows the brackets and a footnote. An agent reads,
  * answers and resolves a thread with a plain edit, and the mark moves with
  * its words. Every function here is text to text.
@@ -35,6 +38,8 @@ export interface CommentAnchor {
   path: string;
   line: number;
   endLine?: number;
+  /** The line is of the file before the change: a line that the change removed. */
+  side?: "old";
 }
 
 export interface CommentThread {
@@ -75,7 +80,7 @@ export const MARK = { open: "\uE010", named: "\uE011", close: "\uE012", point: "
 const DEFINITION = /^\[\^(c[1-9]\d*)\]:[ \t]?(.*)$/;
 const REFERENCE = /\[\^(c[1-9]\d*)\]/g;
 const MESSAGE = /^\*\*(.+?)\*\*(?: · (.*))?$/;
-const ANCHOR = /^(.+):(\d+)(?:-(\d+))?$/;
+const ANCHOR = /^(.+):(\d+)(?:-(\d+))?(\s*\(old\))?$/i;
 // A fence, as classic Med finds it (`web/markdown/render.worker.ts`): the
 // words after backticks hold no backtick, so "```js``` is inline" opens none.
 const FENCE_OPEN = /^(?:[ \t]*(?:>|[-*+]|\d+[.)])[ \t]*)*[ \t]*(?:(`{3,})(?!.*`)|(~{3,}))/;
@@ -235,6 +240,7 @@ function readThread({ id, content }: Definition): Omit<CommentThread, "place" | 
       path: anchor[1]!,
       line: Number(anchor[2]),
       ...(anchor[3] ? { endLine: Number(anchor[3]) } : {}),
+      ...(anchor[4] ? { side: "old" as const } : {}),
     };
     head.shift();
   }
@@ -266,6 +272,12 @@ function readThread({ id, content }: Definition): Omit<CommentThread, "place" | 
         quoting = false;
         continue;
       }
+      // A first message that starts with `>` and is not code (`writeThread`).
+      if (quote.length === 0 && line.startsWith("\\>")) {
+        quoting = false;
+        message.lines.push(line.slice(1));
+        continue;
+      }
     }
     quoting = false;
     // Words before the first name are a message that names nobody.
@@ -277,8 +289,12 @@ function readThread({ id, content }: Definition): Omit<CommentThread, "place" | 
   return thread;
 }
 
+/** The line of code that a thread is about, as its first line says it: `src/a.ts:42-44 (old)`. */
+export const anchorText = (anchor: CommentAnchor) =>
+  `${anchor.path}:${anchor.line}${anchor.endLine ? `-${anchor.endLine}` : ""}${anchor.side === "old" ? " (old)" : ""}`;
+
 /** The lines of a thread's definition. */
-function writeThread(
+export function writeThread(
   thread: Pick<CommentThread, "id" | "resolved" | "anchor" | "quote" | "messages">,
 ) {
   const name = (message: CommentMessage) =>
@@ -291,16 +307,18 @@ function writeThread(
         (at === 0 || all[at - 1]!.trim() === "") && MESSAGE.test(line.trim()) ? `\\${line}` : line,
       );
   const [first, ...replies] = thread.messages;
+  // After the first line of a thread on code, lines that start with `>` are
+  // the code. A first message that starts so keeps its `>` as text.
+  const unquote = (lines: string[]) =>
+    thread.anchor && thread.quote === undefined && lines[0]?.startsWith(">")
+      ? [`\\${lines[0]}`, ...lines.slice(1)]
+      : lines;
   // A first message that names nobody starts on the thread's first line, as it was read.
   const named = first !== undefined && first.author !== "";
-  const words = first ? body(first) : [];
+  const words = first ? (named ? unquote(body(first)) : body(first)) : [];
   const head = [
     ...(thread.resolved ? ["resolved"] : []),
-    ...(thread.anchor
-      ? [
-          `${thread.anchor.path}:${thread.anchor.line}${thread.anchor.endLine ? `-${thread.anchor.endLine}` : ""}`,
-        ]
-      : []),
+    ...(thread.anchor ? [anchorText(thread.anchor)] : []),
     ...(named ? [name(first)] : words.length ? [words.shift()!] : []),
   ].join(" · ");
   const content: string[] = [];

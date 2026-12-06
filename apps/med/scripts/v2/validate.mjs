@@ -10,6 +10,7 @@
 // page logs an error.
 import { execFileSync } from "node:child_process";
 import { documentChecks } from "./validate-document.mjs";
+import { reviewFileChecks } from "./validate-review-file.mjs";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -705,6 +706,7 @@ const groups = {
       (await page.getByText("Opened Enterprise-GH").count()) === 1,
     );
     await documentChecks({ page, check });
+    await reviewFileChecks({ page, check });
 
     // A resolved thread: its line opens it, and the same line, as the card's
     // head, folds it again.

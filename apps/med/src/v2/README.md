@@ -14,9 +14,14 @@ file has the rules for code in this folder.
 | `design/`     | The `/design` workbench: every primitive on fixtures.            | all of the above               |
 | `app/`        | The `/v2` window: host data (`@/web/data`, `@/shared`) to props. | all of the above, `@/web/data` |
 
-Only `app/`, `theme/icons.tsx` and `behaviors/markdown.ts` import from outside
-`v2`. `behaviors/markdown.ts` is the adapter of Med's one Markdown parser,
-Pierre Words (`@/web/markdown/words`), which is pure.
+Only `app/`, `theme/icons.tsx`, `theme/code.ts`, `behaviors/markdown.ts` and
+`behaviors/review-file.ts` import from outside `v2`. `behaviors/markdown.ts`
+is the adapter of Med's one Markdown parser, Pierre Words
+(`@/web/markdown/words`), which is pure. `theme/code.ts` names classic's
+Pierre themes and its highlighter (`@/web/pierre-theme`), so code has the
+same colours in both. `behaviors/review-file.ts` reads a saved review's guide
+(`@/shared`), which is pure; it moves to `@/shared` when the host writes
+review files.
 
 ## Markdown
 
@@ -47,9 +52,24 @@ a pull request's description, a note. It draws what classic Med draws.
 - What the page draws from something else than its words (a formula, a
   diagram, a code block's language) has `data-md-skip`: a selection does not
   count it as words.
-- `DocumentView` places a thread with CSS anchors (`anchor-name`, `anchor()`):
-  level with its block, or under the thread before it. Nothing is measured,
-  so it needs no effect, and the text keeps its rhythm when a thread opens.
+- `DocumentView` places a thread with floats: the text is one column of
+  floats and the threads are another, so a thread is level with its block,
+  or under the thread before it. Nothing is measured, so it needs no effect,
+  and the text keeps its rhythm when a thread opens. A row's space is its
+  `padding-top`, and a row's element has no margin of its own (`flush`).
+- A review is a Markdown file too (`behaviors/review-file.ts`): prose, and
+  `diff` code blocks that name files, one path a line. `DocumentView` with
+  `diffs` draws the diffs of those files in the block's place
+  (`primitives/markdown/DiffBlock.tsx`). A comment on a line of a diff is a
+  comment on the block, with `path:line` at the start of its thread.
+- Pierre draws every diff of that page (`primitives/code/DiffLines.tsx`,
+  with the workers of `CodeWorkers`), in classic's Codex theme of the scope
+  (`useScopeTheme`). Give it the same `file`, annotations and callback while
+  they say the same: it draws again for a new object. A part that React
+  draws inside a Pierre diff (a thread under a line) is in a slot that Pierre
+  makes after the commit, so it takes the focus with `focusWhenShown`.
+- A file's diff is drawn when the reader comes near it (`useNearView`), and
+  a long one when the reader opens it.
 - `Formula` is the one place with `dangerouslySetInnerHTML`: KaTeX's markup.
 
 ## Imports
@@ -124,7 +144,7 @@ one of these, in this order:
    honest; a dependency that is only a trigger gets a
    `// oxlint-disable-next-line react/exhaustive-effect-dependencies -- reason`.
 
-`src/v2` has 30 effects, in 16 `use-*.ts` modules. Keep the number low.
+`src/v2` has 31 effects, in 17 `use-*.ts` modules. Keep the number low.
 
 ## Lint
 
@@ -158,7 +178,7 @@ bunx vitest run --project unit tests/v2
 bun run v2:build                       # into .test-artifacts/v2/dist
 bun run v2:dev                         # the window from source, hot reload, on your own Med data (port 6442)
 bun run v2:serve                       # the window on the demo world, to look at by hand (port 6440)
-bun run v2:check                       # 138 browser checks of the window on the demo world
+bun run v2:check                       # 147 browser checks of the window on the demo world
 bun run v2:shots --out <dir>           # every view, both themes, on the demo world
 bun run v2:shots --compare <a> <b>     # pixel differences between two runs
 ```

@@ -7,6 +7,30 @@ export function focusOnMount(node: HTMLElement | null) {
   node?.focus();
 }
 
+/**
+ * The element takes the focus when it mounts or, when its place is not drawn
+ * yet, as soon as it is: a part of a custom element is in a slot, and the
+ * element makes the slot after React attaches the ref (a comment under a line
+ * of a Pierre diff). The slot is there when React's commit ends, or at the
+ * latest in the next frame.
+ */
+export function focusWhenShown(node: HTMLElement | null) {
+  if (!node) return;
+  node.focus();
+  if (document.activeElement === node) return;
+  let gone = false;
+  let frame = 0;
+  queueMicrotask(() => {
+    if (gone) return;
+    node.focus();
+    if (document.activeElement !== node) frame = requestAnimationFrame(() => node.focus());
+  });
+  return () => {
+    gone = true;
+    cancelAnimationFrame(frame);
+  };
+}
+
 /** The field takes the focus when it mounts, with its text selected. */
 export function focusAndSelectOnMount(node: HTMLInputElement | null) {
   node?.focus();

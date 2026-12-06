@@ -1,13 +1,21 @@
+import type { FileDiffMetadata } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
 import { useId, useMemo, useRef, useState, type MouseEvent } from "react";
-import { commentTime, currentHeading, marginsBefore, pageOf } from "@/v2/behaviors/document-page";
+import { commentTime, currentHeading, pageOf } from "@/v2/behaviors/document-page";
 import { parseMarkdown, type MarkdownKind } from "@/v2/behaviors/markdown";
-import { addReply, setResolved } from "@/v2/behaviors/markdown-comments";
+import {
+  addBlockComment,
+  addReply,
+  setResolved,
+  type CommentAnchor,
+} from "@/v2/behaviors/markdown-comments";
+import { reviewLine, threadsOfDiff } from "@/v2/behaviors/review-file";
 import {
   commentOnSelection,
   earlierPlaces,
   type SelectedWords,
 } from "@/v2/behaviors/selection-comment";
+import { CodeWorkers } from "@/v2/primitives/code/CodeWorkers";
 import { Block, openLink } from "@/v2/primitives/markdown/Block";
 import { readPageSelection } from "@/v2/primitives/markdown/selection";
 import {
@@ -15,6 +23,7 @@ import {
   CommentStart,
   CommentThreadView,
 } from "@/v2/primitives/markdown/CommentThread";
+import { DiffBlock, type DiffThreads } from "@/v2/primitives/markdown/DiffBlock";
 import { DocumentContents } from "@/v2/primitives/markdown/DocumentContents";
 import { tokens } from "@/v2/theme/tokens.stylex";
 
@@ -34,9 +43,15 @@ const SPACE = {
  * state is a new text of the file, given to `onChange`.
  *
  * A thread is level with its block, or under the thread before it when that
- * one is long: the page places it with CSS anchors, so the text keeps its
- * rhythm and nothing is measured. In a narrow place the contents go, and the
- * threads are under their block: a closed one is one line.
+ * one is long: the text and the threads are two columns of floats, so the
+ * text keeps its rhythm and nothing is measured. In a narrow place the
+ * contents go, and the threads are under their block: a closed one is one line.
+ *
+ * A review file (`behaviors/review-file.ts`) is such a page with `diffs`: a
+ * `diff` block that names files shows their diffs, as wide as the text and
+ * the margin, and starts under the threads above it. A thread on a line of a
+ * diff is under its line. Give `diffs` from the first time the page shows
+ * (an empty map while the diffs load): Pierre's workers start with it.
  *
  * The page keeps which thread is open and a reply that is not sent yet. Give
  * another file another `key`.
@@ -46,6 +61,7 @@ export function DocumentView({
   kind = "document",
   author = "You",
   onChange,
+  diffs,
   vaultDocument,
   onWikiLink,
   onFileLink,
@@ -56,6 +72,8 @@ export function DocumentView({
   author?: string;
   /** The file with a reply or a new state of a thread. Without it the threads are read only. */
   onChange?: (markdown: string) => void;
+  /** The diff of each changed file of a review, by its path. */
+  diffs?: ReadonlyMap<string, FileDiffMetadata>;
   vaultDocument?: string;
   onWikiLink?: (target: string) => void;
   onFileLink?: (href: string) => void;
@@ -63,8 +81,11 @@ export function DocumentView({
   const idPrefix = useId();
   const wikiLinks = Boolean(onWikiLink);
   const page = useMemo(
-    () => pageOf(parseMarkdown(markdown, { kind, wikiLinks, comments: true })),
-    [markdown, kind, wikiLinks],
+    () =>
+      pageOf(parseMarkdown(markdown, { kind, wikiLinks, comments: true, fields: true }), {
+        review: Boolean(diffs),
+      }),
+    [markdown, kind, wikiLinks, diffs],
   );
   const [opened, setOpened] = useState<string>();
   // The thread that closed last: its line takes the focus back.
@@ -95,14 +116,6 @@ export function DocumentView({
     setOpened(undefined);
     setClosed(id);
   };
-  // The names of the page's CSS anchors: a block's, and its threads'.
-  const anchors = `--md-${idPrefix.replace(/[^a-z\d]/gi, "")}`;
-  // A comment that the reader starts has a place in the margin, as a thread has.
-  const starting = draft?.words.start ?? selected?.start;
-  const before = marginsBefore(
-    page.rows,
-    starting === undefined ? undefined : page.rows.findIndex((row) => row.block.start === starting),
-  );
   const headings = page.title
     ? [page.title, ...page.outline.map((item) => item.heading)]
     : page.outline.map((item) => item.heading);
@@ -194,6 +207,35 @@ export function DocumentView({
     // A resolved thread is done: it closes to its one line.
     if (resolved) close(id);
   };
+  // A comment on lines of a diff is a comment on its block, which ends at `line`.
+  const commentLines = (
+    line: number,
+    anchor: CommentAnchor,
+    quote: string | undefined,
+    body: string,
+  ) => {
+    const edit = addBlockComment(
+      markdown,
+      line,
+      { author, at: commentTime(new Date()), body },
+      { anchor, ...(quote === undefined ? {} : { quote }) },
+    );
+    if (!edit.ok) return;
+    onChange?.(edit.markdown);
+    close(edit.id);
+  };
+  const wiring: Omit<DiffThreads, "onComment"> = {
+    active,
+    closed,
+    onOpen: open,
+    onClose: close,
+    onFocusLeft: () => setClosed(undefined),
+    onStart: () => open(undefined),
+    onReply: onChange && reply,
+    onResolve: onChange && resolve,
+  };
+  const about = reviewLine(page.meta);
+  const files = new Set(page.rows.flatMap((row) => row.diff ?? [])).size;
   const thread = (given: (typeof page.threads)[number]) => (
     <CommentThreadView
       key={given.id}
@@ -208,7 +250,7 @@ export function DocumentView({
     />
   );
 
-  return (
+  const view = (
     // A selection that the pointer ends beside the text is read here.
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
     <div data-slot="document-view" onMouseUp={readSelection} {...stylex.props(styles.root)}>
@@ -223,14 +265,39 @@ export function DocumentView({
             chosen.current = { id, top: scroller.current?.scrollTop ?? 0 };
             setCurrent(id);
           }}
+          onFile={(path, row) =>
+            bring(
+              scroller.current
+                ?.querySelectorAll("[data-md-row]")
+                [row]?.querySelector(`[data-diff-file="${CSS.escape(path)}"]`),
+              32,
+            )
+          }
           onThread={(id) => {
             open(id);
             const view = scroller.current;
-            bring(
+            const third = (view?.clientHeight ?? 0) / 3;
+            const place =
               view?.querySelector(`mark[data-comment="${CSS.escape(id)}"]`) ??
-                view?.querySelector(`[data-comment-thread="${CSS.escape(id)}"]`),
-              (view?.clientHeight ?? 0) / 3,
+              view?.querySelector(`[data-comment-thread="${CSS.escape(id)}"]`);
+            if (place) {
+              bring(place, third);
+              return;
+            }
+            // A thread on a line of a diff that is not drawn yet: its file
+            // comes up, the open thread makes the diff show, and the thread
+            // takes the focus, which brings it into view.
+            const row = page.rows.findIndex((given) =>
+              given.threads.some((thread) => thread.id === id),
             );
+            const path = page.rows[row]?.threads.find((thread) => thread.id === id)?.anchor?.path;
+            if (path !== undefined)
+              bring(
+                view
+                  ?.querySelectorAll("[data-md-row]")
+                  [row]?.querySelector(`[data-diff-file="${CSS.escape(path)}"]`),
+                third,
+              );
           }}
         />
       </div>
@@ -249,43 +316,65 @@ export function DocumentView({
         {...stylex.props(styles.scroller)}
       >
         <div {...stylex.props(styles.column)}>
-          {page.rows.map(({ block, space, threads }, at) => {
+          {page.rows.map(({ key, block, space, threads, diff }) => {
             const starts = !draft && selected?.start === block.start;
             const drafts = draft?.words.start === block.start;
+            // The diffs of a review's block. Its threads on a line are in the
+            // diff; the others are about the block, and are under it.
+            const shown = diff && diffs ? threadsOfDiff(threads, diff) : undefined;
+            const beside = shown ? shown.block : threads;
             return (
-              // A row with threads is named by its first thread: when the text
-              // above it changes, the row stays, and a reply that is not sent
-              // yet stays with it.
               <div
-                key={threads[0] ? `thread:${threads[0].id}` : block.key}
+                key={key}
                 data-md-row
-                {...stylex.props(styles[SPACE[space]])}
+                {...stylex.props(styles.row, styles[SPACE[space]], shown && styles.rowWide)}
               >
-                <div
-                  data-md-start={block.start}
-                  data-md-end={block.end}
-                  {...stylex.props(styles.prose, styles.named(`${anchors}-b${at}`))}
-                >
-                  <Block
-                    block={block}
-                    idPrefix={idPrefix}
-                    wikiLinks={wikiLinks}
-                    fileLinks={Boolean(onFileLink)}
-                    vaultDocument={vaultDocument}
-                    page
-                    activeComment={
-                      active !== undefined && block.comments.includes(active) ? active : undefined
-                    }
-                  />
-                </div>
-                {(threads.length > 0 || starts || drafts) && (
+                {shown ? (
+                  <div data-slot="document-diff">
+                    <DiffBlock
+                      paths={diff!}
+                      diffs={diffs!}
+                      threads={threads}
+                      wiring={{
+                        ...wiring,
+                        onComment:
+                          onChange &&
+                          ((anchor, quote, body) => commentLines(block.end, anchor, quote, body)),
+                      }}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    data-md-start={block.start}
+                    data-md-end={block.end}
+                    {...stylex.props(styles.prose)}
+                  >
+                    <Block
+                      block={block}
+                      idPrefix={idPrefix}
+                      wikiLinks={wikiLinks}
+                      fileLinks={Boolean(onFileLink)}
+                      vaultDocument={vaultDocument}
+                      page
+                      activeComment={
+                        active !== undefined && block.comments.includes(active) ? active : undefined
+                      }
+                    />
+                    {about && block.start === page.title?.line && (
+                      <div data-slot="document-about" data-md-skip {...stylex.props(styles.about)}>
+                        {about}
+                        {files > 0 && ` · ${files} ${files === 1 ? "file" : "files"}`}
+                      </div>
+                    )}
+                  </div>
+                )}
+                {(beside.length > 0 || starts || drafts) && (
                   <div
                     data-slot="document-margin"
                     {...stylex.props(
                       styles.margin,
-                      styles.named(`${anchors}-t${at}`),
-                      styles.placed(`${anchors}-b${at}`, `${anchors}-t${before[at] ?? "none"}`),
-                      (drafts || (!starts && threads[0]?.id === active)) && styles.marginOpenFirst,
+                      (drafts || (!starts && beside[0]?.id === active)) && styles.marginOpenFirst,
+                      shown && styles.marginUnder,
                     )}
                   >
                     {starts && (
@@ -309,7 +398,7 @@ export function DocumentView({
                         }}
                       />
                     )}
-                    {threads.map(thread)}
+                    {beside.map(thread)}
                   </div>
                 )}
               </div>
@@ -317,21 +406,26 @@ export function DocumentView({
           })}
           {page.detached.length > 0 && (
             <div data-slot="document-detached" {...stylex.props(styles.detached)}>
-              <div {...stylex.props(styles.detachedLabel)}>
-                {page.detached.length === 1
-                  ? "A comment whose words are gone from the text"
-                  : "Comments whose words are gone from the text"}
+              <div {...stylex.props(styles.detachedList)}>
+                <div {...stylex.props(styles.detachedLabel)}>
+                  {page.detached.length === 1
+                    ? "A comment whose words are gone from the text"
+                    : "Comments whose words are gone from the text"}
+                </div>
+                {page.detached.map(thread)}
               </div>
-              {page.detached.map(thread)}
             </div>
           )}
         </div>
       </div>
     </div>
   );
+  return diffs ? <CodeWorkers>{view}</CodeWorkers> : view;
 }
 
-const MARGIN_SLOT = '[data-slot="document-margin"], [data-slot="document-detached"]';
+// The parts of the page that do their own work with a click and a key.
+const MARGIN_SLOT =
+  '[data-slot="document-margin"], [data-slot="document-detached"], [data-slot="document-diff"]';
 // The width of the margin, and the space between it and the text.
 const MARGIN = 300;
 const GAP = 56;
@@ -366,7 +460,8 @@ const styles = stylex.create({
     containerType: "inline-size",
   },
   column: {
-    position: "relative",
+    // The column holds its floats: the last thread does not go out of it.
+    display: "flow-root",
     boxSizing: "border-box",
     maxWidth: 1116,
     marginInline: "auto",
@@ -376,42 +471,54 @@ const styles = stylex.create({
     fontSize: 15.5,
     lineHeight: "27px",
   },
-  spaceFirst: { marginTop: 0 },
-  spaceSection: { marginTop: 44 },
-  spaceSubsection: { marginTop: 32 },
-  spaceAfterTitle: { marginTop: 20 },
-  spaceAfterHeading: { marginTop: 12 },
-  spaceBlock: { marginTop: 16 },
+  // A row starts under the text of the row before it, and not under that
+  // row's threads: a long thread goes on beside the rows that follow.
+  row: { clear: "left" },
+  // A row of diffs takes the margin too, so it starts under every thread above it.
+  rowWide: { clear: "both" },
+  // The space above a row is inside it: a row that clears a float has no margin above.
+  spaceFirst: { paddingTop: 0 },
+  spaceSection: { paddingTop: 44 },
+  spaceSubsection: { paddingTop: 32 },
+  spaceAfterTitle: { paddingTop: 20 },
+  spaceAfterHeading: { paddingTop: 12 },
+  spaceBlock: { paddingTop: 16 },
   // The column of text, with room beside it for the threads.
   prose: {
+    float: { default: "left", [narrow]: "none" },
     width: { default: `min(680px, 100% - ${MARGIN + GAP}px)`, [narrow]: "auto" },
     maxWidth: 680,
     minWidth: 0,
   },
-  // oxlint-disable-next-line stylex/valid-styles -- CSS anchor positioning: the rule does not know the property yet
-  named: (name: string) => ({ anchorName: name }),
-  placed: (block: string, before: string) => ({ "--md-block": block, "--md-before": before }),
-  // The threads of a block: level with its first line, and under the threads
-  // of the blocks before it. The first of a page has no thread before it.
+  // What a review file says about itself, under its title.
+  about: { marginTop: 8, fontSize: 13, lineHeight: "20px", color: tokens.faint },
+  // The threads of a block: level with its first line (2px above it, as a
+  // closed thread has its own space), and 16px under the threads of the
+  // blocks before it. A float after the text's float is never above it, and
+  // `clear` puts it under the threads before.
   margin: {
     display: "flex",
     flexDirection: "column",
     gap: 8,
-    position: { default: "absolute", [narrow]: "static" },
-    top: `max(calc(anchor(var(--md-block) top) - 2px), calc(anchor(var(--md-before) bottom, 0px) + 16px))`,
-    left: `calc(anchor(var(--md-block) right) + ${GAP}px)`,
+    float: { default: "right", [narrow]: "none" },
+    clear: "right",
     width: { default: MARGIN, [narrow]: "auto" },
     maxWidth: { default: MARGIN, [narrow]: 680 },
-    marginTop: { default: 0, [narrow]: 6 },
+    marginTop: { default: -2, [narrow]: 6 },
+    marginBottom: { default: 18, [narrow]: 0 },
   },
   // An open thread is a card with space inside it: its first name stays where it was.
-  marginOpenFirst: { marginTop: { default: -8, [narrow]: 12 } },
-  detached: {
+  marginOpenFirst: { marginTop: { default: -10, [narrow]: 12 } },
+  // Under a row of diffs: the threads that are about the block, as in a narrow page.
+  marginUnder: { float: "none", width: "auto", maxWidth: 680, marginTop: 6, marginBottom: 0 },
+  // Under the text and the threads. Its space is inside it: a part that
+  // clears a float has no margin above.
+  detached: { clear: "both", paddingTop: 56 },
+  detachedList: {
     display: "flex",
     flexDirection: "column",
     gap: 8,
     maxWidth: 680,
-    marginTop: 56,
     paddingTop: 20,
     borderTopWidth: 1,
     borderTopStyle: "solid",

@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { threadSummary, type DocumentPage } from "@/v2/behaviors/document-page";
+import { tooltip } from "@/v2/primitives/Tooltip";
 import { text } from "@/v2/theme/shared";
 import { ease, tokens } from "@/v2/theme/tokens.stylex";
 
@@ -13,6 +14,7 @@ export function DocumentContents({
   current,
   active,
   onHeading,
+  onFile,
   onThread,
 }: {
   page: DocumentPage;
@@ -21,10 +23,17 @@ export function DocumentContents({
   /** The open thread. */
   active: string | undefined;
   onHeading: (id: string) => void;
+  /** A file of a review, under its section: `row` is the row of its diff. */
+  onFile: (path: string, row: number) => void;
   onThread: (id: string) => void;
 }) {
   const open = page.threads.filter((thread) => !thread.resolved);
   const resolved = page.threads.length - open.length;
+  // The rail's lines: each section, and under it the files whose diffs it has.
+  const lines = page.outline.flatMap((item) => [
+    { item, file: undefined },
+    ...item.files.map((file) => ({ item, file })),
+  ]);
   return (
     <nav aria-label="Contents" data-slot="document-contents" {...stylex.props(styles.nav)}>
       {(page.title || page.outline.length > 0) && (
@@ -41,33 +50,51 @@ export function DocumentContents({
             </button>
           )}
           <div {...stylex.props(styles.rail)}>
-            {page.outline.map(({ heading, depth, comments }, at) => (
-              <button
-                key={heading.id}
-                type="button"
-                aria-current={current === heading.id ? "location" : undefined}
-                onClick={() => onHeading(heading.id)}
-                {...stylex.props(
-                  styles.item,
-                  styles.section,
-                  current === heading.id && styles.here,
-                )}
-              >
+            {lines.map(({ item: { heading, depth, comments }, file }, at) => {
+              const tick = (
                 <span aria-hidden="true" {...stylex.props(styles.tick)}>
                   <span {...stylex.props(styles.tickTop)} />
                   <span
-                    {...stylex.props(
-                      styles.tickBottom,
-                      at === page.outline.length - 1 && styles.tickEnd,
-                    )}
+                    {...stylex.props(styles.tickBottom, at === lines.length - 1 && styles.tickEnd)}
                   />
                 </span>
-                <span {...stylex.props(styles.sectionName, depth === 1 && styles.part)}>
-                  {heading.text}
-                </span>
-                {comments > 0 && <span {...stylex.props(text.num, styles.count)}>{comments}</span>}
-              </button>
-            ))}
+              );
+              return file ? (
+                <button
+                  key={`${heading.id}:${file.row}:${file.path}`}
+                  type="button"
+                  data-contents-file={file.path}
+                  onClick={() => onFile(file.path, file.row)}
+                  {...tooltip(file.path)}
+                  {...stylex.props(styles.item, styles.section)}
+                >
+                  {tick}
+                  <span {...stylex.props(text.truncate, styles.sectionName, styles.part)}>
+                    {file.path.split("/").pop()}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  key={heading.id}
+                  type="button"
+                  aria-current={current === heading.id ? "location" : undefined}
+                  onClick={() => onHeading(heading.id)}
+                  {...stylex.props(
+                    styles.item,
+                    styles.section,
+                    current === heading.id && styles.here,
+                  )}
+                >
+                  {tick}
+                  <span {...stylex.props(styles.sectionName, depth === 1 && styles.part)}>
+                    {heading.text}
+                  </span>
+                  {comments > 0 && (
+                    <span {...stylex.props(text.num, styles.count)}>{comments}</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </>
       )}

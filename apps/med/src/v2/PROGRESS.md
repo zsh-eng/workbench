@@ -233,7 +233,77 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
   - Not done: a selection that the pointer ends outside the page is not
     read. A comment that is not sent is lost when the file changes and its
     block moves to another line.
+- [x] A review as one Markdown file (`behaviors/review-file.ts`,
+      `behaviors/diff-lines.ts`, `tests/v2/review-file.test.ts`, checks in
+      `scripts/v2/validate-review-file.mjs`). The file has fields at its start
+      (`repo`, `base`, `head`), prose, and `diff` code blocks that name files.
+      `writeReviewFile` writes one from a saved review's guide and its changed
+      files: a block for each segment, the guide's comments as threads on
+      lines, and the files that no segment names at the end. `DocumentView`
+      with `diffs` draws each block as the diffs of its files, with Pierre
+      (`primitives/code/`): a thread on a line is under its line, the control
+      beside a line's number starts a comment, and the contents list has each
+      section's files. It is on the design page (Elements, "Review file").
+  - Smart about drawing again: a file's diff is drawn when the reader comes
+    near it; a diff with more than 600 lines starts closed; a new comment
+    changes the file's text, and Pierre changes nothing in the other diffs
+    (a check counts the changes in another diff's shadow root: 0); a row of
+    diffs is named by its files, so a first comment on it does not mount it
+    again.
+  - A thread of a diff that is closed or not drawn yet opens from the
+    contents list: the open thread makes its diff show. A closed file's path
+    says how many comments are in it.
+  - The page's layout is floats, not CSS anchors: a row of diffs takes the
+    margin too, and `clear` puts it under the threads above it. The document
+    card is the same to the pixel as it was with anchors (16 rows measured).
+  - The fields at the start of a file are read only by a page of a file
+    (`parseMarkdown(text, { fields: true })`); other Markdown draws them as
+    classic does.
+  - Not done: no place in `/v2` shows a review this way, and the host does
+    not write the file yet (see "Review files, the plan" below). The unchanged
+    lines between two hunks do not open: that needs the files' full text
+    (`loadDiffFiles`). A `diff` block that holds a patch is drawn as code. A
+    segment's area is not in the file. A thread's one line shows Markdown as
+    it is written. The keys cannot start a comment on a line: Pierre shows
+    its control for the pointer only. A review with no heading has no files
+    in its contents list. A guide's comment that names a moved file by its
+    old path has its place in its words, not on the line.
+  - Not checked in a browser: the space above the comments whose words are
+    gone (56px, inside the part now), which no fixture has.
+- [ ] Pierre for code, what is left: the other diff views (`primitives/diff/`,
+      v2's own lines and colours), code blocks in Markdown, and the file view.
 - [ ] Comments in the file, what is left: a comment on a block, remove a
       comment, find, the Contents control of a narrow page, a way to select
       words with the keys, and a place in the window (`/v2`) that opens a
       file as this page and writes it.
+
+## Review files, the plan
+
+Not built. The page side is done (see "A review as one Markdown file"); this
+is how a real review gets its file. Two points need a decision first.
+
+1. **Where.** `<state>/reviews/r_<id>.md`, beside the record `r_<id>.json`
+   that the host keeps today (`host/saved-reviews.ts`).
+2. **Who writes it first.** The host, when `med review create` saves the
+   review: `writeReviewFile` from the guide and the captured files. The
+   function moves to `src/shared/` then, because the host cannot import v2.
+3. **How the window reads it.** `GET /api/reviews/:id/file` gives the text
+   and a hash of it. The diffs come from the call that exists,
+   `/api/reviews/:id/targets/:target/review`: its patch goes through
+   `diffsOfPatch` once, in classic's patch worker for a large one.
+4. **How the window writes it.** `PUT /api/reviews/:id/file` with the new
+   text and the hash that it read. The host refuses a stale hash (409), and
+   the window reads the file again and makes its edit again, as
+   `use-guided-review.ts` does for notes.
+5. **How an agent writes it.** A plain edit of the file. "Send to agent" is a
+   message with the file's path and one line on the format; the Med skill
+   says the format. The host watches the file and tells the window.
+6. **Decision: a new hand-off.** A review with a key gets a new version for
+   each hand-off. Either the host writes the one file again and keeps the
+   threads (a thread whose line is gone goes under its file), or each version
+   has a file of its own. One file is simpler to read and to link.
+7. **Decision: the notes of today.** Classic keeps a review's comments as
+   notes in the JSON record. Either the file is the only place for a review
+   that v2 opens, with the notes copied into it once, or the host keeps the
+   two the same in both directions. The first is much less code; the second
+   lets classic and v2 show the same review while both exist.

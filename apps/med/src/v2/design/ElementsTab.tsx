@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useReducer, useRef, useState } from "react";
+import { useMemo, useReducer, useRef, useState } from "react";
 import { usePlayhead } from "@/v2/design/use-playhead";
 import { useUnmount } from "@/v2/effects/use-unmount";
 import {
@@ -7,6 +7,7 @@ import {
   githubReviewReducer,
   type AgentCommentThread,
 } from "@/v2/behaviors/comments";
+import { diffsOfPatch } from "@/v2/behaviors/diff-lines";
 import { createSidebarListState, sidebarListReducer } from "@/v2/behaviors/sidebar-list";
 import { createTokenInputState, tokenInputReducer } from "@/v2/behaviors/token-input";
 import {
@@ -22,6 +23,7 @@ import {
   SAMPLE_SIDEBAR_ITEMS,
   SAMPLE_TRIGGER_OPTIONS,
 } from "@/v2/design/fixtures";
+import { SAMPLE_REVIEW_FILE, SAMPLE_REVIEW_PATCH } from "@/v2/design/review-fixture";
 import { AgentCommentCard, GitHubCommentCard } from "@/v2/primitives/CommentCards";
 import { Button, FloatingPill, IconButton } from "@/v2/primitives/controls";
 import { BranchDiffView, CommitDiffView, GuidedReviewView } from "@/v2/primitives/DiffViewer";
@@ -153,6 +155,8 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
   const [clickedWiki, setClickedWiki] = useState<string | null>(null);
   // The comments are in the text: a reply is a new text.
   const [commented, setCommented] = useState(SAMPLE_COMMENTED_DOCUMENT);
+  const [review, setReview] = useState(SAMPLE_REVIEW_FILE);
+  const reviewDiffs = useMemo(() => diffsOfPatch(SAMPLE_REVIEW_PATCH), []);
   const replyTimersRef = useRef<number[]>([]);
 
   useUnmount(() => {
@@ -524,6 +528,16 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
           </div>
         </section>
 
+        {/* ROW 7b: a review as one Markdown file, with the diffs of its change (12 cols) */}
+        <section {...stylex.props(styles.card, styles.cardFlush, styles.span12)}>
+          <div {...stylex.props(styles.reviewBox)}>
+            <DocumentView markdown={review} onChange={setReview} diffs={reviewDiffs} />
+          </div>
+          <div {...stylex.props(styles.caption, styles.captionInFlush)}>
+            <strong {...stylex.props(styles.captionTitle)}>Review file</strong>
+          </div>
+        </section>
+
         {/* ROW 8: the pull request page, which the window does not have yet (12 cols) */}
         <section {...stylex.props(styles.card, styles.span12)}>
           <div {...stylex.props(styles.fill)}>
@@ -635,6 +649,7 @@ const styles = stylex.create({
   cardFlush: { paddingTop: 0, paddingInline: 0, paddingBottom: 0 },
   // A document scrolls in its own box, as it does in the window.
   documentBox: { height: 760 },
+  reviewBox: { height: 900 },
   captionInFlush: { paddingTop: 14, paddingInline: 32, paddingBottom: 22 },
   cardFirstRow: { minHeight: 224 },
   cardSecondRow: { minHeight: 244 },

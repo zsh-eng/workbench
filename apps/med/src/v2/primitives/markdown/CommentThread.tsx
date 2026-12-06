@@ -1,8 +1,12 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { promptMarkdown } from "@/v2/behaviors/markdown";
-import type { CommentMessage, CommentThread } from "@/v2/behaviors/markdown-comments";
-import { focusOnMount } from "@/v2/effects/focus";
+import {
+  anchorText,
+  type CommentMessage,
+  type CommentThread,
+} from "@/v2/behaviors/markdown-comments";
+import { focusWhenShown } from "@/v2/effects/focus";
 import { IconButton } from "@/v2/primitives/controls";
 import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
@@ -79,7 +83,7 @@ export function CommentThreadView({
     return (
       <button
         type="button"
-        ref={takesFocus ? focusOnMount : undefined}
+        ref={takesFocus ? focusWhenShown : undefined}
         data-comment-thread={thread.id}
         aria-expanded={false}
         onBlur={takesFocus ? onFocusLeft : undefined}
@@ -117,7 +121,7 @@ export function CommentThreadView({
     // it, and the next Tab is its first control.
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
-      ref={focusOnMount}
+      ref={focusWhenShown}
       role="group"
       tabIndex={-1}
       data-comment-thread={thread.id}
@@ -133,8 +137,7 @@ export function CommentThreadView({
       <div {...stylex.props(styles.messages)}>
         {thread.anchor && (
           <div {...stylex.props(text.mono, text.truncate, styles.anchor)}>
-            {thread.anchor.path}:{thread.anchor.line}
-            {thread.anchor.endLine ? `-${thread.anchor.endLine}` : ""}
+            {anchorText(thread.anchor)}
           </div>
         )}
         {thread.quote && <pre {...stylex.props(text.mono, styles.quote)}>{thread.quote}</pre>}
@@ -229,11 +232,17 @@ export function CommentStart({ refused, onStart }: { refused?: string; onStart: 
  */
 export function CommentDraft({
   words,
+  code = false,
+  label = "Comment on the selected words",
   refused,
   onSend,
   onCancel,
 }: {
   words: string;
+  /** The words are lines of code: they keep their spaces and their type. */
+  code?: boolean;
+  /** The name of the line to write on, for a reader that does not see it. */
+  label?: string;
   refused?: string;
   onSend: (body: string) => void;
   onCancel: () => void;
@@ -257,7 +266,16 @@ export function CommentDraft({
       {...stylex.props(styles.card)}
     >
       <div {...stylex.props(styles.messages, styles.draftWords)}>
-        <div {...stylex.props(styles.preview, styles.wordsQuote)}>{words.trim()}</div>
+        <div
+          {...stylex.props(
+            styles.preview,
+            styles.wordsQuote,
+            code && text.mono,
+            code && styles.code,
+          )}
+        >
+          {code ? words : words.trim()}
+        </div>
         {refused && (
           <div role="alert" {...stylex.props(styles.refused)}>
             {refused}
@@ -266,10 +284,10 @@ export function CommentDraft({
       </div>
       <div {...stylex.props(styles.replyLine)}>
         <input
-          ref={focusOnMount}
+          ref={focusWhenShown}
           type="text"
           value={draft}
-          aria-label="Comment on the selected words"
+          aria-label={label}
           placeholder="Comment…"
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -351,6 +369,7 @@ const styles = stylex.create({
     borderLeftStyle: "solid",
     borderLeftColor: tokens.markOn,
   },
+  code: { fontSize: 12, lineHeight: "19px", whiteSpace: "pre", overflowWrap: "normal" },
   refused: { fontSize: 12.5, lineHeight: "19px", color: tokens.red },
   resolvedLine: {
     display: "flex",

@@ -1,5 +1,6 @@
 import type { MarkdownBlock, MarkdownDocument, MarkdownHeading } from "@/v2/behaviors/markdown";
 import type { CommentThread } from "@/v2/behaviors/markdown-comments";
+import { diffPaths } from "@/v2/behaviors/review-file";
 
 /**
  * A document as a page: its blocks in rows, each with the threads that start
@@ -10,10 +11,19 @@ import type { CommentThread } from "@/v2/behaviors/markdown-comments";
 export type RowSpace = "first" | "section" | "subsection" | "afterTitle" | "afterHeading" | "block";
 
 export interface PageRow {
+  /**
+   * The row's name among the rows. A row with threads is named by its first
+   * thread, so it stays when the text above it changes, and a reply that is
+   * not sent stays with it. A row of diffs is named by its files: a new
+   * comment on it does not make it another row, which would draw its diffs again.
+   */
+  key: string;
   block: MarkdownBlock;
   space: RowSpace;
   /** The threads whose first mark is in the block, or that are on the block. */
   threads: CommentThread[];
+  /** The files whose diffs the block shows, when it is a `diff` block of a review. */
+  diff?: string[];
 }
 
 export interface OutlineItem {
@@ -22,6 +32,8 @@ export interface OutlineItem {
   depth: 0 | 1;
   /** The open threads from this heading to the next one. */
   comments: number;
+  /** The files whose diffs are from this heading to the next one, each with its row. */
+  files: { path: string; row: number }[];
 }
 
 export interface DocumentPage {
@@ -33,6 +45,8 @@ export interface DocumentPage {
   threads: CommentThread[];
   /** The threads that no block names: their words are gone from the text. */
   detached: CommentThread[];
+  /** The fields at the start of the file. */
+  meta?: Record<string, string>;
 }
 
 const levelOf = (block: MarkdownBlock) => {
@@ -40,10 +54,15 @@ const levelOf = (block: MarkdownBlock) => {
   return level ? Number(level) : undefined;
 };
 
-export function pageOf(document: MarkdownDocument): DocumentPage {
+/**
+ * `review`: the page has the diffs of a review, so a `diff` block that names
+ * files is a row of diffs. Without it such a block is code, as any other.
+ */
+export function pageOf(document: MarkdownDocument, { review = false } = {}): DocumentPage {
   const byId = new Map(document.threads.map((thread) => [thread.id, thread]));
   const placed = new Set<string>();
   const rows: PageRow[] = [];
+  const keys = new Map<string, number>();
   let before: number | "block" | undefined;
   for (const block of document.blocks) {
     const level = levelOf(block);
@@ -67,7 +86,15 @@ export function pageOf(document: MarkdownDocument): DocumentPage {
       placed.add(id);
       threads.push(thread);
     }
-    rows.push({ block, space, threads });
+    const diff = review ? diffPaths(block) : undefined;
+    let key = threads[0] ? `thread:${threads[0].id}` : block.key;
+    if (diff) {
+      const files = diff.join("\n");
+      const nth = keys.get(files) ?? 0;
+      keys.set(files, nth + 1);
+      key = `diff:${nth}:${files}`;
+    }
+    rows.push({ key, block, space, threads, ...(diff ? { diff } : {}) });
     before = level ?? "block";
   }
 
@@ -79,10 +106,13 @@ export function pageOf(document: MarkdownDocument): DocumentPage {
   const outline = items.map((heading, at): OutlineItem => {
     const next = items[at + 1]?.line ?? Infinity;
     let comments = 0;
-    for (const row of rows)
-      if (row.block.start >= heading.line && row.block.start < next)
+    const files: OutlineItem["files"] = [];
+    for (const [at, row] of rows.entries())
+      if (row.block.start >= heading.line && row.block.start < next) {
         comments += row.threads.filter((thread) => !thread.resolved).length;
-    return { heading, depth: heading.level > top ? 1 : 0, comments };
+        for (const path of row.diff ?? []) files.push({ path, row: at });
+      }
+    return { heading, depth: heading.level > top ? 1 : 0, comments, files };
   });
 
   const detached = document.threads.filter((thread) => !placed.has(thread.id));
@@ -92,21 +122,8 @@ export function pageOf(document: MarkdownDocument): DocumentPage {
     outline,
     threads: [...rows.flatMap((row) => row.threads), ...detached],
     detached,
+    ...(document.meta ? { meta: document.meta } : {}),
   };
-}
-
-/**
- * For each row, the row above it that has something in the margin: its
- * threads, or a comment that the reader starts (`also`). What is in a row's
- * margin goes under what is in that row's.
- */
-export function marginsBefore(rows: readonly PageRow[], also?: number): (number | undefined)[] {
-  let last: number | undefined;
-  return rows.map((row, at) => {
-    const before = last;
-    if (row.threads.length > 0 || at === also) last = at;
-    return before;
-  });
 }
 
 /** A thread in one line: the first line of its first message. */

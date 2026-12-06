@@ -3,7 +3,8 @@
 
 /** The checks of the document card. The page is on the Elements tab. */
 export async function documentChecks({ page, check }) {
-  const view = page.locator('[data-slot="document-view"]');
+  // The first document of the page: the second is the review file.
+  const view = page.locator('[data-slot="document-view"]').first();
   await view.scrollIntoViewIfNeeded();
   const top = async (locator) => (await locator.boundingBox())?.y ?? Number.NaN;
   const mark = view.locator('mark[data-comment="c1"]');

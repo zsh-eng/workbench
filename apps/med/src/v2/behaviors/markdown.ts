@@ -31,6 +31,12 @@ export interface MarkdownOptions {
    * document, not in its blocks.
    */
   comments?: boolean;
+  /**
+   * The fields at the start of the file (`frontMatter`) are not drawn: they
+   * are in the document's `meta`. A page of a file asks for this
+   * (`DocumentView`). Without it the lines are drawn as classic Med draws them.
+   */
+  fields?: boolean;
 }
 
 /** One top-level block of a document. */
@@ -68,6 +74,37 @@ export interface MarkdownDocument {
   headings: MarkdownHeading[];
   /** The threads of a file that holds its comments. */
   threads: CommentThread[];
+  /** The fields at the start of a file (`frontMatter`), when it has them. */
+  meta?: Record<string, string>;
+}
+
+const FIELD = /^([A-Za-z][\w-]*):(?:[ \t]+(.*))?$/;
+/** The most lines that the fields at the start of a file take. */
+const MOST_FIELD_LINES = 64;
+
+/**
+ * The fields at the start of a file, between two lines of `---`: one
+ * `name: value` a line, as a review file names its repository and its
+ * commits. `lines` is how many lines they take, with the two of `---`. A file
+ * that starts with a rule and then has prose has none: a blank line, a
+ * heading and an address (`http://…`) are not fields.
+ */
+export function frontMatter(
+  markdown: string,
+): { fields: Record<string, string>; lines: number } | undefined {
+  if (!/^---[ \t]*\r?\n/.test(markdown)) return undefined;
+  const lines = markdown.split(/\r?\n/, MOST_FIELD_LINES + 2);
+  const fields: Record<string, string> = {};
+  for (let at = 1; at < lines.length; at++) {
+    const line = lines[at]!;
+    if (/^(?:---|\.\.\.)[ \t]*$/.test(line))
+      return Object.keys(fields).length > 0 ? { fields, lines: at + 1 } : undefined;
+    const field = FIELD.exec(line);
+    if (field) fields[field[1]!] = (field[2] ?? "").trim().replace(/^(["'])(.*)\1$/, "$2");
+    // A list and a value on more lines are of a field; other words are prose.
+    else if (!/^(?:[ \t]+\S|- )/.test(line)) return undefined;
+  }
+  return undefined;
 }
 
 /** The words of a node, without its marks. */
@@ -222,10 +259,19 @@ const isPoints = (node: Element) =>
 /** A document's blocks and headings. An empty heading is not a block. */
 export function parseMarkdown(
   markdown: string,
-  { kind = "document", wikiLinks = false, comments = false }: MarkdownOptions = {},
+  { kind = "document", wikiLinks = false, comments = false, fields = false }: MarkdownOptions = {},
 ): MarkdownDocument {
   const commented = comments ? readComments(markdown) : undefined;
-  const tree = wordsTree(commented?.body ?? markdown, {
+  // The lines of the fields are blank lines for the parser, so every block keeps its line.
+  const front = fields ? frontMatter(markdown) : undefined;
+  let source = commented?.body ?? markdown;
+  if (front) {
+    let from = 0;
+    for (let line = 0; line < front.lines && from >= 0; line++)
+      from = source.indexOf("\n", from) + 1 || -1;
+    source = "\n".repeat(front.lines) + (from < 0 ? "" : source.slice(from));
+  }
+  const tree = wordsTree(source, {
     vault: wikiLinks,
     plainDollars: kind !== "document",
     smartDollars: kind === "reply",
@@ -278,6 +324,7 @@ export function parseMarkdown(
     blocks,
     headings: headings.filter((heading) => heading.text.trim()),
     threads: commented?.threads ?? [],
+    ...(front ? { meta: front.fields } : {}),
   };
 }
 

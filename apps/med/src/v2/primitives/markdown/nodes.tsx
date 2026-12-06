@@ -209,7 +209,18 @@ function renderNode(node: MarkdownNode, key: number, given: NodeContext): ReactN
     more?: Record<string, unknown>,
     children: ReactNode[] = renderNodes(node.children, context),
   ) =>
-    createElement(tag, { key, ...stylex.props(style, row && styles.flush), ...more }, ...children);
+    createElement(
+      tag,
+      {
+        key,
+        ...stylex.props(
+          style,
+          row && (tag === "ul" || tag === "ol" ? styles.flushList : styles.flush),
+        ),
+        ...more,
+      },
+      ...children,
+    );
 
   switch (tagName) {
     case "p":
@@ -391,8 +402,12 @@ const styles = stylex.create({
     scrollMarginTop: 32,
   },
   pageHeading4: { fontSize: 15.5, lineHeight: "26px", letterSpacing: 0, scrollMarginTop: 32 },
-  // A row of a page: the page sets the space above it.
-  flush: { marginBlock: 0 },
+  // A row of a page: the page sets the space above it. The two sides are
+  // named, so that they win over an element's own `marginTop` and `marginBottom`.
+  flush: { marginTop: 0, marginBottom: 0 },
+  // A list's first and last item have a space of their own (`item`), which
+  // is not a space of the row: the list takes it back.
+  flushList: { marginTop: -3, marginBottom: -3 },
 
   // Marked words. The tint goes with each line of the words.
   mark: {
