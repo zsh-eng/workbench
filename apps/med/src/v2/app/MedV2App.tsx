@@ -37,6 +37,9 @@ export default function MedV2App() {
   const [sidebarView, setSidebarView] = useState<SidebarView>("threads");
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
   const [rightPanel, setRightPanel] = useState<RightPanel>("inspector");
+  // The open panel fills the workspace. A closed sidebar forgets it.
+  const [rightExpandedWanted, setRightExpanded] = useState(false);
+  if (rightExpandedWanted && !rightSidebarOpen) setRightExpanded(false);
   const [mainMode, setMainMode] = useState<MainMode>({ kind: "thread" });
   // The open palette and the list it opened on; null while it is closed.
   const [palette, setPalette] = useState<{ pluginId?: string } | null>(null);
@@ -101,8 +104,23 @@ export default function MedV2App() {
     rightSidebarOpen && rightPanel === "notes",
   );
 
-  // ⌘K opens the palette on its commands, or closes it; Escape closes the New Thread modal.
+  // A panel can fill the workspace while a thread shows it. The inspector is a
+  // narrow list and stays beside the thread.
+  const canExpandRight =
+    Boolean(activeThread) &&
+    mainMode.kind === "thread" &&
+    rightSidebarOpen &&
+    rightPanel !== "inspector";
+  const rightExpanded = rightExpandedWanted && canExpandRight;
+
+  // ⌘K opens the palette on its commands, or closes it; ⌘E expands the open
+  // panel or restores the thread; Escape closes the New Thread modal.
   useWindowEvent("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "e" && canExpandRight) {
+      event.preventDefault();
+      setRightExpanded((expanded) => !expanded);
+      return;
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
       setPalette((open) => (open ? null : {}));
@@ -200,6 +218,10 @@ export default function MedV2App() {
           onRightSidebarOpenChange={setRightSidebarOpen}
           rightPanel={rightPanel}
           onRightPanelChange={setRightPanel}
+          rightExpanded={rightExpanded}
+          onToggleRightExpanded={
+            canExpandRight ? () => setRightExpanded((expanded) => !expanded) : undefined
+          }
         />
 
         {/* Note view overlay (keeps ThreadWorkspace mounted underneath so SSE & drafts survive!) */}
@@ -221,6 +243,7 @@ export default function MedV2App() {
             hidden={mainMode.kind === "note"}
             rightSidebarOpen={rightSidebarOpen}
             rightPanel={rightPanel}
+            rightExpanded={rightExpanded}
             onSelectRightPanel={(panel) => {
               setRightPanel(panel);
               setRightSidebarOpen(true);

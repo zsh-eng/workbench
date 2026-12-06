@@ -123,6 +123,7 @@ Candidates for the next window, in order. Each is a cleanup, not a feature:
 - [x] An open resolved thread keeps its folded line as its head: the same wide line folds it again.
 - [x] The pull request page has one left edge (title, tabs, description, timeline dots, comment field) and the timeline's text one step in. The description and the timeline's reviews are plain text, not cards. A force-push shows its words.
 - [x] `bun run v2:dev` runs the window from source on the real Med data; `bun run v2:serve` on the demo world.
+- [x] The open panel has classic's Expand control (the bar, ⌘E): Review, Changes or Notes takes the whole workspace and the thread stays mounted, out of view. The inspector stays beside the thread.
 
 ---
 
@@ -138,7 +139,7 @@ Candidates for the next window, in order. Each is a cleanup, not a feature:
 ### Phase 2 — Parity
 
 - [ ] Pull request page and rail section (multi-host `gh`, `GH_HOST`).
-- [ ] Review and changes in the main column when the panel is too narrow.
+- [x] Review and changes take the main column on request (Expand, ⌘E). Not yet by themselves when the panel is too narrow.
 - [ ] `Archive all`, file-link chips, the `Working…` row, repo and branch pickers.
 - [ ] Verify the row menu, quote-reply, and fork with a live agent.
 - [ ] Virtualized list on `SessionThreadView` for 500+ turns; trace scroll and thread switch.

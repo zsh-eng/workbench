@@ -31,12 +31,16 @@ interface WorkspaceBarProps {
   onRightSidebarOpenChange: Dispatch<SetStateAction<boolean>>;
   rightPanel: RightPanel;
   onRightPanelChange: (panel: RightPanel) => void;
+  /** The open panel fills the workspace and the thread is out of view. */
+  rightExpanded: boolean;
+  /** Absent while no panel can fill the workspace. */
+  onToggleRightExpanded?: () => void;
 }
 
 /**
  * The 36px bar over the main column, level with the sidebar's top row: the
  * thread's repository and branch, or the open note's path, then the notice,
- * palette, theme and panel toggles.
+ * palette, theme and panel toggles, and the control that expands the open panel.
  */
 export function WorkspaceBar({
   leftSidebarOpen,
@@ -53,7 +57,10 @@ export function WorkspaceBar({
   onRightSidebarOpenChange,
   rightPanel,
   onRightPanelChange,
+  rightExpanded,
+  onToggleRightExpanded,
 }: WorkspaceBarProps) {
+  const panelName = RIGHT_PANELS.find((panel) => panel.id === rightPanel)?.label.toLowerCase();
   return (
     <header {...stylex.props(styles.bar, !leftSidebarOpen && styles.barAfterToggle)}>
       {!leftSidebarOpen && <SidebarToggle open={false} onToggle={onShowLeftSidebar} />}
@@ -139,6 +146,19 @@ export function WorkspaceBar({
             );
           })}
         </div>
+        {/* As classic Med's pane: the open panel takes the whole workspace, then gives it back. */}
+        {onToggleRightExpanded && (
+          <IconButton
+            shape="pill"
+            data-slot="expand-panel"
+            aria-label={rightExpanded ? "Restore the thread" : `Expand ${panelName}`}
+            aria-pressed={rightExpanded}
+            keys="⌘E"
+            onClick={onToggleRightExpanded}
+          >
+            <V2Icon name={rightExpanded ? "restore" : "expand"} size={15} />
+          </IconButton>
+        )}
         <IconButton
           shape="pill"
           aria-label={rightSidebarOpen ? "Hide right panel" : "Show right panel"}

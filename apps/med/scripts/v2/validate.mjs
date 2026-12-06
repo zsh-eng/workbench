@@ -617,6 +617,35 @@ const groups = {
       (await page.locator('[data-slot="v2-archived-view"]').count()) === 0,
     );
 
+    // The open panel can take the whole workspace, and ⌘E gives it back.
+    await page.getByText("Forgiving station search").first().click();
+    await page.waitForTimeout(500);
+    await page.locator('button[aria-pressed][aria-label="Review"]').click();
+    await page.waitForTimeout(300);
+    const thread = page.locator('[data-slot="med-v2-app"] main');
+    const rightPanel = page.locator('[data-slot="v2-right-sidebar"]');
+    const besideThread = (await rightPanel.boundingBox()).width;
+    await page.locator('[data-slot="expand-panel"]').click();
+    await page.waitForTimeout(200);
+    check(
+      "expand: the panel fills the workspace and the thread is out of view",
+      !(await thread.isVisible()) && (await rightPanel.boundingBox()).width > besideThread + 300,
+      `${Math.round(besideThread)}px to ${Math.round((await rightPanel.boundingBox()).width)}px`,
+    );
+    await page.keyboard.press("Meta+e");
+    await page.waitForTimeout(200);
+    check(
+      "expand: ⌘E restores the thread",
+      (await thread.isVisible()) &&
+        Math.abs((await rightPanel.boundingBox()).width - besideThread) < 2,
+    );
+    await page.locator('button[aria-pressed][aria-label="Thread inspector"]').click();
+    await page.waitForTimeout(200);
+    check(
+      "expand: the inspector has no expand control",
+      (await page.locator('[data-slot="expand-panel"]').count()) === 0,
+    );
+
     // The design workbench: its title, the long thread, the curve.
     await page.goto(`${origin}/design`);
     await page.locator('[data-slot="design-page"]').waitFor();

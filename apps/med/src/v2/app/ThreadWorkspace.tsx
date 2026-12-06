@@ -24,6 +24,8 @@ interface ThreadWorkspaceProps {
   hidden: boolean;
   rightSidebarOpen: boolean;
   rightPanel: RightPanel;
+  /** The panel fills the workspace; the thread stays mounted, out of view. */
+  rightExpanded: boolean;
   onSelectRightPanel: (panel: RightPanel) => void;
   /** The composer's note options; the thread adds its session's commands. */
   noteTriggerOptions: readonly TriggerOption[];
@@ -40,6 +42,7 @@ export function ThreadWorkspace({
   hidden,
   rightSidebarOpen,
   rightPanel,
+  rightExpanded,
   onSelectRightPanel,
   noteTriggerOptions,
   vaultNotes,
@@ -108,7 +111,7 @@ export function ThreadWorkspace({
 
   return (
     <div {...stylex.props(styles.workspace, hidden && styles.hidden)}>
-      <main {...stylex.props(styles.main)}>
+      <main {...stylex.props(styles.main, rightExpanded && styles.hidden)}>
         <SessionThreadView
           height="100%"
           store={streamState}
@@ -178,6 +181,7 @@ export function ThreadWorkspace({
           {...stylex.props(
             styles.sidebar,
             rightPanel === "inspector" ? styles.sidebarNarrow : styles.sidebarWide,
+            rightExpanded && styles.sidebarExpanded,
           )}
         >
           {/* One box for every panel: its scroll position stays when the panel changes. */}
@@ -265,6 +269,8 @@ const styles = stylex.create({
   },
   sidebarNarrow: { width: 300 },
   sidebarWide: { width: 440 },
+  // Expanded: the panel is the workspace, with no hairline at its left edge.
+  sidebarExpanded: { flex: "1", width: "auto", maxWidth: "none", boxShadow: "none" },
   // Each panel's padding and flow inside the shared scroll box.
   panel: { flex: "1", minHeight: 0, overflowY: "auto" },
   panelInspector: {
