@@ -26,6 +26,12 @@
       "port": 6440
     },
     {
+      "name": "med-v2",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["apps/med/scripts/v2/dev.mjs"],
+      "port": 6442
+    },
+    {
       "name": "med-site",
       "runtimeExecutable": "bun",
       "runtimeArgs": ["run", "--cwd", "apps/med-site", "dev"],

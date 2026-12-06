@@ -5,6 +5,9 @@ import stylex from "@stylexjs/unplugin";
 import { alias, stylexAliases } from "./tools/alias.ts";
 import { pierreKeepAlive } from "./tools/pierre-keep-alive.ts";
 
+// The host that the dev server sends `/api` to; `scripts/v2/dev.mjs` gives its own.
+const hostOrigin = `http://127.0.0.1:${process.env.MED_HOST_PORT ?? 4174}`;
+
 export default defineConfig({
   // The browser export uses document.createElement; workers need the table decoder.
   resolve: {
@@ -48,13 +51,13 @@ export default defineConfig({
     host: "127.0.0.1",
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:4174",
+        target: hostOrigin,
         changeOrigin: true,
         // The live stream is a WebSocket.
         ws: true,
         configure(proxy) {
-          proxy.on("proxyReq", (request) => request.setHeader("origin", "http://127.0.0.1:4174"));
-          proxy.on("proxyReqWs", (request) => request.setHeader("origin", "http://127.0.0.1:4174"));
+          proxy.on("proxyReq", (request) => request.setHeader("origin", hostOrigin));
+          proxy.on("proxyReqWs", (request) => request.setHeader("origin", hostOrigin));
         },
       },
     },

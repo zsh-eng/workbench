@@ -1,0 +1,74 @@
+// Med v2 from source, with hot reload, on your own Med data.
+//
+//   node scripts/v2/dev.mjs              (bun run v2:dev)
+//   options: --port 6442  --host-port 6441  --dist <dir with cli.js>
+//
+// The host is the v2 build's (`bun run v2:build` first); it reads the default
+// state folder, so the threads, reviews and agents are the real ones. The
+// pages come from `src` through Vite. Open the address that this prints: it
+// signs the browser in.
+//
+// One host for each state folder: stop the everyday Med first (`med stop`).
+// The everyday `dist` stays as it is.
+import { execFileSync, spawn } from "node:child_process";
+import { join, resolve } from "node:path";
+
+const args = process.argv.slice(2);
+const option = (name, fallback) => {
+  const index = args.indexOf(`--${name}`);
+  return index >= 0 ? args[index + 1] : fallback;
+};
+const port = Number(option("port", "6442"));
+const hostPort = Number(option("host-port", "6441"));
+const app = resolve(import.meta.dirname, "../..");
+const cli = join(resolve(option("dist", join(app, ".test-artifacts/v2/dist"))), "cli.js");
+
+const answers = (at) =>
+  fetch(`http://127.0.0.1:${at}/`).then(
+    () => true,
+    () => false,
+  );
+for (const taken of [hostPort, port])
+  if (await answers(taken)) {
+    console.error(`Port ${taken} is in use. Give a free one with --port or --host-port.`);
+    process.exit(1);
+  }
+
+// The agents that the host starts must not look like children of this session.
+const env = { ...process.env };
+delete env.CLAUDE_CODE_SESSION_ID;
+
+const children = [];
+const stop = (code) => {
+  for (const child of children) child.kill("SIGTERM");
+  process.exit(code);
+};
+for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => stop(0));
+
+const host = spawn("node", [cli, "serve", "--port", String(hostPort)], { env, stdio: "inherit" });
+children.push(host);
+host.on("exit", (code) => stop(code ?? 1));
+for (let tries = 0; !(await answers(hostPort)); tries++) {
+  if (tries > 100) {
+    console.error("The host did not start.");
+    stop(1);
+  }
+  await new Promise((done) => setTimeout(done, 100));
+}
+const launch = /https?:\/\/\S+/.exec(
+  execFileSync("node", [cli, "web", "--no-open", "--port", String(hostPort)], {
+    encoding: "utf8",
+    env,
+  }),
+)[0];
+
+const vite = spawn(
+  "bun",
+  ["run", "vite", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+  { cwd: app, env: { ...env, MED_HOST_PORT: String(hostPort) }, stdio: "inherit" },
+);
+children.push(vite);
+vite.on("exit", (code) => stop(code ?? 1));
+
+console.log(`Med v2 from source on your Med data. This address signs the browser in:`);
+console.log(`  http://127.0.0.1:${port}/v2${new URL(launch).hash}`);
