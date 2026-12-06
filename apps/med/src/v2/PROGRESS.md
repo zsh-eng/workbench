@@ -259,8 +259,7 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
   - The fields at the start of a file are read only by a page of a file
     (`parseMarkdown(text, { fields: true })`); other Markdown draws them as
     classic does.
-  - Not done: no place in `/v2` shows a review this way, and the host does
-    not write the file yet (see "Review files, the plan" below). The unchanged
+  - Not done: the unchanged
     lines between two hunks do not open: that needs the files' full text
     (`loadDiffFiles`). A `diff` block that holds a patch is drawn as code. A
     segment's area is not in the file. A thread's one line shows Markdown as
@@ -275,35 +274,76 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
 - [ ] Comments in the file, what is left: a comment on a block, remove a
       comment, find, the Contents control of a narrow page, a way to select
       words with the keys, and a place in the window (`/v2`) that opens a
-      file as this page and writes it.
+      Markdown file of a vault or a repository as this page and writes it
+      (a review's file has one: the Review panel).
 
-## Review files, the plan
+## Review files, as built (2026-12-07)
 
-Not built. The page side is done (see "A review as one Markdown file"); this
-is how a real review gets its file. Two points need a decision first.
+A real review has its file, and the Review panel of `/v2` shows it.
 
-1. **Where.** `<state>/reviews/r_<id>.md`, beside the record `r_<id>.json`
-   that the host keeps today (`host/saved-reviews.ts`).
-2. **Who writes it first.** The host, when `med review create` saves the
-   review: `writeReviewFile` from the guide and the captured files. The
-   function moves to `src/shared/` then, because the host cannot import v2.
-3. **How the window reads it.** `GET /api/reviews/:id/file` gives the text
-   and a hash of it. The diffs come from the call that exists,
-   `/api/reviews/:id/targets/:target/review`: its patch goes through
-   `diffsOfPatch` once, in classic's patch worker for a large one.
-4. **How the window writes it.** `PUT /api/reviews/:id/file` with the new
-   text and the hash that it read. The host refuses a stale hash (409), and
-   the window reads the file again and makes its edit again, as
-   `use-guided-review.ts` does for notes.
-5. **How an agent writes it.** A plain edit of the file. "Send to agent" is a
-   message with the file's path and one line on the format; the Med skill
-   says the format. The host watches the file and tells the window.
-6. **Decision: a new hand-off.** A review with a key gets a new version for
-   each hand-off. Either the host writes the one file again and keeps the
-   threads (a thread whose line is gone goes under its file), or each version
-   has a file of its own. One file is simpler to read and to link.
-7. **Decision: the notes of today.** Classic keeps a review's comments as
-   notes in the JSON record. Either the file is the only place for a review
-   that v2 opens, with the notes copied into it once, or the host keeps the
-   two the same in both directions. The first is much less code; the second
-   lets classic and v2 show the same review while both exist.
+- **Where.** `<state>/review-files/r_<id>.md` (`host/review-files.ts`). The
+  saved review's record (`host/saved-reviews.ts`) is not changed.
+- **Who writes it.** The host, when the file is first asked for:
+  `writeReviewFile` (`shared/review-file.ts`) from the newest guide, the
+  changed files of the review's first own comparison, and the comments that
+  the review has as notes. The notes go in once: after that the file is the
+  place of the review's comments for v2.
+- **A new hand-off.** One file for a review. When the review has a new
+  version, the host writes the file again from the new guide and keeps the
+  threads that a person wrote, answered or resolved. A kept thread whose
+  file is not in a block has no mark, and shows with the comments whose
+  words are gone.
+- **How the window reads it.** `GET /api/reviews/:id/file` gives the text, a
+  hash of it, its path, the comparison and the version. `app/use-review-file.ts`
+  asks again each 2 s with `?known=<hash>` and gets no text when it has not
+  changed: an agent edits the file on the disk, and no event tells the host.
+  The diffs come from `/api/reviews/:id/targets/:target/review`, read once
+  for a version, through `diffsOfPatch`.
+- **How the window writes it.** `POST /api/reviews/:id/file` with the new
+  text and the hash that the edit was made on. The host refuses an old hash
+  (409). `DocumentView` gives each edit as a function too, with the text
+  that it was made on (`behaviors/document-edit.ts`): when the host's text is
+  another one, the hook makes the edit again on it, so both writers' lines
+  stay. A reply and a thread's state go to the thread with the same id and
+  the same first message; a new comment goes on its block where the block
+  is now, when its lines are the same. Edits are written one at a time, and
+  the page shows an edit at once.
+- **How an agent writes it.** A plain edit of the file. "Send to Claude" in
+  the panel sends the thread's agent the file's path and three sentences on
+  the format.
+- **The panel.** One line over the review: File or Guide, and the send
+  control. File is the default and is the window's choice, not a thread's.
+  Beside the thread the file is the narrow page; expanded (⌘E) it is the
+  full page with the contents list when there is room. Guide is classic's
+  view, with classic's notes: a comment written there after the file exists
+  is not in the file.
+- **Checks.** `tests/integration/review-file.test.ts` (the host),
+  `tests/v2/document-edit.test.ts` (the edits, made again), and nine browser
+  checks on the demo world (`scripts/v2/validate-review-panel.mjs`): the
+  file opens and is on the disk, the narrow page, a line comment is in the
+  file, an agent's edit of the file shows with no reload, a reply and a new
+  comment on an old text get a 409 and are made again, the expanded layout,
+  the way to the guide and back, and Send (the world's fake Claude gets the
+  message).
+
+Not done:
+
+- The file of a review that is deleted or archived stays in `review-files/`.
+- A review with more than one repository shows its first own comparison only.
+- The patch is read on the main thread (`diffsOfPatch`); classic has a
+  worker for a large one.
+- The panel's page is made again when the panel changes: its scroll position
+  and the open thread are lost. The text is kept.
+- Classic does not read the file. The Guide view and classic write notes
+  that the file does not get. The next step is one store: either the guide
+  view goes from v2, or classic reads the file too.
+- The Med skill does not say the format yet: the send message says it.
+- "Send" always sends. It does not say which threads are new since the last
+  send.
+- A write that fails (the host is down, or the block of a new comment
+  changed) gives a notice, and the reader's words are gone from the page, as
+  in the guide view.
+- After an edit that was made again, the focus goes to the id that the
+  thread had on the page, which can be another thread's.
+- The window asks for the file each 2 s also while a note or a page covers
+  the thread.

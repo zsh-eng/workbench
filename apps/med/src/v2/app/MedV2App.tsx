@@ -9,7 +9,7 @@ import { NoteView } from "@/v2/app/NoteView";
 import { createPalettePlugins } from "@/v2/app/palette-plugins";
 import { ThreadWorkspace } from "@/v2/app/ThreadWorkspace";
 import { PageView } from "@/v2/app/pages/PageView";
-import type { MainMode, PageName, RightPanel, SidebarView } from "@/v2/app/types";
+import type { MainMode, PageName, ReviewAs, RightPanel, SidebarView } from "@/v2/app/types";
 import { useArchived } from "@/v2/app/use-archived";
 import { useNewThread } from "@/v2/app/use-new-thread";
 import { useNotifications } from "@/v2/app/use-notifications";
@@ -41,6 +41,7 @@ export default function MedV2App() {
   const [sidebarView, setSidebarView] = useState<SidebarView>("threads");
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
   const [rightPanel, setRightPanel] = useState<RightPanel>("inspector");
+  const [reviewAs, setReviewAs] = useState<ReviewAs>("file");
   // The open panel fills the workspace. A closed sidebar forgets it.
   const [rightExpandedWanted, setRightExpanded] = useState(false);
   if (rightExpandedWanted && !rightSidebarOpen) setRightExpanded(false);
@@ -273,6 +274,8 @@ export default function MedV2App() {
               setRightPanel(panel);
               setRightSidebarOpen(true);
             }}
+            reviewAs={reviewAs}
+            onReviewAs={setReviewAs}
             noteTriggerOptions={noteTriggerOptions}
             vaultNotes={vaultNotes}
             onOpenVaultNote={openVaultNote}

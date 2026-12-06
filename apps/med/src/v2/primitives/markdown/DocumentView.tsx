@@ -1,14 +1,16 @@
 import type { FileDiffMetadata } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
 import { useId, useMemo, useRef, useState, type MouseEvent } from "react";
+import {
+  blockCommentEdit,
+  replyEdit,
+  resolveEdit,
+  wordsCommentEdit,
+  type DocumentEdit,
+} from "@/v2/behaviors/document-edit";
 import { commentTime, currentHeading, pageOf } from "@/v2/behaviors/document-page";
 import { parseMarkdown, type MarkdownKind } from "@/v2/behaviors/markdown";
-import {
-  addBlockComment,
-  addReply,
-  setResolved,
-  type CommentAnchor,
-} from "@/v2/behaviors/markdown-comments";
+import { addBlockComment, type CommentAnchor } from "@/v2/behaviors/markdown-comments";
 import { reviewLine, threadsOfDiff } from "@/v2/behaviors/review-file";
 import {
   commentOnSelection,
@@ -62,6 +64,7 @@ export function DocumentView({
   author = "You",
   onChange,
   diffs,
+  diffsLoading = false,
   vaultDocument,
   onWikiLink,
   onFileLink,
@@ -70,10 +73,18 @@ export function DocumentView({
   kind?: MarkdownKind;
   /** The reader's name on a reply. */
   author?: string;
-  /** The file with a reply or a new state of a thread. Without it the threads are read only. */
-  onChange?: (markdown: string) => void;
+  /**
+   * The file with a new comment, a reply or a new state of a thread; the
+   * edit that made it; and the text that it was made on, which is this
+   * page's `markdown`. The file's keeper makes the edit again when the file
+   * has another text by then (`behaviors/document-edit.ts`). Without it the
+   * threads are read only.
+   */
+  onChange?: (markdown: string, again: DocumentEdit, base: string) => void;
   /** The diff of each changed file of a review, by its path. */
   diffs?: ReadonlyMap<string, FileDiffMetadata>;
+  /** The diffs are not read yet: a file with none is not out of the change. */
+  diffsLoading?: boolean;
   vaultDocument?: string;
   onWikiLink?: (target: string) => void;
   onFileLink?: (href: string) => void;
@@ -142,17 +153,18 @@ export function DocumentView({
   };
   const comment = (body: string) => {
     if (!draft) return;
-    const edit = commentOnSelection(
-      markdown,
-      draft.words,
-      { author, at: commentTime(new Date()), body },
-      { kind, wikiLinks },
-    );
+    const { words } = draft;
+    const message = { author, at: commentTime(new Date()), body };
+    const edit = commentOnSelection(markdown, words, message, { kind, wikiLinks });
     if (!edit.ok) {
       setDraft({ ...draft, refused: edit.reason });
       return;
     }
-    onChange?.(edit.markdown);
+    onChange?.(
+      edit.markdown,
+      wordsCommentEdit(markdown, words, message, { kind, wikiLinks }),
+      markdown,
+    );
     setDraft(undefined);
     // The new thread shows closed, beside its words, with the focus on its line.
     close(edit.id);
@@ -197,31 +209,34 @@ export function DocumentView({
       element.getBoundingClientRect().top - view.getBoundingClientRect().top - under;
   };
   const reply = (id: string, body: string) => {
-    const next = addReply(markdown, id, { author, at: commentTime(new Date()), body });
-    if (next !== undefined) onChange?.(next);
+    const thread = page.threads.find((given) => given.id === id);
+    if (!thread) return;
+    const again = replyEdit(thread, { author, at: commentTime(new Date()), body });
+    const next = again(markdown);
+    if (next !== undefined) onChange?.(next, again, markdown);
   };
   const resolve = (id: string, resolved: boolean) => {
-    const next = setResolved(markdown, id, resolved);
+    const thread = page.threads.find((given) => given.id === id);
+    if (!thread) return;
+    const again = resolveEdit(thread, resolved);
+    const next = again(markdown);
     if (next === undefined) return;
-    onChange?.(next);
+    onChange?.(next, again, markdown);
     // A resolved thread is done: it closes to its one line.
     if (resolved) close(id);
   };
-  // A comment on lines of a diff is a comment on its block, which ends at `line`.
+  // A comment on lines of a diff is a comment on its block, of the lines `start` to `end`.
   const commentLines = (
-    line: number,
+    block: { start: number; end: number },
     anchor: CommentAnchor,
     quote: string | undefined,
     body: string,
   ) => {
-    const edit = addBlockComment(
-      markdown,
-      line,
-      { author, at: commentTime(new Date()), body },
-      { anchor, ...(quote === undefined ? {} : { quote }) },
-    );
+    const message = { author, at: commentTime(new Date()), body };
+    const code = { anchor, ...(quote === undefined ? {} : { quote }) };
+    const edit = addBlockComment(markdown, block.end, message, code);
     if (!edit.ok) return;
-    onChange?.(edit.markdown);
+    onChange?.(edit.markdown, blockCommentEdit(markdown, block, message, code), markdown);
     close(edit.id);
   };
   const wiring: Omit<DiffThreads, "onComment"> = {
@@ -334,12 +349,13 @@ export function DocumentView({
                     <DiffBlock
                       paths={diff!}
                       diffs={diffs!}
+                      loading={diffsLoading}
                       threads={threads}
                       wiring={{
                         ...wiring,
                         onComment:
                           onChange &&
-                          ((anchor, quote, body) => commentLines(block.end, anchor, quote, body)),
+                          ((anchor, quote, body) => commentLines(block, anchor, quote, body)),
                       }}
                     />
                   </div>

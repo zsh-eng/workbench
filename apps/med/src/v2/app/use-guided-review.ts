@@ -49,7 +49,8 @@ function draftsReducer(
  */
 export function useGuidedReview(
   thread: Thread,
-  rightSidebarOpen: boolean,
+  /** The Review panel shows the guide. */
+  shows: boolean,
   rightPanel: RightPanel,
   onNotice: (message: string | null) => void,
 ) {
@@ -61,7 +62,7 @@ export function useGuidedReview(
   // its review, so a write in flight and the read agree on the revision.
   const chains = useRef(new Map<string, RevisionChain<Notes>>());
 
-  const shownReviewId = rightSidebarOpen && rightPanel === "review" ? activeReviewId : null;
+  const shownReviewId = shows && rightPanel === "review" ? activeReviewId : null;
   const current = loaded && loaded.reviewId === activeReviewId ? loaded : null;
   const noteContext = current?.notes ?? null;
   const localComments = (activeReviewId ? drafts[activeReviewId] : undefined) ?? NO_COMMENTS;

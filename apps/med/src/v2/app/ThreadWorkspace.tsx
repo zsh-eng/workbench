@@ -6,8 +6,9 @@ import { ChangesPanel } from "@/v2/app/panels/ChangesPanel";
 import { InspectorPanel } from "@/v2/app/panels/InspectorPanel";
 import { NotesPanel } from "@/v2/app/panels/NotesPanel";
 import { ReviewPanel } from "@/v2/app/panels/ReviewPanel";
-import type { RightPanel, VaultNote } from "@/v2/app/types";
+import type { ReviewAs, RightPanel, VaultNote } from "@/v2/app/types";
 import { useGuidedReview } from "@/v2/app/use-guided-review";
+import { useReviewFile } from "@/v2/app/use-review-file";
 import { useThreadSession } from "@/v2/app/use-thread-session";
 import { useWorkingChanges } from "@/v2/app/use-working-changes";
 import type { TriggerOption } from "@/v2/behaviors/token-input";
@@ -27,6 +28,9 @@ interface ThreadWorkspaceProps {
   /** The panel fills the workspace; the thread stays mounted, out of view. */
   rightExpanded: boolean;
   onSelectRightPanel: (panel: RightPanel) => void;
+  /** How the Review panel shows a review: the window's choice, the same for each thread. */
+  reviewAs: ReviewAs;
+  onReviewAs: (as: ReviewAs) => void;
   /** The composer's note options; the thread adds its session's commands. */
   noteTriggerOptions: readonly TriggerOption[];
   vaultNotes: readonly VaultNote[];
@@ -44,6 +48,8 @@ export function ThreadWorkspace({
   rightPanel,
   rightExpanded,
   onSelectRightPanel,
+  reviewAs,
+  onReviewAs,
   noteTriggerOptions,
   vaultNotes,
   onOpenVaultNote,
@@ -68,7 +74,14 @@ export function ThreadWorkspace({
   );
 
   // Live saved review (Review panel) + daemon-persisted review notes.
-  const review = useGuidedReview(thread, rightSidebarOpen, rightPanel, onNotice);
+  // The Review panel shows a review as its Markdown file, or as classic's
+  // guide: each is read only while it shows.
+  const reviewShows = rightSidebarOpen && rightPanel === "review";
+  const review = useGuidedReview(thread, reviewShows && reviewAs === "guide", rightPanel, onNotice);
+  const reviewFile = useReviewFile(
+    reviewShows && reviewAs === "file" ? review.activeReviewId : null,
+    onNotice,
+  );
   const openReview = (reviewId: string) => {
     review.setSelectedReviewId(reviewId);
     onSelectRightPanel("review");
@@ -192,7 +205,9 @@ export function ThreadWorkspace({
                 ? styles.panelInspector
                 : rightPanel === "notes"
                   ? styles.panelNotes
-                  : styles.panelDiff,
+                  : rightPanel === "review" && reviewAs === "file"
+                    ? styles.panelFile
+                    : styles.panelDiff,
             )}
           >
             {rightPanel === "inspector" ? (
@@ -227,7 +242,11 @@ export function ThreadWorkspace({
             ) : rightPanel === "review" ? (
               <ReviewPanel
                 review={review}
+                file={reviewFile}
+                as={reviewAs}
+                onAs={onReviewAs}
                 isSession={isSession}
+                agentLabel={agentLabel}
                 inbox={inbox}
                 onNotice={onNotice}
               />
@@ -281,6 +300,8 @@ const styles = stylex.create({
     flexDirection: "column",
   },
   panelDiff: { padding: 14 },
+  // A review's file is a page that scrolls itself: the box only holds it.
+  panelFile: { display: "flex", flexDirection: "column", overflowY: "hidden" },
   panelNotes: {
     padding: 14,
     display: "flex",

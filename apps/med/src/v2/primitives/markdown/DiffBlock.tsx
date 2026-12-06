@@ -80,12 +80,14 @@ const lastLine = (anchor: CommentAnchor) => anchor.endLine ?? anchor.line;
 function DiffFile({
   path,
   file,
+  loading,
   threads,
   wiring,
 }: {
   path: string;
-  /** Undefined: the review's change has no such file. */
+  /** Undefined: the review's change has no such file, or its diffs are not read yet. */
   file: FileDiffMetadata | undefined;
+  loading: boolean;
   /** The threads on lines of this file. */
   threads: readonly CommentThread[];
   wiring: DiffThreads;
@@ -176,7 +178,7 @@ function DiffFile({
             <span {...stylex.props(styles.removed)}>−{counts.removed}</span>
           </span>
         ) : (
-          <span {...stylex.props(styles.none)}>Not in this change</span>
+          <span {...stylex.props(styles.none)}>{loading ? "Loading…" : "Not in this change"}</span>
         )}
       </button>
       {open && (
@@ -233,12 +235,15 @@ function DiffFile({
 export function DiffBlock({
   paths,
   diffs,
+  loading = false,
   threads,
   wiring,
 }: {
   paths: readonly string[];
   /** The diff of each changed file of the review, by its path. */
   diffs: ReadonlyMap<string, FileDiffMetadata>;
+  /** The diffs are not read yet. */
+  loading?: boolean;
   /** The block's threads that are on a line of one of its files. */
   threads: readonly CommentThread[];
   wiring: DiffThreads;
@@ -251,6 +256,7 @@ export function DiffBlock({
           key={path}
           path={path}
           file={diffs.get(path)}
+          loading={loading}
           threads={lines.get(path) ?? NONE}
           wiring={wiring}
         />
@@ -315,19 +321,26 @@ const styles = stylex.create({
   removed: { color: tokens.red },
   none: { flexShrink: 0, color: tokens.faint },
   reserve: (height: number) => ({ minHeight: height }),
-  // What is under a line: on the panel's colour, and its words start where the code does.
+  // What is under a line. Pierre puts it at the left edge of the code's
+  // column, and the code's first character is 7px in. A thread's words are
+  // 16px in its own box, so the box starts 9px before the column: its words
+  // start where the code does. On a narrow page a thread's box has no
+  // padding, and starts where the code does.
   band: {
     display: "flex",
     flexDirection: "column",
     gap: 4,
     maxWidth: 668,
+    marginLeft: { default: -9, [narrow]: 7 },
     paddingBlock: 8,
-    paddingLeft: { default: 76, [narrow]: 16 },
     paddingRight: 16,
     fontFamily: font.ui,
     whiteSpace: "normal",
   },
+  // Under the file's lines there is no column: the words start where the file's path does.
   bandLoose: {
+    marginLeft: 0,
+    paddingLeft: { default: 19, [narrow]: 35 },
     borderTopWidth: 1,
     borderTopStyle: "solid",
     borderTopColor: tokens.line,

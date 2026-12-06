@@ -11,6 +11,7 @@
 import { execFileSync } from "node:child_process";
 import { documentChecks } from "./validate-document.mjs";
 import { reviewFileChecks } from "./validate-review-file.mjs";
+import { reviewPanelChecks } from "./validate-review-panel.mjs";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -31,7 +32,7 @@ await mkdir(out, { recursive: true });
 
 const groups = {
   /** Selection, Back and Forward, read marks, the palette's commands and scopes, review notes, archive. */
-  async flows({ page, check, requests, count, row, selected, panel, dialog, openNotes }) {
+  async flows({ page, check, requests, count, row, selected, panel, dialog, openNotes, world }) {
     // 5, 6: selection and the arrows.
     await row("Forgiving station search").click();
     await page.waitForTimeout(800);
@@ -82,8 +83,12 @@ const groups = {
       await page.evaluate(() => document.activeElement !== null),
     );
 
-    // 1, 3: two quick notes on a review both save.
+    // The panel shows the review as its Markdown file.
+    await reviewPanelChecks({ page, check, world, requests, out });
+
+    // 1, 3: two quick notes on a review both save, in classic's guide.
     const reviewPanel = page.locator('[data-slot="v2-right-sidebar"]');
+    await reviewPanel.getByRole("button", { name: "Guide", exact: true }).click();
     const add = async (text, nth) => {
       const line = reviewPanel.locator('button[aria-label^="Comment on"]').nth(nth);
       await line.scrollIntoViewIfNeeded();
@@ -475,6 +480,7 @@ const groups = {
     await page.waitForLoadState("networkidle").catch(() => {});
     await page.waitForTimeout(800);
     const reviewPanel = page.locator('[data-slot="v2-right-sidebar"]');
+    await reviewPanel.getByRole("button", { name: "Guide", exact: true }).click();
     const line = reviewPanel.locator('button[aria-label^="Comment on"]').nth(1);
     await line.scrollIntoViewIfNeeded();
     await line.click({ force: true });
