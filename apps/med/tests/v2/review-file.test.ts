@@ -3,8 +3,19 @@ import { changedLines, codeOf, diffsOfPatch, quoteOf, showsLine } from "@/v2/beh
 import { pageOf } from "@/v2/behaviors/document-page";
 import { SAMPLE_REVIEW_FILE, SAMPLE_REVIEW_PATCH } from "@/v2/design/review-fixture";
 import { frontMatter, parseMarkdown } from "@/v2/behaviors/markdown";
-import { addBlockComment, readComments, setResolved } from "@/v2/behaviors/markdown-comments";
-import { diffPaths, reviewLine, threadsOfDiff, writeReviewFile } from "@/v2/behaviors/review-file";
+import {
+  addBlockComment,
+  addReply,
+  readComments,
+  setResolved,
+} from "@/v2/behaviors/markdown-comments";
+import {
+  carriedThreads,
+  diffPaths,
+  reviewLine,
+  threadsOfDiff,
+  writeReviewFile,
+} from "@/v2/behaviors/review-file";
 
 // As the page of a review file reads it.
 const READ = { comments: true, fields: true } as const;
@@ -209,6 +220,46 @@ describe("writeReviewFile, what the reader reads back", () => {
         anchor: { path: "src/a.ts", line: 45, side: "old" },
         messages: [{ author: "You", at: "now", body: "Why?" }],
       });
+  });
+});
+
+describe("a new text of a review's file", () => {
+  it("keeps the threads that a person touched, each with its id, where its file is now", () => {
+    const before =
+      review() +
+      "\n[^c7]: src/host/thread-cache.ts:3 · **You** · now\n    Mine.\n" +
+      "\n[^c8]: gone.ts:1 · **You** · now\n    On a file that the new version does not change.\n";
+    const answered = addReply(before, "c1", { author: "You", at: "now", body: "Seen." })!;
+    const carried = carriedThreads(answered, "Claude");
+    // The guide's own comments that nobody answered go: c2 and c3.
+    expect(carried.map((thread) => thread.id)).toEqual(["c1", "c7", "c8"]);
+    const text = writeReviewFile({
+      title: "T",
+      files: FILES,
+      author: "Claude",
+      threads: carried,
+      guide: {
+        segments: [
+          {
+            title: "All",
+            files: ["src/"],
+            comments: [
+              { file: "thread-index.ts", line: 2, side: "new", kind: "note", body: "New." },
+            ],
+          },
+        ],
+      },
+    });
+    // The new guide's comment has an id above the kept ones, and the kept ones are on the block.
+    expect(text).toContain("```\n\n[^c9] [^c1] [^c7]\n");
+    const page = pageOf(parseMarkdown(text, READ), { review: true });
+    expect(page.rows.find((row) => row.diff)!.threads.map((thread) => thread.id)).toEqual([
+      "c9",
+      "c1",
+      "c7",
+    ]);
+    expect(page.detached.map((thread) => thread.id)).toEqual(["c8"]);
+    expect(page.threads.find((thread) => thread.id === "c1")!.messages).toHaveLength(2);
   });
 });
 

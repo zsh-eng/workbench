@@ -112,6 +112,14 @@ import {
 } from "./superagent";
 import { acceptWebSocket } from "./runtime/websocket";
 import { CodexReviews } from "./codex-reviews";
+import {
+  MAX_REVIEW_FILE,
+  ReviewFiles,
+  reviewFileIsCurrent,
+  reviewFileTarget,
+  reviewFileText,
+  reviewVersion,
+} from "./review-files";
 import { replyHelp, SavedReviewStore, type CommitLens } from "./saved-reviews";
 import { createThreadService } from "./thread-service";
 import { createThreadSubagents } from "./thread-subagents";
@@ -511,6 +519,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
   const store = createThreadStore({
     file: join(options.stateDir ?? temporaryState!, "threads.json"),
   });
+  const reviewFiles = new ReviewFiles(join(options.stateDir ?? temporaryState!, "review-files"));
   const savedReviews = new SavedReviewStore(join(options.stateDir ?? temporaryState!, "reviews"), {
     evictable: () => threads.archivedReviews(),
     evicted: () => {},
@@ -608,11 +617,10 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
     const codex = await Promise.all(
       sessions
         .filter((session) => session.agent === "codex" && !ownedSessions.get(session.id))
-        .map(
-          async (session): Promise<[string, SessionPlace][]> =>
-            (await ownedSessions.lockedElsewhere("codex", session.id).catch(() => false))
-              ? [[session.id, "other-app"]]
-              : [],
+        .map(async (session): Promise<[string, SessionPlace][]> =>
+          (await ownedSessions.lockedElsewhere("codex", session.id).catch(() => false))
+            ? [[session.id, "other-app"]]
+            : [],
         ),
     );
     return {
@@ -3350,7 +3358,7 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
             return;
           }
           const savedRoute =
-            /^\/api\/reviews\/([^/]+)(?:\/targets\/([^/]+)\/(review|source|notes|drift)|\/(feedback|clear|guide|refresh|details|pull-request|pull-request-live|pull-request-log|pull-request-image|codex-reviews|since|read))?$/.exec(
+            /^\/api\/reviews\/([^/]+)(?:\/targets\/([^/]+)\/(review|source|notes|drift)|\/(feedback|clear|guide|refresh|details|pull-request|pull-request-live|pull-request-log|pull-request-image|codex-reviews|since|read|file))?$/.exec(
               url.pathname,
             );
           if (savedRoute) {
@@ -3456,6 +3464,30 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
                   );
                   send({ changed });
                 }
+              } else if (action === "file") {
+                // The review as one Markdown file, written when it is first
+                // asked for and again for a new version (review-files.ts).
+                const target = reviewFileTarget(bundle);
+                if (!target)
+                  throw new HostError(
+                    "review-file-missing",
+                    "This review has no comparison to show.",
+                    404,
+                  );
+                const state = await reviewFiles.ensure(id!, async (before) => {
+                  if (reviewFileIsCurrent(bundle, before)) return undefined;
+                  const [review, notes] = await Promise.all([
+                    savedReviews.review(id!, target.id),
+                    savedReviews.notes(id!, target.id),
+                  ]);
+                  return reviewFileText(bundle, review, notes.notes, before);
+                });
+                // A window that has this text asks often: it gets no text again.
+                send(
+                  url.searchParams.get("known") === state.hash
+                    ? { same: true, hash: state.hash }
+                    : { ...state, target: target.id, version: reviewVersion(bundle) },
+                );
               } else if (action === "since") {
                 const version = Number(url.searchParams.get("version")) || undefined;
                 send({ since: (await savedReviews.since(id!, version)) ?? null });
@@ -3573,6 +3605,13 @@ export async function startHost(options: StartHostOptions): Promise<RunningHost>
                 .parse(await readBody(request));
               assertRequestAccess();
               send(await savedReviews.markRead(id!, input.version, assertRequestAccess));
+              return;
+            }
+            if (request.method === "POST" && action === "file") {
+              const input = z
+                .object({ text: z.string().max(MAX_REVIEW_FILE), hash: z.string().max(64) })
+                .parse(await readBody(request, MAX_REVIEW_FILE * 2));
+              send(await reviewFiles.write(id!, input.text, input.hash, assertRequestAccess));
               return;
             }
             if (request.method === "POST" && action === "guide") {

@@ -14,65 +14,17 @@ file has the rules for code in this folder.
 | `design/`     | The `/design` workbench: every primitive on fixtures.            | all of the above               |
 | `app/`        | The `/v2` window: host data (`@/web/data`, `@/shared`) to props. | all of the above, `@/web/data` |
 
-Only `app/`, `theme/icons.tsx`, `theme/code.ts`, `behaviors/markdown.ts` and
-`behaviors/review-file.ts` import from outside `v2`. `behaviors/markdown.ts`
-is the adapter of Med's one Markdown parser, Pierre Words
-(`@/web/markdown/words`), which is pure. `theme/code.ts` names classic's
-Pierre themes and its highlighter (`@/web/pierre-theme`), so code has the
-same colours in both. `behaviors/review-file.ts` reads a saved review's guide
-(`@/shared`), which is pure; it moves to `@/shared` when the host writes
-review files.
+Only `app/`, `theme/icons.tsx`, `theme/code.ts` and four files of
+`behaviors/` import from outside `v2`:
 
-## Markdown
-
-`MarkdownSurface` draws all Markdown: a thread's messages, a review's prose,
-a pull request's description, a note. It draws what classic Med draws.
-
-- `behaviors/markdown.ts` parses (`parseMarkdown`): blocks, each with a
-  `signature` (what it draws) and a `key` (which block it is), and headings.
-- `primitives/markdown/nodes.tsx` draws a block's nodes, one StyleX style for
-  each tag. Add a tag there; do not write HTML into the page.
-- A block is drawn again only when its signature changes. So a block takes
-  plain values, never a callback: a link says what it opens in a `data-md-*`
-  attribute and the surface's one click handler opens it.
-- A block's key is its tag and its number among the blocks of that tag. A
-  reply that streams keeps the key of the block that grows.
-- What the user typed is plain text unless it holds Markdown
-  (`promptMarkdown`), as in classic Med.
-- `behaviors/markdown-comments.ts` reads and writes comments that a Markdown
-  file holds. `DocumentView` (`primitives/markdown/`) draws such a file as a
-  page: the contents beside it, each thread beside the block of its words.
-  `behaviors/document-page.ts` is its model (rows, outline, threads).
-- A comment starts from selected words: the margin shows a Comment line, or
-  why the words cannot hold one. `behaviors/selection-comment.ts` finds the
-  words in the file by asking the parser (it reads the one block with a
-  probe character in it), adds the mark, and reads the block again: the edit
-  stands only if the block is the same but for the mark, and the mark is on
-  the selected words at the selected place.
-- What the page draws from something else than its words (a formula, a
-  diagram, a code block's language) has `data-md-skip`: a selection does not
-  count it as words.
-- `DocumentView` places a thread with floats: the text is one column of
-  floats and the threads are another, so a thread is level with its block,
-  or under the thread before it. Nothing is measured, so it needs no effect,
-  and the text keeps its rhythm when a thread opens. A row's space is its
-  `padding-top`, and a row's element has no margin of its own (`flush`).
-- A review is a Markdown file too (`behaviors/review-file.ts`): prose, and
-  `diff` code blocks that name files, one path a line. `DocumentView` with
-  `diffs` draws the diffs of those files in the block's place
-  (`primitives/markdown/DiffBlock.tsx`). A comment on a line of a diff is a
-  comment on the block, with `path:line` at the start of its thread.
-- Pierre draws every diff of that page (`primitives/code/DiffLines.tsx`,
-  with the workers of `CodeWorkers`), in classic's Codex theme of the scope
-  (`useScopeTheme`). Give it the same `file`, annotations and callback while
-  they say the same: it draws again for a new object. A part that React
-  draws inside a Pierre diff (a thread under a line) is in a slot that Pierre
-  makes after the commit, so it takes the focus with `focusWhenShown`.
-- A file's diff is drawn when the reader comes near it (`useNearView`), and
-  a long one when the reader opens it.
-- `Formula` is the one place with `dangerouslySetInnerHTML`: KaTeX's markup.
-
-## Imports
+- `behaviors/markdown.ts` is the adapter of Med's one Markdown parser, Pierre
+  Words (`@/web/markdown/words`), which is pure.
+- `behaviors/markdown-comments.ts`, `behaviors/diff-lines.ts` and
+  `behaviors/review-file.ts` give v2 the pure code of `@/shared` that the
+  host uses too, to write a review's file (`host/review-files.ts`): the
+  comment format, the reads of a diff, and the review file's writer.
+- `theme/code.ts` names classic's Pierre themes and its highlighter
+  (`@/web/pierre-theme`), so code has the same colours in both.
 
 Write `@/…` (it is `src/…`) for every import: `@/v2/primitives/controls`.
 The linter refuses `../`.

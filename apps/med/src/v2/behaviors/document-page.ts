@@ -1,5 +1,5 @@
 import type { MarkdownBlock, MarkdownDocument, MarkdownHeading } from "@/v2/behaviors/markdown";
-import type { CommentThread } from "@/v2/behaviors/markdown-comments";
+import { commentTime, type CommentThread } from "@/v2/behaviors/markdown-comments";
 import { diffPaths } from "@/v2/behaviors/review-file";
 
 /**
@@ -130,11 +130,7 @@ export function pageOf(document: MarkdownDocument, { review = false } = {}): Doc
 export const threadSummary = (thread: CommentThread) =>
   (thread.messages[0]?.body ?? "").split("\n", 1)[0]!.trim() || thread.words || "Comment";
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** The time of a message as the file holds it: `6 Dec 09:14`, the reader's clock. */
-export const commentTime = (date: Date) =>
-  `${date.getDate()} ${MONTHS[date.getMonth()]} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+export { commentTime };
 
 /**
  * The heading that the reader is in: the last one at or above a line a little
