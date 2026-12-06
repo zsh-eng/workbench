@@ -3,7 +3,6 @@
 import * as React from "react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs";
 import { ToggleGroup, ToggleGroupItem } from "./toggle-group";
 
 export const SEGMENTED_PILL_TRANSITION = {
@@ -18,8 +17,6 @@ interface SegmentedControlContextValue {
   reducedMotion: boolean;
 }
 
-const SegmentedTabsContext =
-  React.createContext<SegmentedControlContextValue | null>(null);
 const SegmentedToggleGroupContext =
   React.createContext<SegmentedControlContextValue | null>(null);
 
@@ -35,92 +32,6 @@ function SegmentedActivePill({ reducedMotion }: { reducedMotion: boolean }) {
     />
   );
 }
-
-export function SegmentedTabs({
-  value,
-  defaultValue,
-  onValueChange,
-  ...props
-}: React.ComponentProps<typeof Tabs>) {
-  const [uncontrolledValue, setUncontrolledValue] =
-    React.useState(defaultValue);
-  const reducedMotion = useReducedMotion() ?? false;
-  const activeValue = value ?? uncontrolledValue;
-  const layoutGroupId = React.useId();
-
-  return (
-    <LayoutGroup id={layoutGroupId}>
-      <SegmentedTabsContext.Provider value={{ activeValue, reducedMotion }}>
-        <Tabs
-          value={activeValue}
-          onValueChange={(nextValue) => {
-            if (value === undefined) {
-              setUncontrolledValue(nextValue);
-            }
-            (onValueChange as ((value: string) => void) | undefined)?.(
-              nextValue as string,
-            );
-          }}
-          {...props}
-        />
-      </SegmentedTabsContext.Provider>
-    </LayoutGroup>
-  );
-}
-
-export function SegmentedTabsList({
-  className,
-  ...props
-}: React.ComponentProps<typeof TabsList>) {
-  return <TabsList className={cn("overflow-hidden", className)} {...props} />;
-}
-
-export function SegmentedTabsTrigger({
-  className,
-  value,
-  children,
-  ...props
-}: React.ComponentProps<typeof TabsTrigger>) {
-  const context = React.useContext(SegmentedTabsContext);
-
-  if (!context) {
-    throw new Error("SegmentedTabsTrigger must be used inside SegmentedTabs.");
-  }
-
-  const isActive = context.activeValue === value;
-
-  return (
-    <TabsTrigger
-      render={
-        <motion.button>
-          {isActive ? (
-            <SegmentedActivePill reducedMotion={context.reducedMotion} />
-          ) : null}
-          <span
-            className="relative z-10 inline-flex min-w-0"
-            style={{
-              width: "100%",
-              height: "100%",
-              alignItems: "inherit",
-              justifyContent: "inherit",
-              gap: "inherit",
-            }}
-          >
-            {children}
-          </span>
-        </motion.button>
-      }
-      value={value}
-      className={cn(
-        "relative isolate data-[active]:border-transparent data-[active]:bg-transparent data-[active]:shadow-none dark:data-[active]:border-transparent dark:data-[active]:bg-transparent",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-export const SegmentedTabsContent = TabsContent;
 
 type SegmentedToggleGroupProps = Omit<
   React.ComponentProps<typeof ToggleGroup>,

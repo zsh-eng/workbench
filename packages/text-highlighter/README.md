@@ -312,10 +312,13 @@ pen.draw([{ id: "a", colour: "#f5d76e", rects: range.getClientRects() }], {
 pen.retrace("a"); // draws it on again, so the eye finds it
 ```
 
-- **Strokes.** One per highlight per line, a little longer than the words:
+- **Strokes.** One per highlight per line, about as long as the words:
   wavering edges, ends cut by the nib (`chisel`, `bullet` or `fine`), ink
   pooled where the tip landed and lifted, and felt streaks in the paper's
-  colour. The mark is a `highlight`, an `underline` or a `strike`. Each stroke
+  colour. A hand draws each line's stroke a little differently, from a seed
+  of the line: its reach past the words, each end's cut, a turn of a fraction
+  of a degree, and the pressure on it. The mark is a `highlight`, an
+  `underline` or a `strike`. Each stroke
   is a clip-path over two backgrounds, with no filter, mask or blend mode, so
   repainting stays cheap.
 - **Motion.** After the first draw, a new highlight is drawn on line by line,

@@ -171,7 +171,7 @@ test.describe("a new device", () => {
 test.describe("signed out", () => {
   test.use({ viewport: { width: 390, height: 844 }, signedIn: false });
 
-  test("a restore that a sign-out left unfinished shows the Library, not its frame", async ({
+  test("a restore that a sign-out left unfinished shows the home page, not the Library's frame", async ({
     page,
   }) => {
     await page.goto("/");
@@ -193,7 +193,12 @@ test.describe("signed out", () => {
       syncService.controller.signOut();
     });
     await page.reload();
-    await expect(page.getByText("Your library is empty")).toBeVisible();
+    await expect(
+      page.getByRole("heading", {
+        name: "A reader for the books you own.",
+        level: 1,
+      }),
+    ).toBeVisible();
     await expect(page.locator('[data-restore-frame="covers"]')).toHaveCount(0);
     await expect(island(page)).toHaveCount(0);
   });

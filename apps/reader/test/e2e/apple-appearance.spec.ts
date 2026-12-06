@@ -12,7 +12,7 @@ test("restores the dark browser appearance on launch", async ({ page }) => {
   });
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: "Choose EPUB files", exact: true }),
+    page.getByRole("button", { name: "Open a book", exact: true }),
   ).toBeVisible();
   await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
   const appearance = await page.evaluate(() => {
@@ -59,7 +59,7 @@ test("each theme gives the browser bar its page colour in hex", async ({
 
     await page.reload();
     await expect(
-      page.getByRole("button", { name: "Choose EPUB files", exact: true }),
+      page.getByRole("button", { name: "Open a book", exact: true }),
     ).toBeVisible();
     await expect(page.locator("html")).toHaveClass(
       new RegExp(`(^|\\s)${theme}(\\s|$)`),
@@ -80,7 +80,7 @@ test("system appearance follows changes and survives a mobile reload", async ({
   });
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: "Choose EPUB files", exact: true }),
+    page.getByRole("button", { name: "Open a book", exact: true }),
   ).toBeVisible();
   await page.emulateMedia({ colorScheme: "dark" });
   await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
@@ -93,7 +93,7 @@ test("system appearance follows changes and survives a mobile reload", async ({
     .toBe("dark");
   await page.reload();
   await expect(
-    page.getByRole("button", { name: "Choose EPUB files", exact: true }),
+    page.getByRole("button", { name: "Open a book", exact: true }),
   ).toBeVisible();
   await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
   await page.emulateMedia({ colorScheme: "light" });

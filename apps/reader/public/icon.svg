@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 8 400 400">
+  <!-- Reader's icon, Spread: an open book drawn as one pen stroke over the
+       highlighter's chisel-cut band, on white. The band is the yellow fill
+       and the ink the text colour of the light paper (src/index.css). The
+       pen is a broad nib at 30 degrees: one path, laid down 13 times along
+       the nib. scripts/app-icons.ts draws every icon the app ships from this
+       file, with a heavier stroke at small sizes. -->
+  <rect x="0" y="8" width="400" height="400" fill="#ffffff"/>
+  <path fill="#ffe965" transform="translate(0 6)" d="M68 178H343Q348 178 348 187V204Q348 230 332 230H57Q52 230 52 221V204Q52 178 68 178Z"/>
+  <defs>
+    <path id="spread" d="M58 190C73 176 81 159 100 152C120 145 139 145 158 152C177 159 185 176 200 190C215 176 223 159 242 152C262 145 281 145 300 152C319 159 331 173 342 190C346 196 348 201 347 208C346 216 346 226 338 228C319 233 314 201 296 194C277 187 259 187 240 194C222 201 214 217 200 230C186 217 178 201 160 194C141 187 123 187 104 194C86 201 74 212 62 228C58 234 55 239 55 246C56 254 58 264 66 266C84 270 89 242 106 236C124 230 142 229 160 236C178 243 186 258 200 270C214 258 222 243 240 236C258 229 276 230 294 236C311 242 320 255 334 266"/>
+  </defs>
+  <g id="nib" fill="none" stroke="#0a0a0a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+    <use href="#spread" transform="translate(-8.7 5)"/>
+    <use href="#spread" transform="translate(-7.2 4.2)"/>
+    <use href="#spread" transform="translate(-5.8 3.3)"/>
+    <use href="#spread" transform="translate(-4.3 2.5)"/>
+    <use href="#spread" transform="translate(-2.9 1.7)"/>
+    <use href="#spread" transform="translate(-1.4 0.8)"/>
+    <use href="#spread"/>
+    <use href="#spread" transform="translate(1.4 -0.8)"/>
+    <use href="#spread" transform="translate(2.9 -1.7)"/>
+    <use href="#spread" transform="translate(4.3 -2.5)"/>
+    <use href="#spread" transform="translate(5.8 -3.3)"/>
+    <use href="#spread" transform="translate(7.2 -4.2)"/>
+    <use href="#spread" transform="translate(8.7 -5)"/>
+  </g>
+</svg>

@@ -359,6 +359,53 @@ describe("sync status", () => {
       });
     });
 
+    it("says a first sign-in is under way, across reloads, until the session check answers or ten minutes pass", () => {
+      const persist = { storage: memoryStorage(), key: "app/sync-status" };
+      const open = () =>
+        createSyncController({
+          run: fakeServer().run,
+          network: fakeNetwork(),
+          persist,
+        });
+      let page = open();
+      expect(page.signingIn()).toBe(false);
+      page.beginSignIn();
+      page.dispose();
+
+      page = open();
+      expect(page.getSnapshot().auth).toEqual({ status: "unknown" });
+      expect(page.signingIn()).toBe(true);
+      page.confirmSignedOut();
+      expect(page.signingIn()).toBe(false);
+      page.dispose();
+      expect(open().signingIn()).toBe(false);
+
+      page = open();
+      page.beginSignIn();
+      page.dispose();
+      vi.advanceTimersByTime(10 * 60_000);
+      expect(open().signingIn()).toBe(false);
+    });
+
+    it("ends a sign-in that did not leave the page when the server answers that there is no session", () => {
+      const persist = { storage: memoryStorage(), key: "app/sync-status" };
+      const open = () =>
+        createSyncController({
+          run: fakeServer().run,
+          network: fakeNetwork(),
+          persist,
+        });
+      const page = open();
+      page.confirmSignedOut();
+      expect(page.getSnapshot().auth).toEqual({ status: "signed-out" });
+      page.beginSignIn();
+      expect(page.signingIn()).toBe(true);
+      page.confirmSignedOut();
+      expect(page.signingIn()).toBe(false);
+      page.dispose();
+      expect(open().signingIn()).toBe(false);
+    });
+
     it("keeps the remembered user when the server answers that there is no session", async () => {
       const { open } = await leftToSignIn();
       const page = open();

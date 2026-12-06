@@ -1,5 +1,4 @@
 import { READING_STATUS_LABELS } from "@/components/BookStatusSheet";
-import { Ribbon } from "@/components/appearance/Ribbon";
 import { BookCover, COVER_SHADOW } from "@/features/library/LibraryBooks";
 import { useFileUrl } from "@/hooks/use-file-url";
 import { useBookHighlightsQuery } from "@/hooks/use-highlights-query";
@@ -64,9 +63,14 @@ export function splitChapterTitle(title: string): {
   return { place, name: match[2] };
 }
 
+/** The gap between the strip's chapters: its `gap-[2px]`. */
+const GAP_PX = 2;
+
 /**
  * The whole book as a strip, a segment for each chapter as long as it is,
- * read in ink up to the page, with the ribbon where the page is.
+ * read in ink up to the page. The highlighter has passed under what you
+ * have read, as it underlines a tab: where it stops is your place. The ink
+ * stays on top of it, so the place shows without its colour.
  */
 function BookStrip({
   starts,
@@ -84,35 +88,61 @@ function BookStrip({
       pages: (known[index + 1] ?? total + 1) - start,
     }))
     .filter((segment) => segment.pages > 0);
-  const place = total > 1 ? (current - 1) / (total - 1) : 0;
+  const reads = segments.map((segment) =>
+    Math.min(1, Math.max(0, (current - segment.start + 1) / segment.pages)),
+  );
+  // Each chapter has the same box in the band's row as in the ink's, so the
+  // band ends where the ink does. A piece runs on over the gap only where
+  // the next chapter is read too; the first reaches a little before the
+  // book, and the pieces' outer corners are cut as a highlight's are.
+  const piece = (index: number) => {
+    const read = reads[index];
+    if (!read) return null;
+    const first = index === 0;
+    const last = !reads[index + 1];
+    const lead = first ? 2 : 0;
+    const end = last ? `${read * 100}%` : `100% + ${GAP_PX}px`;
+    return (
+      <span
+        className={cn(
+          "absolute inset-y-0 bg-[var(--highlighter-band)]",
+          first
+            ? "-left-[2px] rounded-tl-[4px_6px] rounded-bl-[1px_2px]"
+            : "left-0",
+          last && "rounded-tr-[1px_2px] rounded-br-[4px_6px]",
+        )}
+        style={{ width: `calc(${end} + ${lead}px)` }}
+      />
+    );
+  };
+  const row = (child: (index: number) => ReactNode) =>
+    segments.map((segment, index) => (
+      <span
+        key={segment.start}
+        className="relative min-w-[2px]"
+        style={{ flexGrow: segment.pages, flexBasis: 0 }}
+      >
+        {child(index)}
+      </span>
+    ));
   return (
     <div className="relative mt-3.5 h-[5px]">
-      <div className="flex h-full gap-[2px]">
-        {segments.map((segment) => {
-          const read = Math.min(
-            1,
-            Math.max(0, (current - segment.start + 1) / segment.pages),
-          );
-          return (
-            <span
-              key={segment.start}
-              className="relative min-w-[2px] overflow-hidden rounded-[1px] bg-foreground/[0.1]"
-              style={{ flexGrow: segment.pages, flexBasis: 0 }}
-            >
-              <span
-                className="absolute inset-y-0 left-0 bg-foreground/60"
-                style={{ width: `${read * 100}%` }}
-              />
-            </span>
-          );
-        })}
-      </div>
-      <span
-        className="absolute -top-[5px] block h-[15px] w-[9px] -translate-x-1/2"
-        style={{ left: `${place * 100}%` }}
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 -inset-y-[2px] flex gap-[2px]"
       >
-        <Ribbon className="inset-0 shadow-sm" />
-      </span>
+        {row(piece)}
+      </div>
+      <div className="relative flex h-full gap-[2px]">
+        {row((index) => (
+          <span className="absolute inset-0 overflow-hidden rounded-[1px] bg-foreground/[0.1]">
+            <span
+              className="absolute inset-y-0 left-0 bg-foreground/60"
+              style={{ width: `${reads[index] * 100}%` }}
+            />
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -378,14 +408,17 @@ export function ReaderControlMenu({
               </p>
             )}
           </div>
-          <div className="-ml-0.5 flex items-center gap-1">
+          {/* The status is where the book stands, so it takes the band
+              of the place you are, as a top tab does. The word lines up
+              with the title; the target reaches past it. */}
+          <div className="-ml-2 flex items-center gap-1">
             <button
               type="button"
               onClick={onOpenBookActions}
               aria-label={`Reading status: ${statusLabel}`}
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-foreground/[0.1] px-2.5 text-[12.5px] font-medium text-foreground outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/60 active:bg-foreground/[0.07]"
+              className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-[14px] font-medium text-foreground outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/60 active:bg-foreground/[0.07]"
             >
-              {statusLabel}
+              <span className="highlighter-underline">{statusLabel}</span>
               <ChevronDown
                 className="-mr-0.5 size-3.5 text-muted-foreground"
                 strokeWidth={2}

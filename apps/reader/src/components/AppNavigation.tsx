@@ -10,9 +10,9 @@ import { Link } from "react-router-dom";
 
 /**
  * Navigation without a sidebar. The page titles are the places: the one you
- * are on is darker. The account menu holds everything else. Library,
- * Highlights and Sessions share the frame, so the titles stay in place
- * between them.
+ * are on is in ink, on an underline in the highlighter's ink, and the others
+ * are muted. The account menu holds everything else. Library, Highlights
+ * and Sessions share the frame, so the titles stay in place between them.
  */
 export type AppPlace = "library" | "highlights" | "sessions";
 
@@ -37,13 +37,17 @@ export function PlaceNav({ current }: { current: AppPlace }) {
             aria-current={active ? "page" : undefined}
             className={cn(
               APP_TITLE_TYPE,
-              "rounded-sm whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+              "rounded-sm whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background",
               active
                 ? "text-foreground"
                 : "text-muted-foreground/70 hover:text-foreground",
             )}
           >
-            {label}
+            {/* The band is on the word, so the focus ring keeps the link's
+                own corners; its offset clears the band. */}
+            <span className={cn(active && "highlighter-underline")}>
+              {label}
+            </span>
           </Link>
         );
       })}

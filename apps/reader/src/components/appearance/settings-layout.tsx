@@ -1,3 +1,4 @@
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 
@@ -7,7 +8,8 @@ import type { ReactNode } from "react";
  * text inside it rather than with the group's edge.
  *
  * The group's padding plus its 1px border is the text inset, so headings
- * carry the same inset: `px-4` + 1px on a page, `px-3.5` + 1px in a panel.
+ * carry the same inset: `px-4` + 1px on a page. A panel's rows lie on the
+ * sheet itself, ruled by hairlines, so its headings have no inset.
  */
 export function SettingsSection({
   id,
@@ -36,7 +38,7 @@ export function SettingsSection({
       {compact ? (
         <h3
           id={titleId}
-          className="px-[15px] pb-2 text-[13px] font-medium text-muted-foreground"
+          className="pb-1 text-[13px] font-medium text-muted-foreground"
         >
           {title}
         </h3>
@@ -60,7 +62,10 @@ export function SettingsSection({
   );
 }
 
-/** A rounded group; its rows are divided by hairlines. */
+/**
+ * A group of rows divided by hairlines: rounded and tinted on a page; in a
+ * panel (`compact`), the rows alone, as the sheet is already furniture.
+ */
 export function SettingsGroup({
   compact = false,
   className,
@@ -73,8 +78,9 @@ export function SettingsGroup({
   return (
     <div
       className={cn(
-        "divide-y divide-foreground/[0.07] border border-foreground/[0.07] bg-foreground/[0.035]",
-        compact ? "rounded-[14px] px-3.5" : "rounded-2xl px-4",
+        "divide-y divide-foreground/[0.07]",
+        !compact &&
+          "rounded-2xl border border-foreground/[0.07] bg-foreground/[0.035] px-4",
         className,
       )}
     >
@@ -127,8 +133,71 @@ export function SettingsRow({
   );
 }
 
-/** A segmented control's track and items, sized for a settings row. */
-export const ROW_SEGMENTED_GROUP =
-  "flex shrink-0 rounded-[10px] bg-foreground/[0.07] p-0.5";
-export const ROW_SEGMENTED_ITEM =
-  "h-8 min-w-0 gap-1.5 rounded-lg px-3 text-[13px] font-medium text-muted-foreground data-[pressed]:text-foreground";
+/**
+ * A label as wide as it is at medium weight, so a choice that takes the
+ * weight does not move the ones beside it.
+ */
+export function SteadyLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-grid">
+      <span
+        aria-hidden="true"
+        className="invisible col-start-1 row-start-1 font-medium"
+      >
+        {children}
+      </span>
+      <span className="col-start-1 row-start-1">{children}</span>
+    </span>
+  );
+}
+
+export interface InkChoice<Value extends string> {
+  value: Value;
+  label: string;
+  icon?: ReactNode;
+}
+
+/**
+ * A choice in a row, as ink alone: the chosen value in ink at medium
+ * weight, the others muted. No track and no pill; it is a choice inside
+ * the page, not a place.
+ */
+export function InkChoices<Value extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: Value;
+  options: readonly InkChoice<Value>[];
+  onChange: (value: Value) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <ToggleGroup
+      type="single"
+      aria-label={label}
+      value={value}
+      disabled={disabled}
+      onValueChange={(next) => {
+        const chosen = options.find((option) => option.value === next);
+        if (chosen) onChange(chosen.value);
+      }}
+      className="-mr-2 flex shrink-0"
+    >
+      {options.map((option) => (
+        <ToggleGroupItem
+          key={option.value}
+          value={option.value}
+          aria-label={option.label}
+          className="h-9 flex-none gap-1.5 rounded-md px-2 text-[13px] font-normal text-muted-foreground tabular-nums hover:bg-transparent hover:text-foreground focus-visible:ring-2 data-[pressed]:bg-transparent data-[pressed]:font-medium data-[pressed]:text-foreground"
+        >
+          {option.icon}
+          <SteadyLabel>{option.label}</SteadyLabel>
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  );
+}

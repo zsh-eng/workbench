@@ -1,12 +1,7 @@
 import {
-  ROW_SEGMENTED_GROUP,
-  ROW_SEGMENTED_ITEM,
+  InkChoices,
   SettingsRow,
 } from "@/components/appearance/settings-layout";
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@/components/ui/segmented-controls";
 import type { TwoPagesFit } from "./hooks/use-paginated-reader-layout";
 import {
   setPagesPreference,
@@ -46,25 +41,12 @@ export function PagesRow({
   return (
     <div data-pages-row={value}>
       <SettingsRow label="Pages" description={fallback ?? description}>
-        <SegmentedToggleGroup
-          aria-label="Pages"
+        <InkChoices
+          label="Pages"
           value={value}
-          onValueChange={(next) => {
-            const chosen = OPTIONS.find((option) => option.value === next);
-            if (chosen) setPagesPreference(chosen.value);
-          }}
-          className={ROW_SEGMENTED_GROUP}
-        >
-          {OPTIONS.map((option) => (
-            <SegmentedToggleGroupItem
-              key={option.value}
-              value={option.value}
-              className={ROW_SEGMENTED_ITEM}
-            >
-              {option.label}
-            </SegmentedToggleGroupItem>
-          ))}
-        </SegmentedToggleGroup>
+          options={OPTIONS}
+          onChange={setPagesPreference}
+        />
       </SettingsRow>
     </div>
   );

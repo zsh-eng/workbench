@@ -1,7 +1,4 @@
-import {
-  PaperChoices,
-  PaperModeTiles,
-} from "@/components/appearance/Paper";
+import { PaperChoices, PaperModeTiles } from "@/components/appearance/Paper";
 import {
   BookStylesRows,
   JustifyRow,
@@ -13,18 +10,13 @@ import {
 import {
   SettingsGroup,
   SettingsSection,
+  SteadyLabel,
 } from "@/components/appearance/settings-layout";
 import { TypeSample } from "@/components/appearance/TypeSample";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import {
-  SegmentedTabs,
-  SegmentedTabsContent,
-  SegmentedTabsList,
-  SegmentedTabsTrigger,
-} from "@/components/ui/segmented-controls";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ReaderSettings } from "@/types/reader.types";
 import { cn } from "@/lib/utils";
-import { AlignLeft, Palette, Type } from "lucide-react";
 import type { ReactNode } from "react";
 
 export type ReaderSettingsPanelTab = "type" | "layout" | "theme";
@@ -51,8 +43,19 @@ interface ReaderSettingsListProps {
   className?: string;
 }
 
+const TABS: { value: ReaderSettingsPanelTab; label: string }[] = [
+  { value: "type", label: "Type" },
+  { value: "layout", label: "Page" },
+  { value: "theme", label: "Paper" },
+];
+
+/**
+ * A tab as words: the open one in ink at medium weight on the highlighter's
+ * underline, as the app's top tabs are; the others muted. Each still takes
+ * a third of the row's width, so the target stays wide.
+ */
 const TAB =
-  "h-10 gap-1.5 rounded-full text-[13px] font-medium text-muted-foreground data-[state=active]:text-foreground";
+  "h-10 rounded-lg border-0 px-2 text-[14px] font-normal text-muted-foreground shadow-none hover:text-foreground data-[active]:bg-transparent data-[active]:font-medium data-[active]:text-foreground data-[active]:shadow-none dark:text-muted-foreground dark:data-[active]:border-transparent dark:data-[active]:bg-transparent";
 
 export function ReaderSettingsPanel({
   settings,
@@ -64,56 +67,45 @@ export function ReaderSettingsPanel({
   className,
 }: ReaderSettingsPanelProps) {
   return (
-    <SegmentedTabs
+    <Tabs
       value={activeTab}
       onValueChange={(value) =>
         onActiveTabChange(value as ReaderSettingsPanelTab)
       }
       className={cn(
-        "mt-3 flex h-[30rem] min-h-0 w-full max-w-full flex-col overflow-x-hidden",
+        "mt-1 flex h-[30rem] min-h-0 w-full max-w-full flex-col gap-0 overflow-x-hidden",
         className,
       )}
     >
-      <SegmentedTabsList className="mx-4 mt-1 mb-4 grid h-auto w-auto shrink-0 grid-cols-3 rounded-full bg-secondary/50 p-1">
-        <SegmentedTabsTrigger
-          value="type"
-          className={TAB}
-        >
-          <Type className="size-4" />
-          Type
-        </SegmentedTabsTrigger>
-        <SegmentedTabsTrigger
-          value="layout"
-          className={TAB}
-        >
-          <AlignLeft className="size-4" />
-          Page
-        </SegmentedTabsTrigger>
-        <SegmentedTabsTrigger
-          value="theme"
-          className={TAB}
-        >
-          <Palette className="size-4" />
-          Paper
-        </SegmentedTabsTrigger>
-      </SegmentedTabsList>
+      <TabsList className="mx-auto mb-2 grid h-auto w-full max-w-[18rem] shrink-0 grid-cols-3 rounded-none bg-transparent p-0">
+        {TABS.map((tab) => (
+          <TabsTrigger key={tab.value} value={tab.value} className={TAB}>
+            <span
+              className={cn(activeTab === tab.value && "highlighter-underline")}
+            >
+              <SteadyLabel>{tab.label}</SteadyLabel>
+            </span>
+          </TabsTrigger>
+        ))}
+      </TabsList>
 
       {/* This region stays content-sized until the sheet reaches its viewport
           cap, then becomes the scroll container instead of truncating the
           active settings panel at a fixed intermediate height. Controls run
           to the sheet's edge: no fade and no home indicator inset, which
-          made the sheet look cramped. */}
+          made the sheet look cramped. The inset is the content's, so a
+          face's hover and focus can reach past the text into it. */}
       <ScrollArea
-        className="min-h-0 w-full max-w-full flex-1 px-4"
+        className="min-h-0 w-full max-w-full flex-1"
         viewportClassName="overflow-x-hidden [mask-image:none] [-webkit-mask-image:none]"
-        contentClassName="min-w-0 max-w-full overflow-x-hidden pb-4"
+        contentClassName="min-w-0 max-w-full overflow-x-hidden px-4 pb-4"
       >
         {/* Type stays short, so the page shows above the sheet while the
             face and size change; the book's own styles go with the page. */}
-        <SegmentedTabsContent value="type" className="mt-0">
+        <TabsContent value="type" className="mt-0">
           <TypeGroup settings={settings} onUpdateSettings={onUpdateSettings} />
-        </SegmentedTabsContent>
-        <SegmentedTabsContent value="layout" className="mt-0 space-y-5">
+        </TabsContent>
+        <TabsContent value="layout" className="mt-0 space-y-5">
           <PageGroup
             settings={settings}
             onUpdateSettings={onUpdateSettings}
@@ -123,13 +115,13 @@ export function ReaderSettingsPanel({
             settings={settings}
             onUpdateSettings={onUpdateSettings}
           />
-        </SegmentedTabsContent>
-        <SegmentedTabsContent value="theme" className="mt-0 space-y-5">
+        </TabsContent>
+        <TabsContent value="theme" className="mt-0 space-y-5">
           <PaperGroup />
           {paperControl}
-        </SegmentedTabsContent>
+        </TabsContent>
       </ScrollArea>
-    </SegmentedTabs>
+    </Tabs>
   );
 }
 

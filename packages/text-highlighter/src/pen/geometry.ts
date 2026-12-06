@@ -5,6 +5,11 @@
  * ends cut on the slant of a chisel tip and rounded where the felt is worn,
  * and its ink pooled where the tip touched down and lifted off.
  *
+ * A hand, not a ruler, draws it: each stroke reaches a little more or less
+ * past the words, each end of it is cut at its own slant, the stroke turns
+ * a fraction of a degree against the line, and the hand presses a little
+ * harder or lighter from line to line and along the stroke.
+ *
  * Two choices, as Highlighters makes them. The nib shapes the stroke's
  * ends: a chisel slants them, a bullet rounds them, a fine nib leaves them
  * nearly square. The mark says where the stroke lies: over the words as a
@@ -53,9 +58,21 @@ export interface InkStop {
 /**
  * The chisel's angle to the line: the ends' slant. Highlighters' own page
  * draws about this, well under the library's default of 35°, which leans
- * like italics at a book's size.
+ * like italics at a book's size. A hand cuts each end a little apart.
  */
 const CHISEL_ANGLE_DEG = 12;
+const CHISEL_ANGLE_JITTER_DEG = 4;
+/** How far a stroke turns against the line of text, about its centre. */
+const TILT_DEG = 0.3;
+/**
+ * The hand's pressure: a stroke is up to this much taller or shorter from
+ * line to line, about its centre, and tapers along its length: each long
+ * edge moves by up to `TAPER` of it, out at one end and in at the other. A
+ * band is narrow, so it takes about a third of that.
+ */
+const PRESSURE_PX = 0.8;
+const TAPER = 0.8;
+const BAND_PRESSURE = 0.35;
 /**
  * An underline or strike is a narrower band of the same ink, as
  * Highlighters draws it: a core an eighth of the line high, at least 2 px,
@@ -66,16 +83,24 @@ const BAND_CORE_MIN_PX = 2;
 const BAND_PAD_PX = 2;
 /** A strike runs through the middle of the lower-case letters. */
 const STRIKE_CENTRE = 0.58;
-/** How far the stroke runs past the first and last letter, and its play. */
+/**
+ * How far the stroke runs past the first and last letter, and its play: a
+ * hand runs up to 4 px past, or stops up to 1 px short.
+ */
 const OVERSHOOT_PX = 1.5;
-const OVERSHOOT_JITTER_PX = 1;
-/** The band reaches this far above and below the letters' box. */
-const VERTICAL_PAD_PX = 1;
+const OVERSHOOT_JITTER_PX = 2.5;
+/**
+ * The stroke reaches this far above and below the letters' box, so the
+ * strokes of a highlight's neighbouring lines meet, the lower one's wavy
+ * edge over the upper's. The ink does not double there: a blend mode for it
+ * made the strokes' raster costlier in every frame they move in.
+ */
+const VERTICAL_PAD_PX = 2.2;
 /** A wave in the long edges every this many px, this high. */
 const EDGE_SEGMENT_PX = 22;
-const EDGE_WAVE_PX = 0.9;
-/** A band is narrow, so its edges waver less. */
-const BAND_WAVE_PX = 0.6;
+const EDGE_WAVE_PX = 1.4;
+/** A band is narrow, so its edges waver less: two thirds as much. */
+const BAND_WAVE_PX = 0.95;
 /** Finer unevenness on top of the wave, as a share of it. */
 const EDGE_ROUGHNESS = 0.45;
 const CORNER_RADIUS_PX = 3;
@@ -105,82 +130,109 @@ interface Vertex {
 
 /**
  * A long edge's wavering, on a grid fixed to the page, so neighbouring
- * strokes don't waver in step with each other.
+ * strokes don't waver in step with each other. The edge runs from `fromY`
+ * at the stroke's start to `toY` at its end, as the hand's pressure tapers.
  */
 function edge(
   from: number,
-  to: number,
-  baseY: number,
+  width: number,
+  fromY: number,
+  toY: number,
   seed: number,
   wave: number,
 ): Vertex[] {
   const vertices: Vertex[] = [];
   const first = Math.ceil((from + 0.5) / EDGE_SEGMENT_PX);
-  const last = Math.floor((to - 0.5) / EDGE_SEGMENT_PX);
+  const last = Math.floor((from + width - 0.5) / EDGE_SEGMENT_PX);
   for (let index = first; index <= last; index++) {
+    const x = index * EDGE_SEGMENT_PX - from;
     const y =
-      baseY +
+      fromY +
+      (toY - fromY) * (x / width) +
       hashJitter(seed + index * 17) * wave +
       hashJitter(seed + index * 17 + 911) * wave * EDGE_ROUGHNESS;
-    vertices.push({ x: index * EDGE_SEGMENT_PX - from, y });
+    vertices.push({ x, y });
   }
   return vertices;
 }
 
-const n = (value: number) => value.toFixed(2);
+/** A path's commands, each with its points: a move, a line or a curve. */
+type Command = ["M" | "L", Vertex] | ["Q", Vertex, Vertex];
 
 /** Quadratic curves through the edge's midpoints, from inside `min`–`max`. */
 function smooth(
   vertices: Vertex[],
   min: number,
   max: number,
-  endX: number,
-  endY: number,
-): string {
+  end: Vertex,
+): Command[] {
   const inside = vertices.filter((vertex) => vertex.x > min && vertex.x < max);
-  let path = "";
-  inside.forEach((vertex, index) => {
+  if (!inside.length) return [["L", end]];
+  return inside.map((vertex, index) => {
     const next = inside[index + 1];
-    const [toX, toY] = next
-      ? [(vertex.x + next.x) / 2, (vertex.y + next.y) / 2]
-      : [endX, endY];
-    path += `Q ${n(vertex.x)} ${n(vertex.y)} ${n(toX)} ${n(toY)} `;
+    const to = next
+      ? { x: (vertex.x + next.x) / 2, y: (vertex.y + next.y) / 2 }
+      : end;
+    return ["Q", vertex, to];
   });
-  return path || `L ${n(endX)} ${n(endY)} `;
+}
+
+/** The point `distance` from `from` toward `to`, at most halfway. */
+function toward(from: Vertex, to: Vertex, distance: number): Vertex {
+  const t = Math.min(
+    0.5,
+    distance / (Math.hypot(to.x - from.x, to.y - from.y) || 1),
+  );
+  return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
 }
 
 /**
- * The outline: the top edge left to right, the end down its slant, the
- * bottom edge back, the start up its slant. Both ends lean the same way,
- * as one chisel tip draws them.
+ * The outline, from its four corners: the top edge left to right, the end
+ * down its slant, the bottom edge back, the start up its slant. Each end
+ * leans by its own slant, and each corner is rounded by `radius`.
  */
 function outline(
-  width: number,
-  height: number,
-  slant: number,
-  cornerRadius: number,
+  corners: {
+    startTop: Vertex;
+    startBottom: Vertex;
+    endTop: Vertex;
+    endBottom: Vertex;
+  },
+  radius: number,
   top: Vertex[],
   bottom: Vertex[],
-): string {
-  const radius = Math.max(
-    0,
-    Math.min(cornerRadius, (width - slant) / 2, height / 2),
+): Command[] {
+  const { startTop, startBottom, endTop, endBottom } = corners;
+  const at = (corner: Vertex, dx: number) => ({
+    x: corner.x + dx,
+    y: corner.y,
+  });
+  return [
+    ["M", at(startTop, radius)],
+    ...smooth(top, startTop.x + radius, endTop.x - radius, at(endTop, -radius)),
+    ["Q", endTop, toward(endTop, endBottom, radius)],
+    ["L", toward(endBottom, endTop, radius)],
+    ["Q", endBottom, at(endBottom, -radius)],
+    ...smooth(
+      [...bottom].reverse(),
+      startBottom.x + radius,
+      endBottom.x - radius,
+      at(startBottom, radius),
+    ),
+    ["Q", startBottom, toward(startBottom, startTop, radius)],
+    ["L", toward(startTop, startBottom, radius)],
+    ["Q", startTop, at(startTop, radius)],
+  ];
+}
+
+const n = (value: number) => value.toFixed(2);
+
+/** The commands as a CSS `path()`, closed. */
+function cssPath(commands: Command[]): string {
+  const parts = commands.map(([command, ...points]) =>
+    [command, ...points.map(({ x, y }) => `${n(x)} ${n(y)}`)].join(" "),
   );
-  const topStart = slant + radius;
-  const topEnd = width - radius;
-  const bottomStart = width - slant - radius;
-  const bottomEnd = radius;
-  return (
-    `path("M ${n(topStart)} 0 ` +
-    smooth(top, topStart, topEnd, topEnd, 0) +
-    `Q ${n(width)} 0 ${n(width)} ${n(radius)} ` +
-    `L ${n(width - slant)} ${n(height - radius)} ` +
-    `Q ${n(width - slant)} ${n(height)} ${n(bottomStart)} ${n(height)} ` +
-    smooth([...bottom].reverse(), bottomEnd, bottomStart, bottomEnd, height) +
-    `Q 0 ${n(height)} 0 ${n(height - radius)} ` +
-    `L ${n(slant)} ${n(radius)} ` +
-    `Q ${n(slant)} 0 ${n(topStart)} 0 Z")`
-  );
+  return `path("${parts.join(" ")} Z")`;
 }
 
 /** The ends' corners: a bullet's are as round as the stroke is high. */
@@ -190,51 +242,102 @@ function cornerRadius(nib: PenNib, height: number): number {
   return CORNER_RADIUS_PX;
 }
 
-/** One line's stroke, from one nib, as one mark. */
+/**
+ * One line's stroke, from one nib, as one mark. The box holds the whole
+ * stroke, its waves, taper and turn included, so none of it is cut flat.
+ */
 export function strokeShape(
   line: StrokeLine,
   seed: number,
   nib: PenNib = "chisel",
   mark: HighlightMark = "highlight",
 ): StrokeShape {
-  const over = (salt: number) =>
-    OVERSHOOT_PX + hashJitter(seed + salt) * OVERSHOOT_JITTER_PX;
+  const jitter = (salt: number) => hashJitter(seed + salt);
   const band = mark !== "highlight";
   const core = Math.max(BAND_CORE_MIN_PX, line.height * BAND_CORE);
-  const height = band
-    ? core + BAND_PAD_PX * 2
-    : line.height + VERTICAL_PAD_PX * 2;
+  // The hand presses harder or lighter on this line, and more at one end.
+  const pressure = PRESSURE_PX * (band ? BAND_PRESSURE : 1);
+  const swell = jitter(501) * pressure;
+  const taper = jitter(502) * pressure * TAPER;
+  const height =
+    (band ? core + BAND_PAD_PX * 2 : line.height + VERTICAL_PAD_PX * 2) + swell;
   // An underline's core sits on the foot of the letters' box, its wet edge
-  // just below it.
+  // just below it. However the hand presses, the stroke keeps its centre.
   const top =
     mark === "underline"
-      ? line.top + line.height - core - BAND_PAD_PX
+      ? line.top + line.height - core - BAND_PAD_PX - swell / 2
       : mark === "strike"
         ? line.top + line.height * STRIKE_CENTRE - height / 2
-        : line.top - VERTICAL_PAD_PX;
-  const slant = nib === "chisel" ? (CHISEL_ANGLE_DEG / 90) * height * 0.9 : 0;
+        : line.top - VERTICAL_PAD_PX - swell / 2;
+  // Each end is cut at its own slant.
+  const slant = (salt: number) =>
+    nib === "chisel"
+      ? ((CHISEL_ANGLE_DEG + jitter(salt) * CHISEL_ANGLE_JITTER_DEG) / 90) *
+        height *
+        0.9
+      : 0;
+  const startSlant = slant(601);
+  const endSlant = slant(602);
   // The slant takes some of each end, so the ends reach a little further.
-  const before = over(0) + slant / 2;
-  const after = over(11) + slant / 2;
+  const before =
+    OVERSHOOT_PX + jitter(0) * OVERSHOOT_JITTER_PX + startSlant / 2;
+  const after = OVERSHOOT_PX + jitter(11) * OVERSHOOT_JITTER_PX + endSlant / 2;
   const left = line.left - before;
   const width = Math.max(1, line.width + before + after);
   const wave = band ? BAND_WAVE_PX : EDGE_WAVE_PX;
-  const wavy = (baseY: number, salt: number) =>
-    edge(left, left + width, baseY, seed + salt, wave);
+  const commands = outline(
+    {
+      startTop: { x: startSlant, y: taper / 2 },
+      startBottom: { x: 0, y: height - taper / 2 },
+      endTop: { x: width, y: -taper / 2 },
+      endBottom: { x: width - endSlant, y: height + taper / 2 },
+    },
+    Math.max(
+      0,
+      Math.min(
+        cornerRadius(nib, height),
+        (width - startSlant - endSlant) / 2,
+        height / 2,
+      ),
+    ),
+    edge(left, width, taper / 2, -taper / 2, seed + 200, wave),
+    edge(left, width, height - taper / 2, height + taper / 2, seed + 300, wave),
+  );
+
+  // The stroke turns about its centre against the line of text.
+  const angle = (jitter(701) * TILT_DEG * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  const turn = ({ x, y }: Vertex): Vertex => {
+    const [dx, dy] = [x - width / 2, y - height / 2];
+    return {
+      x: width / 2 + dx * cos - dy * sin,
+      y: height / 2 + dx * sin + dy * cos,
+    };
+  };
+  const turned = commands.map(
+    ([command, ...points]) => [command, ...points.map(turn)] as Command,
+  );
+  // A curve stays inside its points, so a box round the points holds it.
+  const points = turned.flatMap(([, ...points]) => points);
+  const minX = Math.min(0, ...points.map((point) => point.x));
+  const minY = Math.min(0, ...points.map((point) => point.y));
+  const maxX = Math.max(width, ...points.map((point) => point.x));
+  const maxY = Math.max(height, ...points.map((point) => point.y));
+  const placed = turned.map(
+    ([command, ...points]) =>
+      [
+        command,
+        ...points.map(({ x, y }) => ({ x: x - minX, y: y - minY })),
+      ] as Command,
+  );
+
   const end = 1 + 0.7 * POOL_BUILDUP;
   return {
-    left,
-    top,
-    width,
-    height,
-    clipPath: outline(
-      width,
-      height,
-      slant,
-      cornerRadius(nib, height),
-      wavy(0, 200),
-      wavy(height, 300),
-    ),
+    left: left + minX,
+    top: top + minY,
+    width: maxX - minX,
+    height: maxY - minY,
+    clipPath: cssPath(placed),
     pool: [
       { at: "2px", alpha: end },
       { at: "min(10px, 40%)", alpha: 1 },

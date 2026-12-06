@@ -1,14 +1,23 @@
 import {
-  ROW_SEGMENTED_GROUP,
-  ROW_SEGMENTED_ITEM,
+  InkChoices,
   SettingsRow,
 } from "@/components/appearance/settings-layout";
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@/components/ui/segmented-controls";
 import { BookOpen, ScrollText } from "lucide-react";
+import type { ReactNode } from "react";
 import type { ReadingMode } from "./reading-mode-preference";
+
+const OPTIONS: { value: ReadingMode; label: string; icon: ReactNode }[] = [
+  {
+    value: "pages",
+    label: "Pages",
+    icon: <BookOpen className="size-3.5" aria-hidden="true" />,
+  },
+  {
+    value: "scroll",
+    label: "Scroll",
+    icon: <ScrollText className="size-3.5" aria-hidden="true" />,
+  },
+];
 
 /**
  * Appearance row: read in pages or in one scrolling column per chapter,
@@ -27,32 +36,13 @@ export function ReadingLayoutRow({
   return (
     <div data-reading-layout-row={value}>
       <SettingsRow label="Reading view">
-        <SegmentedToggleGroup
-          aria-label="Reading view"
+        <InkChoices
+          label="Reading view"
           value={value}
+          options={OPTIONS}
+          onChange={onChange}
           disabled={disabled}
-          onValueChange={(next) => {
-            if (next === "pages" || next === "scroll") onChange(next);
-          }}
-          className={ROW_SEGMENTED_GROUP}
-        >
-          <SegmentedToggleGroupItem
-            value="pages"
-            aria-label="Pages"
-            className={ROW_SEGMENTED_ITEM}
-          >
-            <BookOpen className="size-3.5" aria-hidden="true" />
-            Pages
-          </SegmentedToggleGroupItem>
-          <SegmentedToggleGroupItem
-            value="scroll"
-            aria-label="Scroll"
-            className={ROW_SEGMENTED_ITEM}
-          >
-            <ScrollText className="size-3.5" aria-hidden="true" />
-            Scroll
-          </SegmentedToggleGroupItem>
-        </SegmentedToggleGroup>
+        />
       </SettingsRow>
     </div>
   );

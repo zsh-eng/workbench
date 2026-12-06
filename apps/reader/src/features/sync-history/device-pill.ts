@@ -4,7 +4,7 @@ import type { DeviceType } from "@/types/session";
 export interface DevicePill {
   words: string;
   type: DeviceType | null;
-  /** The device you're holding, which wears the ribbon. */
+  /** The device you're holding, whose words take the underline. */
   here: boolean;
 }
 

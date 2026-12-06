@@ -1,18 +1,13 @@
-import { GROUP_LABEL_TYPE } from "@/components/type-voices";
 import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@/components/ui/segmented-controls";
+  InkChoices,
+  SettingsRow,
+} from "@/components/appearance/settings-layout";
 import type { ReaderTablesMode } from "./data/chapter-tables";
 import {
   getReaderTablesMode,
   setReaderTablesPreference,
   useReaderTablesPreference,
 } from "./tables-preference";
-
-const itemClassName =
-  "h-9 flex-1 gap-1.5 rounded-full text-[13px] font-medium text-muted-foreground data-[pressed]:text-foreground";
-const labelClassName = GROUP_LABEL_TYPE;
 
 const MODES: { value: ReaderTablesMode; label: string }[] = [
   { value: "auto", label: "Auto" },
@@ -31,19 +26,22 @@ export function TablesRow() {
   // What the Reader shows, `?tables=` included.
   const mode = getReaderTablesMode();
   return (
-    <div className="space-y-3 py-3">
-      <div className="flex items-center gap-2">
-        <h4 className={labelClassName}>Tables</h4>
-        <span className="rounded-full border border-border/70 px-1.5 py-px text-[10px] font-medium text-muted-foreground">
-          Debug
+    <SettingsRow
+      label={
+        <span className="flex items-center gap-2">
+          Tables
+          <span className="rounded-full border border-border/70 px-1.5 py-px text-[10px] font-medium text-muted-foreground">
+            Debug
+          </span>
         </span>
-      </div>
-      <SegmentedToggleGroup
-        aria-label="Tables"
+      }
+    >
+      <InkChoices
+        label="Tables"
         value={mode}
-        onValueChange={(next) => {
-          const chosen = MODES.find((option) => option.value === next)?.value;
-          if (!chosen || chosen === mode) return;
+        options={MODES}
+        onChange={(chosen) => {
+          if (chosen === mode) return;
           setReaderTablesPreference(chosen);
           const url = new URL(window.location.href);
           if (url.searchParams.has("tables")) {
@@ -51,18 +49,7 @@ export function TablesRow() {
             window.location.replace(url.href);
           } else window.location.reload();
         }}
-        className="flex w-full rounded-full bg-secondary/40 p-1"
-      >
-        {MODES.map((option) => (
-          <SegmentedToggleGroupItem
-            key={option.value}
-            value={option.value}
-            className={itemClassName}
-          >
-            {option.label}
-          </SegmentedToggleGroupItem>
-        ))}
-      </SegmentedToggleGroup>
-    </div>
+      />
+    </SettingsRow>
   );
 }

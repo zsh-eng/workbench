@@ -19,6 +19,19 @@ async function install(page: Page) {
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
 }
 
+/**
+ * Goes to Highlights, which has the account menu, from the root document:
+ * the static server serves only that, and with no books the Library's
+ * address is the home page, which has no menu.
+ */
+async function openHighlights(page: Page) {
+  await page.goto("/");
+  await page.evaluate(() => {
+    history.pushState(null, "", "/highlights");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+}
+
 test("cached production PWA opens in a fresh page offline and reconnects", async ({
   page,
   context,
@@ -95,7 +108,7 @@ test("production debug mode defaults off and keeps an explicit override", async 
   await page.route("**/api/auth/get-session", (route) =>
     route.fulfill({ json: null }),
   );
-  await page.goto("/");
+  await openHighlights(page);
   let menu = await openAccountMenu(page);
   await expect(
     menu.getByRole("menuitem", { name: "Debug tools", exact: true }),
@@ -105,7 +118,7 @@ test("production debug mode defaults off and keeps an explicit override", async 
   await expect(toggle).not.toBeChecked();
   await toggle.check();
   // The static PWA test server serves the root document; enter Settings through navigation.
-  await page.goto("/");
+  await openHighlights(page);
   menu = await openAccountMenu(page);
   await expect(
     menu.getByRole("menuitem", { name: "Debug tools", exact: true }),
@@ -244,7 +257,7 @@ test.describe("on a phone", () => {
     await context.setOffline(true);
     await context.route("**/*", (route) => route.abort("internetdisconnected"));
     const fresh = await context.newPage();
-    await fresh.goto("/");
+    await openHighlights(fresh);
     const menu = await openAccountMenu(fresh);
     await expect(
       menu.getByRole("menuitem", { name: "Debug tools", exact: true }),

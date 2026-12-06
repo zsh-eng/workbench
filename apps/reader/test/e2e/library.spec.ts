@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { readFile } from "node:fs/promises";
 import {
+  chooseFirstBook,
   expect,
   SAMPLE_BOOK_TITLE,
   SAMPLE_EPUB_PATH,
@@ -150,9 +151,7 @@ test("a book's Read now waits for durable preparation, and the sheet opens nothi
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const chooser = page.waitForEvent("filechooser");
-  await page
-    .getByRole("button", { name: "Choose EPUB files", exact: true })
-    .click();
+  await chooseFirstBook(page).click();
   await (await chooser).setFiles(SAMPLE_EPUB_PATH);
   const sheet = await waitForArrival(page);
   await expect(page).toHaveURL(/\/$/);
@@ -256,9 +255,7 @@ test("a full disk says so, leaves nothing behind, and Try again adds the book", 
   });
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
-    page
-      .getByRole("button", { name: "Choose EPUB files", exact: true })
-      .click(),
+    chooseFirstBook(page).click(),
   ]);
   await chooser.setFiles(SAMPLE_EPUB_PATH);
 
@@ -300,9 +297,7 @@ test("reports mixed multi-file import outcomes without opening a book", async ({
   await page.goto("/");
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
-    page
-      .getByRole("button", { name: "Choose EPUB files", exact: true })
-      .click(),
+    chooseFirstBook(page).click(),
   ]);
   await chooser.setFiles([
     { name: "sample.epub", mimeType: "application/epub+zip", buffer: original },

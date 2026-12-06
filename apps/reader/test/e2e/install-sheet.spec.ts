@@ -100,7 +100,7 @@ test.describe("on iPhone Safari", () => {
 test("Chromium installs through its own prompt", async ({ page }) => {
   await page.goto("/");
   await expect(
-    page.getByRole("button", { name: "Choose EPUB files", exact: true }),
+    page.getByRole("button", { name: "Open a book", exact: true }),
   ).toBeVisible();
   // Chrome holds back its install event until a site qualifies; send one
   // as Chrome would, with a prompt that records being shown.
@@ -120,8 +120,9 @@ test("Chromium installs through its own prompt", async ({ page }) => {
   });
   expect(heldBack).toBe(true);
 
-  const menu = await openAccountMenu(page);
-  await menu.getByRole("menuitem", { name: "Install Reader" }).click();
+  // The home page, which a visitor with no books sees, offers it at its foot.
+  const offer = page.getByRole("button", { name: "Install Reader" });
+  await offer.click();
   const sheet = await waitForSheet(page, "Install");
   await waitForSheetToRest(sheet);
   await sheet.getByRole("button", { name: "Install", exact: true }).click();
@@ -130,12 +131,7 @@ test("Chromium installs through its own prompt", async ({ page }) => {
     await page.evaluate(() => (window as { prompted?: number }).prompted),
   ).toBe(1);
   await expect(sheet).toBeHidden();
-
-  const after = await openAccountMenu(page);
-  await expect(after.getByRole("menuitem", { name: "Settings" })).toBeVisible();
-  await expect(
-    after.getByRole("menuitem", { name: "Install Reader" }),
-  ).toHaveCount(0);
+  await expect(offer).toHaveCount(0);
 });
 
 test("launch screens follow the appearance chosen in Reader", async ({
@@ -158,9 +154,10 @@ test("launch screens follow the appearance chosen in Reader", async ({
         ),
       };
     });
-  // Light by default, whatever the system says.
+  // Light by default, whatever the system says. Highlights has the account
+  // menu; with no books, the Library's address is the home page.
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.goto("/");
+  await page.goto("/highlights");
   await expect.poll(launchScreens).toMatchObject({
     schemes: ["light"],
     followSystem: false,

@@ -127,14 +127,21 @@ export async function openAccountMenu(page: Page) {
   return menu;
 }
 
+/**
+ * The first book's file picker: Open a book on the home page, which a
+ * visitor who is not signed in sees, or Choose EPUB files in an empty
+ * Library.
+ */
+export function chooseFirstBook(page: Page): Locator {
+  return page
+    .getByRole("button", { name: /^(Open a book|Choose EPUB files)$/ })
+    .first();
+}
+
 export async function importSampleBook(page: Page): Promise<void> {
-  const importButton = page.getByRole("button", {
-    name: "Choose EPUB files",
-    exact: true,
-  });
   const [fileChooser] = await Promise.all([
     page.waitForEvent("filechooser"),
-    importButton.click(),
+    chooseFirstBook(page).click(),
   ]);
   await fileChooser.setFiles(SAMPLE_EPUB_PATH);
   await landArrival(page, await waitForArrival(page));

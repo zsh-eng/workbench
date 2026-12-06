@@ -1,15 +1,9 @@
-import { Ribbon } from "@/components/appearance/Ribbon";
 import {
-  ROW_SEGMENTED_GROUP,
-  ROW_SEGMENTED_ITEM,
+  InkChoices,
   SettingsRow,
 } from "@/components/appearance/settings-layout";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { Button } from "@/components/ui/button";
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@/components/ui/segmented-controls";
 import { Switch } from "@/components/ui/switch";
 import { READING_FONTS, type FontFamily } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
@@ -28,8 +22,10 @@ interface ControlProps {
 }
 
 /**
- * Every reading face by name, each set in itself, two to a row. The ribbon
- * marks the one the books are set in. `compact` drops the descriptions.
+ * Every reading face by name, each set in itself, two to a row. The one the
+ * books are set in is chosen, so it takes the underline, as a tab does, and
+ * the full ink. Each face keeps its own weight, as the books show it.
+ * `compact` drops the descriptions.
  */
 export function ReadingFontChoices({
   value,
@@ -46,7 +42,9 @@ export function ReadingFontChoices({
       aria-label="Typeface"
       className={cn(
         "grid grid-cols-2",
-        compact ? "-mx-2 gap-x-1.5 gap-y-0.5 py-2" : "-mx-2.5 gap-x-3 gap-y-1 py-2.5",
+        compact
+          ? "-mx-2 gap-x-1.5 gap-y-0.5 py-2"
+          : "-mx-2.5 gap-x-3 gap-y-1 py-2.5",
       )}
     >
       {READING_FONTS.map((font) => {
@@ -60,29 +58,21 @@ export function ReadingFontChoices({
             title={font.description}
             onClick={() => onChange(font.id)}
             className={cn(
-              "relative flex min-w-0 cursor-pointer flex-col items-start justify-center rounded-[10px] text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring/50",
-              compact ? "h-10 pr-2 pl-6" : "py-2 pr-2 pl-[1.625rem]",
-              selected ? "bg-foreground/[0.06]" : "hover:bg-foreground/[0.04]",
+              "flex min-w-0 cursor-pointer flex-col items-start justify-center rounded-[10px] text-left outline-none transition-colors duration-150 hover:bg-foreground/[0.04] focus-visible:ring-2 focus-visible:ring-ring/50",
+              compact ? "h-11 px-2" : "px-2.5 py-2",
             )}
           >
-            {selected && (
-              <Ribbon
-                className={
-                  compact
-                    ? "top-0 left-2 h-[1.375rem] w-2.5"
-                    : "top-0 left-2 h-6 w-2.5"
-                }
-              />
-            )}
             <span
               className={cn(
-                "max-w-full truncate leading-6",
+                "max-w-full truncate leading-7",
                 compact ? "text-[17px]" : "text-[19px]",
-                selected ? "text-foreground" : "text-foreground/80",
+                selected ? "text-foreground" : "text-foreground/75",
               )}
               style={{ fontFamily: font.stack }}
             >
-              {font.label}
+              <span className={cn(selected && "highlighter-underline")}>
+                {font.label}
+              </span>
             </span>
             {!compact && (
               <span className="max-w-full truncate text-xs text-muted-foreground">
@@ -138,29 +128,22 @@ export function TextSizeRow({ settings, onUpdateSettings }: ControlProps) {
   );
 }
 
-const LINE_SPACINGS = [1.2, 1.5, 1.8, 2.0];
+const LINE_SPACINGS = [1.2, 1.5, 1.8, 2.0].map((spacing) => ({
+  value: spacing.toString(),
+  label: spacing.toFixed(1),
+}));
 
 export function LineSpacingRow({ settings, onUpdateSettings }: ControlProps) {
   return (
     <SettingsRow label="Line spacing">
-      <SegmentedToggleGroup
-        aria-label="Line spacing"
+      <InkChoices
+        label="Line spacing"
         value={settings.lineHeight.toString()}
-        onValueChange={(value) =>
-          value && onUpdateSettings({ lineHeight: parseFloat(value) })
+        options={LINE_SPACINGS}
+        onChange={(value) =>
+          onUpdateSettings({ lineHeight: parseFloat(value) })
         }
-        className={ROW_SEGMENTED_GROUP}
-      >
-        {LINE_SPACINGS.map((spacing) => (
-          <SegmentedToggleGroupItem
-            key={spacing}
-            value={spacing.toString()}
-            className={cn(ROW_SEGMENTED_ITEM, "px-2.5 tabular-nums")}
-          >
-            {spacing.toFixed(1)}
-          </SegmentedToggleGroupItem>
-        ))}
-      </SegmentedToggleGroup>
+      />
     </SettingsRow>
   );
 }
@@ -205,7 +188,9 @@ export function JustifyRow({
     <SwitchRow
       label="Justify"
       description={
-        compact ? undefined : "Even right edges, with hyphens where a word breaks."
+        compact
+          ? undefined
+          : "Even right edges, with hyphens where a word breaks."
       }
       checked={isJustifiedTextAlign(settings.textAlign)}
       onCheckedChange={(justify) =>

@@ -168,8 +168,14 @@ test("back from the sign-in redirect, an ended session waits for the session che
     answer = resolve;
   });
   await page.unroute("**/api/sync/v2/pull*");
+  // As the server answers: the client goes itself when it asks to.
   await page.route("**/api/auth/sign-in/social", (route) =>
-    route.fulfill({ json: { url: "/?signed-in", redirect: true } }),
+    route.fulfill({
+      json: {
+        url: "/?signed-in",
+        redirect: !route.request().postDataJSON()?.disableRedirect,
+      },
+    }),
   );
   await page.route("**/api/auth/get-session", async (route) => {
     await answered;

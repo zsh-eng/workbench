@@ -263,10 +263,7 @@ function SectionHeading({
       onClick={() => {
         onSelect(heading.href);
       }}
-      className={cn(
-        "flex w-full min-w-0 items-center gap-3 rounded-none border-b border-border/70 px-1 pb-2 text-left outline-none transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:bg-secondary/45 active:[transform:scale(0.97)] motion-reduce:active:transform-none motion-reduce:active:opacity-80 focus-visible:ring-2 focus-visible:ring-ring/50",
-        isCurrent && "border-foreground/70",
-      )}
+      className="flex w-full min-w-0 items-center gap-3 rounded-none border-b border-border/70 px-1 pb-2 text-left outline-none transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:bg-secondary/45 active:[transform:scale(0.97)] motion-reduce:active:transform-none motion-reduce:active:opacity-80 focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       <h4
         className={cn(
@@ -274,7 +271,9 @@ function SectionHeading({
           isCurrent && "text-foreground",
         )}
       >
-        {heading.label}
+        <span className={cn(isCurrent && "highlighter-underline")}>
+          {heading.label}
+        </span>
       </h4>
 
       {section.pageRange && (
@@ -291,6 +290,10 @@ function SectionHeading({
   );
 }
 
+/**
+ * A chapter. The one you are in is your place, so it takes the
+ * highlighter's underline and a medium weight, as a chosen tab does.
+ */
 function ChapterRow({
   item,
   currentItemId,
@@ -322,14 +325,6 @@ function ChapterRow({
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 rounded-xl bg-accent/45 opacity-0 transition-opacity duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none"
       />
-      {isCurrent ? (
-        <span
-          aria-hidden="true"
-          className="absolute inset-0 z-0 rounded-xl bg-accent/45"
-        >
-          <span className="absolute bottom-3 left-0 top-3 w-0.5 rounded-full bg-foreground/70" />
-        </span>
-      ) : null}
 
       <div className="relative z-10 grid min-w-0 grid-cols-[2.25rem_minmax(0,1fr)_minmax(2.25rem,max-content)] items-baseline gap-3 px-1">
         <span
@@ -345,10 +340,12 @@ function ChapterRow({
           <span
             className={cn(
               "min-w-0 shrink break-words text-balance text-[0.95rem] font-normal leading-snug text-foreground",
-              isCurrent && "font-semibold",
+              isCurrent && "font-medium",
             )}
           >
-            {item.label}
+            <span className={cn(isCurrent && "highlighter-underline")}>
+              {item.label}
+            </span>
           </span>
         </div>
 

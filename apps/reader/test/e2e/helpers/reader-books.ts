@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  chooseFirstBook,
   currentPages,
   expect,
   waitForArrival,
@@ -20,9 +21,7 @@ export async function importAndOpenEpub(
   await page.goto("/");
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
-    page
-      .getByRole("button", { name: "Choose EPUB files", exact: true })
-      .click(),
+    chooseFirstBook(page).click(),
   ]);
   await chooser.setFiles(file);
   // One book arrives in the arrival sheet, whose Read now opens it.

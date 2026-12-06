@@ -155,7 +155,7 @@ async function expectBooks(activity: Locator) {
     "data-device-tag",
     "other",
   );
-  // This device's own changes went out in the same pass; it wears the ribbon.
+  // This device's own changes went out in the same pass; its tag is "here".
   const here = devices.nth(1).locator("[data-activity-line]");
   await expect(here.first()).toContainText("Added to your library");
   await expect(here.first().locator('[data-device-tag="here"]')).toHaveText(

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- Reader's icon cut for 64 px and less: Spread (icon.svg) as one plain
+       stroke on a 16 px grid, over the band. At these sizes the broad nib's
+       hairlines fade to grey, so this cut has fewer, heavier strokes whose
+       straight parts fall on whole pixels. The colours are icon.svg's.
+       scripts/app-icons.ts sets the stroke for each size. -->
+  <rect width="16" height="16" fill="#ffffff"/>
+  <rect y="8" width="16" height="4" fill="#ffe965"/>
+  <g id="nib" fill="none" stroke="#0a0a0a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 13Q6.9 11 5.5 11Q4 11 3 12.5V6.5Q4 4 5.5 4Q6.9 4 8 6.5Q9.1 4 10.5 4Q12 4 13 6.5V12.5Q12 11 10.5 11Q9.1 11 8 13V6.5"/>
+  </g>
+</svg>

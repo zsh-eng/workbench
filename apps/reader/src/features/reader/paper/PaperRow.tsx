@@ -1,23 +1,38 @@
-import { GROUP_LABEL_TYPE } from "@/components/type-voices";
 import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@/components/ui/segmented-controls";
+  InkChoices,
+  SettingsRow,
+} from "@/components/appearance/settings-layout";
 import { Switch } from "@/components/ui/switch";
 import { useId } from "react";
-import { isPaperGrain } from "./paper-grain";
+import type { PaperGrain } from "./paper-grain";
 import {
-  isLeafGrip,
-  isPageTurnStyle,
-  isPaperInk,
   setPaperPreference,
   usePaperPreference,
+  type LeafGrip,
+  type PageTurnStyle,
+  type PaperInk,
   type PaperPreference,
 } from "./paper-preference";
 
-const itemClassName =
-  "h-9 flex-1 gap-1.5 rounded-full text-[13px] font-medium text-muted-foreground data-[pressed]:text-foreground";
-const labelClassName = GROUP_LABEL_TYPE;
+const PAGE_TURNS: { value: PageTurnStyle; label: string }[] = [
+  { value: "slide", label: "Slide" },
+  { value: "curl", label: "Curl" },
+  { value: "curl-v1", label: "First curl" },
+];
+const GRAINS: { value: PaperGrain; label: string }[] = [
+  { value: "off", label: "Plain" },
+  { value: "fine", label: "Fine" },
+  { value: "rich", label: "Laid" },
+];
+const INKS: { value: PaperInk; label: string }[] = [
+  { value: "on", label: "On paper" },
+  { value: "in", label: "In paper" },
+  { value: "gl", label: "WebGL" },
+];
+const GRIPS: { value: LeafGrip; label: string }[] = [
+  { value: "anywhere", label: "Anywhere" },
+  { value: "edge", label: "At the edge" },
+];
 
 function Toggle({
   label,
@@ -45,7 +60,7 @@ function Toggle({
 /**
  * Appearance row: the page turn and how the leaf is held, the paper's
  * grain and its ink, and the turn's feel. Highlights are chosen with the
- * paper (marker/HighlightStyle.tsx).
+ * paper (marker/HighlightStyle.tsx). Each choice is a row's, in ink alone.
  * Debug mode only while the curl is a prototype; it follows the Reading
  * view row in the Page tab.
  */
@@ -54,95 +69,51 @@ export function PaperRow() {
   const update = (change: Partial<PaperPreference>) =>
     setPaperPreference(change);
   return (
-    <div className="space-y-3 py-3" data-paper-row={paper.pageTurn}>
-      <div className="flex items-center gap-2">
-        <h4 className={labelClassName}>Page turn</h4>
-        <span className="rounded-full border border-border/70 px-1.5 py-px text-[10px] font-medium text-muted-foreground">
-          Debug
-        </span>
-      </div>
-      <SegmentedToggleGroup
-        aria-label="Page turn"
-        value={paper.pageTurn}
-        onValueChange={(next) => {
-          if (isPageTurnStyle(next)) update({ pageTurn: next });
-        }}
-        className="flex w-full rounded-full bg-secondary/40 p-1"
+    <div className="pb-3" data-paper-row={paper.pageTurn}>
+      <SettingsRow
+        label={
+          <span className="flex items-center gap-2">
+            Page turn
+            <span className="rounded-full border border-border/70 px-1.5 py-px text-[10px] font-medium text-muted-foreground">
+              Debug
+            </span>
+          </span>
+        }
       >
-        <SegmentedToggleGroupItem value="slide" className={itemClassName}>
-          Slide
-        </SegmentedToggleGroupItem>
-        <SegmentedToggleGroupItem value="curl" className={itemClassName}>
-          Curl
-        </SegmentedToggleGroupItem>
-        <SegmentedToggleGroupItem value="curl-v1" className={itemClassName}>
-          First curl
-        </SegmentedToggleGroupItem>
-      </SegmentedToggleGroup>
-      <h4 className={labelClassName}>Paper</h4>
-      <SegmentedToggleGroup
-        aria-label="Paper"
-        value={paper.grain}
-        onValueChange={(next) => {
-          if (isPaperGrain(next)) update({ grain: next });
-        }}
-        className="flex w-full rounded-full bg-secondary/40 p-1"
-      >
-        <SegmentedToggleGroupItem value="off" className={itemClassName}>
-          Plain
-        </SegmentedToggleGroupItem>
-        <SegmentedToggleGroupItem value="fine" className={itemClassName}>
-          Fine
-        </SegmentedToggleGroupItem>
-        <SegmentedToggleGroupItem value="rich" className={itemClassName}>
-          Laid
-        </SegmentedToggleGroupItem>
-      </SegmentedToggleGroup>
+        <InkChoices
+          label="Page turn"
+          value={paper.pageTurn}
+          options={PAGE_TURNS}
+          onChange={(pageTurn) => update({ pageTurn })}
+        />
+      </SettingsRow>
+      <SettingsRow label="Paper">
+        <InkChoices
+          label="Paper"
+          value={paper.grain}
+          options={GRAINS}
+          onChange={(grain) => update({ grain })}
+        />
+      </SettingsRow>
       {paper.grain !== "off" && (
-        <>
-          <h4 className={labelClassName}>Ink</h4>
-          <SegmentedToggleGroup
-            aria-label="Ink"
+        <SettingsRow label="Ink">
+          <InkChoices
+            label="Ink"
             value={paper.ink}
-            onValueChange={(next) => {
-              if (isPaperInk(next)) update({ ink: next });
-            }}
-            className="flex w-full rounded-full bg-secondary/40 p-1"
-          >
-            <SegmentedToggleGroupItem value="on" className={itemClassName}>
-              On paper
-            </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem value="in" className={itemClassName}>
-              In paper
-            </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem value="gl" className={itemClassName}>
-              WebGL
-            </SegmentedToggleGroupItem>
-          </SegmentedToggleGroup>
-        </>
+            options={INKS}
+            onChange={(ink) => update({ ink })}
+          />
+        </SettingsRow>
       )}
       {paper.pageTurn === "curl" && (
-        <>
-          <h4 className={labelClassName}>Hold</h4>
-          <SegmentedToggleGroup
-            aria-label="Hold"
+        <SettingsRow label="Hold">
+          <InkChoices
+            label="Hold"
             value={paper.grip}
-            onValueChange={(next) => {
-              if (isLeafGrip(next)) update({ grip: next });
-            }}
-            className="flex w-full rounded-full bg-secondary/40 p-1"
-          >
-            <SegmentedToggleGroupItem
-              value="anywhere"
-              className={itemClassName}
-            >
-              Anywhere
-            </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem value="edge" className={itemClassName}>
-              At the edge
-            </SegmentedToggleGroupItem>
-          </SegmentedToggleGroup>
-        </>
+            options={GRIPS}
+            onChange={(grip) => update({ grip })}
+          />
+        </SettingsRow>
       )}
       {paper.pageTurn !== "slide" && (
         <div className="space-y-3 rounded-[1.25rem] border border-border/50 bg-secondary/20 px-3 py-3">

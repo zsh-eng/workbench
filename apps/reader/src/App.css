@@ -716,6 +716,58 @@ mark {
   background-image: none;
 }
 
+/* The highlighter outside the book (index.css, --highlighter-band). What
+   is chosen and the place you are (a tab, a book's status, a face, your
+   chapter) take an underline band at the foot of the word, as an
+   underline is in the book. It reaches a little past the word, as a
+   highlight's caps do, and ends low on the right. */
+.highlighter-underline {
+  padding-inline: 0.12em;
+  margin-inline: -0.12em;
+  border-radius: 0 0 0.3em 0.1em / 0 0 0.34em 0.12em;
+  background-image: linear-gradient(
+    var(--highlighter-band),
+    var(--highlighter-band)
+  );
+  background-size: 100% 0.34em;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+}
+
+/* A short stroke with no words on it, such as a colour filter's, cut as a
+   highlight is: high on the left, low on the right. Sized in px, as these
+   marks are drawn at a fixed size. Its ink is the band's, as a dark
+   paper's deep fill would read as a gap; a stroke of another ink sets its
+   own background. */
+.highlighter-stroke {
+  background-color: var(--highlighter-band);
+  border-radius: 4px 1px 4px 1px / 6px 2px 6px 2px;
+}
+
+/* A page's one action, underlined by the pen (HandUnderline.tsx). Under a
+   pointer, or pressed, the band deepens as a highlight's does. */
+.hand-underline {
+  --hand-underline: var(--highlighter-band);
+}
+
+:enabled:active > .hand-underline {
+  --hand-underline: color-mix(
+    in oklab,
+    var(--highlighter-band) 85%,
+    var(--foreground)
+  );
+}
+
+@media (hover: hover) {
+  :enabled:hover > .hand-underline {
+    --hand-underline: color-mix(
+      in oklab,
+      var(--highlighter-band) 85%,
+      var(--foreground)
+    );
+  }
+}
+
 /* The pens in Paper → Highlights (marker/PenArt.tsx): barrels in the
    panel's greys, lit down one side, and a nib in yellow ink. */
 .reader-pen {

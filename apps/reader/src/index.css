@@ -16,6 +16,13 @@
   --blue-line: oklch(0.66 0.17 234);
   --magenta-line: oklch(0.66 0.17 352);
 
+  /* The accent outside the book: one highlighter ink, the icon's yellow.
+     The band underlines what is chosen, the place you are and a page's one
+     action, and is the ink of a small mark (a day in a chart; App.css:
+     .highlighter-underline, .highlighter-stroke). A fill under words is
+     only for what is marked in a book. Every other control is in ink. */
+  --highlighter-band: var(--yellow-secondary);
+
   --sidebar-panel-radius: 1.75rem;
   --sidebar-panel-content-inset: 0.5rem;
 }
@@ -43,6 +50,16 @@
   --green-line: oklch(0.8 0.13 155);
   --blue-line: oklch(0.8 0.13 238);
   --magenta-line: oklch(0.8 0.13 352);
+
+  /* A dark paper's fill is deep, so a band or a small mark in it would not
+     read at its size. The band is mixed toward the ink's line, as an
+     underline is in the book (--highlight-band, App.css): lighter than the
+     fill. */
+  --highlighter-band: color-mix(
+    in oklab,
+    var(--yellow-secondary) 55%,
+    var(--yellow-line)
+  );
 }
 
 /* The paper's own selection, not the browser's: a soft blue under words

@@ -497,10 +497,12 @@ export function Highlights() {
                 aria-hidden="true"
                 className="h-4 w-px shrink-0 bg-border"
               />
+              {/* Each ink as a short stroke of the highlighter, cut as a
+                  highlight is. A target is 30 × 36 px, as the dots' were. */}
               <div
                 role="group"
                 aria-label="Filter by colour"
-                className="flex shrink-0 items-center gap-3.5 max-md:pr-5"
+                className="flex shrink-0 items-center gap-2 max-md:pr-5"
               >
                 {HIGHLIGHT_COLORS.map(({ name }) => {
                   const selected = colors.includes(name);
@@ -518,8 +520,8 @@ export function Highlights() {
                         )
                       }
                       className={cn(
-                        "relative size-3.5 shrink-0 rounded-full before:absolute before:-inset-x-2 before:-inset-y-[11px] before:content-[''] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent)] transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                        "after:pointer-events-none after:absolute after:-inset-[3px] after:rounded-full after:border-[1.5px] after:border-foreground/70 after:opacity-0 after:transition-opacity after:duration-150",
+                        "highlighter-stroke relative h-[11px] w-[22px] shrink-0 before:absolute before:-inset-x-1 before:-inset-y-[12.5px] before:content-[''] transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                        "after:pointer-events-none after:absolute after:-inset-[3px] after:rounded-[6px_3px_6px_3px/8px_4px_8px_4px] after:border-[1.5px] after:border-foreground/70 after:opacity-0 after:transition-opacity after:duration-150",
                         selected && "after:opacity-100",
                         colors.length > 0 && !selected && "opacity-40",
                       )}

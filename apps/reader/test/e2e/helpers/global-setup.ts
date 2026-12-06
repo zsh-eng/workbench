@@ -72,8 +72,9 @@ export default async function globalSetup(config: FullConfig) {
     const remote = await mockApi(context);
     const page = await context.newPage();
     await page.goto(baseURL);
+    // A visitor with no books meets the home page.
     const importButton = page.getByRole("button", {
-      name: "Choose EPUB files",
+      name: "Open a book",
       exact: true,
     });
     // A cold dev server compiles the whole application graph here.

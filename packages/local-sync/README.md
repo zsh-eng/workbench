@@ -29,7 +29,8 @@ that is offline or cannot reach the server keeps its remembered user.
 its session check's answers to `confirmSignedIn` or `confirmSignedOut`,
 reports its outbox count with `setPending`, and calls `beginSignIn` before a
 sign-in redirect, so the page it returns to reads `unknown` rather than "Sign
-in again" until the server answers.
+in again" until the server answers. `signingIn()` is true until that answer,
+so a page can tell a return from sign-in from a first visit.
 
 [docs/SYNC_STATES.md](docs/SYNC_STATES.md) has the design, when the client
 cannot tell offline from signed out, and the TLA+ model and chart that check

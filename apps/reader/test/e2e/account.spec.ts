@@ -10,7 +10,7 @@ test("signed-out Devices does not request account sessions", async ({
   });
   await page.goto("/devices");
   await expect(
-    page.getByRole("button", { name: "Choose EPUB files", exact: true }),
+    page.getByRole("button", { name: "Open a book", exact: true }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/$/);
   expect(requests).toBe(0);

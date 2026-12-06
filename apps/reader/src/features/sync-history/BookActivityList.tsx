@@ -1,4 +1,3 @@
-import { RIBBON_RED } from "@/components/appearance/Paper";
 import { DeviceGlyph } from "@/components/DeviceGlyph";
 import { SECTION_HEADING } from "@/features/background-activity/ActivitySheet";
 import { cn } from "@/lib/utils";
@@ -29,31 +28,30 @@ function dayLabel(at: number): string {
 
 /**
  * Where a change happened, as a small tag beside it: "your Mac". The
- * device you're holding wears Reader's bookmark ribbon: "this iPhone".
- * The tag's words share the line's face and baseline, so the tag is
- * centred on the words around it.
+ * device you're holding is where you are, so its words take the
+ * highlighter's underline and the full ink: "this iPhone". The tag's words
+ * share the line's face and baseline, so the tag is centred on the words
+ * around it.
  */
 export function DeviceTag({ pill }: { pill: DevicePill }) {
   return (
     <span
       className={cn(
-        "relative inline-flex shrink-0 items-center gap-1 rounded-[5px] bg-foreground/[0.05] pr-[7px] font-numeric text-[11.5px] whitespace-nowrap",
-        pill.here
-          ? "pl-[14px] text-foreground"
-          : "pl-[5px] text-muted-foreground",
+        "inline-flex shrink-0 items-center gap-1 rounded-[5px] bg-foreground/[0.05] pr-[7px] pl-[5px] font-numeric text-[11.5px] whitespace-nowrap",
+        pill.here ? "text-foreground" : "text-muted-foreground",
       )}
       data-device-tag={pill.here ? "here" : "other"}
     >
-      {pill.here && (
-        <span
-          aria-hidden="true"
-          className="absolute top-0 left-[5px] h-[10px] w-[5px] [clip-path:polygon(0_0,100%_0,100%_100%,50%_72%,0_100%)]"
-          style={{ background: RIBBON_RED }}
-        />
-      )}
       <DeviceGlyph type={pill.type} />
       {/* The one item on the baseline gives the tag its baseline. */}
-      <span className="self-baseline leading-[18px]">{pill.words}</span>
+      <span
+        className={cn(
+          "self-baseline leading-[18px]",
+          pill.here && "highlighter-underline",
+        )}
+      >
+        {pill.words}
+      </span>
     </span>
   );
 }

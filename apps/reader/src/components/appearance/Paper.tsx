@@ -1,4 +1,3 @@
-import { Ribbon } from "@/components/appearance/Ribbon";
 import {
   useReaderSettings,
   type AppearanceMode,
@@ -57,7 +56,9 @@ function PaperLines({ compact }: { compact: boolean }) {
 /**
  * A mode drawn in the papers it shows: Light in the day paper, Dark in the
  * night paper, Match system in both. Each layer takes its paper's theme
- * class, so the colours are the themes' own.
+ * class, so the colours are the themes' own. The chosen tile keeps a ring:
+ * a picture of a page needs an edge to read as chosen, and its name below
+ * takes the underline.
  */
 export function PaperTile({
   mode,
@@ -97,15 +98,6 @@ export function PaperTile({
           "pointer-events-none absolute inset-0 rounded-[inherit] border border-border",
         )}
       />
-      {selected && (
-        <Ribbon
-          className={
-            compact
-              ? "-top-px right-2.5 h-[1.375rem] w-[11px]"
-              : "-top-px right-3 h-7 w-[13px]"
-          }
-        />
-      )}
     </span>
   );
 }
@@ -155,7 +147,9 @@ export function PaperModeTiles({ compact = false }: { compact?: boolean }) {
                     : "text-muted-foreground",
                 )}
               >
-                {mode.label}
+                <span className={cn(selected && "highlighter-underline")}>
+                  {mode.label}
+                </span>
               </span>
               {!compact && (
                 <span className="truncate text-xs text-muted-foreground/80">
@@ -285,25 +279,20 @@ export function PaperChoices({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/** The red of Reader's bookmark ribbon: on the chosen paper, and on the device you're holding. */
-export const RIBBON_RED = "#b23a2b";
-
 /**
  * A small open book for the account menu: the day paper on both pages for
- * Light, the night paper for Dark, one of each for Match system. The ribbon
- * hangs from the chosen one's spine.
+ * Light, the night paper for Dark, one of each for Match system. The
+ * chosen one's name, below it, takes the underline.
  */
 export function OpenBookSwatch({
   mode,
   dayPaper,
   nightPaper,
-  selected,
   className,
 }: {
   mode: AppearanceMode;
   dayPaper: DayPaper;
   nightPaper: NightPaper;
-  selected: boolean;
   className?: string;
 }) {
   const left = mode === "dark" ? nightPaper : dayPaper;
@@ -357,9 +346,6 @@ export function OpenBookSwatch({
         className="fill-black"
         opacity="0.12"
       />
-      {selected && (
-        <path d="M56 72 H64 V95 L60 90.5 L56 95 Z" fill={RIBBON_RED} />
-      )}
     </svg>
   );
 }

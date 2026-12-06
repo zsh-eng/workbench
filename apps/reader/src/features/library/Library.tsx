@@ -7,6 +7,8 @@ import {
   APP_HEADER_PRIMARY,
   APP_PAGE_FRAME,
 } from "@/components/app-header-styles";
+import { HandUnderline } from "@/components/HandUnderline";
+import { PenMark } from "@/components/PenMark";
 import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,6 +27,8 @@ import {
   prefetchReaderBooks,
 } from "@/features/reader/data/reader-cache/prefetch";
 import { preloadReader } from "@/features/reader/load-reader";
+import { Home } from "@/features/home/Home";
+import { useAuth } from "@/hooks/use-auth";
 import { useBooksWithStatuses } from "@/hooks/use-books-with-statuses";
 import { useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
 import { useLocalBookPreparationRepair } from "@/hooks/use-local-book-preparation-repair";
@@ -44,7 +48,7 @@ import { getReadingFont } from "@/lib/reading-fonts";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
 import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
-import { Lightbulb, Plus, SlidersHorizontal } from "lucide-react";
+import { Lightbulb, SlidersHorizontal } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   useCallback,
@@ -127,12 +131,105 @@ function readingBooksOnDevice(books: readonly Book[]): Promise<boolean[]> {
 }
 
 /**
+ * EPUB files dropped anywhere on a page are added, as from the picker.
+ * Spread `target` on the page; `overlay` says where they will go. Text or
+ * a link dragged on the page is not a drop of files.
+ */
+function useFileDrop(importFiles: (files: FileList) => Promise<unknown>) {
+  const [isDragging, setIsDragging] = useState(false);
+  // Enters and leaves come in pairs from every element the drag crosses;
+  // the drag has left the page only when they balance.
+  const dragDepth = useRef(0);
+  const hasFiles = (event: DragEvent) =>
+    event.dataTransfer.types.includes("Files");
+  const target = {
+    onDragEnter: (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth.current += 1;
+      setIsDragging(true);
+    },
+    onDragOver: (event: DragEvent) => {
+      if (hasFiles(event)) event.preventDefault();
+    },
+    onDragLeave: (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0) setIsDragging(false);
+    },
+    onDrop: async (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth.current = 0;
+      setIsDragging(false);
+      await importFiles(event.dataTransfer.files);
+    },
+  };
+  const overlay = (
+    <AnimatePresence>
+      {isDragging && (
+        <motion.div
+          key="drop"
+          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/85 backdrop-blur-sm"
+          {...FADE}
+        >
+          <div className="absolute inset-4 rounded-2xl border border-dashed border-foreground/20" />
+          <div className="text-center">
+            <p className="font-serif text-[30px] leading-tight">
+              Drop to add to your library
+            </p>
+            <p className="mt-2 text-[14px] text-muted-foreground">
+              EPUB files only
+            </p>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+  return { target, overlay };
+}
+
+/**
+ * The Library's address. A visitor who has not signed in on this device and
+ * has no books meets the home page; everyone else, the Library. The account
+ * this device remembers is read at once, so the two decide together, under
+ * the Library's own reveal, with no page between. Back from a sign-in
+ * redirect, before the session check answers, the Library shows: it is the
+ * page that the answer most often asks for.
+ */
+export function Library() {
+  const { data } = useBooksWithStatuses();
+  const arriving = usePendingArrivalCount();
+  const unfinished = useRestoreUnfinished();
+  const { status: authStatus } = useAuth();
+  const { importFiles, isProcessing, openFilePicker } = useEpubImport();
+  const drop = useFileDrop(importFiles);
+  const visitor =
+    authStatus === "signed-out" ||
+    (authStatus === "unknown" && !syncService.controller.signingIn());
+  const showHome =
+    data !== undefined &&
+    data.books.length === 0 &&
+    arriving === 0 &&
+    !unfinished &&
+    visitor;
+  if (!showHome) return <LibraryPage />;
+  return (
+    <div className="min-h-full bg-background" {...drop.target}>
+      <Home onOpenBook={openFilePicker} importing={isProcessing} />
+      {drop.overlay}
+    </div>
+  );
+}
+
+/**
  * The Library. The books you are reading come first, on a shelf with their
  * progress; every other book is in the covers or the list below. Each book
  * shows once. Search turns the page title into the query and narrows the
  * page in place: press the button, /, Cmd-F, or start typing.
  */
-export function Library() {
+function LibraryPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -141,6 +238,7 @@ export function Library() {
   const { deleteBook } = useSync();
   const { data } = useBooksWithStatuses();
   const debugEnabled = useDebugEnabled();
+  const drop = useFileDrop(importFiles);
 
   const [filter, setFilter] = useState<
     LibraryFilter | typeof ON_DEVICE_FILTER.value
@@ -153,10 +251,6 @@ export function Library() {
   const filterRow = useMoreToTheRight();
   const [view, setViewState] = useState(readViewPreferences);
   const placeSearch = usePlaceSearch();
-  const [isDragging, setIsDragging] = useState(false);
-  // Enters and leaves come in pairs from every element the drag crosses;
-  // the drag has left the page only when they balance.
-  const dragDepth = useRef(0);
   const { terms } = placeSearch;
 
   const setView = (next: Partial<LibraryViewPreferences>) =>
@@ -374,23 +468,6 @@ export function Library() {
     !nothingFound &&
     (!terms || shown.length > 0 || filter !== "all");
 
-  const handleDragEnter = (event: DragEvent) => {
-    event.preventDefault();
-    dragDepth.current += 1;
-    setIsDragging(true);
-  };
-  const handleDragLeave = (event: DragEvent) => {
-    event.preventDefault();
-    dragDepth.current = Math.max(0, dragDepth.current - 1);
-    if (dragDepth.current === 0) setIsDragging(false);
-  };
-  const handleDrop = async (event: DragEvent) => {
-    event.preventDefault();
-    dragDepth.current = 0;
-    setIsDragging(false);
-    await importFiles(event.dataTransfer.files);
-  };
-
   // The page's main action: an icon in a filled circle, the same size as the
   // other tools, so the row reads as one set beside the titles.
   const addBooks = (
@@ -500,10 +577,7 @@ export function Library() {
       className={cn("min-h-full bg-background", !displayReady && "invisible")}
       aria-busy={!displayReady}
       aria-hidden={!displayReady}
-      onDragEnter={handleDragEnter}
-      onDragOver={(event) => event.preventDefault()}
-      onDragLeave={handleDragLeave}
-      onDrop={handleDrop}
+      {...drop.target}
     >
       <h1 className="sr-only">Library</h1>
       <PlaceHeader
@@ -537,23 +611,31 @@ export function Library() {
       />
 
       <div className={cn(APP_PAGE_FRAME, "pb-24")}>
+        {/* The icon, drawn in ink over its band. The one action is
+            underlined by the pen, with a hand that points at it. */}
         {libraryEmpty && (
-          <div className="py-24 text-center md:py-32">
-            <p className="font-serif text-[26px] leading-tight md:text-[34px]">
+          <div className="flex flex-col items-center py-20 text-center md:py-28">
+            <PenMark mark="icon" strokeWidth={5} className="w-24" />
+            <p className="mt-6 font-serif text-[26px] leading-tight md:text-[34px]">
               Your library is empty
             </p>
             <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
               Drop EPUB files anywhere on this page, or add them from your
               files.
             </p>
-            <Button
-              className="mt-6"
-              onClick={openFilePicker}
-              disabled={isProcessing}
-            >
-              <Plus className="size-4" />
-              Choose EPUB files
-            </Button>
+            <div className="mt-5 flex items-center gap-3">
+              <PenMark mark="manicule" strokeWidth={6.5} className="w-[46px]" />
+              <button
+                type="button"
+                onClick={openFilePicker}
+                disabled={isProcessing}
+                className="rounded-sm py-2.5 text-[17px] leading-snug font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50"
+              >
+                <HandUnderline seed="choose-epub-files">
+                  Choose EPUB files
+                </HandUnderline>
+              </button>
+            </div>
           </div>
         )}
 
@@ -689,25 +771,7 @@ export function Library() {
         )}
       </div>
 
-      <AnimatePresence>
-        {isDragging && (
-          <motion.div
-            key="drop"
-            className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-background/85 backdrop-blur-sm"
-            {...FADE}
-          >
-            <div className="absolute inset-4 rounded-2xl border border-dashed border-foreground/20" />
-            <div className="text-center">
-              <p className="font-serif text-[30px] leading-tight">
-                Drop to add to your library
-              </p>
-              <p className="mt-2 text-[14px] text-muted-foreground">
-                EPUB files only
-              </p>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {drop.overlay}
     </div>
   );
 }

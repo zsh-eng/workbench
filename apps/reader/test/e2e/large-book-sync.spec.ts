@@ -2,6 +2,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { MAX_SYNC_VALUE_BYTES } from "@zsh-eng/local-sync";
 import { LARGE_TECHNICAL_BOOK, largeEpub } from "../fixtures/large-epub";
 import {
+  chooseFirstBook,
   expect,
   landArrival,
   openAccountMenu,
@@ -91,9 +92,7 @@ test("a book with a huge table of contents imports, syncs, and opens whole on an
   await page.goto("/");
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
-    page
-      .getByRole("button", { name: "Choose EPUB files", exact: true })
-      .click(),
+    chooseFirstBook(page).click(),
   ]);
   await chooser.setFiles({
     name: "handbook.epub",

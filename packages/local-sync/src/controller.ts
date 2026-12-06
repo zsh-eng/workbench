@@ -122,6 +122,13 @@ export interface SyncController {
    * user stays remembered for a "no session" answer.
    */
   beginSignIn(): void;
+  /**
+   * True from beginSignIn() until a server answers about the session, for
+   * up to ten minutes and across reloads: this page may be the return from
+   * the sign-in redirect, with nobody remembered yet. An app can then wait
+   * for the answer before it shows a view for a visitor who is signed out.
+   */
+  signingIn(): boolean;
   /** Resolves when no attempt is in flight. */
   drain(): Promise<void>;
   dispose(): void;
@@ -540,7 +547,14 @@ export function createSyncController(
 
   function confirmSignedOut() {
     const auth = status.auth;
-    if (auth.status === "signed-out" || auth.status === "expired") return;
+    if (auth.status === "signed-out" || auth.status === "expired") {
+      // A sign-in that did not leave this page is over too.
+      if (signInAt !== undefined) {
+        answered();
+        save();
+      }
+      return;
+    }
     refusedSessionId = sessionId;
     authEpoch++;
     const next = refusedAuth();
@@ -594,6 +608,8 @@ export function createSyncController(
       signInAt = now();
       save();
     },
+    signingIn: () =>
+      signInAt !== undefined && now() - signInAt < SIGN_IN_RETURN_MS,
     async drain() {
       while (active) await active;
     },

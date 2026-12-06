@@ -1,6 +1,11 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { epubVariant } from "../helpers/epub-variants";
-import { expect, landArrival, waitForArrival } from "../helpers/fixtures";
+import {
+  chooseFirstBook,
+  expect,
+  landArrival,
+  waitForArrival,
+} from "../helpers/fixtures";
 import { DATABASE_MODULE } from "../helpers/global-setup";
 import signedOut from "./signed-out";
 
@@ -35,9 +40,7 @@ export default async function longChapterBook(kit: {
   });
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
-    page
-      .getByRole("button", { name: "Choose EPUB files", exact: true })
-      .click(),
+    chooseFirstBook(page).click(),
   ]);
   await chooser.setFiles(file);
   await landArrival(page, await waitForArrival(page));

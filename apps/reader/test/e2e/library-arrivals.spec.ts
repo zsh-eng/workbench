@@ -91,9 +91,12 @@ async function chooseFiles(
   page: Page,
   files: ReturnType<typeof books> | string,
 ) {
-  // An empty Library offers Choose EPUB files; one with books, Add books.
+  // The home page offers Open a book; an empty Library, Choose EPUB files;
+  // one with books, Add books.
   const add = page
-    .getByRole("button", { name: /^(Choose EPUB files|Add books)$/ })
+    .getByRole("button", {
+      name: /^(Open a book|Choose EPUB files|Add books)$/,
+    })
     .first();
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),

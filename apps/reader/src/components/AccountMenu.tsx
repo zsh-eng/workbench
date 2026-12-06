@@ -33,6 +33,7 @@ import { reloadToLatest } from "@/lib/app-update";
 import { authClient } from "@/lib/auth-client";
 import { useDebugEnabled } from "@/lib/debug-preference";
 import { files } from "@/lib/files";
+import { signInWithGoogle } from "@/lib/sign-in";
 import { syncService } from "@/lib/sync-service";
 import { cn } from "@/lib/utils";
 import {
@@ -165,15 +166,9 @@ export function AccountMenu() {
 
   const handleGoogleSignIn = async () => {
     try {
-      if (getLabRuntime()) return;
       // Back from the redirect, an ended session reads as unknown, not
       // "Sign in again", until the session check answers.
-      syncService.controller.beginSignIn();
-      const { error } = await authClient.signIn.social({
-        provider: "google",
-        callbackURL: window.location.origin,
-      });
-      if (error) throw new Error(error.message || "Google sign-in failed");
+      await signInWithGoogle();
     } catch (error) {
       console.error("Error signing in:", error);
       toast({
@@ -353,13 +348,12 @@ export function AccountMenu() {
                     mode={mode.value}
                     dayPaper={settings.dayTheme}
                     nightPaper={settings.nightTheme}
-                    selected={selected}
                   />
                   <span
                     className={cn(
                       "text-xs",
                       selected
-                        ? "font-medium text-foreground"
+                        ? "highlighter-underline font-medium text-foreground"
                         : "text-muted-foreground",
                     )}
                   >

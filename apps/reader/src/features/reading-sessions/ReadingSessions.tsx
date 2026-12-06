@@ -1,5 +1,6 @@
 import { AppHeader } from "@/components/AppNavigation";
 import { APP_PAGE_FRAME } from "@/components/app-header-styles";
+import { PenMark } from "@/components/PenMark";
 import { Button } from "@/components/ui/button";
 import {
   BookCover,
@@ -283,7 +284,12 @@ export function ReadingSessions() {
               />
             </dl>
 
-            <TimeChart buckets={overview.timeBuckets} />
+            {/* A week's and a month's bars are days (getBucketDefinitions
+                in lib/reading-session-stats.ts). */}
+            <TimeChart
+              buckets={overview.timeBuckets}
+              days={scale === "week" || scale === "month"}
+            />
 
             {overview.sessionCount === 0 ? (
               <p className="py-16 text-center text-[14px] text-muted-foreground">
@@ -409,13 +415,59 @@ function Total({ label, value }: { label: string; value: string }) {
  * Bars in the text colour, quiet until you point at one. A bar's label sits
  * over the chart, centred on the bar, but never past the chart's edges: by
  * the screen's edge on a phone it slides inward. A tapped bar darkens with
- * it, so the label still points at its bar.
+ * it, so the label still points at its bar. When the bars are days, the
+ * longest is marked in the highlighter's band ink, cut as a highlight is,
+ * and a hand beside its top names it, on whichever side has more room.
  */
-function TimeChart({ buckets }: { buckets: ReadingTimeBucket[] }) {
-  const max = Math.max(...buckets.map((bucket) => bucket.activeMs), 1);
+function TimeChart({
+  buckets,
+  days,
+}: {
+  buckets: ReadingTimeBucket[];
+  days: boolean;
+}) {
+  const most = Math.max(0, ...buckets.map((bucket) => bucket.activeMs));
+  const max = Math.max(most, 1);
   const labelEvery = buckets.length > 14 ? Math.ceil(buckets.length / 6) : 1;
+  const longest =
+    days && most > 0
+      ? buckets.findIndex((bucket) => bucket.activeMs === most)
+      : -1;
+  // The longest bar's centre and half its width, as shares of the chart.
+  const centre = (longest + 0.5) / buckets.length;
+  const half = 0.5 / buckets.length;
+  const noteOnLeft = centre > 0.5;
+  // The note keeps to the chart: where the side is narrow, its words wrap.
+  const room = `calc(${(noteOnLeft ? centre - half : 1 - centre - half) * 100}% - 5px)`;
   return (
-    <div className="mt-10 md:mt-14" aria-label="Reading time by period">
+    <div
+      className="relative mt-10 md:mt-14"
+      aria-label="Reading time by period"
+    >
+      {longest >= 0 && (
+        <div
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute top-0 flex -translate-y-1/2 items-center gap-1.5",
+            noteOnLeft && "flex-row-reverse text-right",
+          )}
+          style={{
+            maxWidth: room,
+            ...(noteOnLeft
+              ? { right: `calc(${(1 - centre + half) * 100}% + 5px)` }
+              : { left: `calc(${(centre + half) * 100}% + 5px)` }),
+          }}
+        >
+          <PenMark
+            mark="manicule"
+            strokeWidth={7}
+            className={cn("w-10 shrink-0", !noteOnLeft && "-scale-x-100")}
+          />
+          <span className="font-serif text-[15px] leading-tight text-balance italic">
+            Your longest day
+          </span>
+        </div>
+      )}
       <ol
         className="@container relative grid h-36 items-end gap-[3px] border-b border-border md:h-44 md:gap-1"
         style={{
@@ -428,8 +480,13 @@ function TimeChart({ buckets }: { buckets: ReadingTimeBucket[] }) {
               <span
                 tabIndex={0}
                 role="img"
-                aria-label={`${bucket.label}: ${formatReadingDuration(bucket.activeMs)}`}
-                className="block w-full rounded-t-[2px] bg-foreground/[0.16] outline-none transition-colors duration-150 group-focus-within:bg-foreground/70 group-hover:bg-foreground/70"
+                aria-label={`${bucket.label}: ${formatReadingDuration(bucket.activeMs)}${index === longest ? ", your longest day" : ""}`}
+                className={cn(
+                  "block w-full outline-none transition-colors duration-150",
+                  index === longest
+                    ? "rounded-[4px_1px_0_0/6px_2px_0_0] bg-[var(--highlighter-band)] group-focus-within:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))] group-hover:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))]"
+                    : "rounded-t-[2px] bg-foreground/[0.16] group-focus-within:bg-foreground/70 group-hover:bg-foreground/70",
+                )}
                 style={{
                   height: `${Math.max(2, (bucket.activeMs / max) * 100)}%`,
                 }}
