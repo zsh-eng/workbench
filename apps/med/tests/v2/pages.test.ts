@@ -18,6 +18,7 @@ describe("v2 page addresses", () => {
   it("names a page under /v2, and the window itself as /v2", () => {
     expect(pageOfPath("/v2/usage")).toBe("usage");
     expect(pageOfPath("/v2/usage/")).toBe("usage");
+    expect(pageOfPath("/v2/settings")).toBe("settings");
     expect(pageOfPath("/v2")).toBeNull();
     expect(pageOfPath("/v2/")).toBeNull();
     expect(pageOfPath("/usage")).toBeNull();

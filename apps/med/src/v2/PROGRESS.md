@@ -42,7 +42,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 
 ### Layer 3: The `/v2` window (`app/`)
 
-- [x] **Runs on host data**: thread list, session stream, archived, notifications, vault notes, new thread, working changes, guided review, usage, the Usage page. `daemon-adapter.ts` is the one place that maps host types to primitive props.
+- [x] **Runs on host data**: thread list, session stream, archived, notifications, vault notes, new thread, working changes, guided review, usage, the Usage and Settings pages. `daemon-adapter.ts` is the one place that maps host types to primitive props.
 - [x] **Split into modules (2026-12-05).** `MedV2App.tsx` is the composition root (about 300 lines). Parts: `LeftSidebar`, `WorkspaceBar`, `ThreadWorkspace`, `EmptyWorkspace`, `ComposerBanner`, `NoteView`, `NewThreadDialog`, `panels/*`, and one `use-*.ts` hook for each data flow.
 - [x] **Shell parity with classic**: 272px sidebar with 32px rows (unread is a dot, not bold), 36px bar with repo and branch, panel toggle group, 300px rail with flat `Thread` / `Agent` / `Reviews` / `Spend` / `Context` sections, and no bottom status rail.
 - [x] **Tooling**: `bun run v2:build` (into `.test-artifacts/v2/dist`, never `dist`), `bun run v2:shots` (every view, both themes, on the demo world; `--compare` for pixel differences), `scripts/v2/tour.mjs --record` (the update video).
@@ -54,7 +54,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 ### Parity with classic Med (not built)
 
 - [ ] Pull request page in the window, and a `Pull requests` section in the rail. (`PullRequestView.tsx` exists as a primitive in `/design` only.)
-- [ ] Dashboards and Settings in the window. (Usage is there: see "Pages from classic Med".)
+- [ ] Dashboards in the window. (Usage and Settings are there: see "Pages from classic Med".)
 - [ ] `Archive all` on the `Recent` header.
 - [ ] File-link chips in prose, and classic's `Working…` row for a live turn.
 - [ ] Repo and branch in the bar are text; classic has buttons there.
@@ -136,7 +136,12 @@ Decisions, for all four pages:
 - **Shared parts.** `primitives/Page.tsx` is classic's page column and heading, value for value (720px column, 56px top, 26px title, 36px between sections). A count after a title is type, not a pill.
 
 - [x] **Usage** (`app/pages/UsagePage.tsx`, `behaviors/usage.ts`, `primitives/usage/`, `primitives/Segmented.tsx`). The range control with Custom days, the total, requests, tokens and cache share, the stacked chart by day or month with its readout, the tokens by kind, the Agents and Models tables with share lines, and the notes on prices. Data from classic's `useUsageReport` and `useAgentPresets`. Not the same: the four token figures are type in four columns, not filled tiles; an exact count shows in the window's tooltip, not the browser's. Checks: `v2:check --only pages`; unit tests in `tests/v2/pages.test.ts`.
-- [ ] Settings.
+- [x] **Settings** (`app/pages/settings/`, `app/use-settings-page.ts`, `primitives/settings/SettingsParts.tsx`). Appearance, Code, Open in (code hosts, Sourcegraph, editors, other links), Files and sessions, Sources (pull base branches, Open at login where the host has it), Agents (autocompact), Grafana (sites, Check, Remove, Connect), and the settings file. The same settings and the same file as classic: the page keeps the stored settings and the settings file the same while it shows (`startSettingsFile`, on a stream of its own: the host's live stream does not carry `/api/settings/events`). Not the same:
+  - Appearance sets the window's theme, Med Light or Med Dark (`med:v2-theme`, as the bar's button does). It has no System mode and no choice of light and dark theme: the window has one theme of each. Classic's theme keys in the file stay as they are.
+  - No diff preview under Code: v2's diff has one layout and no wrap or text size, and classic's preview is Pierre's diff, which the window does not mount.
+  - The window's own views do not read the Code and Files settings yet; they act on classic Med and the host, as before.
+  - A choice is the browser's own `<select>` list under classic's trigger, not classic's menu. The rows are lines on the page, not a filled card. Open Sources opens classic Med's Sources page (the window has none). No section addresses (`/settings/open-in`): nothing in the window links to a section.
+  - Not pressed in a check: Open at login, Grafana's Connect and Check, and Open Sources, which act outside the demo world. The demo world's host keeps its settings file in its own state folder (`<world>/state/settings.json`), which the first check asserts.
 - [ ] Dashboards.
 - [ ] Pull requests.
 

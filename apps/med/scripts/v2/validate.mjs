@@ -794,6 +794,85 @@ groups.pages = async ({ page, check, row, origin }) => {
     "pages: no control has a native title",
     (await page.locator('[data-slot="med-v2-app"] button[title]').count()) === 0,
   );
+
+  // Settings: the page, the settings file of the world, and a change of each kind.
+  // Not pressed here: Open at login, Grafana's Connect, Open Sources (they act outside the world).
+  await footer("Settings").click();
+  const settings = pageMain("Settings");
+  const fileText = () => settings.getByRole("region", { name: "Settings file" }).innerText();
+  await settings.getByRole("region", { name: "Settings file" }).waitFor({ timeout: 15000 });
+  check(
+    "settings: opens at /v2/settings, on the world's own settings file",
+    path() === "/v2/settings" &&
+      (await footer("Settings").getAttribute("aria-current")) === "page" &&
+      (await settings.getByText(/med-v2-validate-.*\/state\/settings\.json/).count()) === 1,
+    (await fileText()).split("\n")[1],
+  );
+  const app = page.locator('[data-slot="med-v2-app"]');
+  await settings.getByRole("radio", { name: /Light/ }).click();
+  await page.waitForTimeout(200);
+  check(
+    "settings: Interface theme sets the window's theme",
+    (await app.getAttribute("data-med-theme")) === "light" &&
+      (await page.evaluate(() => localStorage.getItem("med:v2-theme"))) === "light",
+  );
+  await settings.getByRole("radio", { name: /Dark/ }).click();
+  const wrap = settings.getByRole("switch", { name: "Wrap long lines" });
+  const wrapWas = await wrap.getAttribute("aria-checked");
+  await wrap.click();
+  await settings.getByLabel("Diff layout").selectOption("unified");
+  await page.waitForTimeout(1200);
+  const saved = await fileText();
+  check(
+    "settings: a switch and a choice go to the settings file",
+    (await wrap.getAttribute("aria-checked")) !== wrapWas &&
+      saved.includes(`"diffs.wrap": ${wrapWas !== "true"}`) &&
+      saved.includes('"diffs.layout": "unified"'),
+    saved.replace(/\s+/g, " ").slice(0, 160),
+  );
+  await settings.getByLabel("Link name").fill("Blame");
+  await settings
+    .getByLabel("Link template")
+    .fill("https://code.example.com/{repo}/blame/{ref}/{path}#L{line}");
+  await settings.getByRole("button", { name: "Add", exact: true }).click();
+  await page.waitForTimeout(800);
+  const removeLink = settings.getByRole("button", { name: "Remove Blame" });
+  check(
+    "settings: Open in takes a new link",
+    (await removeLink.count()) === 1 && (await fileText()).includes('"Blame"'),
+  );
+  await removeLink.click();
+  await page.waitForTimeout(800);
+  check(
+    "settings: and removes it",
+    (await removeLink.count()) === 0 && !(await fileText()).includes('"Blame"'),
+  );
+  const sections = await settings.locator("section h2").allInnerTexts();
+  check(
+    "settings: classic's sections are there",
+    [
+      "Appearance",
+      "Code",
+      "Open in",
+      "Files and sessions",
+      "Sources",
+      "Grafana",
+      "Settings file",
+    ].every((title) => sections.includes(title)),
+    sections.join(", "),
+  );
+  await page.reload();
+  await pageMain("Settings").waitFor();
+  check(
+    "settings: a reload keeps the page, and the file keeps the choice",
+    path() === "/v2/settings" &&
+      (await pageMain("Settings").getByLabel("Diff layout").inputValue()) === "unified",
+    path(),
+  );
+  await footer("Settings").click();
+  await page.waitForTimeout(600);
+  check("settings: its row gives the thread back", await threadShows(), path());
+  await page.screenshot({ path: join(out, "pages-end.png") });
   await page.goto(`${origin}/v2`);
 };
 

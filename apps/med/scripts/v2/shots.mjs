@@ -84,7 +84,10 @@ const still = async (name) => {
 };
 const button = (name) => page.getByRole("button", { name, exact: true });
 /** The window's pages, by their name in a file and their footer row. */
-const V2_PAGES = [["usage", "Usage"]];
+const V2_PAGES = [
+  ["usage", "Usage"],
+  ["settings", "Settings"],
+];
 /** Classic Med's pages, by their name in a file and their address. */
 const CLASSIC_PAGES = [
   ["usage", "/usage"],

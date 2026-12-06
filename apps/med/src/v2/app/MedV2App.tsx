@@ -239,7 +239,13 @@ export default function MedV2App() {
 
         {/* A note or a page covers the thread, which stays mounted under it: its stream and draft stay. */}
         {mainMode.kind === "note" && <NoteView note={mainMode} onFollowLink={followNoteLink} />}
-        {mainMode.kind === "page" && <PageView page={mainMode.page} />}
+        {mainMode.kind === "page" && (
+          <PageView
+            page={mainMode.page}
+            theme={theme}
+            onThemeChange={(next) => next !== theme && toggleTheme()}
+          />
+        )}
 
         {!activeThread ? (
           mainMode.kind === "thread" && (

@@ -47,7 +47,7 @@ const FOOTER_PAGES: readonly (
   { href: "/pulls", icon: "pr", label: "Pull requests" },
   { href: DASHBOARDS_PATH, icon: "dashboard", label: "Dashboards" },
   { page: "usage", icon: "usage", label: "Usage" },
-  { href: "/settings", icon: "settings", label: "Settings" },
+  { page: "settings", icon: "settings", label: "Settings" },
 ];
 
 /** The full-height left sidebar: history arrows, top actions, the list, and the bottom links. */
