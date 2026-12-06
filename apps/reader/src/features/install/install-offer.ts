@@ -108,8 +108,8 @@ export interface InstallAvailability {
 }
 
 /**
- * Frames (Elements, Design ideas) and Sync Lab clients show one part of
- * the app: they never offer to install, and have no sheet to open.
+ * Frames on the Design page and Sync Lab clients show one part of the app:
+ * they never offer to install, and have no sheet to open.
  */
 export function hostsInstallOffer(): boolean {
   return !getLabRuntime() && window.parent === window;

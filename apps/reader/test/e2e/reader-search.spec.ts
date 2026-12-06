@@ -254,7 +254,7 @@ test("a step as the book opens starts where the reader is", async ({
   await waitForReaderReady(page);
   await expect.poll(() => currentPages(page), settled).toEqual(start);
 
-  // Design ideas' `?search=` steps as soon as the page shows, before then.
+  // The Reader's `?search=` steps as soon as the page shows, before then.
   await page.goto(`/reader/${localBook.id}?search=the`);
   await expect(page.getByTestId("search-stepper")).toBeVisible();
   await waitForReaderReady(page);

@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPen, linesOf, type PenHighlight } from "../src/pen";
+import {
+  createPen,
+  DEFAULT_HAND,
+  linesOf,
+  type PenHighlight,
+} from "../src/pen";
 
 const box = (left: number, top: number, width: number, height = 20) =>
   ({
@@ -127,6 +132,24 @@ describe("the pen", () => {
     expect(pen.retrace("missing")).toBe(false);
     expect(pen.retrace("a")).toBe(true);
     expect(animate).toHaveBeenCalledTimes(2);
+  });
+
+  it("draws in the hand it is given, and in Reader's own without one", () => {
+    const pen = createPen(layer);
+    const highlight = yellow("a", box(40, 20, 300));
+    const clip = () =>
+      (strokes()[0]!.firstElementChild as HTMLElement).style.clipPath;
+    pen.draw([highlight], style);
+    const own = clip();
+    pen.draw([highlight], { ...style, hand: { ...DEFAULT_HAND } });
+    expect(clip()).toBe(own);
+    pen.draw([highlight], { ...style, hand: { chiselAngle: 30, tilt: 0 } });
+    expect(clip()).not.toBe(own);
+    pen.draw([highlight], style);
+    expect(clip()).toBe(own);
+    // A change of hand restyles the stroke in place; it is not drawn on.
+    expect(strokes()).toHaveLength(1);
+    expect(animate).not.toHaveBeenCalled();
   });
 
   it("deepens a highlight's ink, and takes it all away", () => {

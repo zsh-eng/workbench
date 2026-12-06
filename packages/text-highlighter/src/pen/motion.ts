@@ -4,14 +4,20 @@ export interface MovingStroke {
   width: number;
 }
 
-/** How fast a pen crosses a line, in px per ms, and the least a line takes. */
-const DRAW_SPEED = 1.5;
-const DRAW_MIN_MS = 140;
-/** Lifting a highlight away is quicker than laying it down. */
-const LIFT_SPEED = 3;
-const LIFT_MIN_MS = 90;
-/** A line starts when the one before it is this far along. */
-const OVERLAP = 0.8;
+/**
+ * How the pen moves. A line is drawn on at `speed` px per ms, in no less
+ * than `minMs`, along its cubic Bézier `easing`; lifting a highlight away
+ * is quicker than laying it down. Each line starts when the one before it
+ * is `overlap` of the way along.
+ */
+export const PEN_MOTION = {
+  drawOn: { speed: 1.5, minMs: 140, easing: [0.3, 0, 0.4, 1] },
+  liftOff: { speed: 3, minMs: 90, easing: [0.5, 0, 0.75, 0] },
+  overlap: 0.8,
+} as const;
+
+const bezier = (easing: readonly number[]) =>
+  `cubic-bezier(${easing.join(", ")})`;
 
 const SHOWN = "inset(0 0 0 0)";
 const HIDDEN = "inset(0 100% 0 0)";
@@ -39,7 +45,7 @@ function run(
     animations.push(
       element.animate(keyframes, { ...options, duration, delay }),
     );
-    delay += duration * OVERLAP;
+    delay += duration * PEN_MOTION.overlap;
   }
   return animations;
 }
@@ -55,10 +61,10 @@ export function drawOn(
 ): Animation[] {
   return run(
     strokes,
-    DRAW_SPEED,
-    DRAW_MIN_MS,
+    PEN_MOTION.drawOn.speed,
+    PEN_MOTION.drawOn.minMs,
     [{ clipPath: HIDDEN }, { clipPath: SHOWN }],
-    { easing: "cubic-bezier(0.3, 0, 0.4, 1)", fill: "backwards" },
+    { easing: bezier(PEN_MOTION.drawOn.easing), fill: "backwards" },
     delay,
   );
 }
@@ -70,10 +76,10 @@ export function drawOn(
 export async function liftOff(strokes: readonly MovingStroke[]): Promise<void> {
   const animations = run(
     [...strokes].reverse(),
-    LIFT_SPEED,
-    LIFT_MIN_MS,
+    PEN_MOTION.liftOff.speed,
+    PEN_MOTION.liftOff.minMs,
     [{ clipPath: SHOWN }, { clipPath: HIDDEN }],
-    { easing: "cubic-bezier(0.5, 0, 0.75, 0)", fill: "forwards" },
+    { easing: bezier(PEN_MOTION.liftOff.easing), fill: "forwards" },
   );
   await Promise.all(
     animations.map((animation) => animation.finished.catch(() => undefined)),

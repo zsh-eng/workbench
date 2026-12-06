@@ -5,8 +5,17 @@
 
 /* Match browser-owned controls and the page canvas to the active reading theme. */
 :root {
-  color-scheme: light;
   background-color: var(--background);
+  --sidebar-panel-radius: 1.75rem;
+  --sidebar-panel-content-inset: 0.5rem;
+}
+
+/* A light paper's own values. Also on a light paper's class inside a dark
+   page, as a Design tile shows it. */
+:root,
+.light,
+.flexoki-light {
+  color-scheme: light;
 
   /* Each ink at full strength, which an underline's or strike's narrower
      band is mixed toward (App.css): mid-tone on a light page (yellow
@@ -22,9 +31,6 @@
      .highlighter-underline, .highlighter-stroke). A fill under words is
      only for what is marked in a book. Every other control is in ink. */
   --highlighter-band: var(--yellow-secondary);
-
-  --sidebar-panel-radius: 1.75rem;
-  --sidebar-panel-content-inset: 0.5rem;
 }
 
 /* Derive edge-adjacent corners on each panel so its own padding is used.
@@ -43,7 +49,12 @@
   user-select: text;
 }
 
-:root:is(.dark, .night, .flexoki-dark) {
+/* Also on a dark paper's class inside a light page, as a Design tile is,
+   so the band and lines there are the dark paper's own. */
+:root:is(.dark, .night, .flexoki-dark),
+.dark,
+.night,
+.flexoki-dark {
   color-scheme: dark;
 
   --yellow-line: oklch(0.8 0.13 90);

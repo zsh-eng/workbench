@@ -82,26 +82,25 @@ const Experiments = lazyPage(
   () => import("@/features/experiments/Experiments"),
   "Experiments",
 );
-const ElementsPage = lazyPage(
-  () => import("@/features/elements/ElementsPage"),
-  "ElementsPage",
+// The Design pages are public, and stay out of every other page's bundle.
+const Design = lazy(() =>
+  import("@/features/design/Design").then((module) => ({
+    default: module.Design,
+  })),
 );
-const DesignIdeasPage = lazyPage(
-  () => import("@/features/elements/DesignIdeasPage"),
-  "DesignIdeasPage",
+const DesignFrame = lazyPage(
+  () => import("@/features/design/screens/DesignFrame"),
+  "DesignFrame",
 );
-const LivingCoversIdea = lazyPage(
-  () => import("@/features/living-covers/LivingCoversIdea"),
-  "LivingCoversIdea",
-);
-const ReviewsIdea = lazyPage(
-  () => import("@/features/reviews/ideas/ReviewsIdea"),
-  "ReviewsIdea",
-);
-const ElementsFrame = lazyPage(
-  () => import("@/features/elements/ElementsFrame"),
-  "ElementsFrame",
-);
+
+/** A public page, loaded on demand. */
+function PublicPage({ children }: { children: ReactNode }) {
+  return (
+    <PageLoadBoundary>
+      <Suspense fallback={null}>{children}</Suspense>
+    </PageLoadBoundary>
+  );
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -167,7 +166,7 @@ function DebugPage({
   );
 }
 
-function App() {
+function App({ children }: { children?: ReactNode }) {
   return (
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
@@ -256,59 +255,38 @@ function App() {
                       }
                     />
                     <Route
+                      path="/design"
+                      element={
+                        <PublicPage>
+                          <Design page="parts" />
+                        </PublicPage>
+                      }
+                    />
+                    <Route
+                      path="/design/screens"
+                      element={
+                        <PublicPage>
+                          <Design page="screens" />
+                        </PublicPage>
+                      }
+                    />
+                    <Route
+                      path="/design/frame/:frameId"
+                      element={
+                        <PublicPage>
+                          <DesignFrame />
+                        </PublicPage>
+                      }
+                    />
+                    <Route
                       path="/debug/elements"
-                      element={
-                        <DebugPage>
-                          <ElementsPage />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/elements/:topic"
-                      element={
-                        <DebugPage>
-                          <DesignIdeasPage />
-                        </DebugPage>
-                      }
-                    />
-                    {/* Design ideas on the newest topic, from the Library. */}
-                    <Route
-                      path="/debug/ideas"
-                      element={
-                        <DebugPage>
-                          <DesignIdeasPage />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/ideas/living-covers"
-                      element={
-                        <DebugPage>
-                          <LivingCoversIdea />
-                        </DebugPage>
-                      }
+                      element={<Navigate to="/design" replace />}
                     />
                     <Route
                       path="/debug/sheet-lab"
                       element={
                         <DebugPage>
                           <SheetLab />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/ideas/reviews"
-                      element={
-                        <DebugPage>
-                          <ReviewsIdea />
-                        </DebugPage>
-                      }
-                    />
-                    <Route
-                      path="/debug/elements/frame/:specimenId"
-                      element={
-                        <DebugPage>
-                          <ElementsFrame />
                         </DebugPage>
                       }
                     />
@@ -323,9 +301,11 @@ function App() {
                   </Routes>
                   <LiftMenuHost />
                   <LiftToastHost />
-                  {/* Specimen frames show one part; offline notices are noise there. */}
+                  {/* A Design frame's driver (features/design/screens/frame). */}
+                  {children}
+                  {/* Frames show one screen; offline notices are noise there. */}
                   {!getLabRuntime() &&
-                    !location.pathname.startsWith("/debug/elements/frame/") && (
+                    !location.pathname.startsWith("/design/frame/") && (
                       <BackgroundActivityHost />
                     )}
                   {hostsInstallOffer() && <InstallOfferHost />}

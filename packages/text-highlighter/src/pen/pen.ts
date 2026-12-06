@@ -1,9 +1,11 @@
 import {
+  DEFAULT_HAND,
   hashJitter,
   inkGradient,
   seedOf,
   strokeShape,
   type HighlightMark,
+  type PenHand,
   type PenNib,
 } from "./geometry";
 import { GRAIN_HEIGHT, GRAIN_WIDTH, grainTile } from "./grain";
@@ -21,6 +23,11 @@ export interface DrawOptions {
    * draw never moves, and nor does reduced motion. Default true.
    */
   animate?: boolean;
+  /**
+   * The hand that draws the strokes, in part or whole; what it leaves out
+   * is Reader's own (`DEFAULT_HAND`). A stroke changes with its hand.
+   */
+  hand?: Partial<PenHand>;
 }
 
 export interface PenOptions {
@@ -53,6 +60,13 @@ interface Stroke {
 
 const inReadingOrder = (a: Stroke, b: Stroke) =>
   a.top - b.top || a.left - b.left;
+
+/** A hand as a key: two hands with the same values draw the same strokes. */
+function handKeyOf(hand: Readonly<PenHand>): string {
+  return (Object.keys(DEFAULT_HAND) as (keyof PenHand)[])
+    .map((name) => hand[name])
+    .join(",");
+}
 
 /**
  * A highlighter's strokes in `layer`: one per highlight per line, each a
@@ -99,9 +113,11 @@ export function createPen(
 
   function draw(
     highlights: Iterable<PenHighlight>,
-    { nib, mark, paper, animate = true }: DrawOptions,
+    { nib, mark, paper, animate = true, hand: partial }: DrawOptions,
   ) {
     if (destroyed || layer.offsetWidth === 0) return;
+    const hand = partial ? { ...DEFAULT_HAND, ...partial } : DEFAULT_HAND;
+    const handKey = partial ? handKeyOf(hand) : "";
     const origin = layer.getBoundingClientRect();
     const lines = linesOf(highlights, origin, origin.width / layer.offsetWidth);
     const grain = paper ? grainTile(paper) : "none";
@@ -131,6 +147,7 @@ export function createPen(
         seed,
         nib,
         mark,
+        hand,
       );
       drawn.width = line.right - line.left;
       drawn.top = line.top;
@@ -138,7 +155,7 @@ export function createPen(
       const colour = mark === "highlight" ? line.colour : line.band;
       // A stroke whose place, shape and ink are as drawn is left alone, so
       // a redraw restyles only what moved.
-      const look = `${shape.left},${shape.top},${shape.width},${shape.height},${nib},${mark},${colour},${grain}`;
+      const look = `${shape.left},${shape.top},${shape.width},${shape.height},${nib},${mark},${colour},${grain},${handKey}`;
       if (drawn.look !== look) {
         drawn.look = look;
         const { element, ink } = drawn;

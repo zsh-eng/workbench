@@ -144,21 +144,3 @@ test("the Library opens a book from a living cover", async ({
     page.locator("[data-reader-page-content]").first(),
   ).toBeVisible();
 });
-
-test("Design ideas shows living covers with the hand-made maps", async ({
-  page,
-}) => {
-  await page.addInitScript(() =>
-    localStorage.setItem("reader-debug-enabled-v1", "true"),
-  );
-  await page.goto("/debug/ideas/living-covers?variant=hero&scene=alice");
-  const cover = page.locator("[data-living]");
-  await expect(cover).toHaveAttribute("data-scene", "alice", READY);
-  await expect(cover).toHaveAttribute("data-living", "ready");
-  await page.getByRole("button", { name: "Depth", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Depth", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
-  await page.getByRole("button", { name: "Next book" }).click();
-  await expect(cover).not.toHaveAttribute("data-scene", "alice", READY);
-});

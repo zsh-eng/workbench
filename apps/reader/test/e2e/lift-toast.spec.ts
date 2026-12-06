@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./helpers/fixtures";
 
-// Reader's toast, after Telegram's undo bar, on the Elements specimen that
-// shows each kind. Undo and its countdown are in toast-identity.spec.ts.
+// Reader's toast, after Telegram's undo bar, on the Design frame specimen
+// that shows each kind. Undo and its countdown are in toast-identity.spec.ts.
 test.use({
   viewport: { width: 390, height: 844 },
   isMobile: true,
@@ -11,7 +11,7 @@ test.use({
 
 const toast = (page: Page) => page.locator(".lift-toast");
 const show = (page: Page, state: string) =>
-  page.goto(`/debug/elements/frame/feedback?state=${state}`);
+  page.goto(`/design/frame/feedback?state=${state}`);
 
 test("an action closes its toast", async ({ page }) => {
   await show(page, "finished");

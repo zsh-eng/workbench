@@ -7,18 +7,19 @@ Elements section that shows the change.
 
 This guide gives the shape that all Elements pages share. It also gives the
 contract for demos that play, reset, or scrub. Med's page is the reference for
-inline specimens. Reader's page is the reference for device frames.
+inline specimens. Reader's page is a public Design page with its own shape;
+see [Reader](#reader).
 
 | Product | Where                                                                  | Code                                    |
 | ------- | ---------------------------------------------------------------------- | --------------------------------------- |
 | Med     | `/elements`                                                            | `apps/med/src/web/components/elements/` |
-| Reader  | `/debug/elements` (Debug mode on)                                      | `apps/reader/src/features/elements/`    |
+| Reader  | `/design` (Parts) and `/design/screens` (Screens), public              | `apps/reader/src/features/design/`      |
 | Spaced  | `/debug/elements`                                                      | `apps/spaced2/src/elements/`            |
 | Arctic  | Sort and filter → Elements, or launch with `-ArcticElements <section>` | `apps/arctic/Sources/Elements/`         |
 
 Med runs only on the local machine, so its page is at `/elements`. Deployed
-apps keep the page behind their debug route. The page is a lazy chunk, so it
-does not add to the first load.
+apps keep the page behind their debug route, except Reader. The page is a
+lazy chunk, so it does not add to the first load.
 
 ## Page anatomy
 
@@ -66,8 +67,8 @@ Rules:
   this origin's data.
 - **Compare.** When a design changes, show the current and the proposed
   version side by side, with the same data. For device stages, give the frame
-  URL `?variant=<id>` and show one phone per variant in one row (Reader's
-  `VariantRow`). Keep the proposal on the page until the user chooses.
+  URL `?variant=<id>` and show one phone per variant in one row. Keep the
+  proposal on the page until the user chooses.
 - **Captions.** The title names the part as the user knows it. The note says
   what to try, for example "Drag the handle up to the second detent".
 
@@ -89,7 +90,7 @@ its source window. The types are in `@workbench/elements/frames`.
 - Use `elements:time` when a demo's motion lives in the frame, for example a
   sheet's position. The page draws the scrubber; the frame calls
   `useFrameTime()`. Send `null` when the viewer lets go, so the frame takes
-  touch again (Reader's "Let go").
+  touch again.
 
 ## Demos: play, replay, reset, and scrub
 
@@ -117,7 +118,7 @@ There are two kinds of demo:
   `state.time`. To scrub real CSS, Web Animations, or Motion animations, call
   `driveAnimations(player, () => root.getAnimations({ subtree: true }))`.
 - **Run.** Omit `duration`. Use `state.run` as the component's `key`, so each
-  restart mounts it again. The med-site windows and Reader's toasts are runs.
+  restart mounts it again. The med-site windows are runs.
 
 Shared behaviour:
 
@@ -139,6 +140,38 @@ Shared behaviour:
 The blog's figures (`~/blog/posts/*/assets/*.html`) follow this contract with
 their own inline player, because each figure is one self-contained file. The
 marketing site's Replay and Reset buttons are runs.
+
+## Reader
+
+Reader's page is **Design** (`apps/reader/src/features/design/`). It keeps
+the rules for real components and sample data, but its anatomy is not the
+one above:
+
+- **Public.** It needs no Debug mode and no account. `/debug/elements`
+  redirects to `/design`. The home page's footer links to it.
+- **Two pages.** **Parts** (`/design`) shows Reader's core components.
+  **Screens** (`/design/screens`) shows the app's screens.
+- **Bar.** The back link to Reader, the two pages, and the paper (light,
+  dark, system), drawn with the pen. The paper is the app's own setting, as
+  in the account menu, so it is not a preview. The bar has no title, zoom,
+  or section navigation.
+- **A bento, not sections.** Each page is a bento of tiles (`bento.tsx`).
+  On a wide window the board has 12 columns of 120 px rows with a 16 px gap,
+  and each tile has its own place on it. On a tablet the tiles flow in two
+  columns, and on a phone in one, in the order of the code. Foundations
+  (inks, paper, greys, type) are tiles among the others.
+- **Tile head.** The tile's name in small capitals is at the left. Its
+  switches and **Tune** are at the right. A switch is a row of words, one
+  choice, in place of a state picker.
+- **Tune.** Tune opens the tile in place, where you change its real
+  parameters (`tune.tsx`). The head then shows **Copy values** (the values
+  as text on the clipboard), **Reset to Reader's** and **Done**. Escape also
+  closes it.
+- **Screens.** Frames run the real screens on sample data, and one stage
+  (device, paper, data, text size) drives every frame. Each frame is a
+  public route (`/design/frame/:frameId`) with its own database, and it
+  syncs only to a server in its own memory. See
+  [Reader's design page](../apps/reader/docs/DESIGN.md).
 
 ## Native apps
 

@@ -330,8 +330,8 @@ export function Settings() {
                         Debug tools
                       </span>
                       <span className="mt-0.5 block text-[13px] leading-[18px] text-muted-foreground">
-                        Performance, diagnostics, Elements, design ideas,
-                        experiments, and Sync Lab.
+                        Performance, diagnostics, Design, experiments, and Sync
+                        Lab.
                       </span>
                     </span>
                     <ChevronRight

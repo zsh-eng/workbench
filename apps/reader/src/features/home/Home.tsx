@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { signInWithGoogle } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
 import { useEffect, useLayoutEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { LivePage } from "./LivePage";
 
 /** The faces the page sets, loaded before it shows. */
@@ -204,6 +205,9 @@ export function Home({
           className="w-[120px] xl:w-[150px]"
         />
         <div className="flex items-center gap-7 text-[14px]">
+          <Link to="/design" className={TEXT_LINK}>
+            Design
+          </Link>
           {install.available && (
             <button
               type="button"

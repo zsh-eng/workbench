@@ -321,3 +321,55 @@ export function NotebookNote({
     </ContextMenu>
   );
 }
+
+/** A highlight without a note, inside its notebook card. Choosing it opens
+ * its page. It is not a <button>, so a swipe can start on it. */
+export function HighlightBody({
+  text,
+  color,
+  location,
+  createdAt,
+  onSelect,
+}: {
+  text: string;
+  color: string;
+  location: string;
+  createdAt: number;
+  onSelect: () => void;
+}) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label={`Go to highlight: ${text}`}
+      onClick={onSelect}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        onSelect();
+      }}
+      className="-mx-4 -my-3 block cursor-pointer rounded-2xl px-4 py-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
+      <blockquote
+        className="border-l-[3px] pl-3 text-[15px] leading-relaxed break-words whitespace-pre-wrap"
+        style={{ borderColor: `var(--${color}-secondary)` }}
+      >
+        {text}
+      </blockquote>
+      <div className="mt-3 flex items-center justify-between gap-3 text-[11px] text-muted-foreground">
+        <span className="min-w-0 truncate">{location}</span>
+        <time
+          dateTime={new Date(createdAt).toISOString()}
+          title={new Date(createdAt).toLocaleString()}
+          className="shrink-0"
+        >
+          {new Date(createdAt).toLocaleTimeString([], {
+            hour: "numeric",
+            minute: "2-digit",
+          })}
+        </time>
+      </div>
+    </div>
+  );
+}

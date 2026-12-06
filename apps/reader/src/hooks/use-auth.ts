@@ -1,4 +1,8 @@
-import { getLabRuntime } from "@/features/sync-lab/runtime";
+import {
+  getLabAccountSource,
+  getLabRuntime,
+} from "@/features/sync-lab/runtime";
+import { useSyncExternalStore } from "react";
 import { authClient, useSession } from "@/lib/auth-client";
 import { syncService } from "@/lib/sync-service";
 import type { SyncAuth } from "@zsh-eng/local-sync";
@@ -67,19 +71,20 @@ function useRealAuth() {
   };
 }
 
-/** Lab sessions are synthetic. Do not subscribe to the real auth client. */
+/**
+ * Lab sessions are synthetic: Sync Lab's is always signed in, and a Design
+ * frame's is the one its runtime sets. Do not subscribe to the real auth
+ * client.
+ */
 function useLabAuth(): ReturnType<typeof useRealAuth> {
+  const source = getLabAccountSource(getLabRuntime()!);
+  const account = useSyncExternalStore(source.subscribe, source.get);
   return {
-    status: "signed-in",
-    user: {
-      id: "sync-lab-user",
-      name: "Sync Lab",
-      email: "lab@example.invalid",
-      image: null,
-    },
+    status: account.status,
+    user: account.user && { ...account.user, image: null },
     session: undefined,
     isLoading: false,
-    isAuthenticated: true,
+    isAuthenticated: account.status === "signed-in",
     error: null,
   };
 }

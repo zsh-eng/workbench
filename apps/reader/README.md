@@ -72,27 +72,29 @@ the Library on the first visit.
   port, so its IndexedDB does not mix with `bun run dev` data. To install the
   data again, clear the site data for `localhost:5177` and reload.
 
-## Elements
+## Design
 
-With Debug mode on, open **Settings → Elements**, or `/debug/elements`. The
-page shows Reader parts in a desktop frame and a phone frame side by side,
-for design checks on desktop.
+The Design page shows Reader's parts and screens on sample data, for design
+review. It is public: it needs no Debug mode and no account. The only thing
+of the visitor's that it changes is the paper, which its bar and the Paper
+choices in its sheets set as the app's own setting. With **Yours**, Screens
+shows this device's library, read only. Open it from the home page's footer
+(**Design**), from **Settings → Debug tools → Design**, or at `/design`.
+`/debug/elements` redirects there.
 
-- **Foundations** shows each theme's tokens and the type scale.
-- **Specimens** render real components on sample data. Pick a state above a
-  specimen; both frames change without a reload. Choose it again to replay it.
-- **Reader** and **Library** run the whole app in the frames. With
-  `bun run dev:local-data`, they show your own books.
-- **Design ideas** (`/debug/elements/:topic`, for example
-  `/debug/elements/library`) put a part of the app as it ships next to its
-  ideas, on desktop, phone or both. To add an idea, give it a route that
-  renders it full-window and add it to `TOPICS` in
-  `src/features/elements/DesignIdeasPage.tsx`. **Living covers**
-  (`/debug/elements/covers`) shows covers as lit objects with hand-made
-  depth, foil and light; see [Living covers](docs/LIVING_COVERS.md).
+- **Parts** (`/design`, `src/features/design/parts/`) is a bento of Reader's
+  real components: the pen, inks, paper, type, controls, motion, sheets,
+  covers, and a phone that runs the Reader's screens on the sample.
+- **Screens** (`/design/screens`, `src/features/design/screens/`) runs the
+  real screens in frames on sample data, with one stage that drives every
+  frame. Each frame is a public route, `/design/frame/:frameId`, with its
+  own database ([docs/DESIGN.md](docs/DESIGN.md)).
 
-The frame theme previews the frames only. To add a specimen, add a component
-that takes `state` and `nonce` to `src/features/elements/specimens.tsx`.
+Each tile has a head: its name in small capitals at the left, and its
+switches and **Tune** at the right. Tune opens the tile in place to change
+its real parameters, with **Copy values**, **Reset to Reader's** and
+**Done**. See [Elements pages](../../docs/ELEMENTS.md#reader) for the rules
+that the products share.
 
 ## Notes on Env
 

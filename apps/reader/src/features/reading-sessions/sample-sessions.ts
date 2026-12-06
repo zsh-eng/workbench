@@ -1,4 +1,4 @@
-import type { SAMPLE_LIBRARY } from "@/features/elements/specimens/library-fixture";
+import type { SAMPLE_LIBRARY } from "@/features/design/sample-library";
 import {
   useReadingSessionsQuery,
   type ReadingSessionsData,
@@ -43,7 +43,7 @@ function random(seed: number) {
   };
 }
 
-function buildSample(
+export function buildSample(
   library: typeof SAMPLE_LIBRARY,
   now: number,
 ): {
@@ -126,7 +126,7 @@ export function useSessionsSource() {
     queryKey: ["readingSessionsSample"],
     queryFn: async () => {
       const { SAMPLE_LIBRARY } =
-        await import("@/features/elements/specimens/library-fixture");
+        await import("@/features/design/sample-library");
       return buildSample(SAMPLE_LIBRARY, Date.now());
     },
     enabled: showSample,

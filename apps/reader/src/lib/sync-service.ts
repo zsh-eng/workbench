@@ -10,6 +10,7 @@ import {
   type SyncNetworkSource,
 } from "@zsh-eng/local-sync";
 import {
+  getLabAccountSource,
   getLabRuntime,
   getRuntimeOnline,
   getRuntimeStorage,
@@ -107,8 +108,24 @@ class SyncService {
     if (typeof window === "undefined") return;
     const lab = getLabRuntime();
     if (!lab) return;
-    // Lab clients have a synthetic, always signed-in account (see use-auth).
-    this.controller.confirmSignedIn({ userId: "sync-lab-user" });
+    // Lab clients have a synthetic account (see use-auth): Sync Lab's is
+    // always signed in, a Design frame's follows its runtime.
+    const account = getLabAccountSource(lab);
+    const follow = () => {
+      const { status, user } = account.get();
+      if (status === "signed-out" || !user) {
+        this.controller.signOut();
+        return;
+      }
+      this.controller.confirmSignedIn({
+        userId: user.id,
+        name: user.name,
+        email: user.email,
+      });
+      if (status === "expired") this.controller.confirmSignedOut();
+    };
+    follow();
+    this.unsubscribers.push(account.subscribe(follow));
     this.unsubscribers.push(lab.subscribeAutoSync(this.update));
   }
 

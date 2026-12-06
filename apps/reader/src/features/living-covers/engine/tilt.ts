@@ -1,5 +1,3 @@
-import { useSyncExternalStore } from "react";
-
 /**
  * How the reader holds the phone, as a tilt from -1 to 1 on each axis.
  *
@@ -41,7 +39,6 @@ const state: TiltState = {
   permission: initialPermission(),
   live: false,
 };
-let snapshot = { permission: state.permission, live: state.live };
 let neutral: { beta: number; gamma: number } | null = null;
 let started = false;
 
@@ -54,12 +51,6 @@ function initialPermission(): TiltPermission {
 }
 
 function publish() {
-  if (
-    snapshot.permission !== state.permission ||
-    snapshot.live !== state.live
-  ) {
-    snapshot = { permission: state.permission, live: state.live };
-  }
   for (const listener of listeners) listener();
 }
 
@@ -174,15 +165,4 @@ export function setSimulatedTilt(x: number, y: number): void {
   state.live = true;
   state.target = { x: clamp(x), y: clamp(y) };
   publish();
-}
-
-export function useTiltPermission(): {
-  permission: TiltPermission;
-  live: boolean;
-} {
-  return useSyncExternalStore(
-    subscribeTilt,
-    () => snapshot,
-    () => snapshot,
-  );
 }

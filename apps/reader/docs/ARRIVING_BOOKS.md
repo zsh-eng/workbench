@@ -5,15 +5,6 @@ many at once. Every import goes this way (shipped 2026-11-09).
 
 - **In the Library:** add one EPUB file (the sheet on a phone, the
   notice on a wider window) or several (the grid).
-- **Compare the moments:** Settings → Debug tools → Design ideas → Arriving
-  books (or the Debug lightbulb in the Library, which opens the newest
-  topic). Each idea opens full screen at
-  `/debug/ideas/arriving-books?look=<look>&state=<one|again|five|trouble>`.
-  "One book: arrival sheet" and "Several books: raking light" are the two
-  moments as they ship. Develop, Ink in the grid, Calm
-  and Reduced motion stay for comparison. The demo runs the real job queue,
-  the real sheet and the real tiles on simulated imports, with
-  public-domain covers.
 
 ## The two moments
 
@@ -274,7 +265,8 @@ longest frame is the same task in both: the first one after you choose the
 files, where the first file is read and hashed. With arrivals on it also
 draws five places: up to 45 ms more at 4×. The engine never went over budget.
 
-Round one, Design ideas, five simulated books, so only the drawing costs:
+Round one, in the Design ideas demo (since removed), five simulated books,
+so only the drawing costs:
 
 | CPU | Look    | Frame p99 | Longest frame | Engine p95 | Engine max |
 | --- | ------- | --------- | ------------- | ---------- | ---------- |
@@ -361,7 +353,7 @@ inside that place, follows the real work, and stops when it is done.
   `book-import` jobs in the `import` lane beside `book-download`.
   `importBooks(files)` starts a batch.
 - `src/features/arrivals/`: the store that joins records and jobs, the
-  tiles, the covers, the engine and shaders, and the Design ideas demo.
+  tiles, the covers, and the engine and shaders.
 - `src/features/arrivals/ArrivalSheet.tsx`: the one-book sheet, Read now
   and the flight to the grid. `ArrivalRecords.present(key)` keeps a book's
   grid place empty, and alive after its batch, while the sheet shows it.

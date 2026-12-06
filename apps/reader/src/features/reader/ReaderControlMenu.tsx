@@ -32,6 +32,11 @@ interface ReaderControlMenuProps {
   /** The book's reading so far, for a History card; none for a book not read. */
   history?: ReaderToolsHistory;
   onOpenHistory?: () => void;
+  /**
+   * A sample book that is in no library, as the Design page shows one: its
+   * cover and its marks, in place of the ones the library would hold.
+   */
+  sample?: { coverUrl: string | undefined; highlights: number; notes: number };
 }
 
 export interface ReaderToolsHistory {
@@ -371,12 +376,21 @@ export function ReaderControlMenu({
   onCopyDebugDump,
   history,
   onOpenHistory,
+  sample,
 }: ReaderControlMenuProps) {
-  const { url: coverUrl } = useFileUrl(book.cover?.fileId);
-  const highlights = (useBookHighlightsQuery(book.id).data ?? []).filter(
-    (highlight) => highlight.color !== "invisible",
-  ).length;
-  const notes = useBookNotesQuery(book.id).data?.length ?? 0;
+  const file = useFileUrl(book.cover?.fileId, { skip: Boolean(sample) });
+  const coverUrl = sample ? sample.coverUrl : file.url;
+  // A sample book brings its own counts: nothing of the reader's is read.
+  const bookHighlights = useBookHighlightsQuery(
+    sample ? undefined : book.id,
+  ).data;
+  const bookNotes = useBookNotesQuery(sample ? undefined : book.id).data;
+  const highlights =
+    sample?.highlights ??
+    (bookHighlights ?? []).filter(
+      (highlight) => highlight.color !== "invisible",
+    ).length;
+  const notes = sample?.notes ?? bookNotes?.length ?? 0;
   const font = getReadingFont(fontFamily);
   const statusLabel = READING_STATUS_LABELS[status ?? "want-to-read"];
   const marks =

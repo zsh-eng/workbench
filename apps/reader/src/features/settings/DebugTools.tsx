@@ -34,16 +34,10 @@ const GROUPS: { title: string; tools: DebugTool[] }[] = [
     title: "Design",
     tools: [
       {
-        title: "Elements",
+        title: "Design",
         description:
-          "Reader parts on desktop and phone side by side, with their states.",
-        to: "/debug/elements",
-      },
-      {
-        title: "Design ideas",
-        description:
-          "Unshipped designs for reviews, paper, living covers, reader search and the Reader header next to what ships, with your books.",
-        to: "/debug/ideas",
+          "Reader’s parts and screens: the real components on sample data.",
+        to: "/design",
       },
       {
         title: "Design experiments",

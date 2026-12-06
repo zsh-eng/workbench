@@ -1,0 +1,48 @@
+/* A tune panel's setting as a ruler (tune.tsx): fine ticks, a heavier one
+   every fifth, and the value as the heaviest tick, the range's thumb. */
+.design-ruler {
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--foreground) 24%, transparent) 0 1px,
+      transparent 1px 8px
+    ),
+    repeating-linear-gradient(
+      90deg,
+      color-mix(in oklab, var(--foreground) 46%, transparent) 0 1px,
+      transparent 1px 40px
+    );
+  background-position:
+    0 100%,
+    0 100%;
+  background-size:
+    100% 10px,
+    100% 16px;
+  background-repeat: no-repeat;
+}
+
+.design-ruler::-webkit-slider-runnable-track {
+  height: 22px;
+  background: transparent;
+}
+
+.design-ruler::-webkit-slider-thumb {
+  appearance: none;
+  width: 3px;
+  height: 22px;
+  border-radius: 1.5px;
+  background: var(--foreground);
+}
+
+.design-ruler::-moz-range-track {
+  height: 22px;
+  background: transparent;
+}
+
+.design-ruler::-moz-range-thumb {
+  width: 3px;
+  height: 22px;
+  border: 0;
+  border-radius: 1.5px;
+  background: var(--foreground);
+}

@@ -169,9 +169,10 @@ export function usePaperPreference(): PaperPreference {
 }
 
 /**
- * The paper the Reader shows. Design ideas pass `?turn=`, `?paper=`,
- * `?ink=`, `?nib=`, `?mark=`, `?grip=`, `?block=` and `?showThrough=` to
- * preview an idea without saving it; an older link's `?marks=` still works.
+ * The paper the Reader shows. In Debug mode, `?turn=`, `?paper=`, `?ink=`,
+ * `?nib=`, `?mark=`, `?grip=`, `?block=` and `?showThrough=` override the
+ * saved choice without saving it, for checks and tests; an older link's
+ * `?marks=` still works.
  */
 export function resolvePaper(
   debugEnabled: boolean,

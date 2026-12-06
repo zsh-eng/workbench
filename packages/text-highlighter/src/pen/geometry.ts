@@ -56,21 +56,61 @@ export interface InkStop {
 }
 
 /**
- * The chisel's angle to the line: the ends' slant. Highlighters' own page
- * draws about this, well under the library's default of 35°, which leans
- * like italics at a book's size. A hand cuts each end a little apart.
+ * How a hand draws a stroke: the play that makes it a hand's, not a
+ * ruler's. Reader's own hand is `DEFAULT_HAND`; a stroke drawn with no hand
+ * is drawn with it. Lengths are in CSS px, angles in degrees.
  */
-const CHISEL_ANGLE_DEG = 12;
-const CHISEL_ANGLE_JITTER_DEG = 4;
-/** How far a stroke turns against the line of text, about its centre. */
-const TILT_DEG = 0.3;
+export interface PenHand {
+  /**
+   * How far a long edge wavers, up and down, every `EDGE_SEGMENT_PX`. An
+   * underline's or strike's band wavers less, as it is narrow.
+   */
+  edgeWave: number;
+  /** How far a stroke runs past the first and last letter, on average. */
+  overshoot: number;
+  /** The play in that, either way: a hand runs further, or stops short. */
+  overshootJitter: number;
+  /**
+   * The chisel's angle to the line: the ends' slant. Highlighters' own
+   * page draws about 12°, well under the library's default of 35°, which
+   * leans like italics at a book's size.
+   */
+  chiselAngle: number;
+  /** The play in each end's slant: a hand cuts each end a little apart. */
+  chiselJitter: number;
+  /** How far a stroke turns against the line of text, at most. */
+  tilt: number;
+  /**
+   * The hand's pressure: a stroke is up to this much taller or shorter
+   * from line to line, about its centre, and tapers along its length.
+   */
+  pressure: number;
+  /**
+   * How far a highlight reaches above and below the letters' box, so the
+   * strokes of a highlight's neighbouring lines meet, the lower one's wavy
+   * edge over the upper's. The ink does not double there: a blend mode for
+   * it made the strokes' raster costlier in every frame they move in.
+   */
+  verticalPad: number;
+}
+
+/** Reader's hand: a hand runs up to 4 px past the words, or stops 1 px short. */
+export const DEFAULT_HAND: Readonly<PenHand> = Object.freeze({
+  edgeWave: 1.4,
+  overshoot: 1.5,
+  overshootJitter: 2.5,
+  chiselAngle: 12,
+  chiselJitter: 4,
+  tilt: 0.3,
+  pressure: 0.8,
+  verticalPad: 2.2,
+});
+
 /**
- * The hand's pressure: a stroke is up to this much taller or shorter from
- * line to line, about its centre, and tapers along its length: each long
- * edge moves by up to `TAPER` of it, out at one end and in at the other. A
- * band is narrow, so it takes about a third of that.
+ * The hand's taper along a stroke: each long edge moves by up to `TAPER`
+ * of the pressure, out at one end and in at the other. A band is narrow,
+ * so it takes about a third of the pressure.
  */
-const PRESSURE_PX = 0.8;
 const TAPER = 0.8;
 const BAND_PRESSURE = 0.35;
 /**
@@ -83,24 +123,10 @@ const BAND_CORE_MIN_PX = 2;
 const BAND_PAD_PX = 2;
 /** A strike runs through the middle of the lower-case letters. */
 const STRIKE_CENTRE = 0.58;
-/**
- * How far the stroke runs past the first and last letter, and its play: a
- * hand runs up to 4 px past, or stops up to 1 px short.
- */
-const OVERSHOOT_PX = 1.5;
-const OVERSHOOT_JITTER_PX = 2.5;
-/**
- * The stroke reaches this far above and below the letters' box, so the
- * strokes of a highlight's neighbouring lines meet, the lower one's wavy
- * edge over the upper's. The ink does not double there: a blend mode for it
- * made the strokes' raster costlier in every frame they move in.
- */
-const VERTICAL_PAD_PX = 2.2;
-/** A wave in the long edges every this many px, this high. */
+/** A wave in the long edges every this many px. */
 const EDGE_SEGMENT_PX = 22;
-const EDGE_WAVE_PX = 1.4;
-/** A band is narrow, so its edges waver less: two thirds as much. */
-const BAND_WAVE_PX = 0.95;
+/** A band's edges waver less than a highlight's: 0.95 px to its 1.4. */
+const BAND_WAVE_SHARE = 0.95 / 1.4;
 /** Finer unevenness on top of the wave, as a share of it. */
 const EDGE_ROUGHNESS = 0.45;
 const CORNER_RADIUS_PX = 3;
@@ -243,24 +269,27 @@ function cornerRadius(nib: PenNib, height: number): number {
 }
 
 /**
- * One line's stroke, from one nib, as one mark. The box holds the whole
- * stroke, its waves, taper and turn included, so none of it is cut flat.
+ * One line's stroke, from one nib, as one mark, in a hand. The box holds
+ * the whole stroke, its waves, taper and turn included, so none of it is
+ * cut flat.
  */
 export function strokeShape(
   line: StrokeLine,
   seed: number,
   nib: PenNib = "chisel",
   mark: HighlightMark = "highlight",
+  hand: Readonly<PenHand> = DEFAULT_HAND,
 ): StrokeShape {
   const jitter = (salt: number) => hashJitter(seed + salt);
   const band = mark !== "highlight";
   const core = Math.max(BAND_CORE_MIN_PX, line.height * BAND_CORE);
   // The hand presses harder or lighter on this line, and more at one end.
-  const pressure = PRESSURE_PX * (band ? BAND_PRESSURE : 1);
+  const pressure = hand.pressure * (band ? BAND_PRESSURE : 1);
   const swell = jitter(501) * pressure;
   const taper = jitter(502) * pressure * TAPER;
   const height =
-    (band ? core + BAND_PAD_PX * 2 : line.height + VERTICAL_PAD_PX * 2) + swell;
+    (band ? core + BAND_PAD_PX * 2 : line.height + hand.verticalPad * 2) +
+    swell;
   // An underline's core sits on the foot of the letters' box, its wet edge
   // just below it. However the hand presses, the stroke keeps its centre.
   const top =
@@ -268,11 +297,11 @@ export function strokeShape(
       ? line.top + line.height - core - BAND_PAD_PX - swell / 2
       : mark === "strike"
         ? line.top + line.height * STRIKE_CENTRE - height / 2
-        : line.top - VERTICAL_PAD_PX - swell / 2;
+        : line.top - hand.verticalPad - swell / 2;
   // Each end is cut at its own slant.
   const slant = (salt: number) =>
     nib === "chisel"
-      ? ((CHISEL_ANGLE_DEG + jitter(salt) * CHISEL_ANGLE_JITTER_DEG) / 90) *
+      ? ((hand.chiselAngle + jitter(salt) * hand.chiselJitter) / 90) *
         height *
         0.9
       : 0;
@@ -280,11 +309,12 @@ export function strokeShape(
   const endSlant = slant(602);
   // The slant takes some of each end, so the ends reach a little further.
   const before =
-    OVERSHOOT_PX + jitter(0) * OVERSHOOT_JITTER_PX + startSlant / 2;
-  const after = OVERSHOOT_PX + jitter(11) * OVERSHOOT_JITTER_PX + endSlant / 2;
+    hand.overshoot + jitter(0) * hand.overshootJitter + startSlant / 2;
+  const after =
+    hand.overshoot + jitter(11) * hand.overshootJitter + endSlant / 2;
   const left = line.left - before;
   const width = Math.max(1, line.width + before + after);
-  const wave = band ? BAND_WAVE_PX : EDGE_WAVE_PX;
+  const wave = band ? hand.edgeWave * BAND_WAVE_SHARE : hand.edgeWave;
   const commands = outline(
     {
       startTop: { x: startSlant, y: taper / 2 },
@@ -305,7 +335,7 @@ export function strokeShape(
   );
 
   // The stroke turns about its centre against the line of text.
-  const angle = (jitter(701) * TILT_DEG * Math.PI) / 180;
+  const angle = (jitter(701) * hand.tilt * Math.PI) / 180;
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
   const turn = ({ x, y }: Vertex): Vertex => {
     const [dx, dy] = [x - width / 2, y - height / 2];

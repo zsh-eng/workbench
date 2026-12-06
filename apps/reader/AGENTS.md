@@ -30,6 +30,7 @@ caching, sync, or Reader performance.
 - **Phone PWA review**: serve on `bun run dev -- --port 5173 --strictPort`. The
   user reviews on a phone through a tunnel to `localhost:5173` and cannot type
   URLs. Make every change reachable by taps from the Library at 390 px (put
-  comparisons/mockups in Settings → Debug tools → Design ideas
-  `/debug/elements/:topic` or Elements). Verify every tap path at 390×844 on
+  comparisons and mockups behind Debug mode, linked from Settings → Debug
+  tools; the Design page, `/design`, is public, so it takes only what ships).
+  Verify every tap path at 390×844 on
   `http://localhost:5173` before reporting and include the exact tap path.

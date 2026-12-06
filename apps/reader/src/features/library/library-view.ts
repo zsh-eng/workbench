@@ -98,7 +98,7 @@ const VIEW_STORAGE_KEY = "reader-library-view-v1";
 export interface LibraryViewPreferences {
   sort: LibrarySort;
   layout: LibraryLayout;
-  /** Debug mode: draw covers as lit objects (Design ideas → Living covers). */
+  /** Debug mode: draw covers as lit objects (docs/LIVING_COVERS.md). */
   livingCovers: boolean;
 }
 

@@ -46,7 +46,7 @@ interface UseReaderBookSearchOptions {
   displayReady: boolean;
   settledPaintReady: boolean;
   /**
-   * A query from Design ideas' `?search=` (Debug mode only): it steps to
+   * A query from the Reader's `?search=` (Debug mode only): it steps to
    * the nearest match and leaves the book where its reader left it.
    */
   idea: string | null;

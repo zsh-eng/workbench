@@ -1,2 +1,7 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+
+# A Design frame shows the real app, and with Yours this device's own
+# library: only Reader's own pages may frame it.
+/design/frame/*
+  Content-Security-Policy: frame-ancestors 'self'

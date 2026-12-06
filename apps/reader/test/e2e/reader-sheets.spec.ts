@@ -17,7 +17,7 @@ test.use({
   hasTouch: true,
 });
 
-const FRAME = "/debug/elements/frame/sheets";
+const FRAME = "/design/frame/sheets";
 
 /** The share of a sheet on screen. Overscroll padding is not the sheet. */
 function visibleShare(dialog: Locator) {

@@ -38,7 +38,7 @@ Epochs keep events from old layout work from overwriting newer results on the ma
 
 A bundled family (`@fontsource`) is imported twice with the same subsets and weights: in `main.tsx` for the page and in `pagination-v2/worker/fonts.ts` for the worker. The worker loads only the families the reading font names: the Library warms it with the saved font, and each `init` or `updatePaginationConfig` waits for its font before layout. The service worker precaches the Latin faces of Lora, the default reading font, and of the interface fonts (DM Sans, Inter and EB Garamond, so Garamond too). The other faces and subsets download when text first uses them and stay in its `reader-assets` cache, so a font works offline once it has shown online. Source Sans 3 and Atkinson are not precached: on Apple devices System, Seravek and Iowan are system faces, and the saved font downloads anyway once the Library has painted, when the worker warms with it, so it is offline before a book needs it. The other fonts download when they are chosen, or when Appearance → Type first draws their tiles. Nothing warms them earlier through `document.fonts`: a font load the network holds keeps `document.fonts.ready` waiting, and the Library and the Reader wait for it before they show.
 
-Design ideas → Reading fonts opens the book you read last in each sans font through the Debug-only `?font=<id>` parameter, which lays the book out without saving the font.
+The Debug-only `?font=<id>` parameter lays a book out in a reading font without saving it; `reader-fonts.spec.ts` uses it.
 
 ## Justified text
 
@@ -68,7 +68,7 @@ Appearance → Paper → Highlights, and Settings → Highlights, draw highlight
 
 ## Paper and the page curl (Debug)
 
-With Debug mode on, Appearance → Layout → Page turn chooses Slide, Curl (the leaf) or First curl, Paper chooses Plain, Fine or Laid grain, and Ink chooses where the text sits in that grain (`paper/`). With the leaf, Hold chooses Anywhere or At the edge, and Book edges shows the book around the page. Design ideas → Paper opens the book you read last in each through `?turn=`, `?paper=`, `?ink=`, `?nib=`, `?mark=`, `?grip=`, `?block=` and `?showThrough=`, without saving them. A curl runs only on a touch screen, one page at a time, with page animations on and reduced motion off; otherwise the slide stays. Its code loads only once a curl is chosen (`paper/PaperTurn.tsx`, from `SpreadStage`), and the ink and pigment passes only with grain, so the slide's Reader carries none of it. The study behind the leaf is in `docs/page-turn-study/`.
+With Debug mode on, Appearance → Layout → Page turn chooses Slide, Curl (the leaf) or First curl, Paper chooses Plain, Fine or Laid grain, and Ink chooses where the text sits in that grain (`paper/`). With the leaf, Hold chooses Anywhere or At the edge, and Book edges shows the book around the page. In Debug mode, `?turn=`, `?paper=`, `?ink=`, `?nib=`, `?mark=`, `?grip=`, `?block=` and `?showThrough=` set the same choices for one visit without saving them, for checks and tests (`reader-page-curl.spec.ts`). A curl runs only on a touch screen, one page at a time, with page animations on and reduced motion off; otherwise the slide stays. Its code loads only once a curl is chosen (`paper/PaperTurn.tsx`, from `SpreadStage`), and the ink and pigment passes only with grain, so the slide's Reader carries none of it. The study behind the leaf is in `docs/page-turn-study/`.
 
 The leaf (`curl`):
 

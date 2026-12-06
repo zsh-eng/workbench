@@ -9,12 +9,13 @@ export type { DrawOptions, Pen, PenOptions } from "./pen";
 export { linesOf } from "./lines";
 export type { PenHighlight, PenLine } from "./lines";
 
-export { drawOn, liftOff, prefersReducedMotion } from "./motion";
+export { drawOn, liftOff, PEN_MOTION, prefersReducedMotion } from "./motion";
 export type { MovingStroke } from "./motion";
 
 export { GRAIN_HEIGHT, GRAIN_WIDTH, grainTile } from "./grain";
 
 export {
+  DEFAULT_HAND,
   hashJitter,
   inkGradient,
   isHighlightMark,
@@ -25,6 +26,7 @@ export {
 export type {
   HighlightMark,
   InkStop,
+  PenHand,
   PenNib,
   StrokeLine,
   StrokeShape,

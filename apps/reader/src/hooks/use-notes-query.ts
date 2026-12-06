@@ -7,9 +7,10 @@ export const noteKeys = {
 };
 
 /** One cached read serves both notebook ordering and margin notes. */
-export function useBookNotesQuery(bookId: string) {
+export function useBookNotesQuery(bookId: string | undefined) {
   return useQuery({
-    queryKey: noteKeys.book(bookId),
-    queryFn: () => getBookNotes(bookId),
+    queryKey: noteKeys.book(bookId ?? ""),
+    queryFn: () => getBookNotes(bookId!),
+    enabled: bookId !== undefined,
   });
 }

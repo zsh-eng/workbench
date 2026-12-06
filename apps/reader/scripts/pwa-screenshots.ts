@@ -4,10 +4,10 @@
  *
  *   bun run pwa-screenshots -- http://127.0.0.1:5341
  *
- * Public-domain books only, in a fresh browser that is signed out: the
- * Library is the Design ideas shelf of typeset covers, and the pages are the
- * bundled Alice's Adventures in Wonderland. The sizes match the manifest in
- * `vite.config.ts`.
+ * Public-domain books only, in a fresh browser: the Library is the Design
+ * page's Library frame on its sample books (`docs/DESIGN.md`), and the pages
+ * are the bundled Alice's Adventures in Wonderland, signed out. The sizes
+ * match the manifest in `vite.config.ts`.
  */
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
@@ -43,10 +43,6 @@ async function newPage(browser: Browser, form: keyof typeof FORMS) {
     colorScheme: "light",
     reducedMotion: "reduce",
   });
-  await context.addInitScript(() => {
-    // The shelf of typeset covers is a Design ideas specimen.
-    localStorage.setItem("reader-debug-enabled-v1", "true");
-  });
   // Signed out, whatever the server's own account.
   await context.route("**/api/**", (route) => route.fulfill({ json: null }));
   return context.newPage();
@@ -64,7 +60,9 @@ async function settle(page: Page) {
 
 async function library(browser: Browser, form: keyof typeof FORMS) {
   const page = await newPage(browser, form);
-  await page.goto(new URL("/debug/elements/frame/shelf", origin).href);
+  await page.goto(
+    new URL("/design/frame/library?state=shelf&paper=light", origin).href,
+  );
   await page.getByRole("heading", { name: "Reading" }).waitFor();
   await settle(page);
   await page.screenshot({

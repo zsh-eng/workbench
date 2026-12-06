@@ -7,8 +7,6 @@ import {
   APP_HEADER_PRIMARY,
   APP_PAGE_FRAME,
 } from "@/components/app-header-styles";
-import { HandUnderline } from "@/components/HandUnderline";
-import { PenMark } from "@/components/PenMark";
 import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,6 +26,7 @@ import {
 } from "@/features/reader/data/reader-cache/prefetch";
 import { preloadReader } from "@/features/reader/load-reader";
 import { Home } from "@/features/home/Home";
+import { EmptyLibrary } from "./EmptyLibrary";
 import { useAuth } from "@/hooks/use-auth";
 import { useBooksWithStatuses } from "@/hooks/use-books-with-statuses";
 import { useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
@@ -48,7 +47,7 @@ import { getReadingFont } from "@/lib/reading-fonts";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
 import { cn } from "@/lib/utils";
 import { useQueryClient } from "@tanstack/react-query";
-import { Lightbulb, SlidersHorizontal } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   useCallback,
@@ -60,7 +59,7 @@ import {
   useSyncExternalStore,
   type DragEvent,
 } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { BookRow, BookTile, ReadingShelf, ShelfBook } from "./LibraryBooks";
 import {
   LIBRARY_FILTERS,
@@ -549,19 +548,6 @@ function LibraryPage() {
     </DropdownMenu>
   );
 
-  // Debug mode: straight to the newest Design ideas. It goes before the
-  // other controls, so they keep their places.
-  const designIdeas = debugEnabled && (
-    <Link
-      to="/debug/ideas"
-      aria-label="Design ideas"
-      title="Design ideas"
-      className={APP_HEADER_BUTTON}
-    >
-      <Lightbulb className={APP_HEADER_ICON} strokeWidth={1.6} />
-    </Link>
-  );
-
   const bookProps = (book: Book) => ({
     book,
     status: data?.statuses.get(book.id) ?? null,
@@ -589,17 +575,7 @@ function LibraryPage() {
         count={`${found.length} of ${data?.books.length ?? 0}`}
         onSubmit={openFirstMatch}
         status={
-          <>
-            <LibraryActivity place="header" books={data?.books.length ?? 0} />
-            {/* Design ideas comes and goes with debug mode, so it waits
-                before Search with the activity glyph, and Search, Add
-                books, Sort and layout and the account keep their places. */}
-            {designIdeas && (
-              <div className="flex items-center max-md:hidden">
-                {designIdeas}
-              </div>
-            )}
-          </>
+          <LibraryActivity place="header" books={data?.books.length ?? 0} />
         }
         actions={
           <div
@@ -614,32 +590,11 @@ function LibraryPage() {
       {arrivalNotice}
 
       <div className={cn(APP_PAGE_FRAME, "pb-24")}>
-        {/* The icon, drawn in ink over its band. The one action is
-            underlined by the pen, with a hand that points at it. */}
         {libraryEmpty && (
-          <div className="flex flex-col items-center py-20 text-center md:py-28">
-            <PenMark mark="icon" strokeWidth={5} className="w-24" />
-            <p className="mt-6 font-serif text-[26px] leading-tight md:text-[34px]">
-              Your library is empty
-            </p>
-            <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
-              Drop EPUB files anywhere on this page, or add them from your
-              files.
-            </p>
-            <div className="mt-5 flex items-center gap-3">
-              <PenMark mark="manicule" strokeWidth={6.5} className="w-[46px]" />
-              <button
-                type="button"
-                onClick={openFilePicker}
-                disabled={isProcessing}
-                className="rounded-sm py-2.5 text-[17px] leading-snug font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50"
-              >
-                <HandUnderline seed="choose-epub-files">
-                  Choose EPUB files
-                </HandUnderline>
-              </button>
-            </div>
-          </div>
+          <EmptyLibrary
+            onChooseFiles={openFilePicker}
+            disabled={isProcessing}
+          />
         )}
 
         {nothingFound && (
@@ -719,7 +674,6 @@ function LibraryPage() {
                   after it keep their places. */}
               <div className="flex shrink-0 items-center md:hidden">
                 <LibraryActivity place="row" books={data?.books.length ?? 0} />
-                {designIdeas}
                 {addBooks}
                 {viewMenu}
               </div>

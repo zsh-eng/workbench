@@ -100,7 +100,7 @@ function shouldRegister(): boolean {
     return false;
   // Sync Lab clients and isolated design frames never register a worker.
   if (getLabRuntime()) return false;
-  return !window.location.pathname.startsWith("/debug/elements/frame/");
+  return !window.location.pathname.startsWith("/design/frame/");
 }
 
 /** Waits for the page to finish loading, as Workbox's registration does. */

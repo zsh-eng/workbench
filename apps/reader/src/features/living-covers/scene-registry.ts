@@ -10,7 +10,7 @@ import {
  * Where scenes come from:
  *
  * - Public-domain covers ship with the app, in `scenes/<name>/`, each with
- *   its own cover so the showcase needs no library.
+ *   its own cover.
  * - Scenes for the user's own books are local files. The dev server and
  *   `vite preview` serve them from a git-ignored folder at
  *   `/__living-covers/`; they never enter the repository or a build. A build
@@ -163,19 +163,4 @@ export function useCoverScene(
     };
   }, [coverFileId]);
   return state && state.key === coverFileId ? state.scene : null;
-}
-
-/** All scenes, for the showcase. */
-export function useSceneRegistry(): SceneEntry[] | null {
-  const [entries, setEntries] = useState<SceneEntry[] | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void loadSceneRegistry().then((loaded) => {
-      if (!cancelled) setEntries(loaded);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-  return entries;
 }

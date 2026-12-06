@@ -65,13 +65,8 @@ export function Reader() {
   const { bookId } = useParams<{ bookId: string }>();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  // A header idea for Design ideas; Debug mode only.
-  const headerVariant =
-    debugEnabled && searchParams.get("header") === "split"
-      ? "split"
-      : "current";
-  // Reading fonts for Design ideas: `?font=` lays the book out in a font
-  // without saving it; Debug mode only.
+  // `?font=` lays the book out in a reading font without saving it, for
+  // checks and tests; Debug mode only.
   const fontParam = searchParams.get("font");
   const previewFontFamily =
     debugEnabled && isReadingFontId(fontParam) ? fontParam : null;
@@ -84,7 +79,7 @@ export function Reader() {
       : debugEnabled && searchParams.get("keyboard") === "system"
         ? "system"
         : "auto";
-  // Paper for Design ideas and Debug: the curl, grain and show-through.
+  // Paper, in Debug mode only: the curl, grain and show-through.
   const paper = resolvePaper(debugEnabled, usePaperPreference(), searchParams);
   // Set while the curl turns pages, so a tap turns the page the same way.
   const pageTurnerRef = useRef<PageTurner | null>(null);
@@ -282,9 +277,8 @@ export function Reader() {
   }, [selectAcross.onSelectionHandedOver]);
 
   const searchOpen = chromeState.activeReaderSheet === "search";
-  // Search ideas for Design ideas, Debug mode only: `?search=` steps to the
-  // nearest match and `?searchMarks=` picks how matches are marked.
-  const searchMarks = debugEnabled ? searchParams.get("searchMarks") : null;
+  // Debug mode only: `?search=` steps to the nearest match, for checks and
+  // tests.
   const { search, focusRequest: searchFocusRequest } = useReaderBookSearch({
     bookId,
     session: {
@@ -455,7 +449,6 @@ export function Reader() {
     // footer or a focused control into view can't shift the page.
     <div
       data-reader-root=""
-      data-search-marks={searchMarks ?? undefined}
       className="relative h-dvh overflow-clip overscroll-none bg-background"
     >
       {displayReady && (
@@ -727,23 +720,6 @@ export function Reader() {
                 isMenuOpen={chromeState.activeReaderSheet !== null}
                 onOpenMenu={() => requestSheet("tools")}
                 toolsTriggerRef={toolsTriggerRef}
-                variant={headerVariant}
-                chapterTitle={currentChapterEntry?.title}
-                activeSheet={chromeState.activeReaderSheet}
-                onToggleSheet={(sheet) => {
-                  if (!displayReady) {
-                    requestSheet(sheet);
-                    return;
-                  }
-                  const active = chromeState.activeReaderSheet;
-                  // Contents opens the tools sidebar; any of its tools counts as open.
-                  const open =
-                    sheet === "settings"
-                      ? active === "settings"
-                      : active !== null && active !== "settings";
-                  if (open) chromeActions.closeReaderSheet();
-                  else chromeActions.openReaderSheet(sheet);
-                }}
               />
 
               <ReaderProgressPeek

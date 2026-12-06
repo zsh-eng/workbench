@@ -5,14 +5,11 @@ import { cn } from "@/lib/utils";
  * Prompts take priority over the title in compact desktop layouts. */
 export function ReaderDesktopToolbar({
   bookTitle,
-  subtitle,
   navigation,
   accessory,
   actions,
 }: {
   bookTitle: string;
-  /** The chapter, set after the title in normal case. Without it the title is set in small capitals. */
-  subtitle?: string;
   navigation: ReactNode;
   accessory?: ReactNode;
   actions: ReactNode;
@@ -39,12 +36,6 @@ export function ReaderDesktopToolbar({
           )}
         >
           {bookTitle}
-          {subtitle && (
-            <span className="font-sans text-[13px] text-muted-foreground/60 not-italic">
-              {" "}
-              · {subtitle}
-            </span>
-          )}
         </p>
         <div className="flex items-center justify-end gap-1">
           {accessory}

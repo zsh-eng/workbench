@@ -401,7 +401,7 @@ function buildVisibleSessions(
     .sort((a, b) => b.startedAt - a.startedAt);
 }
 
-function Total({ label, value }: { label: string; value: string }) {
+export function Total({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col-reverse gap-2">
       <dt className="text-[12px] text-muted-foreground">{label}</dt>
@@ -421,7 +421,7 @@ function Total({ label, value }: { label: string; value: string }) {
  * and a hand names it (longest-day-note.ts says where). The chart's top
  * padding is the note's room above the bars.
  */
-function TimeChart({
+export function TimeChart({
   buckets,
   days,
 }: {

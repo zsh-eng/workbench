@@ -5,9 +5,11 @@ depth, foil and gloss catch a light that moves with the phone, and a few
 scenes have small motion. Each scene is made by hand for one cover. It is
 not an automatic depth estimate.
 
-Open it with Debug mode on: **Library → Account → Debug tools → Design
-ideas → Living covers**. In the Library, **Sort and layout → Debug → Living
-covers** turns it on for the real covers.
+With Debug mode on, **Sort and layout → Debug → Living covers** in the
+Library turns it on for the real covers. The arriving-book engine
+(`src/features/arrivals/engine/`) uses this engine's shader compiler, its
+noise and its scene file cache, so keep them when you change living covers
+([Arriving books](ARRIVING_BOOKS.md)).
 
 ## Scene files
 
@@ -101,9 +103,11 @@ dependencies. The chunk is lazy: 37 kB, 14 kB gzip.
 - **Book.** The page block is as thick as the page count (pages in the
   scene, or 320). The spine takes the cover's edge colour.
 - **Tilt.** `DeviceOrientationEvent`, with a neutral pose that follows the
-  phone. iOS asks once, from the "Tilt to catch the light" button; after a
-  grant, a later visit asks again on the first tap. A pointer or a drag on
-  the book stands in.
+  phone. iOS gives motion access only from a tap that calls `requestTilt`
+  (`engine/tilt.ts`). Nothing calls it now: its button left with the Living
+  covers idea page. A grant from an earlier visit renews on the first tap.
+  Without one, an iPhone's covers follow only the scroll. A pointer, or a
+  drag on a `draggable` cover, stands in.
 - **Reduced motion.** No life, no tilt, no scroll response: one still frame
   per cover. A drag on the book still turns it.
 

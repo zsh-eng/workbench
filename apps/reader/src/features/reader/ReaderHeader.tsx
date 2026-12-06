@@ -3,7 +3,6 @@ import { ChevronLeft, MoreHorizontal, PanelRight } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { ReaderChromeSurfaceProps } from "./chrome";
-import type { ReaderSheetId } from "./types";
 import { MOTION } from "@/lib/motion";
 import { FullscreenButton } from "./FullscreenRow";
 import { ReaderDesktopHeader } from "./ReaderDesktopHeader";
@@ -24,23 +23,6 @@ export interface ReaderHeaderProps {
   onOpenMenu: () => void;
   /** The desktop tools trigger, where closing the tools sidebar returns focus. */
   toolsTriggerRef?: Ref<HTMLButtonElement>;
-  /**
-   * An idea, behind Debug mode: "split" gives Appearance (Aa) and Contents
-   * their own controls and shows the chapter beside the title.
-   */
-  variant?: "current" | "split";
-  chapterTitle?: string;
-  activeSheet?: ReaderSheetId | null;
-  onToggleSheet?: (sheet: ReaderSheetId) => void;
-}
-
-/** "Aa": the reading appearance, set in the book's serif. */
-export function AppearanceGlyph() {
-  return (
-    <span aria-hidden="true" className="font-serif text-[15px] leading-none">
-      Aa
-    </span>
-  );
 }
 
 export function ReaderHeader({
@@ -53,10 +35,6 @@ export function ReaderHeader({
   isMenuOpen,
   onOpenMenu,
   toolsTriggerRef,
-  variant = "current",
-  chapterTitle,
-  activeSheet = null,
-  onToggleSheet,
 }: ReaderHeaderProps) {
   if (!isMobile) {
     return (
@@ -69,14 +47,9 @@ export function ReaderHeader({
         isMenuOpen={isMenuOpen}
         onOpenMenu={onOpenMenu}
         toolsTriggerRef={toolsTriggerRef}
-        variant={variant}
-        chapterTitle={chapterTitle}
-        activeSheet={activeSheet}
-        onToggleSheet={onToggleSheet}
       />
     );
   }
-  const split = variant === "split";
 
   return (
     <>
@@ -124,17 +97,6 @@ export function ReaderHeader({
           {/* Zone 3 — Right: mobile launcher or desktop sidebar trigger. */}
           <div className="flex items-center justify-end gap-2.5">
             <FullscreenButton className={CHROME_BUTTON_CLASS_NAME} />
-            {split && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => onToggleSheet?.("settings")}
-                aria-label="Reading appearance"
-                className={CHROME_BUTTON_CLASS_NAME}
-              >
-                <AppearanceGlyph />
-              </Button>
-            )}
             <Button
               variant="ghost"
               size="icon-sm"

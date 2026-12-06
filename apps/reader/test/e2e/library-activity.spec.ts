@@ -26,15 +26,13 @@ function places(area: Locator) {
  * done, and folds away. Nothing in `area` moves.
  */
 async function restoreComesAndGoes(page: Page, area: Locator) {
-  // Debug mode adds Design ideas, the button that used to move.
-  await page.addInitScript(() =>
-    localStorage.setItem("reader-debug-enabled-v1", "true"),
-  );
   // The sync that follows the reload ends before the restore starts.
   const synced = page.waitForResponse("**/api/sync/v2/pull*");
   await page.reload();
   await synced;
-  await expect(area.getByRole("link", { name: "Design ideas" })).toBeVisible();
+  await expect(
+    area.getByRole("button", { name: "Sort and layout" }),
+  ).toBeVisible();
   const before = await places(area);
   let release = () => {};
   const released = new Promise<void>((resolve) => {

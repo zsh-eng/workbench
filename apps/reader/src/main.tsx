@@ -85,6 +85,15 @@ async function bootstrap() {
     }
     return;
   }
+  // A Design frame runs the app on its own sample database, set up before
+  // any module of the app loads (features/design/screens/frame/boot.tsx).
+  if (location.pathname.startsWith("/design/frame/")) {
+    const { bootDesignFrame } = await import(
+      "./features/design/screens/frame/boot"
+    );
+    await bootDesignFrame(root);
+    return;
+  }
   if (location.pathname === "/debug/sync") {
     const { default: SyncLab } = await import("./features/sync-lab/SyncLab");
     root.render(<SyncLab />);
