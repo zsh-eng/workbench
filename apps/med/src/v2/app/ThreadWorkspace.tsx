@@ -20,7 +20,7 @@ import { useMinuteClock } from "@/web/data/relative-time";
 
 interface ThreadWorkspaceProps {
   thread: Thread;
-  /** A note covers the thread: it stays mounted, so its stream and draft stay. */
+  /** A note or a page covers the thread: it stays mounted, so its stream and draft stay. */
   hidden: boolean;
   rightSidebarOpen: boolean;
   rightPanel: RightPanel;

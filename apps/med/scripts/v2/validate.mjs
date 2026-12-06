@@ -2,7 +2,7 @@
 // change in src/v2.
 //
 //   node scripts/v2/validate.mjs                 every check
-//   node scripts/v2/validate.mjs --only focus    one group: flows | focus
+//   node scripts/v2/validate.mjs --only focus    one group: flows | focus | pages
 //   options: --port 6433  --out <dir for failure shots>  --dist <dir with cli.js and web/>
 //
 // Build first (`bun run v2:build`). Each group gets a new demo world and
@@ -681,6 +681,120 @@ const groups = {
       (await resolved.getAttribute("data-folded")) === "true",
     );
   },
+};
+
+/** The pages of the sidebar's footer: each opens in the main column, shows the demo world's data, and gives the thread back. */
+groups.pages = async ({ page, check, row, origin }) => {
+  const footer = (label) =>
+    page.locator('[data-slot="v2-left-sidebar"]').getByRole("button", { name: label, exact: true });
+  const pageMain = (label) => page.locator(`main[data-slot="v2-page"][aria-label="${label}"]`);
+  const threadShows = async () =>
+    (await page.locator('[data-slot="v2-page"]').count()) === 0 &&
+    (await page.locator('[data-slot="med-v2-app"] main').first().isVisible());
+  const path = () => new URL(page.url()).pathname + new URL(page.url()).search;
+  await row("Forgiving station search").click();
+  await page.waitForTimeout(900);
+
+  // Usage: the page, its figures, the range in the address.
+  await footer("Usage").click();
+  const usage = pageMain("Usage");
+  await usage.getByText(/^\$\d/).first().waitFor({ timeout: 15000 });
+  check(
+    "usage: opens in the main column beside the sidebar, at /v2/usage",
+    (await usage.isVisible()) &&
+      (await page.locator('[data-slot="v2-left-sidebar"]').isVisible()) &&
+      path() === "/v2/usage" &&
+      (await footer("Usage").getAttribute("aria-current")) === "page",
+    path(),
+  );
+  const total = () => usage.locator('[data-slot="usage-total"]').innerText();
+  const hero = await total();
+  const agents = await usage.getByRole("region", { name: "Agents" }).innerText();
+  const models = await usage.getByRole("region", { name: "Models" }).innerText();
+  check(
+    "usage: shows the demo world's spend by agent and by model",
+    /^\$\d+\.\d\d$/.test(hero) && agents.includes("Claude Code") && models.includes("Opus"),
+    `${hero}; ${agents.split("\n").slice(-2).join(" ")}; ${models.split("\n").slice(-2).join(" ")}`,
+  );
+  check(
+    "usage: the bar has no panel controls over a page",
+    (await page.locator('[role="group"][aria-label="Panels"]').count()) === 0,
+  );
+  const column = usage.locator('figure button[aria-label*=": $"]').last();
+  await column.hover();
+  await page.waitForTimeout(200);
+  const readout = await usage
+    .getByRole("status")
+    .innerText()
+    .catch(() => "");
+  check("usage: a day's column shows its spend", /\$\d/.test(readout), readout.replace(/\n/g, " "));
+
+  const period = () => usage.locator('[data-slot="usage-period"]').innerText();
+  await usage.getByRole("button", { name: "Today", exact: true }).click();
+  await page.waitForTimeout(800);
+  check(
+    "usage: a range writes its query and shows its days",
+    path() === "/v2/usage?range=today" &&
+      (await usage.getByRole("button", { name: "Today" }).getAttribute("aria-pressed")) ===
+        "true" &&
+      // One day: the period has no dash.
+      !(await period()).includes("–") &&
+      /^\$\d/.test(await total()),
+    `${path()}; ${await period()}; ${await total()}`,
+  );
+  await usage.getByRole("button", { name: "Custom", exact: true }).click();
+  await usage.getByLabel("From").fill("2026-11-01");
+  await page.waitForTimeout(600);
+  check(
+    "usage: Custom keeps the days and takes a new first day",
+    /^\/v2\/usage\?from=2026-11-01&to=\d{4}-\d\d-\d\d$/.test(path()),
+    path(),
+  );
+  const custom = path();
+  await page.reload();
+  await pageMain("Usage").waitFor();
+  check(
+    "usage: a reload keeps the page and its range",
+    path() === custom &&
+      (await pageMain("Usage").getByLabel("From").inputValue()) === "2026-11-01" &&
+      (await footer("Usage").getAttribute("aria-current")) === "page",
+    path(),
+  );
+  await pageMain("Usage").getByRole("button", { name: "This month", exact: true }).click();
+
+  // The ways back: the bar, the footer row again, a thread's row, the browser's Back.
+  await page.getByRole("button", { name: "Back to thread", exact: true }).click();
+  await page.waitForTimeout(600);
+  check("pages: Back to thread shows the thread at /v2", (await threadShows()) && path() === "/v2");
+  await page.goBack();
+  await page.waitForTimeout(600);
+  check(
+    "pages: the browser's Back opens the page again",
+    (await pageMain("Usage").count()) === 1 && path() === "/v2/usage",
+    path(),
+  );
+  await page.goForward();
+  await page.waitForTimeout(600);
+  check("pages: the browser's Forward shows the thread", await threadShows(), path());
+  await footer("Usage").click();
+  await page.waitForTimeout(400);
+  await footer("Usage").click();
+  await page.waitForTimeout(600);
+  check("pages: the open page's row gives the thread back", await threadShows(), path());
+  await footer("Usage").click();
+  await page.waitForTimeout(400);
+  await row("Daylight saving times").click();
+  await page.waitForTimeout(900);
+  check(
+    "pages: a thread's row shows that thread",
+    (await page.locator('[data-slot="v2-page"]').count()) === 0 && path() === "/v2",
+    path(),
+  );
+  check(
+    "pages: no control has a native title",
+    (await page.locator('[data-slot="med-v2-app"] button[title]').count()) === 0,
+  );
+  await page.goto(`${origin}/v2`);
 };
 
 let failed = false;

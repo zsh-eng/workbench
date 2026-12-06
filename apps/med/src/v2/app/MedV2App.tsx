@@ -8,16 +8,19 @@ import { NewThreadDialog } from "@/v2/app/NewThreadDialog";
 import { NoteView } from "@/v2/app/NoteView";
 import { createPalettePlugins } from "@/v2/app/palette-plugins";
 import { ThreadWorkspace } from "@/v2/app/ThreadWorkspace";
-import type { MainMode, RightPanel, SidebarView } from "@/v2/app/types";
+import { PageView } from "@/v2/app/pages/PageView";
+import type { MainMode, PageName, RightPanel, SidebarView } from "@/v2/app/types";
 import { useArchived } from "@/v2/app/use-archived";
 import { useNewThread } from "@/v2/app/use-new-thread";
 import { useNotifications } from "@/v2/app/use-notifications";
+import { usePageAddress } from "@/v2/app/use-page-address";
 import { useSeenMarks } from "@/v2/app/use-seen-marks";
 import { useSidebarList } from "@/v2/app/use-sidebar-list";
 import { useThemeMode } from "@/v2/app/use-theme-mode";
 import { useThreadHistory } from "@/v2/app/use-thread-history";
 import { useVaultNotes } from "@/v2/app/use-vault-notes";
 import { WorkspaceBar } from "@/v2/app/WorkspaceBar";
+import { modeOfPath } from "@/v2/behaviors/main-mode";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { useExpiringState } from "@/v2/effects/use-expiring-state";
 import { CommandPalette } from "@/v2/primitives/CommandPalette";
@@ -40,7 +43,15 @@ export default function MedV2App() {
   // The open panel fills the workspace. A closed sidebar forgets it.
   const [rightExpandedWanted, setRightExpanded] = useState(false);
   if (rightExpandedWanted && !rightSidebarOpen) setRightExpanded(false);
-  const [mainMode, setMainMode] = useState<MainMode>({ kind: "thread" });
+  // The address can name a page: `/v2/usage` opens on Usage.
+  const [mainMode, setMainMode] = useState<MainMode>(() => modeOfPath(location.pathname));
+  const shownPage = mainMode.kind === "page" ? mainMode.page : null;
+  usePageAddress(shownPage, (page) =>
+    setMainMode(page ? { kind: "page", page } : { kind: "thread" }),
+  );
+  // A footer row opens its page, or, while its page shows, goes back to the thread.
+  const togglePage = (page: PageName) =>
+    setMainMode(shownPage === page ? { kind: "thread" } : { kind: "page", page });
   // The open palette and the list it opened on; null while it is closed.
   const [palette, setPalette] = useState<{ pluginId?: string } | null>(null);
   const [newThreadOpen, setNewThreadOpen] = useState(false);
@@ -194,6 +205,8 @@ export default function MedV2App() {
           history={history}
           notifications={notifications}
           archived={archived}
+          page={shownPage}
+          onTogglePage={togglePage}
           onHide={() => setLeftSidebarOpen(false)}
           onNewThread={() => setNewThreadOpen(true)}
           onSelectThread={selectThread}
@@ -224,12 +237,12 @@ export default function MedV2App() {
           }
         />
 
-        {/* Note view overlay (keeps ThreadWorkspace mounted underneath so SSE & drafts survive!) */}
+        {/* A note or a page covers the thread, which stays mounted under it: its stream and draft stay. */}
         {mainMode.kind === "note" && <NoteView note={mainMode} onFollowLink={followNoteLink} />}
+        {mainMode.kind === "page" && <PageView page={mainMode.page} />}
 
-        {/* Active Thread Workspace (hidden via CSS when viewing a note so SSE & drafts stay warm) */}
         {!activeThread ? (
-          mainMode.kind !== "note" && (
+          mainMode.kind === "thread" && (
             <EmptyWorkspace
               waiting={threadList === null || activeThreadId !== null || hasOpenThread}
               rightSidebarOpen={rightSidebarOpen}
@@ -240,7 +253,7 @@ export default function MedV2App() {
           <ThreadWorkspace
             key={activeThread.id}
             thread={activeThread}
-            hidden={mainMode.kind === "note"}
+            hidden={mainMode.kind !== "thread"}
             rightSidebarOpen={rightSidebarOpen}
             rightPanel={rightPanel}
             rightExpanded={rightExpanded}

@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import type { Dispatch, SetStateAction } from "react";
-import type { SidebarView } from "@/v2/app/types";
+import type { PageName, SidebarView } from "@/v2/app/types";
 import type { Archived } from "@/v2/app/use-archived";
 import type { Notifications } from "@/v2/app/use-notifications";
 import type { ThreadHistory } from "@/v2/app/use-thread-history";
@@ -9,12 +9,11 @@ import { Button, IconButton } from "@/v2/primitives/controls";
 import { SidebarList } from "@/v2/primitives/SidebarList";
 import { SidebarToggle } from "@/v2/primitives/SidebarToggle";
 import { ArchivedView, NotificationsView } from "@/v2/primitives/SidebarViews";
-import { V2Icon } from "@/v2/theme/icons";
+import { V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { radius, tokens } from "@/v2/theme/tokens.stylex";
 import { DASHBOARDS_PATH } from "@/web/data/dashboards";
 import { browserFetch } from "@/web/data/live";
 import { closeThread, deleteThread, openThread, pinThread, renameThread } from "@/web/data/tabs";
-import { USAGE_PATH } from "@/web/data/usage-report";
 
 interface LeftSidebarProps {
   view: SidebarView;
@@ -26,6 +25,10 @@ interface LeftSidebarProps {
   history: ThreadHistory;
   notifications: Notifications;
   archived: Archived;
+  /** The page in the main column, if one shows. */
+  page: PageName | null;
+  /** Opens a page, or goes back to the thread from it. */
+  onTogglePage: (page: PageName) => void;
   onHide: () => void;
   onNewThread: () => void;
   /** `awaitDelivery` keeps the selection for a thread that the stream has not sent yet. */
@@ -34,15 +37,18 @@ interface LeftSidebarProps {
 }
 
 /**
- * The pages that v2 does not have yet. Their rows are where classic Med has
- * them and open classic Med's page.
+ * The footer's pages, in classic Med's order. A page that the window has
+ * opens in the main column; the others are links to classic Med's page.
  */
-const CLASSIC_PAGES = [
+const FOOTER_PAGES: readonly (
+  | { page: PageName; icon: V2IconName; label: string }
+  | { href: string; icon: V2IconName; label: string }
+)[] = [
   { href: "/pulls", icon: "pr", label: "Pull requests" },
   { href: DASHBOARDS_PATH, icon: "dashboard", label: "Dashboards" },
-  { href: USAGE_PATH, icon: "usage", label: "Usage" },
+  { page: "usage", icon: "usage", label: "Usage" },
   { href: "/settings", icon: "settings", label: "Settings" },
-] as const;
+];
 
 /** The full-height left sidebar: history arrows, top actions, the list, and the bottom links. */
 export function LeftSidebar({
@@ -54,6 +60,8 @@ export function LeftSidebar({
   history,
   notifications,
   archived,
+  page,
+  onTogglePage,
   onHide,
   onNewThread,
   onSelectThread,
@@ -167,12 +175,25 @@ export function LeftSidebar({
         <V2Icon name="history" size={15} />
         <span>Archived</span>
       </Button>
-      {CLASSIC_PAGES.map((page) => (
-        <a key={page.href} href={page.href} {...stylex.props(styles.pageLink)}>
-          <V2Icon name={page.icon} size={15} />
-          <span>{page.label}</span>
-        </a>
-      ))}
+      {FOOTER_PAGES.map((row) =>
+        "page" in row ? (
+          <Button
+            key={row.page}
+            variant="ghost"
+            aria-current={page === row.page ? "page" : undefined}
+            xstyle={[styles.navRow, styles.linkRow, page === row.page && styles.navRowActive]}
+            onClick={() => onTogglePage(row.page)}
+          >
+            <V2Icon name={row.icon} size={15} />
+            <span>{row.label}</span>
+          </Button>
+        ) : (
+          <a key={row.href} href={row.href} {...stylex.props(styles.pageLink)}>
+            <V2Icon name={row.icon} size={15} />
+            <span>{row.label}</span>
+          </a>
+        ),
+      )}
     </aside>
   );
 }

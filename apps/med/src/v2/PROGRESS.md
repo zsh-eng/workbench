@@ -42,7 +42,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 
 ### Layer 3: The `/v2` window (`app/`)
 
-- [x] **Runs on host data**: thread list, session stream, archived, notifications, vault notes, new thread, working changes, guided review, usage. `daemon-adapter.ts` is the one place that maps host types to primitive props.
+- [x] **Runs on host data**: thread list, session stream, archived, notifications, vault notes, new thread, working changes, guided review, usage, the Usage page. `daemon-adapter.ts` is the one place that maps host types to primitive props.
 - [x] **Split into modules (2026-12-05).** `MedV2App.tsx` is the composition root (about 300 lines). Parts: `LeftSidebar`, `WorkspaceBar`, `ThreadWorkspace`, `EmptyWorkspace`, `ComposerBanner`, `NoteView`, `NewThreadDialog`, `panels/*`, and one `use-*.ts` hook for each data flow.
 - [x] **Shell parity with classic**: 272px sidebar with 32px rows (unread is a dot, not bold), 36px bar with repo and branch, panel toggle group, 300px rail with flat `Thread` / `Agent` / `Reviews` / `Spend` / `Context` sections, and no bottom status rail.
 - [x] **Tooling**: `bun run v2:build` (into `.test-artifacts/v2/dist`, never `dist`), `bun run v2:shots` (every view, both themes, on the demo world; `--compare` for pixel differences), `scripts/v2/tour.mjs --record` (the update video).
@@ -54,7 +54,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 ### Parity with classic Med (not built)
 
 - [ ] Pull request page in the window, and a `Pull requests` section in the rail. (`PullRequestView.tsx` exists as a primitive in `/design` only.)
-- [ ] Dashboards, Usage, and Settings in the window.
+- [ ] Dashboards and Settings in the window. (Usage is there: see "Pages from classic Med".)
 - [ ] `Archive all` on the `Recent` header.
 - [ ] File-link chips in prose, and classic's `Working…` row for a live turn.
 - [ ] Repo and branch in the bar are text; classic has buttons there.
@@ -118,12 +118,27 @@ Candidates for the next window, in order. Each is a cleanup, not a feature:
 
 - [x] Tooltips: one fast tooltip for the window (`primitives/Tooltip.tsx`, `use-tooltip.ts`): 150 ms rest, at once after another one and on keyboard focus. Every icon button shows its name; no control has a native `title`.
 - [x] The sidebar toggle has classic Med's animated icon (`primitives/SidebarToggle.tsx`); its glyph starts where the rows' icons do.
-- [x] The sidebar's footer is classic Med's: Archived, Pull requests, Dashboards, Usage, Settings. Notes and Commands are not there (⌘K, the bar's palette button and the Notes panel have them). **The four pages after Archived are links to classic Med**: v2 has no such pages yet (see Phase 2).
+- [x] The sidebar's footer is classic Med's: Archived, Pull requests, Dashboards, Usage, Settings. Notes and Commands are not there (⌘K, the bar's palette button and the Notes panel have them). The pages after Archived move into the window one at a time ("Pages from classic Med"); until a page moves, its row is a link to classic Med's page.
 - [x] The way back from Archived and Notifications is a full-width row.
 - [x] An open resolved thread keeps its folded line as its head: the same wide line folds it again.
 - [x] The pull request page has one left edge (title, tabs, description, timeline dots, comment field) and the timeline's text one step in. The description and the timeline's reviews are plain text, not cards. A force-push shows its words.
 - [x] `bun run v2:dev` runs the window from source on the real Med data; `bun run v2:serve` on the demo world.
 - [x] The open panel has classic's Expand control (the bar, ⌘E): Review, Changes or Notes takes the whole workspace and the thread stays mounted, out of view. The inspector stays beside the thread.
+
+### Pages from classic Med (2026-12-06)
+
+The four pages of the footer move into the window in this order: Usage, Settings, Dashboards, Pull requests. A moved page has classic's content, behaviour and data, drawn with v2's primitives; v2 does not mount classic's page component. Until a page moves, its row is a link to classic Med.
+
+Decisions, for all four pages:
+
+- **The page is a main mode.** `MainMode` has `{ kind: "page", page }` (`behaviors/main-mode.ts`). The page takes the main column beside the sidebar; the thread stays mounted under it, out of view, as under a note. The bar shows `Back to thread` and no panel controls. The footer row of the open page is pressed (`aria-current="page"`); a press on it gives the thread back, as Archived does. A thread's row, Back, and Forward also show the thread.
+- **A page has an address under `/v2`.** `/v2/usage`, `/v2/settings`, `/v2/dashboards`, `/v2/pulls`. A reload keeps the page, and the browser's Back and Forward go between a page and the thread (`app/use-page-address.ts`, the one effect that syncs the address). A page may keep more in its own address: Usage keeps the range in the query (`/v2/usage?range=week`), as classic's `/usage` does. `pageOfPath` knows only the pages that moved, so an address of a page that has not moved opens the thread.
+- **Shared parts.** `primitives/Page.tsx` is classic's page column and heading, value for value (720px column, 56px top, 26px title, 36px between sections). A count after a title is type, not a pill.
+
+- [x] **Usage** (`app/pages/UsagePage.tsx`, `behaviors/usage.ts`, `primitives/usage/`, `primitives/Segmented.tsx`). The range control with Custom days, the total, requests, tokens and cache share, the stacked chart by day or month with its readout, the tokens by kind, the Agents and Models tables with share lines, and the notes on prices. Data from classic's `useUsageReport` and `useAgentPresets`. Not the same: the four token figures are type in four columns, not filled tiles; an exact count shows in the window's tooltip, not the browser's. Checks: `v2:check --only pages`; unit tests in `tests/v2/pages.test.ts`.
+- [ ] Settings.
+- [ ] Dashboards.
+- [ ] Pull requests.
 
 ---
 

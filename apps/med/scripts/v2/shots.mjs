@@ -83,6 +83,15 @@ const still = async (name) => {
   await page.screenshot({ path: join(out, `${name}.png`) });
 };
 const button = (name) => page.getByRole("button", { name, exact: true });
+/** The window's pages, by their name in a file and their footer row. */
+const V2_PAGES = [["usage", "Usage"]];
+/** Classic Med's pages, by their name in a file and their address. */
+const CLASSIC_PAGES = [
+  ["usage", "/usage"],
+  ["settings", "/settings"],
+  ["dashboards", "/dashboards"],
+  ["pulls", "/pulls"],
+];
 
 let failed = false;
 try {
@@ -134,6 +143,13 @@ try {
     await page.getByRole("button", { name: "New", exact: true }).click();
     await still(`v2-new-thread-${theme}`);
     await page.keyboard.press("Escape");
+    // The footer's pages, in the main column beside the sidebar.
+    for (const [name, label] of V2_PAGES) {
+      await button(label).click();
+      await page.waitForLoadState("networkidle").catch(() => {});
+      await page.waitForTimeout(1000);
+      await still(`v2-page-${name}-${theme}`);
+    }
   }
 
   // Today's Med on the same world: the reference for parity.
@@ -152,6 +168,13 @@ try {
     await page.waitForLoadState("networkidle").catch(() => {});
     await page.waitForTimeout(1500);
     await still(`classic-thread-${theme}`);
+    // The pages that v2 moved over, for a look side by side.
+    for (const [name, path] of CLASSIC_PAGES) {
+      await page.goto(`${origin}${path}`);
+      await page.waitForLoadState("networkidle").catch(() => {});
+      await page.waitForTimeout(1500);
+      await still(`classic-${name}-${theme}`);
+    }
   }
 } catch (error) {
   failed = true;
