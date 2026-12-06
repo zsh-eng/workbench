@@ -15,7 +15,8 @@ import { AppTile, SafariWalkthrough } from "./SafariWalkthrough";
 import { PageMenuGlyph, SafariChip } from "./safari-glyphs";
 
 /**
- * How the sheet shows Safari's steps (Design ideas → Installing):
+ * How the sheet shows Safari's steps. The app shows `list`, the default;
+ * nothing passes the other two now.
  *
  * - `list`: one row per tap, each with the control as Safari draws it.
  * - `walkthrough`: Safari's screens one at a time, each control opening

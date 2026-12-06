@@ -187,7 +187,9 @@ export function ReaderNotes({
    * Jot on a phone as a keyboard dock, not the island's composer: the
    * field is a bar over the keyboard, and a button beside it shows the
    * entries in the keyboard's place, never taller. The Notebook stays its
-   * sheet. A Design idea; Reader passes it in Debug mode.
+   * sheet. Reader passes `auto` on a phone. In Debug mode, `?jot=island`
+   * passes `false` (the composer it replaced) and `?keyboard=system` passes
+   * `system`, for tests without an on-screen keyboard.
    */
   jotDock?: false | "auto" | "system";
   quote: NoteTarget | null;

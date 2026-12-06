@@ -10,6 +10,9 @@ import type {
  * - `timeline`: what waits, then lost edits among the groups, by time.
  * - `devices`: lost edits and what waits, then one row per device with
  *   what it last sent, this device's included.
+ *
+ * Only the client tests (test/client/sync-history.test.ts) ask for
+ * `timeline` and `devices` now.
  */
 export type RecentArrangement = "sections" | "timeline" | "devices";
 

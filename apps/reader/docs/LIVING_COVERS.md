@@ -104,8 +104,9 @@ dependencies. The chunk is lazy: 37 kB, 14 kB gzip.
   scene, or 320). The spine takes the cover's edge colour.
 - **Tilt.** `DeviceOrientationEvent`, with a neutral pose that follows the
   phone. iOS gives motion access only from a tap that calls `requestTilt`
-  (`engine/tilt.ts`). Nothing calls it now: its button left with the Living
-  covers idea page. A grant from an earlier visit renews on the first tap.
+  (`engine/tilt.ts`). The Library's Debug → Living covers switch calls it
+  as it turns the covers on. A grant from an earlier visit renews on the
+  first tap.
   Without one, an iPhone's covers follow only the scroll. A pointer, or a
   drag on a `draggable` cover, stands in.
 - **Reduced motion.** No life, no tilt, no scroll response: one still frame

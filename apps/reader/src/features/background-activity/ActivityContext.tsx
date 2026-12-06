@@ -14,7 +14,7 @@ import {
 export interface UpdateStore {
   subscribe(listener: () => void): () => void;
   getSnapshot(): AppUpdateState;
-  /** When this page, or the simulated one, started. */
+  /** When this page started. */
   startedAt: number;
 }
 
@@ -26,7 +26,8 @@ export type ActivityControls = Pick<
 
 /**
  * Where the background parts read their work from. The app reads the real
- * queue and update; Design ideas runs the same engine on simulated jobs.
+ * queue and update; the client tests (test/client/activity-sheet.test.ts)
+ * give their own through `ActivityEnvironmentProvider`.
  */
 export interface ActivityEnvironment {
   source: ActivityControls;

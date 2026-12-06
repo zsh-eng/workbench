@@ -251,6 +251,82 @@ test("Sample leaves this device's library as it was, and Yours shows it", async 
     ).toBe(true);
 });
 
+/**
+ * Each frame's errors, kept where they outlast the frame and the page: a
+ * frame logs as it goes, and its console goes with it.
+ */
+const FRAME_ERRORS = "e2e-frame-errors";
+async function recordFrameErrors(page: Page) {
+  await page.addInitScript((key) => {
+    if (window.top === window) return;
+    const report = (text: string) => {
+      const list = JSON.parse(localStorage.getItem(key) ?? "[]") as string[];
+      localStorage.setItem(key, JSON.stringify([...list, text]));
+    };
+    const error = console.error.bind(console);
+    console.error = (...args: unknown[]) => {
+      report(args.map(String).join(" "));
+      error(...args);
+    };
+    window.addEventListener("error", (event) => report(event.message));
+    window.addEventListener("unhandledrejection", (event) =>
+      report(String(event.reason)),
+    );
+  }, FRAME_ERRORS);
+  return () =>
+    page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key) ?? "[]") as string[],
+      FRAME_ERRORS,
+    );
+}
+
+/** The Design frames' databases on this site. */
+const frameDatabases = (page: Page) =>
+  page.evaluate(async () =>
+    (await indexedDB.databases())
+      .map((entry) => entry.name ?? "")
+      .filter((name) => name.startsWith("design-frame-")),
+  );
+
+for (const leave of ["the bar's Parts", "another address"] as const)
+  test(`the frames leave for ${leave} with no error, and take their databases`, async ({
+    page,
+  }) => {
+    const frameErrors = await recordFrameErrors(page);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+
+    await page.goto("/design/screens");
+    // The Reader's frames have a place and a session to save as they go.
+    const window = frameIn(page, "The Reader", "in a window");
+    await expect(
+      window.frame.locator("[data-content-anchor-start]").first(),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect(
+      frameIn(page, "The Reader", "on a phone")
+        .frame.locator("[data-content-anchor-start]")
+        .first(),
+    ).toBeVisible();
+    await expect(
+      frameIn(page, "Library").frame.getByText("Walden").first(),
+    ).toBeVisible();
+    expect((await frameDatabases(page)).length).toBeGreaterThan(2);
+    expect(await frameErrors()).toEqual([]);
+
+    if (leave === "the bar's Parts")
+      await page
+        .getByRole("navigation", { name: "Design pages" })
+        .getByRole("link", { name: "Parts" })
+        .click();
+    else await page.goto("/design");
+    await expect(
+      page.getByRole("heading", { name: "Elements", level: 1 }),
+    ).toBeVisible();
+    await expect.poll(() => frameDatabases(page)).toEqual([]);
+    expect(await frameErrors()).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
 test("Screens deletes a frame's database that a closed tab left", async ({
   page,
 }) => {

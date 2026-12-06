@@ -533,14 +533,12 @@ function LibraryPage() {
               <DropdownMenuLabel className="pt-2 pb-1 text-xs font-normal text-muted-foreground">
                 Debug
               </DropdownMenuLabel>
-              <DropdownMenuCheckboxItem
+              <LivingCoversItem
                 checked={view.livingCovers}
                 onCheckedChange={(checked) =>
                   setView({ livingCovers: checked })
                 }
-              >
-                Living covers
-              </DropdownMenuCheckboxItem>
+              />
             </DropdownMenuGroup>
           </>
         )}
@@ -730,6 +728,44 @@ function LibraryPage() {
 
       {drop.overlay}
     </div>
+  );
+}
+
+type TiltEngine = typeof import("@/features/living-covers/engine/tilt");
+
+/**
+ * Debug's living covers. Turning them on also asks for motion access, so
+ * the covers follow the phone's tilt. iOS gives it only to a call made in a
+ * tap, not after one: the tilt engine loads as the menu opens, and the tap
+ * that turns the covers on asks at once.
+ */
+function LivingCoversItem({
+  checked,
+  onCheckedChange,
+}: {
+  checked: boolean;
+  onCheckedChange: (checked: boolean) => void;
+}) {
+  const tilt = useRef<TiltEngine | null>(null);
+  useEffect(() => {
+    let open = true;
+    void import("@/features/living-covers/engine/tilt").then((engine) => {
+      if (open) tilt.current = engine;
+    });
+    return () => {
+      open = false;
+    };
+  }, []);
+  return (
+    <DropdownMenuCheckboxItem
+      checked={checked}
+      onCheckedChange={(next) => {
+        if (next) void tilt.current?.requestTilt();
+        onCheckedChange(next);
+      }}
+    >
+      Living covers
+    </DropdownMenuCheckboxItem>
   );
 }
 

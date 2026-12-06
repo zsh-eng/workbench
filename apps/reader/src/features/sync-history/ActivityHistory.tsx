@@ -68,20 +68,15 @@ function useStatus(): { words: string | null; offline: boolean } {
 
 /**
  * The background jobs while there are any (the activity glyph's sheet
- * lists the same), then this device's sync history by book. `recent`
- * replaces the live history, as Design ideas does with sample data.
+ * lists the same), then this device's sync history by book.
  */
-export function ActivityHistoryBody({
-  recent,
-}: {
-  recent?: (offline: boolean) => ReactNode;
-}) {
+function ActivityHistoryBody() {
   const { offline } = useStatus();
   return (
     <div data-activity-history="">
       <ActivitySheetBody empty={null} offlineNote={false} />
       <div className="px-1 pb-2">
-        {recent ? recent(offline) : <LiveBooks offline={offline} />}
+        <LiveBooks offline={offline} />
       </div>
     </div>
   );
@@ -169,13 +164,11 @@ export function ActivityHistory({
   open,
   onOpenChange,
   anchor,
-  recent,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** What the popover hangs from and returns focus to. */
   anchor: RefObject<HTMLElement | null>;
-  recent?: (offline: boolean) => ReactNode;
 }) {
   const isMobile = useIsMobile();
   const { words } = useStatus();
@@ -192,7 +185,7 @@ export function ActivityHistory({
     <DetentSheet isOpen={open} onOpenChange={onOpenChange} title="Activity">
       <div className="px-4 pb-[calc(env(safe-area-inset-bottom)+1rem)]">
         {status && <p className="-mt-1 pb-1 text-center">{status}</p>}
-        <ActivityHistoryBody recent={recent} />
+        <ActivityHistoryBody />
       </div>
     </DetentSheet>
   ) : (
@@ -214,15 +207,11 @@ export function ActivityHistory({
               </Popover.Title>
               {status}
             </div>
-            <ActivityHistoryBody recent={recent} />
+            <ActivityHistoryBody />
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
     </Popover.Root>
   );
-  return recent ? (
-    surface
-  ) : (
-    <LiveHistoryProvider>{surface}</LiveHistoryProvider>
-  );
+  return <LiveHistoryProvider>{surface}</LiveHistoryProvider>;
 }

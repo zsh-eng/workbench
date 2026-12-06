@@ -20,7 +20,6 @@ import {
   useArrival,
   useArrivalEnvironment,
   type Arrival,
-  type ArrivalLook,
 } from "./arrival-store";
 import { TypeCover, useSlowStep } from "./ArrivalTile";
 import { arrivalPainted, ArrivingCover, useDecoded } from "./ArrivingCover";
@@ -29,16 +28,12 @@ import { prefersReducedMotion } from "./engine/arrival-engine";
 
 export interface ArrivalSheetProps {
   arrivalKey: string;
-  /** Opens a book: the Reader in the app, a note in Design ideas. */
+  /** Opens the book in the Reader. */
   onOpenBook: (bookId: string, title: string) => void;
   /** The sheet has closed and the cover is in its place. */
   onDone: () => void;
   /** Opens the file picker, for a file that cannot become a book. */
   onChooseFile?: () => void;
-  /** Covers of books already on the shelf, when files do not hold them. */
-  coverUrlFor?: (bookId: string) => string | undefined;
-  /** Ink; Design ideas also show the calm and still fallbacks here. */
-  look?: ArrivalLook;
 }
 
 /**
@@ -103,8 +98,6 @@ export function ArrivalSheet({
   onOpenBook,
   onDone,
   onChooseFile,
-  coverUrlFor,
-  look = "ink",
 }: ArrivalSheetProps) {
   const { records, source } = useArrivalEnvironment();
   const live = useArrival(arrivalKey);
@@ -151,14 +144,7 @@ export function ArrivalSheet({
       to.top < window.innerHeight;
     // A file that failed has no cover to carry; its place shows Try again.
     const carries = arrival?.progress.stage !== "failed";
-    if (
-      from &&
-      to &&
-      inView &&
-      carries &&
-      look !== "still" &&
-      !prefersReducedMotion()
-    ) {
+    if (from && to && inView && carries && !prefersReducedMotion()) {
       setFlight({ from, to });
       return;
     }
@@ -206,13 +192,9 @@ export function ArrivalSheet({
             >
               {/* While the cover flies, the flyer is its only drawing. */}
               {duplicate ? (
-                <ExistingCover arrival={arrival} coverUrlFor={coverUrlFor} />
+                <ExistingCover arrival={arrival} />
               ) : stage === "failed" || flight ? null : (
-                <SheetCover
-                  arrival={arrival}
-                  look={look}
-                  className="size-full"
-                />
+                <SheetCover arrival={arrival} className="size-full" />
               )}
             </span>
             <SheetWords arrival={arrival} />
@@ -253,7 +235,7 @@ export function ArrivalSheet({
             onLanded={() => records.present(arrivalKey, false)}
             onDone={() => done.current()}
           >
-            <SheetCover arrival={arrival} look={look} className="size-full" />
+            <SheetCover arrival={arrival} className="size-full" />
           </CoverFlight>,
           document.body,
         )}
@@ -351,11 +333,9 @@ function SheetWords({ arrival }: { arrival: Arrival }) {
 /** The arriving cover, in ink, then the cover itself. */
 function SheetCover({
   arrival,
-  look,
   className,
 }: {
   arrival: Arrival;
-  look: ArrivalLook;
   className?: string;
 }) {
   const url = useCoverUrl(arrival.cover);
@@ -377,7 +357,7 @@ function SheetCover({
   return (
     <ArrivingCover
       arrival={arrival}
-      look={look}
+      look="ink"
       plain={plain}
       plainReady={url ? decoded : true}
       // The grid settles the book once it holds it again.
@@ -388,20 +368,10 @@ function SheetCover({
 }
 
 /** The copy already in the library. */
-function ExistingCover({
-  arrival,
-  coverUrlFor,
-}: {
-  arrival: Arrival;
-  coverUrlFor?: (bookId: string) => string | undefined;
-}) {
-  const given = arrival.existingBookId
-    ? coverUrlFor?.(arrival.existingBookId)
-    : undefined;
-  const { url: stored } = useFileUrl(arrival.existingCover ?? undefined, {
-    skip: given !== undefined || !arrival.existingCover,
+function ExistingCover({ arrival }: { arrival: Arrival }) {
+  const { url } = useFileUrl(arrival.existingCover ?? undefined, {
+    skip: !arrival.existingCover,
   });
-  const url = given ?? stored;
   return url ? (
     <img
       src={url}

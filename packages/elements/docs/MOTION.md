@@ -816,6 +816,8 @@ keeps its height while rows go, and its top stays put.
 - The island's shape changes on `SPRINGS.morph` (ratio 0.8, 1.5% overshoot).
 - With reduced motion, everything cross-fades: no flight, no shape change.
 
-Prototypes of the alternatives are in Design ideas → Feedback (the notes
-bubble that swells and counts on; a pill grown out of the tapped button) and
-Design ideas → Sheet motion (smooth scroll, UIKit's spring, Telegram's).
+Prototypes of the alternatives were in Reader's Design ideas → Feedback
+(the notes bubble that swells and counts on; a pill grown out of the tapped
+button) and Design ideas → Sheet motion (smooth scroll, UIKit's spring,
+Telegram's). Both pages are removed; Git history keeps them (before commit
+`a2ab107c`).

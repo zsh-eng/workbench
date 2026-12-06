@@ -270,8 +270,9 @@ export class ArrivalRecords {
 }
 
 /**
- * The job kind. `importBook` is the real import; Design ideas pass a timed
- * stand-in that reports the same steps.
+ * The job kind. `importBook` is the real import; the client tests
+ * (test/client/book-arrivals.test.ts) pass a stand-in that reports the
+ * same steps.
  */
 export function bookImportKind(
   records: ArrivalRecords,

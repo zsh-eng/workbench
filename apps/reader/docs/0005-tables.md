@@ -28,20 +28,20 @@ the body cache already holds everything a real table needs.
 
 ## The tables that matter
 
-Catalogue of the user's copy of *Systems Performance* (2nd ed.), shapes only:
+Catalogue of the user's copy of _Systems Performance_ (2nd ed.), shapes only:
 
-| Measure | Value |
-| --- | --- |
-| Tables | 93 in 21 of 55 files; 3.8% of the book's text |
-| Density | one per ~20,000 characters on average; one per ~5,800 in the heaviest chapter (14% of its text) |
-| Rows | median 10, p90 21, max 49 |
-| Columns | 2 (26 tables), 3 (56), 4 (7), 5 (3), 9 (1) |
-| Cells | median 30, max 196; cell text median 10 characters, p90 42, max 435 |
-| Header | `<thead>` in 92 of 93 |
-| Caption | none as `<caption>`; all 93 are `<figure class="table">` with a `<figcaption>` above |
-| Spans, nesting | no `colspan`, no `rowspan`, no nested tables |
-| Cell content | every cell wraps its text in `<p>`, some cells hold two; code in 20 tables, links in 41 |
-| Tables as images | none (the image-only files are figure galleries) |
+| Measure          | Value                                                                                           |
+| ---------------- | ----------------------------------------------------------------------------------------------- |
+| Tables           | 93 in 21 of 55 files; 3.8% of the book's text                                                   |
+| Density          | one per ~20,000 characters on average; one per ~5,800 in the heaviest chapter (14% of its text) |
+| Rows             | median 10, p90 21, max 49                                                                       |
+| Columns          | 2 (26 tables), 3 (56), 4 (7), 5 (3), 9 (1)                                                      |
+| Cells            | median 30, max 196; cell text median 10 characters, p90 42, max 435                             |
+| Header           | `<thead>` in 92 of 93                                                                           |
+| Caption          | none as `<caption>`; all 93 are `<figure class="table">` with a `<figcaption>` above            |
+| Spans, nesting   | no `colspan`, no `rowspan`, no nested tables                                                    |
+| Cell content     | every cell wraps its text in `<p>`, some cells hold two; code in 20 tables, links in 41         |
+| Tables as images | none (the image-only files are figure galleries)                                                |
 
 Typical technical EPUBs add what this book lacks: `colspan` in grouped
 headers, an occasional `rowspan`, `<caption>`, and wide reference tables
@@ -65,12 +65,12 @@ headers, an occasional `rowspan`, `<caption>`, and wide reference tables
 
 ## Options
 
-| Option | Reading | Pagination cost | Highlights, search | Risk |
-| --- | --- | --- | --- | --- |
-| A. Measure real `<table>` HTML in the page | exact browser layout | main-thread layout per table per config; breaks worker-only relayout | needs a DOM-to-offset map | high |
-| B. Worker table layout, rows split across pages, header repeated | real grid, legible, prose keeps flowing | Pretext per cell plus a small width pass | each cell is a text block: all existing paths work | medium |
-| C. Placeholder that opens the table in a sheet | one tap away; no inline reading | none | in-table highlights and search hits cannot show in the page | low |
-| D. Stacked cards on phones (`header: value`) | good for 2-column tables, loses comparison across rows | as prose | synthetic header text is not in canonical text | medium |
+| Option                                                           | Reading                                                | Pagination cost                                                      | Highlights, search                                          | Risk   |
+| ---------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------- | ----------------------------------------------------------- | ------ |
+| A. Measure real `<table>` HTML in the page                       | exact browser layout                                   | main-thread layout per table per config; breaks worker-only relayout | needs a DOM-to-offset map                                   | high   |
+| B. Worker table layout, rows split across pages, header repeated | real grid, legible, prose keeps flowing                | Pretext per cell plus a small width pass                             | each cell is a text block: all existing paths work          | medium |
+| C. Placeholder that opens the table in a sheet                   | one tap away; no inline reading                        | none                                                                 | in-table highlights and search hits cannot show in the page | low    |
+| D. Stacked cards on phones (`header: value`)                     | good for 2-column tables, loses comparison across rows | as prose                                                             | synthetic header text is not in canonical text              | medium |
 
 Wide tables are the hard case for every option. With B the choices are
 horizontal scroll inside the page (conflicts with the swipe that turns the
@@ -79,7 +79,8 @@ page), smaller type, or C as a fallback for that table only.
 ## Proposal
 
 Option B, built first behind Debug → Appearance → Layout → Tables (and
-`?tables=grid` for Design ideas and benchmarks):
+`?tables=grid`, with Debug on, for benchmarks such as
+`test/e2e/kit/diagnostics-bench.ts`):
 
 - **Parse.** A table becomes a `table` block followed by one text block per
   non-empty cell (`td`/`th` tags), in row-major order, so cells are ordinary
@@ -169,7 +170,7 @@ Production build on one shared 8-core Mac, Chromium at 390 × 844 with the
 CPU 4× slower unless noted. Medians of 3–5 timed runs after a warm-up.
 Other agents shared the machine (1-minute load average 2–15), so runs were
 repeated in alternating Paragraph/Grid rounds. The reopen rows marked
-*final* are two such rounds on the final build at a load of 2.3–3.5, the
+_final_ are two such rounds on the final build at a load of 2.3–3.5, the
 quietest the machine got. Other rows ran on an earlier build of the
 prototype, and a range there covers pairs whose two sides ran at a similar
 load of about 4. Paragraph in the prototype build
@@ -177,37 +178,37 @@ matched the build before it within noise (same pages and lines; first page
 in the table chapter 349 → 346 ms, at 5× density 387 → 382 ms), so Paragraph
 is the baseline below.
 
-Books: the user's copy of *Systems Performance* (catalogue above; its
+Books: the user's copy of _Systems Performance_ (catalogue above; its
 Chapter 15 is the densest for its size, 9 tables and 395 cells in a 105 KB
 file),
 and the sample book's first chapter run 20 times over (about 227,000
 characters) with synthetic tables at 0, 1, 5 and 20 times the book's
 average density (0, 11, 55 and 220 tables).
 
-| Measure | Paragraph | Grid | Change |
-| --- | --- | --- | --- |
-| **No tables** (synthetic, 0×): whole-book decoration / worker prepare / layout | 12.4 / 101.5 / 122.5 ms | 12.6 / 105.4 / 126.6 ms | within noise; same 340 pages |
-| No tables: first page on reopen, *final* | 311 ms | 299 ms | none (−4%, noise) |
-| No tables, WebKit (no throttle): prepare / layout | 93 / 134 ms | 95 / 130 ms | within noise |
-| **Book, Chapter 15**: first page on reopen, *final* | 353 ms | 366 ms | +4% (earlier build: +9% to +21%) |
-| Book, Chapter 15: main-thread chapter decoration, *final* | 29 ms | 37 ms | +8 ms (earlier build: +14 ms) |
-| Book, Chapter 15: worker prepare + layout, opening chapter, *final* | 85 ms | 93 ms | +8 ms |
-| **Book, page turns** (40 turns through Chapter 15): main-thread task that renders the new page, median / p90 / max | 18.0–18.6 / 22.9–23.9 / 27 ms | 18.8–19.9 / 26.4–27.4 / 30 ms | +1 / +3.5 / +3 ms |
-| Book, page turns: longest garbage collection in the run | 20 ms | 31–32 ms | +11 ms |
-| **Book, whole**: decoration / body-cache build / worker prepare / layout | 177 / 294 / 758 / 845 ms | 198 / 312 / 809 / 876 ms | +12% / +6% / +7% / +4% |
-| Book, whole: pages (phone / iPad 820 × 1180) | 2983 / 1954 | 3043 / 1980 | +2% / +1%; 16 of 54 chapters gain 1–8 pages |
-| Book, whole: JavaScript heap, main / worker | 12.5 / 106 MB | 13.6 / 112 MB | +1.1 / +6 MB |
-| Book, whole, iPad: decoration / prepare / layout | 182 / 764 / 820 ms | 209 / 831 / 876 ms | +15% / +9% / +7% |
-| Book, whole, WebKit: decoration / prepare / layout | 237 / 879 / 862 ms | 252 / 868 / 838 ms | +6% / within noise |
-| **Synthetic 1×**: first page on reopen | 318 ms | 380 ms | +20% |
-| Synthetic 5×: first page on reopen, *final* | 382 ms | 492 ms | +29% (earlier pairs +25% to +42%) |
-| Synthetic 5×: chapter decoration / worker prepare + layout, *final* | 46 / 142 ms | 96 / 189 ms | ×2.1 / +33% |
-| Synthetic 5×, iPad: first page on reopen | 372 ms | 549 ms | +48% |
-| Synthetic 5×, WebKit (no throttle): first page on reopen | 286 ms | 357 ms | +25% |
-| Synthetic 5×: page render task median / max | 18.4 / 26.8 ms | 22.6 / 24.9 ms | +4 ms median |
-| Synthetic 5×: table chapter pages / worker heap | 260 / 18.3 MB | 381 / 27.0 MB | +47% / +8.7 MB |
-| **Synthetic 20×**: first page on reopen | 578 ms | 1117 ms | +93% |
-| Synthetic 20×: chapter decoration / worker heap | 117 ms / 29 MB | 388 ms / 62 MB | ×3.3 / ×2.1 |
+| Measure                                                                                                            | Paragraph                     | Grid                          | Change                                      |
+| ------------------------------------------------------------------------------------------------------------------ | ----------------------------- | ----------------------------- | ------------------------------------------- |
+| **No tables** (synthetic, 0×): whole-book decoration / worker prepare / layout                                     | 12.4 / 101.5 / 122.5 ms       | 12.6 / 105.4 / 126.6 ms       | within noise; same 340 pages                |
+| No tables: first page on reopen, _final_                                                                           | 311 ms                        | 299 ms                        | none (−4%, noise)                           |
+| No tables, WebKit (no throttle): prepare / layout                                                                  | 93 / 134 ms                   | 95 / 130 ms                   | within noise                                |
+| **Book, Chapter 15**: first page on reopen, _final_                                                                | 353 ms                        | 366 ms                        | +4% (earlier build: +9% to +21%)            |
+| Book, Chapter 15: main-thread chapter decoration, _final_                                                          | 29 ms                         | 37 ms                         | +8 ms (earlier build: +14 ms)               |
+| Book, Chapter 15: worker prepare + layout, opening chapter, _final_                                                | 85 ms                         | 93 ms                         | +8 ms                                       |
+| **Book, page turns** (40 turns through Chapter 15): main-thread task that renders the new page, median / p90 / max | 18.0–18.6 / 22.9–23.9 / 27 ms | 18.8–19.9 / 26.4–27.4 / 30 ms | +1 / +3.5 / +3 ms                           |
+| Book, page turns: longest garbage collection in the run                                                            | 20 ms                         | 31–32 ms                      | +11 ms                                      |
+| **Book, whole**: decoration / body-cache build / worker prepare / layout                                           | 177 / 294 / 758 / 845 ms      | 198 / 312 / 809 / 876 ms      | +12% / +6% / +7% / +4%                      |
+| Book, whole: pages (phone / iPad 820 × 1180)                                                                       | 2983 / 1954                   | 3043 / 1980                   | +2% / +1%; 16 of 54 chapters gain 1–8 pages |
+| Book, whole: JavaScript heap, main / worker                                                                        | 12.5 / 106 MB                 | 13.6 / 112 MB                 | +1.1 / +6 MB                                |
+| Book, whole, iPad: decoration / prepare / layout                                                                   | 182 / 764 / 820 ms            | 209 / 831 / 876 ms            | +15% / +9% / +7%                            |
+| Book, whole, WebKit: decoration / prepare / layout                                                                 | 237 / 879 / 862 ms            | 252 / 868 / 838 ms            | +6% / within noise                          |
+| **Synthetic 1×**: first page on reopen                                                                             | 318 ms                        | 380 ms                        | +20%                                        |
+| Synthetic 5×: first page on reopen, _final_                                                                        | 382 ms                        | 492 ms                        | +29% (earlier pairs +25% to +42%)           |
+| Synthetic 5×: chapter decoration / worker prepare + layout, _final_                                                | 46 / 142 ms                   | 96 / 189 ms                   | ×2.1 / +33%                                 |
+| Synthetic 5×, iPad: first page on reopen                                                                           | 372 ms                        | 549 ms                        | +48%                                        |
+| Synthetic 5×, WebKit (no throttle): first page on reopen                                                           | 286 ms                        | 357 ms                        | +25%                                        |
+| Synthetic 5×: page render task median / max                                                                        | 18.4 / 26.8 ms                | 22.6 / 24.9 ms                | +4 ms median                                |
+| Synthetic 5×: table chapter pages / worker heap                                                                    | 260 / 18.3 MB                 | 381 / 27.0 MB                 | +47% / +8.7 MB                              |
+| **Synthetic 20×**: first page on reopen                                                                            | 578 ms                        | 1117 ms                       | +93%                                        |
+| Synthetic 20×: chapter decoration / worker heap                                                                    | 117 ms / 29 MB                | 388 ms / 62 MB                | ×3.3 / ×2.1                                 |
 
 Two turn runs had load spikes and are left out of the pairs above: a
 Paragraph run at a load of 15 (render task median 28 ms, max 42 ms, a 56 ms
@@ -280,13 +281,13 @@ Other agents loaded the machine (1-minute load average 2–21, once 31), so
 the table gives the median and the 25th percentile, which is less
 disturbed by load.
 
-| Cells (tables) | Paragraph, median / p25 | Grid, median / p25 | First page | Decoration + worker, opening chapter |
-| --- | --- | --- | --- | --- |
-| 717 (11) | 353 / 341 ms | 428 / 418 ms | +21% / +22% | +20 + 26 = +46 ms |
-| 1,114 (17) | 418 / 396 ms | 451 / 407 ms | +8% / +3% | +24 + 18 = +42 ms |
-| 1,511 (24) | 405 / 342 ms | 475 / 408 ms | +17% / +19% | +32 + 33 = +65 ms |
-| 2,515 (38) | 489 / 378 ms | 605 / 476 ms | +24% / +26% | +59 + 41 = +100 ms |
-| 3,634 (55) | 498 / 416 ms | 604 / 537 ms | +21% / +29% | +67 + 42 = +109 ms |
+| Cells (tables) | Paragraph, median / p25 | Grid, median / p25 | First page  | Decoration + worker, opening chapter |
+| -------------- | ----------------------- | ------------------ | ----------- | ------------------------------------ |
+| 717 (11)       | 353 / 341 ms            | 428 / 418 ms       | +21% / +22% | +20 + 26 = +46 ms                    |
+| 1,114 (17)     | 418 / 396 ms            | 451 / 407 ms       | +8% / +3%   | +24 + 18 = +42 ms                    |
+| 1,511 (24)     | 405 / 342 ms            | 475 / 408 ms       | +17% / +19% | +32 + 33 = +65 ms                    |
+| 2,515 (38)     | 489 / 378 ms            | 605 / 476 ms       | +24% / +26% | +59 + 41 = +100 ms                   |
+| 3,634 (55)     | 498 / 416 ms            | 604 / 537 ms       | +21% / +29% | +67 + 42 = +109 ms                   |
 
 iPad (820 × 1180, 4×, 2 rounds, 12 samples a side, load 13–19): 717 cells
 +17% / +11%, 1,511 cells +5% / +8%, 2,515 cells +26% / +35%.

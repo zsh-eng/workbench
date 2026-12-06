@@ -53,7 +53,7 @@ export function arrivalError(arrival: ArrivalRecord): BookImportError {
   return arrival.error ?? new BookImportError({ kind: "unexpected" });
 }
 
-/** The jobs to read: the app's queue, or a demo's own. */
+/** The jobs to read: the app's queue, or a test's own. */
 export interface ArrivalSource {
   subscribe(listener: () => void): () => void;
   getSnapshot(): ActivitySnapshot;
@@ -225,7 +225,10 @@ const appEnvironment: ArrivalContextValue = {
 
 const ArrivalContext = createContext<ArrivalContextValue>(appEnvironment);
 
-/** Design ideas give a page its own records and queue, apart from the app's. */
+/**
+ * Gives a tree its own records and queue, apart from the app's. The client
+ * tests use it (test/client/book-arrivals.test.ts).
+ */
 export function ArrivalProvider({
   records,
   source,

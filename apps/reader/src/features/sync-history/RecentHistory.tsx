@@ -366,10 +366,11 @@ function dayOf(row: RecentRow, arrange: RecentArrangement): string | null {
 /**
  * Recent: what sync did on this device, from its journal. By default lost
  * edits and what still waits come first, then what came from each device
- * and what this device sent, newest first, by day; Design ideas tries the
- * other arrangements. Rows hold their places while the list is open
- * (history-rows.ts). It mounts with the sheet, so each opening arranges
- * the rows again.
+ * and what this device sent, newest first, by day; `arrange` chooses
+ * another arrangement. Rows hold their places while the list is open
+ * (history-rows.ts), and each mount arranges them again. Nothing renders
+ * it now: Account → Activity lists by book (BookActivityList), and
+ * SyncDevices uses only this file's parts.
  */
 export function RecentHistory({
   history,

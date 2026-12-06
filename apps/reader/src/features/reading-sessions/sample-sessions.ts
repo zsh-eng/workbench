@@ -112,7 +112,8 @@ export function buildSample(
 
 /**
  * The Sessions page's records. With `?sample` in the address, a made-up
- * year of reading with the Elements sample books replaces them, for
+ * year of reading with the Design page's sample books
+ * (`src/features/design/sample-library.ts`) replaces them, for
  * reviewing the page where there is no reading history, such as a dev
  * server. The sample books load only then, so they stay out of the code
  * that every visit loads.

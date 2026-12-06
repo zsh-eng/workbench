@@ -371,6 +371,7 @@ the queue sees it: the activity sheet shows "Saving", "Reading" and
 "Preparing" from the job's phase. The Library reads the same queue through
 `ArrivalFeed` (`activity.subscribe` and `activity.getSnapshot`), joined by
 the job id with its record. Try again and Dismiss call `activity.retry` and
-`activity.dismiss`. A demo passes its own manager and records to
-`ArrivalProvider`. To show another kind of work with the same look, give
-the job a phase for each step and a record for what the drawing needs.
+`activity.dismiss`. A test passes its own manager and records to
+`ArrivalProvider` (`test/client/book-arrivals.test.ts`). To show another
+kind of work with the same look, give the job a phase for each step and a
+record for what the drawing needs.

@@ -56,8 +56,6 @@ export interface ArrivalViewOptions {
   read(): ArrivalFrameInput;
   /** The cover is drawn as it will stay. */
   onRest(): void;
-  /** Draw one moment and hold it, for a still in Design ideas. */
-  fixed?: number;
 }
 
 export interface ArrivalEngineStats {
@@ -422,12 +420,6 @@ class ArrivalEngine {
     const input = views[0]!.options.read();
     state.lastUsed = now;
     this.loadTextures(state, input);
-    const fixed = views.find((view) => view.options.fixed !== undefined);
-    if (fixed) {
-      state.shown = fixed.options.fixed!;
-      this.drawViews(state, views);
-      return false;
-    }
     const moving = state.rested
       ? false
       : this.advance(state, views, input, dt, now);

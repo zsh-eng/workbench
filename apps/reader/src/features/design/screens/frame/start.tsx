@@ -39,13 +39,13 @@ export async function startFrame({
   if (syncV2Db.name !== databaseName || syncV2SyncDb.name !== databaseName)
     throw new Error("A Design frame must have a database of its own");
 
-  // The database goes with the frame. A frame kept for Back keeps it; a
-  // frame that cannot delete it leaves it to the next sweep.
+  // The database goes with the frame. The app still saves as the page goes
+  // (the Reader's place and its session), so the frame does not close the
+  // database under it: the browser deletes it once the page has closed its
+  // connections, as it goes. A frame kept for Back keeps it; a frame that
+  // cannot delete it leaves it to the next sweep.
   window.addEventListener("pagehide", (event) => {
-    if (event.persisted) return;
-    syncV2Db.close();
-    syncV2SyncDb.close();
-    indexedDB.deleteDatabase(databaseName);
+    if (!event.persisted) indexedDB.deleteDatabase(databaseName);
   });
 
   // This frame's library has been here all along: no restore to show.
@@ -54,22 +54,16 @@ export async function startFrame({
     storage,
   );
 
-  if (start.screen) {
-    const books = await loadFrameBooks(
-      start,
-      start.screen,
-      start.state,
-      start.data,
-    );
-    start.readerBookId = books.readerBookId;
-  }
+  const books = start.screen
+    ? await loadFrameBooks(start, start.screen, start.state, start.data)
+    : null;
 
   // Where the app opens: the screen's own address, or the specimen's.
   const route = !start.screen
     ? location.pathname + location.search
     : SCREENS[start.screen].route.replace(
         ":book",
-        start.readerBookId ?? "elements-walden",
+        books?.readerBookId ?? "elements-walden",
       );
   storage.setItem("sync-lab-location", route);
 

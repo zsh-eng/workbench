@@ -75,7 +75,9 @@ function rememberedHeight(viewportHeight = window.innerHeight): number {
     viewportHeight - MIN_ROOM_ABOVE_WELL,
   );
   try {
-    const stored = Number(localStorage.getItem(heightStorageKey(viewportHeight)));
+    const stored = Number(
+      localStorage.getItem(heightStorageKey(viewportHeight)),
+    );
     if (stored >= MIN_KEYBOARD && stored <= maxAllowed)
       return clampKeyboardHeight(stored, viewportHeight);
   } catch {
@@ -115,8 +117,7 @@ export interface KeyboardDockControl {
   keyboardHeight: number;
   /**
    * The field has focus and no on-screen keyboard came, as with a
-   * hardware keyboard: the panel stays in view under the field, unless a
-   * stand-in keyboard is drawn there.
+   * hardware keyboard: the panel stays in view under the field.
    */
   bare: boolean;
   /** For KeyboardDock. */
@@ -150,10 +151,10 @@ export function useKeyboardDock({
   /** The field's own ref, when its owner already keeps one. */
   fieldRef?: RefObject<HTMLTextAreaElement | null>;
   /**
-   * `drawn`: no on-screen keyboard is waited for (Design ideas draws one).
-   * `system`: an on-screen keyboard is always expected.
+   * `auto`: on a touch screen, an on-screen keyboard is waited for.
+   * `system`: an on-screen keyboard is always expected, as in a test.
    */
-  keyboard?: "auto" | "drawn" | "system";
+  keyboard?: "auto" | "system";
 }): KeyboardDockControl {
   const [shown, setShown] = useState<ShownMode>(opensTo);
   const [wasOpen, setWasOpen] = useState(open);
@@ -167,14 +168,17 @@ export function useKeyboardDock({
     if (open) setShown(opensTo);
   }
   const present = open || leaving;
-  const [keyboardHeight, setKeyboardHeight] = useState(() => rememberedHeight());
+  const [keyboardHeight, setKeyboardHeight] = useState(() =>
+    rememberedHeight(),
+  );
   const [animateHeight, setAnimateHeight] = useState(false);
   const [bare, setBare] = useState(false);
   const ownFieldRef = useRef<HTMLTextAreaElement | null>(null);
   const fieldRef = givenFieldRef ?? ownFieldRef;
   const dockRef = useRef<HTMLDivElement | null>(null);
   const probeRef = useRef<HTMLDivElement | null>(null);
-  const probeHeight = () => probeRef.current?.offsetHeight || window.innerHeight;
+  const probeHeight = () =>
+    probeRef.current?.offsetHeight || window.innerHeight;
   const up = opensTo === "keyboard" ? open : open && risen;
   const mode: DockMode = up ? shown : "hidden";
   const modeRef = useRef(mode);
@@ -405,9 +409,7 @@ export function useKeyboardDock({
         if (!keyboardSeen.current) setBare(true);
       },
       // A pointer that is not a finger has no keyboard to wait for.
-      keyboard === "auto" && window.matchMedia("(pointer: coarse)").matches
-        ? 700
-        : 0,
+      window.matchMedia("(pointer: coarse)").matches ? 700 : 0,
     );
     return () => window.clearTimeout(timer);
   }, [keyboard, mode]);
@@ -441,7 +443,6 @@ export function KeyboardDock({
   label,
   bar,
   panel,
-  standIn,
   className,
 }: {
   dock: KeyboardDockControl;
@@ -455,8 +456,6 @@ export function KeyboardDock({
   bar: ReactNode;
   /** What takes the keyboard's place, in a tray. */
   panel: ReactNode;
-  /** A drawn keyboard, for a browser without one (Design ideas). */
-  standIn?: ReactNode;
   className?: string;
 }) {
   const { mode, present, keyboardHeight, bare } = dock;
@@ -473,10 +472,9 @@ export function KeyboardDock({
     return () => sizes.disconnect();
   }, [present]);
 
-  // The drawn keyboard stands where the real one would be. Without either,
-  // as with a hardware keyboard, the tray shows under a field in focus.
-  const drawn = Boolean(standIn) && mode === "keyboard" && bare;
-  const tray = mode === "panel" || (mode === "keyboard" && bare && !standIn);
+  // Without an on-screen keyboard, as with a hardware keyboard, the tray
+  // shows under a field in focus.
+  const tray = mode === "panel" || (mode === "keyboard" && bare);
   return (
     <>
       {/* As tall as the window, keyboard or no: what the keyboard is
@@ -516,21 +514,13 @@ export function KeyboardDock({
                 data-shown={tray ? "" : undefined}
                 inert={!tray}
                 style={{
-                  ["--dock-tray-wait" as string]:
-                    afterKeyboard || standIn ? `${TRAY_WAIT_MS}ms` : "0ms",
+                  ["--dock-tray-wait" as string]: afterKeyboard
+                    ? `${TRAY_WAIT_MS}ms`
+                    : "0ms",
                 }}
               >
                 {panel}
               </div>
-              {standIn && (
-                <div
-                  className="keyboard-dock-tray"
-                  data-shown={drawn ? "" : undefined}
-                  aria-hidden="true"
-                >
-                  {standIn}
-                </div>
-              )}
             </div>
           </div>
         )}

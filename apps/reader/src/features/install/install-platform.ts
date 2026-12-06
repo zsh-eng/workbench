@@ -14,7 +14,10 @@ export type InstallPlatform =
   /** No way to install that the sheet can describe. */
   | "other";
 
-/** What the platform is read from; tests and Design ideas pass their own. */
+/**
+ * What the platform is read from: the browser's own (`currentTraits`). The
+ * e2e tests set them through the browser's user agent and touch.
+ */
 export interface BrowserTraits {
   userAgent: string;
   maxTouchPoints: number;

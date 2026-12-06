@@ -130,6 +130,43 @@ test("with reduced motion, a scene with life holds one still frame", async ({
   expect(after.draws).toBe(before.draws);
 });
 
+test("turning living covers on asks for motion access in the same tap", async ({
+  page,
+  localBook: _book,
+}) => {
+  // iOS's ask, which answers only a call made while the tap is handled.
+  await page.addInitScript(() => {
+    localStorage.setItem("reader-debug-enabled-v1", "true");
+    const asks: (string | undefined)[] = [];
+    (window as Window & { tiltAsks?: typeof asks }).tiltAsks = asks;
+    (
+      DeviceOrientationEvent as unknown as {
+        requestPermission: () => Promise<string>;
+      }
+    ).requestPermission = async () => {
+      asks.push(window.event?.type);
+      return "granted";
+    };
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "Sort and layout" }).click();
+  const item = page.getByRole("menuitemcheckbox", { name: "Living covers" });
+  await expect(item).toHaveAttribute("aria-checked", "false");
+  await item.click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as Window & { tiltAsks?: string[] }).tiltAsks,
+      ),
+    )
+    .toEqual([expect.stringMatching(/^(click|pointerup|mouseup)$/)]);
+  await expect(libraryCover(page)).toHaveAttribute(
+    "data-living",
+    "ready",
+    READY,
+  );
+});
+
 test("the Library opens a book from a living cover", async ({
   page,
   localBook,
