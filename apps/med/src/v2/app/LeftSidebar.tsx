@@ -7,11 +7,14 @@ import type { ThreadHistory } from "@/v2/app/use-thread-history";
 import type { SidebarItem, SidebarListAction, SidebarListState } from "@/v2/behaviors/sidebar-list";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { SidebarList } from "@/v2/primitives/SidebarList";
+import { SidebarToggle } from "@/v2/primitives/SidebarToggle";
 import { ArchivedView, NotificationsView } from "@/v2/primitives/SidebarViews";
 import { V2Icon } from "@/v2/theme/icons";
 import { radius, tokens } from "@/v2/theme/tokens.stylex";
+import { DASHBOARDS_PATH } from "@/web/data/dashboards";
 import { browserFetch } from "@/web/data/live";
 import { closeThread, deleteThread, openThread, pinThread, renameThread } from "@/web/data/tabs";
+import { USAGE_PATH } from "@/web/data/usage-report";
 
 interface LeftSidebarProps {
   view: SidebarView;
@@ -23,15 +26,23 @@ interface LeftSidebarProps {
   history: ThreadHistory;
   notifications: Notifications;
   archived: Archived;
-  /** The main column shows a note: the Notes link holds its active look. */
-  noteOpen: boolean;
   onHide: () => void;
   onNewThread: () => void;
   /** `awaitDelivery` keeps the selection for a thread that the stream has not sent yet. */
   onSelectThread: (id: string, awaitDelivery?: boolean) => void;
   onUnreadChange: (item: SidebarItem, unread: boolean) => void;
-  onOpenPalette: (pluginId: string) => void;
 }
+
+/**
+ * The pages that v2 does not have yet. Their rows are where classic Med has
+ * them and open classic Med's page.
+ */
+const CLASSIC_PAGES = [
+  { href: "/pulls", icon: "pr", label: "Pull requests" },
+  { href: DASHBOARDS_PATH, icon: "dashboard", label: "Dashboards" },
+  { href: USAGE_PATH, icon: "usage", label: "Usage" },
+  { href: "/settings", icon: "settings", label: "Settings" },
+] as const;
 
 /** The full-height left sidebar: history arrows, top actions, the list, and the bottom links. */
 export function LeftSidebar({
@@ -43,20 +54,16 @@ export function LeftSidebar({
   history,
   notifications,
   archived,
-  noteOpen,
   onHide,
   onNewThread,
   onSelectThread,
   onUnreadChange,
-  onOpenPalette,
 }: LeftSidebarProps) {
   return (
     <aside data-slot="v2-left-sidebar" {...stylex.props(styles.sidebar)}>
       {/* The top row, as high as the workspace bar: the toggle, then Back and Forward. */}
       <div {...stylex.props(styles.topRow)}>
-        <IconButton shape="pill" aria-label="Hide sidebar" onClick={onHide}>
-          <V2Icon name="sidebar-left" size={15} />
-        </IconButton>
+        <SidebarToggle open onToggle={onHide} />
         <span {...stylex.props(styles.arrows)}>
           <IconButton
             shape="pill"
@@ -151,46 +158,20 @@ export function LeftSidebar({
         )}
       </div>
 
-      {/* The bottom links: rows too, but quieter. */}
-      {(
-        [
-          {
-            icon: "history",
-            label: "Archived",
-            active: view === "archived",
-            run: () => onViewChange((v) => (v === "archived" ? "threads" : "archived")),
-          },
-          {
-            icon: "note",
-            label: "Notes",
-            active: noteOpen,
-            run: () => onOpenPalette("obsidian"),
-          },
-          {
-            icon: "command",
-            label: "Commands",
-            active: false,
-            run: () => onOpenPalette("core"),
-          },
-          {
-            icon: "settings",
-            label: "Classic Med",
-            active: false,
-            run: () => {
-              window.location.href = "/";
-            },
-          },
-        ] as const
-      ).map((entry) => (
-        <Button
-          key={entry.label}
-          variant="ghost"
-          xstyle={[styles.navRow, styles.linkRow, entry.active && styles.navRowActive]}
-          onClick={entry.run}
-        >
-          <V2Icon name={entry.icon} size={15} />
-          <span>{entry.label}</span>
-        </Button>
+      {/* The bottom links, as in classic Med: rows too, but quieter. */}
+      <Button
+        variant="ghost"
+        xstyle={[styles.navRow, styles.linkRow, view === "archived" && styles.navRowActive]}
+        onClick={() => onViewChange((v) => (v === "archived" ? "threads" : "archived"))}
+      >
+        <V2Icon name="history" size={15} />
+        <span>Archived</span>
+      </Button>
+      {CLASSIC_PAGES.map((page) => (
+        <a key={page.href} href={page.href} {...stylex.props(styles.pageLink)}>
+          <V2Icon name={page.icon} size={15} />
+          <span>{page.label}</span>
+        </a>
       ))}
     </aside>
   );
@@ -218,6 +199,8 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: 4,
+    // The toggle's icon starts where the rows' icons do.
+    paddingLeft: 4,
     color: tokens.muted,
   },
   // Back and Forward touch.
@@ -266,4 +249,21 @@ const styles = stylex.create({
     color: tokens.muted,
   },
   linkRow: { color: tokens.muted },
+  // A link with the look of a quiet row.
+  pageLink: {
+    flexShrink: 0,
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    height: 32,
+    paddingInline: 10,
+    borderRadius: radius.row,
+    backgroundColor: { default: "transparent", ":hover": tokens.fill },
+    color: tokens.muted,
+    fontSize: 13,
+    textDecoration: "none",
+    outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
+    transitionProperty: "background-color",
+    transitionDuration: "140ms",
+  },
 });

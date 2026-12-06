@@ -16,6 +16,7 @@ import { V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
 import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 import type { OwnedSession } from "@/web/data/owned-session";
+import { clippedTooltip } from "@/v2/primitives/Tooltip";
 
 interface InspectorPanelProps {
   thread: Thread;
@@ -245,7 +246,7 @@ function Row({
     return (
       <Button
         variant="ghost"
-        title={label}
+        {...clippedTooltip(label)}
         aria-current={current || undefined}
         xstyle={[styles.row, styles.rowAction, current && styles.rowCurrent]}
         onClick={onOpen}
@@ -254,7 +255,7 @@ function Row({
       </Button>
     );
   return (
-    <div title={label} {...stylex.props(styles.row)}>
+    <div {...clippedTooltip(label)} {...stylex.props(styles.row)}>
       {body}
     </div>
   );

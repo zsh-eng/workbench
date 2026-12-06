@@ -10,5 +10,6 @@ import * as stylex from "@stylexjs/stylex";
 export const commentCard = stylex.defineMarker();
 export const diffLine = stylex.defineMarker();
 export const sidebarRow = stylex.defineMarker();
+export const sidebarToggle = stylex.defineMarker();
 export const threadReply = stylex.defineMarker();
 export const paletteBand = stylex.defineMarker();

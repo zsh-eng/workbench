@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { Thread } from "@/shared/threads";
 import type { MainMode, RightPanel } from "@/v2/app/types";
 import { Button, IconButton } from "@/v2/primitives/controls";
+import { SidebarToggle } from "@/v2/primitives/SidebarToggle";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
 import type { MedThemeMode } from "@/v2/theme/tokens";
@@ -55,11 +56,7 @@ export function WorkspaceBar({
 }: WorkspaceBarProps) {
   return (
     <header {...stylex.props(styles.bar, !leftSidebarOpen && styles.barAfterToggle)}>
-      {!leftSidebarOpen && (
-        <IconButton shape="pill" aria-label="Show sidebar" onClick={onShowLeftSidebar}>
-          <V2Icon name="sidebar-left" size={15} />
-        </IconButton>
-      )}
+      {!leftSidebarOpen && <SidebarToggle open={false} onToggle={onShowLeftSidebar} />}
 
       {mainMode.kind === "note" ? (
         <div {...stylex.props(styles.crumbs)}>
@@ -104,7 +101,8 @@ export function WorkspaceBar({
         <IconButton
           shape="pill"
           aria-label="Open command palette"
-          title="Command palette (⌘K)"
+          title="Command palette"
+          keys="⌘K"
           onClick={onOpenPalette}
         >
           <V2Icon name="command" size={15} />
@@ -112,7 +110,6 @@ export function WorkspaceBar({
         <IconButton
           shape="pill"
           aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-          title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
           onClick={onToggleTheme}
         >
           <V2Icon name={theme === "dark" ? "sun" : "moon"} size={15} />
@@ -125,7 +122,6 @@ export function WorkspaceBar({
               <IconButton
                 key={panel.id}
                 aria-label={panel.label}
-                title={panel.label}
                 aria-pressed={active}
                 active={active}
                 xstyle={styles.panelToggle}
@@ -146,7 +142,6 @@ export function WorkspaceBar({
         <IconButton
           shape="pill"
           aria-label={rightSidebarOpen ? "Hide right panel" : "Show right panel"}
-          title={rightSidebarOpen ? "Hide right panel" : "Show right panel"}
           onClick={() => onRightSidebarOpenChange((o) => !o)}
         >
           <V2Icon name="sidebar-right" size={15} />

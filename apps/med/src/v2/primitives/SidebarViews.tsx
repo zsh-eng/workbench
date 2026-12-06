@@ -35,7 +35,7 @@ export function NotificationsView({
     <div data-slot="v2-notifications-view" {...stylex.props(styles.view)}>
       <div {...stylex.props(styles.header)}>
         <Button variant="ghost" xstyle={styles.back} onClick={onBack}>
-          <V2Icon name="arrow-left" size={13} />
+          <V2Icon name="arrow-left" size={14} />
           <span {...stylex.props(styles.backLabel)}>Threads</span>
         </Button>
         {unreadCount > 0 && onMarkAllRead && (
@@ -100,10 +100,10 @@ export function ArchivedView({ items, onBack, onRestore, onDelete }: ArchivedVie
     <div data-slot="v2-archived-view" {...stylex.props(styles.view)}>
       <div {...stylex.props(styles.header)}>
         <Button variant="ghost" xstyle={styles.back} onClick={onBack}>
-          <V2Icon name="arrow-left" size={13} />
+          <V2Icon name="arrow-left" size={14} />
           <span {...stylex.props(styles.backLabel)}>Threads</span>
+          <span {...stylex.props(styles.count)}>{items.length}</span>
         </Button>
-        <span {...stylex.props(styles.count)}>{items.length}</span>
       </div>
 
       <div {...stylex.props(styles.filter)}>
@@ -173,19 +173,20 @@ const styles = stylex.create({
   // Both views: a header with the way back, then a list that scrolls. Their
   // rows have the thread list's inset, corners and type.
   view: { display: "flex", flexDirection: "column", height: "100%", minHeight: 0 },
-  // The back button's arrow starts where a row's title does; the action at
-  // the right ends 4px inside the rows' edge.
-  header: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 6,
-    paddingTop: 4,
-    paddingInline: 4,
-    paddingBottom: 4,
+  // The way back is a row as wide as the list's rows: its arrow starts where
+  // a row's title does, and what the view counts sits at its right end.
+  header: { display: "flex", alignItems: "center", gap: 2, paddingBottom: 4 },
+  back: {
+    flex: "1",
+    minWidth: 0,
+    height: 32,
+    justifyContent: "flex-start",
+    gap: 10,
+    paddingInline: 10,
+    borderRadius: radius.row,
+    fontSize: 13,
   },
-  back: { paddingInline: 6, gap: 5 },
-  backLabel: { fontWeight: 500, color: tokens.text },
+  backLabel: { flex: "1", textAlign: "left", fontWeight: 500, color: tokens.text },
   list: {
     flex: "1",
     minHeight: 0,
@@ -247,13 +248,13 @@ const styles = stylex.create({
   notificationDetail: { fontSize: 12, lineHeight: 1.35, color: tokens.muted },
 
   // Archived threads.
-  count: { fontSize: 12, color: tokens.faint, paddingRight: 6 },
+  count: { fontSize: 12, fontWeight: 400, color: tokens.faint },
   filter: { paddingBottom: 6 },
   filterInput: {
     width: "100%",
     height: 28,
     paddingBlock: 0,
-    paddingInline: 9,
+    paddingInline: 10,
     borderRadius: radius.sm,
     borderWidth: 1,
     borderStyle: "solid",

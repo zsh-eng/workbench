@@ -21,6 +21,7 @@ import { WorkspaceBar } from "@/v2/app/WorkspaceBar";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { useExpiringState } from "@/v2/effects/use-expiring-state";
 import { CommandPalette } from "@/v2/primitives/CommandPalette";
+import { TooltipLayer } from "@/v2/primitives/Tooltip";
 import { ThemeScope } from "@/v2/theme/ThemeScope";
 import { browserFetch } from "@/web/data/live";
 import { useThreads } from "@/web/data/threads";
@@ -175,12 +176,10 @@ export default function MedV2App() {
           history={history}
           notifications={notifications}
           archived={archived}
-          noteOpen={mainMode.kind === "note"}
           onHide={() => setLeftSidebarOpen(false)}
           onNewThread={() => setNewThreadOpen(true)}
           onSelectThread={selectThread}
           onUnreadChange={seenMarks.markUnread}
-          onOpenPalette={openPalette}
         />
       )}
 
@@ -249,6 +248,8 @@ export default function MedV2App() {
       {newThreadOpen && (
         <NewThreadDialog form={newThread} onClose={() => setNewThreadOpen(false)} />
       )}
+
+      <TooltipLayer />
     </ThemeScope>
   );
 }

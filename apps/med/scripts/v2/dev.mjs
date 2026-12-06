@@ -1,15 +1,15 @@
 // Med v2 from source, with hot reload, on your own Med data.
 //
 //   node scripts/v2/dev.mjs              (bun run v2:dev)
-//   options: --port 6442  --host-port 6441  --dist <dir with cli.js>
+//   options: --port 6442  --host-port 6441
 //
-// The host is the v2 build's (`bun run v2:build` first); it reads the default
-// state folder, so the threads, reviews and agents are the real ones. The
-// pages come from `src` through Vite. Open the address that this prints: it
-// signs the browser in.
+// The host is built from `src` into its own folder when this starts; it
+// reads the default state folder, so the threads, reviews and agents are the
+// real ones. The pages come from `src` through Vite. Open the address that
+// this prints: it signs the browser in.
 //
 // One host for each state folder: stop the everyday Med first (`med stop`).
-// The everyday `dist` stays as it is.
+// The everyday `dist` and the checks' build (`v2:build`) stay as they are.
 import { execFileSync, spawn } from "node:child_process";
 import { join, resolve } from "node:path";
 
@@ -21,7 +21,9 @@ const option = (name, fallback) => {
 const port = Number(option("port", "6442"));
 const hostPort = Number(option("host-port", "6441"));
 const app = resolve(import.meta.dirname, "../..");
-const cli = join(resolve(option("dist", join(app, ".test-artifacts/v2/dist"))), "cli.js");
+// A folder of its own: `v2:build` empties the checks' folder while a host may run from it.
+const dist = join(app, ".test-artifacts/v2-dev/dist");
+const cli = join(dist, "cli.js");
 
 const answers = (at) =>
   fetch(`http://127.0.0.1:${at}/`).then(
@@ -33,6 +35,22 @@ for (const taken of [hostPort, port])
     console.error(`Port ${taken} is in use. Give a free one with --port or --host-port.`);
     process.exit(1);
   }
+
+execFileSync(
+  "bun",
+  [
+    "run",
+    "vite",
+    "build",
+    "--config",
+    "vite.server.config.ts",
+    "--outDir",
+    dist,
+    "--logLevel",
+    "warn",
+  ],
+  { cwd: app, stdio: "inherit" },
+);
 
 // The agents that the host starts must not look like children of this session.
 const env = { ...process.env };

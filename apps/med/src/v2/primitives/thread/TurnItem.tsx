@@ -10,6 +10,7 @@ import { FoldRow, WorkRow } from "@/v2/primitives/thread/WorkRow";
 import { V2Icon } from "@/v2/theme/icons";
 import { threadReply } from "@/v2/theme/markers.stylex";
 import { ease, radius, tokens } from "@/v2/theme/tokens.stylex";
+import { tooltip } from "@/v2/primitives/Tooltip";
 
 type MarkdownBlock = Extract<TurnBlock, { kind: "markdown" }>;
 
@@ -173,7 +174,7 @@ export function PureTurnItem({
                   {turn.at !== undefined && now !== undefined ? (
                     <time
                       dateTime={new Date(turn.at).toISOString()}
-                      title={new Date(turn.at).toLocaleString()}
+                      {...tooltip(new Date(turn.at).toLocaleString())}
                       {...stylex.props(styles.turnTime)}
                     >
                       {relativeTime(turn.at, Math.max(now, turn.at))}

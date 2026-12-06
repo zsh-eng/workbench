@@ -44,6 +44,10 @@ element in this folder.
   `theme/markers.stylex.ts`, one per component: `sidebarRow` on the ancestor
   and `[stylex.when.ancestor(":hover", sidebarRow)]` in the child's style.
   Do not use `stylex.defaultMarker()`: nested components would share it.
+- A control says what it is in the window's tooltip, not the browser's:
+  `IconButton` shows its `title` (or its `aria-label`) and its `keys`; other
+  elements take `{...tooltip("Name")}` from `primitives/Tooltip.tsx`. Do not
+  set a native `title` on a control: it is slow, and both would show.
 - A value known only at run time (a drag position, a measured width, a
   fixture's colour) is a dynamic style: `at: (x: number) => ({ left: x })`.
 - StyleX takes longhands: `paddingBlock`/`paddingInline`, `borderWidth` +
@@ -78,7 +82,7 @@ one of these, in this order:
    honest; a dependency that is only a trigger gets a
    `// oxlint-disable-next-line react/exhaustive-effect-dependencies -- reason`.
 
-`src/v2` has 16 effects, in 11 `use-*.ts` modules. Keep the number low.
+`src/v2` has 17 effects, in 12 `use-*.ts` modules. Keep the number low.
 
 ## Lint
 

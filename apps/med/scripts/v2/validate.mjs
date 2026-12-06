@@ -28,7 +28,7 @@ await mkdir(out, { recursive: true });
 
 const groups = {
   /** Selection, Back and Forward, read marks, the palette's commands and scopes, review notes, archive. */
-  async flows({ page, check, requests, count, row, selected, panel, dialog }) {
+  async flows({ page, check, requests, count, row, selected, panel, dialog, openNotes }) {
     // 5, 6: selection and the arrows.
     await row("Forgiving station search").click();
     await page.waitForTimeout(800);
@@ -129,11 +129,10 @@ const groups = {
       .count();
     check("no save error shows", notice === 0);
 
-    // 14: the Notes link opens the notes list; ⌘K after it opens the commands.
-    await page.getByRole("button", { name: "Notes", exact: true }).first().click();
-    await dialog.waitFor();
+    // 14: the palette's notes scope lists the notes; ⌘K after it opens the commands.
+    await openNotes();
     check(
-      "Notes opens the notes list",
+      "the notes scope opens the notes list",
       (await dialog.locator("input").getAttribute("placeholder")) === "Find a note…",
     );
     await page.keyboard.press("Escape");
@@ -141,7 +140,7 @@ const groups = {
     await page.keyboard.press("Meta+k");
     await dialog.waitFor();
     check(
-      "⌘K after Notes opens the commands",
+      "⌘K after the notes scope opens the commands",
       (await dialog.locator("input").getAttribute("placeholder")) === "Search commands…",
     );
     // 4: a note opens in the main column; Back to thread stays.
@@ -194,8 +193,7 @@ const groups = {
       withThread.join(" | "),
     );
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Notes", exact: true }).first().click();
-    await dialog.waitFor();
+    await openNotes();
     await page.keyboard.type("tide");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(1000);
@@ -300,7 +298,7 @@ const groups = {
     await page.screenshot({ path: join(out, "flows-end.png") });
   },
 
-  /** Focus, the row menu, rename, the filter, find, folds, copy, the new thread, a notice, the design page. */
+  /** Focus, the row menu, rename, the filter, find, folds, copy, the new thread, a notice, tooltips, the sidebar toggle, the design page. */
   async focus({ page, check, results, row, selected, active, dialog, origin }) {
     await row("Forgiving station search").click();
     await page.waitForTimeout(900);
@@ -380,16 +378,16 @@ const groups = {
       Math.abs(y1 - y0) < 1.5 && Math.abs(y2 - y0) < 1.5,
       `${y0} ${y1} ${y2}`,
     );
-    const copy = page.locator('button[title="Copy"]').first();
+    const copy = page.locator('button[data-tooltip="Copy"]').first();
     await copy.scrollIntoViewIfNeeded();
     await copy.hover();
     await copy.click();
     await page.waitForTimeout(250);
-    const copied = await page.locator('button[title="Copied"]').count();
+    const copied = await page.locator('button[data-tooltip="Copied"]').count();
     await page.waitForTimeout(1400);
     check(
       "copy: Copied shows, then leaves",
-      copied === 1 && (await page.locator('button[title="Copied"]').count()) === 0,
+      copied === 1 && (await page.locator('button[data-tooltip="Copied"]').count()) === 0,
       `shown ${copied}`,
     );
 
@@ -555,6 +553,70 @@ const groups = {
       `shown ${noticeShown}`,
     );
 
+    // Tooltips: none before the pointer rests, the name and keys after it,
+    // the next one at once, none after a press, and no native title.
+    const tip = page.locator('[role="tooltip"]');
+    const paletteButton = page.getByRole("button", { name: "Open command palette" });
+    await page.mouse.move(600, 500);
+    await page.waitForTimeout(700);
+    await paletteButton.hover();
+    const early = await tip.count();
+    await page.waitForTimeout(450);
+    const rested = (await tip.count()) ? await tip.innerText() : "";
+    check(
+      "tooltip: it opens when the pointer rests, with the name and the keys",
+      early === 0 && rested.includes("Command palette") && rested.includes("⌘K"),
+      `early ${early}, text ${JSON.stringify(rested)}`,
+    );
+    await page.getByRole("button", { name: /^Switch to (light|dark) theme$/ }).hover();
+    await page.waitForTimeout(60);
+    const next = (await tip.count()) ? await tip.innerText() : "";
+    check("tooltip: the next control's opens at once", /Switch to/.test(next), next);
+    check(
+      "tooltip: no control has a native title",
+      (await page.locator('[data-slot="med-v2-app"] button[title]').count()) === 0,
+    );
+
+    // The sidebar toggle: the icon plays its change once, and the control
+    // that takes its place shows no tooltip from the press.
+    const toggle = page.locator('[data-slot="sidebar-toggle"]');
+    await toggle.hover();
+    await page.waitForTimeout(450);
+    await toggle.click();
+    await page.waitForTimeout(40);
+    const morphs = await toggle.evaluate(
+      (node) =>
+        node.querySelectorAll("svg *").length && node.getAnimations({ subtree: true }).length,
+    );
+    await page.waitForTimeout(400);
+    check(
+      "sidebar toggle: hides the sidebar, plays its change, shows no tooltip",
+      (await page.locator('[data-slot="v2-left-sidebar"]').count()) === 0 &&
+        (await toggle.getAttribute("aria-pressed")) === "false" &&
+        morphs > 0 &&
+        (await tip.count()) === 0,
+      `animations ${morphs}, tooltips ${await tip.count()}`,
+    );
+    await toggle.click();
+    await page.waitForTimeout(300);
+    check(
+      "sidebar toggle: shows the sidebar again",
+      (await page.locator('[data-slot="v2-left-sidebar"]').count()) === 1 &&
+        (await toggle.getAttribute("aria-pressed")) === "true",
+    );
+
+    // The way back from Archived is a row as wide as the list.
+    await page.getByRole("button", { name: "Archived", exact: true }).click();
+    const back = page.locator('[data-slot="v2-archived-view"]').getByRole("button").first();
+    const backBox = await back.boundingBox();
+    check("archived: the way back is a wide row", backBox.width > 200 && backBox.height >= 32);
+    await back.click();
+    await page.waitForTimeout(200);
+    check(
+      "archived: the row goes back to the threads",
+      (await page.locator('[data-slot="v2-archived-view"]').count()) === 0,
+    );
+
     // The design workbench: its title, the long thread, the curve.
     await page.goto(`${origin}/design`);
     await page.locator('[data-slot="design-page"]').waitFor();
@@ -563,6 +625,32 @@ const groups = {
     const virtual = await page.locator('[data-virtualized="true"]').count();
     results.push(`INFO design: ${virtual} virtualized thread(s) on the Elements tab`);
     await page.screenshot({ path: join(out, "design.png") });
+
+    // A resolved thread: its line opens it, and the same line, as the card's
+    // head, folds it again.
+    const resolved = page.locator('[data-slot="github-comment"][data-state="resolved"]').first();
+    await resolved.scrollIntoViewIfNeeded();
+    const foldLine = resolved.locator('[data-slot="fold-thread"]');
+    const foldedBox = await foldLine.boundingBox();
+    await foldLine.click();
+    await page.waitForTimeout(200);
+    const head = resolved.locator('[data-slot="fold-thread"]');
+    const headBox = await head.boundingBox();
+    check(
+      "resolved thread: the open card keeps the line as its head, in the same place",
+      (await resolved.getAttribute("data-folded")) === "false" &&
+        (await head.count()) === 1 &&
+        (await head.getAttribute("aria-expanded")) === "true" &&
+        headBox.width > 200 &&
+        Math.abs(headBox.y - foldedBox.y) <= 2,
+      `folded ${Math.round(foldedBox.width)}px at ${Math.round(foldedBox.y)}, head ${Math.round(headBox.width)}px at ${Math.round(headBox.y)}`,
+    );
+    await head.click();
+    await page.waitForTimeout(200);
+    check(
+      "resolved thread: the head folds it again",
+      (await resolved.getAttribute("data-folded")) === "true",
+    );
   },
 };
 
@@ -606,6 +694,14 @@ for (const [name, run] of Object.entries(groups)) {
     threads.locator('[role="option"][aria-selected="true"]').first().innerText();
   const panel = (label) => page.locator(`button[aria-pressed][aria-label="${label}"]`);
   const dialog = page.locator('[role="dialog"][aria-modal="true"]');
+  /** Opens the palette on its notes scope: ⌘K, a query, then Tab. */
+  const openNotes = async () => {
+    await page.keyboard.press("Meta+k");
+    await dialog.waitFor();
+    await page.keyboard.type("note");
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(150);
+  };
   /** The focused element: tag | data-slot | aria-label | placeholder | role. */
   const active = () =>
     page.evaluate(() => {
@@ -638,6 +734,7 @@ for (const [name, run] of Object.entries(groups)) {
       panel,
       active,
       dialog,
+      openNotes,
       origin,
     });
   } catch (error) {

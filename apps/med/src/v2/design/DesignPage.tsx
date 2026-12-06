@@ -6,6 +6,7 @@ import { V2Icon } from "@/v2/theme/icons";
 import { ThemeScope } from "@/v2/theme/ThemeScope";
 import type { MedThemeMode } from "@/v2/theme/tokens";
 import { font, tokens } from "@/v2/theme/tokens.stylex";
+import { TooltipLayer } from "@/v2/primitives/Tooltip";
 
 type ThemeStage = MedThemeMode | "split";
 
@@ -77,6 +78,7 @@ export default function DesignPage() {
           <ElementsTab theme={outerTheme} />
         )}
       </div>
+      <TooltipLayer />
     </ThemeScope>
   );
 }

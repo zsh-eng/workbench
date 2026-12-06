@@ -10,6 +10,7 @@ import { V2Icon } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
 import { diffLine } from "@/v2/theme/markers.stylex";
 import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
+import { tooltip } from "@/v2/primitives/Tooltip";
 
 /** One file of a diff: its header, the hunk header, the lines, the comment draft and the comment cards. */
 export function HunkBlock({
@@ -113,11 +114,11 @@ export function HunkBlock({
                       type="button"
                       data-open={draftOpen ? "true" : "false"}
                       aria-label={`Comment on ${file.path}:${lineNumber}`}
-                      title={
+                      {...tooltip(
                         commentMode === "github"
                           ? `Add GitHub review comment on line ${lineNumber}`
-                          : `Add agent note on line ${lineNumber}`
-                      }
+                          : `Add agent note on line ${lineNumber}`,
+                      )}
                       onClick={() =>
                         setDraftTarget(
                           draftTarget?.row === index ? null : { row: index, line: lineNumber },

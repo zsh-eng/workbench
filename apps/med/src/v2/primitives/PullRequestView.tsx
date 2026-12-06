@@ -147,56 +147,36 @@ export function PullRequestView({
                         styles.dotChanges,
                     )}
                   />
-                  {event.kind === "commits" && (
-                    <div>
-                      <div {...stylex.props(styles.pushed)}>
-                        Pushed {event.commits.length}{" "}
-                        {event.commits.length === 1 ? "commit" : "commits"} · {event.at}
+                  <div {...stylex.props(styles.eventHead)}>
+                    {event.kind !== "commits" && (
+                      <span {...stylex.props(styles.eventAuthor)}>
+                        @{event.kind === "force-push" ? event.actor : event.author}
+                      </span>
+                    )}
+                    <span
+                      {...stylex.props(
+                        styles.eventWhat,
+                        event.kind === "review" &&
+                          event.verdict === "CHANGES_REQUESTED" &&
+                          styles.verdictChanges,
+                        event.kind === "review" &&
+                          event.verdict === "APPROVED" &&
+                          styles.verdictApproved,
+                      )}
+                    >
+                      {eventWords(event)}
+                    </span>
+                    <span {...stylex.props(styles.eventTime)}>{event.at}</span>
+                  </div>
+                  {event.kind === "commits" &&
+                    event.commits.map((commit) => (
+                      <div key={commit.sha} {...stylex.props(styles.pushedCommit)}>
+                        <span {...stylex.props(styles.pushedMessage)}>{commit.message}</span>
+                        <span {...stylex.props(text.mono, styles.sha)}>{commit.shortSha}</span>
                       </div>
-                      <div {...stylex.props(styles.pushedCommits)}>
-                        {event.commits.map((commit) => (
-                          <div key={commit.sha} {...stylex.props(styles.pushedCommit)}>
-                            <V2Icon name="commit" size={13} xstyle={styles.commitIcon} />
-                            <span {...stylex.props(styles.pushedMessage)}>{commit.message}</span>
-                            <span {...stylex.props(text.mono, styles.pushedSha)}>
-                              {commit.shortSha}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {event.kind === "review" && (
-                    <div {...stylex.props(styles.reviewCard)}>
-                      <div
-                        {...stylex.props(styles.reviewHead, !!event.body && styles.reviewHeadRule)}
-                      >
-                        <span {...stylex.props(styles.reviewAuthor)}>@{event.author}</span>
-                        <span
-                          {...stylex.props(
-                            styles.verdict,
-                            event.verdict === "APPROVED" && styles.verdictApproved,
-                          )}
-                        >
-                          {event.verdict === "APPROVED"
-                            ? "approved"
-                            : event.verdict === "CHANGES_REQUESTED"
-                              ? "requested changes"
-                              : "commented"}
-                        </span>
-                        <span {...stylex.props(styles.reviewTime)}>{event.at}</span>
-                      </div>
-                      {event.body && <div {...stylex.props(styles.reviewBody)}>{event.body}</div>}
-                    </div>
-                  )}
-                  {event.kind === "comment" && (
-                    <div {...stylex.props(styles.commentCard)}>
-                      <div {...stylex.props(styles.commentHead)}>
-                        <span {...stylex.props(styles.commentAuthor)}>@{event.author}</span>
-                        <span {...stylex.props(styles.commentTime)}>{event.at}</span>
-                      </div>
-                      <div {...stylex.props(styles.commentBody)}>{event.body}</div>
-                    </div>
+                    ))}
+                  {(event.kind === "review" || event.kind === "comment") && event.body && (
+                    <div {...stylex.props(styles.eventBody)}>{event.body}</div>
                   )}
                 </div>
               ))}
@@ -204,13 +184,12 @@ export function PullRequestView({
               {localComments.map((comment) => (
                 <div key={comment.id} {...stylex.props(styles.event)}>
                   <span {...stylex.props(styles.dot, styles.dotLocal)} />
-                  <div {...stylex.props(styles.commentCard)}>
-                    <div {...stylex.props(styles.commentHead)}>
-                      <span {...stylex.props(styles.commentAuthor)}>@{comment.author}</span>
-                      <span {...stylex.props(styles.commentTime)}>{comment.at}</span>
-                    </div>
-                    <div {...stylex.props(styles.commentBody)}>{comment.body}</div>
+                  <div {...stylex.props(styles.eventHead)}>
+                    <span {...stylex.props(styles.eventAuthor)}>@{comment.author}</span>
+                    <span {...stylex.props(styles.eventWhat)}>commented</span>
+                    <span {...stylex.props(styles.eventTime)}>{comment.at}</span>
                   </div>
+                  <div {...stylex.props(styles.eventBody)}>{comment.body}</div>
                 </div>
               ))}
             </div>
@@ -262,10 +241,10 @@ export function PullRequestView({
             )}
           </div>
 
-          {/* Right status card matching PullRequestView.tsx */}
+          {/* The status column: reviewers, then checks */}
           <aside {...stylex.props(styles.status)}>
-            <div {...stylex.props(styles.statusSection)}>
-              <div {...stylex.props(styles.reviewersTitle)}>Reviewers</div>
+            <div>
+              <div {...stylex.props(styles.statusTitle)}>Reviewers</div>
               <div {...stylex.props(styles.reviewers)}>
                 {pr.reviewers.map((rev) => (
                   <div key={rev.login} {...stylex.props(styles.reviewer)}>
@@ -288,9 +267,9 @@ export function PullRequestView({
               </div>
             </div>
 
-            <div {...stylex.props(styles.statusSection, styles.statusSectionRule)}>
-              <div {...stylex.props(styles.checksHead)}>
-                <span {...stylex.props(styles.checksTitle)}>Checks</span>
+            <div>
+              <div {...stylex.props(styles.statusTitle, styles.checksHead)}>
+                <span>Checks</span>
                 <span
                   {...stylex.props(
                     text.num,
@@ -367,12 +346,11 @@ export function PullRequestView({
         <div {...stylex.props(styles.commits)}>
           {pr.commits.map((commit, idx) => (
             <div key={commit.sha} {...stylex.props(styles.commit, idx > 0 && styles.commitRule)}>
-              <V2Icon name="commit" size={14} xstyle={styles.commitIcon} />
               <span {...stylex.props(styles.commitMessage)}>{commit.message}</span>
               <span {...stylex.props(styles.commitMeta)}>
                 @{commit.author} · {commit.authoredAt}
               </span>
-              <span {...stylex.props(text.mono, styles.commitSha)}>{commit.shortSha}</span>
+              <span {...stylex.props(text.mono, styles.sha)}>{commit.shortSha}</span>
             </div>
           ))}
         </div>
@@ -381,11 +359,29 @@ export function PullRequestView({
   );
 }
 
+/** What happened, in the words that follow the author's name. */
+function eventWords(event: PullRequestDetail["timeline"][number]) {
+  switch (event.kind) {
+    case "commits":
+      return `Pushed ${event.commits.length} ${event.commits.length === 1 ? "commit" : "commits"}`;
+    case "review":
+      return event.verdict === "APPROVED"
+        ? "approved"
+        : event.verdict === "CHANGES_REQUESTED"
+          ? "requested changes"
+          : "commented";
+    case "comment":
+      return "commented";
+    case "force-push":
+      return `force-pushed ${event.beforeSha.slice(0, 7)} → ${event.afterSha.slice(0, 7)}`;
+  }
+}
+
 const styles = stylex.create({
-  page: { display: "flex", flexDirection: "column", gap: 16 },
+  page: { display: "flex", flexDirection: "column", gap: 18 },
 
   // The header: where the pull request lives, its title, its state in a line.
-  header: { display: "flex", flexDirection: "column", gap: 7 },
+  header: { display: "flex", flexDirection: "column", gap: 8 },
   headerRow: {
     display: "flex",
     alignItems: "flex-start",
@@ -437,60 +433,63 @@ const styles = stylex.create({
   removed: { color: tokens.red },
   fileCount: { color: tokens.faint },
 
+  // Every part starts at the page's left edge: the title, the tabs' words,
+  // the description, the timeline's dots and the comment field. The
+  // timeline's text is one step in, at 24px.
   tabs: {
     display: "flex",
     alignItems: "center",
-    gap: 4,
+    gap: 22,
     borderBottomWidth: 1,
     borderBottomStyle: "solid",
     borderBottomColor: tokens.line,
   },
+  // The line under the open tab is as wide as its words.
   tab: {
-    paddingBlock: 7,
-    paddingInline: 11,
+    paddingTop: 6,
+    paddingInline: 0,
+    paddingBottom: 9,
+    marginBottom: -1,
     borderWidth: 0,
     borderBottomWidth: 1.5,
     borderBottomStyle: "solid",
     borderBottomColor: "transparent",
     backgroundColor: "transparent",
-    color: tokens.muted,
+    color: { default: tokens.muted, ":hover": tokens.text },
     fontFamily: font.ui,
     fontSize: 12.5,
-    fontWeight: 450,
+    // One weight, open or not: the tabs do not move when one opens.
+    fontWeight: 500,
     cursor: "pointer",
   },
-  tabActive: {
-    borderBottomColor: tokens.text,
-    color: tokens.text,
-    fontWeight: 550,
-  },
+  tabActive: { borderBottomColor: tokens.text, color: tokens.text },
 
-  // Overview: the description and the timeline, with the status card beside them.
+  // Overview: the description and the timeline, with the status column beside them.
   overview: {
     display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr) 248px",
-    gap: 20,
+    gridTemplateColumns: "minmax(0, 1fr) 232px",
+    columnGap: 40,
     alignItems: "start",
+    paddingTop: 8,
   },
-  main: { display: "flex", flexDirection: "column", gap: 18, minWidth: 0 },
-  description: {
-    paddingBlock: 14,
-    paddingInline: 16,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: tokens.line,
-    backgroundColor: tokens.panel,
-  },
+  main: { display: "flex", flexDirection: "column", gap: 28, minWidth: 0 },
+  // Plain text on the page: no card.
+  description: { minWidth: 0 },
+  // The rail goes through the dots' centres; a dot's left edge is the page's.
   timeline: {
     display: "flex",
     flexDirection: "column",
-    paddingLeft: 14,
+    marginLeft: 4,
     borderLeftWidth: 1,
     borderLeftStyle: "solid",
-    borderLeftColor: tokens.lineStrong,
+    borderLeftColor: tokens.line,
   },
-  event: { position: "relative", paddingLeft: 16, paddingBottom: 16 },
+  // The rail ends with the last event.
+  event: {
+    position: "relative",
+    paddingLeft: 19,
+    paddingBottom: { default: 20, ":last-child": 0 },
+  },
   dot: {
     position: "absolute",
     left: -4.5,
@@ -504,52 +503,30 @@ const styles = stylex.create({
   dotApproved: { backgroundColor: tokens.green },
   dotChanges: { backgroundColor: tokens.warning },
   dotLocal: { backgroundColor: tokens.accent },
-  pushed: { fontSize: 12, color: tokens.faint, marginBottom: 6 },
-  pushedCommits: { display: "flex", flexDirection: "column", gap: 4 },
-  pushedCommit: { display: "flex", alignItems: "center", gap: 8, fontSize: 12.5 },
-  pushedMessage: { flex: "1", color: tokens.text },
-  pushedSha: { fontSize: 11.5, color: tokens.faint },
-  commitIcon: { color: tokens.faint },
-  reviewCard: {
-    borderRadius: 10,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: tokens.ghBorder,
-    backgroundColor: tokens.ghBg,
-    overflow: "hidden",
-  },
-  reviewHead: {
-    paddingBlock: 7,
-    paddingInline: 12,
-    backgroundColor: tokens.ghHead,
+  // One line for each event: who and what, and the time at the right edge.
+  eventHead: {
     display: "flex",
-    alignItems: "center",
-    gap: 8,
-    fontSize: 12,
+    alignItems: "baseline",
+    gap: 6,
+    fontSize: 12.5,
+    lineHeight: "20px",
   },
-  reviewHeadRule: {
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: tokens.line,
+  eventAuthor: { fontWeight: 550, color: tokens.text },
+  eventWhat: { color: tokens.muted },
+  verdictChanges: { color: tokens.warning, fontWeight: 500 },
+  verdictApproved: { color: tokens.green, fontWeight: 500 },
+  eventTime: { marginLeft: "auto", paddingLeft: 12, fontSize: 11.5, color: tokens.faint },
+  eventBody: { marginTop: 2, fontSize: 13, lineHeight: "20px", color: tokens.text },
+  pushedCommit: {
+    display: "flex",
+    alignItems: "baseline",
+    gap: 12,
+    marginTop: 2,
+    fontSize: 13,
+    lineHeight: "20px",
   },
-  reviewAuthor: { fontWeight: 550 },
-  verdict: { fontWeight: 500, color: tokens.warning },
-  verdictApproved: { color: tokens.green },
-  reviewTime: { marginLeft: "auto", fontSize: 11, color: tokens.faint },
-  reviewBody: { paddingBlock: 9, paddingInline: 12, fontSize: 13, lineHeight: "20px" },
-  commentCard: {
-    borderRadius: 10,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: tokens.ghBorder,
-    backgroundColor: tokens.ghBg,
-    paddingBlock: 9,
-    paddingInline: 12,
-  },
-  commentHead: { display: "flex", alignItems: "center", gap: 6, marginBottom: 4 },
-  commentAuthor: { fontSize: 12, fontWeight: 550 },
-  commentTime: { fontSize: 11, color: tokens.faint },
-  commentBody: { fontSize: 13, lineHeight: "20px" },
+  pushedMessage: { flex: "1", minWidth: 0, color: tokens.text },
+  sha: { flexShrink: 0, fontSize: 11.5, color: tokens.faint },
   composer: { display: "flex", alignItems: "center", gap: 8 },
   input: {
     flex: "1",
@@ -567,39 +544,27 @@ const styles = stylex.create({
     outline: "none",
   },
 
-  // The status card: reviewers, then checks.
-  status: {
-    display: "flex",
-    flexDirection: "column",
-    paddingBlock: 4,
-    paddingInline: 14,
-    borderRadius: 10,
-    boxShadow: `inset 0 0 0 1px ${tokens.line}`,
+  // The status column: reviewers, then checks. Plain lists under small titles.
+  status: { display: "flex", flexDirection: "column", gap: 24 },
+  statusTitle: {
+    marginBottom: 6,
+    fontSize: 12,
+    fontWeight: 500,
+    lineHeight: "20px",
+    color: tokens.muted,
   },
-  statusSection: { paddingBlock: 10 },
-  statusSectionRule: {
-    borderTopWidth: 1,
-    borderTopStyle: "solid",
-    borderTopColor: tokens.line,
-  },
-  reviewersTitle: { fontSize: 12, fontWeight: 550, marginBottom: 6 },
-  reviewers: { display: "flex", flexDirection: "column", gap: 5 },
+  reviewers: { display: "flex", flexDirection: "column", gap: 4 },
   reviewer: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
+    minHeight: 24,
     fontSize: 12.5,
   },
   reviewerState: { fontSize: 11.5, fontWeight: 500, color: tokens.faint },
   reviewerApproved: { color: tokens.green },
   reviewerChanges: { color: tokens.warning },
-  checksHead: {
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 6,
-  },
-  checksTitle: { fontSize: 12, fontWeight: 550 },
+  checksHead: { display: "flex", alignItems: "center", justifyContent: "space-between" },
   checksCount: { fontSize: 11.5 },
   checksPassed: { color: tokens.green },
   checksFailed: { color: tokens.red },
@@ -622,7 +587,7 @@ const styles = stylex.create({
   checkPassed: { color: tokens.green },
   checkFailed: { color: tokens.red },
   checkPending: { color: tokens.warning },
-  checkName: { flex: "1", minWidth: 0 },
+  checkName: { flex: "1", minWidth: 0, fontSize: 12.5 },
   checkDuration: { fontSize: 11, color: tokens.faint },
   log: {
     marginTop: 4,
@@ -641,27 +606,21 @@ const styles = stylex.create({
 
   files: { display: "flex", flexDirection: "column", gap: 12 },
 
-  commits: {
-    borderRadius: 10,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: tokens.line,
-    overflow: "hidden",
-  },
+  // Rows with a hairline between them; no frame.
+  commits: { display: "flex", flexDirection: "column", paddingTop: 2 },
   commit: {
     display: "flex",
-    alignItems: "center",
-    gap: 10,
-    paddingBlock: 9,
-    paddingInline: 14,
-    fontSize: 12.5,
+    alignItems: "baseline",
+    gap: 12,
+    paddingBlock: 10,
+    fontSize: 13,
+    lineHeight: "20px",
   },
   commitRule: {
     borderTopWidth: 1,
     borderTopStyle: "solid",
     borderTopColor: tokens.line,
   },
-  commitMessage: { flex: "1", fontWeight: 480 },
+  commitMessage: { flex: "1", minWidth: 0 },
   commitMeta: { fontSize: 12, color: tokens.faint },
-  commitSha: { fontSize: 11.5, color: tokens.muted },
 });
