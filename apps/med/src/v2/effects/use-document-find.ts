@@ -92,22 +92,35 @@ function matchesIn(root: Element, pattern: RegExp, most: number, also = -1): Fou
       if (asked) found.at = range;
     }
   };
-  const walker = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  // The words before and after a line break, or a part that is left out, are not one text.
+  let cut = false;
+  const walker = root.ownerDocument.createTreeWalker(
+    root,
+    NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+  );
   while (walker.nextNode()) {
-    const node = walker.currentNode as Text;
+    if (!(walker.currentNode instanceof Text)) {
+      if ((walker.currentNode as Element).localName === "br") cut = true;
+      continue;
+    }
+    const node = walker.currentNode;
     const parent = node.parentElement;
     if (!node.length || !parent) continue;
     // A closed thread is a button, and its words are words: only what is
     // inside `root` is left out.
     const left = parent.closest(SKIP);
-    if (left && root.contains(left)) continue;
+    if (left && root.contains(left)) {
+      cut = true;
+      continue;
+    }
     // A match is in one block: the words of two blocks are not one text.
     const within = parent.closest(BLOCK);
-    if (nodes.length > 0 && within !== block) {
+    if (nodes.length > 0 && (cut || within !== block)) {
       read();
       nodes = [];
       text = "";
     }
+    cut = false;
     block = within;
     nodes.push({ node, start: text.length });
     // The end of a line of the file's text shows as a space, but not in code.

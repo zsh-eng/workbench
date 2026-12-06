@@ -107,11 +107,12 @@ function DiffFile({
   const [chosen, setChosen] = useState<boolean>();
   const holdsActive = threads.some((thread) => thread.id === wiring.active);
   const open = file !== undefined && (holdsActive || (chosen ?? file.unifiedLineCount <= LONG));
-  // A move to a match opens the file. The reader can close it after that.
-  const [went, setWent] = useState(found);
-  if (found !== went) {
+  // A move to a match opens the file, once for a move: the reader can close
+  // it after that, and it stays closed until the next move.
+  const [went, setWent] = useState<number>();
+  if (found !== undefined && found !== went) {
     setWent(found);
-    if (found !== undefined) setChosen(true);
+    setChosen(true);
   }
   const [draft, setDraft] = useState<CommentAnchor>();
   const [place, near] = useNearView<HTMLDivElement>(SCROLLER);

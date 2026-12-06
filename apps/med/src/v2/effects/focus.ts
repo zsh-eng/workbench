@@ -63,7 +63,9 @@ export function focusAndSelectWhileMounted(node: HTMLInputElement | null) {
   return () => {
     const now = document.activeElement;
     const here = !now || now === document.body || Boolean(node.parentElement?.contains(now));
-    if (here && before instanceof HTMLElement && before.isConnected) before.focus();
+    // The page stays where the reader has it: the element can be far from there.
+    if (here && before instanceof HTMLElement && before.isConnected)
+      before.focus({ preventScroll: true });
   };
 }
 

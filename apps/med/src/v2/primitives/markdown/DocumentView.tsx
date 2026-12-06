@@ -208,18 +208,24 @@ export function DocumentView({
   const [moved, setMoved] = useState<{ go: number; first: string; aim: string; index: number }>();
   const kept = moved?.go === find.go ? moved : undefined;
   const wanted = kept
-    ? (indexOfAim(places, JSON.parse(kept.aim) as FindAim) ?? kept.index)
+    ? ((kept.aim ? indexOfAim(places, JSON.parse(kept.aim) as FindAim) : undefined) ?? kept.index)
     : (find.hit ?? firstMatchFrom(places, find.from));
   const at = Math.max(0, Math.min(wanted, total - 1));
   // Before the prose is counted, a number is of another match: the reader is on none.
   const on = counted ? aimAt(places, at) : undefined;
   // The same object while the reader is on the same match.
   const aim = on ? JSON.stringify(on) : "";
-  if (aim && (kept?.aim !== aim || kept.index !== at))
-    setMoved({ go: find.go, first: kept?.first ?? aim, aim, index: at });
+  // A move that found nothing is kept too (`first` is empty), when all the
+  // page's text is read: a match that a later text has is not one that the
+  // reader went to.
+  if (pattern && counted && (aim || !diffsLoading) && (kept?.aim !== aim || kept.index !== at))
+    setMoved({ go: find.go, first: kept ? kept.first : aim, aim, index: at });
   const target = useMemo(() => (aim ? (JSON.parse(aim) as FindAim) : undefined), [aim]);
-  // The match is the one that the reader went to, not one that a new text put in its place.
-  const went = target !== undefined && kept?.first === aim;
+  // The match that the reader's move went to, while the reader is on it: its
+  // file opens. It is the same object in the render that counts a new text
+  // again, and it is none when a new text put another match in its place.
+  const first = kept?.first && kept.aim === kept.first ? kept.first : "";
+  const went = useMemo(() => (first ? (JSON.parse(first) as FindAim) : undefined), [first]);
   const painted = useDocumentFind(scroller, pattern, drawn, target, find.go, setProse);
   const matches = useMemo(
     () => (pattern ? contentsMatches(page, places) : undefined),
@@ -551,8 +557,8 @@ export function DocumentView({
                       diffs={diffs!}
                       loading={diffsLoading}
                       found={
-                        went && target.kind === "code" && target.row === row
-                          ? { path: target.path, go: find.go }
+                        went?.kind === "code" && went.row === row
+                          ? { path: went.path, go: find.go }
                           : undefined
                       }
                       threads={threads}

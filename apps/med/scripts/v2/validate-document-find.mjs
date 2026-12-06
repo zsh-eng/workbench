@@ -185,6 +185,22 @@ export async function documentFindChecks({ page, check }) {
     `${await count()}; ${JSON.stringify(far)}`,
   );
 
+  // The reader closes that file. The page draws again (a thread opens, as it
+  // does for a new text of the file): the file stays closed, with no move.
+  await long.locator("button").first().click();
+  await view.locator('[data-comment-thread="c3"]').first().click();
+  await settle(500);
+  const stays = await long.locator("button").first().getAttribute("aria-expanded");
+  await page.keyboard.press("Escape");
+  await settle(300);
+  check(
+    "find: a file that the reader closed stays closed when the page draws again",
+    stays === "false" &&
+      (await long.locator("button").first().getAttribute("aria-expanded")) === "false" &&
+      (await count()) === "1 of 1",
+    `aria-expanded ${stays}; ${await count()}`,
+  );
+
   // 6. Words of a reply in a closed thread: the step to them opens the thread.
   await field.fill("link to another volume");
   await until(async () => (await count()) === "1 of 1");
