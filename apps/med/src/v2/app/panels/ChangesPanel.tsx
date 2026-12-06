@@ -28,6 +28,7 @@ export function ChangesPanel({ thread, changes }: ChangesPanelProps) {
       baseRef={thread.base ?? "HEAD"}
       headRef={thread.branch ?? "working"}
       files={changes.changesFiles}
+      diffs={changes.changesDiffs}
     />
   );
 }

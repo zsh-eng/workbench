@@ -7,6 +7,7 @@ import {
   githubReviewReducer,
   type AgentCommentThread,
 } from "@/v2/behaviors/comments";
+import { patchOfFiles } from "@/v2/behaviors/diff";
 import { diffsOfPatch } from "@/v2/behaviors/diff-lines";
 import { createSidebarListState, sidebarListReducer } from "@/v2/behaviors/sidebar-list";
 import { createTokenInputState, tokenInputReducer } from "@/v2/behaviors/token-input";
@@ -157,6 +158,8 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
   const [commented, setCommented] = useState(SAMPLE_COMMENTED_DOCUMENT);
   const [review, setReview] = useState(SAMPLE_REVIEW_FILE);
   const reviewDiffs = useMemo(() => diffsOfPatch(SAMPLE_REVIEW_PATCH), []);
+  // The sample files have no patch: Pierre reads one that is made from them.
+  const sampleDiffs = useMemo(() => diffsOfPatch(patchOfFiles(SAMPLE_DIFF_FILES)), []);
   const replyTimersRef = useRef<number[]>([]);
 
   useUnmount(() => {
@@ -474,6 +477,7 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
               baseRef="main"
               headRef="feat/v2-clean-slate"
               files={branchFiles}
+              diffs={sampleDiffs}
               onToggleStage={(path) =>
                 setBranchFiles((prev) =>
                   prev.map((f) => (f.path === path ? { ...f, staged: !f.staged } : f)),
@@ -485,7 +489,9 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
             />
           )}
 
-          {diffMode === "commit" && <CommitDiffView commit={SAMPLE_COMMIT_DIFF} />}
+          {diffMode === "commit" && (
+            <CommitDiffView commit={SAMPLE_COMMIT_DIFF} diffs={sampleDiffs} />
+          )}
 
           <div {...stylex.props(styles.caption)}>
             <strong {...stylex.props(styles.captionTitle)}>Diffs</strong>

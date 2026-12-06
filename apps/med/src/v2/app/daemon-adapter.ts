@@ -399,6 +399,23 @@ function mapFileStatus(status: string | undefined): DiffFile["status"] {
   return "modified";
 }
 
+/**
+ * A path as Git writes it in quotes, which it does for a name that is not
+ * ASCII: `"caf\303\251.md"` is `café.md`. A path with no quotes is as it is.
+ */
+function unquotedPath(path: string): string {
+  if (!/^".*"$/.test(path)) return path;
+  const bytes: number[] = [];
+  const encoder = new TextEncoder();
+  const escapes: Record<string, number> = { n: 10, t: 9, r: 13, a: 7, b: 8, f: 12, v: 11 };
+  for (const [part, escaped] of path.slice(1, -1).matchAll(/\\([0-7]{3}|.)|[^\\]+/g)) {
+    if (escaped === undefined) bytes.push(...encoder.encode(part));
+    else if (escaped.length === 3) bytes.push(Number.parseInt(escaped, 8));
+    else bytes.push(escapes[escaped] ?? escaped.charCodeAt(0));
+  }
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
 /** Parses a unified git patch into v2 DiffFile entries for BranchDiffView / GuidedReviewView. */
 export function parseUnifiedPatchToDiffFiles(
   patch: string,
@@ -422,8 +439,9 @@ export function parseUnifiedPatchToDiffFiles(
   for (const section of sections) {
     const rawLines = section.split("\n");
     const header = rawLines[0] ?? "";
+    const quoted = /^"a\/(?:[^"\\]|\\.)*" ("b\/(?:[^"\\]|\\.)*")\s*$/.exec(header);
     const pathMatch = /a\/(.+?)\s+b\/(.+)$/.exec(header);
-    let path = pathMatch?.[2] ?? "";
+    let path = quoted ? unquotedPath(quoted[1]!).slice(2) : (pathMatch?.[2] ?? "");
     let isNew = false;
     let isDeleted = false;
     let hunkHeader = "";
@@ -444,8 +462,13 @@ export function parseUnifiedPatchToDiffFiles(
         isDeleted = true;
         continue;
       }
+      if (line.startsWith('+++ "b/')) {
+        path = unquotedPath(line.slice(4).trimEnd()).slice(2);
+        continue;
+      }
       if (line.startsWith("+++ b/")) {
-        path = line.slice(6);
+        // Git ends a path that has a space with a tab.
+        path = line.slice(6).replace(/\t$/, "");
         continue;
       }
       if (line.startsWith("--- ") || line.startsWith("+++ ") || line.startsWith("index ")) {

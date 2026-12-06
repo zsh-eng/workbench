@@ -1,8 +1,10 @@
+import type { FileDiffMetadata } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, useState } from "react";
 import type { DiffFile, DiffLine } from "@/v2/behaviors/diff";
 import type { AgentCommentThread, GitHubCommentThread } from "@/v2/behaviors/comments";
 import { focusOnMount } from "@/v2/effects/focus";
+import { DiffLines } from "@/v2/primitives/code/DiffLines";
 import { AgentCommentCard, GitHubCommentCard } from "@/v2/primitives/CommentCards";
 import { Button } from "@/v2/primitives/controls";
 import { highlightCodeLine } from "@/v2/primitives/diff/highlight";
@@ -12,9 +14,18 @@ import { diffLine } from "@/v2/theme/markers.stylex";
 import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 import { tooltip } from "@/v2/primitives/Tooltip";
 
-/** One file of a diff: its header, the hunk header, the lines, the comment draft and the comment cards. */
+/**
+ * One file of a diff: its header, the hunk header, the lines, the comment
+ * draft and the comment cards.
+ *
+ * With `diff`, the file's diff as Pierre read it from the patch, Pierre draws
+ * the lines: each hunk, with the lines between them folded. Give it for a
+ * diff that takes no comments. A diff with comment cards on its lines draws
+ * the lines of `file` itself.
+ */
 export function HunkBlock({
   file,
+  diff,
   commentMode,
   agentComments,
   githubComments,
@@ -29,6 +40,7 @@ export function HunkBlock({
   onToggleStage,
 }: {
   file: DiffFile;
+  diff?: FileDiffMetadata;
   commentMode?: "agent" | "github" | "none";
   agentComments?: readonly AgentCommentThread[];
   githubComments?: readonly GitHubCommentThread[];
@@ -45,9 +57,10 @@ export function HunkBlock({
   const [draftTarget, setDraftTarget] = useState<{ row: number; line: number } | null>(null);
   const [draftBody, setDraftBody] = useState("");
 
+  const pierre = diff !== undefined && (commentMode ?? "none") === "none";
   const highlighted = useMemo(
-    () => file.lines.map((line) => highlightCodeLine(line.text)),
-    [file.lines],
+    () => (pierre ? [] : file.lines.map((line) => highlightCodeLine(line.text))),
+    [pierre, file.lines],
   );
 
   const submitDraft = () => {
@@ -82,116 +95,124 @@ export function HunkBlock({
         )}
       </div>
 
-      {/* Hunk header */}
-      <div {...stylex.props(text.mono, styles.hunkHeader)}>{file.hunkHeader}</div>
+      {pierre ? (
+        <DiffLines file={diff} />
+      ) : (
+        <>
+          {/* Hunk header */}
+          <div {...stylex.props(text.mono, styles.hunkHeader)}>{file.hunkHeader}</div>
 
-      {/* Code lines — hover-revealed + comment affordance */}
-      <div {...stylex.props(text.mono, styles.lines)}>
-        {file.lines.map((line, index) => {
-          const lineNumber = line.newLine ?? line.oldLine ?? index + 1;
-          const isNewSide = line.kind !== "del";
-          const matchingAgent = isNewSide
-            ? (agentComments ?? []).filter((c) => c.path === file.path && c.line === lineNumber)
-            : [];
-          const matchingGitHub = isNewSide
-            ? (githubComments ?? []).filter((c) => c.path === file.path && c.line === lineNumber)
-            : [];
-          const prefix = line.kind === "add" ? "+" : line.kind === "del" ? "−" : " ";
-          const draftOpen = draftTarget?.row === index;
-          const canComment =
-            isNewSide &&
-            (commentMode === "agent" ||
-              (commentMode === "github" && Boolean(githubConnectorReady)));
+          {/* Code lines — hover-revealed + comment affordance */}
+          <div {...stylex.props(text.mono, styles.lines)}>
+            {file.lines.map((line, index) => {
+              const lineNumber = line.newLine ?? line.oldLine ?? index + 1;
+              const isNewSide = line.kind !== "del";
+              const matchingAgent = isNewSide
+                ? (agentComments ?? []).filter((c) => c.path === file.path && c.line === lineNumber)
+                : [];
+              const matchingGitHub = isNewSide
+                ? (githubComments ?? []).filter(
+                    (c) => c.path === file.path && c.line === lineNumber,
+                  )
+                : [];
+              const prefix = line.kind === "add" ? "+" : line.kind === "del" ? "−" : " ";
+              const draftOpen = draftTarget?.row === index;
+              const canComment =
+                isNewSide &&
+                (commentMode === "agent" ||
+                  (commentMode === "github" && Boolean(githubConnectorReady)));
 
-          return (
-            <div key={index}>
-              <div {...stylex.props(styles.line, lineStyles[line.kind], diffLine)}>
-                <span {...stylex.props(styles.lineNumber)}>{line.oldLine ?? ""}</span>
-                <span {...stylex.props(styles.lineNumber)}>{line.newLine ?? ""}</span>
-                <span {...stylex.props(styles.commentSlot)}>
-                  {canComment && (
-                    <button
-                      type="button"
-                      data-open={draftOpen ? "true" : "false"}
-                      aria-label={`Comment on ${file.path}:${lineNumber}`}
-                      {...tooltip(
-                        commentMode === "github"
-                          ? `Add GitHub review comment on line ${lineNumber}`
-                          : `Add agent note on line ${lineNumber}`,
+              return (
+                <div key={index}>
+                  <div {...stylex.props(styles.line, lineStyles[line.kind], diffLine)}>
+                    <span {...stylex.props(styles.lineNumber)}>{line.oldLine ?? ""}</span>
+                    <span {...stylex.props(styles.lineNumber)}>{line.newLine ?? ""}</span>
+                    <span {...stylex.props(styles.commentSlot)}>
+                      {canComment && (
+                        <button
+                          type="button"
+                          data-open={draftOpen ? "true" : "false"}
+                          aria-label={`Comment on ${file.path}:${lineNumber}`}
+                          {...tooltip(
+                            commentMode === "github"
+                              ? `Add GitHub review comment on line ${lineNumber}`
+                              : `Add agent note on line ${lineNumber}`,
+                          )}
+                          onClick={() =>
+                            setDraftTarget(
+                              draftTarget?.row === index ? null : { row: index, line: lineNumber },
+                            )
+                          }
+                          {...stylex.props(styles.addButton, draftOpen && styles.addButtonOpen)}
+                        >
+                          <V2Icon name="plus" size={10} />
+                        </button>
                       )}
-                      onClick={() =>
-                        setDraftTarget(
-                          draftTarget?.row === index ? null : { row: index, line: lineNumber },
-                        )
-                      }
-                      {...stylex.props(styles.addButton, draftOpen && styles.addButtonOpen)}
+                    </span>
+                    <span {...stylex.props(styles.prefix, prefixStyles[line.kind])}>{prefix}</span>
+                    <span {...stylex.props(styles.code)}>{highlighted[index]}</span>
+                  </div>
+
+                  {draftTarget?.row === index && (
+                    <div
+                      {...stylex.props(
+                        styles.draft,
+                        commentMode === "github" ? styles.draftGitHub : styles.draftAgent,
+                      )}
                     >
-                      <V2Icon name="plus" size={10} />
-                    </button>
+                      <input
+                        ref={focusOnMount}
+                        type="text"
+                        value={draftBody}
+                        onChange={(event) => setDraftBody(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") submitDraft();
+                          if (event.key === "Escape") setDraftTarget(null);
+                        }}
+                        placeholder={
+                          commentMode === "github"
+                            ? `Add pending GitHub comment on line ${lineNumber}…`
+                            : `Add agent note on line ${lineNumber}…`
+                        }
+                        {...stylex.props(styles.input, styles.draftInput)}
+                      />
+                      <Button variant="primary" onClick={submitDraft}>
+                        {commentMode === "github" ? "Add pending" : "Add note"}
+                      </Button>
+                      <Button variant="ghost" onClick={() => setDraftTarget(null)}>
+                        Cancel
+                      </Button>
+                    </div>
                   )}
-                </span>
-                <span {...stylex.props(styles.prefix, prefixStyles[line.kind])}>{prefix}</span>
-                <span {...stylex.props(styles.code)}>{highlighted[index]}</span>
-              </div>
 
-              {draftTarget?.row === index && (
-                <div
-                  {...stylex.props(
-                    styles.draft,
-                    commentMode === "github" ? styles.draftGitHub : styles.draftAgent,
+                  {(matchingAgent.length > 0 || matchingGitHub.length > 0) && (
+                    <div {...stylex.props(styles.comments)}>
+                      {matchingAgent.map((thread) => (
+                        <AgentCommentCard
+                          key={thread.id}
+                          thread={thread}
+                          onSendToAgent={onSendAgentComment}
+                          onUserReply={onUserReplyAgent}
+                          onToggleResolve={onToggleResolveAgent}
+                        />
+                      ))}
+                      {matchingGitHub.map((thread) => (
+                        <GitHubCommentCard
+                          key={thread.id}
+                          thread={thread}
+                          connectorReady={Boolean(githubConnectorReady)}
+                          onReply={onReplyGitHub}
+                          onToggleResolve={onToggleResolveGitHub}
+                        />
+                      ))}
+                    </div>
                   )}
-                >
-                  <input
-                    ref={focusOnMount}
-                    type="text"
-                    value={draftBody}
-                    onChange={(event) => setDraftBody(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") submitDraft();
-                      if (event.key === "Escape") setDraftTarget(null);
-                    }}
-                    placeholder={
-                      commentMode === "github"
-                        ? `Add pending GitHub comment on line ${lineNumber}…`
-                        : `Add agent note on line ${lineNumber}…`
-                    }
-                    {...stylex.props(styles.input, styles.draftInput)}
-                  />
-                  <Button variant="primary" onClick={submitDraft}>
-                    {commentMode === "github" ? "Add pending" : "Add note"}
-                  </Button>
-                  <Button variant="ghost" onClick={() => setDraftTarget(null)}>
-                    Cancel
-                  </Button>
                 </div>
-              )}
-
-              {(matchingAgent.length > 0 || matchingGitHub.length > 0) && (
-                <div {...stylex.props(styles.comments)}>
-                  {matchingAgent.map((thread) => (
-                    <AgentCommentCard
-                      key={thread.id}
-                      thread={thread}
-                      onSendToAgent={onSendAgentComment}
-                      onUserReply={onUserReplyAgent}
-                      onToggleResolve={onToggleResolveAgent}
-                    />
-                  ))}
-                  {matchingGitHub.map((thread) => (
-                    <GitHubCommentCard
-                      key={thread.id}
-                      thread={thread}
-                      connectorReady={Boolean(githubConnectorReady)}
-                      onReply={onReplyGitHub}
-                      onToggleResolve={onToggleResolveGitHub}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+              );
+            })}
+          </div>
+        </>
+      )}
     </div>
   );
 }

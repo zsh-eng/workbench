@@ -10,6 +10,7 @@
 // page logs an error.
 import { execFileSync } from "node:child_process";
 import { documentChecks } from "./validate-document.mjs";
+import { changesPanelChecks } from "./validate-changes-panel.mjs";
 import { documentFindChecks } from "./validate-document-find.mjs";
 import { reviewFileChecks } from "./validate-review-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
@@ -305,6 +306,9 @@ const groups = {
       `${notif} reads in ${Math.round(span)} s`,
     );
     await page.screenshot({ path: join(out, "flows-end.png") });
+
+    // Last: these change files of the world's checkout.
+    await changesPanelChecks({ page, check, row, panel, out });
   },
 
   /** Focus, the row menu, rename, the filter, find, folds, copy, the new thread, a notice, tooltips, the sidebar toggle, the design page. */

@@ -274,9 +274,33 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
       language loads with its first block; after that a block has its colours
       in its first frame, also while it streams. `text` and code of more
       than 200 000 characters stay plain.
-- [ ] Pierre for code, what is left: the other diff views (`primitives/diff/`,
-      v2's own lines and colours: the guide view, Changes, a commit), and the
-      file view.
+- [x] The Changes panel and a commit's diff draw their lines with Pierre
+      (`primitives/diff/HunkBlock.tsx` with `diff`, `DiffViews.tsx`,
+      `app/use-working-changes.ts`; checks in
+      `scripts/v2/validate-changes-panel.mjs`). Each hunk shows, with the
+      lines between them folded; v2's own lines showed the hunks as one, under
+      the first hunk's header.
+  - The working diff is read again each few seconds while an agent works.
+    `diffsOfPatchAfter` (`behaviors/diff-lines.ts`) keeps the object of each
+    file whose part of the patch is the same, so that file is not parsed
+    again and Pierre does not draw it again: a check counts 0 changes in the
+    open file's lines when another file changes.
+  - In the panel beside a thread the list of files is over the lines (five
+    files high at most, then it scrolls); expanded, it is beside them. Before,
+    the list took half of the panel and the lines had 170px.
+  - The design page's sample files have no patch: `patchOfFiles`
+    (`behaviors/diff.ts`) makes one for Pierre.
+  - The list of files reads a path with a space (Git ends it with a tab) and
+    a quoted path (a name that is not ASCII) as Pierre does; before, the
+    first had the tab in its name and the second was not in the list.
+  - Not seen in a browser: a binary file, a change of mode only, and a file
+    that only moved. Pierre has them with no hunk: a header with nothing
+    under it is what the code gives.
+- [ ] Pierre for code, what is left: the diffs that take comment cards on
+      their lines (classic's guide in the Review panel, a pull request's
+      files) still draw v2's own lines (`HunkBlock` without `diff`); the
+      cards must become Pierre's annotations first, as the review file's
+      threads are. And the file view.
 - [x] Find in the page, ⌘F (`behaviors/document-find.ts`,
       `effects/use-document-find.ts`, `primitives/markdown/DocumentFind.tsx`,
       checks in `scripts/v2/validate-document-find.mjs`). One find for the
@@ -307,9 +331,13 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
   - In a new text of the file the reader stays on their match, by what it is
     in (a row's prose, a line of a file, a thread), not by its number: an
     agent's paragraph with the words before it makes "3 of 7" into "4 of 8".
-    A file opens for a match only on the reader's move.
+    A file opens for a match only on the reader's move, once: the reader
+    can close it, and it stays closed when the page draws again. A move that
+    found nothing is kept as such: a match that a later text has opens no
+    file.
   - Each block of the prose is one text: a match can cross bold text or a
-    link, and the end of a line of a paragraph is a space. All the matches
+    link, and the end of a line of a paragraph is a space. A line break
+    (`<br>`) and a part that find leaves out end the text. All the matches
     are counted; the first 2000 are painted. Two pages on one screen each
     keep their own ranges in the two highlights.
   - A pattern that the Unicode rules refuse (`foo\-bar`, `a{`) is read by
@@ -319,7 +347,10 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
     are counted from their Markdown, so a match in a link's address counts
     and has no paint. A row's prose is known by the row's number: when an
     agent puts a block before it, the reader's match can be another one
-    (the page does not move for it).
+    (the page does not move for it). Not measured: with find open, a new
+    text or a thread that opens is two commits, and each walks the page's
+    drawn text; each file that Pierre draws walks the drawn lines of all.
+    Take a trace on a large review before a claim about speed.
 - [ ] Comments in the file, what is left: a comment on a block, remove a
       comment, the Contents control of a narrow page, a way to select
       words with the keys, and a place in the window (`/v2`) that opens a
@@ -375,6 +406,9 @@ A real review has its file, and the Review panel of `/v2` shows it.
   the way to the guide and back, and Send (the world's fake Claude gets the
   message).
 
+The Med skill (`skills/med/SKILL.md`) says how an agent answers in a review
+file; the send message says it too, for an agent that does not have the skill.
+
 Not done:
 
 - The file of a review that is deleted or archived stays in `review-files/`.
@@ -386,7 +420,6 @@ Not done:
 - Classic does not read the file. The Guide view and classic write notes
   that the file does not get. The next step is one store: either the guide
   view goes from v2, or classic reads the file too.
-- The Med skill does not say the format yet: the send message says it.
 - "Send" always sends. It does not say which threads are new since the last
   send.
 - A write that fails (the host is down, or the block of a new comment

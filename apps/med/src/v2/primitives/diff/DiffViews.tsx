@@ -1,7 +1,9 @@
+import type { FileDiffMetadata } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import type { AgentCommentThread, GitHubCommentThread } from "@/v2/behaviors/comments";
 import type { CommitDiffData, DiffFile, GuidedReviewData } from "@/v2/behaviors/diff";
+import { CodeWorkers } from "@/v2/primitives/code/CodeWorkers";
 import { Button } from "@/v2/primitives/controls";
 import { HunkBlock, inputStyle } from "@/v2/primitives/diff/HunkBlock";
 import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
@@ -89,17 +91,23 @@ export function GuidedReviewView({
 
 /**
  * Diff Type 2: Branch / Working Changes Diff — borderless file list, stage/unstage, commit bar.
+ *
+ * `diffs` is the same patch as Pierre read it, by path: Pierre draws the
+ * lines of the file that it has. Keep a file's object while its diff is the
+ * same (`diffsOfPatchAfter`), and Pierre draws nothing again.
  */
 export function BranchDiffView({
   baseRef,
   headRef,
   files,
+  diffs,
   onToggleStage,
   onCommit,
 }: {
   baseRef: string;
   headRef: string;
   files: readonly DiffFile[];
+  diffs?: ReadonlyMap<string, FileDiffMetadata>;
   onToggleStage?: (path: string) => void;
   onCommit?: (message: string) => void;
 }) {
@@ -108,8 +116,8 @@ export function BranchDiffView({
   const activeFile = files.find((f) => f.path === selectedPath) ?? files[0];
   const stagedCount = files.filter((f) => f.staged).length;
 
-  return (
-    <div data-slot="branch-diff" {...stylex.props(styles.stack)}>
+  const view = (
+    <div data-slot="branch-diff" {...stylex.props(styles.stack, styles.branch)}>
       <div {...stylex.props(styles.branchHeader)}>
         <div {...stylex.props(styles.refs)}>
           <V2Icon name="branch" size={14} xstyle={styles.titleIcon} />
@@ -173,19 +181,32 @@ export function BranchDiffView({
 
         <div {...stylex.props(styles.activeFile)}>
           {activeFile && (
-            <HunkBlock file={activeFile} commentMode="none" onToggleStage={onToggleStage} />
+            <HunkBlock
+              file={activeFile}
+              diff={diffs?.get(activeFile.path)}
+              commentMode="none"
+              onToggleStage={onToggleStage}
+            />
           )}
         </div>
       </div>
     </div>
   );
+  return diffs ? <CodeWorkers>{view}</CodeWorkers> : view;
 }
 
 /**
- * Diff Type 3: Commit Diff — immutable single-commit snapshot.
+ * Diff Type 3: Commit Diff — immutable single-commit snapshot. With `diffs`,
+ * the commit's patch as Pierre read it, Pierre draws the lines.
  */
-export function CommitDiffView({ commit }: { commit: CommitDiffData }) {
-  return (
+export function CommitDiffView({
+  commit,
+  diffs,
+}: {
+  commit: CommitDiffData;
+  diffs?: ReadonlyMap<string, FileDiffMetadata>;
+}) {
+  const view = (
     <div data-slot="commit-diff" {...stylex.props(styles.stack)}>
       <div {...stylex.props(styles.commitHeader)}>
         <div {...stylex.props(styles.titleRow)}>
@@ -201,10 +222,11 @@ export function CommitDiffView({ commit }: { commit: CommitDiffData }) {
         </div>
       </div>
       {commit.files.map((file) => (
-        <HunkBlock key={file.path} file={file} commentMode="none" />
+        <HunkBlock key={file.path} file={file} diff={diffs?.get(file.path)} commentMode="none" />
       ))}
     </div>
   );
+  return diffs ? <CodeWorkers>{view}</CodeWorkers> : view;
 }
 
 /**
@@ -242,6 +264,9 @@ export function PullRequestFilesDiff({
     </div>
   );
 }
+
+// A panel beside a thread: the list of files has no room beside the lines.
+const slim = "@container (max-width: 620px)";
 
 const styles = stylex.create({
   // A column of files under a view's header.
@@ -286,16 +311,27 @@ const styles = stylex.create({
   refArrow: { color: tokens.faint },
   headRef: { fontWeight: 550 },
   changeCount: { fontSize: 12, color: tokens.faint },
+  // The view's own width says if the list of files has room beside the lines.
+  branch: { containerType: "inline-size" },
+  // The lines' column takes the room that is left, and no more: long lines scroll in it.
   branchBody: {
     display: "grid",
-    gridTemplateColumns: "216px 1fr",
+    gridTemplateColumns: { default: "216px minmax(0, 1fr)", [slim]: "minmax(0, 1fr)" },
     gap: 14,
     alignItems: "start",
   },
-  fileList: { display: "flex", flexDirection: "column", gap: 1 },
+  // In a slim place the list is over the lines, and five files high at most.
+  fileList: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 1,
+    maxHeight: { default: "none", [slim]: 154 },
+    overflowY: { default: "visible", [slim]: "auto" },
+  },
   fileRow: {
     display: "flex",
     alignItems: "center",
+    flexShrink: 0,
     gap: 7,
     height: 30,
     paddingBlock: 0,

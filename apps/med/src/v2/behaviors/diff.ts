@@ -17,6 +17,42 @@ export interface DiffFile {
   readonly lines: readonly DiffLine[];
 }
 
+/**
+ * A patch of files that each have one hunk, for Pierre to read: sample data,
+ * which has no patch. A real diff comes with its patch: read that
+ * (`diffsOfPatch`), because a `DiffFile` of a real patch has the lines of all
+ * its hunks in one list. The numbers of the hunk's line are counted from the
+ * lines; the words after them are those of `hunkHeader`.
+ */
+export function patchOfFiles(files: readonly DiffFile[]): string {
+  return files
+    .map((file) => {
+      const before = file.lines.filter((line) => line.kind !== "add");
+      const after = file.lines.filter((line) => line.kind !== "del");
+      const about = /^@@.*?@@ ?(.*)$/.exec(file.hunkHeader)?.[1] ?? "";
+      const hunk =
+        file.lines.length === 0
+          ? []
+          : [
+              `@@ -${before[0]?.oldLine ?? 0},${before.length} +${after[0]?.newLine ?? 0},${after.length} @@${about && ` ${about}`}`,
+              ...file.lines.map(
+                (line) =>
+                  `${line.kind === "add" ? "+" : line.kind === "del" ? "-" : " "}${line.text}`,
+              ),
+            ];
+      return [
+        `diff --git a/${file.path} b/${file.path}`,
+        ...(file.status === "added" ? ["new file mode 100644"] : []),
+        ...(file.status === "deleted" ? ["deleted file mode 100644"] : []),
+        `--- ${file.status === "added" ? "/dev/null" : `a/${file.path}`}`,
+        `+++ ${file.status === "deleted" ? "/dev/null" : `b/${file.path}`}`,
+        ...hunk,
+        "",
+      ].join("\n");
+    })
+    .join("");
+}
+
 export interface GuidedReviewSection {
   readonly id: string;
   readonly title: string;
