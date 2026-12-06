@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addText, article, paragraphs, phone, signUp } from "./phone";
+import { addText, article, paragraphs, phone, signUp, TITLE } from "./phone";
 
 test("theme, reading type and layout stay with this browser", async ({
   page,
@@ -10,6 +10,8 @@ test("theme, reading type and layout stay with this browser", async ({
   await phone(context.request).push(floe.records);
   await addText(context.request, floe, paragraphs(12));
 
+  // Layout shows in a window narrower than the wide list, which has one.
+  await page.setViewportSize({ width: 768, height: 1024 });
   await page.goto("/settings");
   await page.getByRole("radio", { name: "Dark" }).check({ force: true });
   await page.getByRole("radio", { name: "Flexoki" }).check({ force: true });
@@ -24,11 +26,11 @@ test("theme, reading type and layout stay with this browser", async ({
   await expect(root).toHaveAttribute("data-mode", "dark");
   await expect(page.locator(".grid")).toHaveAttribute("data-layout", "list");
 
-  await page.locator(".card-title", { hasText: "A floe at dawn" }).click();
+  await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   const prose = page.locator(".prose");
-  await expect(prose).toHaveCSS("font-size", "21px");
+  await expect(prose).toHaveCSS("font-size", "19px");
   await expect(prose).toHaveCSS("font-family", /Iowan Old Style/);
   // The reader's own shortcut makes the text larger again.
   await page.keyboard.press("=");
-  await expect(prose).toHaveCSS("font-size", "22px");
+  await expect(prose).toHaveCSS("font-size", "20px");
 });

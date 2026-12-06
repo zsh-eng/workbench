@@ -6,6 +6,7 @@ import {
   paragraphs,
   phone,
   signUp,
+  TITLE,
 } from "./phone";
 
 test.beforeEach(async ({ context }) => {
@@ -33,11 +34,12 @@ test("a card without text says so once the text records are here", async ({
   await page.goto("/");
   const card = (title: string) =>
     page.locator(".card", {
-      has: page.locator(".card-title", { hasText: title }),
+      has: page.locator(TITLE, { hasText: title }),
     });
-  await expect(card("A floe at dawn").locator(".source")).toContainText(
-    "1 min",
-  );
+  // A card's source line, or a wide row's time.
+  await expect(
+    card("A floe at dawn").locator(":is(.source, .row-time)"),
+  ).toContainText("1 min");
   await expect(card("The tundra in winter").locator(".no-text")).toBeVisible();
   await expect(card("A floe at dawn").locator(".no-text")).toHaveCount(0);
 });
@@ -72,7 +74,7 @@ test("shows the cover image once when the text starts with it", async ({
   await expect(page.locator(".card[data-copy]")).toHaveCount(2);
   const prose = page.locator(".prose");
   const open = async (title: string) => {
-    await page.locator(".card-title", { hasText: title }).click();
+    await page.locator(TITLE, { hasText: title }).click();
     await expect(prose).toContainText("Paragraph 12.");
   };
 
@@ -107,7 +109,7 @@ test("counts reading time as the phone does and syncs it in the phone's format",
   await addText(context.request, ice, paragraphs(40));
   await page.clock.install();
   await page.goto("/");
-  await page.locator(".card-title", { hasText: "sea ice" }).click();
+  await page.locator(TITLE, { hasText: "sea ice" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 40.");
   // Read offline: a jump of the clock would time out a sync in flight. The
   // time counts all the same and uploads when the network returns.
@@ -173,7 +175,7 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   await addText(context.request, floe, paragraphs(12));
   await page.goto("/");
   await expect(page.locator(".card[data-copy]")).toHaveCount(1);
-  await page.locator(".card-title", { hasText: "Notes on a floe" }).click();
+  await page.locator(TITLE, { hasText: "Notes on a floe" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
 
   // Select the start of the third paragraph, as a reader would.
@@ -230,8 +232,9 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   // Select the highlight, and write a note on it.
   const box = (await strokeOf("sage"))!;
   await page.mouse.click(box.x, box.y);
+  // With room beside the sheet, the note opens as a card in its margin.
   await page.getByRole("button", { name: "Note", exact: true }).click();
-  await page.getByPlaceholder("Add a note").fill("Floes keep a calendar.");
+  await page.getByPlaceholder("Write a note").fill("Floes keep a calendar.");
   await eventually(
     async () =>
       JSON.parse([...(await annotations.records()).values()][0]!.value).note,
@@ -261,6 +264,9 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   await page.keyboard.press("Escape");
   await page.reload();
   await eventually(async () => (await strokeOf("rose")) !== null).toBe(true);
+  await expect(page.locator(".margin .note-card")).toHaveText([
+    /Floes keep a calendar\./,
+  ]);
   await page.getByRole("button", { name: "Notes", exact: true }).click();
   await expect(page.locator(".notes-panel .passage")).toHaveText([
     /Paragraph 3\. Sea ice formsFloes keep a calendar\./,
@@ -290,7 +296,7 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   await eventually(async () => (await strokeOf("rose")) !== null).toBe(true);
   const rose = (await strokeOf("rose"))!;
   await page.mouse.click(rose.x, rose.y);
-  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
   await eventually(
     async () =>
       JSON.parse(
@@ -300,4 +306,57 @@ test("highlights and notes passages in the phone's format, and shows the phone's
       ).deletedAt,
   ).toBeGreaterThan(800_000_000);
   await eventually(async () => await strokeOf("rose")).toBe(null);
+});
+
+test("a long read opens as a feature, under its site's name, with an initial, an end mark and its footnotes beside the text", async ({
+  page,
+  context,
+}) => {
+  // The publisher suffix names the site; the first paragraph is long
+  // enough for a three-line initial.
+  const floe = article("https://example.com/long-floe", {
+    title: "The long floe | Example",
+  });
+  const opening = `<p>${"Sea ice keeps time in layers. ".repeat(16)}</p>`;
+  const marked = `<p>A floe with a note<sup id="fnref:1"><a href="https://example.com/long-floe#fn:1">1</a></sup> beside it.</p>`;
+  const notes = `<hr><div id="footnotes"><ol><li id="fn:1"><p>Ice remembers.<a title="return to article" href="https://example.com/long-floe#fnref:1">↩</a></p></li></ol></div>`;
+  await phone(context.request).push(floe.records);
+  await addText(
+    context.request,
+    floe,
+    `${opening}${paragraphs(100)}${marked}${notes}`,
+  );
+
+  await page.goto("/");
+  await expect(page.locator(".row-host")).toHaveText("Example");
+  await page.locator(TITLE, { hasText: "The long floe" }).click();
+  await expect(page.locator(".article")).toHaveAttribute(
+    "data-opening",
+    "feature",
+  );
+  await expect(page.locator(".article-title")).toHaveText("The long floe");
+  await expect(page.locator(".article-title")).toHaveAttribute(
+    "data-length",
+    "short",
+  );
+  await expect(page.locator(".article-source")).toHaveText("Example");
+  await expect(page.locator(".prose p[data-drop]")).toContainText(
+    "Sea ice keeps time",
+  );
+  await expect(page.locator(".prose p[data-end]")).toContainText("beside it.");
+
+  // With room beside the sheet, the note is in the margin and the list at
+  // the end goes; its mark lights it, and opens no other page.
+  const note = page.locator('.sidenote[data-id="fn:1"]');
+  await expect(note).toContainText("Ice remembers.");
+  await expect(note).not.toContainText("↩");
+  await expect(page.locator("#footnotes")).toBeHidden();
+  await page.locator('sup[id="fnref:1"] a').click();
+  await expect(note).toHaveAttribute("data-flash", "");
+  expect(context.pages()).toHaveLength(1);
+
+  // A phone keeps the list at the end.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".sidenote")).toHaveCount(0);
+  await expect(page.locator("#footnotes")).toBeVisible();
 });

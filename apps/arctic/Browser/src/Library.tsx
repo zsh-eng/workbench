@@ -18,9 +18,7 @@ import {
   useRef,
   useState,
   type FocusEvent,
-  type MouseEvent,
   type PointerEvent,
-  type ReactNode,
   type RefObject,
 } from "react";
 import {
@@ -34,6 +32,7 @@ import {
   inFolder,
   matches,
   minutes,
+  siteNames,
   sortFolder,
   type Article,
   type Folder,
@@ -41,8 +40,8 @@ import {
 import { updateSettings, useSettings } from "./settings";
 import { Choice } from "./SettingsPage";
 import { AddLinkButton, isFresh, LinkDock, usePasteToSave } from "./AddLink";
+import { useTextFetch } from "./fetch-text";
 import { useReservedPictures } from "./links";
-import type { SyncSummary } from "@zsh-eng/local-sync";
 import {
   useArticles,
   useCopiesRestored,
@@ -56,7 +55,15 @@ import { idlePrefetchable, isCover, prefetch } from "./text";
 import { useProgress } from "./position";
 import { AccountMenu, CardMenu, CardMenuButton } from "./ui";
 import { RestoreIsland } from "./RestoreIsland";
-import { Rail, RAIL_ICONS } from "./Rail";
+import {
+  Favicon,
+  IndexEmpty,
+  IndexWaiting,
+  IndexList,
+  Masthead,
+  OneField,
+  StatusNote,
+} from "./Index";
 
 export function Library({ folder }: { folder: Folder }) {
   const articles = useArticles();
@@ -159,13 +166,6 @@ export function Library({ folder }: { folder: Folder }) {
   useSearchKey(search);
 
   const wide = useWide();
-  const counts = useMemo(() => {
-    const result = { saved: 0, favourites: 0, archive: 0, history: 0 };
-    for (const article of articles)
-      for (const item of folders)
-        if (inFolder(article, item.id)) result[item.id]++;
-    return result;
-  }, [articles]);
 
   const shelfCount = (
     <span className="shelf-count">
@@ -240,6 +240,7 @@ export function Library({ folder }: { folder: Folder }) {
         : [],
     [layout, visible, rendered, columns, deferredQuery, reserved],
   );
+  const rows = useMemo(() => visible.slice(0, rendered), [visible, rendered]);
   const list = waiting ? (
     <Waiting layout={layout} />
   ) : visible.length > 0 ? (
@@ -301,49 +302,80 @@ export function Library({ folder }: { folder: Folder }) {
     </div>
   );
 
-  // A wide window: the folders, topics and places in the rail, so nothing
-  // scrolls out of reach and the page has one left edge.
+  // A wide window: one quiet column, with one field to search or save and
+  // the articles as titles (Index.tsx).
   if (wide)
     return (
-      <div className="desk">
-        <Rail
-          folder={folder}
-          counts={counts}
-          icons={RAIL_ICONS}
-          query={query}
-          topics={
-            showTopics
-              ? { list: topics, all: shelf.length, topic, onTopic: setTopic }
-              : undefined
-          }
-        />
-        <div className="desk-main">
-          <DeskBar query={query} onQuery={setQuery} input={search}>
-            {layoutToggle}
-          </DeskBar>
-          <header className="desk-head">
-            <h1>{title.title}</h1>
-            {topic && (
-              <button
-                type="button"
-                className="desk-topic"
-                onClick={() => setTopic(null)}
-                aria-label={`Show all topics, not only ${topic}`}
-              >
-                {topic}
-                <X size={12} strokeWidth={2.2} aria-hidden />
-              </button>
-            )}
-            {count}
-          </header>
-          <div
-            className="shelf-area"
-            ref={area}
-            data-columns={columns}
-            style={{ "--columns": columns } as CSSProperties}
-          >
-            {list}
-          </div>
+      <div className="calm-library">
+        <Masthead folder={folder} />
+        <div
+          className="index"
+          data-magazine={layout === "magazine" ? "" : undefined}
+        >
+          <OneField
+            query={query}
+            onQuery={setQuery}
+            input={search}
+            count={
+              <RestoreIsland count={articles.length}>
+                <span className="shelf-count">
+                  {waiting ? "\u00a0" : visible.length.toLocaleString()}
+                </span>
+              </RestoreIsland>
+            }
+            folder={folder}
+            topics={
+              showTopics &&
+              topics.map(([name, n]) => topicButton(name, name, n))
+            }
+          />
+          {topic && (
+            <button
+              type="button"
+              className="index-topic"
+              onClick={() => setTopic(null)}
+              aria-label={`Show all topics, not only ${topic}`}
+            >
+              {topic}
+              <X size={12} strokeWidth={2.2} aria-hidden />
+            </button>
+          )}
+          {layout === "magazine" ? (
+            // A tablet keeps its magazine of pictures (docs/MAGAZINE.md)
+            // under the quiet top line and field.
+            <div
+              className="shelf-area"
+              ref={area}
+              data-columns={columns}
+              style={{ "--columns": columns } as CSSProperties}
+            >
+              {list}
+            </div>
+          ) : waiting ? (
+            <IndexWaiting />
+          ) : visible.length > 0 ? (
+            <IndexList
+              articles={rows}
+              folder={folder}
+              searching={!!deferredQuery || !!topic}
+              copies={copiesRestored}
+              sites={siteNames(articles)}
+              state={opened}
+              listRef={grid}
+              intent={intent}
+            />
+          ) : (
+            <IndexEmpty
+              title={query || topic ? "Nothing matches." : title.empty}
+              body={
+                query || topic
+                  ? "Try another word, or clear the search."
+                  : folder === "saved"
+                    ? "Paste a link above, or save one with Arctic on your iPhone."
+                    : "Articles appear here as you read and sort them."
+              }
+            />
+          )}
         </div>
         <CardMenu />
       </div>
@@ -442,29 +474,7 @@ function Waiting({ layout }: { layout: string }) {
   );
 }
 
-/** The wide library's search, above the cards, with the layout beside it. */
-function DeskBar({
-  query,
-  onQuery,
-  input,
-  children,
-}: {
-  query: string;
-  onQuery: (value: string) => void;
-  input: RefObject<HTMLInputElement | null>;
-  children: ReactNode;
-}) {
-  const status = useStatusText();
-  const scrolled = useScrolled();
-  return (
-    <div className="desk-bar" data-scrolled={scrolled || undefined}>
-      <SearchField query={query} onQuery={onQuery} input={input} />
-      <StatusNote status={status} />
-      {children}
-    </div>
-  );
-}
-
+/** The search field of a narrower window, in the bar. */
 function SearchField({
   query,
   onQuery,
@@ -640,11 +650,6 @@ function usePrefetch(grid: RefObject<HTMLElement | null>, visible: Article[]) {
     () => new Map(visible.map((article) => [article.id, article])),
     [visible],
   );
-  const find = (target: EventTarget | null) => {
-    const id = (target as Element | null)?.closest?.<HTMLElement>(".card")
-      ?.dataset.id;
-    return id ? byId.get(id) : undefined;
-  };
   const resting = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
@@ -694,24 +699,31 @@ function usePrefetch(grid: RefObject<HTMLElement | null>, visible: Article[]) {
     };
   }, [grid, byId, session]);
 
-  return {
-    onPointerOver: (event: PointerEvent) => {
-      if (event.pointerType !== "mouse") return;
-      clearTimeout(resting.current);
-      const article = find(event.target);
-      if (article)
-        resting.current = setTimeout(() => prefetch(session, article), 60);
-    },
-    onPointerLeave: () => clearTimeout(resting.current),
-    onPointerDown: (event: PointerEvent) => {
-      const article = find(event.target);
-      if (article) prefetch(session, article);
-    },
-    onFocus: (event: FocusEvent) => {
-      const article = find(event.target);
-      if (article) prefetch(session, article);
-    },
-  };
+  return useMemo(() => {
+    const find = (target: EventTarget | null) => {
+      const id = (target as Element | null)?.closest?.<HTMLElement>(".card")
+        ?.dataset.id;
+      return id ? byId.get(id) : undefined;
+    };
+    return {
+      onPointerOver: (event: PointerEvent) => {
+        if (event.pointerType !== "mouse") return;
+        clearTimeout(resting.current);
+        const article = find(event.target);
+        if (article)
+          resting.current = setTimeout(() => prefetch(session, article), 60);
+      },
+      onPointerLeave: () => clearTimeout(resting.current),
+      onPointerDown: (event: PointerEvent) => {
+        const article = find(event.target);
+        if (article) prefetch(session, article);
+      },
+      onFocus: (event: FocusEvent) => {
+        const article = find(event.target);
+        if (article) prefetch(session, article);
+      },
+    };
+  }, [byId, session]);
 }
 
 const STEP = 72;
@@ -774,25 +786,6 @@ function useScrolled() {
   return scrolled;
 }
 
-/**
- * The opened card shares its cover and title with the reader page. The library
- * stays mounted under the reader, so the last card gives up its names first.
- */
-let marked: HTMLElement[] = [];
-function mark(event: MouseEvent<HTMLElement>) {
-  for (const element of marked)
-    element.style.removeProperty("view-transition-name");
-  const card = event.currentTarget.closest(".card");
-  // A site's cover has no picture in the reader to move into.
-  const cover = card?.matches("[data-image]")
-    ? card.querySelector<HTMLElement>(".cover")
-    : null;
-  const title = card?.querySelector<HTMLElement>(".card-title");
-  cover?.style.setProperty("view-transition-name", "cover");
-  title?.style.setProperty("view-transition-name", "title");
-  marked = [cover, title].filter((element) => element != null);
-}
-
 const Card = memo(function Card({
   article,
   state,
@@ -842,11 +835,9 @@ const Card = memo(function Card({
         <Link
           to={path}
           state={state}
-          viewTransition
           className="cover"
           tabIndex={-1}
           aria-hidden
-          onClick={mark}
         >
           {image && (
             <Cover src={image} eager={eager} onFail={() => setFailed(true)} />
@@ -855,13 +846,7 @@ const Card = memo(function Card({
         </Link>
       )}
       {siteCover && (
-        <Link
-          to={path}
-          state={state}
-          viewTransition
-          className="cover site-cover"
-          onClick={mark}
-        >
+        <Link to={path} state={state} className="cover site-cover">
           <span className="card-title">{article.title}</span>
           {article.subtitle && (
             <span className="site-quote">{article.subtitle}</span>
@@ -874,13 +859,7 @@ const Card = memo(function Card({
         <CardMenuButton article={article} />
       </div>
       {!siteCover && (
-        <Link
-          to={path}
-          state={state}
-          viewTransition
-          className="card-title"
-          onClick={mark}
-        >
+        <Link to={path} state={state} className="card-title">
           {article.title}
         </Link>
       )}
@@ -990,6 +969,7 @@ function Progress({ id }: { id: string }) {
 }
 
 function Source({ article }: { article: Article }) {
+  const fetching = useTextFetch(article.id) === "fetching";
   return (
     <span className="source">
       <Favicon src={article.favicon} host={article.host} />
@@ -999,6 +979,11 @@ function Source({ article }: { article: Article }) {
           <span className="dot">·</span>
           {minutes(article.copy.words)} min
         </>
+      ) : fetching ? (
+        <span className="row-fetching">
+          <span className="dot">·</span>
+          Fetching
+        </span>
       ) : (
         // Shown once every text record is here (styles.css).
         <span className="no-text">
@@ -1051,35 +1036,4 @@ function loaded(image: HTMLImageElement) {
   if (image.naturalWidth / image.naturalHeight < 1.6)
     image.dataset.shape = "upright";
   image.dataset.loaded = "";
-}
-
-/** The site's icon, or its initial in the same square, so lines align. */
-function Favicon({ src, host }: { src?: string; host: string }) {
-  const [failed, setFailed] = useState(false);
-  if (!src || failed)
-    return (
-      <span className="favicon" aria-hidden>
-        {host.charAt(0).toUpperCase()}
-      </span>
-    );
-  return (
-    <img
-      className="favicon"
-      src={src}
-      alt=""
-      loading="lazy"
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-    />
-  );
-}
-
-/** Sync state that needs the reader's attention: offline, signed out, failing. */
-function StatusNote({ status }: { status: SyncSummary }) {
-  if (!status.attention) return null;
-  return (
-    <span className="status-note" title={status.detail}>
-      {status.label}
-    </span>
-  );
 }

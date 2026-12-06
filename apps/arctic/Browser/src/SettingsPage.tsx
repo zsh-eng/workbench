@@ -219,19 +219,18 @@ function Swatch({ theme, label }: { theme: Settings["theme"]; label: string }) {
 function OfflineSection() {
   const session = useSession();
   const articles = useArticles();
-  const settings = useSettings();
   const offline = useOffline();
   const missing = offline.total - offline.kept;
   useEffect(() => {
     if (!offline.running) void countKept(session, articles);
   }, [session, articles, offline.running]);
-  const id = useId();
   return (
     <section className="section">
       <h2>Offline</h2>
       <p>
-        Keep the text of saved articles in this browser, to read without a
-        connection. Images still load from each publisher.
+        The text of every saved article downloads to this browser after each
+        sync, to read without a connection. Images still load from each
+        publisher.
       </p>
       <div className="offline">
         <div className="offline-status">
@@ -268,18 +267,6 @@ function OfflineSection() {
           )}
         </div>
       </div>
-      <label className="check" htmlFor={id}>
-        <input
-          id={id}
-          type="checkbox"
-          checked={settings.offline}
-          onChange={(event) => {
-            updateSettings({ offline: event.target.checked });
-            if (event.target.checked) void downloadAll(session, articles);
-          }}
-        />
-        Download new text after each sync
-      </label>
     </section>
   );
 }

@@ -12,7 +12,9 @@ export default async function saveLink({ page, vars }: KitContext) {
   await page.waitForTimeout(300);
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page
-    .locator(".card-title", { hasText: "The quiet clock of sea ice" })
+    .locator(":is(.card-title, .row-title)", {
+      hasText: "The quiet clock of sea ice",
+    })
     .waitFor({ timeout: 15_000 });
   await page.waitForTimeout(1200);
 }

@@ -87,7 +87,11 @@ extension SavedArticle {
 
 enum ArticleTitle {
   static func display(_ title: String, host: String?) -> String {
-    guard let site = host.map(siteKey), site.count >= 3 else { return title }
+    // Letters and digits only, as the suffix is compared: "internalsforinterns"
+    // for internals-for-interns.com.
+    guard let site = host.map({ siteKey($0).filter { $0.isLetter || $0.isNumber } }),
+      site.count >= 3
+    else { return title }
     for separator in [" | ", " – ", " — ", " · ", " - ", " :: "] {
       guard let range = title.range(of: separator, options: .backwards) else { continue }
       let suffix = title[range.upperBound...].lowercased()

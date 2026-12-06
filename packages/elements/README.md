@@ -43,6 +43,14 @@ demo contract.
   by the device and not the window) and `useTabletSheets`. See
   [docs/SIZE_CLASSES.md](docs/SIZE_CLASSES.md).
 
+- `@workbench/elements/type.css`: Workbench's type, taken from Med. It
+  declares Geist and Paper Mono (self-hosted variable WOFF2 files under SIL
+  OFL 1.1, in `src/fonts` with their licences; sources as in
+  `apps/med/upstream/GEIST.md` and `PAPER-MONO.md`) and the `--type-*`
+  tokens: the two families, Med's weights (450 for interface text, 550 for a
+  firm label) and its tracking (-0.035em for display type, -0.02em for
+  headings). Arctic for the web reads in it.
+
 Arctic for the web and Reader use the sheet parts. See
 [docs/MOTION.md](docs/MOTION.md) for the measurements behind them and the
 rules they follow ("Sheet behaviour", "iPad").

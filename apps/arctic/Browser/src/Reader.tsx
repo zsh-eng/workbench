@@ -4,23 +4,47 @@ import {
   Archive,
   ArchiveRestore,
   ArrowUpRight,
+  Check,
   ChevronLeft,
   MoreHorizontal,
   Star,
 } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { cleanByline } from "./content";
-import { DeskFocus, DeskSteps, useDesk } from "./Desk";
-import { edits, editLibrary, folders, minutes, type Article } from "./articles";
+import { useDesk } from "./Desk";
+import { Favicon } from "./Index";
+import {
+  edits,
+  editLibrary,
+  folders,
+  minutes,
+  siteNames,
+  type Article,
+} from "./articles";
+import { useTypeset } from "./typeset";
 import { SIZES, getSettings, updateSettings } from "./settings";
 import {
   AppearanceControls,
   ReadingControls,
   TextControls,
 } from "./SettingsPage";
-import { useArticles, useDerived, useSession, useSyncing } from "./state";
+import {
+  useArticles,
+  useCopiesRestored,
+  useDerived,
+  useSession,
+  useSyncing,
+} from "./state";
 import { articleText, isCover, readyText, type Text } from "./text";
+import { fetchTextNow, useTextFetch } from "./fetch-text";
 import { duration, readingSessions, useReadingClock } from "./reading";
 import { readPosition, savePosition } from "./position";
 import { NotesPanel, Passages } from "./Passages";
@@ -29,7 +53,8 @@ import { ArticleMenu, Tip, useActions, usePageTitle } from "./ui";
 
 export function Reader() {
   const { id = "" } = useParams();
-  const article = useArticles().find((item) => item.id === id);
+  const articles = useArticles();
+  const article = articles.find((item) => item.id === id);
   const syncing = useSyncing();
   const session = useSession();
   const navigate = useNavigate();
@@ -62,15 +87,28 @@ export function Reader() {
         </div>
       </>
     );
-  return <Page key={article.id} article={article} from={from} onBack={back} />;
+  return (
+    <Page
+      key={article.id}
+      article={article}
+      site={
+        article.site ?? siteNames(articles).get(article.host) ?? article.host
+      }
+      from={from}
+      onBack={back}
+    />
+  );
 }
 
 function Page({
   article,
+  site,
   from,
   onBack,
 }: {
   article: Article;
+  /** The site's name, or its host. */
+  site: string;
   from?: string;
   onBack: () => void;
 }) {
@@ -96,10 +134,11 @@ function Page({
   const [textCover] = useState(
     () => !!body && "html" in body && body.withoutLead !== undefined,
   );
-  // A description that the text repeats in its opening is said once. A text
-  // that arrives late keeps it, so nothing moves.
-  const [repeats] = useState(
-    () => !!body && "html" in body && opensWith(body.html, article.subtitle),
+  // A description that the text repeats in its opening is said once. It is
+  // weighed when the text first arrives, before that frame is painted, so it
+  // never shows and then goes.
+  const [repeats, setRepeats] = useState(() =>
+    body && "html" in body ? opensWith(body.html, article.subtitle) : undefined,
   );
 
   // Try again asks for a text that could not load, once more.
@@ -124,6 +163,24 @@ function Page({
   const cover = !!article.image && !(textCover && leads) && !smallCover;
 
   const readable = !!text && "html" in text;
+  useLayoutEffect(() => {
+    if (repeats === undefined && text && "html" in text)
+      setRepeats(opensWith(text.html, article.subtitle));
+  }, [repeats, text, article.subtitle]);
+  // Without a text to weigh it against (none yet, or none at all), the
+  // description shows.
+  const dek =
+    !!article.subtitle &&
+    (repeats === false ||
+      (repeats === undefined && (!file || (!!text && !("html" in text)))));
+  const html =
+    text && "html" in text
+      ? cover
+        ? (text.withoutLead ?? text.html)
+        : text.html
+      : undefined;
+  const feature = isFeature(article);
+  const footnotes = useTypeset(prose, html, feature);
   useReadingPosition(article.id, readable);
   useReadingClock(session, article.url, readable);
 
@@ -153,7 +210,8 @@ function Page({
       else if (key === "e" && article.saved) {
         void actions.archive(article);
         if (!article.archived) leave();
-      } else if (key === "o")
+      } else if (key === "n" && desk?.next) desk.step(1);
+      else if (key === "o")
         window.open(article.url, "_blank", "noopener,noreferrer");
       else if (key === "=" || key === "+" || key === "-") {
         const size = getSettings().size + (key === "-" ? -1 : 1);
@@ -166,19 +224,19 @@ function Page({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const meta = [
-    cleanByline(article.copy?.byline),
+  const author = cleanByline(article.copy?.byline);
+  const details = [
     article.copy && `${minutes(article.copy.words)} min read`,
     article.savedAt &&
       `Saved ${new Date(article.savedAt).toLocaleDateString(undefined, {
         day: "numeric",
-        month: "short",
+        month: "long",
         year:
           new Date(article.savedAt).getFullYear() === new Date().getFullYear()
             ? undefined
             : "numeric",
       })}`,
-  ].filter(Boolean);
+  ].filter((item): item is string => !!item);
 
   return (
     <>
@@ -188,7 +246,10 @@ function Page({
         article={article}
         onReveal={(id) => setReveal({ id })}
       />
-      <article className="article">
+      <article
+        className="article sheet"
+        data-opening={feature ? "feature" : undefined}
+      >
         <div className="passage-ink" ref={ink} aria-hidden="true" />
         <a
           className="article-source"
@@ -199,27 +260,23 @@ function Page({
           {article.favicon && (
             <img src={article.favicon} alt="" referrerPolicy="no-referrer" />
           )}
-          {article.host}
+          {site}
         </a>
-        <h1 className="article-title" style={{ viewTransitionName: "title" }}>
+        <h1 className="article-title" data-length={titleLength(article.title)}>
           {article.title}
         </h1>
-        {article.subtitle && !repeats && (
-          <p className="dek">{article.subtitle}</p>
-        )}
-        {meta.length > 0 && (
+        {dek && <p className="dek">{article.subtitle}</p>}
+        {(author || details.length > 0) && (
           <div className="byline">
-            {meta.map((item, index) => (
-              <span key={index}>
-                {index > 0 && <span className="dot">· </span>}
-                {item}
-              </span>
+            {author && <span className="byline-author">{author}</span>}
+            {details.map((item) => (
+              <span key={item}>{item}</span>
             ))}
             <ReadFor url={article.url} />
           </div>
         )}
         {cover && (
-          <figure className="hero" style={{ viewTransitionName: "cover" }}>
+          <figure className="hero">
             <img
               src={article.image}
               alt=""
@@ -258,71 +315,140 @@ function Page({
           <div
             className="prose"
             ref={prose}
-            dangerouslySetInnerHTML={{
-              __html: cover ? (text.withoutLead ?? text.html) : text.html,
-            }}
+            dangerouslySetInnerHTML={{ __html: html! }}
+            onClick={followFootnote}
           />
         )}
         {(!file || (text && "html" in text)) && (
-          <footer className="end">
-            {article.saved ? (
-              <button
-                type="button"
-                className="button primary"
-                onClick={() => {
-                  void actions.archive(article);
-                  if (!article.archived) onBack();
-                }}
-              >
-                {article.archived ? (
-                  <ArchiveRestore size={17} />
-                ) : (
-                  <Archive size={17} />
-                )}
-                {article.archived ? "Move to Saved" : "Archive"}
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="button primary"
-                onClick={() => void actions.save(article)}
-              >
-                Save to library
-              </button>
-            )}
-            {article.saved && (
-              <button
-                type="button"
-                className="button"
-                aria-pressed={article.favourite}
-                onClick={() => void actions.favourite(article)}
-              >
-                <Star
-                  size={17}
-                  fill={article.favourite ? "currentColor" : "none"}
-                />
-                Favourite
-              </button>
-            )}
-            <a
-              className="button quiet"
-              href={article.url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Original <ArrowUpRight size={16} />
-            </a>
-          </footer>
+          <Finish article={article} onLeave={leave} />
         )}
       </article>
+      {(!file || (text && "html" in text)) && desk?.next && (
+        <NextSheet article={desk.next} onOpen={() => desk.step(1)} />
+      )}
       <Passages
         article={article}
         prose={prose}
         ink={ink}
         ready={readable}
         reveal={reveal}
+        footnotes={footnotes}
       />
     </>
+  );
+}
+
+/**
+ * The end of an article: Done archives it and opens the next in the run,
+ * which waits below like the next sheet in a pile (NextSheet). After the
+ * last one, Done returns to the list.
+ */
+function Finish({
+  article,
+  onLeave,
+}: {
+  article: Article;
+  onLeave: () => void;
+}) {
+  const actions = useActions();
+  const desk = useDesk();
+  const last = !desk?.next;
+  return (
+    <footer className="end">
+      {article.saved ? (
+        article.archived ? (
+          <button
+            type="button"
+            className="button"
+            onClick={() => void actions.archive(article)}
+          >
+            <ArchiveRestore size={17} />
+            Move to Saved
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => {
+              void actions.archive(article);
+              onLeave();
+            }}
+          >
+            <Check size={17} strokeWidth={2.2} />
+            {last ? "Done" : "Done, next"}
+            <kbd>E</kbd>
+          </button>
+        )
+      ) : (
+        <button
+          type="button"
+          className="button primary"
+          onClick={() => void actions.save(article)}
+        >
+          Save to library
+        </button>
+      )}
+      {article.saved && (
+        <button
+          type="button"
+          className="button quiet"
+          aria-pressed={article.favourite}
+          onClick={() => void actions.favourite(article)}
+        >
+          <Star size={16} fill={article.favourite ? "currentColor" : "none"} />
+          Favourite
+        </button>
+      )}
+      <a
+        className="button quiet"
+        href={article.url}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Original <ArrowUpRight size={15} />
+      </a>
+      {last && desk && (
+        <p className="end-note">The last one in {desk.title}.</p>
+      )}
+    </footer>
+  );
+}
+
+/** The next article in the run, its top showing below this one's sheet. */
+function NextSheet({
+  article,
+  onOpen,
+}: {
+  article: Article;
+  onOpen: () => void;
+}) {
+  const articles = useArticles();
+  const site =
+    article.site ?? siteNames(articles).get(article.host) ?? article.host;
+  return (
+    <button
+      type="button"
+      className="next-sheet"
+      onClick={onOpen}
+      aria-label={`Next: ${article.title}`}
+    >
+      <span className="next-sheet-label">
+        Up next <kbd>N</kbd>
+      </span>
+      <span className="next-sheet-source">
+        <Favicon src={article.favicon} host={article.host} />
+        <span>{site}</span>
+        {article.copy && (
+          <span className="next-sheet-minutes">
+            {minutes(article.copy.words)} min
+          </span>
+        )}
+      </span>
+      <span className="next-sheet-title">{article.title}</span>
+      {article.subtitle && (
+        <span className="next-sheet-dek">{article.subtitle}</span>
+      )}
+    </button>
   );
 }
 
@@ -330,6 +456,8 @@ function Page({
 function opensWith(html: string, description: string) {
   const words = (value: string) =>
     value
+      // A footnote's mark is not in the description: "palantir¹ from".
+      .replace(/<sup\b[^>]*>[\s\S]*?<\/sup>/gi, " ")
       .replace(/<[^>]*>/g, " ")
       .replace(/&[a-z#0-9]+;/gi, " ")
       .replace(/[^\p{L}\p{N}]+/gu, " ")
@@ -354,20 +482,95 @@ function ReadFor({ url }: { url: string }) {
   );
   if (seconds < 30) return null;
   return (
-    <span>
-      <span className="dot">· </span>
-      <Link to="/reading" className="read-for">
-        Read for {duration(seconds)}
-      </Link>
-    </span>
+    <Link to="/reading" className="read-for">
+      Read for {duration(seconds)}
+    </Link>
   );
 }
 
+/**
+ * A title's length, for its size: a short one can be set large, and a long
+ * one steps down so it stays within three or four lines (calm.css).
+ */
+function titleLength(title: string) {
+  const length = [...title].length;
+  return length <= 32 ? "short" : length <= 60 ? "medium" : "long";
+}
+
+/**
+ * A footnote's mark goes to its note, and the note's ↩ back to the mark,
+ * here rather than on the publisher's page: in the margin, the note there
+ * answers (Margin.tsx); otherwise the page scrolls to it.
+ */
+function followFootnote(event: MouseEvent<HTMLElement>) {
+  const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+  const hash = link && /#(fn(?:ref)?:[^#]+)$/.exec(link.href)?.[1];
+  if (!link || !hash) return;
+  const target = event.currentTarget.querySelector<HTMLElement>(
+    `[id="${CSS.escape(decodeURIComponent(hash))}"]`,
+  );
+  if (!target) return;
+  event.preventDefault();
+  const note = hash.startsWith("fn:")
+    ? document.querySelector<HTMLElement>(
+        `.sidenote[data-id="${CSS.escape(decodeURIComponent(hash))}"]`,
+      )
+    : null;
+  if (note) {
+    note.dataset.flash = "";
+    setTimeout(() => delete note.dataset.flash, 1400);
+    return;
+  }
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+/**
+ * A long read whose title is short enough to centre opens as a magazine
+ * feature does: the title centred, with room above and below it.
+ */
+const FEATURE_MINUTES = 10;
+const FEATURE_TITLE = 90;
+function isFeature(article: Article) {
+  return (
+    !!article.copy &&
+    minutes(article.copy.words) >= FEATURE_MINUTES &&
+    article.title.length <= FEATURE_TITLE
+  );
+}
+
+/**
+ * An article without text. Opening it asks for the page's text at once; while
+ * that runs, the page says so, and the text replaces this when it arrives.
+ * A page that gave none says why, with the original a click away.
+ */
 function Missing({ article }: { article: Article }) {
+  const session = useSession();
+  const fetch = useTextFetch(article.id);
+  // A new device asks once its text records are here, so a copy on its way
+  // is not fetched again.
+  const restored = useCopiesRestored();
+  useEffect(() => {
+    if (restored) void fetchTextNow(session, article);
+    // Once for each article opened.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, article.id, restored]);
+  if (fetch === "fetching")
+    return (
+      <div className="missing fetching" role="status">
+        <p>
+          <strong>Getting the text from {article.host}…</strong>
+          It shows here in a moment, and on your other devices after.
+        </p>
+      </div>
+    );
   return (
     <div className="missing">
       <p>
-        <strong>The text of this article is not in your account yet.</strong>
+        <strong>
+          {fetch
+            ? `No text: ${fetch.failed}.`
+            : "No text for this article yet."}
+        </strong>
         Read it at {article.host}. Arctic can keep a copy of a page you open in
         this browser, so the text is here next time.
       </p>
@@ -400,7 +603,6 @@ function ReaderBar({
   onReveal?: (id: string) => void;
 }) {
   const compact = useCompact();
-  const desk = useDesk();
   const bar = useRef<HTMLDivElement>(null);
   const label = useMemo(() => {
     const path = (from ?? "/").split("?")[0];
@@ -481,9 +683,8 @@ function ReaderBar({
     );
   return (
     <div className="bar reader-bar" ref={bar}>
-      {desk ? <DeskSteps /> : back}
+      {back}
       {actions}
-      {desk && <DeskFocus />}
       <div className="progress" />
     </div>
   );
@@ -501,7 +702,9 @@ function ArticleActions({
 }) {
   const actions = useActions();
   const desk = useDesk();
+  const compact = useCompact();
   const leave = desk ? desk.afterLeave : onBack;
+  const done = !compact && article.saved && !article.archived;
   return (
     <div className="actions">
       {article.copy && onReveal && (
@@ -524,23 +727,28 @@ function ArticleActions({
               <Star size={19} />
             </button>
           </Tip>
-          <Tip label={article.archived ? "Move to Saved" : "Archive"} keys="E">
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={article.archived ? "Move to Saved" : "Archive"}
-              onClick={() => {
-                void actions.archive(article);
-                if (!article.archived) leave();
-              }}
+          {!done && (
+            <Tip
+              label={article.archived ? "Move to Saved" : "Archive"}
+              keys="E"
             >
-              {article.archived ? (
-                <ArchiveRestore size={19} />
-              ) : (
-                <Archive size={19} />
-              )}
-            </button>
-          </Tip>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label={article.archived ? "Move to Saved" : "Archive"}
+                onClick={() => {
+                  void actions.archive(article);
+                  if (!article.archived) leave();
+                }}
+              >
+                {article.archived ? (
+                  <ArchiveRestore size={19} />
+                ) : (
+                  <Archive size={19} />
+                )}
+              </button>
+            </Tip>
+          )}
         </>
       )}
       <ArticleMenu
@@ -552,6 +760,24 @@ function ArticleActions({
           </button>
         }
       />
+      {done && (
+        <Tip
+          label={desk?.next ? "Archive, and open the next" : "Archive"}
+          keys="E"
+        >
+          <button
+            type="button"
+            className="done-button"
+            onClick={() => {
+              void actions.archive(article);
+              leave();
+            }}
+          >
+            <Check size={15} strokeWidth={2.4} />
+            Done
+          </button>
+        </Tip>
+      )}
     </div>
   );
 }

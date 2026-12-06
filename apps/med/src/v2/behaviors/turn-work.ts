@@ -1,0 +1,82 @@
+import type { SessionTurn, TurnBlock } from "@/v2/behaviors/stream-store";
+
+/** A turn's blocks in two parts: the work that folds, and what stays in view. */
+export interface FoldedTurn {
+  /** Thoughts, commentary and tool calls before the final reply, in order. */
+  readonly work: readonly TurnBlock[];
+  /** The final reply, review cards, and failed calls. */
+  readonly shown: readonly TurnBlock[];
+}
+
+/** A turn's reply: the agent's last text. A notice from the session is not a reply. */
+export function replyIndex(turn: SessionTurn): number {
+  return turn.blocks.findLastIndex((block) => block.kind === "markdown" && !block.notice);
+}
+
+/**
+ * A finished turn's work folds into one "Worked for" row, as in Codex: what
+ * the agent did between the prompt and its final reply. The turn that runs
+ * does not fold, so its steps show as they happen. A failed call, a review
+ * card, an error notice and a schedule's prompt stay in view.
+ */
+export function foldTurn(turn: SessionTurn, live: boolean): FoldedTurn {
+  if (turn.role !== "assistant" || live) return { work: [], shown: turn.blocks };
+  const final = replyIndex(turn);
+  const work: TurnBlock[] = [];
+  const shown: TurnBlock[] = [];
+  turn.blocks.forEach((block, index) => {
+    const stays =
+      index === final ||
+      block.kind === "review-card" ||
+      (block.kind === "tool" && block.status === "error") ||
+      (block.kind === "markdown" && (block.notice === "error" || block.notice === "scheduled")) ||
+      // What follows the final reply was not work towards it.
+      (final >= 0 && index > final);
+    (stays ? shown : work).push(block);
+  });
+  return work.length > 0 ? { work, shown } : { work: [], shown: turn.blocks };
+}
+
+const two = (value: number) => String(value).padStart(2, "0");
+
+/** "42s", "1m 05s", "24 min", "1h 05m"; nothing under a second. */
+export function formatDuration(milliseconds: number): string | undefined {
+  const seconds = Math.floor(milliseconds / 1000);
+  const minutes = Math.floor(seconds / 60);
+  if (seconds < 1) return undefined;
+  if (minutes >= 60) return `${Math.floor(minutes / 60)}h ${two(minutes % 60)}m`;
+  if (minutes >= 10) return `${minutes} min`;
+  if (minutes >= 1) return `${minutes}m ${two(seconds % 60)}s`;
+  return `${seconds}s`;
+}
+
+/** "Worked for 1m 05s · 3 tool calls"; a turn under a second shows no time. */
+export function formatWorked(durationMs: number, toolCalls: number): string {
+  const took = formatDuration(durationMs);
+  const calls = toolCalls > 0 ? ` · ${toolCalls} tool ${toolCalls === 1 ? "call" : "calls"}` : "";
+  return `${took ? `Worked for ${took}` : "Worked"}${calls}`;
+}
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+/** A turn's age, as classic Med words it: "just now", "27 min ago", "2 hr ago", "3 days ago". */
+export function relativeTime(timestamp: number, now: number): string {
+  const elapsed = now - timestamp;
+  const distance = Math.abs(elapsed);
+  if (distance < MINUTE) return "just now";
+  const [size, label]: [number, string] =
+    distance < HOUR
+      ? [MINUTE, "min"]
+      : distance < DAY
+        ? [HOUR, "hr"]
+        : distance < 30 * DAY
+          ? [DAY, "day"]
+          : distance < 365 * DAY
+            ? [30 * DAY, "mo"]
+            : [365 * DAY, "yr"];
+  const count = Math.floor(distance / size);
+  const unit = label === "day" && count !== 1 ? "days" : label;
+  return elapsed < 0 ? `in ${count} ${unit}` : `${count} ${unit} ago`;
+}

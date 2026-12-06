@@ -1,0 +1,118 @@
+# Med v2
+
+The clean-slate Med window. [PROGRESS.md](PROGRESS.md) has the roadmap; this
+file has the rules for code in this folder.
+
+## Layers
+
+| Folder        | Holds                                                            | May import                     |
+| ------------- | ---------------------------------------------------------------- | ------------------------------ |
+| `behaviors/`  | Pure state machines and reducers. No React, no DOM.              | nothing in `v2`                |
+| `theme/`      | Tokens, the theme scope, shared style maps, the icon adapter.    | `behaviors/` types             |
+| `effects/`    | The few named effect hooks, and ref callbacks for focus.         | nothing in `v2`                |
+| `primitives/` | Components that draw one thing from props. No fetch, no stores.  | the three above                |
+| `design/`     | The `/design` workbench: every primitive on fixtures.            | all of the above               |
+| `app/`        | The `/v2` window: host data (`@/web/data`, `@/shared`) to props. | all of the above, `@/web/data` |
+
+Only `app/` and `theme/icons.tsx` import from outside `v2`.
+
+## Imports
+
+Write `@/…` (it is `src/…`) for every import: `@/v2/primitives/controls`.
+The linter refuses `../`.
+
+## Styles
+
+All styles are StyleX. The linter refuses `style` and `className` on an
+element in this folder.
+
+- Theme values come from `tokens` in `theme/tokens.stylex.ts`; radii, curves
+  and type families from `radius`, `ease`, `font` there. Do not write a colour
+  that a token has.
+- `ThemeScope` is the root of a surface and sets the theme. Scopes nest.
+- `Button`, `IconButton`, `FloatingPill` (`primitives/controls.tsx`) are the
+  buttons. `xstyle` changes one for one place.
+- `text.mono`, `text.num`, `text.truncate`, `motion.pulse` (`theme/shared.ts`)
+  are the shared treatments.
+- A component that takes styles from its caller names the prop `xstyle`
+  (`StyleXStyles`) and applies it last: `stylex.props(styles.base, xstyle)`.
+- `const styles = stylex.create({…})` goes at the end of the file. Name a
+  style for its role (`header`, `rowSelected`), not its look.
+- State is a conditional style, not an attribute selector:
+  `stylex.props(styles.row, selected && styles.rowSelected)`.
+- A child that follows its ancestor's hover or focus uses a named marker from
+  `theme/markers.stylex.ts`, one per component: `sidebarRow` on the ancestor
+  and `[stylex.when.ancestor(":hover", sidebarRow)]` in the child's style.
+  Do not use `stylex.defaultMarker()`: nested components would share it.
+- A value known only at run time (a drag position, a measured width, a
+  fixture's colour) is a dynamic style: `at: (x: number) => ({ left: x })`.
+- StyleX takes longhands: `paddingBlock`/`paddingInline`, `borderWidth` +
+  `borderStyle` + `borderColor`, `backgroundColor`, `transitionProperty` +
+  `transitionDuration` + `transitionTimingFunction`. `flex: "1"` is a string.
+- Later wins: a plain value in a later style replaces every state of that
+  property in an earlier one (its `:hover` too). It wins per property name:
+  a later `padding` does not replace an earlier `paddingInline`, so override
+  with the key that the base style used.
+
+## Effects
+
+A component in this folder has no `useEffect`, `useLayoutEffect` or
+`useInsertionEffect`: the linter refuses the import outside a `use-*.ts`
+module. An effect syncs React with something that React does not own (the
+host, a timer, the scroll box, a window listener). For all other work, use
+one of these, in this order:
+
+1. **Derive it in render.** A value that follows props or state is an
+   expression, or `useMemo` when it costs.
+2. **Do it in the event handler** that caused it: start the timer where the
+   value is set (`useExpiringState`), scroll where the key is handled.
+3. **Follow a prop in render** when state must change with it: keep the last
+   value in state and compare (`useSidebarList`, `useThreadHistory`,
+   `useThreadFold` in `primitives/comments/frame.tsx`). No frame shows the stale state.
+4. **Use a ref callback** for work that lasts as long as an element: focus
+   (`effects/focus.ts`), an observer on the node (return its cleanup).
+5. **Use a named hook** from `effects/`: `useWindowEvent`, `useDocumentEvent`,
+   `useUnmount`, `useExpiringState`, `useLatest`.
+6. **Write a `use-*.ts` module** for a new sync. Its comment names the outside
+   system. `useEffectEvent` reads the latest props, so the dependencies stay
+   honest; a dependency that is only a trigger gets a
+   `// oxlint-disable-next-line react/exhaustive-effect-dependencies -- reason`.
+
+`src/v2` has 16 effects, in 11 `use-*.ts` modules. Keep the number low.
+
+## Lint
+
+`.oxlintrc.json` has one block for `src/v2` and `tests/v2`. It adds the
+`promise`, `unicorn` and `oxc` plugins to the app's five, and makes these
+errors. (`import` is on for the whole app because `import/no-cycle` needs
+the module graph; `import/default` is off, for classic's 10 findings.)
+
+- Effects: the import ban above, `react/set-state-in-effect`,
+  `react/no-deriving-state-in-effects`, `react/exhaustive-deps`,
+  `react/exhaustive-effect-dependencies`.
+- The rules of React: `react/rules-of-hooks`, `react/refs` (no ref read or
+  write in render), `react/purity`, `react/immutability`,
+  `react/set-state-in-render`, `react/static-components`,
+  `react/no-unstable-nested-components`, `react/memo-dependencies`.
+- Structure: `import/no-relative-parent-imports`, `import/no-cycle`,
+  `import/no-duplicates`, `typescript/consistent-type-imports`,
+  `promise/catch-or-return`, `react/button-has-type`,
+  `react/jsx-no-useless-fragment`, `stylex/no-unused` (no style that nothing
+  applies), and no `style` or `className`.
+
+The folder has zero warnings. A rule is turned off for one line only, with
+the reason after `--`.
+
+## Checks
+
+```sh
+bun run typecheck
+bunx oxlint src/v2 tests/v2 && bunx oxfmt --check src/v2 tests/v2
+bunx vitest run --project unit tests/v2
+bun run v2:build                       # into .test-artifacts/v2/dist
+bun run v2:check                       # 56 browser checks of the window on the demo world
+bun run v2:shots --out <dir>           # every view, both themes, on the demo world
+bun run v2:shots --compare <a> <b>     # pixel differences between two runs
+```
+
+`v2:build` does not touch `dist`, which the everyday Med service serves.

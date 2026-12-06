@@ -7,8 +7,6 @@
  * Article text page's rules (`copyProblem`) against the account's copy.
  */
 import { parseHTML } from "linkedom";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { chromium, type Browser } from "playwright";
 import {
   linkTitle,
@@ -18,22 +16,10 @@ import {
 import { Extractor, fromHTML } from "../server/extractor";
 import { CHALLENGE, PDF, X_SIGN_IN } from "../server/fetch";
 import { cleanByline, tidyArticle } from "../src/content";
+import { isTeaser, onUnwallList, UNWALL_MIN_WORDS } from "../src/paywall";
 
-/** Unwall shows the publisher's teaser when it cannot open a page: 200–250 words. */
-export const UNWALL_MIN_WORDS = 400;
-
-let domains: Promise<string[]> | undefined;
-
-/** As the phone routes links (Sources/ArticleBrowser.swift): a host on its Unwall list. */
-export async function onUnwallList(url: string) {
-  domains ??= readFile(
-    join(import.meta.dir, "../../Resources/unwall-domains.json"),
-    "utf8",
-  ).then((text) => JSON.parse(text) as string[]);
-  const list = await domains;
-  const host = new URL(url).hostname.toLowerCase();
-  return list.some((domain) => host === domain || host.endsWith(`.${domain}`));
-}
+// The paywall rule is shared with the app's background fetch (src/paywall.ts).
+export { onUnwallList, UNWALL_MIN_WORDS };
 
 /**
  * The page through unwall.app, as the phone opens a listed site: the HTML of
@@ -170,7 +156,7 @@ export class ArticleText {
     title = linkTitle(title);
     if (!best) return { title, preview, problem: problem ?? "no article text" };
     // A paywalled site's short text is its teaser, not the article.
-    if (paywalled && best.words! < UNWALL_MIN_WORDS)
+    if (isTeaser(paywalled, best.words!))
       return { title, preview, words: best.words, problem: "paywall preview" };
     return { title, preview, ...best };
   }

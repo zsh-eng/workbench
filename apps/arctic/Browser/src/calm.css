@@ -1,0 +1,1023 @@
+/*
+ * The wide window, calm: a soft ground (the desk), white sheets on it, and
+ * as few things as the moment needs. Words are Geist, the small facts beside
+ * them (an address, minutes, a count) Paper Mono, from Med
+ * (@workbench/elements/type.css). Hierarchy is weight and ink, not boxes.
+ */
+
+/* ---------- The ground ---------- */
+@media (width >= 840px) and (height >= 480px) {
+  body:has(.calm-library),
+  body:has(.calm-reader) {
+    background: var(--desk);
+  }
+}
+
+/* ---------- The top line ---------- */
+.masthead {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 64px;
+  padding: 0 20px 0 24px;
+  background: color-mix(in oklab, var(--desk) 82%, transparent);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+}
+.mark {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  flex: none;
+}
+.mark img {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.shelves {
+  display: flex;
+  gap: 2px;
+}
+.masthead-shelf {
+  padding: 7px 12px;
+  border-radius: 999px;
+  color: var(--fg-2);
+  font: var(--type-ui) 14px/18px var(--ui);
+  text-decoration: none;
+  transition:
+    color 0.15s,
+    background-color 0.15s;
+}
+.masthead-shelf:hover {
+  color: var(--fg);
+}
+.masthead-shelf[aria-current="page"] {
+  color: var(--fg);
+  background: var(--sheet);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 1px 2px rgb(0 0 0 / 0.04);
+}
+.masthead-end {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-left: auto;
+}
+.masthead .avatar {
+  width: 30px;
+  height: 30px;
+}
+
+/* ---------- The library ---------- */
+.index {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 24px 160px;
+}
+
+/* One field: search, or paste a link to keep. */
+.one-field {
+  position: sticky;
+  top: 72px;
+  z-index: 10;
+}
+.one-field-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 10px 0 18px;
+  border-radius: 16px;
+  background: var(--sheet);
+  color: var(--fg-3);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 1px 2px rgb(0 0 0 / 0.03),
+    0 14px 36px -18px rgb(0 0 0 / 0.16);
+  cursor: text;
+  transition:
+    box-shadow 0.2s var(--ease),
+    color 0.2s;
+}
+.one-field-box:focus-within {
+  color: var(--fg-2);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--accent) 40%, transparent),
+    0 0 0 4px color-mix(in oklab, var(--accent) 10%, transparent),
+    0 14px 36px -18px rgb(0 0 0 / 0.2);
+}
+.one-field[data-link] .one-field-box {
+  color: var(--accent);
+}
+.one-field input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg);
+  font: var(--type-ui) 16px/1 var(--ui);
+  letter-spacing: -0.005em;
+}
+.one-field input::placeholder {
+  color: var(--fg-3);
+}
+.one-field input::-webkit-search-cancel-button {
+  display: none;
+}
+/* Topics wait under the field until it has focus. */
+.one-field-topics {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  padding: 10px 18px;
+  border-radius: 16px;
+  background: var(--sheet);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 14px 36px -18px rgb(0 0 0 / 0.2);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  transition:
+    opacity 0.16s var(--ease),
+    transform 0.16s var(--ease),
+    visibility 0s 0.16s;
+}
+.one-field:focus-within .one-field-topics {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition-delay: 0s;
+}
+.one-field-count {
+  padding-right: 8px;
+  color: var(--fg-3);
+  font: var(--type-regular) 13px/1 var(--ui);
+  font-variant-numeric: tabular-nums;
+}
+.one-field-save {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 8px 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--fg);
+  color: var(--sheet);
+  font: var(--type-medium) 13.5px/1 var(--ui);
+  cursor: pointer;
+}
+.one-field-save kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--sheet) 18%, transparent);
+  font: var(--type-medium) 11px/1 var(--ui);
+}
+
+.index-topic {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 18px 0 0 12px;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--sheet);
+  box-shadow: 0 0 0 1px var(--edge);
+  color: var(--fg-2);
+  font: var(--type-ui) 13px/1 var(--ui);
+  cursor: pointer;
+}
+
+/* The list: titles, grouped by when they were saved. */
+.grid.index-list {
+  display: block;
+  max-width: none;
+  margin: 0;
+  padding: 36px 0 0;
+}
+.index-group + .index-group {
+  margin-top: 30px;
+}
+.index-label {
+  margin: 0 0 6px;
+  padding: 0 14px;
+  color: var(--fg-3);
+  font: var(--type-ui) 12.5px/20px var(--ui);
+  letter-spacing: 0;
+}
+.index-list .row {
+  position: relative;
+  display: block;
+  contain-intrinsic-size: auto 48px;
+}
+.row-link {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  color: var(--fg);
+  text-decoration: none;
+  transition:
+    background-color 0.14s,
+    box-shadow 0.14s;
+}
+.row-link:hover,
+.row-link:focus-visible {
+  background: var(--sheet);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 1px 2px rgb(0 0 0 / 0.03);
+  outline: none;
+}
+.row-icon {
+  display: grid;
+  height: 22px;
+  align-items: center;
+}
+.row-title {
+  font: var(--type-medium) 15px/22px var(--ui);
+  letter-spacing: -0.006em;
+  text-wrap: pretty;
+}
+.row[data-read] .row-title {
+  color: var(--fg-2);
+  font-weight: var(--type-ui);
+}
+.row-meta {
+  display: flex;
+  gap: 12px;
+  padding-left: 12px;
+  color: var(--fg-3);
+  font: var(--type-regular) 13px/22px var(--ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: opacity 0.14s;
+}
+.row-host {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.row-time {
+  min-width: 48px;
+  text-align: right;
+}
+.row-left {
+  color: var(--accent);
+}
+/* Text on its way: a slow breath, not a spinner. */
+.row-fetching,
+.missing.fetching strong {
+  color: var(--fg-3);
+  animation: breathe 2.4s ease-in-out infinite;
+}
+.missing.fetching strong {
+  color: var(--fg);
+}
+.missing.fetching p {
+  margin: 0;
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .row-fetching,
+  .missing.fetching strong {
+    animation: none;
+  }
+}
+.index-list .row > .icon-button {
+  position: absolute;
+  top: 7px;
+  right: 6px;
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+.index-list .row:hover > .icon-button,
+.index-list .row > .icon-button:focus-visible,
+.index-list .row > .icon-button[aria-expanded="true"] {
+  opacity: 1;
+}
+.index-list .row:hover .row-time,
+.index-list .row:has(> .icon-button[aria-expanded="true"]) .row-time {
+  visibility: hidden;
+}
+
+.index-list.waiting .row-link {
+  align-items: center;
+}
+.index-list.waiting .bone {
+  height: 12px;
+  margin: 4px 0;
+}
+.index-list.waiting .row-icon {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+}
+.index-list.waiting .row-bone-time {
+  width: 40px;
+}
+
+.index-empty {
+  padding: 96px 14px;
+  color: var(--fg-2);
+  text-align: center;
+}
+.index-empty p {
+  margin: 0;
+}
+.index-empty-title {
+  margin-bottom: 6px !important;
+  color: var(--fg);
+  font: var(--type-medium) 17px/1.4 var(--ui);
+}
+
+/* ---------- The reader ---------- */
+
+/* Type for reading, in Geist by default (Settings may choose a serif).
+   The title is discreet: a few steps above the text's own headings, never
+   a poster. */
+.article-title {
+  overflow-wrap: break-word;
+  font-weight: var(--type-bold);
+  font-size: clamp(27px, 1vw + 20px, 34px);
+  line-height: 1.14;
+  letter-spacing: -0.025em;
+}
+.dek {
+  font-size: 20px;
+  line-height: 1.45;
+  letter-spacing: -0.008em;
+}
+/* The site, quietly, as a running head: its icon and name in the UI's
+   type, a step lighter than the text. */
+.article-source {
+  gap: 9px;
+  width: fit-content;
+  font: var(--type-ui) 13.5px/1.2 var(--ui);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--fg-3);
+  transition: color 0.15s;
+}
+.article-source img {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+/* Who wrote it, then how long and when, parted by hairlines rather than
+   dots. The author is the one name in the text's ink; the rest recedes. */
+.byline {
+  align-items: baseline;
+  gap: 4px 0;
+  margin-top: 26px;
+  font: var(--type-regular) 14px/1.5 var(--ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-3);
+}
+.byline > * + *::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 0.8em;
+  margin: 0 12px;
+  vertical-align: -0.05em;
+  background: var(--rule);
+}
+.byline-author {
+  font-weight: var(--type-medium);
+  color: var(--fg-2);
+}
+/* With a serif for reading, the author is in its italic. */
+:root:is([data-reading-font="serif"], [data-reading-font="book"])
+  .byline-author {
+  font: italic 400 16px/1.4 var(--reading-font);
+  letter-spacing: 0;
+}
+.byline a {
+  color: inherit;
+}
+
+/* A long read opens as a magazine feature: the title centred, with room
+   above it and below, and the byline set on two lines under it. The text
+   itself stays ragged right. */
+.article[data-opening="feature"] {
+  --feature-room: clamp(24px, 9vh, 104px);
+}
+.article[data-opening="feature"] .article-source {
+  margin: var(--feature-room) auto 0;
+}
+/* The feature's room does the work, not its size: the title is only a step
+   larger than usual, and steps down with its length (Reader.tsx
+   titleLength), so it keeps to three lines on a desk and four on a phone,
+   inside the measure. */
+.article[data-opening="feature"] .article-title {
+  max-width: 14em;
+  margin: 26px auto 0;
+  font-size: clamp(30px, 1.2vw + 22px, 40px);
+  line-height: 1.1;
+  text-align: center;
+}
+.article[data-opening="feature"] .article-title[data-length="medium"] {
+  max-width: 17em;
+  font-size: clamp(28px, 0.9vw + 21px, 36px);
+  line-height: 1.12;
+}
+.article[data-opening="feature"] .article-title[data-length="long"] {
+  max-width: 21em;
+  font-size: clamp(26px, 0.6vw + 20px, 32px);
+  line-height: 1.16;
+}
+/* A long title in the usual opening steps down too. */
+.article-title[data-length="long"] {
+  font-size: clamp(25px, 0.6vw + 20px, 30px);
+  line-height: 1.18;
+}
+.article[data-opening="feature"] .dek {
+  max-width: 31em;
+  margin: 20px auto 0;
+  text-align: center;
+  text-wrap: balance;
+}
+.article[data-opening="feature"] .byline {
+  justify-content: center;
+  margin-top: 30px;
+  text-align: center;
+}
+.article[data-opening="feature"] .byline-author {
+  flex-basis: 100%;
+}
+.article[data-opening="feature"] .byline-author + *::before {
+  display: none;
+}
+.article[data-opening="feature"] .hero {
+  margin-top: var(--feature-room);
+}
+.article[data-opening="feature"]:not(:has(> .hero)) > .prose {
+  margin-top: var(--feature-room);
+}
+.prose {
+  letter-spacing: -0.003em;
+}
+.prose :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: var(--type-bold);
+  letter-spacing: var(--type-heading-tracking);
+}
+.prose blockquote {
+  color: var(--fg-2);
+  border-left-color: color-mix(in oklab, var(--fg) 14%, transparent);
+}
+.button kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: color-mix(in oklab, currentColor 14%, transparent);
+  font: var(--type-medium) 11px/1 var(--ui);
+}
+.end {
+  gap: 8px;
+  margin-top: 72px;
+  padding-top: 32px;
+}
+.end-note {
+  flex-basis: 100%;
+  margin: 10px 0 0;
+  color: var(--fg-3);
+  font-size: 14px;
+}
+
+/* Done: archive this one and open the next. The bar's one filled control. */
+.done-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  margin-left: 8px;
+  padding: 0 14px 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fg);
+  color: var(--sheet);
+  font: var(--type-medium) 13.5px/1 var(--ui);
+  cursor: pointer;
+  transition:
+    opacity 0.15s,
+    transform 0.15s var(--ease);
+}
+.done-button:hover {
+  opacity: 0.86;
+}
+.done-button:active {
+  transform: scale(0.96);
+}
+
+/* The next article in the run, waiting under this one like the next sheet
+   in a pile: its top edge, its title. */
+.next-sheet {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  width: calc(100% - 2 * var(--gutter));
+  max-width: var(--measure);
+  margin: 0 auto 120px;
+  padding: 28px 28px 32px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--fill);
+  color: var(--fg);
+  font-family: var(--ui);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.32s var(--ease),
+    background-color 0.2s,
+    box-shadow 0.2s;
+}
+.next-sheet-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--fg-3);
+  font: var(--type-ui) 12.5px/1 var(--ui);
+}
+.next-sheet-label kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+  font: var(--type-medium) 10.5px/1 var(--ui);
+}
+.next-sheet-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--fg-3);
+  font: var(--type-regular) 13px/1 var(--ui);
+  font-variant-numeric: tabular-nums;
+}
+.next-sheet-minutes::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 0.8em;
+  margin: 0 10px 0 2px;
+  vertical-align: -0.05em;
+  background: var(--rule);
+}
+.next-sheet-title {
+  font: var(--type-bold) 23px/1.2 var(--ui);
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+.next-sheet-dek {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--fg-2);
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+/* An article arrives as a sheet laid down: up a little, into place. Only
+   opacity and transform move, so the compositor runs it while the page
+   lays out its text. */
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.article {
+  animation: sheet-in 0.36s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .article {
+    animation: none;
+  }
+}
+
+/* A wide window: the article is a sheet on the desk. */
+@media (width >= 840px) and (height >= 480px) {
+  .reader-bar {
+    background: color-mix(in oklab, var(--desk) 82%, transparent);
+    backdrop-filter: blur(18px) saturate(1.3);
+    -webkit-backdrop-filter: blur(18px) saturate(1.3);
+    border-bottom: 0 !important;
+  }
+  .reader-bar .progress {
+    display: none;
+  }
+  .article.sheet {
+    --sheet-side: clamp(48px, 6vw, 96px);
+    max-width: calc(var(--measure) + 2 * var(--sheet-side));
+    margin: 4px auto 0;
+    padding: 72px var(--sheet-side) 56px;
+    border-radius: 28px;
+    background: var(--sheet);
+    box-shadow:
+      0 0 0 1px var(--edge),
+      0 1px 2px rgb(0 0 0 / 0.03),
+      0 30px 70px -40px rgb(0 0 0 / 0.22);
+  }
+  .sheet .hero {
+    width: auto;
+    margin: 44px calc(var(--sheet-side) * -0.5) 0;
+    transform: none;
+  }
+  .sheet .hero img {
+    max-height: min(60vh, 520px);
+    border-radius: 16px;
+  }
+  .next-sheet {
+    width: calc(100% - 96px);
+    max-width: calc(var(--measure) + 2 * clamp(48px, 6vw, 96px) - 64px);
+    margin: 18px auto 0;
+    padding: 36px clamp(40px, 5vw, 72px) 160px;
+    border-radius: 24px 24px 0 0;
+    background: color-mix(in oklab, var(--sheet) 62%, var(--desk));
+    box-shadow: 0 0 0 1px var(--edge);
+  }
+  .next-sheet:hover,
+  .next-sheet:focus-visible {
+    transform: translateY(-8px);
+    background: var(--sheet);
+    outline: none;
+  }
+}
+
+/* ---------- Notes in the margin (Margin.tsx) ---------- */
+
+/* The sheet steps left to leave the margin its column; it stays centred
+   while no passage has a note. */
+@media (width >= 1200px) and (height >= 480px) {
+  .article.sheet {
+    --margin: 288px;
+    --margin-gap: 32px;
+    transition: margin-left 0.45s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .article.sheet:has(> .margin) {
+    margin-left: max(
+      24px,
+      calc(
+        (
+            100% - (var(--measure) + 2 * var(--sheet-side)) - var(--margin) -
+              var(--margin-gap)
+          ) /
+          2
+      )
+    );
+  }
+}
+.margin {
+  position: absolute;
+  top: 0;
+  left: calc(100% + var(--margin-gap, 32px));
+  width: var(--margin, 288px);
+  font-family: var(--ui);
+}
+/* A note is a small card laid on the desk beside its words. */
+.note-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  padding: 14px 16px 10px;
+  border-radius: 16px;
+  background: var(--sheet);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 1px 2px rgb(0 0 0 / 0.03),
+    0 10px 24px -16px rgb(0 0 0 / 0.16);
+  transition:
+    transform 0.3s cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 0.2s;
+  animation: note-in 0.32s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+@keyframes note-in {
+  from {
+    opacity: 0;
+    translate: -8px 0;
+  }
+}
+.note-card[data-active] {
+  translate: -6px 0;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--solid, var(--fg)) 40%, var(--edge)),
+    0 2px 4px rgb(0 0 0 / 0.04),
+    0 18px 36px -18px rgb(0 0 0 / 0.24);
+}
+.note-card-text {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: var(--type-ui) 14px/1.5 var(--ui);
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+.note-card-editor {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 50vh;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--fg);
+  font: var(--type-ui) 14px/1.5 var(--ui);
+  field-sizing: content;
+  resize: none;
+}
+.note-card-editor::placeholder {
+  color: var(--fg-3);
+}
+.note-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  margin-top: 8px;
+  color: var(--fg-3);
+  font: var(--type-regular) 12px/1 var(--ui);
+}
+.note-card-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--solid, var(--fg-3));
+}
+.note-card-hint {
+  margin-left: auto;
+}
+.note-card-remove {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg-3);
+  opacity: 0;
+  cursor: pointer;
+  transition:
+    opacity 0.15s,
+    color 0.15s;
+}
+.note-card:hover .note-card-remove,
+.note-card-remove:focus-visible {
+  opacity: 1;
+}
+.note-card-remove:hover {
+  color: var(--danger);
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-card {
+    animation: none;
+    transition: none;
+  }
+  .article.sheet {
+    transition: none;
+  }
+}
+
+/* A touch screen has no keys to hint at. */
+@media (hover: none) and (pointer: coarse) {
+  .button kbd,
+  .next-sheet-label kbd,
+  .one-field-save kbd {
+    display: none;
+  }
+}
+/* On a phone the next article follows the end directly; the dock's room is
+   kept under it instead. */
+@media (width < 840px), (height < 480px) {
+  .article:has(~ .next-sheet) {
+    padding-bottom: 40px;
+  }
+}
+
+/* A tablet's magazine under the quiet top line: the field keeps the
+   column's width, the pictures take the window's. */
+/* The magazine keeps the window's width: three columns from a 1,420 px
+   window (docs/MAGAZINE.md). */
+.index[data-magazine] {
+  max-width: none;
+  padding-inline: 0;
+}
+.index[data-magazine] .one-field {
+  max-width: 712px;
+  margin: 0 auto;
+}
+.index[data-magazine] .grid {
+  padding-top: 40px;
+}
+.one-field-count .shelf-count {
+  font: inherit;
+  color: inherit;
+}
+
+
+/* ---------- The page's finishing touches (typeset.ts) ---------- */
+
+/* Footnotes. A mark is a small figure in the accent, not a link's blue;
+   beside the text (Margin.tsx) its note is a sidenote: plain small type
+   under its number, quieter than the cards of one's own notes. */
+.prose sup[id^="fnref:"] a {
+  padding: 0 0.15em;
+  border-radius: 4px;
+  color: var(--accent);
+  font: var(--type-medium) 0.72em var(--ui);
+  font-variant-numeric: lining-nums;
+  text-decoration: none;
+}
+.prose sup[id^="fnref:"] a:hover {
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+.sidenote {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  width: 100%;
+  padding: 2px 8px 2px 0;
+  color: var(--fg-2);
+  font: var(--type-regular) 13.5px/1.5 var(--ui);
+  overflow-wrap: anywhere;
+  transition:
+    transform 0.3s cubic-bezier(0.23, 1, 0.32, 1),
+    color 0.3s;
+}
+.sidenote-label {
+  color: var(--accent);
+  font-weight: var(--type-medium);
+  font-size: 12px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.sidenote-text > :first-child {
+  margin-top: 0;
+}
+.sidenote-text > :last-child {
+  margin-bottom: 0;
+}
+.sidenote-text p {
+  margin: 0 0 0.5em;
+}
+.sidenote-text a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 2px;
+}
+.sidenote-text code {
+  font: 0.88em var(--mono);
+}
+/* Following a mark lights its note for a moment. */
+.sidenote[data-flash] {
+  color: var(--fg);
+}
+.sidenote[data-flash] .sidenote-label {
+  color: var(--fg);
+}
+@media (width >= 1200px) and (height >= 480px) {
+  .article[data-sidenotes] .prose :is(#footnotes, hr:has(+ #footnotes)) {
+    display: none;
+  }
+}
+
+/* A picture reaches past the measure into the sheet's margins, as the
+   cover does; a small one keeps its size. Its caption stays with the text,
+   small and grey. */
+@media (width >= 840px) {
+  .sheet .prose [data-figure] {
+    margin-inline: calc(var(--sheet-side, 0px) * -0.5);
+  }
+}
+.prose [data-figure] img {
+  margin-block: 0;
+}
+.prose p[data-figure],
+.prose picture[data-figure] {
+  display: block;
+  margin-block: 2em;
+}
+.prose figcaption {
+  max-width: var(--measure);
+  margin: 12px auto 0;
+  padding-inline: calc(var(--sheet-side, 0px) * 0.5);
+  color: var(--fg-3);
+  font: var(--type-regular) 13.5px/1.5 var(--ui);
+  text-wrap: pretty;
+}
+.sheet .prose figure[data-figure] figcaption {
+  max-width: none;
+}
+
+/* A feature's first paragraph opens with a three-line initial in a serif
+   (the reading serif, when one is chosen). */
+.article {
+  --initial-face: "Iowan Old Style", "Sitka Text", Palatino, "Book Antiqua",
+    Georgia, serif;
+}
+:root:is([data-reading-font="serif"], [data-reading-font="book"]) .article {
+  --initial-face: var(--reading-font);
+}
+.prose p[data-drop]::first-letter {
+  float: left;
+  margin: 0.06em 0.12em 0 -0.02em;
+  font-family: var(--initial-face);
+  font-size: calc(var(--reading-leading) * 3em - 0.1em);
+  font-weight: 500;
+  line-height: 0.86;
+  color: var(--fg);
+}
+@supports (initial-letter: 3) or (-webkit-initial-letter: 3) {
+  .prose p[data-drop]::first-letter {
+    float: none;
+    margin: 0 0.14em 0 0;
+    font-size: inherit;
+    line-height: inherit;
+    -webkit-initial-letter: 3;
+    initial-letter: 3;
+  }
+}
+
+/* The end mark: a small hexagon of ice after the text's last word. */
+.prose p[data-end]::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.56em;
+  margin-left: 0.4em;
+  vertical-align: -0.02em;
+  background: var(--accent);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  opacity: 0.8;
+}
+
+/* The footnotes at the end, where the margin has no room for them: small,
+   grey, and each ↩ a quiet way back to its mark. */
+.prose #footnotes {
+  color: var(--fg-2);
+  font: var(--type-regular) 15px/1.55 var(--ui);
+}
+.prose #footnotes li {
+  margin: 0.6em 0;
+}
+.prose #footnotes li::marker {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.prose #footnotes p {
+  margin: 0;
+}
+.prose #footnotes a[href*="#fnref"] {
+  margin-left: 0.3em;
+  color: var(--fg-3);
+  text-decoration: none;
+}

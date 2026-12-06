@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addText, article, paragraphs, phone, signUp } from "./phone";
+import { addText, article, paragraphs, phone, signUp, TITLE } from "./phone";
 
 // The production project: a build with its service worker.
 test("downloads saved text for reading offline", async ({ page, context }) => {
@@ -17,14 +17,14 @@ test("downloads saved text for reading offline", async ({ page, context }) => {
       `<h2>${item.url}</h2>${paragraphs(12)}`,
     );
 
-  await page.goto("/settings");
-  // Both texts come in one request (packages/file-batch).
+  // After the first sync, both texts come in one request
+  // (packages/file-batch), without the Offline setting.
   const files: string[] = [];
   page.on("request", (request) => {
     if (/\/api\/apps\/arctic-content\/files\//.test(request.url()))
       files.push(`${request.method()} ${new URL(request.url()).pathname}`);
   });
-  await page.getByRole("button", { name: "Download 2 texts" }).click();
+  await page.goto("/settings");
   await expect(page.locator(".offline-status")).toContainText(
     "2 of 2 texts on this device",
   );
@@ -37,6 +37,6 @@ test("downloads saved text for reading offline", async ({ page, context }) => {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
   await page.goto("/");
-  await page.locator(".card-title", { hasText: "The tundra" }).click();
+  await page.locator(TITLE, { hasText: "The tundra" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
 });

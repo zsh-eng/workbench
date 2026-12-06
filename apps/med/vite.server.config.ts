@@ -1,7 +1,9 @@
 import { defineConfig } from "vite";
 import { readFile } from "node:fs/promises";
+import { alias } from "./tools/alias.ts";
 export default defineConfig({
   publicDir: false,
+  resolve: { alias },
   plugins: [
     {
       name: "med-cli-docs",

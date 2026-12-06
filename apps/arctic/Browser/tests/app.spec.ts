@@ -12,6 +12,7 @@ import {
   phone,
   signUp,
   sorted,
+  TITLE,
 } from "./phone";
 
 const ice = article("https://example.com/sea-ice", {
@@ -51,28 +52,26 @@ test("shows the phone's library, with topics, search and folders", async ({
   await page.goto("/");
   await expect(page.locator(".card")).toHaveCount(2);
   // The publisher suffix is display noise, as on the phone.
-  await expect(page.locator(".card-title").first()).toHaveText(
+  await expect(page.locator(TITLE).first()).toHaveText(
     "How sea ice keeps time",
   );
-  await expect(page.locator(".shelf-count")).toHaveText("2 articles");
+  await expect(page.locator(".shelf-count")).toHaveText("2");
 
-  // In a wide window the topics are a panel beside the rail.
-  await page.getByRole("button", { name: "Topics", exact: true }).click();
-  await page.getByRole("button", { name: /^Nature/ }).click();
-  await expect(page.locator(".card-title")).toHaveText([
-    "The tundra in winter",
-  ]);
+  // In a wide window the topics wait under the field until it has focus.
+  const topics = page.getByRole("group", { name: "Topics" });
+  await expect(topics).toBeHidden();
+  await page.getByPlaceholder("Search or paste a link").focus();
+  await topics.getByRole("button", { name: /^Nature/ }).click();
+  await expect(page.locator(TITLE)).toHaveText(["The tundra in winter"]);
   await page.getByRole("button", { name: /^Show all topics/ }).click();
 
   await page.keyboard.press("/");
   await page.keyboard.type("floe");
-  await expect(page.locator(".card-title")).toHaveText([
-    "How sea ice keeps time",
-  ]);
+  await expect(page.locator(TITLE)).toHaveText(["How sea ice keeps time"]);
   await page.keyboard.press("Escape");
 
   await page.getByRole("link", { name: "Archive", exact: true }).click();
-  await expect(page.locator(".card-title")).toHaveText(["A finished story"]);
+  await expect(page.locator(TITLE)).toHaveText(["A finished story"]);
 });
 
 test("saves article text from files and reads it; refuses previews and strangers", async ({
@@ -142,9 +141,7 @@ test("saves article text from files and reads it; refuses previews and strangers
   expect(file).not.toContain("<script");
 
   await page.goto("/");
-  await page
-    .locator(".card-title", { hasText: "How sea ice keeps time" })
-    .click();
+  await page.locator(TITLE, { hasText: "How sea ice keeps time" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
   await expect(page.locator(".byline")).toContainText("Ann Lee");
 });
@@ -162,9 +159,7 @@ test("archive and favourite write records in the phone's format and keep its fie
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator(".card")).toHaveCount(2);
 
-  await page
-    .locator(".card-title", { hasText: "How sea ice keeps time" })
-    .click();
+  await page.locator(TITLE, { hasText: "How sea ice keeps time" }).click();
   await expect(page.locator(".article-title")).toHaveText(
     "How sea ice keeps time",
   );
@@ -239,9 +234,7 @@ test("an edit made offline merges with a later change from the phone", async ({
     return [fields.archived, fields.favourite];
   }).toEqual([true, true]);
   await page.getByRole("link", { name: "Favourites", exact: true }).click();
-  await expect(page.locator(".card-title")).toHaveText([
-    "The tundra in winter",
-  ]);
+  await expect(page.locator(TITLE)).toHaveText(["The tundra in winter"]);
   await iphone.dispose();
 });
 

@@ -28,14 +28,16 @@ if (import.meta.env.DEV) {
 }
 
 const isDesignRoute = location.pathname === "/design";
+const isV2Route = location.pathname === "/v2" || location.pathname.startsWith("/v2/");
+if (isDesignRoute) document.title = "Med · Design";
 if (!isDesignRoute) {
   watchTitleBar();
   await authorizeBrowser().catch(() => {});
-  await routeFirstRun();
+  if (!isV2Route) await routeFirstRun();
 }
 initializeTheme();
 // The settings file and the page's settings stay the same while it is open.
-if (!isDesignRoute) startSettingsFile();
+if (!isDesignRoute && !isV2Route) startSettingsFile();
 const controllerOptions = {};
 const poolOptions = {
   workerFactory: () => new PierreWorker(),
@@ -54,6 +56,7 @@ const highlighterOptions = {
 const WorkspaceApp = memo(App);
 const ElementsPage = lazy(() => import("./components/elements/ElementsPage"));
 const DesignPage = lazy(() => import("../v2/design/DesignPage"));
+const MedV2App = lazy(() => import("../v2/app/MedV2App"));
 const ScreensPage = lazy(() => import("./components/screens/ScreensPage"));
 const Prototype = lazy(() => import("./components/screens/prototypes/Prototype"));
 
@@ -96,6 +99,10 @@ createRoot(root).render(
   isDesignRoute ? (
     <Suspense fallback={null}>
       <DesignPage />
+    </Suspense>
+  ) : isV2Route ? (
+    <Suspense fallback={null}>
+      <MedV2App />
     </Suspense>
   ) : (
     <WorkerPoolContextProvider poolOptions={poolOptions} highlighterOptions={highlighterOptions}>

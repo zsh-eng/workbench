@@ -1,81 +1,101 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import * as stylex from "@stylexjs/stylex";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import {
   selectSidebarSections,
-  type DropPlacement,
   type SidebarItem,
   type SidebarListAction,
   type SidebarListState,
-} from "../behaviors/sidebar-list";
-import { V2Icon } from "../theme/icons";
+} from "@/v2/behaviors/sidebar-list";
+import { SidebarFilter } from "@/v2/primitives/sidebar/fields";
+import { useLiftDrag, type Shelf } from "@/v2/primitives/sidebar/lift-drag";
+import { SessionRowMenu } from "@/v2/primitives/sidebar/SessionRowMenu";
+import { LiftedRow, SidebarRow } from "@/v2/primitives/sidebar/SidebarRow";
+import { radius, tokens } from "@/v2/theme/tokens.stylex";
 
-interface SidebarListProps {
+export interface SidebarMutationCallbacks {
+  onPinChange?(item: SidebarItem, pinned: boolean, at?: number): void;
+  onUnreadChange?(item: SidebarItem, unread: boolean): void;
+  onRename?(item: SidebarItem, title: string): void;
+  onArchive?(item: SidebarItem): void;
+  onDelete?(item: SidebarItem): void;
+}
+
+interface SidebarListProps extends SidebarMutationCallbacks {
   state: SidebarListState;
   dispatch: (action: SidebarListAction) => void;
   onSelect?: (item: SidebarItem) => void;
 }
 
-/** At most one discreet 7px dot per row, matching SessionSidebar.tsx. */
-function StatusIndicator({ item }: { item: SidebarItem }) {
-  if (item.activity === "working") {
-    return (
-      <span
-        className="v2-pulse"
-        title="Agent working"
-        style={{
-          width: 7,
-          height: 7,
-          borderRadius: "50%",
-          background: "var(--v2-accent)",
-          flexShrink: 0,
-        }}
-      />
-    );
-  }
-  if (item.activity === "needs-input") {
-    return (
-      <span
-        title="Waiting for your reply"
-        style={{
-          width: 7,
-          height: 7,
-          borderRadius: "50%",
-          background: "var(--v2-accent)",
-          boxShadow: "0 0 0 2.5px var(--v2-accent-soft)",
-          flexShrink: 0,
-        }}
-      />
-    );
-  }
-  if (item.unread) {
-    return (
-      <span
-        title="Unread updates"
-        style={{
-          width: 7,
-          height: 7,
-          borderRadius: "50%",
-          background: "var(--v2-accent)",
-          flexShrink: 0,
-        }}
-      />
-    );
-  }
-  return null;
+interface OpenMenuState {
+  readonly itemId: string;
+  readonly x: number;
+  readonly y: number;
 }
 
 /**
- * Discreet flat thread list (Pinned + Recent), matching real Med's SessionSidebar.tsx:
- * no repo/folder grouping, no grip dots, no noisy chrome — just single-line rows,
- * hover-revealed Pin, and smooth drag-and-drop across Pinned and Recent.
+ * 1:1 original Med SidebarList:
+ * - Flat Pinned + Recent sections (no folder/project grouping, no grip dots).
+ * - Pointer lift-up drag-and-drop with empty landing slot, FLIP glide, and settle.
+ * - Hover/context `...` SessionMenu with single-key shortcuts (`P`, `U`, `R`, `A`, `D`)
+ *   and inline row renaming.
  */
-export function SidebarList({ state, dispatch, onSelect }: SidebarListProps) {
+export function SidebarList({
+  state,
+  dispatch,
+  onSelect,
+  onPinChange,
+  onUnreadChange,
+  onRename,
+  onArchive,
+  onDelete,
+}: SidebarListProps) {
   const sections = useMemo(() => selectSidebarSections(state), [state]);
   const [filterOpen, setFilterOpen] = useState(Boolean(state.filter));
-  const filterRef = useRef<HTMLInputElement>(null);
+  const [openMenu, setOpenMenu] = useState<OpenMenuState | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
 
-  useEffect(() => {
-    if (filterOpen) filterRef.current?.focus();
-  }, [filterOpen]);
+  const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  const {
+    drag,
+    listRef,
+    pinnedBoxRef,
+    recentBoxRef,
+    liftedRef,
+    handleRowPointerDown,
+    isClickSuppressed,
+  } = useLiftDrag({
+    sections,
+    items: state.items,
+    dispatch,
+    onPinChange,
+    onLift: () => setOpenMenu(null),
+  });
+
+  const draggingItem = drag ? state.items.find((i) => i.id === drag.id) : undefined;
+  const menuItem = openMenu ? state.items.find((i) => i.id === openMenu.itemId) : undefined;
+
+  const commitRename = (item: SidebarItem) => {
+    const trimmed = renameDraft.trim();
+    if (trimmed && trimmed !== item.title) {
+      dispatch({ type: "rename", id: item.id, title: trimmed });
+      onRename?.(item, trimmed);
+    }
+    setRenamingId(null);
+  };
+
+  const closeFilter = () => {
+    dispatch({ type: "set-filter", query: "" });
+    setFilterOpen(false);
+    listRef.current?.focus();
+  };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
@@ -83,264 +103,210 @@ export function SidebarList({ state, dispatch, onSelect }: SidebarListProps) {
       target &&
       (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
     ) {
-      if (event.key === "Escape") {
-        dispatch({ type: "set-filter", query: "" });
-        setFilterOpen(false);
-      }
+      if (event.key === "Escape") closeFilter();
       return;
     }
-    if (event.key === "ArrowDown") {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      dispatch({ type: "move-selection", delta: 1 });
-    } else if (event.key === "ArrowUp") {
-      event.preventDefault();
-      dispatch({ type: "move-selection", delta: -1 });
+      const delta = event.key === "ArrowDown" ? 1 : -1;
+      const order = sections.visibleOrder;
+      if (order.length > 0) {
+        const cur = state.selectedId ? order.indexOf(state.selectedId) : -1;
+        const nextIndex =
+          cur < 0
+            ? delta > 0
+              ? 0
+              : order.length - 1
+            : Math.max(0, Math.min(order.length - 1, cur + delta));
+        const nextId = order[nextIndex];
+        if (nextId) {
+          dispatch({ type: "select", id: nextId });
+          rowRefs.current[nextId]?.focus();
+          const nextItem = state.items.find((i) => i.id === nextId);
+          if (nextItem) onSelect?.(nextItem);
+        }
+      }
     } else if (event.key === "p" && state.selectedId && !event.metaKey && !event.ctrlKey) {
-      dispatch({ type: "toggle-pin", id: state.selectedId });
+      const targetItem = state.items.find((i) => i.id === state.selectedId);
+      if (targetItem) {
+        dispatch({ type: "toggle-pin", id: targetItem.id });
+        onPinChange?.(targetItem, !targetItem.pinned);
+      }
     } else if (event.key === "/" && !event.metaKey && !event.ctrlKey) {
       event.preventDefault();
       setFilterOpen(true);
     }
   };
 
-  const renderRow = (item: SidebarItem, targetSection: "pinned" | "unpinned") => {
-    const isSelected = state.selectedId === item.id;
-    const isDragging = state.drag?.draggedId === item.id;
-    const dropPlacement =
-      state.drag && state.drag.overId === item.id && state.drag.draggedId !== item.id
-        ? state.drag.placement
-        : undefined;
+  const previewShelf = (list: readonly SidebarItem[], shelf: Shelf): readonly SidebarItem[] => {
+    if (!drag || !draggingItem) return list;
+    const others = list.filter((i) => i.id !== drag.id);
+    if (drag.target.shelf !== shelf) return others;
+    const clamped = Math.max(0, Math.min(drag.target.at, others.length));
+    return [...others.slice(0, clamped), draggingItem, ...others.slice(clamped)];
+  };
 
-    const onDragStart = (event: DragEvent<HTMLDivElement>) => {
-      event.dataTransfer.effectAllowed = "move";
-      event.dataTransfer.setData("text/plain", item.id);
-      dispatch({ type: "drag-start", id: item.id });
-    };
+  const pinnedShown = previewShelf(sections.pinned, "pinned");
+  const recentShown = previewShelf(sections.flat, "unpinned");
 
-    const onDragOver = (event: DragEvent<HTMLDivElement>) => {
-      event.preventDefault();
-      const rect = event.currentTarget.getBoundingClientRect();
-      const placement: DropPlacement =
-        event.clientY < rect.top + rect.height / 2 ? "before" : "after";
-      dispatch({ type: "drag-over", overId: item.id, placement, targetSection });
-    };
-
-    const onDrop = (event: DragEvent<HTMLDivElement>) => {
-      event.preventDefault();
-      dispatch({ type: "drag-end", commit: true });
-    };
-
-    return (
-      <div
-        key={item.id}
-        role="option"
-        tabIndex={0}
-        aria-selected={isSelected}
-        draggable
-        data-slot="sidebar-row"
-        data-selected={isSelected ? "true" : "false"}
-        data-pinned={item.pinned ? "true" : "false"}
-        data-dragging={isDragging ? "true" : "false"}
-        data-drop={dropPlacement}
-        className="v2-sidebar-row"
-        onDragStart={onDragStart}
-        onDragOver={onDragOver}
-        onDrop={onDrop}
-        onDragEnd={() => dispatch({ type: "drag-end", commit: false })}
-        onKeyDown={(event) => {
-          if (event.target !== event.currentTarget) return;
-          if (event.key === "Enter" || event.key === " ") {
-            event.preventDefault();
-            dispatch({ type: "select", id: item.id });
-            onSelect?.(item);
-          }
-        }}
-        onClick={() => {
-          dispatch({ type: "select", id: item.id });
-          onSelect?.(item);
-        }}
-      >
-        <span
-          style={{
-            flex: 1,
-            minWidth: 0,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-            fontWeight: item.unread ? 540 : 420,
-            color: "var(--v2-text)",
-          }}
-        >
-          {item.title}
-        </span>
-
-        {/* Single discreet status dot: yields smoothly to hover pin action */}
-        <span className="v2-row-meta">
-          <StatusIndicator item={item} />
-        </span>
-
-        {/* Hover/focus-revealed pin button */}
-        <div className="v2-row-actions">
-          <button
-            type="button"
-            className="v2-icon-btn v2-pin-btn"
-            aria-label={item.pinned ? `Unpin ${item.title}` : `Pin ${item.title}`}
-            title={item.pinned ? "Unpin" : "Pin"}
-            style={{
-              width: 24,
-              height: 24,
-              background: "var(--v2-hover)",
-              color: item.pinned ? "var(--v2-text)" : "var(--v2-muted)",
-            }}
-            onClick={(event) => {
-              event.stopPropagation();
-              dispatch({ type: "toggle-pin", id: item.id });
-            }}
-          >
-            <V2Icon name="pin" size={13} />
-          </button>
-        </div>
-      </div>
+  const openMenuAtButton = (item: SidebarItem, event: ReactMouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation();
+    const rect = event.currentTarget.getBoundingClientRect();
+    setOpenMenu((prev) =>
+      prev?.itemId === item.id
+        ? null
+        : { itemId: item.id, x: rect.right - 180, y: rect.bottom + 4 },
     );
   };
 
-  const sectionLabelStyle = {
-    padding: "12px 10px 4px",
-    fontSize: 12,
-    fontWeight: 500,
-    color: "var(--v2-muted)",
-  } as const;
+  const renderRow = (item: SidebarItem) => {
+    const isEditing = renamingId === item.id;
+    return (
+      <SidebarRow
+        key={item.id}
+        item={item}
+        slot={drag?.id === item.id}
+        selected={state.selectedId === item.id}
+        editing={isEditing}
+        menuOpen={openMenu?.itemId === item.id}
+        rowRef={(node) => {
+          rowRefs.current[item.id] = node;
+        }}
+        renameDraft={renameDraft}
+        onRenameDraftChange={setRenameDraft}
+        onRenameCommit={() => commitRename(item)}
+        onRenameCancel={() => setRenamingId(null)}
+        onPointerDown={(event) => {
+          if (isEditing) return;
+          handleRowPointerDown(item, event);
+        }}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setOpenMenu({ itemId: item.id, x: event.clientX, y: event.clientY });
+        }}
+        onClick={() => {
+          if (isClickSuppressed() || isEditing) return;
+          dispatch({ type: "select", id: item.id });
+          onSelect?.(item);
+        }}
+        onActivate={() => {
+          dispatch({ type: "select", id: item.id });
+          onSelect?.(item);
+        }}
+        onMenuButton={(event) => openMenuAtButton(item, event)}
+      />
+    );
+  };
+
+  const hasPinnedShelf = pinnedShown.length > 0 || drag !== null;
 
   return (
     <div
+      ref={listRef}
       role="listbox"
       aria-label="Threads"
-      tabIndex={0}
+      tabIndex={state.selectedId ? -1 : 0}
       onKeyDown={handleKeyDown}
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 2,
-        outline: "none",
-      }}
+      {...stylex.props(styles.list, drag && styles.listDragging)}
     >
-      {/* Inline filter appears only when triggered via / */}
       {filterOpen && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "4px 6px 6px 10px",
-          }}
-        >
-          <V2Icon name="search" size={13} style={{ color: "var(--v2-faint)" }} />
-          <input
-            ref={filterRef}
-            type="text"
-            value={state.filter}
-            onChange={(event) => dispatch({ type: "set-filter", query: event.target.value })}
-            placeholder="Filter…"
-            aria-label="Filter threads"
-            style={{
-              flex: 1,
-              minWidth: 0,
-              border: 0,
-              background: "transparent",
-              color: "var(--v2-text)",
-              fontFamily: "var(--v2-font-ui)",
-              fontSize: 12.5,
-              outline: "none",
-            }}
-          />
-          <button
-            type="button"
-            className="v2-icon-btn"
-            aria-label="Close filter"
-            style={{ width: 22, height: 22 }}
-            onClick={() => {
-              dispatch({ type: "set-filter", query: "" });
-              setFilterOpen(false);
-            }}
-          >
-            <V2Icon name="x" size={12} />
-          </button>
-        </div>
+        <SidebarFilter
+          value={state.filter}
+          onChange={(query) => dispatch({ type: "set-filter", query })}
+          onClose={closeFilter}
+        />
       )}
 
-      {/* Pinned section */}
-      {(sections.pinned.length > 0 || state.drag) && (
-        <div
-          onDragOver={(event) => {
-            event.preventDefault();
-            if (sections.pinned.length === 0) {
-              dispatch({
-                type: "drag-over",
-                overId: null,
-                placement: "after",
-                targetSection: "pinned",
-              });
-            }
-          }}
-          onDrop={(event) => {
-            event.preventDefault();
-            dispatch({ type: "drag-end", commit: true });
-          }}
-        >
-          <div style={{ ...sectionLabelStyle, paddingTop: 4 }}>Pinned</div>
-          {sections.pinned.length === 0 ? (
-            <div
-              style={{
-                height: 32,
-                padding: "0 10px",
-                borderRadius: 8,
-                boxShadow: "inset 0 0 0 1px var(--v2-line)",
-                display: "flex",
-                alignItems: "center",
-                fontSize: 12.5,
-                color: "var(--v2-faint)",
-              }}
-            >
+      {/* Pinned shelf */}
+      {hasPinnedShelf && (
+        <div ref={pinnedBoxRef} role="group" aria-label="Pinned">
+          <div data-glide="" aria-hidden="true" {...stylex.props(styles.sectionLabel)}>
+            Pinned
+          </div>
+          {pinnedShown.length === 0 ? (
+            <div data-glide="" {...stylex.props(styles.pinTarget)}>
               Drop to pin
             </div>
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-              {sections.pinned.map((item) => renderRow(item, "pinned"))}
-            </div>
+            <div {...stylex.props(styles.shelf)}>{pinnedShown.map(renderRow)}</div>
           )}
         </div>
       )}
 
-      {/* Flat chronological Recent section (never grouped by folder/project) */}
-      <div
-        onDragOver={(event) => {
-          event.preventDefault();
-          if (sections.flat.length === 0) {
-            dispatch({
-              type: "drag-over",
-              overId: null,
-              placement: "after",
-              targetSection: "unpinned",
-            });
-          }
-        }}
-        onDrop={(event) => {
-          event.preventDefault();
-          dispatch({ type: "drag-end", commit: true });
-        }}
-      >
-        <div
-          style={{
-            ...sectionLabelStyle,
-            paddingTop: sections.pinned.length > 0 || state.drag ? 14 : 4,
-          }}
-        >
+      {/* Recent shelf */}
+      <div ref={recentBoxRef} role="group" aria-label="Recent">
+        <div data-glide="" aria-hidden="true" {...stylex.props(styles.sectionLabel)}>
           Recent
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
-          {sections.flat.map((item) => renderRow(item, "unpinned"))}
-        </div>
+        <div {...stylex.props(styles.shelf)}>{recentShown.map(renderRow)}</div>
       </div>
+
+      {/* Lifted floating card tracking the pointer 1:1 */}
+      {drag && draggingItem && (
+        <LiftedRow ref={liftedRef} item={draggingItem} left={drag.left} width={drag.width} />
+      )}
+
+      {/* 1:1 SessionMenu popover */}
+      {openMenu && menuItem && (
+        <SessionRowMenu
+          key={menuItem.id}
+          item={menuItem}
+          x={openMenu.x}
+          y={openMenu.y}
+          onClose={() => setOpenMenu(null)}
+          onPin={() => {
+            dispatch({ type: "toggle-pin", id: menuItem.id });
+            onPinChange?.(menuItem, !menuItem.pinned);
+          }}
+          onUnread={() => {
+            dispatch({ type: "toggle-unread", id: menuItem.id });
+            onUnreadChange?.(menuItem, !menuItem.unread);
+          }}
+          onStartRename={() => {
+            setRenameDraft(menuItem.title);
+            setRenamingId(menuItem.id);
+          }}
+          onArchive={() => {
+            dispatch({ type: "archive", id: menuItem.id });
+            onArchive?.(menuItem);
+          }}
+          onDelete={() => {
+            dispatch({ type: "delete", id: menuItem.id });
+            onDelete?.(menuItem);
+          }}
+        />
+      )}
     </div>
   );
 }
+
+const styles = stylex.create({
+  list: { display: "flex", flexDirection: "column", outline: "none" },
+  // The lifted row changes the list's height; the scroller must not follow it.
+  listDragging: { overflowAnchor: "none" },
+
+  // A section's name, inset as far as a row's title. Its shelf is a flex
+  // item of the list, so the margins stay inside the shelf.
+  sectionLabel: {
+    marginTop: 18,
+    marginBottom: 4,
+    marginInline: 10,
+    fontSize: 12.5,
+    fontWeight: 500,
+    color: tokens.muted,
+  },
+  // The rows touch: a row is 32px high and the next one starts 32px down.
+  shelf: { display: "flex", flexDirection: "column" },
+  // Stands for the Pinned shelf while a row is dragged and nothing is pinned.
+  pinTarget: {
+    height: 32,
+    paddingBlock: 0,
+    paddingInline: 10,
+    borderRadius: radius.row,
+    boxShadow: `inset 0 0 0 1px ${tokens.line}`,
+    display: "flex",
+    alignItems: "center",
+    fontSize: 12.5,
+    color: tokens.faint,
+  },
+});

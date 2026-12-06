@@ -2,12 +2,14 @@ import { createRequire } from "node:module";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import stylex from "@stylexjs/unplugin";
+import { alias, stylexAliases } from "./tools/alias.ts";
 import { pierreKeepAlive } from "./tools/pierre-keep-alive.ts";
 
 export default defineConfig({
   // The browser export uses document.createElement; workers need the table decoder.
   resolve: {
     alias: {
+      ...alias,
       "decode-named-character-reference": createRequire(import.meta.url).resolve(
         "decode-named-character-reference",
       ),
@@ -20,6 +22,7 @@ export default defineConfig({
     // it picks the first CSS file, which can be a lazy route's.
     stylex.vite({
       useCSSLayers: true,
+      aliases: stylexAliases,
       cssInjectionTarget: (file) => /(^|\/)(index|main)-[\w-]{8,}\.css$/.test(file),
     }),
     react(),

@@ -30,6 +30,8 @@ import type { Article } from "./articles";
 import { reportError, showToast, useDerived, useSession } from "./state";
 import { keyboardHeight, Sheet, useCompact } from "./surface";
 import { Tip } from "./ui";
+import { Margin, useMarginRoom } from "./Margin";
+import type { Footnote } from "./typeset";
 
 /** The account's passages and notes, for one article or all, oldest first. */
 export function useAnnotations(articleURL?: string) {
@@ -63,12 +65,15 @@ export function Passages({
   ink,
   ready,
   reveal,
+  footnotes,
 }: {
   article: Article;
   prose: RefObject<HTMLDivElement | null>;
   ink: RefObject<HTMLDivElement | null>;
   ready: boolean;
   reveal?: { id: string };
+  /** The text's footnotes, for the margin beside it (typeset.ts). */
+  footnotes: Footnote[];
 }) {
   const session = useSession();
   const annotations = useAnnotations(article.url);
@@ -78,21 +83,42 @@ export function Passages({
   const [bar, setBar] = useState<Bar | null>(null);
   const [focus, setFocus] = useState<string>();
   const pen = useRef<Ink | null>(null);
+  // In a wide window notes sit in the margin (Margin.tsx), and the bar
+  // opens a passage's card there instead of a field of its own.
+  const compact = useCompact();
+  const roomy = useMarginRoom() && !compact;
+  const [editing, setEditing] = useState<string>();
+  const [hovered, setHovered] = useState<string>();
+  const [sheet, setSheet] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    setSheet(
+      ready ? (prose.current?.closest<HTMLElement>(".article") ?? null) : null,
+    );
+  }, [ready, prose]);
 
   // One pen for each article: the passages it opens with are shown as they
-  // are, and only those added or removed later move.
-  useLayoutEffect(() => {
+  // are, and only those added or removed later move. Making the pen (its
+  // paper grain and strokes) takes a frame or more, so the text shows first
+  // and the pen follows when the page is idle.
+  const [penMade, setPenMade] = useState(0);
+  useEffect(() => {
     const layer = ink.current;
     const root = prose.current;
     if (!ready || !layer || !root) return;
-    const created = createInk(
-      layer,
-      root,
-      (colour) => `var(--hl-ink-${colour})`,
-    );
-    pen.current = created;
+    let created: Ink | null = null;
+    const make = () => {
+      created = createInk(layer, root, (colour) => `var(--hl-ink-${colour})`);
+      pen.current = created;
+      setPenMade((count) => count + 1);
+    };
+    const idle = typeof requestIdleCallback === "function";
+    const handle = idle
+      ? requestIdleCallback(make, { timeout: 250 })
+      : Number(setTimeout(make, 60));
     return () => {
-      created.destroy();
+      if (idle) cancelIdleCallback(handle);
+      else clearTimeout(handle);
+      created?.destroy();
       pen.current = null;
     };
   }, [ready, ink, prose, article.url]);
@@ -105,12 +131,17 @@ export function Passages({
     setResolved(next);
     pen.current?.draw(inkPassages(annotations, next));
     paintFlat(annotations, next, focus);
-  }, [ready, annotations, focus, prose]);
+  }, [ready, annotations, focus, prose, penMade]);
   useEffect(() => clearPaint, []);
 
-  // The passage gone to, or whose bar is open, deepens.
-  const deep = focus ?? (bar?.mode === "passage" ? bar.id : undefined);
-  useLayoutEffect(() => pen.current?.focus(deep), [deep]);
+  // The passage gone to, pointed at in the margin, being written about, or
+  // whose bar is open, deepens.
+  const deep =
+    focus ??
+    hovered ??
+    editing ??
+    (bar?.mode === "passage" ? bar.id : undefined);
+  useLayoutEffect(() => pen.current?.focus(deep), [deep, penMade]);
 
   useEffect(() => {
     if (!reveal || !ready) return;
@@ -259,7 +290,10 @@ export function Passages({
         item.quote?.exact === quote.exact && item.quote.start === quote.start,
     );
     if (same) {
-      setBar(note ? { mode: "passage", id: same.id, note: true } : null);
+      if (note && roomy) {
+        setBar(null);
+        setEditing(same.id);
+      } else setBar(note ? { mode: "passage", id: same.id, note: true } : null);
       await editAnnotation(session, same, {
         colour,
         isHighlighted: true,
@@ -267,7 +301,11 @@ export function Passages({
       return;
     }
     const created = newAnnotation(article.url, { quote, colour });
-    setBar(note ? { mode: "passage", id: created.id, note: true } : null);
+    if (note && roomy) {
+      setBar(null);
+      setEditing(created.id);
+    } else
+      setBar(note ? { mode: "passage", id: created.id, note: true } : null);
     await saveAnnotation(session, created).catch(reportError);
   }
 
@@ -302,12 +340,34 @@ export function Passages({
         ? resolved.get(bar.id)
         : undefined;
   const marks = (
-    <Minimap
-      prose={prose}
-      ready={ready}
-      passages={annotations.filter((item) => resolved.has(item.id))}
-      ranges={resolved}
-    />
+    <>
+      <Minimap
+        prose={prose}
+        ready={ready}
+        passages={annotations.filter((item) => resolved.has(item.id))}
+        ranges={resolved}
+      />
+      {roomy && sheet && (
+        <Margin
+          article={sheet}
+          passages={annotations}
+          footnotes={footnotes}
+          ranges={resolved}
+          active={bar?.mode === "passage" ? bar.id : undefined}
+          editing={editing}
+          onActivate={(id) => {
+            setBar(null);
+            setEditing(id);
+          }}
+          onSave={(item, note) =>
+            void editAnnotation(session, item, { note }).catch(reportError)
+          }
+          onRemove={(item) => void remove(item)}
+          onDone={() => setEditing(undefined)}
+          onHover={setHovered}
+        />
+      )}
+    </>
   );
   if (!bar || !range || (bar.mode === "passage" && !passage)) return marks;
   const text =
@@ -352,15 +412,18 @@ export function Passages({
                 aria-label="Note"
                 aria-expanded={bar.mode === "passage" && bar.note}
                 onPointerDown={(event) => event.preventDefault()}
-                onClick={() =>
-                  passage
-                    ? setBar({
-                        mode: "passage",
-                        id: passage.id,
-                        note: !(bar.mode === "passage" && bar.note),
-                      })
-                    : void highlight("yellow", true)
-                }
+                onClick={() => {
+                  if (passage && roomy) {
+                    setBar(null);
+                    setEditing(passage.id);
+                  } else if (passage)
+                    setBar({
+                      mode: "passage",
+                      id: passage.id,
+                      note: !(bar.mode === "passage" && bar.note),
+                    });
+                  else void highlight("yellow", true);
+                }}
               >
                 <StickyNote size={17} />
               </button>
@@ -394,18 +457,21 @@ export function Passages({
               </Tip>
             )}
           </div>
-          {passage && bar.mode === "passage" && (bar.note || passage.note) && (
-            <NoteEditor
-              key={passage.id}
-              value={passage.note}
-              autoFocus={bar.mode === "passage" && bar.note}
-              onSave={(note) =>
-                void editAnnotation(session, passage, { note }).catch(
-                  reportError,
-                )
-              }
-            />
-          )}
+          {!roomy &&
+            passage &&
+            bar.mode === "passage" &&
+            (bar.note || passage.note) && (
+              <NoteEditor
+                key={passage.id}
+                value={passage.note}
+                autoFocus={bar.mode === "passage" && bar.note}
+                onSave={(note) =>
+                  void editAnnotation(session, passage, { note }).catch(
+                    reportError,
+                  )
+                }
+              />
+            )}
         </FloatingBar>,
         document.body,
       )}

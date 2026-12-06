@@ -120,9 +120,9 @@ in `packages/arctic-links`). Opened copies stay in IndexedDB, and a service work
 keeps the app shell, so the library and opened articles work offline. The worker
 answers a page from its kept copy and refreshes that copy behind the page, so a
 new release shows at the second open ([opening policy](../OPENING.md)).
-**Settings → Offline** downloads the text of every saved article into this
-browser (`src/offline.ts`, and asks the browser to keep the storage), and can
-download new text after each sync. It asks for up to 32 texts in one request,
+After each sync, the text of every saved article downloads into this browser
+(`src/offline.ts`), online and not with Save-Data; **Settings → Offline**
+does it at once and asks the browser to keep the storage. It asks for up to 32 texts in one request,
 six requests at once, and keeps each text as it arrives
 ([bulk file downloads](../../../docs/FILE_BATCH.md)); against a server without
 that route it asks for one text at a time. Images still load from
@@ -193,6 +193,25 @@ and the saved time.
 
 ## Article text
 
+**In the background**, the app fetches the text of saved articles that have
+none (`src/fetch-text.ts`). The web cannot fetch another site, so the shared
+API's page route (`apps/sync-server`, `POST /api/arctic/page`) fetches the
+whole page, with the preview route's checks and limits (public pages only,
+5 redirects, 8 seconds, HTML up to 4 MiB, 30 pages a minute for each
+account), and answers it with its address after redirects. The app extracts
+it with Defuddle, as the bookmarklet's pages are, and saves the text with
+source `extractor`, as `wb arctic` does. It keeps the rules of every writer:
+no browser check or X sign-in page, no paywall preview (`src/paywall.ts`,
+shared with `scripts/text.ts`), and `copyProblem`. It runs after each sync,
+newest saved first, two pages at a time and at most 12 in four minutes,
+online and not with Save-Data; a link saved here, and an article opened
+without text (`fetchTextNow`), go first. A page that gave no text is noted in
+this browser with its reason (`useTextFetch`) and asked for again after a day.
+The library marks an article whose text is on its way, and the reader, opened
+on one, says it is getting the text and shows it when it arrives, or why the
+page gave none.
+`tests/fetch-text.spec.ts` checks it against a publisher on this machine.
+
 The phone does not upload its offline copies yet. The **Article text** page
 (`/copies`) adds copies in two ways:
 
@@ -253,12 +272,13 @@ sign-in page reports "X asks to sign in".
 
 ## Design
 
-One system with the phone app: the platform sans-serif for the interface, a
-neutral palette, hairline rules, and untreated publisher images. Text reads in
-the platform sans-serif on a phone and in a book serif, justified, in a wide
-window.
-Glacier blue marks only small details, such as the favourite star and the
-reading progress. Each width gets the layout that suits its hands:
+Calm, with few things on screen: a soft ground (the desk), white sheets on
+it, and Med's type: Geist for words and the small facts beside them (a site,
+minutes, a date), and Paper Mono only for code. The fonts and their tokens come from
+`@workbench/elements/type.css`. Hierarchy is weight and ink, not boxes;
+publisher images stay untreated. Glacier blue marks only small details, such
+as the minutes left in a started article. Each width gets the layout that
+suits its hands:
 
 - **Phone** (narrower than 600 px, Android's compact width class; see
   `packages/elements/docs/SIZE_CLASSES.md`). The top holds the folders on
@@ -277,11 +297,16 @@ reading progress. Each width gets the layout that suits its hands:
   down while you read on. A selection turns that toolbar into the highlight
   bar, clear of the system's selection menu.
 - **Wide** (840 px and wider, the expanded class, in a window 480 px or
-  taller, so not a phone on its side). A rail of icons (`src/Rail.tsx`)
-  holds Search, Save a link, the folders, Topics, Highlights, Reading time
-  and the account, each named on hover with its key; the search, title and
-  cards share one left edge. Topics open in a panel beside the rail, with a
-  field to find one.
+  taller, so not a phone on its side). The library is one column on the
+  desk (`src/Index.tsx`, `src/calm.css`): a top line with Saved, Favourites
+  and Archive and the account; one field that searches as you type or saves
+  a link (an address pasted into it saves at once, a typed one offers Save),
+  with the shelf's topics in a tray under it while it has focus; and the
+  articles as titles, grouped by the day or month they were saved, each with
+  its site's name and minutes in quiet Geist. A started article shows the minutes
+  left; one whose text is on its way says Fetching, and one whose page gave
+  none says No text. History, Highlights, Reading time, Article text and
+  Settings are in the account menu and ⌘K.
 - Between the two, the large folder tabs and the top bar remain.
 
 A card is a 2:1 cover, the source line and the title. An article without a
@@ -289,8 +314,9 @@ usable image (none, a blank spacer, or a site icon under 300 px) is a text
 card: its title and the start of its description. A description that the text
 repeats in its opening shows once.
 
-**Layouts.** The library is Magazine, Cards or List (the switch beside the
-title, and Settings). Magazine is the default on a touch screen wider than a
+**Layouts.** Below 840 px the library is Magazine, Cards or List (the switch
+beside the title, and Settings). A wide window shows the list of titles, or
+Magazine under its top line and field when that layout is chosen. Magazine is the default on a touch screen wider than a
 phone, such as an iPad; Cards on a screen without touch; List on a phone. A choice this
 browser saved stays. Magazine gives each link's og:image the card: 1.91:1
 pictures in two columns on every iPad (one below 600 px of list, three from
@@ -300,26 +326,66 @@ headlines in whole rows. Its pictures show how far this browser has read
 each article. [docs/MAGAZINE.md](docs/MAGAZINE.md) has the design, its
 references and its sizes.
 
-**The reading desk** (`src/Desk.tsx`), after Matter for Web's two panels. In
-a window 1,100 px or wider, an article opens beside the list it came from,
-with its folder, topic and search, and the rail stays at the left. The bar
-shows ↑ and ↓ and the place in the list ("12 of 640") in place of Back;
-archiving opens the next article, and an archived one keeps its place in the
-list until another opens. Focus (`Return`, a double-click on a row, or the
-bar's last button) slides the rail and the list away and centres the text;
-`Escape` brings them back. Below 1,100 px an article is a page of its own.
+**Reading.** In a wide window an article is a sheet on the desk, and its
+bar holds Back, Notes, Aa, Favourite, More and **Done**. An article keeps the
+run it was opened from (`src/Desk.tsx`: its folder, topic and search, in the
+library's order), so finishing one leads to the next without the list: the
+end of the article offers **Done, next**, and the next article waits below the
+sheet, its top showing like the next page in a pile. Done (or `E`) archives
+this one and opens that one; the next sheet (or `N`) opens it and leaves this
+one where it is; `J` and `K` step through the run. After the last one, Done
+returns to the list. An archived article keeps its place in the run until
+another opens.
+
+**The opening.** Above the text, the site's icon and name, the title, the
+description (unless the text opens with it) and a byline: the author, then
+the minutes and the day it was saved, parted by hairlines, in Geist (or the
+author in the reading serif's italic). A long read (10 minutes or more) with
+a title of at most 90 characters opens as a magazine feature: the title
+centred, with room above it and below, and the author on a line of their
+own. Titles are discreet: 34 px at most in the usual opening, and a
+feature's is only a step larger, its size following its length
+(`titleLength` in `src/Reader.tsx`): up to 32 characters it reaches 40 px, up
+to 60 it reaches 36 px, and longer ones 32 px (30, 28 and 26 px on a phone).
+So a feature title takes at most three lines in a wide window and four on a
+phone, and a long word breaks rather than runs off the sheet. The text
+itself stays ragged right. A title's publisher suffix that names the
+site ("| Internals for Interns" on internals-for-interns.com) is dropped, as
+on the phone, and becomes the site's name wherever the article shows its
+source: the opening, the list's rows and the next sheet. Nothing new is
+synced for it; the name comes from the title each time.
+
+**Finishing touches** (`src/typeset.ts`) are attributes on the text's own
+elements, so the text never changes and passages keep their places. A
+picture with no words beside it reaches past the measure in a wide window,
+and its caption stays small and grey. A feature's first paragraph opens with
+a three-line initial in a serif (Iowan Old Style, or the reading serif when
+one is chosen), when it is long enough and starts with a letter. The last
+paragraph ends with a small glacier mark. A footnote's mark stays in the
+page: in a window 1,200 px or wider its note sits in the margin beside it,
+as a sidenote, and following the mark lights the note; the list at the end
+is hidden once every note is in the margin. Narrower windows scroll to the
+note in that list, set small under the text.
+
+**Notes in the margin** (`src/Margin.tsx`). In a window 1,200 px or wider a
+passage with a note has a card beside the sheet at its height, as comments
+sit beside a document; the sheet steps left to leave them a column, and stays
+centred while no passage has one. A card steps down when the one above runs
+long. Choosing a highlight, or the bar's note button, opens its card to write
+in; pointing at a card deepens its passage's ink. Narrower windows keep the
+note in the passage's bar.
 
 **⌘K** (`src/Palette.tsx`) is one field for nearly everything: articles by
 title or site (first, up to 12), the folders and pages, light or dark, and
-what the page in view adds (`usePaletteCommands`; the desk adds focus, next
-and previous). The rail's Search opens it too.
+what the page in view adds (`usePaletteCommands`; an article adds next and
+previous).
 
-**Typography** in a wide window follows Bringhurst: the text is justified
-with hyphens (at least two letters before a break and three after) and
-`text-wrap: pretty`, in the platform serif (New York on a Mac), with oldstyle
-figures in running text and lining figures in headings; the source line is
-in spaced capitals. A phone keeps the sans-serif, ragged right. Each is a
-default: the Aa panel and Settings change them.
+**Typography** is Med's. Text reads in Geist at 18 px, ragged right, with
+`text-wrap: pretty`; titles are set tight (-0.035em, Med's heading
+tracking), and the source line and byline are in Geist, small and grey. The Aa panel
+and Settings still offer the platform serif and Iowan Old Style, justified or
+not. Settings saved before this type (version 2 of `arctic:settings`) give up
+their type fields once, so the new defaults apply.
 
 **The minimap** (`Minimap` in `src/Passages.tsx`) marks each highlight on the
 window's right edge in its colour, and the headings on the left, at their
@@ -350,14 +416,18 @@ a ring and a number that count down: Workbench's toast
 focus in it, or a hidden tab holds the count. Screen readers hear each toast
 from a status region, and Undo is a button in it.
 
-**Motion** is short and shows where things go. Opening an article moves its
-cover and title into the page (a view transition), and Back reverses it into
-the card. When a change adds or removes a card, the cards on screen move to
+**Motion** is short and shows where things go. Opening an article lays its
+sheet down: up 14 px into place in 360 ms, on opacity and transform only, so
+the compositor runs it while the text lays out. (It replaced a view
+transition from the card, which froze the page while the article rendered:
+about a second with a 4× CPU slowdown, against a quarter of a second now.)
+The highlight pen is made once the page is idle, after the text shows. When a
+change adds or removes a card, the cards on screen move to
 their places and the card fades (`src/motion.ts`); only on-screen cards take
 part. Bars slide away while reading down. With reduced motion, changes are
 instant.
 
-The reader sets 20 px text on a 640 px measure and hides its bar while you
+The reader sets 18 px text on a 640 px measure and hides its bar while you
 read down. It shows the cover image once: when the text starts with the same
 picture (through an image proxy or at another size, `src/text.ts`), or with
 any picture under a Substack quote card, the text's own image and caption take
@@ -368,17 +438,17 @@ they belong to the browser (`src/settings.ts`, localStorage). Appearance is
 System, Light or Dark; a theme is a pair of palettes: Arctic (neutral), Flexoki
 (warm paper and ink) and Night (Arctic by day, black by night).
 `public/appearance.js` applies the theme before the first paint. Reading
-settings are the font (system sans, `ui-serif`, or Iowan Old Style), size,
-line spacing, width and alignment.
+settings are the font (Geist, `ui-serif`, or Iowan Old Style), size, line
+spacing, width and alignment.
 
 Shortcuts: `⌘K` finds an article or runs a command, `/` searches, `G` then
-`1` to `4` goes to a folder, `T` opens Topics, `⌘V` saves a copied link, and
-`⌘Z` takes back a change while its toast offers Undo. In the reader, `F`
-favourites, `E` archives and returns (or, at the reading desk, opens the next),
-`O` opens the original, `H` highlights the selection, `-` and `=` change the
-text size (also in the Aa panel), and `Escape` returns. At the reading desk,
-`J` and `K` (or `↓` and `↑`) step through the list, `Return` is focus and
-`Escape` leaves it. While a sheet, menu or popover is open, the keys are its.
+`1` to `4` goes to a folder, `⌘V` saves a copied link, and `⌘Z` takes back a
+change while its toast offers Undo. In the reader, `F` favourites, `E`
+archives and opens the next, `N` opens the next and keeps this one, `J` and
+`K` step through the run, `O` opens the original, `H` highlights the
+selection, `-` and `=` change the text size (also in the Aa panel), and
+`Escape` returns. In a note, `⌘↵` or `Escape` closes it. While a sheet, menu
+or popover is open, the keys are its.
 
 A library of 600 or more articles stays quick:
 

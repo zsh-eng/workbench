@@ -26,6 +26,7 @@ import { HighlightsPage } from "./HighlightsPage";
 import { ReadingPage } from "./ReadingPage";
 import { SettingsPage } from "./SettingsPage";
 import { SessionContext, articles } from "./state";
+import { fetchMissingText } from "./fetch-text";
 import { downloadNew } from "./offline";
 import { articleText, decodedImage, prefetch } from "./text";
 import { Session } from "./sync/session";
@@ -63,9 +64,10 @@ function open(): Promise<Opened> {
 
 /**
  * The session's controller syncs on open, on reconnect, on return to the tab
- * and every five minutes. New text downloads after each sync when Offline is
- * on (see offline.ts). After the first sync of a visit, copies that no record
- * names any more leave this browser.
+ * and every five minutes. After each sync, new text downloads into this
+ * browser (see offline.ts), and saved articles without text fetch theirs
+ * from their pages (fetch-text.ts). After the first sync of a visit, copies
+ * that no record names any more leave this browser.
  */
 function downloadAfterSync(session: Session) {
   const { controller } = session;
@@ -76,6 +78,7 @@ function downloadAfterSync(session: Session) {
     if (lastSyncedAt === last) return;
     last = lastSyncedAt;
     void downloadNew(session, articles(session));
+    fetchMissingText(session);
     if (pruned) return;
     pruned = true;
     void session.pruneFiles().catch(() => {});

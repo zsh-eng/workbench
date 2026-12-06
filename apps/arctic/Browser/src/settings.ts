@@ -22,13 +22,13 @@ export type Settings = {
 const DEFAULT_SETTINGS: Settings = {
   appearance: "system",
   theme: "arctic",
-  // A wide window reads as a book does: a serif, justified, as Matter for
-  // Web sets it. A phone's narrow column stays ragged in the sans.
-  font: widthClass() === "expanded" ? "serif" : "sans",
-  size: 20,
+  // Med's type: Geist, ragged right, at every width. A serif is a choice in
+  // the Aa panel and Settings.
+  font: "sans",
+  size: 18,
   spacing: "normal",
   width: "normal",
-  align: widthClass() === "expanded" ? "justify" : "left",
+  align: "left",
   // A phone shows more of the library as a list; a tablet, such as an
   // iPad, shows each link's picture (docs/MAGAZINE.md). The shared size
   // classes decide (@workbench/elements/size-class).
@@ -60,6 +60,13 @@ const SPACING = { tight: 1.45, normal: 1.62, loose: 1.8 };
 const WIDTHS = { narrow: 560, normal: 640, wide: 760 };
 
 const KEY = "arctic:settings";
+/**
+ * Saved settings hold every field, so a browser that changed one setting
+ * kept the type defaults of its day too. Version 2 brought Med's type; older
+ * saves give up their type fields, so the new defaults apply.
+ */
+const VERSION = 2;
+const TYPE_FIELDS = ["font", "size", "spacing", "width", "align"] as const;
 const listeners = new Set<() => void>();
 let current = read();
 const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -67,6 +74,8 @@ const dark = matchMedia("(prefers-color-scheme: dark)");
 function read(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    if (saved.version !== VERSION)
+      for (const field of TYPE_FIELDS) delete saved[field];
     const settings = { ...DEFAULT_SETTINGS };
     for (const key of Object.keys(settings) as (keyof Settings)[])
       if (typeof saved[key] === typeof settings[key])
@@ -85,7 +94,7 @@ export function getSettings() {
 export function updateSettings(patch: Partial<Settings>) {
   current = { ...current, ...patch };
   try {
-    localStorage.setItem(KEY, JSON.stringify(current));
+    localStorage.setItem(KEY, JSON.stringify({ ...current, version: VERSION }));
   } catch {
     /* Storage is blocked: the change lasts until the page closes. */
   }

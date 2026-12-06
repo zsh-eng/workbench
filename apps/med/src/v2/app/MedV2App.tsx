@@ -1,0 +1,269 @@
+import * as stylex from "@stylexjs/stylex";
+import { useMemo, useState } from "react";
+import type { Thread } from "@/shared/threads";
+import { threadsToSidebarItems } from "@/v2/app/daemon-adapter";
+import { EmptyWorkspace } from "@/v2/app/EmptyWorkspace";
+import { LeftSidebar } from "@/v2/app/LeftSidebar";
+import { NewThreadDialog } from "@/v2/app/NewThreadDialog";
+import { NoteView } from "@/v2/app/NoteView";
+import { createPalettePlugins } from "@/v2/app/palette-plugins";
+import { ThreadWorkspace } from "@/v2/app/ThreadWorkspace";
+import type { MainMode, RightPanel, SidebarView } from "@/v2/app/types";
+import { useArchived } from "@/v2/app/use-archived";
+import { useNewThread } from "@/v2/app/use-new-thread";
+import { useNotifications } from "@/v2/app/use-notifications";
+import { useSeenMarks } from "@/v2/app/use-seen-marks";
+import { useSidebarList } from "@/v2/app/use-sidebar-list";
+import { useThemeMode } from "@/v2/app/use-theme-mode";
+import { useThreadHistory } from "@/v2/app/use-thread-history";
+import { useVaultNotes } from "@/v2/app/use-vault-notes";
+import { WorkspaceBar } from "@/v2/app/WorkspaceBar";
+import { useWindowEvent } from "@/v2/effects/use-event";
+import { useExpiringState } from "@/v2/effects/use-expiring-state";
+import { CommandPalette } from "@/v2/primitives/CommandPalette";
+import { ThemeScope } from "@/v2/theme/ThemeScope";
+import { browserFetch } from "@/web/data/live";
+import { useThreads } from "@/web/data/threads";
+
+/**
+ * The `/v2` window. It holds what the whole window shares: the theme, which
+ * sidebars are open, which thread is active and what covers it. It lays out
+ * the left sidebar, the workspace bar, and the active thread's workspace.
+ */
+export default function MedV2App() {
+  const { theme, toggleTheme } = useThemeMode();
+  const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
+  const [sidebarView, setSidebarView] = useState<SidebarView>("threads");
+  const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
+  const [rightPanel, setRightPanel] = useState<RightPanel>("inspector");
+  const [mainMode, setMainMode] = useState<MainMode>({ kind: "thread" });
+  // The open palette and the list it opened on; null while it is closed.
+  const [palette, setPalette] = useState<{ pluginId?: string } | null>(null);
+  const [newThreadOpen, setNewThreadOpen] = useState(false);
+  // A notice leaves after 5 seconds.
+  const [statusNotice, setStatusNotice] = useExpiringState<string>(5000);
+
+  // 1. Live daemon threads subscription.
+  const threadList = useThreads(browserFetch);
+  const liveThreads = useMemo(
+    () => (threadList?.threads ?? []).filter((t) => !t.superagent),
+    [threadList],
+  );
+  const liveSidebarItems = useMemo(() => threadsToSidebarItems(liveThreads), [liveThreads]);
+
+  // The list follows the host's threads; a new thread keeps the selection until its row is there.
+  const [sidebar, dispatchSidebar] = useSidebarList(liveSidebarItems);
+
+  const activeThreadId = sidebar.selectedId;
+  // No other thread stands in: while the selected thread is not in the list yet, none shows.
+  const activeThread: Thread | undefined = useMemo(
+    () => liveThreads.find((t) => t.id === activeThreadId),
+    [liveThreads, activeThreadId],
+  );
+  const hasOpenThread = liveSidebarItems.some((item) => !item.archived);
+
+  // The threads that Back and Forward can go to; null while the list is unknown.
+  const openThreadIds = useMemo(
+    () =>
+      threadList
+        ? new Set(liveSidebarItems.filter((item) => !item.archived).map((item) => item.id))
+        : null,
+    [threadList, liveSidebarItems],
+  );
+  const history = useThreadHistory(activeThread?.id, openThreadIds, (id) => {
+    dispatchSidebar({ type: "select", id });
+    setMainMode({ kind: "thread" });
+  });
+
+  // The shown thread is marked seen on the host, unless the user marked it unread.
+  const seenMarks = useSeenMarks(activeThread);
+
+  const selectThread = (id: string, awaitDelivery = false) => {
+    seenMarks.visit(id);
+    dispatchSidebar({ type: "select", id, awaited: awaitDelivery });
+    setMainMode({ kind: "thread" });
+    setSidebarView("threads");
+  };
+
+  // 2. Archived threads (fetched on demand when Archived view is opened).
+  const archived = useArchived(sidebarView);
+
+  // 3. Notifications (live needs-you threads + comment replies).
+  const notifications = useNotifications(liveThreads, sidebarView === "notifications");
+
+  // 4. Live session hooks live inside ThreadWorkspace (kept mounted while viewing notes).
+  // The session's slash commands stay there too: no copy here to go stale.
+
+  // 5. Real Obsidian vaults & files (for Notes panel + ⌘K Obsidian Notes plugin).
+  const { vaults, vaultNotes, openVaultNote, followNoteLink, noteTriggerOptions } = useVaultNotes(
+    setMainMode,
+    rightSidebarOpen && rightPanel === "notes",
+  );
+
+  // ⌘K opens the palette on its commands, or closes it; Escape closes the New Thread modal.
+  useWindowEvent("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      event.preventDefault();
+      setPalette((open) => (open ? null : {}));
+      return;
+    }
+    if (event.key === "Escape" && newThreadOpen) {
+      event.preventDefault();
+      setNewThreadOpen(false);
+    }
+  });
+
+  const openPalette = (pluginId: string | undefined) => setPalette({ pluginId });
+
+  // The palette's lists: the commands, and the notes of the vaults.
+  const palettePlugins = useMemo(
+    () =>
+      createPalettePlugins({
+        theme,
+        toggleTheme,
+        vaults,
+        vaultNotes,
+        openVaultNote,
+        threadShown: Boolean(activeThread) && mainMode.kind === "thread",
+        leftSidebarOpen,
+        onToggleLeftSidebar: () => setLeftSidebarOpen((open) => !open),
+        onShowSidebarView: (view) => {
+          setLeftSidebarOpen(true);
+          setSidebarView(view);
+        },
+        onShowPanel: (panel) => {
+          setRightSidebarOpen(true);
+          setRightPanel(panel);
+        },
+        onNewThread: () => setNewThreadOpen(true),
+        onNotice: setStatusNotice,
+      }),
+    [
+      theme,
+      toggleTheme,
+      vaults,
+      vaultNotes,
+      openVaultNote,
+      leftSidebarOpen,
+      activeThread,
+      mainMode,
+      setStatusNotice,
+    ],
+  );
+
+  // New Thread dialog state.
+  const newThread = useNewThread({
+    open: newThreadOpen,
+    repos: threadList?.repositories ?? [],
+    onStarted: (threadId) => {
+      setNewThreadOpen(false);
+      selectThread(threadId, true);
+    },
+    onNotice: setStatusNotice,
+  });
+
+  return (
+    <ThemeScope theme={theme} data-slot="med-v2-app" xstyle={styles.app}>
+      {/* Full-height Left Sidebar matching original Med 1:1 */}
+      {leftSidebarOpen && (
+        <LeftSidebar
+          view={sidebarView}
+          onViewChange={setSidebarView}
+          connecting={threadList === null}
+          sidebar={sidebar}
+          dispatchSidebar={dispatchSidebar}
+          history={history}
+          notifications={notifications}
+          archived={archived}
+          noteOpen={mainMode.kind === "note"}
+          onHide={() => setLeftSidebarOpen(false)}
+          onNewThread={() => setNewThreadOpen(true)}
+          onSelectThread={selectThread}
+          onUnreadChange={seenMarks.markUnread}
+          onOpenPalette={openPalette}
+        />
+      )}
+
+      {/* Right Workspace Area: 36px Top Bar + Main Canvas + Right Panel */}
+      <div {...stylex.props(styles.workspace)}>
+        <WorkspaceBar
+          leftSidebarOpen={leftSidebarOpen}
+          onShowLeftSidebar={() => setLeftSidebarOpen(true)}
+          mainMode={mainMode}
+          onBackToThread={() => setMainMode({ kind: "thread" })}
+          activeThread={activeThread}
+          statusNotice={statusNotice}
+          onDismissNotice={() => setStatusNotice(null)}
+          onOpenPalette={() => openPalette(undefined)}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          rightSidebarOpen={rightSidebarOpen}
+          onRightSidebarOpenChange={setRightSidebarOpen}
+          rightPanel={rightPanel}
+          onRightPanelChange={setRightPanel}
+        />
+
+        {/* Note view overlay (keeps ThreadWorkspace mounted underneath so SSE & drafts survive!) */}
+        {mainMode.kind === "note" && <NoteView note={mainMode} onFollowLink={followNoteLink} />}
+
+        {/* Active Thread Workspace (hidden via CSS when viewing a note so SSE & drafts stay warm) */}
+        {!activeThread ? (
+          mainMode.kind !== "note" && (
+            <EmptyWorkspace
+              waiting={threadList === null || activeThreadId !== null || hasOpenThread}
+              rightSidebarOpen={rightSidebarOpen}
+              onNewThread={() => setNewThreadOpen(true)}
+            />
+          )
+        ) : (
+          <ThreadWorkspace
+            key={activeThread.id}
+            thread={activeThread}
+            hidden={mainMode.kind === "note"}
+            rightSidebarOpen={rightSidebarOpen}
+            rightPanel={rightPanel}
+            onSelectRightPanel={(panel) => {
+              setRightPanel(panel);
+              setRightSidebarOpen(true);
+            }}
+            noteTriggerOptions={noteTriggerOptions}
+            vaultNotes={vaultNotes}
+            onOpenVaultNote={openVaultNote}
+            onOpenObsidianPalette={() => openPalette("obsidian")}
+            onSelectThread={(id) => selectThread(id, true)}
+            onNotice={setStatusNotice}
+          />
+        )}
+      </div>
+
+      {/* The ⌘K palette: commands, and the notes scope */}
+      {palette && (
+        <CommandPalette
+          plugins={palettePlugins}
+          initialPluginId={palette.pluginId}
+          onClose={() => setPalette(null)}
+        />
+      )}
+
+      {/* Quiet New Thread Modal */}
+      {newThreadOpen && (
+        <NewThreadDialog form={newThread} onClose={() => setNewThreadOpen(false)} />
+      )}
+    </ThemeScope>
+  );
+}
+
+const styles = stylex.create({
+  app: {
+    height: "100dvh",
+    width: "100vw",
+    display: "flex",
+    overflow: "hidden",
+  },
+  workspace: {
+    flex: "1",
+    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+  },
+});

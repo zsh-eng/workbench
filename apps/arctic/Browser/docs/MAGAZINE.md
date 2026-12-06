@@ -67,15 +67,16 @@ Are.na (their help pages did not describe their grids).
    | Screen           | Pictures (Cards) | Magazine pictures |      Lead |
    | ---------------- | ---------------: | ----------------: | --------: |
    | 820 × 1180       |        364 × 182 |         366 × 192 | 756 × 396 |
-   | 1024 × 1366      |        281 × 141 |         438 × 229 | 584 × 306 |
-   | 1180 × 820       |        333 × 167 |         516 × 270 | 688 × 360 |
+   | 1024 × 1366      |        281 × 141 |         468 × 245 | 624 × 327 |
+   | 1180 × 820       |        333 × 167 |         546 × 286 | 728 × 381 |
    | 1366 × 1024      |        289 × 145 |         608 × 318 | 811 × 424 |
    | 678 (Split View) |        293 × 147 |         295 × 154 | 614 × 321 |
    | 504 (Split View) |       one column |         468 × 245 |           |
 
-   The wide window's rail is 60 px where the sidebar was 240, so the
-   three-column width moved from 1,240 to 1,420 px: three still begin at a
-   1,480 px window, and an iPad Pro on its side keeps two.
+   A wide window has no rail now (its shelves are in a masthead above), so
+   the magazine keeps the window's width: from 840 px each picture is 30 px
+   wider than it was beside the rail. Three columns begin at a 1,420 px
+   window, and an iPad Pro on its side keeps two.
 
 3. **A lead.** When the first link has a picture, it leads: the picture
    spans the row, with the title in large type and the description beside

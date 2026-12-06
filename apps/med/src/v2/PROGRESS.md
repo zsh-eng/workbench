@@ -1,0 +1,146 @@
+# Med v2 Clean-Slate Progress & Roadmap
+
+Rules for code in this folder are in [README.md](README.md). This file is the state and the plan.
+
+North star: replicate original Med's discreet 1:1 visual design and tactile UX on top of clean, pure headless behaviors (`apps/med/src/v2/behaviors/`) and two crafted themes (Codex Light & Codex Dark). Cut unnecessary features (Superagent, legacy foreground CLI modes, bottom status rail, folder-grouped threads, redundant chrome) while improving core flows (Token Input, streaming scroll preservation, GitHub PR view, Obsidian notes, extensible palettes, and provider-agnostic dashboards).
+
+---
+
+## Done
+
+### Infrastructure & Daemon Performance
+
+- [x] **Fast `med restart` (<150 ms on Bun)** via prebound HTTP bootstrap, lock-safe handoff, and socket drain (`40a47b6f`).
+- [x] **Frontend Restart button** wired cleanly through `/api/service/restart` with zero `ECONNRESET` (`40a47b6f`).
+- [x] **Isolated `/design` workbench route** lazy-loaded with zero background API requests or console errors (`4429ef98`).
+
+### Layer 1: Pure Headless Behaviors (`apps/med/src/v2/behaviors/`, zero React/DOM)
+
+- [x] `sidebar-list.ts` — Flat `Pinned` + `Recent` ordering, pinning, reordering, and keyboard selection.
+- [x] `token-input.ts` — Hybrid text + atomic token segments (`@`, `#`, `/`), idempotent trigger toggle/swap (no `@@@`), single-press Backspace deletion, unified `Cmd+A` select-all across tokens + text, and full `Cmd+Z` / `Cmd+Shift+Z` undo/redo history.
+- [x] `stream-store.ts` — the shape of a thread for the thread view: turns and blocks. The app builds it from the host's snapshot.
+- [x] `scroll-anchor.ts` — Strict non-auto-pinning viewport state machine + backward-first `Cmd+F` search.
+- [x] `comments.ts` — Strictly separated Local Agent Comments and connector-gated GitHub PR Review Comments.
+- [x] `markdown.ts` — Block parser for prose (moved out of `MarkdownSurface` so tests need no StyleX).
+- [x] `turn-work.ts` — The fold of a finished turn's work ("Worked for 24 min · 8 tool calls"), durations, relative time, and the rule that a notice is never the reply.
+- [x] `pull-request.ts`, `dashboard.ts` — what the pull request page and a dashboard draw. (The connector and registry interfaces that nothing implemented are gone; see the overnight list.)
+- [x] Unit test suite in `apps/med/tests/v2/behaviors.test.ts` (20/20 passing; includes the turn fold, timing, and the daemon adapter).
+
+### Layer 2: Theme and primitives (`theme/`, `primitives/`, `design/`)
+
+- [x] **StyleX only (2026-12-05).** `theme/v2.css` is deleted. Tokens are `theme/tokens.stylex.ts` (`defineVars` + `createTheme` for Med Dark and Med Light; `font`, `radius`, `ease` constants). `ThemeScope` is the root of a surface. The linter refuses `style`, `className`, and `../` imports in this folder.
+- [x] **1:1 values.** The two themes are classic Med's Codex Dark and Codex Light, value for value, with the system sans and 1.4× corners. The numbers came from a computed-style probe of classic Med on the demo world, not from the eye.
+- [x] **Controls** (`primitives/controls.tsx`): `Button`, `IconButton`, `FloatingPill`.
+- [x] **Icon adapter** (`theme/icons.tsx`) on classic Med's `Icon.tsx`. Bespoke icons are deferred.
+- [x] **`/design`**: one page of primitives on fixtures: controls, colour ramp, type, motion curves, Token Input, sidebar, comments, three diff modes, prose and Pele diagrams, dashboard, pull request.
+- [x] **Comments** (`CommentCards.tsx`, `comments/frame.tsx`): flat stack, foldable threads, resolved ones collapsed; agent notes and GitHub comments stay separate.
+- [x] **Diffs** (`DiffViewer.tsx`): guided review, branch or working diff, commit diff. An empty summary, an empty narrative, and a one-step strip do not draw.
+- [x] **Token Input** (`TokenInput.tsx`): classic message box with one "+" and a round send or stop button.
+- [x] **Sidebar** (`SidebarList.tsx`, `SidebarViews.tsx`): flat list, pointer lift-up drag, row menu, Notifications and Archived views.
+- [x] **Command palette** (`CommandPalette.tsx`, model in `behaviors/palette.ts`): classic Med's palette, value for value (640px, 54px search band, one hairline, 36px rows, section labels, glyph shortcuts, bold matches, foot fade). One list; a row can open another list in place (the notes scope), and Backspace in an empty query goes back.
+- [x] **Thread** (`SessionThreadView.tsx`): 812px column, right-aligned user bubble, folded work row, 14.5px prose, turn actions with relative time, recap strip (`4 files +59 −2`, `Review ⌥↵`, `Reply`).
+
+### Layer 3: The `/v2` window (`app/`)
+
+- [x] **Runs on host data**: thread list, session stream, archived, notifications, vault notes, new thread, working changes, guided review, usage. `daemon-adapter.ts` is the one place that maps host types to primitive props.
+- [x] **Split into modules (2026-12-05).** `MedV2App.tsx` is the composition root (about 300 lines). Parts: `LeftSidebar`, `WorkspaceBar`, `ThreadWorkspace`, `EmptyWorkspace`, `ComposerBanner`, `NoteView`, `NewThreadDialog`, `panels/*`, and one `use-*.ts` hook for each data flow.
+- [x] **Shell parity with classic**: 272px sidebar with 32px rows (unread is a dot, not bold), 36px bar with repo and branch, panel toggle group, 300px rail with flat `Thread` / `Agent` / `Reviews` / `Spend` / `Context` sections, and no bottom status rail.
+- [x] **Tooling**: `bun run v2:build` (into `.test-artifacts/v2/dist`, never `dist`), `bun run v2:shots` (every view, both themes, on the demo world; `--compare` for pixel differences), `scripts/v2/tour.mjs --record` (the update video).
+
+---
+
+## Known gaps
+
+### Parity with classic Med (not built)
+
+- [ ] Pull request page in the window, and a `Pull requests` section in the rail. (`PullRequestView.tsx` exists as a primitive in `/design` only.)
+- [ ] Dashboards, Usage, and Settings in the window.
+- [ ] `Archive all` on the `Recent` header.
+- [ ] File-link chips in prose, and classic's `Working…` row for a live turn.
+- [ ] Repo and branch in the bar are text; classic has buttons there.
+- [ ] The review and changes diff is narrow in the 440px side panel; classic gives it the main column.
+- [ ] A Find match inside a tool row's detail opens the fold but not the row.
+
+### Not verified
+
+- [ ] The row menu shortcuts, quote-reply, and fork against a live agent (the demo world has finished sessions only).
+- [ ] Sidebar lift-drag after the StyleX move, by hand or by trace.
+- [ ] Performance: no traces yet for scroll or thread switch in v2.
+
+### Drift
+
+- [x] `/design` Core Flows had its own copy of the shell with old metrics. It is removed (2026-12-06): the `/v2` window on the demo world shows the flows, and `/design` is the page of primitives.
+- [x] `stylex.defaultMarker()` was the hover marker of more than one nested component. Each has a named marker now (`theme/markers.stylex.ts`, 2026-12-06), so an outer hover cannot show an inner child.
+
+### Data flow (fixed 2026-12-05, except one host gap)
+
+The split exposed 16 faults in the hooks. 14 are fixed, one was not a fault (usage reads during a stream are already limited to one each 4 s, as in classic), and one is open. Each fix is a pure rule in `behaviors/` with tests in `tests/v2/data-flow.test.ts`, and checked in a browser on the demo world:
+
+- **Review notes** (`use-guided-review.ts`, `behaviors/revision-chain.ts`): review, notes and drafts are keyed by review id; writes go one at a time with the revision of the answer before; on a 409 the hook reads the notes and sends the comment once more.
+- **Navigation** (`behaviors/main-mode.ts`, `behaviors/thread-history.ts`): a late note answer does not replace the view; Back and Forward have no lock and skip threads that left the list; no other thread stands in while the selected one is not in the list yet.
+- **Refetches** (`use-refresh.ts`, `behaviors/refresh.ts`, `behaviors/vault-notes.ts`): comment notifications at most each 10 s; one seen mark for each thread change; vaults read in parallel and again on focus; the working diff reads again on a thread change or focus; Archived reads only when it opens.
+- **State**: read marks of notifications are stored (`med:notification-reads:v1`); the theme is stored in the event, not in a state updater; slash commands live in the thread's workspace; ⌘K always opens on the commands.
+
+Open:
+
+- [ ] **Resolve of a review note is not saved.** The host's note mutations are `add`, `edit` and `remove` only (`src/shared/protocol.ts`), so a resolve lasts until the next read. It needs a host call.
+- [ ] No test runs a hook: the pure rules have tests, and the hooks were exercised in a browser by a scratch script. A Playwright e2e in the repository is the next step.
+
+### Lint and effects (2026-12-05)
+
+- `src/v2` and `tests/v2` pass oxlint with zero warnings. The rules are in [README.md](README.md), Lint.
+- A component has no effect: the linter refuses the import outside a `use-*.ts` module. 39 effects became 16, in 11 hook modules (`effects/`, `app/use-*.ts`, `primitives/thread/use-thread-scroll.ts`, `primitives/use-pele-diagram.ts`, `design/use-playhead.ts`).
+- The selection that waits for a new thread's row is in the sidebar reducer (`awaitedId`), not in a ref of the window.
+- Classic `src/web` is not under these rules. With `unicorn`, `promise`, `oxc` and `import` on for the whole app it has about 80 more findings (for example `unicorn/no-invalid-fetch-options`, `unicorn/no-thenable`); it has 10 warnings today.
+
+### Overnight 2026-12-05 to 12-06 (the user's brief: clean, composable, performant, discreet; remove what is not necessary; commit along the way)
+
+No new features. Each item ends with the checks in [README.md](README.md), a fresh review, and a commit on local `main` (paths in `apps/med` only, no push).
+
+Gate: the user asked that this work starts only when the session "Reader logo design explorations" and its subagents are quiet. Until item 1 is checked, look at that session first (`get_session`: not running, no activity for 10 minutes).
+
+- [x] 1. The work so far is committed (`535d7fb4`, `ec013d25`).
+- [x] 2. The browser checks are in the repository: `bun run v2:check` (`scripts/v2/validate.mjs`), 56 checks in two groups on the demo world. The demo stage no longer starts a real agent when a Claude Code session runs it (`MED_SHELL_ENVIRONMENT=0` in `scripts/explorations/stage.mjs`).
+- [x] 3. Dead code is out: the connector and registry interfaces and `ghCommandEnv` (nothing implemented or called them), the sidebar reducer's old drag model, repo grouping and `move-selection` (the list drags and moves by itself), two stream events, six icon names, one curve, `formatTokens`, the undo and redo probes. `stylex/no-unused` is now an error; it found no unused style.
+- [x] 4. The three large primitives are split into parts with one job each; no file of theirs is over 440 lines. `SessionThreadView.tsx` composes `thread/` (turn item, work rows, review card, recap, find bar, `useVirtualTurns`, `useTurnFolds`). `SidebarList.tsx` composes `sidebar/` (row, row menu, fields, status dot, `useLiftDrag`). `DiffViewer.tsx` re-exports `diff/` (one file's hunks, the three views, the highlighter) and the types in `behaviors/diff.ts`. Screenshots are identical.
+- [x] 5. `/design` Core Flows is removed, not rebuilt: it was a fixture copy of the window (1,270 lines, old metrics), and the real window on the demo world (`v2:check`, `v2:shots`, `tour.mjs`) shows the same flows on real data paths. With it went `behaviors/workspace-shell.ts`, the stream reducer (the app builds the thread from the host's snapshot) and four fixtures. The pull request page, which the window does not have yet, is now a cell on the Elements page. To get the tab back: `git show 26fcf1f3:apps/med/src/v2/design/FlowsTab.tsx`.
+- [x] 6. A thread row has a stable ref (`thread/TurnItem.tsx`, `TurnRow`): the size observer takes a row once when it mounts. Counted on the demo thread of 4 rows: 24 registrations on open before, 4 after; 16 for two fold toggles before, 0 after. No timing was measured.
+- [x] A fresh review of the three overnight commits found no Important fault; its two nits on the design page's pull request cell are fixed (`9ecf3cf6`).
+
+Candidates for the next window, in order. Each is a cleanup, not a feature:
+
+- [x] The two comment cards share one frame (`primitives/comments/frame.tsx`: the folded line, the open card with its messages and tools, the reply line, the fold state). `CommentCards.tsx` is 286 lines and says only what differs between a note for the agent and a GitHub thread. The window's screenshots are identical. (Morning of 12-06.)
+- [x] One named marker per component (`theme/markers.stylex.ts`); `stylex.defaultMarker()` is not used.
+- [ ] A long-thread fixture for `v2:check`, so that the virtual window has a browser check.
+- [ ] The row of a sidebar drag is not the same DOM element after the drop (seen in a check, also before the split). It has no visible fault; find why before relying on it. A first look (12-06) did not find the cause: while a row is lifted, `SidebarRow` returns an empty slot `div` with the same key, which React should keep as one element. Examine the check itself first, then a move between the Pinned and Recent shelves (a new parent makes a new element).
+
+---
+
+## Next steps
+
+### Phase 1 — Correctness of what is there
+
+- [x] Fix the data flow faults (2026-12-05).
+- [x] Clear the lint debt in `src/v2`: zero warnings, and effects only in hook modules (2026-12-05).
+- [ ] A host call that saves the resolve of a review note.
+- [ ] Playwright e2e for the window on the demo world: select a thread, Back and Forward, open the fold, open the review, add two quick notes, archive, ⌘K and its scopes, themes.
+
+### Phase 2 — Parity
+
+- [ ] Pull request page and rail section (multi-host `gh`, `GH_HOST`).
+- [ ] Review and changes in the main column when the panel is too narrow.
+- [ ] `Archive all`, file-link chips, the `Working…` row, repo and branch pickers.
+- [ ] Verify the row menu, quote-reply, and fork with a live agent.
+- [ ] Virtualized list on `SessionThreadView` for 500+ turns; trace scroll and thread switch.
+
+### Phase 3 — Extensible plugins, Obsidian, dashboards
+
+- [ ] Palette plugin loader (user commands; Obsidian Notes is built in today).
+- [ ] Provider-agnostic dashboard connector (user script or data loader with a cache contract).
+- [ ] Agent behaviour RPC / CLI so agents attach reviews and post updates without the legacy foreground modes. The `review-card` block is kept in `stream-store.ts` for that hand-off; the window does not make one up.
+
+### Phase 4 — Cutover
+
+- [ ] Replace legacy `App.tsx` / `Workspaces.tsx` / `SessionThread.tsx` with the v2 shell; remove Superagent and unused theme code. Update the Med skill and docs with the behaviour.
+- [ ] Full Playwright regression suite and performance traces (60/120 fps scroll, sidebar lift-drag, `<150 ms` restart).
+- [ ] Icon craft pass: bespoke icons to replace the adapter in `theme/icons.tsx`.

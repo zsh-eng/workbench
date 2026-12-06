@@ -1,0 +1,674 @@
+// Browser checks of the Med v2 window on the demo world: the guard for a
+// change in src/v2.
+//
+//   node scripts/v2/validate.mjs                 every check
+//   node scripts/v2/validate.mjs --only focus    one group: flows | focus
+//   options: --port 6433  --out <dir for failure shots>  --dist <dir with cli.js and web/>
+//
+// Build first (`bun run v2:build`). Each group gets a new demo world and
+// host, and leaves none behind. The exit code is 1 when a check fails or the
+// page logs an error.
+import { execFileSync } from "node:child_process";
+import { mkdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { openStage } from "../explorations/stage.mjs";
+import { buildWorld } from "../explorations/world.mjs";
+
+const args = process.argv.slice(2);
+const option = (name, fallback) => {
+  const index = args.indexOf(`--${name}`);
+  return index >= 0 ? args[index + 1] : fallback;
+};
+const only = option("only", "");
+const port = Number(option("port", "6433"));
+const out = resolve(option("out", join(tmpdir(), "med-v2-validate")));
+const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artifacts/v2/dist")));
+await mkdir(out, { recursive: true });
+
+const groups = {
+  /** Selection, Back and Forward, read marks, the palette's commands and scopes, review notes, archive. */
+  async flows({ page, check, requests, count, row, selected, panel, dialog }) {
+    // 5, 6: selection and the arrows.
+    await row("Forgiving station search").click();
+    await page.waitForTimeout(800);
+    await row("Daylight saving times").click();
+    await page.waitForTimeout(800);
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.waitForTimeout(500);
+    check(
+      "Back shows the thread before",
+      (await selected()).includes("Forgiving station search"),
+      await selected(),
+    );
+    await page.getByRole("button", { name: "Forward", exact: true }).click();
+    await page.waitForTimeout(500);
+    check(
+      "Forward shows the thread after",
+      (await selected()).includes("Daylight saving times"),
+      await selected(),
+    );
+    check(
+      "Forward is disabled at the end",
+      await page.getByRole("button", { name: "Forward", exact: true }).isDisabled(),
+    );
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await page.waitForTimeout(600);
+
+    // 8: one seen mark for each thread visit, not one for each list update.
+    const seen = count((r) => r.method === "POST" && /\/seen$/.test(r.path));
+    check("seen marks are few", seen <= 4, `${seen} POST …/seen after 4 visits`);
+
+    // Palette commands.
+    await page.keyboard.press("Meta+k");
+    await dialog.waitFor();
+    check(
+      "⌘K opens on commands",
+      (await dialog.locator("input").getAttribute("placeholder")) === "Search commands…",
+    );
+    await page.keyboard.type("review");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1500);
+    check(
+      "Show Review opens the panel",
+      (await panel("Review").getAttribute("aria-pressed")) === "true",
+    );
+    check("the palette closed", (await dialog.count()) === 0);
+    check(
+      "focus is not lost to the body",
+      await page.evaluate(() => document.activeElement !== null),
+    );
+
+    // 1, 3: two quick notes on a review both save.
+    const reviewPanel = page.locator('[data-slot="v2-right-sidebar"]');
+    const add = async (text, nth) => {
+      const line = reviewPanel.locator('button[aria-label^="Comment on"]').nth(nth);
+      await line.scrollIntoViewIfNeeded();
+      await line.click({ force: true });
+      const input = reviewPanel.locator('input[placeholder^="Add agent note"]');
+      await input.fill(text);
+      await input.press("Enter");
+    };
+    const lines = await reviewPanel.locator('button[aria-label^="Comment on"]').count();
+    check("the review has comment controls", lines > 3, `${lines}`);
+    const before = Date.now();
+    await add("First quick note", 1);
+    await add("Second quick note", 3);
+    await page.waitForTimeout(1800);
+    const posts = requests.filter(
+      (r) => r.at >= before && r.method === "POST" && /\/notes$/.test(r.path),
+    ).length;
+    const both = async () => [
+      await reviewPanel.getByText("First quick note").count(),
+      await reviewPanel.getByText("Second quick note").count(),
+    ];
+    check(
+      "two quick notes both show",
+      (await both()).every((n) => n > 0),
+      `${await both()}; ${posts} POST …/notes`,
+    );
+    await page.screenshot({ path: join(out, "flows-review-notes.png") });
+    // Another thread's review has none of them (1), and they are there after a new read (3).
+    await row("Daylight saving times").click();
+    await page.waitForTimeout(1800);
+    check(
+      "another review shows none of them",
+      (await both()).every((n) => n === 0),
+      `${await both()}`,
+    );
+    await row("Forgiving station search").click();
+    await page.waitForTimeout(1800);
+    check(
+      "the notes are saved on the host",
+      (await both()).every((n) => n > 0),
+      `${await both()}`,
+    );
+    const notice = await page
+      .locator('[data-slot="med-v2-app"]')
+      .getByText(/Could not save|different review|conflict/i)
+      .count();
+    check("no save error shows", notice === 0);
+
+    // 14: the Notes link opens the notes list; ⌘K after it opens the commands.
+    await page.getByRole("button", { name: "Notes", exact: true }).first().click();
+    await dialog.waitFor();
+    check(
+      "Notes opens the notes list",
+      (await dialog.locator("input").getAttribute("placeholder")) === "Find a note…",
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    await page.keyboard.press("Meta+k");
+    await dialog.waitFor();
+    check(
+      "⌘K after Notes opens the commands",
+      (await dialog.locator("input").getAttribute("placeholder")) === "Search commands…",
+    );
+    // 4: a note opens in the main column; Back to thread stays.
+    await page.keyboard.type("note");
+    await page.keyboard.press("Tab");
+    await page.keyboard.type("harbour");
+    await page.waitForTimeout(200);
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1200);
+    check("a note opens from the palette", (await page.getByText("Harbour list").count()) > 0);
+    await page.screenshot({ path: join(out, "flows-note.png") });
+    await row("Forgiving station search").click();
+    await page.waitForTimeout(1500);
+    check(
+      "the thread shows again and stays",
+      (await page.getByText("Accents still fail").count()) > 0,
+    );
+
+    // Review findings: focus stays in the query, shortcuts do not leak, panel commands need a thread.
+    await page.keyboard.press("Meta+k");
+    await dialog.waitFor();
+    await dialog.locator("svg").first().click();
+    check(
+      "a click on the glass keeps the focus in the query",
+      await page.evaluate(() => document.activeElement?.tagName === "INPUT"),
+    );
+    await page.keyboard.type("zzz");
+    await dialog.getByText("No commands match").click();
+    check(
+      "a click on the empty text keeps the focus",
+      await page.evaluate(() => document.activeElement?.tagName === "INPUT"),
+    );
+    await page.keyboard.press("Meta+f");
+    await page.waitForTimeout(200);
+    check(
+      "⌘F does not open Find under the palette",
+      (await page.locator('input[placeholder*="Find"]').count()) === 0 ||
+        (await dialog.count()) === 1,
+    );
+    await page.keyboard.press("Meta+k");
+    await page.waitForTimeout(200);
+    check("⌘K closes the open palette", (await dialog.count()) === 0);
+    await page.keyboard.press("Meta+k");
+    await page.keyboard.type("show");
+    await page.waitForTimeout(150);
+    const withThread = await dialog.locator('[role="option"]').allInnerTexts();
+    check(
+      "panel commands list with a thread",
+      withThread.some((t) => t.includes("Show Review")),
+      withThread.join(" | "),
+    );
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Notes", exact: true }).first().click();
+    await dialog.waitFor();
+    await page.keyboard.type("tide");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1000);
+    await page.keyboard.press("Meta+k");
+    await page.keyboard.type("show");
+    await page.waitForTimeout(150);
+    const withNote = await dialog.locator('[role="option"]').allInnerTexts();
+    check(
+      "panel commands do not list over a note",
+      !withNote.some((t) => t.includes("Show Review")),
+      withNote.join(" | ") || "none",
+    );
+    await page.keyboard.press("Escape");
+    await row("Forgiving station search").click();
+    await page.waitForTimeout(800);
+
+    // Palette: Notifications, and the theme, which lasts a reload (15).
+    await page.keyboard.press("Meta+k");
+    await page.keyboard.type("notif");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(500);
+    check(
+      "Notifications opens in the sidebar",
+      (await page.getByText("Mark all read").count()) > 0,
+    );
+    await page.keyboard.press("Meta+k");
+    await page.keyboard.type("light");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    check(
+      "Use Med Light sets the theme",
+      (await page.locator('[data-slot="med-v2-app"]').getAttribute("data-med-theme")) === "light",
+    );
+    check(
+      "the theme is stored",
+      (await page.evaluate(() => localStorage.getItem("med:v2-theme"))) === "light",
+    );
+    await page.reload();
+    await page.locator('[data-slot="med-v2-app"]').waitFor();
+    await page.waitForTimeout(1200);
+    check(
+      "the theme lasts a reload",
+      (await page.locator('[data-slot="med-v2-app"]').getAttribute("data-med-theme")) === "light",
+    );
+
+    // 12: an archive does not read the archived list while Archived is closed.
+    await row("Explain the prediction model").click();
+    await page.waitForTimeout(800);
+    const t0 = Date.now();
+    await row("Explain the prediction model").hover();
+    await page.keyboard.press("a").catch(() => {});
+    await page.waitForTimeout(300);
+    let archivedRow = await page
+      .getByRole("listbox", { name: "Threads" })
+      .getByText("Explain the prediction model")
+      .count();
+    if (archivedRow > 0) {
+      // The single-key shortcut needs the row menu: open it and choose Archive.
+      await row("Explain the prediction model")
+        .click({ button: "right" })
+        .catch(() => {});
+      await page
+        .getByRole("menuitem", { name: /Archive/ })
+        .first()
+        .click({ timeout: 2000 })
+        .catch(() => {});
+      await page.waitForTimeout(800);
+      archivedRow = await page
+        .getByRole("listbox", { name: "Threads" })
+        .getByText("Explain the prediction model")
+        .count();
+    }
+    check("a thread archives from the row", archivedRow === 0);
+    await page.waitForTimeout(800);
+    check(
+      "archive does not read the archived list",
+      count((r) => /\/api\/threads\/history/.test(r.path), t0) === 0,
+      `${count((r) => /history/.test(r.path), t0)} reads`,
+    );
+    check(
+      "Back does not go to the archived thread",
+      !(await page
+        .getByRole("button", { name: "Back", exact: true })
+        .isDisabled()
+        .then(async (disabled) => {
+          if (disabled) return false;
+          await page.getByRole("button", { name: "Back", exact: true }).click();
+          await page.waitForTimeout(500);
+          return (await selected()).includes("Explain the prediction model");
+        })),
+      await selected().catch(() => "none"),
+    );
+
+    // 7: notification reads over the whole run.
+    const span = (Date.now() - requests[0].at) / 1000;
+    const notif = count((r) => /\/api\/notifications\/comments/.test(r.path));
+    check(
+      "comment notifications are read at most each 10 s",
+      notif <= Math.ceil(span / 10) + 3,
+      `${notif} reads in ${Math.round(span)} s`,
+    );
+    await page.screenshot({ path: join(out, "flows-end.png") });
+  },
+
+  /** Focus, the row menu, rename, the filter, find, folds, copy, the new thread, a notice, the design page. */
+  async focus({ page, check, results, row, selected, active, dialog, origin }) {
+    await row("Forgiving station search").click();
+    await page.waitForTimeout(900);
+
+    // Palette: focus in, focus back, the selected row in view, a query starts at the top.
+    const before = await active();
+    await page.keyboard.press("Meta+k");
+    await dialog.waitFor();
+    check(
+      "palette: the query has the focus",
+      (await active()).startsWith("input|"),
+      await active(),
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    check(
+      "palette: focus goes back",
+      (await active()) === before,
+      `${before} -> ${await active()}`,
+    );
+    await page.keyboard.press("Meta+k");
+    await dialog.waitFor();
+    await page.keyboard.type("note");
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(300);
+    const options = await dialog.locator('[role="option"]').count();
+    for (let i = 0; i < Math.min(options - 1, 30); i++) await page.keyboard.press("ArrowDown");
+    await page.waitForTimeout(200);
+    const inView = await page.evaluate(() => {
+      const box = document.querySelector('[role="dialog"] [role="listbox"]');
+      const on = box?.querySelector('[aria-selected="true"]');
+      if (!box || !on) return "none";
+      const a = box.getBoundingClientRect(),
+        b = on.getBoundingClientRect();
+      return `${b.top >= a.top - 1 && b.bottom <= a.bottom + 1}|scroll ${box.scrollTop}|rows ${box.querySelectorAll('[role="option"]').length}`;
+    });
+    check("palette: the selected row stays in view", inView.startsWith("true"), inView);
+    await page.keyboard.type("a");
+    await page.waitForTimeout(200);
+    const top = await page.evaluate(
+      () => document.querySelector('[role="dialog"] [role="listbox"]')?.scrollTop,
+    );
+    check("palette: a query starts at the top", top === 0, `scrollTop ${top}`);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+
+    // Thread: find, fold, copy.
+    await page.keyboard.press("Meta+f");
+    await page.waitForTimeout(200);
+    check(
+      "find: the field has the focus",
+      (await active()).includes("Find from newest"),
+      await active(),
+    );
+    await page.keyboard.type("search");
+    await page.waitForTimeout(500);
+    const countText = await page.locator('[data-slot="thread-find-bar"]').innerText();
+    check("find: matches are counted", /\d+\/\d+/.test(countText), countText.replace(/\s+/g, " "));
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(700);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    check(
+      "find: Escape closes it",
+      (await page.locator('[data-slot="thread-find-bar"]').count()) === 0,
+    );
+    const fold = page.getByRole("button", { name: /^Worked for/ }).first();
+    const y0 = (await fold.boundingBox()).y;
+    await fold.click();
+    await page.waitForTimeout(400);
+    const y1 = (await fold.boundingBox()).y;
+    await fold.click();
+    await page.waitForTimeout(400);
+    const y2 = (await fold.boundingBox()).y;
+    check(
+      "fold: the clicked row keeps its place",
+      Math.abs(y1 - y0) < 1.5 && Math.abs(y2 - y0) < 1.5,
+      `${y0} ${y1} ${y2}`,
+    );
+    const copy = page.locator('button[title="Copy"]').first();
+    await copy.scrollIntoViewIfNeeded();
+    await copy.hover();
+    await copy.click();
+    await page.waitForTimeout(250);
+    const copied = await page.locator('button[title="Copied"]').count();
+    await page.waitForTimeout(1400);
+    check(
+      "copy: Copied shows, then leaves",
+      copied === 1 && (await page.locator('button[title="Copied"]').count()) === 0,
+      `shown ${copied}`,
+    );
+
+    // Sidebar: the row menu, rename, the filter.
+    await row("Daylight saving times").click({ button: "right" });
+    await page.waitForTimeout(250);
+    check("menu: it has the focus", (await active()).includes("session-menu"), await active());
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    check(
+      "menu: Escape closes it",
+      (await page.locator('[data-slot="session-menu"]').count()) === 0,
+    );
+    await row("Daylight saving times").click({ button: "right" });
+    await page.waitForTimeout(250);
+    await page.mouse.click(900, 500);
+    await page.waitForTimeout(200);
+    check(
+      "menu: a press outside closes it",
+      (await page.locator('[data-slot="session-menu"]').count()) === 0,
+    );
+    await row("Daylight saving times").click({ button: "right" });
+    await page.waitForTimeout(250);
+    await page.keyboard.press("r");
+    await page.waitForTimeout(300);
+    const rename = await page.evaluate(() => {
+      const a = document.activeElement;
+      return a instanceof HTMLInputElement
+        ? `${a.getAttribute("aria-label")}|${a.selectionStart}|${a.selectionEnd}|${a.value.length}`
+        : "not an input";
+    });
+    const [label, s0, s1, len] = rename.split("|");
+    check(
+      "rename: the field has the focus, with its text selected",
+      label?.startsWith("Rename") && s0 === "0" && s1 === len && Number(len) > 0,
+      rename,
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    await row("Daylight saving times").click();
+    await page.waitForTimeout(300);
+    await page.keyboard.press("/");
+    await page.waitForTimeout(250);
+    check(
+      "filter: the field has the focus",
+      (await active()).includes("Filter threads"),
+      await active(),
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    await row("Forgiving station search").click();
+    await page.waitForTimeout(600);
+
+    // Sidebar: a row drags to a new place, and the drop is not a click.
+    const threadRows = page.locator('[role="listbox"][aria-label="Threads"] [role="option"]');
+    const order = async () =>
+      (await threadRows.allInnerTexts()).map((t) => t.split("\n")[0].trim());
+    const orderBefore = await order();
+    const dragged = threadRows.filter({ hasText: "Daylight saving times" }).first();
+    const from = await dragged.boundingBox();
+    const to = await threadRows.first().boundingBox();
+    const selectedBefore = await selected();
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    for (let step = 1; step <= 12; step++) {
+      const y = from.y + from.height / 2 + ((to.y + 2 - (from.y + from.height / 2)) * step) / 12;
+      await page.mouse.move(from.x + from.width / 2, y);
+      await page.waitForTimeout(30);
+    }
+    await page.mouse.up();
+    await page.waitForTimeout(700);
+    const orderAfter = await order();
+    check(
+      "drag: the row moves to the top of its shelf",
+      orderAfter.indexOf("Daylight saving times") < orderBefore.indexOf("Daylight saving times"),
+      `${orderBefore.indexOf("Daylight saving times")} -> ${orderAfter.indexOf("Daylight saving times")} of ${orderAfter.length}`,
+    );
+    check("drag: the drop does not select the row", (await selected()) === selectedBefore);
+
+    // Review: Reply focuses its field.
+    await page.locator('button[aria-pressed][aria-label="Review"]').click();
+    await page.waitForLoadState("networkidle").catch(() => {});
+    await page.waitForTimeout(800);
+    const reviewPanel = page.locator('[data-slot="v2-right-sidebar"]');
+    const line = reviewPanel.locator('button[aria-label^="Comment on"]').nth(1);
+    await line.scrollIntoViewIfNeeded();
+    await line.click({ force: true });
+    await page.waitForTimeout(250);
+    check(
+      "diff note: the draft field has the focus",
+      (await active()).includes("Add agent note"),
+      await active(),
+    );
+    await page.keyboard.type("Probe note");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(1500);
+    const card = reviewPanel
+      .locator('[data-slot="agent-comment"]')
+      .filter({ hasText: "Probe note" })
+      .first();
+    const reply = card.getByRole("button", { name: "Reply", exact: true }).first();
+    if (await reply.count()) {
+      await reply.click();
+      await page.waitForTimeout(250);
+      check(
+        "comment: Reply focuses its field",
+        (await active()).includes("Reply to agent note"),
+        await active(),
+      );
+      await page.keyboard.press("Escape");
+    } else
+      results.push(
+        `SKIP comment: the new note has no Reply button (cards: ${await reviewPanel.locator('[data-slot="agent-comment"]').count()})`,
+      );
+    await page.locator('button[aria-pressed][aria-label="Thread inspector"]').click();
+
+    // New thread: the prompt has the focus; the new thread takes the selection and keeps it.
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.waitForTimeout(300);
+    check(
+      "new thread: the prompt has the focus",
+      (await active()).startsWith("textarea|"),
+      await active(),
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(200);
+    check("new thread: Escape closes it", (await dialog.count()) === 0);
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.waitForTimeout(300);
+    await page.keyboard.type("Probe thread: say hello");
+    await page.waitForTimeout(1500);
+    // Only the world's fake Claude may start: a real agent must not run here.
+    const agent = dialog.getByLabel("Agent");
+    const chosen = `${await agent.inputValue()} of ${(await agent.locator("option").allInnerTexts()).join(", ")}`;
+    check("new thread: the demo's Claude is the agent", chosen.startsWith("claude of"), chosen);
+    if (chosen.startsWith("claude of")) {
+      await dialog.getByRole("button", { name: "Start thread", exact: true }).click();
+      await page.waitForTimeout(3500);
+      const now = await selected();
+      check(
+        "new thread: it takes the selection",
+        !now.includes("Forgiving station search") && (await dialog.count()) === 0,
+        now.replace(/\s+/g, " ").slice(0, 60),
+      );
+      await page.waitForTimeout(2500);
+      check("new thread: the selection stays", (await selected()) === now);
+    } else {
+      await page.keyboard.press("Escape");
+    }
+
+    // A notice leaves after 5 s.
+    await page.keyboard.press("Meta+k");
+    await dialog.waitFor();
+    await page.keyboard.type("restart");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(700);
+    const bar = page.locator('[data-slot="med-v2-app"]');
+    const noticeShown = await bar.getByText(/restart/i).count();
+    await page.waitForTimeout(5600);
+    check(
+      "notice: it shows, then leaves after 5 s",
+      noticeShown > 0 && (await bar.getByText(/restart/i).count()) === 0,
+      `shown ${noticeShown}`,
+    );
+
+    // The design workbench: its title, the long thread, the curve.
+    await page.goto(`${origin}/design`);
+    await page.locator('[data-slot="design-page"]').waitFor();
+    await page.waitForTimeout(1200);
+    check("design: the title", (await page.title()) === "Med · Design", await page.title());
+    const virtual = await page.locator('[data-virtualized="true"]').count();
+    results.push(`INFO design: ${virtual} virtualized thread(s) on the Elements tab`);
+    await page.screenshot({ path: join(out, "design.png") });
+  },
+};
+
+let failed = false;
+for (const [name, run] of Object.entries(groups)) {
+  if (only && only !== name) continue;
+  const root = join(tmpdir(), `med-v2-validate-${process.pid}-${name}`);
+  const discard = () => rm(root, { recursive: true, force: true, maxRetries: 8, retryDelay: 400 });
+  // A failed start leaves no world behind; openStage stops its own host.
+  const world = await buildWorld(root).catch(async (error) => {
+    await discard();
+    throw error;
+  });
+  const stage = await openStage({ world, port, out, cli: join(dist, "cli.js") }).catch(
+    async (error) => {
+      await discard();
+      throw error;
+    },
+  );
+  const { page } = stage;
+  await page
+    .context()
+    .grantPermissions(["clipboard-read", "clipboard-write"])
+    .catch(() => {});
+  const origin = new URL(page.url()).origin;
+  const results = [];
+  const check = (label, ok, detail = "") =>
+    results.push(`${ok ? "PASS" : "FAIL"} ${label}${detail ? `  (${detail})` : ""}`);
+  const requests = [];
+  page.on("request", (request) =>
+    requests.push({
+      at: Date.now(),
+      method: request.method(),
+      path: new URL(request.url()).pathname,
+    }),
+  );
+  const count = (test, since = 0) => requests.filter((r) => r.at >= since && test(r)).length;
+  const threads = page.getByRole("listbox", { name: "Threads" });
+  const row = (title) => threads.getByText(title).first();
+  const selected = () =>
+    threads.locator('[role="option"][aria-selected="true"]').first().innerText();
+  const panel = (label) => page.locator(`button[aria-pressed][aria-label="${label}"]`);
+  const dialog = page.locator('[role="dialog"][aria-modal="true"]');
+  /** The focused element: tag | data-slot | aria-label | placeholder | role. */
+  const active = () =>
+    page.evaluate(() => {
+      const a = document.activeElement;
+      const of = (attribute) => a?.getAttribute(attribute) ?? "";
+      return a
+        ? [
+            a.tagName.toLowerCase(),
+            of("data-slot"),
+            of("aria-label"),
+            of("placeholder"),
+            of("role"),
+          ].join("|")
+        : "none";
+    });
+  try {
+    await page.goto(`${origin}/v2`);
+    await page.evaluate(() => localStorage.setItem("med:v2-theme", "dark"));
+    await page.reload();
+    await page.locator('[data-slot="med-v2-app"]').waitFor();
+    await page.waitForLoadState("networkidle").catch(() => {});
+    await run({
+      page,
+      check,
+      results,
+      requests,
+      count,
+      row,
+      selected,
+      panel,
+      active,
+      dialog,
+      origin,
+    });
+  } catch (error) {
+    results.push(`FAIL ${name} stopped: ${error.message.split("\n")[0]}`);
+    await page.screenshot({ path: join(out, `${name}-failure.png`) }).catch(() => {});
+  } finally {
+    const closed = await stage.close();
+    // What still runs from this world: the host that "Restart Med" started in
+    // place of the first one, and the fake agent of the new thread. The
+    // world's path is in their command lines, and in no other.
+    try {
+      for (const pid of execFileSync("pgrep", ["-f", root]).toString().split("\n")) {
+        if (pid && Number(pid) !== process.pid) process.kill(Number(pid));
+      }
+    } catch {
+      // pgrep found none.
+    }
+    await new Promise((done) => setTimeout(done, 800));
+    await discard();
+    if (closed.errors.length)
+      results.push(`FAIL ${name}: page errors ${JSON.stringify(closed.errors)}`);
+    const fails = results.filter((line) => line.startsWith("FAIL"));
+    console.log(
+      `${name}: ${results.filter((line) => line.startsWith("PASS")).length} pass, ${fails.length} fail`,
+    );
+    for (const line of results)
+      if (!line.startsWith("PASS") || args.includes("--verbose")) console.log(`  ${line}`);
+    if (fails.length) {
+      failed = true;
+      console.error(closed.hostLog.slice(-1500));
+    }
+  }
+}
+process.exit(failed ? 1 : 0);

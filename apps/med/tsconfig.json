@@ -15,7 +15,7 @@
     // One vitest for the tests and for @vitest/browser's matchers (expect.element):
     // Bun links a peer variant of the same version for each, and the matchers
     // would extend the other one.
-    "paths": { "vitest": ["./node_modules/vitest"] }
+    "paths": { "@/*": ["./src/*"], "vitest": ["./node_modules/vitest"] }
   },
   "include": ["src", "tests", "*.config.ts"]
 }

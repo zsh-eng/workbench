@@ -1,0 +1,315 @@
+import * as stylex from "@stylexjs/stylex";
+import { memo, useCallback } from "react";
+import type { SessionTurn, TurnBlock } from "@/v2/behaviors/stream-store";
+import { foldTurn, formatWorked, relativeTime, replyIndex } from "@/v2/behaviors/turn-work";
+import { useExpiringState } from "@/v2/effects/use-expiring-state";
+import { IconButton } from "@/v2/primitives/controls";
+import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
+import { ReviewCard } from "@/v2/primitives/thread/ReviewCard";
+import { FoldRow, WorkRow } from "@/v2/primitives/thread/WorkRow";
+import { V2Icon } from "@/v2/theme/icons";
+import { threadReply } from "@/v2/theme/markers.stylex";
+import { ease, radius, tokens } from "@/v2/theme/tokens.stylex";
+
+type MarkdownBlock = Extract<TurnBlock, { kind: "markdown" }>;
+
+/** A turn's reply: the agent's last text. */
+export const replyOf = (turn: SessionTurn) =>
+  turn.blocks[replyIndex(turn)] as MarkdownBlock | undefined;
+
+export interface TurnItemProps {
+  turn: SessionTurn;
+  /** The agent works on this turn: its steps show as they come, not folded. */
+  live?: boolean;
+  /** The thread's latest reply: its actions stay in view. */
+  latest?: boolean;
+  highlighted?: boolean;
+  foldOpen?: boolean;
+  /** The clock for the reply's age. Without it the turn shows `createdAt`. */
+  now?: number;
+  /** Opens or folds the turn's work; `row` is the fold's row, which keeps its place. */
+  onToggleFold?: (turnId: string, row: HTMLElement) => void;
+  onOpenReview?: (reviewId: string) => void;
+  onWikiLink?: (target: string) => void;
+  onQuoteTurn?: (turn: SessionTurn) => void;
+  onForkTurn?: (turnId: string) => void;
+}
+
+/**
+ * Layer B: Pure Turn Renderer — zero scroll logic, zero fetching.
+ * As classic Med's thread: the user's message is a bubble at the right; a
+ * finished turn's work folds into one "Worked for" row; the reply is bare
+ * prose with its actions (copy, quote, fork, age) under it.
+ */
+export function PureTurnItem({
+  turn,
+  live = false,
+  latest = false,
+  highlighted,
+  foldOpen = false,
+  now,
+  onToggleFold,
+  onOpenReview,
+  onWikiLink,
+  onQuoteTurn,
+  onForkTurn,
+}: TurnItemProps) {
+  const [copied, setCopied] = useExpiringState<true>(1200);
+
+  const copyReply = (reply: string) => {
+    if (!reply.trim() || !navigator.clipboard) return;
+    void navigator.clipboard
+      .writeText(reply.trim())
+      .then(() => setCopied(true))
+      .catch(() => {});
+  };
+
+  if (turn.role === "user") {
+    return (
+      <article
+        data-slot="session-turn"
+        data-role="user"
+        data-highlighted={highlighted ? "true" : "false"}
+        {...stylex.props(styles.turn, highlighted && styles.turnHighlighted)}
+      >
+        <div {...stylex.props(styles.unit)}>
+          <div {...stylex.props(styles.userRow)}>
+            <div {...stylex.props(styles.userBubble)}>
+              {turn.blocks.map((block) =>
+                block.kind === "markdown" ? (
+                  <MarkdownSurface
+                    key={block.id}
+                    size="thread"
+                    markdown={block.text}
+                    onWikiLink={onWikiLink}
+                  />
+                ) : null,
+              )}
+            </div>
+            {turn.delivery && (
+              <span
+                role={turn.delivery.failed ? "alert" : undefined}
+                {...stylex.props(styles.delivery, turn.delivery.failed && styles.deliveryFailed)}
+              >
+                {turn.delivery.text}
+              </span>
+            )}
+          </div>
+        </div>
+      </article>
+    );
+  }
+
+  const folded = foldTurn(turn, live);
+  const folds = folded.work.length > 0;
+  // An open fold shows the whole turn in its order, under the row.
+  const blocks = !folds || foldOpen ? turn.blocks : folded.shown;
+  // The turn that runs has no reply yet: its last text can still grow.
+  const reply = live ? undefined : replyOf(turn);
+
+  return (
+    <article
+      data-slot="session-turn"
+      data-role="assistant"
+      data-highlighted={highlighted ? "true" : "false"}
+      {...stylex.props(styles.turn, highlighted && styles.turnHighlighted)}
+    >
+      {folds && (
+        <div {...stylex.props(styles.unit)}>
+          <FoldRow
+            label={formatWorked(
+              turn.work?.durationMs ?? 0,
+              // A turn without figures, as a fixture's, counts the calls that fold.
+              turn.work?.toolCalls ?? folded.work.filter((block) => block.kind === "tool").length,
+            )}
+            open={foldOpen}
+            onToggle={(row) => onToggleFold?.(turn.id, row)}
+          />
+        </div>
+      )}
+
+      {blocks.map((block) => {
+        if (block.kind === "markdown") {
+          const isReply = block.id === reply?.id;
+          return (
+            <div key={block.id} {...stylex.props(styles.unit, isReply && threadReply)}>
+              <div {...stylex.props(styles.reply)}>
+                <MarkdownSurface size="thread" markdown={block.text} onWikiLink={onWikiLink} />
+              </div>
+              {isReply && (
+                <div
+                  data-slot="turn-actions"
+                  {...stylex.props(styles.turnActions, latest && styles.turnActionsShown)}
+                >
+                  <IconButton
+                    aria-label="Copy reply"
+                    title={copied ? "Copied" : "Copy"}
+                    xstyle={styles.turnAction}
+                    onClick={() => copyReply(block.text)}
+                  >
+                    <V2Icon name={copied ? "check" : "copy"} size={13} />
+                  </IconButton>
+                  {onQuoteTurn && (
+                    <IconButton
+                      data-slot="quote-turn-btn"
+                      aria-label="Quote reply"
+                      title="Quote in message"
+                      xstyle={styles.turnAction}
+                      onClick={() => onQuoteTurn(turn)}
+                    >
+                      <V2Icon name="reply" size={13} />
+                    </IconButton>
+                  )}
+                  {onForkTurn && (turn.forkId === undefined || turn.forkId.length > 0) && (
+                    <IconButton
+                      aria-label="Fork thread from here"
+                      title="Fork thread"
+                      xstyle={styles.turnAction}
+                      onClick={() => onForkTurn(turn.forkId ?? turn.id)}
+                    >
+                      <V2Icon name="fork" size={13} />
+                    </IconButton>
+                  )}
+                  {turn.at !== undefined && now !== undefined ? (
+                    <time
+                      dateTime={new Date(turn.at).toISOString()}
+                      title={new Date(turn.at).toLocaleString()}
+                      {...stylex.props(styles.turnTime)}
+                    >
+                      {relativeTime(turn.at, Math.max(now, turn.at))}
+                    </time>
+                  ) : (
+                    <span {...stylex.props(styles.turnTime)}>{turn.createdAt}</span>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        }
+        if (block.kind === "tool") {
+          return (
+            <div key={block.id} {...stylex.props(styles.unit)}>
+              <WorkRow block={block} />
+            </div>
+          );
+        }
+        return (
+          <div key={block.id} {...stylex.props(styles.unit)}>
+            <ReviewCard block={block} onOpenReview={onOpenReview} />
+          </div>
+        );
+      })}
+    </article>
+  );
+}
+
+/**
+ * A turn in the thread's window, in the wrapper that is measured. The ref
+ * callback is stable, so the wrapper is registered once when it mounts and
+ * once more, with null, when it leaves.
+ */
+export const TurnRow = memo(function TurnRow({
+  register,
+  ...item
+}: TurnItemProps & { register: (turnId: string, node: HTMLDivElement | null) => void }) {
+  const turnId = item.turn.id;
+  const measure = useCallback(
+    (node: HTMLDivElement) => {
+      register(turnId, node);
+      return () => register(turnId, null);
+    },
+    [register, turnId],
+  );
+  return (
+    <div data-turn-measure-id={turnId} ref={measure}>
+      <PureTurnItem {...item} />
+    </div>
+  );
+});
+
+const styles = stylex.create({
+  // A turn: the user's bubble, or the agent's work and reply. The ring marks
+  // the turn that holds the active Find match.
+  turn: {
+    minWidth: 0,
+    borderRadius: radius.row,
+    outlineWidth: 1.5,
+    outlineStyle: "solid",
+    outlineColor: "transparent",
+    outlineOffset: 4,
+    transitionProperty: "outline-color",
+    transitionDuration: "140ms",
+    transitionTimingFunction: ease.out,
+  },
+  turnHighlighted: { outlineColor: tokens.accent },
+  // One row of the thread. It holds its children's margins, so its height is
+  // all of its space, with 6 pixels under it.
+  unit: { position: "relative", display: "flow-root", minWidth: 0, paddingBottom: 6 },
+
+  // The user's message: a bubble at the right, which reaches 10 pixels past
+  // the text's edge so that its text ends at the edge.
+  userRow: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-end",
+    gap: 4,
+    marginBlock: 10,
+  },
+  userBubble: {
+    position: "relative",
+    boxSizing: "border-box",
+    maxWidth: "min(86%, calc(100% - 28px))",
+    marginRight: -10,
+    paddingBlock: 9,
+    paddingInline: 10,
+    borderRadius: radius.lg,
+    backgroundColor: tokens.fill,
+    color: tokens.text,
+  },
+  // Why a message waits, or that it failed, under its bubble.
+  delivery: {
+    maxWidth: "86%",
+    color: tokens.faint,
+    fontSize: 11,
+    lineHeight: "14px",
+    textAlign: "right",
+  },
+  deliveryFailed: { color: tokens.red },
+
+  // A reply's prose. Its margin and the actions' margin under it are one 4 pixel space.
+  reply: { marginBlock: 4 },
+  // The actions under a reply. They keep their room, so the thread does not
+  // move; they show while the pointer or the focus is on the reply, always
+  // for the latest reply, and always where there is no pointer.
+  turnActions: {
+    display: "flex",
+    alignItems: "center",
+    gap: 2,
+    height: 24,
+    marginTop: 4,
+    marginInline: -6,
+    opacity: {
+      default: 0,
+      [stylex.when.ancestor(":hover", threadReply)]: 1,
+      [stylex.when.ancestor(":focus-within", threadReply)]: 1,
+      "@media (hover: none)": 1,
+    },
+    transitionProperty: "opacity",
+    transitionDuration: { default: "120ms", "@media (prefers-reduced-motion: reduce)": "0ms" },
+  },
+  turnActionsShown: { opacity: 1 },
+  turnAction: {
+    width: "auto",
+    minWidth: 24,
+    height: 24,
+    paddingBlock: 1,
+    paddingInline: 6,
+    color: { default: tokens.faint, ":hover:not(:disabled)": tokens.text },
+  },
+  turnTime: {
+    marginLeft: 6,
+    color: tokens.faint,
+    fontSize: 11.5,
+    whiteSpace: "nowrap",
+  },
+});

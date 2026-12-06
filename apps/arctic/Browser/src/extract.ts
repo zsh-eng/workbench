@@ -1,4 +1,10 @@
-/** Reader text from a whole page, with the same Defuddle version as the phone app. Loads on demand. */
+import { notFree } from "./paywall";
+
+/**
+ * Reader text from a whole page, with the same Defuddle version as the phone
+ * app. Loads on demand. `paywalled` is the page's own word that it is not
+ * free to read (src/paywall.ts).
+ */
 export async function extractPage(html: string, url: string) {
   const { default: Defuddle } = await import("defuddle");
   const doc = new DOMParser().parseFromString(html, "text/html");
@@ -10,5 +16,6 @@ export async function extractPage(html: string, url: string) {
     body: result.content,
     byline: result.author || undefined,
     title: result.title,
+    paywalled: notFree(result.schemaOrgData),
   };
 }

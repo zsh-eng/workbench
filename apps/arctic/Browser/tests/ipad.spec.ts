@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { addText, article, paragraphs, phone, signUp } from "./phone";
+import { addText, article, paragraphs, phone, signUp, TITLE } from "./phone";
 
 // An iPad: WebKit with touch. Arctic shows sheets in a compact window,
 // below 600 px (@workbench/elements/size-class), so an iPad shows them only
@@ -92,7 +92,7 @@ test("In a 500 px window, sheets stay phone sheets, and a swipe down closes each
   await swipeDown(page, actions);
 
   // Text and theme rests at a detent, part of it below the screen.
-  await page.locator(".card-title", { hasText: "A floe at dawn" }).click();
+  await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
   const text = await open(page, textAndTheme(page), "Text and theme");
   expect((await measure(text)).layout).toBe("phone");
@@ -114,19 +114,20 @@ for (const size of [
     await expect(page.locator(".detent-sheet-overlay")).toHaveCount(0);
   });
 
-// The rail needs an expanded width (840 px) and a window taller than a
-// phone on its side (480 px); packages/elements/docs/SIZE_CLASSES.md.
-for (const [width, height, rail] of [
+// The wide library's masthead and field need an expanded width (840 px)
+// and a window taller than a phone on its side (480 px);
+// packages/elements/docs/SIZE_CLASSES.md.
+for (const [width, height, wide] of [
   [820, 1180, false],
   [1024, 1366, true],
   [1008, 532, true],
   [844, 390, false],
 ] as const)
-  test(`At ${width}×${height} the library ${rail ? "has" : "has no"} rail`, async ({
+  test(`At ${width}×${height} the library ${wide ? "has" : "has no"} masthead`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height });
     await page.goto("/");
     await expect(page.getByText("A floe at dawn")).toBeVisible();
-    await expect(page.locator(".rail")).toHaveCount(rail ? 1 : 0);
+    await expect(page.locator(".masthead")).toHaveCount(wide ? 1 : 0);
   });

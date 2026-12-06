@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { article, eventually, identity, phone, signUp } from "./phone";
+import { article, eventually, identity, phone, signUp, TITLE } from "./phone";
 import { publisher } from "./publisher";
 
 /**
@@ -7,6 +7,10 @@ import { publisher } from "./publisher";
  * page's title, description, image and icon follow from the shared API's
  * preview route, which fetches a publisher on this machine.
  */
+// Cards with pictures: a window narrower than the wide list, which shows
+// none.
+test.use({ viewport: { width: 768, height: 1024 } });
+
 let site: Awaited<ReturnType<typeof publisher>>;
 test.beforeAll(async () => {
   // A slow publisher: the save must not wait for it.
@@ -34,12 +38,18 @@ const watchCard = (page: Page, id: string) =>
     const states: string[] = [];
     (window as unknown as { states: string[] }).states = states;
     new MutationObserver(() => {
-      const card = document.querySelector<HTMLElement>(`.card[data-id="${id}"]`);
+      const card = document.querySelector<HTMLElement>(
+        `.card[data-id="${id}"]`,
+      );
       if (!card) return;
       const image = card.querySelector<HTMLImageElement>(".cover img");
       const state = `${card.querySelector(".cover") ? "cover" : "none"} ${image ? (image.complete && image.naturalWidth ? "decoded" : "loading") : "empty"}`;
       if (states.at(-1) !== state) states.push(state);
-    }).observe(document.body, { subtree: true, childList: true, attributes: true });
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+    });
   }, id);
 const states = (page: Page) =>
   page.evaluate(() => (window as unknown as { states: string[] }).states);
@@ -58,7 +68,12 @@ test("a link is saved at once, and its page's title, picture, description and ic
   context,
 }) => {
   await phone(context.request).push(
-    ["A floe at dawn", "Harbour towns, revisited", "Paper maps", "Cold storage"].flatMap(
+    [
+      "A floe at dawn",
+      "Harbour towns, revisited",
+      "Paper maps",
+      "Cold storage",
+    ].flatMap(
       (title, index) =>
         article(`https://example.com/${index}`, {
           title,
@@ -75,7 +90,7 @@ test("a link is saved at once, and its page's title, picture, description and ic
   const card = page.locator(`.card[data-id="${id}"]`);
   // At once: the title from the address, and the picture's place kept
   // empty while the page loads.
-  await expect(card.locator(".card-title")).toHaveText("How sea ice keeps time");
+  await expect(card.locator(TITLE)).toHaveText("How sea ice keeps time");
   await expect(page.locator(".toast")).toContainText("Saved");
   await expect(card.locator(".cover")).toBeVisible();
   expect(site.hits).not.toContain("/cover.svg");
@@ -84,9 +99,7 @@ test("a link is saved at once, and its page's title, picture, description and ic
   const before = await boxes(page);
 
   // Then the page's own: the picture fills its place, decoded, in one change.
-  await expect(card.locator(".card-title")).toHaveText(
-    "The quiet clock of sea ice",
-  );
+  await expect(card.locator(TITLE)).toHaveText("The quiet clock of sea ice");
   await expect(card).toHaveAttribute("data-image", "");
   await expect(card.locator(".cover img")).toHaveAttribute(
     "src",
@@ -104,11 +117,12 @@ test("a link is saved at once, and its page's title, picture, description and ic
   // The phone receives the preview in its own fields; the other records
   // stay the web's new link.
   const arctic = phone(context.request);
-  await eventually(
-    async () =>
-      (await arctic.records()).get(`article/${id}`)?.value.includes("imageURL"),
+  await eventually(async () =>
+    (await arctic.records()).get(`article/${id}`)?.value.includes("imageURL"),
   ).toBe(true);
-  expect(JSON.parse((await arctic.records()).get(`article/${id}`)!.value)).toEqual({
+  expect(
+    JSON.parse((await arctic.records()).get(`article/${id}`)!.value),
+  ).toEqual({
     faviconURL: `${site.origin}/icon.svg`,
     imageURL: `${site.origin}/cover.svg`,
     subtitle: "Each winter’s ice keeps a record of the season that made it.",
@@ -139,13 +153,11 @@ test("in List, the links below do not move when a new link's picture arrives", a
   await watchCard(page, id);
   await save(page, site.story);
   const card = page.locator(`.card[data-id="${id}"]`);
-  await expect(card.locator(".card-title")).toHaveText("How sea ice keeps time");
+  await expect(card.locator(TITLE)).toHaveText("How sea ice keeps time");
   await page.waitForTimeout(600);
   const before = await boxes(page);
   // The page answers after 1.5 s: wait for its title and picture.
-  await expect(card.locator(".card-title")).toHaveText(
-    "The quiet clock of sea ice",
-  );
+  await expect(card.locator(TITLE)).toHaveText("The quiet clock of sea ice");
   expect(await states(page)).toEqual(["cover empty", "cover decoded"]);
   await page.waitForTimeout(600);
   expect(await boxes(page)).toEqual(before);
@@ -160,7 +172,7 @@ test("a page whose og:image is its icon gives up the picture's place in one chan
   await watchCard(page, id);
   await save(page, url);
   const card = page.locator(`.card[data-id="${id}"]`);
-  await expect(card.locator(".card-title")).toHaveText("Only an icon");
+  await expect(card.locator(TITLE)).toHaveText("Only an icon");
   await expect(card.locator(".card-excerpt")).toHaveText(
     "This page shares its icon.",
   );

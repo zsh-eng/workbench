@@ -157,14 +157,6 @@ export function createTokenInputState(
   };
 }
 
-export function canUndoTokenInput(state: TokenInputState): boolean {
-  return state.past.length > 0;
-}
-
-export function canRedoTokenInput(state: TokenInputState): boolean {
-  return state.future.length > 0;
-}
-
 export function serializeTokenInput(state: TokenInputState): {
   text: string;
   tokens: readonly PromptToken[];

@@ -1,5 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { addText, article, identity, paragraphs, phone, signUp } from "./phone";
+import {
+  addText,
+  article,
+  identity,
+  paragraphs,
+  phone,
+  signUp,
+  TITLE,
+} from "./phone";
 import { publisher } from "./publisher";
 
 // The Magazine layout (docs/MAGAZINE.md) on an iPad: WebKit with touch.
@@ -84,7 +92,7 @@ function layout(page: Page) {
         kind: cell.classList.contains("band")
           ? "band"
           : (cell as HTMLElement).dataset.kind,
-        title: cell.querySelector(".card-title")?.textContent,
+        title: cell.querySelector(".card-title, .row-title")?.textContent,
         site: !!cell.querySelector(".site-cover"),
         ...box(cell),
         cover:
@@ -97,10 +105,10 @@ function layout(page: Page) {
 
 for (const size of [
   { width: 820, height: 1180, picture: 366 },
-  // From 840 px the rail takes its share
-  // (packages/elements/docs/SIZE_CLASSES.md).
-  { width: 1024, height: 1366, picture: 438 },
-  { width: 1180, height: 820, picture: 516 },
+  // From 840 px the wide masthead sits above, and the magazine keeps the
+  // window's width (packages/elements/docs/SIZE_CLASSES.md).
+  { width: 1024, height: 1366, picture: 468 },
+  { width: 1180, height: 820, picture: 546 },
   { width: 1366, height: 1024, picture: 608 },
 ])
   test(`At ${size.width}×${size.height}, two columns of og:images, a lead, and links without one as site covers and a band`, async ({
@@ -214,14 +222,10 @@ test("A link saved on an iPad leads at once in its picture's place, which its og
     await page.getByRole("button", { name: "Save", exact: true }).click();
     const lead = page.locator(`.card[data-id="${id}"]`);
     await expect(lead).toHaveAttribute("data-kind", "lead");
-    await expect(lead.locator(".card-title")).toHaveText(
-      "How sea ice keeps time",
-    );
+    await expect(lead.locator(TITLE)).toHaveText("How sea ice keeps time");
     await page.waitForTimeout(500);
     const before = await layout(page);
-    await expect(lead.locator(".card-title")).toHaveText(
-      "The quiet clock of sea ice",
-    );
+    await expect(lead.locator(TITLE)).toHaveText("The quiet clock of sea ice");
     await page.waitForTimeout(500);
     const after = await layout(page);
     // One change: the empty place, then the decoded picture in it.
@@ -293,16 +297,25 @@ test("In a wide window, three columns, and the lead's picture takes exactly two"
   );
 });
 
-test("The layout switch offers Magazine, Cards and List", async ({ page }) => {
+test("Settings offer Magazine, Cards and List; a wide window shows the last two as its list", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1180, height: 820 });
   await page.goto("/");
   const grid = page.locator("main.grid");
   await expect(grid).toHaveAttribute("data-layout", "magazine");
-  const choice = page.getByRole("radiogroup", { name: "Layout" });
-  await choice.getByRole("radio", { name: "Cards" }).check({ force: true });
-  await expect(grid).toHaveAttribute("data-layout", "cards");
+  const choose = async (name: string) => {
+    await page.goto("/settings");
+    await page
+      .getByRole("radiogroup", { name: "Layout" })
+      .getByRole("radio", { name })
+      .check({ force: true });
+    await page.goto("/");
+  };
+  await choose("Cards");
+  await expect(page.locator("main.index-list")).toBeVisible();
   await expect(page.locator(".band, .site-cover")).toHaveCount(0);
-  await choice.getByRole("radio", { name: "Magazine" }).check({ force: true });
+  await choose("Magazine");
   await expect(grid).toHaveAttribute("data-layout", "magazine");
 });
 

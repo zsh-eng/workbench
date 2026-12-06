@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   Clock,
   Highlighter,
+  History,
   FileText,
   LayoutGrid,
   Link2,
@@ -48,7 +49,7 @@ import {
 } from "./state";
 import { updateSettings, useSettings } from "./settings";
 import { Choice } from "./SettingsPage";
-import { Sheet, useCompact } from "./surface";
+import { Sheet, useCompact, useWide } from "./surface";
 import { listMotion } from "./motion";
 import type { Session } from "./sync/session";
 import type { Fields } from "./sync/storage";
@@ -542,12 +543,13 @@ function syncAction(session: Session, status: SyncSummary) {
   };
 }
 
-/** The account and its places; in the rail it opens beside it. */
-export function AccountMenu({ rail = false }: { rail?: boolean }) {
+/** The account and its places. */
+export function AccountMenu() {
   const session = useSession();
   const status = useStatusText();
   const navigate = useNavigate();
   const compact = useCompact();
+  const wide = useWide();
   const [open, setOpen] = useState(false);
   const { account } = session;
   const face = account.image ? (
@@ -555,7 +557,15 @@ export function AccountMenu({ rail = false }: { rail?: boolean }) {
   ) : (
     (account.name || account.email).slice(0, 1).toUpperCase()
   );
+  // A narrower window has History among its shelves; a wide one keeps it here.
   const places: [ReactNode, string, string][] = [
+    ...(!wide
+      ? []
+      : ([[<History key="history" size={16} />, "History", "/history"]] as [
+          ReactNode,
+          string,
+          string,
+        ][])),
     [
       <Highlighter key="highlights" size={compact ? 20 : 16} />,
       "Highlights",
@@ -616,7 +626,7 @@ export function AccountMenu({ rail = false }: { rail?: boolean }) {
           className="popup-layer"
           sideOffset={8}
           align="end"
-          side={rail ? "right" : "bottom"}
+          side="bottom"
         >
           <Menu.Popup className="menu">
             <div className="menu-account" title={status.detail}>

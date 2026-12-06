@@ -22,6 +22,7 @@ import {
 import { useSyncExternalStore } from "react";
 import { API_ORIGIN } from "./api";
 import { edits, editLibrary, type Article } from "./articles";
+import { fetchTextNow } from "./fetch-text";
 import { listMotion } from "./motion";
 import type { Fields } from "./sync/storage";
 import type { Session } from "./sync/session";
@@ -190,6 +191,8 @@ export async function saveWithPreview(
     if (result.kind !== "saved" || !wanted) reserve(id, false);
   }
   if (result.kind !== "saved" || !wanted) return result;
+  // Its text follows from the same page (fetch-text.ts).
+  void fetchTextNow(session, { id });
   void (async () => {
     let edit: Fields | undefined;
     try {

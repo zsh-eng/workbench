@@ -153,6 +153,13 @@ stored here.
   tests never reach the internet. `test/preview.test.ts` replaces the network
   with fixtures for the production checks.
 
+`POST /api/arctic/page` with the same body answers the whole page,
+`{"url": "<address after redirects>", "html": "<page>"}`, so Arctic for the
+web can extract and save an article's text (`src/fetch-text.ts` there). It
+follows the rules above but reads the whole body: a page over 4 MiB (by its
+`Content-Length` or as it streams) gets 422 rather than a cut page. It has its
+own limit, 30 pages a minute for each account (`page:<user>:<minute>`).
+
 ## Backup CLI
 
 [Workbench Backup](../sync-backup/README.md) signs in through `/device` and

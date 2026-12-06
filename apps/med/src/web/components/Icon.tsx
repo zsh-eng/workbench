@@ -125,16 +125,20 @@ export function Icon({
   name,
   size = 16,
   style,
+  className,
 }: {
   name: IconName;
   size?: number;
   style?: CSSProperties;
+  /** With `style`, what `stylex.props` returns. */
+  className?: string;
 }) {
   const box = {
     width: size,
     height: size,
     "aria-hidden": true,
     focusable: false,
+    className,
     style: { flexShrink: 0, ...style },
   } as const;
   if (name in drawn)

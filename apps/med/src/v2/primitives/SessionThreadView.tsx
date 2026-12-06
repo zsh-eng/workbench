@@ -1,269 +1,90 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import * as stylex from "@stylexjs/stylex";
+import { useCallback, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import {
   createScrollAnchorState,
   findMatchesBackward,
   scrollAnchorReducer,
-} from "../behaviors/scroll-anchor";
+} from "@/v2/behaviors/scroll-anchor";
 import {
   extractTurnSearchText,
   type SessionTurn,
   type StreamStoreState,
-} from "../behaviors/stream-store";
+} from "@/v2/behaviors/stream-store";
 import {
   createTokenInputState,
   tokenInputReducer,
   type PromptToken,
   type TriggerOption,
-} from "../behaviors/token-input";
-import { V2Icon } from "../theme/icons";
-import { MarkdownSurface } from "./MarkdownSurface";
-import { TokenInput } from "./TokenInput";
+} from "@/v2/behaviors/token-input";
+import { useWindowEvent } from "@/v2/effects/use-event";
+import { FloatingPill } from "@/v2/primitives/controls";
+import { TokenInput } from "@/v2/primitives/TokenInput";
+import { FindBar } from "@/v2/primitives/thread/FindBar";
+import { replyOf, TurnRow } from "@/v2/primitives/thread/TurnItem";
+import { TurnRecap, type ReviewDockFacts } from "@/v2/primitives/thread/TurnRecap";
+import { useTurnFolds } from "@/v2/primitives/thread/turn-folds";
+import { useScrollToMatch, useStreamAppend } from "@/v2/primitives/thread/use-thread-scroll";
+import { useVirtualTurns } from "@/v2/primitives/thread/virtual-turns";
+import { LoadingRow } from "@/v2/primitives/thread/WorkRow";
+import { V2Icon } from "@/v2/theme/icons";
+import { tokens } from "@/v2/theme/tokens.stylex";
 
-/**
- * Layer B: Pure Turn Renderer — zero scroll logic, zero fetching.
- * Matches real Med's quiet user card, borderless inline tool rows (ToolCall.tsx),
- * and calm HandoffCard (HandoffCard.tsx).
- */
-export function PureTurnItem({
-  turn,
-  highlighted,
-  onOpenReview,
-  onWikiLink,
-}: {
-  turn: SessionTurn;
-  highlighted?: boolean;
-  onOpenReview?: (reviewId: string) => void;
-  onWikiLink?: (target: string) => void;
-}) {
-  const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
-  const isUser = turn.role === "user";
+export { PureTurnItem } from "@/v2/primitives/thread/TurnItem";
 
-  return (
-    <article
-      data-slot="session-turn"
-      data-role={turn.role}
-      data-highlighted={highlighted ? "true" : "false"}
-      style={{
-        padding: isUser ? "11px 15px" : "2px 2px",
-        borderRadius: isUser ? 12 : 8,
-        background: isUser ? "var(--v2-panel)" : "transparent",
-        boxShadow: highlighted ? "0 0 0 1.5px var(--v2-accent)" : undefined,
-        transition: "box-shadow 140ms var(--v2-ease-out)",
-      }}
-    >
-      {!isUser && (
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            marginBottom: 5,
-            fontSize: 11.5,
-            color: "var(--v2-faint)",
-          }}
-        >
-          <span style={{ fontWeight: 520, color: "var(--v2-muted)" }}>
-            {turn.agentLabel ?? "Agent"}
-          </span>
-          <span>·</span>
-          <span>{turn.createdAt}</span>
-        </div>
-      )}
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {turn.blocks.map((block) => {
-          if (block.kind === "markdown") {
-            return <MarkdownSurface key={block.id} markdown={block.text} onWikiLink={onWikiLink} />;
-          }
-          if (block.kind === "tool") {
-            const open = Boolean(expandedTools[block.id]);
-            return (
-              <div key={block.id}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setExpandedTools((prev) => ({ ...prev, [block.id]: !prev[block.id] }))
-                  }
-                  style={{
-                    width: "100%",
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    minHeight: 26,
-                    padding: "2px 0",
-                    border: 0,
-                    background: "transparent",
-                    color: "var(--v2-muted)",
-                    fontFamily: "var(--v2-font-ui)",
-                    fontSize: 12.5,
-                    cursor: "pointer",
-                    textAlign: "left",
-                  }}
-                >
-                  <V2Icon
-                    name="terminal"
-                    size={13}
-                    style={{
-                      color:
-                        block.status === "error"
-                          ? "var(--v2-red)"
-                          : block.status === "running"
-                            ? "var(--v2-accent)"
-                            : "var(--v2-faint)",
-                    }}
-                  />
-                  <span style={{ color: "var(--v2-text)", fontWeight: 480 }}>{block.name}</span>
-                  <span
-                    className="v2-mono"
-                    style={{
-                      color: "var(--v2-faint)",
-                      fontSize: 11.5,
-                      flex: 1,
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {block.summary}
-                  </span>
-                  <V2Icon
-                    name="chevron"
-                    size={11}
-                    style={{
-                      color: "var(--v2-faint)",
-                      transform: open ? "rotate(0deg)" : "rotate(-90deg)",
-                      transition: "transform 160ms var(--v2-ease-out)",
-                    }}
-                  />
-                </button>
-                {open && block.detail && (
-                  <pre
-                    className="v2-mono"
-                    style={{
-                      margin: "4px 0 2px 21px",
-                      padding: "8px 10px",
-                      borderRadius: 8,
-                      background: "var(--v2-code-bg)",
-                      boxShadow: "inset 0 0 0 1px var(--v2-line)",
-                      fontSize: 11.5,
-                      lineHeight: 1.55,
-                      color: "var(--v2-muted)",
-                      overflowX: "auto",
-                    }}
-                  >
-                    {block.detail}
-                  </pre>
-                )}
-              </div>
-            );
-          }
-          // Discreet HandoffCard matching apps/med/src/web/components/session/HandoffCard.tsx
-          return (
-            <div
-              key={block.id}
-              data-slot="session-review-card"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 11,
-                padding: "10px 12px",
-                borderRadius: 10,
-                border: "1px solid var(--v2-line)",
-                background: "var(--v2-panel)",
-              }}
-            >
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  width: 28,
-                  height: 28,
-                  borderRadius: 7,
-                  background: "var(--v2-fill)",
-                  color: "var(--v2-muted)",
-                  flexShrink: 0,
-                }}
-              >
-                <V2Icon name="review" size={14} />
-              </span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                  <span
-                    style={{
-                      fontWeight: 550,
-                      fontSize: 13,
-                      color: "var(--v2-text)",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {block.title}
-                  </span>
-                  <span className="v2-mono" style={{ fontSize: 11, color: "var(--v2-faint)" }}>
-                    r{block.revision}
-                  </span>
-                </div>
-                <div
-                  className="v2-mono"
-                  style={{
-                    marginTop: 2,
-                    fontSize: 11.5,
-                    display: "flex",
-                    gap: 8,
-                    color: "var(--v2-faint)",
-                  }}
-                >
-                  <span>{block.files} files</span>
-                  <span style={{ color: "var(--v2-green)" }}>+{block.added}</span>
-                  <span style={{ color: "var(--v2-red)" }}>−{block.removed}</span>
-                  <span>· {block.comments} notes</span>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="v2-btn v2-btn-ghost"
-                style={{ height: 28, fontSize: 12.5, color: "var(--v2-text)" }}
-                onClick={() => onOpenReview?.(block.reviewId)}
-              >
-                Open
-              </button>
-            </div>
-          );
-        })}
-      </div>
-    </article>
-  );
-}
+/** The thread's column: 768 pixels of text and its 22 pixel sides, as classic Med's. */
+const COLUMN = 812;
+/** The fade at the top of the message box's dock, which lies over the thread's foot. */
+const FADE = 28;
 
 /**
  * Layer C: Viewport Shell layered cleanly ON TOP of StreamStore + PureTurnItem.
  * - Preserves exact scroll position while tokens stream in (never auto-pins).
- * - Shows a floating "New output below" pill only when new content arrives below viewport.
- * - Backward-first Cmd+F search (newest match first).
+ * - Automatically virtualizes transcripts beyond `VIRTUALIZE_THRESHOLD` turns
+ *   using measured ResizeObserver heights + `computeVirtualWindow`.
+ * - Folds each finished turn's work; the row that the reader clicks keeps its place.
+ * - Backward-first Cmd+F search (newest match first); a match in folded work opens its fold.
+ * - Turn recap (`Option+Enter` shortcut) + quote-reply directly into TokenInput.
  * - Explicit Stop button in composer (Escape never aborts streaming).
  */
 export function SessionThreadView({
   store,
   triggerOptions,
+  reviewDock,
+  composerBanner,
+  hideComposer = false,
+  placeholder,
+  now,
+  loading = false,
   onSend,
   onStop,
   onOpenReview,
+  onForkTurn,
   onWikiLink,
   height = 520,
 }: {
   store: StreamStoreState;
   triggerOptions: readonly TriggerOption[];
+  reviewDock?: ReviewDockFacts;
+  composerBanner?: ReactNode;
+  hideComposer?: boolean;
+  /** What the empty message box says, with the agent's name. */
+  placeholder?: string;
+  /** The clock for each reply's age, from the app. Without it a reply shows `createdAt`. */
+  now?: number;
+  /** The thread's first view is on its way: an empty thread says so. */
+  loading?: boolean;
   onSend?: (payload: { text: string; tokens: readonly PromptToken[] }) => void;
   onStop?: () => void;
   onOpenReview?: (reviewId: string) => void;
+  onForkTurn?: (turnId: string) => void;
   onWikiLink?: (target: string) => void;
   height?: number | string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const findInputRef = useRef<HTMLInputElement>(null);
-  const turnRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const composerDockRef = useRef<HTMLDivElement>(null);
+  const [dismissedReviewId, setDismissedReviewId] = useState<string | null>(null);
+  const showReviewDock = Boolean(reviewDock) && dismissedReviewId !== reviewDock?.reviewId;
+
   const [anchor, dispatchAnchor] = useReducer(
     scrollAnchorReducer,
     undefined,
@@ -272,11 +93,28 @@ export function SessionThreadView({
   const [composer, dispatchComposer] = useReducer(tokenInputReducer, undefined, () =>
     createTokenInputState(),
   );
-  const prevSeq = useRef(store.seq);
 
-  useEffect(() => {
-    if (anchor.findOpen) findInputRef.current?.focus();
-  }, [anchor.findOpen]);
+  // The turn that the agent works on: the last one, past any message that
+  // still waits for the agent. It does not fold.
+  const liveTurnId = useMemo(() => {
+    if (store.status !== "streaming") return undefined;
+    for (let index = store.turns.length - 1; index >= 0; index--) {
+      const turn = store.turns[index]!;
+      if (turn.role === "assistant") return turn.id;
+      // A prompt that the agent took, or will take first, starts the next turn.
+      if (!turn.delivery?.waits && !turn.delivery?.failed) return undefined;
+    }
+    return undefined;
+  }, [store.status, store.turns]);
+
+  // The latest reply keeps its actions in view; an earlier one shows them under the pointer.
+  const latestReplyTurnId = useMemo(
+    () =>
+      store.turns.findLast(
+        (turn) => turn.role === "assistant" && turn.id !== liveTurnId && replyOf(turn),
+      )?.id,
+    [store.turns, liveTurnId],
+  );
 
   const searchable = useMemo(
     () => store.turns.map((turn) => ({ id: turn.id, text: extractTurnSearchText(turn) })),
@@ -289,21 +127,34 @@ export function SessionThreadView({
   const activeMatch = matches[anchor.activeMatchIndex];
   const activeMatchTurnId = activeMatch?.turnId;
 
-  useEffect(() => {
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
-        event.preventDefault();
-        dispatchAnchor({ type: "open-find" });
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  const { openFolds, toggleFold, heldHeight, setHeldHeight } = useTurnFolds({
+    turns: store.turns,
+    anchor,
+    activeMatchTurnId,
+    liveTurnId,
+    scrollRef,
+  });
+
+  // Cmd+F opens backward-first find; Option+Enter opens the review of the turn recap.
+  useWindowEvent("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
+      event.preventDefault();
+      dispatchAnchor({ type: "open-find" });
+    } else if (
+      event.altKey &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      event.key === "Enter" &&
+      showReviewDock &&
+      reviewDock
+    ) {
+      event.preventDefault();
+      onOpenReview?.(reviewDock.reviewId);
+    }
+  });
 
   // Observe stream updates WITHOUT ever mutating scrollTop.
-  useEffect(() => {
-    if (store.seq === prevSeq.current) return;
-    prevSeq.current = store.seq;
+  useStreamAppend(store.seq, () => {
     const el = scrollRef.current;
     if (!el) return;
     dispatchAnchor({
@@ -314,12 +165,52 @@ export function SessionThreadView({
         clientHeight: el.clientHeight,
       },
     });
-  }, [store.seq]);
+  });
 
-  useEffect(() => {
-    if (!anchor.findOpen || !activeMatchTurnId) return;
-    turnRefs.current[activeMatchTurnId]?.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [anchor.findOpen, anchor.findQuery, anchor.activeMatchIndex, activeMatchTurnId]);
+  const {
+    attachScroll,
+    setViewportMetrics,
+    shouldVirtualize,
+    virtualWindow,
+    renderedTurns,
+    registerTurn,
+    scrollToTurn,
+  } = useVirtualTurns(store.turns, scrollRef);
+
+  // Find scrolls only when the reader moves to another match: never when
+  // stream chunks or height measurements arrive.
+  const matchKey =
+    anchor.findOpen && activeMatchTurnId
+      ? `${activeMatchTurnId}\n${anchor.activeMatchIndex}\n${anchor.findQuery}`
+      : null;
+  useScrollToMatch(matchKey, () => {
+    if (!activeMatchTurnId) return;
+    scrollToTurn(activeMatchTurnId);
+  });
+
+  const focusComposer = useCallback(() => {
+    composerDockRef.current
+      ?.querySelector<HTMLInputElement>('[data-slot="token-input"] input')
+      ?.focus();
+  }, []);
+
+  const handleQuoteTurn = useCallback(
+    (turn: SessionTurn) => {
+      const raw = (replyOf(turn)?.text ?? extractTurnSearchText(turn)).replace(/\s+/g, " ").trim();
+      const excerpt = raw.length > 44 ? `${raw.slice(0, 44)}…` : raw || "Quoted reply";
+      dispatchComposer({
+        type: "insert-token",
+        option: {
+          id: `quote-${turn.id}`,
+          kind: "comment",
+          value: `quote:${turn.id}`,
+          label: `“${excerpt}”`,
+        },
+      });
+      focusComposer();
+    },
+    [dispatchComposer, focusComposer],
+  );
 
   const jumpToBottom = () => {
     const el = scrollRef.current;
@@ -331,214 +222,213 @@ export function SessionThreadView({
   return (
     <div
       data-slot="session-thread-shell"
-      style={{
-        position: "relative",
-        display: "flex",
-        flexDirection: "column",
-        height,
-        background: "var(--v2-canvas)",
-      }}
+      data-virtualized={shouldVirtualize ? "true" : "false"}
+      {...stylex.props(
+        styles.shell,
+        height === "100%" ? styles.shellFill : styles.shellHeight(height),
+      )}
     >
-      {/* Quiet top bar */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-          height: 36,
-          padding: "0 14px",
-          borderBottom: "1px solid var(--v2-line)",
-          fontSize: 12,
-          color: "var(--v2-faint)",
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span>{anchor.atBottom ? "At latest" : "Reading history"}</span>
-          {store.status === "streaming" && (
-            <span style={{ color: "var(--v2-accent)", fontWeight: 500 }}>Streaming</span>
-          )}
-        </div>
-        <button
-          type="button"
-          className="v2-icon-btn"
-          aria-label="Find in thread"
-          title="Find in thread (⌘F)"
-          onClick={() => dispatchAnchor({ type: anchor.findOpen ? "close-find" : "open-find" })}
-        >
-          <V2Icon name="search" size={13} />
-        </button>
-      </div>
-
-      {/* Backward-first Find bar */}
       {anchor.findOpen && (
-        <div
-          data-slot="thread-find-bar"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            padding: "6px 14px",
-            borderBottom: "1px solid var(--v2-line)",
-            background: "var(--v2-panel)",
-          }}
-        >
-          <V2Icon name="search" size={13} style={{ color: "var(--v2-faint)" }} />
-          <input
-            ref={findInputRef}
-            type="text"
-            value={anchor.findQuery}
-            onChange={(event) =>
-              dispatchAnchor({ type: "set-find-query", query: event.target.value })
-            }
-            onKeyDown={(event) => {
-              if (event.key === "Escape") dispatchAnchor({ type: "close-find" });
-              if (event.key === "Enter") {
-                dispatchAnchor({
-                  type: "step-match",
-                  direction: event.shiftKey ? "newer" : "older",
-                  totalMatches: matches.length,
-                });
-              }
-            }}
-            placeholder="Find from newest…"
-            style={{
-              flex: 1,
-              border: 0,
-              background: "transparent",
-              color: "var(--v2-text)",
-              fontFamily: "var(--v2-font-ui)",
-              fontSize: 12.5,
-              outline: "none",
-            }}
-          />
-          <span className="v2-mono" style={{ fontSize: 11, color: "var(--v2-faint)" }}>
-            {matches.length === 0 ? "0" : `${anchor.activeMatchIndex + 1}/${matches.length}`}
-          </span>
-          <button
-            type="button"
-            className="v2-icon-btn"
-            aria-label="Older match"
-            onClick={() =>
-              dispatchAnchor({
-                type: "step-match",
-                direction: "older",
-                totalMatches: matches.length,
-              })
-            }
-          >
-            <V2Icon name="arrow-up" size={13} />
-          </button>
-          <button
-            type="button"
-            className="v2-icon-btn"
-            aria-label="Newer match"
-            onClick={() =>
-              dispatchAnchor({
-                type: "step-match",
-                direction: "newer",
-                totalMatches: matches.length,
-              })
-            }
-          >
-            <V2Icon name="arrow-down" size={13} />
-          </button>
-          <button
-            type="button"
-            className="v2-icon-btn"
-            aria-label="Close find"
-            onClick={() => dispatchAnchor({ type: "close-find" })}
-          >
-            <V2Icon name="x" size={13} />
-          </button>
-        </div>
+        <FindBar
+          query={anchor.findQuery}
+          activeMatchIndex={anchor.activeMatchIndex}
+          totalMatches={matches.length}
+          dispatch={dispatchAnchor}
+        />
       )}
 
-      {/* Scrollable transcript */}
-      <div
-        ref={scrollRef}
-        data-slot="thread-scroll-viewport"
-        onScroll={(event) => {
-          const el = event.currentTarget;
-          dispatchAnchor({
-            type: "user-scroll",
-            metrics: {
-              scrollTop: el.scrollTop,
-              scrollHeight: el.scrollHeight,
-              clientHeight: el.clientHeight,
-            },
-          });
-        }}
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflowY: "auto",
-          padding: "16px 20px 24px",
-        }}
-      >
+      <div {...stylex.props(styles.body)}>
+        {/* Scrollable transcript */}
         <div
-          style={{
-            maxWidth: 740,
-            margin: "0 auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: 18,
+          ref={attachScroll}
+          data-slot="thread-scroll-viewport"
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            setViewportMetrics({ scrollTop: el.scrollTop, clientHeight: el.clientHeight });
+            // The room that a fold left is given back as the reader scrolls
+            // up from it: what goes is under the view, so nothing moves.
+            setHeldHeight((held) =>
+              held > 0 ? Math.min(held, Math.ceil(el.scrollTop + el.clientHeight)) : held,
+            );
+            dispatchAnchor({
+              type: "user-scroll",
+              metrics: {
+                scrollTop: el.scrollTop,
+                scrollHeight: el.scrollHeight,
+                clientHeight: el.clientHeight,
+              },
+            });
           }}
+          {...stylex.props(styles.viewport)}
         >
-          {store.turns.map((turn) => (
-            <div
-              key={turn.id}
-              ref={(node) => {
-                turnRefs.current[turn.id] = node;
-              }}
-            >
-              <PureTurnItem
+          <div {...stylex.props(styles.column, heldHeight > 0 && styles.held(heldHeight))}>
+            {loading && store.turns.length === 0 && <LoadingRow />}
+            {virtualWindow.topSpacer > 0 && (
+              <div aria-hidden="true" {...stylex.props(styles.spacer(virtualWindow.topSpacer))} />
+            )}
+            {renderedTurns.map((turn) => (
+              <TurnRow
+                key={turn.id}
+                register={registerTurn}
                 turn={turn}
+                live={turn.id === liveTurnId}
+                latest={turn.id === latestReplyTurnId}
                 highlighted={anchor.findOpen && activeMatchTurnId === turn.id}
+                foldOpen={openFolds[turn.id] ?? false}
+                now={now}
+                onToggleFold={toggleFold}
                 onOpenReview={onOpenReview}
                 onWikiLink={onWikiLink}
+                onQuoteTurn={handleQuoteTurn}
+                onForkTurn={onForkTurn}
               />
-            </div>
-          ))}
+            ))}
+            {virtualWindow.bottomSpacer > 0 && (
+              <div
+                aria-hidden="true"
+                {...stylex.props(styles.spacer(virtualWindow.bottomSpacer))}
+              />
+            )}
+
+            {reviewDock && (
+              <TurnRecap
+                reviewDock={reviewDock}
+                shown={showReviewDock}
+                onOpenReview={onOpenReview}
+                onReply={() => {
+                  setDismissedReviewId(reviewDock.reviewId);
+                  focusComposer();
+                }}
+                onDismiss={() => setDismissedReviewId(reviewDock.reviewId)}
+              />
+            )}
+          </div>
         </div>
+
+        {/* Floating Latest pill matching session-styles.ts */}
+        {anchor.unseenBelow > 0 && (
+          <div {...stylex.props(styles.latest)}>
+            <FloatingPill
+              data-slot="jump-to-latest"
+              xstyle={styles.latestPill}
+              onClick={jumpToBottom}
+            >
+              <V2Icon name="arrow-down" size={12} xstyle={styles.latestIcon} />
+              New output below
+            </FloatingPill>
+          </div>
+        )}
       </div>
 
-      {/* Floating Latest pill matching session-styles.ts */}
-      {anchor.unseenBelow > 0 && (
-        <div
-          style={{
-            position: "absolute",
-            left: "50%",
-            bottom: 112,
-            transform: "translateX(-50%)",
-            zIndex: 15,
-          }}
-        >
-          <button
-            type="button"
-            className="v2-floating-pill"
-            data-slot="jump-to-latest"
-            onClick={jumpToBottom}
-          >
-            <V2Icon name="arrow-down" size={12} style={{ color: "var(--v2-muted)" }} />
-            New output below
-          </button>
-        </div>
-      )}
-
-      {/* Composer dock */}
-      <div style={{ padding: "8px 16px 14px" }}>
-        <div style={{ maxWidth: 740, margin: "0 auto" }}>
-          <TokenInput
-            state={composer}
-            dispatch={dispatchComposer}
-            options={triggerOptions}
-            streaming={store.status === "streaming"}
-            onSubmit={onSend}
-            onStop={onStop}
-          />
-        </div>
+      {/* The banners and the message box, over the thread's foot: a soft
+          fade, then the box on the canvas. Each sits 12 pixels in from the
+          column's sides, clear of the scroll bar. */}
+      <div ref={composerDockRef} {...stylex.props(styles.dock)}>
+        {composerBanner && <div {...stylex.props(styles.bar, styles.banner)}>{composerBanner}</div>}
+        {!hideComposer && (
+          <div {...stylex.props(styles.bar, styles.composer)}>
+            <TokenInput
+              state={composer}
+              dispatch={dispatchComposer}
+              options={triggerOptions}
+              placeholder={placeholder}
+              streaming={store.status === "streaming"}
+              onSubmit={onSend}
+              onStop={onStop}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
 }
+
+const styles = stylex.create({
+  shell: {
+    position: "relative",
+    display: "flex",
+    flexDirection: "column",
+    backgroundColor: tokens.canvas,
+  },
+  shellFill: { flex: "1", minHeight: 0 },
+  shellHeight: (height: number | string) => ({ height }),
+
+  // The thread and the pill that floats over it.
+  body: {
+    position: "relative",
+    flex: "1",
+    minHeight: 0,
+    display: "flex",
+    flexDirection: "column",
+  },
+  // A slim scroll bar, as classic Med's thread: 12 pixels with a 4 pixel thumb.
+  viewport: {
+    flex: "1",
+    minHeight: 0,
+    overflowY: "auto",
+    overflowX: "hidden",
+    overscrollBehavior: "contain",
+    "::-webkit-scrollbar": { width: 12, height: 12 },
+    "::-webkit-scrollbar-thumb": {
+      minHeight: 36,
+      borderWidth: 4,
+      borderStyle: "solid",
+      borderColor: "transparent",
+      borderRadius: 6,
+      backgroundClip: "padding-box",
+      backgroundColor: `color-mix(in srgb, ${tokens.text} 16%, transparent)`,
+    },
+  },
+  // The reading column: its text is 768 wide, between 22 pixel sides. Its
+  // foot clears the fade of the message box's dock.
+  column: {
+    boxSizing: "border-box",
+    width: "100%",
+    maxWidth: COLUMN,
+    marginBlock: 0,
+    marginInline: "auto",
+    paddingTop: 20,
+    paddingInline: 22,
+    paddingBottom: 20 + FADE,
+  },
+  // The height that the column keeps after a fold closed near its end.
+  held: (minHeight: number) => ({ minHeight }),
+  // Stands in for the turns that virtualization leaves out.
+  spacer: (height: number) => ({ height }),
+
+  // 6 pixels over the dock's fade.
+  latest: {
+    position: "absolute",
+    insetInline: 0,
+    bottom: FADE + 6,
+    marginInline: "auto",
+    width: "fit-content",
+    zIndex: 4,
+  },
+  latestPill: { paddingLeft: 10 },
+  latestIcon: { color: tokens.muted },
+
+  // The dock lies over the thread's last 28 pixels and fades them out. It
+  // lets clicks through to the thread there; its parts take their own.
+  dock: {
+    position: "relative",
+    zIndex: 3,
+    flexShrink: 0,
+    display: "flex",
+    flexDirection: "column",
+    marginTop: -FADE,
+    // The scroll bar's width.
+    marginRight: 12,
+    paddingTop: FADE,
+    pointerEvents: "none",
+    backgroundImage: `linear-gradient(to bottom, transparent, ${tokens.canvas} 26px)`,
+  },
+  // A card or bar under the thread: 12 pixels in from the column's sides,
+  // as from the pane's sides in a narrow pane.
+  bar: {
+    marginInline: `max(12px, calc((100% - ${COLUMN}px) / 2 + 12px))`,
+    pointerEvents: "auto",
+  },
+  banner: { marginBottom: 8 },
+  composer: { marginBottom: 12 },
+});

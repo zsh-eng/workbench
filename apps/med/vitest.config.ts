@@ -3,11 +3,13 @@ import { defineConfig } from "vitest/config";
 import { playwright } from "@vitest/browser-playwright";
 import react from "@vitejs/plugin-react";
 import stylex from "@stylexjs/unplugin";
+import { alias, stylexAliases } from "./tools/alias.ts";
 import { pierreKeepAlive } from "./tools/pierre-keep-alive.ts";
 export default defineConfig({
   test: {
     projects: [
       {
+        resolve: { alias },
         test: {
           name: "unit",
           include: ["tests/**/*.test.ts"],
@@ -17,6 +19,7 @@ export default defineConfig({
         },
       },
       {
+        resolve: { alias },
         test: {
           name: "integration",
           include: ["tests/host/**/*.test.ts", "tests/integration/**/*.test.ts"],
@@ -29,14 +32,18 @@ export default defineConfig({
       {
         // Same worker-safe decoders as vite.config.ts, so Markdown workers run.
         resolve: {
-          alias: Object.fromEntries(
-            ["decode-named-character-reference"].map((name) => [
-              name,
-              createRequire(import.meta.url).resolve(name),
-            ]),
-          ),
+          alias: {
+            ...alias,
+            "decode-named-character-reference": createRequire(import.meta.url).resolve(
+              "decode-named-character-reference",
+            ),
+          },
         },
-        plugins: [pierreKeepAlive(), stylex.vite({ useCSSLayers: true }), react()],
+        plugins: [
+          pierreKeepAlive(),
+          stylex.vite({ useCSSLayers: true, aliases: stylexAliases }),
+          react(),
+        ],
         optimizeDeps: {
           exclude: ["@pierre/diffs"],
           include: [
