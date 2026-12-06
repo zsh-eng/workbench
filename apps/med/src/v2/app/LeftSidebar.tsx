@@ -35,15 +35,9 @@ interface LeftSidebarProps {
   onUnreadChange: (item: SidebarItem, unread: boolean) => void;
 }
 
-/**
- * The footer's pages, in classic Med's order. A page that the window has
- * opens in the main column; the others are links to classic Med's page.
- */
-const FOOTER_PAGES: readonly (
-  | { page: PageName; icon: V2IconName; label: string }
-  | { href: string; icon: V2IconName; label: string }
-)[] = [
-  { href: "/pulls", icon: "pr", label: "Pull requests" },
+/** The footer's pages, in classic Med's order. Each opens in the main column. */
+const FOOTER_PAGES: readonly { page: PageName; icon: V2IconName; label: string }[] = [
+  { page: "pulls", icon: "pr", label: "Pull requests" },
   { page: "dashboards", icon: "dashboard", label: "Dashboards" },
   { page: "usage", icon: "usage", label: "Usage" },
   { page: "settings", icon: "settings", label: "Settings" },
@@ -174,25 +168,18 @@ export function LeftSidebar({
         <V2Icon name="history" size={15} />
         <span>Archived</span>
       </Button>
-      {FOOTER_PAGES.map((row) =>
-        "page" in row ? (
-          <Button
-            key={row.page}
-            variant="ghost"
-            aria-current={page === row.page ? "page" : undefined}
-            xstyle={[styles.navRow, styles.linkRow, page === row.page && styles.navRowActive]}
-            onClick={() => onTogglePage(row.page)}
-          >
-            <V2Icon name={row.icon} size={15} />
-            <span>{row.label}</span>
-          </Button>
-        ) : (
-          <a key={row.href} href={row.href} {...stylex.props(styles.pageLink)}>
-            <V2Icon name={row.icon} size={15} />
-            <span>{row.label}</span>
-          </a>
-        ),
-      )}
+      {FOOTER_PAGES.map((row) => (
+        <Button
+          key={row.page}
+          variant="ghost"
+          aria-current={page === row.page ? "page" : undefined}
+          xstyle={[styles.navRow, styles.linkRow, page === row.page && styles.navRowActive]}
+          onClick={() => onTogglePage(row.page)}
+        >
+          <V2Icon name={row.icon} size={15} />
+          <span>{row.label}</span>
+        </Button>
+      ))}
     </aside>
   );
 }
@@ -269,21 +256,4 @@ const styles = stylex.create({
     color: tokens.muted,
   },
   linkRow: { color: tokens.muted },
-  // A link with the look of a quiet row.
-  pageLink: {
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    gap: 10,
-    height: 32,
-    paddingInline: 10,
-    borderRadius: radius.row,
-    backgroundColor: { default: "transparent", ":hover": tokens.fill },
-    color: tokens.muted,
-    fontSize: 13,
-    textDecoration: "none",
-    outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
-    transitionProperty: "background-color",
-    transitionDuration: "140ms",
-  },
 });

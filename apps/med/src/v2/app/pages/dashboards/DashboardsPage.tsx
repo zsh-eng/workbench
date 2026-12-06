@@ -4,7 +4,7 @@ import { DashboardList } from "@/v2/app/pages/dashboards/DashboardList";
 import { DashboardView } from "@/v2/app/pages/dashboards/DashboardView";
 import { useClassicTheme } from "@/v2/app/use-dashboards";
 import { useSettingsFileSync } from "@/v2/app/use-settings-page";
-import { V2_PATH } from "@/v2/behaviors/main-mode";
+import { V2_PATH, windowPathOfClassic } from "@/v2/behaviors/main-mode";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import type { MedThemeMode } from "@/v2/theme/tokens";
 import { dashboardIdOf } from "@/web/data/dashboards";
@@ -13,7 +13,10 @@ import { dashboardIdOf } from "@/web/data/dashboards";
 export const dashboardAddress = (id: string, values: Record<string, string> = {}) =>
   `${V2_PATH}${dashboardPath(id, values)}`;
 
-const currentAddress = () => `${location.pathname}${location.search}`;
+/** The address, as the window has it also while classic's address of it is on
+ * its way to the window's (`use-page-address.ts`). */
+const currentAddress = () =>
+  `${windowPathOfClassic(location.pathname) ?? location.pathname}${location.search}`;
 
 /**
  * Dashboards: the `*.dashboard.yaml` files that the host finds, and one of

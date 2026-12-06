@@ -9,7 +9,7 @@ import {
 } from "@/shared/dashboards";
 import { gridSizeOf, panelColumns, type GridSize } from "@/v2/behaviors/dashboard-grid";
 import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
-import { tokens } from "@/v2/theme/tokens.stylex";
+import { radius, tokens } from "@/v2/theme/tokens.stylex";
 import { ChartBlock, ChartZoom } from "@/web/components/chart/ChartBlock";
 import { OnBoard } from "@/web/components/chart/chart-board";
 import { SharedCursor } from "@/web/components/chart/chart-cursor";
@@ -123,7 +123,7 @@ const styles = stylex.create({
     flexDirection: "column",
     gap: 6,
     padding: 20,
-    borderRadius: "16.8px",
+    borderRadius: radius.lg,
     backgroundColor: tokens.fill,
     color: tokens.muted,
   },

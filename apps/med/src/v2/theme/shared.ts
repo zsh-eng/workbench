@@ -6,6 +6,7 @@ const pulse = stylex.keyframes({
   "50%": { opacity: 0.35 },
   "100%": { opacity: 1 },
 });
+const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } });
 
 /** Type treatments that many surfaces share. */
 export const text = stylex.create({
@@ -23,6 +24,13 @@ export const motion = stylex.create({
     animationName: { default: pulse, "@media (prefers-reduced-motion: reduce)": "none" },
     animationDuration: "1.5s",
     animationTimingFunction: "ease-in-out",
+    animationIterationCount: "infinite",
+  },
+  /** A refresh icon's turn while its read runs; still when motion is reduced. */
+  spin: {
+    animationName: { default: spin, "@media (prefers-reduced-motion: reduce)": "none" },
+    animationDuration: "0.9s",
+    animationTimingFunction: "linear",
     animationIterationCount: "infinite",
   },
 });

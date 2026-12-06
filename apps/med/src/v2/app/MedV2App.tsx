@@ -21,6 +21,7 @@ import { useThreadHistory } from "@/v2/app/use-thread-history";
 import { useVaultNotes } from "@/v2/app/use-vault-notes";
 import { WorkspaceBar } from "@/v2/app/WorkspaceBar";
 import { modeOfPath } from "@/v2/behaviors/main-mode";
+import { threadOfOpenedReview } from "@/v2/behaviors/pull-inbox";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { useExpiringState } from "@/v2/effects/use-expiring-state";
 import { CommandPalette } from "@/v2/primitives/CommandPalette";
@@ -245,6 +246,10 @@ export default function MedV2App() {
             page={mainMode.page}
             theme={theme}
             onThemeChange={(next) => next !== theme && toggleTheme()}
+            threadOfReview={(reviewId, withAgent) =>
+              threadOfOpenedReview(liveThreads, reviewId, withAgent)
+            }
+            onOpenThread={(threadId) => selectThread(threadId, true)}
           />
         )}
 

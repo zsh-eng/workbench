@@ -22,9 +22,9 @@ interface NoteMode {
 }
 
 /** A page of its own, as the sidebar's footer opens it. */
-export type PageName = "dashboards" | "usage" | "settings";
+export type PageName = "pulls" | "dashboards" | "usage" | "settings";
 
-const PAGES: readonly PageName[] = ["dashboards", "usage", "settings"];
+const PAGES: readonly PageName[] = ["pulls", "dashboards", "usage", "settings"];
 
 /** What the main column shows: the active thread, or an Obsidian note or a page over it. */
 export type MainMode = { kind: "thread" } | NoteMode | { kind: "page"; page: PageName };
@@ -38,6 +38,17 @@ export function pageOfPath(pathname: string): PageName | null {
     ? pathname.slice(V2_PATH.length + 1).split("/")[0]
     : "";
   return PAGES.find((page) => page === part) ?? null;
+}
+
+/**
+ * The window's address for classic Med's address of a page that the window
+ * has: `/settings/grafana` is `/v2/settings/grafana`. A classic component in
+ * the window opens classic's address (a chart's Connect Grafana), and the
+ * window shows its own page there. Undefined for any other address.
+ */
+export function windowPathOfClassic(pathname: string): string | undefined {
+  const part = pathname.split("/")[1];
+  return PAGES.some((page) => page === part) ? `${V2_PATH}${pathname}` : undefined;
 }
 
 /** The address of a page, or of the window while a thread or a note shows. */

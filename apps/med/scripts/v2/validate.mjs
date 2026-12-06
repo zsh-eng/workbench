@@ -735,7 +735,7 @@ const groups = {
 };
 
 /** The pages of the sidebar's footer: each opens in the main column, shows the demo world's data, and gives the thread back. */
-groups.pages = async ({ page, check, row, origin, count }) => {
+groups.pages = async ({ page, check, row, origin, count, world }) => {
   const footer = (label) =>
     page.locator('[data-slot="v2-left-sidebar"]').getByRole("button", { name: label, exact: true });
   const pageMain = (label) => page.locator(`main[data-slot="v2-page"][aria-label="${label}"]`);
@@ -926,7 +926,8 @@ groups.pages = async ({ page, check, row, origin, count }) => {
   await footer("Settings").click();
   await page.waitForTimeout(600);
   check("settings: its row gives the thread back", await threadShows(), path());
-  await dashboards({ page, check, origin });
+  await dashboards({ page, check, origin, world });
+  await pulls({ page, check, world });
   await page.screenshot({ path: join(out, "pages-end.png") });
   await page.goto(`${origin}/v2`);
 };
@@ -1013,6 +1014,7 @@ for (const [name, run] of Object.entries(groups)) {
       dialog,
       openNotes,
       origin,
+      world,
     });
   } catch (error) {
     results.push(`FAIL ${name} stopped: ${error.message.split("\n")[0]}`);
