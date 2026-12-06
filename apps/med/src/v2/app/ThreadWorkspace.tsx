@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { Thread } from "@/shared/threads";
 import { ComposerBanner } from "@/v2/app/ComposerBanner";
 import { ChangesPanel } from "@/v2/app/panels/ChangesPanel";
@@ -78,8 +78,18 @@ export function ThreadWorkspace({
   // guide: each is read only while it shows.
   const reviewShows = rightSidebarOpen && rightPanel === "review";
   const review = useGuidedReview(thread, reviewShows && reviewAs === "guide", rightPanel, onNotice);
+  // A review's file that showed stays mounted, out of view, when another
+  // panel shows or the panel closes: the reader finds the page where they
+  // left it, with its open thread and its find. The host is asked for a new
+  // text only while the page shows.
+  const fileShows = reviewShows && reviewAs === "file";
+  const [fileShowed, setFileShowed] = useState(false);
+  if (fileShows && !fileShowed) setFileShowed(true);
+  const fileKept = fileShowed && reviewAs === "file";
   const reviewFile = useReviewFile(
-    reviewShows && reviewAs === "file" ? review.activeReviewId : null,
+    fileShows || fileKept ? review.activeReviewId : null,
+    // Not under a note or a page that covers the thread.
+    fileShows && !hidden,
     onNotice,
   );
   const openReview = (reviewId: string) => {
@@ -188,62 +198,23 @@ export function ThreadWorkspace({
         />
       </main>
 
-      {rightSidebarOpen && (
+      {(rightSidebarOpen || fileKept) && (
         <aside
           data-slot="v2-right-sidebar"
           {...stylex.props(
             styles.sidebar,
             rightPanel === "inspector" ? styles.sidebarNarrow : styles.sidebarWide,
             rightExpanded && styles.sidebarExpanded,
+            !rightSidebarOpen && styles.hidden,
           )}
         >
-          {/* One box for every panel: its scroll position stays when the panel changes. */}
-          <div
-            {...stylex.props(
-              styles.panel,
-              rightPanel === "inspector"
-                ? styles.panelInspector
-                : rightPanel === "notes"
-                  ? styles.panelNotes
-                  : rightPanel === "review" && reviewAs === "file"
-                    ? styles.panelFile
-                    : styles.panelDiff,
-            )}
-          >
-            {rightPanel === "inspector" ? (
-              <InspectorPanel
-                thread={thread}
-                agentLabel={agentLabel}
-                ownedState={owned.state}
-                activeReviewId={review.activeReviewId}
-                onOpenReview={openReview}
-                usage={usage}
-                onCompact={
-                  isSession
-                    ? () => {
-                        void inbox
-                          .send({
-                            id: crypto.randomUUID(),
-                            text: "/compact",
-                            noteIds: [],
-                            afterTurn: true,
-                          })
-                          .catch((err: unknown) =>
-                            onNotice(
-                              err instanceof Error ? err.message : "Could not send /compact.",
-                            ),
-                          );
-                      }
-                    : undefined
-                }
-              />
-            ) : rightPanel === "changes" ? (
-              <ChangesPanel thread={thread} changes={changes} />
-            ) : rightPanel === "review" ? (
+          {/* A review's file has its own box, which stays when another panel shows. */}
+          {(fileShows || fileKept) && (
+            <div {...stylex.props(styles.panel, styles.panelFile, !fileShows && styles.hidden)}>
               <ReviewPanel
                 review={review}
                 file={reviewFile}
-                as={reviewAs}
+                as="file"
                 onAs={onReviewAs}
                 expanded={rightExpanded}
                 isSession={isSession}
@@ -251,10 +222,69 @@ export function ThreadWorkspace({
                 inbox={inbox}
                 onNotice={onNotice}
               />
-            ) : (
-              <NotesPanel vaultNotes={vaultNotes} onOpenVaultNote={onOpenVaultNote} />
-            )}
-          </div>
+            </div>
+          )}
+          {/* One box for every other panel: its scroll position stays when the panel changes. */}
+          {rightSidebarOpen && (
+            <div
+              {...stylex.props(
+                styles.panel,
+                rightPanel === "inspector"
+                  ? styles.panelInspector
+                  : rightPanel === "notes"
+                    ? styles.panelNotes
+                    : styles.panelDiff,
+                fileShows && styles.hidden,
+              )}
+            >
+              {rightPanel === "inspector" ? (
+                <InspectorPanel
+                  thread={thread}
+                  agentLabel={agentLabel}
+                  ownedState={owned.state}
+                  activeReviewId={review.activeReviewId}
+                  onOpenReview={openReview}
+                  usage={usage}
+                  onCompact={
+                    isSession
+                      ? () => {
+                          void inbox
+                            .send({
+                              id: crypto.randomUUID(),
+                              text: "/compact",
+                              noteIds: [],
+                              afterTurn: true,
+                            })
+                            .catch((err: unknown) =>
+                              onNotice(
+                                err instanceof Error ? err.message : "Could not send /compact.",
+                              ),
+                            );
+                        }
+                      : undefined
+                  }
+                />
+              ) : rightPanel === "changes" ? (
+                <ChangesPanel thread={thread} changes={changes} />
+              ) : rightPanel === "review" ? (
+                reviewAs === "guide" && (
+                  <ReviewPanel
+                    review={review}
+                    file={reviewFile}
+                    as="guide"
+                    onAs={onReviewAs}
+                    expanded={rightExpanded}
+                    isSession={isSession}
+                    agentLabel={agentLabel}
+                    inbox={inbox}
+                    onNotice={onNotice}
+                  />
+                )
+              ) : (
+                <NotesPanel vaultNotes={vaultNotes} onOpenVaultNote={onOpenVaultNote} />
+              )}
+            </div>
+          )}
         </aside>
       )}
     </div>

@@ -233,6 +233,84 @@ export async function reviewPanelChecks({ page, check, world, requests, out }) {
   await page.locator('[data-slot="expand-panel"]').click();
   await settle(300);
 
+  // The host does not answer a write, as when it starts again: the reader's
+  // words are only in the window, so the write goes again.
+  let dropped = 0;
+  await page.route(/\/api\/reviews\/[^/]+\/file$/, (route) =>
+    route.request().method() === "POST" && dropped++ === 0 ? route.abort() : route.continue(),
+  );
+  await view.locator(`[data-comment-thread="${thread}"]`).first().click();
+  const again = view.getByLabel("Reply to this thread");
+  await again.waitFor();
+  await again.fill("Written on the second try.");
+  await again.press("Enter");
+  const retried = await until(async () => (await onDisk()).includes("Written on the second try."));
+  await page.unroute(/\/api\/reviews\/[^/]+\/file$/);
+  check(
+    "review panel: a write that the host does not answer goes again, and the words are saved",
+    retried && dropped >= 2,
+    `${dropped} writes`,
+  );
+
+  // The file's page stays when another panel shows, and when the panel
+  // closes: the reader finds it where they left it, with its open thread and
+  // its find. Out of view, it does not ask the host for a new text; back in
+  // view, it shows what an agent wrote meanwhile.
+  const scroller = view.locator('[data-slot="document-scroller"]');
+  await page.keyboard.press("Meta+f");
+  await fileFind.waitFor();
+  await page.keyboard.type("station");
+  const tally = () => fileFind.locator('[data-slot="document-find-count"]').innerText();
+  const found2 = await until(async () => /^\d+ of \d+$/.test(await tally()) && (await tally()));
+  await settle(400);
+  // Find went to its first match, or it was in view: the reader then scrolls.
+  const left = await scroller.evaluate((element) => {
+    if (element.scrollTop < 180) element.scrollTop = 180;
+    return element.scrollTop;
+  });
+  await settle(200);
+  const pressed = (name) => page.locator(`button[aria-pressed][aria-label="${name}"]`);
+  await pressed("Changes").click();
+  await settle(300);
+  const from = Date.now();
+  // An agent answers while the page is out of view. The line is as long as the old one.
+  await writeFile(
+    path,
+    (await onDisk()).replace("Written on the second try.", "Written on the 2nd try, yes"),
+  );
+  await settle(2600);
+  const asked = requests.filter(
+    (request) => request.at >= from && /\/api\/reviews\/[^/]+\/file/.test(request.path),
+  ).length;
+  const away = await view.isVisible();
+  await pressed("Review").click();
+  await view.waitFor();
+  const afterPanel = await scroller.evaluate((element) => element.scrollTop);
+  const read = await until(() => view.getByText("Written on the 2nd try, yes").count());
+  // The pressed panel's button closes the panel, and opens it again.
+  await pressed("Review").click();
+  await settle(300);
+  const closed = await panel.isVisible();
+  await pressed("Review").click();
+  await view.waitFor();
+  const afterClose = await scroller.evaluate((element) => element.scrollTop);
+  const open = await view.locator(`[data-comment-thread="${thread}"][data-active]`).count();
+  check(
+    "review panel: the file's page stays as the reader left it when another panel shows or the panel closes",
+    left > 0 &&
+      !away &&
+      !closed &&
+      afterPanel === left &&
+      afterClose === left &&
+      open > 0 &&
+      asked === 0 &&
+      read > 0 &&
+      Boolean(found2) &&
+      (await tally()) === found2,
+    `at ${left}; after Changes ${afterPanel}; after a close ${afterClose}; the thread is open ${open > 0}; find says ${await tally().catch(() => "nothing")}; ${asked} reads out of view; the agent's line shows ${read > 0}`,
+  );
+  await fileFind.getByLabel("Find in this page").press("Escape");
+
   // 6. The guide is one choice away, and the file comes back as it was.
   await panel.getByRole("button", { name: "Guide", exact: true }).click();
   const guide = await until(() => panel.locator('button[aria-label^="Comment on"]').count());

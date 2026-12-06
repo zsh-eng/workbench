@@ -17,6 +17,8 @@ type ReviewFile = z.infer<typeof fileSchema>;
 const ASK_EVERY = 2000;
 /** How many times an edit is made again on a newer text before it is given up. */
 const TRIES = 4;
+/** How long a write waits before it goes again, when the host did not answer. */
+const WAITS = [400, 1200, 3000];
 /** How long after a failed read of the diffs they are read again. */
 const DIFFS_AGAIN = 4000;
 const NO_DIFFS: ReadonlyMap<string, FileDiffMetadata> = new Map();
@@ -33,7 +35,9 @@ interface Shown {
 
 /**
  * A review as its Markdown file (`@/shared/review-file`), from the host, for
- * the review `reviewId`: nothing is read while it is null.
+ * the review `reviewId`: nothing is read while it is null. While `asks` is
+ * false the file that was read stays, and the host is not asked for a new
+ * text: the page is out of view.
  *
  * The file is the place of the review's comments, and an agent edits it on
  * the disk, so the window asks for a new text often, with the hash of the
@@ -44,7 +48,11 @@ interface Shown {
  * file has another text by then, the edit is made again on that text, so the
  * other writer's lines stay.
  */
-export function useReviewFile(reviewId: string | null, onNotice: (message: string | null) => void) {
+export function useReviewFile(
+  reviewId: string | null,
+  asks: boolean,
+  onNotice: (message: string | null) => void,
+) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [diffs, setDiffs] = useState<{
     of: string;
@@ -62,7 +70,7 @@ export function useReviewFile(reviewId: string | null, onNotice: (message: strin
   const file = current?.file;
 
   useEffect(() => {
-    if (!reviewId) return;
+    if (!reviewId || !asks) return;
     const controller = new AbortController();
     const { signal } = controller;
     const api = createApi(browserFetch, readBrowserToken());
@@ -118,7 +126,7 @@ export function useReviewFile(reviewId: string | null, onNotice: (message: strin
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", back);
     };
-  }, [reviewId]);
+  }, [reviewId, asks]);
 
   // The change's diffs: read once for a version of a review, and again
   // after a read that failed.
@@ -126,8 +134,10 @@ export function useReviewFile(reviewId: string | null, onNotice: (message: strin
   const version = file?.version;
   const diffsOf = reviewId && target !== undefined ? `${reviewId}:${target}:${version}` : null;
   const [failed, setFailed] = useState(0);
+  const have = diffs !== null && diffs.of === diffsOf;
   useEffect(() => {
-    if (!reviewId || target === undefined || !diffsOf) return;
+    // Not again for diffs that are here, and not while the page is out of view.
+    if (!reviewId || target === undefined || !diffsOf || have || !asks) return;
     const controller = new AbortController();
     const { signal } = controller;
     let timer = 0;
@@ -152,7 +162,7 @@ export function useReviewFile(reviewId: string | null, onNotice: (message: strin
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [reviewId, target, diffsOf, failed, onNotice]);
+  }, [reviewId, target, diffsOf, have, asks, failed, onNotice]);
 
   const change = useCallback(
     /** `next` is the edit `again`, made on `base`: the text on the page. */
@@ -167,7 +177,8 @@ export function useReviewFile(reviewId: string | null, onNotice: (message: strin
       /** Writes the edit. Gives why it could not be written, if so. */
       const send = async (): Promise<string | undefined> => {
         try {
-          for (let tries = 0; ; tries++) {
+          let waits = 0;
+          for (let tries = 0; ;) {
             const before = host.current;
             if (before?.reviewId !== reviewId) return undefined;
             // The hash names the host's text: `next` goes with it only when
@@ -185,8 +196,15 @@ export function useReviewFile(reviewId: string | null, onNotice: (message: strin
                 host.current = { reviewId, file: { ...before.file, ...state } };
               return undefined;
             } catch (error) {
-              if (!(error instanceof HttpError && error.status === 409) || tries >= TRIES)
-                throw error;
+              const refused = error instanceof HttpError && error.status === 409;
+              // The host did not answer, as when it starts again: the
+              // reader's words are only here, so the write waits and goes again.
+              const away = !(error instanceof HttpError) || error.status >= 500;
+              if (!refused && away && waits < WAITS.length) {
+                await new Promise((done) => setTimeout(done, WAITS[waits++]));
+                continue;
+              }
+              if (!refused || tries++ >= TRIES) throw error;
               // Another writer was first: its text, and the edit again on it.
               // The text can be of a new version of the review.
               const fresh = await api.json(url, fileSchema);
@@ -221,9 +239,16 @@ export function useReviewFile(reviewId: string | null, onNotice: (message: strin
     text: current?.ahead ?? file?.text,
     /** Where the file is, for an agent to read and edit. */
     path: file?.path,
-    /** An empty map while the diffs load: the page starts its workers with it. */
-    diffs: diffs && diffs.of === diffsOf ? diffs.files : NO_DIFFS,
-    diffsLoading: !(diffs && diffs.of === diffsOf),
+    /**
+     * An empty map while the first diffs load: the page starts its workers
+     * with it. While the diffs of a new version load, the last version's
+     * stay: the page keeps its height, and so its place.
+     */
+    diffs:
+      diffs && (have || (reviewId !== null && diffs.of.startsWith(`${reviewId}:`)))
+        ? diffs.files
+        : NO_DIFFS,
+    diffsLoading: !have,
     change,
   };
 }

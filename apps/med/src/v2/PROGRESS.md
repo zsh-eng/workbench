@@ -409,23 +409,38 @@ A real review has its file, and the Review panel of `/v2` shows it.
 The Med skill (`skills/med/SKILL.md`) says how an agent answers in a review
 file; the send message says it too, for an agent that does not have the skill.
 
+- **The page stays.** The file's page stays mounted, out of view, when
+  another panel shows or the panel closes (`app/ThreadWorkspace.tsx`): its
+  scroll position, its open thread and its find stay. Out of view, and under
+  a note or a page that covers the thread, the host is not asked for a new
+  text; back in view, the page shows what an agent wrote meanwhile. The diffs
+  of a new version of the review load under the last version's, so the page
+  keeps its height.
+- **A write goes again.** When the host does not answer a write (it starts
+  again), the write waits and goes again, three times in about 5 s, before
+  the reader gets a notice.
+- A thread with no review says so in the File view, as the Guide does.
+
 Not done:
 
 - The file of a review that is deleted or archived stays in `review-files/`.
 - A review with more than one repository shows its first own comparison only.
 - The patch is read on the main thread (`diffsOfPatch`); classic has a
   worker for a large one.
-- The panel's page is made again when the panel changes: its scroll position
-  and the open thread are lost. The text is kept.
+- The file's page is made again for another thread, and when the reader
+  goes to the Guide and back. Its place is kept as a number of pixels: when
+  the panel has another width on the way back (closed from the expanded
+  page), the same number is another paragraph.
 - Classic does not read the file. The Guide view and classic write notes
   that the file does not get. The next step is one store: either the guide
   view goes from v2, or classic reads the file too.
 - "Send" always sends. It does not say which threads are new since the last
   send.
-- A write that fails (the host is down, or the block of a new comment
-  changed) gives a notice, and the reader's words are gone from the page, as
-  in the guide view.
+- A write that fails for good (the host stays down for more than 5 s, or
+  the block of a new comment changed) gives a notice, and the reader's words
+  are gone from the page, as in the guide view.
 - After an edit that was made again, the focus goes to the id that the
   thread had on the page, which can be another thread's.
-- The window asks for the file each 2 s also while a note or a page covers
-  the thread.
+- Not measured: what the page costs while an agent's answer streams. The
+  page is behind a `memo` with the file's parts as props, so the thread's
+  renders do not make it again; take a trace before a claim about speed.
