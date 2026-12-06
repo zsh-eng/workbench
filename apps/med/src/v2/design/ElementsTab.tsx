@@ -11,6 +11,7 @@ import { createSidebarListState, sidebarListReducer } from "@/v2/behaviors/sideb
 import { createTokenInputState, tokenInputReducer } from "@/v2/behaviors/token-input";
 import {
   SAMPLE_AGENT_COMMENTS,
+  SAMPLE_COMMENTED_DOCUMENT,
   SAMPLE_COMMIT_DIFF,
   SAMPLE_DASHBOARD,
   SAMPLE_DIFF_FILES,
@@ -25,6 +26,7 @@ import { AgentCommentCard, GitHubCommentCard } from "@/v2/primitives/CommentCard
 import { Button, FloatingPill, IconButton } from "@/v2/primitives/controls";
 import { BranchDiffView, CommitDiffView, GuidedReviewView } from "@/v2/primitives/DiffViewer";
 import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
+import { DocumentView } from "@/v2/primitives/markdown/DocumentView";
 import { DashboardPanel } from "@/v2/primitives/DashboardPanel";
 import { PullRequestView } from "@/v2/primitives/PullRequestView";
 import { SidebarList } from "@/v2/primitives/SidebarList";
@@ -149,6 +151,8 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
   const [diffMode, setDiffMode] = useState<"guided" | "branch" | "commit">("guided");
   const [branchFiles, setBranchFiles] = useState(SAMPLE_DIFF_FILES);
   const [clickedWiki, setClickedWiki] = useState<string | null>(null);
+  // The comments are in the text: a reply is a new text.
+  const [commented, setCommented] = useState(SAMPLE_COMMENTED_DOCUMENT);
   const replyTimersRef = useRef<number[]>([]);
 
   useUnmount(() => {
@@ -510,7 +514,17 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
           </div>
         </section>
 
-        {/* ROW 7: the pull request page, which the window does not have yet (12 cols) */}
+        {/* ROW 7: a document that holds its comments (12 cols) */}
+        <section {...stylex.props(styles.card, styles.cardFlush, styles.span12)}>
+          <div {...stylex.props(styles.documentBox)}>
+            <DocumentView markdown={commented} onChange={setCommented} />
+          </div>
+          <div {...stylex.props(styles.caption, styles.captionInFlush)}>
+            <strong {...stylex.props(styles.captionTitle)}>Document with comments</strong>
+          </div>
+        </section>
+
+        {/* ROW 8: the pull request page, which the window does not have yet (12 cols) */}
         <section {...stylex.props(styles.card, styles.span12)}>
           <div {...stylex.props(styles.fill)}>
             <PullRequestView
@@ -619,6 +633,9 @@ const styles = stylex.create({
     minWidth: 0,
   },
   cardFlush: { paddingTop: 0, paddingInline: 0, paddingBottom: 0 },
+  // A document scrolls in its own box, as it does in the window.
+  documentBox: { height: 760 },
+  captionInFlush: { paddingTop: 14, paddingInline: 32, paddingBottom: 22 },
   cardFirstRow: { minHeight: 224 },
   cardSecondRow: { minHeight: 244 },
   // The token input's menu opens past the card's edge.

@@ -9,12 +9,13 @@
 // host, and leaves none behind. The exit code is 1 when a check fails or the
 // page logs an error.
 import { execFileSync } from "node:child_process";
+import { documentChecks } from "./validate-document.mjs";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openStage } from "../explorations/stage.mjs";
 import { buildWorld } from "../explorations/world.mjs";
-import { dashboards, fitsNarrow, threadUnderPage } from "./validate-pages.mjs";
+import { dashboards, fitsNarrow, pulls, threadUnderPage } from "./validate-pages.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -703,6 +704,7 @@ const groups = {
       "markdown: a wiki link opens its note",
       (await page.getByText("Opened Enterprise-GH").count()) === 1,
     );
+    await documentChecks({ page, check });
 
     // A resolved thread: its line opens it, and the same line, as the card's
     // head, folds it again.

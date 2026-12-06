@@ -207,7 +207,19 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
       definition. Read, add, reply, resolve and remove are text to text.
       `parseMarkdown(text, { comments: true })` gives the marks as `mark`
       elements and the threads apart from the blocks.
-- [ ] Comments in the file, the window: the highlight, the threads in the
-      margin or under the paragraph, a comment from a selection, the contents
-      list, and find. No place turns `comments` on yet. The design is on the
+- [x] Comments in the file, the page (`primitives/markdown/DocumentView.tsx`,
+      `behaviors/document-page.ts`, `tests/v2/document-page.test.ts`, checks in
+      `scripts/v2/validate-document.mjs`). The marked words, the threads in the
+      margin (closed: type; open: a card with a reply line; resolved: one
+      line), the open thread under its block in a narrow place, and the
+      contents list with the current section and the comments. It is on the
+      design page (Elements, "Document with comments"). The design is on the
       Claude Design canvas "Med documents and comments".
+  - Not the same as the canvas: the words of a resolved thread have a dotted
+    line under them and no tint, until the thread is open. The canvas draws
+    the first paragraph larger; Markdown does not say which paragraph is a
+    lead, so the page draws it as the others.
+- [ ] Comments in the file, what is left: a comment from a selection, a
+      comment on a block, remove a comment, find, the Contents control of a
+      narrow page, and a place in the window (`/v2`) that opens a file as
+      this page and writes it.

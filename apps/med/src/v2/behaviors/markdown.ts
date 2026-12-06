@@ -25,8 +25,9 @@ export interface MarkdownOptions {
   wikiLinks?: boolean;
   /**
    * The file holds its comments (`markdown-comments.ts`): the marked words
-   * are `mark` elements that name their thread in `dataComment`, and the
-   * threads are in the document, not in its blocks.
+   * are `mark` elements that name their thread in `dataComment` (and say
+   * `dataResolved` when the thread is resolved), and the threads are in the
+   * document, not in its blocks.
    */
   comments?: boolean;
 }
@@ -151,7 +152,12 @@ const POINT = "med-comment";
  * bold words or a link, so each run of its text is one element. `open` holds
  * the marks around the node, the inner one last.
  */
-function placeMarks(nodes: ElementContent[], open: string[], found: string[]): ElementContent[] {
+function placeMarks(
+  nodes: ElementContent[],
+  open: string[],
+  found: string[],
+  resolved: ReadonlySet<string>,
+): ElementContent[] {
   const placed: ElementContent[] = [];
   const words = (value: string) => {
     if (!value) return;
@@ -162,14 +168,16 @@ function placeMarks(nodes: ElementContent[], open: string[], found: string[]): E
         : {
             type: "element",
             tagName: "mark",
-            properties: { dataComment: inner },
+            properties: resolved.has(inner)
+              ? { dataComment: inner, dataResolved: true }
+              : { dataComment: inner },
             children: [{ type: "text", value }],
           },
     );
   };
   for (const node of nodes) {
     if (node.type === "element") {
-      node.children = placeMarks(node.children, open, found);
+      node.children = placeMarks(node.children, open, found, resolved);
       placed.push(node);
       continue;
     }
@@ -221,14 +229,18 @@ export function parseMarkdown(
   });
   // The marks go first: a heading's words do not hold a mark's characters.
   const marks = new Map<RootContent, string[]>();
-  if (commented)
+  if (commented) {
+    const resolved = new Set(
+      commented.threads.filter((thread) => thread.resolved).map((thread) => thread.id),
+    );
     for (const node of tree.children)
       if (node.type === "element") {
         const found: string[] = [];
         // A mark that an edit left open ends with its block.
-        node.children = placeMarks(node.children, [], found);
+        node.children = placeMarks(node.children, [], found, resolved);
         marks.set(node, found);
       }
+  }
   const headings: MarkdownHeading[] = [];
   nameHeadings(tree.children, headings, new Map());
   const blocks: MarkdownBlock[] = [];

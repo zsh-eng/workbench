@@ -35,7 +35,12 @@ a pull request's description, a note. It draws what classic Med draws.
 - What the user typed is plain text unless it holds Markdown
   (`promptMarkdown`), as in classic Med.
 - `behaviors/markdown-comments.ts` reads and writes comments that a Markdown
-  file holds. No surface draws them yet.
+  file holds. `DocumentView` (`primitives/markdown/`) draws such a file as a
+  page: the contents beside it, each thread beside the block of its words.
+  `behaviors/document-page.ts` is its model (rows, outline, threads).
+- `DocumentView` places a thread with CSS anchors (`anchor-name`, `anchor()`):
+  level with its block, or under the thread before it. Nothing is measured,
+  so it needs no effect, and the text keeps its rhythm when a thread opens.
 - `Formula` is the one place with `dangerouslySetInnerHTML`: KaTeX's markup.
 
 ## Imports
@@ -143,7 +148,7 @@ bunx vitest run --project unit tests/v2
 bun run v2:build                       # into .test-artifacts/v2/dist
 bun run v2:dev                         # the window from source, hot reload, on your own Med data (port 6442)
 bun run v2:serve                       # the window on the demo world, to look at by hand (port 6440)
-bun run v2:check                       # 112 browser checks of the window on the demo world
+bun run v2:check                       # 118 browser checks of the window on the demo world
 bun run v2:shots --out <dir>           # every view, both themes, on the demo world
 bun run v2:shots --compare <a> <b>     # pixel differences between two runs
 ```

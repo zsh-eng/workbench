@@ -1,39 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
-import { memo, useId, useMemo, type MouseEvent } from "react";
-import { parseMarkdown, type MarkdownBlock, type MarkdownKind } from "@/v2/behaviors/markdown";
-import { renderNodes } from "@/v2/primitives/markdown/nodes";
+import { useId, useMemo, type MouseEvent } from "react";
+import { parseMarkdown, type MarkdownKind } from "@/v2/behaviors/markdown";
+import { Block, openLink } from "@/v2/primitives/markdown/Block";
 import { tokens } from "@/v2/theme/tokens.stylex";
-
-interface BlockProps {
-  block: MarkdownBlock;
-  idPrefix: string;
-  wikiLinks: boolean;
-  fileLinks: boolean;
-  vaultDocument: string | undefined;
-}
-
-/**
- * One block of a document. It is drawn again only when what it shows changes:
- * a block that keeps its signature keeps its elements, also when the text
- * above it grows, as in a reply that streams.
- */
-const Block = memo(
-  function Block({ block, idPrefix, wikiLinks, fileLinks, vaultDocument }: BlockProps) {
-    return renderNodes([block.node], {
-      idPrefix,
-      wikiLinks,
-      fileLinks,
-      vaultDocument,
-      listDepth: 0,
-    })[0];
-  },
-  (before, after) =>
-    before.block.signature === after.block.signature &&
-    before.idPrefix === after.idPrefix &&
-    before.wikiLinks === after.wikiLinks &&
-    before.fileLinks === after.fileLinks &&
-    before.vaultDocument === after.vaultDocument,
-);
 
 /**
  * The one Markdown surface: a thread's messages, a review's prose, a pull
@@ -71,19 +40,7 @@ export function MarkdownSurface({
   );
   // One handler for every link: a block does not hold its surface's callbacks.
   const open = (event: MouseEvent<HTMLDivElement>) => {
-    if (!(event.target instanceof Element)) return;
-    const link = event.target.closest<HTMLElement>(
-      "[data-md-wiki],[data-md-anchor],[data-md-file]",
-    );
-    if (!link) return;
-    const { mdWiki, mdAnchor, mdFile } = link.dataset;
-    if (mdWiki !== undefined) onWikiLink?.(mdWiki);
-    else {
-      event.preventDefault();
-      if (mdAnchor !== undefined)
-        document.getElementById(mdAnchor)?.scrollIntoView({ block: "start" });
-      else if (mdFile !== undefined) onFileLink?.(mdFile);
-    }
+    openLink(event, { wiki: onWikiLink, file: onFileLink });
   };
   return (
     // The links inside are the controls; the surface only hears their clicks.
