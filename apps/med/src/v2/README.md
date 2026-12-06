@@ -14,12 +14,39 @@ file has the rules for code in this folder.
 | `design/`     | The `/design` workbench: every primitive on fixtures.            | all of the above               |
 | `app/`        | The `/v2` window: host data (`@/web/data`, `@/shared`) to props. | all of the above, `@/web/data` |
 
-Only `app/` and `theme/icons.tsx` import from outside `v2`.
+Only `app/`, `theme/icons.tsx` and `behaviors/markdown.ts` import from outside
+`v2`. `behaviors/markdown.ts` is the adapter of Med's one Markdown parser,
+Pierre Words (`@/web/markdown/words`), which is pure.
+
+## Markdown
+
+`MarkdownSurface` draws all Markdown: a thread's messages, a review's prose,
+a pull request's description, a note. It draws what classic Med draws.
+
+- `behaviors/markdown.ts` parses (`parseMarkdown`): blocks, each with a
+  `signature` (what it draws) and a `key` (which block it is), and headings.
+- `primitives/markdown/nodes.tsx` draws a block's nodes, one StyleX style for
+  each tag. Add a tag there; do not write HTML into the page.
+- A block is drawn again only when its signature changes. So a block takes
+  plain values, never a callback: a link says what it opens in a `data-md-*`
+  attribute and the surface's one click handler opens it.
+- A block's key is its tag and its number among the blocks of that tag. A
+  reply that streams keeps the key of the block that grows.
+- What the user typed is plain text unless it holds Markdown
+  (`promptMarkdown`), as in classic Med.
+- `behaviors/markdown-comments.ts` reads and writes comments that a Markdown
+  file holds. No surface draws them yet.
+- `Formula` is the one place with `dangerouslySetInnerHTML`: KaTeX's markup.
 
 ## Imports
 
 Write `@/…` (it is `src/…`) for every import: `@/v2/primitives/controls`.
 The linter refuses `../`.
+
+One place mounts classic components: the Dashboards page
+(`app/pages/dashboards/`) draws its panels with classic's charts, time picker
+and History menu until v2 has its own ([PROGRESS.md](PROGRESS.md), Pages from
+classic Med).
 
 ## Styles
 
@@ -44,6 +71,10 @@ element in this folder.
   `theme/markers.stylex.ts`, one per component: `sidebarRow` on the ancestor
   and `[stylex.when.ancestor(":hover", sidebarRow)]` in the child's style.
   Do not use `stylex.defaultMarker()`: nested components would share it.
+- A control says what it is in the window's tooltip, not the browser's:
+  `IconButton` shows its `title` (or its `aria-label`) and its `keys`; other
+  elements take `{...tooltip("Name")}` from `primitives/Tooltip.tsx`. Do not
+  set a native `title` on a control: it is slow, and both would show.
 - A value known only at run time (a drag position, a measured width, a
   fixture's colour) is a dynamic style: `at: (x: number) => ({ left: x })`.
 - StyleX takes longhands: `paddingBlock`/`paddingInline`, `borderWidth` +
@@ -78,7 +109,7 @@ one of these, in this order:
    honest; a dependency that is only a trigger gets a
    `// oxlint-disable-next-line react/exhaustive-effect-dependencies -- reason`.
 
-`src/v2` has 16 effects, in 11 `use-*.ts` modules. Keep the number low.
+`src/v2` has 28 effects, in 15 `use-*.ts` modules. Keep the number low.
 
 ## Lint
 
@@ -110,7 +141,9 @@ bun run typecheck
 bunx oxlint src/v2 tests/v2 && bunx oxfmt --check src/v2 tests/v2
 bunx vitest run --project unit tests/v2
 bun run v2:build                       # into .test-artifacts/v2/dist
-bun run v2:check                       # 56 browser checks of the window on the demo world
+bun run v2:dev                         # the window from source, hot reload, on your own Med data (port 6442)
+bun run v2:serve                       # the window on the demo world, to look at by hand (port 6440)
+bun run v2:check                       # 112 browser checks of the window on the demo world
 bun run v2:shots --out <dir>           # every view, both themes, on the demo world
 bun run v2:shots --compare <a> <b>     # pixel differences between two runs
 ```

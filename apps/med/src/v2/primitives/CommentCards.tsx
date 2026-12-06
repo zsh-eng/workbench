@@ -19,19 +19,16 @@ import { tokens } from "@/v2/theme/tokens.stylex";
 
 /**
  * A note for the agent on a line of the diff. The text leads: no header band,
- * no rail, and no path unless `showLocation` is set (a list of all notes).
- * Replies stack flat. A resolved note folds to one line.
+ * no rail and no path. Replies stack flat. A resolved note folds to one line,
+ * and that line stays as its head while it is open.
  */
 export function AgentCommentCard({
   thread,
-  showLocation = false,
   onSendToAgent,
   onUserReply,
   onToggleResolve,
 }: {
   thread: AgentCommentThread;
-  /** Show path:line only in aggregate lists; inline diff comments omit it. */
-  showLocation?: boolean;
   onSendToAgent?: (threadId: string) => void;
   onUserReply?: (threadId: string, body: string) => void;
   onToggleResolve?: (threadId: string) => void;
@@ -41,6 +38,27 @@ export function AgentCommentCard({
   const first = thread.replies[0];
   const last = thread.replies[thread.replies.length - 1];
   const canReply = Boolean(onUserReply) && !isResolved;
+
+  // The folded line. An open resolved note keeps it as its head, without the preview.
+  const summary = (open: boolean) => (
+    <>
+      <V2Icon
+        name="chevron"
+        size={11}
+        xstyle={[styles.foldedChevron, open && styles.chevronOpen]}
+      />
+      {isResolved ? (
+        <span {...stylex.props(styles.foldedMeta)}>Resolved</span>
+      ) : (
+        <span {...stylex.props(styles.foldedAuthor)}>{first?.author ?? "You"}</span>
+      )}
+      {!open && <span {...stylex.props(text.truncate, styles.foldedPreview)}>{first?.body}</span>}
+      {thread.replies.length > 1 && (
+        <span {...stylex.props(styles.foldedMeta)}>· {thread.replies.length} messages</span>
+      )}
+      {!isResolved && <span {...stylex.props(styles.foldedShow)}>Show</span>}
+    </>
+  );
 
   if (fold.folded) {
     return (
@@ -61,17 +79,7 @@ export function AgentCommentCard({
           )
         }
       >
-        <V2Icon name="chevron" size={11} xstyle={styles.foldedChevron} />
-        {isResolved ? (
-          <span {...stylex.props(styles.foldedMeta)}>Resolved</span>
-        ) : (
-          <span {...stylex.props(styles.foldedAuthor)}>{first?.author ?? "You"}</span>
-        )}
-        <span {...stylex.props(text.truncate, styles.foldedPreview)}>{first?.body}</span>
-        {thread.replies.length > 1 && (
-          <span {...stylex.props(styles.foldedMeta)}>· {thread.replies.length} messages</span>
-        )}
-        {!isResolved && <span {...stylex.props(styles.foldedShow)}>Show</span>}
+        {summary(false)}
       </FoldedThread>
     );
   }
@@ -80,7 +88,7 @@ export function AgentCommentCard({
     <OpenThread
       tone="agent"
       state={thread.status}
-      location={showLocation ? `${thread.path}:${thread.line}` : null}
+      summary={isResolved ? summary(true) : undefined}
       replies={thread.replies}
       reply={canReply ? { label: "Reply", onToggle: fold.toggleReply } : null}
       resolve={
@@ -124,13 +132,11 @@ export function AgentCommentCard({
 export function GitHubCommentCard({
   thread,
   connectorReady,
-  showLocation = false,
   onReply,
   onToggleResolve,
 }: {
   thread: GitHubCommentThread;
   connectorReady: boolean;
-  showLocation?: boolean;
   onReply?: (threadId: string, body: string) => void;
   onToggleResolve?: (threadId: string) => void;
 }) {
@@ -139,20 +145,27 @@ export function GitHubCommentCard({
   const first = thread.replies[0];
   const canReply = connectorReady && Boolean(onReply) && !isResolved;
 
+  // The folded line. An open resolved thread keeps it as its head.
+  const summary = (open: boolean) => (
+    <>
+      <V2Icon name="github" size={12} xstyle={styles.foldedMark} />
+      <span {...stylex.props(styles.foldedMeta)}>
+        {isResolved ? "Resolved" : `@${first?.author ?? "reviewer"}`}
+      </span>
+      <span {...stylex.props(text.truncate, styles.foldedPreview)}>
+        {isResolved && first ? `· @${first.author}` : first?.body}
+      </span>
+      {thread.replies.length > 1 && (
+        <span {...stylex.props(styles.foldedMeta)}>· {thread.replies.length} comments</span>
+      )}
+      <span {...stylex.props(styles.foldedShow)}>{open ? "Hide" : "Show"}</span>
+    </>
+  );
+
   if (fold.folded) {
     return (
       <FoldedThread tone="github" state={thread.state} onUnfold={fold.unfold}>
-        <V2Icon name="github" size={12} xstyle={styles.foldedMark} />
-        <span {...stylex.props(styles.foldedMeta)}>
-          {isResolved ? "Resolved" : `@${first?.author ?? "reviewer"}`}
-        </span>
-        <span {...stylex.props(text.truncate, styles.foldedPreview)}>
-          {isResolved && first ? `· @${first.author}` : first?.body}
-        </span>
-        {thread.replies.length > 1 && (
-          <span {...stylex.props(styles.foldedMeta)}>· {thread.replies.length} comments</span>
-        )}
-        <span {...stylex.props(styles.foldedShow)}>Show</span>
+        {summary(false)}
       </FoldedThread>
     );
   }
@@ -161,7 +174,7 @@ export function GitHubCommentCard({
     <OpenThread
       tone="github"
       state={thread.state}
-      location={showLocation ? `${thread.path}:${thread.line}` : null}
+      summary={isResolved ? summary(true) : undefined}
       replies={thread.replies}
       reply={canReply ? { label: "Reply on GitHub", onToggle: fold.toggleReply } : null}
       resolve={
@@ -244,12 +257,13 @@ export function GitHubReviewSubmitBar({
 const styles = stylex.create({
   // What a folded thread shows on its line.
   foldedChevron: { color: tokens.faint, transform: "rotate(-90deg)" },
+  chevronOpen: { transform: "none" },
   foldedMark: { color: tokens.faint },
   foldedMeta: { color: tokens.faint, flexShrink: 0 },
   foldedAuthor: { color: tokens.text, fontWeight: 500, flexShrink: 0 },
   foldedPreview: { color: tokens.faint },
   foldedShow: { marginLeft: "auto", fontSize: 11.5, color: tokens.muted },
-  reopen: { height: 22, paddingBlock: 0, paddingInline: 6, fontSize: 11.5 },
+  reopen: { height: 22, marginRight: 5, paddingBlock: 0, paddingInline: 6, fontSize: 11.5 },
 
   // What a card adds below the messages.
   sendRow: { display: "flex", justifyContent: "flex-end", paddingTop: 2 },

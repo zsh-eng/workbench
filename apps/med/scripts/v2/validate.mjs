@@ -2,7 +2,7 @@
 // change in src/v2.
 //
 //   node scripts/v2/validate.mjs                 every check
-//   node scripts/v2/validate.mjs --only focus    one group: flows | focus
+//   node scripts/v2/validate.mjs --only focus    one group: flows | focus | pages
 //   options: --port 6433  --out <dir for failure shots>  --dist <dir with cli.js and web/>
 //
 // Build first (`bun run v2:build`). Each group gets a new demo world and
@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openStage } from "../explorations/stage.mjs";
 import { buildWorld } from "../explorations/world.mjs";
+import { dashboards, fitsNarrow, threadUnderPage } from "./validate-pages.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -28,7 +29,7 @@ await mkdir(out, { recursive: true });
 
 const groups = {
   /** Selection, Back and Forward, read marks, the palette's commands and scopes, review notes, archive. */
-  async flows({ page, check, requests, count, row, selected, panel, dialog }) {
+  async flows({ page, check, requests, count, row, selected, panel, dialog, openNotes }) {
     // 5, 6: selection and the arrows.
     await row("Forgiving station search").click();
     await page.waitForTimeout(800);
@@ -129,11 +130,10 @@ const groups = {
       .count();
     check("no save error shows", notice === 0);
 
-    // 14: the Notes link opens the notes list; ⌘K after it opens the commands.
-    await page.getByRole("button", { name: "Notes", exact: true }).first().click();
-    await dialog.waitFor();
+    // 14: the palette's notes scope lists the notes; ⌘K after it opens the commands.
+    await openNotes();
     check(
-      "Notes opens the notes list",
+      "the notes scope opens the notes list",
       (await dialog.locator("input").getAttribute("placeholder")) === "Find a note…",
     );
     await page.keyboard.press("Escape");
@@ -141,7 +141,7 @@ const groups = {
     await page.keyboard.press("Meta+k");
     await dialog.waitFor();
     check(
-      "⌘K after Notes opens the commands",
+      "⌘K after the notes scope opens the commands",
       (await dialog.locator("input").getAttribute("placeholder")) === "Search commands…",
     );
     // 4: a note opens in the main column; Back to thread stays.
@@ -194,8 +194,7 @@ const groups = {
       withThread.join(" | "),
     );
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Notes", exact: true }).first().click();
-    await dialog.waitFor();
+    await openNotes();
     await page.keyboard.type("tide");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(1000);
@@ -300,7 +299,7 @@ const groups = {
     await page.screenshot({ path: join(out, "flows-end.png") });
   },
 
-  /** Focus, the row menu, rename, the filter, find, folds, copy, the new thread, a notice, the design page. */
+  /** Focus, the row menu, rename, the filter, find, folds, copy, the new thread, a notice, tooltips, the sidebar toggle, the design page. */
   async focus({ page, check, results, row, selected, active, dialog, origin }) {
     await row("Forgiving station search").click();
     await page.waitForTimeout(900);
@@ -380,16 +379,16 @@ const groups = {
       Math.abs(y1 - y0) < 1.5 && Math.abs(y2 - y0) < 1.5,
       `${y0} ${y1} ${y2}`,
     );
-    const copy = page.locator('button[title="Copy"]').first();
+    const copy = page.locator('button[data-tooltip="Copy"]').first();
     await copy.scrollIntoViewIfNeeded();
     await copy.hover();
     await copy.click();
     await page.waitForTimeout(250);
-    const copied = await page.locator('button[title="Copied"]').count();
+    const copied = await page.locator('button[data-tooltip="Copied"]').count();
     await page.waitForTimeout(1400);
     check(
       "copy: Copied shows, then leaves",
-      copied === 1 && (await page.locator('button[title="Copied"]').count()) === 0,
+      copied === 1 && (await page.locator('button[data-tooltip="Copied"]').count()) === 0,
       `shown ${copied}`,
     );
 
@@ -506,6 +505,16 @@ const groups = {
       );
     await page.locator('button[aria-pressed][aria-label="Thread inspector"]').click();
 
+    // What the user typed is plain text: its `<tag>` and its line break show.
+    const typed = await page
+      .locator('[data-role="user"]', { hasText: "Accents still fail" })
+      .allTextContents();
+    check(
+      "thread: a message keeps its tag and its line break",
+      typed.some((text) => text.includes("Ålesund.\nIs the Map<string, Station> keyed")),
+      JSON.stringify(typed).slice(0, 160),
+    );
+
     // New thread: the prompt has the focus; the new thread takes the selection and keeps it.
     await page.getByRole("button", { name: "New", exact: true }).click();
     await page.waitForTimeout(300);
@@ -555,6 +564,99 @@ const groups = {
       `shown ${noticeShown}`,
     );
 
+    // Tooltips: none before the pointer rests, the name and keys after it,
+    // the next one at once, none after a press, and no native title.
+    const tip = page.locator('[role="tooltip"]');
+    const paletteButton = page.getByRole("button", { name: "Open command palette" });
+    await page.mouse.move(600, 500);
+    await page.waitForTimeout(700);
+    await paletteButton.hover();
+    const early = await tip.count();
+    await page.waitForTimeout(450);
+    const rested = (await tip.count()) ? await tip.innerText() : "";
+    check(
+      "tooltip: it opens when the pointer rests, with the name and the keys",
+      early === 0 && rested.includes("Command palette") && rested.includes("⌘K"),
+      `early ${early}, text ${JSON.stringify(rested)}`,
+    );
+    await page.getByRole("button", { name: /^Switch to (light|dark) theme$/ }).hover();
+    await page.waitForTimeout(60);
+    const next = (await tip.count()) ? await tip.innerText() : "";
+    check("tooltip: the next control's opens at once", /Switch to/.test(next), next);
+    check(
+      "tooltip: no control has a native title",
+      (await page.locator('[data-slot="med-v2-app"] button[title]').count()) === 0,
+    );
+
+    // The sidebar toggle: the icon plays its change once, and the control
+    // that takes its place shows no tooltip from the press.
+    const toggle = page.locator('[data-slot="sidebar-toggle"]');
+    await toggle.hover();
+    await page.waitForTimeout(450);
+    await toggle.click();
+    await page.waitForTimeout(40);
+    const morphs = await toggle.evaluate(
+      (node) =>
+        node.querySelectorAll("svg *").length && node.getAnimations({ subtree: true }).length,
+    );
+    await page.waitForTimeout(400);
+    check(
+      "sidebar toggle: hides the sidebar, plays its change, shows no tooltip",
+      (await page.locator('[data-slot="v2-left-sidebar"]').count()) === 0 &&
+        (await toggle.getAttribute("aria-pressed")) === "false" &&
+        morphs > 0 &&
+        (await tip.count()) === 0,
+      `animations ${morphs}, tooltips ${await tip.count()}`,
+    );
+    await toggle.click();
+    await page.waitForTimeout(300);
+    check(
+      "sidebar toggle: shows the sidebar again",
+      (await page.locator('[data-slot="v2-left-sidebar"]').count()) === 1 &&
+        (await toggle.getAttribute("aria-pressed")) === "true",
+    );
+
+    // The way back from Archived is a row as wide as the list.
+    await page.getByRole("button", { name: "Archived", exact: true }).click();
+    const back = page.locator('[data-slot="v2-archived-view"]').getByRole("button").first();
+    const backBox = await back.boundingBox();
+    check("archived: the way back is a wide row", backBox.width > 200 && backBox.height >= 32);
+    await back.click();
+    await page.waitForTimeout(200);
+    check(
+      "archived: the row goes back to the threads",
+      (await page.locator('[data-slot="v2-archived-view"]').count()) === 0,
+    );
+
+    // The open panel can take the whole workspace, and ⌘E gives it back.
+    await page.getByText("Forgiving station search").first().click();
+    await page.waitForTimeout(500);
+    await page.locator('button[aria-pressed][aria-label="Review"]').click();
+    await page.waitForTimeout(300);
+    const thread = page.locator('[data-slot="med-v2-app"] main');
+    const rightPanel = page.locator('[data-slot="v2-right-sidebar"]');
+    const besideThread = (await rightPanel.boundingBox()).width;
+    await page.locator('[data-slot="expand-panel"]').click();
+    await page.waitForTimeout(200);
+    check(
+      "expand: the panel fills the workspace and the thread is out of view",
+      !(await thread.isVisible()) && (await rightPanel.boundingBox()).width > besideThread + 300,
+      `${Math.round(besideThread)}px to ${Math.round((await rightPanel.boundingBox()).width)}px`,
+    );
+    await page.keyboard.press("Meta+e");
+    await page.waitForTimeout(200);
+    check(
+      "expand: ⌘E restores the thread",
+      (await thread.isVisible()) &&
+        Math.abs((await rightPanel.boundingBox()).width - besideThread) < 2,
+    );
+    await page.locator('button[aria-pressed][aria-label="Thread inspector"]').click();
+    await page.waitForTimeout(200);
+    check(
+      "expand: the inspector has no expand control",
+      (await page.locator('[data-slot="expand-panel"]').count()) === 0,
+    );
+
     // The design workbench: its title, the long thread, the curve.
     await page.goto(`${origin}/design`);
     await page.locator('[data-slot="design-page"]').waitFor();
@@ -563,7 +665,268 @@ const groups = {
     const virtual = await page.locator('[data-virtualized="true"]').count();
     results.push(`INFO design: ${virtual} virtualized thread(s) on the Elements tab`);
     await page.screenshot({ path: join(out, "design.png") });
+
+    // Markdown: the note on the Elements tab holds what classic Med draws.
+    const prose = page.locator('[data-slot="markdown-surface"]', { has: page.locator("table") });
+    await prose.locator('[data-slot="formula"][data-drawn="true"]').waitFor();
+    const drawn = await prose.evaluate((surface) => ({
+      cells: [...surface.querySelectorAll("th")].map((cell) => getComputedStyle(cell).textAlign),
+      boxes: [...surface.querySelectorAll('input[type="checkbox"]')].map((box) => box.checked),
+      nested: surface.querySelectorAll("ol ul li").length,
+      deleted: surface.querySelector("del")?.textContent,
+      link: surface.querySelector('a[target="_blank"]')?.getAttribute("rel"),
+      fold: surface.querySelector("details summary")?.textContent,
+      note: surface.querySelector(":scope > section li")?.textContent?.trim(),
+      wiki: surface.querySelectorAll("[data-md-wiki]").length,
+    }));
+    check(
+      "markdown: a table, a task list, a nested list, a fold, a footnote, math",
+      drawn.cells.join() === "left,left,right" &&
+        drawn.boxes.join() === "true,false" &&
+        drawn.nested === 1 &&
+        drawn.deleted === "a deleted word" &&
+        drawn.link === "noopener noreferrer" &&
+        drawn.fold === "A fold" &&
+        drawn.note?.startsWith("A footnote goes to the end") &&
+        drawn.wiki === 2,
+      JSON.stringify(drawn),
+    );
+    // A footnote's mark goes to the footnote, in this note and not by the page's address.
+    await prose.locator("sup a").click();
+    check(
+      "markdown: a footnote's mark keeps the page's address",
+      new URL(page.url()).hash === "",
+      page.url(),
+    );
+    await prose.locator("[data-md-wiki]").first().click();
+    check(
+      "markdown: a wiki link opens its note",
+      (await page.getByText("Opened Enterprise-GH").count()) === 1,
+    );
+
+    // A resolved thread: its line opens it, and the same line, as the card's
+    // head, folds it again.
+    const resolved = page.locator('[data-slot="github-comment"][data-state="resolved"]').first();
+    await resolved.scrollIntoViewIfNeeded();
+    const foldLine = resolved.locator('[data-slot="fold-thread"]');
+    const foldedBox = await foldLine.boundingBox();
+    await foldLine.click();
+    await page.waitForTimeout(200);
+    const head = resolved.locator('[data-slot="fold-thread"]');
+    const headBox = await head.boundingBox();
+    check(
+      "resolved thread: the open card keeps the line as its head, in the same place",
+      (await resolved.getAttribute("data-folded")) === "false" &&
+        (await head.count()) === 1 &&
+        (await head.getAttribute("aria-expanded")) === "true" &&
+        headBox.width > 200 &&
+        Math.abs(headBox.y - foldedBox.y) <= 2,
+      `folded ${Math.round(foldedBox.width)}px at ${Math.round(foldedBox.y)}, head ${Math.round(headBox.width)}px at ${Math.round(headBox.y)}`,
+    );
+    await head.click();
+    await page.waitForTimeout(200);
+    check(
+      "resolved thread: the head folds it again",
+      (await resolved.getAttribute("data-folded")) === "true",
+    );
   },
+};
+
+/** The pages of the sidebar's footer: each opens in the main column, shows the demo world's data, and gives the thread back. */
+groups.pages = async ({ page, check, row, origin, count }) => {
+  const footer = (label) =>
+    page.locator('[data-slot="v2-left-sidebar"]').getByRole("button", { name: label, exact: true });
+  const pageMain = (label) => page.locator(`main[data-slot="v2-page"][aria-label="${label}"]`);
+  const threadShows = async () =>
+    (await page.locator('[data-slot="v2-page"]').count()) === 0 &&
+    (await page.locator('[data-slot="med-v2-app"] main').first().isVisible());
+  const path = () => new URL(page.url()).pathname + new URL(page.url()).search;
+  await threadUnderPage({ page, check, count, origin });
+  await row("Forgiving station search").click();
+  await page.waitForTimeout(900);
+
+  // Usage: the page, its figures, the range in the address.
+  await footer("Usage").click();
+  const usage = pageMain("Usage");
+  await usage.getByText(/^\$\d/).first().waitFor({ timeout: 15000 });
+  check(
+    "usage: opens in the main column beside the sidebar, at /v2/usage",
+    (await usage.isVisible()) &&
+      (await page.locator('[data-slot="v2-left-sidebar"]').isVisible()) &&
+      path() === "/v2/usage" &&
+      (await footer("Usage").getAttribute("aria-current")) === "page",
+    path(),
+  );
+  const total = () => usage.locator('[data-slot="usage-total"]').innerText();
+  const hero = await total();
+  const agents = await usage.getByRole("region", { name: "Agents" }).innerText();
+  const models = await usage.getByRole("region", { name: "Models" }).innerText();
+  check(
+    "usage: shows the demo world's spend by agent and by model",
+    /^\$\d+\.\d\d$/.test(hero) && agents.includes("Claude Code") && models.includes("Opus"),
+    `${hero}; ${agents.split("\n").slice(-2).join(" ")}; ${models.split("\n").slice(-2).join(" ")}`,
+  );
+  check(
+    "usage: the bar has no panel controls over a page",
+    (await page.locator('[role="group"][aria-label="Panels"]').count()) === 0,
+  );
+  const column = usage.locator('figure button[aria-label*=": $"]').last();
+  await column.hover();
+  await page.waitForTimeout(200);
+  const readout = await usage
+    .getByRole("status")
+    .innerText()
+    .catch(() => "");
+  check("usage: a day's column shows its spend", /\$\d/.test(readout), readout.replace(/\n/g, " "));
+  await fitsNarrow({ page, check }, "Usage", 700);
+
+  const period = () => usage.locator('[data-slot="usage-period"]').innerText();
+  await usage.getByRole("button", { name: "Today", exact: true }).click();
+  await page.waitForTimeout(800);
+  check(
+    "usage: a range writes its query and shows its days",
+    path() === "/v2/usage?range=today" &&
+      (await usage.getByRole("button", { name: "Today" }).getAttribute("aria-pressed")) ===
+        "true" &&
+      // One day: the period has no dash.
+      !(await period()).includes("–") &&
+      /^\$\d/.test(await total()),
+    `${path()}; ${await period()}; ${await total()}`,
+  );
+  await usage.getByRole("button", { name: "Custom", exact: true }).click();
+  await usage.getByLabel("From").fill("2026-11-01");
+  await page.waitForTimeout(600);
+  check(
+    "usage: Custom keeps the days and takes a new first day",
+    /^\/v2\/usage\?from=2026-11-01&to=\d{4}-\d\d-\d\d$/.test(path()),
+    path(),
+  );
+  const custom = path();
+  await page.reload();
+  await pageMain("Usage").waitFor();
+  check(
+    "usage: a reload keeps the page and its range",
+    path() === custom &&
+      (await pageMain("Usage").getByLabel("From").inputValue()) === "2026-11-01" &&
+      (await footer("Usage").getAttribute("aria-current")) === "page",
+    path(),
+  );
+  await pageMain("Usage").getByRole("button", { name: "This month", exact: true }).click();
+
+  // The ways back: the bar, the footer row again, a thread's row, the browser's Back.
+  await page.getByRole("button", { name: "Back to thread", exact: true }).click();
+  await page.waitForTimeout(600);
+  check("pages: Back to thread shows the thread at /v2", (await threadShows()) && path() === "/v2");
+  await page.goBack();
+  await page.waitForTimeout(600);
+  check(
+    "pages: the browser's Back opens the page again",
+    (await pageMain("Usage").count()) === 1 && path() === "/v2/usage",
+    path(),
+  );
+  await page.goForward();
+  await page.waitForTimeout(600);
+  check("pages: the browser's Forward shows the thread", await threadShows(), path());
+  await footer("Usage").click();
+  await page.waitForTimeout(400);
+  await footer("Usage").click();
+  await page.waitForTimeout(600);
+  check("pages: the open page's row gives the thread back", await threadShows(), path());
+  await footer("Usage").click();
+  await page.waitForTimeout(400);
+  await row("Daylight saving times").click();
+  await page.waitForTimeout(900);
+  check(
+    "pages: a thread's row shows that thread",
+    (await page.locator('[data-slot="v2-page"]').count()) === 0 && path() === "/v2",
+    path(),
+  );
+  check(
+    "pages: no control has a native title",
+    (await page.locator('[data-slot="med-v2-app"] button[title]').count()) === 0,
+  );
+
+  // Settings: the page, the settings file of the world, and a change of each kind.
+  // Not pressed here: Open at login, Grafana's Connect, Open Sources (they act outside the world).
+  await footer("Settings").click();
+  const settings = pageMain("Settings");
+  const fileText = () => settings.getByRole("region", { name: "Settings file" }).innerText();
+  await settings.getByRole("region", { name: "Settings file" }).waitFor({ timeout: 15000 });
+  check(
+    "settings: opens at /v2/settings, on the world's own settings file",
+    path() === "/v2/settings" &&
+      (await footer("Settings").getAttribute("aria-current")) === "page" &&
+      (await settings.getByText(/med-v2-validate-.*\/state\/settings\.json/).count()) === 1,
+    (await fileText()).split("\n")[1],
+  );
+  const app = page.locator('[data-slot="med-v2-app"]');
+  await settings.getByRole("radio", { name: /Light/ }).click();
+  await page.waitForTimeout(200);
+  check(
+    "settings: Interface theme sets the window's theme",
+    (await app.getAttribute("data-med-theme")) === "light" &&
+      (await page.evaluate(() => localStorage.getItem("med:v2-theme"))) === "light",
+  );
+  await settings.getByRole("radio", { name: /Dark/ }).click();
+  const wrap = settings.getByRole("switch", { name: "Wrap long lines" });
+  const wrapWas = await wrap.getAttribute("aria-checked");
+  await wrap.click();
+  await settings.getByLabel("Diff layout").selectOption("unified");
+  await page.waitForTimeout(1200);
+  const saved = await fileText();
+  check(
+    "settings: a switch and a choice go to the settings file",
+    (await wrap.getAttribute("aria-checked")) !== wrapWas &&
+      saved.includes(`"diffs.wrap": ${wrapWas !== "true"}`) &&
+      saved.includes('"diffs.layout": "unified"'),
+    saved.replace(/\s+/g, " ").slice(0, 160),
+  );
+  await settings.getByLabel("Link name").fill("Blame");
+  await settings
+    .getByLabel("Link template")
+    .fill("https://code.example.com/{repo}/blame/{ref}/{path}#L{line}");
+  await settings.getByRole("button", { name: "Add", exact: true }).click();
+  await page.waitForTimeout(800);
+  const removeLink = settings.getByRole("button", { name: "Remove Blame" });
+  check(
+    "settings: Open in takes a new link",
+    (await removeLink.count()) === 1 && (await fileText()).includes('"Blame"'),
+  );
+  await removeLink.click();
+  await page.waitForTimeout(800);
+  check(
+    "settings: and removes it",
+    (await removeLink.count()) === 0 && !(await fileText()).includes('"Blame"'),
+  );
+  await fitsNarrow({ page, check }, "Settings", 700);
+  const sections = await settings.locator("section h2").allInnerTexts();
+  check(
+    "settings: classic's sections are there",
+    [
+      "Appearance",
+      "Code",
+      "Open in",
+      "Files and sessions",
+      "Sources",
+      "Grafana",
+      "Settings file",
+    ].every((title) => sections.includes(title)),
+    sections.join(", "),
+  );
+  await page.reload();
+  await pageMain("Settings").waitFor();
+  check(
+    "settings: a reload keeps the page, and the file keeps the choice",
+    path() === "/v2/settings" &&
+      (await pageMain("Settings").getByLabel("Diff layout").inputValue()) === "unified",
+    path(),
+  );
+  await footer("Settings").click();
+  await page.waitForTimeout(600);
+  check("settings: its row gives the thread back", await threadShows(), path());
+  await dashboards({ page, check, origin });
+  await page.screenshot({ path: join(out, "pages-end.png") });
+  await page.goto(`${origin}/v2`);
 };
 
 let failed = false;
@@ -606,6 +969,14 @@ for (const [name, run] of Object.entries(groups)) {
     threads.locator('[role="option"][aria-selected="true"]').first().innerText();
   const panel = (label) => page.locator(`button[aria-pressed][aria-label="${label}"]`);
   const dialog = page.locator('[role="dialog"][aria-modal="true"]');
+  /** Opens the palette on its notes scope: ⌘K, a query, then Tab. */
+  const openNotes = async () => {
+    await page.keyboard.press("Meta+k");
+    await dialog.waitFor();
+    await page.keyboard.type("note");
+    await page.keyboard.press("Tab");
+    await page.waitForTimeout(150);
+  };
   /** The focused element: tag | data-slot | aria-label | placeholder | role. */
   const active = () =>
     page.evaluate(() => {
@@ -638,6 +1009,7 @@ for (const [name, run] of Object.entries(groups)) {
       panel,
       active,
       dialog,
+      openNotes,
       origin,
     });
   } catch (error) {

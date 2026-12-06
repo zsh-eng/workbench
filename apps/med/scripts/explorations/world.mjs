@@ -19,6 +19,7 @@ import {
 import { delimiter, dirname, join } from "node:path";
 import { removeGitEnvironment } from "../git-environment.mjs";
 import { buildWeekView, registerWeekView } from "./week-view.mjs";
+import { addDashboards } from "./world-pages.mjs";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -275,7 +276,10 @@ test("filters by region", () => {
     say: "Search now ignores case, ranks names that start with your text first, and takes `region:` filters, such as `tide sa region:atlantic`. The parser is in `src/filters.ts`. All 6 tests pass.",
   },
   { end: true },
-  { user: "Accents still fail: alesund does not find Ålesund. Can you check?" },
+  {
+    // Two lines and a type: a prompt is plain text, so both show as typed.
+    user: "Accents still fail: alesund does not find Ålesund.\nIs the Map<string, Station> keyed by the name as typed? Can you check?",
+  },
   {
     think:
       "fold() only lowercases. Ålesund needs Unicode decomposition, then the combining marks removed.",
@@ -1512,6 +1516,9 @@ export async function buildWorld(root, now = Date.now()) {
 
   // Experiment 7: one task that Claude and Codex both did (see weekAttempts).
   const attempts = await weekAttempts({ root, home, state, worktree, now });
+
+  // Two dashboards beside the world's settings (world-pages.mjs).
+  await addDashboards(state, now);
 
   const world = {
     root,

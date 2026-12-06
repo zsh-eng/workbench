@@ -21,7 +21,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 - [x] `stream-store.ts` — the shape of a thread for the thread view: turns and blocks. The app builds it from the host's snapshot.
 - [x] `scroll-anchor.ts` — Strict non-auto-pinning viewport state machine + backward-first `Cmd+F` search.
 - [x] `comments.ts` — Strictly separated Local Agent Comments and connector-gated GitHub PR Review Comments.
-- [x] `markdown.ts` — Block parser for prose (moved out of `MarkdownSurface` so tests need no StyleX).
+- [x] `markdown.ts` — The adapter of Med's Markdown parser, Pierre Words: blocks with a signature and a key, and headings.
 - [x] `turn-work.ts` — The fold of a finished turn's work ("Worked for 24 min · 8 tool calls"), durations, relative time, and the rule that a notice is never the reply.
 - [x] `pull-request.ts`, `dashboard.ts` — what the pull request page and a dashboard draw. (The connector and registry interfaces that nothing implemented are gone; see the overnight list.)
 - [x] Unit test suite in `apps/med/tests/v2/behaviors.test.ts` (20/20 passing; includes the turn fold, timing, and the daemon adapter).
@@ -42,7 +42,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 
 ### Layer 3: The `/v2` window (`app/`)
 
-- [x] **Runs on host data**: thread list, session stream, archived, notifications, vault notes, new thread, working changes, guided review, usage. `daemon-adapter.ts` is the one place that maps host types to primitive props.
+- [x] **Runs on host data**: thread list, session stream, archived, notifications, vault notes, new thread, working changes, guided review, usage, the Usage and Settings pages. `daemon-adapter.ts` is the one place that maps host types to primitive props.
 - [x] **Split into modules (2026-12-05).** `MedV2App.tsx` is the composition root (about 300 lines). Parts: `LeftSidebar`, `WorkspaceBar`, `ThreadWorkspace`, `EmptyWorkspace`, `ComposerBanner`, `NoteView`, `NewThreadDialog`, `panels/*`, and one `use-*.ts` hook for each data flow.
 - [x] **Shell parity with classic**: 272px sidebar with 32px rows (unread is a dot, not bold), 36px bar with repo and branch, panel toggle group, 300px rail with flat `Thread` / `Agent` / `Reviews` / `Spend` / `Context` sections, and no bottom status rail.
 - [x] **Tooling**: `bun run v2:build` (into `.test-artifacts/v2/dist`, never `dist`), `bun run v2:shots` (every view, both themes, on the demo world; `--compare` for pixel differences), `scripts/v2/tour.mjs --record` (the update video).
@@ -54,7 +54,7 @@ North star: replicate original Med's discreet 1:1 visual design and tactile UX o
 ### Parity with classic Med (not built)
 
 - [ ] Pull request page in the window, and a `Pull requests` section in the rail. (`PullRequestView.tsx` exists as a primitive in `/design` only.)
-- [ ] Dashboards, Usage, and Settings in the window.
+- [x] Dashboards in the window, with classic's charts (see "Pages from classic Med").
 - [ ] `Archive all` on the `Recent` header.
 - [ ] File-link chips in prose, and classic's `Working…` row for a live turn.
 - [ ] Repo and branch in the bar are text; classic has buttons there.
@@ -114,6 +114,40 @@ Candidates for the next window, in order. Each is a cleanup, not a feature:
 - [ ] A long-thread fixture for `v2:check`, so that the virtual window has a browser check.
 - [ ] The row of a sidebar drag is not the same DOM element after the drop (seen in a check, also before the split). It has no visible fault; find why before relying on it. A first look (12-06) did not find the cause: while a row is lifted, `SidebarRow` returns an empty slot `div` with the same key, which React should keep as one element. Examine the check itself first, then a move between the Pinned and Recent shelves (a new parent makes a new element).
 
+### Design feedback, 2026-12-06 (the user's notes on the window and the pull request page)
+
+- [x] Tooltips: one fast tooltip for the window (`primitives/Tooltip.tsx`, `use-tooltip.ts`): 150 ms rest, at once after another one and on keyboard focus. Every icon button shows its name; no control has a native `title`.
+- [x] The sidebar toggle has classic Med's animated icon (`primitives/SidebarToggle.tsx`); its glyph starts where the rows' icons do.
+- [x] The sidebar's footer is classic Med's: Archived, Pull requests, Dashboards, Usage, Settings. Notes and Commands are not there (⌘K, the bar's palette button and the Notes panel have them). The pages after Archived move into the window one at a time ("Pages from classic Med"); until a page moves, its row is a link to classic Med's page.
+- [x] The way back from Archived and Notifications is a full-width row.
+- [x] An open resolved thread keeps its folded line as its head: the same wide line folds it again.
+- [x] The pull request page has one left edge (title, tabs, description, timeline dots, comment field) and the timeline's text one step in. The description and the timeline's reviews are plain text, not cards. A force-push shows its words.
+- [x] `bun run v2:dev` runs the window from source on the real Med data; `bun run v2:serve` on the demo world.
+- [x] The open panel has classic's Expand control (the bar, ⌘E): Review, Changes or Notes takes the whole workspace and the thread stays mounted, out of view. The inspector stays beside the thread.
+
+### Pages from classic Med (2026-12-06)
+
+The four pages of the footer move into the window in this order: Usage, Settings, Dashboards, Pull requests. A moved page has classic's content, behaviour and data, drawn with v2's primitives; v2 does not mount classic's page component. One exception: a dashboard's charts and its time picker are classic's until v2 has its own (below). Until a page moves, its row is a link to classic Med.
+
+Decisions, for all four pages:
+
+- **The page is a main mode.** `MainMode` has `{ kind: "page", page }` (`behaviors/main-mode.ts`). The page takes the main column beside the sidebar; the thread stays mounted under it, out of view, as under a note. The bar shows `Back to thread` and no panel controls. The footer row of the open page is pressed (`aria-current="page"`); a press on it gives the thread back, as Archived does. A thread's row, Back, and Forward also show the thread. A thread out of view (under a note, a page, or an expanded panel) is not marked seen, and takes no keys (⌘F, ⌥↩); it gets them back when it shows.
+- **A page has an address under `/v2`.** `/v2/usage`, `/v2/settings`, `/v2/dashboards`, `/v2/pulls`. A reload keeps the page, and the browser's Back and Forward go between a page and the thread (`app/use-page-address.ts`, the one effect that syncs the address). A page may keep more in its own address: Usage keeps the range in the query (`/v2/usage?range=week`), as classic's `/usage` does. `pageOfPath` knows only the pages that moved, so an address of a page that has not moved opens the thread.
+- **Shared parts.** `primitives/Page.tsx` is classic's page column and heading, value for value (720px column, 56px top, 26px title, 36px between sections). A count after a title is type, not a pill.
+
+- [x] **Usage** (`app/pages/UsagePage.tsx`, `behaviors/usage.ts`, `primitives/usage/`, `primitives/Segmented.tsx`). The range control with Custom days, the total, requests, tokens and cache share, the stacked chart by day or month with its readout, the tokens by kind, the Agents and Models tables with share lines, and the notes on prices. Data from classic's `useUsageReport` and `useAgentPresets`. Not the same: the four token figures are type in four columns, not filled tiles; an exact count shows in the window's tooltip, not the browser's. Checks: `v2:check --only pages`; unit tests in `tests/v2/pages.test.ts`.
+- [x] **Settings** (`app/pages/settings/`, `app/use-settings-page.ts`, `primitives/settings/SettingsParts.tsx`). Appearance, Code, Open in (code hosts, Sourcegraph, editors, other links), Files and sessions, Sources (pull base branches, Open at login where the host has it), Agents (autocompact), Grafana (sites, Check, Remove, Connect), and the settings file. The same settings and the same file as classic: the page keeps the stored settings and the settings file the same while it shows (`startSettingsFile`, on a stream of its own: the host's live stream does not carry `/api/settings/events`). The sections that read the file, Open in among them, wait for this visit's first read of it: a write built from an older read would undo another change. Not the same:
+  - Appearance sets the window's theme, Med Light or Med Dark (`med:v2-theme`, as the bar's button does). It has no System mode and no choice of light and dark theme: the window has one theme of each. Classic's theme keys in the file stay as they are.
+  - No diff preview under Code: v2's diff has one layout and no wrap or text size, and classic's preview is Pierre's diff, which the window does not mount.
+  - The window's own views do not read the Code and Files settings yet; they act on classic Med and the host, as before.
+  - A choice is the browser's own `<select>` list under classic's trigger, not classic's menu. The rows are lines on the page, not a filled card. Open Sources opens classic Med's Sources page (the window has none). No section addresses (`/settings/open-in`): nothing in the window links to a section.
+  - Not pressed in a check: Open at login, Grafana's Connect and Check, and Open Sources, which act outside the demo world. The demo world's host keeps its settings file in its own state folder (`<world>/state/settings.json`), which the first check asserts.
+- [x] **Dashboards** (`app/pages/dashboards/`, `app/use-dashboards.ts`, `behaviors/dashboard-grid.ts`). The list by where each file lives, read again every 10 s; a dashboard at `/v2/dashboards/<id>?var-station=Brest&from=now-6h&to=now&view=Stations`, its file read again every 2 s, with its inputs, time range, views as tabs, panels on twelve columns (fewer on a narrow window), Read every panel again, History, Show the file, and the problems in the file. An input and the range are steps that Back undoes; a view replaces the address; a drag across a chart's time zooms the page. The page tells the host what it shows (`med dashboard`) and keeps History, as classic does. The demo world has two dashboards whose panels read rows written in the file (`scripts/explorations/world-pages.mjs`), so no check reaches Grafana or the network.
+  - **Exception: the charts are classic's until v2 has its own.** The panels are classic's `ChartBlock` (with `ChartZoom`, `SharedCursor`, `OnBoard`), and the time picker and the History menu are classic's `TimeRangePicker` and `InputHistory`, imported from `@/web/components`. The v2 part is the page: the list, the heading, the inputs, the tabs, the grid, the file. Classic's components draw from classic's theme on the document root, as do the menus they open outside the page; while the page shows, `useClassicTheme` previews classic's Codex theme of the window's appearance there (v2's themes copy those palettes) and gives classic's own choice back as it goes. Nothing is saved. Their tooltips are the window's: both use `data-tooltip`. A text panel is v2's `MarkdownSurface`. The charts read the Grafana sites and chart sources from the settings file, so the page keeps the file's stream while it shows, as Settings does.
+  - Not the same: a choice of more than two options is the browser's own list, without classic's search field (the list takes typed letters). No Ask the Superagent bar: the window has no Superagent, and the bar would start an agent. A chart's Connect Grafana opens classic's Settings at `/settings/grafana`. No dashboard beside a thread (classic's pane), and no dashboard link cards in a reply.
+  - Not checked on the demo world, whose panels read rows: the drag that zooms the page (only a linked chart's time follows the picker), a live dashboard, a Grafana or chart source panel, and what `med dashboard` says the page shows. `v2:check --only pages` checks the list, a dashboard's panels, an input with Back, History, the time picker, a view, the file, a reload, a narrow window, classic's theme on the root and back, and that no request leaves the host.
+- [ ] **Pull requests**: not moved; its row opens classic Med's page. The inbox reads `gh` on the host, and the demo world has no GitHub remote, so only the empty state can be checked there; "Show all of GitHub" runs the real `gh`. `primitives/PullRequestView.tsx` and the comment cards exist on fixtures. Next: a fake `gh` in the demo world (as for the agents), then the inbox and the pull request page with its comments.
+
 ---
 
 ## Next steps
@@ -128,7 +162,7 @@ Candidates for the next window, in order. Each is a cleanup, not a feature:
 ### Phase 2 — Parity
 
 - [ ] Pull request page and rail section (multi-host `gh`, `GH_HOST`).
-- [ ] Review and changes in the main column when the panel is too narrow.
+- [x] Review and changes take the main column on request (Expand, ⌘E). Not yet by themselves when the panel is too narrow.
 - [ ] `Archive all`, file-link chips, the `Working…` row, repo and branch pickers.
 - [ ] Verify the row menu, quote-reply, and fork with a live agent.
 - [ ] Virtualized list on `SessionThreadView` for 500+ turns; trace scroll and thread switch.
@@ -144,3 +178,36 @@ Candidates for the next window, in order. Each is a cleanup, not a feature:
 - [ ] Replace legacy `App.tsx` / `Workspaces.tsx` / `SessionThread.tsx` with the v2 shell; remove Superagent and unused theme code. Update the Med skill and docs with the behaviour.
 - [ ] Full Playwright regression suite and performance traces (60/120 fps scroll, sidebar lift-drag, `<150 ms` restart).
 - [ ] Icon craft pass: bespoke icons to replace the adapter in `theme/icons.tsx`.
+
+## Markdown, 2026-12-06
+
+v2 drew Markdown with a parser of its own: three heading levels, flat lists,
+bold, code, wiki links. It now draws what classic Med draws, from the same
+parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
+55 KB).
+
+- [x] Tables, task lists, nested and numbered lists, links, images,
+      strikethrough, footnotes, folds, math (KaTeX, loaded with the first
+      formula), Mermaid diagrams. `tests/v2/markdown.test.ts`.
+- [x] A block that did not change is not drawn again (signature and key).
+      The key is the block's tag and its number, so the block that grows in a
+      reply that streams stays mounted.
+- [x] What the user typed is plain text, with its line breaks and its
+      `<tags>`, unless it holds Markdown (classic's `hasPromptMarkdown`).
+- [ ] Code blocks have no syntax colours. They wait for Pierre, which will
+      draw all code in v2.
+- [ ] A `chart` block shows its source. Classic draws it with `ChartBlock`.
+- [ ] A web link is a plain link. Classic's replies draw it with its site's icon.
+- [ ] A note's images: the vault serves them for a note's full path, and the
+      window knows only the path in the vault. `vaultDocument` is the prop.
+- [ ] A relative link is text. `onFileLink` is the prop; no place gives it yet.
+- [x] Comments in the file, the model (`behaviors/markdown-comments.ts`,
+      `tests/v2/markdown-comments.test.ts`): a mark is `[words][^c1]`, a
+      comment on a block is its id after the block, a thread is a footnote
+      definition. Read, add, reply, resolve and remove are text to text.
+      `parseMarkdown(text, { comments: true })` gives the marks as `mark`
+      elements and the threads apart from the blocks.
+- [ ] Comments in the file, the window: the highlight, the threads in the
+      margin or under the paragraph, a comment from a selection, the contents
+      list, and find. No place turns `comments` on yet. The design is on the
+      Claude Design canvas "Med documents and comments".

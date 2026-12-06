@@ -26,7 +26,7 @@ export const dollars = (value: number) =>
   value > 0 && value < 0.01 ? "<$0.01" : `$${value.toFixed(2)}`;
 
 /** 1.25M, 384k, 192: a model's tokens in the spend. */
-const tokenCount = (value: number) =>
+export const tokenCount = (value: number) =>
   value >= 1_000_000
     ? `${Number((value / 1_000_000).toFixed(value % 1_000_000 ? 2 : 0))}M`
     : value >= 1000

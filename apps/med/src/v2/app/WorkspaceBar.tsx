@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { Thread } from "@/shared/threads";
 import type { MainMode, RightPanel } from "@/v2/app/types";
 import { Button, IconButton } from "@/v2/primitives/controls";
+import { SidebarToggle } from "@/v2/primitives/SidebarToggle";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
 import type { MedThemeMode } from "@/v2/theme/tokens";
@@ -30,12 +31,17 @@ interface WorkspaceBarProps {
   onRightSidebarOpenChange: Dispatch<SetStateAction<boolean>>;
   rightPanel: RightPanel;
   onRightPanelChange: (panel: RightPanel) => void;
+  /** The open panel fills the workspace and the thread is out of view. */
+  rightExpanded: boolean;
+  /** Absent while no panel can fill the workspace. */
+  onToggleRightExpanded?: () => void;
 }
 
 /**
  * The 36px bar over the main column, level with the sidebar's top row: the
- * thread's repository and branch, or the open note's path, then the notice,
- * palette, theme and panel toggles.
+ * thread's repository and branch, or the open note's path, or the way back
+ * from a page; then the notice, palette, theme and panel toggles, and the
+ * control that expands the open panel. A page has no panels.
  */
 export function WorkspaceBar({
   leftSidebarOpen,
@@ -52,16 +58,25 @@ export function WorkspaceBar({
   onRightSidebarOpenChange,
   rightPanel,
   onRightPanelChange,
+  rightExpanded,
+  onToggleRightExpanded,
 }: WorkspaceBarProps) {
+  const panelName = RIGHT_PANELS.find((panel) => panel.id === rightPanel)?.label.toLowerCase();
   return (
     <header {...stylex.props(styles.bar, !leftSidebarOpen && styles.barAfterToggle)}>
-      {!leftSidebarOpen && (
-        <IconButton shape="pill" aria-label="Show sidebar" onClick={onShowLeftSidebar}>
-          <V2Icon name="sidebar-left" size={15} />
-        </IconButton>
-      )}
+      {!leftSidebarOpen && <SidebarToggle open={false} onToggle={onShowLeftSidebar} />}
 
-      {mainMode.kind === "note" ? (
+      {mainMode.kind === "page" ? (
+        // The page says its own name under the bar.
+        <div {...stylex.props(styles.crumbs)}>
+          {activeThread && (
+            <Button variant="ghost" pill xstyle={styles.backButton} onClick={onBackToThread}>
+              <V2Icon name="arrow-left" size={14} />
+              Back to thread
+            </Button>
+          )}
+        </div>
+      ) : mainMode.kind === "note" ? (
         <div {...stylex.props(styles.crumbs)}>
           <Button variant="ghost" pill xstyle={styles.backButton} onClick={onBackToThread}>
             <V2Icon name="arrow-left" size={14} />
@@ -104,7 +119,8 @@ export function WorkspaceBar({
         <IconButton
           shape="pill"
           aria-label="Open command palette"
-          title="Command palette (⌘K)"
+          title="Command palette"
+          keys="⌘K"
           onClick={onOpenPalette}
         >
           <V2Icon name="command" size={15} />
@@ -112,45 +128,59 @@ export function WorkspaceBar({
         <IconButton
           shape="pill"
           aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
-          title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}
           onClick={onToggleTheme}
         >
           <V2Icon name={theme === "dark" ? "sun" : "moon"} size={15} />
         </IconButton>
-        {/* The panels, side by side in one ring; the open one is filled. */}
-        <div role="group" aria-label="Panels" {...stylex.props(styles.panels)}>
-          {RIGHT_PANELS.map((panel) => {
-            const active = rightSidebarOpen && rightPanel === panel.id;
-            return (
-              <IconButton
-                key={panel.id}
-                aria-label={panel.label}
-                title={panel.label}
-                aria-pressed={active}
-                active={active}
-                xstyle={styles.panelToggle}
-                onClick={() => {
-                  if (active) {
-                    onRightSidebarOpenChange(false);
-                  } else {
-                    onRightPanelChange(panel.id);
-                    onRightSidebarOpenChange(true);
-                  }
-                }}
-              >
-                <V2Icon name={panel.icon} size={15} />
-              </IconButton>
-            );
-          })}
-        </div>
-        <IconButton
-          shape="pill"
-          aria-label={rightSidebarOpen ? "Hide right panel" : "Show right panel"}
-          title={rightSidebarOpen ? "Hide right panel" : "Show right panel"}
-          onClick={() => onRightSidebarOpenChange((o) => !o)}
-        >
-          <V2Icon name="sidebar-right" size={15} />
-        </IconButton>
+        {/* The panels, side by side in one ring; the open one is filled. A page has none. */}
+        {mainMode.kind !== "page" && (
+          <div role="group" aria-label="Panels" {...stylex.props(styles.panels)}>
+            {RIGHT_PANELS.map((panel) => {
+              const active = rightSidebarOpen && rightPanel === panel.id;
+              return (
+                <IconButton
+                  key={panel.id}
+                  aria-label={panel.label}
+                  aria-pressed={active}
+                  active={active}
+                  xstyle={styles.panelToggle}
+                  onClick={() => {
+                    if (active) {
+                      onRightSidebarOpenChange(false);
+                    } else {
+                      onRightPanelChange(panel.id);
+                      onRightSidebarOpenChange(true);
+                    }
+                  }}
+                >
+                  <V2Icon name={panel.icon} size={15} />
+                </IconButton>
+              );
+            })}
+          </div>
+        )}
+        {/* As classic Med's pane: the open panel takes the whole workspace, then gives it back. */}
+        {onToggleRightExpanded && (
+          <IconButton
+            shape="pill"
+            data-slot="expand-panel"
+            aria-label={rightExpanded ? "Restore the thread" : `Expand ${panelName}`}
+            aria-pressed={rightExpanded}
+            keys="⌘E"
+            onClick={onToggleRightExpanded}
+          >
+            <V2Icon name={rightExpanded ? "restore" : "expand"} size={15} />
+          </IconButton>
+        )}
+        {mainMode.kind !== "page" && (
+          <IconButton
+            shape="pill"
+            aria-label={rightSidebarOpen ? "Hide right panel" : "Show right panel"}
+            onClick={() => onRightSidebarOpenChange((o) => !o)}
+          >
+            <V2Icon name="sidebar-right" size={15} />
+          </IconButton>
+        )}
       </div>
     </header>
   );

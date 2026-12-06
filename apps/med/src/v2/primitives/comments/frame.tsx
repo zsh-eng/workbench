@@ -8,7 +8,6 @@ import type {
 import { focusOnMount } from "@/v2/effects/focus";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { V2Icon } from "@/v2/theme/icons";
-import { text } from "@/v2/theme/shared";
 import { commentCard } from "@/v2/theme/markers.stylex";
 import { ease, font, tokens } from "@/v2/theme/tokens.stylex";
 
@@ -76,14 +75,16 @@ interface ThreadTool {
 }
 
 /**
- * An open thread: the card, the place in the file, the messages, and what the
- * card adds below them. The first message carries the thread's state and its
- * tools, which show while the card has the pointer or the focus.
+ * An open thread: the card, the messages, and what the card adds below them.
+ * The first message carries the thread's state and its tools, which show
+ * while the card has the pointer or the focus. With `summary`, the card's
+ * head is the folded thread's line: the same wide target folds it again, in
+ * the same place.
  */
 export function OpenThread({
   tone,
   state,
-  location,
+  summary,
   replies,
   reply,
   resolve,
@@ -92,8 +93,8 @@ export function OpenThread({
 }: {
   tone: Tone;
   state: ThreadState;
-  /** `path:line`, for a list of threads that is not in the diff. */
-  location: string | null;
+  /** What the folded line says, for a thread that folds by itself (a resolved one). */
+  summary?: ReactNode;
   replies: readonly CommentReply[];
   reply: ThreadTool | null;
   resolve: ThreadTool | null;
@@ -109,31 +110,36 @@ export function OpenThread({
       data-folded="false"
       {...stylex.props(styles.card, agent ? styles.agentCard : styles.gitHubCard, commentCard)}
     >
-      {location && (
-        <div
+      {summary && (
+        <button
+          type="button"
+          data-slot="fold-thread"
+          aria-expanded={true}
+          onClick={onFold}
           {...stylex.props(
-            text.mono,
-            text.truncate,
-            styles.location,
-            agent ? styles.agentLocation : styles.gitHubLocation,
+            styles.foldedToggle,
+            styles.summary,
+            agent ? styles.summaryAgent : styles.summaryGitHub,
           )}
         >
-          {location}
-        </div>
+          {summary}
+        </button>
       )}
-      <div {...stylex.props(styles.stack, !agent && styles.gitHubStack)}>
+      <div {...stylex.props(styles.stack)}>
         {replies.map((entry, index) => (
           <div key={entry.id} {...stylex.props(index > 0 && styles.entryFollowing)}>
             <div {...stylex.props(styles.entryHead)}>
               {agent && entry.role === "agent" && (
                 <V2Icon name="sparkle" size={11} xstyle={styles.mark} />
               )}
-              {!agent && index === 0 && <V2Icon name="github" size={12} xstyle={styles.mark} />}
+              {!agent && index === 0 && !summary && (
+                <V2Icon name="github" size={12} xstyle={styles.mark} />
+              )}
               <span {...stylex.props(styles.author)}>
                 {agent ? entry.author : `@${entry.author}`}
               </span>
               <span {...stylex.props(styles.stamp)}>{entry.createdAt}</span>
-              {index === 0 && stamp && (
+              {index === 0 && stamp && !summary && (
                 <span
                   {...stylex.props(
                     stamp.look === "warning" ? styles.stampWarning : styles.stamp,
@@ -155,16 +161,18 @@ export function OpenThread({
                       <V2Icon name="reply" size={12} />
                     </IconButton>
                   )}
-                  <IconButton
-                    data-slot="fold-thread"
-                    aria-expanded={true}
-                    aria-label="Fold thread"
-                    title="Fold"
-                    xstyle={styles.tool}
-                    onClick={onFold}
-                  >
-                    <V2Icon name="chevron" size={11} />
-                  </IconButton>
+                  {!summary && (
+                    <IconButton
+                      data-slot="fold-thread"
+                      aria-expanded={true}
+                      aria-label="Fold thread"
+                      title="Fold"
+                      xstyle={styles.tool}
+                      onClick={onFold}
+                    >
+                      <V2Icon name="chevron" size={11} />
+                    </IconButton>
+                  )}
                   {resolve && (
                     <IconButton
                       aria-label={resolve.label}
@@ -281,10 +289,7 @@ const styles = stylex.create({
   foldedBar: {
     display: "flex",
     alignItems: "center",
-    gap: 8,
     height: 32,
-    paddingBlock: 0,
-    paddingInline: 11,
     borderRadius: 9,
     borderWidth: 1,
     borderStyle: "solid",
@@ -299,8 +304,12 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: 7,
-    padding: 0,
+    // The whole line is the target, not its words alone.
+    alignSelf: "stretch",
+    paddingBlock: 0,
+    paddingInline: 11,
     borderWidth: 0,
+    borderRadius: 8,
     backgroundColor: "transparent",
     color: "inherit",
     fontFamily: font.ui,
@@ -311,23 +320,32 @@ const styles = stylex.create({
 
   // An open thread. The card is the marker that its tools follow.
   card: { borderRadius: 10, borderWidth: 1, borderStyle: "solid" },
-  agentCard: {
-    borderColor: tokens.line,
-    backgroundColor: tokens.agentBg,
+  agentCard: { borderColor: tokens.line, backgroundColor: tokens.agentBg },
+  gitHubCard: { borderColor: tokens.ghBorder, backgroundColor: tokens.ghBg },
+  // The folded line as the card's head: as high as the folded thread, with
+  // its text at the same place, and a hairline under it.
+  summary: {
+    flex: "none",
+    width: "100%",
+    // With the hairline under it, its words are where the folded line's are.
+    height: 31,
+    borderRadius: 0,
+    borderTopLeftRadius: 9,
+    borderTopRightRadius: 9,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    color: tokens.muted,
+  },
+  summaryAgent: { borderBottomColor: tokens.line, backgroundColor: tokens.panel },
+  summaryGitHub: { borderBottomColor: tokens.ghBorder, backgroundColor: tokens.ghHead },
+  stack: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 11,
     paddingTop: 11,
     paddingInline: 13,
     paddingBottom: 10,
   },
-  gitHubCard: {
-    borderColor: tokens.ghBorder,
-    backgroundColor: tokens.ghBg,
-    overflow: "hidden",
-  },
-  location: { fontSize: 11, color: tokens.faint },
-  agentLocation: { marginBottom: 6 },
-  gitHubLocation: { paddingTop: 6, paddingInline: 13, paddingBottom: 0 },
-  stack: { display: "flex", flexDirection: "column", gap: 11 },
-  gitHubStack: { paddingTop: 11, paddingInline: 13, paddingBottom: 10 },
   entryFollowing: {
     paddingTop: 10,
     borderTopWidth: 1,

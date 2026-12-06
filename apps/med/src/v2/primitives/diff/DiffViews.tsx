@@ -8,6 +8,7 @@ import { MarkdownSurface } from "@/v2/primitives/MarkdownSurface";
 import { V2Icon } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
 import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
+import { tooltip } from "@/v2/primitives/Tooltip";
 
 /**
  * Diff Type 1: Guided Review — arranged narrative sections + markdown + agent notes.
@@ -134,7 +135,9 @@ export function BranchDiffView({
                 {...stylex.props(styles.fileRow, active && styles.fileRowActive)}
               >
                 <span
-                  title={file.staged ? "Staged" : "Unstaged"}
+                  role="img"
+                  aria-label={file.staged ? "Staged" : "Unstaged"}
+                  {...tooltip(file.staged ? "Staged" : "Unstaged")}
                   {...stylex.props(styles.stageDot, file.staged && styles.stageDotStaged)}
                 />
                 <span {...stylex.props(text.mono, text.truncate, styles.fileRowName)}>

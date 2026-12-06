@@ -32,6 +32,8 @@ export type V2IconName =
   | "stop"
   | "check"
   | "x"
+  | "expand"
+  | "restore"
   | "alert"
   | "plus"
   | "sparkle"
@@ -55,6 +57,7 @@ export type V2IconName =
   | "arrow-right"
   | "history"
   | "settings"
+  | "usage"
   | "repo"
   | "fork";
 
@@ -100,6 +103,9 @@ const MAP: Record<V2IconName, IconName> = {
   "arrow-right": "arrowRight",
   history: "history",
   settings: "settings",
+  expand: "maximize",
+  restore: "restore",
+  usage: "usage",
   repo: "repository",
   fork: "fork",
 };

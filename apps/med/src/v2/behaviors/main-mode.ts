@@ -1,7 +1,8 @@
 /**
- * What the main column shows, and when a note that was asked for may take it.
- * A note's text and a link's target arrive late: the user can move on before
- * they do, and then they must not change the view. No React or DOM.
+ * What the main column shows, its address, and when a note that was asked for
+ * may take it. A note's text and a link's target arrive late: the user can
+ * move on before they do, and then they must not change the view. No React or
+ * DOM.
  */
 
 /** An Obsidian note, by its vault and its path in the vault. */
@@ -20,8 +21,33 @@ interface NoteMode {
   loading?: boolean;
 }
 
-/** What the main column shows: the active thread, or an Obsidian note over it. */
-export type MainMode = { kind: "thread" } | NoteMode;
+/** A page of its own, as the sidebar's footer opens it. */
+export type PageName = "dashboards" | "usage" | "settings";
+
+const PAGES: readonly PageName[] = ["dashboards", "usage", "settings"];
+
+/** What the main column shows: the active thread, or an Obsidian note or a page over it. */
+export type MainMode = { kind: "thread" } | NoteMode | { kind: "page"; page: PageName };
+
+/** The window's own address: `/v2`, and `/v2/<page>` while a page shows. */
+export const V2_PATH = "/v2";
+
+/** The page that an address names: `/v2/usage`, or `/v2/dashboards/<id>` for a part of one. */
+export function pageOfPath(pathname: string): PageName | null {
+  const part = pathname.startsWith(`${V2_PATH}/`)
+    ? pathname.slice(V2_PATH.length + 1).split("/")[0]
+    : "";
+  return PAGES.find((page) => page === part) ?? null;
+}
+
+/** The address of a page, or of the window while a thread or a note shows. */
+export const pathOfPage = (page: PageName | null) => (page ? `${V2_PATH}/${page}` : V2_PATH);
+
+/** What an address shows when the window opens on it, or when Back or Forward goes to it. */
+export function modeOfPath(pathname: string): MainMode {
+  const page = pageOfPath(pathname);
+  return page ? { kind: "page", page } : { kind: "thread" };
+}
 
 const showsNote = (mode: MainMode, note: NoteRef): mode is NoteMode =>
   mode.kind === "note" && mode.vaultId === note.vaultId && mode.path === note.path;

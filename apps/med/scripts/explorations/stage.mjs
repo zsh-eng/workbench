@@ -123,24 +123,13 @@ export async function openStage(options) {
   }
 }
 
-/** `started` takes the host and the browser as they start, so that a failed
- * start can stop them. */
-async function start(
-  {
-    world,
-    port,
-    out,
-    record = false,
-    width = 1440,
-    height = 900,
-    theme,
-    // Another build of Med, e.g. one in .test-artifacts that the everyday
-    // service does not serve.
-    cli = builtCli,
-  },
-  started,
-) {
-  await mkdir(out, { recursive: true });
+/**
+ * Starts the host of a build on the world, with the world's agents only, and
+ * registers the world's repositories. `launch` is the address that opens the
+ * window. `started.host` is set as soon as the process exists, so that the
+ * caller can stop it after a failed start.
+ */
+export async function startHost({ world, port, cli = builtCli }, started = {}) {
   // A host that a Claude Code session starts reads the login shell's PATH,
   // which drops the world's fake agents: New thread would start a real one.
   const env = { ...process.env, ...world.env, MED_SHELL_ENVIRONMENT: "0" };
@@ -183,6 +172,28 @@ async function start(
   }
   world.register(run);
   const launch = /https?:\/\/\S+/.exec(run(["web", "--no-open"]))[0];
+  return { host, run, launch, log: () => hostLog };
+}
+
+/** `started` takes the host and the browser as they start, so that a failed
+ * start can stop them. */
+async function start(
+  {
+    world,
+    port,
+    out,
+    record = false,
+    width = 1440,
+    height = 900,
+    theme,
+    // Another build of Med, e.g. one in .test-artifacts that the everyday
+    // service does not serve.
+    cli = builtCli,
+  },
+  started,
+) {
+  await mkdir(out, { recursive: true });
+  const { host, run, launch, log } = await startHost({ world, port, cli }, started);
 
   const browser = await chromium.launch({
     headless: !record,
@@ -341,7 +352,7 @@ async function start(
           join(out, "video.mp4"),
         ]);
       }
-      return { frames: frames.length, errors, hostLog };
+      return { frames: frames.length, errors, hostLog: log() };
     },
   };
   return stage;

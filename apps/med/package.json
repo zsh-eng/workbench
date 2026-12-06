@@ -30,6 +30,8 @@
     "v2:build": "vite build --config vite.config.ts --outDir .test-artifacts/v2/dist/web --emptyOutDir && vite build --config vite.server.config.ts --outDir .test-artifacts/v2/dist",
     "v2:shots": "node scripts/v2/shots.mjs",
     "v2:check": "node scripts/v2/validate.mjs",
+    "v2:serve": "node scripts/v2/serve.mjs",
+    "v2:dev": "node scripts/v2/dev.mjs",
     "lint": "oxlint --max-warnings 0",
     "format": "oxfmt",
     "format:check": "oxfmt --check",

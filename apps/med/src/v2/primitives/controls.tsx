@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import type { StyleXStyles } from "@stylexjs/stylex";
 import type { ComponentProps } from "react";
+import { tooltip } from "@/v2/primitives/Tooltip";
 import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 const reduced = "@media (prefers-reduced-motion: reduce)";
@@ -145,6 +146,8 @@ interface ButtonProps extends ButtonElementProps {
   /** `outline` is a hairline ring; `ghost` shows nothing until it is hovered. */
   variant?: ButtonVariant;
   pill?: boolean;
+  /** A tooltip for a button whose text does not say enough. It is the window's, not the browser's. */
+  title?: string;
   xstyle?: StyleXStyles;
 }
 
@@ -156,12 +159,14 @@ export function Button({
   pill,
   xstyle,
   type = "button",
+  title,
   ...rest
 }: ButtonProps) {
   return (
     <button
       type={type}
       {...rest}
+      {...tooltip(title)}
       {...stylex.props(
         styles.button,
         variant !== "outline" && styles[variant],
@@ -175,6 +180,15 @@ export function Button({
 interface IconButtonProps extends ButtonElementProps {
   /** What the button does: its accessible name, since it shows no text. */
   "aria-label": string;
+  /**
+   * The words of the button's tooltip, when they differ from `aria-label`.
+   * It is the window's tooltip (`Tooltip.tsx`), not the browser's.
+   */
+  title?: string;
+  /** The keys that do the same, shown in the tooltip ("⌘K"). */
+  keys?: string;
+  /** A marker from `theme/markers.stylex.ts`, for an icon whose parts follow the button's hover. */
+  marker?: ReturnType<typeof stylex.defineMarker>;
   /** Holds the pressed look, for a toggle that is on or a menu that is open. */
   active?: boolean;
   /** `pill` is the 28px full-round button of a bar; the default is a 26px square. */
@@ -182,27 +196,37 @@ interface IconButtonProps extends ButtonElementProps {
   xstyle?: StyleXStyles;
 }
 
-/** A button for one icon: a 26px square, or a 28px pill in a bar. */
+/** A button for one icon: a 26px square, or a 28px pill in a bar. Its name shows in a tooltip. */
 export function IconButton({
   active,
   shape = "square",
   xstyle,
   type = "button",
+  title,
+  keys,
+  marker,
   ...rest
 }: IconButtonProps) {
   return (
     <button
       type={type}
       {...rest}
+      aria-keyshortcuts={keys && ariaKeys(keys)}
+      {...tooltip(title ?? rest["aria-label"], keys)}
       {...stylex.props(
         styles.iconButton,
         shape === "pill" && styles.iconButtonPill,
         active && styles.iconButtonActive,
         xstyle,
+        marker,
       )}
     />
   );
 }
+
+/** "⌘K" as `aria-keyshortcuts` writes it: "Meta+K". */
+const ariaKeys = (keys: string) =>
+  keys.replace("⌘", "Meta+").replace("⌥", "Alt+").replace("⇧", "Shift+").replace("⌃", "Control+");
 
 interface FloatingPillProps extends ButtonElementProps {
   xstyle?: StyleXStyles;

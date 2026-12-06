@@ -136,7 +136,9 @@ export function SessionThreadView({
   });
 
   // Cmd+F opens backward-first find; Option+Enter opens the review of the turn recap.
+  // A thread out of view, under a note, a page, or an expanded panel, takes no keys.
   useWindowEvent("keydown", (event) => {
+    if (!scrollRef.current?.checkVisibility()) return;
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "f") {
       event.preventDefault();
       dispatchAnchor({ type: "open-find" });
