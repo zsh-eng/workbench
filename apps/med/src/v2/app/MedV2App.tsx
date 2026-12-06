@@ -91,7 +91,8 @@ export default function MedV2App() {
   });
 
   // The shown thread is marked seen on the host, unless the user marked it unread.
-  const seenMarks = useSeenMarks(activeThread);
+  // A thread under a note or a page does not show: it is marked when it shows again.
+  const seenMarks = useSeenMarks(mainMode.kind === "thread" ? activeThread : undefined);
 
   const selectThread = (id: string, awaitDelivery = false) => {
     seenMarks.visit(id);

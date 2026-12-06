@@ -58,8 +58,12 @@ export function SpendTable({
               <th scope="row" {...stylex.props(styles.td, styles.nameCell)}>
                 <span {...stylex.props(styles.name)}>
                   <span aria-hidden="true" {...stylex.props(styles.dots)}>
-                    {colors.map((color) => (
-                      <span key={color} {...stylex.props(styles.dot, styles.fill(color))} />
+                    {colors.map((color, index) => (
+                      // Two agents outside the four share one colour.
+                      <span
+                        key={`${index}:${color}`}
+                        {...stylex.props(styles.dot, styles.fill(color))}
+                      />
                     ))}
                   </span>
                   <span {...stylex.props(styles.nameText)}>{name}</span>

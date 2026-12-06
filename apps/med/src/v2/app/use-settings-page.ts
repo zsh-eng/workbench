@@ -20,7 +20,11 @@ export function useSettingsFileSync() {
   // the settings stream (`LIVE_PATH` in host/live-streams.ts), so it is a
   // stream of its own, as in classic Med.
   useEffect(() => startSettingsFile(), []);
-  return useSettingsFile();
+  const file = useSettingsFile();
+  // The file as an earlier visit read it can be old: a write built from it
+  // would undo another change. Null until this visit's stream answers.
+  const [before] = useState(file);
+  return file === before ? null : file;
 }
 
 const reason = (error: unknown, fallback: string) =>

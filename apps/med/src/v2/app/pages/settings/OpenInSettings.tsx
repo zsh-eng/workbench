@@ -36,10 +36,10 @@ const words = (value: unknown): Record<string, string> =>
       )
     : {};
 
-export function OpenInSettings({ file }: { file: SettingsFile | null }) {
+export function OpenInSettings({ file }: { file: SettingsFile }) {
   const found = useOpenInHosts();
   const [error, setError] = useState<string | null>(null);
-  const settings = file?.settings ?? {};
+  const { settings } = file;
   const hosts = words(settings["openIn.hosts"]);
   const links = words(settings["openIn.links"]);
   const listed = Array.isArray(settings["openIn.editors"]) ? settings["openIn.editors"] : null;

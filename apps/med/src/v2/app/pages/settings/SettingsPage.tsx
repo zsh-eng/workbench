@@ -44,7 +44,8 @@ export function SettingsPage({ theme, onThemeChange }: SettingsPageProps) {
       />
       <Appearance theme={theme} onThemeChange={onThemeChange} />
       <Code />
-      <OpenInSettings file={file} />
+      {/* Open in writes whole objects of the file: it waits for the file. */}
+      {file && <OpenInSettings file={file} />}
       <Files />
       <Sources />
       {file && <AgentSettings file={file} />}
