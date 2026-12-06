@@ -201,7 +201,7 @@ export async function documentChecks({ page, check }) {
   await page.setViewportSize({ width: 760, height: size.height });
   await scroller.evaluate((element) => (element.scrollTop = 0));
   const onBlock = view.locator('[data-comment-thread="c4"]');
-  const code = await view.locator('[data-slot="code-block"]').boundingBox();
+  const code = await view.locator('[data-slot="code-block"]').first().boundingBox();
   const onBlockLine = await onBlock.boundingBox();
   await view.locator('mark[data-comment="c2"]').click();
   const card = view.locator('[data-comment-thread="c2"][data-active]');
@@ -224,4 +224,22 @@ export async function documentChecks({ page, check }) {
     JSON.stringify({ code, onBlockLine, block, box }),
   );
   await page.setViewportSize(size);
+
+  // A code block has the colours of Pierre's highlighter, as classic's
+  // Markdown, and its words are the file's.
+  const source = view.locator('[data-slot="code-block"][data-language="ts"] pre');
+  await source.locator("span").first().waitFor();
+  const read = await source.evaluate((pre) => ({
+    words: pre.textContent,
+    colours: [
+      ...new Set([...pre.querySelectorAll("span")].map((span) => getComputedStyle(span).color)),
+    ],
+  }));
+  check(
+    "markdown: a code block has the colours of Pierre's highlighter, and the same words",
+    read.colours.length >= 3 &&
+      read.words ===
+        "// The threads of a file, by the id of each.\nconst threads = new Map(readComments(markdown).threads.map((thread) => [thread.id, thread]));",
+    `${read.colours.length} colours: ${read.colours.join(" ")}`,
+  );
 }
