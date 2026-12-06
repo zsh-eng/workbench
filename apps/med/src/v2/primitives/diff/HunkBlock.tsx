@@ -1,21 +1,43 @@
+import type { FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
-import { useMemo, useState } from "react";
-import type { DiffFile, DiffLine } from "@/v2/behaviors/diff";
+import { useCallback, useMemo, useState } from "react";
+import type { DiffFile } from "@/v2/behaviors/diff";
 import type { AgentCommentThread, GitHubCommentThread } from "@/v2/behaviors/comments";
-import { focusOnMount } from "@/v2/effects/focus";
+import {
+  anchorOfRange,
+  lastLine,
+  rangeOf,
+  underLines,
+  underText,
+  type UnderLine,
+} from "@/v2/behaviors/diff-comments";
+import { showsLine } from "@/v2/behaviors/diff-lines";
+import { anchorText, type CommentAnchor } from "@/v2/behaviors/markdown-comments";
+import { focusWhenShown } from "@/v2/effects/focus";
+import { DiffLines } from "@/v2/primitives/code/DiffLines";
 import { AgentCommentCard, GitHubCommentCard } from "@/v2/primitives/CommentCards";
 import { Button } from "@/v2/primitives/controls";
-import { highlightCodeLine } from "@/v2/primitives/diff/highlight";
 import { V2Icon } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
-import { diffLine } from "@/v2/theme/markers.stylex";
-import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
-import { tooltip } from "@/v2/primitives/Tooltip";
+import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
-/** One file of a diff: its header, the hunk header, the lines, the comment draft and the comment cards. */
+type Thread = AgentCommentThread | GitHubCommentThread;
+const NONE: readonly Thread[] = [];
+
+/**
+ * One file of a diff: its header, and its lines as Pierre draws them from
+ * `diff`, the file's diff as Pierre read it from the patch. Pierre shows each
+ * hunk, with the lines between them folded.
+ *
+ * With a `commentMode`, the comment cards are under their lines, and the
+ * control beside a line's number starts a comment on that line, or on the
+ * lines that the reader drags over. A card whose line the diff does not show
+ * is under the file's lines.
+ */
 export function HunkBlock({
   file,
-  commentMode,
+  diff,
+  commentMode = "none",
   agentComments,
   githubComments,
   githubConnectorReady,
@@ -29,169 +51,166 @@ export function HunkBlock({
   onToggleStage,
 }: {
   file: DiffFile;
+  /** Undefined: the patch has no lines for the file. */
+  diff: FileDiffMetadata | undefined;
   commentMode?: "agent" | "github" | "none";
   agentComments?: readonly AgentCommentThread[];
   githubComments?: readonly GitHubCommentThread[];
   githubConnectorReady?: boolean;
-  onAddAgentComment?: (path: string, line: number, body: string) => void;
+  onAddAgentComment?: (at: CommentAnchor, body: string) => void;
   onSendAgentComment?: (id: string) => void;
   onUserReplyAgent?: (id: string, body: string) => void;
   onToggleResolveAgent?: (id: string) => void;
-  onAddGitHubComment?: (path: string, line: number, body: string) => void;
+  onAddGitHubComment?: (at: CommentAnchor, body: string) => void;
   onReplyGitHub?: (id: string, body: string) => void;
   onToggleResolveGitHub?: (id: string) => void;
   onToggleStage?: (path: string) => void;
 }) {
-  const [draftTarget, setDraftTarget] = useState<{ row: number; line: number } | null>(null);
+  const [draft, setDraft] = useState<CommentAnchor>();
   const [draftBody, setDraftBody] = useState("");
+  const github = commentMode === "github";
+  const { path } = file;
 
-  const highlighted = useMemo(
-    () => file.lines.map((line) => highlightCodeLine(line.text)),
-    [file.lines],
+  const all: readonly Thread[] =
+    (commentMode === "agent" ? agentComments : github ? githubComments : undefined) ?? NONE;
+  const threads = all.filter((thread) => thread.path === path);
+  // A thread whose line the diff does not show is under the file's lines.
+  const placed = threads.filter(
+    (thread) => diff && showsLine(diff, thread.side ?? "new", lastLine(thread)),
   );
+  const loose = threads.filter((thread) => !placed.includes(thread));
 
+  // The same text gives the same objects, so Pierre does not draw the lines again.
+  const under = underText(
+    placed.map((thread) => [thread.id, thread] as const),
+    draft,
+  );
+  const [kept, setKept] = useState(() => ({ under, lines: underLines(under) }));
+  const current = kept.under === under ? kept : { under, lines: underLines(under) };
+  if (current !== kept) setKept(current);
+  const picked = useMemo(() => (draft ? rangeOf(draft) : null), [draft]);
+
+  const canComment =
+    commentMode === "agent"
+      ? Boolean(onAddAgentComment)
+      : github && Boolean(githubConnectorReady) && Boolean(onAddGitHubComment);
+  // One function for the life of the file: Pierre draws again for a new one.
+  const startComment = useCallback(
+    (range: SelectedLineRange) => {
+      setDraft(anchorOfRange(path, range));
+      setDraftBody("");
+    },
+    [path],
+  );
   const submitDraft = () => {
-    if (draftTarget === null || !draftBody.trim()) return;
-    if (commentMode === "agent") onAddAgentComment?.(file.path, draftTarget.line, draftBody.trim());
-    if (commentMode === "github")
-      onAddGitHubComment?.(file.path, draftTarget.line, draftBody.trim());
-    setDraftTarget(null);
+    const body = draftBody.trim();
+    if (!draft || !body) return;
+    (github ? onAddGitHubComment : onAddAgentComment)?.(draft, body);
+    setDraft(undefined);
     setDraftBody("");
   };
+
+  const card = (thread: Thread) =>
+    "status" in thread ? (
+      <AgentCommentCard
+        key={thread.id}
+        thread={thread}
+        onSendToAgent={onSendAgentComment}
+        onUserReply={onUserReplyAgent}
+        onToggleResolve={onToggleResolveAgent}
+      />
+    ) : (
+      <GitHubCommentCard
+        key={thread.id}
+        thread={thread}
+        connectorReady={Boolean(githubConnectorReady)}
+        onReply={onReplyGitHub}
+        onToggleResolve={onToggleResolveGitHub}
+      />
+    );
+  const where = draft
+    ? `${draft.endLine ? `lines ${draft.line}–${draft.endLine}` : `line ${draft.line}`}${draft.side === "old" ? " (old)" : ""}`
+    : "";
 
   return (
     <div data-slot="diff-file" {...stylex.props(styles.file)}>
       {/* Quiet file header */}
-      <div {...stylex.props(styles.fileHeader)}>
+      <div {...stylex.props(styles.fileHeader, !diff && loose.length === 0 && styles.headerAlone)}>
         <div {...stylex.props(styles.fileTitle)}>
           <V2Icon name="files" size={13} xstyle={styles.fileIcon} />
-          <span {...stylex.props(text.mono, text.truncate, styles.filePath)}>{file.path}</span>
+          <span {...stylex.props(text.mono, text.truncate, styles.filePath)}>{path}</span>
           <span {...stylex.props(text.mono, styles.fileCounts)}>
             <span {...stylex.props(styles.added)}>+{file.added}</span>
             <span {...stylex.props(styles.removed)}>−{file.removed}</span>
           </span>
         </div>
         {onToggleStage && (
-          <Button
-            variant="ghost"
-            xstyle={styles.stageButton}
-            onClick={() => onToggleStage(file.path)}
-          >
+          <Button variant="ghost" xstyle={styles.stageButton} onClick={() => onToggleStage(path)}>
             {file.staged ? "Unstage" : "Stage"}
           </Button>
         )}
       </div>
 
-      {/* Hunk header */}
-      <div {...stylex.props(text.mono, styles.hunkHeader)}>{file.hunkHeader}</div>
-
-      {/* Code lines — hover-revealed + comment affordance */}
-      <div {...stylex.props(text.mono, styles.lines)}>
-        {file.lines.map((line, index) => {
-          const lineNumber = line.newLine ?? line.oldLine ?? index + 1;
-          const isNewSide = line.kind !== "del";
-          const matchingAgent = isNewSide
-            ? (agentComments ?? []).filter((c) => c.path === file.path && c.line === lineNumber)
-            : [];
-          const matchingGitHub = isNewSide
-            ? (githubComments ?? []).filter((c) => c.path === file.path && c.line === lineNumber)
-            : [];
-          const prefix = line.kind === "add" ? "+" : line.kind === "del" ? "−" : " ";
-          const draftOpen = draftTarget?.row === index;
-          const canComment =
-            isNewSide &&
-            (commentMode === "agent" ||
-              (commentMode === "github" && Boolean(githubConnectorReady)));
-
-          return (
-            <div key={index}>
-              <div {...stylex.props(styles.line, lineStyles[line.kind], diffLine)}>
-                <span {...stylex.props(styles.lineNumber)}>{line.oldLine ?? ""}</span>
-                <span {...stylex.props(styles.lineNumber)}>{line.newLine ?? ""}</span>
-                <span {...stylex.props(styles.commentSlot)}>
-                  {canComment && (
-                    <button
-                      type="button"
-                      data-open={draftOpen ? "true" : "false"}
-                      aria-label={`Comment on ${file.path}:${lineNumber}`}
-                      {...tooltip(
-                        commentMode === "github"
-                          ? `Add GitHub review comment on line ${lineNumber}`
-                          : `Add agent note on line ${lineNumber}`,
-                      )}
-                      onClick={() =>
-                        setDraftTarget(
-                          draftTarget?.row === index ? null : { row: index, line: lineNumber },
-                        )
-                      }
-                      {...stylex.props(styles.addButton, draftOpen && styles.addButtonOpen)}
-                    >
-                      <V2Icon name="plus" size={10} />
-                    </button>
-                  )}
-                </span>
-                <span {...stylex.props(styles.prefix, prefixStyles[line.kind])}>{prefix}</span>
-                <span {...stylex.props(styles.code)}>{highlighted[index]}</span>
-              </div>
-
-              {draftTarget?.row === index && (
+      {diff && diff.hunks.length > 0 ? (
+        <DiffLines<UnderLine>
+          file={diff}
+          annotations={commentMode === "none" ? undefined : current.lines}
+          selected={picked}
+          onLines={canComment ? startComment : undefined}
+          linesLabel={github ? "Add a GitHub comment" : "Add a note for the agent"}
+          renderAnnotation={({ metadata }) => (
+            <div data-slot="diff-comments" {...stylex.props(styles.band)}>
+              {metadata.threads.map((id) => {
+                const thread = placed.find((given) => given.id === id);
+                return thread && card(thread);
+              })}
+              {metadata.draft && draft && (
                 <div
-                  {...stylex.props(
-                    styles.draft,
-                    commentMode === "github" ? styles.draftGitHub : styles.draftAgent,
-                  )}
+                  data-slot="comment-draft"
+                  {...stylex.props(styles.draft, github ? styles.draftGitHub : styles.draftAgent)}
                 >
                   <input
-                    ref={focusOnMount}
+                    ref={focusWhenShown}
                     type="text"
                     value={draftBody}
+                    aria-label={`${github ? "Comment" : "Note"} on ${anchorText(draft)}`}
                     onChange={(event) => setDraftBody(event.target.value)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter") submitDraft();
-                      if (event.key === "Escape") setDraftTarget(null);
+                      if (event.key === "Escape") setDraft(undefined);
                     }}
                     placeholder={
-                      commentMode === "github"
-                        ? `Add pending GitHub comment on line ${lineNumber}…`
-                        : `Add agent note on line ${lineNumber}…`
+                      github
+                        ? `Add pending GitHub comment on ${where}…`
+                        : `Add agent note on ${where}…`
                     }
                     {...stylex.props(styles.input, styles.draftInput)}
                   />
                   <Button variant="primary" onClick={submitDraft}>
-                    {commentMode === "github" ? "Add pending" : "Add note"}
+                    {github ? "Add pending" : "Add note"}
                   </Button>
-                  <Button variant="ghost" onClick={() => setDraftTarget(null)}>
+                  <Button variant="ghost" onClick={() => setDraft(undefined)}>
                     Cancel
                   </Button>
                 </div>
               )}
-
-              {(matchingAgent.length > 0 || matchingGitHub.length > 0) && (
-                <div {...stylex.props(styles.comments)}>
-                  {matchingAgent.map((thread) => (
-                    <AgentCommentCard
-                      key={thread.id}
-                      thread={thread}
-                      onSendToAgent={onSendAgentComment}
-                      onUserReply={onUserReplyAgent}
-                      onToggleResolve={onToggleResolveAgent}
-                    />
-                  ))}
-                  {matchingGitHub.map((thread) => (
-                    <GitHubCommentCard
-                      key={thread.id}
-                      thread={thread}
-                      connectorReady={Boolean(githubConnectorReady)}
-                      onReply={onReplyGitHub}
-                      onToggleResolve={onToggleResolveGitHub}
-                    />
-                  ))}
-                </div>
-              )}
             </div>
-          );
-        })}
-      </div>
+          )}
+        />
+      ) : (
+        diff && (
+          <div {...stylex.props(styles.noLines)}>
+            {diff.type === "rename-pure" && diff.prevName !== undefined
+              ? `Moved from ${diff.prevName}. No line changed.`
+              : "No lines to show."}
+          </div>
+        )
+      )}
+      {loose.length > 0 && (
+        <div data-slot="diff-comments" {...stylex.props(styles.band, styles.bandLoose)}>
+          {loose.map(card)}
+        </div>
+      )}
     </div>
   );
 }
@@ -227,81 +246,35 @@ const styles = stylex.create({
   added: { color: tokens.green },
   removed: { color: tokens.red },
   stageButton: { height: 24, paddingBlock: 0, paddingInline: 8, fontSize: 11.5 },
-  hunkHeader: {
-    paddingBlock: 4,
-    paddingInline: 12,
-    fontSize: 11,
-    color: tokens.faint,
-    backgroundColor: tokens.codeBg,
-    borderBottomWidth: 1,
-    borderBottomStyle: "solid",
-    borderBottomColor: tokens.line,
-  },
-  lines: { fontSize: 12, lineHeight: "20px", paddingBlock: 3 },
+  // The header of a file with nothing under it has no line under it.
+  headerAlone: { borderBottomWidth: 0 },
+  noLines: { paddingBlock: 9, paddingInline: 12, fontSize: 12, color: tokens.faint },
 
-  // A line is the hover ancestor of its comment button.
-  line: {
-    position: "relative",
-    display: "grid",
-    gridTemplateColumns: "38px 38px 20px 18px 1fr",
-    alignItems: "baseline",
+  // What is under a line: the cards and the form for a new comment. Pierre
+  // puts it at the left edge of the code's column, and the code's first
+  // character is 7px in: a card starts where the code does.
+  band: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+    maxWidth: 720,
+    paddingTop: 8,
+    paddingBottom: 10,
+    paddingLeft: 7,
     paddingRight: 12,
-    backgroundImage: {
-      default: "none",
-      ":hover": `linear-gradient(${tokens.fill}, ${tokens.fill})`,
-    },
+    fontFamily: font.ui,
+    whiteSpace: "normal",
   },
-  lineAdded: { backgroundColor: tokens.diffAddBg },
-  lineRemoved: { backgroundColor: tokens.diffDelBg },
-  lineContext: { backgroundColor: "transparent" },
-  lineNumber: {
-    textAlign: "right",
-    paddingRight: 7,
-    color: tokens.faint,
-    fontSize: 11,
-    userSelect: "none",
+  // Under the file's lines there is no column: a card starts where the file's path does.
+  bandLoose: {
+    maxWidth: "none",
+    paddingLeft: 12,
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: tokens.line,
   },
-  commentSlot: { display: "inline-flex", justifyContent: "center" },
-  // Shown when its line is hovered, when it has the focus, or while its draft is open.
-  addButton: {
-    width: 16,
-    height: 16,
-    padding: 0,
-    borderWidth: 0,
-    borderRadius: 4,
-    backgroundColor: { default: tokens.menu, ":hover": tokens.selected },
-    boxShadow: `inset 0 0 0 1px ${tokens.lineStrong}`,
-    color: { default: tokens.muted, ":hover": tokens.text },
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    cursor: "pointer",
-    opacity: {
-      default: 0,
-      ":focus-visible": 1,
-      [stylex.when.ancestor(":hover", diffLine)]: 1,
-    },
-    transform: {
-      default: "scale(0.92)",
-      ":focus-visible": "scale(1)",
-      [stylex.when.ancestor(":hover", diffLine)]: "scale(1)",
-    },
-    transitionProperty: "opacity, transform, color",
-    transitionDuration: "110ms",
-    transitionTimingFunction: ease.out,
-  },
-  addButtonOpen: { opacity: 1, transform: "scale(1)" },
-  prefix: { textAlign: "center", userSelect: "none" },
-  prefixAdded: { color: tokens.green },
-  prefixRemoved: { color: tokens.red },
-  prefixContext: { color: tokens.faint },
-  code: { whiteSpace: "pre-wrap", wordBreak: "break-word" },
-
   // The one-line form for a new comment, under its line.
   draft: {
-    fontFamily: font.ui,
-    marginBlock: 6,
-    marginInline: 12,
     paddingBlock: 8,
     paddingInline: 10,
     borderRadius: radius.md,
@@ -327,28 +300,7 @@ const styles = stylex.create({
     outline: "none",
   },
   draftInput: { flex: "1", paddingInline: 9, fontSize: 12.5 },
-  comments: {
-    fontFamily: font.ui,
-    paddingTop: 8,
-    paddingInline: 12,
-    paddingBottom: 10,
-    display: "flex",
-    flexDirection: "column",
-    gap: 8,
-  },
 });
 
 /** The text field style. The commit message field uses it too. */
 export const inputStyle = styles.input;
-
-const lineStyles = {
-  add: styles.lineAdded,
-  del: styles.lineRemoved,
-  context: styles.lineContext,
-} satisfies Record<DiffLine["kind"], unknown>;
-
-const prefixStyles = {
-  add: styles.prefixAdded,
-  del: styles.prefixRemoved,
-  context: styles.prefixContext,
-} satisfies Record<DiffLine["kind"], unknown>;

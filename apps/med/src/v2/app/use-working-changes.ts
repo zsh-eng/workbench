@@ -2,6 +2,7 @@ import { useState } from "react";
 import { parseUnifiedPatchToDiffFiles } from "@/v2/app/daemon-adapter";
 import type { RightPanel } from "@/v2/app/types";
 import { useRefresh } from "@/v2/app/use-refresh";
+import { diffsOfPatchAfter, type PatchDiffs } from "@/v2/behaviors/diff-lines";
 import type { DiffFile } from "@/v2/primitives/DiffViewer";
 import { createApi, reviewSchema } from "@/web/data/api";
 import { readBrowserToken } from "@/web/data/auth";
@@ -15,6 +16,8 @@ interface Loaded {
   /** The patch that `files` came from: the same patch again changes nothing. */
   patch: string;
   files: DiffFile[];
+  /** The same patch as Pierre reads it, for the lines. */
+  read: PatchDiffs;
   error: string | null;
 }
 
@@ -49,6 +52,11 @@ export function useWorkingChanges(
                 repo,
                 patch: res.patch,
                 files: parseUnifiedPatchToDiffFiles(res.patch, res.files),
+                // A file that did not change keeps its object, so Pierre does not draw it again.
+                read: diffsOfPatchAfter(
+                  res.patch,
+                  previous?.repo === repo ? previous.read : undefined,
+                ),
                 error: null,
               },
         );
@@ -60,7 +68,7 @@ export function useWorkingChanges(
         setLoaded((previous) =>
           previous?.repo === repo && !previous.error
             ? previous
-            : { repo, patch: "", files: [], error },
+            : { repo, patch: "", files: [], read: NO_DIFFS, error },
         );
       });
   });
@@ -68,11 +76,13 @@ export function useWorkingChanges(
   const current = loaded?.repo === activeRepoPath ? loaded : null;
   return {
     changesFiles: current?.files ?? NO_FILES,
+    changesDiffs: (current?.read ?? NO_DIFFS).diffs,
     changesLoading: shown !== null && !current,
     changesError: current?.error ?? null,
   };
 }
 
 const NO_FILES: DiffFile[] = [];
+const NO_DIFFS: PatchDiffs = { diffs: new Map(), parts: new Map() };
 
 export type WorkingChanges = ReturnType<typeof useWorkingChanges>;

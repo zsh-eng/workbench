@@ -26,8 +26,13 @@ const GAP = 6;
 /** Nearer than this to a side of the window, the tooltip holds to the control's edge. */
 const EDGE = 130;
 
-const triggerOf = (event: Event) =>
-  event.target instanceof Element ? event.target.closest("[data-tooltip]") : null;
+// The nearest control with a tooltip, also from inside a shadow root: the
+// control beside a line's number of a Pierre diff is in one.
+const triggerOf = (event: Event) => {
+  for (const node of event.composedPath())
+    if (node instanceof Element && node.hasAttribute("data-tooltip")) return node;
+  return null;
+};
 
 /** Whether the control, or a part of it, cuts its text. */
 const isClipped = (trigger: Element) =>
@@ -90,8 +95,11 @@ export function useTooltip(): Tip | null {
       groupUntil = performance.now() + GROUP_MS;
       setTip(null);
     };
-    const over = (event: PointerEvent) => {
-      if (event.pointerType === "touch") return;
+    // The pointer is in a shadow root. A move from one element to another in
+    // the same root gives no `pointerover` out of it, so there the tooltip
+    // follows the pointer's moves.
+    let inShadow = false;
+    const follow = (event: PointerEvent) => {
       const trigger = triggerOf(event);
       if (quiet) {
         const inside =
@@ -115,6 +123,14 @@ export function useTooltip(): Tip | null {
       }
       if (shown || performance.now() < groupUntil) show(trigger, true);
       else restTimer = setTimeout(() => show(trigger, false), REST_MS);
+    };
+    const over = (event: PointerEvent) => {
+      if (event.pointerType === "touch") return;
+      inShadow = event.composedPath().some((node) => node instanceof ShadowRoot);
+      follow(event);
+    };
+    const move = (event: PointerEvent) => {
+      if (inShadow && event.pointerType !== "touch") follow(event);
     };
     const out = (event: PointerEvent) => {
       // The pointer left the window.
@@ -140,6 +156,7 @@ export function useTooltip(): Tip | null {
     const options = { capture: true, passive: true } as const;
     const listeners = [
       ["pointerover", over],
+      ["pointermove", move],
       ["pointerout", out],
       ["pointerdown", press],
       ["focusin", focus],

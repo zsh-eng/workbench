@@ -12,6 +12,7 @@ import {
   type AgentCommentsAction,
   type AgentCommentThread,
 } from "@/v2/behaviors/comments";
+import { diffsOfPatchAfter, type PatchDiffs } from "@/v2/behaviors/diff-lines";
 import { createRevisionChain, type RevisionChain } from "@/v2/behaviors/revision-chain";
 import type { DiffFile, GuidedReviewData } from "@/v2/primitives/DiffViewer";
 import { createApi, HttpError, notesSchema, reviewSchema } from "@/web/data/api";
@@ -25,9 +26,13 @@ interface LoadedReview {
   reviewId: string;
   /** Null when the review could not be read. */
   review: GuidedReviewData | null;
+  /** The review's patch as Pierre read it. */
+  read: PatchDiffs;
   /** The comments that the daemon keeps, when the review's target has them. */
   notes: { notesUrl: string; threads: readonly AgentCommentThread[] } | null;
 }
+
+const NO_DIFFS: PatchDiffs = { diffs: new Map(), parts: new Map() };
 
 type Drafts = Readonly<Record<string, readonly AgentCommentThread[]>>;
 const NO_COMMENTS: readonly AgentCommentThread[] = [];
@@ -61,6 +66,10 @@ export function useGuidedReview(
   // The writes of each notes URL, in order. A chain lasts past a new read of
   // its review, so a write in flight and the read agree on the revision.
   const chains = useRef(new Map<string, RevisionChain<Notes>>());
+  // The last patch that was read, and its review. The panel reads the review
+  // each time it shows: a file whose part of the patch is the same keeps its
+  // object, so Pierre does not draw it again.
+  const lastRead = useRef<{ reviewId: string; read: PatchDiffs }>(undefined);
 
   const shownReviewId = shows && rightPanel === "review" ? activeReviewId : null;
   const current = loaded && loaded.reviewId === activeReviewId ? loaded : null;
@@ -78,6 +87,7 @@ export function useGuidedReview(
         const saved: SavedReview = await api.json(reviewUrl, savedReviewSchema, { signal });
         const primaryTarget = saved.targets[0];
         let diffFiles: DiffFile[] = [];
+        let read = NO_DIFFS;
         let notes: LoadedReview["notes"] = null;
         if (primaryTarget) {
           const targetBase = `${reviewUrl}/targets/${encodeURIComponent(primaryTarget.id)}`;
@@ -87,6 +97,11 @@ export function useGuidedReview(
             api.json(notesUrl, notesSchema, { signal }).catch(() => null),
           ]);
           diffFiles = parseUnifiedPatchToDiffFiles(targetReview.patch, targetReview.files);
+          const before = lastRead.current;
+          read = diffsOfPatchAfter(
+            targetReview.patch,
+            before?.reviewId === shownReviewId ? before.read : undefined,
+          );
           if (targetNotes) {
             let chain = chains.current.get(notesUrl);
             if (chain && chain.latest().reviewId === targetNotes.reviewId) {
@@ -99,6 +114,7 @@ export function useGuidedReview(
           }
         }
         if (signal.aborted) return;
+        lastRead.current = { reviewId: shownReviewId, read };
         const guideSections = saved.guide?.segments?.length
           ? saved.guide.segments.map((seg, idx) => ({
               id: `seg-${idx}`,
@@ -126,10 +142,12 @@ export function useGuidedReview(
             attachedToSession: thread.id,
             sections: guideSections,
           },
+          read,
           notes,
         });
       } catch {
-        if (!signal.aborted) setLoaded({ reviewId: shownReviewId, review: null, notes: null });
+        if (!signal.aborted)
+          setLoaded({ reviewId: shownReviewId, review: null, read: NO_DIFFS, notes: null });
       }
     })();
     return () => controller.abort();
@@ -139,7 +157,14 @@ export function useGuidedReview(
   const persistNoteMutation = useCallback(
     async (mutation: {
       type: "add";
-      note: { path: string; side: "new"; line: number; text: string; parentId?: string };
+      note: {
+        path: string;
+        side: "new" | "old";
+        line: number;
+        endLine?: number;
+        text: string;
+        parentId?: string;
+      };
     }) => {
       const chain = notesUrl ? chains.current.get(notesUrl) : undefined;
       if (!notesUrl || !chain) return false;
@@ -221,6 +246,7 @@ export function useGuidedReview(
     activeReviewId,
     setSelectedReviewId,
     guidedReview: current?.review ?? null,
+    guidedDiffs: current?.read.diffs ?? NO_DIFFS.diffs,
     // The first read of a review. A later read keeps the review on screen.
     reviewLoading: shownReviewId !== null && !current,
     noteContext,

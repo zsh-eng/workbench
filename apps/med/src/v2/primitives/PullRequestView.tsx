@@ -1,6 +1,8 @@
+import type { FileDiffMetadata } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import type { GitHubReviewEvent, GitHubReviewState } from "@/v2/behaviors/comments";
+import type { CommentAnchor } from "@/v2/behaviors/markdown-comments";
 import type { PullRequestDetail } from "@/v2/behaviors/pull-request";
 import { GitHubReviewSubmitBar } from "@/v2/primitives/CommentCards";
 import { Button } from "@/v2/primitives/controls";
@@ -15,6 +17,7 @@ type PrSubTab = "overview" | "files" | "commits";
 export function PullRequestView({
   pr,
   files,
+  diffs,
   review,
   onToggleConnector,
   onAddGitHubComment,
@@ -25,9 +28,11 @@ export function PullRequestView({
 }: {
   pr: PullRequestDetail;
   files: readonly DiffFile[];
+  /** The pull request's patch as Pierre read it, by path. */
+  diffs: ReadonlyMap<string, FileDiffMetadata>;
   review: GitHubReviewState;
   onToggleConnector?: () => void;
-  onAddGitHubComment: (path: string, line: number, body: string) => void;
+  onAddGitHubComment: (at: CommentAnchor, body: string) => void;
   onReplyGitHub: (id: string, body: string) => void;
   onToggleResolveGitHub: (id: string) => void;
   onSubmitReview: (event: GitHubReviewEvent) => void;
@@ -333,6 +338,7 @@ export function PullRequestView({
           <GitHubReviewSubmitBar review={review} onSubmit={onSubmitReview} />
           <PullRequestFilesDiff
             files={files}
+            diffs={diffs}
             githubComments={review.threads}
             connectorReady={review.connectorReady}
             onAddGitHubComment={onAddGitHubComment}

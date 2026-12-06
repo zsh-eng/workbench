@@ -1,6 +1,14 @@
-import type { DiffLineAnnotation, FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
+import type { FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useMemo, useState } from "react";
+import {
+  anchorOfRange,
+  lastLine,
+  rangeOf,
+  underLines,
+  underText,
+  type UnderLine,
+} from "@/v2/behaviors/diff-comments";
 import { changedLines, quoteOf, showsLine } from "@/v2/behaviors/diff-lines";
 import {
   anchorText,
@@ -27,18 +35,14 @@ const LINE = 21;
 /** The page's scroller: a diff is drawn when it comes near its view. */
 const SCROLLER = '[data-slot="document-scroller"]';
 
-/** What is under a line of a diff: its threads, and a comment that the reader starts. */
-interface UnderLine {
-  threads: string[];
-  draft: boolean;
-}
-
 /** The thread views' wiring, the same for every thread of the page. */
 export interface DiffThreads {
   /** The open thread. */
   active: string | undefined;
   /** The thread that closed last: its line takes the focus back. */
   closed: string | undefined;
+  /** The thread that find opened for a match: it does not take the focus. */
+  found?: string;
   onOpen: (id: string) => void;
   onClose: (id: string) => void;
   onFocusLeft: () => void;
@@ -48,39 +52,15 @@ export interface DiffThreads {
   onResolve?: CommentThreadProps["onResolve"];
   /** A new comment on lines of a file. Without it the diff is read only. */
   onComment?: (anchor: CommentAnchor, quote: string | undefined, body: string) => void;
+  /** Pierre drew a file's lines: find in the page paints its matches then. */
+  onDrawn?: () => void;
 }
-
-/** What is under each line, from the text that says it: `[side, line, thread id or ""]`. */
-function underLines(text: string): DiffLineAnnotation<UnderLine>[] {
-  const lines = new Map<string, DiffLineAnnotation<UnderLine>>();
-  for (const [side, lineNumber, id] of JSON.parse(text) as [
-    "additions" | "deletions",
-    number,
-    string,
-  ][]) {
-    const key = `${side}:${lineNumber}`;
-    const line = lines.get(key) ?? { side, lineNumber, metadata: { threads: [], draft: false } };
-    if (id) line.metadata.threads.push(id);
-    else line.metadata.draft = true;
-    lines.set(key, line);
-  }
-  return [...lines.values()];
-}
-
-/** What is under the lines of a file, as text: two that say the same are the same text. */
-const underText = (placed: readonly CommentThread[], draft: CommentAnchor | undefined): string =>
-  JSON.stringify([
-    ...placed.map((thread) => [sideOf(thread.anchor!), lastLine(thread.anchor!), thread.id]),
-    ...(draft ? [[sideOf(draft), lastLine(draft), ""]] : []),
-  ]);
-
-const sideOf = (anchor: CommentAnchor) => (anchor.side === "old" ? "deletions" : "additions");
-const lastLine = (anchor: CommentAnchor) => anchor.endLine ?? anchor.line;
 
 function DiffFile({
   path,
   file,
   loading,
+  found,
   threads,
   wiring,
 }: {
@@ -88,6 +68,11 @@ function DiffFile({
   /** Undefined: the review's change has no such file, or its diffs are not read yet. */
   file: FileDiffMetadata | undefined;
   loading: boolean;
+  /**
+   * The reader went to a match of find in this file: a number that is new
+   * for each such move. The file opens then, and its lines are drawn.
+   */
+  found: number | undefined;
   /** The threads on lines of this file. */
   threads: readonly CommentThread[];
   wiring: DiffThreads;
@@ -97,8 +82,16 @@ function DiffFile({
   const [chosen, setChosen] = useState<boolean>();
   const holdsActive = threads.some((thread) => thread.id === wiring.active);
   const open = file !== undefined && (holdsActive || (chosen ?? file.unifiedLineCount <= LONG));
+  // A move to a match opens the file, once for a move: the reader can close
+  // it after that, and it stays closed until the next move.
+  const [went, setWent] = useState<number>();
+  if (found !== undefined && found !== went) {
+    setWent(found);
+    setChosen(true);
+  }
   const [draft, setDraft] = useState<CommentAnchor>();
   const [place, near] = useNearView<HTMLDivElement>(SCROLLER);
+  const drawn = near || holdsActive || found !== undefined;
   const { onComment } = wiring;
   const latest = useLatest(wiring);
 
@@ -106,12 +99,7 @@ function DiffFile({
   const startComment = useCallback(
     (range: SelectedLineRange) => {
       latest.current.onStart();
-      const side = (range.endSide ?? range.side) === "deletions" ? ("old" as const) : undefined;
-      // Lines of the old file and of the new one are not one range: the last line is.
-      const oneSide = (range.endSide ?? range.side) === range.side;
-      const from = oneSide ? Math.min(range.start, range.end) : range.end;
-      const to = oneSide ? Math.max(range.start, range.end) : range.end;
-      setDraft({ path, line: from, ...(to > from ? { endLine: to } : {}), ...(side && { side }) });
+      setDraft(anchorOfRange(path, range));
     },
     [path, latest],
   );
@@ -125,15 +113,15 @@ function DiffFile({
   );
   const loose = threads.filter((thread) => !placed.includes(thread));
   // The same text gives the same objects, so Pierre does not draw the lines again.
-  const under = underText(placed, draft);
+  const under = underText(
+    placed.map((thread) => [thread.id, thread.anchor!] as const),
+    draft,
+  );
   const [kept, setKept] = useState(() => ({ under, lines: underLines(under) }));
   const current = kept.under === under ? kept : { under, lines: underLines(under) };
   if (current !== kept) setKept(current);
   const annotations = current.lines;
-  const picked = useMemo<SelectedLineRange | null>(
-    () => (draft ? { start: draft.line, end: lastLine(draft), side: sideOf(draft) } : null),
-    [draft],
-  );
+  const picked = useMemo<SelectedLineRange | null>(() => (draft ? rangeOf(draft) : null), [draft]);
 
   const view = (thread: CommentThread) => (
     <CommentThreadView
@@ -141,6 +129,7 @@ function DiffFile({
       thread={thread}
       active={wiring.active === thread.id}
       takesFocus={wiring.closed === thread.id}
+      found={wiring.found === thread.id}
       onOpen={wiring.onOpen}
       onClose={() => wiring.onClose(thread.id)}
       onFocusLeft={wiring.onFocusLeft}
@@ -183,16 +172,14 @@ function DiffFile({
       </button>
       {open && (
         // The lines keep their place before they are drawn, so the page does not jump.
-        <div
-          ref={place}
-          {...stylex.props(!(near || holdsActive) && styles.reserve(file.unifiedLineCount * LINE))}
-        >
-          {(near || holdsActive) && (
+        <div ref={place} {...stylex.props(!drawn && styles.reserve(file.unifiedLineCount * LINE))}>
+          {drawn && (
             <DiffLines<UnderLine>
               file={file}
               annotations={annotations}
               selected={picked}
               onLines={onComment && startComment}
+              onDrawn={wiring.onDrawn}
               renderAnnotation={({ metadata }) => (
                 <div data-slot="diff-thread" {...stylex.props(styles.band)}>
                   {metadata.threads.map((id) => {
@@ -236,6 +223,7 @@ export function DiffBlock({
   paths,
   diffs,
   loading = false,
+  found,
   threads,
   wiring,
 }: {
@@ -244,6 +232,8 @@ export function DiffBlock({
   diffs: ReadonlyMap<string, FileDiffMetadata>;
   /** The diffs are not read yet. */
   loading?: boolean;
+  /** The file that has the match of find that the reader went to, and the number of that move. */
+  found?: { path: string; go: number };
   /** The block's threads that are on a line of one of its files. */
   threads: readonly CommentThread[];
   wiring: DiffThreads;
@@ -257,6 +247,7 @@ export function DiffBlock({
           path={path}
           file={diffs.get(path)}
           loading={loading}
+          found={found?.path === path ? found.go : undefined}
           threads={lines.get(path) ?? NONE}
           wiring={wiring}
         />

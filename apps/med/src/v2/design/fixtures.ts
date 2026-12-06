@@ -628,7 +628,9 @@ export const SAMPLE_DASHBOARD: DashboardSpec = {
 export const SAMPLE_COMMENTED_DOCUMENT = [
   "# Comments that live in the file",
   "",
-  "A comment on a Markdown file is part of the file. The words it is about carry a short mark, and the thread is at the end.",
+  // Two lines of the file are one paragraph: find reads the line's end as a space.
+  "A comment on a Markdown file is part of the file.",
+  "The words it is about carry a short mark, and the thread is at the end.",
   "",
   "## Why",
   "",
@@ -666,6 +668,11 @@ export const SAMPLE_COMMENTED_DOCUMENT = [
   "## What is next",
   "",
   "Find in the page, a comment from a selection, and a review as one of these files.",
+  "",
+  "```ts",
+  "// The threads of a file, by the id of each.",
+  "const threads = new Map(readComments(markdown).threads.map((thread) => [thread.id, thread]));",
+  "```",
   "",
   "[^c1]: **You** · 6 Dec 09:14",
   "    Does an agent keep the mark when it rewrites the whole sentence?",

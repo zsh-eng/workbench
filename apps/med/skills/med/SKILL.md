@@ -69,6 +69,13 @@ only where it saves review time (`kind`: `note`, `suggestion`, `risk`,
   questions without editing code; reply inline with `med reply <id> <<'END'`
   (add `--resolve` when the comment is on a file outside the review diff).
   After applying requests, hand off a new version with `med review create`.
+- **Review files (a message gives you the path of a `.md` file of a review)**:
+  the review is that one Markdown file. Each comment thread is a footnote at
+  its end (`[^c1]: path:line · **Name** · time`, then the lines of the thread,
+  set in by four spaces). Answer in the thread, not with `med reply`: after
+  its last line, a blank line, `**Your name** · day and time`, then your
+  answer, set in by four spaces. Say what you changed. Change no other line
+  of the file.
 - **Pull requests (only when asked)**: read `med pr template --repo <root>`,
   create with `gh pr create`, link with `med review update --key <key> --pr <url>`
   (or `med thread pr <id> <url>` to attach an existing PR).

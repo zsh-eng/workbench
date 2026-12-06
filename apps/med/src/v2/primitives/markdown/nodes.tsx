@@ -11,6 +11,7 @@ import {
 } from "@/v2/behaviors/markdown";
 import { Formula } from "@/v2/primitives/markdown/Formula";
 import { MermaidDiagram } from "@/v2/primitives/markdown/MermaidDiagram";
+import { useCodeTokens } from "@/v2/primitives/markdown/use-code-tokens";
 import { tooltip } from "@/v2/primitives/Tooltip";
 import { V2Icon } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
@@ -184,8 +185,44 @@ function codeBlock(node: MarkdownElement, key: number, flush: boolean): ReactNod
       <div data-md-skip {...stylex.props(text.mono, styles.codeLanguage)}>
         {language}
       </div>
-      <pre {...stylex.props(text.mono, styles.codeSource)}>{source}</pre>
+      <CodeSource source={source} language={language} />
     </div>
+  );
+}
+
+/**
+ * A code block's lines, in the colours of Pierre's highlighter: the text
+ * alone until the language is loaded. The words are the same in both, so a
+ * selection and a match of find are at the same place.
+ */
+function CodeSource({ source, language }: { source: string; language: string }) {
+  const lines = useCodeTokens(source, language);
+  return (
+    <pre {...stylex.props(text.mono, styles.codeSource)}>
+      {lines
+        ? lines.map((line, at) => (
+            // A line keeps its place in a block that grows at its end.
+            // oxlint-disable-next-line react/no-array-index-key
+            <Fragment key={at}>
+              {at > 0 && "\n"}
+              {line.map((token, part) => (
+                <span
+                  // oxlint-disable-next-line react/no-array-index-key
+                  key={part}
+                  {...stylex.props(
+                    token.color !== undefined && styles.token(token.color),
+                    token.italic && styles.tokenItalic,
+                    token.bold && styles.tokenBold,
+                    token.underline && styles.tokenUnderline,
+                  )}
+                >
+                  {token.text}
+                </span>
+              ))}
+            </Fragment>
+          ))
+        : source}
+    </pre>
   );
 }
 
@@ -597,6 +634,10 @@ const styles = stylex.create({
     fontSize: 11,
     color: tokens.faint,
   },
+  token: (color: string) => ({ color }),
+  tokenItalic: { fontStyle: "italic" },
+  tokenBold: { fontWeight: 600 },
+  tokenUnderline: { textDecorationLine: "underline" },
   codeSource: {
     marginBlock: 0,
     marginInline: 0,

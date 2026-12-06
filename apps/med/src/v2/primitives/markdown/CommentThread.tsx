@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
+import { plainWords } from "@/v2/behaviors/document-page";
 import { promptMarkdown } from "@/v2/behaviors/markdown";
 import {
   anchorText,
@@ -29,13 +30,18 @@ function Head({ message }: { message: CommentMessage }) {
   );
 }
 
-/** A message's words: plain text, or Markdown when it holds some. */
+/**
+ * A message's words: plain text, or Markdown when it holds some. Find in the
+ * page reads a thread's words only (`data-find-words`): not a name or a time.
+ */
 function Body({ body }: { body: string }) {
   const markdown = promptMarkdown(body);
   return markdown === undefined ? (
-    <div {...stylex.props(styles.body)}>{body}</div>
+    <div data-find-words {...stylex.props(styles.body)}>
+      {body}
+    </div>
   ) : (
-    <div {...stylex.props(styles.bodyMarkdown)}>
+    <div data-find-words {...stylex.props(styles.bodyMarkdown)}>
       <MarkdownSurface markdown={markdown} kind="reply" />
     </div>
   );
@@ -47,6 +53,8 @@ export interface CommentThreadProps {
   active: boolean;
   /** The thread closed just now: its line takes the focus back. */
   takesFocus?: boolean;
+  /** Find opened the thread for a match: the focus stays in the find bar. */
+  found?: boolean;
   onOpen: (id: string) => void;
   onClose: () => void;
   /** The focus left the line that took it back. */
@@ -65,6 +73,7 @@ export function CommentThreadView({
   thread,
   active,
   takesFocus = false,
+  found = false,
   onOpen,
   onClose,
   onFocusLeft,
@@ -99,7 +108,9 @@ export function CommentThreadView({
         ) : (
           <>
             <span {...stylex.props(styles.head)}>{first && <Head message={first} />}</span>
-            <span {...stylex.props(styles.preview, styles.previewNarrow)}>{first?.body}</span>
+            <span data-find-words {...stylex.props(styles.preview, styles.previewNarrow)}>
+              {first && plainWords(first.body)}
+            </span>
             {replies > 0 && (
               <span {...stylex.props(styles.replies)}>
                 {replies} {replies === 1 ? "reply" : "replies"}
@@ -121,7 +132,7 @@ export function CommentThreadView({
     // it, and the next Tab is its first control.
     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
     <div
-      ref={focusWhenShown}
+      ref={found ? undefined : focusWhenShown}
       role="group"
       tabIndex={-1}
       data-comment-thread={thread.id}
@@ -140,7 +151,11 @@ export function CommentThreadView({
             {anchorText(thread.anchor)}
           </div>
         )}
-        {thread.quote && <pre {...stylex.props(text.mono, styles.quote)}>{thread.quote}</pre>}
+        {thread.quote && (
+          <pre data-find-words {...stylex.props(text.mono, styles.quote)}>
+            {thread.quote}
+          </pre>
+        )}
         {thread.messages.map((message, at) => (
           // A thread only grows at its end: a message keeps its place.
           // oxlint-disable-next-line react/no-array-index-key

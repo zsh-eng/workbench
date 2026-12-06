@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { changedLines, codeOf, diffsOfPatch, quoteOf, showsLine } from "@/v2/behaviors/diff-lines";
+import { parseUnifiedPatchToDiffFiles } from "@/v2/app/daemon-adapter";
+import { patchOfFiles } from "@/v2/behaviors/diff";
+import {
+  changedLines,
+  codeOf,
+  diffsOfPatch,
+  diffsOfPatchAfter,
+  quoteOf,
+  showsLine,
+} from "@/v2/behaviors/diff-lines";
+import { SAMPLE_DIFF_FILES } from "@/v2/design/fixtures";
 import { pageOf } from "@/v2/behaviors/document-page";
 import { SAMPLE_REVIEW_FILE, SAMPLE_REVIEW_PATCH } from "@/v2/design/review-fixture";
 import { frontMatter, parseMarkdown } from "@/v2/behaviors/markdown";
@@ -270,6 +280,36 @@ describe("a review file as a page", () => {
     expect(page.outline.flatMap((item) => item.files)).toEqual([]);
   });
 
+  it("gives the files before the first section, so a review with no section has its files", () => {
+    const text = [
+      "---",
+      "repo: tide",
+      "---",
+      "",
+      "# A change",
+      "",
+      "```diff",
+      "README.md",
+      "src/a.ts",
+      "```",
+      "",
+      "## Tests",
+      "",
+      "```diff",
+      "tests/a.test.ts",
+      "```",
+      "",
+    ].join("\n");
+    const page = pageOf(parseMarkdown(text, READ), { review: true });
+    expect(page.files.map((file) => file.path)).toEqual(["README.md", "src/a.ts"]);
+    expect(page.rows[page.files[0]!.row]!.diff).toEqual(["README.md", "src/a.ts"]);
+    expect(page.outline.map((item) => item.files.map((file) => file.path))).toEqual([
+      ["tests/a.test.ts"],
+    ]);
+    // A page that has no diffs has no such files.
+    expect(pageOf(parseMarkdown(text, READ)).files).toEqual([]);
+  });
+
   it("reads the fields, and every block keeps its line", () => {
     const text = review();
     const document = parseMarkdown(text, READ);
@@ -388,6 +428,72 @@ describe("the design page's review", () => {
       added: 14,
       removed: 0,
     });
+  });
+});
+
+describe("a patch that comes again", () => {
+  it("keeps the object of each file whose part of the patch is the same", () => {
+    const first = diffsOfPatchAfter(SAMPLE_REVIEW_PATCH);
+    expect([...first.diffs.keys()]).toEqual([...diffsOfPatch(SAMPLE_REVIEW_PATCH).keys()]);
+    // The same patch: every file is the same object.
+    const same = diffsOfPatchAfter(SAMPLE_REVIEW_PATCH, first);
+    for (const [path, file] of first.diffs) expect(same.diffs.get(path)).toBe(file);
+    // One line of one file changes: that file is read again, the others are not.
+    const changed = SAMPLE_REVIEW_PATCH.replace(
+      "+    await rename(draft, file);",
+      "+    await rename(draft, file); // one step",
+    );
+    expect(changed).not.toBe(SAMPLE_REVIEW_PATCH);
+    const next = diffsOfPatchAfter(changed, first);
+    const store = "src/host/thread-store.ts";
+    expect(next.diffs.get(store)).not.toBe(first.diffs.get(store));
+    expect(codeOf(next.diffs.get(store)!, "new", 45)).toBe(
+      "    await rename(draft, file); // one step",
+    );
+    const others = [...first.diffs].filter(([path]) => path !== store);
+    expect(others.length).toBeGreaterThan(1);
+    for (const [path, file] of others) expect(next.diffs.get(path)).toBe(file);
+    // A file that left the patch is gone, and no patch has no files.
+    const less = diffsOfPatchAfter(changed.slice(changed.indexOf("diff --git", 1)), next);
+    expect(less.diffs.size).toBe(next.diffs.size - 1);
+    expect(diffsOfPatchAfter("", next).diffs.size).toBe(0);
+  });
+
+  it("names each file as the list of files does: a space, a name that is not ASCII, a new name", () => {
+    const part = (a: string, b: string, more = "") =>
+      `diff --git ${a} ${b}\n${more}--- ${a}\n+++ ${b}${/ /.test(b) && !b.startsWith('"') ? "\t" : ""}\n@@ -1 +1 @@\n-old\n+new\n`;
+    const patch =
+      part("a/my file.txt", "b/my file.txt") +
+      part('"a/caf\\303\\251.md"', '"b/caf\\303\\251.md"') +
+      part(
+        "a/old.txt",
+        "b/new.txt",
+        "similarity index 50%\nrename from old.txt\nrename to new.txt\n",
+      ) +
+      part("a/src/plain.ts", "b/src/plain.ts");
+    const listed = parseUnifiedPatchToDiffFiles(patch).map((file) => file.path);
+    expect(listed).toEqual(["my file.txt", "café.md", "new.txt", "src/plain.ts"]);
+    const { diffs } = diffsOfPatchAfter(patch);
+    expect(listed.filter((path) => !diffs.has(path))).toEqual([]);
+  });
+
+  it("makes a patch of sample files that Pierre reads as the same lines", () => {
+    const diffs = diffsOfPatch(patchOfFiles(SAMPLE_DIFF_FILES));
+    expect([...diffs.keys()]).toEqual(SAMPLE_DIFF_FILES.map((file) => file.path));
+    for (const file of SAMPLE_DIFF_FILES) {
+      const diff = diffs.get(file.path)!;
+      expect(changedLines(diff)).toEqual({
+        added: file.lines.filter((line) => line.kind === "add").length,
+        removed: file.lines.filter((line) => line.kind === "del").length,
+      });
+      for (const line of file.lines)
+        expect(
+          line.kind === "del"
+            ? codeOf(diff, "old", line.oldLine!)
+            : codeOf(diff, "new", line.newLine!),
+        ).toBe(line.text);
+    }
+    expect(diffs.get(SAMPLE_DIFF_FILES[1]!.path)!.type).toBe("new");
   });
 });
 

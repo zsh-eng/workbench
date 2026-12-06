@@ -8,7 +8,6 @@ import * as stylex from "@stylexjs/stylex";
  * (`[stylex.when.ancestor(":hover", sidebarRow)]`).
  */
 export const commentCard = stylex.defineMarker();
-export const diffLine = stylex.defineMarker();
 export const sidebarRow = stylex.defineMarker();
 export const sidebarToggle = stylex.defineMarker();
 export const threadReply = stylex.defineMarker();

@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
+import { memo } from "react";
 import type { ReviewAs } from "@/v2/app/types";
 import type { GuidedReview } from "@/v2/app/use-guided-review";
 import type { ReviewFileView } from "@/v2/app/use-review-file";
@@ -18,6 +19,8 @@ interface ReviewPanelProps {
   file: ReviewFileView;
   as: ReviewAs;
   onAs: (as: ReviewAs) => void;
+  /** The panel fills the workspace: the thread is out of view, and ⌘F is the file's. */
+  expanded: boolean;
   /** The thread has an agent session: a comment can be sent to it. */
   isSession: boolean;
   /** The agent's name, as in "Send to Claude". */
@@ -47,7 +50,7 @@ const fileMessage = (path: string) =>
  * page is as high as it and scrolls itself.
  */
 export function ReviewPanel(props: ReviewPanelProps) {
-  const { file, as, onAs, isSession, agentLabel, inbox, onNotice } = props;
+  const { file, as, onAs, expanded, isSession, agentLabel, inbox, onNotice } = props;
   const { path } = file;
   return (
     <>
@@ -86,31 +89,68 @@ export function ReviewPanel(props: ReviewPanelProps) {
           </button>
         )}
       </div>
-      {as === "file" ? <FileView file={file} /> : <GuideView {...props} />}
+      {as === "file" ? (
+        <FileView
+          none={props.review.activeReviewId === null}
+          failure={file.failure}
+          text={file.text}
+          diffs={file.diffs}
+          diffsLoading={file.diffsLoading}
+          change={file.change}
+          alone={expanded}
+        />
+      ) : (
+        <GuideView {...props} />
+      )}
     </>
   );
 }
 
-function FileView({ file }: { file: ReviewFileView }) {
-  if (file.failure !== undefined)
-    return <div {...stylex.props(styles.message, styles.messageFile)}>{file.failure}</div>;
-  if (file.text === undefined)
+/**
+ * The file's page. Its props are the file's parts, each the same value while
+ * it says the same: the page is not made again when the thread beside it
+ * draws again, which it does for each part of an agent's answer.
+ */
+const FileView = memo(function FileView({
+  none,
+  failure,
+  text,
+  diffs,
+  diffsLoading,
+  change,
+  alone,
+}: Pick<ReviewFileView, "failure" | "text" | "diffs" | "diffsLoading" | "change"> & {
+  /** The thread has no review. */
+  none: boolean;
+  alone: boolean;
+}) {
+  if (none)
+    return (
+      <div {...stylex.props(styles.message, styles.messageFile)}>
+        No review attached to this thread.
+      </div>
+    );
+  if (failure !== undefined)
+    return <div {...stylex.props(styles.message, styles.messageFile)}>{failure}</div>;
+  if (text === undefined)
     return <div {...stylex.props(styles.message, styles.messageFile)}>Loading review…</div>;
   return (
     <div data-slot="review-file" {...stylex.props(styles.file)}>
       <DocumentView
-        markdown={file.text}
-        diffs={file.diffs}
-        diffsLoading={file.diffsLoading}
-        onChange={file.change}
+        markdown={text}
+        diffs={diffs}
+        diffsLoading={diffsLoading}
+        takesFind={alone}
+        onChange={change}
       />
     </div>
   );
-}
+});
 
 function GuideView({ review, isSession, inbox, onNotice }: ReviewPanelProps) {
   const {
     guidedReview,
+    guidedDiffs,
     noteContext,
     displayedAgentComments,
     toggleNoteResolved,
@@ -126,12 +166,19 @@ function GuideView({ review, isSession, inbox, onNotice }: ReviewPanelProps) {
   return (
     <GuidedReviewView
       review={guidedReview}
+      diffs={guidedDiffs}
       agentComments={displayedAgentComments}
-      onAddAgentComment={(path, line, body) => {
+      onAddAgentComment={({ path, line, endLine, side }, body) => {
         if (noteContext) {
           void persistNoteMutation({
             type: "add",
-            note: { path, side: "new", line, text: body },
+            note: {
+              path,
+              side: side ?? "new",
+              line,
+              ...(endLine !== undefined && { endLine }),
+              text: body,
+            },
           });
         } else {
           dispatchLocalComments({
@@ -139,6 +186,8 @@ function GuideView({ review, isSession, inbox, onNotice }: ReviewPanelProps) {
             id: `ac-${Date.now()}`,
             path,
             line,
+            ...(endLine !== undefined && { endLine }),
+            ...(side && { side }),
             body,
             createdAt: "just now",
           });
@@ -169,7 +218,7 @@ function GuideView({ review, isSession, inbox, onNotice }: ReviewPanelProps) {
             type: "add",
             note: {
               path: parent.path,
-              side: "new",
+              side: parent.side ?? "new",
               line: parent.line,
               text: body,
               parentId: parent.id,
