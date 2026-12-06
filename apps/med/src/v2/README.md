@@ -110,6 +110,7 @@ bun run typecheck
 bunx oxlint src/v2 tests/v2 && bunx oxfmt --check src/v2 tests/v2
 bunx vitest run --project unit tests/v2
 bun run v2:build                       # into .test-artifacts/v2/dist
+bun run v2:serve                       # the window on the demo world, to look at by hand (port 6440)
 bun run v2:check                       # 56 browser checks of the window on the demo world
 bun run v2:shots --out <dir>           # every view, both themes, on the demo world
 bun run v2:shots --compare <a> <b>     # pixel differences between two runs
