@@ -85,6 +85,7 @@ const still = async (name) => {
 const button = (name) => page.getByRole("button", { name, exact: true });
 /** The window's pages, by their name in a file and their footer row. */
 const V2_PAGES = [
+  ["pulls", "Pull requests"],
   ["dashboards", "Dashboards"],
   ["usage", "Usage"],
   ["settings", "Settings"],

@@ -47,6 +47,10 @@ const dark = {
   fillStrong: `color-mix(in srgb, ${DARK_TEXT} 9%, transparent)`,
   accentLine: `color-mix(in srgb, ${DARK_ACCENT} 45%, transparent)`,
 
+  // The words that a comment is about, and those of the open thread.
+  mark: "rgb(255 200 40 / 0.17)",
+  markOn: "rgb(255 200 40 / 0.36)",
+
   // Comment surfaces: the agent's and GitHub's.
   agentBg: "#151517",
   ghBg: "#14171c",
@@ -104,6 +108,9 @@ const light = {
   fill: `color-mix(in srgb, ${LIGHT_TEXT} 5%, transparent)`,
   fillStrong: `color-mix(in srgb, ${LIGHT_TEXT} 9%, transparent)`,
   accentLine: `color-mix(in srgb, ${LIGHT_ACCENT} 45%, transparent)`,
+
+  mark: "rgb(255 196 0 / 0.24)",
+  markOn: "rgb(255 186 0 / 0.5)",
 
   agentBg: "#f6f6f6",
   ghBg: "#ffffff",

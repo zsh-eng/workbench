@@ -6,6 +6,7 @@ import { Button, IconButton } from "@/v2/primitives/controls";
 import { Page, PageHeading, PageSection } from "@/v2/primitives/Page";
 import { tooltip } from "@/v2/primitives/Tooltip";
 import { V2Icon } from "@/v2/theme/icons";
+import { motion } from "@/v2/theme/shared";
 import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 import { useDocumentTitle } from "@/web/data/document-title";
 import { relativeTime } from "@/web/data/relative-time";
@@ -38,13 +39,8 @@ export function DashboardList({ onOpen }: { onOpen: (id: string) => void }) {
           </>
         }
       >
-        <IconButton
-          aria-label="Find dashboards again"
-          aria-busy={busy}
-          onClick={read}
-          xstyle={busy && styles.busy}
-        >
-          <V2Icon name="refresh" size={14} />
+        <IconButton aria-label="Find dashboards again" aria-busy={busy} onClick={read}>
+          <V2Icon name="refresh" size={14} xstyle={busy && motion.spin} />
         </IconButton>
       </PageHeading>
       {error && (
@@ -96,16 +92,8 @@ export function DashboardList({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } });
-
 const styles = stylex.create({
   code: { fontFamily: font.mono, fontSize: 12.5 },
-  busy: {
-    animationName: { default: spin, "@media (prefers-reduced-motion: reduce)": "none" },
-    animationDuration: "0.9s",
-    animationTimingFunction: "linear",
-    animationIterationCount: "infinite",
-  },
   problem: { margin: 0, marginTop: 24, color: tokens.red, fontSize: 13 },
   empty: { marginTop: 44 },
   emptyTitle: { margin: 0, fontSize: 15, fontWeight: 550 },

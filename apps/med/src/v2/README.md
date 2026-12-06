@@ -14,31 +14,17 @@ file has the rules for code in this folder.
 | `design/`     | The `/design` workbench: every primitive on fixtures.            | all of the above               |
 | `app/`        | The `/v2` window: host data (`@/web/data`, `@/shared`) to props. | all of the above, `@/web/data` |
 
-Only `app/`, `theme/icons.tsx` and `behaviors/markdown.ts` import from outside
-`v2`. `behaviors/markdown.ts` is the adapter of Med's one Markdown parser,
-Pierre Words (`@/web/markdown/words`), which is pure.
+Only `app/`, `theme/icons.tsx`, `theme/code.ts` and four files of
+`behaviors/` import from outside `v2`:
 
-## Markdown
-
-`MarkdownSurface` draws all Markdown: a thread's messages, a review's prose,
-a pull request's description, a note. It draws what classic Med draws.
-
-- `behaviors/markdown.ts` parses (`parseMarkdown`): blocks, each with a
-  `signature` (what it draws) and a `key` (which block it is), and headings.
-- `primitives/markdown/nodes.tsx` draws a block's nodes, one StyleX style for
-  each tag. Add a tag there; do not write HTML into the page.
-- A block is drawn again only when its signature changes. So a block takes
-  plain values, never a callback: a link says what it opens in a `data-md-*`
-  attribute and the surface's one click handler opens it.
-- A block's key is its tag and its number among the blocks of that tag. A
-  reply that streams keeps the key of the block that grows.
-- What the user typed is plain text unless it holds Markdown
-  (`promptMarkdown`), as in classic Med.
-- `behaviors/markdown-comments.ts` reads and writes comments that a Markdown
-  file holds. No surface draws them yet.
-- `Formula` is the one place with `dangerouslySetInnerHTML`: KaTeX's markup.
-
-## Imports
+- `behaviors/markdown.ts` is the adapter of Med's one Markdown parser, Pierre
+  Words (`@/web/markdown/words`), which is pure.
+- `behaviors/markdown-comments.ts`, `behaviors/diff-lines.ts` and
+  `behaviors/review-file.ts` give v2 the pure code of `@/shared` that the
+  host uses too, to write a review's file (`host/review-files.ts`): the
+  comment format, the reads of a diff, and the review file's writer.
+- `theme/code.ts` names classic's Pierre themes and its highlighter
+  (`@/web/pierre-theme`), so code has the same colours in both.
 
 Write `@/…` (it is `src/…`) for every import: `@/v2/primitives/controls`.
 The linter refuses `../`.
@@ -46,7 +32,8 @@ The linter refuses `../`.
 One place mounts classic components: the Dashboards page
 (`app/pages/dashboards/`) draws its panels with classic's charts, time picker
 and History menu until v2 has its own ([PROGRESS.md](PROGRESS.md), Pages from
-classic Med).
+classic Med). For them, `app/use-dashboards.ts` imports classic's theme
+controller (`@/web/themes`).
 
 ## Styles
 
@@ -109,7 +96,7 @@ one of these, in this order:
    honest; a dependency that is only a trigger gets a
    `// oxlint-disable-next-line react/exhaustive-effect-dependencies -- reason`.
 
-`src/v2` has 28 effects, in 15 `use-*.ts` modules. Keep the number low.
+`src/v2` has 33 effects, in 18 `use-*.ts` modules. Keep the number low.
 
 ## Lint
 
@@ -143,7 +130,7 @@ bunx vitest run --project unit tests/v2
 bun run v2:build                       # into .test-artifacts/v2/dist
 bun run v2:dev                         # the window from source, hot reload, on your own Med data (port 6442)
 bun run v2:serve                       # the window on the demo world, to look at by hand (port 6440)
-bun run v2:check                       # 112 browser checks of the window on the demo world
+bun run v2:check                       # 156 browser checks of the window on the demo world
 bun run v2:shots --out <dir>           # every view, both themes, on the demo world
 bun run v2:shots --compare <a> <b>     # pixel differences between two runs
 ```

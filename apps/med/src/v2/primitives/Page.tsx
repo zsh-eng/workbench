@@ -57,16 +57,19 @@ export function PageSection({
   title,
   count,
   note,
+  role,
   children,
 }: {
   title: string;
   count?: ReactNode;
   /** A line under the name that says what the section is for. */
   note?: ReactNode;
+  /** `group`: a part of a list, as a list box's options are. */
+  role?: "group";
   children: ReactNode;
 }) {
   return (
-    <section aria-label={title} {...stylex.props(styles.section)}>
+    <section role={role} aria-label={title} {...stylex.props(styles.section)}>
       <h2 {...stylex.props(styles.sectionTitle, note !== undefined && styles.sectionTitleNoted)}>
         {title}
         {count !== undefined && <span {...stylex.props(styles.count)}>{count}</span>}

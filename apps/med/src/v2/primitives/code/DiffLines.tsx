@@ -1,0 +1,94 @@
+import type { DiffLineAnnotation, FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
+import { FileDiff, type FileDiffOptions } from "@pierre/diffs/react";
+import * as stylex from "@stylexjs/stylex";
+import { useMemo, type ReactNode } from "react";
+import { CODE_HIGHLIGHTER, CODE_THEMES } from "@/v2/theme/code";
+import { useScopeTheme } from "@/v2/theme/ThemeScope";
+import { font, tokens } from "@/v2/theme/tokens.stylex";
+
+/**
+ * The lines of one file's diff, drawn by Pierre: the same renderer as classic
+ * Med's Changes. It has no header; the place that shows it names the file.
+ *
+ * Pierre draws again only for a new `file`, new `annotations` or new options,
+ * so give it the same objects while they say the same, and one `onLines` for
+ * the life of the view.
+ */
+export function DiffLines<Annotation>({
+  file,
+  annotations,
+  renderAnnotation,
+  selected,
+  onLines,
+}: {
+  file: FileDiffMetadata;
+  /** What is under a line: a comment thread, for example. */
+  annotations?: DiffLineAnnotation<Annotation>[];
+  renderAnnotation?: (annotation: DiffLineAnnotation<Annotation>) => ReactNode;
+  /** The lines to show as chosen: those of a comment that the reader writes. */
+  selected?: SelectedLineRange | null;
+  /** The reader chose lines with the control beside a line's number. */
+  onLines?: (range: SelectedLineRange) => void;
+}) {
+  const theme = useScopeTheme();
+  const options = useMemo<FileDiffOptions<Annotation, undefined>>(
+    () => ({
+      theme: CODE_THEMES,
+      themeType: theme,
+      preferredHighlighter: CODE_HIGHLIGHTER,
+      diffStyle: "unified",
+      overflow: "scroll",
+      diffIndicators: "bars",
+      lineDiffType: "word-alt",
+      hunkSeparators: "line-info",
+      disableFileHeader: true,
+      enableGutterUtility: Boolean(onLines),
+      onGutterUtilityClick: onLines,
+      unsafeCSS: `[data-utility-button]::before { inset: 0; }
+        [data-separator-content] { font-size: 11.5px; letter-spacing: 0.01em; }`,
+    }),
+    [theme, onLines],
+  );
+  return (
+    <div data-slot="diff-lines" {...stylex.props(styles.surface)}>
+      <FileDiff<Annotation>
+        fileDiff={file}
+        options={options}
+        lineAnnotations={annotations}
+        selectedLines={selected ?? null}
+        renderAnnotation={renderAnnotation}
+      />
+    </div>
+  );
+}
+
+// A changed line's colour on the canvas, with no alpha: the numbers stay over
+// the code when a long line scrolls under them.
+const tint = (colour: string, share: number) =>
+  `color-mix(in srgb, ${colour} ${share}%, ${tokens.canvas})`;
+
+const styles = stylex.create({
+  // Pierre's variables, from v2's tokens: they pass into its shadow root.
+  surface: {
+    minWidth: 0,
+    "--diffs-font-family": font.mono,
+    "--diffs-font-size": "12.5px",
+    "--diffs-line-height": "21px",
+    "--diffs-header-font-family": font.ui,
+    "--diffs-bg-context-override": tokens.canvas,
+    "--diffs-bg-context-gutter-override": tokens.canvas,
+    "--diffs-bg-separator-override": tint(tokens.text, 3.5),
+    "--diffs-bg-buffer-override": tint(tokens.text, 2),
+    "--diffs-fg-number-override": tokens.faint,
+    "--diffs-addition-color-override": tokens.green,
+    "--diffs-deletion-color-override": tokens.red,
+    "--diffs-bg-addition-override": tint(tokens.green, 12),
+    "--diffs-bg-addition-number-override": tint(tokens.green, 12),
+    "--diffs-bg-addition-emphasis-override": tint(tokens.green, 28),
+    "--diffs-bg-deletion-override": tint(tokens.red, 11),
+    "--diffs-bg-deletion-number-override": tint(tokens.red, 11),
+    "--diffs-bg-deletion-emphasis-override": tint(tokens.red, 26),
+    "--diffs-bg-selection-override": tint(tokens.accent, 14),
+    "--diffs-bg-selection-number-override": tint(tokens.accent, 20),
+  },
+});

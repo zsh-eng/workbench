@@ -59,7 +59,15 @@ export type V2IconName =
   | "settings"
   | "usage"
   | "repo"
-  | "fork";
+  | "fork"
+  | "pr-draft"
+  | "pr-approved"
+  | "pr-in-review"
+  | "conflict"
+  | "checks-pass"
+  | "checks-fail"
+  | "checks-running"
+  | "codex";
 
 const MAP: Record<V2IconName, IconName> = {
   "sidebar-left": "panelLeft",
@@ -108,6 +116,14 @@ const MAP: Record<V2IconName, IconName> = {
   usage: "usage",
   repo: "repository",
   fork: "fork",
+  "pr-draft": "draft",
+  "pr-approved": "approved",
+  "pr-in-review": "inReview",
+  conflict: "conflict",
+  "checks-pass": "checkCircle",
+  "checks-fail": "ciFailed",
+  "checks-running": "inProgress",
+  codex: "codex",
 };
 
 interface V2IconProps {

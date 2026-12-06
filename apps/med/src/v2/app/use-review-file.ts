@@ -1,0 +1,231 @@
+import type { FileDiffMetadata } from "@pierre/diffs";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { z } from "zod";
+import { diffsOfPatch } from "@/v2/behaviors/diff-lines";
+import type { DocumentEdit } from "@/v2/behaviors/document-edit";
+import { createApi, HttpError, reviewSchema } from "@/web/data/api";
+import { readBrowserToken } from "@/web/data/auth";
+import { browserFetch } from "@/web/data/live";
+
+const stateSchema = z.object({ text: z.string(), hash: z.string(), path: z.string() });
+const fileSchema = stateSchema.extend({ target: z.string(), version: z.number() });
+const readSchema = z.union([z.object({ same: z.literal(true), hash: z.string() }), fileSchema]);
+
+type ReviewFile = z.infer<typeof fileSchema>;
+
+/** How often the window asks if the file has a new text: an agent edits it on the disk. */
+const ASK_EVERY = 2000;
+/** How many times an edit is made again on a newer text before it is given up. */
+const TRIES = 4;
+/** How long after a failed read of the diffs they are read again. */
+const DIFFS_AGAIN = 4000;
+const NO_DIFFS: ReadonlyMap<string, FileDiffMetadata> = new Map();
+
+interface Shown {
+  reviewId: string;
+  /** The file as the host has it. */
+  file?: ReviewFile;
+  /** The text with the reader's edits that the host does not have yet. */
+  ahead?: string;
+  /** Why the review has no file to show. */
+  failure?: string;
+}
+
+/**
+ * A review as its Markdown file (`@/shared/review-file`), from the host, for
+ * the review `reviewId`: nothing is read while it is null.
+ *
+ * The file is the place of the review's comments, and an agent edits it on
+ * the disk, so the window asks for a new text often, with the hash of the
+ * text that it has: the host sends the text only when it changed.
+ *
+ * `change` shows the reader's edit at once and writes it. Edits are written
+ * one at a time. An edit comes with the text that it was made on: when the
+ * file has another text by then, the edit is made again on that text, so the
+ * other writer's lines stay.
+ */
+export function useReviewFile(reviewId: string | null, onNotice: (message: string | null) => void) {
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [diffs, setDiffs] = useState<{
+    of: string;
+    files: ReadonlyMap<string, FileDiffMetadata>;
+  } | null>(null);
+  // The file as the host has it, for the writes: they do not wait for a render.
+  const host = useRef<{ reviewId: string; file: ReviewFile } | null>(null);
+  // The writes, one after the other, and how many are not done.
+  const writes = useRef<Promise<void>>(Promise.resolve());
+  const waiting = useRef(0);
+  // Counts the writes: a read that started before a write ended is old.
+  const written = useRef(0);
+
+  const current = shown && shown.reviewId === reviewId ? shown : null;
+  const file = current?.file;
+
+  useEffect(() => {
+    if (!reviewId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const api = createApi(browserFetch, readBrowserToken());
+    const url = `/api/reviews/${encodeURIComponent(reviewId)}/file`;
+    let asking = false;
+    const ask = async () => {
+      // A write gives the file's new text: no read while one is on its way.
+      if (asking || waiting.current > 0 || document.hidden) return;
+      asking = true;
+      const at = written.current;
+      const had = host.current?.reviewId === reviewId ? host.current.file : undefined;
+      try {
+        const answer = await api.json(
+          had ? `${url}?known=${encodeURIComponent(had.hash)}` : url,
+          readSchema,
+          { signal },
+        );
+        if (signal.aborted || at !== written.current || waiting.current > 0) return;
+        if ("same" in answer) {
+          // The page can show another review's failure: this review's file is still good.
+          if (had)
+            setShown((previous) =>
+              previous?.reviewId === reviewId && previous.file ? previous : { reviewId, file: had },
+            );
+          return;
+        }
+        host.current = { reviewId, file: answer };
+        setShown({ reviewId, file: answer });
+      } catch (error) {
+        if (signal.aborted) return;
+        // A file that showed stays when a later read fails: the next one can be good.
+        if (host.current?.reviewId === reviewId) return;
+        setShown({
+          reviewId,
+          failure:
+            error instanceof HttpError && error.code === "review-file-missing"
+              ? "This review has no change to show."
+              : error instanceof Error
+                ? error.message
+                : "Could not read the review's file.",
+        });
+      } finally {
+        asking = false;
+      }
+    };
+    void ask();
+    const timer = window.setInterval(() => void ask(), ASK_EVERY);
+    // The reader comes back to the window: the file can be new.
+    const back = () => void ask();
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [reviewId]);
+
+  // The change's diffs: read once for a version of a review, and again
+  // after a read that failed.
+  const target = file?.target;
+  const version = file?.version;
+  const diffsOf = reviewId && target !== undefined ? `${reviewId}:${target}:${version}` : null;
+  const [failed, setFailed] = useState(0);
+  useEffect(() => {
+    if (!reviewId || target === undefined || !diffsOf) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer = 0;
+    const api = createApi(browserFetch, readBrowserToken());
+    void api
+      .json(
+        `/api/reviews/${encodeURIComponent(reviewId)}/targets/${encodeURIComponent(target)}/review`,
+        reviewSchema,
+        { signal },
+      )
+      .then((review) => {
+        if (!signal.aborted) setDiffs({ of: diffsOf, files: diffsOfPatch(review.patch) });
+      })
+      .catch((error: unknown) => {
+        if (signal.aborted) return;
+        // The first failure tells the reader; each one tries again.
+        if (failed === 0)
+          onNotice(error instanceof Error ? error.message : "Could not read the review's diffs.");
+        timer = window.setTimeout(() => setFailed((count) => count + 1), DIFFS_AGAIN);
+      });
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [reviewId, target, diffsOf, failed, onNotice]);
+
+  const change = useCallback(
+    /** `next` is the edit `again`, made on `base`: the text on the page. */
+    (next: string, again: DocumentEdit, base: string) => {
+      if (!reviewId || host.current?.reviewId !== reviewId) return;
+      setShown((previous) =>
+        previous?.reviewId === reviewId && previous.file ? { ...previous, ahead: next } : previous,
+      );
+      waiting.current++;
+      const api = createApi(browserFetch, readBrowserToken());
+      const url = `/api/reviews/${encodeURIComponent(reviewId)}/file`;
+      /** Writes the edit. Gives why it could not be written, if so. */
+      const send = async (): Promise<string | undefined> => {
+        try {
+          for (let tries = 0; ; tries++) {
+            const before = host.current;
+            if (before?.reviewId !== reviewId) return undefined;
+            // The hash names the host's text: `next` goes with it only when
+            // the edit was made on that text.
+            const text = before.file.text === base ? next : again(before.file.text);
+            if (text === undefined)
+              return "The review's file changed under your comment. It was not saved.";
+            try {
+              const state = await api.json(url, stateSchema, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text, hash: before.file.hash }),
+              });
+              if (host.current?.reviewId === reviewId)
+                host.current = { reviewId, file: { ...before.file, ...state } };
+              return undefined;
+            } catch (error) {
+              if (!(error instanceof HttpError && error.status === 409) || tries >= TRIES)
+                throw error;
+              // Another writer was first: its text, and the edit again on it.
+              // The text can be of a new version of the review.
+              const fresh = await api.json(url, fileSchema);
+              if (host.current?.reviewId === reviewId) host.current = { reviewId, file: fresh };
+            }
+          }
+        } catch (error) {
+          return error instanceof Error ? error.message : "Could not save the comment.";
+        }
+      };
+      const write = async () => {
+        const failure = await send();
+        written.current++;
+        waiting.current--;
+        const now = host.current;
+        // The last write is done: the page shows the file as the host has it.
+        if (waiting.current === 0 && now?.reviewId === reviewId)
+          setShown((previous) =>
+            previous?.reviewId === reviewId ? { reviewId, file: now.file } : previous,
+          );
+        if (failure) onNotice(failure);
+      };
+      writes.current = writes.current.then(write, write);
+    },
+    [reviewId, onNotice],
+  );
+
+  return {
+    /** The first read of the file is not done. */
+    loading: reviewId !== null && !current,
+    failure: current?.failure,
+    text: current?.ahead ?? file?.text,
+    /** Where the file is, for an agent to read and edit. */
+    path: file?.path,
+    /** An empty map while the diffs load: the page starts its workers with it. */
+    diffs: diffs && diffs.of === diffsOf ? diffs.files : NO_DIFFS,
+    diffsLoading: !(diffs && diffs.of === diffsOf),
+    change,
+  };
+}
+
+export type ReviewFileView = ReturnType<typeof useReviewFile>;

@@ -216,6 +216,10 @@ describe("comments that live in a Markdown file", () => {
     expect(at("link](https")).toMatchObject({ ok: false });
     expect(at("example.com).\n\nNext")).toMatchObject({ ok: false });
     expect(at("[a link](https://example.com)")).toMatchObject({ ok: true });
+    // Inline code whole, among the words, is words. An end inside it is not.
+    expect(at("See `code here` and")).toMatchObject({ ok: true });
+    expect(at("`code here`")).toMatchObject({ ok: true });
+    expect(at("here` and")).toMatchObject({ ok: false });
   });
 
   it("adds a comment on a block, and a second one shares its line", () => {

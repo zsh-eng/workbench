@@ -118,7 +118,7 @@ Candidates for the next window, in order. Each is a cleanup, not a feature:
 
 - [x] Tooltips: one fast tooltip for the window (`primitives/Tooltip.tsx`, `use-tooltip.ts`): 150 ms rest, at once after another one and on keyboard focus. Every icon button shows its name; no control has a native `title`.
 - [x] The sidebar toggle has classic Med's animated icon (`primitives/SidebarToggle.tsx`); its glyph starts where the rows' icons do.
-- [x] The sidebar's footer is classic Med's: Archived, Pull requests, Dashboards, Usage, Settings. Notes and Commands are not there (⌘K, the bar's palette button and the Notes panel have them). The pages after Archived move into the window one at a time ("Pages from classic Med"); until a page moves, its row is a link to classic Med's page.
+- [x] The sidebar's footer is classic Med's: Archived, Pull requests, Dashboards, Usage, Settings. Notes and Commands are not there (⌘K, the bar's palette button and the Notes panel have them). The pages after Archived open in the window ("Pages from classic Med").
 - [x] The way back from Archived and Notifications is a full-width row.
 - [x] An open resolved thread keeps its folded line as its head: the same wide line folds it again.
 - [x] The pull request page has one left edge (title, tabs, description, timeline dots, comment field) and the timeline's text one step in. The description and the timeline's reviews are plain text, not cards. A force-push shows its words.
@@ -127,7 +127,7 @@ Candidates for the next window, in order. Each is a cleanup, not a feature:
 
 ### Pages from classic Med (2026-12-06)
 
-The four pages of the footer move into the window in this order: Usage, Settings, Dashboards, Pull requests. A moved page has classic's content, behaviour and data, drawn with v2's primitives; v2 does not mount classic's page component. One exception: a dashboard's charts and its time picker are classic's until v2 has its own (below). Until a page moves, its row is a link to classic Med.
+The four pages of the footer are in the window. They moved in this order: Usage, Settings, Dashboards, Pull requests. A moved page has classic's content, behaviour and data, drawn with v2's primitives; v2 does not mount classic's page component. One exception: a dashboard's charts and its time picker are classic's until v2 has its own (below).
 
 Decisions, for all four pages:
 
@@ -144,9 +144,12 @@ Decisions, for all four pages:
   - Not pressed in a check: Open at login, Grafana's Connect and Check, and Open Sources, which act outside the demo world. The demo world's host keeps its settings file in its own state folder (`<world>/state/settings.json`), which the first check asserts.
 - [x] **Dashboards** (`app/pages/dashboards/`, `app/use-dashboards.ts`, `behaviors/dashboard-grid.ts`). The list by where each file lives, read again every 10 s; a dashboard at `/v2/dashboards/<id>?var-station=Brest&from=now-6h&to=now&view=Stations`, its file read again every 2 s, with its inputs, time range, views as tabs, panels on twelve columns (fewer on a narrow window), Read every panel again, History, Show the file, and the problems in the file. An input and the range are steps that Back undoes; a view replaces the address; a drag across a chart's time zooms the page. The page tells the host what it shows (`med dashboard`) and keeps History, as classic does. The demo world has two dashboards whose panels read rows written in the file (`scripts/explorations/world-pages.mjs`), so no check reaches Grafana or the network.
   - **Exception: the charts are classic's until v2 has its own.** The panels are classic's `ChartBlock` (with `ChartZoom`, `SharedCursor`, `OnBoard`), and the time picker and the History menu are classic's `TimeRangePicker` and `InputHistory`, imported from `@/web/components`. The v2 part is the page: the list, the heading, the inputs, the tabs, the grid, the file. Classic's components draw from classic's theme on the document root, as do the menus they open outside the page; while the page shows, `useClassicTheme` previews classic's Codex theme of the window's appearance there (v2's themes copy those palettes) and gives classic's own choice back as it goes. Nothing is saved. Their tooltips are the window's: both use `data-tooltip`. A text panel is v2's `MarkdownSurface`. The charts read the Grafana sites and chart sources from the settings file, so the page keeps the file's stream while it shows, as Settings does.
-  - Not the same: a choice of more than two options is the browser's own list, without classic's search field (the list takes typed letters). No Ask the Superagent bar: the window has no Superagent, and the bar would start an agent. A chart's Connect Grafana opens classic's Settings at `/settings/grafana`. No dashboard beside a thread (classic's pane), and no dashboard link cards in a reply.
-  - Not checked on the demo world, whose panels read rows: the drag that zooms the page (only a linked chart's time follows the picker), a live dashboard, a Grafana or chart source panel, and what `med dashboard` says the page shows. `v2:check --only pages` checks the list, a dashboard's panels, an input with Back, History, the time picker, a view, the file, a reload, a narrow window, classic's theme on the root and back, and that no request leaves the host.
-- [ ] **Pull requests**: not moved; its row opens classic Med's page. The inbox reads `gh` on the host, and the demo world has no GitHub remote, so only the empty state can be checked there; "Show all of GitHub" runs the real `gh`. `primitives/PullRequestView.tsx` and the comment cards exist on fixtures. Next: a fake `gh` in the demo world (as for the agents), then the inbox and the pull request page with its comments.
+  - Not the same: a choice of more than two options is the browser's own list, without classic's search field (the list takes typed letters). No Ask the Superagent bar: the window has no Superagent, and the bar would start an agent. A chart's Connect Grafana opens the window's Settings (`/v2/settings/grafana`) at its top: classic's component opens classic's address, which the window takes as its own (`app/use-page-address.ts`), and the window's Settings does not scroll to a section. `med dashboard open` does not change the page: the window does not listen to the host's window events (`/api/windows`), so the command opens the dashboard in classic Med, and History does not record "agent". `med dashboard` still says that the page shows the dashboard. No dashboard beside a thread (classic's pane), and no dashboard link cards in a reply.
+  - Not checked on the demo world, whose panels read rows: the drag that zooms the page (only a linked chart's time follows the picker), a live dashboard, a Grafana or chart source panel, and what `med dashboard` says the page shows. `v2:check --only pages` checks the list and its read again (a new file), a dashboard's panels, an input with Back, History, the time picker, a view, the file and its read again (an edit draws), a reload, classic's address of Settings and Back from it, a tiny and a narrow grid, classic's theme on the root and back, and that no request of the page leaves the host.
+- [x] **Pull requests** (`app/pages/pulls/`, `app/use-pull-inbox.ts`, `behaviors/pull-inbox.ts`). What waits on you, then yours, as the host's gh reads GitHub: a review's state, why a row waits on you, where it is and its stack, who wrote it and when, its checks and conflicts, its size. The host's last list shows at once; a fresh one comes when it is a minute old, every two minutes while the window shows, and when it shows again. Refresh, and Your repositories or All of GitHub. The keys are classic's: ↑ ↓ and j k move, Enter or Space opens, ⌘↵ starts an agent that reviews it, ⌥↵ shows it on GitHub; the list keeps the focus when a row is clicked. A row opens the pull request as the host's pull job does in classic (a worktree, the checkout, its review), and the window shows the review's thread once its list has it: with an agent, the thread of the agent's session that took the review (`threadOfOpenedReview`). Until then the row says what the job does, or why it failed.
+  - The demo world has a gh of its own, first on its PATH (`scripts/explorations/world-pages.mjs`): it answers the searches, `gh pr view` and `gh pr checkout` from fixtures and the world's own commits, refuses the rest, and logs each call with whether it answered to `<world>/gh.log`. The host has no gh sign-in (an empty `GH_CONFIG_DIR`, empty tokens), so a gh later on PATH could not read GitHub. The world's tide has a GitHub remote that nothing fetches.
+  - Not the same: classic opens a row as a workspace that lists the job's steps; the window has no pull workspace, so the row shows the running step and the thread opens when the review is saved. A page that is left while a row opens forgets the job: the host finishes it and the thread is in the list, but the window does not open it or say why it failed. The scope is the browser's own list, and the rows are lines, not a card. The page with a pull request's comments (`primitives/PullRequestView.tsx` on fixtures) is not in the window yet.
+  - Not checked: ⌘↵ (it starts an agent, the world's fake one; `threadOfOpenedReview` has unit tests), ⌥↵ (it opens github.com), and the timed reads (a minute, two minutes, on show again). `v2:check --only pages` checks that the host's gh is the world's, the list and its order, a row's marks, ↓ j k, Refresh, All of GitHub, Enter that opens the review's thread, a narrow window, and that the world's gh answered each call.
 
 ---
 
@@ -207,7 +210,140 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
       definition. Read, add, reply, resolve and remove are text to text.
       `parseMarkdown(text, { comments: true })` gives the marks as `mark`
       elements and the threads apart from the blocks.
-- [ ] Comments in the file, the window: the highlight, the threads in the
-      margin or under the paragraph, a comment from a selection, the contents
-      list, and find. No place turns `comments` on yet. The design is on the
+- [x] Comments in the file, the page (`primitives/markdown/DocumentView.tsx`,
+      `behaviors/document-page.ts`, `tests/v2/document-page.test.ts`, checks in
+      `scripts/v2/validate-document.mjs`). The marked words, the threads in the
+      margin (closed: type; open: a card with a reply line; resolved: one
+      line), the open thread under its block in a narrow place, and the
+      contents list with the current section and the comments. It is on the
+      design page (Elements, "Document with comments"). The design is on the
       Claude Design canvas "Med documents and comments".
+  - Not the same as the canvas: the words of a resolved thread have a dotted
+    line under them and no tint, until the thread is open. The canvas draws
+    the first paragraph larger; Markdown does not say which paragraph is a
+    lead, so the page draws it as the others.
+- [x] A comment from selected words (`behaviors/selection-comment.ts`,
+      `tests/v2/selection-comment.test.ts`): a Comment line in the margin
+      beside the block, then a card with the words and a line to write. The
+      page tries the comment when the words are selected, and says why when
+      the file cannot hold it (half of a link, half of inline code, a code
+      block, a formula, two paragraphs). On three real files, 2,040 sampled
+      selections gave no wrong edit; a trial takes 3 to 9 ms, 53 ms at most.
+      The selection is the pointer's: the keys cannot select text of the page.
+  - Not done: a selection that the pointer ends outside the page is not
+    read. A comment that is not sent is lost when the file changes and its
+    block moves to another line.
+- [x] A review as one Markdown file (`behaviors/review-file.ts`,
+      `behaviors/diff-lines.ts`, `tests/v2/review-file.test.ts`, checks in
+      `scripts/v2/validate-review-file.mjs`). The file has fields at its start
+      (`repo`, `base`, `head`), prose, and `diff` code blocks that name files.
+      `writeReviewFile` writes one from a saved review's guide and its changed
+      files: a block for each segment, the guide's comments as threads on
+      lines, and the files that no segment names at the end. `DocumentView`
+      with `diffs` draws each block as the diffs of its files, with Pierre
+      (`primitives/code/`): a thread on a line is under its line, the control
+      beside a line's number starts a comment, and the contents list has each
+      section's files. It is on the design page (Elements, "Review file").
+  - Smart about drawing again: a file's diff is drawn when the reader comes
+    near it; a diff with more than 600 lines starts closed; a new comment
+    changes the file's text, and Pierre changes nothing in the other diffs
+    (a check counts the changes in another diff's shadow root: 0); a row of
+    diffs is named by its files, so a first comment on it does not mount it
+    again.
+  - A thread of a diff that is closed or not drawn yet opens from the
+    contents list: the open thread makes its diff show. A closed file's path
+    says how many comments are in it.
+  - The page's layout is floats, not CSS anchors: a row of diffs takes the
+    margin too, and `clear` puts it under the threads above it. The document
+    card is the same to the pixel as it was with anchors (16 rows measured).
+  - The fields at the start of a file are read only by a page of a file
+    (`parseMarkdown(text, { fields: true })`); other Markdown draws them as
+    classic does.
+  - Not done: the unchanged
+    lines between two hunks do not open: that needs the files' full text
+    (`loadDiffFiles`). A `diff` block that holds a patch is drawn as code. A
+    segment's area is not in the file. A thread's one line shows Markdown as
+    it is written. The keys cannot start a comment on a line: Pierre shows
+    its control for the pointer only. A review with no heading has no files
+    in its contents list. A guide's comment that names a moved file by its
+    old path has its place in its words, not on the line.
+  - Not checked in a browser: the space above the comments whose words are
+    gone (56px, inside the part now), which no fixture has.
+- [ ] Pierre for code, what is left: the other diff views (`primitives/diff/`,
+      v2's own lines and colours), code blocks in Markdown, and the file view.
+- [ ] Comments in the file, what is left: a comment on a block, remove a
+      comment, find, the Contents control of a narrow page, a way to select
+      words with the keys, and a place in the window (`/v2`) that opens a
+      Markdown file of a vault or a repository as this page and writes it
+      (a review's file has one: the Review panel).
+
+## Review files, as built (2026-12-07)
+
+A real review has its file, and the Review panel of `/v2` shows it.
+
+- **Where.** `<state>/review-files/r_<id>.md` (`host/review-files.ts`). The
+  saved review's record (`host/saved-reviews.ts`) is not changed.
+- **Who writes it.** The host, when the file is first asked for:
+  `writeReviewFile` (`shared/review-file.ts`) from the newest guide, the
+  changed files of the review's first own comparison, and the comments that
+  the review has as notes. The notes go in once: after that the file is the
+  place of the review's comments for v2.
+- **A new hand-off.** One file for a review. When the review has a new
+  version, the host writes the file again from the new guide and keeps the
+  threads that a person wrote, answered or resolved. A kept thread whose
+  file is not in a block has no mark, and shows with the comments whose
+  words are gone.
+- **How the window reads it.** `GET /api/reviews/:id/file` gives the text, a
+  hash of it, its path, the comparison and the version. `app/use-review-file.ts`
+  asks again each 2 s with `?known=<hash>` and gets no text when it has not
+  changed: an agent edits the file on the disk, and no event tells the host.
+  The diffs come from `/api/reviews/:id/targets/:target/review`, read once
+  for a version, through `diffsOfPatch`.
+- **How the window writes it.** `POST /api/reviews/:id/file` with the new
+  text and the hash that the edit was made on. The host refuses an old hash
+  (409). `DocumentView` gives each edit as a function too, with the text
+  that it was made on (`behaviors/document-edit.ts`): when the host's text is
+  another one, the hook makes the edit again on it, so both writers' lines
+  stay. A reply and a thread's state go to the thread with the same id and
+  the same first message; a new comment goes on its block where the block
+  is now, when its lines are the same. Edits are written one at a time, and
+  the page shows an edit at once.
+- **How an agent writes it.** A plain edit of the file. "Send to Claude" in
+  the panel sends the thread's agent the file's path and three sentences on
+  the format.
+- **The panel.** One line over the review: File or Guide, and the send
+  control. File is the default and is the window's choice, not a thread's.
+  Beside the thread the file is the narrow page; expanded (⌘E) it is the
+  full page with the contents list when there is room. Guide is classic's
+  view, with classic's notes: a comment written there after the file exists
+  is not in the file.
+- **Checks.** `tests/integration/review-file.test.ts` (the host),
+  `tests/v2/document-edit.test.ts` (the edits, made again), and nine browser
+  checks on the demo world (`scripts/v2/validate-review-panel.mjs`): the
+  file opens and is on the disk, the narrow page, a line comment is in the
+  file, an agent's edit of the file shows with no reload, a reply and a new
+  comment on an old text get a 409 and are made again, the expanded layout,
+  the way to the guide and back, and Send (the world's fake Claude gets the
+  message).
+
+Not done:
+
+- The file of a review that is deleted or archived stays in `review-files/`.
+- A review with more than one repository shows its first own comparison only.
+- The patch is read on the main thread (`diffsOfPatch`); classic has a
+  worker for a large one.
+- The panel's page is made again when the panel changes: its scroll position
+  and the open thread are lost. The text is kept.
+- Classic does not read the file. The Guide view and classic write notes
+  that the file does not get. The next step is one store: either the guide
+  view goes from v2, or classic reads the file too.
+- The Med skill does not say the format yet: the send message says it.
+- "Send" always sends. It does not say which threads are new since the last
+  send.
+- A write that fails (the host is down, or the block of a new comment
+  changed) gives a notice, and the reader's words are gone from the page, as
+  in the guide view.
+- After an edit that was made again, the focus goes to the id that the
+  thread had on the page, which can be another thread's.
+- The window asks for the file each 2 s also while a note or a page covers
+  the thread.

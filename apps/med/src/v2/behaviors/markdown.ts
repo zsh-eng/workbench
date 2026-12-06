@@ -2,9 +2,12 @@ import type { Element, ElementContent, RootContent } from "hast";
 // The one parser that Med has: Pierre Words, GitHub's Markdown, with classic
 // Med's steps for math, wiki links, folds and a description's images. It is
 // pure, so it runs here and in a test.
+import { frontMatter } from "@/shared/front-matter";
 import { hasPromptMarkdown, keepLineBreaks } from "@/web/markdown/user-markdown";
 import { wordsTree } from "@/web/markdown/words/tree";
 import { MARK, readComments, type CommentThread } from "@/v2/behaviors/markdown-comments";
+
+export { frontMatter };
 
 export type MarkdownNode = ElementContent;
 export type MarkdownElement = Element;
@@ -25,10 +28,18 @@ export interface MarkdownOptions {
   wikiLinks?: boolean;
   /**
    * The file holds its comments (`markdown-comments.ts`): the marked words
-   * are `mark` elements that name their thread in `dataComment`, and the
-   * threads are in the document, not in its blocks.
+   * are `mark` elements that name their thread in `dataComment` (and say
+   * `dataResolved` when the thread is resolved, and name in `dataWithin` the
+   * threads whose words are around them), and the threads are in the
+   * document, not in its blocks.
    */
   comments?: boolean;
+  /**
+   * The fields at the start of the file (`frontMatter`) are not drawn: they
+   * are in the document's `meta`. A page of a file asks for this
+   * (`DocumentView`). Without it the lines are drawn as classic Med draws them.
+   */
+  fields?: boolean;
 }
 
 /** One top-level block of a document. */
@@ -66,6 +77,8 @@ export interface MarkdownDocument {
   headings: MarkdownHeading[];
   /** The threads of a file that holds its comments. */
   threads: CommentThread[];
+  /** The fields at the start of a file (`frontMatter`), when it has them. */
+  meta?: Record<string, string>;
 }
 
 /** The words of a node, without its marks. */
@@ -151,7 +164,12 @@ const POINT = "med-comment";
  * bold words or a link, so each run of its text is one element. `open` holds
  * the marks around the node, the inner one last.
  */
-function placeMarks(nodes: ElementContent[], open: string[], found: string[]): ElementContent[] {
+function placeMarks(
+  nodes: ElementContent[],
+  open: string[],
+  found: string[],
+  resolved: ReadonlySet<string>,
+): ElementContent[] {
   const placed: ElementContent[] = [];
   const words = (value: string) => {
     if (!value) return;
@@ -162,14 +180,19 @@ function placeMarks(nodes: ElementContent[], open: string[], found: string[]): E
         : {
             type: "element",
             tagName: "mark",
-            properties: { dataComment: inner },
+            properties: {
+              dataComment: inner,
+              ...(resolved.has(inner) ? { dataResolved: true } : {}),
+              // The words of a comment inside another one's are also the other one's.
+              ...(open.length > 1 ? { dataWithin: open.slice(0, -1).join(" ") } : {}),
+            },
             children: [{ type: "text", value }],
           },
     );
   };
   for (const node of nodes) {
     if (node.type === "element") {
-      node.children = placeMarks(node.children, open, found);
+      node.children = placeMarks(node.children, open, found, resolved);
       placed.push(node);
       continue;
     }
@@ -210,10 +233,19 @@ const isPoints = (node: Element) =>
 /** A document's blocks and headings. An empty heading is not a block. */
 export function parseMarkdown(
   markdown: string,
-  { kind = "document", wikiLinks = false, comments = false }: MarkdownOptions = {},
+  { kind = "document", wikiLinks = false, comments = false, fields = false }: MarkdownOptions = {},
 ): MarkdownDocument {
   const commented = comments ? readComments(markdown) : undefined;
-  const tree = wordsTree(commented?.body ?? markdown, {
+  // The lines of the fields are blank lines for the parser, so every block keeps its line.
+  const front = fields ? frontMatter(markdown) : undefined;
+  let source = commented?.body ?? markdown;
+  if (front) {
+    let from = 0;
+    for (let line = 0; line < front.lines && from >= 0; line++)
+      from = source.indexOf("\n", from) + 1 || -1;
+    source = "\n".repeat(front.lines) + (from < 0 ? "" : source.slice(from));
+  }
+  const tree = wordsTree(source, {
     vault: wikiLinks,
     plainDollars: kind !== "document",
     smartDollars: kind === "reply",
@@ -221,14 +253,18 @@ export function parseMarkdown(
   });
   // The marks go first: a heading's words do not hold a mark's characters.
   const marks = new Map<RootContent, string[]>();
-  if (commented)
+  if (commented) {
+    const resolved = new Set(
+      commented.threads.filter((thread) => thread.resolved).map((thread) => thread.id),
+    );
     for (const node of tree.children)
       if (node.type === "element") {
         const found: string[] = [];
         // A mark that an edit left open ends with its block.
-        node.children = placeMarks(node.children, [], found);
+        node.children = placeMarks(node.children, [], found, resolved);
         marks.set(node, found);
       }
+  }
   const headings: MarkdownHeading[] = [];
   nameHeadings(tree.children, headings, new Map());
   const blocks: MarkdownBlock[] = [];
@@ -262,6 +298,7 @@ export function parseMarkdown(
     blocks,
     headings: headings.filter((heading) => heading.text.trim()),
     threads: commented?.threads ?? [],
+    ...(front ? { meta: front.fields } : {}),
   };
 }
 

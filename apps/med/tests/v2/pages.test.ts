@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gridSizeOf, groupsOf, panelColumns, panelFacts } from "@/v2/behaviors/dashboard-grid";
-import { modeOfPath, pageOfPath, pathOfPage } from "@/v2/behaviors/main-mode";
+import { modeOfPath, pageOfPath, pathOfPage, windowPathOfClassic } from "@/v2/behaviors/main-mode";
 import {
   bucketsOf,
   chartScale,
@@ -34,6 +34,16 @@ describe("v2 page addresses", () => {
   it("opens the window on the page that the address names, or on the thread", () => {
     expect(modeOfPath("/v2/usage")).toEqual({ kind: "page", page: "usage" });
     expect(modeOfPath("/v2")).toEqual({ kind: "thread" });
+  });
+
+  it("takes classic's address of a page that the window has as its own", () => {
+    // A chart's Connect Grafana opens classic's Settings.
+    expect(windowPathOfClassic("/settings/grafana")).toBe("/v2/settings/grafana");
+    expect(windowPathOfClassic("/dashboards/personal/tides")).toBe("/v2/dashboards/personal/tides");
+    expect(windowPathOfClassic("/pulls")).toBe("/v2/pulls");
+    expect(windowPathOfClassic("/v2/settings")).toBeUndefined();
+    expect(windowPathOfClassic("/sessions")).toBeUndefined();
+    expect(windowPathOfClassic("/")).toBeUndefined();
   });
 });
 

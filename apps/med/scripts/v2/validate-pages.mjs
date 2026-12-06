@@ -1,6 +1,9 @@
 // The checks of the pages that v2 moved from classic Med after Usage and
 // Settings, and of what a page does to the thread under it. validate.mjs's
 // `pages` group runs them, on its world and host.
+import { execFileSync } from "node:child_process";
+import { readFile, writeFile } from "node:fs/promises";
+import { delimiter, join } from "node:path";
 
 /** Helpers that every check here uses. */
 export function pageHelpers(page) {
@@ -77,8 +80,9 @@ export async function fitsNarrow({ page, check }, label, width, also = async () 
 }
 
 /** Dashboards: the list of the world's two, one of them with its inputs, range, views and file. */
-export async function dashboards({ page, check, origin }) {
+export async function dashboards({ page, check, origin, world }) {
   const { footer, pageMain, threadShows, path } = pageHelpers(page);
+  const folder = join(world.state, "dashboards");
   // No request of the page leaves the host: no chart reads Grafana or the network.
   const away = [];
   const listen = (request) => {
@@ -97,6 +101,23 @@ export async function dashboards({ page, check, origin }) {
       (await list.locator("[data-dashboard-row]").count()) === 2 &&
       (await list.getByRole("region", { name: "Personal" }).count()) === 1,
     `${path()}; ${await list.locator("[data-dashboard-row]").count()} rows`,
+  );
+  // An agent writes a dashboard: the list reads the folder again every 10 s.
+  await writeFile(
+    join(folder, "harbours.dashboard.yaml"),
+    "title: Harbours\npanels:\n  - text: Bergen and Lisbon.\n",
+  );
+  const found = await list
+    .getByText("Harbours", { exact: true })
+    .waitFor({ timeout: 13000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  check(
+    "dashboards: the list reads the folder again, and shows a new file",
+    found && (await list.locator("[data-dashboard-row]").count()) === 3,
+    `${await list.locator("[data-dashboard-row]").count()} rows`,
   );
   await list.getByText("Tide stations", { exact: true }).click();
   const board = pageMain("Tide stations");
@@ -188,16 +209,64 @@ export async function dashboards({ page, check, origin }) {
         .getAttribute("aria-selected")) === "true",
     path(),
   );
+  const tides = join(folder, "tides.dashboard.yaml");
+  const yaml = await readFile(tides, "utf8");
+  await writeFile(
+    tides,
+    yaml.replace("Heights at the stations", "Heights, read again, at the stations"),
+  );
+  const redrawn = await pageMain("Tide stations")
+    .getByText("Heights, read again,")
+    .waitFor({ timeout: 5000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  check("dashboards: the page reads its file again, and draws an agent's edit", redrawn);
+
+  // A chart's Connect Grafana opens classic's Settings address, as classic's
+  // openSettings does: the window shows its own Settings, and Back the dashboard.
+  await page.evaluate(() => {
+    history.pushState(null, "", "/settings/grafana");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await pageMain("Settings").waitFor({ timeout: 5000 });
+  check(
+    "dashboards: classic's address of Settings (Connect Grafana) opens the window's Settings",
+    path() === "/v2/settings/grafana" &&
+      (await footer("Settings").getAttribute("aria-current")) === "page",
+    path(),
+  );
+  await page.goBack();
+  await pageMain("Tide stations").locator("[data-dashboard-panel]").first().waitFor();
+  check("dashboards: Back from it opens the dashboard again", path() === link, path());
+
   await pageMain("Tide stations").getByRole("tab", { name: "Overview" }).click();
   await page.waitForTimeout(500);
+  // The grid by its width: a tiny one gives each panel the row; on a narrow
+  // one, the stat (a quarter) takes half and every other panel the row.
+  const grid = async () => ({
+    size: await page.locator("[data-dashboard-grid]").getAttribute("data-dashboard-grid"),
+    spans: (
+      await page
+        .locator("[data-dashboard-panel]")
+        .evaluateAll((cells) => cells.map((cell) => cell.getAttribute("data-span")))
+    ).join(" "),
+  });
   await fitsNarrow({ page, check }, "Tide stations", 700, async () => {
-    const spans = await page
-      .locator("[data-dashboard-panel]")
-      .evaluateAll((cells) => cells.map((cell) => cell.getAttribute("data-span")));
+    const { size, spans } = await grid();
     check(
-      "dashboards: a narrow window gives each panel the row",
-      spans.every((span) => span === "12" || span === "1"),
-      `${await page.locator("[data-dashboard-grid]").getAttribute("data-dashboard-grid")}: ${spans.join(" ")}`,
+      "dashboards: a tiny grid gives each panel the row",
+      size === "tiny" && spans === "1 1 1 1",
+      `${size}: ${spans}`,
+    );
+  });
+  await fitsNarrow({ page, check }, "Tide stations", 820, async () => {
+    const { size, spans } = await grid();
+    check(
+      "dashboards: a narrow grid puts the stat on half a row",
+      size === "narrow" && spans === "6 12 12 12",
+      `${size}: ${spans}`,
     );
   });
 
@@ -214,4 +283,169 @@ export async function dashboards({ page, check, origin }) {
   );
   page.off("request", listen);
   check("dashboards: no request leaves the host", away.length === 0, away.slice(0, 3).join(" "));
+}
+
+/**
+ * Pull requests: the world's gh answers the inbox from fixtures, so the page
+ * lists them; a row opens its pull request as a review thread, in a worktree
+ * of the world. The fake's log says that it answered every call.
+ */
+export async function pulls({ page, check, world }) {
+  const { footer, pageMain, path } = pageHelpers(page);
+  // Each call of the world's gh: its first words, and whether it answered.
+  const logged = async () =>
+    (await readFile(world.ghLog, "utf8").catch(() => ""))
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const { args, ok } = JSON.parse(line);
+        return { call: args.slice(0, 2).join(" "), detach: args.includes("--detach"), ok };
+      });
+  const reads = async () => (await logged()).filter((entry) => entry.call === "api graphql").length;
+  const until = async (test, ms) => {
+    for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(200))
+      if (await test()) return true;
+    return false;
+  };
+
+  // The host's gh is the world's: the first on the PATH that the host has.
+  const gh = execFileSync("sh", ["-c", "command -v gh"], {
+    env: { ...process.env, ...world.env },
+    encoding: "utf8",
+  }).trim();
+  check(
+    "pulls: the host's gh is the world's, first on its PATH",
+    gh === join(world.env.PATH.split(delimiter)[0], "gh"),
+    gh,
+  );
+
+  await footer("Pull requests").click();
+  const inbox = pageMain("Pull requests");
+  // The list's rows; the select's options are options too.
+  const list = inbox.getByRole("listbox", { name: "Pull requests" });
+  const options = list.getByRole("option");
+  await options.first().waitFor({ timeout: 20000 });
+  const groups = await list
+    .getByRole("group")
+    .evaluateAll((sections) => sections.map((section) => section.getAttribute("aria-label")));
+  const waiting = await list.getByRole("group", { name: "Waiting on you" }).innerText();
+  const yours = await list.getByRole("group", { name: "Yours" }).innerText();
+  check(
+    "pulls: opens at /v2/pulls with the world's pull requests, what waits on you first",
+    path() === "/v2/pulls" &&
+      (await footer("Pull requests").getAttribute("aria-current")) === "page" &&
+      groups.join(", ") === "Waiting on you, Yours" &&
+      waiting.includes("Moon phase beside spring and neap tides") &&
+      waiting.includes("review requested of ada-park/maintainers") &&
+      waiting.includes("checks failing") &&
+      yours.includes("Daylight saving times") &&
+      yours.includes("ada-park/tide #24 → #25") &&
+      !waiting.includes("harbour"),
+    `${groups.join(", ")}; ${await options.count()} rows`,
+  );
+  check(
+    "pulls: the world's gh answered the reads, with the registered repository",
+    (await reads()) >= 2,
+    (await logged()).map((entry) => entry.call).join(", "),
+  );
+  check(
+    "pulls: a row shows its review, its checks, and its size",
+    (await options.first().locator('[data-tooltip="In review"]').count()) === 1 &&
+      (await options.first().getByLabel("Checks pass").count()) === 1 &&
+      (await options.first().innerText()).includes("+184"),
+  );
+
+  // The keys: the list has the focus; ↓ and j select the next row, k the one before.
+  await list.focus();
+  await page.keyboard.press("ArrowDown");
+  const selectedAt = async () =>
+    await options.evaluateAll((rows) =>
+      rows.findIndex((row) => row.getAttribute("aria-selected") === "true"),
+    );
+  const afterDown = await selectedAt();
+  await page.keyboard.press("j");
+  const afterJ = await selectedAt();
+  await page.keyboard.press("k");
+  const afterK = await selectedAt();
+  check(
+    "pulls: ↓ and j select the next row, k the one before",
+    afterDown === 1 && afterJ === 2 && afterK === 1,
+    `${afterDown} ${afterJ} ${afterK}`,
+  );
+
+  // Refresh: the page asks the host for a new read of GitHub.
+  const before = await reads();
+  const refresh = inbox.getByRole("button", { name: "Refresh pull requests" });
+  await refresh.click();
+  const again = await until(
+    async () =>
+      (await reads()) >= before + 2 && (await refresh.getAttribute("aria-busy")) === "false",
+    10000,
+  );
+  check("pulls: Refresh reads GitHub again", again, `${before} → ${await reads()} reads`);
+
+  // All of GitHub: a pull request of a repository that Med does not have.
+  await inbox.getByLabel("Where to look").selectOption("all");
+  await inbox.getByText("Add Bergen and Lisbon to the harbour list").waitFor({ timeout: 20000 });
+  check(
+    "pulls: All of GitHub lists the others too",
+    (await inbox.getByLabel("Where to look").inputValue()) === "all",
+  );
+  await inbox.getByLabel("Where to look").selectOption("registered");
+  await inbox.getByText("Add Bergen and Lisbon to the harbour list").waitFor({ state: "detached" });
+
+  // Enter opens the selected pull request: a worktree, its review, and the
+  // review's thread, named by its title.
+  const threads = page.getByRole("listbox", { name: "Threads" });
+  const named = threads.locator('[role="option"]', { hasText: "Forgiving station search" });
+  const had = await named.count();
+  const at = (await options.allInnerTexts()).findIndex((text) =>
+    text.includes("Forgiving station search"),
+  );
+  await list.focus();
+  for (let index = await selectedAt(); index < at; index += 1)
+    await page.keyboard.press("ArrowDown");
+  const chosen = (await selectedAt()) === at;
+  await page.keyboard.press("Enter");
+  const opened = await until(
+    async () => (await page.locator('[data-slot="v2-page"]').count()) === 0,
+    30000,
+  );
+  await page.waitForTimeout(800);
+  const calls = await logged();
+  check(
+    "pulls: Enter opens the pull request as its review's thread, from the world's own commits",
+    chosen &&
+      opened &&
+      path() === "/v2" &&
+      (await named.count()) === had + 1 &&
+      (await threads.locator('[role="option"][aria-selected="true"]').innerText()).includes(
+        "Forgiving station search",
+      ) &&
+      calls.some((entry) => entry.call === "pr view" && entry.ok) &&
+      calls.some((entry) => entry.call === "pr checkout" && entry.ok),
+    `${had} → ${await named.count()} threads; ${calls
+      .slice(-4)
+      .map((entry) => `${entry.call}${entry.detach ? " --detach" : ""} ${entry.ok}`)
+      .join(", ")}`,
+  );
+
+  await footer("Pull requests").click();
+  await options.first().waitFor();
+  await fitsNarrow({ page, check }, "Pull requests", 700);
+  // Each call went to the world's gh, and it answered. A checkout of a branch
+  // that a worktree of the world has fails; the host then checks the head out
+  // detached, as it does with GitHub's gh.
+  const all = await logged();
+  const checkouts = all.filter((entry) => entry.call === "pr checkout");
+  check(
+    "pulls: the world's gh answered each call",
+    all.length > 0 &&
+      all.every((entry) => entry.ok || entry.call === "pr checkout") &&
+      checkouts.at(-1)?.ok === true,
+    `${all.length} calls in ${world.ghLog}: ${all
+      .map((entry) => `${entry.call}${entry.detach ? " --detach" : ""} ${entry.ok}`)
+      .join(", ")}`,
+  );
+  await footer("Pull requests").click();
 }

@@ -32,6 +32,13 @@ export interface NodeContext {
   vaultDocument?: string;
   /** How many lists are around the node. */
   listDepth: number;
+  /**
+   * The node is a row of a page (`DocumentView`): the page sets the space
+   * around it, and its headings are a page's.
+   */
+  page?: boolean;
+  /** The thread that is open: its words are marked more. */
+  activeComment?: string;
 }
 
 /**
@@ -70,7 +77,12 @@ function image(node: MarkdownElement, key: number, context: NodeContext): ReactN
   const url = imageUrl(raw, context.vaultDocument);
   if (!url)
     return (
-      <span key={key} {...tooltip("This image is not loaded")} {...stylex.props(styles.imageNone)}>
+      <span
+        key={key}
+        data-md-skip
+        {...tooltip("This image is not loaded")}
+        {...stylex.props(styles.imageNone)}
+      >
         {alt || raw}
       </span>
     );
@@ -154,7 +166,7 @@ function link(node: MarkdownElement, key: number, context: NodeContext): ReactNo
   );
 }
 
-function codeBlock(node: MarkdownElement, key: number): ReactNode {
+function codeBlock(node: MarkdownElement, key: number, flush: boolean): ReactNode {
   const code = node.children.find(
     (child): child is MarkdownElement => child.type === "element" && child.tagName === "code",
   );
@@ -163,8 +175,15 @@ function codeBlock(node: MarkdownElement, key: number): ReactNode {
   if (language === "mermaid") return <MermaidDiagram key={key} source={source} />;
   if (language === "math") return <Formula key={key} tex={source} display />;
   return (
-    <div key={key} data-slot="code-block" data-language={language} {...stylex.props(styles.code)}>
-      <div {...stylex.props(text.mono, styles.codeLanguage)}>{language}</div>
+    <div
+      key={key}
+      data-slot="code-block"
+      data-language={language}
+      {...stylex.props(styles.code, flush && styles.flush)}
+    >
+      <div data-md-skip {...stylex.props(text.mono, styles.codeLanguage)}>
+        {language}
+      </div>
       <pre {...stylex.props(text.mono, styles.codeSource)}>{source}</pre>
     </div>
   );
@@ -175,18 +194,33 @@ const withoutSpace = (nodes: readonly MarkdownNode[]) =>
   nodes.filter((node) => node.type !== "text" || node.value.trim() !== "");
 
 /** One node of a document as React, with the type and the rhythm of prose. */
-function renderNode(node: MarkdownNode, key: number, context: NodeContext): ReactNode {
+function renderNode(node: MarkdownNode, key: number, given: NodeContext): ReactNode {
   if (node.type === "text") return node.value;
   if (node.type !== "element") return null;
   const { tagName, properties } = node;
   const classes = classesOf(node);
+  // A page's row has no space of its own. What is inside it has.
+  const row = given.page === true;
+  const context = row ? { ...given, page: false } : given;
   const id = properties.id ? context.idPrefix + String(properties.id) : undefined;
   const plain = (
     tag: string,
     style: stylex.StyleXStyles,
     more?: Record<string, unknown>,
     children: ReactNode[] = renderNodes(node.children, context),
-  ) => createElement(tag, { key, ...stylex.props(style), ...more }, ...children);
+  ) =>
+    createElement(
+      tag,
+      {
+        key,
+        ...stylex.props(
+          style,
+          row && (tag === "ul" || tag === "ol" ? styles.flushList : styles.flush),
+        ),
+        ...more,
+      },
+      ...children,
+    );
 
   switch (tagName) {
     case "p":
@@ -207,7 +241,15 @@ function renderNode(node: MarkdownNode, key: number, context: NodeContext): Reac
             : tagName === "h3"
               ? styles.heading3
               : styles.heading4;
-      return plain(tagName, [styles.heading, level], { id });
+      const page =
+        tagName === "h1"
+          ? styles.pageHeading1
+          : tagName === "h2"
+            ? styles.pageHeading2
+            : tagName === "h3"
+              ? styles.pageHeading3
+              : styles.pageHeading4;
+      return plain(tagName, [styles.heading, level, row && page], { id });
     }
     case "ul":
     case "ol": {
@@ -259,7 +301,7 @@ function renderNode(node: MarkdownNode, key: number, context: NodeContext): Reac
       return <wbr key={key} />;
     case "table":
       return (
-        <div key={key} {...stylex.props(styles.tableScroll)}>
+        <div key={key} {...stylex.props(styles.tableScroll, row && styles.flush)}>
           <table {...stylex.props(styles.table)}>
             {renderNodes(withoutSpace(node.children), context)}
           </table>
@@ -293,11 +335,27 @@ function renderNode(node: MarkdownNode, key: number, context: NodeContext): Reac
     case "img":
       return image(node, key, context);
     case "pre":
-      return codeBlock(node, key);
+      return codeBlock(node, key, row);
     case "code":
       if (classes.includes("language-math"))
         return <Formula key={key} tex={textOf(node)} display={classes.includes("math-display")} />;
       return plain("code", [text.mono, styles.inlineCode]);
+    case "mark": {
+      // The words of a comment (`behaviors/markdown.ts`). A click opens its thread.
+      const comment =
+        properties.dataComment === undefined ? undefined : String(properties.dataComment);
+      const on = comment !== undefined && comment === context.activeComment;
+      return plain(
+        "mark",
+        [
+          styles.mark,
+          comment !== undefined && styles.markComment,
+          properties.dataResolved === true && styles.markResolved,
+          on && styles.markOn,
+        ],
+        { "data-comment": comment, "data-active": on ? "true" : undefined },
+      );
+    }
     // Raw HTML that renders nothing.
     case "template":
       return null;
@@ -328,6 +386,48 @@ const styles = stylex.create({
   heading2: { fontSize: 14.5 },
   heading3: { fontSize: 13.5 },
   heading4: { fontSize: 13.5, color: tokens.muted },
+
+  // A page's headings: a title, a section, a part.
+  pageHeading1: { fontSize: 30, lineHeight: "38px", fontWeight: 620, scrollMarginTop: 32 },
+  pageHeading2: {
+    fontSize: 19,
+    lineHeight: "28px",
+    letterSpacing: "-0.01em",
+    scrollMarginTop: 32,
+  },
+  pageHeading3: {
+    fontSize: 16,
+    lineHeight: "26px",
+    letterSpacing: "-0.005em",
+    scrollMarginTop: 32,
+  },
+  pageHeading4: { fontSize: 15.5, lineHeight: "26px", letterSpacing: 0, scrollMarginTop: 32 },
+  // A row of a page: the page sets the space above it. The two sides are
+  // named, so that they win over an element's own `marginTop` and `marginBottom`.
+  flush: { marginTop: 0, marginBottom: 0 },
+  // A list's first and last item have a space of their own (`item`), which
+  // is not a space of the row: the list takes it back.
+  flushList: { marginTop: -3, marginBottom: -3 },
+
+  // Marked words. The tint goes with each line of the words.
+  mark: {
+    paddingBlock: 3,
+    paddingInline: 1,
+    borderRadius: 3,
+    backgroundColor: tokens.mark,
+    color: "inherit",
+    boxDecorationBreak: "clone",
+  },
+  markComment: { cursor: "pointer" },
+  // A resolved thread's words are quiet until the thread is open.
+  markResolved: {
+    backgroundColor: "transparent",
+    textDecorationLine: "underline",
+    textDecorationStyle: "dotted",
+    textDecorationColor: tokens.lineStrong,
+    textUnderlineOffset: "0.25em",
+  },
+  markOn: { backgroundColor: tokens.markOn, textDecorationLine: "none" },
 
   strong: { fontWeight: 600 },
   emphasis: { fontStyle: "italic" },

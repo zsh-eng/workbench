@@ -1,0 +1,214 @@
+// Browser checks of the Review panel's file view: a review as its Markdown
+// file, from the demo world's host (`app/use-review-file.ts`). `validate.mjs`
+// runs them in `flows`, with the Review panel open on a thread's review.
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+const settle = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/** Waits until `read` gives a true value, for at most `ms`. Gives the last value. */
+async function until(read, ms = 6000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const value = await read();
+    if (value || Date.now() > end) return value;
+    await settle(150);
+  }
+}
+
+export async function reviewPanelChecks({ page, check, world, requests, out }) {
+  const panel = page.locator('[data-slot="v2-right-sidebar"]');
+  const view = panel.locator('[data-slot="review-file"] [data-slot="document-view"]');
+  await view.waitFor();
+  const files = view.locator('[data-slot="diff-file"]');
+  await files.first().waitFor();
+  // The file on the disk, by the review that the window asked for.
+  const id = /\/api\/reviews\/(r_[a-f0-9]+)\/file$/.exec(
+    requests.findLast((request) => /\/api\/reviews\/[^/]+\/file$/.test(request.path))?.path ?? "",
+  )?.[1];
+  const path = join(world.state, "review-files", `${id}.md`);
+  const onDisk = () => readFile(path, "utf8").catch(() => "");
+
+  // 1. The panel shows the review as its file: a title, a line about the
+  // change, and the diff of each file under its section.
+  const first = files.first();
+  const drawn = await until(() => first.locator("[data-line]").count());
+  const title = await view.locator("h1").first().innerText();
+  const text = await onDisk();
+  check(
+    "review panel: a review opens as its Markdown file, and the host wrote the file",
+    title.length > 0 &&
+      drawn > 0 &&
+      text.startsWith(`---\nreview: ${id}\n`) &&
+      text.includes("```diff\n") &&
+      (await panel.locator('[data-slot="review-views"] [aria-pressed="true"]').innerText()) ===
+        "File",
+    `"${title}", ${await files.count()} files, ${drawn} lines drawn, ${text.length} characters on the disk`,
+  );
+  // In the panel's width the page is narrow: no contents list, and a diff as wide as the text.
+  const widths = await view.evaluate((root) => ({
+    view: root.getBoundingClientRect().width,
+    file: root.querySelector('[data-slot="diff-file"]').getBoundingClientRect().width,
+    contents: root.firstElementChild.getBoundingClientRect().width,
+    page: root.querySelector('[data-slot="document-scroller"]').scrollWidth,
+  }));
+  check(
+    "review panel: beside the thread the file is a narrow page",
+    widths.contents === 0 && widths.file <= widths.view && widths.page <= widths.view + 1,
+    JSON.stringify(widths),
+  );
+  await page.screenshot({ path: join(out, "flows-review-file.png") });
+
+  // 2. A comment on a line of a diff is an edit of the file on the disk.
+  const line = first.locator('[data-line][data-line-type="change-addition"]').first();
+  await line.scrollIntoViewIfNeeded();
+  await line.hover();
+  await first.locator("[data-utility-button]").click();
+  const field = first.locator('[data-slot="comment-draft"] input');
+  await field.waitFor();
+  await page.keyboard.type("Is this the only caller?");
+  await page.keyboard.press("Enter");
+  const saved = await until(async () => (await onDisk()).includes("Is this the only caller?"));
+  const written = await onDisk();
+  check(
+    "review panel: a comment on a line is written into the file",
+    saved &&
+      /\[\^c\d+\]: \S+:\d+ · \*\*You\*\* · /.test(written) &&
+      (await view.getByText("Is this the only caller?").count()) > 0,
+    written.split("\n").find((given) => given.includes("**You**")) ?? "no thread on the disk",
+  );
+  const thread = /\[\^(c\d+)\]: \S+:\d+ · \*\*You\*\*/.exec(written)?.[1];
+
+  // 3. An agent answers in the file: the page shows the answer with no reload.
+  const answer = (name, words) => (given) =>
+    given.replace(
+      /(\n {4}Is this the only caller\?\n)/,
+      `$1\n    **${name}** · 7 Dec 09:00\n    ${words}\n`,
+    );
+  await writeFile(path, answer("Claude", "It is. The CLI has the other one.")(await onDisk()));
+  // A closed thread is one line: the reader opens it to read the answer.
+  await view.locator(`[data-comment-thread="${thread}"]`).first().click();
+  const shown = await until(() => view.getByText("It is. The CLI has the other one.").count());
+  check("review panel: an agent's edit of the file shows on the page", shown > 0);
+  await page.keyboard.press("Escape");
+
+  // 4. The reader replies while the file has a text that the window has not
+  // read: the host refuses the write, the window reads the file, makes the
+  // reply again, and both writers' lines are in the file.
+  await page.route(/\/file\?known=/, (route) => route.abort());
+  const line2 = view.locator(`[data-comment-thread="${thread}"]`).first();
+  await line2.click();
+  const reply = view.getByLabel("Reply to this thread");
+  await reply.waitFor();
+  await reply.fill("Then the name can say so.");
+  await writeFile(
+    path,
+    (await onDisk()).replace(
+      "It is. The CLI has the other one.",
+      "It is. The CLI has the other one, in `cli.ts`.",
+    ),
+  );
+  const refused = [];
+  const hear = (response) => {
+    if (/\/file$/.test(new URL(response.url()).pathname) && response.request().method() === "POST")
+      refused.push(response.status());
+  };
+  page.on("response", hear);
+  await reply.press("Enter");
+  const both = await until(async () => {
+    const now = await onDisk();
+    return now.includes("Then the name can say so.") && now.includes("in `cli.ts`.");
+  });
+  await page.unroute(/\/file\?known=/);
+  page.off("response", hear);
+  const after = await until(() => view.getByText("in cli.ts", { exact: false }).count());
+  check(
+    "review panel: a reply on an old text of the file is made again on the new one",
+    both && refused.includes(409) && refused.at(-1) === 200 && after > 0,
+    `POST …/file: ${refused.join(", ")}`,
+  );
+  await page.keyboard.press("Escape");
+
+  // A new comment on a line, on an old text too: the agent wrote a paragraph
+  // over the block, so the block is on other lines of the file now.
+  await page.route(/\/file\?known=/, (route) => route.abort());
+  const second = first.locator('[data-line][data-line-type="change-addition"]').nth(2);
+  await second.scrollIntoViewIfNeeded();
+  await second.hover();
+  await first.locator("[data-utility-button]").click();
+  await first.locator('[data-slot="comment-draft"] input').waitFor();
+  await page.keyboard.type("And this line?");
+  await writeFile(
+    path,
+    (await onDisk()).replace(/\n```diff\n/, "\nRead the search first.\n\n```diff\n"),
+  );
+  refused.length = 0;
+  page.on("response", hear);
+  await page.keyboard.press("Enter");
+  const placed = await until(async () => {
+    const now = await onDisk();
+    return now.includes("And this line?") && now.includes("Read the search first.");
+  });
+  await page.unroute(/\/file\?known=/);
+  page.off("response", hear);
+  const final = await onDisk();
+  // The block's mark line names both threads: the comment is on the block, not lost under it.
+  const marks = /```\n\n\[\^c\d+\](?: \[\^c\d+\])+\n/.test(final);
+  check(
+    "review panel: a new comment on an old text of the file goes on its block where the block is now",
+    placed &&
+      marks &&
+      refused.includes(409) &&
+      refused.at(-1) === 200 &&
+      (await until(() => view.getByText("Read the search first.").count())) > 0,
+    `POST …/file: ${refused.join(", ")}; marks ${marks}`,
+  );
+
+  // 5. Expanded, the file is the full page: the thread is beside its diff's text column.
+  await page.locator('[data-slot="expand-panel"]').click();
+  await settle(400);
+  const wide = await view.evaluate((root) => ({
+    view: root.getBoundingClientRect().width,
+    contents: root.firstElementChild.getBoundingClientRect().width,
+  }));
+  await page.screenshot({ path: join(out, "flows-review-file-expanded.png") });
+  check(
+    "review panel: expanded, the file has the page's full layout",
+    wide.view > widths.view + 300 && (wide.view < 1172 || wide.contents > 0),
+    JSON.stringify(wide),
+  );
+  await page.locator('[data-slot="expand-panel"]').click();
+  await settle(300);
+
+  // 6. The guide is one choice away, and the file comes back as it was.
+  await panel.getByRole("button", { name: "Guide", exact: true }).click();
+  const guide = await until(() => panel.locator('button[aria-label^="Comment on"]').count());
+  await panel.getByRole("button", { name: "File", exact: true }).click();
+  await view.waitFor();
+  check(
+    "review panel: Guide shows classic's guide, and File the file again",
+    guide > 0 && (await until(() => view.locator(`[data-comment-thread="${thread}"]`).count())) > 0,
+    `${guide} comment controls in the guide`,
+  );
+
+  // 7. Send tells the thread's agent where the file is. Only the world's
+  // fake Claude can start here.
+  const send = panel.locator('[data-slot="review-send"]');
+  const label = await send.innerText();
+  await send.click();
+  const main = page.locator('[data-slot="med-v2-app"] main');
+  const told = await until(() =>
+    main.getByText(`Read this review file and act on its open comments: ${path}`).count(),
+  );
+  const notice = await until(() =>
+    page.locator('[data-slot="med-v2-app"]').getByText("has the review's file.").count(),
+  );
+  check(
+    "review panel: Send gives the thread's agent the file's path and how to answer",
+    label === "Send to Claude" &&
+      told > 0 &&
+      notice > 0 &&
+      (await main.getByText("Answer in the thread").count()) > 0,
+    `"${label}", message ${told}, notice ${notice}`,
+  );
+}

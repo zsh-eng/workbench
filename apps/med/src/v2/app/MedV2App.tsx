@@ -9,7 +9,7 @@ import { NoteView } from "@/v2/app/NoteView";
 import { createPalettePlugins } from "@/v2/app/palette-plugins";
 import { ThreadWorkspace } from "@/v2/app/ThreadWorkspace";
 import { PageView } from "@/v2/app/pages/PageView";
-import type { MainMode, PageName, RightPanel, SidebarView } from "@/v2/app/types";
+import type { MainMode, PageName, ReviewAs, RightPanel, SidebarView } from "@/v2/app/types";
 import { useArchived } from "@/v2/app/use-archived";
 import { useNewThread } from "@/v2/app/use-new-thread";
 import { useNotifications } from "@/v2/app/use-notifications";
@@ -21,6 +21,7 @@ import { useThreadHistory } from "@/v2/app/use-thread-history";
 import { useVaultNotes } from "@/v2/app/use-vault-notes";
 import { WorkspaceBar } from "@/v2/app/WorkspaceBar";
 import { modeOfPath } from "@/v2/behaviors/main-mode";
+import { threadOfOpenedReview } from "@/v2/behaviors/pull-inbox";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { useExpiringState } from "@/v2/effects/use-expiring-state";
 import { CommandPalette } from "@/v2/primitives/CommandPalette";
@@ -40,6 +41,7 @@ export default function MedV2App() {
   const [sidebarView, setSidebarView] = useState<SidebarView>("threads");
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
   const [rightPanel, setRightPanel] = useState<RightPanel>("inspector");
+  const [reviewAs, setReviewAs] = useState<ReviewAs>("file");
   // The open panel fills the workspace. A closed sidebar forgets it.
   const [rightExpandedWanted, setRightExpanded] = useState(false);
   if (rightExpandedWanted && !rightSidebarOpen) setRightExpanded(false);
@@ -245,6 +247,10 @@ export default function MedV2App() {
             page={mainMode.page}
             theme={theme}
             onThemeChange={(next) => next !== theme && toggleTheme()}
+            threadOfReview={(reviewId, withAgent) =>
+              threadOfOpenedReview(liveThreads, reviewId, withAgent)
+            }
+            onOpenThread={(threadId) => selectThread(threadId, true)}
           />
         )}
 
@@ -268,6 +274,8 @@ export default function MedV2App() {
               setRightPanel(panel);
               setRightSidebarOpen(true);
             }}
+            reviewAs={reviewAs}
+            onReviewAs={setReviewAs}
             noteTriggerOptions={noteTriggerOptions}
             vaultNotes={vaultNotes}
             onOpenVaultNote={openVaultNote}

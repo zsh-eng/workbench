@@ -19,7 +19,7 @@ import {
 import { delimiter, dirname, join } from "node:path";
 import { removeGitEnvironment } from "../git-environment.mjs";
 import { buildWeekView, registerWeekView } from "./week-view.mjs";
-import { addDashboards } from "./world-pages.mjs";
+import { addDashboards, addGitHub } from "./world-pages.mjs";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -1517,8 +1517,19 @@ export async function buildWorld(root, now = Date.now()) {
   // Experiment 7: one task that Claude and Codex both did (see weekAttempts).
   const attempts = await weekAttempts({ root, home, state, worktree, now });
 
-  // Two dashboards beside the world's settings (world-pages.mjs).
+  // Two dashboards beside the world's settings, and the world's GitHub: a gh
+  // first on PATH that answers from fixtures, and a GitHub remote for tide
+  // that nothing fetches (world-pages.mjs).
   await addDashboards(state, now);
+  const oid = (ref) => {
+    try {
+      return git(repo, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).trim();
+    } catch {
+      return undefined;
+    }
+  };
+  const github = await addGitHub({ root, bin: attempts.bin, now, oid });
+  git(repo, ["remote", "add", "origin", github.remote]);
 
   const world = {
     root,
@@ -1546,7 +1557,14 @@ export async function buildWorld(root, now = Date.now()) {
       feet: { agent: "codex", id: feet.id, path: feet.path, cwd: feetTree },
     },
     commits: { beforeModel, afterModel },
-    env: { HOME: home, MED_HOME_DIR: home, GIT_CONFIG_GLOBAL: join(home, ".gitconfig") },
+    /** Each call of the world's gh, a JSON line each. */
+    ghLog: github.log,
+    env: {
+      HOME: home,
+      MED_HOME_DIR: home,
+      GIT_CONFIG_GLOBAL: join(home, ".gitconfig"),
+      ...github.env,
+    },
     glossarySession,
   };
 

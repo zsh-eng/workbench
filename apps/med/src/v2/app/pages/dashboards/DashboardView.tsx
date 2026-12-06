@@ -9,7 +9,7 @@ import { Button, IconButton } from "@/v2/primitives/controls";
 import { Page } from "@/v2/primitives/Page";
 import { tooltip } from "@/v2/primitives/Tooltip";
 import { V2Icon } from "@/v2/theme/icons";
-import { font, tokens } from "@/v2/theme/tokens.stylex";
+import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 import { chartSourceName } from "@/web/components/chart/ChartBlock";
 import { InputHistory } from "@/web/components/dashboards/InputHistory";
 import { TimeRangePicker } from "@/web/components/dashboards/TimeRangePicker";
@@ -39,11 +39,15 @@ export function DashboardView({ id, search, onValues, onList }: DashboardViewPro
   const [at, setAt] = useState(minute);
   const [source, setSource] = useState(false);
   useDocumentTitle(file?.dashboard?.title ?? file?.entry.title ?? "Dashboard");
-  const change = (next: Record<string, string>, step = true) =>
+  const change = (next: Record<string, string>, step = true) => {
+    // A new range reads the panels as of now. So a range that starts after
+    // the page read them ("since 9:00" on a live page) is not later than "now".
+    if ("from" in next || "to" in next || "range" in next) setAt(Date.now());
     onValues({ ...given, ...next }, step);
+  };
 
   const dashboard = file?.dashboard;
-  // The range's words count from the minute the page reads as of.
+  // The range's words count from the moment the page reads as of.
   const read = useMemo(
     () => (dashboard ? inputValues(dashboard, given, at) : { values: {}, problems: [] }),
     [dashboard, given, at],
@@ -248,7 +252,7 @@ const styles = stylex.create({
     marginTop: 18,
     paddingBlock: 12,
     paddingInline: 14,
-    borderRadius: "14px",
+    borderRadius: radius.md,
     backgroundColor: tokens.warningSoft,
   },
   problemsMark: { flexShrink: 0, marginTop: 2, color: tokens.warning },
@@ -300,7 +304,7 @@ const styles = stylex.create({
     marginBottom: 0,
     paddingBlock: 16,
     overflowX: "auto",
-    borderRadius: "16.8px",
+    borderRadius: radius.lg,
     backgroundColor: tokens.fill,
     fontFamily: font.mono,
     fontSize: 12.5,
