@@ -15,6 +15,10 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   navigate: vi.fn(),
   present: vi.fn(),
+  compact: true,
+}));
+vi.mock("@/hooks/use-compact-window", () => ({
+  useCompactWindow: () => mocks.compact,
 }));
 vi.mock("@/hooks/use-toast", () => ({
   useToast: () => ({ toast: mocks.toast }),
@@ -58,14 +62,20 @@ vi.mock("@/lib/book-arrivals", () => ({
 }));
 vi.mock("@/features/arrivals/LazyArrivingCover", () => ({
   preloadArrivals: () => {},
+  preloadArrivingCover: () => {},
   LazyArrivalSheet: ({ arrivalKey }: { arrivalKey: string }) =>
     createElement("div", { role: "dialog" }, arrivalKey),
+}));
+vi.mock("@/features/arrivals/ArrivalNotice", () => ({
+  ArrivalNotice: ({ arrivalKey }: { arrivalKey: string }) =>
+    createElement("section", { "aria-label": "Arrival" }, arrivalKey),
+  ArrivalNoticeKeeper: () => null,
 }));
 vi.mock("@/features/library/ImportOutcomes", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("@/features/library/ImportOutcomes")
   >()),
-  ImportProblemsSheet: ({
+  ImportProblems: ({
     isOpen,
     outcomes,
   }: {
@@ -87,7 +97,13 @@ vi.mock("@/features/library/ImportOutcomes", async (importOriginal) => ({
       : null,
 }));
 
-function setup() {
+/** Where the Library puts the notice. */
+function NoticePlace() {
+  return useEpubImport().arrivalNotice;
+}
+
+function setup({ compact = true }: { compact?: boolean } = {}) {
+  mocks.compact = compact;
   vi.spyOn(console, "error").mockImplementation(() => {});
   const client = new QueryClient();
   return renderHook(useEpubImport, {
@@ -95,7 +111,12 @@ function setup() {
       createElement(
         QueryClientProvider,
         { client },
-        createElement(EpubImportProvider, null, children),
+        createElement(
+          EpubImportProvider,
+          null,
+          children,
+          createElement(NoticePlace),
+        ),
       ),
   });
 }
@@ -132,6 +153,7 @@ it("one file arrives in the sheet, which says how it went: no toast", async () =
   const { result } = setup();
   await act(() => result.current.importFiles(files.slice(0, 1)));
   expect(screen.getByRole("dialog").textContent).toBe("arrival:one.epub");
+  expect(screen.queryByRole("region")).toBeNull();
   // Its place in the grid waits for the sheet from the first frame.
   expect(mocks.present).toHaveBeenCalledExactlyOnceWith(
     "arrival:one.epub",
@@ -139,6 +161,24 @@ it("one file arrives in the sheet, which says how it went: no toast", async () =
   );
   expect(mocks.toast).not.toHaveBeenCalled();
   expect(result.current.isProcessing).toBe(false);
+});
+
+it("on a wide window one file lands in its place and a notice says how it went", async () => {
+  mocks.add.mockResolvedValue({ id: "new-book" } as Book);
+  const { result } = setup({ compact: false });
+  await act(() => result.current.importFiles(files.slice(0, 1)));
+  expect(screen.getByRole("region", { name: "Arrival" }).textContent).toBe(
+    "arrival:one.epub",
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
+  // The place draws the book itself: nothing holds it for a sheet.
+  expect(mocks.present).not.toHaveBeenCalled();
+  expect(mocks.toast).not.toHaveBeenCalled();
+
+  // A batch takes the notice's place.
+  await act(() => result.current.importFiles(files));
+  expect(screen.queryByRole("region")).toBeNull();
+  expect(lastToast().message).toBe("Added 2 books.");
 });
 
 it("a file that is not an EPUB, chosen with one that is, is part of a batch", async () => {

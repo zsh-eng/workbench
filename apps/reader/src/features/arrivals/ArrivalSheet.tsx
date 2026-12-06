@@ -16,18 +16,15 @@ import {
 import { createPortal } from "react-dom";
 import {
   arrivalError,
+  arrivalHeadline,
   useArrival,
   useArrivalEnvironment,
   type Arrival,
   type ArrivalLook,
 } from "./arrival-store";
 import { TypeCover, useSlowStep } from "./ArrivalTile";
-import {
-  arrivalPainted,
-  ArrivingCover,
-  useCoverUrl,
-  useDecoded,
-} from "./ArrivingCover";
+import { arrivalPainted, ArrivingCover, useDecoded } from "./ArrivingCover";
+import { useCoverUrl } from "./cover-url";
 import { prefersReducedMotion } from "./engine/arrival-engine";
 
 export interface ArrivalSheetProps {
@@ -89,19 +86,6 @@ function gridPainted(key: string, cancelled: () => boolean): Promise<void> {
     };
     check();
   });
-}
-
-function headline(arrival: Arrival): string {
-  switch (arrival.progress.stage) {
-    case "ready":
-      return "In your library";
-    case "duplicate":
-      return "Already in your library";
-    case "failed":
-      return "Couldn’t add this book";
-    default:
-      return "Adding to your library";
-  }
 }
 
 /**
@@ -202,7 +186,7 @@ export function ArrivalSheet({
         onOpenChange={(open) => {
           if (!open) close();
         }}
-        title={headline(arrival)}
+        title={arrivalHeadline(arrival)}
         snapPoints={[MEDIUM_DETENT]}
       >
         <div

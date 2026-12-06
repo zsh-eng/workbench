@@ -1,6 +1,8 @@
 import { Button } from "@/components/ui/button";
 import { CopyFeedbackIcon } from "@/components/ui/copy-feedback-icon";
 import { DetentSheet } from "@/components/ui/detent-sheet";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { useCompactWindow } from "@/hooks/use-compact-window";
 import {
   describeImportError,
   importErrorDetails,
@@ -114,10 +116,12 @@ function OutcomeRow({ outcome }: { outcome: ImportOutcome }) {
 }
 
 /**
- * Why each file of a batch was not added: the sheet behind the summary
- * toast's See why.
+ * Why each file of a batch was not added, behind the summary toast's See
+ * why: a sheet on a phone. On a wider window it is a dialog in the middle,
+ * not a sheet across the bottom of the screen: you asked to read it, the
+ * list can be long and scroll, and a failure can offer Copy details.
  */
-export function ImportProblemsSheet({
+export function ImportProblems({
   outcomes,
   isOpen,
   onOpenChange,
@@ -126,22 +130,34 @@ export function ImportProblemsSheet({
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 }) {
+  const compact = useCompactWindow();
   const count = outcomes.length;
+  const title =
+    count === 1 ? "1 file wasn’t added" : `${count} files weren’t added`;
+  const rows = outcomes.map((outcome, index) => (
+    <OutcomeRow key={`${index}:${outcome.fileName}`} outcome={outcome} />
+  ));
+  if (!compact)
+    return (
+      <Dialog open={isOpen} onOpenChange={onOpenChange}>
+        <DialogContent className="max-h-[min(40rem,calc(100dvh_-_4rem))] grid-rows-[auto_minmax(0,1fr)] gap-2 sm:max-w-md">
+          <DialogTitle className="pr-8">{title}</DialogTitle>
+          <ul
+            className="-mx-6 divide-y divide-border overflow-y-auto px-6 sm:-mx-8 sm:px-8"
+            data-import-problems=""
+          >
+            {rows}
+          </ul>
+        </DialogContent>
+      </Dialog>
+    );
   return (
-    <DetentSheet
-      isOpen={isOpen}
-      onOpenChange={onOpenChange}
-      title={
-        count === 1 ? "1 file wasn’t added" : `${count} files weren’t added`
-      }
-    >
+    <DetentSheet isOpen={isOpen} onOpenChange={onOpenChange} title={title}>
       <ul
         className="divide-y divide-border px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
         data-import-problems=""
       >
-        {outcomes.map((outcome, index) => (
-          <OutcomeRow key={`${index}:${outcome.fileName}`} outcome={outcome} />
-        ))}
+        {rows}
       </ul>
     </DetentSheet>
   );

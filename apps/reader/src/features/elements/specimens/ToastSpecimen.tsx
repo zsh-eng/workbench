@@ -2,10 +2,10 @@ import { showUndoToast } from "@/components/UndoToast";
 import { ReadingStatusChangeMessage } from "@/components/ReadingStatusChangeMessage";
 import { Button } from "@/components/ui/button";
 import {
-  ISLAND_SURFACE,
   IslandNotice,
   type IslandNoticeState,
 } from "@/features/reader/NotesIsland";
+import { ISLAND_SURFACE } from "@/features/reader/shared/island-surface";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";

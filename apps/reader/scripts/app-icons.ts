@@ -10,10 +10,10 @@
  * with the nib only one copy's width is left, and drawn small that hairline
  * fades to grey or breaks into the copies. So each size from 180 px has its
  * own stroke, chosen by eye at 1× against the 512 px design (stroke 4), and
- * 64 px and less use public/icon-small.svg: the same book as one plain
- * stroke on a 16 px grid, which these sizes scale by whole pixels. The
- * maskable icon keeps the mark inside the middle 80%, the circle that every
- * launcher's mask leaves.
+ * 64 px and less use public/icon-small.svg: the pages' two edges as plain
+ * strokes on a tile with round corners, clear outside the tile, so a dark
+ * browser tab shows no white square. The maskable icon keeps the mark
+ * inside the middle 80%, the circle that every launcher's mask leaves.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -48,15 +48,14 @@ const ICONS: {
   },
   { file: "pwa-192x192.png", size: 192, stroke: 5, frame: "tile" },
   { file: "apple-touch-icon-180x180.png", size: 180, stroke: 5, frame: "tile" },
-  // Lighter than the favicons: 64 px has the pixels for more open pages.
-  { file: "pwa-64x64.png", size: 64, stroke: 1.5, frame: "small" },
+  { file: "pwa-64x64.png", size: 64, stroke: 1.3, frame: "small" },
 ];
 
 /** favicon.ico holds one image for each of these sizes, all the small cut. */
 const FAVICON = [
-  { size: 16, stroke: 2 },
-  { size: 32, stroke: 2 },
-  { size: 48, stroke: 2 },
+  { size: 16, stroke: 1.5 },
+  { size: 32, stroke: 1.4 },
+  { size: 48, stroke: 1.3 },
 ];
 
 function replaceOnce(text: string, pattern: RegExp, value: string): string {
@@ -80,9 +79,11 @@ function render(
     /(<g id="nib"[^>]*stroke-width=")[\d.]+/,
     `$1${stroke}`,
   );
-  // White behind the frame where it reaches past the source's square.
+  // White behind a full frame where it reaches past the source's square.
+  // The small cut brings its own tile and stays clear outside it.
+  const paper = frame === "small" ? [] : ["-b", "#ffffff"];
   const result = Bun.spawnSync(
-    ["rsvg-convert", "-w", `${size}`, "-h", `${size}`, "-b", "#ffffff"],
+    ["rsvg-convert", "-w", `${size}`, "-h", `${size}`, ...paper],
     { stdin: new TextEncoder().encode(svg) },
   );
   if (!result.success)

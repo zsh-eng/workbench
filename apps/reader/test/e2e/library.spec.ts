@@ -10,7 +10,6 @@ import {
   waitForArrival,
   waitForReaderReady,
   waitForSheet,
-  waitForSheetToRest,
   nextSpread,
   showNotesCapsule,
 } from "./helpers/fixtures";
@@ -227,12 +226,12 @@ test("a file dropped on the Library that is no book says why, and leaves nothing
     .dispatchEvent("drop", { dataTransfer });
   await dataTransfer.dispose();
 
-  // The arrival sheet says what the file is and what to do.
-  const sheet = page.locator('[data-arrival-sheet="failed"]');
-  await expect(sheet.getByText("Not an EPUB", { exact: true })).toBeVisible({
+  // The arrival notice says what the file is and what to do.
+  const notice = page.locator('[data-arrival-notice="failed"]');
+  await expect(notice.getByText("Not an EPUB", { exact: true })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(sheet.locator("[data-arrival-detail]")).toContainText(
+  await expect(notice.locator("[data-arrival-detail]")).toContainText(
     "another kind of file, such as a PDF, MOBI or AZW",
   );
   await expect(page).toHaveURL("/");
@@ -259,7 +258,7 @@ test("a full disk says so, leaves nothing behind, and Try again adds the book", 
   ]);
   await chooser.setFiles(SAMPLE_EPUB_PATH);
 
-  const failed = page.locator('[data-arrival-sheet="failed"]');
+  const failed = page.locator('[data-arrival-notice="failed"]');
   await expect(failed.getByText("Not enough storage")).toBeVisible({
     timeout: 30_000,
   });
@@ -273,8 +272,7 @@ test("a full disk says so, leaves nothing behind, and Try again adds the book", 
     uploads: 0,
   });
 
-  // The same sheet tries again and says how it went.
-  await waitForSheetToRest(page.getByRole("dialog"));
+  // The same notice tries again and says how it went.
   await failed.getByRole("button", { name: "Try again", exact: true }).click();
   await waitForArrival(page);
   await expect(page.locator(".lift-toast")).toHaveCount(0);
@@ -322,9 +320,11 @@ test("reports mixed multi-file import outcomes without opening a book", async ({
     page.getByText("2 added, 1 already in your library, 2 couldn’t be added."),
   ).toBeVisible();
   await expect(page).toHaveURL("/");
-  // See why says, for each file, why it was not added.
+  // See why says, for each file, why it was not added: on a wide window
+  // in a dialog in the middle, not a sheet.
   await page.getByRole("button", { name: "See why", exact: true }).click();
   const why = await waitForSheet(page, "3 files weren’t added");
+  await expect(why).toHaveAttribute("data-slot", "dialog-content");
   await expect(why.locator("[data-import-outcome]")).toHaveText([
     /^duplicate\.epubAlready in your library/,
     /^broken\.epubNot an EPUB/,

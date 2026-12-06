@@ -1,13 +1,19 @@
 import {
   countOutcomes,
   importSummary,
-  ImportProblemsSheet,
+  ImportProblems,
   type ImportOutcome,
 } from "./ImportOutcomes";
 import {
+  ArrivalNotice,
+  ArrivalNoticeKeeper,
+} from "@/features/arrivals/ArrivalNotice";
+import {
   LazyArrivalSheet,
   preloadArrivals,
+  preloadArrivingCover,
 } from "@/features/arrivals/LazyArrivingCover";
+import { useCompactWindow } from "@/hooks/use-compact-window";
 import { useToast } from "@/hooks/use-toast";
 import { markEpubPreparationReady } from "@/hooks/use-epub-processor";
 import { importBooks } from "@/lib/background-activity";
@@ -17,6 +23,7 @@ import { DuplicateBookError } from "@/lib/book-service";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
 import type { Book } from "@/lib/db";
 import { useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence } from "motion/react";
 import {
   createContext,
   createElement,
@@ -52,6 +59,11 @@ interface EpubImportContextValue {
   isProcessing: boolean;
   importFiles: (files: FileList | readonly File[]) => Promise<void>;
   openFilePicker: () => void;
+  /**
+   * On a wide window, the notice of one book that arrived on its own. The
+   * Library places it after its header, where a keyboard soon reaches it.
+   */
+  arrivalNotice: ReactNode;
 }
 
 const EpubImportContext = createContext<EpubImportContextValue | null>(null);
@@ -59,9 +71,10 @@ const EpubImportContext = createContext<EpubImportContextValue | null>(null);
 /**
  * Coordinates EPUB imports for both the persistent sidebar and Library drop
  * target. Each file is a job, and its place in the Library shows at once.
- * One book arrives in the arrival sheet, which says how it went; several
- * fill the grid and end in one toast, which says why a file was not added
- * behind See why.
+ * One book on a phone arrives in the arrival sheet, which says how it went;
+ * on a wider window it arrives in its place in the grid, and a notice says
+ * how it went. Several fill the grid and end in one toast, which says why
+ * a file was not added behind See why.
  */
 export function EpubImportProvider({ children }: { children: ReactNode }) {
   const [isProcessing, setIsProcessing] = useState(false);
@@ -69,8 +82,11 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
     null,
   );
   const [showProblems, setShowProblems] = useState(false);
-  // The book that arrives in the arrival sheet.
-  const [sheetKey, setSheetKey] = useState<string | null>(null);
+  // The book that arrives on its own, in the sheet or the notice.
+  const [arrivalKey, setArrivalKey] = useState<string | null>(null);
+  // The phone layout of the shared size classes: below 600 px one book
+  // arrives in a sheet. The choice follows the window, also mid-arrival.
+  const compact = useCompactWindow();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -106,16 +122,22 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
 
       setIsProcessing(true);
       const arrivals = importBooks(epubFiles);
-      // One file on its own arrives in a sheet; several fill the grid, and
-      // a file that is not an EPUB is one of several, so the toast says so.
-      const sheet = allFiles.length === 1;
-      preloadArrivals();
+      // One file on its own arrives in a sheet or a notice; several fill
+      // the grid, and a file that is not an EPUB is one of several, so the
+      // toast says so.
+      const single = allFiles.length === 1;
+      if (compact) preloadArrivals();
+      else preloadArrivingCover();
       navigate("/");
-      if (sheet) {
-        // The place waits for the sheet from the first frame, so the grid
-        // does not draw the cover before the sheet takes it.
-        appArrivals.present(arrivals.keys[0]!, true);
-        setSheetKey(arrivals.keys[0]!);
+      if (single) {
+        // On a phone the place waits for the sheet from the first frame, so
+        // the grid does not draw the cover before the sheet takes it. On a
+        // wide window the place draws the book itself.
+        if (compact) appArrivals.present(arrivals.keys[0]!, true);
+        setArrivalKey(arrivals.keys[0]!);
+      } else if (!compact) {
+        // A batch takes the place of the last book's notice.
+        setArrivalKey(null);
       }
 
       try {
@@ -139,8 +161,8 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
           outcomes.push(outcome);
         }
 
-        // The sheet says how it went, and offers Read now.
-        if (sheet) return;
+        // The sheet or the notice says how it went, and offers Read now.
+        if (single) return;
 
         const counts = countOutcomes(outcomes);
         if (counts.added > 0) {
@@ -191,12 +213,13 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
         setIsProcessing(false);
       }
     },
-    [isProcessing, navigate, queryClient, toast],
+    [compact, isProcessing, navigate, queryClient, toast],
   );
 
   const openFilePicker = useCallback(() => {
     if (isProcessing) return;
-    preloadArrivals();
+    if (compact) preloadArrivals();
+    else preloadArrivingCover();
 
     const input = document.createElement("input");
     input.type = "file";
@@ -217,38 +240,63 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
     };
     input.addEventListener("cancel", removeInput, { once: true });
     input.click();
-  }, [importFiles, isProcessing]);
+  }, [compact, importFiles, isProcessing]);
+
+  const arrival = useMemo(
+    () =>
+      arrivalKey === null
+        ? null
+        : {
+            key: arrivalKey,
+            arrivalKey,
+            onOpenBook: (bookId: string, title: string) => {
+              enterReadingFullscreen();
+              beginReaderTrace({
+                bookId,
+                bookTitle: title,
+                source: compact ? "arrival-sheet" : "arrival-notice",
+              });
+              navigate(`/reader/${bookId}`);
+            },
+            onChooseFile: openFilePicker,
+            // A sheet or notice closing late leaves a newer book's open.
+            onDone: () =>
+              setArrivalKey((current) =>
+                current === arrivalKey ? null : current,
+              ),
+          },
+    [arrivalKey, compact, navigate, openFilePicker],
+  );
+
+  const arrivalNotice = useMemo(
+    () =>
+      createElement(
+        AnimatePresence,
+        { mode: "wait" },
+        arrival && !compact ? createElement(ArrivalNotice, arrival) : null,
+      ),
+    [arrival, compact],
+  );
 
   const value = useMemo<EpubImportContextValue>(
-    () => ({ isProcessing, importFiles, openFilePicker }),
-    [importFiles, isProcessing, openFilePicker],
+    () => ({ isProcessing, importFiles, openFilePicker, arrivalNotice }),
+    [arrivalNotice, importFiles, isProcessing, openFilePicker],
   );
 
   return createElement(
     EpubImportContext.Provider,
     { value },
     children,
-    sheetKey
-      ? createElement(LazyArrivalSheet, {
-          key: sheetKey,
-          arrivalKey: sheetKey,
-          onOpenBook: (bookId: string, title: string) => {
-            enterReadingFullscreen();
-            beginReaderTrace({
-              bookId,
-              bookTitle: title,
-              source: "arrival-sheet",
-            });
-            navigate(`/reader/${bookId}`);
-          },
-          onChooseFile: openFilePicker,
-          // A sheet closing late leaves a newer book's sheet open.
-          onDone: () =>
-            setSheetKey((current) => (current === sheetKey ? null : current)),
+    arrival && compact ? createElement(LazyArrivalSheet, arrival) : null,
+    // The notice shows with the Library page; its book is kept here.
+    arrival && !compact
+      ? createElement(ArrivalNoticeKeeper, {
+          key: arrival.key,
+          arrivalKey: arrival.arrivalKey,
         })
       : null,
     problems
-      ? createElement(ImportProblemsSheet, {
+      ? createElement(ImportProblems, {
           outcomes: problems,
           isOpen: showProblems,
           onOpenChange: setShowProblems,

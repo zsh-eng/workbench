@@ -234,7 +234,8 @@ function LibraryPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { settings } = useReaderSettings();
-  const { importFiles, isProcessing, openFilePicker } = useEpubImport();
+  const { importFiles, isProcessing, openFilePicker, arrivalNotice } =
+    useEpubImport();
   const { deleteBook } = useSync();
   const { data } = useBooksWithStatuses();
   const debugEnabled = useDebugEnabled();
@@ -609,6 +610,8 @@ function LibraryPage() {
           </div>
         }
       />
+      {/* It floats at the bottom; here, a keyboard reaches it after Add books. */}
+      {arrivalNotice}
 
       <div className={cn(APP_PAGE_FRAME, "pb-24")}>
         {/* The icon, drawn in ink over its band. The one action is

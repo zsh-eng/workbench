@@ -1,14 +1,18 @@
 import { FooterPageIndicator } from "@/features/reader/footer/FooterPageIndicator";
 import { FooterScrubberCanvas } from "@/features/reader/footer/FooterScrubberCanvas";
 import { MarkerStrokes } from "@/features/reader/marker/MarkerStrokes";
-import {
-  HIGHLIGHT_COLORS,
-  type HighlightColor,
+import type {
+  AnnotationColor,
+  HighlightColor,
 } from "@/lib/highlight-constants";
+import { preloadable, whenIdle } from "@/lib/prefetch";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
 import { createHighlightFromRange } from "@zsh-eng/text-highlighter";
 import {
+  Component,
+  lazy,
+  Suspense,
   useEffect,
   useRef,
   useState,
@@ -46,9 +50,6 @@ const FIRST_MARKS: readonly LiveMark[] = [
     "Books are the treasured wealth of the world and the fit inheritance of generations and nations.",
   ),
 ];
-
-/** How long a touch selection stays still before it is marked. */
-const TOUCH_SETTLE_MS = 800;
 
 const isWordCharacter = (character: string | undefined) =>
   character !== undefined && /[\p{L}\p{N}’']/u.test(character);
@@ -103,139 +104,294 @@ function runsOf(marks: readonly LiveMark[]) {
   });
 }
 
+/** Where a passage's tools open: its top centre and its foot, as a book's
+ * do. A passage chosen by touch has the system's menu over it. */
+interface ToolsPlace {
+  x: number;
+  y: number;
+  bottom: number;
+  touch: boolean;
+}
+
+/** The tools for a selection to mark, or for a mark to change. */
+export type Tools =
+  | { kind: "selection"; start: number; end: number; place: ToolsPlace }
+  | { kind: "mark"; id: string; place: ToolsPlace };
+
+const placeOf = (rect: DOMRect, touch: boolean): ToolsPlace => ({
+  x: rect.left + rect.width / 2,
+  y: rect.top,
+  bottom: rect.bottom,
+  touch,
+});
+
+/** The whole words a selection in the passage covers, and where it is. */
+function wordsOf(element: HTMLElement, touch: boolean) {
+  const range = rangeInside(element, touch);
+  if (!range) return null;
+  const found = createHighlightFromRange(range, element, 0);
+  if (!found) return null;
+  const [start, end] = wholeWords(found.startOffset, found.endOffset);
+  if (end <= start) return null;
+  return { start, end, rect: range.getBoundingClientRect() };
+}
+
+/** The box round all of a mark's runs. */
+function markBox(element: HTMLElement, id: string): DOMRect | null {
+  const boxes = [
+    ...element.querySelectorAll(`mark[data-highlight-id="${id}"]`),
+  ].map((run) => run.getBoundingClientRect());
+  if (boxes.length === 0) return null;
+  const left = Math.min(...boxes.map((box) => box.left));
+  const top = Math.min(...boxes.map((box) => box.top));
+  const right = Math.max(...boxes.map((box) => box.right));
+  const bottom = Math.max(...boxes.map((box) => box.bottom));
+  return new DOMRect(left, top, right - left, bottom - top);
+}
+
+const inTools = (target: EventTarget | null) =>
+  target instanceof Element &&
+  target.closest("[data-selection-tools]") !== null;
+
+/** Focus in the tools, which are going, goes back to the passage, so the
+ * next Tab starts from there. */
+function keepFocus(element: HTMLElement | null) {
+  if (inTools(document.activeElement)) element?.focus({ preventScroll: true });
+}
+
 /**
- * Marks made on the passage: a selection, when it is let go, becomes a mark
- * in the chosen ink. The selection is the browser's own. With a mouse or a
- * pen it is let go on release; a touch selection is marked once it has
- * stood still a moment, so its handles can still move; with the keyboard,
- * when Shift is let go. The marks stay for this visit only.
+ * Marks made on the passage as in a book: select some words, then choose
+ * an ink in the reader's own tools. A mark, clicked or tapped, opens the
+ * tools with its ink, to change it or, with the same ink again, remove it.
+ * The selection is the browser's own. With a mouse its tools open on a
+ * release that a press in the passage began, with the keyboard when Shift,
+ * which moved the selection, is let go, and by touch while the selection is
+ * there, so its handles can still move it. A mark has no keyboard way in:
+ * the passage is text, not a list of controls. The marks stay for this
+ * visit only.
  */
 function useLiveMarks(passage: RefObject<HTMLElement | null>) {
   const [marks, setMarks] = useState<readonly LiveMark[]>(FIRST_MARKS);
-  const [ink, setInk] = useState<HighlightColor>("yellow");
+  const [tools, setTools] = useState<Tools | null>(null);
   const [madeOne, setMadeOne] = useState(false);
-  const inkRef = useRef(ink);
-  inkRef.current = ink;
+  const count = useRef(0);
+  // The last press was a finger's or a pen's: no mouse.
+  const touched = useRef(false);
+  // The tools on the screen, for the page's events to read.
+  const shown = useRef<Tools | null>(null);
+  useEffect(() => {
+    shown.current = tools;
+  }, [tools]);
+  // The selection tools that made a mark. Until they go, they mark no more:
+  // a second press as they go is not a second mark.
+  const spent = useRef<Tools | null>(null);
 
   useEffect(() => {
     const element = passage.current;
     if (!element) return;
-    let count = 0;
-    // The last selection came from a finger.
-    let viaTouch = false;
-    let settle: ReturnType<typeof setTimeout> | undefined;
-    const take = () => {
-      clearTimeout(settle);
-      settle = undefined;
-      const range = rangeInside(element, viaTouch);
-      if (!range) return;
-      const found = createHighlightFromRange(range, element, 0);
-      if (!found) return;
-      const [start, end] = wholeWords(found.startOffset, found.endOffset);
-      if (end <= start) return;
-      document.getSelection()?.removeAllRanges();
-      count += 1;
-      const colour = inkRef.current;
-      setMarks((current) => [
-        ...current,
-        { id: `visit-${count}`, start, end, colour },
-      ]);
-      setMadeOne(true);
+    // The press began in the passage: its release may open the tools.
+    let pressedHere = false;
+    let release: number | undefined;
+    let shiftDown = false;
+    // The selection changed while Shift was down.
+    let shiftMoved = false;
+    const open = (touch: boolean) => {
+      const words = wordsOf(element, touch);
+      if (words)
+        setTools({
+          kind: "selection",
+          start: words.start,
+          end: words.end,
+          place: placeOf(words.rect, touch),
+        });
+      return words !== null;
     };
-    // A touch selection is marked once it, and the finger, have stood
-    // still a moment: until then a handle can move it. No touch's end is
-    // waited for: iOS takes a handle's drag over and sends no end for it.
-    const waitForTouch = () => {
-      clearTimeout(settle);
-      settle = undefined;
-      if (viaTouch && rangeInside(element, true))
-        settle = setTimeout(take, TOUCH_SETTLE_MS);
-    };
+    const onMark = (target: EventTarget | null) =>
+      target instanceof Element &&
+      element.contains(target) &&
+      target.closest("mark[data-highlight-id]") !== null;
 
+    // A mouse press anywhere but the tools or a mark puts the tools away; a
+    // new selection opens them again. A finger may be on its way to a
+    // handle: its tools go with the selection, or at a tap elsewhere.
     const onPointerDown = (event: PointerEvent) => {
-      viaTouch = event.pointerType === "touch";
+      window.clearTimeout(release);
+      touched.current = event.pointerType !== "mouse";
+      pressedHere =
+        event.target instanceof Node && element.contains(event.target);
+      if (touched.current || inTools(event.target) || onMark(event.target))
+        return;
+      setTools(null);
     };
+    // The browser settles the selection after the release: a click inside a
+    // selection collapses it only then.
     const onPointerUp = (event: PointerEvent) => {
-      if (event.pointerType !== "touch") take();
+      if (event.pointerType !== "mouse" || !pressedHere) return;
+      release = window.setTimeout(() => open(false));
     };
-    const onTouch = () => {
-      viaTouch = true;
-      waitForTouch();
+    // A touch selection's tools show while it is there, as its handles
+    // move it, and go when it does.
+    const onSelectionChange = () => {
+      if (shiftDown) shiftMoved = true;
+      if (!touched.current || open(true)) return;
+      setTools((current) => (current?.kind === "selection" ? null : current));
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Shift" && !event.repeat) {
+        shiftDown = true;
+        shiftMoved = false;
+      }
+      if (event.key !== "Escape") return;
+      keepFocus(element);
+      setTools(null);
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      if (event.key === "Shift") take();
+      if (event.key !== "Shift") return;
+      shiftDown = false;
+      if (!shiftMoved) return;
+      touched.current = false;
+      open(false);
     };
-    const touch = ["touchstart", "touchmove", "touchend", "touchcancel"];
+    // A mark clicked or tapped opens its tools. A click that ends a drag
+    // over a mark is the selection's.
+    const onClick = (event: MouseEvent) => {
+      const run =
+        event.target instanceof Element
+          ? event.target.closest<HTMLElement>("mark[data-highlight-id]")
+          : null;
+      const id = run?.dataset.highlightId;
+      if (!id || !document.getSelection()?.isCollapsed) return;
+      const box = markBox(element, id);
+      if (box)
+        setTools({ kind: "mark", id, place: placeOf(box, touched.current) });
+    };
+    // A tap away from a mark's tools puts them away.
+    const onTap = (event: MouseEvent) => {
+      if (!touched.current || inTools(event.target) || onMark(event.target))
+        return;
+      setTools((current) => (current?.kind === "mark" ? null : current));
+    };
+    // The tools keep to their passage as the page scrolls.
+    const onScroll = () => {
+      const current = shown.current;
+      if (!current) return;
+      const box =
+        current.kind === "mark"
+          ? markBox(element, current.id)
+          : (wordsOf(element, current.place.touch)?.rect ?? null);
+      const next = box
+        ? { ...current, place: placeOf(box, current.place.touch) }
+        : null;
+      setTools((latest) => (latest === current ? next : latest));
+    };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("pointerup", onPointerUp);
-    for (const type of touch)
-      document.addEventListener(type, onTouch, { passive: true });
-    document.addEventListener("selectionchange", waitForTouch);
+    document.addEventListener("selectionchange", onSelectionChange);
+    document.addEventListener("keydown", onKeyDown);
     document.addEventListener("keyup", onKeyUp);
+    element.addEventListener("click", onClick);
+    document.addEventListener("click", onTap);
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      clearTimeout(settle);
+      window.clearTimeout(release);
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("pointerup", onPointerUp);
-      for (const type of touch) document.removeEventListener(type, onTouch);
-      document.removeEventListener("selectionchange", waitForTouch);
+      document.removeEventListener("selectionchange", onSelectionChange);
+      document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("keyup", onKeyUp);
+      element.removeEventListener("click", onClick);
+      document.removeEventListener("click", onTap);
+      window.removeEventListener("scroll", onScroll);
     };
   }, [passage]);
 
-  return { marks, ink, setInk, madeOne };
+  const choose = (ink: AnnotationColor) => {
+    if (!tools || ink === "invisible") return;
+    if (tools.kind === "mark") {
+      setMarks((current) =>
+        current.map((mark) =>
+          mark.id === tools.id ? { ...mark, colour: ink } : mark,
+        ),
+      );
+      return;
+    }
+    if (spent.current === tools) return;
+    spent.current = tools;
+    // The selection as it is now: a handle may have moved it since.
+    const words =
+      (passage.current && wordsOf(passage.current, tools.place.touch)) ?? tools;
+    count.current += 1;
+    const made: LiveMark = {
+      id: `visit-${count.current}`,
+      start: words.start,
+      end: words.end,
+      colour: ink,
+    };
+    setMarks((current) => [...current, made]);
+    document.getSelection()?.removeAllRanges();
+    keepFocus(passage.current);
+    setTools(null);
+    setMadeOne(true);
+  };
+  const remove = () => {
+    if (tools?.kind !== "mark") return;
+    setMarks((current) => current.filter((mark) => mark.id !== tools.id));
+    keepFocus(passage.current);
+    setTools(null);
+  };
+  const close = () => {
+    keepFocus(passage.current);
+    setTools(null);
+  };
+  const currentColor =
+    tools?.kind === "mark"
+      ? marks.find((mark) => mark.id === tools.id)?.colour
+      : undefined;
+
+  return {
+    marks,
+    tools,
+    currentColor,
+    madeOne,
+    choose,
+    remove,
+    close,
+  };
 }
 
-const INK_LABELS: Record<HighlightColor, string> = {
-  yellow: "Yellow",
-  green: "Green",
-  blue: "Blue",
-  magenta: "Magenta",
+// The tools load apart from the home page: in the background once the page
+// is idle, or at the first press or focus in the passage.
+const loadLiveTools = preloadable(() => import("./LiveTools"));
+const preloadLiveTools = () => {
+  // A failed load is tried again when the tools are first wanted.
+  loadLiveTools().catch(() => {});
 };
+const LiveTools = lazy(() =>
+  loadLiveTools().then((module) => ({ default: module.LiveTools })),
+);
 
-/** The four inks as short strokes; the chosen one has a tick of ink under it. */
-function InkChoices({
-  ink,
-  onChange,
-}: {
-  ink: HighlightColor;
-  onChange: (ink: HighlightColor) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label="Ink for the next mark"
-      className="flex shrink-0 items-center gap-2"
-    >
-      {HIGHLIGHT_COLORS.map(({ name }) => {
-        const chosen = name === ink;
-        return (
-          <button
-            key={name}
-            type="button"
-            aria-label={INK_LABELS[name]}
-            aria-pressed={chosen}
-            onClick={() => onChange(name)}
-            className={cn(
-              "highlighter-stroke relative h-3 w-7 shrink-0 outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring",
-              // A target 36 px high.
-              "before:absolute before:-inset-x-1 before:-inset-y-3 before:content-['']",
-              "after:absolute after:inset-x-[3px] after:-bottom-[5px] after:h-[1.5px] after:rounded-full after:bg-foreground after:opacity-0 after:content-['']",
-              chosen && "after:opacity-100",
-            )}
-            style={{ backgroundColor: `var(--${name}-secondary)` }}
-          />
-        );
-      })}
-    </div>
-  );
+/** Tools that cannot load leave the page as text, which still selects. */
+class ToolsLoadBoundary extends Component<
+  { children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
 }
 
 /**
  * A page of a book as Reader sets it, live: Reader's highlighter marks it
  * (`MarkerStrokes`, the pen in `@zsh-eng/text-highlighter`), and the
- * visitor can mark it too. Two marks are there when it loads. After the
- * first mark of the visit, the line under the page offers the four inks
- * and the way into Reader (`after`).
+ * visitor can mark it too, with the reader's own tools. Two marks are there
+ * when it loads. After the first mark of the visit, the line under the page
+ * is the way into Reader (`after`).
  */
 export function LivePage({
   className,
@@ -247,7 +403,11 @@ export function LivePage({
   after: ReactNode;
 }) {
   const passageRef = useRef<HTMLParagraphElement>(null);
-  const { marks, ink, setInk, madeOne } = useLiveMarks(passageRef);
+  const live = useLiveMarks(passageRef);
+  // From the first tools on, they stay, so they can go as they came.
+  const [toolsWanted, setToolsWanted] = useState(false);
+  if (live.tools && !toolsWanted) setToolsWanted(true);
+  useEffect(() => whenIdle(preloadLiveTools), []);
 
   return (
     <>
@@ -262,10 +422,15 @@ export function LivePage({
           <p
             ref={passageRef}
             data-live-passage=""
-            className="text-[17.5px] leading-[28px] md:text-[18.5px] md:leading-[30px]"
+            // A press here focuses the page, so Tab goes on to its tools.
+            tabIndex={-1}
+            onPointerDown={preloadLiveTools}
+            onFocus={preloadLiveTools}
+            // A tap on a mark shows its tools, not the browser's grey box.
+            className="text-[17.5px] leading-[28px] outline-none [-webkit-tap-highlight-color:transparent] md:text-[18.5px] md:leading-[30px]"
             style={{ fontFamily: getReadingFont("lora").stack }}
           >
-            {runsOf(marks).map(({ start, end, mark }) =>
+            {runsOf(live.marks).map(({ start, end, mark }) =>
               mark ? (
                 <mark
                   key={`${mark.id}:${start}`}
@@ -280,8 +445,23 @@ export function LivePage({
               ),
             )}
           </p>
-          <MarkerStrokes nib="chisel" mark="highlight" content={marks} />
+          <MarkerStrokes nib="chisel" mark="highlight" content={live.marks} />
         </div>
+        {/* Next in the page's order, so Tab from a selection reaches the
+            inks. */}
+        {toolsWanted && (
+          <ToolsLoadBoundary>
+            <Suspense fallback={null}>
+              <LiveTools
+                tools={live.tools}
+                currentColor={live.currentColor}
+                onChoose={live.choose}
+                onRemove={live.remove}
+                onClose={live.close}
+              />
+            </Suspense>
+          </ToolsLoadBoundary>
+        )}
         <div className="pt-1">
           <FooterScrubberCanvas
             currentPage={PAGE}
@@ -303,21 +483,10 @@ export function LivePage({
           captionClassName,
         )}
       >
-        {madeOne ? (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            <InkChoices ink={ink} onChange={setInk} />
-            {after}
-          </div>
+        {live.madeOne ? (
+          after
         ) : (
-          <p>
-            This page is live.{" "}
-            <span className="pointer-coarse:hidden">
-              Drag across a line to mark it.
-            </span>
-            <span className="hidden pointer-coarse:inline">
-              Press and hold a line to mark it.
-            </span>
-          </p>
+          <p>This page is live. Select some words to mark them.</p>
         )}
       </div>
     </>

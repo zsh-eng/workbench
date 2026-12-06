@@ -1,10 +1,11 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { epubVariant } from "./helpers/epub-variants";
 import {
   expect,
   SAMPLE_BOOK_TITLE,
   SAMPLE_EPUB_PATH,
   test,
+  waitForArrival,
   waitForReaderReady,
   waitForSheet,
   waitForSheetToRest,
@@ -12,9 +13,13 @@ import {
 
 // Arriving books: each added book holds its place in the Library at once
 // and its cover develops as it is prepared. The arrival draws with
-// WebGL, which headless Chromium has only through its software GPU.
+// WebGL, which headless Chromium has only through its software GPU. The
+// tests run on a phone, where one book arrives in a sheet, and at the end
+// on a wide window, where it arrives with a notice.
 test.use({
   viewport: { width: 390, height: 844 },
+  isMobile: true,
+  hasTouch: true,
   launchOptions: {
     args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
   },
@@ -382,4 +387,246 @@ test("with reduced motion an arriving cover never moves", async ({ page }) => {
   expect(canvas).toBe(false);
   expect(looks).toContain("still");
   expect(looks.every((look) => look === "still" || look === "type")).toBe(true);
+});
+
+/**
+ * Presses Tab until `target` has focus, a few times at most, and marks the
+ * element that had focus before it with `data-before-target`.
+ */
+async function tabTo(page: Page, target: Locator) {
+  for (let presses = 0; presses < 12; presses++) {
+    if (await target.evaluate((element) => element === document.activeElement))
+      return;
+    await page.evaluate(() => {
+      for (const marked of document.querySelectorAll("[data-before-target]"))
+        marked.removeAttribute("data-before-target");
+      document.activeElement?.setAttribute("data-before-target", "");
+    });
+    await page.keyboard.press("Tab");
+  }
+  await expect(target).toBeFocused();
+}
+
+/** Whether focus is in the arrival notice. */
+function focusInNotice(page: Page) {
+  return page.evaluate(
+    () => document.activeElement?.closest("[data-arrival-notice]") !== null,
+  );
+}
+
+test.describe("on a wide window", () => {
+  test.use({
+    viewport: { width: 1280, height: 720 },
+    isMobile: false,
+    hasTouch: false,
+  });
+
+  test("one book lands in its place, and a notice offers Read now without taking focus", async ({
+    page,
+    localBook,
+  }) => {
+    void localBook;
+    await watchArrivals(page);
+    await page.reload();
+
+    await chooseFiles(page, books(["Arriving book 1"]));
+
+    const notice = page.locator("[data-arrival-notice]");
+    await expect(notice).toBeVisible(READY);
+    const read = notice.getByRole("button", { name: "Read now" });
+    await expect(read).toBeEnabled(READY);
+    await expect(
+      page.getByRole("region", { name: "In your library", exact: true }),
+    ).toBeVisible();
+    await expect(notice.locator("[data-arrival-title]")).toHaveText(
+      "Arriving book 1",
+    );
+    // A screen reader hears what arrived.
+    await expect(notice.getByRole("status")).toHaveText(
+      "Arriving book 1 is in your library.",
+    );
+    // No sheet, dialog or toast. The book drew its arrival in its own
+    // place, which nothing held empty.
+    expect(await seen(page)).toMatchObject({ sheet: false, places: 1 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator("[data-arrival-place]")).toHaveCount(0);
+    await expect(page.getByText("Added 1 book.", { exact: true })).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole("heading", { level: 3 }).first()).toHaveText(
+      "Arriving book 1",
+      READY,
+    );
+    // The notice takes no focus, and the keyboard reaches Read now from
+    // Add books in a few presses.
+    expect(await focusInNotice(page)).toBe(false);
+    await tabTo(page, read);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/reader\//);
+    await waitForReaderReady(page);
+  });
+
+  test("the notice stays until it is used, and Escape closes it and puts focus back", async ({
+    page,
+    localBook,
+  }) => {
+    void localBook;
+    await page.reload();
+    // The cover's decode waits a moment, so the book is still arriving
+    // when you leave the Library.
+    await page.evaluate(() => {
+      const make = window.createImageBitmap.bind(window);
+      window.createImageBitmap = ((...args: Parameters<typeof make>) =>
+        new Promise((resolve) => setTimeout(resolve, 1500)).then(() =>
+          make(...args),
+        )) as typeof make;
+    });
+    await chooseFiles(page, books(["Arriving book 1"]));
+    const arriving = page.locator("[data-arrival-notice]");
+    await expect(arriving).toBeVisible(READY);
+    await expect(
+      arriving.getByRole("button", { name: "Read now" }),
+    ).toBeDisabled();
+
+    // Away from the Library while it arrives, and back once the import's
+    // record has gone: the notice says the book is in your library.
+    await page.getByRole("link", { name: "Highlights", exact: true }).click();
+    await expect(arriving).toHaveCount(0);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(async () => {
+            const path = "/src/lib/book-arrivals.ts";
+            return (await import(path)).appArrivals.getSnapshot().length;
+          }),
+        { timeout: 20_000 },
+      )
+      .toBe(0);
+    await page.getByRole("link", { name: "Library", exact: true }).click();
+    const notice = await waitForArrival(page, READY);
+    await expect(notice.locator("[data-arrival-title]")).toHaveText(
+      "Arriving book 1",
+    );
+
+    await page.getByRole("button", { name: "Add books", exact: true }).focus();
+    await tabTo(page, notice.getByRole("button", { name: "Read now" }));
+    await page.keyboard.press("Escape");
+
+    await expect(page.locator("[data-arrival-notice]")).toHaveCount(0);
+    await expect(page.locator("[data-before-target]")).toBeFocused();
+    await expect(
+      page.getByRole("heading", { level: 3, name: "Arriving book 1" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 3, name: SAMPLE_BOOK_TITLE }),
+    ).toBeVisible();
+  });
+
+  test("the same book again offers the copy you have", async ({
+    page,
+    localBook,
+  }) => {
+    await watchArrivals(page);
+    await page.reload();
+
+    await chooseFiles(page, SAMPLE_EPUB_PATH);
+
+    const notice = page.getByRole("region", {
+      name: "Already in your library",
+      exact: true,
+    });
+    await expect(notice).toBeVisible(READY);
+    await expect(notice.locator("[data-arrival-title]")).toHaveText(
+      SAMPLE_BOOK_TITLE,
+    );
+    await expect(notice.getByRole("status")).toHaveText(
+      /is already in your library\.$/,
+    );
+    // The grid holds no place for a book that is not coming.
+    await expect(page.locator("[data-arrival-tile]")).toHaveCount(0);
+    await notice.getByRole("button", { name: "Read now" }).click();
+    await expect(page).toHaveURL(`/reader/${localBook.id}`);
+    await waitForReaderReady(page);
+  });
+
+  test("a file that is no book says why, and Choose another file adds the next", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    await chooseFiles(page, [
+      {
+        name: "Paper.epub",
+        mimeType: "application/epub+zip",
+        buffer: Buffer.from("%PDF-1.7\n1 0 obj"),
+      },
+    ]);
+
+    const notice = page.getByRole("region", {
+      name: "Couldn’t add this book",
+      exact: true,
+    });
+    await expect(notice.getByText("Not an EPUB", { exact: true })).toBeVisible(
+      READY,
+    );
+    await expect(notice.locator("[data-arrival-detail]")).toHaveText(
+      "It’s a PDF renamed to .epub. Reader opens EPUB books only. Add an EPUB copy instead.",
+    );
+    await expect(notice.getByRole("status")).toHaveText(
+      "Couldn’t add Paper. It’s a PDF renamed to .epub. Reader opens EPUB books only. Add an EPUB copy instead.",
+    );
+    // The same file cannot work again: the notice offers another instead.
+    await expect(notice.getByRole("button", { name: "Try again" })).toHaveCount(
+      0,
+    );
+    expect(await stored(page)).toEqual({ books: 0, files: 0, uploads: 0 });
+
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      notice.getByRole("button", { name: "Choose another file" }).click(),
+    ]);
+    await chooser.setFiles(books(["Arriving book 1"]));
+    const next = await waitForArrival(page, READY);
+    await expect(next.locator("[data-arrival-title]")).toHaveText(
+      "Arriving book 1",
+    );
+    // The file you moved on from holds no place.
+    await expect(page.locator('[data-arrival-tile="failed"]')).toHaveCount(0);
+  });
+
+  test("an unexpected failure offers Copy details, and Try again adds the book", async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto("/");
+    // The next write of a book's files fails in a way the app does not know.
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name !== "bookFiles") return put.apply(this, args);
+        IDBObjectStore.prototype.put = put;
+        throw new TypeError("The write broke");
+      };
+    });
+
+    await chooseFiles(page, SAMPLE_EPUB_PATH);
+
+    const notice = page.locator('[data-arrival-notice="failed"]');
+    await expect(notice).toBeVisible(READY);
+    await expect(notice.locator("[data-arrival-detail]")).toHaveText(
+      "Try again, or copy the details to report it.",
+    );
+    await notice.getByRole("button", { name: "Copy details" }).click();
+    await expect(
+      notice.getByRole("button", { name: "Details copied" }),
+    ).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
+      "File: sample.epub",
+    );
+
+    await notice.getByRole("button", { name: "Try again" }).click();
+    await waitForArrival(page, READY);
+    expect(await stored(page)).toMatchObject({ books: 1 });
+  });
 });

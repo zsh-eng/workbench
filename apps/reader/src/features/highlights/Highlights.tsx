@@ -3,6 +3,7 @@ import {
   APP_HEADER_ICON,
   APP_PAGE_FRAME,
 } from "@/components/app-header-styles";
+import { InkStrokes } from "@/components/InkStrokes";
 import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,10 +21,9 @@ import { useBooksWithStatuses } from "@/hooks/use-books-with-statuses";
 import { useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
 import { useReadingSessionsQuery } from "@/hooks/use-reading-sessions-query";
 import { getAllHighlights, getAllNotes, type Book } from "@/lib/db";
-import {
-  HIGHLIGHT_COLORS,
-  type AnnotationColor,
-  type HighlightColor,
+import type {
+  AnnotationColor,
+  HighlightColor,
 } from "@/lib/highlight-constants";
 import { MOTION } from "@/lib/motion";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
@@ -497,39 +497,23 @@ export function Highlights() {
                 aria-hidden="true"
                 className="h-4 w-px shrink-0 bg-border"
               />
-              {/* Each ink as a short stroke of the highlighter, cut as a
-                  highlight is. A target is 30 × 36 px, as the dots' were. */}
-              <div
-                role="group"
-                aria-label="Filter by colour"
-                className="flex shrink-0 items-center gap-2 max-md:pr-5"
-              >
-                {HIGHLIGHT_COLORS.map(({ name }) => {
-                  const selected = colors.includes(name);
-                  return (
-                    <button
-                      key={name}
-                      type="button"
-                      aria-label={`${name[0].toUpperCase()}${name.slice(1)} highlights`}
-                      aria-pressed={selected}
-                      onClick={() =>
-                        setColors(
-                          selected
-                            ? colors.filter((color) => color !== name)
-                            : [...colors, name],
-                        )
-                      }
-                      className={cn(
-                        "highlighter-stroke relative h-[11px] w-[22px] shrink-0 before:absolute before:-inset-x-1 before:-inset-y-[12.5px] before:content-[''] transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                        "after:pointer-events-none after:absolute after:-inset-[3px] after:rounded-[6px_3px_6px_3px/8px_4px_8px_4px] after:border-[1.5px] after:border-foreground/70 after:opacity-0 after:transition-opacity after:duration-150",
-                        selected && "after:opacity-100",
-                        colors.length > 0 && !selected && "opacity-40",
-                      )}
-                      style={{ backgroundColor: `var(--${name}-secondary)` }}
-                    />
-                  );
-                })}
-              </div>
+              <InkStrokes
+                label="Filter by colour"
+                className="shrink-0 max-md:pr-5"
+                size="small"
+                dimOthers
+                isChosen={(ink) => colors.includes(ink)}
+                onChoose={(ink) =>
+                  setColors(
+                    colors.includes(ink)
+                      ? colors.filter((color) => color !== ink)
+                      : [...colors, ink],
+                  )
+                }
+                nameOf={(ink) =>
+                  `${ink[0].toUpperCase()}${ink.slice(1)} highlights`
+                }
+              />
             </div>
             <div className="shrink-0 md:hidden">{orderMenu}</div>
           </div>

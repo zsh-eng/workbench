@@ -1,8 +1,6 @@
 import { APP_HEADER_BUTTON } from "@/components/app-header-styles";
-import {
-  APPEARANCE_MODES,
-  OpenBookSwatch,
-} from "@/components/appearance/Paper";
+import { APPEARANCE_MODES } from "@/components/appearance/Paper";
+import { PenMark } from "@/components/PenMark";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -96,6 +94,13 @@ class ActivityLoadBoundary extends Component<
   }
 }
 
+/** Each mode's pen drawing in the menu's Paper row. */
+const MODE_MARKS = {
+  light: "sun",
+  dark: "moon",
+  system: "half",
+} as const satisfies Record<AppearanceMode, string>;
+
 function getUserInitials(name: string | null | undefined): string {
   if (!name) return "U";
   return name
@@ -121,7 +126,7 @@ export function AccountMenu() {
     isAuthenticated,
     isLoading: isAuthLoading,
   } = useAuth();
-  const { settings, appearanceMode, setAppearanceMode } = useReaderSettings();
+  const { appearanceMode, setAppearanceMode } = useReaderSettings();
   const { isSyncing, triggerSync } = useSync();
   const syncStatus = useSyncStatus();
   const { toast } = useToast();
@@ -326,8 +331,9 @@ export function AccountMenu() {
           <DropdownMenuLabel className="pt-2 pb-1 text-xs font-normal text-muted-foreground">
             Paper
           </DropdownMenuLabel>
-          {/* Each mode a small open book in the papers it shows; the menu
-              stays open, so the change is seen behind it. */}
+          {/* Each mode drawn with the pen. The chosen one is filled with the
+              highlighter, so its name needs no underline. The menu stays
+              open, so the change is seen behind it. */}
           <DropdownMenuRadioGroup
             value={appearanceMode}
             onValueChange={(value) =>
@@ -344,16 +350,19 @@ export function AccountMenu() {
                   aria-label={mode.label}
                   className="flex cursor-default flex-col items-center gap-1 rounded-lg px-1.5 pt-1.5 pb-1 outline-hidden select-none data-[highlighted]:bg-accent"
                 >
-                  <OpenBookSwatch
-                    mode={mode.value}
-                    dayPaper={settings.dayTheme}
-                    nightPaper={settings.nightTheme}
+                  {/* 52 px across in a 60 px box, so the row and its
+                      targets keep their height. */}
+                  <PenMark
+                    mark={MODE_MARKS[mode.value]}
+                    strokeWidth={2.6}
+                    band={selected}
+                    className="h-15 w-13 text-foreground"
                   />
                   <span
                     className={cn(
                       "text-xs",
                       selected
-                        ? "highlighter-underline font-medium text-foreground"
+                        ? "font-medium text-foreground"
                         : "text-muted-foreground",
                     )}
                   >

@@ -1,10 +1,8 @@
 import { MessageSquarePlus } from "lucide-react";
 import { useCompactWindow } from "@/hooks/use-compact-window";
 import { CopyFeedbackIcon } from "@/components/ui/copy-feedback-icon";
-import {
-  HIGHLIGHT_COLORS,
-  type AnnotationColor,
-} from "@/lib/highlight-constants";
+import { InkStrokes } from "@/components/InkStrokes";
+import type { AnnotationColor } from "@/lib/highlight-constants";
 import { cn } from "@/lib/utils";
 import { MOTION } from "@/lib/motion";
 import {
@@ -159,11 +157,12 @@ export function HighlightToolbar({
   useHotkey(
     "Mod+Shift+C",
     (event) => {
-      if (!hasCopyAction) return;
       event.preventDefault();
       handleCopy();
     },
     {
+      // Without Copy, the keys stay the browser's.
+      enabled: hasCopyAction,
       requireReset: true,
       stopPropagation: false,
       meta: {
@@ -229,7 +228,7 @@ export function HighlightToolbar({
         rail
           ? RAIL
           : isBareDesktopPicker
-            ? "rounded-full border border-border bg-popover/95 px-3 py-2 shadow-[0_8px_28px_color-mix(in_srgb,var(--foreground)_14%,transparent)] backdrop-blur-sm"
+            ? "rounded-full border border-border bg-popover/95 px-3 py-[3px] shadow-[0_8px_28px_color-mix(in_srgb,var(--foreground)_14%,transparent)] backdrop-blur-sm"
             : "rounded-2xl border border-border bg-background p-2 shadow-xl",
       )}
       transition={MOTION.enter}
@@ -242,61 +241,21 @@ export function HighlightToolbar({
           rail ? "flex-col gap-1.5" : "gap-3",
         )}
       >
-        {HIGHLIGHT_COLORS.map((color) => {
-          const handleColorSelect = () => {
-            const isRemoveExistingHighlight =
-              currentColor && color.name === currentColor && onDelete;
-            if (isRemoveExistingHighlight) {
-              onDelete();
-              return;
-            }
-
-            onColorSelect(color.name);
-          };
-
-          return (
-            <button
-              key={color.name}
-              onClick={handleColorSelect}
-              className={cn(
-                "cursor-pointer rounded-full transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-95",
-                "focus:outline-none focus-visible:ring-2 focus-visible:ring-foreground/70 focus-visible:ring-offset-2",
-                "[@media(hover:hover)_and_(pointer:fine)]:hover:scale-110",
-                rail
-                  ? cn(
-                      RAIL_BUTTON,
-                      "shadow-inner shadow-foreground/10 focus-visible:ring-offset-background",
-                    )
-                  : isBareDesktopPicker
-                    ? "size-7 shadow-inner shadow-foreground/10 focus-visible:ring-offset-popover"
-                    : cn(
-                        "border-2 border-background/80 shadow-[0_2px_10px_color-mix(in_srgb,var(--foreground)_18%,transparent)] focus-visible:ring-offset-background",
-                        isMobile ? "size-10" : "size-8",
-                      ),
-                currentColor &&
-                  color.name === currentColor &&
-                  (rail
-                    ? // Its offset is inside the circle: the pill is too
-                      // narrow for one outside.
-                      "border-2 border-background ring-2 ring-foreground"
-                    : isBareDesktopPicker
-                      ? "ring-2 ring-foreground ring-offset-2 ring-offset-popover"
-                      : "ring-2 ring-foreground ring-offset-2 ring-offset-background"),
-              )}
-              style={{ backgroundColor: `var(--${color.name}-secondary)` }}
-              aria-label={
-                currentColor && color.name === currentColor
-                  ? "Delete highlight"
-                  : `Highlight with ${color.name}`
-              }
-              title={
-                currentColor && color.name === currentColor
-                  ? "Delete highlight"
-                  : `Highlight with ${color.name}`
-              }
-            />
-          );
-        })}
+        <InkStrokes
+          label="Highlight colors"
+          vertical={rail}
+          // The rail's pill is 32 px inside.
+          targetClassName={rail ? "w-8" : undefined}
+          isChosen={(ink) => ink === currentColor}
+          onChoose={(ink) => {
+            // The current ink again removes the highlight.
+            if (ink === currentColor && onDelete) onDelete();
+            else onColorSelect(ink);
+          }}
+          nameOf={(ink, chosen) =>
+            chosen && onDelete ? "Delete highlight" : `Highlight with ${ink}`
+          }
+        />
 
         {(hasCopyAction || (rail && onAddNote)) && (
           <div

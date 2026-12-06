@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import {
+  arrivalTitle,
   chooseFirstBook,
   currentPages,
   expect,
@@ -24,10 +25,10 @@ export async function importAndOpenEpub(
     chooseFirstBook(page).click(),
   ]);
   await chooser.setFiles(file);
-  // One book arrives in the arrival sheet, whose Read now opens it.
-  const sheet = await waitForArrival(page, { timeout: 120_000 });
-  await expect(sheet.getByRole("heading", { name: title })).toBeVisible();
-  await sheet.getByRole("button", { name: "Read now", exact: true }).click();
+  // One book arrives in the arrival sheet or notice, whose Read now opens it.
+  const arrival = await waitForArrival(page, { timeout: 120_000 });
+  await expect(arrivalTitle(page, arrival, title)).toBeVisible();
+  await arrival.getByRole("button", { name: "Read now", exact: true }).click();
   await page.waitForURL(/\/reader\/[^/?#]+/, { timeout: 60_000 });
   await waitForReaderReady(page);
   return decodeURIComponent(

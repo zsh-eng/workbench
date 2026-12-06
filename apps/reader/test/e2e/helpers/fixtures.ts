@@ -151,13 +151,32 @@ export async function importSampleBook(page: Page): Promise<void> {
 }
 
 /**
- * After one new EPUB file is chosen: waits until the arrival sheet says the
- * book is in your library, with Read now, and holds still. Returns the sheet.
+ * Whether one book arrives in a sheet: in a compact window, below 600 px
+ * (`useCompactWindow`). A wider window shows a notice instead.
+ */
+export function arrivesInSheet(page: Page): boolean {
+  return page.viewportSize()!.width < 600;
+}
+
+/**
+ * After one new EPUB file is chosen: waits until the arrival sheet, or on a
+ * wide window the notice, says the book is in your library, with Read now.
+ * A sheet also holds still. Returns the sheet or the notice.
  */
 export async function waitForArrival(
   page: Page,
   { timeout = 60_000 }: { timeout?: number } = {},
 ): Promise<Locator> {
+  if (!arrivesInSheet(page)) {
+    const notice = page.getByRole("region", {
+      name: "In your library",
+      exact: true,
+    });
+    await expect(
+      notice.getByRole("button", { name: "Read now", exact: true }),
+    ).toBeEnabled({ timeout });
+    return notice;
+  }
   await expect(
     page
       .locator("[data-arrival-sheet]")
@@ -168,9 +187,29 @@ export async function waitForArrival(
   return sheet;
 }
 
-/** Closes the arrival sheet, and the book lands in its place in the Library. */
-export async function landArrival(page: Page, sheet: Locator): Promise<void> {
-  await expect(sheet).toBeFocused();
+/** The book's title in the arrival sheet, a heading, or in the notice. */
+export function arrivalTitle(
+  page: Page,
+  arrival: Locator,
+  title: string | RegExp,
+): Locator {
+  return arrivesInSheet(page)
+    ? arrival.getByRole("heading", { name: title })
+    : arrival.locator("[data-arrival-title]").filter({ hasText: title });
+}
+
+/**
+ * Closes the arrival sheet or notice, and the book is in its place in the
+ * Library. A sheet has focus and closes with Escape; a notice, which takes
+ * no focus, closes with its button.
+ */
+export async function landArrival(page: Page, arrival: Locator): Promise<void> {
+  if (!arrivesInSheet(page)) {
+    await arrival.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(page.locator("[data-arrival-notice]")).toHaveCount(0);
+    return;
+  }
+  await expect(arrival).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-arrival-sheet]")).toHaveCount(0);
 }

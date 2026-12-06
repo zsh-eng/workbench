@@ -38,6 +38,26 @@ function highlightsOf(page: HTMLElement): PenHighlight[] {
   return [...highlights.values()];
 }
 
+/**
+ * The page's text without spaces, and without its running heads and folios
+ * (`data-reader-page-furniture`): they come and go with the chrome, and a
+ * highlight deleted as they do is still on the same text.
+ */
+function readingText(page: HTMLElement): string {
+  const walker = document.createTreeWalker(
+    page,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    (node) =>
+      node instanceof Element && node.hasAttribute("data-reader-page-furniture")
+        ? NodeFilter.FILTER_REJECT
+        : NodeFilter.FILTER_ACCEPT,
+  );
+  let text = "";
+  for (let node = walker.nextNode(); node; node = walker.nextNode())
+    if (node instanceof Text) text += node.data;
+  return text.replace(/\s+/g, "");
+}
+
 /** The spread being read, not one sliding away or waiting beside it. */
 const isCurrent = (page: HTMLElement) =>
   page.closest('[data-reader-spread-layer="current"]') !== null;
@@ -91,7 +111,7 @@ export function MarkerStrokes({
       // New highlights on the same text are drawn on; a turned or relaid
       // page shows its highlights as they are. Whitespace is left out: a
       // mark at a line's start drops the space between it and the last line.
-      const text = page.textContent.replace(/\s+/g, "");
+      const text = readingText(page);
       const sameText = textRef.current === text;
       textRef.current = text;
       pen.draw(highlightsOf(page), { nib, mark, paper, animate: sameText });

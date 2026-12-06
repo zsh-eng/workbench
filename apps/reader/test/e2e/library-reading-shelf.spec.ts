@@ -51,7 +51,7 @@ async function importSecondBook(page: Page) {
     .getByRole("heading", { name: /Alice/ })
     .dispatchEvent("drop", { dataTransfer });
   await dataTransfer.dispose();
-  // One book arrives in the arrival sheet; closing it lands the book.
+  // One book arrives with the arrival notice; closing it lands the book.
   await landArrival(page, await waitForArrival(page));
   await expect(
     page.getByRole("heading", { name: "Second local book", exact: true }),

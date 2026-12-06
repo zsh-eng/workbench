@@ -25,6 +25,7 @@ import { useCopyFeedback } from "@/hooks/use-copy-feedback";
 import { flyWords } from "@/lib/feedback-motion";
 import { SPRINGS, springTransition } from "@workbench/elements/spring";
 import { NotebookCountIcon } from "./shared/NotebookCountIcon";
+import { ISLAND_SURFACE } from "./shared/island-surface";
 
 /**
  * Notes Island: one surface owns note capture on phones. It never floats over
@@ -32,10 +33,6 @@ import { NotebookCountIcon } from "./shared/NotebookCountIcon";
  * island rises centred at the bottom and changes shape between the colour
  * tools, a note, the composer and short notices.
  */
-
-/** The island's floating material: the reading theme's popover colours. */
-export const ISLAND_SURFACE =
-  "border border-border/70 bg-popover/95 text-popover-foreground shadow-lg backdrop-blur-xl";
 
 /** The highlights that join the notebook: visible ones without a note. A
  * note on a highlight already shows its passage. */

@@ -21,7 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   getMonthOptions,
@@ -31,6 +31,7 @@ import {
   type ReadingSessionScale,
 } from "./session-ranges";
 import { useSessionsSource } from "./sample-sessions";
+import { placeLongestDayNote, type NoteLayout } from "./longest-day-note";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
 /**
@@ -417,7 +418,8 @@ function Total({ label, value }: { label: string; value: string }) {
  * the screen's edge on a phone it slides inward. A tapped bar darkens with
  * it, so the label still points at its bar. When the bars are days, the
  * longest is marked in the highlighter's band ink, cut as a highlight is,
- * and a hand beside its top names it, on whichever side has more room.
+ * and a hand names it (longest-day-note.ts says where). The chart's top
+ * padding is the note's room above the bars.
  */
 function TimeChart({
   buckets,
@@ -433,79 +435,116 @@ function TimeChart({
     days && most > 0
       ? buckets.findIndex((bucket) => bucket.activeMs === most)
       : -1;
-  // The longest bar's centre and half its width, as shares of the chart.
-  const centre = (longest + 0.5) / buckets.length;
-  const half = 0.5 / buckets.length;
-  const noteOnLeft = centre > 0.5;
-  // The note keeps to the chart: where the side is narrow, its words wrap.
-  const room = `calc(${(noteOnLeft ? centre - half : 1 - centre - half) * 100}% - 5px)`;
+  const barsRef = useRef<HTMLDivElement>(null);
+  const rulerRef = useRef<HTMLSpanElement>(null);
+  const [layout, setLayout] = useState<NoteLayout | null>(null);
+  // The note's place depends on the bars' and the words' sizes in pixels,
+  // so it is measured before paint, and again when either changes size.
+  useLayoutEffect(() => {
+    const bars = barsRef.current;
+    const ruler = rulerRef.current;
+    if (longest < 0 || !bars || !ruler) return;
+    const measure = () => setLayout(measureNoteLayout(bars, ruler, longest));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bars);
+    observer.observe(ruler);
+    return () => observer.disconnect();
+  }, [buckets, longest]);
+  const note = longest >= 0 && layout ? placeLongestDayNote(layout) : null;
   return (
     <div
-      className="relative mt-10 md:mt-14"
+      className="relative pt-10 md:pt-14"
       aria-label="Reading time by period"
     >
-      {longest >= 0 && (
-        <div
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none absolute top-0 flex -translate-y-1/2 items-center gap-1.5",
-            noteOnLeft && "flex-row-reverse text-right",
-          )}
+      <div ref={barsRef} className="relative">
+        <ol
+          className="@container relative grid h-36 items-end gap-[3px] border-b border-border md:h-44 md:gap-1"
           style={{
-            maxWidth: room,
-            ...(noteOnLeft
-              ? { right: `calc(${(1 - centre + half) * 100}% + 5px)` }
-              : { left: `calc(${(centre + half) * 100}% + 5px)` }),
+            gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`,
           }}
         >
-          <PenMark
-            mark="manicule"
-            strokeWidth={7}
-            className={cn("w-10 shrink-0", !noteOnLeft && "-scale-x-100")}
-          />
-          <span className="font-serif text-[15px] leading-tight text-balance italic">
-            Your longest day
-          </span>
-        </div>
-      )}
-      <ol
-        className="@container relative grid h-36 items-end gap-[3px] border-b border-border md:h-44 md:gap-1"
-        style={{
-          gridTemplateColumns: `repeat(${buckets.length}, minmax(0, 1fr))`,
-        }}
-      >
-        {buckets.map((bucket, index) => (
-          <li key={bucket.key} className="group flex h-full items-end">
-            {bucket.activeMs > 0 && (
-              <span
-                tabIndex={0}
-                role="img"
-                aria-label={`${bucket.label}: ${formatReadingDuration(bucket.activeMs)}${index === longest ? ", your longest day" : ""}`}
-                className={cn(
-                  "block w-full outline-none transition-colors duration-150",
-                  index === longest
-                    ? "rounded-[4px_1px_0_0/6px_2px_0_0] bg-[var(--highlighter-band)] group-focus-within:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))] group-hover:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))]"
-                    : "rounded-t-[2px] bg-foreground/[0.16] group-focus-within:bg-foreground/70 group-hover:bg-foreground/70",
-                )}
-                style={{
-                  height: `${Math.max(2, (bucket.activeMs / max) * 100)}%`,
-                }}
-              />
+          {buckets.map((bucket, index) => (
+            <li key={bucket.key} className="group flex h-full items-end">
+              {bucket.activeMs > 0 && (
+                <span
+                  tabIndex={0}
+                  role="img"
+                  aria-label={`${bucket.label}: ${formatReadingDuration(bucket.activeMs)}${index === longest ? ", your longest day" : ""}`}
+                  className={cn(
+                    "block w-full outline-none transition-colors duration-150",
+                    index === longest
+                      ? "rounded-[4px_1px_0_0/6px_2px_0_0] bg-[var(--highlighter-band)] group-focus-within:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))] group-hover:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))]"
+                      : "rounded-t-[2px] bg-foreground/[0.16] group-focus-within:bg-foreground/70 group-hover:bg-foreground/70",
+                  )}
+                  style={{
+                    height: `${Math.max(2, (bucket.activeMs / max) * 100)}%`,
+                  }}
+                />
+              )}
+              {bucket.activeMs > 0 && (
+                <span
+                  className="pointer-events-none absolute bottom-[calc(100%+6px)] left-0 z-10 hidden whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[11px] text-background group-focus-within:block group-hover:block"
+                  // The chart's width is 100cqw and the label's own is 100%.
+                  style={{
+                    translate: `clamp(0px, ${(index + 0.5) / buckets.length} * 100cqw - 50%, 100cqw - 100%)`,
+                  }}
+                >
+                  {bucket.label} · {formatReadingDuration(bucket.activeMs)}
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+        {longest >= 0 && (
+          <div
+            aria-hidden="true"
+            data-longest-day-note=""
+            className="pointer-events-none absolute inset-0"
+          >
+            {/* The words' sizes, for the note's place. */}
+            <span
+              ref={rulerRef}
+              className="invisible absolute top-0 left-0 font-serif text-[15px] leading-tight whitespace-nowrap italic"
+            >
+              <span>Your longest day</span>
+              <br />
+              <span>longest day</span>
+            </span>
+            {note && (
+              <>
+                <PenMark
+                  mark="manicule"
+                  strokeWidth={note.hand.width > 40 ? 6.5 : 7}
+                  className="absolute"
+                  style={note.hand}
+                />
+                <span
+                  className={cn(
+                    "absolute font-serif text-[15px] leading-tight whitespace-nowrap italic",
+                    note.words.right !== undefined && "text-right",
+                  )}
+                  style={{
+                    top: note.words.top,
+                    left: note.words.left,
+                    right: note.words.right,
+                  }}
+                >
+                  {note.words.lines === 1 ? (
+                    "Your longest day"
+                  ) : (
+                    <>
+                      Your
+                      <br />
+                      longest day
+                    </>
+                  )}
+                </span>
+              </>
             )}
-            {bucket.activeMs > 0 && (
-              <span
-                className="pointer-events-none absolute bottom-[calc(100%+6px)] left-0 z-10 hidden whitespace-nowrap rounded-md bg-foreground px-2 py-1 text-[11px] text-background group-focus-within:block group-hover:block"
-                // The chart's width is 100cqw and the label's own is 100%.
-                style={{
-                  translate: `clamp(0px, ${(index + 0.5) / buckets.length} * 100cqw - 50%, 100cqw - 100%)`,
-                }}
-              >
-                {bucket.label} · {formatReadingDuration(bucket.activeMs)}
-              </span>
-            )}
-          </li>
-        ))}
-      </ol>
+          </div>
+        )}
+      </div>
       <ol
         aria-hidden="true"
         className="mt-2 grid gap-[3px] md:gap-1"
@@ -586,6 +625,45 @@ function BookTime({
       </button>
     </li>
   );
+}
+
+/**
+ * The chart in pixels, from the bars' top left: each column, its bar's top,
+ * the room above the bars, and the words' sizes. A phone's hand is 40 px
+ * wide; a wider chart's is 46 px.
+ */
+function measureNoteLayout(
+  bars: HTMLElement,
+  ruler: HTMLElement,
+  longest: number,
+): NoteLayout {
+  const origin = bars.getBoundingClientRect();
+  const list = bars.firstElementChild!;
+  const columns = Array.from(list.children, (item) => {
+    const column = item.getBoundingClientRect();
+    const bar = item.querySelector('[role="img"]')?.getBoundingClientRect();
+    return {
+      left: column.left - origin.left,
+      right: column.right - origin.left,
+      top: bar ? bar.top - origin.top : null,
+    };
+  });
+  const [oneLine, twoLines] = Array.from(
+    ruler.querySelectorAll("span"),
+    (line) => line.getBoundingClientRect().width,
+  );
+  return {
+    width: origin.width,
+    band: bars.offsetTop,
+    columns,
+    longest,
+    hand: origin.width >= 600 ? 46 : 40,
+    words: {
+      line: parseFloat(getComputedStyle(ruler).lineHeight),
+      oneLine: oneLine ?? 0,
+      twoLines: twoLines ?? 0,
+    },
+  };
 }
 
 /** Covers load only for books that still exist. */

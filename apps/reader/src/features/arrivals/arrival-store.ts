@@ -34,6 +34,20 @@ export type ArrivalLook = "develop" | "light" | "ink" | "calm" | "still";
 
 export const LIBRARY_ARRIVAL_LOOK: ArrivalLook = "light";
 
+/** What the arrival sheet or notice says of one book, at the top. */
+export function arrivalHeadline(arrival: Arrival): string {
+  switch (arrival.progress.stage) {
+    case "ready":
+      return "In your library";
+    case "duplicate":
+      return "Already in your library";
+    case "failed":
+      return "Couldn’t add this book";
+    default:
+      return "Adding to your library";
+  }
+}
+
 /** Why an arrival failed. A job that ended without saying failed unexpectedly. */
 export function arrivalError(arrival: ArrivalRecord): BookImportError {
   return arrival.error ?? new BookImportError({ kind: "unexpected" });

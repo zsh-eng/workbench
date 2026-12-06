@@ -3,8 +3,8 @@
 The moment a book you add comes into the Library, for one book and for
 many at once. Every import goes this way (shipped 2026-11-09).
 
-- **In the Library:** add one EPUB file (the sheet) or several (the
-  grid).
+- **In the Library:** add one EPUB file (the sheet on a phone, the
+  notice on a wider window) or several (the grid).
 - **Compare the moments:** Settings → Debug tools → Design ideas → Arriving
   books (or the Debug lightbulb in the Library, which opens the newest
   topic). Each idea opens full screen at
@@ -17,9 +17,10 @@ many at once. Every import goes this way (shipped 2026-11-09).
 
 ## The two moments
 
-- **One book** arrives in a sheet at the medium detent, over the Library.
-  The cover is large and comes in as ink, then the title, the author and
-  the number of chapters, then **Read now**.
+- **One book** on a phone arrives in a sheet at the medium detent, over
+  the Library. The cover is large and comes in as ink, then the title, the
+  author and the number of chapters, then **Read now**. On a wider window
+  it arrives in its place in the grid, with a notice (below).
 - **Two or more books** arrive in the covers grid, each in its own place,
   under a raking light. There is no sheet.
 
@@ -44,6 +45,33 @@ the cost. It is small for one book, because the sheet closes in one
 gesture and the book is on the shelf either way. For a batch it is too
 much: you would wait in a modal for five imports, so a batch stays in the
 grid.
+
+### One book on a wide window
+
+The sheet is for a phone. From 600 px wide (`useCompactWindow`: the medium
+and expanded size classes, a tablet in portrait included) a sheet across
+the bottom of the screen reads as a phone's. There one book arrives in its
+place in the grid, under the raking light, as a batch's books do, and a
+notice says what arrived (`ArrivalNotice.tsx`):
+
+- Its surface is the Reader's "Continue at p." prompt: bordered, on the
+  page's background, with a shadow; a quiet action with its icon, a
+  hairline, and a close button. It shows the cover small, the state ("In
+  your library"), the title, the author and **Read now**.
+- It floats at the bottom right, on the Library's right edge, away from
+  the reading shelf and the top of the covers, where a new book lands. It
+  is not modal, takes no focus, and stays until you use it or close it,
+  also while you visit another place.
+- Each state of the sheet has its form here: Adding (Read now waits; a
+  slow step names itself), In your library, Already in your library (the
+  copy you have), and Couldn’t add this book, with Try again, Choose
+  another file, or Copy details for an unexpected failure. A batch takes
+  the notice's place.
+- A screen reader hears the answer from a status line. The notice follows
+  the Library's header in the keyboard's order, and Escape in it closes it
+  and puts focus back where it was.
+- A batch's See why opens a dialog in the middle, not a sheet: you asked
+  to read it, and the list can be long.
 
 ### One book, step by step
 
@@ -100,7 +128,7 @@ that is not done. The import does not paginate the book, so nothing says
   not a frozen one.
 - No toast for each book. One toast for a batch, when the last cover is at
   rest (4 s at most), with the same words as today. One book has the sheet
-  and no toast.
+  (on a phone) or the notice (on a wider window), and no toast.
 - No navigation at the end. Read now is a choice, not a step. A batch
   leaves the Library free: you can scroll, search, or open a book while
   the others come in. A book you can open is a book on the shelf.
@@ -337,9 +365,12 @@ inside that place, follows the real work, and stops when it is done.
 - `src/features/arrivals/ArrivalSheet.tsx`: the one-book sheet, Read now
   and the flight to the grid. `ArrivalRecords.present(key)` keeps a book's
   grid place empty, and alive after its batch, while the sheet shows it.
+- `src/features/arrivals/ArrivalNotice.tsx`: the one-book notice on a wide
+  window. It holds no place: the grid draws the book.
 - `src/features/library/use-epub-import.ts`: an import goes through
-  `importBooks`. One file on its own opens the arrival sheet; several, or
-  one with a file that is not an EPUB, fill the grid and end in a toast.
+  `importBooks`. One file on its own opens the arrival sheet on a phone
+  and the notice elsewhere; several, or one with a file that is not an
+  EPUB, fill the grid and end in a toast.
 
 ### Feeding it from background activity
 

@@ -829,6 +829,7 @@ export function Reader() {
                 isLoading={
                   !displayReady || sessionState.pagination.status !== "ready"
                 }
+                hoverChrome={showHoverRails}
                 prompt={
                   handoffPrompt &&
                   searchActiveIndex === null &&

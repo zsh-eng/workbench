@@ -1,3 +1,4 @@
+import type { Locator, Page } from "@playwright/test";
 import {
   test,
   expect,
@@ -99,6 +100,36 @@ test.describe("mobile Reader accessories", () => {
   });
 });
 
+/** The account's other device, whose place a sync brings in. */
+function nameTestTablet(page: Page) {
+  return page.route("**/api/devices", (route) =>
+    route.fulfill({
+      json: {
+        devices: [{ clientId: "test-tablet", deviceName: "Test tablet" }],
+      },
+    }),
+  );
+}
+
+function saveTabletPlace(
+  page: Page,
+  bookId: string,
+  place: { currentSpineIndex: number; scrollProgress: number; lastRead: number },
+) {
+  return page.evaluate(
+    async ({ bookId, place }) => {
+      const path = "/src/lib/db.ts";
+      const { upsertReadingCheckpoint } = await import(path);
+      await upsertReadingCheckpoint({
+        bookId,
+        deviceId: "test-tablet",
+        ...place,
+      });
+    },
+    { bookId, place },
+  );
+}
+
 for (const mobile of [false, true]) {
   test.describe(`Reader handoff accessory (${mobile ? "mobile" : "desktop"})`, () => {
     test.use({
@@ -114,25 +145,13 @@ for (const mobile of [false, true]) {
       page,
       localBook,
     }) => {
-      await page.route("**/api/devices", (route) =>
-        route.fulfill({
-          json: {
-            devices: [{ clientId: "test-tablet", deviceName: "Test tablet" }],
-          },
-        }),
-      );
+      await nameTestTablet(page);
       await openLocalBook(page, localBook.id);
-      await page.evaluate(async (bookId) => {
-        const path = "/src/lib/db.ts";
-        const { upsertReadingCheckpoint } = await import(path);
-        await upsertReadingCheckpoint({
-          bookId,
-          deviceId: "test-tablet",
-          currentSpineIndex: 4,
-          scrollProgress: 50,
-          lastRead: Date.now() + 1000,
-        });
-      }, localBook.id);
+      await saveTabletPlace(page, localBook.id, {
+        currentSpineIndex: 4,
+        scrollProgress: 50,
+        lastRead: Date.now() + 1000,
+      });
       // The prompt sits above the footer on every size.
       const accessory = page.locator("[data-reader-foot-prompt]");
       const action = accessory.getByRole("button", {
@@ -150,17 +169,11 @@ for (const mobile of [false, true]) {
       await expect(action).toHaveCount(0);
       if (mobile) return;
       // A newly synced checkpoint can be behind the current reading position.
-      await page.evaluate(async (bookId) => {
-        const path = "/src/lib/db.ts";
-        const { upsertReadingCheckpoint } = await import(path);
-        await upsertReadingCheckpoint({
-          bookId,
-          deviceId: "test-tablet",
-          currentSpineIndex: 0,
-          scrollProgress: 0,
-          lastRead: Date.now() + 2000,
-        });
-      }, localBook.id);
+      await saveTabletPlace(page, localBook.id, {
+        currentSpineIndex: 0,
+        scrollProgress: 0,
+        lastRead: Date.now() + 2000,
+      });
       await expect(
         action.locator("[data-reader-jump-direction]"),
       ).toHaveAttribute("data-reader-jump-direction", "backward");
@@ -174,6 +187,98 @@ for (const mobile of [false, true]) {
       ).toBeVisible();
     });
   });
+}
+
+test.describe("desktop handoff prompt under a pointer", () => {
+  test.use({ viewport: { width: 1280, height: 850 }, signedIn: true });
+  // A pointer on its way to the prompt crosses the bottom rail and the
+  // footer, which show and hide the chrome on hover.
+  test("holds still while the pointer crosses the footer to it", async ({
+    page,
+    localBook,
+  }) => {
+    await nameTestTablet(page);
+    await openLocalBook(page, localBook.id);
+    await page.mouse.move(640, 400);
+    await saveTabletPlace(page, localBook.id, {
+      currentSpineIndex: 4,
+      scrollProgress: 50,
+      lastRead: Date.now() + 1000,
+    });
+    const action = page
+      .locator("[data-reader-foot-prompt]")
+      .getByRole("button", { name: /Continue at p\. \d+ from your Test tablet/ });
+    await expect(action).toBeVisible();
+    const target = (await action.textContent())!.match(/p\. (\d+)/)![1];
+    const header = page.locator('[data-reader-header="desktop"]');
+    const before = await restingBox(action);
+    // Every frame from here to the click, so a move that settles back counts.
+    const frames = await action.evaluateHandle((element) => {
+      const tops: number[] = [];
+      const lefts: number[] = [];
+      let running = true;
+      const sample = () => {
+        if (!running) return;
+        const box = element.getBoundingClientRect();
+        tops.push(box.top);
+        lefts.push(box.left);
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+      return {
+        stop: () => {
+          running = false;
+          return { tops, lefts };
+        },
+      };
+    });
+
+    // Down from the page into the footer, to the left of the prompt.
+    await page.mouse.move(240, 830, { steps: 24 });
+    await expect(header).toHaveCSS("opacity", "1");
+    expectSameBox(await restingBox(action), before);
+    // Up through the footer onto the prompt. Off the footer, the chrome's
+    // hide delay runs out and the header fades.
+    const aim = {
+      x: before.x + before.width / 2,
+      y: before.y + before.height / 2,
+    };
+    await page.mouse.move(aim.x, aim.y, { steps: 16 });
+    expectSameBox(await restingBox(action), before);
+    await expect(header).toHaveCSS("opacity", "0");
+    expectSameBox(await restingBox(action), before);
+    const { tops, lefts } = await frames.evaluate((sampler) => sampler.stop());
+    expect(tops.length).toBeGreaterThan(10);
+    for (const values of [tops, lefts])
+      expect(Math.max(...values) - Math.min(...values)).toBeLessThan(0.5);
+
+    await page.mouse.down();
+    await page.mouse.up();
+    await expect.poll(() => currentPages(page)).toContain(target);
+    await expect(action).toHaveCount(0);
+  });
+});
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** The element's box once it has held still for ten frames. */
+function restingBox(locator: Locator): Promise<Box> {
+  return locator.evaluate(async (element) => {
+    let last = "";
+    for (let still = 0; still < 10; ) {
+      await new Promise(requestAnimationFrame);
+      const { x, y, width, height } = element.getBoundingClientRect();
+      const box = JSON.stringify({ x, y, width, height });
+      still = box === last ? still + 1 : 0;
+      last = box;
+    }
+    return JSON.parse(last) as Box;
+  });
+}
+
+function expectSameBox(box: Box, expected: Box) {
+  for (const key of ["x", "y", "width", "height"] as const)
+    expect(Math.abs(box[key] - expected[key]), key).toBeLessThan(0.5);
 }
 
 test("desktop status keeps the top toolbar visible until dismissed or saved", async ({

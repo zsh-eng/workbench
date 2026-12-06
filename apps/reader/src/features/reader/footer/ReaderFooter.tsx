@@ -37,8 +37,11 @@ export interface ReaderFooterProps {
    * A prompt about where to read, such as a newer position from another
    * device. It sits just above the footer, and at the bottom edge while
    * the footer is hidden; on a phone it takes the left, beside the capsule.
+   * With `hoverChrome`, it keeps the footer shown until it is answered.
    */
   prompt?: ReactNode;
+  /** A pointer's hover over the bottom rail shows and hides the chrome. */
+  hoverChrome?: boolean;
   isLoading?: boolean;
   showPageNumbers?: boolean;
   /** Progress content shared by the Reader and debug playground. */
@@ -69,6 +72,7 @@ export function ReaderFooter({
   onOpenContents,
   noteAccessory,
   prompt,
+  hoverChrome = false,
   isLoading = false,
   showPageNumbers = true,
   pageIndicator,
@@ -114,7 +118,11 @@ export function ReaderFooter({
   const detailCurrentChapterEndIndex = currentChapterEndIndex;
   const detailChapterStartPages = chapterStartPages;
   if (suppressed) return null;
-  const footerShown = chromeVisible && rise > 0;
+  // A pointer that nears the prompt crosses the bottom rail, and a footer
+  // that hover shows and hides would carry the prompt away from it.
+  const footerVisible = chromeVisible || (hoverChrome && Boolean(prompt));
+  const footerShown = footerVisible && rise > 0;
+  const promptY = footerShown ? -(rise + 8) : 0;
 
   return (
     <>
@@ -127,10 +135,12 @@ export function ReaderFooter({
               isMobile ? "justify-start" : "justify-center",
             )}
             style={{ bottom: "max(env(safe-area-inset-bottom), 0.75rem)" }}
-            initial={{ opacity: 0, y: 8 }}
+            // It rises into its place, not from the bottom edge across a
+            // footer that shows with it.
+            initial={{ opacity: 0, y: promptY + 8 }}
             animate={{
               opacity: 1,
-              y: footerShown ? -(rise + 8) : 0,
+              y: promptY,
               transition: {
                 opacity: MOTION.enter,
                 y: isMobile
@@ -147,7 +157,7 @@ export function ReaderFooter({
         )}
       </AnimatePresence>
       <AnimatePresence>
-        {chromeVisible && (
+        {footerVisible && (
           <motion.div
             ref={measureFooter}
             key={isMobile ? "mobile-footer" : "desktop-footer"}

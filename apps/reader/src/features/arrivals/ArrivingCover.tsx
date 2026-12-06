@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { coverKnown } from "./arrival-progress";
+import { useCoverUrl } from "./cover-url";
 import type { Arrival, ArrivalLook } from "./arrival-store";
 import {
   arrivalEngineSupported,
@@ -32,19 +33,6 @@ export interface ArrivingCoverProps {
   /** The drawing is done and `plain` shows: the arrival can go. */
   onSettled: () => void;
   className?: string;
-}
-
-const coverUrls = new WeakMap<Blob, string>();
-
-/** One object URL per cover Blob, kept while the page lives. */
-export function useCoverUrl(cover: Blob | null): string | null {
-  if (!cover) return null;
-  let url = coverUrls.get(cover);
-  if (!url) {
-    url = URL.createObjectURL(cover);
-    coverUrls.set(cover, url);
-  }
-  return url;
 }
 
 /** Covers decoded once, so a cover that moves to another tile shows at once. */

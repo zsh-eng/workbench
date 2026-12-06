@@ -2,10 +2,8 @@ import {
   SegmentedToggleGroup,
   SegmentedToggleGroupItem,
 } from "@/components/ui/segmented-controls";
-import {
-  HIGHLIGHT_COLORS,
-  type HighlightColor,
-} from "@/lib/highlight-constants";
+import { InkStrokes } from "@/components/InkStrokes";
+import type { HighlightColor } from "@/lib/highlight-constants";
 import { cn } from "@/lib/utils";
 
 export type NotebookKindFilter = "all" | "notes" | "highlights";
@@ -53,38 +51,22 @@ export function NotebookFilters({
           </SegmentedToggleGroupItem>
         ))}
       </SegmentedToggleGroup>
-      <div
-        role="group"
-        aria-label="Filter by colour"
-        className="ml-auto flex items-center gap-4"
-      >
-        {HIGHLIGHT_COLORS.map(({ name }) => {
-          const selected = colors.includes(name);
-          return (
-            <button
-              key={name}
-              type="button"
-              aria-label={`${name[0].toUpperCase()}${name.slice(1)} highlights`}
-              aria-pressed={selected}
-              onClick={() =>
-                onColorsChange(
-                  selected
-                    ? colors.filter((color) => color !== name)
-                    : [...colors, name],
-                )
-              }
-              className={cn(
-                // The pseudo element widens the touch target to 34 × 44 px.
-                "relative size-[18px] shrink-0 rounded-full before:absolute before:-inset-x-2 before:-inset-y-[13px] before:content-[''] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--foreground)_10%,transparent)] transition-opacity duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                "after:pointer-events-none after:absolute after:-inset-[3px] after:rounded-full after:border-[1.5px] after:border-foreground/70 after:opacity-0 after:transition-opacity after:duration-150",
-                selected && "after:opacity-100",
-                colors.length > 0 && !selected && "opacity-40",
-              )}
-              style={{ backgroundColor: `var(--${name}-secondary)` }}
-            />
-          );
-        })}
-      </div>
+      <InkStrokes
+        label="Filter by colour"
+        // The last stroke's end, not its target's, meets the padding.
+        className="-mr-1 ml-auto"
+        size="small"
+        dimOthers
+        isChosen={(ink) => colors.includes(ink)}
+        onChoose={(ink) =>
+          onColorsChange(
+            colors.includes(ink)
+              ? colors.filter((color) => color !== ink)
+              : [...colors, ink],
+          )
+        }
+        nameOf={(ink) => `${ink[0].toUpperCase()}${ink.slice(1)} highlights`}
+      />
     </div>
   );
 }

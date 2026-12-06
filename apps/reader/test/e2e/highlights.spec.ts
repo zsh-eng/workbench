@@ -133,9 +133,13 @@ test("Highlights search with no match offers to show everything again", async ({
   await expect(search).toHaveValue("");
   await expect(search).toBeFocused();
   await expect(highlight).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Yellow highlights" }),
-  ).toHaveAttribute("aria-pressed", "false");
+  const yellow = page.getByRole("button", { name: "Yellow highlights" });
+  await expect(yellow).toHaveAttribute("aria-pressed", "false");
+  // A filter's ink is a target 30 px wide and 36 px tall.
+  const target = (await yellow.boundingBox())!;
+  expect([Math.round(target.width), Math.round(target.height)]).toEqual([
+    30, 36,
+  ]);
 });
 
 test.describe("Mobile highlight durability", () => {
