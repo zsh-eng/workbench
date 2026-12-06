@@ -150,6 +150,7 @@ const FileView = memo(function FileView({
 function GuideView({ review, isSession, inbox, onNotice }: ReviewPanelProps) {
   const {
     guidedReview,
+    guidedDiffs,
     noteContext,
     displayedAgentComments,
     toggleNoteResolved,
@@ -165,12 +166,19 @@ function GuideView({ review, isSession, inbox, onNotice }: ReviewPanelProps) {
   return (
     <GuidedReviewView
       review={guidedReview}
+      diffs={guidedDiffs}
       agentComments={displayedAgentComments}
-      onAddAgentComment={(path, line, body) => {
+      onAddAgentComment={({ path, line, endLine, side }, body) => {
         if (noteContext) {
           void persistNoteMutation({
             type: "add",
-            note: { path, side: "new", line, text: body },
+            note: {
+              path,
+              side: side ?? "new",
+              line,
+              ...(endLine !== undefined && { endLine }),
+              text: body,
+            },
           });
         } else {
           dispatchLocalComments({
@@ -178,6 +186,8 @@ function GuideView({ review, isSession, inbox, onNotice }: ReviewPanelProps) {
             id: `ac-${Date.now()}`,
             path,
             line,
+            ...(endLine !== undefined && { endLine }),
+            ...(side && { side }),
             body,
             createdAt: "just now",
           });
@@ -208,7 +218,7 @@ function GuideView({ review, isSession, inbox, onNotice }: ReviewPanelProps) {
             type: "add",
             note: {
               path: parent.path,
-              side: "new",
+              side: parent.side ?? "new",
               line: parent.line,
               text: body,
               parentId: parent.id,

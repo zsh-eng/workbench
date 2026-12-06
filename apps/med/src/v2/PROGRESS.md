@@ -296,11 +296,31 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
   - Not seen in a browser: a binary file, a change of mode only, and a file
     that only moved. Pierre has them with no hunk: a header with nothing
     under it is what the code gives.
-- [ ] Pierre for code, what is left: the diffs that take comment cards on
-      their lines (classic's guide in the Review panel, a pull request's
-      files) still draw v2's own lines (`HunkBlock` without `diff`); the
-      cards must become Pierre's annotations first, as the review file's
-      threads are. And the file view.
+- [x] Pierre draws every diff. The guide of a review and a pull request's
+      files had v2's own lines, because their comment cards were between
+      the lines. The cards are Pierre's annotations now
+      (`primitives/diff/HunkBlock.tsx`, `behaviors/diff-comments.ts`, which
+      the review file's `DiffBlock` uses too). v2's own line renderer and
+      its highlighter (`primitives/diff/highlight.tsx`) are removed.
+  - The control beside a line's number starts a note, on one line or on the
+    lines that the reader drags over, also on a line that the change
+    removed (`side: "old"`). Before, only a line of the new file took one.
+  - A card whose line the diff does not show is under the file's lines.
+    Before, it did not show.
+  - An answer in a card draws none of the lines again (a check counts 0
+    changes), because the list of annotations is the same object while it
+    says the same.
+  - The control has a name and a tooltip ("Add a note for the agent",
+    "Comment on this line" in a review file). Pierre makes it with no name:
+    `DiffLines` names it on the pointer's way to it. A `pointerover` between
+    two elements of one shadow root does not leave the root, so the window's
+    tooltip follows pointer moves while the pointer is in one
+    (`primitives/use-tooltip.ts`).
+  - Checks: `scripts/v2/validate-diff-comments.mjs` (the guide on the demo
+    world, the pull request's files on the design page).
+  - Not done: the file view. Not checked: the light theme and a narrow
+    panel by eye, a pending note while another note comes in by hand, and a
+    trace of a large review in the guide.
 - [x] Find in the page, ⌘F (`behaviors/document-find.ts`,
       `effects/use-document-find.ts`, `primitives/markdown/DocumentFind.tsx`,
       checks in `scripts/v2/validate-document-find.mjs`). One find for the

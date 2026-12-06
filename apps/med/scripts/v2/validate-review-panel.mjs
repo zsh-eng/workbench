@@ -313,13 +313,13 @@ export async function reviewPanelChecks({ page, check, world, requests, out }) {
 
   // 6. The guide is one choice away, and the file comes back as it was.
   await panel.getByRole("button", { name: "Guide", exact: true }).click();
-  const guide = await until(() => panel.locator('button[aria-label^="Comment on"]').count());
+  const guide = await until(() => panel.locator('[data-slot="guided-review"] [data-line]').count());
   await panel.getByRole("button", { name: "File", exact: true }).click();
   await view.waitFor();
   check(
     "review panel: Guide shows classic's guide, and File the file again",
     guide > 0 && (await until(() => view.locator(`[data-comment-thread="${thread}"]`).count())) > 0,
-    `${guide} comment controls in the guide`,
+    `${guide} lines in the guide`,
   );
 
   // 7. Send tells the thread's agent where the file is. Only the world's

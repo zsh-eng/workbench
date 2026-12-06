@@ -9,6 +9,7 @@
 // host, and leaves none behind. The exit code is 1 when a check fails or the
 // page logs an error.
 import { execFileSync } from "node:child_process";
+import { designDiffChecks, guideDiffChecks, startOnLine } from "./validate-diff-comments.mjs";
 import { documentChecks } from "./validate-document.mjs";
 import { changesPanelChecks } from "./validate-changes-panel.mjs";
 import { documentFindChecks } from "./validate-document-find.mjs";
@@ -91,16 +92,22 @@ const groups = {
     // 1, 3: two quick notes on a review both save, in classic's guide.
     const reviewPanel = page.locator('[data-slot="v2-right-sidebar"]');
     await reviewPanel.getByRole("button", { name: "Guide", exact: true }).click();
+    // Pierre draws the guide's lines. The control beside a line's number starts a note.
+    const guideFile = reviewPanel.locator('[data-slot="guided-review"] [data-slot="diff-file"]');
+    const guideLines = guideFile.first().locator('[data-line][data-line-type="change-addition"]');
+    await guideLines
+      .first()
+      .waitFor({ timeout: 8000 })
+      .catch(() => {});
     const add = async (text, nth) => {
-      const line = reviewPanel.locator('button[aria-label^="Comment on"]').nth(nth);
-      await line.scrollIntoViewIfNeeded();
-      await line.click({ force: true });
+      await startOnLine(guideFile.first(), guideLines.nth(nth));
       const input = reviewPanel.locator('input[placeholder^="Add agent note"]');
       await input.fill(text);
       await input.press("Enter");
+      await input.waitFor({ state: "detached" });
     };
-    const lines = await reviewPanel.locator('button[aria-label^="Comment on"]').count();
-    check("the review has comment controls", lines > 3, `${lines}`);
+    const lines = await guideLines.count();
+    check("the review has lines that take a note", lines > 3, `${lines}`);
     const before = Date.now();
     await add("First quick note", 1);
     await add("Second quick note", 3);
@@ -118,6 +125,7 @@ const groups = {
       `${await both()}; ${posts} POST …/notes`,
     );
     await page.screenshot({ path: join(out, "flows-review-notes.png") });
+    await guideDiffChecks({ page, check, reviewPanel, words: "First quick note", out });
     // Another thread's review has none of them (1), and they are there after a new read (3).
     await row("Daylight saving times").click();
     await page.waitForTimeout(1800);
@@ -486,9 +494,13 @@ const groups = {
     await page.waitForTimeout(800);
     const reviewPanel = page.locator('[data-slot="v2-right-sidebar"]');
     await reviewPanel.getByRole("button", { name: "Guide", exact: true }).click();
-    const line = reviewPanel.locator('button[aria-label^="Comment on"]').nth(1);
-    await line.scrollIntoViewIfNeeded();
-    await line.click({ force: true });
+    const noteFile = reviewPanel
+      .locator('[data-slot="guided-review"] [data-slot="diff-file"]')
+      .first();
+    await startOnLine(
+      noteFile,
+      noteFile.locator('[data-line][data-line-type="change-addition"]').nth(1),
+    );
     await page.waitForTimeout(250);
     check(
       "diff note: the draft field has the focus",
@@ -504,6 +516,7 @@ const groups = {
       .first();
     const reply = card.getByRole("button", { name: "Reply", exact: true }).first();
     if (await reply.count()) {
+      await card.hover();
       await reply.click();
       await page.waitForTimeout(250);
       check(
@@ -716,6 +729,7 @@ const groups = {
       "markdown: a wiki link opens its note",
       (await page.getByText("Opened Enterprise-GH").count()) === 1,
     );
+    await designDiffChecks({ page, check, out });
     await documentChecks({ page, check });
     await reviewFileChecks({ page, check });
     await documentFindChecks({ page, check });

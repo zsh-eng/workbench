@@ -445,13 +445,13 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
           {diffMode === "guided" && (
             <GuidedReviewView
               review={SAMPLE_GUIDED_REVIEW}
+              diffs={sampleDiffs}
               agentComments={agentComments}
-              onAddAgentComment={(path, line, body) =>
+              onAddAgentComment={(at, body) =>
                 dispatchAgent({
                   type: "add-draft",
                   id: `ac-${Date.now()}`,
-                  path,
-                  line,
+                  ...at,
                   body,
                   createdAt: "just now",
                 })
@@ -550,6 +550,7 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
             <PullRequestView
               pr={SAMPLE_PR_DETAIL}
               files={SAMPLE_DIFF_FILES}
+              diffs={sampleDiffs}
               review={prReview}
               onToggleConnector={() =>
                 dispatchPr({
@@ -558,13 +559,12 @@ export function ElementsTab({ theme }: { theme: MedThemeMode }) {
                   viewerLogin: "zsheng",
                 })
               }
-              onAddGitHubComment={(path, line, body) =>
+              onAddGitHubComment={(at, body) =>
                 dispatchPr({
                   type: "add-pending",
                   id: `gh-${Date.now()}`,
                   prNumber: SAMPLE_PR_DETAIL.number,
-                  path,
-                  line,
+                  ...at,
                   body,
                   createdAt: "just now",
                 })

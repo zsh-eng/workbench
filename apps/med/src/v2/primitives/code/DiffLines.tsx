@@ -1,7 +1,7 @@
 import type { DiffLineAnnotation, FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
 import { FileDiff, type FileDiffOptions } from "@pierre/diffs/react";
 import * as stylex from "@stylexjs/stylex";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, type PointerEvent, type ReactNode } from "react";
 import { FIND_CURRENT, FIND_MATCH } from "@/v2/effects/use-document-find";
 import { CODE_HIGHLIGHTER, CODE_THEMES } from "@/v2/theme/code";
 import { useScopeTheme } from "@/v2/theme/ThemeScope";
@@ -21,6 +21,7 @@ export function DiffLines<Annotation>({
   renderAnnotation,
   selected,
   onLines,
+  linesLabel = "Comment on this line",
   onDrawn,
 }: {
   file: FileDiffMetadata;
@@ -31,6 +32,8 @@ export function DiffLines<Annotation>({
   selected?: SelectedLineRange | null;
   /** The reader chose lines with the control beside a line's number. */
   onLines?: (range: SelectedLineRange) => void;
+  /** The name of that control, for its tooltip and for a screen reader. */
+  linesLabel?: string;
   /**
    * Pierre drew the lines, which it does after React's commit: find in the
    * page paints its matches then. One function for the life of the view.
@@ -58,8 +61,24 @@ export function DiffLines<Annotation>({
     }),
     [theme, onLines, onDrawn],
   );
+  // Pierre makes the control beside a line's number, with no name, and puts
+  // it on the line that has the pointer. Pierre hears the pointer first, so
+  // the control has its name before the pointer can come to it.
+  const nameControl = (event: PointerEvent) => {
+    for (const node of event.nativeEvent.composedPath()) {
+      if (!(node instanceof ShadowRoot)) continue;
+      const control = node.querySelector(`[data-utility-button]:not([aria-label="${linesLabel}"])`);
+      control?.setAttribute("aria-label", linesLabel);
+      control?.setAttribute("data-tooltip", linesLabel);
+      return;
+    }
+  };
   return (
-    <div data-slot="diff-lines" {...stylex.props(styles.surface)}>
+    <div
+      data-slot="diff-lines"
+      onPointerMove={onLines && nameControl}
+      {...stylex.props(styles.surface)}
+    >
       <FileDiff<Annotation>
         fileDiff={file}
         options={options}

@@ -541,6 +541,7 @@ export function mapDaemonNotesToAgentThreads(
       path: root.path,
       line: root.line,
       ...(root.endLine ? { endLine: root.endLine } : {}),
+      ...(root.side === "old" ? { side: "old" as const } : {}),
       status: hasAgentReply ? "replied" : "draft",
       replies: [
         {

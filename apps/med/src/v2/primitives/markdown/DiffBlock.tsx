@@ -1,6 +1,14 @@
-import type { DiffLineAnnotation, FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
+import type { FileDiffMetadata, SelectedLineRange } from "@pierre/diffs";
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useMemo, useState } from "react";
+import {
+  anchorOfRange,
+  lastLine,
+  rangeOf,
+  underLines,
+  underText,
+  type UnderLine,
+} from "@/v2/behaviors/diff-comments";
 import { changedLines, quoteOf, showsLine } from "@/v2/behaviors/diff-lines";
 import {
   anchorText,
@@ -27,12 +35,6 @@ const LINE = 21;
 /** The page's scroller: a diff is drawn when it comes near its view. */
 const SCROLLER = '[data-slot="document-scroller"]';
 
-/** What is under a line of a diff: its threads, and a comment that the reader starts. */
-interface UnderLine {
-  threads: string[];
-  draft: boolean;
-}
-
 /** The thread views' wiring, the same for every thread of the page. */
 export interface DiffThreads {
   /** The open thread. */
@@ -53,33 +55,6 @@ export interface DiffThreads {
   /** Pierre drew a file's lines: find in the page paints its matches then. */
   onDrawn?: () => void;
 }
-
-/** What is under each line, from the text that says it: `[side, line, thread id or ""]`. */
-function underLines(text: string): DiffLineAnnotation<UnderLine>[] {
-  const lines = new Map<string, DiffLineAnnotation<UnderLine>>();
-  for (const [side, lineNumber, id] of JSON.parse(text) as [
-    "additions" | "deletions",
-    number,
-    string,
-  ][]) {
-    const key = `${side}:${lineNumber}`;
-    const line = lines.get(key) ?? { side, lineNumber, metadata: { threads: [], draft: false } };
-    if (id) line.metadata.threads.push(id);
-    else line.metadata.draft = true;
-    lines.set(key, line);
-  }
-  return [...lines.values()];
-}
-
-/** What is under the lines of a file, as text: two that say the same are the same text. */
-const underText = (placed: readonly CommentThread[], draft: CommentAnchor | undefined): string =>
-  JSON.stringify([
-    ...placed.map((thread) => [sideOf(thread.anchor!), lastLine(thread.anchor!), thread.id]),
-    ...(draft ? [[sideOf(draft), lastLine(draft), ""]] : []),
-  ]);
-
-const sideOf = (anchor: CommentAnchor) => (anchor.side === "old" ? "deletions" : "additions");
-const lastLine = (anchor: CommentAnchor) => anchor.endLine ?? anchor.line;
 
 function DiffFile({
   path,
@@ -124,12 +99,7 @@ function DiffFile({
   const startComment = useCallback(
     (range: SelectedLineRange) => {
       latest.current.onStart();
-      const side = (range.endSide ?? range.side) === "deletions" ? ("old" as const) : undefined;
-      // Lines of the old file and of the new one are not one range: the last line is.
-      const oneSide = (range.endSide ?? range.side) === range.side;
-      const from = oneSide ? Math.min(range.start, range.end) : range.end;
-      const to = oneSide ? Math.max(range.start, range.end) : range.end;
-      setDraft({ path, line: from, ...(to > from ? { endLine: to } : {}), ...(side && { side }) });
+      setDraft(anchorOfRange(path, range));
     },
     [path, latest],
   );
@@ -143,15 +113,15 @@ function DiffFile({
   );
   const loose = threads.filter((thread) => !placed.includes(thread));
   // The same text gives the same objects, so Pierre does not draw the lines again.
-  const under = underText(placed, draft);
+  const under = underText(
+    placed.map((thread) => [thread.id, thread.anchor!] as const),
+    draft,
+  );
   const [kept, setKept] = useState(() => ({ under, lines: underLines(under) }));
   const current = kept.under === under ? kept : { under, lines: underLines(under) };
   if (current !== kept) setKept(current);
   const annotations = current.lines;
-  const picked = useMemo<SelectedLineRange | null>(
-    () => (draft ? { start: draft.line, end: lastLine(draft), side: sideOf(draft) } : null),
-    [draft],
-  );
+  const picked = useMemo<SelectedLineRange | null>(() => (draft ? rangeOf(draft) : null), [draft]);
 
   const view = (thread: CommentThread) => (
     <CommentThreadView

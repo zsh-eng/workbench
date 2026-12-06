@@ -18,13 +18,24 @@ export interface AgentCommentThread {
   readonly path: string;
   readonly line: number;
   readonly endLine?: number;
+  /** The lines are of the file before the change. */
+  readonly side?: "old";
   readonly status: "draft" | "sent" | "replied" | "resolved";
   readonly previousStatus?: "draft" | "sent" | "replied";
   readonly replies: readonly CommentReply[];
 }
 
 export type AgentCommentsAction =
-  | { type: "add-draft"; id: string; path: string; line: number; body: string; createdAt: string }
+  | {
+      type: "add-draft";
+      id: string;
+      path: string;
+      line: number;
+      endLine?: number;
+      side?: "old";
+      body: string;
+      createdAt: string;
+    }
   | { type: "send-to-agent"; ids?: readonly string[] }
   | {
       type: "agent-reply";
@@ -49,6 +60,8 @@ export function agentCommentsReducer(
           id: action.id,
           path: action.path,
           line: action.line,
+          ...(action.endLine !== undefined && { endLine: action.endLine }),
+          ...(action.side && { side: action.side }),
           status: "draft",
           replies: [
             {
@@ -134,6 +147,9 @@ export interface GitHubCommentThread {
   readonly prNumber: number;
   readonly path: string;
   readonly line: number;
+  readonly endLine?: number;
+  /** The lines are of the file before the change. */
+  readonly side?: "old";
   readonly state: "pending" | "submitted" | "outdated" | "resolved";
   readonly previousState?: "submitted" | "outdated";
   readonly replies: readonly CommentReply[];
@@ -158,6 +174,8 @@ export type GitHubReviewAction =
       prNumber: number;
       path: string;
       line: number;
+      endLine?: number;
+      side?: "old";
       body: string;
       createdAt: string;
     }
@@ -185,6 +203,8 @@ export function githubReviewReducer(
             prNumber: action.prNumber,
             path: action.path,
             line: action.line,
+            ...(action.endLine !== undefined && { endLine: action.endLine }),
+            ...(action.side && { side: action.side }),
             state: "pending",
             replies: [
               {
