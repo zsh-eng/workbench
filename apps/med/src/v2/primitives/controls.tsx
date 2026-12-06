@@ -226,7 +226,13 @@ export function IconButton({
 
 /** "⌘K" as `aria-keyshortcuts` writes it: "Meta+K". */
 const ariaKeys = (keys: string) =>
-  keys.replace("⌘", "Meta+").replace("⌥", "Alt+").replace("⇧", "Shift+").replace("⌃", "Control+");
+  keys
+    .replace("⌘", "Meta+")
+    .replace("⌥", "Alt+")
+    .replace("⇧", "Shift+")
+    .replace("⌃", "Control+")
+    .replace("↵", "Enter")
+    .replace(/Esc$/, "Escape");
 
 interface FloatingPillProps extends ButtonElementProps {
   xstyle?: StyleXStyles;

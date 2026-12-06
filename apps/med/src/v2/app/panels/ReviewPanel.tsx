@@ -18,6 +18,8 @@ interface ReviewPanelProps {
   file: ReviewFileView;
   as: ReviewAs;
   onAs: (as: ReviewAs) => void;
+  /** The panel fills the workspace: the thread is out of view, and ⌘F is the file's. */
+  expanded: boolean;
   /** The thread has an agent session: a comment can be sent to it. */
   isSession: boolean;
   /** The agent's name, as in "Send to Claude". */
@@ -47,7 +49,7 @@ const fileMessage = (path: string) =>
  * page is as high as it and scrolls itself.
  */
 export function ReviewPanel(props: ReviewPanelProps) {
-  const { file, as, onAs, isSession, agentLabel, inbox, onNotice } = props;
+  const { file, as, onAs, expanded, isSession, agentLabel, inbox, onNotice } = props;
   const { path } = file;
   return (
     <>
@@ -86,12 +88,12 @@ export function ReviewPanel(props: ReviewPanelProps) {
           </button>
         )}
       </div>
-      {as === "file" ? <FileView file={file} /> : <GuideView {...props} />}
+      {as === "file" ? <FileView file={file} alone={expanded} /> : <GuideView {...props} />}
     </>
   );
 }
 
-function FileView({ file }: { file: ReviewFileView }) {
+function FileView({ file, alone }: { file: ReviewFileView; alone: boolean }) {
   if (file.failure !== undefined)
     return <div {...stylex.props(styles.message, styles.messageFile)}>{file.failure}</div>;
   if (file.text === undefined)
@@ -102,6 +104,7 @@ function FileView({ file }: { file: ReviewFileView }) {
         markdown={file.text}
         diffs={file.diffs}
         diffsLoading={file.diffsLoading}
+        takesFind={alone}
         onChange={file.change}
       />
     </div>

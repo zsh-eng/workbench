@@ -8,6 +8,18 @@ import {
   wordsCommentEdit,
   type DocumentEdit,
 } from "@/v2/behaviors/document-edit";
+import {
+  aimAt,
+  contentsMatches,
+  findPattern,
+  findPlaces,
+  firstMatchFrom,
+  indexOfAim,
+  matchAt,
+  stepMatch,
+  type FindAim,
+  type FindOptions,
+} from "@/v2/behaviors/document-find";
 import { commentTime, currentHeading, pageOf } from "@/v2/behaviors/document-page";
 import { parseMarkdown, type MarkdownKind } from "@/v2/behaviors/markdown";
 import { addBlockComment, type CommentAnchor } from "@/v2/behaviors/markdown-comments";
@@ -17,6 +29,8 @@ import {
   earlierPlaces,
   type SelectedWords,
 } from "@/v2/behaviors/selection-comment";
+import { NO_PROSE, useDocumentFind, type ProseMatches } from "@/v2/effects/use-document-find";
+import { useWindowEvent } from "@/v2/effects/use-event";
 import { CodeWorkers } from "@/v2/primitives/code/CodeWorkers";
 import { Block, openLink } from "@/v2/primitives/markdown/Block";
 import { readPageSelection } from "@/v2/primitives/markdown/selection";
@@ -27,7 +41,17 @@ import {
 } from "@/v2/primitives/markdown/CommentThread";
 import { DiffBlock, type DiffThreads } from "@/v2/primitives/markdown/DiffBlock";
 import { DocumentContents } from "@/v2/primitives/markdown/DocumentContents";
+import { DocumentFind } from "@/v2/primitives/markdown/DocumentFind";
 import { tokens } from "@/v2/theme/tokens.stylex";
+
+/** What a page draws for find: the pattern, the file's text, and the open thread. */
+interface Drawn {
+  pattern: RegExp | null;
+  markdown: string;
+  active: string | undefined;
+}
+/** Find is closed: the page draws nothing for it. */
+const NOT_DRAWN: Drawn = { pattern: null, markdown: "", active: undefined };
 
 const SPACE = {
   first: "spaceFirst",
@@ -55,6 +79,11 @@ const SPACE = {
  * diff is under its line. Give `diffs` from the first time the page shows
  * (an empty map while the diffs load): Pierre's workers start with it.
  *
+ * Find (⌘F) is of the whole page: its prose, the lines of its diffs, also
+ * those that are not drawn yet, and its threads' words. The page takes ⌘F
+ * when the reader is in it; `takesFind` gives it the key always, for a page
+ * that is alone in the window.
+ *
  * The page keeps which thread is open and a reply that is not sent yet. Give
  * another file another `key`.
  */
@@ -65,6 +94,7 @@ export function DocumentView({
   onChange,
   diffs,
   diffsLoading = false,
+  takesFind = false,
   vaultDocument,
   onWikiLink,
   onFileLink,
@@ -85,6 +115,8 @@ export function DocumentView({
   diffs?: ReadonlyMap<string, FileDiffMetadata>;
   /** The diffs are not read yet: a file with none is not out of the change. */
   diffsLoading?: boolean;
+  /** ⌘F opens this page's find also when the reader is not in the page. */
+  takesFind?: boolean;
   vaultDocument?: string;
   onWikiLink?: (target: string) => void;
   onFileLink?: (href: string) => void;
@@ -119,9 +151,12 @@ export function DocumentView({
   // A thread that is gone from the file is not open: a new thread with its id starts closed.
   const active = page.threads.some((given) => given.id === opened) ? opened : undefined;
   if (opened !== undefined && active === undefined) setOpened(undefined);
+  // The thread that find opened for a match: the focus stays in the find bar.
+  const [foundThread, setFoundThread] = useState<string>();
   const open = (id: string | undefined) => {
     setOpened(id);
     setClosed(undefined);
+    setFoundThread(undefined);
   };
   const close = (id: string) => {
     setOpened(undefined);
@@ -130,6 +165,148 @@ export function DocumentView({
   const headings = page.title
     ? [page.title, ...page.outline.map((item) => item.heading)]
     : page.outline.map((item) => item.heading);
+
+  // Find in the page. Closed, it keeps its query for the next time.
+  const root = useRef<HTMLDivElement>(null);
+  // The reader's last press was in this page: ⌘F is this page's.
+  const inside = useRef(false);
+  const [find, setFind] = useState<{
+    open: boolean;
+    query: string;
+    options: FindOptions;
+    /** The match that the reader stepped to. Before a step: the first one from the row `from`. */
+    hit?: number;
+    from: number;
+    /** Counts the reader's moves: the page goes to the match for each. */
+    go: number;
+    /** Counts the times that the bar took the focus. */
+    asked: number;
+  }>({ open: false, query: "", options: {}, from: 0, go: 0, asked: 0 });
+  const read = useMemo(
+    () => (find.open ? findPattern(find.query, find.options) : null),
+    [find.open, find.query, find.options],
+  );
+  const pattern = read instanceof RegExp ? read : null;
+  // One object while the pattern and what the page draws are the same.
+  const [drew, setDrew] = useState<Drawn>(NOT_DRAWN);
+  const drawn = !pattern
+    ? NOT_DRAWN
+    : drew.pattern === pattern && drew.markdown === markdown && drew.active === active
+      ? drew
+      : { pattern, markdown, active };
+  if (drawn !== drew) setDrew(drawn);
+  // The matches in the prose, counted where it is drawn (`useDocumentFind`).
+  const [prose, setProse] = useState<ProseMatches>(NO_PROSE);
+  const counted = prose.of === drawn;
+  const places = useMemo(
+    () => (pattern ? findPlaces(page, diffs, counted ? prose.rows : [], pattern) : []),
+    [pattern, page, diffs, counted, prose],
+  );
+  const total = places.reduce((sum, place) => sum + place.count, 0);
+  // The match that the reader's last move went to. In a new text of the page
+  // the reader stays on it; if it is gone, on the match with its number.
+  const [moved, setMoved] = useState<{ go: number; first: string; aim: string; index: number }>();
+  const kept = moved?.go === find.go ? moved : undefined;
+  const wanted = kept
+    ? (indexOfAim(places, JSON.parse(kept.aim) as FindAim) ?? kept.index)
+    : (find.hit ?? firstMatchFrom(places, find.from));
+  const at = Math.max(0, Math.min(wanted, total - 1));
+  // Before the prose is counted, a number is of another match: the reader is on none.
+  const on = counted ? aimAt(places, at) : undefined;
+  // The same object while the reader is on the same match.
+  const aim = on ? JSON.stringify(on) : "";
+  if (aim && (kept?.aim !== aim || kept.index !== at))
+    setMoved({ go: find.go, first: kept?.first ?? aim, aim, index: at });
+  const target = useMemo(() => (aim ? (JSON.parse(aim) as FindAim) : undefined), [aim]);
+  // The match is the one that the reader went to, not one that a new text put in its place.
+  const went = target !== undefined && kept?.first === aim;
+  const painted = useDocumentFind(scroller, pattern, drawn, target, find.go, setProse);
+  const matches = useMemo(
+    () => (pattern ? contentsMatches(page, places) : undefined),
+    [pattern, page, places],
+  );
+  // The first row that is in view: find starts from it.
+  const rowInView = () => {
+    const view = scroller.current;
+    if (!view) return 0;
+    const top = view.getBoundingClientRect().top;
+    const rows = view.querySelectorAll("[data-md-row]");
+    for (let row = 0; row < rows.length; row++)
+      // A row's box has no height: its parts are floats.
+      if ((rows[row]!.firstElementChild?.getBoundingClientRect().bottom ?? 0) > top + 1) return row;
+    return 0;
+  };
+  const step = (by: 1 | -1) => {
+    if (total === 0) return;
+    // The reader is on a match in a closed thread: the next step opens the
+    // thread, so the reader sees the match, and stays on it.
+    const closedOn = by === 1 && target?.kind === "thread" && target.id !== active;
+    const next = closedOn ? at : stepMatch(at, total, by);
+    const place = matchAt(places, next)?.place;
+    // A match in a thread's words: the thread opens, so all its words show.
+    if (place?.kind === "thread") {
+      open(place.id);
+      setFoundThread(place.id);
+    }
+    setFind((given) => ({ ...given, hit: next, go: given.go + 1 }));
+  };
+  // A new query or a new way to read it: the first match from where the reader is.
+  const ask = (change: { query?: string; options?: FindOptions }) =>
+    setFind((given) => ({
+      ...given,
+      ...change,
+      hit: undefined,
+      from: given.hit === undefined ? given.from : rowInView(),
+      go: given.go + 1,
+    }));
+  useWindowEvent(
+    "pointerdown",
+    (event) => {
+      inside.current =
+        event.target instanceof Node && Boolean(root.current?.contains(event.target));
+    },
+    { capture: true },
+  );
+  // The keys of find are this page's: the reader is in it, and no dialog is over it.
+  const ownsFind = () => {
+    const view = root.current;
+    if (!view?.checkVisibility()) return false;
+    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return false;
+    const focus = document.activeElement;
+    if (view.contains(focus)) return true;
+    // The reader's last press was on the page's words, which take no focus.
+    return takesFind || (inside.current && (!focus || focus === document.body));
+  };
+  useWindowEvent(
+    "keydown",
+    (event) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "f" && !event.shiftKey) {
+        if (!ownsFind()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        // Words of one line that the reader selected are the query.
+        const words = window.getSelection()?.toString() ?? "";
+        const query =
+          words.trim() && !words.includes("\n") && words.length < 200 ? words : undefined;
+        setFind((given) => ({
+          ...given,
+          open: true,
+          ...(query === undefined ? {} : { query }),
+          hit: undefined,
+          from: rowInView(),
+          go: given.go + 1,
+          asked: given.asked + 1,
+        }));
+      } else if (key === "g" && find.open && ownsFind()) {
+        event.preventDefault();
+        event.stopPropagation();
+        step(event.shiftKey ? -1 : 1);
+      }
+    },
+    { capture: true },
+  );
 
   // Reads the reader's selection: words of one block can take a comment.
   const readSelection = () => {
@@ -240,6 +417,8 @@ export function DocumentView({
     close(edit.id);
   };
   const wiring: Omit<DiffThreads, "onComment"> = {
+    onDrawn: painted,
+    found: foundThread,
     active,
     closed,
     onOpen: open,
@@ -257,6 +436,7 @@ export function DocumentView({
       thread={given}
       active={active === given.id}
       takesFocus={closed === given.id}
+      found={foundThread === given.id}
       onOpen={open}
       onClose={() => close(given.id)}
       onFocusLeft={() => setClosed(undefined)}
@@ -268,10 +448,30 @@ export function DocumentView({
   const view = (
     // A selection that the pointer ends beside the text is read here.
     // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
-    <div data-slot="document-view" onMouseUp={readSelection} {...stylex.props(styles.root)}>
+    <div
+      ref={root}
+      data-slot="document-view"
+      onMouseUp={readSelection}
+      {...stylex.props(styles.root)}
+    >
+      {find.open && (
+        <DocumentFind
+          key={find.asked}
+          query={find.query}
+          options={find.options}
+          at={at}
+          total={pattern && !counted ? undefined : total}
+          error={read && !(read instanceof RegExp) ? read.error : undefined}
+          onQuery={(query) => ask({ query })}
+          onOptions={(options) => ask({ options })}
+          onStep={step}
+          onClose={() => setFind((given) => ({ ...given, open: false }))}
+        />
+      )}
       <div {...stylex.props(styles.contents)}>
         <DocumentContents
           page={page}
+          matches={matches}
           current={current ?? headings[0]?.id}
           active={active}
           onHeading={(id) => {
@@ -331,7 +531,7 @@ export function DocumentView({
         {...stylex.props(styles.scroller)}
       >
         <div {...stylex.props(styles.column)}>
-          {page.rows.map(({ key, block, space, threads, diff }) => {
+          {page.rows.map(({ key, block, space, threads, diff }, row) => {
             const starts = !draft && selected?.start === block.start;
             const drafts = draft?.words.start === block.start;
             // The diffs of a review's block. Its threads on a line are in the
@@ -350,6 +550,11 @@ export function DocumentView({
                       paths={diff!}
                       diffs={diffs!}
                       loading={diffsLoading}
+                      found={
+                        went && target.kind === "code" && target.row === row
+                          ? { path: target.path, go: find.go }
+                          : undefined
+                      }
                       threads={threads}
                       wiring={{
                         ...wiring,
@@ -450,6 +655,8 @@ const narrow = "@container (max-width: 915px)";
 
 const styles = stylex.create({
   root: {
+    // The find bar floats over its top right corner.
+    position: "relative",
     display: "flex",
     alignItems: "stretch",
     height: "100%",
@@ -474,6 +681,13 @@ const styles = stylex.create({
     minWidth: 0,
     overflowY: "auto",
     containerType: "inline-size",
+    // The matches of find, by the names in `effects/use-document-find.ts`:
+    // the words under the scroller take the colours from it.
+    // StyleX writes the rules; its lint rule does not know the pseudo-element yet.
+    // oxlint-disable-next-line stylex/valid-styles -- ::highlight() compiles; the rule's list is old
+    "::highlight(med-v2-find)": { backgroundColor: tokens.findMatch },
+    // oxlint-disable-next-line stylex/valid-styles -- as above
+    "::highlight(med-v2-find-on)": { backgroundColor: tokens.findCurrent },
   },
   column: {
     // The column holds its floats: the last thread does not go out of it.

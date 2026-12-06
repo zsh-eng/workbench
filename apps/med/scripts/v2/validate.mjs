@@ -10,6 +10,7 @@
 // page logs an error.
 import { execFileSync } from "node:child_process";
 import { documentChecks } from "./validate-document.mjs";
+import { documentFindChecks } from "./validate-document-find.mjs";
 import { reviewFileChecks } from "./validate-review-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
 import { mkdir, rm } from "node:fs/promises";
@@ -713,6 +714,7 @@ const groups = {
     );
     await documentChecks({ page, check });
     await reviewFileChecks({ page, check });
+    await documentFindChecks({ page, check });
 
     // A resolved thread: its line opens it, and the same line, as the card's
     // head, folds it again.

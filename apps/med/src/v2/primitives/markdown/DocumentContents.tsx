@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
+import { fileKey, type ContentsMatches } from "@/v2/behaviors/document-find";
 import { threadSummary, type DocumentPage } from "@/v2/behaviors/document-page";
 import { tooltip } from "@/v2/primitives/Tooltip";
 import { text } from "@/v2/theme/shared";
@@ -7,10 +8,12 @@ import { ease, tokens } from "@/v2/theme/tokens.stylex";
 /**
  * The contents of a document, beside it: its title, its sections on a thin
  * rail, and its comments. It is type on the page, with no surface. A long
- * list scrolls, with no scrollbar.
+ * list scrolls, with no scrollbar. While the reader finds words in the page,
+ * the list is of the matches: each section and each file says how many it has.
  */
 export function DocumentContents({
   page,
+  matches,
   current,
   active,
   onHeading,
@@ -18,6 +21,8 @@ export function DocumentContents({
   onThread,
 }: {
   page: DocumentPage;
+  /** The matches of find in each section and each file, while find has a query. */
+  matches?: ContentsMatches;
   /** The id of the heading that the reader is in. */
   current: string | undefined;
   /** The open thread. */
@@ -29,16 +34,20 @@ export function DocumentContents({
 }) {
   const open = page.threads.filter((thread) => !thread.resolved);
   const resolved = page.threads.length - open.length;
-  // The rail's lines: each section, and under it the files whose diffs it has.
-  const lines = page.outline.flatMap((item) => [
-    { item, file: undefined },
-    ...item.files.map((file) => ({ item, file })),
-  ]);
+  // The rail's lines: the files before the first section, then each section
+  // and under it the files whose diffs it has.
+  const lines = [
+    ...page.files.map((file) => ({ item: undefined, file })),
+    ...page.outline.flatMap((item) => [
+      { item, file: undefined },
+      ...item.files.map((file) => ({ item, file })),
+    ]),
+  ];
   return (
     <nav aria-label="Contents" data-slot="document-contents" {...stylex.props(styles.nav)}>
-      {(page.title || page.outline.length > 0) && (
+      {(page.title || lines.length > 0) && (
         <>
-          <div {...stylex.props(styles.label)}>Contents</div>
+          <div {...stylex.props(styles.label)}>{matches ? "Matches" : "Contents"}</div>
           {page.title && (
             <button
               type="button"
@@ -46,11 +55,16 @@ export function DocumentContents({
               onClick={() => onHeading(page.title!.id)}
               {...stylex.props(styles.item, styles.title)}
             >
-              {page.title.text}
+              <span {...stylex.props(styles.titleName)}>{page.title.text}</span>
+              {matches?.headings.has(page.title.id) && (
+                <span {...stylex.props(text.num, styles.titleCount)}>
+                  {matches.headings.get(page.title.id)}
+                </span>
+              )}
             </button>
           )}
           <div {...stylex.props(styles.rail)}>
-            {lines.map(({ item: { heading, depth, comments }, file }, at) => {
+            {lines.map(({ item, file }, at) => {
               const tick = (
                 <span aria-hidden="true" {...stylex.props(styles.tick)}>
                   <span {...stylex.props(styles.tickTop)} />
@@ -59,21 +73,33 @@ export function DocumentContents({
                   />
                 </span>
               );
-              return file ? (
-                <button
-                  key={`${heading.id}:${file.row}:${file.path}`}
-                  type="button"
-                  data-contents-file={file.path}
-                  onClick={() => onFile(file.path, file.row)}
-                  {...tooltip(file.path)}
-                  {...stylex.props(styles.item, styles.section)}
-                >
-                  {tick}
-                  <span {...stylex.props(text.truncate, styles.sectionName, styles.part)}>
-                    {file.path.split("/").pop()}
-                  </span>
-                </button>
-              ) : (
+              if (file)
+                return (
+                  <button
+                    key={`file:${file.row}:${file.path}`}
+                    type="button"
+                    data-contents-file={file.path}
+                    onClick={() => onFile(file.path, file.row)}
+                    {...tooltip(file.path)}
+                    {...stylex.props(
+                      styles.item,
+                      styles.section,
+                      matches?.files.has(fileKey(file.row, file.path)) && styles.here,
+                    )}
+                  >
+                    {tick}
+                    <span {...stylex.props(text.truncate, styles.sectionName, styles.part)}>
+                      {file.path.split("/").pop()}
+                    </span>
+                    {matches?.files.has(fileKey(file.row, file.path)) && (
+                      <span {...stylex.props(text.num, styles.count)}>
+                        {matches.files.get(fileKey(file.row, file.path))}
+                      </span>
+                    )}
+                  </button>
+                );
+              const { heading, depth, comments } = item;
+              return (
                 <button
                   key={heading.id}
                   type="button"
@@ -82,15 +108,19 @@ export function DocumentContents({
                   {...stylex.props(
                     styles.item,
                     styles.section,
-                    current === heading.id && styles.here,
+                    // In the list of matches, a section that has some stands out.
+                    (matches ? matches.headings.has(heading.id) : current === heading.id) &&
+                      styles.here,
                   )}
                 >
                   {tick}
                   <span {...stylex.props(styles.sectionName, depth === 1 && styles.part)}>
                     {heading.text}
                   </span>
-                  {comments > 0 && (
-                    <span {...stylex.props(text.num, styles.count)}>{comments}</span>
+                  {(matches ? matches.headings.has(heading.id) : comments > 0) && (
+                    <span {...stylex.props(text.num, styles.count)}>
+                      {matches ? matches.headings.get(heading.id) : comments}
+                    </span>
                   )}
                 </button>
               );
@@ -161,7 +191,16 @@ const styles = stylex.create({
     transitionDuration: "140ms",
     transitionTimingFunction: ease.out,
   },
-  title: { paddingBlock: 4, fontSize: 14, lineHeight: "17px", color: tokens.text },
+  title: {
+    display: "flex",
+    gap: 8,
+    paddingBlock: 4,
+    fontSize: 14,
+    lineHeight: "17px",
+    color: tokens.text,
+  },
+  titleName: { flex: "1", minWidth: 0 },
+  titleCount: { fontSize: 12, color: tokens.faint },
   here: { color: tokens.text },
   rail: {
     display: "flex",

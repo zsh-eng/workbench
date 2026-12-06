@@ -2,6 +2,7 @@ import type { DiffLineAnnotation, FileDiffMetadata, SelectedLineRange } from "@p
 import { FileDiff, type FileDiffOptions } from "@pierre/diffs/react";
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, type ReactNode } from "react";
+import { FIND_CURRENT, FIND_MATCH } from "@/v2/effects/use-document-find";
 import { CODE_HIGHLIGHTER, CODE_THEMES } from "@/v2/theme/code";
 import { useScopeTheme } from "@/v2/theme/ThemeScope";
 import { font, tokens } from "@/v2/theme/tokens.stylex";
@@ -20,6 +21,7 @@ export function DiffLines<Annotation>({
   renderAnnotation,
   selected,
   onLines,
+  onDrawn,
 }: {
   file: FileDiffMetadata;
   /** What is under a line: a comment thread, for example. */
@@ -29,6 +31,11 @@ export function DiffLines<Annotation>({
   selected?: SelectedLineRange | null;
   /** The reader chose lines with the control beside a line's number. */
   onLines?: (range: SelectedLineRange) => void;
+  /**
+   * Pierre drew the lines, which it does after React's commit: find in the
+   * page paints its matches then. One function for the life of the view.
+   */
+  onDrawn?: () => void;
 }) {
   const theme = useScopeTheme();
   const options = useMemo<FileDiffOptions<Annotation, undefined>>(
@@ -44,10 +51,12 @@ export function DiffLines<Annotation>({
       disableFileHeader: true,
       enableGutterUtility: Boolean(onLines),
       onGutterUtilityClick: onLines,
+      onPostRender: onDrawn && (() => onDrawn()),
       unsafeCSS: `[data-utility-button]::before { inset: 0; }
-        [data-separator-content] { font-size: 11.5px; letter-spacing: 0.01em; }`,
+        [data-separator-content] { font-size: 11.5px; letter-spacing: 0.01em; }
+        ${FIND_CSS}`,
     }),
-    [theme, onLines],
+    [theme, onLines, onDrawn],
   );
   return (
     <div data-slot="diff-lines" {...stylex.props(styles.surface)}>
@@ -61,6 +70,11 @@ export function DiffLines<Annotation>({
     </div>
   );
 }
+
+// Find in the page paints its matches in Pierre's shadow root too: the rules
+// of the two highlights (`effects/use-document-find.ts`) go in with its CSS.
+const FIND_CSS = `::highlight(${FIND_MATCH}) { background-color: ${tokens.findMatch}; }
+  ::highlight(${FIND_CURRENT}) { background-color: ${tokens.findCurrent}; }`;
 
 // A changed line's colour on the canvas, with no alpha: the numbers stay over
 // the code when a long line scrolls under them.

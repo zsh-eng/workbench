@@ -245,6 +245,7 @@ export function ThreadWorkspace({
                 file={reviewFile}
                 as={reviewAs}
                 onAs={onReviewAs}
+                expanded={rightExpanded}
                 isSession={isSession}
                 agentLabel={agentLabel}
                 inbox={inbox}

@@ -270,6 +270,36 @@ describe("a review file as a page", () => {
     expect(page.outline.flatMap((item) => item.files)).toEqual([]);
   });
 
+  it("gives the files before the first section, so a review with no section has its files", () => {
+    const text = [
+      "---",
+      "repo: tide",
+      "---",
+      "",
+      "# A change",
+      "",
+      "```diff",
+      "README.md",
+      "src/a.ts",
+      "```",
+      "",
+      "## Tests",
+      "",
+      "```diff",
+      "tests/a.test.ts",
+      "```",
+      "",
+    ].join("\n");
+    const page = pageOf(parseMarkdown(text, READ), { review: true });
+    expect(page.files.map((file) => file.path)).toEqual(["README.md", "src/a.ts"]);
+    expect(page.rows[page.files[0]!.row]!.diff).toEqual(["README.md", "src/a.ts"]);
+    expect(page.outline.map((item) => item.files.map((file) => file.path))).toEqual([
+      ["tests/a.test.ts"],
+    ]);
+    // A page that has no diffs has no such files.
+    expect(pageOf(parseMarkdown(text, READ)).files).toEqual([]);
+  });
+
   it("reads the fields, and every block keeps its line", () => {
     const text = review();
     const document = parseMarkdown(text, READ);

@@ -41,6 +41,11 @@ export interface DocumentPage {
   /** The document's first heading, when it is the only one of the first level. */
   title?: MarkdownHeading;
   outline: OutlineItem[];
+  /**
+   * The files whose diffs are before the first section, each with its row: a
+   * review with no section has all its files here.
+   */
+  files: OutlineItem["files"];
   /** The threads in the order of their words, then those whose words are gone. */
   threads: CommentThread[];
   /** The threads that no block names: their words are gone from the text. */
@@ -115,20 +120,51 @@ export function pageOf(document: MarkdownDocument, { review = false } = {}): Doc
     return { heading, depth: heading.level > top ? 1 : 0, comments, files };
   });
 
+  const first = items[0]?.line ?? Infinity;
+  const files = rows.flatMap((row, at) =>
+    row.block.start < first ? (row.diff ?? []).map((path) => ({ path, row: at })) : [],
+  );
+
   const detached = document.threads.filter((thread) => !placed.has(thread.id));
   return {
     rows,
     title,
     outline,
+    files,
     threads: [...rows.flatMap((row) => row.threads), ...detached],
     detached,
     ...(document.meta ? { meta: document.meta } : {}),
   };
 }
 
+/**
+ * The words of Markdown source with no marks, for a place that shows them as
+ * one run of plain text: a thread's closed line. It reads the common marks
+ * (emphasis, code, a link, an image, the start of a list item, a quote or a
+ * heading), not all of Markdown: a rare mark stays as it is written.
+ */
+export function plainWords(markdown: string): string {
+  return markdown
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)/, "")
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+        .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
+        .replace(/(`+)(.+?)\1/g, "$2")
+        .replace(/(\*\*|__|~~)(?=\S)(.+?)(?<=\S)\1/g, "$2")
+        .replace(/(?<![\w*])([*_])(?=\S)(.+?)(?<=\S)\1(?![\w*])/g, "$2")
+        .replace(/\\([\\`*_{}[\]()#+\-.!>~|])/g, "$1")
+        .trim(),
+    )
+    .filter(Boolean)
+    .join(" ");
+}
+
 /** A thread in one line: the first line of its first message. */
 export const threadSummary = (thread: CommentThread) =>
-  (thread.messages[0]?.body ?? "").split("\n", 1)[0]!.trim() || thread.words || "Comment";
+  plainWords((thread.messages[0]?.body ?? "").split("\n", 1)[0]!) || thread.words || "Comment";
 
 export { commentTime };
 

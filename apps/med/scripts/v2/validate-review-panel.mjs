@@ -164,9 +164,62 @@ export async function reviewPanelChecks({ page, check, world, requests, out }) {
     `POST …/file: ${refused.join(", ")}; marks ${marks}`,
   );
 
+  // ⌘F is of the part that the reader is in: the file, or the thread beside it.
+  const fileFind = view.locator('[data-slot="document-find"]');
+  const threadFind = page.locator('[data-slot="thread-find-bar"]');
+  await view.locator("h1").first().click();
+  await page.keyboard.press("Meta+f");
+  await fileFind.waitFor();
+  const inFile = [await fileFind.count(), await threadFind.count()].join();
+  await page.keyboard.press("Escape");
+  await page.locator('[data-slot="med-v2-app"] main').click({ position: { x: 40, y: 200 } });
+  await page.keyboard.press("Meta+f");
+  await threadFind.waitFor();
+  const inThread = [await fileFind.count(), await threadFind.count()].join();
+  await page.keyboard.press("Escape");
+  await settle(200);
+
   // 5. Expanded, the file is the full page: the thread is beside its diff's text column.
   await page.locator('[data-slot="expand-panel"]').click();
   await settle(400);
+  // The file is alone in the window: ⌘F is its find, wherever the reader pressed last.
+  await page.keyboard.press("Meta+f");
+  const alone = await until(() => fileFind.count());
+  await page.keyboard.type("station");
+  const found = await until(async () =>
+    /^1 of \d+$/.test(await fileFind.locator('[data-slot="document-find-count"]').innerText()),
+  );
+  await page.screenshot({ path: join(out, "flows-review-file-find.png") });
+  // An agent's edit with find open puts a match before the reader's: the
+  // reader stays on their match, and the page stays where the reader has it.
+  const counted = () => fileFind.locator('[data-slot="document-find-count"]').innerText();
+  const of = Number(/of (\d+)/.exec(await counted())?.[1] ?? 0);
+  await page.keyboard.press("Shift+Enter");
+  await until(async () => (await counted()) === `${of} of ${of}`);
+  await settle(400);
+  const pane = view.locator('[data-slot="document-scroller"]');
+  await pane.evaluate((element) => (element.scrollTop = 0));
+  await writeFile(
+    path,
+    (await onDisk()).replace(
+      "\nRead the search first.\n",
+      "\nThe station list is first. Read the search first.\n",
+    ),
+  );
+  const stayed = await until(async () => (await counted()) === `${of + 1} of ${of + 1}`, 8000);
+  await settle(300);
+  const top = await pane.evaluate((element) => element.scrollTop);
+  check(
+    "review panel: an agent's edit with find open keeps the reader's match, and the page does not move",
+    of > 1 && stayed && top < 5,
+    `${of} matches; then ${await counted()}; the page is at ${top}`,
+  );
+  await page.keyboard.press("Escape");
+  check(
+    "review panel: ⌘F finds in the file when the reader is in it or it is alone, and in the thread when the reader is there",
+    inFile === "1,0" && inThread === "0,1" && alone === 1 && found,
+    `in the file ${inFile}; in the thread ${inThread}; expanded ${alone}, counted ${found}`,
+  );
   const wide = await view.evaluate((root) => ({
     view: root.getBoundingClientRect().width,
     contents: root.firstElementChild.getBoundingClientRect().width,

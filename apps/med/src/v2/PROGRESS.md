@@ -262,17 +262,66 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
   - Not done: the unchanged
     lines between two hunks do not open: that needs the files' full text
     (`loadDiffFiles`). A `diff` block that holds a patch is drawn as code. A
-    segment's area is not in the file. A thread's one line shows Markdown as
-    it is written. The keys cannot start a comment on a line: Pierre shows
-    its control for the pointer only. A review with no heading has no files
-    in its contents list. A guide's comment that names a moved file by its
+    segment's area is not in the file. The keys cannot start a comment on a line: Pierre shows
+    its control for the pointer only. A guide's comment that names a moved file by its
     old path has its place in its words, not on the line.
   - Not checked in a browser: the space above the comments whose words are
     gone (56px, inside the part now), which no fixture has.
+- [x] A code block of Markdown has the colours of Pierre's highlighter
+      (`theme/code.ts`, `primitives/markdown/use-code-tokens.ts`), as
+      classic's Markdown: tokens as spans in the page, not a shadow root, so
+      a selection, a comment and find read the same words. The grammar of a
+      language loads with its first block; after that a block has its colours
+      in its first frame, also while it streams. `text` and code of more
+      than 200 000 characters stay plain.
 - [ ] Pierre for code, what is left: the other diff views (`primitives/diff/`,
-      v2's own lines and colours), code blocks in Markdown, and the file view.
+      v2's own lines and colours: the guide view, Changes, a commit), and the
+      file view.
+- [x] Find in the page, ⌘F (`behaviors/document-find.ts`,
+      `effects/use-document-find.ts`, `primitives/markdown/DocumentFind.tsx`,
+      checks in `scripts/v2/validate-document-find.mjs`). One find for the
+      whole page, as on the canvas's Find board: the prose, the lines of the
+      diffs, and the threads' words, with one count and one order. Enter and
+      ⌘G go to the next match, Shift+Enter and ⇧⌘G to the one before, Escape
+      closes. Aa, ab and .* are match case, whole word and regular
+      expression, as classic's find reads them.
+  - Code that is not drawn is found too: the matches in diffs and in threads
+    are counted from their text, and the prose's where it is drawn. A step
+    to a match in a closed or far file opens the file and draws it; a step
+    to a match in a closed thread opens the thread, and the focus stays in
+    the bar.
+  - The matches are painted with the CSS Custom Highlight API, which changes
+    no element: Pierre draws nothing again, and the rules for its shadow root
+    go in with its CSS. Pierre says when it has drawn a file, and the page
+    paints again then.
+  - The contents list is the list of matches while find has a query: each
+    section and each file says how many it has.
+  - The page takes ⌘F when the reader pressed in it last, or when it is
+    alone in the window (the expanded Review panel). Beside a thread, the
+    thread's own find takes ⌘F when the reader pressed in the thread last.
+    The keys are the page's only when the focus is in it or on nothing, and
+    not under a dialog. Escape gives the focus back to where it was.
+    Find starts from the first row in view, and the page moves only when the
+    reader types or steps: a new text of the file moves nothing, and it ends
+    a move that waits for code to be drawn (so does a wait of 4 s).
+  - In a new text of the file the reader stays on their match, by what it is
+    in (a row's prose, a line of a file, a thread), not by its number: an
+    agent's paragraph with the words before it makes "3 of 7" into "4 of 8".
+    A file opens for a match only on the reader's move.
+  - Each block of the prose is one text: a match can cross bold text or a
+    link, and the end of a line of a paragraph is a space. All the matches
+    are counted; the first 2000 are painted. Two pages on one screen each
+    keep their own ranges in the two highlights.
+  - A pattern that the Unicode rules refuse (`foo\-bar`, `a{`) is read by
+    the old rules. A pattern that takes very long has no guard, as classic.
+  - Not done: replace; a match across two blocks; the matches in a formula
+    or a diagram; a narrow page has no list of matches. A thread's words
+    are counted from their Markdown, so a match in a link's address counts
+    and has no paint. A row's prose is known by the row's number: when an
+    agent puts a block before it, the reader's match can be another one
+    (the page does not move for it).
 - [ ] Comments in the file, what is left: a comment on a block, remove a
-      comment, find, the Contents control of a narrow page, a way to select
+      comment, the Contents control of a narrow page, a way to select
       words with the keys, and a place in the window (`/v2`) that opens a
       Markdown file of a vault or a repository as this page and writes it
       (a review's file has one: the Review panel).

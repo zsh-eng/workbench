@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { commentTime, currentHeading, pageOf, threadSummary } from "@/v2/behaviors/document-page";
+import {
+  commentTime,
+  currentHeading,
+  pageOf,
+  plainWords,
+  threadSummary,
+} from "@/v2/behaviors/document-page";
 import { parseMarkdown, type MarkdownElement, type MarkdownNode } from "@/v2/behaviors/markdown";
 import { addReply, setResolved } from "@/v2/behaviors/markdown-comments";
 import { SAMPLE_COMMENTED_DOCUMENT } from "@/v2/design/fixtures";
@@ -123,5 +129,23 @@ describe("a document as a page", () => {
     expect(threadSummary({ id: "c9", resolved: false, messages: [], place: "detached" })).toBe(
       "Comment",
     );
+  });
+
+  it("gives a message's words with no Markdown marks, for a thread's one line", () => {
+    expect(
+      plainWords("**Risk.** A `rename` is _one_ step, see [the docs](https://x.test/a)."),
+    ).toBe("Risk. A rename is one step, see the docs.");
+    expect(plainWords("> quoted\n\n- [ ] a task\n1. one\n## A heading")).toBe(
+      "quoted a task one A heading",
+    );
+    // A name with lines under it, a product of two numbers and a path stay as they are.
+    expect(plainWords("Keep snake_case_name and 2 * 3 * 4 and src/a_b.ts")).toBe(
+      "Keep snake_case_name and 2 * 3 * 4 and src/a_b.ts",
+    );
+    expect(plainWords("A star \\* that is text, and ~~old~~ words")).toBe(
+      "A star * that is text, and old words",
+    );
+    expect(plainWords("![a chart](chart.png) and [words][^c1]")).toBe("a chart and words");
+    expect(plainWords("")).toBe("");
   });
 });

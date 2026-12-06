@@ -39,6 +39,8 @@ export interface DiffThreads {
   active: string | undefined;
   /** The thread that closed last: its line takes the focus back. */
   closed: string | undefined;
+  /** The thread that find opened for a match: it does not take the focus. */
+  found?: string;
   onOpen: (id: string) => void;
   onClose: (id: string) => void;
   onFocusLeft: () => void;
@@ -48,6 +50,8 @@ export interface DiffThreads {
   onResolve?: CommentThreadProps["onResolve"];
   /** A new comment on lines of a file. Without it the diff is read only. */
   onComment?: (anchor: CommentAnchor, quote: string | undefined, body: string) => void;
+  /** Pierre drew a file's lines: find in the page paints its matches then. */
+  onDrawn?: () => void;
 }
 
 /** What is under each line, from the text that says it: `[side, line, thread id or ""]`. */
@@ -81,6 +85,7 @@ function DiffFile({
   path,
   file,
   loading,
+  found,
   threads,
   wiring,
 }: {
@@ -88,6 +93,11 @@ function DiffFile({
   /** Undefined: the review's change has no such file, or its diffs are not read yet. */
   file: FileDiffMetadata | undefined;
   loading: boolean;
+  /**
+   * The reader went to a match of find in this file: a number that is new
+   * for each such move. The file opens then, and its lines are drawn.
+   */
+  found: number | undefined;
   /** The threads on lines of this file. */
   threads: readonly CommentThread[];
   wiring: DiffThreads;
@@ -97,8 +107,15 @@ function DiffFile({
   const [chosen, setChosen] = useState<boolean>();
   const holdsActive = threads.some((thread) => thread.id === wiring.active);
   const open = file !== undefined && (holdsActive || (chosen ?? file.unifiedLineCount <= LONG));
+  // A move to a match opens the file. The reader can close it after that.
+  const [went, setWent] = useState(found);
+  if (found !== went) {
+    setWent(found);
+    if (found !== undefined) setChosen(true);
+  }
   const [draft, setDraft] = useState<CommentAnchor>();
   const [place, near] = useNearView<HTMLDivElement>(SCROLLER);
+  const drawn = near || holdsActive || found !== undefined;
   const { onComment } = wiring;
   const latest = useLatest(wiring);
 
@@ -141,6 +158,7 @@ function DiffFile({
       thread={thread}
       active={wiring.active === thread.id}
       takesFocus={wiring.closed === thread.id}
+      found={wiring.found === thread.id}
       onOpen={wiring.onOpen}
       onClose={() => wiring.onClose(thread.id)}
       onFocusLeft={wiring.onFocusLeft}
@@ -183,16 +201,14 @@ function DiffFile({
       </button>
       {open && (
         // The lines keep their place before they are drawn, so the page does not jump.
-        <div
-          ref={place}
-          {...stylex.props(!(near || holdsActive) && styles.reserve(file.unifiedLineCount * LINE))}
-        >
-          {(near || holdsActive) && (
+        <div ref={place} {...stylex.props(!drawn && styles.reserve(file.unifiedLineCount * LINE))}>
+          {drawn && (
             <DiffLines<UnderLine>
               file={file}
               annotations={annotations}
               selected={picked}
               onLines={onComment && startComment}
+              onDrawn={wiring.onDrawn}
               renderAnnotation={({ metadata }) => (
                 <div data-slot="diff-thread" {...stylex.props(styles.band)}>
                   {metadata.threads.map((id) => {
@@ -236,6 +252,7 @@ export function DiffBlock({
   paths,
   diffs,
   loading = false,
+  found,
   threads,
   wiring,
 }: {
@@ -244,6 +261,8 @@ export function DiffBlock({
   diffs: ReadonlyMap<string, FileDiffMetadata>;
   /** The diffs are not read yet. */
   loading?: boolean;
+  /** The file that has the match of find that the reader went to, and the number of that move. */
+  found?: { path: string; go: number };
   /** The block's threads that are on a line of one of its files. */
   threads: readonly CommentThread[];
   wiring: DiffThreads;
@@ -257,6 +276,7 @@ export function DiffBlock({
           path={path}
           file={diffs.get(path)}
           loading={loading}
+          found={found?.path === path ? found.go : undefined}
           threads={lines.get(path) ?? NONE}
           wiring={wiring}
         />

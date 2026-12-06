@@ -46,6 +46,9 @@ const dark = {
   fill: `color-mix(in srgb, ${DARK_TEXT} 5%, transparent)`,
   fillStrong: `color-mix(in srgb, ${DARK_TEXT} 9%, transparent)`,
   accentLine: `color-mix(in srgb, ${DARK_ACCENT} 45%, transparent)`,
+  // Find in a page: every match, and the one that the reader is on.
+  findMatch: `color-mix(in srgb, ${DARK_ACCENT} 22%, transparent)`,
+  findCurrent: `color-mix(in srgb, ${DARK_ACCENT} 50%, transparent)`,
 
   // The words that a comment is about, and those of the open thread.
   mark: "rgb(255 200 40 / 0.17)",
@@ -108,6 +111,9 @@ const light = {
   fill: `color-mix(in srgb, ${LIGHT_TEXT} 5%, transparent)`,
   fillStrong: `color-mix(in srgb, ${LIGHT_TEXT} 9%, transparent)`,
   accentLine: `color-mix(in srgb, ${LIGHT_ACCENT} 45%, transparent)`,
+  // Find in a page: every match, and the one that the reader is on.
+  findMatch: `color-mix(in srgb, ${LIGHT_ACCENT} 16%, transparent)`,
+  findCurrent: `color-mix(in srgb, ${LIGHT_ACCENT} 40%, transparent)`,
 
   mark: "rgb(255 196 0 / 0.24)",
   markOn: "rgb(255 186 0 / 0.5)",

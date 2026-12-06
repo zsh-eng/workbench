@@ -50,6 +50,23 @@ export function focusWhileMounted(node: HTMLElement | null) {
   };
 }
 
+/**
+ * The field takes the focus when it mounts, with its text selected. When it
+ * leaves and the focus is still with it or beside it (a bar's field and the
+ * bar's buttons), the element that had the focus gets it back.
+ */
+export function focusAndSelectWhileMounted(node: HTMLInputElement | null) {
+  if (!node) return;
+  const before = document.activeElement;
+  node.focus();
+  node.select();
+  return () => {
+    const now = document.activeElement;
+    const here = !now || now === document.body || Boolean(node.parentElement?.contains(now));
+    if (here && before instanceof HTMLElement && before.isConnected) before.focus();
+  };
+}
+
 /** The element scrolls into view when it mounts: the selected row of a list. */
 export function scrollIntoViewOnMount(node: HTMLElement | null) {
   node?.scrollIntoView({ block: "nearest" });
