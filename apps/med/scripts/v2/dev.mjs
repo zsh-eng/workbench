@@ -6,7 +6,7 @@
 // The host is built from `src` into its own folder when this starts; it
 // reads the default state folder, so the threads, reviews and agents are the
 // real ones. The pages come from `src` through Vite. Open the address that
-// this prints: it signs the browser in.
+// this prints in any browser on this computer: the dev server signs it in.
 //
 // One host for each state folder: stop the everyday Med first (`med stop`).
 // The everyday `dist` and the checks' build (`v2:build`) stay as they are.
@@ -83,10 +83,19 @@ const launch = /https?:\/\/\S+/.exec(
 const vite = spawn(
   "bun",
   ["run", "vite", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
-  { cwd: app, env: { ...env, MED_HOST_PORT: String(hostPort) }, stdio: "inherit" },
+  {
+    cwd: app,
+    // The dev server signs in a page that the reader opens by its address (vite.config.ts).
+    env: {
+      ...env,
+      MED_HOST_PORT: String(hostPort),
+      MED_DEV_TOKEN: new URLSearchParams(new URL(launch).hash.slice(1)).get("token") ?? "",
+    },
+    stdio: "inherit",
+  },
 );
 children.push(vite);
 vite.on("exit", (code) => stop(code ?? 1));
 
-console.log(`Med v2 from source on your Med data. This address signs the browser in:`);
-console.log(`  http://127.0.0.1:${port}/v2${new URL(launch).hash}`);
+console.log(`Med v2 from source on your Med data:`);
+console.log(`  http://127.0.0.1:${port}/v2`);
