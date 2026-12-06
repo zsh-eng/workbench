@@ -26,7 +26,8 @@ export interface MarkdownOptions {
   /**
    * The file holds its comments (`markdown-comments.ts`): the marked words
    * are `mark` elements that name their thread in `dataComment` (and say
-   * `dataResolved` when the thread is resolved), and the threads are in the
+   * `dataResolved` when the thread is resolved, and name in `dataWithin` the
+   * threads whose words are around them), and the threads are in the
    * document, not in its blocks.
    */
   comments?: boolean;
@@ -168,9 +169,12 @@ function placeMarks(
         : {
             type: "element",
             tagName: "mark",
-            properties: resolved.has(inner)
-              ? { dataComment: inner, dataResolved: true }
-              : { dataComment: inner },
+            properties: {
+              dataComment: inner,
+              ...(resolved.has(inner) ? { dataResolved: true } : {}),
+              // The words of a comment inside another one's are also the other one's.
+              ...(open.length > 1 ? { dataWithin: open.slice(0, -1).join(" ") } : {}),
+            },
             children: [{ type: "text", value }],
           },
     );

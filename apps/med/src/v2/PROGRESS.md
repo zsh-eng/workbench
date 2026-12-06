@@ -222,7 +222,18 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
     line under them and no tint, until the thread is open. The canvas draws
     the first paragraph larger; Markdown does not say which paragraph is a
     lead, so the page draws it as the others.
-- [ ] Comments in the file, what is left: a comment from a selection, a
-      comment on a block, remove a comment, find, the Contents control of a
-      narrow page, and a place in the window (`/v2`) that opens a file as
-      this page and writes it.
+- [x] A comment from selected words (`behaviors/selection-comment.ts`,
+      `tests/v2/selection-comment.test.ts`): a Comment line in the margin
+      beside the block, then a card with the words and a line to write. The
+      page tries the comment when the words are selected, and says why when
+      the file cannot hold it (half of a link, half of inline code, a code
+      block, a formula, two paragraphs). On three real files, 2,040 sampled
+      selections gave no wrong edit; a trial takes 3 to 9 ms, 53 ms at most.
+      The selection is the pointer's: the keys cannot select text of the page.
+  - Not done: a selection that the pointer ends outside the page is not
+    read. A comment that is not sent is lost when the file changes and its
+    block moves to another line.
+- [ ] Comments in the file, what is left: a comment on a block, remove a
+      comment, find, the Contents control of a narrow page, a way to select
+      words with the keys, and a place in the window (`/v2`) that opens a
+      file as this page and writes it.

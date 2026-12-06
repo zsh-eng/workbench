@@ -94,6 +94,106 @@ export async function documentChecks({ page, check }) {
     JSON.stringify({ here, short, below }),
   );
 
+  // A comment on selected words: the line in the margin starts it, and the
+  // file gets a mark around the words and a thread.
+  await scroller.evaluate((element) => (element.scrollTop = 0));
+  // Where words are on the page: the `nth` place of them in a paragraph.
+  const boxOf = (paragraph, words, nth = 0) =>
+    view.locator("p", { hasText: paragraph }).evaluate(
+      (element, [chosen, skip]) => {
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+        let text = "";
+        const nodes = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          nodes.push([node, text.length]);
+          text += node.data;
+        }
+        let start = -1;
+        for (let count = 0; count <= skip; count++) start = text.indexOf(chosen, start + 1);
+        const place = (offset) => {
+          const [node, at] = nodes.findLast(([, begin]) => begin <= offset);
+          return [node, offset - at];
+        };
+        const range = document.createRange();
+        range.setStart(...place(start));
+        range.setEnd(...place(start + chosen.length));
+        const rects = range.getClientRects();
+        const first = rects[0];
+        const last = rects[rects.length - 1];
+        return {
+          x1: first.left + 1,
+          y1: first.top + first.height / 2,
+          x2: last.right - 1,
+          y2: last.top + last.height / 2,
+        };
+      },
+      [words, nth],
+    );
+  // Selects with the pointer, from the start of some words to the end of them or of others.
+  const drag = async (from, to = from) => {
+    await page.mouse.move(from.x1, from.y1);
+    await page.mouse.down();
+    await page.mouse.move(to.x2, to.y2, { steps: 6 });
+    await page.mouse.up();
+  };
+  const select = async (paragraph, words, nth) => drag(await boxOf(paragraph, words, nth));
+  await select("The file stays plain Markdown", "Any other renderer");
+  const start = view.locator('[data-slot="comment-start"]');
+  await start.waitFor();
+  await start.click();
+  const draft = view.locator('[data-slot="comment-draft"]');
+  const quoted = await draft.innerText();
+  await page.keyboard.type("Which renderers did we try?");
+  await page.keyboard.press("Enter");
+  const added = view.locator('mark[data-comment="c5"]');
+  await added.waitFor();
+  const newLine = view.locator('[data-comment-thread="c5"]');
+  check(
+    "document: a comment on selected words marks them, and its line has the focus",
+    quoted.includes("Any other renderer") &&
+      (await added.innerText()) === "Any other renderer" &&
+      (await newLine.innerText()).includes("Which renderers did we try?") &&
+      (await newLine.evaluate((line) => line === document.activeElement)) &&
+      (await view.locator("[data-comment-thread][data-active]").count()) === 0 &&
+      (await draft.count()) === 0,
+    JSON.stringify({ quoted, line: await newLine.innerText() }),
+  );
+  // Words that end in the middle of a link cannot hold a comment: the margin
+  // says so, and offers none.
+  // The selection starts in plain words: a drag that starts on a link moves the link.
+  await select("The thread is plain text too", "See the rules");
+  const refused = view.locator('[data-slot="comment-refused"]');
+  await refused.waitFor();
+  check(
+    "document: words that cannot hold a comment get the reason, not the control",
+    (await start.count()) === 0 && (await refused.innerText()).includes("cannot be on these words"),
+    await refused.innerText(),
+  );
+  // Words of two paragraphs cannot hold one comment.
+  await drag(
+    await boxOf("The file stays plain Markdown", "nothing is hidden"),
+    await boxOf("The thread is plain text too", "An agent"),
+  );
+  await page.waitForTimeout(150);
+  const two = await refused.innerText().catch(() => "");
+  // The comment goes to the place that the reader selected: the third "it" of three.
+  await select("The thread is plain text too", " it", 2);
+  await start.waitFor();
+  await start.click();
+  await page.keyboard.type("Who resolves it?");
+  await page.keyboard.press("Enter");
+  const third = view.locator('mark[data-comment="c6"]');
+  await third.waitFor();
+  const after = await third.evaluate((mark) => mark.nextSibling?.textContent ?? "");
+  check(
+    "document: a comment is on the selected place of words that are there three times",
+    two.includes("one paragraph") &&
+      (await third.innerText()).trim() === "it" &&
+      after.startsWith(" resolved"),
+    JSON.stringify({ two, marked: await third.innerText(), after: after.slice(0, 20) }),
+  );
+  await view.locator("h1").click();
+
   // In a narrow place the contents go, and the threads are under their block:
   // a closed one is a line, also the one on a block that has no marked words.
   const size = page.viewportSize();

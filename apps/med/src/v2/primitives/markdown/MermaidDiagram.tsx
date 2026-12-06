@@ -11,7 +11,7 @@ export function MermaidDiagram({ source, caption }: { source: string; caption?: 
   const [copied, setCopied] = useExpiringState<true>(1200);
 
   return (
-    <div data-slot="mermaid-diagram" {...stylex.props(styles.diagram)}>
+    <div data-slot="mermaid-diagram" data-md-skip {...stylex.props(styles.diagram)}>
       <div {...stylex.props(styles.diagramHeader)}>
         <span>{caption ?? "Mermaid diagram"}</span>
         <Button

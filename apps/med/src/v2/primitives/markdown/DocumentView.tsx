@@ -1,10 +1,20 @@
 import * as stylex from "@stylexjs/stylex";
 import { useId, useMemo, useRef, useState, type MouseEvent } from "react";
-import { commentTime, currentHeading, pageOf } from "@/v2/behaviors/document-page";
+import { commentTime, currentHeading, marginsBefore, pageOf } from "@/v2/behaviors/document-page";
 import { parseMarkdown, type MarkdownKind } from "@/v2/behaviors/markdown";
 import { addReply, setResolved } from "@/v2/behaviors/markdown-comments";
+import {
+  commentOnSelection,
+  earlierPlaces,
+  type SelectedWords,
+} from "@/v2/behaviors/selection-comment";
 import { Block, openLink } from "@/v2/primitives/markdown/Block";
-import { CommentThreadView } from "@/v2/primitives/markdown/CommentThread";
+import { readPageSelection } from "@/v2/primitives/markdown/selection";
+import {
+  CommentDraft,
+  CommentStart,
+  CommentThreadView,
+} from "@/v2/primitives/markdown/CommentThread";
 import { DocumentContents } from "@/v2/primitives/markdown/DocumentContents";
 import { tokens } from "@/v2/theme/tokens.stylex";
 
@@ -61,6 +71,17 @@ export function DocumentView({
   const [closed, setClosed] = useState<string>();
   const [current, setCurrent] = useState<string>();
   const scroller = useRef<HTMLDivElement>(null);
+  // The words that the reader selected in one block, and then the comment
+  // that the reader writes on them. Neither is in the file yet.
+  const [picked, setSelected] = useState<SelectedWords & { of: string; refused?: string }>();
+  // The words were selected in a text of the file: in a new text they are not selected.
+  const selected = picked?.of === markdown ? picked : undefined;
+  const [drafted, setDraft] = useState<{ words: SelectedWords; refused?: string }>();
+  // The file changed under a comment that is not sent, and its block is gone: so is the comment.
+  const draft = page.rows.some((row) => row.block.start === drafted?.words.start)
+    ? drafted
+    : undefined;
+  if (drafted && !draft) setDraft(undefined);
   // The section that the reader chose in the contents, and where the page then was.
   const chosen = useRef<{ id: string; top: number }>(undefined);
   // A thread that is gone from the file is not open: a new thread with its id starts closed.
@@ -76,11 +97,57 @@ export function DocumentView({
   };
   // The names of the page's CSS anchors: a block's, and its threads'.
   const anchors = `--md-${idPrefix.replace(/[^a-z\d]/gi, "")}`;
+  // A comment that the reader starts has a place in the margin, as a thread has.
+  const starting = draft?.words.start ?? selected?.start;
+  const before = marginsBefore(
+    page.rows,
+    starting === undefined ? undefined : page.rows.findIndex((row) => row.block.start === starting),
+  );
   const headings = page.title
     ? [page.title, ...page.outline.map((item) => item.heading)]
     : page.outline.map((item) => item.heading);
 
+  // Reads the reader's selection: words of one block can take a comment.
+  const readSelection = () => {
+    if (!onChange) return;
+    const read = readPageSelection();
+    if (!read) {
+      if (picked) setSelected(undefined);
+      return;
+    }
+    const chosen = {
+      start: read.start,
+      end: read.end,
+      words: read.words,
+      earlier: earlierPlaces(read.before, read.words),
+    };
+    // Tries the comment now: the reader knows before they write that the file cannot hold it.
+    const trial: { ok: true } | { ok: false; reason: string } = read.more
+      ? { ok: false, reason: "A comment's words are in one paragraph." }
+      : commentOnSelection(markdown, chosen, { author, at: "", body: "?" }, { kind, wikiLinks });
+    setSelected({ ...chosen, of: markdown, ...(trial.ok ? {} : { refused: trial.reason }) });
+  };
+  const comment = (body: string) => {
+    if (!draft) return;
+    const edit = commentOnSelection(
+      markdown,
+      draft.words,
+      { author, at: commentTime(new Date()), body },
+      { kind, wikiLinks },
+    );
+    if (!edit.ok) {
+      setDraft({ ...draft, refused: edit.reason });
+      return;
+    }
+    onChange?.(edit.markdown);
+    setDraft(undefined);
+    // The new thread shows closed, beside its words, with the focus on its line.
+    close(edit.id);
+  };
   const click = (event: MouseEvent<HTMLDivElement>) => {
+    // The margin's controls do their own work.
+    if (event.target instanceof Element && event.target.closest(MARGIN_SLOT)) return;
+    readSelection();
     if (openLink(event, { wiki: onWikiLink, file: onFileLink })) return;
     if (!(event.target instanceof Element)) return;
     // A link or a control in marked words does its own work.
@@ -142,7 +209,9 @@ export function DocumentView({
   );
 
   return (
-    <div data-slot="document-view" {...stylex.props(styles.root)}>
+    // A selection that the pointer ends beside the text is read here.
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions
+    <div data-slot="document-view" onMouseUp={readSelection} {...stylex.props(styles.root)}>
       <div {...stylex.props(styles.contents)}>
         <DocumentContents
           page={page}
@@ -171,11 +240,18 @@ export function DocumentView({
         ref={scroller}
         data-slot="document-scroller"
         onClick={click}
+        onKeyUp={(event) => {
+          // A key in a field of the margin is not a key on the page's selection.
+          if (!(event.target instanceof Element && event.target.closest(MARGIN_SLOT)))
+            readSelection();
+        }}
         onScroll={follow}
         {...stylex.props(styles.scroller)}
       >
         <div {...stylex.props(styles.column)}>
-          {page.rows.map(({ block, space, threads, threadsBefore }, at) => {
+          {page.rows.map(({ block, space, threads }, at) => {
+            const starts = !draft && selected?.start === block.start;
+            const drafts = draft?.words.start === block.start;
             return (
               // A row with threads is named by its first thread: when the text
               // above it changes, the row stays, and a reply that is not sent
@@ -185,7 +261,11 @@ export function DocumentView({
                 data-md-row
                 {...stylex.props(styles[SPACE[space]])}
               >
-                <div {...stylex.props(styles.prose, styles.named(`${anchors}-b${at}`))}>
+                <div
+                  data-md-start={block.start}
+                  data-md-end={block.end}
+                  {...stylex.props(styles.prose, styles.named(`${anchors}-b${at}`))}
+                >
                   <Block
                     block={block}
                     idPrefix={idPrefix}
@@ -198,16 +278,37 @@ export function DocumentView({
                     }
                   />
                 </div>
-                {threads.length > 0 && (
+                {(threads.length > 0 || starts || drafts) && (
                   <div
                     data-slot="document-margin"
                     {...stylex.props(
                       styles.margin,
                       styles.named(`${anchors}-t${at}`),
-                      styles.placed(`${anchors}-b${at}`, `${anchors}-t${threadsBefore ?? "none"}`),
-                      threads[0]!.id === active && styles.marginOpenFirst,
+                      styles.placed(`${anchors}-b${at}`, `${anchors}-t${before[at] ?? "none"}`),
+                      (drafts || (!starts && threads[0]?.id === active)) && styles.marginOpenFirst,
                     )}
                   >
+                    {starts && (
+                      <CommentStart
+                        refused={selected.refused}
+                        onStart={() => {
+                          setDraft({ words: selected });
+                          setSelected(undefined);
+                          open(undefined);
+                        }}
+                      />
+                    )}
+                    {drafts && (
+                      <CommentDraft
+                        words={draft.words.words}
+                        refused={draft.refused}
+                        onSend={comment}
+                        onCancel={() => {
+                          setDraft(undefined);
+                          setSelected(undefined);
+                        }}
+                      />
+                    )}
                     {threads.map(thread)}
                   </div>
                 )}
@@ -230,6 +331,7 @@ export function DocumentView({
   );
 }
 
+const MARGIN_SLOT = '[data-slot="document-margin"], [data-slot="document-detached"]';
 // The width of the margin, and the space between it and the text.
 const MARGIN = 300;
 const GAP = 56;

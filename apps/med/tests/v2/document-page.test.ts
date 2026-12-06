@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { commentTime, currentHeading, pageOf, threadSummary } from "@/v2/behaviors/document-page";
+import {
+  commentTime,
+  currentHeading,
+  marginsBefore,
+  pageOf,
+  threadSummary,
+} from "@/v2/behaviors/document-page";
 import { parseMarkdown, type MarkdownElement, type MarkdownNode } from "@/v2/behaviors/markdown";
 import { addReply, setResolved } from "@/v2/behaviors/markdown-comments";
 import { SAMPLE_COMMENTED_DOCUMENT } from "@/v2/design/fixtures";
@@ -23,12 +29,13 @@ describe("a document as a page", () => {
     ]);
     expect(threads.map((thread) => thread.id)).toEqual(["c1", "c2", "c4", "c3"]);
     expect(detached).toEqual([]);
-    // Each row with threads knows the one above it: its threads go under that one's.
+    // Each margin knows the one above it: its threads go under that one's.
     const withThreads = rows.flatMap((row, at) => (row.threads.length > 0 ? [at] : []));
-    expect(withThreads.map((at) => rows[at]!.threadsBefore)).toEqual([
-      undefined,
-      ...withThreads.slice(0, -1),
-    ]);
+    const before = marginsBefore(rows);
+    expect(withThreads.map((at) => before[at])).toEqual([undefined, ...withThreads.slice(0, -1)]);
+    // A comment that the reader starts at the first row is a margin too.
+    expect(marginsBefore(rows, 0)[withThreads[0]!]).toBe(0);
+    expect(marginsBefore(rows, 0)[0]).toBeUndefined();
   });
 
   it("spaces a row by what it is and by what is before it", () => {

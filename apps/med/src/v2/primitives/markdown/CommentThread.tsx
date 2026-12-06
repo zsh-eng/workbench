@@ -174,7 +174,10 @@ export function CommentThreadView({
             placeholder={thread.resolved ? "Reply to open it again…" : "Reply…"}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) send();
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+              // No key press follows: the focus can go to a line, and Enter would open it.
+              event.preventDefault();
+              send();
             }}
             {...stylex.props(styles.replyInput)}
           />
@@ -190,6 +193,104 @@ export function CommentThreadView({
           </IconButton>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The way to a comment on the words that the reader selected: one line in
+ * the margin. When the file cannot hold a comment on them, the line says why.
+ */
+export function CommentStart({ refused, onStart }: { refused?: string; onStart: () => void }) {
+  if (refused)
+    return (
+      <div data-slot="comment-refused" {...stylex.props(styles.startRefused)}>
+        {refused}
+      </div>
+    );
+  return (
+    <button
+      type="button"
+      data-slot="comment-start"
+      // The selection stays while the pointer is down on the line.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={onStart}
+      {...stylex.props(styles.closed, styles.start)}
+    >
+      <V2Icon name="plus" size={13} />
+      Comment
+    </button>
+  );
+}
+
+/**
+ * A comment that is not in the file yet: the selected words, and a line to
+ * write the first message. `refused` says why the file cannot hold it.
+ */
+export function CommentDraft({
+  words,
+  refused,
+  onSend,
+  onCancel,
+}: {
+  words: string;
+  refused?: string;
+  onSend: (body: string) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState("");
+  const send = () => {
+    const body = draft.trim();
+    if (body) onSend(body);
+  };
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions
+    <div
+      role="group"
+      data-slot="comment-draft"
+      aria-label="New comment"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.stopPropagation();
+        onCancel();
+      }}
+      {...stylex.props(styles.card)}
+    >
+      <div {...stylex.props(styles.messages, styles.draftWords)}>
+        <div {...stylex.props(styles.preview, styles.wordsQuote)}>{words.trim()}</div>
+        {refused && (
+          <div role="alert" {...stylex.props(styles.refused)}>
+            {refused}
+          </div>
+        )}
+      </div>
+      <div {...stylex.props(styles.replyLine)}>
+        <input
+          ref={focusOnMount}
+          type="text"
+          value={draft}
+          aria-label="Comment on the selected words"
+          placeholder="Comment…"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+            // No key press follows: the focus can go to a line, and Enter would open it.
+            event.preventDefault();
+            send();
+          }}
+          {...stylex.props(styles.replyInput)}
+        />
+        <IconButton
+          aria-label="Add the comment"
+          keys="↵"
+          shape="pill"
+          disabled={!draft.trim()}
+          onClick={send}
+          xstyle={[styles.send, draft.trim() !== "" && styles.sendReady]}
+        >
+          <V2Icon name="arrow-up" size={13} />
+        </IconButton>
+      </div>
     </div>
   );
 }
@@ -225,6 +326,32 @@ const styles = stylex.create({
     transitionTimingFunction: ease.out,
   },
   closedResolved: { color: tokens.faint },
+  // The line that starts a comment: an icon and a word, as quiet as a closed thread.
+  start: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 32,
+    fontSize: 13,
+    color: { default: tokens.muted, ":hover": tokens.text },
+  },
+  startRefused: {
+    paddingBlock: 6,
+    paddingInline: { default: 16, [narrow]: 0 },
+    fontSize: 13,
+    lineHeight: "20px",
+    color: tokens.faint,
+  },
+  draftWords: { gap: 8, paddingBottom: 12 },
+  // The words that the comment is about, with a mark's line at their side.
+  wordsQuote: {
+    WebkitLineClamp: 2,
+    paddingLeft: 10,
+    borderLeftWidth: 2,
+    borderLeftStyle: "solid",
+    borderLeftColor: tokens.markOn,
+  },
+  refused: { fontSize: 12.5, lineHeight: "19px", color: tokens.red },
   resolvedLine: {
     display: "flex",
     alignItems: "center",

@@ -368,8 +368,8 @@ function appendThread(markdown: string, lines: string[]) {
 
 /**
  * A comment on words: `from` and `to` are the offsets of the words in the
- * text. The words must be in one paragraph, outside code, and must not cut
- * another mark or a link in two.
+ * text. The words must be in one paragraph and must not cut code, another
+ * mark or a link in two. They can hold inline code whole.
  */
 export function addComment(
   given: string,
@@ -385,11 +385,16 @@ export function addComment(
   if (from >= to || !chosen.trim()) return { ok: false, reason: "Select the words to comment on." };
   if (/\n[ \t]*\n/.test(chosen))
     return { ok: false, reason: "A comment's words are in one paragraph." };
-  for (let at = from; at < to; at++)
-    if (found.masked[at]) return { ok: false, reason: "A mark cannot be in code." };
+  // An end of the words inside code, or a code block among them.
+  if (
+    (found.masked[from] && found.masked[from - 1]) ||
+    (found.masked[to - 1] && found.masked[to]) ||
+    /(?:^|\n) {0,3}(?:`{3,}|~{3,})/.test(chosen)
+  )
+    return { ok: false, reason: "A mark cannot be in code." };
   let depth = 0;
   for (let at = from; at < to; at++) {
-    if (markdown[at - 1] === "\\") continue;
+    if (found.masked[at] || markdown[at - 1] === "\\") continue;
     if (markdown[at] === "[") depth++;
     else if (markdown[at] === "]" && --depth < 0) break;
   }

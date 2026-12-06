@@ -14,8 +14,6 @@ export interface PageRow {
   space: RowSpace;
   /** The threads whose first mark is in the block, or that are on the block. */
   threads: CommentThread[];
-  /** The row with threads that is the last one before this row. Its threads are above this row's. */
-  threadsBefore?: number;
 }
 
 export interface OutlineItem {
@@ -47,7 +45,6 @@ export function pageOf(document: MarkdownDocument): DocumentPage {
   const placed = new Set<string>();
   const rows: PageRow[] = [];
   let before: number | "block" | undefined;
-  let threadsBefore: number | undefined;
   for (const block of document.blocks) {
     const level = levelOf(block);
     const space: RowSpace =
@@ -70,8 +67,7 @@ export function pageOf(document: MarkdownDocument): DocumentPage {
       placed.add(id);
       threads.push(thread);
     }
-    rows.push({ block, space, threads, threadsBefore });
-    if (threads.length > 0) threadsBefore = rows.length - 1;
+    rows.push({ block, space, threads });
     before = level ?? "block";
   }
 
@@ -97,6 +93,20 @@ export function pageOf(document: MarkdownDocument): DocumentPage {
     threads: [...rows.flatMap((row) => row.threads), ...detached],
     detached,
   };
+}
+
+/**
+ * For each row, the row above it that has something in the margin: its
+ * threads, or a comment that the reader starts (`also`). What is in a row's
+ * margin goes under what is in that row's.
+ */
+export function marginsBefore(rows: readonly PageRow[], also?: number): (number | undefined)[] {
+  let last: number | undefined;
+  return rows.map((row, at) => {
+    const before = last;
+    if (row.threads.length > 0 || at === also) last = at;
+    return before;
+  });
 }
 
 /** A thread in one line: the first line of its first message. */

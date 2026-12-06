@@ -38,6 +38,15 @@ a pull request's description, a note. It draws what classic Med draws.
   file holds. `DocumentView` (`primitives/markdown/`) draws such a file as a
   page: the contents beside it, each thread beside the block of its words.
   `behaviors/document-page.ts` is its model (rows, outline, threads).
+- A comment starts from selected words: the margin shows a Comment line, or
+  why the words cannot hold one. `behaviors/selection-comment.ts` finds the
+  words in the file by asking the parser (it reads the one block with a
+  probe character in it), adds the mark, and reads the block again: the edit
+  stands only if the block is the same but for the mark, and the mark is on
+  the selected words at the selected place.
+- What the page draws from something else than its words (a formula, a
+  diagram, a code block's language) has `data-md-skip`: a selection does not
+  count it as words.
 - `DocumentView` places a thread with CSS anchors (`anchor-name`, `anchor()`):
   level with its block, or under the thread before it. Nothing is measured,
   so it needs no effect, and the text keeps its rhythm when a thread opens.
@@ -149,7 +158,7 @@ bunx vitest run --project unit tests/v2
 bun run v2:build                       # into .test-artifacts/v2/dist
 bun run v2:dev                         # the window from source, hot reload, on your own Med data (port 6442)
 bun run v2:serve                       # the window on the demo world, to look at by hand (port 6440)
-bun run v2:check                       # 134 browser checks of the window on the demo world
+bun run v2:check                       # 138 browser checks of the window on the demo world
 bun run v2:shots --out <dir>           # every view, both themes, on the demo world
 bun run v2:shots --compare <a> <b>     # pixel differences between two runs
 ```

@@ -77,7 +77,12 @@ function image(node: MarkdownElement, key: number, context: NodeContext): ReactN
   const url = imageUrl(raw, context.vaultDocument);
   if (!url)
     return (
-      <span key={key} {...tooltip("This image is not loaded")} {...stylex.props(styles.imageNone)}>
+      <span
+        key={key}
+        data-md-skip
+        {...tooltip("This image is not loaded")}
+        {...stylex.props(styles.imageNone)}
+      >
         {alt || raw}
       </span>
     );
@@ -176,7 +181,9 @@ function codeBlock(node: MarkdownElement, key: number, flush: boolean): ReactNod
       data-language={language}
       {...stylex.props(styles.code, flush && styles.flush)}
     >
-      <div {...stylex.props(text.mono, styles.codeLanguage)}>{language}</div>
+      <div data-md-skip {...stylex.props(text.mono, styles.codeLanguage)}>
+        {language}
+      </div>
       <pre {...stylex.props(text.mono, styles.codeSource)}>{source}</pre>
     </div>
   );

@@ -11,6 +11,7 @@ export function Formula({ tex, display = false }: { tex: string; display?: boole
       <code
         data-slot="formula"
         data-drawn="false"
+        data-md-skip
         {...stylex.props(text.mono, styles.source, display && styles.display)}
       >
         {tex}
@@ -20,6 +21,7 @@ export function Formula({ tex, display = false }: { tex: string; display?: boole
     <span
       data-slot="formula"
       data-drawn="true"
+      data-md-skip
       {...stylex.props(display && styles.display)}
       // KaTeX's own markup, made with `trust: false` from the formula's text.
       dangerouslySetInnerHTML={{ __html: html }}
