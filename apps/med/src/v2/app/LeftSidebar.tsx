@@ -11,7 +11,6 @@ import { SidebarToggle } from "@/v2/primitives/SidebarToggle";
 import { ArchivedView, NotificationsView } from "@/v2/primitives/SidebarViews";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { radius, tokens } from "@/v2/theme/tokens.stylex";
-import { DASHBOARDS_PATH } from "@/web/data/dashboards";
 import { browserFetch } from "@/web/data/live";
 import { closeThread, deleteThread, openThread, pinThread, renameThread } from "@/web/data/tabs";
 
@@ -45,7 +44,7 @@ const FOOTER_PAGES: readonly (
   | { href: string; icon: V2IconName; label: string }
 )[] = [
   { href: "/pulls", icon: "pr", label: "Pull requests" },
-  { href: DASHBOARDS_PATH, icon: "dashboard", label: "Dashboards" },
+  { page: "dashboards", icon: "dashboard", label: "Dashboards" },
   { page: "usage", icon: "usage", label: "Usage" },
   { page: "settings", icon: "settings", label: "Settings" },
 ];

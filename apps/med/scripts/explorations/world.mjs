@@ -19,6 +19,7 @@ import {
 import { delimiter, dirname, join } from "node:path";
 import { removeGitEnvironment } from "../git-environment.mjs";
 import { buildWeekView, registerWeekView } from "./week-view.mjs";
+import { addDashboards } from "./world-pages.mjs";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -1512,6 +1513,9 @@ export async function buildWorld(root, now = Date.now()) {
 
   // Experiment 7: one task that Claude and Codex both did (see weekAttempts).
   const attempts = await weekAttempts({ root, home, state, worktree, now });
+
+  // Two dashboards beside the world's settings (world-pages.mjs).
+  await addDashboards(state, now);
 
   const world = {
     root,

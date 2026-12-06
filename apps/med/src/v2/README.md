@@ -21,6 +21,11 @@ Only `app/` and `theme/icons.tsx` import from outside `v2`.
 Write `@/…` (it is `src/…`) for every import: `@/v2/primitives/controls`.
 The linter refuses `../`.
 
+One place mounts classic components: the Dashboards page
+(`app/pages/dashboards/`) draws its panels with classic's charts, time picker
+and History menu until v2 has its own ([PROGRESS.md](PROGRESS.md), Pages from
+classic Med).
+
 ## Styles
 
 All styles are StyleX. The linter refuses `style` and `className` on an
@@ -82,7 +87,7 @@ one of these, in this order:
    honest; a dependency that is only a trigger gets a
    `// oxlint-disable-next-line react/exhaustive-effect-dependencies -- reason`.
 
-`src/v2` has 22 effects, in 14 `use-*.ts` modules. Keep the number low.
+`src/v2` has 28 effects, in 15 `use-*.ts` modules. Keep the number low.
 
 ## Lint
 
@@ -116,7 +121,7 @@ bunx vitest run --project unit tests/v2
 bun run v2:build                       # into .test-artifacts/v2/dist
 bun run v2:dev                         # the window from source, hot reload, on your own Med data (port 6442)
 bun run v2:serve                       # the window on the demo world, to look at by hand (port 6440)
-bun run v2:check                       # 89 browser checks of the window on the demo world
+bun run v2:check                       # 109 browser checks of the window on the demo world
 bun run v2:shots --out <dir>           # every view, both themes, on the demo world
 bun run v2:shots --compare <a> <b>     # pixel differences between two runs
 ```

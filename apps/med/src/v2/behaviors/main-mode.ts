@@ -22,9 +22,9 @@ interface NoteMode {
 }
 
 /** A page of its own, as the sidebar's footer opens it. */
-export type PageName = "usage" | "settings";
+export type PageName = "dashboards" | "usage" | "settings";
 
-const PAGES: readonly PageName[] = ["usage", "settings"];
+const PAGES: readonly PageName[] = ["dashboards", "usage", "settings"];
 
 /** What the main column shows: the active thread, or an Obsidian note or a page over it. */
 export type MainMode = { kind: "thread" } | NoteMode | { kind: "page"; page: PageName };

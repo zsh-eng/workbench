@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { gridSizeOf, groupsOf, panelColumns, panelFacts } from "@/v2/behaviors/dashboard-grid";
 import { modeOfPath, pageOfPath, pathOfPage } from "@/v2/behaviors/main-mode";
 import {
   bucketsOf,
@@ -19,6 +20,9 @@ describe("v2 page addresses", () => {
     expect(pageOfPath("/v2/usage")).toBe("usage");
     expect(pageOfPath("/v2/usage/")).toBe("usage");
     expect(pageOfPath("/v2/settings")).toBe("settings");
+    // A part of a page is that page: one dashboard is the Dashboards page.
+    expect(pageOfPath("/v2/dashboards")).toBe("dashboards");
+    expect(pageOfPath("/v2/dashboards/personal/tides")).toBe("dashboards");
     expect(pageOfPath("/v2")).toBeNull();
     expect(pageOfPath("/v2/")).toBeNull();
     expect(pageOfPath("/usage")).toBeNull();
@@ -125,5 +129,46 @@ describe("v2 usage sums", () => {
     expect(scale.ticks).toEqual([0, 0.5, 1, 1.5, 2]);
     expect(scale.top).toBe(2);
     expect(chartScale([]).ticks).toEqual([0, 1]);
+  });
+});
+
+describe("v2 dashboard grid", () => {
+  it("sizes the grid from its width", () => {
+    expect([399, 400, 719, 720, 1079, 1080].map(gridSizeOf)).toEqual([
+      "tiny",
+      "narrow",
+      "narrow",
+      "medium",
+      "medium",
+      "wide",
+    ]);
+  });
+
+  it("keeps a panel's columns on a wide grid, and leaves no gap on a smaller one", () => {
+    expect(panelColumns(3, true, "wide")).toBe(3);
+    expect(panelColumns(5, false, "wide")).toBe(5);
+    // Medium: a quarter or a third takes half; wider than half takes the row.
+    expect(panelColumns(3, true, "medium")).toBe(6);
+    expect(panelColumns(4, false, "medium")).toBe(6);
+    expect(panelColumns(6, false, "medium")).toBe(6);
+    expect(panelColumns(8, false, "medium")).toBe(12);
+    // Narrow: two stats share a row; every other panel takes it.
+    expect(panelColumns(3, true, "narrow")).toBe(6);
+    expect(panelColumns(3, false, "narrow")).toBe(12);
+    expect(panelColumns(12, false, "tiny")).toBe(1);
+  });
+
+  it("says a dashboard's size, and lists dashboards by where they live", () => {
+    expect(panelFacts(1, 1)).toBe("1 panel");
+    expect(panelFacts(5, 2)).toBe("5 panels · 2 views");
+    const groups = groupsOf([
+      { where: "Personal", id: "a" },
+      { where: "tide", id: "b" },
+      { where: "Personal", id: "c" },
+    ]);
+    expect(groups.map(([where, entries]) => [where, entries.map((entry) => entry.id)])).toEqual([
+      ["Personal", ["a", "c"]],
+      ["tide", ["b"]],
+    ]);
   });
 });

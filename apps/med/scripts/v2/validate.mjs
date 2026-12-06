@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openStage } from "../explorations/stage.mjs";
 import { buildWorld } from "../explorations/world.mjs";
+import { dashboards, fitsNarrow, threadUnderPage } from "./validate-pages.mjs";
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -684,7 +685,7 @@ const groups = {
 };
 
 /** The pages of the sidebar's footer: each opens in the main column, shows the demo world's data, and gives the thread back. */
-groups.pages = async ({ page, check, row, origin }) => {
+groups.pages = async ({ page, check, row, origin, count }) => {
   const footer = (label) =>
     page.locator('[data-slot="v2-left-sidebar"]').getByRole("button", { name: label, exact: true });
   const pageMain = (label) => page.locator(`main[data-slot="v2-page"][aria-label="${label}"]`);
@@ -692,6 +693,7 @@ groups.pages = async ({ page, check, row, origin }) => {
     (await page.locator('[data-slot="v2-page"]').count()) === 0 &&
     (await page.locator('[data-slot="med-v2-app"] main').first().isVisible());
   const path = () => new URL(page.url()).pathname + new URL(page.url()).search;
+  await threadUnderPage({ page, check, count, origin });
   await row("Forgiving station search").click();
   await page.waitForTimeout(900);
 
@@ -728,6 +730,7 @@ groups.pages = async ({ page, check, row, origin }) => {
     .innerText()
     .catch(() => "");
   check("usage: a day's column shows its spend", /\$\d/.test(readout), readout.replace(/\n/g, " "));
+  await fitsNarrow({ page, check }, "Usage", 700);
 
   const period = () => usage.locator('[data-slot="usage-period"]').innerText();
   await usage.getByRole("button", { name: "Today", exact: true }).click();
@@ -847,6 +850,7 @@ groups.pages = async ({ page, check, row, origin }) => {
     "settings: and removes it",
     (await removeLink.count()) === 0 && !(await fileText()).includes('"Blame"'),
   );
+  await fitsNarrow({ page, check }, "Settings", 700);
   const sections = await settings.locator("section h2").allInnerTexts();
   check(
     "settings: classic's sections are there",
@@ -872,6 +876,7 @@ groups.pages = async ({ page, check, row, origin }) => {
   await footer("Settings").click();
   await page.waitForTimeout(600);
   check("settings: its row gives the thread back", await threadShows(), path());
+  await dashboards({ page, check, origin });
   await page.screenshot({ path: join(out, "pages-end.png") });
   await page.goto(`${origin}/v2`);
 };

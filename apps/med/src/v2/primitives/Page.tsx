@@ -5,12 +5,21 @@ import { tokens } from "@/v2/theme/tokens.stylex";
 /**
  * A page of its own in the main column, such as Usage or Settings: a box
  * that scrolls, and classic Med's one page column in it. The title, the
- * lead, and each section's name share the column's left edge.
+ * lead, and each section's name share the column's left edge. A `wide` page,
+ * such as a dashboard, takes classic's board column: up to 1,560 pixels.
  */
-export function Page({ label, children }: { label: string; children: ReactNode }) {
+export function Page({
+  label,
+  wide = false,
+  children,
+}: {
+  label: string;
+  wide?: boolean;
+  children: ReactNode;
+}) {
   return (
     <main aria-label={label} data-slot="v2-page" {...stylex.props(styles.scroller)}>
-      <div {...stylex.props(styles.column)}>{children}</div>
+      <div {...stylex.props(styles.column, wide && styles.board)}>{children}</div>
     </main>
   );
 }
@@ -87,6 +96,13 @@ const styles = stylex.create({
     paddingTop: 56,
     // Room below the end, so the last section scrolls up out of the bottom third.
     paddingBottom: "max(72px, 33vh)",
+  },
+  // Classic's dashboard column (DashboardsPage.tsx): wide, with less room at its end.
+  board: {
+    boxSizing: "border-box",
+    maxWidth: 1560,
+    paddingInline: { default: 36, "@media (max-width: 720px)": 16 },
+    paddingBottom: 96,
   },
   heading: {
     display: "flex",
