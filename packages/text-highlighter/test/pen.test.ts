@@ -3,6 +3,8 @@ import {
   createPen,
   DEFAULT_HAND,
   linesOf,
+  PEN_MOTION,
+  scheduleStrokes,
   type PenHighlight,
 } from "../src/pen";
 
@@ -132,6 +134,86 @@ describe("the pen", () => {
     expect(pen.retrace("missing")).toBe(false);
     expect(pen.retrace("a")).toBe(true);
     expect(animate).toHaveBeenCalledTimes(2);
+  });
+
+  it("compresses long multi-line highlights into a monotonic cascading stagger", () => {
+    const short = scheduleStrokes([300, 150], "drawOn");
+    expect(short[0]!.delay).toBe(0);
+    expect(short[1]!.delay).toBeCloseTo(
+      short[0]!.duration * PEN_MOTION.overlap,
+    );
+
+    const endOf = (widths: number[], kind: "drawOn" | "liftOff" = "drawOn") =>
+      Math.max(
+        ...scheduleStrokes(widths, kind).map((s) => s.delay + s.duration),
+      );
+
+    const three = scheduleStrokes([460, 460, 280], "drawOn");
+    const eight = scheduleStrokes(
+      [460, 460, 460, 460, 460, 460, 460, 290],
+      "drawOn",
+    );
+    const twelve = scheduleStrokes(Array(11).fill(460).concat([220]), "drawOn");
+
+    // Strictly staggered in reading order.
+    for (let i = 1; i < eight.length; i++) {
+      expect(eight[i]!.delay).toBeGreaterThan(eight[i - 1]!.delay);
+    }
+    // Cascading stagger starts much sooner than naive sequential 0.8x overlap.
+    expect(eight[1]!.delay).toBeLessThan(eight[0]!.duration * 0.4);
+    // Total duration stays monotonic across lengths and comfortably bounded.
+    expect(endOf([460, 460, 280])).toBeLessThan(
+      endOf([460, 460, 460, 460, 460, 460, 460, 290]),
+    );
+    expect(endOf([460, 460, 460, 460, 460, 460, 460, 290])).toBeLessThan(
+      endOf(Array(11).fill(460).concat([220])),
+    );
+    expect(twelve[twelve.length - 1]!.delay).toBeLessThan(
+      PEN_MOTION.drawOn.maxSpreadMs,
+    );
+    expect(three[2]!.delay).toBeGreaterThan(three[1]!.delay);
+
+    // Narrow multi-line marks (e.g. poetry) also stay monotonic without a jump.
+    expect(endOf([120, 120, 120, 120])).toBeLessThan(
+      endOf([120, 120, 120, 120, 120]),
+    );
+    expect(endOf([450, 50])).toBeLessThanOrEqual(endOf([450, 51]));
+
+    // Edge cases: empty, single clamped width, and non-zero start delay.
+    expect(scheduleStrokes([], "drawOn")).toEqual([]);
+    expect(scheduleStrokes([0], "drawOn", 50)).toEqual([
+      { delay: 50, duration: PEN_MOTION.drawOn.minMs },
+    ]);
+    expect(scheduleStrokes([9000], "drawOn")).toEqual([
+      { delay: 0, duration: PEN_MOTION.drawOn.maxMs },
+    ]);
+
+    // Lift-off also stays bounded on long paragraphs.
+    expect(
+      endOf([460, 460, 460, 460, 460, 460, 460, 290], "liftOff"),
+    ).toBeLessThan(400);
+
+    // Production pen wiring applies the cascade on draw-on and reverse lift-off.
+    const pen = createPen(layer);
+    const initial = yellow("a", box(0, 0, 100));
+    const long = yellow(
+      "long",
+      box(0, 24, 460),
+      box(0, 48, 460),
+      box(0, 72, 460),
+      box(0, 96, 460),
+      box(0, 120, 460),
+      box(0, 144, 290),
+    );
+    pen.draw([initial], style);
+    pen.draw([initial, long], style);
+    expect(animate).toHaveBeenCalledTimes(6);
+    const delays = animate.mock.calls.map(
+      ([, options]) => (options as KeyframeAnimationOptions).delay as number,
+    );
+    expect(delays[0]).toBe(0);
+    expect(delays[5]!).toBeGreaterThan(delays[4]!);
+    expect(delays[5]!).toBeLessThan(PEN_MOTION.drawOn.maxSpreadMs);
   });
 
   it("draws in the hand it is given, and in Reader's own without one", () => {
