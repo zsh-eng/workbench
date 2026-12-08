@@ -1,17 +1,9 @@
 /*
- * The wide window, calm: a soft ground (the desk), white sheets on it, and
+ * The wide window, calm: one flat ground, a centred reading column, and
  * as few things as the moment needs. Words are Geist, the small facts beside
  * them (an address, minutes, a count) Paper Mono, from Med
  * (@workbench/elements/type.css). Hierarchy is weight and ink, not boxes.
  */
-
-/* ---------- The ground ---------- */
-@media (width >= 840px) and (height >= 480px) {
-  body:has(.calm-library),
-  body:has(.calm-reader) {
-    background: var(--desk);
-  }
-}
 
 /* ---------- The top line ---------- */
 .masthead {
@@ -23,7 +15,7 @@
   gap: 20px;
   height: 64px;
   padding: 0 20px 0 24px;
-  background: color-mix(in oklab, var(--desk) 82%, transparent);
+  background: color-mix(in oklab, var(--bg) 86%, transparent);
   backdrop-filter: blur(18px) saturate(1.3);
   -webkit-backdrop-filter: blur(18px) saturate(1.3);
 }
@@ -60,10 +52,7 @@
 }
 .masthead-shelf[aria-current="page"] {
   color: var(--fg);
-  background: var(--sheet);
-  box-shadow:
-    0 0 0 1px var(--edge),
-    0 1px 2px rgb(0 0 0 / 0.04);
+  background: var(--fill);
 }
 .masthead-end {
   display: flex;
@@ -97,12 +86,12 @@
   height: 52px;
   padding: 0 10px 0 18px;
   border-radius: 16px;
-  background: var(--sheet);
+  background: var(--raised);
   color: var(--fg-3);
   box-shadow:
-    0 0 0 1px var(--edge),
+    0 0 0 1px var(--rule),
     0 1px 2px rgb(0 0 0 / 0.03),
-    0 14px 36px -18px rgb(0 0 0 / 0.16);
+    0 14px 36px -18px rgb(0 0 0 / 0.12);
   cursor: text;
   transition:
     box-shadow 0.2s var(--ease),
@@ -147,9 +136,9 @@
   gap: 2px 18px;
   padding: 10px 18px;
   border-radius: 16px;
-  background: var(--sheet);
+  background: var(--raised);
   box-shadow:
-    0 0 0 1px var(--edge),
+    0 0 0 1px var(--rule),
     0 14px 36px -18px rgb(0 0 0 / 0.2);
   opacity: 0;
   visibility: hidden;
@@ -180,7 +169,7 @@
   border: 0;
   border-radius: 10px;
   background: var(--fg);
-  color: var(--sheet);
+  color: var(--bg);
   font: var(--type-medium) 13.5px/1 var(--ui);
   cursor: pointer;
 }
@@ -190,7 +179,7 @@
   min-width: 20px;
   height: 20px;
   border-radius: 5px;
-  background: color-mix(in oklab, var(--sheet) 18%, transparent);
+  background: color-mix(in oklab, var(--bg) 18%, transparent);
   font: var(--type-medium) 11px/1 var(--ui);
 }
 
@@ -202,8 +191,7 @@
   padding: 5px 10px;
   border: 0;
   border-radius: 999px;
-  background: var(--sheet);
-  box-shadow: 0 0 0 1px var(--edge);
+  background: var(--fill);
   color: var(--fg-2);
   font: var(--type-ui) 13px/1 var(--ui);
   cursor: pointer;
@@ -246,10 +234,7 @@
 }
 .row-link:hover,
 .row-link:focus-visible {
-  background: var(--sheet);
-  box-shadow:
-    0 0 0 1px var(--edge),
-    0 1px 2px rgb(0 0 0 / 0.03);
+  background: var(--fill);
   outline: none;
 }
 .row-icon {
@@ -528,7 +513,7 @@
   border: 0;
   border-radius: 999px;
   background: var(--fg);
-  color: var(--sheet);
+  color: var(--bg);
   font: var(--type-medium) 13.5px/1 var(--ui);
   cursor: pointer;
   transition:
@@ -632,10 +617,10 @@
   }
 }
 
-/* A wide window: the article is a sheet on the desk. */
+/* A wide window: one flat ground with the reading column centred. */
 @media (width >= 840px) and (height >= 480px) {
   .reader-bar {
-    background: color-mix(in oklab, var(--desk) 82%, transparent);
+    background: color-mix(in oklab, var(--bg) 86%, transparent);
     backdrop-filter: blur(18px) saturate(1.3);
     -webkit-backdrop-filter: blur(18px) saturate(1.3);
     border-bottom: 0 !important;
@@ -644,20 +629,13 @@
     display: none;
   }
   .article.sheet {
-    --sheet-side: clamp(48px, 6vw, 96px);
-    max-width: calc(var(--measure) + 2 * var(--sheet-side));
-    margin: 4px auto 0;
-    padding: 72px var(--sheet-side) 56px;
-    border-radius: 28px;
-    background: var(--sheet);
-    box-shadow:
-      0 0 0 1px var(--edge),
-      0 1px 2px rgb(0 0 0 / 0.03),
-      0 30px 70px -40px rgb(0 0 0 / 0.22);
+    max-width: var(--measure);
+    margin: 0 auto;
+    padding: 56px 0 64px;
   }
   .sheet .hero {
     width: auto;
-    margin: 44px calc(var(--sheet-side) * -0.5) 0;
+    margin: 44px 0 0;
     transform: none;
   }
   .sheet .hero img {
@@ -665,69 +643,64 @@
     border-radius: 16px;
   }
   .next-sheet {
-    width: calc(100% - 96px);
-    max-width: calc(var(--measure) + 2 * clamp(48px, 6vw, 96px) - 64px);
-    margin: 18px auto 0;
-    padding: 36px clamp(40px, 5vw, 72px) 160px;
-    border-radius: 24px 24px 0 0;
-    background: color-mix(in oklab, var(--sheet) 62%, var(--desk));
+    width: calc(100% - 2 * var(--gutter));
+    max-width: var(--measure);
+    margin: 24px auto 96px;
+    padding: 28px 28px 32px;
+    border-radius: 20px;
+    background: var(--fill);
     box-shadow: 0 0 0 1px var(--edge);
   }
   .next-sheet:hover,
   .next-sheet:focus-visible {
-    transform: translateY(-8px);
-    background: var(--sheet);
+    transform: translateY(-4px);
+    background: var(--fill-2);
     outline: none;
   }
 }
 
 /* ---------- Notes in the margin (Margin.tsx) ---------- */
 
-/* The sheet steps left to leave the margin its column; it stays centred
-   while no passage has a note. */
+/* The article stays dead-centred; footnotes and notes sit in the right-hand
+   gutter without pulling the reading column off-centre. */
 @media (width >= 1200px) and (height >= 480px) {
   .article.sheet {
-    --margin: 288px;
-    --margin-gap: 32px;
-    transition: margin-left 0.45s cubic-bezier(0.23, 1, 0.32, 1);
-  }
-  .article.sheet:has(> .margin) {
-    margin-left: max(
-      24px,
-      calc(
-        (
-            100% - (var(--measure) + 2 * var(--sheet-side)) - var(--margin) -
-              var(--margin-gap)
-          ) /
-          2
-      )
+    --gutter-right: calc((100vw - var(--measure)) / 2);
+    --margin-gap: clamp(20px, calc(var(--gutter-right) - 216px), 44px);
+    --margin: clamp(
+      148px,
+      calc(var(--gutter-right) - var(--margin-gap) - 28px),
+      268px
     );
   }
 }
 .margin {
   position: absolute;
   top: 0;
-  left: calc(100% + var(--margin-gap, 32px));
-  width: var(--margin, 288px);
+  left: calc(100% + var(--margin-gap, 36px));
+  width: var(--margin, 252px);
   font-family: var(--ui);
 }
-/* A note is a small card laid on the desk beside its words. */
+/* A note is a quiet card beside its words. */
 .note-card {
   position: absolute;
   top: 0;
   left: 0;
   width: 100%;
   padding: 14px 16px 10px;
-  border-radius: 16px;
-  background: var(--sheet);
+  border-radius: 14px;
+  background: var(--raised);
   box-shadow:
-    0 0 0 1px var(--edge),
+    0 0 0 1px var(--rule),
     0 1px 2px rgb(0 0 0 / 0.03),
-    0 10px 24px -16px rgb(0 0 0 / 0.16);
+    0 8px 20px -14px rgb(0 0 0 / 0.14);
+  transition: box-shadow 0.2s;
+  animation: note-in 0.32s cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+.margin[data-ready] .note-card {
   transition:
     transform 0.3s cubic-bezier(0.23, 1, 0.32, 1),
     box-shadow 0.2s;
-  animation: note-in 0.32s cubic-bezier(0.23, 1, 0.32, 1) both;
 }
 @keyframes note-in {
   from {
@@ -815,11 +788,9 @@
   color: var(--danger);
 }
 @media (prefers-reduced-motion: reduce) {
-  .note-card {
+  .note-card,
+  .margin[data-ready] .note-card {
     animation: none;
-    transition: none;
-  }
-  .article.sheet {
     transition: none;
   }
 }
@@ -860,7 +831,6 @@
   color: inherit;
 }
 
-
 /* ---------- The page's finishing touches (typeset.ts) ---------- */
 
 /* Footnotes. A mark is a small figure in the accent, not a link's blue;
@@ -888,9 +858,18 @@
   color: var(--fg-2);
   font: var(--type-regular) 13.5px/1.5 var(--ui);
   overflow-wrap: anywhere;
+  transition: color 0.3s;
+}
+.margin[data-ready] .sidenote {
   transition:
     transform 0.3s cubic-bezier(0.23, 1, 0.32, 1),
     color 0.3s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidenote,
+  .margin[data-ready] .sidenote {
+    transition: none;
+  }
 }
 .sidenote-label {
   color: var(--accent);
@@ -930,14 +909,8 @@
   }
 }
 
-/* A picture reaches past the measure into the sheet's margins, as the
-   cover does; a small one keeps its size. Its caption stays with the text,
-   small and grey. */
-@media (width >= 840px) {
-  .sheet .prose [data-figure] {
-    margin-inline: calc(var(--sheet-side, 0px) * -0.5);
-  }
-}
+/* A picture stays aligned with the reading column so it never collides with
+   footnotes or notes in the margin. Its caption stays small and grey. */
 .prose [data-figure] img {
   margin-block: 0;
 }
@@ -949,20 +922,16 @@
 .prose figcaption {
   max-width: var(--measure);
   margin: 12px auto 0;
-  padding-inline: calc(var(--sheet-side, 0px) * 0.5);
   color: var(--fg-3);
   font: var(--type-regular) 13.5px/1.5 var(--ui);
   text-wrap: pretty;
-}
-.sheet .prose figure[data-figure] figcaption {
-  max-width: none;
 }
 
 /* A feature's first paragraph opens with a three-line initial in a serif
    (the reading serif, when one is chosen). */
 .article {
-  --initial-face: "Iowan Old Style", "Sitka Text", Palatino, "Book Antiqua",
-    Georgia, serif;
+  --initial-face:
+    "Iowan Old Style", "Sitka Text", Palatino, "Book Antiqua", Georgia, serif;
 }
 :root:is([data-reading-font="serif"], [data-reading-font="book"]) .article {
   --initial-face: var(--reading-font);

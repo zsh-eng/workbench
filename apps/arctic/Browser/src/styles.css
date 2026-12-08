@@ -24,9 +24,6 @@
      for addresses, times and counts. */
   --ui: var(--type-sans);
   --mono: var(--type-mono);
-  /* A wide window's ground, and the sheet an article is set on (calm.css). */
-  --desk: #f4f4f3;
-  --sheet: #ffffff;
   --gutter: 32px;
   --page: 1240px;
   --measure: 640px;
@@ -51,8 +48,6 @@
   --accent: #73d1f2;
   --danger: #ff7a6b;
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 36px rgb(0 0 0 / 0.5);
-  --desk: #0c0c0d;
-  --sheet: #161617;
 }
 :root[data-theme="night"][data-mode="dark"] {
   --bg: #000000;
@@ -65,8 +60,6 @@
   --edge: rgb(255 255 255 / 0.06);
   --raised: #151516;
   --accent: #5fb8d8;
-  --desk: #000000;
-  --sheet: #0e0e0f;
 }
 /* Flexoki, by Steph Ango: warm paper and ink. */
 :root[data-theme="flexoki"] {
@@ -81,8 +74,6 @@
   --raised: #fffcf0;
   --accent: #205ea6;
   --danger: #af3029;
-  --desk: #f2f0e5;
-  --sheet: #fffcf0;
 }
 :root[data-theme="flexoki"][data-mode="dark"] {
   --bg: #100f0f;
@@ -96,8 +87,6 @@
   --raised: #1c1b1a;
   --accent: #4385be;
   --danger: #d14d41;
-  --desk: #100f0f;
-  --sheet: #1c1b1a;
 }
 /* The restore island (@workbench/background-activity/island), from each
    palette, its words at 4.5:1 or more in every theme and mode. Light: ink
@@ -2019,18 +2008,30 @@ a.article-source:hover {
   --hl-blue: rgb(102 197 234 / 0.3);
 }
 /* A stroke's felt streaks let paper through, so on a light page its ink is a
-   little stronger than a flat highlight's. */
+   little stronger than a flat highlight's. Swatch tokens power InkSwatches
+   from @zsh-eng/text-highlighter/react via pen.css. */
 :root {
   --hl-ink-yellow: rgb(245 199 64 / 0.5);
   --hl-ink-sage: rgb(75 171 111 / 0.32);
   --hl-ink-rose: rgb(229 104 140 / 0.32);
   --hl-ink-blue: rgb(56 164 209 / 0.32);
+  --hl-swatch-yellow: rgb(245 199 64 / 0.72);
+  --hl-swatch-sage: rgb(75 171 111 / 0.52);
+  --hl-swatch-rose: rgb(229 104 140 / 0.52);
+  --hl-swatch-blue: rgb(56 164 209 / 0.52);
+  --pen-focus-ring: var(--accent);
+  --pen-swatch-tick: var(--fg);
 }
 :root[data-mode="dark"] {
   --hl-ink-yellow: var(--hl-yellow);
   --hl-ink-sage: var(--hl-sage);
   --hl-ink-rose: var(--hl-rose);
   --hl-ink-blue: var(--hl-blue);
+  --hl-swatch-yellow: rgb(245 199 64 / 0.62);
+  --hl-swatch-sage: rgb(99 200 134 / 0.58);
+  --hl-swatch-rose: rgb(241 137 166 / 0.58);
+  --hl-swatch-blue: rgb(102 197 234 / 0.58);
+  --pen-deep-filter: brightness(1.35);
 }
 ::highlight(arctic-yellow) {
   background-color: var(--hl-yellow);
@@ -2051,25 +2052,8 @@ a.article-source:hover {
 ::highlight(arctic-focus) {
   background-color: color-mix(in srgb, var(--accent) 30%, transparent);
 }
-/* Highlights as a chisel highlighter's strokes, under the text
-   (@workbench/arctic-web/ink). A passage gone to, or with its bar open,
-   deepens; on a dark page, where the ink glows, it brightens. */
-.passage-ink {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  user-select: none;
-}
-.arctic-ink {
-  transition: filter 0.15s ease;
-}
-.arctic-ink[data-deep] {
-  filter: brightness(0.92) saturate(1.2);
-}
-:root[data-mode="dark"] .arctic-ink[data-deep] {
-  filter: brightness(1.35);
-}
+/* Pen layer, stroke, and [data-deep] styles come from
+   @zsh-eng/text-highlighter/pen.css. */
 [data-colour="yellow"] {
   --solid: #e9b520;
 }
@@ -2119,81 +2103,13 @@ a.article-source:hover {
   width: 18px;
   height: 18px;
 }
-/* The colours, after Reader's: a 28 px dot in a 40 px target (44 px on a
-   phone), a ring on the current one, and a press that gives. */
+/* The colours: chisel-cut highlighter strokes from
+   @zsh-eng/text-highlighter/pen.css (38 px targets on desktop, 44 px docked). */
 .colours {
-  display: flex;
+  --pen-swatch-target: 38px;
+  --pen-swatch-target-y: 38px;
   gap: 2px;
-}
-.colour {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: none;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.colour::before {
-  content: "";
-  position: absolute;
-  inset: 6px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 34% 28%,
-    color-mix(in srgb, #fff 38%, var(--solid)),
-    var(--solid) 62%
-  );
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--fg) 10%, transparent),
-    0 1px 2px color-mix(in srgb, var(--solid) 40%, transparent);
-  transition: transform 0.16s var(--ease);
-}
-.colour::after {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  border-radius: 50%;
-  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--fg) 70%, transparent);
-  opacity: 0;
-  transform: scale(0.9);
-  transition:
-    opacity 0.16s var(--ease),
-    transform 0.16s var(--ease);
-}
-.colour[aria-pressed="true"]::after {
-  opacity: 1;
-  transform: none;
-}
-.colour:active::before {
-  transform: scale(0.88);
-}
-.colour:focus-visible {
-  outline: none;
-}
-.colour:focus-visible::after {
-  opacity: 1;
-  transform: none;
-  box-shadow: 0 0 0 2px var(--accent);
-}
-@media (hover: hover) {
-  .colour:hover::before {
-    transform: scale(1.08);
-  }
-  .colour:active::before {
-    transform: scale(0.88);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .colour::before,
-  .colour::after {
-    transition: none;
-  }
-  .colour:active::before {
-    transform: none;
-  }
+  padding-inline: 2px;
 }
 .passage-rule {
   width: 1px;
@@ -2707,15 +2623,13 @@ a.article-source:hover {
 .passage-bar[data-docked] .passage-row {
   justify-content: space-between;
 }
-.passage-bar[data-docked] :is(.colour, .icon-button) {
+.passage-bar[data-docked] .colours {
+  --pen-swatch-target: 44px;
+  --pen-swatch-target-y: 44px;
+}
+.passage-bar[data-docked] .icon-button {
   width: 44px;
   height: 44px;
-}
-.passage-bar[data-docked] .colour::before {
-  inset: 7px;
-}
-.passage-bar[data-docked] .colour::after {
-  inset: 3px;
 }
 .passage-bar[data-docked] .note-editor {
   width: 100%;

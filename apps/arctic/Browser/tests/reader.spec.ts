@@ -345,15 +345,117 @@ test("a long read opens as a feature, under its site's name, with an initial, an
   );
   await expect(page.locator(".prose p[data-end]")).toContainText("beside it.");
 
-  // With room beside the sheet, the note is in the margin and the list at
-  // the end goes; its mark lights it, and opens no other page.
+  // With room beside the article, the note is in the right-hand gutter and
+  // the list at the end goes; the article itself stays centred on a flat
+  // ground, and selecting text neither remounts nor moves the sidenote.
   const note = page.locator('.sidenote[data-id="fn:1"]');
   await expect(note).toContainText("Ice remembers.");
   await expect(note).not.toContainText("↩");
   await expect(page.locator("#footnotes")).toBeHidden();
+
+  const layout = await page.evaluate(() => {
+    const article = document.querySelector<HTMLElement>(".article")!;
+    const margin = document.querySelector<HTMLElement>(".margin")!;
+    const articleRect = article.getBoundingClientRect();
+    const marginRect = margin.getBoundingClientRect();
+    const articleStyle = getComputedStyle(article);
+    const bodyStyle = getComputedStyle(document.body);
+    return {
+      left: articleRect.left,
+      right: articleRect.right,
+      viewport: document.documentElement.clientWidth,
+      marginRight: marginRect.right,
+      boxShadow: articleStyle.boxShadow,
+      articleBg: articleStyle.backgroundColor,
+      bodyBg: bodyStyle.backgroundColor,
+    };
+  });
+  expect(
+    Math.abs(layout.left - (layout.viewport - layout.right)),
+  ).toBeLessThanOrEqual(2);
+  expect(layout.marginRight).toBeLessThanOrEqual(layout.viewport);
+  expect(layout.boxShadow).toBe("none");
+  expect(["rgba(0, 0, 0, 0)", layout.bodyBg]).toContain(layout.articleBg);
+
+  const beforeSelect = await page.evaluate(() => {
+    const sidenote = document.querySelector<HTMLElement>(
+      '.sidenote[data-id="fn:1"]',
+    )!;
+    (window as unknown as { __sidenote?: HTMLElement }).__sidenote = sidenote;
+    const marked = document.querySelector('sup[id="fnref:1"]')!.parentElement!;
+    marked.scrollIntoView({ block: "center" });
+    return sidenote.getBoundingClientRect().top;
+  });
+  await page.evaluate(() => {
+    const marked = document.querySelector('sup[id="fnref:1"]')!.parentElement!;
+    const text = marked.firstChild!;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, "A floe with a note".length);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  });
+  await expect(
+    page.getByRole("button", { name: "Highlight yellow" }),
+  ).toBeVisible();
+  const duringSelect = await page.evaluate(() => {
+    const sidenote = document.querySelector<HTMLElement>(
+      '.sidenote[data-id="fn:1"]',
+    )!;
+    return {
+      sameNode:
+        sidenote ===
+        (window as unknown as { __sidenote?: HTMLElement }).__sidenote,
+      top: sidenote.getBoundingClientRect().top,
+    };
+  });
+  expect(duringSelect.sameNode).toBe(true);
+  expect(Math.abs(duringSelect.top - beforeSelect)).toBeLessThanOrEqual(1);
+
+  await page.evaluate(() => {
+    getSelection()!.removeAllRanges();
+  });
+  await expect(
+    page.getByRole("button", { name: "Highlight yellow" }),
+  ).toBeHidden();
+  const afterClear = await page.evaluate(() => {
+    const sidenote = document.querySelector<HTMLElement>(
+      '.sidenote[data-id="fn:1"]',
+    )!;
+    return {
+      sameNode:
+        sidenote ===
+        (window as unknown as { __sidenote?: HTMLElement }).__sidenote,
+      top: sidenote.getBoundingClientRect().top,
+    };
+  });
+  expect(afterClear.sameNode).toBe(true);
+  expect(Math.abs(afterClear.top - beforeSelect)).toBeLessThanOrEqual(1);
+
   await page.locator('sup[id="fnref:1"] a').click();
   await expect(note).toHaveAttribute("data-flash", "");
   expect(context.pages()).toHaveLength(1);
+
+  // Even at the narrowest margin breakpoint (1200 px) with the wide reading
+  // measure (760 px), the column stays centred and the margin fits cleanly.
+  await page.setViewportSize({ width: 1200, height: 900 });
+  const wideLayout = await page.evaluate(() => {
+    document.documentElement.style.setProperty("--measure", "760px");
+    const article = document.querySelector<HTMLElement>(".article")!;
+    const margin = document.querySelector<HTMLElement>(".margin")!;
+    const articleRect = article.getBoundingClientRect();
+    const marginRect = margin.getBoundingClientRect();
+    return {
+      left: articleRect.left,
+      right: articleRect.right,
+      viewport: document.documentElement.clientWidth,
+      marginRight: marginRect.right,
+    };
+  });
+  expect(
+    Math.abs(wideLayout.left - (wideLayout.viewport - wideLayout.right)),
+  ).toBeLessThanOrEqual(2);
+  expect(wideLayout.marginRight).toBeLessThanOrEqual(wideLayout.viewport - 16);
 
   // A phone keeps the list at the end.
   await page.setViewportSize({ width: 390, height: 844 });

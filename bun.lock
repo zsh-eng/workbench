@@ -20,6 +20,7 @@
         "@workbench/elements": "workspace:*",
         "@workbench/file-batch": "workspace:*",
         "@zsh-eng/local-sync": "workspace:*",
+        "@zsh-eng/text-highlighter": "workspace:*",
         "defuddle": "0.19.4",
         "dompurify": "3.4.15",
         "linkedom": "0.18.13",
@@ -56,7 +57,7 @@
     },
     "apps/med": {
       "name": "@workbench/med",
-      "version": "0.17.1",
+      "version": "0.30.0",
       "bin": {
         "med": "dist/cli.js",
         "med-diff": "dist/cli.js",

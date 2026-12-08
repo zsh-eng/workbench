@@ -11,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { createInk, type Ink } from "@workbench/arctic-web/ink";
+import { InkSwatches, type InkSwatch } from "@zsh-eng/text-highlighter/react";
 import {
   COLOURS,
   clearPaint,
@@ -51,6 +52,11 @@ type Bar =
 
 /** A passage gone to is drawn on again once the notes have closed. */
 const RETRACE_DELAY_MS = 300;
+
+const ARCTIC_SWATCHES: readonly InkSwatch<Colour>[] = COLOURS.map((colour) => ({
+  id: colour,
+  color: `var(--hl-swatch-${colour})`,
+}));
 
 /**
  * Highlights in the text, drawn as a highlighter's strokes in `ink`, a layer
@@ -339,7 +345,13 @@ export function Passages({
       : bar?.mode === "passage"
         ? resolved.get(bar.id)
         : undefined;
-  const marks = (
+  const showBar = !!bar && !!range && (bar.mode !== "passage" || !!passage);
+  const text = showBar
+    ? bar.mode === "selection"
+      ? bar.range.toString()
+      : (passage!.quote?.exact ?? "")
+    : "";
+  return (
     <>
       <Minimap
         prose={prose}
@@ -367,114 +379,103 @@ export function Passages({
           onHover={setHovered}
         />
       )}
-    </>
-  );
-  if (!bar || !range || (bar.mode === "passage" && !passage)) return marks;
-  const text =
-    bar.mode === "selection"
-      ? bar.range.toString()
-      : (passage!.quote?.exact ?? "");
-  return (
-    <>
-      {marks}
-      {createPortal(
-        <FloatingBar range={range}>
-          <div className="passage-row">
-            <div className="colours" role="group" aria-label="Highlight colour">
-              {COLOURS.map((colour) => (
-                <button
-                  key={colour}
-                  type="button"
-                  className="colour"
-                  data-colour={colour}
-                  aria-label={`Highlight ${colour}`}
-                  aria-pressed={
+      {showBar &&
+        createPortal(
+          <FloatingBar range={range}>
+            <div className="passage-row">
+              <InkSwatches
+                swatches={ARCTIC_SWATCHES}
+                label="Highlight colour"
+                className="colours"
+                buttonClassName="colour"
+                keepSelection
+                isChosen={(colour) =>
+                  Boolean(
                     passage?.isHighlighted &&
-                    (passage.colour ?? "yellow") === colour
-                  }
-                  onPointerDown={(event) => event.preventDefault()}
-                  onClick={() =>
-                    passage
-                      ? void editAnnotation(session, passage, {
-                          colour,
-                          isHighlighted: true,
-                        }).catch(reportError)
-                      : void highlight(colour)
-                  }
-                />
-              ))}
-            </div>
-            <span className="passage-rule" />
-            <Tip label={passage?.note ? "Edit note" : "Add a note"}>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Note"
-                aria-expanded={bar.mode === "passage" && bar.note}
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() => {
-                  if (passage && roomy) {
-                    setBar(null);
-                    setEditing(passage.id);
-                  } else if (passage)
-                    setBar({
-                      mode: "passage",
-                      id: passage.id,
-                      note: !(bar.mode === "passage" && bar.note),
-                    });
-                  else void highlight("yellow", true);
-                }}
-              >
-                <StickyNote size={17} />
-              </button>
-            </Tip>
-            <Tip label="Copy">
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="Copy"
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={() =>
-                  void navigator.clipboard.writeText(text).then(
-                    () => showToast("Copied"),
-                    () => showToast("Arctic could not copy the text."),
+                    (passage.colour ?? "yellow") === colour,
                   )
                 }
-              >
-                <Copy size={16} />
-              </button>
-            </Tip>
-            {passage && (
-              <Tip label="Remove">
+                nameOf={(colour) => `Highlight ${colour}`}
+                onChoose={(colour) =>
+                  passage
+                    ? void editAnnotation(session, passage, {
+                        colour,
+                        isHighlighted: true,
+                      }).catch(reportError)
+                    : void highlight(colour)
+                }
+              />
+              <span className="passage-rule" />
+              <Tip label={passage?.note ? "Edit note" : "Add a note"}>
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label="Remove"
-                  onClick={() => void remove(passage)}
+                  aria-label="Note"
+                  aria-expanded={bar.mode === "passage" && bar.note}
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    if (passage && roomy) {
+                      setBar(null);
+                      setEditing(passage.id);
+                    } else if (passage)
+                      setBar({
+                        mode: "passage",
+                        id: passage.id,
+                        note: !(bar.mode === "passage" && bar.note),
+                      });
+                    else void highlight("yellow", true);
+                  }}
                 >
-                  <Trash2 size={16} />
+                  <StickyNote size={17} />
                 </button>
               </Tip>
-            )}
-          </div>
-          {!roomy &&
-            passage &&
-            bar.mode === "passage" &&
-            (bar.note || passage.note) && (
-              <NoteEditor
-                key={passage.id}
-                value={passage.note}
-                autoFocus={bar.mode === "passage" && bar.note}
-                onSave={(note) =>
-                  void editAnnotation(session, passage, { note }).catch(
-                    reportError,
-                  )
-                }
-              />
-            )}
-        </FloatingBar>,
-        document.body,
-      )}
+              <Tip label="Copy">
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="Copy"
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() =>
+                    void navigator.clipboard.writeText(text).then(
+                      () => showToast("Copied"),
+                      () => showToast("Arctic could not copy the text."),
+                    )
+                  }
+                >
+                  <Copy size={16} />
+                </button>
+              </Tip>
+              {passage && (
+                <Tip label="Remove">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Remove"
+                    onClick={() => void remove(passage)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </Tip>
+              )}
+            </div>
+            {!roomy &&
+              passage &&
+              bar.mode === "passage" &&
+              (bar.note || passage.note) && (
+                <NoteEditor
+                  key={passage.id}
+                  value={passage.note}
+                  autoFocus={bar.mode === "passage" && bar.note}
+                  onSave={(note) =>
+                    void editAnnotation(session, passage, { note }).catch(
+                      reportError,
+                    )
+                  }
+                />
+              )}
+          </FloatingBar>,
+          document.body,
+        )}
     </>
   );
 }

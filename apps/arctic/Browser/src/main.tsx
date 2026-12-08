@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { applySettings } from "./settings";
 import "@workbench/elements/type.css";
+import "@zsh-eng/text-highlighter/pen.css";
 import "./styles.css";
 import "./calm.css";
 

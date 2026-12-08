@@ -2,6 +2,7 @@ import { Trash2 } from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -70,21 +71,26 @@ export function Margin({
   onHover: (id: string | undefined) => void;
 }) {
   const column = useRef<HTMLDivElement>(null);
-  const marks = new Map(footnotes.map((note) => [note.id, note.mark]));
-  const shown = passages
-    .filter(
-      (item) =>
-        ranges.has(item.id) && (item.note.trim() || item.id === editing),
-    )
-    .sort((a, b) => (a.quote?.start ?? 0) - (b.quote?.start ?? 0));
+  const shown = useMemo(
+    () =>
+      passages
+        .filter(
+          (item) =>
+            ranges.has(item.id) && (item.note.trim() || item.id === editing),
+        )
+        .sort((a, b) => (a.quote?.start ?? 0) - (b.quote?.start ?? 0)),
+    [passages, ranges, editing],
+  );
 
   // Each card at its passage's height, below the card before it. The
   // passages move as the text settles (images, fonts), so this follows the
-  // sheet's size; the active card keeps its place and the others make room.
+  // article's size; the active card keeps its place and the others make room.
   useLayoutEffect(() => {
     const element = column.current;
     if (!element) return;
+    const marks = new Map(footnotes.map((note) => [note.id, note.mark]));
     let frame = 0;
+    let readyFrame = 0;
     const place = () => {
       frame = 0;
       const origin = article.getBoundingClientRect().top;
@@ -125,6 +131,11 @@ export function Margin({
       });
     };
     place();
+    if (!element.hasAttribute("data-ready")) {
+      readyFrame = requestAnimationFrame(() => {
+        element.setAttribute("data-ready", "");
+      });
+    }
     const schedule = () => {
       frame ||= requestAnimationFrame(place);
     };
@@ -134,9 +145,10 @@ export function Margin({
       observer.observe(card);
     return () => {
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(readyFrame);
       observer.disconnect();
     };
-  });
+  }, [article, footnotes, shown, ranges, active, editing]);
 
   // With every footnote beside its mark, the list at the end is not needed.
   useLayoutEffect(() => {

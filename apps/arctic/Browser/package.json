@@ -24,6 +24,7 @@
     "@workbench/elements": "workspace:*",
     "@workbench/file-batch": "workspace:*",
     "@zsh-eng/local-sync": "workspace:*",
+    "@zsh-eng/text-highlighter": "workspace:*",
     "defuddle": "0.19.4",
     "dompurify": "3.4.15",
     "linkedom": "0.18.13",

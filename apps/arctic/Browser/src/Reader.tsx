@@ -250,7 +250,11 @@ function Page({
         className="article sheet"
         data-opening={feature ? "feature" : undefined}
       >
-        <div className="passage-ink" ref={ink} aria-hidden="true" />
+        <div
+          className="text-pen-layer passage-ink"
+          ref={ink}
+          aria-hidden="true"
+        />
         <a
           className="article-source"
           href={article.url}
