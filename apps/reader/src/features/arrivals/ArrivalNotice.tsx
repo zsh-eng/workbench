@@ -13,7 +13,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { motion, useIsPresent } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+} from "react";
 import {
   arrivalError,
   arrivalHeadline,
@@ -90,6 +96,7 @@ export function ArrivalNotice({
   const present = useIsPresent();
   // Where focus was before it came into the notice, to go back there.
   const cameFrom = useRef<HTMLElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   // A book the keeper never saw, as after a phone's sheet let it go.
   const missing = !arrival;
@@ -118,23 +125,36 @@ export function ArrivalNotice({
     onOpenBook(bookId, arrival.title ?? "");
     onDone();
   };
-  const chooseFile =
-    onChooseFile &&
-    (() => {
-      // You moved on: the file leaves no place in the grid.
-      records.dismiss(arrivalKey);
-      source.dismiss(arrivalKey);
-      onDone();
-      onChooseFile();
-    });
+  const retry = (byKeyboard: boolean) => {
+    // Retrying swaps this button for a disabled "Read now"; keep keyboard
+    // focus inside the notice so Escape and Tab still start from here.
+    if (byKeyboard) closeRef.current?.focus({ preventScroll: true });
+    source.retry(arrivalKey);
+  };
+  const chooseFile = (byKeyboard: boolean) => {
+    if (!onChooseFile) return;
+    const back = cameFrom.current;
+    // You moved on: the file leaves no place in the grid.
+    records.dismiss(arrivalKey);
+    source.dismiss(arrivalKey);
+    onDone();
+    if (byKeyboard && back?.isConnected) back.focus({ preventScroll: true });
+    onChooseFile();
+  };
 
   const action = failure ? (
     failure.retry ? (
-      <NoticeAction icon={RotateCw} onClick={() => source.retry(arrivalKey)}>
+      <NoticeAction
+        icon={RotateCw}
+        onClick={(event) => retry(event.detail === 0)}
+      >
         Try again
       </NoticeAction>
-    ) : chooseFile ? (
-      <NoticeAction icon={FolderOpen} onClick={chooseFile}>
+    ) : onChooseFile ? (
+      <NoticeAction
+        icon={FolderOpen}
+        onClick={(event) => chooseFile(event.detail === 0)}
+      >
         Choose another file
       </NoticeAction>
     ) : null
@@ -186,6 +206,7 @@ export function ArrivalNotice({
             />
           )}
           <Button
+            ref={closeRef}
             variant="ghost"
             size="icon-sm"
             title="Close (Esc)"
@@ -247,7 +268,7 @@ function NoticeAction({
 }: {
   icon: LucideIcon;
   disabled?: boolean;
-  onClick: () => void;
+  onClick: (event: ReactMouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
 }) {
   return (

@@ -28,8 +28,8 @@ const listeners = new Set<() => void>();
 
 /**
  * How chapters read their tables: Auto, unless Debug mode chose otherwise.
- * `?tables=grid`, `flat` or `auto` overrides the saved choice for Design
- * ideas and benchmarks. The answer changes parsed chapters, so it is part of
+ * `?tables=grid`, `flat` or `auto` overrides the saved choice for checks
+ * and benchmarks. The answer changes parsed chapters, so it is part of
  * their cache keys.
  */
 export function getReaderTablesMode(): ReaderTablesMode {

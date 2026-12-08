@@ -94,10 +94,11 @@ The page and a frame talk with `postMessage`, on this origin only:
 | `elements:state` | page  | Go to a state. A new `nonce` plays it again. |
 | `design:stage`   | page  | The stage changed: paper, size, data.        |
 
-A frame loads once, near the view, at the address of its first state and
-stage. After that, each change is a message, so a frame does not reload. A
-device change resizes the frame. Three frames start at a time, in the
-page's order.
+A frame loads near the view, at the address of its first state and
+stage, and unloads once scrolled far past the view (freeing its memory and
+database). After it loads, each change is a message, so a frame does not
+reload. A device change resizes the frame. Three frames start at a time, in
+the page's order.
 
 ### Data
 
@@ -114,7 +115,9 @@ page's order.
   the tab first, the Screens page or the next frame deletes it. A frame
   shows Yours only on a page of this site: on any other page it shows the
   sample, and `public/_headers` lets only this site frame
-  `/design/frame/*`. A newer choice cancels a slower one, so your books
+  `/design/frame/*` (excluded from the service worker's navigation
+  fallback in `vite.config.ts` so the header still applies with an active
+  service worker). A newer choice cancels a slower one, so your books
   never land after the sample that was chosen next.
 
 The Reader always has a book open. With Empty, or with no book of yours

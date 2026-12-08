@@ -1,10 +1,6 @@
 import { cn } from "@/lib/utils";
 import type { ReaderTheme } from "@/types/reader.types";
-import {
-  isFrameReady,
-  useNearView,
-  type FrameMessage,
-} from "@workbench/elements/frames";
+import { isFrameReady, type FrameMessage } from "@workbench/elements/frames";
 import {
   useEffect,
   useLayoutEffect,
@@ -42,6 +38,10 @@ export function useFrameState(initial: string) {
  * A few start at once, in turn, so the first in view are first in.
  */
 const STARTING_AT_ONCE = 3;
+/** A frame loads when it comes this close to the view. */
+const LOAD_MARGIN = "900px";
+/** A loaded frame unloads once it moves this far past the view. */
+const UNLOAD_MARGIN = "1800px";
 /** A frame that never says it is ready gives up its turn after this. */
 const TURN_MS = 10_000;
 let starting = 0;
@@ -148,8 +148,9 @@ export function ScreenFrame({
   const view = crop ?? { x: 0, y: 0, ...drawn };
 
   // The box is measured, and its scale follows it.
-  const { ref: nearRef, near } = useNearView<HTMLDivElement>("900px");
   const boxRef = useRef<HTMLDivElement | null>(null);
+  const nearRef = useRef(false);
+  const [near, setNear] = useState(false);
   const [{ scale, across }, setFit] = useState({ scale: 0, across: 0 });
   useLayoutEffect(() => {
     const box = boxRef.current;
@@ -182,11 +183,47 @@ export function ScreenFrame({
   });
   // Its turn to start: a few frames start at once, in the page's order.
   const turn = useRef<(() => void) | null>(null);
+  // Load near the view; unload once far past it so memory and databases
+  // stay bounded on long pages without thrashing around the edge.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    const loadObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.at(-1);
+        if (!entry?.isIntersecting) return;
+        nearRef.current = true;
+        setNear(true);
+      },
+      { rootMargin: `${LOAD_MARGIN} 0px` },
+    );
+    const unloadObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.at(-1);
+        if (!entry || entry.isIntersecting) return;
+        nearRef.current = false;
+        setNear(false);
+        setSrc(null);
+        setReady(false);
+        first.current = null;
+        sent.current = null;
+        turn.current?.();
+        turn.current = null;
+      },
+      { rootMargin: `${UNLOAD_MARGIN} 0px` },
+    );
+    loadObserver.observe(box);
+    unloadObserver.observe(box);
+    return () => {
+      loadObserver.disconnect();
+      unloadObserver.disconnect();
+    };
+  }, []);
   useEffect(() => {
     if (!near || src) return;
     let gone = false;
     void takeTurn().then((release) => {
-      if (gone) return release();
+      if (gone || !nearRef.current) return release();
       turn.current = release;
       const { state: now, stage: stageNow, stageKey: key } = latest.current;
       first.current = { state: now, stage: key };
@@ -253,10 +290,7 @@ export function ScreenFrame({
 
   return (
     <div
-      ref={(node) => {
-        boxRef.current = node;
-        nearRef.current = node;
-      }}
+      ref={boxRef}
       className={cn("relative min-w-0", crop && "overflow-hidden", className)}
       style={{
         ...(fit === "width"

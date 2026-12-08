@@ -38,12 +38,22 @@ export function ToastSpecimen({
 }) {
   const isMobile = useIsMobile() ?? false;
   const [replays, setReplays] = useState(0);
-  const [notice, setNotice] = useState<IslandNoticeState | null>(null);
+  const [dismissedRun, setDismissedRun] = useState<string | null>(null);
   const island = state.startsWith("island-");
+  const undo = state === "island-undo";
+  const runId = `${state}:${nonce}:${replays}`;
+  const notice: IslandNoticeState | null =
+    island && dismissedRun !== runId
+      ? {
+          key: (undo ? 1 : 2) + (nonce * 1000 + replays) * 4,
+          label: undo ? "Note deleted" : "Note saved",
+          color: undo ? undefined : "green",
+          undo: undo ? () => setDismissedRun(runId) : undefined,
+        }
+      : null;
 
   useEffect(() => {
     toast.dismiss();
-    setNotice(null);
     if (state === "undo") {
       const shown = showUndoToast({
         message: "Note deleted",
@@ -74,19 +84,12 @@ export function ToastSpecimen({
         action: { label: "Reload", onClick: () => {} },
       });
     if (!island) return;
-    const undo = state === "island-undo";
-    setNotice({
-      key: Date.now(),
-      label: undo ? "Note deleted" : "Note saved",
-      color: undo ? undefined : "green",
-      undo: undo ? () => setNotice(null) : undefined,
-    });
     const timer = window.setTimeout(
-      () => setNotice(null),
+      () => setDismissedRun(runId),
       undo ? UNDO_NOTICE_MS : NOTICE_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [state, nonce, replays, island]);
+  }, [state, nonce, replays, island, undo, runId]);
 
   return (
     <div className="relative h-dvh w-full overflow-hidden bg-background">

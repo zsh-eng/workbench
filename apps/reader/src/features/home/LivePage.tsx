@@ -153,22 +153,28 @@ const inTools = (target: EventTarget | null) =>
   target instanceof Element &&
   target.closest("[data-selection-tools]") !== null;
 
-/** Focus in the tools, which are going, goes back to the passage, so the
- * next Tab starts from there. */
-function keepFocus(element: HTMLElement | null) {
-  if (inTools(document.activeElement)) element?.focus({ preventScroll: true });
+/** Focus in the tools, which are going, goes back to the mark that opened
+ * them (if still present) or to the passage, so the next Tab starts there. */
+function keepFocus(element: HTMLElement | null, markId?: string) {
+  if (!inTools(document.activeElement)) return;
+  const mark =
+    markId && element
+      ? element.querySelector<HTMLElement>(
+          `mark[data-highlight-id="${markId}"][tabindex="0"]`,
+        )
+      : null;
+  (mark ?? element)?.focus({ preventScroll: true });
 }
 
 /**
  * Marks made on the passage as in a book: select some words, then choose
- * an ink in the reader's own tools. A mark, clicked or tapped, opens the
- * tools with its ink, to change it or, with the same ink again, remove it.
- * The selection is the browser's own. With a mouse its tools open on a
- * release that a press in the passage began, with the keyboard when Shift,
- * which moved the selection, is let go, and by touch while the selection is
- * there, so its handles can still move it. A mark has no keyboard way in:
- * the passage is text, not a list of controls. The marks stay for this
- * visit only.
+ * an ink in the reader's own tools. A mark, clicked, tapped, or activated
+ * with Enter or Space, opens the tools with its ink, to change it or, with
+ * the same ink again, remove it. The selection is the browser's own. With a
+ * mouse its tools open on a release that a press in the passage began, with
+ * the keyboard when Shift, which moved the selection, is let go, and by
+ * touch while the selection is there, so its handles can still move it.
+ * The marks stay for this visit only.
  */
 function useLiveMarks(passage: RefObject<HTMLElement | null>) {
   const [marks, setMarks] = useState<readonly LiveMark[]>(FIRST_MARKS);
@@ -242,7 +248,9 @@ function useLiveMarks(passage: RefObject<HTMLElement | null>) {
         shiftMoved = false;
       }
       if (event.key !== "Escape") return;
-      keepFocus(element);
+      const markId =
+        shown.current?.kind === "mark" ? shown.current.id : undefined;
+      keepFocus(element, markId);
       setTools(null);
     };
     const onKeyUp = (event: KeyboardEvent) => {
@@ -339,8 +347,15 @@ function useLiveMarks(passage: RefObject<HTMLElement | null>) {
     keepFocus(passage.current);
     setTools(null);
   };
+  const openMark = (id: string) => {
+    const element = passage.current;
+    if (!element) return;
+    const box = markBox(element, id);
+    if (box) setTools({ kind: "mark", id, place: placeOf(box, false) });
+  };
   const close = () => {
-    keepFocus(passage.current);
+    const markId = tools?.kind === "mark" ? tools.id : undefined;
+    keepFocus(passage.current, markId);
     setTools(null);
   };
   const currentColor =
@@ -353,6 +368,7 @@ function useLiveMarks(passage: RefObject<HTMLElement | null>) {
     tools,
     currentColor,
     madeOne,
+    openMark,
     choose,
     remove,
     close,
@@ -430,20 +446,53 @@ export function LivePage({
             className="text-[17.5px] leading-[28px] outline-none [-webkit-tap-highlight-color:transparent] md:text-[18.5px] md:leading-[30px]"
             style={{ fontFamily: getReadingFont("lora").stack }}
           >
-            {runsOf(live.marks).map(({ start, end, mark }) =>
-              mark ? (
-                <mark
-                  key={`${mark.id}:${start}`}
-                  className="epub-highlight"
-                  data-color={mark.colour}
-                  data-highlight-id={mark.id}
-                >
-                  {PASSAGE.slice(start, end)}
-                </mark>
-              ) : (
-                <span key={`text:${start}`}>{PASSAGE.slice(start, end)}</span>
-              ),
-            )}
+            {(() => {
+              const seen = new Set<string>();
+              return runsOf(live.marks).map(({ start, end, mark }) => {
+                if (!mark)
+                  return (
+                    <span key={`text:${start}`}>
+                      {PASSAGE.slice(start, end)}
+                    </span>
+                  );
+                const first = !seen.has(mark.id);
+                seen.add(mark.id);
+                const openHere =
+                  live.tools?.kind === "mark" && live.tools.id === mark.id;
+                // Keep marks out of Tab order while tools are open (except the
+                // active mark) so Tab moves straight into the ink tools.
+                const tabIndex = !first
+                  ? undefined
+                  : !live.tools || openHere
+                    ? 0
+                    : -1;
+                return (
+                  <mark
+                    key={`${mark.id}:${start}`}
+                    className="epub-highlight focus-visible:rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    data-color={mark.colour}
+                    data-highlight-id={mark.id}
+                    role={first ? "button" : undefined}
+                    tabIndex={tabIndex}
+                    aria-expanded={first ? openHere : undefined}
+                    aria-haspopup={first ? "true" : undefined}
+                    onKeyDown={
+                      first
+                        ? (event) => {
+                            if (event.key !== "Enter" && event.key !== " ")
+                              return;
+                            event.preventDefault();
+                            preloadLiveTools();
+                            live.openMark(mark.id);
+                          }
+                        : undefined
+                    }
+                  >
+                    {PASSAGE.slice(start, end)}
+                  </mark>
+                );
+              });
+            })()}
           </p>
           <MarkerStrokes nib="chisel" mark="highlight" content={live.marks} />
         </div>

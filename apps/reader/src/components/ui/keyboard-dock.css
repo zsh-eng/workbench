@@ -91,7 +91,7 @@
   backdrop-filter: blur(18px) saturate(1.6);
 }
 
-/* The keyboard's room: the trays sit in it, and it draws nothing itself. */
+/* The keyboard's room: the tray sits in it, and it draws nothing itself. */
 .keyboard-dock-well {
   position: relative;
   flex: none;

@@ -206,7 +206,7 @@ A review of the built code found three more, now fixed and tested:
 - _Debug code for everyone._ The Activity sheet and the Devices list were
   precached for every Reader user while only Debug showed them. They
   downloaded on first use until Activity shipped; now Activity is precached
-  again, and the Devices list and the Design ideas stay on demand.
+  again, and the Devices list and the Design pages stay on demand.
 
 Kept as drafted, after weighing:
 
@@ -228,9 +228,7 @@ Kept as drafted, after weighing:
   precaches it, so it opens offline. The activity glyph keeps its rule:
   restores, imports, waiting updates and failed downloads only. Behind
   Debug, Devices adds a list of the devices the server knows, each with the
-  latest changes this device has from it (`lastFrom`), and Design ideas →
-  Sync history compares Recent as sections (the choice), one timeline, and
-  one row per device, on sample history. Reader's nouns are in
+  latest changes this device has from it (`lastFrom`). Reader's nouns are in
   `src/features/sync-history/reader-describe.ts`: books, highlights, notes
   and bookmarks in their books, reading progress, and reading settings.
   Next:

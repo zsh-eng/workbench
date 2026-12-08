@@ -48,8 +48,8 @@ interface UseReaderCoreOptions {
    */
   scrollLocation?: ReaderLocation | null;
   /**
-   * A font laid out in place of the saved one and never saved, so Design
-   * ideas can compare fonts on the same book (Debug mode only).
+   * A font laid out in place of the saved one and never saved, for `?font=`
+   * checks and tests (Debug mode only).
    */
   previewFontFamily?: FontFamily | null;
 }

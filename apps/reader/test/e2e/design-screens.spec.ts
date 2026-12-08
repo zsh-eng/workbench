@@ -417,3 +417,27 @@ test("the Reader's states and specimens play in their frames", async ({
   ).toBeVisible({ timeout: 30_000 });
   await expect(window.frame.getByText(/book not found/i)).toHaveCount(0);
 });
+
+test("frames far from the view unload and delete their databases, then reload on return", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/design/screens");
+  const library = frameIn(page, "Library");
+  await expect(library.frame.getByText("Walden").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  const { database } = await frameBooks(library.element);
+  expect(await frameDatabases(page)).toContain(database);
+
+  // Scroll to the bottom of the stacked page so Library moves far past the view.
+  await tile(page, "Every state of the Library").scrollIntoViewIfNeeded();
+  await expect(library.element).toHaveCount(0, { timeout: 15_000 });
+  await expect.poll(() => frameDatabases(page)).not.toContain(database);
+
+  // Scrolling back brings Library back cleanly.
+  await tile(page, "Library").scrollIntoViewIfNeeded();
+  await expect(library.frame.getByText("Walden").first()).toBeVisible({
+    timeout: 30_000,
+  });
+});

@@ -325,6 +325,50 @@ test("a selection made longer with the keyboard is marked from the keyboard", as
   await expect(page.locator(`${PAGE} [data-live-passage]`)).toBeFocused();
 });
 
+test("an existing mark opens its tools from the keyboard, changes ink, and can be removed", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", HOME)).toBeVisible();
+  const first = page.locator(`${PAGE} mark[data-highlight-id="first"]`);
+  const tools = page.getByRole("group", TOOLS);
+
+  // Focus the first mark and open its tools with Enter.
+  await first.focus();
+  await expect(first).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(tools).toBeVisible();
+  await expect(first).toHaveAttribute("aria-expanded", "true");
+
+  // Tab jumps straight to the ink tools (skipping the second mark).
+  await page.keyboard.press("Tab");
+  await expect(
+    tools.getByRole("button", { name: "Delete highlight" }),
+  ).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveAttribute("data-color", "green");
+
+  // Escape closes the tools and puts focus back on the mark.
+  await page.keyboard.press("Escape");
+  await expect(tools).toHaveCount(0);
+  await expect(first).toBeFocused();
+
+  // Space opens the tools again; activating the active ink removes the mark
+  // and returns focus to the passage.
+  await page.keyboard.press("Space");
+  await expect(tools).toBeVisible();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(
+    tools.getByRole("button", { name: "Delete highlight" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(first).toHaveCount(0);
+  await expect(tools).toHaveCount(0);
+  await expect(page.locator(`${PAGE} [data-live-passage]`)).toBeFocused();
+});
+
 test("with reduced motion, a new mark is there at once", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");

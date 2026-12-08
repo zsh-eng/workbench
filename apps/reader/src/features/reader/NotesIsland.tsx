@@ -186,7 +186,9 @@ export function IslandSurface({
     if (first) measure(first.width, first.height);
   }, [measure]);
   useEffect(() => {
-    if (size && !settled) setSettled(true);
+    if (!size || settled) return;
+    const frame = requestAnimationFrame(() => setSettled(true));
+    return () => cancelAnimationFrame(frame);
   }, [size, settled]);
   return (
     <motion.div

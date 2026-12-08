@@ -10,8 +10,9 @@ import { readerPrecache } from "./scripts/pwa/precache";
 
 const precache = readerPrecache({
   // Debug pages, labs and the Design pages download on their first visit,
-  // then work offline. The Library loads living covers itself, so those
-  // stay precached.
+  // then work offline (except `/design/frame/*` iframes, which always go to
+  // the network so `public/_headers` applies `frame-ancestors 'self'`). The
+  // Library loads living covers itself, so those stay precached.
   onDemandPages: [
     /\/src\/features\/(design|experiments|notes-lab|sheet-lab|sync-lab)\//,
     /\/src\/features\/reader\/(debug|diagnostics)[/.]/,
@@ -95,7 +96,9 @@ export default defineConfig(({ command, mode }) => ({
         skipWaiting: false,
         clientsClaim: true,
         manifestTransforms: [precache.manifestTransform],
-        navigateFallbackDenylist: [/^\/api\//],
+        // Design frames must hit the network so `public/_headers` applies
+        // `Content-Security-Policy: frame-ancestors 'self'`.
+        navigateFallbackDenylist: [/^\/api\//, /^\/design\/frame\//],
         globIgnores: [
           "**/assets/encode-*.js",
           "**/assets/webp_enc*.js",

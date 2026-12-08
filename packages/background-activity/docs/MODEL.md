@@ -197,8 +197,8 @@ Beyond the starting points:
 
 ## Directions to try
 
-Design ideas → Background activity shows the directions with the same
-scenarios, on the real engine with simulated jobs:
+Three directions were compared with the same scenarios, on the real engine
+with simulated jobs:
 
 1. **On the covers.** Progress lives on the subject; ticks for waiting work;
    the offline shelf; the update chip.

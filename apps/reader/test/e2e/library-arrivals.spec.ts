@@ -629,4 +629,65 @@ test.describe("on a wide window", () => {
     await waitForArrival(page, READY);
     expect(await stored(page)).toMatchObject({ books: 1 });
   });
+
+  test("keyboard Try again keeps focus inside the notice, and Choose another file returns it", async ({
+    page,
+    localBook,
+  }) => {
+    void localBook;
+    await page.reload();
+
+    // 1. Choose another file from the keyboard returns focus to where it came from.
+    await chooseFiles(page, [
+      {
+        name: "Paper.epub",
+        mimeType: "application/epub+zip",
+        buffer: Buffer.from("%PDF-1.7\n1 0 obj"),
+      },
+    ]);
+    const badNotice = page.locator('[data-arrival-notice="failed"]');
+    await expect(badNotice).toBeVisible(READY);
+    const addBooks = page.getByRole("button", {
+      name: "Add books",
+      exact: true,
+    });
+    await addBooks.focus();
+    await tabTo(
+      page,
+      badNotice.getByRole("button", { name: "Choose another file" }),
+    );
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      page.keyboard.press("Enter"),
+    ]);
+    await expect(badNotice).toHaveCount(0);
+    await expect(page.locator("[data-before-target]")).toBeFocused();
+    await chooser.setFiles([]);
+
+    // 2. Try again from the keyboard moves focus to Close instead of dropping to body.
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name !== "bookFiles") return put.apply(this, args);
+        IDBObjectStore.prototype.put = put;
+        throw new TypeError("Transient failure");
+      };
+    });
+    await chooseFiles(page, books(["Retry focus book"]));
+    const retryNotice = page.locator('[data-arrival-notice="failed"]');
+    await expect(retryNotice).toBeVisible(READY);
+    await addBooks.focus();
+    await tabTo(page, retryNotice.getByRole("button", { name: "Try again" }));
+    await page.keyboard.press("Enter");
+    await expect(
+      page.locator("[data-arrival-notice]").getByRole("button", {
+        name: "Close",
+        exact: true,
+      }),
+    ).toBeFocused();
+    await waitForArrival(page, READY);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-arrival-notice]")).toHaveCount(0);
+    await expect(page.locator("[data-before-target]")).toBeFocused();
+  });
 });
