@@ -19,10 +19,13 @@
     "directory": "packages/text-highlighter"
   },
   "files": [
-    "dist"
+    "dist",
+    "src/pen/pen.css"
   ],
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "**/*.css"
+  ],
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -47,6 +50,7 @@
         "default": "./dist/pen/index.cjs"
       }
     },
+    "./pen.css": "./src/pen/pen.css",
     "./react": {
       "import": {
         "types": "./dist/react/index.d.ts",

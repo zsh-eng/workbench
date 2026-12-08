@@ -60,8 +60,8 @@ export function createInk(
   colour: (colour: Colour) => string,
 ): Ink {
   const pen = createPen(layer, {
-    strokeClass: STROKE_CLASS,
-    inkClass: INK_CLASS,
+    strokeClass: `text-pen-stroke ${STROKE_CLASS}`,
+    inkClass: `text-pen-ink ${INK_CLASS}`,
   });
   const doc = layer.ownerDocument;
   const win = doc.defaultView!;

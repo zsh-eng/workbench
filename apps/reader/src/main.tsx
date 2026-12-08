@@ -46,6 +46,7 @@ import "@fontsource/atkinson-hyperlegible-next/latin-ext-700.css";
 import "@fontsource/atkinson-hyperlegible-next/latin-700.css";
 
 import "./index.css";
+import "@zsh-eng/text-highlighter/pen.css";
 import { listenForInstallPrompt } from "./features/install/install-prompt";
 import { preloadReader, setReaderImport } from "./features/reader/load-reader";
 
@@ -88,9 +89,8 @@ async function bootstrap() {
   // A Design frame runs the app on its own sample database, set up before
   // any module of the app loads (features/design/screens/frame/boot.tsx).
   if (location.pathname.startsWith("/design/frame/")) {
-    const { bootDesignFrame } = await import(
-      "./features/design/screens/frame/boot"
-    );
+    const { bootDesignFrame } =
+      await import("./features/design/screens/frame/boot");
     await bootDesignFrame(root);
     return;
   }

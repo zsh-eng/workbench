@@ -4,8 +4,9 @@
  * Provides a React hook for managing text highlights in a container.
  */
 
-// Main hook
+// Main hook & shared highlighter swatches
 export { useHighlighter } from "./useHighlighter";
+export { InkSwatches } from "./InkSwatches";
 
 // Types
 export type {
@@ -13,3 +14,4 @@ export type {
   UseHighlighterOptions,
   UseHighlighterReturn,
 } from "./types";
+export type { InkSwatch, InkSwatchesProps } from "./InkSwatches";

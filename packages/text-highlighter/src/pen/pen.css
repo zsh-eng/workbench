@@ -1,0 +1,131 @@
+/*
+ * Shared pen layer, stroke, and chisel-cut ink swatch styles for
+ * `@zsh-eng/text-highlighter`. Wrapped in `@layer components` so both
+ * Tailwind utilities and unlayered app CSS can override sizes or tokens.
+ */
+
+@layer components {
+  .text-pen-layer {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .text-pen-stroke {
+    position: absolute;
+  }
+
+  .text-pen-ink {
+    position: absolute;
+    inset: 0;
+    background-repeat: repeat, no-repeat;
+    background-size:
+      256px 32px,
+      100% 100%;
+    transition: filter 0.15s ease;
+  }
+
+  /* Under a pointer, or with its tools open, a highlight's ink deepens; on a
+     dark page, where ink glows, set `--pen-deep-filter: brightness(1.35)`. */
+  .text-pen-ink[data-deep] {
+    filter: var(--pen-deep-filter, brightness(0.92) saturate(1.2));
+  }
+
+  /* A short stroke cut like a chisel highlighter: high on the left, low on the right. */
+  .text-pen-swatch {
+    border-radius: 4px 1px 4px 1px / 6px 2px 6px 2px;
+  }
+
+  .text-pen-swatches {
+    display: flex;
+    align-items: center;
+  }
+
+  .text-pen-swatches[data-vertical] {
+    flex-direction: column;
+  }
+
+  .text-pen-swatch-button {
+    position: relative;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: var(--pen-swatch-target, 36px);
+    height: var(--pen-swatch-target-y, 36px);
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: inherit;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .text-pen-swatch-button[data-size="small"] {
+    width: var(--pen-swatch-small-target, 30px);
+  }
+
+  .text-pen-swatch-button[data-dimmed] {
+    opacity: 0.4;
+  }
+
+  .text-pen-swatch-button:focus-visible {
+    outline: 2px solid var(--pen-focus-ring, currentColor);
+    outline-offset: -2px;
+  }
+
+  .text-pen-swatch-mark {
+    position: relative;
+    display: block;
+    width: var(--pen-swatch-width, 28px);
+    height: var(--pen-swatch-height, 12px);
+    border-radius: 4px 1px 4px 1px / 6px 2px 6px 2px;
+    transition: transform 0.15s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .text-pen-swatch-button[data-size="small"] .text-pen-swatch-mark {
+    width: var(--pen-swatch-small-width, 22px);
+    height: var(--pen-swatch-small-height, 11px);
+  }
+
+  .text-pen-swatch-mark::after {
+    content: "";
+    position: absolute;
+    inset-inline: 3px;
+    bottom: -5px;
+    height: 1.5px;
+    border-radius: 999px;
+    background: var(--pen-swatch-tick, currentColor);
+    opacity: 0;
+    transition: opacity 0.15s;
+  }
+
+  .text-pen-swatch-button[aria-pressed="true"] .text-pen-swatch-mark::after {
+    opacity: 1;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .text-pen-swatch-button:hover .text-pen-swatch-mark {
+      transform: scale(1.08);
+    }
+  }
+
+  .text-pen-swatch-button:active .text-pen-swatch-mark {
+    transform: scale(0.95);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .text-pen-swatch-mark,
+    .text-pen-swatch-mark::after {
+      transition: none;
+    }
+
+    .text-pen-swatch-button:active .text-pen-swatch-mark {
+      transform: none;
+    }
+  }
+}

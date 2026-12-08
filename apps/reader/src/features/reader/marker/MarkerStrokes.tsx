@@ -94,8 +94,8 @@ export function MarkerStrokes({
     const page = layer?.parentElement;
     if (!layer || !page) return;
     const pen = (penRef.current ??= createPen(layer, {
-      strokeClass: "reader-marker-stroke",
-      inkClass: "reader-marker-ink",
+      strokeClass: "text-pen-stroke reader-marker-stroke",
+      inkClass: "text-pen-ink reader-marker-ink",
     }));
     let cancelled = false;
 
@@ -176,6 +176,10 @@ export function MarkerStrokes({
   }, []);
 
   return (
-    <div ref={layerRef} className="reader-marker-layer" aria-hidden="true" />
+    <div
+      ref={layerRef}
+      className="text-pen-layer reader-marker-layer"
+      aria-hidden="true"
+    />
   );
 }

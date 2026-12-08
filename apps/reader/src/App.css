@@ -616,39 +616,16 @@ mark {
 }
 
 /* Highlights as a highlighter's strokes (Paper → Highlights, a nib other
-   than Plain; see marker/MarkerStrokes.tsx). The layer
-   lies under the text, in its spread's own stacking context, so the print
-   stays as it is and the ink shows round it, as ink does on paper; each
-   theme's fills are already its inks laid on its paper (index.css). */
-.reader-marker-layer {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
+   than Plain; see marker/MarkerStrokes.tsx). Shared layer, stroke and ink
+   rules live in `@zsh-eng/text-highlighter/pen.css`; Reader sets its theme
+   tokens and dark-mode deepening filter here. */
+:root {
+  --pen-focus-ring: var(--ring);
+  --pen-swatch-tick: var(--foreground);
 }
 
-.reader-marker-stroke {
-  position: absolute;
-}
-
-.reader-marker-ink {
-  position: absolute;
-  inset: 0;
-  background-repeat: repeat, no-repeat;
-  background-size:
-    256px 32px,
-    100% 100%;
-  transition: filter 0.15s ease;
-}
-
-/* Under a pointer, or with its tools open, a highlight's ink deepens: on a
-   dark page, where it glows, it brightens. */
-.reader-marker-ink[data-deep] {
-  filter: brightness(0.92) saturate(1.2);
-}
-
-:root:is(.dark, .night, .flexoki-dark) .reader-marker-ink[data-deep] {
-  filter: brightness(1.35);
+:root:is(.dark, .night, .flexoki-dark) {
+  --pen-deep-filter: brightness(1.35);
 }
 
 [data-marker-ready] .epub-highlight[data-color] {

@@ -80,17 +80,24 @@
   }
 
   // ../../../packages/text-highlighter/dist/pen/index.js
-  var CHISEL_ANGLE_DEG = 12;
+  var DEFAULT_HAND = Object.freeze({
+    edgeWave: 1.4,
+    overshoot: 1.5,
+    overshootJitter: 2.5,
+    chiselAngle: 12,
+    chiselJitter: 4,
+    tilt: 0.3,
+    pressure: 0.8,
+    verticalPad: 2.2
+  });
+  var TAPER = 0.8;
+  var BAND_PRESSURE = 0.35;
   var BAND_CORE = 0.12;
   var BAND_CORE_MIN_PX = 2;
   var BAND_PAD_PX = 2;
   var STRIKE_CENTRE = 0.58;
-  var OVERSHOOT_PX = 1.5;
-  var OVERSHOOT_JITTER_PX = 1;
-  var VERTICAL_PAD_PX = 1;
   var EDGE_SEGMENT_PX = 22;
-  var EDGE_WAVE_PX = 0.9;
-  var BAND_WAVE_PX = 0.6;
+  var BAND_WAVE_SHARE = 0.95 / 1.4;
   var EDGE_ROUGHNESS = 0.45;
   var CORNER_RADIUS_PX = 3;
   var POOL_BUILDUP = 0.12;
@@ -106,34 +113,53 @@
     }
     return value >>> 0;
   }
-  function edge(from, to, baseY, seed, wave) {
+  function edge(from, width, fromY, toY, seed, wave) {
     const vertices = [];
     const first = Math.ceil((from + 0.5) / EDGE_SEGMENT_PX);
-    const last = Math.floor((to - 0.5) / EDGE_SEGMENT_PX);
+    const last = Math.floor((from + width - 0.5) / EDGE_SEGMENT_PX);
     for (let index = first;index <= last; index++) {
-      const y = baseY + hashJitter(seed + index * 17) * wave + hashJitter(seed + index * 17 + 911) * wave * EDGE_ROUGHNESS;
-      vertices.push({ x: index * EDGE_SEGMENT_PX - from, y });
+      const x = index * EDGE_SEGMENT_PX - from;
+      const y = fromY + (toY - fromY) * (x / width) + hashJitter(seed + index * 17) * wave + hashJitter(seed + index * 17 + 911) * wave * EDGE_ROUGHNESS;
+      vertices.push({ x, y });
     }
     return vertices;
   }
-  var n = (value) => value.toFixed(2);
-  function smooth(vertices, min, max, endX, endY) {
+  function smooth(vertices, min, max, end) {
     const inside = vertices.filter((vertex) => vertex.x > min && vertex.x < max);
-    let path = "";
-    inside.forEach((vertex, index) => {
+    if (!inside.length)
+      return [["L", end]];
+    return inside.map((vertex, index) => {
       const next = inside[index + 1];
-      const [toX, toY] = next ? [(vertex.x + next.x) / 2, (vertex.y + next.y) / 2] : [endX, endY];
-      path += `Q ${n(vertex.x)} ${n(vertex.y)} ${n(toX)} ${n(toY)} `;
+      const to = next ? { x: (vertex.x + next.x) / 2, y: (vertex.y + next.y) / 2 } : end;
+      return ["Q", vertex, to];
     });
-    return path || `L ${n(endX)} ${n(endY)} `;
   }
-  function outline(width, height, slant, cornerRadius2, top, bottom) {
-    const radius = Math.max(0, Math.min(cornerRadius2, (width - slant) / 2, height / 2));
-    const topStart = slant + radius;
-    const topEnd = width - radius;
-    const bottomStart = width - slant - radius;
-    const bottomEnd = radius;
-    return `path("M ${n(topStart)} 0 ` + smooth(top, topStart, topEnd, topEnd, 0) + `Q ${n(width)} 0 ${n(width)} ${n(radius)} L ${n(width - slant)} ${n(height - radius)} Q ${n(width - slant)} ${n(height)} ${n(bottomStart)} ${n(height)} ` + smooth([...bottom].reverse(), bottomEnd, bottomStart, bottomEnd, height) + `Q 0 ${n(height)} 0 ${n(height - radius)} L ${n(slant)} ${n(radius)} Q ${n(slant)} 0 ${n(topStart)} 0 Z")`;
+  function toward(from, to, distance) {
+    const t = Math.min(0.5, distance / (Math.hypot(to.x - from.x, to.y - from.y) || 1));
+    return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+  }
+  function outline(corners, radius, top, bottom) {
+    const { startTop, startBottom, endTop, endBottom } = corners;
+    const at = (corner, dx) => ({
+      x: corner.x + dx,
+      y: corner.y
+    });
+    return [
+      ["M", at(startTop, radius)],
+      ...smooth(top, startTop.x + radius, endTop.x - radius, at(endTop, -radius)),
+      ["Q", endTop, toward(endTop, endBottom, radius)],
+      ["L", toward(endBottom, endTop, radius)],
+      ["Q", endBottom, at(endBottom, -radius)],
+      ...smooth([...bottom].reverse(), startBottom.x + radius, endBottom.x - radius, at(startBottom, radius)),
+      ["Q", startBottom, toward(startBottom, startTop, radius)],
+      ["L", toward(startTop, startBottom, radius)],
+      ["Q", startTop, at(startTop, radius)]
+    ];
+  }
+  var n = (value) => value.toFixed(2);
+  function cssPath(commands) {
+    const parts = commands.map(([command, ...points]) => [command, ...points.map(({ x, y }) => `${n(x)} ${n(y)}`)].join(" "));
+    return `path("${parts.join(" ")} Z")`;
   }
   function cornerRadius(nib, height) {
     if (nib === "bullet")
@@ -142,26 +168,55 @@
       return Math.min(CORNER_RADIUS_PX, height * 0.25);
     return CORNER_RADIUS_PX;
   }
-  function strokeShape(line, seed, nib = "chisel", mark = "highlight") {
-    const over = (salt) => OVERSHOOT_PX + hashJitter(seed + salt) * OVERSHOOT_JITTER_PX;
+  function strokeShape(line, seed, nib = "chisel", mark = "highlight", hand = DEFAULT_HAND) {
+    const jitter = (salt) => hashJitter(seed + salt);
     const band = mark !== "highlight";
     const core = Math.max(BAND_CORE_MIN_PX, line.height * BAND_CORE);
-    const height = band ? core + BAND_PAD_PX * 2 : line.height + VERTICAL_PAD_PX * 2;
-    const top = mark === "underline" ? line.top + line.height - core - BAND_PAD_PX : mark === "strike" ? line.top + line.height * STRIKE_CENTRE - height / 2 : line.top - VERTICAL_PAD_PX;
-    const slant = nib === "chisel" ? CHISEL_ANGLE_DEG / 90 * height * 0.9 : 0;
-    const before = over(0) + slant / 2;
-    const after = over(11) + slant / 2;
+    const pressure = hand.pressure * (band ? BAND_PRESSURE : 1);
+    const swell = jitter(501) * pressure;
+    const taper = jitter(502) * pressure * TAPER;
+    const height = (band ? core + BAND_PAD_PX * 2 : line.height + hand.verticalPad * 2) + swell;
+    const top = mark === "underline" ? line.top + line.height - core - BAND_PAD_PX - swell / 2 : mark === "strike" ? line.top + line.height * STRIKE_CENTRE - height / 2 : line.top - hand.verticalPad - swell / 2;
+    const slant = (salt) => nib === "chisel" ? (hand.chiselAngle + jitter(salt) * hand.chiselJitter) / 90 * height * 0.9 : 0;
+    const startSlant = slant(601);
+    const endSlant = slant(602);
+    const before = hand.overshoot + jitter(0) * hand.overshootJitter + startSlant / 2;
+    const after = hand.overshoot + jitter(11) * hand.overshootJitter + endSlant / 2;
     const left = line.left - before;
     const width = Math.max(1, line.width + before + after);
-    const wave = band ? BAND_WAVE_PX : EDGE_WAVE_PX;
-    const wavy = (baseY, salt) => edge(left, left + width, baseY, seed + salt, wave);
+    const wave = band ? hand.edgeWave * BAND_WAVE_SHARE : hand.edgeWave;
+    const commands = outline({
+      startTop: { x: startSlant, y: taper / 2 },
+      startBottom: { x: 0, y: height - taper / 2 },
+      endTop: { x: width, y: -taper / 2 },
+      endBottom: { x: width - endSlant, y: height + taper / 2 }
+    }, Math.max(0, Math.min(cornerRadius(nib, height), (width - startSlant - endSlant) / 2, height / 2)), edge(left, width, taper / 2, -taper / 2, seed + 200, wave), edge(left, width, height - taper / 2, height + taper / 2, seed + 300, wave));
+    const angle = jitter(701) * hand.tilt * Math.PI / 180;
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const turn = ({ x, y }) => {
+      const [dx, dy] = [x - width / 2, y - height / 2];
+      return {
+        x: width / 2 + dx * cos - dy * sin,
+        y: height / 2 + dx * sin + dy * cos
+      };
+    };
+    const turned = commands.map(([command, ...points2]) => [command, ...points2.map(turn)]);
+    const points = turned.flatMap(([, ...points2]) => points2);
+    const minX = Math.min(0, ...points.map((point) => point.x));
+    const minY = Math.min(0, ...points.map((point) => point.y));
+    const maxX = Math.max(width, ...points.map((point) => point.x));
+    const maxY = Math.max(height, ...points.map((point) => point.y));
+    const placed = turned.map(([command, ...points2]) => [
+      command,
+      ...points2.map(({ x, y }) => ({ x: x - minX, y: y - minY }))
+    ]);
     const end = 1 + 0.7 * POOL_BUILDUP;
     return {
-      left,
-      top,
-      width,
-      height,
-      clipPath: outline(width, height, slant, cornerRadius(nib, height), wavy(0, 200), wavy(height, 300)),
+      left: left + minX,
+      top: top + minY,
+      width: maxX - minX,
+      height: maxY - minY,
+      clipPath: cssPath(placed),
       pool: [
         { at: "2px", alpha: end },
         { at: "min(10px, 40%)", alpha: 1 },
@@ -276,38 +331,92 @@
     }
     return ordered;
   }
-  var DRAW_SPEED = 1.5;
-  var DRAW_MIN_MS = 140;
-  var LIFT_SPEED = 3;
-  var LIFT_MIN_MS = 90;
-  var OVERLAP = 0.8;
+  var PEN_MOTION = {
+    drawOn: {
+      speed: 1.5,
+      minMs: 140,
+      maxMs: 270,
+      easing: [0.22, 0.72, 0.3, 1],
+      kneeMs: 170,
+      maxSpreadMs: 440,
+      tauMs: 520
+    },
+    liftOff: {
+      speed: 3,
+      minMs: 90,
+      maxMs: 160,
+      easing: [0.5, 0, 0.75, 0],
+      kneeMs: 100,
+      maxSpreadMs: 210,
+      tauMs: 260
+    },
+    overlap: 0.8,
+    cascadeWarp: 0.18,
+    cascadePower: 0.78
+  };
+  var bezier = (easing) => `cubic-bezier(${easing.join(", ")})`;
   var SHOWN = "inset(0 0 0 0)";
   var HIDDEN = "inset(0 100% 0 0)";
   function prefersReducedMotion() {
     return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
-  function run(strokes, speed, least, keyframes, options, start = 0) {
+  function scheduleStrokes(widths, kind = "drawOn", start = 0) {
+    if (widths.length === 0)
+      return [];
+    const profile = PEN_MOTION[kind];
+    const durations = widths.map((w) => Math.min(profile.maxMs, Math.max(profile.minMs, w / profile.speed)));
+    if (widths.length === 1) {
+      return [{ delay: start, duration: durations[0] }];
+    }
+    const positions = [0];
+    for (let i = 0;i < durations.length - 1; i++) {
+      positions.push(positions[i] + durations[i]);
+    }
+    const totalSpan = positions[positions.length - 1];
+    const rawSpread = totalSpan * PEN_MOTION.overlap;
+    const cascading = rawSpread > profile.kneeMs;
+    const targetSpread = cascading ? profile.kneeMs + (profile.maxSpreadMs - profile.kneeMs) * (1 - Math.exp(-(rawSpread - profile.kneeMs) / profile.tauMs)) : rawSpread;
+    const warp = cascading ? PEN_MOTION.cascadeWarp * Math.min(1, (rawSpread - profile.kneeMs) / 300) : 0;
+    return durations.map((duration, i) => {
+      const t = totalSpan > 0 ? positions[i] / totalSpan : 0;
+      const easedT = t === 0 ? 0 : (1 - warp) * t + warp * Math.pow(t, PEN_MOTION.cascadePower);
+      return {
+        delay: start + targetSpread * easedT,
+        duration
+      };
+    });
+  }
+  function run(strokes, kind, keyframes, options, start = 0) {
     const animations = [];
-    let delay = start;
-    for (const { element, width } of strokes) {
+    const schedule = scheduleStrokes(strokes.map((s) => s.width), kind, start);
+    for (let i = 0;i < strokes.length; i++) {
+      const { element } = strokes[i];
       if (typeof element.animate !== "function")
         continue;
-      const duration = Math.max(least, width / speed);
+      const { delay, duration } = schedule[i];
       animations.push(element.animate(keyframes, { ...options, duration, delay }));
-      delay += duration * OVERLAP;
     }
     return animations;
   }
   function drawOn(strokes, delay = 0) {
-    return run(strokes, DRAW_SPEED, DRAW_MIN_MS, [{ clipPath: HIDDEN }, { clipPath: SHOWN }], { easing: "cubic-bezier(0.3, 0, 0.4, 1)", fill: "backwards" }, delay);
+    return run(strokes, "drawOn", [
+      { clipPath: HIDDEN, opacity: 0.78 },
+      { clipPath: SHOWN, opacity: 1 }
+    ], { easing: bezier(PEN_MOTION.drawOn.easing), fill: "backwards" }, delay);
   }
   async function liftOff(strokes) {
-    const animations = run([...strokes].reverse(), LIFT_SPEED, LIFT_MIN_MS, [{ clipPath: SHOWN }, { clipPath: HIDDEN }], { easing: "cubic-bezier(0.5, 0, 0.75, 0)", fill: "forwards" });
+    const animations = run([...strokes].reverse(), "liftOff", [
+      { clipPath: SHOWN, opacity: 1 },
+      { clipPath: HIDDEN, opacity: 0.75 }
+    ], { easing: bezier(PEN_MOTION.liftOff.easing), fill: "forwards" });
     await Promise.all(animations.map((animation) => animation.finished.catch(() => {
       return;
     })));
   }
   var inReadingOrder = (a, b) => a.top - b.top || a.left - b.left;
+  function handKeyOf(hand) {
+    return Object.keys(DEFAULT_HAND).map((name) => hand[name]).join(",");
+  }
   function createPen(layer, {
     strokeClass = "text-pen-stroke",
     inkClass = "text-pen-ink"
@@ -333,9 +442,11 @@
       layer.appendChild(element);
       return { element, ink, id, width: 0, top: 0, left: 0, look: "" };
     }
-    function draw(highlights, { nib, mark, paper, animate = true }) {
+    function draw(highlights, { nib, mark, paper, animate = true, hand: partial }) {
       if (destroyed || layer.offsetWidth === 0)
         return;
+      const hand = partial ? { ...DEFAULT_HAND, ...partial } : DEFAULT_HAND;
+      const handKey = partial ? handKeyOf(hand) : "";
       const origin = layer.getBoundingClientRect();
       const lines = linesOf(highlights, origin, origin.width / layer.offsetWidth);
       const grain = paper ? grainTile(paper) : "none";
@@ -360,12 +471,12 @@
           top: line.top,
           width: line.right - line.left,
           height: line.bottom - line.top
-        }, seed, nib, mark);
+        }, seed, nib, mark, hand);
         drawn.width = line.right - line.left;
         drawn.top = line.top;
         drawn.left = line.left;
         const colour = mark === "highlight" ? line.colour : line.band;
-        const look = `${shape.left},${shape.top},${shape.width},${shape.height},${nib},${mark},${colour},${grain}`;
+        const look = `${shape.left},${shape.top},${shape.width},${shape.height},${nib},${mark},${colour},${grain},${handKey}`;
         if (drawn.look !== look) {
           drawn.look = look;
           const { element, ink } = drawn;
@@ -449,8 +560,8 @@
   var INK_CLASS = "arctic-ink";
   function createInk(layer, text, colour) {
     const pen = createPen(layer, {
-      strokeClass: STROKE_CLASS,
-      inkClass: INK_CLASS
+      strokeClass: `text-pen-stroke ${STROKE_CLASS}`,
+      inkClass: `text-pen-ink ${INK_CLASS}`
     });
     const doc = layer.ownerDocument;
     const win = doc.defaultView;

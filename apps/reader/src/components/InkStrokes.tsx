@@ -2,14 +2,18 @@ import {
   HIGHLIGHT_COLORS,
   type HighlightColor,
 } from "@/lib/highlight-constants";
-import { cn } from "@/lib/utils";
+import { InkSwatches, type InkSwatch } from "@zsh-eng/text-highlighter/react";
+
+const READER_SWATCHES: readonly InkSwatch<HighlightColor>[] =
+  HIGHLIGHT_COLORS.map(({ name }) => ({
+    id: name,
+    color: `var(--${name}-secondary)`,
+  }));
 
 /**
- * The four inks, each a short stroke of the highlighter, cut as a highlight
- * is (.highlighter-stroke). A small tick of ink under a stroke marks it
- * chosen. Each stroke is a target 36 px tall. It is the one way the app offers
- * the inks: the highlight tools in a book, the notebook and Highlights
- * filters, and the home page's page.
+ * The four inks, each a short stroke of the highlighter, powered by
+ * `InkSwatches` from `@zsh-eng/text-highlighter/react`. A small tick of ink
+ * under a stroke marks it chosen. Each stroke is a target 36 px tall.
  */
 export function InkStrokes({
   label,
@@ -41,54 +45,19 @@ export function InkStrokes({
   /** The target's size, where a surface is narrower than 36 px. */
   targetClassName?: string;
 }) {
-  const anyChosen = HIGHLIGHT_COLORS.some(({ name }) => isChosen(name));
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className={cn("flex items-center", vertical && "flex-col", className)}
-    >
-      {HIGHLIGHT_COLORS.map(({ name }) => {
-        const chosen = isChosen(name);
-        const accessibleName = nameOf(name, chosen);
-        return (
-          <button
-            key={name}
-            type="button"
-            aria-label={accessibleName}
-            aria-pressed={chosen}
-            title={accessibleName}
-            onPointerDown={
-              keepSelection
-                ? (event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                  }
-                : undefined
-            }
-            onClick={() => onChoose(name)}
-            className={cn(
-              "group/ink relative flex h-9 shrink-0 cursor-pointer items-center justify-center rounded-md transition-opacity duration-150 [-webkit-tap-highlight-color:transparent]",
-              size === "small" ? "w-[30px]" : "w-9",
-              "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-              dimOthers && anyChosen && !chosen && "opacity-40",
-              targetClassName,
-            )}
-          >
-            <span
-              aria-hidden="true"
-              className={cn(
-                "highlighter-stroke relative transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] group-active/ink:scale-95 motion-reduce:transition-none motion-reduce:group-active/ink:scale-100",
-                "[@media(hover:hover)_and_(pointer:fine)]:group-hover/ink:scale-[1.08]",
-                size === "small" ? "h-[11px] w-[22px]" : "h-3 w-7",
-                "after:absolute after:inset-x-[3px] after:-bottom-[5px] after:h-[1.5px] after:rounded-full after:bg-foreground after:opacity-0 after:transition-opacity after:duration-150 after:content-['']",
-                chosen && "after:opacity-100",
-              )}
-              style={{ backgroundColor: `var(--${name}-secondary)` }}
-            />
-          </button>
-        );
-      })}
-    </div>
+    <InkSwatches
+      swatches={READER_SWATCHES}
+      label={label}
+      isChosen={isChosen}
+      onChoose={onChoose}
+      nameOf={nameOf}
+      dimOthers={dimOthers}
+      keepSelection={keepSelection}
+      vertical={vertical}
+      size={size}
+      className={className}
+      buttonClassName={targetClassName}
+    />
   );
 }

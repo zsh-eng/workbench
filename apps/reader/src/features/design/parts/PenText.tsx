@@ -84,8 +84,8 @@ export function PenText({
     const layer = layerRef.current;
     if (!page || !layer || nib === "plain") return;
     const pen = createPen(layer, {
-      strokeClass: "reader-marker-stroke",
-      inkClass: "reader-marker-ink",
+      strokeClass: "text-pen-stroke reader-marker-stroke",
+      inkClass: "text-pen-ink reader-marker-ink",
     });
     const drawn: Partial<PenHand> | undefined = handKey
       ? (JSON.parse(handKey) as Partial<PenHand>)
@@ -155,7 +155,11 @@ export function PenText({
       data-highlight-mark={mark === "highlight" ? undefined : mark}
     >
       {children}
-      <span ref={layerRef} className="reader-marker-layer" aria-hidden="true" />
+      <span
+        ref={layerRef}
+        className="text-pen-layer reader-marker-layer"
+        aria-hidden="true"
+      />
     </Tag>
   );
 }

@@ -16,8 +16,8 @@ export function DrawnWord({ children }: { children: ReactNode }) {
     const layer = layerRef.current;
     if (!word || !layer) return;
     const pen = createPen(layer, {
-      strokeClass: "reader-marker-stroke",
-      inkClass: "reader-marker-ink",
+      strokeClass: "text-pen-stroke reader-marker-stroke",
+      inkClass: "text-pen-ink reader-marker-ink",
     });
     let cancelled = false;
     const draw = () => {
