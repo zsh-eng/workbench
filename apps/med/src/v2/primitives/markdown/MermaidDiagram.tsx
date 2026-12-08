@@ -13,7 +13,14 @@ export function MermaidDiagram({ source, caption }: { source: string; caption?: 
   return (
     <div data-slot="mermaid-diagram" data-md-skip {...stylex.props(styles.diagram)}>
       <div {...stylex.props(styles.diagramHeader)}>
-        <span>{caption ?? "Mermaid diagram"}</span>
+        <span {...stylex.props(styles.diagramCaption)}>
+          <span>{caption ?? "Mermaid diagram"}</span>
+          {error && (
+            <span role="status" {...stylex.props(styles.diagramErrorStatus)}>
+              Check syntax
+            </span>
+          )}
+        </span>
         <Button
           variant="ghost"
           xstyle={styles.diagramCopy}
@@ -50,8 +57,10 @@ const styles = stylex.create({
   },
   diagramHeader: {
     display: "flex",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 6,
     paddingBlock: 5,
     paddingInline: 10,
     borderBottomWidth: 1,
@@ -59,6 +68,16 @@ const styles = stylex.create({
     borderBottomColor: tokens.line,
     fontSize: 11,
     color: tokens.muted,
+  },
+  diagramCaption: {
+    display: "inline-flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+    minWidth: 0,
+  },
+  diagramErrorStatus: {
+    color: tokens.warning,
   },
   diagramCopy: { height: 20, paddingBlock: 0, paddingInline: 6, fontSize: 11 },
   // The source in place of a diagram that could not be drawn.

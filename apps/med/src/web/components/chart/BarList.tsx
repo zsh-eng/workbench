@@ -1,13 +1,15 @@
 // Values to compare, one bar a row with its label inside, as Plausible lists
 // them: the row the chart is about takes the accent. Initial load renders at
 // full width immediately; subsequent data updates ease smoothly by transform.
+import { Dialog } from "@base-ui/react/dialog";
 import * as stylex from "@stylexjs/stylex";
-import { useContext, useState } from "react";
+import { useContext, useRef, useState } from "react";
 import { tokens, ui } from "../../theme.stylex";
 import { CopyNoteText, copyFailure, useCopyNote } from "../DiagramCopy";
 import { Icon } from "../Icon";
 import { ActionMenu } from "../Controls";
-import { OnBoard } from "./chart-board";
+import { tooltip } from "../ToolButton";
+import { OnBoard, usePanelViewShortcut } from "./chart-board";
 import { formatValue, type Bar } from "./chart-model";
 
 export function BarList({
@@ -16,22 +18,62 @@ export function BarList({
   unit,
   bars,
   source,
+  large = false,
+  onClose,
 }: {
   title: string;
   subtitle?: string;
   unit?: string;
   bars: readonly Bar[];
   source?: string;
+  large?: boolean;
+  onClose?(): void;
 }) {
+  const frame = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
+  const [fullScreen, setFullScreen] = useState(false);
   const [note, say] = useCopyNote();
   const max = Math.max(0, ...bars.map(({ value }) => value));
   const base = bars.find(({ highlight }) => highlight);
-  const board = useContext(OnBoard);
+  const board = useContext(OnBoard) && !large;
+  usePanelViewShortcut(frame, board, fullScreen, setFullScreen);
   const csv = ["label,value", ...bars.map(({ label, value }) => `${label},${value}`)].join("\n");
   return (
-    <div {...stylex.props(styles.frame, board && styles.frameBoard, stylex.defaultMarker())}>
-      <h3 {...stylex.props(styles.title)}>{title}</h3>
+    <div
+      ref={frame}
+      data-bar-list=""
+      {...stylex.props(
+        styles.frame,
+        board && styles.frameBoard,
+        large && styles.frameLarge,
+        stylex.defaultMarker(),
+      )}
+    >
+      <div {...stylex.props(styles.head)}>
+        <h3 {...stylex.props(styles.title)}>{title}</h3>
+        {board && (
+          <button
+            type="button"
+            aria-label="Show the panel full screen"
+            {...tooltip("Full screen", "V")}
+            onClick={() => setFullScreen(true)}
+            {...stylex.props(ui.button, ui.iconButton, styles.tool, styles.more)}
+          >
+            <Icon name="focus" size={14} />
+          </button>
+        )}
+        {large && onClose && (
+          <button
+            type="button"
+            aria-label="Close"
+            {...tooltip("Close", "V")}
+            onClick={onClose}
+            {...stylex.props(ui.button, ui.iconButton, styles.tool)}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        )}
+      </div>
       {subtitle && <p {...stylex.props(styles.subtitle)}>{subtitle}</p>}
       <ol {...stylex.props(styles.list)} onPointerLeave={() => setHover(null)}>
         {bars.map((bar, index) => {
@@ -91,10 +133,30 @@ export function BarList({
             ],
           ]}
           trigger={[ui.button, ui.iconButton, styles.tool, styles.more]}
+          layer={large ? "dialog" : undefined}
         >
           <Icon name="more" size={15} />
         </ActionMenu>
       </footer>
+      {fullScreen && (
+        <Dialog.Root open onOpenChange={(open) => !open && setFullScreen(false)}>
+          <Dialog.Portal>
+            <Dialog.Backdrop {...stylex.props(ui.scrim, styles.backdrop)} />
+            <Dialog.Popup {...stylex.props(styles.popup)}>
+              <Dialog.Title {...stylex.props(styles.hiddenTitle)}>{title}</Dialog.Title>
+              <BarList
+                title={title}
+                {...(subtitle ? { subtitle } : {})}
+                {...(unit ? { unit } : {})}
+                bars={bars}
+                {...(source ? { source } : {})}
+                large
+                onClose={() => setFullScreen(false)}
+              />
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
+      )}
     </div>
   );
 }
@@ -141,6 +203,24 @@ const styles = stylex.create({
     borderColor: tokens.line,
     borderRadius: `calc(8px * ${tokens.round})`,
     backgroundColor: "transparent",
+  },
+  frameLarge: {
+    flex: "1",
+    minHeight: 0,
+    height: "100%",
+    boxSizing: "border-box",
+    paddingTop: 20,
+    paddingInline: 24,
+    paddingBottom: 16,
+    borderRadius: 0,
+    backgroundColor: tokens.canvas,
+    overflowY: "auto",
+  },
+  head: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
   },
   title: {
     margin: 0,
@@ -227,4 +307,27 @@ const styles = stylex.create({
   }),
   noteSpot: { position: "absolute", right: 34, top: "50%", transform: "translateY(-50%)" },
   tool: { minHeight: 26, height: 26, color: tokens.faint },
+  backdrop: { zIndex: 110 },
+  popup: {
+    position: "fixed",
+    inset: 24,
+    zIndex: 111,
+    display: "flex",
+    flexDirection: "column",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: tokens.line,
+    borderRadius: `calc(10px * ${tokens.round})`,
+    backgroundColor: tokens.canvas,
+    boxShadow: tokens.shadow,
+    outline: "none",
+    overflow: "hidden",
+  },
+  hiddenTitle: {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+  },
 });

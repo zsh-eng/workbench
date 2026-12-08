@@ -4,7 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { DashboardsPage } from "../../src/web/components/dashboards/DashboardsPage";
 import { BarList } from "../../src/web/components/chart/BarList";
+import { OnBoard } from "../../src/web/components/chart/chart-board";
 import { LineChart } from "../../src/web/components/chart/Chart";
+import { StatPanel, TablePanel } from "../../src/web/components/chart/StatTable";
 import type { Dashboard, DashboardFile, DashboardPanel } from "../../src/shared/dashboards";
 import type { Thread } from "../../src/shared/threads";
 import type { SuperagentLink } from "../../src/web/data/superagent";
@@ -735,4 +737,149 @@ test("LineChart and BarList render immediately at their final values on first lo
   expect(barSpans[0]!.style.cssText).toContain("scaleX(1)");
   expect(barSpans[1]!.style.cssText).toContain("scaleX(0.5)");
   expect(barSpans[2]!.style.cssText).toContain("scaleX(0)");
+});
+
+test("pressing v on a hovered dashboard panel toggles full screen across panel types and ignores text inputs", async () => {
+  initializeTheme();
+  frame = document.createElement("div");
+  frame.style.width = "1040px";
+  frame.style.padding = "20px";
+  document.body.append(frame);
+  root = createRoot(frame);
+
+  const series = [
+    {
+      name: "p99",
+      points: [
+        [1_700_000_000_000, 12] as const,
+        [1_700_000_060_000, 48] as const,
+        [1_700_000_120_000, 31] as const,
+      ],
+    },
+  ];
+
+  root.render(
+    <OnBoard value>
+      {/* Hidden mounted tabs/workspaces (display: none or inert + visibility: hidden) must not block `v`. */}
+      <div style={{ display: "none" }}>
+        <div role="listbox" aria-label="Hidden commit list" />
+      </div>
+      <div inert style={{ visibility: "hidden", position: "fixed", width: 20, height: 20 }}>
+        <div role="listbox" aria-label="Inert search list" />
+      </div>
+      <input aria-label="Filter dashboard" type="text" />
+      <div data-dashboard-grid="wide" style={{ display: "grid", gap: 16 }}>
+        <div data-dashboard-panel="" data-panel-title="Latency">
+          <LineChart spec={{ title: "Latency", unit: "ms" }} series={series} state="ready" />
+        </div>
+        <div data-dashboard-panel="" data-panel-title="Top endpoints">
+          <TablePanel
+            title="Top endpoints"
+            state="ready"
+            table={{
+              columns: ["Endpoint", "p99"],
+              numeric: [false, true],
+              rows: [
+                ["/checkout", "48 ms"],
+                ["/search", "19 ms"],
+              ],
+            }}
+          />
+        </div>
+        <div data-dashboard-panel="" data-panel-title="Error rate">
+          <StatPanel
+            title="Error rate"
+            unit="%"
+            state="ready"
+            stat={{
+              value: 0.4,
+              change: 0.1,
+              points: [0.2, 0.3, 0.4],
+              times: [1_700_000_000_000, 1_700_000_060_000, 1_700_000_120_000],
+            }}
+          />
+        </div>
+        <div data-dashboard-panel="" data-panel-title="Latency by route">
+          <BarList
+            title="Latency by route"
+            unit="ms"
+            bars={[
+              { label: "/checkout", value: 48, highlight: true },
+              { label: "/search", value: 19 },
+            ]}
+          />
+        </div>
+      </div>
+    </OnBoard>,
+  );
+
+  const panelOf = (title: string) =>
+    frame!.querySelector<HTMLElement>(`[data-panel-title="${title}"]`)!;
+
+  await expect.element(page.getByText("Latency", { exact: true })).toBeVisible();
+
+  // Hover LineChart and toggle full screen with `v`.
+  await userEvent.hover(panelOf("Latency"));
+  await userEvent.keyboard("v");
+  await expect.element(page.getByRole("dialog", { name: "Latency" })).toBeVisible();
+  await userEvent.keyboard("v");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+
+  // Hover TablePanel and open with `v`, close with Escape.
+  await userEvent.hover(panelOf("Top endpoints"));
+  await userEvent.keyboard("v");
+  await expect.element(page.getByRole("dialog", { name: "Top endpoints" })).toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+
+  // Hover StatPanel and BarList and toggle with `v`.
+  await userEvent.hover(panelOf("Error rate"));
+  await userEvent.keyboard("v");
+  await expect.element(page.getByRole("dialog", { name: "Error rate" })).toBeVisible();
+  await userEvent.keyboard("v");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+
+  await userEvent.hover(panelOf("Latency by route"));
+  await userEvent.keyboard("v");
+  await expect.element(page.getByRole("dialog", { name: "Latency by route" })).toBeVisible();
+  await userEvent.keyboard("v");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+
+  // Typing `v` inside a text input never opens full screen even while hovering a panel.
+  await userEvent.hover(panelOf("Latency"));
+  await page.getByRole("textbox", { name: "Filter dashboard" }).click();
+  await userEvent.keyboard("v");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  await expect.element(page.getByRole("textbox", { name: "Filter dashboard" })).toHaveValue("v");
+
+  // Modifier keys (Shift/Ctrl/Meta/Alt) never trigger full screen.
+  (document.activeElement as HTMLElement | null)?.blur();
+  await userEvent.hover(panelOf("Latency"));
+  await userEvent.keyboard("V");
+  await userEvent.keyboard("{Control>}v{/Control}");
+  await userEvent.keyboard("{Meta>}v{/Meta}");
+  await userEvent.keyboard("{Alt>}v{/Alt}");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+
+  // Keyboard focus inside a panel (with pointer outside all panels) also toggles full screen.
+  await userEvent.hover(page.getByRole("textbox", { name: "Filter dashboard" }));
+  panelOf("Top endpoints").querySelector<HTMLButtonElement>("button")!.focus();
+  await userEvent.keyboard("v");
+  await expect.element(page.getByRole("dialog", { name: "Top endpoints" })).toBeVisible();
+
+  // A stacked modal on top of a full-screen panel stops `v` from closing the panel underneath.
+  const stacked = document.createElement("div");
+  stacked.setAttribute("role", "dialog");
+  stacked.setAttribute("aria-label", "Stacked modal");
+  stacked.style.cssText = "position:fixed;inset:40px;z-index:200";
+  stacked.textContent = "Stacked";
+  document.body.append(stacked);
+  try {
+    await userEvent.keyboard("v");
+    await expect.element(page.getByRole("dialog", { name: "Top endpoints" })).toBeVisible();
+  } finally {
+    stacked.remove();
+  }
+  await userEvent.keyboard("v");
+  await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
 });

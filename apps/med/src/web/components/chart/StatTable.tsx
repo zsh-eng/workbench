@@ -1,11 +1,11 @@
 import { Dialog } from "@base-ui/react/dialog";
 import * as stylex from "@stylexjs/stylex";
-import { useContext, useId, useMemo, useState, type PointerEvent } from "react";
+import { useContext, useId, useMemo, useRef, useState, type PointerEvent } from "react";
 import { tokens, ui } from "../../theme.stylex";
 import { Icon } from "../Icon";
 import { tooltip } from "../ToolButton";
 import { formatMoment, formatValue } from "./chart-model";
-import { OnBoard } from "./chart-board";
+import { OnBoard, usePanelViewShortcut } from "./chart-board";
 import { ChartCursor } from "./chart-cursor";
 import { cellTime } from "./chart-block";
 import { timeCell, type Stat, type Table } from "./chart-summary";
@@ -82,9 +82,21 @@ function Footer({
   );
 }
 
-/** Refresh and Inspect: below the panel in a reply, beside its title on a
- * dashboard; either way they show while the pointer is on the panel. */
-function Tools({ onRefresh, onInspect }: { onRefresh?(): void; onInspect?(): void }) {
+/** Refresh, Inspect, and Full screen: below the panel in a reply, beside its
+ * title on a dashboard; either way they show while the pointer is on the panel. */
+function Tools({
+  onRefresh,
+  onInspect,
+  onFullScreen,
+  shortcut,
+  onClose,
+}: {
+  onRefresh?(): void;
+  onInspect?(): void;
+  onFullScreen?(): void;
+  shortcut?: string;
+  onClose?(): void;
+}) {
   return (
     <>
       {onRefresh && (
@@ -109,6 +121,28 @@ function Tools({ onRefresh, onInspect }: { onRefresh?(): void; onInspect?(): voi
           <Icon name="search" size={13} />
         </button>
       )}
+      {onFullScreen && (
+        <button
+          type="button"
+          aria-label="Show the panel full screen"
+          {...tooltip("Full screen", shortcut)}
+          onClick={onFullScreen}
+          {...stylex.props(ui.button, ui.iconButton, styles.tool, styles.more)}
+        >
+          <Icon name="focus" size={13} />
+        </button>
+      )}
+      {onClose && (
+        <button
+          type="button"
+          aria-label="Close"
+          {...tooltip("Close", "V")}
+          onClick={onClose}
+          {...stylex.props(ui.button, ui.iconButton, styles.tool)}
+        >
+          <Icon name="close" size={14} />
+        </button>
+      )}
     </>
   );
 }
@@ -121,6 +155,8 @@ function BoardHead({
   status,
   onRefresh,
   onInspect,
+  onFullScreen,
+  onClose,
   quiet,
 }: {
   title: string;
@@ -128,6 +164,8 @@ function BoardHead({
   status?: string;
   onRefresh?(): void;
   onInspect?(): void;
+  onFullScreen?(): void;
+  onClose?(): void;
   /** A stat's title, quieter than its number. */
   quiet?: boolean;
 }) {
@@ -143,7 +181,12 @@ function BoardHead({
         </span>
       )}
       <span {...stylex.props(styles.headTools)}>
-        <Tools {...(onRefresh ? { onRefresh } : {})} {...(onInspect ? { onInspect } : {})} />
+        <Tools
+          {...(onRefresh ? { onRefresh } : {})}
+          {...(onInspect ? { onInspect } : {})}
+          {...(onFullScreen ? { onFullScreen, shortcut: "V" } : {})}
+          {...(onClose ? { onClose } : {})}
+        />
       </span>
     </div>
   );
@@ -256,6 +299,8 @@ export function StatPanel({
   onRefresh,
   onInspect,
   status,
+  large = false,
+  onClose,
 }: {
   title: string;
   unit?: string;
@@ -266,7 +311,11 @@ export function StatPanel({
   onRefresh?(): void;
   onInspect?(): void;
   status?: string;
+  large?: boolean;
+  onClose?(): void;
 }) {
+  const frame = useRef<HTMLElement>(null);
+  const [fullScreen, setFullScreen] = useState(false);
   // On a dashboard, the number reads the moment that the pointer is at on
   // any chart, and the pointer on its line moves that moment.
   const cursor = useContext(ChartCursor);
@@ -281,7 +330,8 @@ export function StatPanel({
     }
   const spacing = times && times.length > 1 ? times[1]! - times[0]! : 60_000;
   const value = index >= 0 ? atCursor : (stat?.value ?? null);
-  const board = useContext(OnBoard);
+  const board = useContext(OnBoard) && !large;
+  usePanelViewShortcut(frame, board, fullScreen, setFullScreen);
   // The series, when the title does not name it already: "mean of nodes".
   const extra =
     stat?.label && stat.label !== unit && !title.toLowerCase().includes(stat.label.toLowerCase())
@@ -289,8 +339,17 @@ export function StatPanel({
       : undefined;
   const shownStatus = status || state === "loading" ? (status ?? "Fetching…") : undefined;
   return (
-    <figure data-stat-panel="" {...stylex.props(styles.frame, board && styles.frameBoard)}>
-      {board ? (
+    <figure
+      ref={frame}
+      data-stat-panel=""
+      {...stylex.props(
+        styles.frame,
+        board && styles.frameBoard,
+        large && styles.frameLarge,
+        stylex.defaultMarker(),
+      )}
+    >
+      {board || large ? (
         <BoardHead
           title={title}
           quiet
@@ -298,6 +357,8 @@ export function StatPanel({
           {...(shownStatus ? { status: shownStatus } : {})}
           {...(onRefresh ? { onRefresh } : {})}
           {...(onInspect ? { onInspect } : {})}
+          {...(board ? { onFullScreen: () => setFullScreen(true) } : {})}
+          {...(large && onClose ? { onClose } : {})}
         />
       ) : (
         <figcaption {...stylex.props(styles.title)}>{title}</figcaption>
@@ -364,7 +425,7 @@ export function StatPanel({
           />
         )
       )}
-      {!board && (
+      {!board && !large && (
         <Footer
           footer={footer}
           {...(shownStatus ? { status: shownStatus } : {})}
@@ -372,6 +433,29 @@ export function StatPanel({
           {...(onRefresh ? { onRefresh } : {})}
           {...(onInspect ? { onInspect } : {})}
         />
+      )}
+      {fullScreen && (
+        <Dialog.Root open onOpenChange={(open) => !open && setFullScreen(false)}>
+          <Dialog.Portal>
+            <Dialog.Backdrop {...stylex.props(ui.scrim, styles.backdrop)} />
+            <Dialog.Popup {...stylex.props(styles.fullPopup)}>
+              <Dialog.Title {...stylex.props(styles.hiddenTitle)}>{title}</Dialog.Title>
+              <StatPanel
+                title={title}
+                {...(unit ? { unit } : {})}
+                {...(stat ? { stat } : {})}
+                state={state}
+                {...(error ? { error } : {})}
+                {...(footer ? { footer } : {})}
+                {...(onRefresh ? { onRefresh } : {})}
+                {...(onInspect ? { onInspect } : {})}
+                {...(status ? { status } : {})}
+                large
+                onClose={() => setFullScreen(false)}
+              />
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       )}
     </figure>
   );
@@ -388,6 +472,8 @@ export function TablePanel({
   onRefresh,
   onInspect,
   status,
+  large = false,
+  onClose,
 }: {
   title: string;
   table?: Table;
@@ -397,7 +483,11 @@ export function TablePanel({
   onRefresh?(): void;
   onInspect?(): void;
   status?: string;
+  large?: boolean;
+  onClose?(): void;
 }) {
+  const frame = useRef<HTMLElement>(null);
+  const [fullScreen, setFullScreen] = useState(false);
   const [sort, setSort] = useState<{ column: number; down: boolean } | null>(null);
   const rows = useMemo(() => {
     if (!table || !sort) return table?.rows ?? [];
@@ -414,7 +504,8 @@ export function TablePanel({
       return sort.down ? -order : order;
     });
   }, [table, sort]);
-  const board = useContext(OnBoard);
+  const board = useContext(OnBoard) && !large;
+  usePanelViewShortcut(frame, board, fullScreen, setFullScreen);
   const count = table ? `${table.rows.length} row${table.rows.length === 1 ? "" : "s"}` : undefined;
   const shownStatus = status || state === "loading" ? (status ?? "Fetching…") : undefined;
   // The last column of words takes the room the others leave, and cuts its
@@ -424,16 +515,25 @@ export function TablePanel({
     : -1;
   return (
     <figure
+      ref={frame}
       data-table-panel=""
-      {...stylex.props(styles.frame, board && styles.frameBoard, board && styles.tableBoard)}
+      {...stylex.props(
+        styles.frame,
+        board && styles.frameBoard,
+        board && styles.tableBoard,
+        large && styles.frameLarge,
+        stylex.defaultMarker(),
+      )}
     >
-      {board ? (
+      {board || large ? (
         <BoardHead
           title={title}
           {...(count ? { extra: count } : {})}
           {...(shownStatus ? { status: shownStatus } : {})}
           {...(onRefresh ? { onRefresh } : {})}
           {...(onInspect ? { onInspect } : {})}
+          {...(board ? { onFullScreen: () => setFullScreen(true) } : {})}
+          {...(large && onClose ? { onClose } : {})}
         />
       ) : (
         <figcaption {...stylex.props(styles.title)}>{title}</figcaption>
@@ -464,7 +564,7 @@ export function TablePanel({
           ))}
         </div>
       ) : (
-        <div {...stylex.props(styles.tableScroll)}>
+        <div {...stylex.props(styles.tableScroll, large && styles.tableScrollLarge)}>
           <table {...stylex.props(styles.table)}>
             <thead>
               <tr>
@@ -528,7 +628,7 @@ export function TablePanel({
           </table>
         </div>
       )}
-      {!board && (
+      {!board && !large && (
         <Footer
           footer={footer}
           {...(shownStatus ? { status: shownStatus } : {})}
@@ -536,6 +636,28 @@ export function TablePanel({
           {...(onRefresh ? { onRefresh } : {})}
           {...(onInspect ? { onInspect } : {})}
         />
+      )}
+      {fullScreen && (
+        <Dialog.Root open onOpenChange={(open) => !open && setFullScreen(false)}>
+          <Dialog.Portal>
+            <Dialog.Backdrop {...stylex.props(ui.scrim, styles.backdrop)} />
+            <Dialog.Popup {...stylex.props(styles.fullPopup)}>
+              <Dialog.Title {...stylex.props(styles.hiddenTitle)}>{title}</Dialog.Title>
+              <TablePanel
+                title={title}
+                {...(table ? { table } : {})}
+                state={state}
+                {...(error ? { error } : {})}
+                {...(footer ? { footer } : {})}
+                {...(onRefresh ? { onRefresh } : {})}
+                {...(onInspect ? { onInspect } : {})}
+                {...(status ? { status } : {})}
+                large
+                onClose={() => setFullScreen(false)}
+              />
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       )}
     </figure>
   );
@@ -668,6 +790,18 @@ const styles = stylex.create({
     "--chart-surface": tokens.canvas,
   },
   tableBoard: { paddingBottom: 6 },
+  frameLarge: {
+    flex: "1",
+    minHeight: 0,
+    height: "100%",
+    boxSizing: "border-box",
+    paddingTop: 20,
+    paddingInline: 24,
+    paddingBottom: 16,
+    borderRadius: 0,
+    backgroundColor: tokens.canvas,
+    "--chart-surface": tokens.canvas,
+  },
   title: {
     margin: 0,
     fontSize: 13,
@@ -814,6 +948,11 @@ const styles = stylex.create({
     marginTop: 10,
     marginInline: -8,
   },
+  tableScrollLarge: {
+    flex: "1",
+    minHeight: 0,
+    maxHeight: "none",
+  },
   table: {
     width: "100%",
     borderCollapse: "collapse",
@@ -867,6 +1006,28 @@ const styles = stylex.create({
   numeric: { textAlign: "end" },
   wide: { width: "100%", maxWidth: 0 },
   backdrop: { zIndex: 110 },
+  fullPopup: {
+    position: "fixed",
+    inset: 24,
+    zIndex: 111,
+    display: "flex",
+    flexDirection: "column",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: tokens.line,
+    borderRadius: `calc(10px * ${tokens.round})`,
+    backgroundColor: tokens.canvas,
+    boxShadow: tokens.shadow,
+    outline: "none",
+    overflow: "hidden",
+  },
+  hiddenTitle: {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    overflow: "hidden",
+    clipPath: "inset(50%)",
+  },
   popup: {
     position: "fixed",
     top: "50%",

@@ -23,7 +23,7 @@ import { tooltip } from "../ToolButton";
 import { CopyNoteText, copyFailure, useCopyNote } from "../DiagramCopy";
 import { Icon } from "../Icon";
 import { copyChart } from "./chart-copy";
-import { OnBoard } from "./chart-board";
+import { OnBoard, usePanelViewShortcut } from "./chart-board";
 import { ChartCursor } from "./chart-cursor";
 import {
   areaPath,
@@ -217,7 +217,9 @@ export function LineChart({
   const [fullScreen, setFullScreen] = useState(false);
   const [note, say] = useCopyNote();
   // On a dashboard: outlined on the page, its tools in its header.
-  const board = useContext(OnBoard) && !large;
+  const onBoard = useContext(OnBoard);
+  const board = onBoard && !large;
+  usePanelViewShortcut(frame, board, fullScreen, setFullScreen);
   const data = useMemo(() => (state === "ready" ? (series ?? []) : []), [state, series]);
   const empty = state === "ready" && data.every(({ points }) => points.length === 0);
   const drawn = state === "ready" && !empty;
@@ -504,7 +506,7 @@ export function LineChart({
         <button
           type="button"
           aria-label="Show the chart full screen"
-          {...tooltip("Full screen")}
+          {...tooltip("Full screen", board ? "V" : undefined)}
           onClick={() => setFullScreen(true)}
           {...stylex.props(ui.button, ui.iconButton, styles.tool, styles.more)}
         >
@@ -524,6 +526,7 @@ export function LineChart({
         <button
           type="button"
           aria-label="Close"
+          {...tooltip("Close", onBoard ? "V" : undefined)}
           onClick={onClose}
           {...stylex.props(ui.button, ui.iconButton, styles.tool)}
         >

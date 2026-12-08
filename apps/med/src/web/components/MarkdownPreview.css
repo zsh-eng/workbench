@@ -382,8 +382,59 @@
 .med-md-prose pre[data-rendered="true"]::before {
   content: none;
 }
-.med-md-prose pre[data-diagram-error="true"]::before {
+.med-md-prose pre[data-diagram-error="true"]:has(.med-md-diagram-error) {
+  padding: 12px 16px 14px;
+  overflow: hidden;
+}
+.med-md-prose pre[data-diagram-error="true"]:has(.med-md-diagram-error)::before {
+  content: none;
+}
+.med-md-prose pre[data-diagram-error="true"]:not(:has(.med-md-diagram-error)) {
+  padding: 32px 16px 14px;
+}
+.med-md-prose pre[data-diagram-error="true"]:not(:has(.med-md-diagram-error))::before {
   content: "Mermaid · check syntax";
+  top: 9px;
+  left: 16px;
+  right: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.med-md-prose
+  .med-md-code
+  > pre[data-diagram-error="true"]:not(:has(.med-md-diagram-error))::before {
+  right: 44px;
+}
+.med-md-diagram-error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.med-md-diagram-error-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-family: var(--med-font-ui);
+  line-height: 1.3;
+  white-space: normal;
+}
+.med-md-diagram-error-lang {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--med-muted);
+}
+.med-md-diagram-error-status {
+  font-size: 11.5px;
+  color: var(--med-warning, var(--med-muted));
+}
+.med-md-diagram-error-body {
+  min-width: 0;
+  overflow-x: auto;
 }
 /* Pele draws in these colors and fonts, so a diagram matches the theme. It
  * sits on the code-block surface, and its nodes are raised cards on it. */

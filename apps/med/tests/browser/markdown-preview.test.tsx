@@ -992,3 +992,83 @@ test("streaming Mermaid diagrams show a calm drawing state instead of check synt
   expect(crlfPre.dataset.diagramStreaming).toBeUndefined();
   expect(getComputedStyle(crlfPre.querySelector(".med-md-diagram")!).position).toBe("relative");
 });
+
+test("Mermaid syntax errors keep Check syntax clear of the source without clipping in sessions and narrow previews, and fonts stay local", async () => {
+  const broken = [
+    "```mermaid",
+    "flowchart LR",
+    "  VeryLongFirstLineThatTriggersHorizontalScrollingAcrossTheErrorBlock -->",
+    "```",
+  ].join("\n");
+
+  // 1. Session thread (narrow pane): header sits cleanly above code with zero overlap or clipping.
+  frame = document.createElement("div");
+  frame.style.width = "260px";
+  frame.style.padding = "16px";
+  document.body.append(frame);
+  root = createRoot(frame);
+  root.render(<SessionMarkdown text={broken} streaming={false} />);
+
+  await expect
+    .poll(() => frame!.querySelector<HTMLElement>('pre[data-mermaid="true"]')?.dataset.diagramError)
+    .toBe("true");
+  const sessionPre = frame.querySelector<HTMLElement>('pre[data-mermaid="true"]')!;
+  const sessionHead = sessionPre.querySelector<HTMLElement>(".med-md-diagram-error-head")!;
+  const sessionStatus = sessionPre.querySelector<HTMLElement>(".med-md-diagram-error-status")!;
+  const sessionBody = sessionPre.querySelector<HTMLElement>(".med-md-diagram-error-body")!;
+  const sessionCode = sessionPre.querySelector<HTMLElement>("code")!;
+  expect(sessionStatus.textContent).toBe("Check syntax");
+
+  const preRect = sessionPre.getBoundingClientRect();
+  const headRect = sessionHead.getBoundingClientRect();
+  const statusRect = sessionStatus.getBoundingClientRect();
+  const codeRect = sessionCode.getBoundingClientRect();
+  expect(headRect.top).toBeGreaterThanOrEqual(preRect.top);
+  expect(headRect.bottom).toBeLessThanOrEqual(codeRect.top + 1);
+  expect(statusRect.right).toBeLessThanOrEqual(preRect.right + 1);
+  expect(statusRect.left).toBeGreaterThanOrEqual(preRect.left - 1);
+
+  // Scrolling the long code line horizontally leaves the Check syntax header pinned in place.
+  sessionBody.scrollLeft = 120;
+  expect(sessionStatus.getBoundingClientRect().left).toBeCloseTo(statusRect.left, 0);
+
+  // 2. Nested bad Mermaid inside a list item in MarkdownPreview reserves top padding for ::before.
+  const nested = ["- Item", "", "  ```mermaid", "  flowchart LR", "    A -->", "  ```"].join("\n");
+  const nestedModel = createMarkdownModel(nested);
+  root.render(
+    <MarkdownPreview
+      model={nestedModel}
+      file={{
+        kind: "text",
+        path: "nested-bad.md",
+        text: nested,
+        size: nested.length,
+        identity: "id-nested-bad",
+        source: { kind: "worktree", repo: "/repo" },
+      }}
+    />,
+  );
+  await expect
+    .poll(() => frame!.querySelector<HTMLElement>("li pre[data-mermaid]")?.dataset.diagramError)
+    .toBe("true");
+  const nestedPre = frame.querySelector<HTMLElement>("li pre[data-mermaid]")!;
+  expect(parseFloat(getComputedStyle(nestedPre).paddingTop)).toBeGreaterThanOrEqual(28);
+
+  // 3. Every @font-face rule in Med's loaded stylesheets points to local assets or data URIs (no CDN).
+  const externalFonts: string[] = [];
+  for (const sheet of document.styleSheets) {
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue;
+    }
+    for (const rule of rules) {
+      if (rule instanceof CSSFontFaceRule) {
+        const src = rule.style.getPropertyValue("src");
+        if (/https?:\/\//i.test(src)) externalFonts.push(src);
+      }
+    }
+  }
+  expect(externalFonts).toEqual([]);
+});

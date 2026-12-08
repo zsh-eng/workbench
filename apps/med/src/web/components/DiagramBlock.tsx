@@ -223,7 +223,19 @@ export function DiagramBlock({
             ) : null}
           </div>
         )}
-        {state === "failed" && <code>{block.diagram}</code>}
+        {state === "failed" && (
+          <div className="med-md-diagram-error">
+            <div className="med-md-diagram-error-head" data-passage-ui="">
+              <span className="med-md-diagram-error-lang">Mermaid</span>
+              <span className="med-md-diagram-error-status" role="status">
+                Check syntax
+              </span>
+            </div>
+            <div className="med-md-diagram-error-body">
+              <code>{block.diagram}</code>
+            </div>
+          </div>
+        )}
         {state === "drawn" && (
           // Not prose: a brief's passages skip the buttons and the note.
           <div

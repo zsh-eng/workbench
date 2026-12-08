@@ -66,6 +66,24 @@
 .med-session-prose pre::before {
   content: none;
 }
+/* Nested Mermaid syntax errors inside lists/blockquotes still rely on ::before;
+   keep room above the code so the label never clips over line 1. */
+.med-md-prose.med-session-prose pre[data-diagram-error="true"]:not(:has(.med-md-diagram-error)) {
+  padding: 32px 12px 12px;
+}
+.med-md-prose.med-session-prose
+  pre[data-diagram-error="true"]:not(:has(.med-md-diagram-error))::before {
+  left: 12px;
+  right: 12px;
+}
+.med-md-prose.med-session-prose
+  .med-md-code
+  > pre[data-diagram-error="true"]:not(:has(.med-md-diagram-error))::before {
+  right: 44px;
+}
+.med-md-prose.med-session-prose pre[data-diagram-error="true"]:has(.med-md-diagram-error) {
+  padding: 10px 12px 12px;
+}
 /* A code block's Copy button, at the right end of its first line: under the
    block's 10px of padding, at the middle of a line of the block's type, so a
    block of one line has the button at its middle. The block's padding at

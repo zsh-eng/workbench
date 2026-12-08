@@ -346,6 +346,8 @@ const MIME: Record<string, string> = {
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".woff2": "font/woff2",
+  ".woff": "font/woff",
+  ".ttf": "font/ttf",
   ".ico": "image/x-icon",
   ".webmanifest": "application/manifest+json",
 };
