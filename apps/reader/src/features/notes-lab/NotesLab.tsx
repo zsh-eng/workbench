@@ -26,6 +26,7 @@ import { Island } from "./concepts/Island";
 import { Lift } from "./concepts/Lift";
 import { Marginalia } from "./concepts/Marginalia";
 import { NotesIsland } from "./concepts/NotesIsland";
+import { StreamNotebook } from "./concepts/StreamNotebook";
 
 interface Concept {
   id: string;
@@ -43,6 +44,32 @@ interface Concept {
 }
 
 const CONCEPTS: Concept[] = [
+  {
+    id: "stream-notebook",
+    kind: "prototype",
+    name: "Stream Notebook",
+    line: "Navigation push into a full-screen, newest-at-bottom book journal with a persistent composer.",
+    stages: ["Compose", "Revisit"],
+    devices: ["phone"],
+    component: StreamNotebook,
+    idea: "Instead of opening Notebook in a medium-detent sheet that must be expanded just to scroll, opening Notebook pushes a full-screen destination from the right (iOS NavigationStack / Telegram transition) with interactive left-edge swipe-back. Entries flow newest-at-bottom in Stream mode above a persistent bottom composer so recent highlights and quick thoughts sit right under the thumb. Highlights render as quoted passages with chisel ink bars; tapping any entry pops back to that page in the book.",
+    steps: [
+      "Tap Notebook on the footer: the notebook slides in from the right while the book shifts left.",
+      "Scroll up through older highlights, then tap the floating ↓ button to return to the latest entry.",
+      "Switch between Stream (newest at bottom) and Book (chapter order), or filter by type and ink.",
+      "Tap the bottom composer, write a thought, and send it into the stream.",
+      "Tap any highlight to pop back to the book, or drag from the left edge to scrub back interactively.",
+    ],
+    motion: [
+      "Push/pop uses the iOS navigation curve (420 ms, [0.32, 0.72, 0, 1]) with -28% parent parallax.",
+      "Left-edge swipe drives the same 0..1 motion value 1:1 with velocity-aware spring settle.",
+      "Composer rides the FauxKeyboard smoothly; sent notes spring into the stream.",
+    ],
+    tradeoffs: [
+      "Full-screen push leaves the book page behind; quick inline note-on-highlight still belongs in a page overlay.",
+      "Bottom-anchored scroll is ideal for chronological Stream order; Book (chapter) order flips back to top-down.",
+    ],
+  },
   {
     id: "notes-island",
     kind: "prototype",
@@ -263,6 +290,8 @@ export function NotesLab() {
     setBriefOpen(false);
   }
 
+  const stageMode = params.get("stage") === "1";
+
   const stage = (
     <MotionConfig reducedMotion={reduced ? "always" : "user"}>
       {device === "desktop" ? (
@@ -273,7 +302,7 @@ export function NotesLab() {
         <PhoneFrame
           key={`${concept.id}:${reset}`}
           theme={theme}
-          bare={mobile}
+          bare={mobile && !stageMode}
           demo={demo}
         >
           <Component />
@@ -332,6 +361,19 @@ export function NotesLab() {
       </div>
     </div>
   );
+
+  if (params.get("stage") === "1") {
+    return (
+      <div
+        className={cn(
+          theme,
+          "flex h-dvh w-screen items-center justify-center overflow-hidden bg-[color-mix(in_srgb,var(--foreground)_7%,var(--background))] p-5",
+        )}
+      >
+        {stage}
+      </div>
+    );
+  }
 
   if (mobile)
     return (
@@ -401,8 +443,9 @@ export function NotesLab() {
             Notes Lab
           </h1>
           <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-            One refined prototype and six explorations of how a reader captures,
-            writes and revisits notes. Nothing here touches your library.
+            Two refined prototypes and six explorations of how a reader
+            captures, writes and revisits notes. Nothing here touches your
+            library.
           </p>
         </div>
         <LayoutGroup>
@@ -410,7 +453,7 @@ export function NotesLab() {
             {(["prototype", "exploration"] as const).map((kind) => (
               <div key={kind} className="mb-3">
                 <h2 className="px-3 pb-1 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                  {kind === "prototype" ? "Prototype" : "Explorations"}
+                  {kind === "prototype" ? "Prototypes" : "Explorations"}
                 </h2>
                 {CONCEPTS.filter((entry) => entry.kind === kind).map(
                   (entry, index) => (
@@ -419,7 +462,7 @@ export function NotesLab() {
                       concept={entry}
                       number={
                         kind === "prototype"
-                          ? "P"
+                          ? `P${index + 1}`
                           : String(index + 1).padStart(2, "0")
                       }
                       active={entry.id === concept.id}

@@ -1,4 +1,10 @@
-import { AnimatePresence, motion } from "motion/react";
+import {
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useTransform,
+  type MotionValue,
+} from "motion/react";
 import { BatteryFull, Signal, Wifi } from "lucide-react";
 import {
   createContext,
@@ -253,11 +259,23 @@ const ROWS = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
  * A static iOS-style keyboard so phone frames show real composer geometry.
  * Physical key presses light the matching key with a pop-up preview.
  */
-export function FauxKeyboard({ open }: { open: boolean }) {
+export function FauxKeyboard({
+  open,
+  kbY,
+}: {
+  open: boolean;
+  /** Optional shared keyboard-height MotionValue (0..KEYBOARD_HEIGHT) for 1:1 lockstep motion. */
+  kbY?: MotionValue<number>;
+}) {
   const { bare } = useLabScreen();
   const [pressed, setPressed] = useState<string | null>(null);
+  const fallbackKbY = useMotionValue(0);
+  const trackedY = useTransform(kbY ?? fallbackKbY, (v) => KEYBOARD_HEIGHT - v);
+  const trackedPointerEvents = useTransform(kbY ?? fallbackKbY, (v) =>
+    v > 0.5 ? "auto" : "none",
+  );
   useEffect(() => {
-    if (!open) return;
+    if (!open || bare) return;
     let timer: ReturnType<typeof setTimeout>;
     const onKey = (event: KeyboardEvent) => {
       const key =
@@ -277,12 +295,112 @@ export function FauxKeyboard({ open }: { open: boolean }) {
       window.removeEventListener("keydown", onKey);
       clearTimeout(timer);
     };
-  }, [open]);
+  }, [open, bare]);
   if (bare) return null;
   const key =
     "relative flex h-[42px] items-center justify-center rounded-[6px] bg-background text-[21px] leading-none text-foreground shadow-[0_1px_0_color-mix(in_srgb,var(--foreground)_28%,transparent)] transition-colors duration-75";
   const special =
     "flex h-[42px] items-center justify-center rounded-[6px] bg-[color-mix(in_srgb,var(--foreground)_14%,var(--secondary))] text-[15px] text-foreground shadow-[0_1px_0_color-mix(in_srgb,var(--foreground)_28%,transparent)]";
+  const body = (
+    <>
+      <div className="flex h-[42px] items-center text-[15px] text-foreground">
+        {["the", "it", "and"].map((word, index) => (
+          <span
+            key={word}
+            className={cn(
+              "flex-1 text-center",
+              index > 0 && "border-l border-foreground/15",
+            )}
+          >
+            {word}
+          </span>
+        ))}
+      </div>
+      <div className="flex flex-col gap-[11px] pt-[3px]">
+        {ROWS.map((row, rowIndex) => (
+          <div
+            key={row}
+            className={cn("flex gap-[6px]", rowIndex === 1 && "px-[19px]")}
+          >
+            {rowIndex === 2 && (
+              <span className={cn(special, "w-[42px]")}>⇧</span>
+            )}
+            {rowIndex === 2 && <span className="w-[6px]" />}
+            {[...row].map((letter) => (
+              <span
+                key={letter}
+                className={cn(
+                  key,
+                  "flex-1",
+                  pressed === letter &&
+                    "bg-[color-mix(in_srgb,var(--foreground)_14%,var(--secondary))]",
+                )}
+              >
+                {letter}
+                {pressed === letter && (
+                  <span className="absolute -top-[52px] left-1/2 flex h-[54px] w-[46px] -translate-x-1/2 items-start justify-center rounded-[8px] bg-background pt-2 text-[30px] shadow-[0_2px_10px_color-mix(in_srgb,var(--foreground)_25%,transparent)]">
+                    {letter}
+                  </span>
+                )}
+              </span>
+            ))}
+            {rowIndex === 2 && <span className="w-[6px]" />}
+            {rowIndex === 2 && (
+              <span
+                className={cn(
+                  special,
+                  "w-[42px]",
+                  pressed === "delete" && "bg-background",
+                )}
+              >
+                ⌫
+              </span>
+            )}
+          </div>
+        ))}
+        <div className="flex gap-[6px]">
+          <span className={cn(special, "w-[88px]")}>123</span>
+          <span
+            className={cn(
+              key,
+              "flex-1 text-[15px]",
+              pressed === "space" &&
+                "bg-[color-mix(in_srgb,var(--foreground)_14%,var(--secondary))]",
+            )}
+          >
+            space
+          </span>
+          <span
+            className={cn(
+              special,
+              "w-[88px]",
+              pressed === "return" && "bg-background",
+            )}
+          >
+            return
+          </span>
+        </div>
+      </div>
+    </>
+  );
+
+  if (kbY) {
+    return (
+      <motion.div
+        aria-hidden
+        data-faux-keyboard
+        style={{
+          height: KEYBOARD_HEIGHT,
+          y: trackedY,
+          pointerEvents: trackedPointerEvents,
+        }}
+        className="absolute inset-x-0 bottom-0 z-50 select-none bg-[color-mix(in_srgb,var(--foreground)_6%,var(--secondary))] px-[3px] pb-[34px] font-sans backdrop-blur-xl will-change-transform"
+      >
+        {body}
+      </motion.div>
+    );
+  }
+
   return (
     <AnimatePresence>
       {open && (
@@ -296,84 +414,7 @@ export function FauxKeyboard({ open }: { open: boolean }) {
           className="absolute inset-x-0 bottom-0 z-50 select-none bg-[color-mix(in_srgb,var(--foreground)_6%,var(--secondary))] px-[3px] pb-[34px] font-sans backdrop-blur-xl"
           style={{ height: KEYBOARD_HEIGHT }}
         >
-          <div className="flex h-[42px] items-center text-[15px] text-foreground">
-            {["the", "it", "and"].map((word, index) => (
-              <span
-                key={word}
-                className={cn(
-                  "flex-1 text-center",
-                  index > 0 && "border-l border-foreground/15",
-                )}
-              >
-                {word}
-              </span>
-            ))}
-          </div>
-          <div className="flex flex-col gap-[11px] pt-[3px]">
-            {ROWS.map((row, rowIndex) => (
-              <div
-                key={row}
-                className={cn("flex gap-[6px]", rowIndex === 1 && "px-[19px]")}
-              >
-                {rowIndex === 2 && (
-                  <span className={cn(special, "w-[42px]")}>⇧</span>
-                )}
-                {rowIndex === 2 && <span className="w-[6px]" />}
-                {[...row].map((letter) => (
-                  <span
-                    key={letter}
-                    className={cn(
-                      key,
-                      "flex-1",
-                      pressed === letter &&
-                        "bg-[color-mix(in_srgb,var(--foreground)_14%,var(--secondary))]",
-                    )}
-                  >
-                    {letter}
-                    {pressed === letter && (
-                      <span className="absolute -top-[52px] left-1/2 flex h-[54px] w-[46px] -translate-x-1/2 items-start justify-center rounded-[8px] bg-background pt-2 text-[30px] shadow-[0_2px_10px_color-mix(in_srgb,var(--foreground)_25%,transparent)]">
-                        {letter}
-                      </span>
-                    )}
-                  </span>
-                ))}
-                {rowIndex === 2 && <span className="w-[6px]" />}
-                {rowIndex === 2 && (
-                  <span
-                    className={cn(
-                      special,
-                      "w-[42px]",
-                      pressed === "delete" && "bg-background",
-                    )}
-                  >
-                    ⌫
-                  </span>
-                )}
-              </div>
-            ))}
-            <div className="flex gap-[6px]">
-              <span className={cn(special, "w-[88px]")}>123</span>
-              <span
-                className={cn(
-                  key,
-                  "flex-1 text-[15px]",
-                  pressed === "space" &&
-                    "bg-[color-mix(in_srgb,var(--foreground)_14%,var(--secondary))]",
-                )}
-              >
-                space
-              </span>
-              <span
-                className={cn(
-                  special,
-                  "w-[88px]",
-                  pressed === "return" && "bg-background",
-                )}
-              >
-                return
-              </span>
-            </div>
-          </div>
+          {body}
         </motion.div>
       )}
     </AnimatePresence>
