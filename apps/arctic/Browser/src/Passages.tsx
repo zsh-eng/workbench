@@ -1,6 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
 import {
   computeKeyboardDockLift,
+  useInteractiveKeyboardDismiss,
   useSmoothKeyboard,
 } from "@workbench/elements/keyboard";
 import {
@@ -821,10 +822,24 @@ function MobilePassageIsland({
       const wrap = wrapRef.current;
       if (!wrap) return;
       const lift = computeKeyboardDockLift(height, 302, safeBottomPx);
-      wrap.style.transform =
-        lift > 0.5 ? `translate3d(0, ${-Math.round(lift)}px, 0)` : "";
+      wrap.style.transform = lift > 0.05 ? `translate3d(0, ${-lift}px, 0)` : "";
     });
   }, [keyboard, safeBottomPx]);
+
+  const composerDragHandlers = useInteractiveKeyboardDismiss({
+    enabled: isCompose,
+    nativeKeyboard: true,
+    keyboardHeight: 302,
+    inputRef,
+    getHeight: keyboard.getHeight,
+    setHeight: keyboard.setHeight,
+    stopAnimation: keyboard.stop,
+    onDismiss: () => {
+      inputRef.current?.blur();
+    },
+    onSnapBack: (targetHeight, velocity) =>
+      keyboard.animateTo(targetHeight, velocity),
+  });
 
   useLayoutEffect(() => {
     const el = inputRef.current;
@@ -861,7 +876,7 @@ function MobilePassageIsland({
         className="arctic-island asn-glass"
       >
         {isCompose && passage ? (
-          <div className="arctic-island-composer">
+          <div className="arctic-island-composer" {...composerDragHandlers}>
             {passage.quote && (
               <div
                 className="arctic-island-quote-strip"

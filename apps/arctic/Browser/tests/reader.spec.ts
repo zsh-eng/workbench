@@ -505,7 +505,24 @@ test("phone highlighting island and full-screen Stream Notebook flow", async ({
   await page.mouse.click(box.x, box.y);
   await island.getByRole("button", { name: "Note", exact: true }).click();
   const inlineField = island.getByRole("textbox", { name: "Write a note" });
+  await expect(inlineField).toBeFocused();
+  // Simulate a 302 px on-screen keyboard and verify the jotting island tracks it.
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport!, "height", {
+      configurable: true,
+      value: window.innerHeight - 302,
+    });
+    window.visualViewport!.dispatchEvent(new Event("resize"));
+  });
+  await eventually(async () => {
+    const rect = (await island.boundingBox())!;
+    return Math.round(rect.y + rect.height);
+  }).toBeLessThanOrEqual(844 - 302 - 8);
   await inlineField.fill("Sage reflection on sea ice.");
+  await page.evaluate(() => {
+    delete (window.visualViewport as unknown as { height?: number }).height;
+    window.visualViewport!.dispatchEvent(new Event("resize"));
+  });
   await island.getByRole("button", { name: "Save note", exact: true }).click();
   await expect(island).toHaveCount(0);
   await expect(page.getByText("Saved to notebook")).toBeVisible();
@@ -526,8 +543,21 @@ test("phone highlighting island and full-screen Stream Notebook flow", async ({
   await expect(notebook).toBeVisible();
   await expect(notebook).toContainText("Sage reflection on sea ice.");
 
-  // Write a standalone thought -> appears in stream and syncs cleanly.
+  // Write a standalone thought with keyboard raised -> composer and message track keyboard.
   const composer = notebook.getByRole("textbox", { name: "Write a note" });
+  await composer.focus();
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport!, "height", {
+      configurable: true,
+      value: window.innerHeight - 302,
+    });
+    window.visualViewport!.dispatchEvent(new Event("resize"));
+  });
+  const composerPill = notebook.locator("[data-composer-pill]");
+  await eventually(async () => {
+    const rect = (await composerPill.boundingBox())!;
+    return Math.round(rect.y + rect.height);
+  }).toBeLessThanOrEqual(844 - 302 - 8);
   await composer.fill("Standalone article thought.");
   await notebook
     .getByRole("button", { name: "Save note", exact: true })
@@ -535,6 +565,18 @@ test("phone highlighting island and full-screen Stream Notebook flow", async ({
   await expect(
     notebook.getByText("Standalone article thought.", { exact: true }),
   ).toBeVisible();
+  // Pinned stream keeps the new message clearly above the raised composer pill.
+  await eventually(async () => {
+    const msg = (await notebook
+      .locator(".asn-thought", { hasText: "Standalone article thought." })
+      .boundingBox())!;
+    const pill = (await composerPill.boundingBox())!;
+    return msg.y + msg.height <= pill.y;
+  }).toBe(true);
+  await page.evaluate(() => {
+    delete (window.visualViewport as unknown as { height?: number }).height;
+    window.visualViewport!.dispatchEvent(new Event("resize"));
+  });
 
   // Edit the standalone thought via context menu.
   await notebook

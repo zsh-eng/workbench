@@ -363,6 +363,24 @@ export function useSmoothKeyboard({
     container.addEventListener("focusin", handleFocusIn);
     container.addEventListener("focusout", handleFocusOut);
 
+    // Sync immediately if the container mounted with an already-focused field.
+    if (
+      container.contains(document.activeElement) &&
+      isTextField(document.activeElement)
+    ) {
+      const cached = readCachedKeyboardHeight(storageKeyPrefix);
+      const layoutHeight =
+        document.documentElement.clientHeight || window.innerHeight;
+      const live = Math.max(
+        0,
+        Math.round(layoutHeight - viewport.height - viewport.offsetTop),
+      );
+      const initial = live > 0 ? live : (cached ?? 0);
+      if (initial > 0) {
+        animateTo(initial, undefined, false);
+      }
+    }
+
     return () => {
       cancelAnimationFrame(focusOutFrame);
       stop();
