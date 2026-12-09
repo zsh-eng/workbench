@@ -30,6 +30,7 @@ import { fetchMissingText } from "./fetch-text";
 import { downloadNew } from "./offline";
 import { articleText, decodedImage, prefetch } from "./text";
 import { Session } from "./sync/session";
+import { LiftMenuHost } from "@workbench/elements/lift-menu";
 import { preloadSheet } from "./surface";
 import { Toaster } from "./ui";
 
@@ -191,6 +192,7 @@ function Root() {
       </ReadingDesk>
       <Palette />
       <Toaster />
+      <LiftMenuHost />
     </>
   );
 }

@@ -48,10 +48,13 @@
 
 /* Telegram's toast is dark on every theme. On a dark paper it is a step
    lighter than the page, with the page's own ink. */
-:root:is(.dark, .night, .flexoki-dark) .lift-toast {
+:root:is(.dark, .night, .flexoki-dark, [data-mode="dark"]) .lift-toast {
   --lift-toast-accent: var(--blue-line);
   --lift-toast-warning: var(--destructive);
-  background: color-mix(in srgb, var(--accent) 88%, transparent);
+  background: var(
+    --lift-toast-bg,
+    color-mix(in srgb, var(--accent) 88%, transparent)
+  );
   box-shadow: inset 0 0 0 0.5px
     color-mix(in srgb, var(--foreground) 12%, transparent);
   color: var(--foreground);

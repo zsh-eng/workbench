@@ -1,17 +1,33 @@
 import { Popover } from "@base-ui/react/popover";
-import { Copy, NotebookPen, StickyNote, Trash2 } from "lucide-react";
+import {
+  computeKeyboardDockLift,
+  useSmoothKeyboard,
+} from "@workbench/elements/keyboard";
+import {
+  ArrowUp,
+  Check,
+  Copy,
+  NotebookPen,
+  Palette,
+  PencilLine,
+  StickyNote,
+  Trash2,
+  X,
+} from "lucide-react";
 import {
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { createInk, type Ink } from "@workbench/arctic-web/ink";
 import { InkSwatches, type InkSwatch } from "@zsh-eng/text-highlighter/react";
+import { ArcticStreamNotebook } from "./ArcticStreamNotebook";
 import {
   COLOURS,
   clearPaint,
@@ -29,7 +45,7 @@ import {
 } from "./annotations";
 import type { Article } from "./articles";
 import { reportError, showToast, useDerived, useSession } from "./state";
-import { keyboardHeight, Sheet, useCompact } from "./surface";
+import { useCompact } from "./surface";
 import { Tip } from "./ui";
 import { Margin, useMarginRoom } from "./Margin";
 import type { Footnote } from "./typeset";
@@ -48,7 +64,14 @@ export function useAnnotations(articleURL?: string) {
 
 type Bar =
   | { mode: "selection"; range: Range }
-  | { mode: "passage"; id: string; note: boolean };
+  | { mode: "passage"; id: string; note: boolean; tools?: boolean };
+
+const INK_SOLID: Record<Colour, string> = {
+  yellow: "#e9b520",
+  sage: "#4bab6f",
+  rose: "#e5688c",
+  blue: "#38a4d1",
+};
 
 /** A passage gone to is drawn on again once the notes have closed. */
 const RETRACE_DELAY_MS = 300;
@@ -87,7 +110,12 @@ export function Passages({
   const [resolved, setResolved] = useState(() => new Map<string, Range>());
   const ranges = useRef(resolved);
   const [bar, setBar] = useState<Bar | null>(null);
+  const [pendingPassage, setPendingPassage] = useState<{
+    item: Annotation;
+    range: Range;
+  } | null>(null);
   const [focus, setFocus] = useState<string>();
+  const mobileComposerInputRef = useRef<HTMLTextAreaElement>(null);
   const pen = useRef<Ink | null>(null);
   // In a wide window notes sit in the margin (Margin.tsx), and the bar
   // opens a passage's card there instead of a field of its own.
@@ -198,7 +226,8 @@ export function Passages({
       if (!pressed) timer = setTimeout(check, 160);
     };
     const down = (event: PointerEvent) => {
-      if ((event.target as Element).closest?.(".passage-bar")) return;
+      if ((event.target as Element).closest?.(".passage-bar, .arctic-island"))
+        return;
       pressed = true;
     };
     const up = () => {
@@ -232,7 +261,10 @@ export function Passages({
     };
     const outside = (event: PointerEvent) => {
       const target = event.target as Element;
-      if (!target.closest(".passage-bar") && !root.contains(target))
+      if (
+        !target.closest(".passage-bar, .arctic-island") &&
+        !root.contains(target)
+      )
         setBar((current) => (current?.mode === "passage" ? null : current));
     };
     root.addEventListener("click", click);
@@ -281,12 +313,14 @@ export function Passages({
 
   const passage =
     bar?.mode === "passage"
-      ? annotations.find((item) => item.id === bar.id)
+      ? (annotations.find((item) => item.id === bar.id) ??
+        (pendingPassage?.item.id === bar.id ? pendingPassage.item : undefined))
       : undefined;
 
   async function highlight(colour: Colour, note = false) {
     const root = prose.current;
     if (bar?.mode !== "selection" || !root) return;
+    const savedRange = bar.range.cloneRange();
     const quote = quoteOf(root, bar.range);
     if (!quote) return;
     getSelection()?.removeAllRanges();
@@ -299,6 +333,9 @@ export function Passages({
       if (note && roomy) {
         setBar(null);
         setEditing(same.id);
+      } else if (note && compact) {
+        flushSync(() => setBar({ mode: "passage", id: same.id, note: true }));
+        mobileComposerInputRef.current?.focus({ preventScroll: true });
       } else setBar(note ? { mode: "passage", id: same.id, note: true } : null);
       await editAnnotation(session, same, {
         colour,
@@ -310,9 +347,23 @@ export function Passages({
     if (note && roomy) {
       setBar(null);
       setEditing(created.id);
+    } else if (note && compact) {
+      // Keep the passage & range available synchronously so iOS Safari opens
+      // the software keyboard within the tap event while IndexedDB writes.
+      flushSync(() => {
+        setPendingPassage({ item: created, range: savedRange });
+        setBar({ mode: "passage", id: created.id, note: true });
+      });
+      mobileComposerInputRef.current?.focus({ preventScroll: true });
     } else
       setBar(note ? { mode: "passage", id: created.id, note: true } : null);
-    await saveAnnotation(session, created).catch(reportError);
+    try {
+      await saveAnnotation(session, created);
+    } catch (error) {
+      reportError(error);
+    } finally {
+      setPendingPassage((cur) => (cur?.item.id === created.id ? null : cur));
+    }
   }
 
   async function remove(item: Annotation) {
@@ -343,7 +394,10 @@ export function Passages({
     bar?.mode === "selection"
       ? bar.range
       : bar?.mode === "passage"
-        ? resolved.get(bar.id)
+        ? (resolved.get(bar.id) ??
+          (pendingPassage?.item.id === bar.id
+            ? pendingPassage.range
+            : undefined))
         : undefined;
   const showBar = !!bar && !!range && (bar.mode !== "passage" || !!passage);
   const text = showBar
@@ -381,99 +435,149 @@ export function Passages({
       )}
       {showBar &&
         createPortal(
-          <FloatingBar range={range}>
-            <div className="passage-row">
-              <InkSwatches
-                swatches={ARCTIC_SWATCHES}
-                label="Highlight colour"
-                className="colours"
-                buttonClassName="colour"
-                keepSelection
-                isChosen={(colour) =>
-                  Boolean(
-                    passage?.isHighlighted &&
-                    (passage.colour ?? "yellow") === colour,
-                  )
+          compact ? (
+            <MobilePassageIsland
+              bar={bar}
+              passage={passage}
+              text={text}
+              inputRef={mobileComposerInputRef}
+              onHighlight={(colour) =>
+                passage
+                  ? void editAnnotation(session, passage, {
+                      colour,
+                      isHighlighted: true,
+                    }).catch(reportError)
+                  : void highlight(colour)
+              }
+              onOpenComposer={() => {
+                if (passage) {
+                  flushSync(() =>
+                    setBar({ mode: "passage", id: passage.id, note: true }),
+                  );
+                  const input = mobileComposerInputRef.current;
+                  if (input) {
+                    input.focus({ preventScroll: true });
+                    const end = input.value.length;
+                    input.setSelectionRange(end, end);
+                  }
+                } else {
+                  void highlight("yellow", true);
                 }
-                nameOf={(colour) => `Highlight ${colour}`}
-                onChoose={(colour) =>
-                  passage
-                    ? void editAnnotation(session, passage, {
-                        colour,
-                        isHighlighted: true,
-                      }).catch(reportError)
-                    : void highlight(colour)
+              }}
+              onShowTools={() => {
+                if (passage) {
+                  setBar({
+                    mode: "passage",
+                    id: passage.id,
+                    note: false,
+                    tools: true,
+                  });
                 }
-              />
-              <span className="passage-rule" />
-              <Tip label={passage?.note ? "Edit note" : "Add a note"}>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="Note"
-                  aria-expanded={bar.mode === "passage" && bar.note}
-                  onPointerDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    if (passage && roomy) {
-                      setBar(null);
-                      setEditing(passage.id);
-                    } else if (passage)
-                      setBar({
-                        mode: "passage",
-                        id: passage.id,
-                        note: !(bar.mode === "passage" && bar.note),
-                      });
-                    else void highlight("yellow", true);
-                  }}
-                >
-                  <StickyNote size={17} />
-                </button>
-              </Tip>
-              <Tip label="Copy">
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label="Copy"
-                  onPointerDown={(event) => event.preventDefault()}
-                  onClick={() =>
-                    void navigator.clipboard.writeText(text).then(
-                      () => showToast("Copied"),
-                      () => showToast("Arctic could not copy the text."),
+              }}
+              onSaveNote={async (noteText, silent = false) => {
+                if (!passage) return false;
+                const hadNote = Boolean(passage.note.trim());
+                try {
+                  await editAnnotation(session, passage, { note: noteText });
+                } catch (error) {
+                  reportError(error);
+                  return false;
+                }
+                if (!silent) {
+                  setBar(null);
+                  showToast(
+                    noteText
+                      ? hadNote
+                        ? "Note updated"
+                        : "Saved to notebook"
+                      : "Note cleared",
+                  );
+                }
+                return true;
+              }}
+              onRemove={() => passage && void remove(passage)}
+              onClose={() => setBar(null)}
+            />
+          ) : (
+            <FloatingBar range={range}>
+              <div className="passage-row">
+                <InkSwatches
+                  swatches={ARCTIC_SWATCHES}
+                  label="Highlight colour"
+                  className="colours"
+                  buttonClassName="colour"
+                  keepSelection
+                  isChosen={(colour) =>
+                    Boolean(
+                      passage?.isHighlighted &&
+                      (passage.colour ?? "yellow") === colour,
                     )
                   }
-                >
-                  <Copy size={16} />
-                </button>
-              </Tip>
-              {passage && (
-                <Tip label="Remove">
+                  nameOf={(colour) => `Highlight ${colour}`}
+                  onChoose={(colour) =>
+                    passage
+                      ? void editAnnotation(session, passage, {
+                          colour,
+                          isHighlighted: true,
+                        }).catch(reportError)
+                      : void highlight(colour)
+                  }
+                />
+                <span className="passage-rule" />
+                <Tip label={passage?.note ? "Edit note" : "Add a note"}>
                   <button
                     type="button"
                     className="icon-button"
-                    aria-label="Remove"
-                    onClick={() => void remove(passage)}
+                    aria-label="Note"
+                    aria-expanded={bar.mode === "passage" && bar.note}
+                    onPointerDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      if (passage && roomy) {
+                        setBar(null);
+                        setEditing(passage.id);
+                      } else if (passage)
+                        setBar({
+                          mode: "passage",
+                          id: passage.id,
+                          note: !(bar.mode === "passage" && bar.note),
+                        });
+                      else void highlight("yellow", true);
+                    }}
                   >
-                    <Trash2 size={16} />
+                    <StickyNote size={17} />
                   </button>
                 </Tip>
-              )}
-            </div>
-            {!roomy &&
-              passage &&
-              bar.mode === "passage" &&
-              (bar.note || passage.note) && (
-                <NoteEditor
-                  key={passage.id}
-                  value={passage.note}
-                  autoFocus={bar.mode === "passage" && bar.note}
-                  onSave={(note) =>
-                    void editAnnotation(session, passage, { note }).catch(
-                      reportError,
-                    )
-                  }
-                />
-              )}
-          </FloatingBar>,
+                <CopyIconButton text={text} />
+                {passage && (
+                  <Tip label="Remove">
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="Remove"
+                      onClick={() => void remove(passage)}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </Tip>
+                )}
+              </div>
+              {!roomy &&
+                passage &&
+                bar.mode === "passage" &&
+                (bar.note || passage.note) && (
+                  <NoteEditor
+                    key={passage.id}
+                    value={passage.note}
+                    autoFocus={bar.mode === "passage" && bar.note}
+                    onSave={(note) =>
+                      void editAnnotation(session, passage, { note }).catch(
+                        reportError,
+                      )
+                    }
+                  />
+                )}
+            </FloatingBar>
+          ),
           document.body,
         )}
     </>
@@ -592,6 +696,332 @@ function Minimap({
   );
 }
 
+/** Copy button with brief in-place checkmark feedback. */
+function CopyIconButton({ text, size = 16 }: { text: string; size?: number }) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef(0);
+  useEffect(() => () => window.clearTimeout(timerRef.current), []);
+  return (
+    <Tip label={copied ? "Copied" : "Copy"}>
+      <button
+        type="button"
+        className="icon-button"
+        aria-label="Copy"
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={() =>
+          void navigator.clipboard.writeText(text).then(
+            () => {
+              setCopied(true);
+              window.clearTimeout(timerRef.current);
+              timerRef.current = window.setTimeout(
+                () => setCopied(false),
+                1400,
+              );
+            },
+            () => showToast("Arctic could not copy the text."),
+          )
+        }
+      >
+        {copied ? (
+          <Check size={size} strokeWidth={2.4} />
+        ) : (
+          <Copy size={size} />
+        )}
+      </button>
+    </Tip>
+  );
+}
+
+/**
+ * Liquid Glass Notes Island for compact / phone reading:
+ * - Selection or bare highlight: ink swatches, Copy, Note, and Remove.
+ * - Noted highlight: calm note card with Edit, Copy, Palette, Remove, Close.
+ * - Composing: multiline glass composer locked smoothly to the keyboard via
+ *   `@workbench/elements/keyboard`.
+ */
+function MobilePassageIsland({
+  bar,
+  passage,
+  text,
+  inputRef,
+  onHighlight,
+  onOpenComposer,
+  onShowTools,
+  onSaveNote,
+  onRemove,
+  onClose,
+}: {
+  bar: Bar;
+  passage: Annotation | undefined;
+  text: string;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  onHighlight: (colour: Colour) => void;
+  onOpenComposer: () => void;
+  onShowTools: () => void;
+  onSaveNote: (note: string, silent?: boolean) => Promise<boolean>;
+  onRemove: () => void;
+  onClose: () => void;
+}) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [container, setContainer] = useState<HTMLElement | null>(null);
+  const [safeBottomPx, setSafeBottomPx] = useState(14);
+  const [draft, setDraft] = useState(passage?.note ?? "");
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const isCompose = bar.mode === "passage" && bar.note;
+  const isComposeRef = useRef(isCompose);
+  isComposeRef.current = isCompose;
+  const explicitExitRef = useRef(false);
+  const saveNoteRef = useRef(onSaveNote);
+  saveNoteRef.current = onSaveNote;
+  const showNoteCard =
+    bar.mode === "passage" &&
+    !bar.note &&
+    !bar.tools &&
+    Boolean(passage?.note.trim());
+
+  // Sync draft when switching passage or opening composer.
+  const passageId = passage?.id;
+  const passageNote = passage?.note ?? "";
+  const savedNoteRef = useRef(passageNote);
+  savedNoteRef.current = passageNote;
+  useEffect(() => {
+    explicitExitRef.current = false;
+    setDraft(passageNote);
+  }, [passageId, passageNote]);
+
+  // Flush unsaved draft on accidental outside tap so typing is never silently lost.
+  useEffect(
+    () => () => {
+      if (!isComposeRef.current || explicitExitRef.current) return;
+      const next = draftRef.current.trim();
+      if (next && next !== savedNoteRef.current.trim()) {
+        void saveNoteRef.current(next, true);
+      }
+    },
+    [],
+  );
+
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    const pad = parseFloat(getComputedStyle(wrap).paddingBottom);
+    if (Number.isFinite(pad) && pad > 0) setSafeBottomPx(Math.round(pad));
+  }, []);
+
+  const keyboard = useSmoothKeyboard({
+    container,
+    simulated: false,
+    storageKeyPrefix: "arctic-kb-height",
+    resetWindowScroll: false,
+  });
+
+  useEffect(() => {
+    return keyboard.subscribe((height) => {
+      const wrap = wrapRef.current;
+      if (!wrap) return;
+      const lift = computeKeyboardDockLift(height, 302, safeBottomPx);
+      wrap.style.transform =
+        lift > 0.5 ? `translate3d(0, ${-Math.round(lift)}px, 0)` : "";
+    });
+  }, [keyboard, safeBottomPx]);
+
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!isCompose || !el) return;
+    el.style.height = "20px";
+    const natural = el.scrollHeight;
+    el.style.height = `${Math.min(Math.max(natural, 20), 120)}px`;
+    el.style.overflowY = natural > 120 ? "auto" : "hidden";
+  }, [draft, isCompose, inputRef]);
+
+  const accent = passage
+    ? INK_SOLID[passage.colour ?? "yellow"]
+    : "var(--fg-2)";
+  const trimmed = draft.trim();
+  const hasExistingNote = Boolean(passage?.note.trim());
+  const canSave =
+    (trimmed.length > 0 || hasExistingNote) &&
+    trimmed !== (passage?.note.trim() ?? "");
+  const showSaveBtn = hasExistingNote || trimmed.length > 0;
+
+  const submit = async () => {
+    if (!canSave) return;
+    explicitExitRef.current = true;
+    const ok = await onSaveNote(trimmed);
+    if (!ok) explicitExitRef.current = false;
+  };
+
+  return (
+    <div ref={wrapRef} className="arctic-island-wrap">
+      <div
+        ref={setContainer}
+        role="dialog"
+        aria-label="Passage"
+        className="arctic-island asn-glass"
+      >
+        {isCompose && passage ? (
+          <div className="arctic-island-composer">
+            {passage.quote && (
+              <div
+                className="arctic-island-quote-strip"
+                style={{ "--reply-ink": accent } as CSSProperties}
+              >
+                <span aria-hidden className="arctic-island-quote-bar" />
+                <p className="arctic-island-quote-text">
+                  {passage.quote.exact}
+                </p>
+                <button
+                  type="button"
+                  aria-label="Close note"
+                  onPointerDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    explicitExitRef.current = true;
+                    onClose();
+                  }}
+                  className="asn-banner-close"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+            <div className="asn-pill-inner">
+              <textarea
+                ref={inputRef}
+                rows={1}
+                enterKeyHint="enter"
+                aria-label={hasExistingNote ? "Edit note" : "Write a note"}
+                placeholder="Write a note…"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    (event.metaKey || event.ctrlKey) &&
+                    !event.nativeEvent.isComposing
+                  ) {
+                    event.preventDefault();
+                    void submit();
+                  }
+                }}
+                className="asn-textarea"
+              />
+              <button
+                type="button"
+                aria-label={hasExistingNote ? "Save changes" : "Save note"}
+                disabled={!canSave}
+                data-hidden={!showSaveBtn}
+                onPointerDown={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => void submit()}
+                className="asn-send-btn"
+              >
+                {hasExistingNote ? (
+                  <Check size={17} strokeWidth={2.6} />
+                ) : (
+                  <ArrowUp size={17} strokeWidth={2.5} />
+                )}
+              </button>
+            </div>
+          </div>
+        ) : showNoteCard && passage ? (
+          <section aria-label="Note" className="arctic-island-note-card">
+            <p className="arctic-island-note-body">{passage.note}</p>
+            <footer className="arctic-island-note-foot">
+              <span>
+                {new Date(
+                  passage.updatedAt || passage.createdAt,
+                ).toLocaleDateString(undefined, {
+                  day: "numeric",
+                  month: "short",
+                })}
+              </span>
+              <span style={{ flex: 1 }} />
+              <button
+                type="button"
+                className="arctic-island-note-edit"
+                onClick={onOpenComposer}
+              >
+                <PencilLine size={14} />
+                Edit
+              </button>
+              <CopyIconButton text={text} size={15} />
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Show highlight tools"
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={onShowTools}
+              >
+                <Palette size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Remove"
+                onClick={onRemove}
+              >
+                <Trash2 size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Close note"
+                onClick={onClose}
+              >
+                <X size={15} />
+              </button>
+            </footer>
+          </section>
+        ) : (
+          <div className="arctic-island-tools">
+            <InkSwatches
+              swatches={ARCTIC_SWATCHES}
+              label="Highlight colour"
+              className="colours"
+              buttonClassName="colour"
+              keepSelection
+              isChosen={(colour) =>
+                Boolean(
+                  passage?.isHighlighted &&
+                  (passage.colour ?? "yellow") === colour,
+                )
+              }
+              nameOf={(colour) => `Highlight ${colour}`}
+              onChoose={onHighlight}
+            />
+            <span className="passage-rule" />
+            <CopyIconButton text={text} size={17} />
+            <button
+              type="button"
+              aria-label="Note"
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={onOpenComposer}
+              className="arctic-island-note-btn"
+            >
+              <PencilLine size={15} />
+              <span>Note</span>
+            </button>
+            {passage && (
+              <button
+                type="button"
+                className="icon-button"
+                aria-label="Remove"
+                onClick={onRemove}
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** A bar above the passage (below it on touch screens, where the system menu is above). */
 function FloatingBar({
   range,
@@ -601,23 +1031,12 @@ function FloatingBar({
   children: ReactNode;
 }) {
   const element = useRef<HTMLDivElement>(null);
-  const compact = useCompact();
   useLayoutEffect(() => {
     let frame = 0;
     const place = () => {
       frame = 0;
       const bar = element.current;
       if (!bar) return;
-      // A phone docks the bar at the bottom, in the toolbar's place, clear of
-      // the system's own selection menu. It rides above the keyboard.
-      if (compact) {
-        const keyboard = keyboardHeight();
-        bar.style.transform = keyboard
-          ? `translateY(${-Math.round(keyboard)}px)`
-          : "";
-        bar.style.visibility = "";
-        return;
-      }
       const rects = [...range.getClientRects()];
       const first = rects[0];
       const last = rects.at(-1);
@@ -659,14 +1078,13 @@ function FloatingBar({
       window.visualViewport?.removeEventListener("scroll", schedule);
       observer.disconnect();
     };
-  }, [range, compact]);
+  }, [range]);
   return (
     <div
       className="passage-bar"
       ref={element}
       role="dialog"
       aria-label="Passage"
-      data-docked={compact || undefined}
     >
       {children}
     </div>
@@ -719,9 +1137,8 @@ function NoteEditor({
 }
 
 /**
- * The article's passages in reading order, and a note on the whole article:
- * a sheet on phones, resting at half height so the page shows above it, and
- * a popover elsewhere.
+ * The article's notebook: full-screen pushed Stream Notebook on phones, and
+ * an upgraded multi-note popover on desktop.
  */
 export function NotesPanel({
   article,
@@ -731,7 +1148,8 @@ export function NotesPanel({
   onReveal: (id: string) => void;
 }) {
   const compact = useCompact();
-  const count = useAnnotations(article.url).filter((item) => item.quote).length;
+  const annotations = useAnnotations(article.url);
+  const count = annotations.length;
   const [open, setOpen] = useState(false);
   const reveal = (id: string) => {
     setOpen(false);
@@ -752,18 +1170,13 @@ export function NotesPanel({
     return (
       <>
         {trigger}
-        <Sheet
-          isOpen={open}
-          onOpenChange={setOpen}
-          title="Notes"
-          heading
-          snapPoints={["min(55dvh, 100%)"]}
-          fit
-        >
-          <div className="notes-panel">
-            <NotesContent article={article} onReveal={reveal} />
-          </div>
-        </Sheet>
+        <ArcticStreamNotebook
+          open={open}
+          onClose={() => setOpen(false)}
+          article={article}
+          annotations={annotations}
+          onReveal={reveal}
+        />
       </>
     );
   return (
@@ -773,9 +1186,12 @@ export function NotesPanel({
       </Tip>
       <Popover.Portal>
         <Popover.Positioner className="popup-layer" sideOffset={8} align="end">
-          <Popover.Popup className="menu notes-panel">
-            <h2>Notes</h2>
-            <NotesContent article={article} onReveal={reveal} />
+          <Popover.Popup className="menu notes-panel notes-panel-stream">
+            <DesktopNotesContent
+              article={article}
+              annotations={annotations}
+              onReveal={reveal}
+            />
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -783,66 +1199,227 @@ export function NotesPanel({
   );
 }
 
-function NotesContent({
+function DesktopNotesContent({
   article,
+  annotations,
   onReveal,
 }: {
   article: Article;
+  annotations: Annotation[];
   onReveal: (id: string) => void;
 }) {
   const session = useSession();
-  const annotations = useAnnotations(article.url);
-  const passages = annotations
-    .filter((item) => item.quote)
-    .sort((a, b) => a.quote!.start - b.quote!.start);
-  const articleNote = annotations.find((item) => !item.quote);
-  // The first save creates the note; later saves before it syncs edit it.
-  const created = useRef<Annotation | undefined>(undefined);
+  const [order, setOrder] = useState<"reading" | "time">("reading");
+  const [draft, setDraft] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const ordered = useMemo(() => {
+    if (order === "time") {
+      return [...annotations].sort(
+        (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
+      );
+    }
+    return [...annotations].sort((a, b) => {
+      const aStart = a.quote?.start ?? Number.MAX_SAFE_INTEGER;
+      const bStart = b.quote?.start ?? Number.MAX_SAFE_INTEGER;
+      if (aStart !== bStart) return aStart - bStart;
+      return a.createdAt - b.createdAt || a.id.localeCompare(b.id);
+    });
+  }, [annotations, order]);
+
+  useLayoutEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "20px";
+    const natural = el.scrollHeight;
+    el.style.height = `${Math.min(Math.max(natural, 20), 100)}px`;
+    el.style.overflowY = natural > 100 ? "auto" : "hidden";
+  }, [draft]);
+
+  const sendThought = async () => {
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    const created = newAnnotation(article.url, {
+      note: trimmed,
+      isHighlighted: false,
+      colour: undefined,
+    });
+    try {
+      await saveAnnotation(session, created);
+      setDraft("");
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const removeItem = async (item: Annotation) => {
+    await editAnnotation(session, item, { deletedAt: Date.now() }).catch(
+      reportError,
+    );
+    const noun = item.quote ? "highlight" : "note";
+    showToast(
+      (count) =>
+        count === 1
+          ? `${item.quote ? "Highlight" : "Note"} deleted`
+          : `${count} ${noun}s deleted`,
+      {
+        label: "Undo",
+        run: () =>
+          void saveAnnotation(session, {
+            ...item,
+            deletedAt: undefined,
+            updatedAt: Date.now(),
+          }).catch(reportError),
+        done: "Restored",
+      },
+      { key: `delete-${noun}` },
+    );
+  };
+
+  const trimmed = draft.trim();
+
   return (
     <>
-      <NoteEditor
-        value={articleNote?.note ?? ""}
-        placeholder="A note on this article"
-        onSave={(note) => {
-          const existing = articleNote ?? created.current;
-          const next = existing
-            ? { ...existing, note, updatedAt: Date.now() }
-            : newAnnotation(article.url, {
-                note,
-                isHighlighted: false,
-                colour: undefined,
-              });
-          created.current = next;
-          void saveAnnotation(session, next).catch(reportError);
-        }}
-      />
-      {passages.length === 0 ? (
-        <p className="notes-empty">
-          Select text to highlight it or add a note. Highlights sync to your
-          account.
-        </p>
-      ) : (
-        <ol className="passages">
-          {passages.map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                className="passage"
-                onClick={() => onReveal(item.id)}
-              >
-                <blockquote
-                  data-colour={
-                    item.isHighlighted ? (item.colour ?? "yellow") : undefined
-                  }
-                >
-                  {item.quote!.exact}
-                </blockquote>
-                {item.note && <p>{item.note}</p>}
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
+      <div className="notes-panel-head">
+        <h2>
+          Notes
+          {annotations.length > 0 && (
+            <span className="notes-panel-head-count">{annotations.length}</span>
+          )}
+        </h2>
+        <div className="notes-panel-order" role="group" aria-label="Sort order">
+          <button
+            type="button"
+            data-active={order === "reading"}
+            aria-pressed={order === "reading"}
+            onClick={() => setOrder("reading")}
+          >
+            In article
+          </button>
+          <button
+            type="button"
+            data-active={order === "time"}
+            aria-pressed={order === "time"}
+            onClick={() => setOrder("time")}
+          >
+            Stream
+          </button>
+        </div>
+      </div>
+
+      <div className="notes-panel-list">
+        {ordered.length === 0 ? (
+          <p className="notes-empty">
+            Select text to highlight it or write a thought below. Notes sync to
+            your account.
+          </p>
+        ) : (
+          <ol className="passages" style={{ marginTop: 0 }}>
+            {ordered.map((item) =>
+              item.quote ? (
+                <li key={item.id}>
+                  <button
+                    type="button"
+                    className="passage"
+                    onClick={() => onReveal(item.id)}
+                  >
+                    <blockquote
+                      data-colour={
+                        item.isHighlighted
+                          ? (item.colour ?? "yellow")
+                          : undefined
+                      }
+                    >
+                      {item.quote.exact}
+                    </blockquote>
+                    {item.note && <p>{item.note}</p>}
+                  </button>
+                </li>
+              ) : (
+                <li key={item.id} className="notes-panel-thought">
+                  <p>{item.note}</p>
+                  <div className="notes-panel-entry-actions">
+                    <time>
+                      {new Date(item.createdAt).toLocaleDateString(undefined, {
+                        day: "numeric",
+                        month: "short",
+                      })}
+                    </time>
+                    <span className="notes-panel-action-row">
+                      <button
+                        type="button"
+                        aria-label="Copy note"
+                        className="notes-panel-mini-btn"
+                        onClick={() =>
+                          void navigator.clipboard
+                            .writeText(item.note)
+                            .then(() => showToast("Copied"))
+                            .catch(() => {})
+                        }
+                      >
+                        <Copy size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Delete note"
+                        data-danger="true"
+                        className="notes-panel-mini-btn"
+                        onClick={() => void removeItem(item)}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </span>
+                  </div>
+                </li>
+              ),
+            )}
+          </ol>
+        )}
+      </div>
+
+      <div className="notes-panel-composer">
+        <div
+          className="asn-pill"
+          style={{
+            background: "var(--fill)",
+            boxShadow: "inset 0 0 0 0.5px var(--edge)",
+          }}
+        >
+          <div className="asn-pill-inner">
+            <textarea
+              ref={inputRef}
+              rows={1}
+              aria-label="Write a note on this article"
+              placeholder="Write a thought…"
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  (event.metaKey || event.ctrlKey) &&
+                  !event.nativeEvent.isComposing
+                ) {
+                  event.preventDefault();
+                  if (trimmed) void sendThought();
+                }
+              }}
+              className="asn-textarea"
+              style={{ fontSize: "14px" }}
+            />
+            <button
+              type="button"
+              aria-label="Save note"
+              disabled={!trimmed}
+              data-hidden={!trimmed}
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => void sendThought()}
+              className="asn-send-btn"
+            >
+              <ArrowUp size={16} strokeWidth={2.5} />
+            </button>
+          </div>
+        </div>
+      </div>
     </>
   );
 }

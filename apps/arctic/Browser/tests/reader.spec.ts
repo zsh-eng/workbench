@@ -462,3 +462,157 @@ test("a long read opens as a feature, under its site's name, with an initial, an
   await expect(page.locator(".sidenote")).toHaveCount(0);
   await expect(page.locator("#footnotes")).toBeVisible();
 });
+
+test("phone highlighting island and full-screen Stream Notebook flow", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const floe = article("https://example.com/mobile-stream", {
+    title: "Mobile Arctic Stream",
+  });
+  await phone(context.request).push(floe.records);
+  await addText(context.request, floe, paragraphs(12));
+  await page.goto("/");
+  await expect(page.locator(".card[data-copy]")).toHaveCount(1);
+  await page.locator(TITLE, { hasText: "Mobile Arctic Stream" }).click();
+  await expect(page.locator(".prose")).toContainText("Paragraph 12.");
+
+  // Select text -> Liquid Glass Notes Island offers swatches & Note.
+  await page.evaluate(() => {
+    const text = document.querySelectorAll(".prose p")[1]!.firstChild!;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, "Paragraph 2. Sea ice forms".length);
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(range);
+  });
+  const island = page.locator(".arctic-island");
+  await expect(island).toBeVisible();
+  await island.getByRole("button", { name: "Highlight sage" }).click();
+
+  // Tap the highlight -> tap Note -> save via inline Liquid Glass composer.
+  const strokeOfSage = () =>
+    page.evaluate(() => {
+      const ink = document.querySelector(
+        '.passage-ink .arctic-ink[style*="--hl-ink-sage"]',
+      );
+      const rect = ink?.parentElement?.getBoundingClientRect();
+      return rect ? { x: rect.left + 20, y: rect.top + rect.height / 2 } : null;
+    });
+  await eventually(async () => (await strokeOfSage()) !== null).toBe(true);
+  const box = (await strokeOfSage())!;
+  await page.mouse.click(box.x, box.y);
+  await island.getByRole("button", { name: "Note", exact: true }).click();
+  const inlineField = island.getByRole("textbox", { name: "Write a note" });
+  await inlineField.fill("Sage reflection on sea ice.");
+  await island.getByRole("button", { name: "Save note", exact: true }).click();
+  await expect(island).toHaveCount(0);
+  await expect(page.getByText("Saved to notebook")).toBeVisible();
+
+  // Tapping the noted highlight shows the Note Card Island with Edit / Palette / Remove.
+  await page.mouse.click(box.x, box.y);
+  await expect(island.getByRole("region", { name: "Note" })).toContainText(
+    "Sage reflection on sea ice.",
+  );
+  await island.getByRole("button", { name: "Close note" }).click();
+
+  // Open full-screen pushed Stream Notebook from the phone dock.
+  await page
+    .getByRole("toolbar", { name: "Article" })
+    .getByRole("button", { name: "Notes" })
+    .click();
+  const notebook = page.getByRole("dialog", { name: "Notebook", exact: true });
+  await expect(notebook).toBeVisible();
+  await expect(notebook).toContainText("Sage reflection on sea ice.");
+
+  // Write a standalone thought -> appears in stream and syncs cleanly.
+  const composer = notebook.getByRole("textbox", { name: "Write a note" });
+  await composer.fill("Standalone article thought.");
+  await notebook
+    .getByRole("button", { name: "Save note", exact: true })
+    .click();
+  await expect(
+    notebook.getByText("Standalone article thought.", { exact: true }),
+  ).toBeVisible();
+
+  // Edit the standalone thought via context menu.
+  await notebook
+    .getByText("Standalone article thought.", { exact: true })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const editor = notebook.getByRole("textbox", { name: "Edit note" });
+  await editor.fill("Revised standalone thought.");
+  await notebook
+    .getByRole("button", { name: "Save changes", exact: true })
+    .click();
+  await expect(
+    notebook.getByText("Revised standalone thought.", { exact: true }),
+  ).toBeVisible();
+
+  // Dismiss keyboard by tapping the stream backdrop, then touch long-press invokes <LiftMenuHost />.
+  await notebook
+    .locator("[data-stream-scroll]")
+    .click({ position: { x: 195, y: 140 } });
+  const thoughtCard = notebook.locator(".asn-thought", {
+    hasText: "Revised standalone thought.",
+  });
+  const cardBox = (await thoughtCard.boundingBox())!;
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      {
+        x: Math.round(cardBox.x + cardBox.width / 2),
+        y: Math.round(cardBox.y + cardBox.height / 2),
+        id: 1,
+      },
+    ],
+  });
+  const liftMenu = page.locator(".lift-menu");
+  await expect(liftMenu).toBeVisible();
+  await cdp.send("Input.dispatchTouchEvent", {
+    type: "touchEnd",
+    touchPoints: [],
+  });
+  await liftMenu.getByRole("menuitem", { name: "Copy", exact: true }).click();
+  await expect(liftMenu).toHaveCount(0);
+  await expect(page.getByText("Copied to clipboard")).toBeVisible();
+  await eventually(() =>
+    thoughtCard.evaluate((node) => getComputedStyle(node).visibility),
+  ).toBe("visible");
+
+  // Filter by Quotes hides the standalone thought, Reset restores both.
+  await notebook
+    .getByRole("button", { name: "Sort and filter notebook" })
+    .click();
+  await notebook.locator('[data-kind-filter="quotes"]').click();
+  await expect(
+    notebook.getByText("Revised standalone thought.", { exact: true }),
+  ).toHaveCount(0);
+  await expect(notebook).toContainText("Sage reflection on sea ice.");
+  await notebook.getByRole("button", { name: "Reset" }).click();
+  await notebook
+    .getByRole("button", { name: "Sort and filter notebook" })
+    .click();
+  await expect(
+    notebook.getByText("Revised standalone thought.", { exact: true }),
+  ).toBeVisible();
+
+  // Delete + Undo restores the standalone thought.
+  await notebook
+    .getByText("Revised standalone thought.", { exact: true })
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+  await expect(
+    notebook.getByText("Revised standalone thought.", { exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(
+    notebook.getByText("Revised standalone thought.", { exact: true }),
+  ).toBeVisible();
+
+  // Jump button closes Notebook and returns to the highlighted passage.
+  await notebook.locator("[data-entry-jump]").first().click();
+  await expect(notebook).toHaveCount(0);
+});

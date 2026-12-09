@@ -35,7 +35,7 @@
   will-change: opacity;
 }
 
-:root:is(.dark, .night, .flexoki-dark) .lift-menu-backdrop {
+:root:is(.dark, .night, .flexoki-dark, [data-mode="dark"]) .lift-menu-backdrop {
   background: rgb(0 0 0 / 0.5);
 }
 

@@ -191,8 +191,16 @@ function Page({
       const target = event.target as HTMLElement;
       // A sheet, menu, or popover takes the keys while it is open, even
       // before focus moves into it; Escape closes it, not the article.
-      if (document.querySelector(".detent-sheet-overlay")) return;
-      if (key === "escape" && document.querySelector(".menu, .passage-bar"))
+      if (
+        document.querySelector(
+          ".detent-sheet-overlay, [data-arctic-stream-notebook]",
+        )
+      )
+        return;
+      if (
+        key === "escape" &&
+        document.querySelector(".menu, .passage-bar, .arctic-island")
+      )
         return;
       // Size keys also work in the text panel, where their changes show.
       const sizing =
@@ -628,7 +636,11 @@ function ReaderBar({
       const y = window.scrollY;
       // A sheet holds the page still; its scrolls are not the reader's. The
       // bars come back when it closes.
-      if (document.querySelector(".detent-sheet-overlay")) {
+      if (
+        document.querySelector(
+          ".detent-sheet-overlay, [data-arctic-stream-notebook]",
+        )
+      ) {
         covered = true;
         last = y;
         return;

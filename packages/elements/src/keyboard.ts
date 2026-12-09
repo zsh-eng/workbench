@@ -93,6 +93,13 @@ export interface SmoothKeyboardOptions {
   reducedMotion?: boolean;
   /** Optional localStorage prefix for per-orientation keyboard height cache. */
   storageKeyPrefix?: string;
+  /**
+   * Reset Safari's transient document pan (`window.scrollTo(0, 0)`) when
+   * `visualViewport.offsetTop > 0` while typing. Leave `true` (default) for
+   * apps that scroll an internal container; set `false` on document-scrolling
+   * pages so focusing an input never resets `window.scrollY`.
+   */
+  resetWindowScroll?: boolean;
   /** Called right before the keyboard begins animating toward open or close. */
   onTransitionStart?: (targetHeight: number) => void;
   /** Called once the keyboard motion settles at its target height. */
@@ -133,6 +140,7 @@ export function useSmoothKeyboard({
   simulated = false,
   reducedMotion = false,
   storageKeyPrefix = STORAGE_PREFIX,
+  resetWindowScroll = true,
   onTransitionStart,
   onTransitionEnd,
 }: SmoothKeyboardOptions): SmoothKeyboardHandle {
@@ -241,7 +249,8 @@ export function useSmoothKeyboard({
         container.contains(document.activeElement) &&
         isTextField(document.activeElement);
 
-      const hadSafariPan = viewport.offsetTop > 0 && activeInside;
+      const hadSafariPan =
+        resetWindowScroll && viewport.offsetTop > 0 && activeInside;
       if (hadSafariPan) {
         window.scrollTo(0, 0);
       }
@@ -365,7 +374,15 @@ export function useSmoothKeyboard({
       container.removeEventListener("focusin", handleFocusIn);
       container.removeEventListener("focusout", handleFocusOut);
     };
-  }, [simulated, container, storageKeyPrefix, animateTo, stop, emitHeight]);
+  }, [
+    simulated,
+    container,
+    storageKeyPrefix,
+    resetWindowScroll,
+    animateTo,
+    stop,
+    emitHeight,
+  ]);
 
   return useMemo(
     () => ({ getHeight, getVelocity, setHeight, subscribe, animateTo, stop }),
