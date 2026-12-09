@@ -701,7 +701,7 @@ export interface InteractiveKeyboardDismissOptions {
   getHeight: () => number;
   setHeight: (next: number) => void;
   stopAnimation: () => void;
-  onScrubStart: () => void;
+  onScrubStart?: () => void;
   onDismiss: (velocity?: number) => void;
   onSnapBack: (targetHeight: number, velocity?: number) => void;
 }
@@ -783,7 +783,7 @@ export function useInteractiveKeyboardDismiss({
             return;
           }
           stopAnimation();
-          onScrubStart();
+          onScrubStart?.();
         } else {
           return;
         }
