@@ -6,10 +6,10 @@ import {
 } from "@workbench/elements/spring";
 
 /**
- * Flies a copy of saved words from where they were into a mark: the words
- * shrink to a dot of the mark's colour along a short arc, and the mark
- * takes over as they land. The copy is decoration: it ignores taps and
- * is hidden from assistive technology. Returns a cancel.
+ * Flies a lightweight GPU-composited pill of saved words from the composer
+ * into the confirmation mark along a curved dual-spring arc, fading smoothly
+ * as the checkmark circle takes over with zero layout thrash or overlap flash.
+ * Returns a cancel.
  */
 export function flyWords(
   from: { rect: DOMRect; text: string },
@@ -18,69 +18,99 @@ export function flyWords(
 ): () => void {
   let ghost: HTMLDivElement | null = null;
   let landing = 0;
+  let arrived = false;
+  const finishArrive = () => {
+    if (arrived) return;
+    arrived = true;
+    onArrive();
+  };
   // The island settles its place in this frame; measure the mark after it.
   const frame = requestAnimationFrame(() => {
-    const to = target.getBoundingClientRect();
+    const rawTo = target.getBoundingClientRect();
     const box = from.rect;
-    if (!to.width || !box.width) return onArrive();
-    const height = Math.min(box.height, 56);
+    if (!rawTo.width || !box.width) return finishArrive();
+
+    // Compensate for any in-flight entrance translateY on the outer island wrapper
+    // so the ghost lands at the mark's true settled position, never 16px below it.
+    let entranceOffsetY = 0;
+    const islandWrapper = target.closest<HTMLElement>("[data-notes-island]");
+    if (islandWrapper) {
+      const transform = getComputedStyle(islandWrapper).transform;
+      if (transform && transform !== "none") {
+        const matrix = new DOMMatrixReadOnly(transform);
+        entranceOffsetY = matrix.m42;
+      }
+    }
+
+    const toCenterX = rawTo.left + rawTo.width / 2;
+    const toCenterY = rawTo.top - entranceOffsetY + rawTo.height / 2;
+
+    const pillWidth = Math.min(Math.max(box.width, 84), 240);
+    const pillHeight = 36;
+    const startLeft = box.left;
+    const startTop = box.top + Math.max(0, box.height - pillHeight);
+    const startCenterX = startLeft + pillWidth / 2;
+    const startCenterY = startTop + pillHeight / 2;
+
     ghost = document.createElement("div");
     ghost.setAttribute("aria-hidden", "true");
     ghost.setAttribute("data-feedback-flight", "");
-    ghost.textContent = from.text.slice(0, 160);
+    ghost.textContent = from.text.slice(0, 120);
     Object.assign(ghost.style, {
       position: "fixed",
-      left: `${box.left}px`,
-      top: `${box.top + box.height - height}px`,
-      width: `${box.width}px`,
-      height: `${height}px`,
+      left: `${startLeft}px`,
+      top: `${startTop}px`,
+      width: `${pillWidth}px`,
+      height: `${pillHeight}px`,
       zIndex: "60",
       pointerEvents: "none",
       overflow: "hidden",
       boxSizing: "border-box",
-      padding: "6px 10px",
-      borderRadius: "16px",
-      border: "1px solid var(--border)",
-      boxShadow: "0 8px 24px rgb(0 0 0 / 0.12)",
+      display: "block",
+      padding: "0 14px",
+      borderRadius: "9999px",
       background: "var(--popover)",
       color: "var(--popover-foreground)",
-      fontSize: "15px",
-      lineHeight: "1.45",
+      boxShadow:
+        "0 0 0 0.5px color-mix(in srgb, var(--foreground) 10%, transparent), 0 6px 20px rgb(0 0 0 / 0.08)",
+      fontSize: "14px",
+      lineHeight: `${pillHeight}px`,
       whiteSpace: "nowrap",
       textOverflow: "ellipsis",
+      transformOrigin: "center center",
+      willChange: "transform, opacity",
     } satisfies Partial<CSSStyleDeclaration>);
     document.body.appendChild(ghost);
-    const dot = getComputedStyle(target).backgroundColor;
-    const {
-      backgroundColor: surface,
-      color: ink,
-      borderTopColor: edge,
-    } = getComputedStyle(ghost);
-    const dx = to.left + to.width / 2 - (box.left + box.width / 2);
-    const dy = to.top + to.height / 2 - (box.top + box.height - height / 2);
-    // Across and down on two springs, so the path bends; the down one is
-    // quicker, and the words drop before they slide in.
+
+    const dx = toCenterX - startCenterX;
+    const dy = toCenterY - startCenterY;
+    const endScaleX = Math.max(0.14, rawTo.width / pillWidth);
+    const endScaleY = Math.max(0.5, rawTo.height / pillHeight);
+
+    // Dual-spring curved path: vertical drop settles faster than horizontal glide.
     const across = SPRINGS.sheet;
     const down = SPRINGS.snappy;
-    const seconds = settleTime(across, Math.hypot(dx, dy));
+    const seconds = Math.min(
+      0.36,
+      Math.max(0.24, settleTime(across, Math.hypot(dx, dy))),
+    );
     const steps = Math.ceil(seconds * 60);
     const keyframes: Keyframe[] = [];
     for (let i = 0; i <= steps; i++) {
-      const t = (i / steps) * seconds;
+      const progress = i / steps;
+      const t = progress * seconds;
       const x = 1 - springDisplacement(across, t);
       const y = 1 - springDisplacement(down, t);
-      // The words gather into a dot on the quicker spring.
-      const size = Math.min(1, 1 - springDisplacement(down, t));
-      const w = box.width + (to.width - box.width) * size;
-      const h = height + (to.height - height) * size;
+      const shrink = Math.min(1, 1 - springDisplacement(down, t));
+      const sx = 1 + (endScaleX - 1) * shrink;
+      const sy = 1 + (endScaleY - 1) * shrink;
+      // Smoothly dissolve out right as the real checkmark mark pops in at ~68%
+      // so there is never a double-circle overlap or color snap.
+      const opacity =
+        progress < 0.52 ? 1 : Math.max(0, 1 - (progress - 0.52) / 0.34);
       keyframes.push({
-        transform: `translate(${dx * x + (box.width - w) / 2}px, ${dy * y + (height - h) / 2}px)`,
-        width: `${w}px`,
-        height: `${h}px`,
-        borderRadius: `${Math.min(16 + size * 12, h / 2)}px`,
-        color: size > 0.35 ? "transparent" : ink,
-        backgroundColor: size > 0.55 ? dot : surface,
-        borderColor: size > 0.55 ? dot : edge,
+        transform: `translate3d(${dx * x}px, ${dy * y}px, 0) scale(${sx}, ${sy})`,
+        opacity,
       });
     }
     const flight = ghost.animate(keyframes, {
@@ -88,8 +118,10 @@ export function flyWords(
       easing: "linear",
       fill: "forwards",
     });
-    // The mark pops as the words reach it.
-    landing = window.setTimeout(onArrive, seconds * 1000 * 0.78);
+    landing = window.setTimeout(
+      finishArrive,
+      Math.round(seconds * 1000 * 0.65),
+    );
     void flight.finished.then(() => ghost?.remove()).catch(() => {});
   });
   return () => {

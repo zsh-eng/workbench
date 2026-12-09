@@ -448,6 +448,7 @@ export function IslandNotice({
   const mark = useRef<HTMLSpanElement>(null);
   const flies = Boolean(notice.from) && !reduceMotion;
   const [arrived, setArrived] = useState(!flies);
+  const shown = arrived || reduceMotion;
   const from = notice.from;
   useLayoutEffect(() => {
     const target = mark.current;
@@ -470,30 +471,54 @@ export function IslandNotice({
           aria-hidden="true"
           data-notice-mark=""
           className="flex size-7 items-center justify-center rounded-full"
-          style={{
-            background:
-              !notice.color || notice.color === "invisible"
-                ? "var(--secondary)"
-                : `var(--${notice.color}-secondary)`,
+          style={
+            !notice.color || notice.color === "invisible"
+              ? {
+                  background: "var(--foreground)",
+                  color: "var(--background)",
+                }
+              : {
+                  background: `var(--${notice.color}-secondary)`,
+                  color: `var(--${notice.color}-secondary-foreground, var(--foreground))`,
+                }
+          }
+          initial={reduceMotion ? false : { scale: 0.65, opacity: 0 }}
+          animate={
+            shown ? { scale: 1, opacity: 1 } : { scale: 0.65, opacity: 0 }
+          }
+          transition={{
+            duration: reduceMotion ? 0 : 0.22,
+            ease: [0.22, 1, 0.36, 1],
           }}
-          initial={reduceMotion ? false : { scale: 0.5, opacity: 0 }}
-          animate={arrived ? { scale: 1, opacity: 1 } : undefined}
-          transition={springTransition(SPRINGS.pop)}
         >
           <svg
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            strokeWidth={2.4}
+            strokeWidth={2.5}
             strokeLinecap="round"
             strokeLinejoin="round"
             className="size-3.5"
           >
             <motion.path
-              d="M4.5 12.5 9.5 17.5 19.5 6.5"
-              initial={{ pathLength: reduceMotion ? 1 : 0 }}
-              animate={arrived ? { pathLength: 1 } : undefined}
-              transition={{ ...springTransition(SPRINGS.snappy), delay: 0.08 }}
+              d="M5 12.5 9.8 17.3 19 7.2"
+              initial={reduceMotion ? false : { pathLength: 0, opacity: 0 }}
+              animate={
+                shown
+                  ? { pathLength: 1, opacity: 1 }
+                  : { pathLength: 0, opacity: 0 }
+              }
+              transition={{
+                pathLength: {
+                  duration: reduceMotion ? 0 : 0.24,
+                  delay: reduceMotion ? 0 : 0.05,
+                  ease: [0.22, 1, 0.36, 1],
+                },
+                opacity: {
+                  duration: reduceMotion ? 0 : 0.05,
+                  delay: reduceMotion ? 0 : 0.04,
+                },
+              }}
             />
           </svg>
         </motion.span>

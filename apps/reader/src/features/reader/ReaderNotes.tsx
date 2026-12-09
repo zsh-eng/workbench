@@ -332,7 +332,7 @@ export function ReaderNotes({
     if (!notice) return;
     const timer = setTimeout(
       () => setNotice(null),
-      notice.undo ? UNDO_SECONDS * 1000 : 1300,
+      notice.undo ? UNDO_SECONDS * 1000 : 1550,
     );
     return () => clearTimeout(timer);
   }, [notice]);
