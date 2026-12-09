@@ -43,6 +43,28 @@ export const SPRINGS = {
    * a little give (1.5% overshoot).
    */
   morph: { response: 0.4, dampingRatio: 0.8 },
+  /**
+   * Native iOS keyboard presentation and dismissal (~240ms settle, critically
+   * damped: stiffness ~780, damping ~56, zero overshoot).
+   */
+  keyboard: { response: 0.225, dampingRatio: 1 },
+  /**
+   * Faster catch-up spring (~155ms settle, critically damped) when iOS Safari
+   * fires a delayed visualViewport.resize partway through keyboard motion.
+   */
+  keyboardCatchup: { response: 0.181, dampingRatio: 1 },
+  /**
+   * Telegram's outgoing message vertical flight (ChatMessageTransitionNode):
+   * stiffness 300, damping 26 (ζ ≈ 0.75) for a ~3% organic lift overshoot.
+   */
+  sendVertical: { response: 0.363, dampingRatio: 0.75 },
+  /**
+   * Telegram's outgoing message horizontal alignment (ChatMessageTransitionNode):
+   * stiffness 400, damping 40 (ζ = 1.0) so bubbles never overshoot their edge.
+   */
+  sendHorizontal: { response: 0.314, dampingRatio: 1 },
+  /** Telegram's crisp ~140ms Send / Confirm circle pop. */
+  sendButton: { response: 0.154, dampingRatio: 0.98 },
 } as const satisfies Record<string, Spring>;
 
 /**
@@ -145,5 +167,79 @@ export function springTransition({ response, dampingRatio }: Spring) {
     stiffness,
     damping: 2 * dampingRatio * Math.sqrt(stiffness),
     mass: 1,
+  };
+}
+
+export interface SpringAnimationHandle {
+  stop: () => void;
+}
+
+/**
+ * Headless `requestAnimationFrame` spring driver built on `springDisplacement`.
+ * Runs the exact same analytical spring math as `springCurve` with zero external
+ * runtime dependencies, preserving velocity across mid-flight retargets.
+ */
+export function animateSpring(
+  from: number,
+  to: number,
+  spring: Spring,
+  options: {
+    velocity?: number;
+    threshold?: number;
+    onUpdate: (value: number, velocity: number) => void;
+    onComplete?: () => void;
+  },
+): SpringAnimationHandle {
+  const distance = to - from;
+  const threshold = options.threshold ?? 0.25;
+  if (Math.abs(distance) < threshold) {
+    options.onUpdate(to, 0);
+    options.onComplete?.();
+    return { stop() {} };
+  }
+
+  // Normalized initial velocity toward target (units: distances / second).
+  const initialVel = (options.velocity ?? 0) / distance;
+  const durationSec = Math.max(
+    settleTime(spring, Math.abs(distance), {
+      velocity: initialVel,
+      threshold,
+    }),
+    1 / 60,
+  );
+
+  let rafId = 0;
+  let stopped = false;
+  const startTime = performance.now();
+  let prevValue = from;
+  let prevTime = startTime;
+
+  const tick = (now: number) => {
+    if (stopped) return;
+    const elapsedSec = Math.max(0, (now - startTime) / 1000);
+    if (elapsedSec >= durationSec) {
+      stopped = true;
+      options.onUpdate(to, 0);
+      options.onComplete?.();
+      return;
+    }
+    const disp = springDisplacement(spring, elapsedSec, initialVel);
+    const value = to - distance * disp;
+    const dtSec = Math.max(0.001, (now - prevTime) / 1000);
+    const vel = (value - prevValue) / dtSec;
+    prevValue = value;
+    prevTime = now;
+    options.onUpdate(value, vel);
+    rafId = requestAnimationFrame(tick);
+  };
+
+  rafId = requestAnimationFrame(tick);
+
+  return {
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      cancelAnimationFrame(rafId);
+    },
   };
 }

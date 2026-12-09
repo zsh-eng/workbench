@@ -24,7 +24,7 @@
   right: calc(env(safe-area-inset-right) + 12px);
   bottom: calc(env(safe-area-inset-bottom) + 12px);
   left: calc(env(safe-area-inset-left) + 12px);
-  /* Over sheets, dialogs and the lift menu. */
+  /* Over sheets and dialogs, below an open lift menu (z-index: 95). */
   z-index: 90;
   display: flex;
   align-items: center;

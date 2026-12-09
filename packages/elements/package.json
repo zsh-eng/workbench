@@ -16,6 +16,13 @@
     "./size-class": "./src/size-class.ts",
     "./detent-sheet": "./src/detent-sheet.tsx",
     "./detent-sheet.css": "./src/detent-sheet.css",
+    "./keyboard": "./src/keyboard.ts",
+    "./stream-motion": "./src/stream-motion.ts",
+    "./lift-motion": "./src/lift-motion.ts",
+    "./lift-menu": "./src/lift-menu.tsx",
+    "./lift-menu.css": "./src/lift-menu.css",
+    "./lift-toast": "./src/lift-toast.tsx",
+    "./lift-toast.css": "./src/lift-toast.css",
     "./type.css": "./src/type.css"
   },
   "devDependencies": {

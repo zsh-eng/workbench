@@ -10,7 +10,8 @@
 .lift-menu {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  /* Over sheets, dialogs, and toasts so long-press menus are never covered. */
+  z-index: 95;
   /* The layout reads the safe area from this padding; the parts are
      absolute, so it moves none of them. */
   padding: env(safe-area-inset-top) env(safe-area-inset-right)
