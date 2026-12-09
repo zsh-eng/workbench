@@ -228,7 +228,7 @@ export function useReaderNotes(bookId: string) {
     }
   }
 
-  async function send() {
+  async function send(onSaved?: (noteId: string) => void) {
     if (!ready || submitting.current || !current.current?.content.trim())
       return false;
     submitting.current = true;
@@ -248,6 +248,7 @@ export function useReaderNotes(bookId: string) {
         return false;
       }
       if (result.status !== "saved") throw new Error(result.status);
+      onSaved?.(result.noteId);
       current.current = active.editId ? compose.current : null;
       if (mounted.current) setDraft(current.current);
       await client.invalidateQueries({ queryKey: noteKeys.book(bookId) });

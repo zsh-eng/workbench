@@ -31,6 +31,12 @@ export interface LabNote {
   createdAt: number;
   /** Position on the visible lab page; null for notebook-only entries. */
   range: TextRange | null;
+  /** Optional parent note ID when replying to another standalone note in the stream. */
+  replyToNoteId?: string;
+  /** Short snapshot of the parent note text (survives parent deletion). */
+  replyPreview?: string;
+  /** Page number of the parent note for the compact reply header. */
+  replyToPage?: number;
 }
 
 export interface LabSelection {

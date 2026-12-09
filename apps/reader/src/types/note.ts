@@ -14,6 +14,12 @@ export interface NoteQuote {
   color: AnnotationColor;
 }
 
+export interface NoteReplyTarget {
+  noteId: string;
+  preview: string;
+  page?: number;
+}
+
 interface NoteBase {
   id: string;
   bookId: string;
@@ -25,12 +31,20 @@ interface NoteBase {
 /** Notes own their location and quote even after their highlight is deleted. */
 export type Note = NoteBase &
   (
-    | { kind: "note"; content: string; quote?: NoteQuote; highlightId?: string }
+    | {
+        kind: "note";
+        content: string;
+        quote?: NoteQuote;
+        highlightId?: string;
+        replyToNoteId?: string;
+        replyPreview?: string;
+        replyToPage?: number;
+      }
     | { kind: "bookmark" }
   );
 
 export type NoteTarget =
-  | { kind: "page"; anchor: NoteAnchor }
+  | { kind: "page"; anchor: NoteAnchor; replyTo?: NoteReplyTarget }
   | { kind: "selection"; anchor: NoteAnchor; text: string }
   | {
       kind: "highlight";

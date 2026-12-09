@@ -54,6 +54,12 @@ export async function createNote(
     updatedAt: now,
   };
   return db.transaction("rw", [db.notes, db.highlights], async () => {
+    if (target.kind === "page" && target.replyTo) {
+      note.replyToNoteId = target.replyTo.noteId;
+      note.replyPreview = target.replyTo.preview;
+      if (target.replyTo.page !== undefined)
+        note.replyToPage = target.replyTo.page;
+    }
     if (target.kind === "highlight") {
       note.highlightId = target.highlightId;
       note.quote = { ...target.quote };

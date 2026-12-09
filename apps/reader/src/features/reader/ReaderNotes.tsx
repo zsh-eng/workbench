@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { HighlightBody, NotebookNote } from "./NotebookNote";
 import { DesktopNotebookNote, NotebookNoteBody } from "./DesktopNotebookNote";
 import { NotebookCountIcon } from "./shared/NotebookCountIcon";
-import type { Note, NoteTarget } from "@/types/note";
+import type { Note, NoteAnchor, NoteTarget } from "@/types/note";
 import type { Highlight } from "@/types/highlight";
 import type { HighlightColor } from "@/lib/highlight-constants";
 import { NotebookFilters, type NotebookKindFilter } from "./NotebookFilters";
@@ -48,13 +48,13 @@ import {
   ArrowUpDown,
   Check,
   ChevronDown,
+  CornerUpLeft,
   Keyboard,
   NotebookText,
-  PenLine,
   X,
 } from "lucide-react";
-import { SheetBar } from "@/components/ui/detent-sheet";
 import { KeyboardDock, useKeyboardDock } from "@/components/ui/keyboard-dock";
+import { MobileStreamNotebook } from "./MobileStreamNotebook";
 import { deviceClass } from "@workbench/elements/size-class";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { MOTION } from "@/lib/motion";
@@ -214,10 +214,9 @@ export function ReaderNotes({
 }) {
   const reduceMotion = useReducedMotion();
   const docked = !desktop && Boolean(jotDock);
-  // The entries show in the dock's panel, not in the Notebook's sheet.
-  const dockPanel = docked && !embeddedNotebook;
-  // In a sheet or the dock the field heads the entries.
-  const embedded = embeddedNotebook || docked;
+  // The dock's panel shows entries under the Jot field; mobile Notebook uses MobileStreamNotebook.
+  const dockPanel = docked;
+  const embedded = docked;
   // Book order by default, so the notebook opens where you are reading.
   const [order, setOrder] = useState<NotebookOrder>("chapter");
   const [kindFilter, setKindFilter] = useState<NotebookKindFilter>("all");
@@ -261,7 +260,8 @@ export function ReaderNotes({
   const { deleteEntry, restoredEntries } = useNotebookDeletion({
     remove: removeEntry,
     restore: restoreEntry,
-    shortcutEnabled: desktop && open && notebook && !notes.editingId,
+    shortcutEnabled:
+      (desktop ? open && notebook : notebook) && !notes.editingId,
   });
   const composerDraft = desktop ? notes.composeDraft : notes.draft;
   const inlineEditing = desktop && Boolean(notes.editingId);
@@ -463,6 +463,12 @@ export function ReaderNotes({
         ),
         offset: note.anchor.startOffset,
         createdAt: note.createdAt,
+        updatedAt: note.updatedAt,
+        highlightId: note.kind === "note" ? note.highlightId : undefined,
+        anchor: note.anchor as NoteAnchor | undefined,
+        replyToNoteId: note.kind === "note" ? note.replyToNoteId : undefined,
+        replyPreview: note.kind === "note" ? note.replyPreview : undefined,
+        replyToPage: note.kind === "note" ? note.replyToPage : undefined,
         quote:
           note.kind === "note" && note.quote
             ? {
@@ -512,6 +518,12 @@ export function ReaderNotes({
         ),
         offset: highlight.startOffset,
         createdAt: highlight.createdAt,
+        updatedAt: highlight.updatedAt ?? highlight.createdAt,
+        highlightId: highlight.id,
+        anchor: undefined as NoteAnchor | undefined,
+        replyToNoteId: undefined as string | undefined,
+        replyPreview: undefined as string | undefined,
+        replyToPage: undefined as number | undefined,
         quote: { selectedText: highlight.selectedText, color: highlight.color },
         highlight,
         top: 0,
@@ -927,12 +939,22 @@ export function ReaderNotes({
     },
     [order],
   );
+  const entryById = useMemo(
+    () => new Map(entries.map((entry) => [entry.id, entry])),
+    [entries],
+  );
+  const captureCurrentTarget = useCallback(
+    () => resolver.capture(pagination.spread),
+    [resolver, pagination.spread],
+  );
+  const closeMobileNotebook = useCallback(() => {
+    void flush().catch(() => {});
+    setNotebook(false);
+  }, [flush, setNotebook]);
   // The notebook opens where you are reading: at the current chapter in book
   // order, at the latest entry in time order. A new note comes into view.
-  // In a sheet below full height the body cannot be scrolled by a finger,
-  // which moves the sheet, but it can be placed.
   const previousList = useRef({ notebook: false, ids: new Set<string>() });
-  const listOpen = notebook || (docked && composing);
+  const listOpen = (desktop && notebook) || (docked && composing);
   useLayoutEffect(() => {
     const previous = previousList.current;
     const container = listElement;
@@ -1235,46 +1257,6 @@ export function ReaderNotes({
         </>
       );
     }
-    // A sheet's field heads it, in the sheet's bar beside Back and the
-    // order: a capsule that grows with the note, its send button inside.
-    if (inNotebook && embedded)
-      return (
-        <div className="min-w-0 flex-1">
-          {error}
-          <div
-            data-note-input-surface
-            className="min-w-0 rounded-[18px] bg-foreground/[0.05] p-0.5 focus-within:ring-2 focus-within:ring-ring/60"
-          >
-            {editingInComposer && (
-              <div
-                data-note-edit-strip
-                className="flex h-7 items-center justify-between gap-2 pr-0.5 pl-3 text-xs text-muted-foreground"
-              >
-                <span>Editing note</span>
-                <button
-                  aria-label="Cancel editing"
-                  disabled={notes.saving}
-                  onPointerDown={(event) => event.preventDefault()}
-                  className="relative h-6 rounded-full px-2.5 before:absolute before:content-[''] before:-inset-y-2 hover:bg-secondary hover:text-foreground"
-                  onClick={() => notes.cancelEdit()}
-                >
-                  Cancel
-                </button>
-              </div>
-            )}
-            {quoteRow}
-            <div className="relative flex items-end gap-1.5 pr-9 pl-2.5">
-              <PenLine
-                className="mt-2 size-4 shrink-0 self-start text-muted-foreground"
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
-              {field}
-              {sendButton}
-            </div>
-          </div>
-        </div>
-      );
     return (
       <div>
         {error}
@@ -1545,6 +1527,60 @@ export function ReaderNotes({
                         {entry.quote.selectedText}
                       </blockquote>
                     )}
+                    {!entry.quote &&
+                      entry.replyToNoteId &&
+                      (() => {
+                        const parent = entryById.get(entry.replyToNoteId);
+                        const deleted = !parent;
+                        const preview =
+                          parent?.text ?? entry.replyPreview ?? "";
+                        const replyPage =
+                          parent?.location.page || entry.replyToPage || null;
+                        return (
+                          <button
+                            type="button"
+                            disabled={deleted}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              if (deleted) return;
+                              const row =
+                                list.current?.querySelector<HTMLElement>(
+                                  `[data-note-id="${CSS.escape(entry.replyToNoteId!)}"]`,
+                                );
+                              row?.scrollIntoView({
+                                block: "center",
+                                behavior: reduceMotion ? "auto" : "smooth",
+                              });
+                            }}
+                            className={cn(
+                              "mb-2 flex w-full items-center gap-2 rounded-lg bg-foreground/[0.045] px-2.5 py-1.5 text-left text-xs",
+                              deleted
+                                ? "cursor-default opacity-75"
+                                : "hover:bg-foreground/[0.08]",
+                            )}
+                          >
+                            <span
+                              aria-hidden
+                              className="h-5 w-[2px] shrink-0 rounded-full bg-foreground/35"
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground">
+                                <CornerUpLeft className="size-2.5 shrink-0" />
+                                <span>
+                                  {deleted
+                                    ? "Deleted note"
+                                    : replyPage
+                                      ? `Note · p. ${replyPage}`
+                                      : "Note"}
+                                </span>
+                              </span>
+                              <span className="block truncate text-foreground/80">
+                                {preview}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })()}
                     <NotebookNoteBody
                       content={entry.text}
                       edit={
@@ -1627,48 +1663,46 @@ export function ReaderNotes({
       reduceMotion,
       groupLabel,
       changeOrder,
+      entryById,
     ],
   );
   return (
     <>
       {children(
-        embeddedNotebook ? (
-          // The field, the order and the filters head the sheet in its bar,
-          // so the entries take the rest of it. Space that removed entries
-          // free shows below them.
-          <>
-            <SheetBar
-              below={
-                notebookEntries.length > 0 && (
-                  <NotebookFilters
-                    kind={kindFilter}
-                    colors={colorFilter}
-                    onKindChange={changeKindFilter}
-                    onColorsChange={changeColorFilter}
-                    className="pb-0"
-                  />
-                )
-              }
-            >
-              {renderNoteInput("notebook")}
-              <NotebookOrderMenu
-                order={order}
-                onChange={changeOrder}
-                className="size-9"
-              />
-            </SheetBar>
-            {notebookPanel}
-          </>
-        ) : (
+        desktop ? (
           <div className="flex h-full min-h-0 flex-col">
-            {desktop && notebookPanel}
-            {desktop && (
-              <div className="shrink-0 p-(--sidebar-panel-content-inset)">
-                {renderNoteInput("notebook")}
-              </div>
-            )}
+            {notebookPanel}
+            <div className="shrink-0 p-(--sidebar-panel-content-inset)">
+              {renderNoteInput("notebook")}
+            </div>
           </div>
-        ),
+        ) : null,
+      )}
+      {!desktop && (
+        <MobileStreamNotebook
+          open={notebook}
+          onClose={closeMobileNotebook}
+          entries={notebookEntries}
+          currentPage={location.page}
+          currentChapterIndex={currentChapterIndex}
+          draft={draft}
+          composeDraft={notes.composeDraft?.content ?? ""}
+          target={target}
+          editingId={notes.editingId}
+          ready={notes.ready}
+          saving={notes.saving}
+          error={notes.error}
+          restoredEntries={restoredEntries}
+          captureCurrentTarget={captureCurrentTarget}
+          onDraftChange={notes.change}
+          onStartEdit={notes.edit}
+          onCancelEdit={notes.cancelEdit}
+          onSend={notes.send}
+          onDelete={deleteEntry}
+          onVisit={onVisit}
+          onVisitHighlight={onVisitHighlight}
+          onClearQuote={onClearQuote}
+        />
       )}
       {docked && (
         <KeyboardDock

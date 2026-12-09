@@ -291,6 +291,7 @@ export function NotesLab() {
   }
 
   const stageMode = params.get("stage") === "1";
+  const fullscreenMode = params.get("fullscreen") === "1";
 
   const stage = (
     <MotionConfig reducedMotion={reduced ? "always" : "user"}>
@@ -302,7 +303,7 @@ export function NotesLab() {
         <PhoneFrame
           key={`${concept.id}:${reset}`}
           theme={theme}
-          bare={mobile && !stageMode}
+          bare={(mobile && !stageMode) || fullscreenMode}
           demo={demo}
         >
           <Component />
@@ -361,6 +362,16 @@ export function NotesLab() {
       </div>
     </div>
   );
+
+  if (fullscreenMode) {
+    return (
+      <div
+        className={cn(theme, "h-dvh w-screen overflow-hidden bg-background")}
+      >
+        {stage}
+      </div>
+    );
+  }
 
   if (params.get("stage") === "1") {
     return (

@@ -2,14 +2,12 @@ import type { Page } from "@playwright/test";
 import {
   test,
   expect,
-  closeSheet,
   letTapClearSelection,
   openLocalBook,
   nextSpread,
   selectPassage,
   showNotesCapsule,
   waitForReaderReady,
-  waitForSheet,
 } from "./helpers/fixtures";
 
 test.use({
@@ -116,9 +114,11 @@ test("Notes Island annotation and retained draft", async ({
     "1 note in this book",
   );
   await notebookButton.click();
-  const sheet = await waitForSheet(page, "Notebook");
+  const sheet = page.getByRole("dialog", { name: "Notebook", exact: true });
+  await expect(sheet).toBeVisible();
   await expect(sheet).toContainText("This draft belongs to a passage.");
-  await closeSheet(page, sheet);
+  await sheet.getByRole("button", { name: "Back to book" }).click();
+  await expect(sheet).toHaveCount(0);
   await expect(page.locator("[data-note-composer]")).toHaveCount(0);
   const overlaps = await page.evaluate(() => {
     const state = (
@@ -264,35 +264,39 @@ test("the notebook gathers highlights and filters them by type and colour", asyn
     "1 note and 1 highlight in this book",
   );
   await open.click();
-  const sheet = await waitForSheet(page, "Notebook");
+  const dialog = page.getByRole("dialog", { name: "Notebook", exact: true });
+  await expect(dialog).toBeVisible();
   const notebook = page.getByRole("region", { name: "Book notebook" });
-  const heading = notebook.getByRole("heading", { level: 2 });
-  await expect(heading).toHaveText(/1 note, 1 highlight$/);
-  // The filters wait in the sheet's bar, under the field.
-  const show = sheet.getByRole("group", { name: "Show" });
-  const filtersTop = (await show.boundingBox())!.y;
-  await show.getByRole("button", { name: "Show highlights" }).click();
-  await expect(heading).toHaveText(/1 of 2$/);
-  await expect(
-    notebook.getByRole("button", { name: /^Go to highlight:/ }),
-  ).toHaveCount(1);
-  await expect(notebook).not.toContainText("Green thought.");
-  // Filtering does not move the filters under the finger.
-  expect((await show.boundingBox())!.y).toBeCloseTo(filtersTop, 0);
-  await show.getByRole("button", { name: "Show all" }).click();
-  await sheet.getByRole("button", { name: "Green highlights" }).click();
-  await expect(heading).toHaveText(/1 of 2$/);
+  const titlePill = dialog.locator("[data-toggle-menu-title]");
+  await expect(titlePill).toContainText("2 entries");
+  // Open the floating Liquid-Glass sort & filter popover.
+  await dialog
+    .getByRole("button", { name: "Sort and filter notebook" })
+    .click();
+  const popover = dialog.locator("[data-filter-popover]");
+  await expect(popover).toBeVisible();
+  await popover.locator('[data-kind-filter="notes"]').click();
+  await expect(titlePill).toContainText("Notes · 1 entry");
   await expect(notebook).toContainText("Green thought.");
-  await show.getByRole("button", { name: "Show highlights" }).click();
+  await popover.locator('[data-kind-filter="all"]').click();
+  await popover.getByRole("button", { name: "Filter by green" }).click();
+  await expect(titlePill).toContainText("1 entry");
+  await expect(notebook).toContainText("Green thought.");
+  // Yellow filter with Notes-only filter yields empty filtered state.
+  await popover.getByRole("button", { name: "Filter by yellow" }).click();
+  await popover.locator('[data-kind-filter="notes"]').click();
   await expect(notebook).toContainText("Nothing matches these filters.");
-  // The filtered-out entries leave before the empty state takes taps.
   await expect(notebook.locator("[data-note-id]")).toHaveCount(0);
+  // Close popover and reset via empty state button.
+  await dialog
+    .getByRole("button", { name: "Sort and filter notebook" })
+    .click();
   await notebook.getByRole("button", { name: "Show everything" }).click();
-  await expect(heading).toHaveText(/1 note, 1 highlight$/);
-  // A highlight opens its page and returns to reading.
-  const yellow = notebook.getByRole("button", { name: /^Go to highlight:/ });
-  await yellow.click();
-  await expect(notebook).not.toBeVisible();
+  await expect(titlePill).toContainText("2 entries");
+  // Clicking the explicit page-jump chip returns to reading at that highlight.
+  const yellowJump = notebook.locator("[data-entry-jump]").first();
+  await yellowJump.click();
+  await expect(dialog).toHaveCount(0);
   await expect(
     page.locator(
       '[data-reader-spread-layer="current"] mark[data-color="yellow"]',
@@ -300,7 +304,7 @@ test("the notebook gathers highlights and filters them by type and colour", asyn
   ).toBeVisible();
 });
 
-test("the notebook opens at the current chapter", async ({
+test("the notebook switches to By chapter and scrolls to the current chapter", async ({
   page,
   localBook,
 }) => {
@@ -329,23 +333,25 @@ test("the notebook opens at the current chapter", async ({
   await page
     .getByRole("button", { name: "Open notebook", exact: true })
     .click();
-  const sheet = await waitForSheet(page, "Notebook");
-  const groups = page
+  const dialog = page.getByRole("dialog", { name: "Notebook", exact: true });
+  await expect(dialog).toBeVisible();
+  // Switch from default Stream order to By chapter via the floating popover.
+  await dialog
+    .getByRole("button", { name: "Sort and filter notebook" })
+    .click();
+  await dialog.locator('[data-order-option="chapter"]').click();
+  await dialog
+    .getByRole("button", { name: "Sort and filter notebook" })
+    .click();
+  const groups = dialog
     .getByRole("region", { name: "Book notebook" })
     .locator("[data-notebook-group]");
   await expect(groups).toHaveCount(4);
   await expect(groups.nth(2)).toBeInViewport();
-  // The entries scroll towards it: the first chapter goes up under the
-  // sheet's bar, past its filters.
-  const filters = sheet.getByRole("group", { name: "Show" });
-  const filtersBottom = await filters.evaluate(
-    (group) => group.getBoundingClientRect().bottom,
-  );
+  const scroller = dialog.locator("[data-stream-scroll]");
   await expect
-    .poll(() =>
-      groups.first().evaluate((group) => group.getBoundingClientRect().top),
-    )
-    .toBeLessThan(filtersBottom);
+    .poll(() => scroller.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
 });
 
 test("a notebook highlight has the note menu on phones too", async ({
@@ -361,20 +367,19 @@ test("a notebook highlight has the note menu on phones too", async ({
   await page
     .getByRole("button", { name: "Open notebook", exact: true })
     .click();
-  await waitForSheet(page, "Notebook");
+  const dialog = page.getByRole("dialog", { name: "Notebook", exact: true });
+  await expect(dialog).toBeVisible();
   const notebook = page.getByRole("region", { name: "Book notebook" });
-  const entry = notebook.locator('[aria-label^="Highlight;"]');
-  // A long press opens the same menu as a note's, without Edit.
-  await entry.dispatchEvent("contextmenu");
-  await expect(page.getByRole("menuitem", { name: "Edit note" })).toHaveCount(
-    0,
-  );
+  const entry = notebook.locator("[data-note-id]").first();
+  // Context menu offers Add note, Reply, Copy, Delete (not Edit for a bare highlight).
+  await entry.locator("article").click({ button: "right" });
   await expect(
-    page.getByRole("menuitem", { name: "Copy text", exact: true }),
+    page.getByRole("menuitem", { name: "Add note", exact: true }),
   ).toBeVisible();
-  await page
-    .getByRole("menuitem", { name: "Delete highlight", exact: true })
-    .click();
+  await expect(
+    page.getByRole("menuitem", { name: "Copy", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await expect(entry).toHaveCount(0);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(entry).toHaveCount(1);

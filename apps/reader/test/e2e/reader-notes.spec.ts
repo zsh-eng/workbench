@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import {
   test,
   expect,
@@ -7,10 +7,8 @@ import {
   nextSpread,
   currentPages,
   showNotesCapsule,
-  closeSheet,
   openReaderTools,
   waitForSheet,
-  waitForSheetToRest,
 } from "./helpers/fixtures";
 
 test.use({
@@ -18,19 +16,6 @@ test.use({
   hasTouch: true,
   isMobile: true,
 });
-
-/**
- * Taps a control in a detent sheet once it has finished animating in. A
- * tap that meets it mid-animation is retried with scrolling, and scrolling
- * a detent sheet moves the sheet itself.
- */
-async function tapSettled(control: Locator) {
-  await expect(control).toBeEnabled();
-  await control.evaluate((element) =>
-    Promise.all(element.getAnimations().map((animation) => animation.finished)),
-  );
-  await control.click();
-}
 
 test("captures thoughts over a stable book and browses both notebook orders", async ({
   page,
@@ -120,16 +105,17 @@ test("captures thoughts over a stable book and browses both notebook orders", as
   await expect(input).not.toBeVisible();
   await showNotesCapsule(page);
   await page.getByRole("button", { name: "Open notebook" }).click();
-  await waitForSheet(page, "Notebook");
-  await expect(
-    page.getByRole("region", { name: "Book notebook" }),
-  ).toContainText("Notebook 2");
-  await page.getByRole("button", { name: "Notebook order" }).click();
-  await page.getByRole("menuitemradio", { name: "By chapter" }).click();
+  const sheet = page.getByRole("dialog", { name: "Notebook", exact: true });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.locator("[data-toggle-menu-title]")).toContainText(
+    "2 entries",
+  );
+  await sheet.getByRole("button", { name: "Sort and filter notebook" }).click();
+  await sheet.locator('[data-order-option="chapter"]').click();
+  await sheet.getByRole("button", { name: "Sort and filter notebook" }).click();
   await expect(
     page.getByText("Return to this idea later.", { exact: true }),
   ).toBeVisible();
-  const sheet = page.getByRole("dialog", { name: "Notebook", exact: true });
   await expect(
     sheet.getByRole("textbox", { name: "Write a note" }),
   ).toBeVisible();
@@ -141,7 +127,8 @@ test("captures thoughts over a stable book and browses both notebook orders", as
   ).toBeVisible();
   await expect(input).toHaveValue("");
   await input.fill("Keep this draft.");
-  await closeSheet(page, sheet);
+  await sheet.getByRole("button", { name: "Back to book" }).click();
+  await expect(sheet).toHaveCount(0);
   // Closing the notebook returns to reading; the draft waits in the capsule.
   await expect(input).toHaveCount(0);
   await showNotesCapsule(page);
@@ -186,12 +173,14 @@ test("captures thoughts over a stable book and browses both notebook orders", as
     .toBe(3);
   await page.setViewportSize({ width: 430, height: 844 });
   await waitForReaderReady(page);
-  const firstLocation = page
+  const firstRow = page
     .getByRole("region", { name: "Book notebook" })
-    .getByRole("button", { name: /p\. \d+/ })
+    .locator("[data-note-id]")
     .first();
-  await expect(firstLocation).toBeEnabled();
-  await firstLocation.click();
+  await firstRow.locator("article").click({ button: "right" });
+  const jumpItem = page.getByRole("menuitem", { name: /^Go to p\. \d+/ });
+  await expect(jumpItem).toBeVisible();
+  await jumpItem.click();
   await waitForReaderReady(page);
   const expectedPassage = await page.evaluate(async (path) => {
     const { syncV2Db: db } = await import(path);
@@ -742,7 +731,7 @@ test.describe("Highlight note capture", () => {
   });
 });
 
-test("swipes to edit without losing the compose draft or changing the note anchor", async ({
+test("edits in the Stream Notebook without losing the compose draft or changing the note anchor", async ({
   page,
   localBook,
 }) => {
@@ -780,64 +769,25 @@ test("swipes to edit without losing the compose draft or changing the note ancho
   await compose.press("Escape");
   await showNotesCapsule(page);
   await page.getByRole("button", { name: "Open notebook" }).click();
-  await waitForSheet(page, "Notebook");
+  const dialog = page.getByRole("dialog", { name: "Notebook", exact: true });
+  await expect(dialog).toBeVisible();
   const row = page.locator(`[data-note-id="${original.id}"]`);
-  const notebookList = row.locator("..");
-  async function expectNoHorizontalOverflow() {
-    expect(
-      await notebookList.evaluate(
-        (element) => element.scrollWidth - element.clientWidth,
-      ),
-    ).toBe(0);
-    expect(
-      await page.evaluate(
-        () =>
-          document.documentElement.scrollWidth -
-          document.documentElement.clientWidth,
-      ),
-    ).toBe(0);
-  }
-  await expectNoHorizontalOverflow();
-  const cdp = await page.context().newCDPSession(page);
-  async function drag(distances: number[], cancel = false) {
-    const rect = (await row.locator("article").boundingBox())!;
-    const x = rect.x + rect.width * 0.75;
-    const y = rect.y + 20;
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x, y }],
-    });
-    for (const distance of distances) {
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [{ x: x - distance, y }],
-      });
-    }
-    if (distances.at(-1)! >= 72)
-      await expect(row.locator("[data-swipe-ready=true]")).toBeVisible();
-    else await expect(row.locator("[data-swipe-ready=true]")).toHaveCount(0);
-    await expectNoHorizontalOverflow();
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: cancel ? "touchCancel" : "touchEnd",
-      touchPoints: [],
-    });
-  }
-  await drag([12, 30]);
   await expect(compose).toHaveValue("Keep my next thought.");
-  await drag([12, 40, 85, 30]);
-  await expect(compose).toHaveValue("Keep my next thought.");
-  await drag([12, 40, 85], true);
-  await expect(compose).toHaveValue("Keep my next thought.");
-  await drag([12, 40, 85]);
+
+  // Context menu opens Edit mode without losing the stashed compose draft.
+  await row.locator("article").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Edit note", exact: true });
   await expect(editor).toHaveValue("The original thought.");
-  await expect(page.getByText("Editing note", { exact: true })).toBeVisible();
+  await expect(dialog.locator('[data-edit-banner="true"]')).toContainText(
+    "Editing note",
+  );
   await editor.fill("   ");
   await expect(
     page.locator('button[aria-label="Save changes"]'),
   ).toBeDisabled();
   await editor.fill("The revised thought.");
-  await tapSettled(page.getByRole("button", { name: "Save changes" }));
+  await page.getByRole("button", { name: "Save changes" }).click();
   await expect(compose).toHaveValue("Keep my next thought.");
   await expect(row).toContainText("The revised thought.");
   const saved = await readNotes();
@@ -848,10 +798,10 @@ test("swipes to edit without losing the compose draft or changing the note ancho
     createdAt: original.createdAt,
     content: "The revised thought.",
   });
-  // The sheet fits the field again once the edit strip goes.
-  await waitForSheetToRest(page.getByRole("dialog", { name: "Notebook" }));
+
+  // Cancel editing discards the edit draft and restores the compose draft.
   await row.locator("article").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Edit note" }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await expect(editor).toHaveValue("The revised thought.");
   await editor.fill("Discard this edit.");
   await page.getByRole("button", { name: "Cancel editing" }).click();
@@ -870,26 +820,11 @@ test("swipes to edit without losing the compose draft or changing the note ancho
       }, "/src/lib/sync-v2/db.ts"),
     )
     .toEqual([{ content: "Keep my next thought.", purpose: "create" }]);
-  await expect(page.getByRole("menuitem", { name: "Edit note" })).toBeHidden();
-  // Long press provides the same action without requiring a swipe.
-  const rect = (await row.locator("article").boundingBox())!;
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x: rect.x + rect.width / 2, y: rect.y + 20 }],
-  });
-  await expect(
-    page
-      .locator('[data-slot="context-menu-content"]')
-      .getByRole("menuitem", { name: "Edit note" }),
-  ).toBeVisible();
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
-  await page
-    .locator('[data-slot="context-menu-content"]')
-    .getByRole("menuitem", { name: "Edit note" })
-    .click();
+
+  // An unfinished edit survives reload independently of the compose draft,
+  // and conflict detection preserves the local edit without overwriting remote changes.
+  await row.locator("article").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await expect(editor).toHaveValue("The revised thought.");
   await editor.fill("Resume this edit.");
   await expect
@@ -904,8 +839,6 @@ test("swipes to edit without losing the compose draft or changing the note ancho
     .toBe("Resume this edit.");
   await page.reload();
   await waitForReaderReady(page);
-  // The first spread can be ready before loading chrome finishes its exit.
-  // Wait before deciding whether the footer needs to be revealed by a tap.
   await expect(
     page.locator("[data-notes-capsule] button:disabled"),
   ).toHaveCount(0);
@@ -915,11 +848,10 @@ test("swipes to edit without losing the compose draft or changing the note ancho
   await compose.press("Escape");
   await showNotesCapsule(page);
   await page.getByRole("button", { name: "Open notebook" }).click();
-  await waitForSheet(page, "Notebook");
+  await expect(dialog).toBeVisible();
   await row.locator("article").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Edit note" }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await expect(editor).toHaveValue("Resume this edit.");
-  // A received edit must not be overwritten by this stale edit draft.
   await page.evaluate(
     async ({ path, id }) => {
       const { updateNote } = await import(path);
@@ -927,7 +859,7 @@ test("swipes to edit without losing the compose draft or changing the note ancho
     },
     { path: "/src/data/notes.ts", id: original.id },
   );
-  await tapSettled(page.getByRole("button", { name: "Save changes" }));
+  await page.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "changed on another device",
   );
@@ -935,7 +867,6 @@ test("swipes to edit without losing the compose draft or changing the note ancho
   expect((await readNotes())[0].content).toBe("Changed elsewhere.");
   await page.getByRole("button", { name: "Cancel editing" }).click();
   await expect(compose).toHaveValue("Keep my next thought.");
-  await cdp.detach();
 });
 
 test("keeps the mobile draft and its full height between the island and the notebook", async ({
@@ -965,8 +896,8 @@ test("keeps the mobile draft and its full height between the island and the note
   await input.press("Escape");
   await showNotesCapsule(page);
   await page.getByRole("button", { name: "Open notebook" }).click();
-  await waitForSheet(page, "Notebook");
   const sheet = page.getByRole("dialog", { name: "Notebook", exact: true });
+  await expect(sheet).toBeVisible();
   const sheetInput = sheet.getByRole("textbox", { name: "Write a note" });
   /** The field grows to show every line instead of scrolling inside. */
   const showsEveryLine = () =>
@@ -981,7 +912,8 @@ test("keeps the mobile draft and its full height between the island and the note
     .poll(async () => (await sheetInput.boundingBox())!.height)
     .toBeGreaterThan(threeLines);
   await expect.poll(showsEveryLine).toBe(true);
-  await closeSheet(page, sheet);
+  await sheet.getByRole("button", { name: "Back to book" }).click();
+  await expect(sheet).toHaveCount(0);
   await showNotesCapsule(page);
   await page.getByRole("button", { name: "Continue draft" }).click();
   await expect(input).toHaveValue(`${text}\nWritten in the notebook.`);
@@ -989,14 +921,14 @@ test("keeps the mobile draft and its full height between the island and the note
   await input.press("Escape");
   await showNotesCapsule(page);
   await page.getByRole("button", { name: "Open notebook" }).click();
-  await waitForSheet(page, "Notebook");
+  await expect(sheet).toBeVisible();
   await expect(sheetInput).toHaveValue("Now a shorter thought.");
   await expect
     .poll(async () => (await sheetInput.boundingBox())!.height)
     .toBeLessThan(threeLines);
 });
 
-test("swipes right to delete and undo while keeping the compose draft", async ({
+test("deletes and restores a note via menu and Undo while keeping the compose draft", async ({
   page,
   localBook,
 }) => {
@@ -1034,44 +966,13 @@ test("swipes right to delete and undo while keeping the compose draft", async ({
   await compose.press("Escape");
   await showNotesCapsule(page);
   await page.getByRole("button", { name: "Open notebook" }).click();
-  await waitForSheet(page, "Notebook");
-  await expect(page.getByRole("button", { name: "Note actions" })).toHaveCount(
-    0,
-  );
+  const dialog = page.getByRole("dialog", { name: "Notebook", exact: true });
+  await expect(dialog).toBeVisible();
   const row = page.locator(`[data-note-id="${original.id}"]`);
-  const cdp = await page.context().newCDPSession(page);
-  async function swipe(travel: number[], cancel = false) {
-    const rect = (await row.locator("article").boundingBox())!;
-    const x = rect.x + rect.width * 0.25,
-      y = rect.y + 20;
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchStart",
-      touchPoints: [{ x, y }],
-    });
-    for (const dx of travel)
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: "touchMove",
-        touchPoints: [{ x: x + dx, y }],
-      });
-    await expect(row).toContainText("A thought to delete.");
-    expect(
-      await row
-        .locator("..")
-        .evaluate((element) => element.scrollWidth - element.clientWidth),
-    ).toBe(0);
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: cancel ? "touchCancel" : "touchEnd",
-      touchPoints: [],
-    });
-  }
-  await swipe([12, 35]);
-  await expect(row).toBeVisible();
-  await swipe([12, 40, 90, 30]);
-  await expect(row).toBeVisible();
-  await swipe([12, 40, 90], true);
-  await expect(row).toBeVisible();
+
   await page.context().setOffline(true);
-  await swipe([12, 40, 90]);
+  await row.locator("article").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await expect(row).toHaveCount(0);
   await expect(compose).toHaveValue("Keep this draft.");
   expect((await readNotes())[0].isDeleted).toBe(true);
@@ -1084,22 +985,16 @@ test("swipes right to delete and undo while keeping the compose draft", async ({
     createdAt: original.createdAt,
     isDeleted: false,
   });
-  // The restored row is back in place, not left mid-swipe.
-  await expect(row).toHaveCSS("opacity", "1");
-  await expect
-    .poll(async () => {
-      const article = (await row.locator("article").boundingBox())!;
-      const slot = (await row.boundingBox())!;
-      return Math.abs(article.x - slot.x);
-    })
-    .toBeLessThan(1);
+
+  // Deleting a note while editing it discards the edit draft and keeps the compose draft.
   await page.emulateMedia({ reducedMotion: "reduce" });
   await row.locator("article").click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Edit note" }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await page
     .getByRole("textbox", { name: "Edit note", exact: true })
     .fill("An unfinished edit.");
-  await swipe([12, 40, 90]);
+  await row.locator("article").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await expect(row).toHaveCount(0);
   await expect(compose).toHaveValue("Keep this draft.");
   await expect
@@ -1115,5 +1010,4 @@ test("swipes right to delete and undo while keeping the compose draft", async ({
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(row).toContainText("A thought to delete.");
   await page.context().setOffline(false);
-  await cdp.detach();
 });

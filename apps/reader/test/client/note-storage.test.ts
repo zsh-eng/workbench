@@ -231,4 +231,40 @@ describe("durable notes and local drafts", () => {
       anchor,
     });
   });
+
+  it("persists note-to-note reply metadata through draft submission, edits, and undo restore", async () => {
+    const parentId = await createNote("book", "Initial thought", target);
+    const draft = await beginNoteDraft("book", {
+      kind: "page",
+      anchor,
+      replyTo: { noteId: parentId, preview: "Initial thought", page: 42 },
+    });
+    await saveNoteDraft(draft.id, "Follow-up reply");
+    const submitted = await submitNoteDraft(draft.id);
+    if (submitted.status !== "saved") throw new Error("Expected saved");
+    const created = await db.notes.get(submitted.noteId);
+    expect(created).toMatchObject({
+      kind: "note",
+      content: "Follow-up reply",
+      replyToNoteId: parentId,
+      replyPreview: "Initial thought",
+      replyToPage: 42,
+    });
+    await updateNote(submitted.noteId, "Edited follow-up");
+    expect(await db.notes.get(submitted.noteId)).toMatchObject({
+      content: "Edited follow-up",
+      replyToNoteId: parentId,
+      replyPreview: "Initial thought",
+      replyToPage: 42,
+    });
+    await deleteNote(submitted.noteId);
+    await restoreNote(submitted.noteId);
+    expect(await db.notes.get(submitted.noteId)).toMatchObject({
+      content: "Edited follow-up",
+      replyToNoteId: parentId,
+      replyPreview: "Initial thought",
+      replyToPage: 42,
+      isDeleted: false,
+    });
+  });
 });

@@ -26,13 +26,18 @@ interface ReaderSheetPage {
  */
 export const MEDIUM_DETENT = "min(55dvh, 100%)";
 
+type DetentSheetPageId = Exclude<ReaderSheetId, "notes">;
+
 /**
  * How each Reader sheet rests. Menus fit their content. Lists open at the
  * medium detent and drag up to full height. Appearance takes the place of
  * Reader tools, fits its tab, and does not dim, so the page stays in view
  * while it changes.
+ *
+ * The mobile Notebook (`"notes"`) is rendered as the full-screen pushed
+ * `MobileStreamNotebook` in `ReaderNotes` rather than a detent sheet.
  */
-const READER_SHEET_PAGES: Record<ReaderSheetId, ReaderSheetPage> = {
+const READER_SHEET_PAGES: Record<DetentSheetPageId, ReaderSheetPage> = {
   tools: { title: "Reader tools", stacks: false, dim: true },
   contents: {
     title: "Contents",
@@ -53,15 +58,6 @@ const READER_SHEET_PAGES: Record<ReaderSheetId, ReaderSheetPage> = {
     bare: true,
   },
   "book-actions": { title: "Reading status", stacks: true, dim: true },
-  // Entries come and go while it is open, so it holds its height for them.
-  notes: {
-    title: "Notebook",
-    snapPoints: [MEDIUM_DETENT],
-    fit: true,
-    stacks: true,
-    dim: true,
-    bare: true,
-  },
   // A long read has many days: it opens at the medium detent and scrolls.
   history: {
     title: "History",
@@ -73,7 +69,7 @@ const READER_SHEET_PAGES: Record<ReaderSheetId, ReaderSheetPage> = {
   },
 };
 
-const PAGES = (Object.keys(READER_SHEET_PAGES) as ReaderSheetId[]).filter(
+const PAGES = (Object.keys(READER_SHEET_PAGES) as DetentSheetPageId[]).filter(
   (page) => page !== "tools",
 );
 
@@ -93,23 +89,26 @@ export function ReaderDetentSheets({
   onCloseSheet: () => void;
   renderPage: (page: ReaderSheetId) => ReactNode;
 }) {
+  // Mobile Notebook is a full-screen pushed overlay; dismiss detent sheets when it opens.
+  const sheet: DetentSheetPageId | null =
+    activeSheet === "notes" ? null : activeSheet;
   // The lowest open sheet. Pages stack only over Reader tools.
-  const [root, setRoot] = useState(activeSheet);
-  const [previous, setPrevious] = useState(activeSheet);
-  if (previous !== activeSheet) {
-    setPrevious(activeSheet);
+  const [root, setRoot] = useState<DetentSheetPageId | null>(sheet);
+  const [previous, setPrevious] = useState<DetentSheetPageId | null>(sheet);
+  if (previous !== sheet) {
+    setPrevious(sheet);
     if (
-      activeSheet !== null &&
-      (previous === null || !READER_SHEET_PAGES[activeSheet].stacks)
+      sheet !== null &&
+      (previous === null || !READER_SHEET_PAGES[sheet].stacks)
     )
-      setRoot(activeSheet);
+      setRoot(sheet);
   }
   const stacked = root === "tools";
 
   return (
     <>
       <DetentSheet
-        isOpen={stacked && activeSheet !== null}
+        isOpen={stacked && sheet !== null}
         onOpenChange={(open) => {
           if (!open) onCloseSheet();
         }}
@@ -126,7 +125,7 @@ export function ReaderDetentSheets({
         return (
           <DetentSheet
             key={page}
-            isOpen={activeSheet === page}
+            isOpen={sheet === page}
             onOpenChange={(open) => {
               if (!open) close();
             }}

@@ -1,11 +1,9 @@
-import type { CDPSession, Locator, Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import {
   test,
   expect,
   openLocalBook,
   openReaderTool,
-  recordSheetMotion,
-  waitForSheetToRest,
 } from "./helpers/fixtures";
 
 test.use({
@@ -38,88 +36,79 @@ async function addHighlights(page: Page, bookId: string, count: number) {
   );
 }
 
-/** A finger that swipes a Notebook entry away. */
-async function swipeAway(page: Page, cdp: CDPSession, id: string) {
-  const rect = (await page
-    .locator(`[data-note-id="${id}"] article`)
-    .boundingBox())!;
-  const x = rect.x + rect.width * 0.25;
-  const y = rect.y + Math.min(20, rect.height / 2);
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ x, y }],
-  });
-  for (const dx of [12, 30, 55, 80, 100])
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ x: x + dx, y }],
-    });
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
-}
-
-const entryIds = (sheet: Locator) =>
-  sheet
+const entryIds = (dialog: Locator) =>
+  dialog
     .locator("[data-note-id]")
     .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-note-id")));
 
-for (const place of ["medium", "full"] as const)
-  test(`Entries swiped away one after another leave the Notebook ${place === "full" ? "at full height" : "at its detent"}, and Undo puts them back in place`, async ({
-    page,
-    localBook,
-  }) => {
-    await addHighlights(page, localBook.id, place === "medium" ? 6 : 4);
-    await openLocalBook(page, localBook.id);
-    await page.touchscreen.tap(195, 422);
-    const notebook = await openReaderTool(page, "Notebook", "Notebook");
-    await waitForSheetToRest(notebook);
-    const cdp = await page.context().newCDPSession(page);
-    if (place === "full") {
-      // A finger on the sheet's handle drags it up to full height.
-      const handle = (await notebook
-        .locator(".detent-sheet-handle")
-        .first()
-        .boundingBox())!;
-      await cdp.send("Input.synthesizeScrollGesture", {
-        x: handle.x + handle.width / 2,
-        y: handle.y + handle.height / 2,
-        yDistance: -500,
-        gestureSourceType: "touch",
-        speed: 1200,
-      });
-      await waitForSheetToRest(notebook);
-      await expect(
-        notebook.getByRole("textbox", { name: "Write a note" }),
-      ).toBeInViewport();
-    }
-    const before = await entryIds(notebook);
-    expect(before).toHaveLength(place === "medium" ? 6 : 4);
+test("Entries deleted in quick succession join one Undo toast, and Undo restores them in place", async ({
+  page,
+  localBook,
+}) => {
+  await addHighlights(page, localBook.id, 4);
+  await openLocalBook(page, localBook.id);
+  await page.touchscreen.tap(195, 422);
+  const notebook = await openReaderTool(page, "Notebook", "Notebook");
+  await expect(notebook).toBeVisible();
 
-    // The sheet's top edge is sampled each frame.
-    const recorded = await recordSheetMotion(notebook);
-    for (const id of before.slice(0, 2)) {
-      await swipeAway(page, cdp, id!);
-      await page.waitForTimeout(120);
-    }
-    await expect.poll(() => entryIds(notebook)).toEqual(before.slice(2));
-    await waitForSheetToRest(notebook);
-    const { tops } = await recorded();
-    // A detent keeps its top edge: only the part below the screen changes.
-    // At full height the sheet keeps its height, as UIKit's large detent
-    // does, so the entries leave room at the bottom and the top stays put.
-    expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(
-      place === "medium" ? 1 : 2,
-    );
+  const before = await entryIds(notebook);
+  expect(before).toHaveLength(4);
 
-    // Both swipes joined one toast, so its Undo brings both entries back
-    // where they were.
-    await page.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect.poll(() => entryIds(notebook)).toEqual(before);
-    await waitForSheetToRest(notebook);
-    if (place === "full")
-      await expect(
-        notebook.getByRole("textbox", { name: "Write a note" }),
-      ).toBeInViewport();
-  });
+  // Delete the last two entries via the entry action menu.
+  for (const id of before.slice(-2)) {
+    await notebook
+      .locator(`[data-note-id="${id}"] article`)
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+    await expect(notebook.locator(`[data-note-id="${id}"]`)).toHaveCount(0);
+  }
+  await expect.poll(() => entryIds(notebook)).toEqual(before.slice(0, 2));
+
+  // Both deletions joined one batched Undo toast; Undo puts both back in order.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => entryIds(notebook)).toEqual(before);
+});
+
+test("Stream Notebook supports note-to-note replies, jump to parent, and Back button close", async ({
+  page,
+  localBook,
+}) => {
+  await openLocalBook(page, localBook.id);
+  await page.touchscreen.tap(195, 422);
+  const notebook = await openReaderTool(page, "Notebook", "Notebook");
+  await expect(notebook).toBeVisible();
+
+  const input = notebook.getByRole("textbox", { name: "Write a note" });
+  await input.fill("Parent thought in stream");
+  await notebook
+    .getByRole("button", { name: "Save note", exact: true })
+    .click();
+  const parentRow = notebook
+    .locator("[data-note-id]")
+    .filter({ hasText: "Parent thought in stream" });
+  await expect(parentRow).toBeVisible();
+  const parentId = (await parentRow.getAttribute("data-note-id"))!;
+
+  // Reply to the standalone note via context menu.
+  await parentRow.locator("article").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Reply", exact: true }).click();
+  await expect(notebook.locator('[data-reply-banner="true"]')).toContainText(
+    "Parent thought in stream",
+  );
+  await input.fill("Follow-up on parent thought");
+  await notebook
+    .getByRole("button", { name: "Save note", exact: true })
+    .click();
+
+  const replyJump = notebook.locator(`[data-reply-jump="${parentId}"]`);
+  await expect(replyJump).toBeVisible();
+  await expect(replyJump).toContainText("Parent thought in stream");
+  await replyJump.click();
+  await expect(
+    notebook.locator(`[data-note-id="${parentId}"] article`),
+  ).toHaveClass(/ring-2/);
+
+  // Back button closes the pushed Stream Notebook cleanly.
+  await notebook.getByRole("button", { name: "Back to book" }).click();
+  await expect(notebook).toHaveCount(0);
+});

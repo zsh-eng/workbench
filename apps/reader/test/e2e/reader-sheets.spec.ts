@@ -126,28 +126,22 @@ test("A page tapped while Reader tools still opens takes taps", async ({
   await expect(finished).toHaveAttribute("aria-pressed", "true");
 });
 
-test("A menu and a toast opened from a sheet take taps", async ({
+test("A menu and a toast opened from the Notebook take taps", async ({
   page,
   localBook,
 }) => {
-  // The sheet makes the page behind it inert. A menu or toast renders
-  // outside the sheet, and stayed inert under it until it joined React
-  // Aria's top layer.
   await openLocalBook(page, localBook.id);
   await page.touchscreen.tap(195, 422);
   const notebook = await openReaderTool(page, "Notebook", "Notebook");
   const input = notebook.getByRole("textbox", { name: "Write a note" });
   await input.fill("A note to delete");
   await input.press("Control+Enter");
-  // The field keeps the words, read-only, until the note is saved.
   await expect(input).toHaveValue("");
   const note = notebook.getByText("A note to delete", { exact: true });
   await expect(note).toBeVisible();
-  // The sheet grows to fit the new note.
-  await waitForSheetToRest(notebook);
 
   await note.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Delete note" }).click();
+  await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await expect(note).toHaveCount(0);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(note).toBeVisible();
@@ -229,7 +223,7 @@ test("Search rests at the medium detent and full height", async ({
   await expect.poll(() => visibleShare(sheet)).toBeGreaterThan(0.98);
 });
 
-test("Open notebook in the notes bubble opens the Notebook sheet that Reader tools open, and its notes stay", async ({
+test("Open notebook in the notes bubble opens the same full-screen Notebook as Reader tools, and its notes stay", async ({
   page,
   localBook,
 }) => {
@@ -238,26 +232,25 @@ test("Open notebook in the notes bubble opens the Notebook sheet that Reader too
     await page
       .getByRole("button", { name: "Open notebook", exact: true })
       .click();
-    return waitForSheet(page, "Notebook");
+    const dialog = page.getByRole("dialog", { name: "Notebook", exact: true });
+    await expect(dialog).toBeVisible();
+    return dialog;
   };
   await openLocalBook(page, localBook.id);
 
-  // Reader tools → Notebook, for comparison.
+  // Reader tools → Notebook opens the pushed full-screen Stream Notebook.
   await page.touchscreen.tap(195, 422);
   const tools = await openReaderTools(page);
   await tools.getByRole("button", { name: "Notebook", exact: true }).click();
-  const fromTools = await waitForSheet(page, "Notebook");
-  const toolsShare = await screenShare(fromTools);
-  // Escape steps back to the tools, then closes them.
+  const fromTools = page.getByRole("dialog", { name: "Notebook", exact: true });
+  await expect(fromTools).toBeVisible();
+  // Escape closes the pushed Notebook cleanly back to the book.
   await page.keyboard.press("Escape");
   await expect(fromTools).toHaveCount(0);
-  await expect(tools.getByRole("button", { name: "Notebook" })).toBeFocused();
-  await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
 
-  // The bubble opens the same sheet, at the same height.
+  // The bubble opens the same pushed Notebook.
   const notebook = await openFromBubble();
-  await expect.poll(() => screenShare(notebook)).toBeCloseTo(toolsShare, 2);
   const input = notebook.getByRole("textbox", { name: "Write a note" });
   await input.fill("A note from the bubble");
   await input.press("Control+Enter");
