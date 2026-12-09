@@ -345,7 +345,9 @@ function ProgressiveEdgeBlur({
     [],
   );
   const towards = edge === "bottom" ? "to bottom" : "to top";
-  const mask = `linear-gradient(${towards}, transparent, black 60%)`;
+  // Keep the blur concentrated tight to the screen edge so neither the ramp
+  // nor WebKit's backdrop-filter bleed touches normal reading text.
+  const mask = `linear-gradient(${towards}, transparent 18%, black 85%)`;
   return (
     <div
       aria-hidden="true"
@@ -364,7 +366,10 @@ function ProgressiveEdgeBlur({
     >
       {!fadeOnly && (
         <div
-          className="absolute inset-0"
+          className={cn(
+            "absolute inset-x-0",
+            edge === "bottom" ? "bottom-0 h-[85%]" : "top-0 h-[80%]",
+          )}
           style={{
             backdropFilter: `blur(${SCROLL_EDGE_BLUR_RADIUS_PX}px)`,
             WebkitBackdropFilter: `blur(${SCROLL_EDGE_BLUR_RADIUS_PX}px)`,
@@ -376,7 +381,7 @@ function ProgressiveEdgeBlur({
       <div
         className="absolute inset-0"
         style={{
-          background: `linear-gradient(${towards}, transparent, color-mix(in oklab, var(--background) ${fadeOnly ? 80 : 65}%, transparent))`,
+          background: `linear-gradient(${towards}, transparent 10%, color-mix(in oklab, var(--background) ${fadeOnly ? 80 : 65}%, transparent))`,
         }}
       />
     </div>
@@ -1487,7 +1492,9 @@ export function ScrollStage({
       {insetTop > 0 && (
         <ProgressiveEdgeBlur
           edge="top"
-          height={`${insetTop}px`}
+          // Stay inside the status bar band so normal reading text below the
+          // safe-area inset is never slightly blurred on notched/Dynamic Island screens.
+          height={`${Math.round(insetTop * 0.72)}px`}
           visible={phase.kind === "settled"}
           covered={chromeVisible}
         />
