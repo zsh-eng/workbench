@@ -30,6 +30,14 @@ export {
   createHighlightFromSelection,
   getSelectionPosition,
 } from "./selection";
+export {
+  createSelectionActionCapture,
+  getSelectedRange,
+} from "./selection-action";
+export type {
+  SelectionActionCapture,
+  SelectionActionCaptureOptions,
+} from "./selection-action";
 
 // DOM manipulation
 export {

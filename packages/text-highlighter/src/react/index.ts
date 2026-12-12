@@ -6,6 +6,7 @@
 
 // Main hook & shared highlighter swatches
 export { useHighlighter } from "./useHighlighter";
+export { useSelectionAction } from "./useSelectionAction";
 export { InkSwatches } from "./InkSwatches";
 
 // Types

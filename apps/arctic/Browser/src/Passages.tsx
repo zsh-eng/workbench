@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -27,7 +28,12 @@ import {
 } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { createInk, type Ink } from "@workbench/arctic-web/ink";
-import { InkSwatches, type InkSwatch } from "@zsh-eng/text-highlighter/react";
+import { getSelectedRange } from "@zsh-eng/text-highlighter";
+import {
+  InkSwatches,
+  useSelectionAction,
+  type InkSwatch,
+} from "@zsh-eng/text-highlighter/react";
 import { ArcticStreamNotebook } from "./ArcticStreamNotebook";
 import {
   COLOURS,
@@ -76,6 +82,7 @@ const INK_SOLID: Record<Colour, string> = {
 
 /** A passage gone to is drawn on again once the notes have closed. */
 const RETRACE_DELAY_MS = 300;
+const TOOLS_SELECTOR = ".passage-bar, .arctic-island";
 
 const ARCTIC_SWATCHES: readonly InkSwatch<Colour>[] = COLOURS.map((colour) => ({
   id: colour,
@@ -195,60 +202,82 @@ export function Passages({
     return () => clearTimeout(timer);
   }, [reveal, ready]);
 
+  // Reads a DOM Range if it lies inside the article prose and has text.
+  const readSelectionRange = useCallback(
+    (selected: Range | null): Range | null => {
+      const root = prose.current;
+      if (!root || !selected) return null;
+      if (
+        !root.contains(selected.commonAncestorContainer) ||
+        !selected.toString().trim()
+      )
+        return null;
+      return selected.cloneRange();
+    },
+    [prose],
+  );
+
+  // Actions (Highlight, Note, Copy) read the live selection at capture-phase
+  // pointerdown (or on demand for keyboard actions), never the debounced bar
+  // range, which only shows and positions the bar.
+  const takeSelectionRange = useSelectionAction(
+    TOOLS_SELECTOR,
+    readSelectionRange,
+    ready,
+  );
+
   // A selection in the text shows the bar once the pointer lifts, or after
   // the selection rests (touch handles). A touch that scrolls, or a long
   // press the browser takes for selection, ends in pointercancel instead.
   useEffect(() => {
     if (!ready) return;
-    let pressed = false;
+    const activePointers = new Set<number>();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
-      const selection = getSelection();
-      const root = prose.current;
-      if (
-        !root ||
-        !selection ||
-        selection.isCollapsed ||
-        !selection.rangeCount
-      ) {
+      const next = readSelectionRange(getSelectedRange());
+      if (!next) {
         setBar((current) => (current?.mode === "selection" ? null : current));
         return;
       }
-      const range = selection.getRangeAt(0);
-      if (
-        !root.contains(range.commonAncestorContainer) ||
-        !range.toString().trim()
-      )
-        return;
-      setBar({ mode: "selection", range: range.cloneRange() });
+      setBar({ mode: "selection", range: next });
     };
     const changed = () => {
       clearTimeout(timer);
-      if (!pressed) timer = setTimeout(check, 160);
+      if (activePointers.size === 0) timer = setTimeout(check, 160);
     };
     const down = (event: PointerEvent) => {
-      if ((event.target as Element).closest?.(".passage-bar, .arctic-island"))
-        return;
-      pressed = true;
+      const target =
+        event.target instanceof Element
+          ? event.target
+          : event.target instanceof Node
+            ? event.target.parentElement
+            : null;
+      if (target?.closest(TOOLS_SELECTOR)) return;
+      activePointers.add(event.pointerId);
     };
-    const up = () => {
-      if (!pressed) return;
-      pressed = false;
+    const up = (event: PointerEvent) => {
+      if (!activePointers.delete(event.pointerId)) return;
+      if (activePointers.size > 0) return;
       clearTimeout(timer);
       timer = setTimeout(check, 10);
     };
+    const blur = () => {
+      activePointers.clear();
+    };
     document.addEventListener("selectionchange", changed);
-    document.addEventListener("pointerdown", down);
-    document.addEventListener("pointerup", up);
-    document.addEventListener("pointercancel", up);
+    document.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    window.addEventListener("blur", blur);
     return () => {
       clearTimeout(timer);
       document.removeEventListener("selectionchange", changed);
-      document.removeEventListener("pointerdown", down);
-      document.removeEventListener("pointerup", up);
-      document.removeEventListener("pointercancel", up);
+      document.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+      window.removeEventListener("blur", blur);
     };
-  }, [ready, prose]);
+  }, [ready, readSelectionRange]);
 
   // A click on a highlight selects it; a click elsewhere closes its bar.
   useEffect(() => {
@@ -261,11 +290,13 @@ export function Passages({
       setBar(id ? { mode: "passage", id, note: false } : null);
     };
     const outside = (event: PointerEvent) => {
-      const target = event.target as Element;
-      if (
-        !target.closest(".passage-bar, .arctic-island") &&
-        !root.contains(target)
-      )
+      const target =
+        event.target instanceof Element
+          ? event.target
+          : event.target instanceof Node
+            ? event.target.parentElement
+            : null;
+      if (target && !target.closest(TOOLS_SELECTOR) && !root.contains(target))
         setBar((current) => (current?.mode === "passage" ? null : current));
     };
     root.addEventListener("click", click);
@@ -304,7 +335,8 @@ export function Passages({
         (event.target as Element).closest("input, textarea, [contenteditable]")
       )
         return;
-      if (bar?.mode !== "selection") return;
+      if (bar?.mode === "passage") return;
+      if (!readSelectionRange(getSelectedRange())) return;
       event.preventDefault();
       void highlight("yellow");
     };
@@ -320,9 +352,13 @@ export function Passages({
 
   async function highlight(colour: Colour, note = false) {
     const root = prose.current;
-    if (bar?.mode !== "selection" || !root) return;
-    const savedRange = bar.range.cloneRange();
-    const quote = quoteOf(root, bar.range);
+    if (bar?.mode === "passage" || !root) return;
+    const selected = takeSelectionRange();
+    if (!selected) {
+      setBar((current) => (current?.mode === "selection" ? null : current));
+      return;
+    }
+    const quote = quoteOf(root, selected);
     if (!quote) return;
     getSelection()?.removeAllRanges();
     // The same passage again changes its colour.
@@ -352,7 +388,7 @@ export function Passages({
       // Keep the passage & range available synchronously so iOS Safari opens
       // the software keyboard within the tap event while IndexedDB writes.
       flushSync(() => {
-        setPendingPassage({ item: created, range: savedRange });
+        setPendingPassage({ item: created, range: selected });
         setBar({ mode: "passage", id: created.id, note: true });
       });
       mobileComposerInputRef.current?.focus({ preventScroll: true });
@@ -401,11 +437,10 @@ export function Passages({
             : undefined))
         : undefined;
   const showBar = !!bar && !!range && (bar.mode !== "passage" || !!passage);
-  const text = showBar
-    ? bar.mode === "selection"
-      ? bar.range.toString()
-      : (passage!.quote?.exact ?? "")
-    : "";
+  const readCopyText = () =>
+    bar?.mode === "selection"
+      ? (takeSelectionRange()?.toString() ?? "")
+      : (passage?.quote?.exact ?? "");
   return (
     <>
       <Minimap
@@ -440,7 +475,7 @@ export function Passages({
             <MobilePassageIsland
               bar={bar}
               passage={passage}
-              text={text}
+              text={readCopyText}
               inputRef={mobileComposerInputRef}
               onHighlight={(colour) =>
                 passage
@@ -548,7 +583,7 @@ export function Passages({
                     <StickyNote size={17} />
                   </button>
                 </Tip>
-                <CopyIconButton text={text} />
+                <CopyIconButton text={readCopyText} />
                 {passage && (
                   <Tip label="Remove">
                     <button
@@ -698,7 +733,13 @@ function Minimap({
 }
 
 /** Copy button with brief in-place checkmark feedback. */
-function CopyIconButton({ text, size = 16 }: { text: string; size?: number }) {
+function CopyIconButton({
+  text,
+  size = 16,
+}: {
+  text: string | (() => string);
+  size?: number;
+}) {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef(0);
   useEffect(() => () => window.clearTimeout(timerRef.current), []);
@@ -709,8 +750,10 @@ function CopyIconButton({ text, size = 16 }: { text: string; size?: number }) {
         className="icon-button"
         aria-label="Copy"
         onPointerDown={(event) => event.preventDefault()}
-        onClick={() =>
-          void navigator.clipboard.writeText(text).then(
+        onClick={() => {
+          const value = typeof text === "function" ? text() : text;
+          if (!value) return;
+          void navigator.clipboard.writeText(value).then(
             () => {
               setCopied(true);
               window.clearTimeout(timerRef.current);
@@ -720,8 +763,8 @@ function CopyIconButton({ text, size = 16 }: { text: string; size?: number }) {
               );
             },
             () => showToast("Arctic could not copy the text."),
-          )
-        }
+          );
+        }}
       >
         {copied ? (
           <Check size={size} strokeWidth={2.4} />
@@ -754,7 +797,7 @@ function MobilePassageIsland({
 }: {
   bar: Bar;
   passage: Annotation | undefined;
-  text: string;
+  text: string | (() => string);
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onHighlight: (colour: Colour) => void;
   onOpenComposer: () => void;

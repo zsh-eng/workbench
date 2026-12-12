@@ -693,7 +693,6 @@ a.article-source:hover {
   line-height: var(--reading-leading);
   letter-spacing: -0.004em;
   overflow-wrap: break-word;
-  hanging-punctuation: first;
 }
 :root[data-align="justify"] .prose {
   text-align: justify;

@@ -16,8 +16,10 @@ import {
 } from "@/types/reader.types";
 import {
   createHighlightInteractionManager,
+  getSelectedRange,
   type HighlightInteractionManager,
 } from "@zsh-eng/text-highlighter";
+import { useSelectionAction } from "@zsh-eng/text-highlighter/react";
 import {
   useCallback,
   useEffect,
@@ -116,13 +118,6 @@ interface UseReaderAnnotationsResult {
 
 function clearDomSelection(): void {
   window.getSelection()?.removeAllRanges();
-}
-
-/** The page's selection as it is now, or null when nothing is selected. */
-function selectedRange(): Range | null {
-  const selection = window.getSelection();
-  if (!selection?.rangeCount || selection.isCollapsed) return null;
-  return selection.getRangeAt(0);
 }
 
 function buildPreparedByVisibleChapter(
@@ -332,8 +327,6 @@ export function useReaderAnnotations({
   const [state, setState] = useState<ReaderAnnotationState>({ kind: "idle" });
   const highlightManagerRef = useRef<HighlightInteractionManager | null>(null);
   const suppressSelectionUntilRef = useRef(0);
-  /** The selection as a press on the tools read it, until an action takes it. */
-  const pressRef = useRef<{ draft: PendingHighlightDraft | null } | null>(null);
   /** The last press was a finger or a pen: the system's own menu sits
    * above the selection, so the tools open below it. */
   const touchInputRef = useRef(false);
@@ -462,7 +455,7 @@ export function useReaderAnnotations({
 
       const selection = window.getSelection();
       if (selection) completeBrokenWords(selection);
-      const nextDraft = resolveSelectionDraft(selectedRange());
+      const nextDraft = resolveSelectionDraft(getSelectedRange());
 
       setState((previousState) => {
         if (nextDraft) {
@@ -542,7 +535,7 @@ export function useReaderAnnotations({
     // A native copy (Cmd+C, or Copy in the iOS selection menu) would take
     // a line break from every wrapped line. Copy the passage as text instead.
     const handleCopy = (event: ClipboardEvent) => {
-      const draft = resolveSelectionDraft(selectedRange());
+      const draft = resolveSelectionDraft(getSelectedRange());
       if (!draft || !event.clipboardData) return;
       event.clipboardData.setData("text/plain", draft.copyText);
       event.preventDefault();
@@ -581,39 +574,11 @@ export function useReaderAnnotations({
     };
   }, [resolveSelectionDraft, stageContentRef]);
 
-  // A press on the tools reads the selection before the tap's default
-  // actions run. Capture phase, so no handler that stops the event hides it.
-  // The press ends with its click: the bubble phase on the document comes
-  // after React's handlers on the root.
-  useEffect(() => {
-    const handlePress = (event: PointerEvent) => {
-      pressRef.current =
-        event.target instanceof Element &&
-        event.target.closest("[data-selection-tools]")
-          ? { draft: resolveSelectionDraft(selectedRange()) }
-          : null;
-    };
-    const forgetPress = () => {
-      pressRef.current = null;
-    };
-    document.addEventListener("pointerdown", handlePress, true);
-    document.addEventListener("pointercancel", forgetPress, true);
-    document.addEventListener("keydown", forgetPress, true);
-    document.addEventListener("click", forgetPress);
-    return () => {
-      document.removeEventListener("pointerdown", handlePress, true);
-      document.removeEventListener("pointercancel", forgetPress, true);
-      document.removeEventListener("keydown", forgetPress, true);
-      document.removeEventListener("click", forgetPress);
-    };
-  }, [resolveSelectionDraft]);
-
   /** The selection for an action: the press's reading, else the page's now. */
-  const takeSelectionDraft = useCallback(() => {
-    const press = pressRef.current;
-    pressRef.current = null;
-    return press ? press.draft : resolveSelectionDraft(selectedRange());
-  }, [resolveSelectionDraft]);
+  const takeSelectionDraft = useSelectionAction(
+    "[data-selection-tools]",
+    resolveSelectionDraft,
+  );
 
   // Clear a selection when the pages it was made on go away.
   const visiblePagesKey = spread ? getSpreadContentKey(spread) : "";
@@ -692,7 +657,7 @@ export function useReaderAnnotations({
   );
 
   const refreshSelection = useCallback(() => {
-    const draft = resolveSelectionDraft(selectedRange());
+    const draft = resolveSelectionDraft(getSelectedRange());
     setState((previousState) =>
       draft
         ? { kind: "creating", draft }
