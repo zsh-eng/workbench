@@ -29,6 +29,10 @@ writeFileSync(
       },
     ],
     r2_buckets: [{ binding: "FILES", bucket_name: "workbench-cli-test" }],
+    durable_objects: {
+      bindings: [{ name: "SYNC_NOTIFIER", class_name: "SyncNotifier" }],
+    },
+    migrations: [{ tag: "v1", new_sqlite_classes: ["SyncNotifier"] }],
     vars: {
       BASE_URL: origin,
       APP_ORIGINS: origin,

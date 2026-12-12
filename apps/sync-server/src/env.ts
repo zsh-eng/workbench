@@ -23,6 +23,7 @@ export const isNamespace = (value: string): value is Namespace =>
 export interface Bindings {
   DATABASE: D1Database;
   FILES: R2Bucket;
+  SYNC_NOTIFIER?: DurableObjectNamespace;
   BASE_URL: string;
   APP_ORIGINS: string;
   BETTER_AUTH_SECRET: string;

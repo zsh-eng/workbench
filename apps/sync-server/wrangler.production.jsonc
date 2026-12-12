@@ -25,6 +25,10 @@
       "bucket_name": "workbench-sync",
     },
   ],
+  "durable_objects": {
+    "bindings": [{ "name": "SYNC_NOTIFIER", "class_name": "SyncNotifier" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SyncNotifier"] }],
   "vars": {
     "BASE_URL": "https://api.zsheng.app",
     "APP_ORIGINS": "https://reader.zsheng.app,https://spaced2.zsheng.app,https://arctic.zsheng.app",

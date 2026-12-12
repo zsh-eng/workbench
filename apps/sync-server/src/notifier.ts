@@ -1,0 +1,96 @@
+import { DurableObject } from "cloudflare:workers";
+import type { Bindings, Namespace } from "./env";
+
+export interface SyncNotification {
+  type: "sync";
+  namespace: Namespace;
+  cursor?: number;
+  deviceId?: string;
+}
+
+/**
+ * Per-user hibernatable WebSocket hub that pokes connected CLI watchers when a
+ * sync push commits accepted records. Stores no state: D1 owns every cursor,
+ * and notifications are wake-up hints only.
+ *
+ * Uses the WebSocket Hibernation API (`ctx.acceptWebSocket` + auto-response
+ * `ping` -> `pong`) so idle connections consume 0 GB-seconds of DO duration.
+ */
+export class SyncNotifier extends DurableObject<Bindings> {
+  constructor(ctx: DurableObjectState, env: Bindings) {
+    super(ctx, env);
+    this.ctx.setWebSocketAutoResponse(
+      new WebSocketRequestResponsePair("ping", "pong"),
+    );
+  }
+
+  override async fetch(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    if (url.pathname === "/connect") {
+      if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+        return new Response("Expected WebSocket upgrade", { status: 426 });
+      }
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
+      this.ctx.acceptWebSocket(server);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    if (url.pathname === "/notify" && request.method === "POST") {
+      const payload = await request.text();
+      for (const socket of this.ctx.getWebSockets()) {
+        try {
+          socket.send(payload);
+        } catch {
+          try {
+            socket.close(1011, "Send failed");
+          } catch {
+            /* Already closed. */
+          }
+        }
+      }
+      return new Response(null, { status: 204 });
+    }
+
+    return new Response("Not found", { status: 404 });
+  }
+
+  override webSocketMessage(_ws: WebSocket, _message: string | ArrayBuffer): void {
+    // Keepalive "ping" is answered by setWebSocketAutoResponse without waking.
+  }
+
+  override webSocketClose(ws: WebSocket, code: number, reason: string): void {
+    try {
+      ws.close(code, reason);
+    } catch {
+      /* Already closed. */
+    }
+  }
+
+  override webSocketError(ws: WebSocket): void {
+    try {
+      ws.close(1011, "WebSocket error");
+    } catch {
+      /* Already closed. */
+    }
+  }
+}
+
+/** Sends a non-blocking wake-up poke to the user's SyncNotifier DO if bound. */
+export function notifySyncChange(
+  env: Bindings,
+  userId: string,
+  event: Omit<SyncNotification, "type">,
+): Promise<void> {
+  if (!env.SYNC_NOTIFIER) return Promise.resolve();
+  const stub = env.SYNC_NOTIFIER.get(env.SYNC_NOTIFIER.idFromName(userId));
+  const payload: SyncNotification = { type: "sync", ...event };
+  return stub
+    .fetch("https://notifier/notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    })
+    .then((res) => res.body?.cancel())
+    .catch(() => undefined);
+}

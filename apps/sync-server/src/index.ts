@@ -18,6 +18,7 @@ import { cliSpacedWriteProblem } from "./cli-spaced";
 import { createFileRoutes } from "./files";
 import { loginPage } from "./login";
 import { nativeAuth } from "./native-auth";
+import { notifySyncChange, SyncNotifier } from "./notifier";
 import { pageRoute, previewRoute } from "./preview";
 import {
   isNamespace,
@@ -108,6 +109,23 @@ app.get("/api/me", requireUser, (c) =>
   }),
 );
 app.get("/api/namespaces", requireUser, c => c.json({ namespaces: NAMESPACES }));
+// Hibernatable WebSocket wake-up stream for `wb watch` (src/notifier.ts).
+// Sends only `{ type: "sync", namespace, cursor, deviceId }` hints; clients
+// still pull actual records through the normal cursor-based sync routes.
+app.get("/api/events", requireUser, async (c) => {
+  if (c.req.header("Upgrade")?.toLowerCase() !== "websocket") {
+    return c.json({ error: "Expected WebSocket upgrade" }, 426);
+  }
+  if (!c.env.SYNC_NOTIFIER) {
+    return c.json({ error: "Realtime events are not enabled" }, 503);
+  }
+  const stub = c.env.SYNC_NOTIFIER.get(
+    c.env.SYNC_NOTIFIER.idFromName(c.get("user").id),
+  );
+  return stub.fetch("https://notifier/connect", {
+    headers: c.req.raw.headers,
+  });
+});
 // A saved link's preview, and a whole page for its text, for Arctic for the
 // web (src/preview.ts).
 app.post("/api/arctic/preview", requireUser, previewRoute);
@@ -184,6 +202,53 @@ app.use("/api/apps/:namespace/*", requireUser, async (c, next) => {
   await next();
 });
 app.get("/api/apps/:namespace/sync/v3/state", (c) => c.json(c.get("scope")));
+// Notify connected watchers whenever a sync push commits accepted changes.
+app.use("/api/apps/:namespace/sync/v3/push", async (c, next) => {
+  await next();
+  if (c.req.method !== "POST" || c.res.status !== 200 || !c.env.SYNC_NOTIFIER) {
+    return;
+  }
+  let executionCtx: { waitUntil(promise: Promise<unknown>): void } | undefined;
+  try {
+    executionCtx = c.executionCtx;
+  } catch {
+    /* Synthetic Hono tests may omit ExecutionContext. */
+  }
+  const userId = c.get("user").id;
+  const namespace = c.get("namespace");
+  const deviceId = c.req.header("X-Device-ID") ?? undefined;
+  const cloned = c.res.clone();
+  const task = cloned
+    .json()
+    .then((body) => {
+      const results = (
+        body as {
+          results?: { accepted?: boolean; winner?: { serverSeq?: number } }[];
+        }
+      )?.results;
+      if (!Array.isArray(results) || !results.some((item) => item?.accepted)) {
+        return;
+      }
+      let cursor: number | undefined;
+      for (const item of results) {
+        const seq = item?.winner?.serverSeq;
+        if (typeof seq === "number" && (cursor === undefined || seq > cursor)) {
+          cursor = seq;
+        }
+      }
+      return notifySyncChange(c.env, userId, {
+        namespace,
+        cursor,
+        deviceId,
+      });
+    })
+    .catch(() => undefined);
+  if (executionCtx) {
+    executionCtx.waitUntil(task);
+  } else {
+    await task;
+  }
+});
 app.route(
   "/api/apps/:namespace/sync/v3",
   createSyncHonoRoutes<AppEnv>({
@@ -266,4 +331,5 @@ function agentInfo(ua?: string | null) {
     deviceType: parsed.device.type ?? "desktop",
   };
 }
+export { SyncNotifier };
 export default app;

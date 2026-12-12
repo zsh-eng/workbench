@@ -40,6 +40,9 @@ export class Store {
       CREATE TABLE IF NOT EXISTS cursors(namespace TEXT NOT NULL,selection TEXT NOT NULL,state TEXT NOT NULL,last_success TEXT,PRIMARY KEY(namespace,selection));
       CREATE TABLE IF NOT EXISTS records(namespace TEXT NOT NULL,key TEXT NOT NULL,value TEXT NOT NULL,schema_version INTEGER NOT NULL,wall_time INTEGER NOT NULL,counter INTEGER NOT NULL,device_id TEXT NOT NULL,server_seq INTEGER NOT NULL,is_deleted INTEGER NOT NULL,table_name TEXT,record_id TEXT,PRIMARY KEY(namespace,key));
       CREATE INDEX IF NOT EXISTS records_table ON records(namespace,table_name,is_deleted);
+      CREATE INDEX IF NOT EXISTS records_seq ON records(namespace,server_seq);
+      CREATE TABLE IF NOT EXISTS reaction_cursors(name TEXT NOT NULL,namespace TEXT NOT NULL,cursor INTEGER NOT NULL,updated_at TEXT NOT NULL,PRIMARY KEY(name,namespace));
+      CREATE TABLE IF NOT EXISTS reaction_backoff(name TEXT NOT NULL,item_key TEXT NOT NULL,tries INTEGER NOT NULL,retry_at INTEGER NOT NULL,reason TEXT,PRIMARY KEY(name,item_key));
       CREATE TABLE IF NOT EXISTS files(namespace TEXT NOT NULL,id TEXT NOT NULL,size INTEGER NOT NULL,media_type TEXT NOT NULL,created_at INTEGER NOT NULL,active INTEGER NOT NULL,sha256 TEXT,verified_at TEXT,PRIMARY KEY(namespace,id));
       CREATE TABLE IF NOT EXISTS file_scans(namespace TEXT PRIMARY KEY,last_success TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS runs(id INTEGER PRIMARY KEY,started_at TEXT NOT NULL,result TEXT NOT NULL);
@@ -176,9 +179,126 @@ export class Store {
       fileScans: this.db.query("SELECT * FROM file_scans").all(),
     };
   }
+  maxSeq(namespace: string): number {
+    const row = this.db
+      .query<{ seq: number | null }, [string]>(
+        "SELECT MAX(server_seq) AS seq FROM records WHERE namespace=?",
+      )
+      .get(namespace);
+    return row?.seq ?? 0;
+  }
+  recordsSince(
+    namespace: string,
+    afterSeq: number,
+    limit = 500,
+  ): StoredRecord[] {
+    return this.db
+      .query<
+        {
+          namespace: string;
+          key: string;
+          value: string;
+          schema_version: number;
+          wall_time: number;
+          counter: number;
+          device_id: string;
+          server_seq: number;
+          is_deleted: number;
+          table_name: string | null;
+          record_id: string | null;
+        },
+        [string, number, number]
+      >(
+        "SELECT namespace,key,value,schema_version,wall_time,counter,device_id,server_seq,is_deleted,table_name,record_id FROM records WHERE namespace=? AND server_seq>? ORDER BY server_seq ASC LIMIT ?",
+      )
+      .all(namespace, afterSeq, limit)
+      .map((row) => ({
+        namespace: row.namespace,
+        key: row.key,
+        value: row.value,
+        schemaVersion: row.schema_version,
+        wallTimeMs: row.wall_time,
+        counter: row.counter,
+        deviceId: row.device_id,
+        serverSeq: row.server_seq,
+        isDeleted: row.is_deleted !== 0,
+        tableName: row.table_name,
+        recordId: row.record_id,
+      }));
+  }
+  liveRecord(namespace: string, key: string): string | undefined {
+    const row = this.db
+      .query<{ value: string }, [string, string]>(
+        "SELECT value FROM records WHERE namespace=? AND key=? AND is_deleted=0",
+      )
+      .get(namespace, key);
+    return row?.value;
+  }
+  getReactionCursor(name: string, namespace: string): number | null {
+    const row = this.db
+      .query<{ cursor: number }, [string, string]>(
+        "SELECT cursor FROM reaction_cursors WHERE name=? AND namespace=?",
+      )
+      .get(name, namespace);
+    return row ? row.cursor : null;
+  }
+  setReactionCursor(name: string, namespace: string, cursor: number): void {
+    this.db
+      .query(
+        "INSERT INTO reaction_cursors(name,namespace,cursor,updated_at) VALUES(?,?,?,?) ON CONFLICT(name,namespace) DO UPDATE SET cursor=excluded.cursor,updated_at=excluded.updated_at",
+      )
+      .run(name, namespace, cursor, new Date().toISOString());
+  }
+  getBackoff(
+    name: string,
+    itemKey: string,
+  ): { tries: number; retryAt: number; reason: string | null } | null {
+    const row = this.db
+      .query<{ tries: number; retry_at: number; reason: string | null }, [string, string]>(
+        "SELECT tries,retry_at,reason FROM reaction_backoff WHERE name=? AND item_key=?",
+      )
+      .get(name, itemKey);
+    return row
+      ? { tries: row.tries, retryAt: row.retry_at, reason: row.reason }
+      : null;
+  }
+  recordBackoff(
+    name: string,
+    itemKey: string,
+    retryAt: number,
+    reason?: string,
+  ): number {
+    const prior = this.getBackoff(name, itemKey);
+    const tries = (prior?.tries ?? 0) + 1;
+    this.db
+      .query(
+        "INSERT INTO reaction_backoff(name,item_key,tries,retry_at,reason) VALUES(?,?,?,?,?) ON CONFLICT(name,item_key) DO UPDATE SET tries=excluded.tries,retry_at=excluded.retry_at,reason=excluded.reason",
+      )
+      .run(name, itemKey, tries, retryAt, reason ?? null);
+    return tries;
+  }
+  clearBackoff(name: string, itemKey: string): void {
+    this.db
+      .query("DELETE FROM reaction_backoff WHERE name=? AND item_key=?")
+      .run(name, itemKey);
+  }
   close() {
     this.db.close();
   }
+}
+
+export interface StoredRecord {
+  namespace: string;
+  key: string;
+  value: string;
+  schemaVersion: number;
+  wallTimeMs: number;
+  counter: number;
+  deviceId: string;
+  serverSeq: number;
+  isDeleted: boolean;
+  tableName: string | null;
+  recordId: string | null;
 }
 export function keyParts(key: string): [string | null, string | null] {
   // Arctic keys are "family/id"; Reader and Spaced keys are JSON pairs.

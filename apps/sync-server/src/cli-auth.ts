@@ -169,6 +169,7 @@ export async function cliIdentity(c: Context<AppEnv>) {
 export const cliReadPath = (path: string) =>
   path === "/api/me" ||
   path === "/api/namespaces" ||
+  path === "/api/events" ||
   /^\/api\/apps\/(reader|spaced|arctic|arctic-content|arctic-annotations|arctic-reading)\/(sync\/v3\/(state|pull|pull-stream)|me)$/.test(
     decodeURIComponent(path),
   ) ||

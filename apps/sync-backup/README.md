@@ -242,6 +242,39 @@ again. Manual and scheduled sync share the same writer lock. If another writer
 is active, the new run fails safely and can be retried later. Scheduling only
 updates the mirror; use `snapshot create` to retain dated recovery points.
 
+## Realtime watch and derived reactions
+
+```sh
+bun run wb watch --unwall
+bun run wb watch --once --backfill
+bun run wb watch --only none --namespace arctic-annotations --on-change "jq ."
+bun run wb watch install --unwall
+bun run wb watch status
+bun run wb watch uninstall
+```
+
+`wb watch` keeps one outbound hibernatable WebSocket open to `GET /api/events`
+(with automatic incremental cursor-poll fallback when disconnected or with
+`--no-ws`). Whenever any client pushes accepted sync changes, `sync-server`'s
+per-user `SyncNotifier` Durable Object sends a wake-up poke; `wb watch` pulls
+only the delta into `mirror.sqlite` and dispatches newly synced records to
+registered reactions, each tracking its own cursor in `reaction_cursors` and
+retry backoff in `reaction_backoff`.
+
+- **Built-in reactions:**
+  - `arctic-text` (watches `arctic`): fetches and uploads missing text for newly
+    saved links using Defuddle, Playwright Chromium, and `--unwall`.
+  - `spaced-build` (watches `spaced`): rebuilds `spaced.sqlite` on new Spaced
+    records.
+- **Custom reactions (`--on-change CMD`):** runs `/bin/sh -c CMD` for each batch
+  of new records with `{ namespace, changes }` JSON on stdin and `WB_NAMESPACE`,
+  `WB_DATA_DIR`, `WB_MIRROR_DB`, and `WB_ORIGIN` in the environment.
+- **Coexistence:** `wb watch` holds `watcher.sqlite` and acquires `writer.sqlite`
+  only for brief SQLite pull/checkpoint windows, never while Chromium or custom
+  commands run, so manual `wb sync` and the hourly `launchd` job coexist safely.
+- **Always-on macOS agent:** `wb watch install` installs a `KeepAlive`
+  LaunchAgent (`app.zsheng.workbench-watch`) logging to `<data-dir>/logs/watch.*.log`.
+
 ## Browsing and recovery
 
 Open `mirror.sqlite` in a SQLite viewer with a read-only connection to browse

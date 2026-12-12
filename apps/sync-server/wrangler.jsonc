@@ -14,6 +14,10 @@
     },
   ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "workbench-sync-local" }],
+  "durable_objects": {
+    "bindings": [{ "name": "SYNC_NOTIFIER", "class_name": "SyncNotifier" }],
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SyncNotifier"] }],
   "vars": {
     "BASE_URL": "http://localhost:8792",
     "APP_ORIGINS": "http://localhost:5175,http://localhost:5180,http://localhost:5186",

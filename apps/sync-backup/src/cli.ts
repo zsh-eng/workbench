@@ -2,9 +2,16 @@
 import { parseArgs } from "node:util";
 import { existsSync, realpathSync } from "node:fs";
 import { writerLock } from "./lock";
-import { hourly, schedule } from "./schedule";
+import { hourly, schedule, watchSchedule } from "./schedule";
 import { join, resolve } from "node:path";
 import { Store, NAMESPACES, FILE_NAMESPACES } from "./store";
+import {
+  arcticTextReaction,
+  commandReaction,
+  spacedBuildReaction,
+  type Reaction,
+} from "./reactions";
+import { watch } from "./watch";
 import {
   defaultDirectory,
   getCredential,
@@ -48,6 +55,11 @@ Usage: wb <command> [options]
                                 sync, then the text of new Arctic links
   schedule status               Show the launchd job and log paths
   schedule uninstall            Remove the schedule; retain local data
+  watch                         Watch for sync pushes in realtime (WebSocket +
+                                cursor fallback) and run derived reactions
+  watch install                 Install the KeepAlive macOS watch LaunchAgent
+  watch status                  Show the watch LaunchAgent and log paths
+  watch uninstall               Remove the watch LaunchAgent; retain local data
   db path                       Print the SQLite path
   db schema [--table NAME]       Print physical SQLite schema
   spaced build                  Fold Spaced records into spaced.sqlite (offline):
@@ -72,7 +84,7 @@ Usage: wb <command> [options]
                                 --apply (one page a second, resumable)
 
 Options:
-  --namespace NAME  Repeat to select namespaces (sync/table/tree)
+  --namespace NAME  Repeat to select namespaces (sync/table/tree/watch)
   --table NAME      Repeat to select domain tables (sync); scans namespace
   --records-only    Skip file download; reported coverage remains explicit
   --origin URL      API origin (default https://api.zsheng.app)
@@ -80,13 +92,21 @@ Options:
   --json            Machine-readable output; progress remains on stderr
   --no-browser      Print login URL without opening it
   --no-text         arctic save: save the links without fetching text
-  --unwall          arctic: read the phone's paywalled sites through Unwall
+  --unwall          arctic, watch: read the phone's paywalled sites through Unwall
   --missing         arctic text: every saved link that has no text
   --dry-run         backfill-previews: report what it would fill (default);
                     arctic text --missing: list what it would fetch
   --apply           backfill-previews: fill them; spaced apply: push the changes
   --limit N         backfill-previews, arctic text --missing: at most N links
                     this run (--missing: 25 when not given)
+  --only NAME       watch: repeat to select built-in reactions (arctic-text,
+                    spaced-build, or none)
+  --on-change CMD   watch: repeat to run a shell command on each change batch
+                    (receives { namespace, changes } JSON on stdin)
+  --backfill        watch: start fresh reactions at cursor 0 instead of head
+  --once            watch: run one sync + reaction pass and exit
+  --no-ws           watch: disable WebSocket and use incremental polling only
+  --poll-interval N watch: fallback poll interval in seconds (default 30)
   --model NAME      spaced apply: the model that wrote the change set, kept
                     in the local ledger (spaced-ledger.jsonl), never synced
   --effort LEVEL    spaced apply: that model's reasoning effort, likewise
@@ -115,6 +135,12 @@ const options = {
   "dry-run": { type: "boolean" },
   apply: { type: "boolean" },
   limit: { type: "string" },
+  only: { type: "string", multiple: true },
+  "on-change": { type: "string", multiple: true },
+  backfill: { type: "boolean" },
+  once: { type: "boolean" },
+  "no-ws": { type: "boolean" },
+  "poll-interval": { type: "string" },
   model: { type: "string" },
   effort: { type: "string" },
   help: { type: "boolean", short: "h" },
@@ -171,24 +197,51 @@ async function main() {
   const known =
     command === "schedule"
       ? ["install", "status", "uninstall"].includes(sub)
-      : command === "auth"
-        ? ["login", "status", "logout"].includes(sub)
-        : command === "namespace" || command === "table"
-          ? sub === "list"
-          : command === "db"
-            ? ["path", "schema"].includes(sub)
-            : command === "snapshot"
-              ? ["create", "list", "verify"].includes(sub)
-              : command === "arctic"
-                ? ["save", "text", "backfill-previews"].includes(sub)
-                : command === "spaced"
-                  ? ["build", "path", "apply"].includes(sub)
-                  : ["sync", "status", "tree", "export", "hourly"].includes(
-                      command,
-                    ) && !sub;
+      : command === "watch"
+        ? !sub || ["install", "status", "uninstall"].includes(sub)
+        : command === "auth"
+          ? ["login", "status", "logout"].includes(sub)
+          : command === "namespace" || command === "table"
+            ? sub === "list"
+            : command === "db"
+              ? ["path", "schema"].includes(sub)
+              : command === "snapshot"
+                ? ["create", "list", "verify"].includes(sub)
+                : command === "arctic"
+                  ? ["save", "text", "backfill-previews"].includes(sub)
+                  : command === "spaced"
+                    ? ["build", "path", "apply"].includes(sub)
+                    : ["sync", "status", "tree", "export", "hourly"].includes(
+                        command,
+                      ) && !sub;
   if (!known) throw Error("Unknown command. Run wb --help.");
-  if (v.namespace && !["sync", "table", "tree"].includes(command))
-    throw Error("--namespace is only valid for sync, table list, and tree");
+  if (v.namespace && !["sync", "table", "tree", "watch"].includes(command))
+    throw Error(
+      "--namespace is only valid for sync, table list, tree, and watch",
+    );
+  const watchCmd = command === "watch" && !sub;
+  const watchInstall = command === "watch" && sub === "install";
+  if (
+    (v.only?.length ||
+      v["on-change"]?.length ||
+      v["no-ws"] ||
+      v["poll-interval"] !== undefined) &&
+    !watchCmd &&
+    !watchInstall
+  )
+    throw Error(
+      "--only, --on-change, --no-ws and --poll-interval are only valid for watch and watch install",
+    );
+  if ((v.backfill || v.once) && !watchCmd)
+    throw Error("--backfill and --once are only valid for watch");
+  if (
+    v["poll-interval"] !== undefined &&
+    !/^[1-9]\d*$/.test(v["poll-interval"])
+  )
+    throw Error("--poll-interval takes a whole number of seconds, 1 or more");
+  const BUILTIN_REACTIONS = ["arctic-text", "spaced-build", "none"];
+  if (v.only?.some((name) => !BUILTIN_REACTIONS.includes(name)))
+    throw Error(`Supported --only reactions: ${BUILTIN_REACTIONS.join(", ")}`);
   if (
     v.table &&
     !(command === "sync" || (command === "db" && sub === "schema"))
@@ -203,8 +256,15 @@ async function main() {
   if (v["no-text"] && !(command === "arctic" && sub === "save"))
     throw Error("--no-text is only valid for arctic save");
   const backfill = command === "arctic" && sub === "backfill-previews";
-  if (v.unwall && (command !== "arctic" || backfill || v["no-text"]))
-    throw Error("--unwall is only valid for arctic save and arctic text");
+  if (
+    v.unwall &&
+    !watchCmd &&
+    !watchInstall &&
+    (command !== "arctic" || backfill || v["no-text"])
+  )
+    throw Error(
+      "--unwall is only valid for arctic save, arctic text, watch, and watch install",
+    );
   const missing = command === "arctic" && sub === "text" && !!v.missing;
   if (v.missing && !missing)
     throw Error("--missing is only valid for arctic text");
@@ -242,6 +302,71 @@ async function main() {
   if (command === "schedule") {
     print(schedule(sub, origin, directory), json);
     return;
+  }
+  if (command === "watch" && sub) {
+    const extra: string[] = [];
+    if (sub === "install") {
+      if (v.unwall) extra.push("--unwall");
+      if (v["no-ws"]) extra.push("--no-ws");
+      if (v["poll-interval"]) extra.push("--poll-interval", v["poll-interval"]);
+      for (const ns of v.namespace ?? []) extra.push("--namespace", ns);
+      for (const name of v.only ?? []) extra.push("--only", name);
+      for (const cmd of v["on-change"] ?? []) extra.push("--on-change", cmd);
+    }
+    print(watchSchedule(sub, origin, directory, extra), json);
+    return;
+  }
+  if (command === "watch") {
+    const token = getCredential(origin, directory);
+    if (!token) throw Error("Not signed in. Run wb auth login.");
+    const selectedBuiltins = v.only?.length
+      ? new Set(v.only)
+      : new Set(["arctic-text", "spaced-build"]);
+    const reactions: Reaction[] = [];
+    if (!selectedBuiltins.has("none")) {
+      if (selectedBuiltins.has("arctic-text")) {
+        reactions.push(arcticTextReaction({ unwall: !!v.unwall }));
+      }
+      if (selectedBuiltins.has("spaced-build")) {
+        reactions.push(spacedBuildReaction());
+      }
+    }
+    (v["on-change"] ?? []).forEach((cmd, index) => {
+      reactions.push(
+        commandReaction({
+          name: index === 0 ? "command" : `command-${index + 1}`,
+          command: cmd,
+          namespaces: v.namespace,
+        }),
+      );
+    });
+    const stop = stopOnSignal();
+    const summary = await watch({
+      origin,
+      token,
+      directory,
+      reactions,
+      namespaces: v.namespace,
+      backfill: !!v.backfill,
+      once: !!v.once,
+      noWs: !!v["no-ws"],
+      pollIntervalMs: v["poll-interval"]
+        ? Number(v["poll-interval"]) * 1000
+        : undefined,
+      signal: stop.signal,
+      onEvent: (event) => {
+        if (json) console.log(JSON.stringify(event));
+        else {
+          const { at, event: kind, ...rest } = event;
+          const detail = Object.entries(rest)
+            .map(([k, val]) => `${k}=${typeof val === "string" ? val : JSON.stringify(val)}`)
+            .join(" ");
+          console.error(`[${at}] ${kind}${detail ? " " + detail : ""}`);
+        }
+      },
+    });
+    if (v.once && json) console.log(JSON.stringify({ event: "done", ...summary }));
+    return stop.finish();
   }
   if (command === "hourly") {
     process.exitCode = await hourly(
