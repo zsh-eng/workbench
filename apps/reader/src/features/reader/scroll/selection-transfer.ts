@@ -3,6 +3,7 @@ import {
   CONTENT_ANCHOR_END_ATTR,
   CONTENT_ANCHOR_START_ATTR,
 } from "@/lib/pagination-v2/content-anchor-dom";
+import { resolveBoundaryFragmentElement } from "@/lib/pagination-v2/engine/selection-anchors";
 
 /**
  * One selection endpoint, named by the rendered fragment that holds it.
@@ -25,48 +26,26 @@ export interface SelectionLocators {
   focus: SelectionPoint;
 }
 
-function fragmentElementOf(node: Node | null): Element | null {
-  let current: Node | null = node;
-  while (current) {
-    if (
-      current instanceof Element &&
-      current.hasAttribute(CONTENT_ANCHOR_START_ATTR) &&
-      current.hasAttribute(CONTENT_ANCHOR_END_ATTR)
-    ) {
-      return current;
-    }
-    current = current.parentNode;
-  }
-  return null;
-}
-
-function textOffsetWithin(element: Element, node: Node, offset: number) {
-  const range = document.createRange();
-  range.selectNodeContents(element);
-  try {
-    range.setEnd(node, offset);
-  } catch {
-    return 0;
-  }
-  return range.toString().length;
-}
-
 function capturePoint(
+  container: Element,
   node: Node | null,
   offset: number,
+  fallbackBias: "forward" | "backward",
 ): SelectionPoint | null {
   if (!node) return null;
-  const fragment = fragmentElementOf(node);
-  const block = fragment?.closest(`[${CONTENT_ANCHOR_BLOCK_ID_ATTR}]`);
+  const resolved = resolveBoundaryFragmentElement(node, offset, fallbackBias);
+  if (!resolved || !container.contains(resolved.fragmentElement)) return null;
+  const fragment = resolved.fragmentElement;
+  const block = fragment.closest(`[${CONTENT_ANCHOR_BLOCK_ID_ATTR}]`);
   const blockId = block?.getAttribute(CONTENT_ANCHOR_BLOCK_ID_ATTR);
-  const fragmentStart = fragment?.getAttribute(CONTENT_ANCHOR_START_ATTR);
-  const fragmentEnd = fragment?.getAttribute(CONTENT_ANCHOR_END_ATTR);
-  if (!fragment || !blockId || !fragmentStart || !fragmentEnd) return null;
+  const fragmentStart = fragment.getAttribute(CONTENT_ANCHOR_START_ATTR);
+  const fragmentEnd = fragment.getAttribute(CONTENT_ANCHOR_END_ATTR);
+  if (!blockId || !fragmentStart || !fragmentEnd) return null;
   return {
     blockId,
     fragmentStart,
     fragmentEnd,
-    textOffset: textOffsetWithin(fragment, node, offset),
+    textOffset: resolved.localTextOffset,
   };
 }
 
@@ -86,8 +65,22 @@ export function captureSelection(
   ) {
     return null;
   }
-  const anchor = capturePoint(selection.anchorNode, selection.anchorOffset);
-  const focus = capturePoint(selection.focusNode, selection.focusOffset);
+  const range = selection.getRangeAt(0);
+  const anchorIsStart =
+    selection.anchorNode === range.startContainer &&
+    selection.anchorOffset === range.startOffset;
+  const anchor = capturePoint(
+    container,
+    selection.anchorNode,
+    selection.anchorOffset,
+    anchorIsStart ? "forward" : "backward",
+  );
+  const focus = capturePoint(
+    container,
+    selection.focusNode,
+    selection.focusOffset,
+    anchorIsStart ? "backward" : "forward",
+  );
   return anchor && focus ? { anchor, focus } : null;
 }
 

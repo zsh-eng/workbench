@@ -117,6 +117,7 @@ function findLastFragmentAnchorElement(node: Node | null): Element | null {
 function findPreviousFragmentAnchorElementFromBoundary(
   node: Node,
   offset: number,
+  boundaryRoot?: Element | null,
 ): Element | null {
   if (isElement(node)) {
     const clampedOffset = Math.max(0, Math.min(offset, node.childNodes.length));
@@ -129,7 +130,7 @@ function findPreviousFragmentAnchorElementFromBoundary(
   }
 
   let current: Node | null = node;
-  while (current) {
+  while (current && current !== boundaryRoot) {
     const parent: Node | null = current.parentNode;
     if (!parent) break;
 
@@ -150,6 +151,7 @@ function findPreviousFragmentAnchorElementFromBoundary(
 function findNextFragmentAnchorElementFromBoundary(
   node: Node,
   offset: number,
+  boundaryRoot?: Element | null,
 ): Element | null {
   if (isElement(node)) {
     const clampedOffset = Math.max(0, Math.min(offset, node.childNodes.length));
@@ -162,7 +164,7 @@ function findNextFragmentAnchorElementFromBoundary(
   }
 
   let current: Node | null = node;
-  while (current) {
+  while (current && current !== boundaryRoot) {
     const parent: Node | null = current.parentNode;
     if (!parent) break;
 
@@ -180,7 +182,7 @@ function findNextFragmentAnchorElementFromBoundary(
   return null;
 }
 
-function resolveBoundaryFragmentElement(
+export function resolveBoundaryFragmentElement(
   node: Node,
   offset: number,
   fallbackBias?: BoundaryFallbackBias,
@@ -193,39 +195,50 @@ function resolveBoundaryFragmentElement(
     };
   }
 
-  if (!isElement(node)) return null;
-
-  const childCount = node.childNodes.length;
-  const clampedOffset = Math.max(0, Math.min(offset, childCount));
-
-  const leftCandidate =
-    clampedOffset > 0
-      ? findLastFragmentAnchorElement(
-          node.childNodes[clampedOffset - 1] ?? null,
-        )
-      : null;
-  if (leftCandidate) {
-    return {
-      fragmentElement: leftCandidate,
-      localTextOffset: leftCandidate.textContent?.length ?? 0,
-    };
+  // Non-element nodes outside a fragment (such as a leading-gap space between
+  // inline runs) may only snap to an adjacent fragment within the same anchored
+  // block, never across unanchored repeated table headers or chrome text.
+  const textNodeBlockRoot = isElement(node)
+    ? null
+    : closestBlockAnchorElement(node);
+  if (!isElement(node) && !textNodeBlockRoot) {
+    return null;
   }
 
-  const rightCandidate =
-    clampedOffset < childCount
-      ? findFirstFragmentAnchorElement(node.childNodes[clampedOffset] ?? null)
-      : null;
-  if (rightCandidate) {
-    return {
-      fragmentElement: rightCandidate,
-      localTextOffset: 0,
-    };
+  if (isElement(node)) {
+    const childCount = node.childNodes.length;
+    const clampedOffset = Math.max(0, Math.min(offset, childCount));
+
+    const leftCandidate =
+      clampedOffset > 0
+        ? findLastFragmentAnchorElement(
+            node.childNodes[clampedOffset - 1] ?? null,
+          )
+        : null;
+    if (leftCandidate) {
+      return {
+        fragmentElement: leftCandidate,
+        localTextOffset: leftCandidate.textContent?.length ?? 0,
+      };
+    }
+
+    const rightCandidate =
+      clampedOffset < childCount
+        ? findFirstFragmentAnchorElement(node.childNodes[clampedOffset] ?? null)
+        : null;
+    if (rightCandidate) {
+      return {
+        fragmentElement: rightCandidate,
+        localTextOffset: 0,
+      };
+    }
   }
 
   if (fallbackBias === "backward") {
     const previousCandidate = findPreviousFragmentAnchorElementFromBoundary(
       node,
       offset,
+      textNodeBlockRoot,
     );
     if (previousCandidate) {
       return {
@@ -239,6 +252,7 @@ function resolveBoundaryFragmentElement(
     const nextCandidate = findNextFragmentAnchorElementFromBoundary(
       node,
       offset,
+      textNodeBlockRoot,
     );
     if (nextCandidate) {
       return {

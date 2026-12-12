@@ -1,4 +1,5 @@
 import { PageSliceView } from "@/features/reader/PageSliceView";
+import { captureSelection } from "@/features/reader/scroll/selection-transfer";
 import {
   layoutTextLines,
   prepareBlocks,
@@ -316,5 +317,177 @@ describe("resolveDomEndpointToContentAnchor", () => {
       blockId: "paragraph-block",
       offset: lastFragment?.anchorEnd,
     });
+  });
+
+  it("resolves text-node endpoints inside an unanchored leading-gap span between inline runs", () => {
+    const blocks: Block[] = [
+      {
+        type: "text",
+        id: "italic-transition",
+        tag: "p",
+        runs: [
+          {
+            kind: "text",
+            text: "aired that thought. ",
+            bold: false,
+            italic: false,
+            isCode: false,
+          },
+          {
+            kind: "text",
+            text: "After this day, who knows what we may accomplish together?",
+            bold: false,
+            italic: true,
+            isCode: false,
+          },
+        ],
+      },
+    ];
+
+    const { slice, preparedByChapter } = buildSingleSlice(blocks, 1000);
+    const paragraph = renderSlice(slice);
+    const spread = createSpread(slice, 0);
+
+    // PageSliceView renders the space between normal and italic runs as an
+    // unanchored gap <span> </span>.
+    const gapSpan = Array.from(paragraph.querySelectorAll("span")).find(
+      (span) =>
+        span.textContent === " " &&
+        !span.hasAttribute("data-content-anchor-start") &&
+        !span.hasAttribute("data-reader-line"),
+    );
+    const gapTextNode = gapSpan?.firstChild;
+    expect(gapTextNode?.nodeType).toBe(Node.TEXT_NODE);
+    if (!gapTextNode) return;
+
+    const firstFragment = slice.lines[0]?.fragments[0];
+    const italicFragment = slice.lines[0]?.fragments[1];
+    expect(firstFragment?.anchorEnd).toBeDefined();
+    expect(italicFragment?.anchorStart).toBeDefined();
+
+    // Start handle landing in the gap space before the italic run resolves
+    // forward to the start of the italic fragment.
+    const startAnchor = resolveDomEndpointToContentAnchor({
+      node: gapTextNode,
+      offset: 0,
+      spread,
+      preparedByChapter,
+      fallbackBias: "forward",
+    });
+    expect(startAnchor).toEqual({
+      type: "text",
+      chapterIndex: 0,
+      blockId: "italic-transition",
+      offset: italicFragment?.anchorStart,
+    });
+
+    // End handle landing in the gap space after the normal run resolves
+    // backward to the end of the preceding fragment.
+    const endAnchor = resolveDomEndpointToContentAnchor({
+      node: gapTextNode,
+      offset: 1,
+      spread,
+      preparedByChapter,
+      fallbackBias: "backward",
+    });
+    expect(endAnchor).toEqual({
+      type: "text",
+      chapterIndex: 0,
+      blockId: "italic-transition",
+      offset: firstFragment?.anchorEnd,
+    });
+
+    // Cross-page selection transfer captures gap-span endpoints cleanly too.
+    const italicSpan = Array.from(paragraph.querySelectorAll("span")).find(
+      (span) => span.textContent?.startsWith("After this day"),
+    );
+    const italicTextNode = italicSpan?.firstChild;
+    expect(italicTextNode?.nodeType).toBe(Node.TEXT_NODE);
+    if (!italicTextNode) return;
+
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.setStart(gapTextNode, 0);
+    range.setEnd(italicTextNode, italicTextNode.textContent?.length ?? 0);
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+
+    const captured = captureSelection(paragraph, selection);
+    expect(captured).not.toBeNull();
+    expect(captured?.anchor.blockId).toBe("italic-transition");
+    expect(captured?.anchor.fragmentStart).toBe(
+      italicSpan?.getAttribute("data-content-anchor-start"),
+    );
+    expect(captured?.anchor.textOffset).toBe(0);
+    expect(captured?.focus.blockId).toBe("italic-transition");
+    expect(captured?.focus.textOffset).toBe(
+      italicTextNode.textContent?.length ?? 0,
+    );
+
+    // Backwards selection whose focus lands in the gap space before the italic run.
+    selection?.setBaseAndExtent(
+      italicTextNode,
+      italicTextNode.textContent?.length ?? 0,
+      gapTextNode,
+      0,
+    );
+    const backwards = captureSelection(paragraph, selection);
+    expect(backwards).not.toBeNull();
+    expect(backwards?.focus.fragmentStart).toBe(
+      italicSpan?.getAttribute("data-content-anchor-start"),
+    );
+    expect(backwards?.focus.textOffset).toBe(0);
+    selection?.removeAllRanges();
+  });
+
+  it("does not snap unanchored text nodes outside any anchored block to neighboring fragments", () => {
+    const blocks: Block[] = [
+      {
+        type: "text",
+        id: "body-block",
+        tag: "p",
+        runs: [
+          {
+            kind: "text",
+            text: "Body text inside an anchored block.",
+            bold: false,
+            italic: false,
+            isCode: false,
+          },
+        ],
+      },
+    ];
+
+    const { slice, preparedByChapter } = buildSingleSlice(blocks, 1000);
+    const paragraph = renderSlice(slice);
+    const spread = createSpread(slice, 0);
+
+    // Simulates an unanchored repeated table header or stray chrome text next
+    // to an anchored block.
+    const repeatedHeader = document.createElement("div");
+    repeatedHeader.textContent = "Repeated Header";
+    paragraph.before(repeatedHeader);
+    const headerText = repeatedHeader.firstChild;
+    expect(headerText?.nodeType).toBe(Node.TEXT_NODE);
+    if (!headerText) return;
+
+    expect(
+      resolveDomEndpointToContentAnchor({
+        node: headerText,
+        offset: 0,
+        spread,
+        preparedByChapter,
+        fallbackBias: "forward",
+      }),
+    ).toBeNull();
+    expect(
+      resolveDomEndpointToContentAnchor({
+        node: headerText,
+        offset: headerText.textContent?.length ?? 0,
+        spread,
+        preparedByChapter,
+        fallbackBias: "backward",
+      }),
+    ).toBeNull();
   });
 });

@@ -21,6 +21,48 @@ import { isTeaser, onUnwallList, UNWALL_MIN_WORDS } from "../src/paywall";
 // The paywall rule is shared with the app's background fetch (src/paywall.ts).
 export { onUnwallList, UNWALL_MIN_WORDS };
 
+const UNWALL_GLOBAL_STRIP_PARAMS = new Set([
+  "fbclid",
+  "gclid",
+  "mc_cid",
+  "mc_eid",
+]);
+
+const UNWALL_HOST_STRIP_PARAMS: readonly [domain: string, params: Set<string>][] =
+  [
+    ["nytimes.com", new Set(["unlocked_article_code", "smid"])],
+    ["wsj.com", new Set(["mod", "st", "reflink"])],
+  ];
+
+/**
+ * Removes share, gift, and tracking query parameters before sending a link to
+ * unwall.app. NYT gift/share parameters (such as `unlocked_article_code`) cause
+ * Unwall's own URL parser to stall instead of loading the archived article.
+ */
+export function unwallTargetUrl(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    const hostParams = UNWALL_HOST_STRIP_PARAMS.find(
+      ([domain]) => host === domain || host.endsWith(`.${domain}`),
+    )?.[1];
+    for (const key of [...parsed.searchParams.keys()]) {
+      const lower = key.toLowerCase();
+      if (
+        lower.startsWith("utm_") ||
+        UNWALL_GLOBAL_STRIP_PARAMS.has(lower) ||
+        hostParams?.has(lower)
+      ) {
+        parsed.searchParams.delete(key);
+      }
+    }
+    parsed.hash = "";
+    return parsed.href;
+  } catch {
+    return url;
+  }
+}
+
 /**
  * The page through unwall.app, as the phone opens a listed site: the HTML of
  * the frame with the most words, without its scripts, after up to 15 s.
@@ -28,7 +70,7 @@ export { onUnwallList, UNWALL_MIN_WORDS };
 export async function readThroughUnwall(browser: Browser, url: string) {
   const page = await browser.newPage();
   try {
-    await page.goto(`https://unwall.app/${url}`, {
+    await page.goto(`https://unwall.app/${unwallTargetUrl(url)}`, {
       waitUntil: "domcontentloaded",
       timeout: 45_000,
     });
@@ -56,6 +98,16 @@ export async function readThroughUnwall(browser: Browser, url: string) {
               return copy.outerHTML;
             }),
           };
+      }
+      if (best.words < UNWALL_MIN_WORDS) {
+        const unavailable = await page
+          .evaluate(() =>
+            /couldn['’]t open this page|isn['’]t available in unwall/i.test(
+              document.body?.innerText ?? "",
+            ),
+          )
+          .catch(() => false);
+        if (unavailable) break;
       }
     }
     return best.html;

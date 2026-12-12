@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Extractor } from "../server/extractor";
 import { DownloadError, type PageResponse } from "../server/fetch";
-import { ArticleText } from "./text";
+import { ArticleText, unwallTargetUrl } from "./text";
 
 const prose =
   "A well designed reading tool leaves enough space for ideas. Readers keep the useful parts of an article and return to them later, in their own time.";
@@ -200,4 +200,23 @@ test("an X Article has its own title, image and text; a link X will not show fai
   } finally {
     await x.close();
   }
+});
+
+test("unwallTargetUrl strips share, gift, and tracking params while preserving article IDs", () => {
+  expect(
+    unwallTargetUrl(
+      "https://www.nytimes.com/2026/01/02/world/sample-story.html?unlocked_article_code=1.TEST.0000.placeholder&SMID=nytcore-ios-share#section",
+    ),
+  ).toBe("https://www.nytimes.com/2026/01/02/world/sample-story.html");
+  expect(
+    unwallTargetUrl(
+      "https://www.wsj.com/tech/ai/sample-story-00000000?mod=tech_lead_story&st=placeholder&reflink=article_copyURL_share&UTM_SOURCE=x",
+    ),
+  ).toBe("https://www.wsj.com/tech/ai/sample-story-00000000");
+  expect(
+    unwallTargetUrl(
+      "https://news.example.com/story?id=42&s=search&mod=1&utm_campaign=daily",
+    ),
+  ).toBe("https://news.example.com/story?id=42&s=search&mod=1");
+  expect(unwallTargetUrl("not a url")).toBe("not a url");
 });
