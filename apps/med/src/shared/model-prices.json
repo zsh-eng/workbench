@@ -7,7 +7,7 @@
   "notes": "Claude API list prices. Model IDs follow https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions. dataResidency multiplies every token price of a request with inference_geo \"us\" (Claude 4.6 and later). fast is fast mode's input and output price; cache prices keep the model's own multipliers on top of it. longContext is a request whose prompt (input, cache reads and cache writes) is over its threshold.",
   "openai": {
     "source": "https://developers.openai.com/api/docs/pricing",
-    "readAt": "2026-11-24",
+    "readAt": "2026-12-15",
     "notes": "OpenAI API list prices, Standard tier. longContext is a request with more than 272K input tokens (input, cached input and cache writes). OpenAI lists cache writes for the gpt-6 and gpt-5.6 models at a 30-minute and a 12-hour rate; Codex's usage does not name the lifetime, so Med prices Codex's cache writes at the 30-minute rate (cacheWrite5m) and keeps the 12-hour rate in cacheWrite1h. A model without a cached-input or cache-write price has its input price there. Fast (Priority) mode, Batch and Flex are not used."
   },
   "google": {
@@ -192,6 +192,21 @@
       "cacheWrite1h": 2,
       "cacheRead": 0.1,
       "output": 5
+    },
+    "gpt-6.3-astra": {
+      "input": 8,
+      "cacheWrite5m": 10,
+      "cacheWrite1h": 20,
+      "cacheRead": 0.4,
+      "output": 40,
+      "longContext": {
+        "over": 272000,
+        "input": 16,
+        "cacheWrite5m": 20,
+        "cacheWrite1h": 40,
+        "cacheRead": 0.8,
+        "output": 60
+      }
     },
     "gpt-6.2-astra": {
       "input": 8,

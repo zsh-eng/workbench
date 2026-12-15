@@ -93,9 +93,17 @@ test("autocompact comes from the first settings file that sets it, as Claude Cod
   });
 });
 
-test("GPT-6.2 and the Gemini models have their list prices, a price that changes by its date, and a turn's sum no long-context price", () => {
+test("GPT-6.3, GPT-6.2 and the Gemini models have their list prices, a price that changes by its date, and a turn's sum no long-context price", () => {
   const million = (key: keyof typeof none) => ({ ...none, [key]: 1e6 });
   // Under 272K, a request pays OpenAI's short-context price.
+  expect(requestCost("gpt-6.3-astra", { ...none, input: 100_000 })).toBeCloseTo(0.8);
+  expect(requestCost("gpt-6.3-astra", million("output"))).toBeCloseTo(40);
+  expect(requestCost("gpt-6.3-astra", { ...none, cacheRead: 100_000 })).toBeCloseTo(0.04);
+  expect(requestCost("gpt-6.3-astra", { ...none, cacheWrite5m: 100_000 })).toBeCloseTo(1);
+  // Over 272K, a request pays OpenAI's long-context price ($16/M in, $60/M out).
+  expect(requestCost("gpt-6.3-astra", { ...none, input: 300_000, output: 100_000 })).toBeCloseTo(
+    10.8,
+  );
   expect(requestCost("gpt-6.2-sol", { ...none, input: 100_000 })).toBeCloseTo(0.2);
   expect(requestCost("gpt-6.2-astra", million("output"))).toBeCloseTo(40);
   expect(requestCost("gpt-6.2-astra", { ...none, cacheRead: 100_000 })).toBeCloseTo(0.04);
