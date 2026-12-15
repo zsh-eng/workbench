@@ -6,7 +6,7 @@
 
 import type { z } from "zod";
 import type { OwnedState } from "@/shared/owned-session";
-import { finishedUnseen, needsYou, type Thread } from "@/shared/threads";
+import { finishedUnseen, needsYou, type Thread, type ThreadReview } from "@/shared/threads";
 import type { AgentCommentThread } from "@/v2/behaviors/comments";
 import type { SidebarItem } from "@/v2/behaviors/sidebar-list";
 import type {
@@ -37,6 +37,57 @@ function mapAgentKind(agent: Thread["agent"]): SidebarItem["agent"] {
   if (agent === "codex") return "codex";
   if (agent === "pi") return "pi";
   return "claude";
+}
+
+/** Accepts only http(s) URLs before handing them to `window.open`. */
+export function safeHttpUrl(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface LinkedPull {
+  readonly url: string;
+  readonly title: string;
+  readonly icon: "pr" | "merged" | "pr-draft";
+  readonly detail?: string;
+}
+
+function pullIconOf(state?: NonNullable<ThreadReview["pullRequest"]>["state"]): LinkedPull["icon"] {
+  if (state === "merged") return "merged";
+  if (state === "draft") return "pr-draft";
+  return "pr";
+}
+
+/** Deduplicated http(s) pull requests attached to a thread or its reviews. */
+export function linkedPullsOf(thread: Thread): readonly LinkedPull[] {
+  const byUrl = new Map<string, LinkedPull>();
+  for (const review of thread.reviews) {
+    const pr = review.pullRequest;
+    const url = safeHttpUrl(pr?.url);
+    if (!pr || !url || byUrl.has(url)) continue;
+    byUrl.set(url, {
+      url,
+      title: pr.title || review.title,
+      icon: pullIconOf(pr.state),
+      detail: `#${pr.number}`,
+    });
+  }
+  const topUrl = safeHttpUrl(thread.pullRequestUrl);
+  if (topUrl && !byUrl.has(topUrl)) {
+    const num = /\/pull\/([1-9]\d*)/.exec(topUrl)?.[1];
+    byUrl.set(topUrl, {
+      url: topUrl,
+      title: num ? `Pull request #${num}` : "Pull request",
+      icon: "pr",
+      detail: num ? `#${num}` : undefined,
+    });
+  }
+  return [...byUrl.values()];
 }
 
 /** Converts a live daemon Thread into a v2 SidebarItem (omitting Superagent). */

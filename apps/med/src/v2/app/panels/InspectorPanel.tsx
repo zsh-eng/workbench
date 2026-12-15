@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useId, useState, type ReactNode } from "react";
 import type { ThreadUsage } from "@/shared/model-usage";
 import type { Thread } from "@/shared/threads";
+import { linkedPullsOf } from "@/v2/app/daemon-adapter";
 import {
   ContextDetails,
   ContextMeter,
@@ -84,8 +85,11 @@ export function InspectorPanel({
     ownedState.commands.some((command) => command.name === "compact")
       ? { working: ownedState.status === "working", onCompact }
       : undefined;
+  // Reviews that came from a pull request live in the Pull requests section.
+  const ownReviews = thread.reviews.filter((review) => !review.fromPull);
   // One of several reviews is marked as the one on screen.
-  const several = thread.reviews.length > 1;
+  const several = ownReviews.length > 1;
+  const pulls = linkedPullsOf(thread);
 
   return (
     <div {...stylex.props(styles.root)}>
@@ -102,9 +106,9 @@ export function InspectorPanel({
         />
       </Section>
 
-      {thread.reviews.length > 0 && (
+      {ownReviews.length > 0 && (
         <Section label="Reviews">
-          {thread.reviews.map((review) => (
+          {ownReviews.map((review) => (
             <Row
               key={review.id}
               icon="review"
@@ -112,6 +116,22 @@ export function InspectorPanel({
               unread={review.unread}
               current={several && review.id === activeReviewId}
               onOpen={() => onOpenReview(review.id)}
+            />
+          ))}
+        </Section>
+      )}
+
+      {pulls.length > 0 && (
+        <Section label="Pull requests">
+          {pulls.map((pull) => (
+            <Row
+              key={pull.url}
+              icon={pull.icon}
+              label={pull.title}
+              detail={pull.detail}
+              onOpen={() => {
+                window.open(pull.url, "_blank", "noopener,noreferrer");
+              }}
             />
           ))}
         </Section>

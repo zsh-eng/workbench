@@ -152,6 +152,9 @@ export function LeftSidebar({
               // The Archived view reads its list when it opens: no read here.
               void closeThread(item.id, {}, browserFetch).catch(() => {});
             }}
+            onArchiveAll={(items) => {
+              void Promise.allSettled(items.map((item) => closeThread(item.id, {}, browserFetch)));
+            }}
             onDelete={(item) => {
               void deleteThread(item.id, browserFetch).catch(() => {});
             }}

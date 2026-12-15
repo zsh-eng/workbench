@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { Thread } from "@/shared/threads";
 import type { SessionSnapshot } from "@/web/data/session-store";
 import {
+  linkedPullsOf,
   parseUnifiedPatchToDiffFiles,
+  safeHttpUrl,
   sessionSnapshotToStreamStore,
   threadsToSidebarItems,
   threadToSidebarItem,
@@ -21,6 +23,7 @@ import {
   scrollAnchorReducer,
 } from "@/v2/behaviors/scroll-anchor";
 import {
+  archivableRecent,
   createSidebarListState,
   selectSidebarSections,
   sidebarListReducer,
@@ -551,6 +554,64 @@ describe("v2 sidebar menu mutations, virtualization, and daemon adapter", () => 
       ["add", undefined, 12],
     ]);
   });
+
+  it("archivableRecent keeps pinned, working, and needs-input threads and archive-many updates selection", () => {
+    const items: SidebarItem[] = [
+      {
+        id: "pinned-idle",
+        title: "Pinned idle",
+        repoId: "r1",
+        repoName: "tide",
+        pinned: true,
+        unread: false,
+        activity: "idle",
+        updatedAt: 500,
+      },
+      {
+        id: "recent-idle",
+        title: "Recent idle",
+        repoId: "r1",
+        repoName: "tide",
+        pinned: false,
+        unread: false,
+        activity: "idle",
+        updatedAt: 400,
+      },
+      {
+        id: "recent-working",
+        title: "Recent working",
+        repoId: "r1",
+        repoName: "tide",
+        pinned: false,
+        unread: false,
+        activity: "working",
+        updatedAt: 300,
+      },
+      {
+        id: "recent-needs",
+        title: "Recent needs input",
+        repoId: "r1",
+        repoName: "tide",
+        pinned: false,
+        unread: true,
+        activity: "needs-input",
+        updatedAt: 200,
+      },
+    ];
+    expect(archivableRecent(items).map((i) => i.id)).toEqual(["recent-idle"]);
+    let state = createSidebarListState(items, "recent-idle");
+    state = sidebarListReducer(state, {
+      type: "archive-many",
+      ids: archivableRecent(state.items).map((i) => i.id),
+    });
+    expect(selectSidebarSections(state).archived.map((i) => i.id)).toEqual(["recent-idle"]);
+    expect(selectSidebarSections(state).visibleOrder).toEqual([
+      "pinned-idle",
+      "recent-working",
+      "recent-needs",
+    ]);
+    expect(state.selectedId).toBe("pinned-idle");
+  });
 });
 
 describe("v2 turn work fold", () => {
@@ -714,5 +775,109 @@ describe("v2 turn work fold", () => {
     expect(formatWorked(first!.work!.durationMs, first!.work!.toolCalls)).toBe(
       "Worked for 1m 05s · 4 tool calls",
     );
+  });
+
+  it("validates http(s) URLs and deduplicates linked pull requests for a thread", () => {
+    expect(safeHttpUrl("https://github.com/org/repo/pull/42")).toBe(
+      "https://github.com/org/repo/pull/42",
+    );
+    expect(safeHttpUrl("http://ghe.internal/org/repo/pull/7")).toBe(
+      "http://ghe.internal/org/repo/pull/7",
+    );
+    expect(safeHttpUrl("javascript:alert(1)")).toBeUndefined();
+    expect(safeHttpUrl("data:text/html,hi")).toBeUndefined();
+    expect(safeHttpUrl("file:///etc/passwd")).toBeUndefined();
+    expect(safeHttpUrl("not a url")).toBeUndefined();
+    expect(safeHttpUrl(undefined)).toBeUndefined();
+
+    const baseThread: Thread = {
+      id: "t-pr",
+      kind: "session",
+      title: "PR thread",
+      agent: "claude",
+      state: "idle",
+      open: true,
+      createdAt: "2026-12-15T00:00:00Z",
+      updatedAt: 1000,
+      pullRequestUrl: "https://github.com/org/repo/pull/99",
+      reviews: [
+        {
+          id: "r1",
+          title: "Merged PR review",
+          createdAt: "2026-12-15T00:00:00Z",
+          updatedAt: 900,
+          pullRequest: {
+            number: 42,
+            title: "Tighten parser",
+            url: "https://github.com/org/repo/pull/42",
+            state: "merged",
+          },
+        },
+        {
+          id: "r2",
+          title: "Duplicate PR review",
+          createdAt: "2026-12-15T00:01:00Z",
+          updatedAt: 950,
+          pullRequest: {
+            number: 42,
+            title: "Duplicate",
+            url: "https://github.com/org/repo/pull/42",
+            state: "open",
+          },
+        },
+        {
+          id: "r3",
+          title: "Draft PR review",
+          createdAt: "2026-12-15T00:02:00Z",
+          updatedAt: 960,
+          pullRequest: {
+            number: 43,
+            title: "Draft work",
+            url: "https://github.com/org/repo/pull/43",
+            state: "draft",
+          },
+        },
+        {
+          id: "r4",
+          title: "Unsafe scheme PR",
+          createdAt: "2026-12-15T00:03:00Z",
+          updatedAt: 970,
+          pullRequest: {
+            number: 44,
+            title: "Bad link",
+            url: "javascript:alert(1)",
+            state: "open",
+          },
+        },
+      ],
+    };
+
+    expect(linkedPullsOf(baseThread)).toEqual([
+      {
+        url: "https://github.com/org/repo/pull/42",
+        title: "Tighten parser",
+        icon: "merged",
+        detail: "#42",
+      },
+      {
+        url: "https://github.com/org/repo/pull/43",
+        title: "Draft work",
+        icon: "pr-draft",
+        detail: "#43",
+      },
+      {
+        url: "https://github.com/org/repo/pull/99",
+        title: "Pull request #99",
+        icon: "pr",
+        detail: "#99",
+      },
+    ]);
+
+    // When top-level pullRequestUrl matches an existing review PR, it is not duplicated.
+    expect(
+      linkedPullsOf({ ...baseThread, pullRequestUrl: "https://github.com/org/repo/pull/42" }),
+    ).toHaveLength(2);
+    // Unsafe top-level pullRequestUrl is ignored.
+    expect(linkedPullsOf({ ...baseThread, pullRequestUrl: "javascript:void(0)" })).toHaveLength(2);
   });
 });

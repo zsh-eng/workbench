@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import type { TurnBlock } from "@/v2/behaviors/stream-store";
 import { V2Icon } from "@/v2/theme/icons";
-import { text } from "@/v2/theme/shared";
+import { motion, text } from "@/v2/theme/shared";
 import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 type ToolBlock = Extract<TurnBlock, { kind: "tool" }>;
@@ -84,6 +84,16 @@ export function LoadingRow() {
   );
 }
 
+/** Quiet live activity line shown at the foot of a streaming turn. */
+export function WorkingRow() {
+  return (
+    <div role="status" data-slot="working-row" {...stylex.props(styles.row, styles.working)}>
+      <span aria-hidden="true" {...stylex.props(styles.workingDot, motion.pulse)} />
+      <span>Working…</span>
+    </div>
+  );
+}
+
 const styles = stylex.create({
   // The shared row of a turn's work: the fold, a tool call, a thought.
   row: {
@@ -153,4 +163,13 @@ const styles = stylex.create({
     overflowWrap: "anywhere",
   },
   loading: { color: tokens.faint, cursor: "default" },
+  working: { color: tokens.muted, cursor: "default" },
+  workingDot: {
+    width: 7,
+    height: 7,
+    marginInlineStart: 2,
+    borderRadius: "50%",
+    backgroundColor: tokens.accent,
+    flexShrink: 0,
+  },
 });

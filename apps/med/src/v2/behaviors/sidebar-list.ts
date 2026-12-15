@@ -45,6 +45,7 @@ export type SidebarListAction =
   | { type: "toggle-unread"; id: string; unread?: boolean }
   | { type: "rename"; id: string; title: string }
   | { type: "archive"; id: string }
+  | { type: "archive-many"; ids: readonly string[] }
   | { type: "unarchive"; id: string }
   | { type: "delete"; id: string }
   | { type: "set-filter"; query: string }
@@ -91,6 +92,17 @@ export function selectSidebarSections(state: SidebarListState): SidebarSections 
   const unpinned = visible.filter((item) => !item.pinned);
   const visibleOrder = [...pinned, ...unpinned].map((item) => item.id);
   return { pinned, flat: unpinned, archived, visibleOrder };
+}
+
+/** Recent threads that Archive all takes: sessions at work and those needing input stay. */
+export function archivableRecent(items: readonly SidebarItem[]): readonly SidebarItem[] {
+  return items.filter(
+    (item) =>
+      !item.archived &&
+      !item.pinned &&
+      item.activity !== "working" &&
+      item.activity !== "needs-input",
+  );
 }
 
 function applyReorder(
@@ -202,6 +214,17 @@ export function sidebarListReducer(
       );
       const nextState = { ...state, items };
       if (state.selectedId !== action.id) return nextState;
+      const { visibleOrder } = selectSidebarSections(nextState);
+      return { ...nextState, selectedId: visibleOrder[0] ?? null };
+    }
+    case "archive-many": {
+      if (action.ids.length === 0) return state;
+      const gone = new Set(action.ids);
+      const items = state.items.map((item) =>
+        gone.has(item.id) ? { ...item, archived: true, pinned: false } : item,
+      );
+      const nextState = { ...state, items };
+      if (!state.selectedId || !gone.has(state.selectedId)) return nextState;
       const { visibleOrder } = selectSidebarSections(nextState);
       return { ...nextState, selectedId: visibleOrder[0] ?? null };
     }

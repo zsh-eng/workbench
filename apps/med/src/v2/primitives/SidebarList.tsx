@@ -7,6 +7,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import {
+  archivableRecent,
   selectSidebarSections,
   type SidebarItem,
   type SidebarListAction,
@@ -16,13 +17,16 @@ import { SidebarFilter } from "@/v2/primitives/sidebar/fields";
 import { useLiftDrag, type Shelf } from "@/v2/primitives/sidebar/lift-drag";
 import { SessionRowMenu } from "@/v2/primitives/sidebar/SessionRowMenu";
 import { LiftedRow, SidebarRow } from "@/v2/primitives/sidebar/SidebarRow";
-import { radius, tokens } from "@/v2/theme/tokens.stylex";
+import { tooltip } from "@/v2/primitives/Tooltip";
+import { sidebarRecentHead } from "@/v2/theme/markers.stylex";
+import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 export interface SidebarMutationCallbacks {
   onPinChange?(item: SidebarItem, pinned: boolean, at?: number): void;
   onUnreadChange?(item: SidebarItem, unread: boolean): void;
   onRename?(item: SidebarItem, title: string): void;
   onArchive?(item: SidebarItem): void;
+  onArchiveAll?(items: readonly SidebarItem[]): void;
   onDelete?(item: SidebarItem): void;
 }
 
@@ -53,9 +57,11 @@ export function SidebarList({
   onUnreadChange,
   onRename,
   onArchive,
+  onArchiveAll,
   onDelete,
 }: SidebarListProps) {
   const sections = useMemo(() => selectSidebarSections(state), [state]);
+  const archivable = useMemo(() => archivableRecent(sections.flat), [sections.flat]);
   const [filterOpen, setFilterOpen] = useState(Boolean(state.filter));
   const [openMenu, setOpenMenu] = useState<OpenMenuState | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -235,8 +241,25 @@ export function SidebarList({
 
       {/* Recent shelf */}
       <div ref={recentBoxRef} role="group" aria-label="Recent">
-        <div data-glide="" aria-hidden="true" {...stylex.props(styles.sectionLabel)}>
-          Recent
+        <div
+          data-glide=""
+          {...stylex.props(styles.sectionHead, styles.sectionLabel, sidebarRecentHead)}
+        >
+          <span aria-hidden="true">Recent</span>
+          {archivable.length > 0 && drag === null && (
+            <button
+              type="button"
+              data-slot="archive-all-btn"
+              {...tooltip("Sessions at work and those that need you stay.")}
+              onClick={() => {
+                dispatch({ type: "archive-many", ids: archivable.map((item) => item.id) });
+                onArchiveAll?.(archivable);
+              }}
+              {...stylex.props(styles.headAction)}
+            >
+              Archive all
+            </button>
+          )}
         </div>
         <div {...stylex.props(styles.shelf)}>{recentShown.map(renderRow)}</div>
       </div>
@@ -294,6 +317,35 @@ const styles = stylex.create({
     fontSize: 12.5,
     fontWeight: 500,
     color: tokens.muted,
+  },
+  sectionHead: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  headAction: {
+    paddingBlock: 0,
+    paddingInline: 4,
+    marginInlineEnd: -4,
+    borderWidth: 0,
+    borderRadius: radius.xs,
+    backgroundColor: "transparent",
+    color: { default: tokens.faint, ":hover": tokens.text },
+    fontFamily: font.ui,
+    fontSize: 11.5,
+    fontWeight: 450,
+    cursor: "pointer",
+    opacity: {
+      default: 0,
+      ":focus-visible": 1,
+      "@media (hover: none)": 1,
+      [stylex.when.ancestor(":hover", sidebarRecentHead)]: 1,
+    },
+    transitionProperty: "opacity, color",
+    transitionDuration: "140ms",
+    transitionTimingFunction: ease.out,
+    outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
   },
   // The rows touch: a row is 32px high and the next one starts 32px down.
   shelf: { display: "flex", flexDirection: "column" },

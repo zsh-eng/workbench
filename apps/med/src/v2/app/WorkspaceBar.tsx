@@ -1,13 +1,16 @@
 import * as stylex from "@stylexjs/stylex";
-import type { Dispatch, SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { Thread } from "@/shared/threads";
+import { safeHttpUrl } from "@/v2/app/daemon-adapter";
 import type { MainMode, RightPanel } from "@/v2/app/types";
+import { focusOnMount } from "@/v2/effects/focus";
+import { useDocumentEvent } from "@/v2/effects/use-event";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { SidebarToggle } from "@/v2/primitives/SidebarToggle";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
 import type { MedThemeMode } from "@/v2/theme/tokens";
-import { tokens } from "@/v2/theme/tokens.stylex";
+import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 const RIGHT_PANELS: readonly { id: RightPanel; icon: V2IconName; label: string }[] = [
   { id: "inspector", icon: "inspector", label: "Thread inspector" },
@@ -24,6 +27,9 @@ interface WorkspaceBarProps {
   activeThread: Thread | undefined;
   statusNotice: string | null;
   onDismissNotice: () => void;
+  onNotice: (message: string) => void;
+  onNewThreadInRepo: (repoId: string) => void;
+  onOpenPulls: () => void;
   onOpenPalette: () => void;
   theme: MedThemeMode;
   onToggleTheme: () => void;
@@ -51,6 +57,9 @@ export function WorkspaceBar({
   activeThread,
   statusNotice,
   onDismissNotice,
+  onNotice,
+  onNewThreadInRepo,
+  onOpenPulls,
   onOpenPalette,
   theme,
   onToggleTheme,
@@ -62,6 +71,75 @@ export function WorkspaceBar({
   onToggleRightExpanded,
 }: WorkspaceBarProps) {
   const panelName = RIGHT_PANELS.find((panel) => panel.id === rightPanel)?.label.toLowerCase();
+  const [menuState, setMenuState] = useState<{
+    kind: "repo" | "branch";
+    threadId: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const crumbsRef = useRef<HTMLDivElement>(null);
+
+  const openMenu =
+    menuState && mainMode.kind === "thread" && menuState.threadId === activeThread?.id
+      ? menuState
+      : null;
+  if (menuState && !openMenu) setMenuState(null);
+
+  useDocumentEvent(
+    "pointerdown",
+    (event) => {
+      if (!openMenu) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('[data-slot="bar-menu"]') || crumbsRef.current?.contains(target)) return;
+      setMenuState(null);
+    },
+    { capture: true },
+  );
+
+  useDocumentEvent(
+    "keydown",
+    (event) => {
+      if (!openMenu || event.key !== "Escape") return;
+      if (document.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const triggerSlot = openMenu.kind === "repo" ? "bar-repo" : "bar-branch";
+      setMenuState(null);
+      crumbsRef.current?.querySelector<HTMLElement>(`[data-slot="${triggerSlot}"]`)?.focus();
+    },
+    { capture: true },
+  );
+
+  const copyText = (value: string, label: string) => {
+    setMenuState(null);
+    void navigator.clipboard
+      ?.writeText(value)
+      .then(() => onNotice(`Copied ${label}.`))
+      .catch(() => onNotice(`Could not copy ${label}.`));
+  };
+
+  const openChanges = () => {
+    setMenuState(null);
+    onRightPanelChange("changes");
+    onRightSidebarOpenChange(true);
+  };
+
+  const repoPath = activeThread?.checkout ?? activeThread?.repository?.path;
+  const pullUrl = safeHttpUrl(activeThread?.pullRequestUrl);
+  const menuLeft =
+    openMenu && typeof window !== "undefined"
+      ? Math.min(openMenu.x, window.innerWidth - 228)
+      : (openMenu?.x ?? 0);
+  const toggleCrumbMenu = (kind: "repo" | "branch", target: HTMLElement) => {
+    if (!activeThread) return;
+    const rect = target.getBoundingClientRect();
+    setMenuState((prev) =>
+      prev?.kind === kind && prev.threadId === activeThread.id
+        ? null
+        : { kind, threadId: activeThread.id, x: rect.left, y: rect.bottom + 4 },
+    );
+  };
+
   return (
     <header {...stylex.props(styles.bar, !leftSidebarOpen && styles.barAfterToggle)}>
       {!leftSidebarOpen && <SidebarToggle open={false} onToggle={onShowLeftSidebar} />}
@@ -89,16 +167,37 @@ export function WorkspaceBar({
           </span>
         </div>
       ) : (
-        // Text, not buttons: v2 has no action for the repository or the branch.
-        <div {...stylex.props(styles.crumbs)}>
-          <span {...stylex.props(styles.part, styles.name)}>
-            <span {...stylex.props(text.truncate)}>{activeThread?.repository?.name ?? "Med"}</span>
-          </span>
+        <div ref={crumbsRef} {...stylex.props(styles.crumbs)}>
+          {activeThread?.repository ? (
+            <Button
+              variant="ghost"
+              pill
+              data-slot="bar-repo"
+              aria-haspopup="menu"
+              aria-expanded={openMenu?.kind === "repo"}
+              xstyle={[styles.part, styles.name]}
+              onClick={(event) => toggleCrumbMenu("repo", event.currentTarget)}
+            >
+              <span {...stylex.props(text.truncate)}>{activeThread.repository.name}</span>
+            </Button>
+          ) : (
+            <span {...stylex.props(styles.part, styles.name)}>
+              <span {...stylex.props(text.truncate)}>Med</span>
+            </span>
+          )}
           {activeThread?.branch && (
-            <span {...stylex.props(styles.part, styles.branch)}>
+            <Button
+              variant="ghost"
+              pill
+              data-slot="bar-branch"
+              aria-haspopup="menu"
+              aria-expanded={openMenu?.kind === "branch"}
+              xstyle={[styles.part, styles.branch]}
+              onClick={(event) => toggleCrumbMenu("branch", event.currentTarget)}
+            >
               <V2Icon name="branch" size={14} xstyle={styles.partIcon} />
               <span {...stylex.props(text.truncate)}>{activeThread.branch}</span>
-            </span>
+            </Button>
           )}
         </div>
       )}
@@ -182,6 +281,118 @@ export function WorkspaceBar({
           </IconButton>
         )}
       </div>
+      {openMenu && activeThread && (
+        <div
+          key={openMenu.kind}
+          ref={focusOnMount}
+          role="menu"
+          tabIndex={-1}
+          data-slot="bar-menu"
+          aria-label={openMenu.kind === "repo" ? "Repository actions" : "Branch actions"}
+          {...stylex.props(styles.menu, styles.menuAt(menuLeft, openMenu.y))}
+        >
+          {openMenu.kind === "repo" ? (
+            <>
+              {repoPath && (
+                <div {...stylex.props(text.mono, text.truncate, styles.menuHeader)}>{repoPath}</div>
+              )}
+              {repoPath && (
+                <Button
+                  variant="ghost"
+                  role="menuitem"
+                  xstyle={styles.menuItem}
+                  onClick={() => copyText(repoPath, "repository path")}
+                >
+                  <V2Icon name="copy" size={13} xstyle={styles.menuIcon} />
+                  <span>Copy path</span>
+                </Button>
+              )}
+              {activeThread.repository && (
+                <Button
+                  variant="ghost"
+                  role="menuitem"
+                  xstyle={styles.menuItem}
+                  onClick={() => {
+                    const id = activeThread.repository!.id;
+                    setMenuState(null);
+                    onNewThreadInRepo(id);
+                  }}
+                >
+                  <V2Icon name="plus" size={13} xstyle={styles.menuIcon} />
+                  <span {...stylex.props(text.truncate)}>
+                    New thread in {activeThread.repository.name}
+                  </span>
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                role="menuitem"
+                xstyle={styles.menuItem}
+                onClick={openChanges}
+              >
+                <V2Icon name="changes" size={13} xstyle={styles.menuIcon} />
+                <span>Show Changes</span>
+              </Button>
+            </>
+          ) : (
+            <>
+              {activeThread.branch && (
+                <div {...stylex.props(text.mono, text.truncate, styles.menuHeader)}>
+                  {activeThread.base
+                    ? `${activeThread.base} → ${activeThread.branch}`
+                    : activeThread.branch}
+                </div>
+              )}
+              {activeThread.branch && (
+                <Button
+                  variant="ghost"
+                  role="menuitem"
+                  xstyle={styles.menuItem}
+                  onClick={() => copyText(activeThread.branch!, "branch name")}
+                >
+                  <V2Icon name="copy" size={13} xstyle={styles.menuIcon} />
+                  <span>Copy branch</span>
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                role="menuitem"
+                xstyle={styles.menuItem}
+                onClick={openChanges}
+              >
+                <V2Icon name="changes" size={13} xstyle={styles.menuIcon} />
+                <span>Show Changes</span>
+              </Button>
+              {pullUrl && (
+                <Button
+                  variant="ghost"
+                  role="menuitem"
+                  xstyle={styles.menuItem}
+                  onClick={() => {
+                    setMenuState(null);
+                    window.open(pullUrl, "_blank", "noopener,noreferrer");
+                  }}
+                >
+                  <V2Icon name="pr" size={13} xstyle={styles.menuIcon} />
+                  <span>Open pull request</span>
+                </Button>
+              )}
+              <Button
+                variant="ghost"
+                role="menuitem"
+                xstyle={styles.menuItem}
+                onClick={() => {
+                  setMenuState(null);
+                  onOpenPulls();
+                }}
+              >
+                <V2Icon name="pr" size={13} xstyle={styles.menuIcon} />
+                <span>Pull requests</span>
+              </Button>
+            </>
+          )}
+        </div>
+      )}
     </header>
   );
 }
@@ -238,6 +449,44 @@ const styles = stylex.create({
   name: { color: tokens.text, fontWeight: 500 },
   branch: { color: tokens.muted, fontWeight: 450 },
   partIcon: { flexShrink: 0 },
+  menu: {
+    position: "fixed",
+    zIndex: 70,
+    minWidth: 210,
+    maxWidth: 320,
+    padding: 4,
+    borderRadius: radius.md,
+    backgroundColor: tokens.menu,
+    boxShadow: tokens.shadowPop,
+    display: "flex",
+    flexDirection: "column",
+    gap: 1,
+    fontFamily: font.ui,
+    outline: "none",
+  },
+  menuAt: (x: number, y: number) => ({ left: Math.max(8, x), top: Math.max(8, y) }),
+  menuHeader: {
+    paddingBlock: 5,
+    paddingInline: 8,
+    fontSize: 11,
+    color: tokens.faint,
+    borderBottomWidth: 1,
+    borderBottomStyle: "solid",
+    borderBottomColor: tokens.line,
+    marginBottom: 3,
+  },
+  menuItem: {
+    width: "100%",
+    height: 28,
+    paddingBlock: 0,
+    paddingInline: 8,
+    borderRadius: radius.sm,
+    justifyContent: "flex-start",
+    gap: 8,
+    fontSize: 12.5,
+    color: tokens.text,
+  },
+  menuIcon: { color: tokens.muted, flexShrink: 0 },
   // The bar's end. The ring is 8px from the buttons before it and 12px from
   // the one after it, as in classic Med.
   tools: {

@@ -227,6 +227,12 @@ export default function MedV2App() {
           activeThread={activeThread}
           statusNotice={statusNotice}
           onDismissNotice={() => setStatusNotice(null)}
+          onNotice={setStatusNotice}
+          onNewThreadInRepo={(repoId) => {
+            newThread.setNewRepoId(repoId);
+            setNewThreadOpen(true);
+          }}
+          onOpenPulls={() => setMainMode({ kind: "page", page: "pulls" })}
           onOpenPalette={() => openPalette(undefined)}
           theme={theme}
           onToggleTheme={toggleTheme}

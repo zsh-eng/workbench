@@ -25,7 +25,7 @@ import { TurnRecap, type ReviewDockFacts } from "@/v2/primitives/thread/TurnReca
 import { useTurnFolds } from "@/v2/primitives/thread/turn-folds";
 import { useScrollToMatch, useStreamAppend } from "@/v2/primitives/thread/use-thread-scroll";
 import { useVirtualTurns } from "@/v2/primitives/thread/virtual-turns";
-import { LoadingRow } from "@/v2/primitives/thread/WorkRow";
+import { LoadingRow, WorkingRow } from "@/v2/primitives/thread/WorkRow";
 import { V2Icon } from "@/v2/theme/icons";
 import { tokens } from "@/v2/theme/tokens.stylex";
 
@@ -291,6 +291,7 @@ export function SessionThreadView({
                 {...stylex.props(styles.spacer(virtualWindow.bottomSpacer))}
               />
             )}
+            {store.status === "streaming" && (!loading || store.turns.length > 0) && <WorkingRow />}
 
             {reviewDock && (
               <TurnRecap

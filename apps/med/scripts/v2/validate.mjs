@@ -306,6 +306,42 @@ const groups = {
       await selected().catch(() => "none"),
     );
 
+    // WorkspaceBar repo & branch menus open cleanly, close on Escape, and trigger actions.
+    await row("Forgiving station search").click();
+    await page.waitForTimeout(400);
+    const repoBtn = page.locator('[data-slot="bar-repo"]');
+    await repoBtn.click();
+    const barMenu = page.locator('[data-slot="bar-menu"]');
+    await barMenu.waitFor();
+    const repoMenuText = await barMenu.innerText();
+    check(
+      "bar: repository button opens repo actions menu",
+      repoMenuText.includes("Copy path") && repoMenuText.includes("Show Changes"),
+      repoMenuText,
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(120);
+    check("bar: Escape closes the open bar menu", (await barMenu.count()) === 0);
+
+    const branchBtn = page.locator('[data-slot="bar-branch"]');
+    await branchBtn.click();
+    await barMenu.waitFor();
+    const branchMenuText = await barMenu.innerText();
+    check(
+      "bar: branch button opens branch actions menu",
+      branchMenuText.includes("Copy branch") && branchMenuText.includes("Pull requests"),
+      branchMenuText,
+    );
+    await barMenu.getByRole("menuitem", { name: "Show Changes" }).click();
+    await page.waitForTimeout(200);
+    check(
+      "bar: Show Changes menu action opens the Changes panel and closes the menu",
+      (await barMenu.count()) === 0 &&
+        (await page
+          .getByRole("button", { name: "Changes", exact: true })
+          .getAttribute("aria-pressed")) === "true",
+    );
+
     // 7: notification reads over the whole run.
     const span = (Date.now() - requests[0].at) / 1000;
     const notif = count((r) => /\/api\/notifications\/comments/.test(r.path));
@@ -316,8 +352,21 @@ const groups = {
     );
     await page.screenshot({ path: join(out, "flows-end.png") });
 
-    // Last: these change files of the world's checkout.
+    // Changes panel checks run BEFORE Archive all removes Forgiving station search.
     await changesPanelChecks({ page, check, row, panel, out });
+
+    // Last in flows: Recent header's Archive all archives idle recent threads cleanly.
+    const archiveAllBtn = page.locator('[data-slot="archive-all-btn"]');
+    const beforeRows = await page.locator('[data-slot="sidebar-row"]').count();
+    await page.getByRole("group", { name: "Recent" }).hover();
+    await archiveAllBtn.click();
+    await page.waitForTimeout(900);
+    const afterRows = await page.locator('[data-slot="sidebar-row"]').count();
+    check(
+      "sidebar: Archive all archives idle recent threads",
+      afterRows < beforeRows,
+      `${beforeRows} -> ${afterRows}`,
+    );
   },
 
   /** Focus, the row menu, rename, the filter, find, folds, copy, the new thread, a notice, tooltips, the sidebar toggle, the design page. */
