@@ -1,11 +1,9 @@
-import { z } from "zod";
 import type { RightPanel, SidebarView, VaultNote } from "@/v2/app/types";
+import type { PaletteCommandItem } from "@/v2/behaviors/palette";
 import type { CommandPalettePlugin } from "@/v2/primitives/CommandPalette";
+import type { V2IconName } from "@/v2/theme/icons";
 import type { MedThemeMode } from "@/v2/theme/tokens";
-import { createApi } from "@/web/data/api";
-import { readBrowserToken } from "@/web/data/auth";
 import type { Vault } from "@/web/data/browse";
-import { browserFetch } from "@/web/data/live";
 
 interface PalettePluginOptions {
   theme: MedThemeMode;
@@ -19,17 +17,20 @@ interface PalettePluginOptions {
   onToggleLeftSidebar: () => void;
   onShowSidebarView: (view: SidebarView) => void;
   onShowPanel: (panel: RightPanel) => void;
+  onOpenSources: () => void;
   onNewThread: () => void;
-  onNotice: (message: string) => void;
+  onRestart: () => void;
+  customRootItems?: readonly PaletteCommandItem<V2IconName>[];
+  customPlugins?: readonly CommandPalettePlugin[];
 }
 
 /** The folder of a note in its vault: "Agents/Reviews" of "Agents/Reviews/Lock.md". */
 const folderOf = (path: string) => path.split("/").slice(0, -1).join("/");
 
 /**
- * The ⌘K palette's lists: the commands (the root), and the notes of the
- * registered vaults (a scope). A command is in the list only if it works in
- * this window.
+ * The ⌘K palette's lists: the commands (the root), Obsidian notes, and any
+ * user-defined `*.palette.yaml` scopes. A command is in the list only if it
+ * works in this window.
  */
 export function createPalettePlugins({
   theme,
@@ -42,8 +43,11 @@ export function createPalettePlugins({
   onToggleLeftSidebar,
   onShowSidebarView,
   onShowPanel,
+  onOpenSources,
   onNewThread,
-  onNotice,
+  onRestart,
+  customRootItems = [],
+  customPlugins = [],
 }: PalettePluginOptions): readonly CommandPalettePlugin[] {
   const manyVaults = vaults.length > 1;
   return [
@@ -79,6 +83,14 @@ export function createPalettePlugins({
           icon: "history",
           title: "Open archived thread",
           run: () => onShowSidebarView("archived"),
+        },
+        {
+          id: "sources",
+          group: "Go to",
+          icon: "repo",
+          title: "Sources",
+          keywords: "add repositories vaults folders",
+          run: onOpenSources,
         },
         // The panels belong to a thread: with a note or no thread, they do not list.
         ...(threadShown
@@ -124,6 +136,7 @@ export function createPalettePlugins({
           keywords: "sidebar",
           run: onToggleLeftSidebar,
         },
+        ...customRootItems,
         {
           id: "theme",
           group: "Settings",
@@ -138,28 +151,7 @@ export function createPalettePlugins({
           icon: "refresh",
           title: "Restart Med",
           keywords: "daemon host service",
-          run: () => {
-            void createApi(browserFetch, readBrowserToken())
-              .json("/api/service/restart", z.unknown(), {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: "{}",
-              })
-              .then(() => onNotice("Restarting Med…"))
-              .catch((err: unknown) =>
-                onNotice(err instanceof Error ? err.message : "Could not restart Med."),
-              );
-          },
-        },
-        {
-          id: "classic",
-          group: "Settings",
-          icon: "settings",
-          title: "Open classic Med",
-          keywords: "legacy",
-          run: () => {
-            window.location.href = "/";
-          },
+          run: onRestart,
         },
         {
           id: "design",
@@ -193,5 +185,6 @@ export function createPalettePlugins({
           };
         }),
     },
+    ...customPlugins,
   ];
 }

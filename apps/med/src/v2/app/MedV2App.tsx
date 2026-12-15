@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { Thread } from "@/shared/threads";
 import { threadsToSidebarItems } from "@/v2/app/daemon-adapter";
 import { EmptyWorkspace } from "@/v2/app/EmptyWorkspace";
@@ -9,18 +9,22 @@ import { NoteView } from "@/v2/app/NoteView";
 import { createPalettePlugins } from "@/v2/app/palette-plugins";
 import { ThreadWorkspace } from "@/v2/app/ThreadWorkspace";
 import { PageView } from "@/v2/app/pages/PageView";
+import { UpdateNotice } from "@/v2/app/UpdateNotice";
 import type { MainMode, PageName, ReviewAs, RightPanel, SidebarView } from "@/v2/app/types";
 import { useArchived } from "@/v2/app/use-archived";
+import { useCustomPalettes } from "@/v2/app/use-custom-palettes";
 import { useNewThread } from "@/v2/app/use-new-thread";
 import { useNotifications } from "@/v2/app/use-notifications";
 import { usePageAddress } from "@/v2/app/use-page-address";
+import { useReviewLinkFallback } from "@/v2/app/use-review-link";
 import { useSeenMarks } from "@/v2/app/use-seen-marks";
 import { useSidebarList } from "@/v2/app/use-sidebar-list";
 import { useThemeMode } from "@/v2/app/use-theme-mode";
 import { useThreadHistory } from "@/v2/app/use-thread-history";
+import { useUpdateNotice } from "@/v2/app/use-update-notice";
 import { useVaultNotes } from "@/v2/app/use-vault-notes";
 import { WorkspaceBar } from "@/v2/app/WorkspaceBar";
-import { modeOfPath } from "@/v2/behaviors/main-mode";
+import { isArchivedPath, modeOfPath, reviewIdOfPath } from "@/v2/behaviors/main-mode";
 import { threadOfOpenedReview } from "@/v2/behaviors/pull-inbox";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { useExpiringState } from "@/v2/effects/use-expiring-state";
@@ -38,27 +42,54 @@ import { useThreads } from "@/web/data/threads";
 export default function MedV2App() {
   const { theme, toggleTheme } = useThemeMode();
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
-  const [sidebarView, setSidebarView] = useState<SidebarView>("threads");
+  const [sidebarView, setSidebarView] = useState<SidebarView>(() =>
+    isArchivedPath(location.pathname) ? "archived" : "threads",
+  );
   const [rightSidebarOpen, setRightSidebarOpen] = useState(true);
   const [rightPanel, setRightPanel] = useState<RightPanel>("inspector");
   const [reviewAs, setReviewAs] = useState<ReviewAs>("file");
   // The open panel fills the workspace. A closed sidebar forgets it.
   const [rightExpandedWanted, setRightExpanded] = useState(false);
   if (rightExpandedWanted && !rightSidebarOpen) setRightExpanded(false);
-  // The address can name a page: `/v2/usage` opens on Usage.
+  // The address can name a page (`/usage`) or a review (`/review/<id>`).
   const [mainMode, setMainMode] = useState<MainMode>(() => modeOfPath(location.pathname));
+  const [pendingReviewId, setPendingReviewId] = useState<string | null>(() =>
+    reviewIdOfPath(location.pathname),
+  );
+  const [requestedReview, setRequestedReview] = useState<{ id: string; seq: number } | null>(null);
   const shownPage = mainMode.kind === "page" ? mainMode.page : null;
-  usePageAddress(shownPage, (page) =>
-    setMainMode(page ? { kind: "page", page } : { kind: "thread" }),
+  const openPage = useCallback((page: PageName) => {
+    setPendingReviewId(null);
+    setRequestedReview(null);
+    setMainMode({ kind: "page", page });
+  }, []);
+  const backToThread = () => {
+    setPendingReviewId(null);
+    setMainMode({ kind: "thread" });
+  };
+  usePageAddress(
+    shownPage,
+    pendingReviewId,
+    (page) => {
+      setPendingReviewId(null);
+      setMainMode(page ? { kind: "page", page } : { kind: "thread" });
+    },
+    (reviewId) => {
+      setPendingReviewId(reviewId);
+      setMainMode({ kind: "thread" });
+    },
   );
   // A footer row opens its page, or, while its page shows, goes back to the thread.
-  const togglePage = (page: PageName) =>
-    setMainMode(shownPage === page ? { kind: "thread" } : { kind: "page", page });
+  const togglePage = (page: PageName) => {
+    if (shownPage === page) backToThread();
+    else openPage(page);
+  };
   // The open palette and the list it opened on; null while it is closed.
   const [palette, setPalette] = useState<{ pluginId?: string } | null>(null);
   const [newThreadOpen, setNewThreadOpen] = useState(false);
   // A notice leaves after 5 seconds.
   const [statusNotice, setStatusNotice] = useExpiringState<string>(5000);
+  const updateNotice = useUpdateNotice();
 
   // 1. Live daemon threads subscription.
   const threadList = useThreads(browserFetch);
@@ -70,6 +101,33 @@ export default function MedV2App() {
 
   // The list follows the host's threads; a new thread keeps the selection until its row is there.
   const [sidebar, dispatchSidebar] = useSidebarList(liveSidebarItems);
+
+  // Resolve `/review/<id>` deep links once the thread list arrives, or reopen from archive.
+  const deepLinkedThread = pendingReviewId
+    ? liveThreads.find(
+        (entry) =>
+          entry.id === pendingReviewId ||
+          entry.reviews.some((review) => review.id === pendingReviewId),
+      )
+    : undefined;
+  if (pendingReviewId && deepLinkedThread) {
+    const matchedReview = deepLinkedThread.reviews.find((review) => review.id === pendingReviewId);
+    setPendingReviewId(null);
+    setRequestedReview((prev) =>
+      matchedReview ? { id: matchedReview.id, seq: (prev?.seq ?? 0) + 1 } : null,
+    );
+    dispatchSidebar({ type: "select", id: deepLinkedThread.id });
+    setMainMode({ kind: "thread" });
+    setSidebarView("threads");
+    if (matchedReview || deepLinkedThread.reviews.length > 0) {
+      setRightPanel("review");
+      setRightSidebarOpen(true);
+    }
+  }
+  useReviewLinkFallback(pendingReviewId, threadList !== null, liveThreads, () => {
+    setPendingReviewId(null);
+    setStatusNotice("Review not found.");
+  });
 
   const activeThreadId = sidebar.selectedId;
   // No other thread stands in: while the selected thread is not in the list yet, none shows.
@@ -98,6 +156,8 @@ export default function MedV2App() {
 
   const selectThread = (id: string, awaitDelivery = false) => {
     seenMarks.visit(id);
+    setPendingReviewId(null);
+    setRequestedReview(null);
     dispatchSidebar({ type: "select", id, awaited: awaitDelivery });
     setMainMode({ kind: "thread" });
     setSidebarView("threads");
@@ -147,8 +207,9 @@ export default function MedV2App() {
   });
 
   const openPalette = (pluginId: string | undefined) => setPalette({ pluginId });
+  const customPalettes = useCustomPalettes(Boolean(palette), setStatusNotice);
 
-  // The palette's lists: the commands, and the notes of the vaults.
+  // The palette's lists: the commands, Obsidian notes, and user custom YAML palettes.
   const palettePlugins = useMemo(
     () =>
       createPalettePlugins({
@@ -168,8 +229,11 @@ export default function MedV2App() {
           setRightSidebarOpen(true);
           setRightPanel(panel);
         },
+        onOpenSources: () => openPage("sources"),
         onNewThread: () => setNewThreadOpen(true),
-        onNotice: setStatusNotice,
+        onRestart: updateNotice.restart,
+        customRootItems: customPalettes.rootItems,
+        customPlugins: customPalettes.scopePlugins,
       }),
     [
       theme,
@@ -180,7 +244,10 @@ export default function MedV2App() {
       leftSidebarOpen,
       activeThread,
       mainMode,
-      setStatusNotice,
+      updateNotice.restart,
+      openPage,
+      customPalettes.rootItems,
+      customPalettes.scopePlugins,
     ],
   );
 
@@ -223,7 +290,7 @@ export default function MedV2App() {
           leftSidebarOpen={leftSidebarOpen}
           onShowLeftSidebar={() => setLeftSidebarOpen(true)}
           mainMode={mainMode}
-          onBackToThread={() => setMainMode({ kind: "thread" })}
+          onBackToThread={backToThread}
           activeThread={activeThread}
           statusNotice={statusNotice}
           onDismissNotice={() => setStatusNotice(null)}
@@ -232,7 +299,7 @@ export default function MedV2App() {
             newThread.setNewRepoId(repoId);
             setNewThreadOpen(true);
           }}
-          onOpenPulls={() => setMainMode({ kind: "page", page: "pulls" })}
+          onOpenPulls={() => openPage("pulls")}
           onOpenPalette={() => openPalette(undefined)}
           theme={theme}
           onToggleTheme={toggleTheme}
@@ -264,6 +331,8 @@ export default function MedV2App() {
               threadOfOpenedReview(liveThreads, reviewId, withAgent)
             }
             onOpenThread={(threadId) => selectThread(threadId, true)}
+            onOpenSources={() => openPage("sources")}
+            onOpenNotes={() => openPalette("obsidian")}
           />
         )}
 
@@ -294,17 +363,23 @@ export default function MedV2App() {
             onOpenVaultNote={openVaultNote}
             onOpenObsidianPalette={() => openPalette("obsidian")}
             onSelectThread={(id) => selectThread(id, true)}
+            requestedReview={requestedReview}
             onNotice={setStatusNotice}
           />
         )}
       </div>
 
-      {/* The ⌘K palette: commands, and the notes scope */}
+      {/* The ⌘K palette: commands, notes, and user custom YAML palettes */}
       {palette && (
         <CommandPalette
           plugins={palettePlugins}
           initialPluginId={palette.pluginId}
-          onClose={() => setPalette(null)}
+          onScopeChange={customPalettes.handleScopeChange}
+          onBack={customPalettes.handleBack}
+          onClose={() => {
+            customPalettes.handleScopeChange(undefined);
+            setPalette(null);
+          }}
         />
       )}
 
@@ -313,6 +388,7 @@ export default function MedV2App() {
         <NewThreadDialog form={newThread} onClose={() => setNewThreadOpen(false)} />
       )}
 
+      <UpdateNotice state={updateNotice} />
       <TooltipLayer />
     </ThemeScope>
   );

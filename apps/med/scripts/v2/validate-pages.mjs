@@ -33,6 +33,7 @@ export async function threadUnderPage({ page, check, count, origin }) {
   await page.waitForTimeout(600);
   await page.goto(`${origin}/v2/usage`);
   await page.locator('main[data-slot="v2-page"]').waitFor();
+  check("routing: legacy /v2/usage normalizes to /usage", path() === "/usage", path());
   const since = Date.now();
   await page.waitForTimeout(2500);
   check(
@@ -52,7 +53,7 @@ export async function threadUnderPage({ page, check, count, origin }) {
   await page.waitForTimeout(1500);
   check(
     "under a page: the thread is marked seen when it shows again",
-    path() === "/v2" && count((r) => r.method === "POST" && /\/seen$/.test(r.path), back) >= 1,
+    path() === "/" && count((r) => r.method === "POST" && /\/seen$/.test(r.path), back) >= 1,
     `${title}: ${count((r) => r.method === "POST" && /\/seen$/.test(r.path), back)} POST …/seen`,
   );
   await footer("Usage").waitFor();
@@ -95,8 +96,8 @@ export async function dashboards({ page, check, origin, world }) {
   const list = pageMain("Dashboards");
   await list.locator("[data-dashboard-row]").first().waitFor({ timeout: 15000 });
   check(
-    "dashboards: opens at /v2/dashboards with the world's two, under Personal",
-    path() === "/v2/dashboards" &&
+    "dashboards: opens at /dashboards with the world's two, under Personal",
+    path() === "/dashboards" &&
       (await footer("Dashboards").getAttribute("aria-current")) === "page" &&
       (await list.locator("[data-dashboard-row]").count()) === 2 &&
       (await list.getByRole("region", { name: "Personal" }).count()) === 1,
@@ -126,7 +127,7 @@ export async function dashboards({ page, check, origin, world }) {
   await page.waitForTimeout(1500);
   check(
     "dashboards: a row opens the dashboard at its address, with its panels drawn",
-    path() === "/v2/dashboards/personal/tides" &&
+    path() === "/dashboards/personal/tides" &&
       (await board.locator("[data-dashboard-panel]").count()) === 4 &&
       (await board.locator("[data-chart-block]").count()) === 3 &&
       (await board.locator("[data-dashboard-panel]").last().innerText()).includes("Brest"),
@@ -143,7 +144,7 @@ export async function dashboards({ page, check, origin, world }) {
   await page.waitForTimeout(700);
   check(
     "dashboards: an input changes the panels and the address",
-    path() === "/v2/dashboards/personal/tides?var-station=Plymouth" &&
+    path() === "/dashboards/personal/tides?var-station=Plymouth" &&
       (await board.locator("[data-dashboard-panel]").last().innerText()).includes("Plymouth"),
     path(),
   );
@@ -162,7 +163,7 @@ export async function dashboards({ page, check, origin, world }) {
   await page.waitForTimeout(700);
   check(
     "dashboards: Back undoes the input",
-    path() === "/v2/dashboards/personal/tides" &&
+    path() === "/dashboards/personal/tides" &&
       (await board.locator('[data-dashboard-input="station"] select').inputValue()) === "Brest",
     path(),
   );
@@ -233,7 +234,7 @@ export async function dashboards({ page, check, origin, world }) {
   await pageMain("Settings").waitFor({ timeout: 5000 });
   check(
     "dashboards: classic's address of Settings (Connect Grafana) opens the window's Settings",
-    path() === "/v2/settings/grafana" &&
+    path() === "/settings/grafana" &&
       (await footer("Settings").getAttribute("aria-current")) === "page",
     path(),
   );
@@ -272,7 +273,7 @@ export async function dashboards({ page, check, origin, world }) {
 
   await pageMain("Tide stations").getByRole("button", { name: "Dashboards", exact: true }).click();
   await list.locator("[data-dashboard-row]").first().waitFor();
-  check("dashboards: its back link opens the list", path() === "/v2/dashboards", path());
+  check("dashboards: its back link opens the list", path() === "/dashboards", path());
   await footer("Dashboards").click();
   await page.waitForTimeout(700);
   check(
@@ -331,8 +332,8 @@ export async function pulls({ page, check, world }) {
   const waiting = await list.getByRole("group", { name: "Waiting on you" }).innerText();
   const yours = await list.getByRole("group", { name: "Yours" }).innerText();
   check(
-    "pulls: opens at /v2/pulls with the world's pull requests, what waits on you first",
-    path() === "/v2/pulls" &&
+    "pulls: opens at /pulls with the world's pull requests, what waits on you first",
+    path() === "/pulls" &&
       (await footer("Pull requests").getAttribute("aria-current")) === "page" &&
       groups.join(", ") === "Waiting on you, Yours" &&
       waiting.includes("Moon phase beside spring and neap tides") &&
@@ -417,7 +418,7 @@ export async function pulls({ page, check, world }) {
     "pulls: Enter opens the pull request as its review's thread, from the world's own commits",
     chosen &&
       opened &&
-      path() === "/v2" &&
+      path() === "/" &&
       (await named.count()) === had + 1 &&
       (await threads.locator('[role="option"][aria-selected="true"]').innerText()).includes(
         "Forgiving station search",

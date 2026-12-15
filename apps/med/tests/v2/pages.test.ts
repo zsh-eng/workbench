@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { expandHomePath } from "@/v2/app/use-sources-page";
 import { gridSizeOf, groupsOf, panelColumns, panelFacts } from "@/v2/behaviors/dashboard-grid";
-import { modeOfPath, pageOfPath, pathOfPage, windowPathOfClassic } from "@/v2/behaviors/main-mode";
+import {
+  isArchivedPath,
+  modeOfPath,
+  pageOfPath,
+  pathOfPage,
+  reviewIdOfPath,
+  windowPathOfClassic,
+} from "@/v2/behaviors/main-mode";
 import {
   bucketsOf,
   chartScale,
@@ -16,34 +24,55 @@ import {
 // The rules of the pages that the `/v2` window took over from classic Med.
 
 describe("v2 page addresses", () => {
-  it("names a page under /v2, and the window itself as /v2", () => {
+  it("names a page at root and accepts legacy /v2 prefixes", () => {
+    expect(pageOfPath("/usage")).toBe("usage");
+    expect(pageOfPath("/usage/")).toBe("usage");
+    expect(pageOfPath("/settings")).toBe("settings");
+    expect(pageOfPath("/sources")).toBe("sources");
+    expect(pageOfPath("/dashboards")).toBe("dashboards");
+    expect(pageOfPath("/dashboards/personal/tides")).toBe("dashboards");
+    // Legacy /v2 prefixes resolve identically.
     expect(pageOfPath("/v2/usage")).toBe("usage");
-    expect(pageOfPath("/v2/usage/")).toBe("usage");
     expect(pageOfPath("/v2/settings")).toBe("settings");
-    // A part of a page is that page: one dashboard is the Dashboards page.
-    expect(pageOfPath("/v2/dashboards")).toBe("dashboards");
     expect(pageOfPath("/v2/dashboards/personal/tides")).toBe("dashboards");
+    expect(pageOfPath("/v2/sources")).toBe("sources");
+    expect(pageOfPath("/")).toBeNull();
     expect(pageOfPath("/v2")).toBeNull();
     expect(pageOfPath("/v2/")).toBeNull();
-    expect(pageOfPath("/usage")).toBeNull();
-    expect(pageOfPath("/v2/nothing")).toBeNull();
-    expect(pathOfPage("usage")).toBe("/v2/usage");
-    expect(pathOfPage(null)).toBe("/v2");
+    expect(pageOfPath("/nothing")).toBeNull();
+    expect(pathOfPage("usage")).toBe("/usage");
+    expect(pathOfPage("sources")).toBe("/sources");
+    expect(pathOfPage(null)).toBe("/");
   });
 
   it("opens the window on the page that the address names, or on the thread", () => {
+    expect(modeOfPath("/usage")).toEqual({ kind: "page", page: "usage" });
     expect(modeOfPath("/v2/usage")).toEqual({ kind: "page", page: "usage" });
+    expect(modeOfPath("/sources")).toEqual({ kind: "page", page: "sources" });
+    expect(modeOfPath("/")).toEqual({ kind: "thread" });
     expect(modeOfPath("/v2")).toEqual({ kind: "thread" });
   });
 
-  it("takes classic's address of a page that the window has as its own", () => {
-    // A chart's Connect Grafana opens classic's Settings.
-    expect(windowPathOfClassic("/settings/grafana")).toBe("/v2/settings/grafana");
-    expect(windowPathOfClassic("/dashboards/personal/tides")).toBe("/v2/dashboards/personal/tides");
-    expect(windowPathOfClassic("/pulls")).toBe("/v2/pulls");
-    expect(windowPathOfClassic("/v2/settings")).toBeUndefined();
-    expect(windowPathOfClassic("/sessions")).toBeUndefined();
+  it("parses review deep links and archived paths, and normalizes legacy /v2 addresses", () => {
+    expect(reviewIdOfPath("/review/rev_123")).toBe("rev_123");
+    expect(reviewIdOfPath("/v2/review/abc-42/")).toBe("abc-42");
+    expect(reviewIdOfPath("/")).toBeNull();
+    expect(isArchivedPath("/archived")).toBe(true);
+    expect(isArchivedPath("/history")).toBe(true);
+    expect(isArchivedPath("/v2/archived")).toBe(true);
+    expect(isArchivedPath("/")).toBe(false);
+
+    expect(windowPathOfClassic("/v2")).toBe("/");
+    expect(windowPathOfClassic("/v2/settings/grafana")).toBe("/settings/grafana");
+    expect(windowPathOfClassic("/v2/dashboards/personal/tides")).toBe("/dashboards/personal/tides");
+    expect(windowPathOfClassic("/settings/grafana")).toBeUndefined();
+    expect(windowPathOfClassic("/pulls")).toBeUndefined();
     expect(windowPathOfClassic("/")).toBeUndefined();
+
+    expect(expandHomePath("~/code/med", "/Users/ada")).toBe("/Users/ada/code/med");
+    expect(expandHomePath("~", "/Users/ada")).toBe("/Users/ada");
+    expect(expandHomePath("/tmp/repo", "/Users/ada")).toBe("/tmp/repo");
+    expect(expandHomePath("~/code/med", undefined)).toBe("~/code/med");
   });
 });
 

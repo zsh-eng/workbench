@@ -18,11 +18,16 @@ export type CommandPalettePlugin = PalettePlugin<V2IconName>;
 export function CommandPalette({
   plugins,
   initialPluginId,
+  onScopeChange,
+  onBack,
   onClose,
 }: {
   plugins: readonly CommandPalettePlugin[];
   /** A scope to open on, such as the notes list. */
   initialPluginId?: string;
+  onScopeChange?: (pluginId: string | undefined) => void;
+  /** Return true to consume Backspace inside a multi-step scope instead of leaving it. */
+  onBack?: () => boolean;
   onClose: () => void;
 }) {
   const root = plugins[0];
@@ -48,6 +53,7 @@ export function CommandPalette({
 
   const openScope = (next: string | undefined) => {
     setScopeId(next);
+    onScopeChange?.(next);
     setQuery("");
     showFirst();
   };
@@ -57,6 +63,12 @@ export function CommandPalette({
     if (!item) return;
     if (item.opens) {
       openScope(item.opens);
+      return;
+    }
+    if (item.keepOpen) {
+      item.run?.();
+      setQuery("");
+      showFirst();
       return;
     }
     // Close first: a command may move focus, or open the palette again.
@@ -144,7 +156,13 @@ export function CommandPalette({
               } else if (event.key === "Backspace" && !query && inScope) {
                 event.preventDefault();
                 // A held Backspace that cleared the query does not also leave the scope.
-                if (!event.repeat) openScope(undefined);
+                if (!event.repeat) {
+                  if (onBack?.()) {
+                    showFirst();
+                  } else {
+                    openScope(undefined);
+                  }
+                }
               } else if (event.key === "Escape") {
                 event.preventDefault();
                 onClose();

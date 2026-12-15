@@ -37,6 +37,8 @@ interface ThreadWorkspaceProps {
   onOpenVaultNote: (vaultId: string, vaultName: string, path: string) => Promise<void>;
   onOpenObsidianPalette: () => void;
   onSelectThread: (id: string) => void;
+  /** When set from a `/review/<id>` deep link, selects that review on this thread. */
+  requestedReview?: { readonly id: string; readonly seq: number } | null;
   onNotice: (message: string | null) => void;
 }
 
@@ -55,6 +57,7 @@ export function ThreadWorkspace({
   onOpenVaultNote,
   onOpenObsidianPalette,
   onSelectThread,
+  requestedReview,
   onNotice,
 }: ThreadWorkspaceProps) {
   const { isSession, streamConn, owned, inbox, usage, agentLabel, commands, streamState } =
@@ -78,6 +81,15 @@ export function ThreadWorkspace({
   // guide: each is read only while it shows.
   const reviewShows = rightSidebarOpen && rightPanel === "review";
   const review = useGuidedReview(thread, reviewShows && reviewAs === "guide", rightPanel, onNotice);
+  const [appliedReviewSeq, setAppliedReviewSeq] = useState(0);
+  if (
+    requestedReview &&
+    requestedReview.seq !== appliedReviewSeq &&
+    thread.reviews.some((entry) => entry.id === requestedReview.id)
+  ) {
+    setAppliedReviewSeq(requestedReview.seq);
+    review.setSelectedReviewId(requestedReview.id);
+  }
   // A review's file that showed stays mounted, out of view, when another
   // panel shows or the panel closes: the reader finds the page where they
   // left it, with its open thread and its find. The host is asked for a new

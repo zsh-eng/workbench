@@ -2,6 +2,7 @@ import type { PageName } from "@/v2/app/types";
 import { DashboardsPage } from "@/v2/app/pages/dashboards/DashboardsPage";
 import { PullRequestsPage } from "@/v2/app/pages/pulls/PullRequestsPage";
 import { SettingsPage } from "@/v2/app/pages/settings/SettingsPage";
+import { SourcesPage } from "@/v2/app/pages/SourcesPage";
 import { UsagePage } from "@/v2/app/pages/UsagePage";
 import type { MedThemeMode } from "@/v2/theme/tokens";
 
@@ -14,15 +15,21 @@ interface PageViewProps {
   threadOfReview: (reviewId: string, withAgent: boolean) => string | undefined;
   /** A pull request opened as a review: its thread shows. */
   onOpenThread: (threadId: string) => void;
+  /** Opens the Sources page inside the window. */
+  onOpenSources: () => void;
+  /** Opens the Obsidian notes picker. */
+  onOpenNotes: () => void;
 }
 
-/** The page that the sidebar's footer opened, in the main column. */
+/** The page that the sidebar's footer or Settings opened, in the main column. */
 export function PageView({
   page,
   theme,
   onThemeChange,
   threadOfReview,
   onOpenThread,
+  onOpenSources,
+  onOpenNotes,
 }: PageViewProps) {
   switch (page) {
     case "pulls":
@@ -32,6 +39,10 @@ export function PageView({
     case "usage":
       return <UsagePage />;
     case "settings":
-      return <SettingsPage theme={theme} onThemeChange={onThemeChange} />;
+      return (
+        <SettingsPage theme={theme} onThemeChange={onThemeChange} onOpenSources={onOpenSources} />
+      );
+    case "sources":
+      return <SourcesPage onOpenNotes={onOpenNotes} />;
   }
 }

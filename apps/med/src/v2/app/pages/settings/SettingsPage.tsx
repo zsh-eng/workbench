@@ -3,6 +3,7 @@ import { AgentSettings } from "@/v2/app/pages/settings/AgentSettings";
 import { GrafanaSettings } from "@/v2/app/pages/settings/GrafanaSettings";
 import { OpenInSettings } from "@/v2/app/pages/settings/OpenInSettings";
 import { useLoginItem, useSettingsFileSync } from "@/v2/app/use-settings-page";
+import { Button } from "@/v2/primitives/controls";
 import { Page, PageHeading } from "@/v2/primitives/Page";
 import {
   Select,
@@ -21,6 +22,7 @@ import { CODE_SIZES, useViewSetting, viewSettings } from "@/web/data/view-settin
 interface SettingsPageProps {
   theme: MedThemeMode;
   onThemeChange: (theme: MedThemeMode) => void;
+  onOpenSources?: () => void;
 }
 
 /**
@@ -29,7 +31,7 @@ interface SettingsPageProps {
  * Every setting but the window's theme is a key of Med's settings file, so an
  * agent can change it, and a saved change shows at once.
  */
-export function SettingsPage({ theme, onThemeChange }: SettingsPageProps) {
+export function SettingsPage({ theme, onThemeChange, onOpenSources }: SettingsPageProps) {
   useDocumentTitle("Settings", 3);
   const file = useSettingsFileSync();
   return (
@@ -47,7 +49,7 @@ export function SettingsPage({ theme, onThemeChange }: SettingsPageProps) {
       {/* Open in writes whole objects of the file: it waits for the file. */}
       {file && <OpenInSettings file={file} />}
       <Files />
-      <Sources />
+      <Sources onOpenSources={onOpenSources} />
       {file && <AgentSettings file={file} />}
       {file && <GrafanaSettings file={file} />}
       {file && <FileSection file={file} />}
@@ -210,16 +212,21 @@ function Files() {
   );
 }
 
-function Sources() {
+function Sources({ onOpenSources }: { onOpenSources?: () => void }) {
   const pull = useViewSetting(viewSettings.pullBase);
   const { login, error, set } = useLoginItem();
   return (
     <SettingsSection title="Sources" note="The repositories and folders that Med shows.">
-      {/* The window has no Sources page: the row opens classic Med's. */}
       <SettingsRow label="Repositories and folders">
-        <a href="/sources" {...stylex.props(styles.link)}>
-          Open Sources
-        </a>
+        {onOpenSources ? (
+          <Button variant="ghost" pill onClick={onOpenSources} xstyle={styles.link}>
+            Open Sources
+          </Button>
+        ) : (
+          <a href="/sources" {...stylex.props(styles.link)}>
+            Open Sources
+          </a>
+        )}
       </SettingsRow>
       <SettingsRow
         label="Pull base branches"

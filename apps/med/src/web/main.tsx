@@ -28,16 +28,21 @@ if (import.meta.env.DEV) {
 }
 
 const isDesignRoute = location.pathname === "/design";
-const isV2Route = location.pathname === "/v2" || location.pathname.startsWith("/v2/");
+const isClassicRoute =
+  location.pathname === "/elements" ||
+  location.pathname === "/classic" ||
+  (import.meta.env.DEV &&
+    (location.pathname === "/screens" || location.pathname.startsWith("/screens/prototype/")));
+const isV2Route = !isDesignRoute && !isClassicRoute;
 if (isDesignRoute) document.title = "Med · Design";
 if (!isDesignRoute) {
   watchTitleBar();
   await authorizeBrowser().catch(() => {});
-  if (!isV2Route) await routeFirstRun();
+  if (location.pathname === "/") await routeFirstRun();
 }
 initializeTheme();
-// The settings file and the page's settings stay the same while it is open.
-if (!isDesignRoute && !isV2Route) startSettingsFile();
+// Classic manages its own global settings file stream; v2 pages open theirs on demand.
+if (isClassicRoute && location.pathname !== "/elements") startSettingsFile();
 const controllerOptions = {};
 const poolOptions = {
   workerFactory: () => new PierreWorker(),

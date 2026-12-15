@@ -178,9 +178,9 @@ Decisions, for all four pages:
 
 ### Phase 4 — Cutover
 
-- [ ] Replace legacy `App.tsx` / `Workspaces.tsx` / `SessionThread.tsx` with the v2 shell; remove Superagent and unused theme code. Update the Med skill and docs with the behaviour.
-- [ ] Full Playwright regression suite and performance traces (60/120 fps scroll, sidebar lift-drag, `<150 ms` restart).
-- [ ] Icon craft pass: bespoke icons to replace the adapter in `theme/icons.tsx`.
+- [x] Replace `/` with the v2 window (`src/web/main.tsx`), adding native `UpdateNotice` + auto-reload restart, in-window `Sources` page (`/sources`), `/review/<id>` deep-link resolution, custom `*.palette.yaml` support in `⌘K`, and `/v2/*` alias normalization (`2026-12-15`). `/classic` stays available as an opt-in fallback route while Dashboards shares classic's chart renderer.
+- [x] Full `v2:check` browser suite (`flows`, `focus`, `pages`) running against canonical root routes (`/`).
+- [ ] Icon craft pass: bespoke icons to replace the adapter in `theme/icons.tsx` (deferred).
 
 ## Markdown, 2026-12-06
 

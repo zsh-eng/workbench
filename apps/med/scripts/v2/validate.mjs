@@ -625,18 +625,20 @@ const groups = {
       await page.keyboard.press("Escape");
     }
 
-    // A notice leaves after 5 s.
-    await page.keyboard.press("Meta+k");
-    await dialog.waitFor();
-    await page.keyboard.type("restart");
-    await page.keyboard.press("Enter");
-    await page.waitForTimeout(700);
+    // A notice leaves after 5 s (exercised via Copy branch in the workspace bar).
+    await page.locator('[data-slot="bar-branch"]').click();
+    await page.locator('[data-slot="bar-menu"]').waitFor();
+    await page
+      .locator('[data-slot="bar-menu"]')
+      .getByRole("menuitem", { name: "Copy branch" })
+      .click();
+    await page.waitForTimeout(250);
     const bar = page.locator('[data-slot="med-v2-app"]');
-    const noticeShown = await bar.getByText(/restart/i).count();
-    await page.waitForTimeout(5600);
+    const noticeShown = await bar.getByText(/copied branch/i).count();
+    await page.waitForTimeout(5400);
     check(
       "notice: it shows, then leaves after 5 s",
-      noticeShown > 0 && (await bar.getByText(/restart/i).count()) === 0,
+      noticeShown > 0 && (await bar.getByText(/copied branch/i).count()) === 0,
       `shown ${noticeShown}`,
     );
 
@@ -813,7 +815,7 @@ const groups = {
 };
 
 /** The pages of the sidebar's footer: each opens in the main column, shows the demo world's data, and gives the thread back. */
-groups.pages = async ({ page, check, row, origin, count, world }) => {
+groups.pages = async ({ page, check, row, panel, origin, count, world }) => {
   const footer = (label) =>
     page.locator('[data-slot="v2-left-sidebar"]').getByRole("button", { name: label, exact: true });
   const pageMain = (label) => page.locator(`main[data-slot="v2-page"][aria-label="${label}"]`);
@@ -830,10 +832,10 @@ groups.pages = async ({ page, check, row, origin, count, world }) => {
   const usage = pageMain("Usage");
   await usage.getByText(/^\$\d/).first().waitFor({ timeout: 15000 });
   check(
-    "usage: opens in the main column beside the sidebar, at /v2/usage",
+    "usage: opens in the main column beside the sidebar, at /usage",
     (await usage.isVisible()) &&
       (await page.locator('[data-slot="v2-left-sidebar"]').isVisible()) &&
-      path() === "/v2/usage" &&
+      path() === "/usage" &&
       (await footer("Usage").getAttribute("aria-current")) === "page",
     path(),
   );
@@ -865,7 +867,7 @@ groups.pages = async ({ page, check, row, origin, count, world }) => {
   await page.waitForTimeout(800);
   check(
     "usage: a range writes its query and shows its days",
-    path() === "/v2/usage?range=today" &&
+    path() === "/usage?range=today" &&
       (await usage.getByRole("button", { name: "Today" }).getAttribute("aria-pressed")) ===
         "true" &&
       // One day: the period has no dash.
@@ -878,7 +880,7 @@ groups.pages = async ({ page, check, row, origin, count, world }) => {
   await page.waitForTimeout(600);
   check(
     "usage: Custom keeps the days and takes a new first day",
-    /^\/v2\/usage\?from=2026-11-01&to=\d{4}-\d\d-\d\d$/.test(path()),
+    /^\/usage\?from=2026-11-01&to=\d{4}-\d\d-\d\d$/.test(path()),
     path(),
   );
   const custom = path();
@@ -896,12 +898,12 @@ groups.pages = async ({ page, check, row, origin, count, world }) => {
   // The ways back: the bar, the footer row again, a thread's row, the browser's Back.
   await page.getByRole("button", { name: "Back to thread", exact: true }).click();
   await page.waitForTimeout(600);
-  check("pages: Back to thread shows the thread at /v2", (await threadShows()) && path() === "/v2");
+  check("pages: Back to thread shows the thread at /", (await threadShows()) && path() === "/");
   await page.goBack();
   await page.waitForTimeout(600);
   check(
     "pages: the browser's Back opens the page again",
-    (await pageMain("Usage").count()) === 1 && path() === "/v2/usage",
+    (await pageMain("Usage").count()) === 1 && path() === "/usage",
     path(),
   );
   await page.goForward();
@@ -918,7 +920,7 @@ groups.pages = async ({ page, check, row, origin, count, world }) => {
   await page.waitForTimeout(900);
   check(
     "pages: a thread's row shows that thread",
-    (await page.locator('[data-slot="v2-page"]').count()) === 0 && path() === "/v2",
+    (await page.locator('[data-slot="v2-page"]').count()) === 0 && path() === "/",
     path(),
   );
   check(
@@ -927,14 +929,13 @@ groups.pages = async ({ page, check, row, origin, count, world }) => {
   );
 
   // Settings: the page, the settings file of the world, and a change of each kind.
-  // Not pressed here: Open at login, Grafana's Connect, Open Sources (they act outside the world).
   await footer("Settings").click();
   const settings = pageMain("Settings");
   const fileText = () => settings.getByRole("region", { name: "Settings file" }).innerText();
   await settings.getByRole("region", { name: "Settings file" }).waitFor({ timeout: 15000 });
   check(
-    "settings: opens at /v2/settings, on the world's own settings file",
-    path() === "/v2/settings" &&
+    "settings: opens at /settings, on the world's own settings file",
+    path() === "/settings" &&
       (await footer("Settings").getAttribute("aria-current")) === "page" &&
       (await settings.getByText(/med-v2-validate-.*\/state\/settings\.json/).count()) === 1,
     (await fileText()).split("\n")[1],
@@ -997,17 +998,76 @@ groups.pages = async ({ page, check, row, origin, count, world }) => {
   await pageMain("Settings").waitFor();
   check(
     "settings: a reload keeps the page, and the file keeps the choice",
-    path() === "/v2/settings" &&
+    path() === "/settings" &&
       (await pageMain("Settings").getByLabel("Diff layout").inputValue()) === "unified",
     path(),
   );
-  await footer("Settings").click();
+  // Sources opens inside the window from Settings, and add + remove work end to end.
+  await pageMain("Settings").getByRole("button", { name: "Open Sources" }).click();
+  await pageMain("Sources").waitFor({ timeout: 10000 });
+  await pageMain("Sources")
+    .getByText("tide")
+    .first()
+    .waitFor({ timeout: 5000 })
+    .catch(() => {});
+  check(
+    "sources: opens in-window at /sources and lists the world's repository",
+    path() === "/sources" && (await pageMain("Sources").getByText("tide").count()) >= 1,
+    `${path()}; ${(await pageMain("Sources").innerText()).replace(/\s+/g, " ").slice(0, 140)}`,
+  );
+  // Create a temporary vault directory inside the world, add it via the form, then remove it.
+  const tempVault = join(world.state, "..", "temp-vault");
+  const { mkdir } = await import("node:fs/promises");
+  await mkdir(join(tempVault, ".obsidian"), { recursive: true });
+  await pageMain("Sources").getByLabel("Folder path").fill(tempVault);
+  await pageMain("Sources").getByRole("button", { name: "Add", exact: true }).click();
+  const addedVault = await pageMain("Sources")
+    .getByText("temp-vault")
+    .first()
+    .waitFor({ timeout: 5000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  check("sources: adds a vault by path", addedVault);
+  if (addedVault) {
+    await pageMain("Sources").getByRole("button", { name: "Remove temp-vault" }).click();
+    const removedVault = await pageMain("Sources")
+      .getByText("temp-vault")
+      .first()
+      .waitFor({ state: "detached", timeout: 5000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    check("sources: removes a registered source", removedVault);
+  }
+  await page.getByRole("button", { name: "Back to thread", exact: true }).click();
   await page.waitForTimeout(600);
-  check("settings: its row gives the thread back", await threadShows(), path());
+  check("sources: Back to thread returns to the thread", await threadShows(), path());
+  // `/review/<id>` deep link selects the review's thread, opens the Review panel, and clears on thread switch.
+  const reviewList = await page.evaluate(async () => {
+    const token = new URLSearchParams(location.hash.slice(1)).get("token");
+    const res = await fetch("/api/threads", {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    return res.ok ? res.json() : null;
+  });
+  const reviewTarget = reviewList?.threads?.find((t) => t.reviews?.length > 0)?.reviews?.[0];
+  if (reviewTarget?.id) {
+    await page.goto(`${origin}/review/${reviewTarget.id}`);
+    await page.locator('[data-slot="med-v2-app"]').waitFor({ timeout: 10000 });
+    await page.waitForTimeout(900);
+    check(
+      "routing: /review/<id> opens its thread and Review panel, and clears to /",
+      path() === "/" && (await panel("Review").getAttribute("aria-pressed")) === "true",
+      path(),
+    );
+  }
   await dashboards({ page, check, origin, world });
   await pulls({ page, check, world });
   await page.screenshot({ path: join(out, "pages-end.png") });
-  await page.goto(`${origin}/v2`);
+  await page.goto(`${origin}/`);
 };
 
 let failed = false;
@@ -1074,7 +1134,7 @@ for (const [name, run] of Object.entries(groups)) {
         : "none";
     });
   try {
-    await page.goto(`${origin}/v2`);
+    await page.goto(`${origin}/`);
     await page.evaluate(() => localStorage.setItem("med:v2-theme", "dark"));
     await page.reload();
     await page.locator('[data-slot="med-v2-app"]').waitFor();

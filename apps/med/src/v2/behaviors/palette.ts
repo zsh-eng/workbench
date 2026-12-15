@@ -17,6 +17,8 @@ export interface PaletteCommandItem<Icon extends string = string> {
   readonly keywords?: string;
   /** A scope row: the id of the plugin whose list it opens. */
   readonly opens?: string;
+  /** Keep the palette open after running (for multi-step or confirmation rows). */
+  readonly keepOpen?: boolean;
   readonly run?: () => void;
 }
 

@@ -1,4 +1,11 @@
-import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import type { MainMode, VaultNote } from "@/v2/app/types";
 import { useRefresh } from "@/v2/app/use-refresh";
 import { noteLinkFollowed, noteRequested, type NoteRef } from "@/v2/behaviors/main-mode";
@@ -7,6 +14,7 @@ import { collectVaultNotes } from "@/v2/behaviors/vault-notes";
 import { readBrowserToken } from "@/web/data/auth";
 import { createBrowseApi, type Vault } from "@/web/data/browse";
 import { browserFetch } from "@/web/data/live";
+import { SOURCES_CHANGED } from "@/web/data/setup";
 
 /** Vaults and notes change in Obsidian, not often: one read each ten seconds at most. */
 const VAULTS_PAUSE = 10_000;
@@ -22,8 +30,15 @@ export function useVaultNotes(onMainMode: Dispatch<SetStateAction<MainMode>>, no
   const browseApi = useMemo(() => createBrowseApi(browserFetch, readBrowserToken()), []);
   const [vaults, setVaults] = useState<readonly Vault[]>([]);
   const [vaultNotes, setVaultNotes] = useState<readonly VaultNote[]>([]);
+  const [sourcesTick, setSourcesTick] = useState(0);
+  // Outside system: window event dispatched when Sources adds or removes a vault.
+  useEffect(() => {
+    const onChanged = () => setSourcesTick((tick) => tick + 1);
+    window.addEventListener(SOURCES_CHANGED, onChanged);
+    return () => window.removeEventListener(SOURCES_CHANGED, onChanged);
+  }, []);
 
-  useRefresh("vaults", notesShown ? 1 : 0, VAULTS_PAUSE, (_scope, signal) => {
+  useRefresh(`vaults:${sourcesTick}`, notesShown ? 1 : 0, VAULTS_PAUSE, (_scope, signal) => {
     void (async () => {
       // No answer for the vaults: keep what the window has.
       const list = await browseApi.vaults(signal).catch(() => null);

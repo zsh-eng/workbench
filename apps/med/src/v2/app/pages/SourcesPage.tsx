@@ -1,0 +1,259 @@
+import * as stylex from "@stylexjs/stylex";
+import { useState } from "react";
+import { useSourcesPage, type RegisteredSource } from "@/v2/app/use-sources-page";
+import { Button, IconButton } from "@/v2/primitives/controls";
+import { Page, PageHeading } from "@/v2/primitives/Page";
+import { SettingsRow, SettingsSection } from "@/v2/primitives/settings/SettingsParts";
+import { V2Icon } from "@/v2/theme/icons";
+import { motion, text } from "@/v2/theme/shared";
+import { font, radius, tokens } from "@/v2/theme/tokens.stylex";
+import { useDocumentTitle } from "@/web/data/document-title";
+import { displayPath, since } from "@/web/data/setup";
+
+interface SourcesPageProps {
+  onOpenNotes?: () => void;
+}
+
+function indexNote(source: RegisteredSource): string | undefined {
+  if (source.kind !== "vault" || !source.index) return undefined;
+  if (source.index.error) return source.index.error;
+  if (source.index.state === "indexing") return "Indexing…";
+  const count = source.index.result?.notes ?? source.index.result?.files;
+  return typeof count === "number" ? `${count} ${count === 1 ? "note" : "notes"}` : undefined;
+}
+
+/**
+ * Registered Git repositories and Obsidian vaults, plus one-click discovery
+ * and add-by-path. Removing a registration never touches files on disk.
+ */
+export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
+  useDocumentTitle("Sources", 3);
+  const {
+    sources,
+    home,
+    loaded,
+    error,
+    discovery,
+    discovering,
+    busyPath,
+    busyId,
+    discover,
+    addSource,
+    reindexSource,
+    removeSource,
+  } = useSourcesPage();
+  const [pathInput, setPathInput] = useState("");
+  const [now] = useState(() => Date.now());
+
+  const repos = sources.filter((entry) => entry.kind === "repo");
+  const vaults = sources.filter((entry) => entry.kind === "vault");
+  const registeredPaths = new Set(sources.map((entry) => entry.path));
+
+  const foundRepos = (discovery?.repositories ?? []).filter(
+    (entry) => !registeredPaths.has(entry.path),
+  );
+  const foundVaults = (discovery?.vaults ?? []).filter((entry) => !registeredPaths.has(entry.path));
+
+  const submitPath = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const ok = await addSource(pathInput);
+    if (ok) setPathInput("");
+  };
+
+  return (
+    <Page label="Sources">
+      <PageHeading
+        title="Sources"
+        lead="Git repositories and Obsidian vaults registered with Med. Removing a source never deletes files on disk."
+      >
+        <Button
+          variant="outline"
+          pill
+          disabled={discovering}
+          onClick={() => void discover(false)}
+          xstyle={styles.scanButton}
+        >
+          <V2Icon name="refresh" size={13} xstyle={discovering && motion.spin} />
+          <span>{discovering ? "Scanning…" : "Scan computer"}</span>
+        </Button>
+      </PageHeading>
+
+      {error && (
+        <p role="alert" {...stylex.props(styles.error)}>
+          {error}
+        </p>
+      )}
+
+      <SettingsSection
+        title="Repositories"
+        note="Local Git repositories available for threads and reviews."
+      >
+        {repos.length === 0 ? (
+          <p {...stylex.props(styles.empty)}>
+            {loaded ? "No repositories registered yet." : "Loading repositories…"}
+          </p>
+        ) : (
+          repos.map((repo) => (
+            <SettingsRow key={repo.id} label={repo.name} note={displayPath(repo.path, home)}>
+              <IconButton
+                aria-label={`Remove ${repo.name}`}
+                title="Remove registration"
+                disabled={busyId === repo.id}
+                onClick={() => void removeSource(repo.id)}
+              >
+                <V2Icon name="x" size={13} />
+              </IconButton>
+            </SettingsRow>
+          ))
+        )}
+      </SettingsSection>
+
+      <SettingsSection title="Obsidian vaults" note="Vaults open in Notes and ⌘K Open note.">
+        {vaults.length === 0 ? (
+          <p {...stylex.props(styles.empty)}>
+            {loaded ? "No vaults registered yet." : "Loading vaults…"}
+          </p>
+        ) : (
+          vaults.map((vault) => {
+            const detail = indexNote(vault);
+            const pathLabel = displayPath(vault.path, home);
+            return (
+              <SettingsRow
+                key={vault.id}
+                label={vault.name}
+                note={detail ? `${pathLabel} · ${detail}` : pathLabel}
+              >
+                <div {...stylex.props(styles.rowActions)}>
+                  {onOpenNotes && (
+                    <Button variant="ghost" pill onClick={onOpenNotes} xstyle={styles.smallBtn}>
+                      Open notes
+                    </Button>
+                  )}
+                  <IconButton
+                    aria-label={`Reindex ${vault.name}`}
+                    title="Reindex vault"
+                    disabled={busyId === vault.id}
+                    onClick={() => void reindexSource(vault.id)}
+                  >
+                    <V2Icon name="refresh" size={14} />
+                  </IconButton>
+                  <IconButton
+                    aria-label={`Remove ${vault.name}`}
+                    title="Remove registration"
+                    disabled={busyId === vault.id}
+                    onClick={() => void removeSource(vault.id)}
+                  >
+                    <V2Icon name="x" size={13} />
+                  </IconButton>
+                </div>
+              </SettingsRow>
+            );
+          })
+        )}
+      </SettingsSection>
+
+      <SettingsSection
+        title="Add a folder"
+        note="Enter the path to a Git repository or Obsidian vault."
+      >
+        <form onSubmit={(event) => void submitPath(event)} {...stylex.props(styles.addForm)}>
+          <input
+            type="text"
+            aria-label="Folder path"
+            placeholder="~/code/project or ~/Obsidian/Vault"
+            value={pathInput}
+            onChange={(event) => setPathInput(event.target.value)}
+            {...stylex.props(text.mono, styles.input)}
+          />
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={!pathInput.trim() || busyPath !== null}
+            xstyle={styles.addBtn}
+          >
+            Add
+          </Button>
+        </form>
+      </SettingsSection>
+
+      {discovery && (
+        <SettingsSection
+          title="Found on this computer"
+          note={
+            foundRepos.length === 0 && foundVaults.length === 0
+              ? "Everything found is already registered."
+              : "Click Add to register a repository or vault."
+          }
+        >
+          {foundRepos.slice(0, 12).map((entry) => {
+            const age = since(entry.activity, now);
+            const pathLabel = displayPath(entry.path, discovery.home);
+            const meta = [pathLabel, entry.branch, age].filter(Boolean).join(" · ");
+            return (
+              <SettingsRow key={entry.path} label={entry.name} note={meta}>
+                <Button
+                  variant="outline"
+                  pill
+                  disabled={busyPath === entry.path}
+                  onClick={() => void addSource(entry.path, "repo")}
+                  xstyle={styles.smallBtn}
+                >
+                  {busyPath === entry.path ? "Adding…" : "Add"}
+                </Button>
+              </SettingsRow>
+            );
+          })}
+          {foundVaults.slice(0, 12).map((entry) => {
+            const age = since(entry.activity, now);
+            const pathLabel = displayPath(entry.path, discovery.home);
+            const meta = [pathLabel, "Obsidian vault", age].filter(Boolean).join(" · ");
+            return (
+              <SettingsRow key={entry.path} label={entry.name} note={meta}>
+                <Button
+                  variant="outline"
+                  pill
+                  disabled={busyPath === entry.path}
+                  onClick={() => void addSource(entry.path, "vault")}
+                  xstyle={styles.smallBtn}
+                >
+                  {busyPath === entry.path ? "Adding…" : "Add"}
+                </Button>
+              </SettingsRow>
+            );
+          })}
+        </SettingsSection>
+      )}
+    </Page>
+  );
+}
+
+const styles = stylex.create({
+  scanButton: { height: 30, paddingBlock: 0, paddingInline: 10, gap: 6, fontSize: 12.5 },
+  error: { margin: 0, color: tokens.red, fontSize: 13, lineHeight: 1.5 },
+  empty: { margin: 0, paddingBlock: 12, color: tokens.muted, fontSize: 13 },
+  rowActions: { display: "flex", alignItems: "center", gap: 4, flexShrink: 0 },
+  smallBtn: { height: 28, paddingBlock: 0, paddingInline: 10, fontSize: 12.5 },
+  addForm: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    paddingTop: 12,
+  },
+  input: {
+    flex: "1",
+    minWidth: 0,
+    height: 34,
+    paddingBlock: 0,
+    paddingInline: 10,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: tokens.lineStrong,
+    borderRadius: radius.sm,
+    backgroundColor: tokens.canvas,
+    color: tokens.text,
+    fontFamily: font.mono,
+    fontSize: 12.5,
+    outline: { default: "none", ":focus-visible": `2px solid ${tokens.accentLine}` },
+  },
+  addBtn: { height: 34, paddingBlock: 0, paddingInline: 14, fontSize: 13, flexShrink: 0 },
+});

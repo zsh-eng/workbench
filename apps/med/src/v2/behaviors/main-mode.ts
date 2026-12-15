@@ -21,38 +21,57 @@ interface NoteMode {
   loading?: boolean;
 }
 
-/** A page of its own, as the sidebar's footer opens it. */
-export type PageName = "pulls" | "dashboards" | "usage" | "settings";
+/** A page of its own, as the sidebar's footer or Settings opens it. */
+export type PageName = "pulls" | "dashboards" | "usage" | "settings" | "sources";
 
-const PAGES: readonly PageName[] = ["pulls", "dashboards", "usage", "settings"];
+const PAGES: readonly PageName[] = ["pulls", "dashboards", "usage", "settings", "sources"];
 
 /** What the main column shows: the active thread, or an Obsidian note or a page over it. */
 export type MainMode = { kind: "thread" } | NoteMode | { kind: "page"; page: PageName };
 
-/** The window's own address: `/v2`, and `/v2/<page>` while a page shows. */
+/** Legacy prefix still accepted as an alias for the root window. */
 export const V2_PATH = "/v2";
 
-/** The page that an address names: `/v2/usage`, or `/v2/dashboards/<id>` for a part of one. */
+/** Strips an optional leading `/v2` alias prefix, returning at least `/`. */
+export function stripV2Prefix(pathname: string): string {
+  if (pathname === V2_PATH) return "/";
+  if (pathname.startsWith(`${V2_PATH}/`)) return pathname.slice(V2_PATH.length) || "/";
+  return pathname || "/";
+}
+
+/** The page that an address names: `/usage`, `/dashboards/<id>`, or `/v2/usage`. */
 export function pageOfPath(pathname: string): PageName | null {
-  const part = pathname.startsWith(`${V2_PATH}/`)
-    ? pathname.slice(V2_PATH.length + 1).split("/")[0]
-    : "";
+  const clean = stripV2Prefix(pathname);
+  const part = clean.split("/")[1] ?? "";
   return PAGES.find((page) => page === part) ?? null;
 }
 
-/**
- * The window's address for classic Med's address of a page that the window
- * has: `/settings/grafana` is `/v2/settings/grafana`. A classic component in
- * the window opens classic's address (a chart's Connect Grafana), and the
- * window shows its own page there. Undefined for any other address.
- */
-export function windowPathOfClassic(pathname: string): string | undefined {
-  const part = pathname.split("/")[1];
-  return PAGES.some((page) => page === part) ? `${V2_PATH}${pathname}` : undefined;
+/** The review id in `/review/<id>` (or `/v2/review/<id>`), else null. */
+export function reviewIdOfPath(pathname: string): string | null {
+  const clean = stripV2Prefix(pathname);
+  const match = /^\/review\/([a-zA-Z0-9_-]+)\/?$/.exec(clean);
+  return match?.[1] ?? null;
 }
 
-/** The address of a page, or of the window while a thread or a note shows. */
-export const pathOfPage = (page: PageName | null) => (page ? `${V2_PATH}/${page}` : V2_PATH);
+/** Whether an address asks for the Archived sidebar view (`/archived` or `/history`). */
+export function isArchivedPath(pathname: string): boolean {
+  const clean = stripV2Prefix(pathname);
+  return clean === "/archived" || clean === "/history";
+}
+
+/**
+ * Normalizes a `/v2` or `/v2/*` alias address to its canonical root path.
+ * Undefined when the address is already canonical.
+ */
+export function windowPathOfClassic(pathname: string): string | undefined {
+  if (pathname === V2_PATH || pathname.startsWith(`${V2_PATH}/`)) {
+    return stripV2Prefix(pathname);
+  }
+  return undefined;
+}
+
+/** The canonical address of a page, or `/` while a thread or a note shows. */
+export const pathOfPage = (page: PageName | null) => (page ? `/${page}` : "/");
 
 /** What an address shows when the window opens on it, or when Back or Forward goes to it. */
 export function modeOfPath(pathname: string): MainMode {
