@@ -201,8 +201,8 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
       draw all code in v2.
 - [ ] A `chart` block shows its source. Classic draws it with `ChartBlock`.
 - [ ] A web link is a plain link. Classic's replies draw it with its site's icon.
-- [ ] A note's images: the vault serves them for a note's full path, and the
-      window knows only the path in the vault. `vaultDocument` is the prop.
+- [x] A note's images: `NoteView` passes `vaultDocument` from `LocalRead.path`
+      (`app/use-note-file.ts`, 2026-12-15), so vault images resolve.
 - [ ] A relative link is text. `onFileLink` is the prop; no place gives it yet.
 - [x] Comments in the file, the model (`behaviors/markdown-comments.ts`,
       `tests/v2/markdown-comments.test.ts`): a mark is `[words][^c1]`, a
@@ -371,11 +371,17 @@ parser (Pierre Words, on the page's thread: 0.1 ms for a message, 12 ms for
     text or a thread that opens is two commits, and each walks the page's
     drawn text; each file that Pierre draws walks the drawn lines of all.
     Take a trace on a large review before a claim about speed.
+- [x] Vault notes as document pages (`app/NoteView.tsx`, `app/use-note-file.ts`,
+      checks in `scripts/v2/validate-note-file.mjs`, 2026-12-15). An Obsidian note
+      in `/v2` opens in `DocumentView` with `⌘F` find, `vaultDocument` image
+      resolution, `[[wikilinks]]`, live 3 s disk polling for external agent edits,
+      and conflict-safe footnote comment writes through `POST /api/local-files/write`
+      (re-reading and replaying `DocumentEdit` on 409 or `file-not-open` after a
+      host restart).
 - [ ] Comments in the file, what is left: a comment on a block, remove a
       comment, the Contents control of a narrow page, a way to select
-      words with the keys, and a place in the window (`/v2`) that opens a
-      Markdown file of a vault or a repository as this page and writes it
-      (a review's file has one: the Review panel).
+      words with the keys, and opening a repository Markdown file in `/v2` as
+      this page.
 
 ## Review files, as built (2026-12-07)
 

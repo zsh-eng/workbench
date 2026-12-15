@@ -14,6 +14,7 @@ import { documentChecks } from "./validate-document.mjs";
 import { changesPanelChecks } from "./validate-changes-panel.mjs";
 import { documentFindChecks } from "./validate-document-find.mjs";
 import { reviewFileChecks } from "./validate-review-file.mjs";
+import { noteFileChecks } from "./validate-note-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -169,7 +170,7 @@ const groups = {
     await page.keyboard.press("Enter");
     await page.waitForTimeout(1200);
     check("a note opens from the palette", (await page.getByText("Harbour list").count()) > 0);
-    await page.screenshot({ path: join(out, "flows-note.png") });
+    await noteFileChecks({ page, check, world, out });
     await row("Forgiving station search").click();
     await page.waitForTimeout(1500);
     check(

@@ -241,7 +241,14 @@ export default function MedV2App() {
         />
 
         {/* A note or a page covers the thread, which stays mounted under it: its stream and draft stay. */}
-        {mainMode.kind === "note" && <NoteView note={mainMode} onFollowLink={followNoteLink} />}
+        {mainMode.kind === "note" && (
+          <NoteView
+            key={`${mainMode.vaultId}\0${mainMode.path}`}
+            note={mainMode}
+            onFollowLink={followNoteLink}
+            onNotice={setStatusNotice}
+          />
+        )}
         {mainMode.kind === "page" && (
           <PageView
             page={mainMode.page}

@@ -1,12 +1,7 @@
 import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from "react";
 import type { MainMode, VaultNote } from "@/v2/app/types";
 import { useRefresh } from "@/v2/app/use-refresh";
-import {
-  noteLinkFollowed,
-  noteLoaded,
-  noteRequested,
-  type NoteRef,
-} from "@/v2/behaviors/main-mode";
+import { noteLinkFollowed, noteRequested, type NoteRef } from "@/v2/behaviors/main-mode";
 import type { TriggerOption } from "@/v2/behaviors/token-input";
 import { collectVaultNotes } from "@/v2/behaviors/vault-notes";
 import { readBrowserToken } from "@/web/data/auth";
@@ -20,8 +15,8 @@ const VAULTS_PAUSE = 10_000;
  * The registered Obsidian vaults and their Markdown files, for the Notes
  * panel, the ⌘K Obsidian Notes plugin, and the composer's note options. They
  * are read at the start, and again when the Notes panel shows (`notesShown`)
- * or the window gets focus. `onMainMode` is the setter of what the main column
- * shows: a note's text takes it only while the column still waits for that note.
+ * or the window gets focus. `onMainMode` switches which note is open;
+ * `useNoteFile` reads, polls, and writes the open note's text.
  */
 export function useVaultNotes(onMainMode: Dispatch<SetStateAction<MainMode>>, notesShown: boolean) {
   const browseApi = useMemo(() => createBrowseApi(browserFetch, readBrowserToken()), []);
@@ -47,26 +42,11 @@ export function useVaultNotes(onMainMode: Dispatch<SetStateAction<MainMode>>, no
     })();
   });
 
-  const readNote = useCallback(
-    async (note: NoteRef) => {
-      let text: string;
-      try {
-        text = (await browseApi.readVault(note.vaultId, note.path)).text ?? "(Empty note)";
-      } catch {
-        text = "Could not read note.";
-      }
-      onMainMode((mode) => noteLoaded(mode, note, text));
-    },
-    [browseApi, onMainMode],
-  );
-
   const openVaultNote = useCallback(
     async (vaultId: string, vaultName: string, path: string) => {
-      const note = { vaultId, vaultName, path };
-      onMainMode(noteRequested(note));
-      await readNote(note);
+      onMainMode(noteRequested({ vaultId, vaultName, path }));
     },
-    [onMainMode, readNote],
+    [onMainMode],
   );
 
   /** Opens the note that a wiki link in the note `from` leads to. */
@@ -79,9 +59,8 @@ export function useVaultNotes(onMainMode: Dispatch<SetStateAction<MainMode>>, no
       const to = { vaultId: from.vaultId, vaultName: from.vaultName, path: target.path };
       // The vault took time to answer: the link opens only if its note still shows.
       onMainMode((mode) => noteLinkFollowed(mode, from, to));
-      await readNote(to);
     },
-    [browseApi, onMainMode, readNote],
+    [browseApi, onMainMode],
   );
 
   // Trigger options for TokenInput (Obsidian notes).
