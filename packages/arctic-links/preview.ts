@@ -11,6 +11,7 @@
  * which Swift's URL decoder takes.
  */
 import { canonicalURL, encodeSorted, linkTitle } from "./links";
+import { isProfileImageURL } from "./media";
 
 export type LinkPreview = {
   /** og:title, twitter:title, then <title>. */
@@ -154,6 +155,88 @@ export function isXSignIn(pageURL: string) {
 }
 
 /**
+ * The FxTwitter JSON API endpoint for an explicit X post or Article URL, or
+ * undefined for profiles, `/i/article/<id>`, and other sites.
+ */
+export function fxTwitterEndpoint(pageURL: string) {
+  const url = xPage(pageURL);
+  const match =
+    /^\/(?!i\/)([A-Za-z0-9_]{1,15})\/(?:status|article)\/(\d{1,25})\/?$/.exec(
+      url?.pathname ?? "",
+    );
+  return match
+    ? `https://api.fxtwitter.com/${match[1]}/status/${match[2]}`
+    : undefined;
+}
+
+/**
+ * Reads an X post or Article preview from a bounded FxTwitter JSON payload.
+ * Never uses the author's profile avatar as the cover image.
+ */
+export function readFxTwitterPreview(
+  payload: unknown,
+  pageURL: string,
+): LinkPreview | undefined {
+  if (!payload || typeof payload !== "object") return undefined;
+  const body = payload as {
+    code?: unknown;
+    tweet?: {
+      text?: unknown;
+      author?: { name?: unknown; screen_name?: unknown };
+      media?: { photos?: { url?: unknown }[] };
+      article?: {
+        title?: unknown;
+        preview_text?: unknown;
+        cover_media?: { media_info?: { original_img_url?: unknown } };
+      };
+    };
+  };
+  if (body.code !== 200 || !body.tweet) return undefined;
+  const tweet = body.tweet;
+  const article = tweet.article;
+  const preview: LinkPreview = {};
+
+  if (typeof article?.title === "string" && article.title.trim()) {
+    preview.title = linkTitle(article.title);
+  } else if (typeof tweet.author?.screen_name === "string") {
+    const name =
+      typeof tweet.author.name === "string" && tweet.author.name.trim()
+        ? tweet.author.name.trim()
+        : tweet.author.screen_name;
+    preview.title = linkTitle(`${name} (@${tweet.author.screen_name}) on X`);
+  }
+
+  const rawDescription =
+    typeof article?.preview_text === "string" && article.preview_text.trim()
+      ? article.preview_text
+      : typeof tweet.text === "string" &&
+          !/^https?:\/\/\S+$/.test(tweet.text.trim())
+        ? tweet.text
+        : "";
+  const subtitle = linkDescription(rawDescription);
+  if (subtitle && subtitle !== preview.title) preview.subtitle = subtitle;
+
+  const coverCandidate =
+    typeof article?.cover_media?.media_info?.original_img_url === "string"
+      ? article.cover_media.media_info.original_img_url
+      : typeof tweet.media?.photos?.[0]?.url === "string"
+        ? tweet.media.photos[0].url
+        : undefined;
+  const imageURL = coverCandidate
+    ? previewURL(coverCandidate, pageURL)
+    : undefined;
+  if (imageURL && !isProfileImageURL(imageURL, pageURL))
+    preview.imageURL = imageURL;
+
+  const faviconURL = previewURL("https://x.com/favicon.ico", pageURL);
+  if (faviconURL) preview.faviconURL = faviconURL;
+
+  return preview.title || preview.subtitle || preview.imageURL
+    ? preview
+    : undefined;
+}
+
+/**
  * The address of the X Article that a post's page shows, or undefined for
  * any other page. X serves that page without a sign-in, with the Article's
  * title, description, cover and text alone, without the replies.
@@ -201,9 +284,11 @@ export function readPreview(html: string, pageURL: string): LinkPreview {
   const head = scanHead(html);
   const meta = headMeta(head);
   let title = pageTitle(head);
-  const xTitle = xPage(pageURL) && X_ARTICLE_TITLE.exec(title)?.[1];
+  const onX = Boolean(xPage(pageURL));
+  const xTitle = onX && X_ARTICLE_TITLE.exec(title)?.[1];
   if (xTitle) title = xTitle;
-  if (title && !NOT_A_TITLE.test(title)) preview.title = title;
+  const isXShellTitle = onX && /^(?:X|X - The Everything App)$/i.test(title);
+  if (title && !NOT_A_TITLE.test(title) && !isXShellTitle) preview.title = title;
   const subtitle = linkDescription(
     meta(["og:description", "description", "twitter:description"]),
   );
@@ -211,7 +296,8 @@ export function readPreview(html: string, pageURL: string): LinkPreview {
   if (subtitle && subtitle !== xTitle) preview.subtitle = subtitle;
   const image = meta(["og:image", "twitter:image"]);
   const imageURL = image ? previewURL(image, pageURL) : undefined;
-  if (imageURL) preview.imageURL = imageURL;
+  if (imageURL && !isProfileImageURL(imageURL, pageURL))
+    preview.imageURL = imageURL;
   let faviconURL: string | undefined;
   for (const link of head.links) {
     const roles = (link.get("rel") ?? "").toLowerCase().split(/\s+/);

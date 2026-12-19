@@ -2,6 +2,8 @@ import type { Context } from "hono";
 import {
   canonicalURL,
   ARCTIC_USER_AGENT,
+  fxTwitterEndpoint,
+  readFxTwitterPreview,
   readPreview,
   type LinkPreview,
 } from "@workbench/arctic-links";
@@ -336,21 +338,93 @@ async function fetchPublic<T>(
   }
 }
 
+/**
+ * Fetches a bounded FxTwitter JSON response for an explicit X post/Article
+ * URL. Returns undefined on any error so callers fall back cleanly to HTML.
+ */
+async function fetchFxTwitter(
+  input: string,
+  local: boolean,
+): Promise<{ raw: string; data: unknown } | undefined> {
+  if (local) return undefined;
+  const endpoint = fxTwitterEndpoint(input);
+  if (!endpoint) return undefined;
+  const signal = AbortSignal.timeout(LIMITS.timeoutMs);
+  const url = new URL(endpoint);
+  try {
+    await checkHop(url, false, signal);
+    const response = await network.fetch(
+      new Request(url, {
+        redirect: "manual",
+        signal,
+        headers: {
+          "User-Agent": ARCTIC_USER_AGENT,
+          Accept: "application/json",
+        },
+      }),
+    );
+    if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
+      return undefined;
+    }
+    const maxBytes = 2 * 1024 * 1024;
+    if (Number(response.headers.get("Content-Length")) > maxBytes) {
+      await response.body?.cancel().catch(() => {});
+      return undefined;
+    }
+    const bytes = await readBytes(response, signal, maxBytes + 1);
+    if (bytes.byteLength > maxBytes) return undefined;
+    const raw = new TextDecoder().decode(bytes);
+    const data = JSON.parse(raw) as { code?: unknown; tweet?: unknown };
+    if (data?.code !== 200 || !data.tweet) return undefined;
+    return { raw, data };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Fetches a public page within the limits and reads its preview. */
-export function fetchPreview(
+export async function fetchPreview(
   input: string,
   local: boolean,
 ): Promise<LinkPreview> {
+  const fx = await fetchFxTwitter(input, local);
+  if (fx) {
+    const preview = readFxTwitterPreview(fx.data, input);
+    if (preview) return preview;
+  }
   return fetchPublic(input, local, async (response, url, signal) =>
     readPreview(await readHead(response, signal), url.href),
   );
 }
 
-/** Fetches a public page within the limits: its whole HTML and its address after redirects. */
-export function fetchPage(
+/**
+ * Fetches a public page within the limits: its whole HTML and its address
+ * after redirects. For X posts/Articles, includes the FxTwitter JSON payload
+ * (`xPayload`) so Defuddle's rich X renderer can extract it even when X serves
+ * only an empty JavaScript shell.
+ */
+export async function fetchPage(
   input: string,
   local: boolean,
-): Promise<{ url: string; html: string }> {
+): Promise<{ url: string; html: string; xPayload?: string }> {
+  const fx = await fetchFxTwitter(input, local);
+  if (fx) {
+    const tweet = (fx.data as {
+      tweet?: {
+        text?: unknown;
+        article?: { content?: { blocks?: unknown[] } };
+      };
+    }).tweet;
+    const hasArticle =
+      Array.isArray(tweet?.article?.content?.blocks) &&
+      tweet.article.content.blocks.length > 0;
+    const hasText =
+      typeof tweet?.text === "string" &&
+      tweet.text.trim().length > 0 &&
+      !/^https?:\/\/\S+$/.test(tweet.text.trim());
+    if (hasArticle || hasText) return { url: input, html: "", xPayload: fx.raw };
+  }
   return fetchPublic(input, local, async (response, url, signal) => ({
     url: url.href,
     html: await readPage(response, signal),

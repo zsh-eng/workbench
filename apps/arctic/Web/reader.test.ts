@@ -166,16 +166,60 @@ test('renders a native-fetched X article with Defuddle and sanitizes rich conten
   await page.route('https://x.com/**', route => route.fulfill({ contentType: 'text/html', body: '<html><head><title>X</title></head><body>Open in app</body></html>' }));
   await page.goto('https://x.com/reader/status/1234');
   await page.evaluate(script);
-  const payload = { code: 200, tweet: { author: { screen_name: 'reader' }, article: {
+  const payload = { code: 200, tweet: { created_at: 'Thu Dec 17 15:03:37 +0000 2026', author: { screen_name: 'reader' }, article: {
+    created_at: '2026-12-17T15:03:37.000Z',
     title: 'A small observation', preview_text: 'What stays with us.',
     content: { blocks: [{ type: 'unstyled', text: '“Slow down,” she said — café, 日本語. <script>not code</script>', inlineStyleRanges: [], entityRanges: [], data: {} }], entityMap: [] },
-    media_entities: [], cover_media: {},
+    media_entities: [], cover_media: { media_info: { original_img_url: 'https://pbs.twimg.com/media/HZtOz3vaIAA52Lx.jpg' } },
   } } };
   const result = await page.evaluate(async payload => await (globalThis as any).extractArticle(JSON.stringify(payload)), payload);
   expect(result.title).toBe('A small observation');
   expect(result.author).toBe('@reader');
+  expect(result.published).toBe('2026-12-17');
+  expect(result.image).toBe('');
   expect(result.content).toContain('日本語');
   expect(result.content).not.toContain('<script>');
   expect(result.content).not.toContain('Open in app');
+  await page.close();
+});
+
+test('strips Beehiiv avatar/byline chrome, rejects profile OG images, and deduplicates CDN hero variants', async () => {
+  const page = await browser.newPage();
+  const body = `<!doctype html><html><head>
+    <title>Analyzing Headphones</title>
+    <meta property="og:image" content="https://static01.nyt.com/images/2026/05/30/us/30nat-story-wfkz-facebookJumbo.jpg">
+    <meta property="article:published_time" content="2026-12-17T15:03:37Z">
+  </head><body><article>
+    <img src="https://media.beehiiv.com/cdn-cgi/image/format=auto,width=128,height=128,fit=crop/static_assets/gradient_avatar_4.png" alt="Jack Moore">
+    <p><a href="https://pub.beehiiv.com/authors/jack-moore">Jack Moore</a></p>
+    <p>Dec 17, 2026</p><p>•</p><p>8 min read</p>
+    <p>${'Long opening paragraph that sits before the hero image so word count exceeds eighty words easily when repeated here. '.repeat(12)}</p>
+    <figure><img src="https://static01.nyt.com/images/2026/05/30/us/30nat-story-wfkz-mobileMasterAt3x.jpg" width="1200" height="800"></figure>
+    <div><h3>Keep Reading</h3><a href="https://pub.beehiiv.com/archive">View more</a></div>
+  </article></body></html>`;
+  await page.route('https://pub.beehiiv.com/**', route => route.fulfill({ contentType: 'text/html', body }));
+  await page.goto('https://pub.beehiiv.com/p/headphones');
+  await page.evaluate(script);
+  const result = await page.evaluate(() => (globalThis as any).extractArticle());
+  expect(result.published).toBe('2026-12-17');
+  expect(result.image).toBe('');
+  expect(result.content).not.toContain('gradient_avatar_4.png');
+  expect(result.content).not.toContain('8 min read');
+  expect(result.content).not.toContain('Keep Reading');
+  expect(result.content).toContain('mobileMasterAt3x.jpg');
+  await page.close();
+});
+
+test('rejects profile picture OG images as reader hero', async () => {
+  const page = await browser.newPage();
+  const body = `<!doctype html><html><head>
+    <title>An Essay</title>
+    <meta property="og:image" content="https://secure.gravatar.com/blavatar/bd4bda4207561b6998f10dec44b570f0?s=200">
+  </head><body><article><p>${'Sea ice keeps time for those who read carefully. '.repeat(20)}</p></article></body></html>`;
+  await page.route('https://blog.example/**', route => route.fulfill({ contentType: 'text/html', body }));
+  await page.goto('https://blog.example/essay');
+  await page.evaluate(script);
+  const result = await page.evaluate(() => (globalThis as any).extractArticle());
+  expect(result.image).toBe('');
   await page.close();
 });

@@ -414,13 +414,18 @@ struct ArticleText: Sendable {
   static let maxBytes = 2 * 1024 * 1024
   let html: Data
   let words: Int
+  let published: String?
 
   init?(file: URL) {
     guard let page = try? String(contentsOf: file, encoding: .utf8),
-      let start = page.firstRange(of: #/<article id=["']reader-content["']>/#),
+      let start = page.firstRange(of: #/<article\b[^>]*\bid=["']reader-content["'][^>]*>/#),
       let end = page.range(
         of: "</article>", options: .backwards, range: start.upperBound..<page.endIndex)
     else { return nil }
+    let openTag = String(page[start])
+    let published =
+      openTag.firstMatch(of: #/data-arctic-published=["']([0-9]{4}-[0-9]{2}-[0-9]{2})["']/#)
+      .map { String($0.1) }
     let body = String(page[start.upperBound..<end.lowerBound])
     let words = body.replacing(#/<[^>]*>/#, with: " ").split(whereSeparator: \.isWhitespace).count
     let html = Data(body.utf8)
@@ -429,6 +434,7 @@ struct ArticleText: Sendable {
     else { return nil }
     self.html = html
     self.words = words
+    self.published = published
   }
 }
 
@@ -439,6 +445,7 @@ struct ArticleCopyRecord: Codable, Equatable {
   var file: String
   var bytes: Int
   var words: Int
+  var published: String?
   var format = "html"
   var source = "arctic"
   var savedAt: Int64
@@ -649,7 +656,7 @@ extension HTTPRemote: AccountRecordRemote {}
       try await journal.commit(
         copy: ArticleCopyRecord(
           url: url.absoluteString, file: id, bytes: text.html.count, words: text.words,
-          savedAt: Int64(Date().timeIntervalSince1970 * 1000)),
+          published: text.published, savedAt: Int64(Date().timeIntervalSince1970 * 1000)),
         of: article)
       sent += 1
     }

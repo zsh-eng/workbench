@@ -202,6 +202,7 @@ export async function addText(
   request: APIRequestContext,
   item: { id: string; url: string },
   html: string,
+  extra: { byline?: string; published?: string } = {},
 ) {
   const bytes = new TextEncoder().encode(html);
   const file = xxh64(bytes);
@@ -230,6 +231,8 @@ export async function addText(
         file,
         bytes: bytes.byteLength,
         words: html.split(/\s+/).length,
+        ...(extra.byline ? { byline: extra.byline } : {}),
+        ...(extra.published ? { published: extra.published } : {}),
         format: "html",
         source: "file",
         savedAt: Date.now(),

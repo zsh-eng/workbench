@@ -1,3 +1,7 @@
+import {
+  isBodyAvatarOrChromeImage,
+  sameImageURL,
+} from "@workbench/arctic-links";
 import type { Article } from "./articles";
 import { cleanArticle } from "./content";
 import type { Session } from "./sync/session";
@@ -5,9 +9,17 @@ import type { Session } from "./sync/session";
 /**
  * An article's cleaned text. `withoutLead` is set when the text starts with
  * the article's cover image: it is the same text without that image.
+ * `suppressCover` is set when the text opens immediately with a distinct
+ * editorial hero image, so the OG cover is hidden without removing the body's
+ * own image.
  */
 export type Text =
-  | { file: string; html: string; withoutLead?: string }
+  | {
+      file: string;
+      html: string;
+      withoutLead?: string;
+      suppressCover?: boolean;
+    }
   | { file: string; error: string };
 
 const pending = new Map<string, Promise<Text>>();
@@ -34,15 +46,24 @@ export function articleText(session: Session, article: Article) {
     work = session.readFile(file).then(
       (html): Text => {
         const doc = new DOMParser().parseFromString(
-          cleanArticle(html, article.url),
+          cleanArticle(html, article.url, {
+            title: article.title,
+            subtitle: article.subtitle,
+            author: article.copy?.byline,
+          }),
           "text/html",
         );
-        const lead = article.image && leadImage(doc.body, article.image);
-        if (!lead) return { file, html: doc.body.innerHTML };
-        lead.setAttribute("data-lead", "");
-        lead.removeAttribute("loading");
+        const match = article.image
+          ? leadImage(doc.body, article.image, article.copy?.byline)
+          : null;
+        if (!match) return { file, html: doc.body.innerHTML };
+        match.image.setAttribute("data-lead", "");
+        match.image.removeAttribute("loading");
         const full = doc.body.innerHTML;
-        (lead.closest("figure") ?? lead).remove();
+        if (match.kind === "opening") {
+          return { file, html: full, suppressCover: true };
+        }
+        (match.image.closest("figure") ?? match.image).remove();
         return { file, html: full, withoutLead: doc.body.innerHTML };
       },
       (): Text => ({
@@ -121,96 +142,96 @@ export function readyText(article: Article) {
   return settled.get(keyOf(article));
 }
 
-/**
- * The first images of the text, when one is the cover image near the start.
- * Substack's cover is often a generated quote card; the text's own first
- * image replaces it.
- */
-function leadImage(body: HTMLElement, cover: string) {
-  const images = [...body.querySelectorAll("img")].slice(0, 2);
-  const lead = images.find((image, index) => {
-    const src = image.getAttribute("src") ?? "";
-    return (
-      sameImage(src, cover) ||
-      (index === 0 && cover.includes("post_selection_image"))
-    );
-  });
-  if (!lead) return null;
+function charsBefore(body: HTMLElement, image: HTMLImageElement) {
   const before = body.ownerDocument.createRange();
   before.setStart(body, 0);
-  before.setEndBefore(lead.closest("figure") ?? lead);
-  return before.toString().trim().length > 400 ? null : lead;
+  before.setEndBefore(image.closest("figure") ?? image);
+  return before.toString().trim().length;
+}
+
+function isSmallInlineImage(image: HTMLImageElement) {
+  const width = Number(image.getAttribute("width")) || 0;
+  const height = Number(image.getAttribute("height")) || 0;
+  return (width > 0 && width < 200) || (height > 0 && height < 100);
+}
+
+function samePlatformReupload(src: string, cover: string) {
+  try {
+    const a = new URL(src);
+    const b = new URL(cover);
+    // Beehiiv stores the OG thumbnail and opening body image under separate asset UUIDs.
+    if (
+      a.hostname === "media.beehiiv.com" &&
+      b.hostname === "media.beehiiv.com" &&
+      a.pathname.includes("/uploads/asset/file/") &&
+      b.pathname.includes("/uploads/asset/file/")
+    )
+      return true;
+    // Substack/S3 re-uploads of the same image keep identical original `_WxH` dimensions.
+    const dimA = /_(\d{3,4}x\d{3,4})\.[a-z0-9]+$/i.exec(
+      decodeURIComponent(a.pathname),
+    )?.[1];
+    const dimB = /_(\d{3,4}x\d{3,4})\.[a-z0-9]+$/i.exec(
+      decodeURIComponent(b.pathname),
+    )?.[1];
+    if (dimA && dimA === dimB && a.hostname === b.hostname) return true;
+  } catch {
+    /* Ignore malformed URLs. */
+  }
+  return false;
 }
 
 /**
- * Whether two image URLs name one picture: image proxies are unwrapped and
- * size variants (`-1024x768`, `-scaled`, `.fill-1200x600`) are ignored.
+ * Finds the lead image near the start of the body:
+ * - `"same"`: matches the cover image URL (unwrapping proxies and CDN IDs)
+ *   within the first 1,000 characters, or replaces a Substack quote card.
+ * - `"opening"`: a platform re-upload (e.g. Beehiiv separate asset UUIDs or
+ *   Substack matching original `_WxH` dimensions) right at the top of the body
+ *   (<= 40 characters before it), hiding the OG cover without removing the
+ *   body's own image.
  */
-function sameImage(a: string, b: string) {
-  const x = imageName(a);
-  const y = imageName(b);
-  if (!x || !y) return false;
-  if (x.path === y.path) return true;
-  const [short, long] =
-    x.stem.length <= y.stem.length ? [x.stem, y.stem] : [y.stem, x.stem];
-  // A plain name such as "cover" or "hero" counts only on the same path.
-  if (short.length < 8 && !/\d/.test(short)) return false;
-  if (long.includes(short)) return true;
-  let common = 0;
-  while (common < short.length && short[common] === long[common]) common++;
-  // A numbered series, such as figure_1 and figure_3, holds different images.
-  if (/^\d+$/.test(short.slice(common)) && /^\d+$/.test(long.slice(common)))
-    return false;
-  return common >= 12 && common >= short.length * 0.75;
-}
+function leadImage(
+  body: HTMLElement,
+  cover: string,
+  author?: string,
+): { image: HTMLImageElement; kind: "same" | "opening" } | null {
+  const candidates = [...body.querySelectorAll("img")]
+    .filter((image) => {
+      const src = image.getAttribute("src") ?? "";
+      const width = Number(image.getAttribute("width")) || 0;
+      const height = Number(image.getAttribute("height")) || 0;
+      return !isBodyAvatarOrChromeImage({
+        src,
+        alt: image.getAttribute("alt") ?? "",
+        width,
+        height,
+        author,
+      });
+    })
+    .slice(0, 4);
 
-function imageName(src: string) {
-  let url: URL;
-  try {
-    url = new URL(src);
-  } catch {
-    return null;
+  for (const [index, image] of candidates.entries()) {
+    const src = image.getAttribute("src") ?? "";
+    const before = charsBefore(body, image);
+    if (sameImageURL(src, cover) && before <= 1000)
+      return { image, kind: "same" };
+    if (
+      index === 0 &&
+      cover.includes("post_selection_image") &&
+      before <= 600
+    )
+      return { image, kind: "same" };
   }
-  // Next.js and Vercel pass the image as ?url=; Substack and Cloudinary put
-  // the encoded address in the path.
-  for (let depth = 0; depth < 3; depth++) {
-    const inner =
-      url.searchParams.get("url") ??
-      decode(url.pathname).match(/https?:\/\/.*/)?.[0];
-    if (!inner) break;
-    try {
-      url = new URL(inner, url);
-    } catch {
-      break;
-    }
-  }
-  const path = decode(url.pathname)
-    .replace(/^\/cdn-cgi\/image\/[^/]+/, "")
-    .toLowerCase();
-  let stem = (path.split("/").pop() ?? "").replace(
-    /\.(jpe?g|png|webp|avif|gif|svg)$/,
-    "",
-  );
-  for (let previous = ""; previous !== stem; ) {
-    previous = stem;
-    stem = stem.replace(
-      /[-_.](\d+x\d+|scaled|original|fill-\d+x\d+|[0-9a-f]{8})$/,
-      "",
-    );
-  }
-  if (!stem) return null;
-  return { path: path.replace(/[^/]*$/, stem), stem };
-}
 
-function decode(value: string) {
-  for (let step = 0; step < 3; step++) {
-    try {
-      const next = decodeURIComponent(value);
-      if (next === value) break;
-      value = next;
-    } catch {
-      break;
-    }
+  const first = candidates[0];
+  if (
+    first &&
+    !isSmallInlineImage(first) &&
+    charsBefore(body, first) <= 40 &&
+    samePlatformReupload(first.getAttribute("src") ?? "", cover)
+  ) {
+    return { image: first, kind: "opening" };
   }
-  return value;
+
+  return null;
 }

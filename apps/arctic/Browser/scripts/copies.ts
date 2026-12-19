@@ -157,14 +157,18 @@ async function write(
   body: string,
   byline: string,
   source: string,
+  published?: string,
 ) {
   const name = createHash("sha256")
     .update(pageKey(url))
     .digest("hex")
     .slice(0, 20);
+  const publishedAttr = published
+    ? ` data-arctic-published="${escape(published)}"`
+    : "";
   await writeFile(
     join(output!, `${name}.html`),
-    `<!doctype html><meta charset="utf-8">\n<article data-arctic-url="${escape(url)}" data-arctic-byline="${escape(byline)}" data-arctic-source="${source}">\n${body}\n</article>\n`,
+    `<!doctype html><meta charset="utf-8">\n<article data-arctic-url="${escape(url)}" data-arctic-byline="${escape(byline)}"${publishedAttr} data-arctic-source="${source}">\n${body}\n</article>\n`,
     { mode: 0o600 },
   );
 }
@@ -189,7 +193,8 @@ for (const folder of natives) {
     const byline = (
       document.querySelector(".byline")?.textContent ?? ""
     ).trim();
-    await write(url, content.innerHTML, byline, "arctic");
+    const published = content.getAttribute("data-arctic-published") ?? undefined;
+    await write(url, content.innerHTML, byline, "arctic", published);
     done.add(pageKey(url));
     native++;
   }
@@ -210,7 +215,7 @@ if (args.includes("--extract")) {
         const result = await extractor.extract(url);
         if (result.wordCount < 120)
           throw new Error(`${result.wordCount} words`);
-        await write(url, result.html, result.author, "extractor");
+        await write(url, result.html, result.author, "extractor", result.published);
         extracted++;
       } catch (error) {
         failed++;
@@ -243,7 +248,7 @@ if (args.includes("--unwall")) {
         const result = fromHTML(html || "<html></html>", url);
         if (result.wordCount < UNWALL_MIN_WORDS)
           throw new Error(`${result.wordCount} words`);
-        await write(url, result.content, result.author, "extractor");
+        await write(url, result.content, result.author, "extractor", result.published);
         done.add(key);
         read++;
       } catch (error) {

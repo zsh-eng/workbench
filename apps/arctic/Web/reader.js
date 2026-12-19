@@ -1,7 +1,18 @@
 import Defuddle from "defuddle";
 import DOMPurify from "dompurify";
 import hljs from "highlight.js/lib/common";
-import { isChallengePage, isChallengeText } from "@workbench/arctic-links";
+import {
+  isBodyAvatarOrChromeImage,
+  isChallengePage,
+  isChallengeText,
+  isProfileImageURL,
+  normalizePublishedDate,
+  sameImageURL,
+} from "@workbench/arctic-links";
+import {
+  cleanExtractedArticle,
+  prepareDocumentForDefuddle,
+} from "@workbench/arctic-links/templates";
 
 // Unwall renders the article in a child document. Extract that document, not
 // the surrounding controls. Normal sites use their top-level document.
@@ -16,7 +27,7 @@ globalThis.extractArticle = (xPayload = null) => {
   }
   if (xPayload !== null) {
     const url = new URL(source.baseURI);
-    if (!["x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"].includes(url.hostname)) {
+    if (!["x.com", "www.x.com", "mobile.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"].includes(url.hostname)) {
       throw new Error("X extraction requires an X article URL.");
     }
     const payload = JSON.parse(xPayload);
@@ -31,12 +42,27 @@ globalThis.extractArticle = (xPayload = null) => {
       fetch: async () => new Response(xPayload, { status: 200, headers: { "Content-Type": "application/json" } }),
     }).parseAsync().then(result => cleanArticle(source, result, true));
   }
-  return cleanArticle(source, new Defuddle(source, { url: source.baseURI, useAsync: false }).parse());
+  // Prepare a detached clone so pre-extraction templates (e.g. Substack custom
+  // domains, Beehiiv, copy-button stripping) never mutate the live website tab.
+  const clone = source.cloneNode(true);
+  const prepared = prepareDocumentForDefuddle(clone, source.baseURI);
+  const result = new Defuddle(clone, {
+    url: source.baseURI,
+    useAsync: false,
+    ...(prepared.contentSelector ? { contentSelector: prepared.contentSelector } : {}),
+  }).parse();
+  if (prepared.metadata) {
+    result.title ||= prepared.metadata.title || "";
+    result.author ||= prepared.metadata.author || "";
+    result.description ||= prepared.metadata.description || "";
+    result.published ||= prepared.metadata.published || "";
+  }
+  return cleanArticle(source, result, false);
 };
 
 function cleanArticle(source, result, isX = false) {
   const content = DOMPurify.sanitize(result.content, {
-    USE_PROFILES: { html: true },
+    USE_PROFILES: { html: true, mathMl: true },
     FORBID_TAGS: ["form", "input", "button", "iframe", "style"],
     FORBID_ATTR: ["style", "srcset"],
   });
@@ -59,6 +85,10 @@ function cleanArticle(source, result, isX = false) {
       } catch { element.removeAttribute(attribute); }
     }
   }
+  const title = result.title || source.title;
+  const author = result.author || "";
+  const description = result.description || "";
+  cleanExtractedArticle(parsed.body, source.baseURI, { title, subtitle: description, author });
   for (const image of parsed.querySelectorAll("img:not([src])")) image.remove();
   // Defuddle standardizes code and preserves language labels, but removes colours.
   for (const code of parsed.querySelectorAll("pre code")) {
@@ -75,8 +105,15 @@ function cleanArticle(source, result, isX = false) {
     } catch { return ""; }
   };
   const originalContent = parsed.body.innerHTML;
-  const candidateImage = assetURL(result.image);
-  const firstImage = parsed.querySelector("img");
+  const rawCandidateImage = assetURL(result.image);
+  const candidateImage = rawCandidateImage && !isProfileImageURL(rawCandidateImage, source.baseURI) ? rawCandidateImage : "";
+  const bodyImages = [...parsed.images].filter(img => {
+    const src = img.getAttribute("src") || "";
+    const width = Number(img.getAttribute("width")) || 0;
+    const height = Number(img.getAttribute("height")) || 0;
+    return !isBodyAvatarOrChromeImage({ src, alt: img.getAttribute("alt") || "", width, height, author });
+  });
+  const firstImage = bodyImages[0];
   let hasLeadImage = false;
   if (firstImage) {
     const before = parsed.createRange();
@@ -88,8 +125,12 @@ function cleanArticle(source, result, isX = false) {
     hasLeadImage = words < 80 && !isSmall;
   }
   // Preserve editorial placement and captions. Never prepend a social preview
-  // when the article already opens with an image, even if its URL is different.
-  const alreadyInBody = [...parsed.images].some(img => img.src === candidateImage);
+  // when the article already opens with an image or includes the same image
+  // under a different proxy/rendition URL.
+  const alreadyInBody = Boolean(candidateImage) && bodyImages.some(img => {
+    const src = img.getAttribute("src") || img.src || "";
+    return src === candidateImage || sameImageURL(src, candidateImage);
+  });
   const image = hasLeadImage || alreadyInBody ? "" : candidateImage;
   const heroCaption = "";
   const sourceHero = [...source.images].find(candidate => candidate.currentSrc === image || candidate.src === image);
@@ -102,14 +143,14 @@ function cleanArticle(source, result, isX = false) {
   // Only accept an image attached to a declared author in structured metadata.
   const nodes = Array.isArray(result.schemaOrgData) ? result.schemaOrgData : [result.schemaOrgData];
   for (const node of nodes.flatMap(node => node?.["@graph"] || [node])) {
-    const author = Array.isArray(node?.author) ? node.author[0] : node?.author;
-    const image = author?.image;
-    authorImage = assetURL(typeof image === "string" ? image : image?.url);
+    const authorNode = Array.isArray(node?.author) ? node.author[0] : node?.author;
+    const img = authorNode?.image;
+    authorImage = assetURL(typeof img === "string" ? img : img?.url);
     if (authorImage) break;
   }
+  const published = normalizePublishedDate(result.published) || "";
   return {
-    title: result.title || source.title, author: result.author || "",
-    description: result.description || "", favicon: assetURL(result.favicon),
+    title, author, description, published, favicon: assetURL(result.favicon),
     image, authorImage, heroCaption, heroWidth, heroHeight, originalContent, content: parsed.body.innerHTML
   };
 };

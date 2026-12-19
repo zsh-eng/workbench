@@ -19,6 +19,7 @@ import {
 } from "./preview";
 
 export * from "./links";
+export * from "./media";
 export * from "./preview";
 
 const LINK_KEY = /^(article|library|tags)\/([0-9a-f]{64})$/;

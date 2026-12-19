@@ -123,7 +123,9 @@ function refusal(status: number, message: string, listed: boolean) {
 async function requestPage(
   url: string,
   listed: boolean,
-): Promise<{ url: string; html: string } | "stop" | { failed: string }> {
+): Promise<
+  { url: string; html: string; xPayload?: string } | "stop" | { failed: string }
+> {
   let response: Response;
   try {
     response = await fetch(`${API_ORIGIN}/api/arctic/page`, {
@@ -139,11 +141,18 @@ async function requestPage(
   const body = (await response.json().catch(() => ({}))) as {
     url?: unknown;
     html?: unknown;
+    xPayload?: unknown;
     error?: unknown;
   };
   if (response.ok)
     return typeof body.url === "string" && typeof body.html === "string"
-      ? { url: body.url, html: body.html }
+      ? {
+          url: body.url,
+          html: body.html,
+          ...(typeof body.xPayload === "string"
+            ? { xPayload: body.xPayload }
+            : {}),
+        }
       : "stop";
   // Signed out, too many pages this minute, or the API's own failure.
   if (
@@ -177,20 +186,28 @@ async function fetchText(
   const listed = await onUnwallList(article.url);
   let page = await requestPage(article.url, listed);
   if (page === "stop" || "failed" in page) return page;
-  if (isXSignIn(page.url)) return { failed: "X asks to sign in" };
-  if (isChallengePage(page.html)) return { failed: "browser check" };
-  // A post that carries an X Article: the Article's own page has the text.
-  const xArticle = xArticleURL(page.html, page.url);
-  if (xArticle) {
-    const other = await requestPage(xArticle, false);
-    if (other !== "stop" && "html" in other) page = other;
+  if (!page.xPayload) {
+    if (isXSignIn(page.url)) return { failed: "X asks to sign in" };
+    if (isChallengePage(page.html)) return { failed: "browser check" };
+    // A post that carries an X Article: the Article's own page has the text.
+    const xArticle = xArticleURL(page.html, page.url);
+    if (xArticle) {
+      const other = await requestPage(xArticle, false);
+      if (other !== "stop" && "html" in other) page = other;
+    }
   }
   if (background) await idle();
-  const extracted = await extractPage(page.html, page.url).catch(
-    () => undefined,
-  );
+  const extracted = await extractPage(
+    page.html,
+    page.url,
+    page.xPayload,
+  ).catch(() => undefined);
   if (!extracted) return { failed: "no article text" };
-  const html = cleanArticle(extracted.body, article.url);
+  const html = cleanArticle(extracted.body, article.url, {
+    title: article.title,
+    subtitle: article.subtitle,
+    author: extracted.byline,
+  });
   const words = countWords(html);
   const paywalled =
     listed || extracted.paywalled || (await onUnwallList(page.url));
@@ -203,6 +220,7 @@ async function fetchText(
   try {
     await saveCopy(session, current, extracted.body, {
       byline: extracted.byline,
+      published: extracted.published,
       source: "extractor",
     });
   } catch {

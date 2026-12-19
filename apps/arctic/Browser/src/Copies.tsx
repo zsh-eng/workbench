@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { normalizePublishedDate } from "@workbench/arctic-links";
 import { readCopyFile } from "./content";
 import { MIN_WORDS, articleFinder, better, saveCopy } from "./copy";
 import { extractPage } from "./extract";
@@ -47,13 +48,14 @@ export function Copies() {
 type Parsed = {
   name: string;
   copy: ReturnType<typeof readCopyFile>;
-  native?: { body: string; byline?: string };
+  native?: { body: string; byline?: string; published?: string };
 };
 type Candidate = {
   name: string;
   article?: Article;
   body?: string;
   byline?: string;
+  published?: string;
   extracted?: boolean;
   status: "ready" | "unmatched" | "kept" | "saved" | "failed";
   note?: string;
@@ -90,6 +92,7 @@ function FromFiles({ articles }: { articles: Article[] }) {
         article,
         body: source?.body ?? file.native?.body,
         byline: source?.byline ?? file.native?.byline,
+        published: source?.published ?? file.native?.published,
         extracted: source ? source.extracted : true,
         status: article ? "ready" : "unmatched",
         ...done.get(file.name),
@@ -112,6 +115,9 @@ function FromFiles({ articles }: { articles: Article[] }) {
               body: content.innerHTML,
               byline:
                 doc.querySelector(".byline")?.textContent?.trim() || undefined,
+              published: normalizePublishedDate(
+                content.getAttribute("data-arctic-published"),
+              ),
             }
           : undefined,
       });
@@ -127,13 +133,18 @@ function FromFiles({ articles }: { articles: Article[] }) {
       let result: Pick<Candidate, "status" | "note">;
       try {
         const page = item.extracted
-          ? { body: item.body, byline: item.byline }
+          ? {
+              body: item.body,
+              byline: item.byline,
+              published: item.published,
+            }
           : await extractPage(item.body, item.article.url);
         const words = await saveIfBetter(
           session,
           item.article,
           page.body,
           page.byline ?? item.byline,
+          page.published ?? item.published,
           "file",
         );
         result = {
@@ -240,6 +251,7 @@ async function saveIfBetter(
   article: Article,
   body: string,
   byline: string | undefined,
+  published: string | undefined,
   source: "file" | "browser",
 ) {
   const words =
@@ -248,7 +260,7 @@ async function saveIfBetter(
       .body.textContent?.split(/\s+/)
       .filter(Boolean).length ?? 0;
   if (!better(article, words)) return 0;
-  return saveCopy(session, article, body, { byline, source });
+  return saveCopy(session, article, body, { byline, published, source });
 }
 
 type Result = { article: Article; note: string };
@@ -319,6 +331,7 @@ function FromBrowser({
           article,
           page.body,
           page.byline,
+          page.published,
           "browser",
         );
         note = words
@@ -451,6 +464,7 @@ function Receive({ articles }: { articles: Article[] }) {
           article,
           page.body,
           page.byline,
+          page.published,
           "browser",
         );
         setNote(

@@ -220,3 +220,138 @@ test("unwallTargetUrl strips share, gift, and tracking params while preserving a
   ).toBe("https://news.example.com/story?id=42&s=search&mod=1");
   expect(unwallTargetUrl("not a url")).toBe("not a url");
 });
+
+test("extracts an X Article via FxTwitter when x.com serves an empty JS shell", async () => {
+  const fxPayload = {
+    code: 200,
+    message: "OK",
+    tweet: {
+      url: "https://x.com/aleximm/status/2133578869735395407",
+      id: "2133578869735395407",
+      text: "https://x.com/i/article/2133383059387060224",
+      created_at: "Thu Dec 17 15:03:37 +0000 2026",
+      author: {
+        name: "Alex Immerman",
+        screen_name: "aleximm",
+        avatar_url: "https://pbs.twimg.com/profile_images/1976649183420620800/goua7v07_200x200.jpg",
+      },
+      article: {
+        created_at: "2026-12-17T15:03:37.000Z",
+        title: "Stripe & the APIs of the Future",
+        preview_text: "The secret to being a Silicon Valley founder.",
+        cover_media: {
+          media_info: {
+            original_img_url: "https://pbs.twimg.com/media/HZtOz3vaIAA52Lx.jpg",
+          },
+        },
+        content: {
+          blocks: [
+            { type: "unstyled", text: prose, inlineStyleRanges: [], entityRanges: [], data: {} },
+            { type: "header-two", text: "APIs for Agents", inlineStyleRanges: [], entityRanges: [], data: {} },
+            { type: "unstyled", text: `${prose} ${prose} ${prose} ${prose} ${prose}`, inlineStyleRanges: [], entityRanges: [], data: {} },
+          ],
+          entityMap: [],
+        },
+        media_entities: [],
+      },
+    },
+  };
+  const fake = async (url: string): Promise<PageResponse> => {
+    if (url === "https://api.fxtwitter.com/aleximm/status/2133578869735395407") {
+      return {
+        url,
+        status: 200,
+        headers: { "content-type": "application/json" },
+        body: Buffer.from(JSON.stringify(fxPayload)),
+      };
+    }
+    return {
+      url,
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" },
+      body: Buffer.from("<!doctype html><html><head><title>X</title></head><body></body></html>"),
+    };
+  };
+  const x = new ArticleText({ extractor: new Extractor(undefined, fake) });
+  try {
+    const result = await x.read(
+      "https://x.com/aleximm/status/2133578869735395407?a=c_ZWAvU1TDbIvuf8YlQ&s=46",
+    );
+    expect(result.title).toBe("Stripe & the APIs of the Future");
+    expect(result.byline).toBe("@aleximm");
+    expect(result.published).toBe("2026-12-17");
+    expect(result.preview).toEqual({
+      title: "Stripe & the APIs of the Future",
+      subtitle: "The secret to being a Silicon Valley founder.",
+      imageURL: "https://pbs.twimg.com/media/HZtOz3vaIAA52Lx.jpg",
+      faviconURL: "https://x.com/favicon.ico",
+    });
+    expect(result.words).toBeGreaterThan(120);
+    expect(result.html).toContain("APIs for Agents");
+    expect(result.problem).toBeUndefined();
+  } finally {
+    await x.close();
+  }
+});
+
+test("extracts custom-domain Substack via preloads, cleans PlanetScale/Beehiiv/OpenAI chrome, and decodes Windows-1252", async () => {
+  const substackPreload = JSON.stringify({
+    post: {
+      title: "Why Cities Grow",
+      subtitle: "A short deck.",
+      post_date: "2026-11-04T09:00:00.000Z",
+      publishedBylines: [{ name: "Noah Writer" }],
+      body_html: `<p>${prose}</p>`.repeat(8),
+    },
+  });
+  const pages: Record<string, { body: Buffer; headers?: Record<string, string> }> = {
+    "https://noahpinion.blog/p/why-cities-grow": {
+      body: Buffer.from(
+        `<!doctype html><html><head><title>Why Cities Grow</title><meta property="og:image" content="https://substackcdn.com/image/fetch/hero.jpg"><script id="preloads-json" type="application/json">${substackPreload}</script></head><body><article><h3>A short deck.</h3><p>Article voiceover</p><p>0:00</p><p>-12:00</p></article></body></html>`,
+      ),
+    },
+    "https://planetscale.com/blog/ebs": {
+      body: Buffer.from(
+        `<!doctype html><html><head><title>EBS Failures</title><meta property="article:published_time" content="2026-08-15"></head><body><article><h1>EBS Failures</h1><p><picture><img src="https://planetscale-images.imgix.net/assets/ebs.png"></picture> <img alt="EBS Volume" src="https://planetscale-images.imgix.net/assets/ebs.png" width="1600" height="781"></p>${`<p>${prose}</p>`.repeat(8)}</article></body></html>`,
+      ),
+    },
+    "https://paulgraham.com/hamming.html": {
+      // 0x97 is em-dash in Windows-1252 (invalid UTF-8 byte -> would produce U+FFFD without fallback).
+      body: Buffer.concat([
+        Buffer.from(`<!doctype html><html><head><title>Hamming</title></head><body><article><p>Work on important problems `),
+        Buffer.from([0x97]),
+        Buffer.from(` not trivial ones. ${prose.repeat(8)}</p></article></body></html>`),
+      ]),
+      headers: { "content-type": "text/html" },
+    },
+  };
+  const fake = async (url: string): Promise<PageResponse> => {
+    const entry = pages[url];
+    if (!entry) throw new DownloadError(`Unexpected: ${url}`);
+    return {
+      url,
+      status: 200,
+      headers: entry.headers ?? { "content-type": "text/html; charset=utf-8" },
+      body: entry.body,
+    };
+  };
+  const custom = new ArticleText({ extractor: new Extractor(undefined, fake) });
+  try {
+    const sub = await custom.read("https://noahpinion.blog/p/why-cities-grow");
+    expect(sub.title).toBe("Why Cities Grow");
+    expect(sub.byline).toBe("Noah Writer");
+    expect(sub.published).toBe("2026-11-04");
+    expect(sub.html).not.toContain("Article voiceover");
+    expect(sub.words).toBeGreaterThan(120);
+
+    const ps = await custom.read("https://planetscale.com/blog/ebs");
+    expect(ps.published).toBe("2026-08-15");
+    expect(ps.html?.match(/<img\b/g)).toHaveLength(1);
+
+    const pg = await custom.read("https://paulgraham.com/hamming.html");
+    expect(pg.html).toContain("—");
+    expect(pg.html).not.toContain("\uFFFD");
+  } finally {
+    await custom.close();
+  }
+});

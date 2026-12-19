@@ -98,6 +98,73 @@ test("shows the cover image once when the text starts with it", async ({
   await expect(prose.locator("img")).toHaveCount(1);
 });
 
+test("shows article published date, hides profile-pic covers, and cleans Beehiiv avatar/duplicate hero", async ({
+  page,
+  context,
+}) => {
+  await context.route("https://media.beehiiv.com/**", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="400"><rect width="1200" height="400" fill="#567"/></svg>',
+    }),
+  );
+  const beehiiv = article(
+    "https://jackieatdamovies.beehiiv.com/p/analyzing-nathan-fielder-s-headphones",
+    {
+      title: "Analyzing Nathan Fielder's Headphones",
+      subtitle:
+        "From Jon Benjamin Has A Van all the way through You Can See Everything, Nathan Fielder is obsessed with showing characters wearing audio equipment. Why?",
+      image:
+        "https://media.beehiiv.com/cdn-cgi/image/fit=scale-down,quality=80,width=1200/uploads/asset/file/eb4f0aa7-dacd-4b59-af47-98cfb3dcac17/nathanevolution.png?t=1797533168",
+    },
+  );
+  const xProfileCover = article("https://x.com/ada/status/999", {
+    title: "Ada (@ada) on X",
+    image:
+      "https://pbs.twimg.com/profile_images/1284159487453081601/P0IRO1B9_400x400.jpg",
+  });
+  await phone(context.request).push([
+    ...beehiiv.records,
+    ...xProfileCover.records,
+  ]);
+  await addText(
+    context.request,
+    beehiiv,
+    `<p>From Jon Benjamin Has A Van all the way through You Can See Everything, Nathan Fielder is obsessed with showing characters wearing audio equipment. Why?</p>` +
+      `<img src="https://media.beehiiv.com/cdn-cgi/image/format=auto,width=128,height=128,fit=crop/static_assets/gradient_avatar_4.png" alt="Jack Moore">` +
+      `<p><a href="https://jackieatdamovies.beehiiv.com/authors/jack-moore">Jack Moore</a></p><p>Dec 17, 2026</p><p>•</p><p>8 min read</p>` +
+      `<div><picture><img src="https://media.beehiiv.com/cdn-cgi/image/fit=scale-down,quality=80,width=720/uploads/asset/file/b2e1be15-84f7-4c6d-b053-fde1abf3939d/image.png?t=1797533101" alt="" width="1200" height="397"></picture></div>` +
+      `${paragraphs(12)}` +
+      `<div><h3>Keep Reading</h3><a href="https://jackieatdamovies.beehiiv.com/archive">View more</a></div>`,
+    { byline: "Jack Moore", published: "2024-03-05" },
+  );
+  await addText(context.request, xProfileCover, paragraphs(12), {
+    byline: "@ada",
+    published: "2026-12-17",
+  });
+
+  await page.goto("/");
+  await expect(page.locator(".card[data-copy]")).toHaveCount(2);
+
+  await page.locator(TITLE, { hasText: "Nathan Fielder" }).click();
+  await expect(page.locator(".prose")).toContainText("Paragraph 12.");
+  // Shows the article's published date alongside the author and saved date.
+  await expect(page.locator(".byline")).toContainText("Jack Moore");
+  await expect(page.locator(".byline")).toContainText("2024");
+  await expect(page.locator(".byline")).toContainText("Saved");
+  // No duplicate OG hero, no inline avatar, no header/footer chrome.
+  await expect(page.locator(".hero")).toHaveCount(0);
+  await expect(page.locator(".prose img")).toHaveCount(1);
+  await expect(page.locator(".prose")).not.toContainText("8 min read");
+  await expect(page.locator(".prose")).not.toContainText("Keep Reading");
+
+  // Profile picture imageURL never renders as a cover hero.
+  await page.goBack();
+  await page.locator(TITLE, { hasText: "Ada (@ada) on X" }).click();
+  await expect(page.locator(".prose")).toContainText("Paragraph 12.");
+  await expect(page.locator(".hero")).toHaveCount(0);
+});
+
 test("counts reading time as the phone does and syncs it in the phone's format", async ({
   page,
   context,

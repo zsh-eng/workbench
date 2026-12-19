@@ -36,7 +36,7 @@ export class DownloadService {
     const key = url.href;
     const filename = join(
       this.cacheDir,
-      createHash("sha256").update(`defuddle-0.19.4-v1:${key}`).digest("hex") +
+      createHash("sha256").update(`defuddle-0.19.13-v1:${key}`).digest("hex") +
         ".json",
     );
     const start = performance.now();

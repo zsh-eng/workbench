@@ -41,6 +41,12 @@ struct ArticleMetadata: Sendable {
   }
 
   static func fetch(_ url: URL, timeout: TimeInterval = 8) async throws -> Self {
+    if let fxEndpoint = fxTwitterEndpoint(for: url),
+      let fxMetadata = try? await fetchFxTwitterMetadata(
+        from: fxEndpoint, originalURL: url, timeout: timeout)
+    {
+      return fxMetadata
+    }
     var request = URLRequest(url: url, timeoutInterval: timeout)
     request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
     let session = timeout <= 8 ? shareSession : appSession
@@ -64,6 +70,97 @@ struct ArticleMetadata: Sendable {
     try Task.checkCancellation()
     return try await parseOffMain(
       String(decoding: data, as: UTF8.self), baseURL: response.url ?? url)
+  }
+
+  /// FxTwitter JSON endpoint for explicit X post/Article URLs (`x.com/<user>/status|article/<id>`).
+  static func fxTwitterEndpoint(for url: URL) -> URL? {
+    guard ["http", "https"].contains(url.scheme?.lowercased() ?? ""), isX(url) else { return nil }
+    let parts = url.pathComponents.filter { $0 != "/" }
+    guard parts.count == 3, ["status", "article"].contains(parts[1]),
+      parts[0].lowercased() != "i",
+      parts[0].range(of: "^[a-zA-Z0-9_]{1,15}$", options: .regularExpression) != nil,
+      parts[2].range(of: "^[0-9]{1,25}$", options: .regularExpression) != nil
+    else { return nil }
+    return URL(string: "https://api.fxtwitter.com/\(parts[0])/status/\(parts[2])")
+  }
+
+  static func fetchFxTwitterPayload(_ endpoint: URL, timeout: TimeInterval = 15) async throws
+    -> String
+  {
+    var request = URLRequest(url: endpoint, timeoutInterval: timeout)
+    request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+    request.setValue("application/json", forHTTPHeaderField: "Accept")
+    let session = timeout <= 8 ? shareSession : appSession
+    let (bytes, response) = try await session.bytes(for: request)
+    defer { bytes.task.cancel() }
+    guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
+      throw URLError(.badServerResponse)
+    }
+    var data = Data()
+    for try await byte in bytes {
+      guard data.count < maximumHTMLBytes else { throw URLError(.dataLengthExceedsMaximum) }
+      data.append(byte)
+    }
+    try Task.checkCancellation()
+    return String(decoding: data, as: UTF8.self)
+  }
+
+  private static func fetchFxTwitterMetadata(
+    from endpoint: URL, originalURL: URL, timeout: TimeInterval
+  ) async throws -> Self? {
+    let payload = try await fetchFxTwitterPayload(endpoint, timeout: timeout)
+    return parseFxTwitter(payload, baseURL: originalURL)
+  }
+
+  /// Parses card metadata from a bounded FxTwitter JSON payload. Never uses an
+  /// author's profile avatar as the article cover image.
+  static func parseFxTwitter(_ json: String, baseURL: URL) -> Self? {
+    guard let data = json.data(using: .utf8),
+      let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+      (root["code"] as? Int) == 200,
+      let tweet = root["tweet"] as? [String: Any]
+    else { return nil }
+    let author = tweet["author"] as? [String: Any]
+    let screenName = (author?["screen_name"] as? String ?? "").trimmingCharacters(
+      in: .whitespacesAndNewlines)
+    let authorName = (author?["name"] as? String ?? "").trimmingCharacters(
+      in: .whitespacesAndNewlines)
+    let article = tweet["article"] as? [String: Any]
+    let articleTitle = clean(article?["title"] as? String ?? "")
+    let title: String
+    if !articleTitle.isEmpty {
+      title = articleTitle
+    } else if !screenName.isEmpty {
+      title = "\(authorName.isEmpty ? screenName : authorName) (@\(screenName)) on X"
+    } else {
+      return nil
+    }
+    let previewText = clean(article?["preview_text"] as? String ?? "")
+    let tweetText = clean(tweet["text"] as? String ?? "")
+    let rawDescription =
+      !previewText.isEmpty
+      ? previewText
+      : (tweetText.range(of: "^https?://\\S+$", options: .regularExpression) == nil
+        ? tweetText : "")
+    let description = rawDescription == title ? "" : String(rawDescription.prefix(500))
+    let coverMedia = article?["cover_media"] as? [String: Any]
+    let mediaInfo = coverMedia?["media_info"] as? [String: Any]
+    let photos = (tweet["media"] as? [String: Any])?["photos"] as? [[String: Any]]
+    let coverCandidate =
+      (mediaInfo?["original_img_url"] as? String)
+      ?? (photos?.first?["url"] as? String)
+      ?? ""
+    let resolvedCover = URL(string: coverCandidate, relativeTo: baseURL)?.absoluteURL
+    let imageURL =
+      resolvedCover.flatMap {
+        ["https", "http"].contains($0.scheme?.lowercased() ?? "")
+          && !isProfileImageURL($0, pageURL: baseURL) ? $0 : nil
+      }
+    let faviconURL = URL(string: "https://x.com/favicon.ico")
+    let taggingText = String(description.prefix(taggingCharacterLimit))
+    return Self(
+      title: title, description: description, taggingText: taggingText,
+      imageURL: imageURL, faviconURL: faviconURL)
   }
 
   /// SwiftSoup and paragraph normalization stay off the caller's actor, including
@@ -107,15 +204,21 @@ struct ArticleMetadata: Sendable {
       throw PageError.browserCheck
     }
     let xTitle = xArticleTitle(headline, baseURL)
+    let isXShellTitle =
+      isX(baseURL)
+      && (fallbackTitle.caseInsensitiveCompare("X") == .orderedSame
+        || fallbackTitle.caseInsensitiveCompare("X - The Everything App") == .orderedSame)
+    let resolvedFallback = isXShellTitle ? "" : fallbackTitle
     let title =
       xTitle
       ?? (headline.isEmpty
-        ? (fallbackTitle.isEmpty ? (baseURL.host ?? baseURL.absoluteString) : fallbackTitle)
+        ? (resolvedFallback.isEmpty ? (baseURL.host ?? baseURL.absoluteString) : resolvedFallback)
         : headline)
     var description = try meta(["og:description", "description", "twitter:description"])
     // The post of an X Article has only the Article's title to describe it.
     if description == xTitle { description = "" }
-    let imageURL = resourceURL(try meta(["og:image", "twitter:image"]))
+    let rawImageURL = resourceURL(try meta(["og:image", "twitter:image"]))
+    let imageURL = rawImageURL.flatMap { isProfileImageURL($0, pageURL: baseURL) ? nil : $0 }
     let iconElement = try document.select("link[rel][href]").first { element in
       let roles = try element.attr("rel").lowercased().split(whereSeparator: \.isWhitespace)
       return roles.contains("icon") || roles.contains("apple-touch-icon")
@@ -206,6 +309,86 @@ struct ArticleMetadata: Sendable {
       || html.range(
         of: "/__challenge/|HASHCASH_CONFIG|_cf_chl_opt", options: .regularExpression) != nil
     return try named && (document.body()?.text().count ?? 0) < 1200
+  }
+
+  /// Mirrors `isProfileImageURL` in `packages/arctic-links/media.ts`: rejects
+  /// author avatars, Gravatar/blavatars, blank spacers, and broken self-page OG URLs.
+  static func isProfileImageURL(_ url: URL, pageURL: URL? = nil) -> Bool {
+    let host = (url.host ?? "").lowercased()
+    let path = (url.path.removingPercentEncoding ?? url.path).lowercased()
+    if (host == "gravatar.com" || host.hasSuffix(".gravatar.com"))
+      && (path.hasPrefix("/avatar/") || path.hasPrefix("/blavatar/"))
+    {
+      return true
+    }
+    if host.range(of: "^s\\d+\\.wp\\.com$", options: .regularExpression) != nil
+      && path == "/i/blank.jpg"
+    {
+      return true
+    }
+    if host == "pbs.twimg.com" && path.hasPrefix("/profile_images/") { return true }
+    if host == "abs.twimg.com"
+      && path.range(of: "^/(responsive-web|favicons|errors|sticky)/", options: .regularExpression)
+        != nil
+    {
+      return true
+    }
+    if host == "pbs.substack.com" && path.hasPrefix("/profile_images/") { return true }
+    if path.contains("/img/avatars/") || path.hasSuffix("/twitter/subscribe-card.jpg") {
+      return true
+    }
+    if host == "substackcdn.com"
+      && path.range(
+        of: "/image/fetch/[^/]*(^|,)w_(20|32|40|48|64|72|80|96|100|128)(,|$)",
+        options: .regularExpression) != nil
+    {
+      return true
+    }
+    if host == "avatars.githubusercontent.com" { return true }
+    if path.contains("/static_assets/gradient_avatar_") { return true }
+    if path.range(
+      of:
+        "/_astro/avatar\\.[^/]+$|/static/author\\.(png|jpe?g|webp|avif)$|/(favicon\\.ico|apple-touch-icon([^/]*)?\\.png|\\d+-?x-?\\d+px-logo\\.[^/]+)$",
+      options: .regularExpression) != nil
+    {
+      return true
+    }
+    if let pageURL,
+      (pageURL.host ?? "").lowercased() == host,
+      pageURL.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        == url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")),
+      url.path.range(
+        of: "\\.(jpe?g|png|webp|avif|gif|svg|ico|bmp|tiff?)$",
+        options: [.regularExpression, .caseInsensitive]) == nil
+    {
+      return true
+    }
+    return false
+  }
+
+  /// Formats a normalized `YYYY-MM-DD` published date in the reader's locale
+  /// as a local calendar date (never shifting across time zones).
+  static func formatPublishedDate(_ iso: String?, now: Date = Date()) -> String? {
+    guard let iso, !iso.isEmpty else { return nil }
+    let parts = iso.prefix(10).split(separator: "-")
+    guard parts.count == 3,
+      let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2]),
+      (1900...2100).contains(year), (1...12).contains(month), (1...31).contains(day)
+    else { return nil }
+    var calendar = Calendar.current
+    calendar.timeZone = .current
+    let components = DateComponents(year: year, month: month, day: day)
+    guard let date = calendar.date(from: components),
+      calendar.component(.year, from: date) == year,
+      calendar.component(.month, from: date) == month,
+      calendar.component(.day, from: date) == day
+    else { return nil }
+    let sameYear = calendar.component(.year, from: now) == year
+    let formatter = DateFormatter()
+    formatter.locale = .current
+    formatter.calendar = calendar
+    formatter.setLocalizedDateFormatFromTemplate(sameYear ? "d MMMM" : "d MMMM yyyy")
+    return formatter.string(from: date)
   }
 
   private static func clean(_ text: String) -> String {

@@ -1020,6 +1020,9 @@ enum ArticleRouting {
   ) -> String {
     let title = escape(article["title"] ?? "Article")
     let author = escape(article["author"] ?? "")
+    let publishedISO = article["published"] ?? ""
+    let publishedLabel = escape(ArticleMetadata.formatPublishedDate(publishedISO) ?? "")
+    let bylineText = [author, publishedLabel].filter { !$0.isEmpty }.joined(separator: " · ")
     let subtitle = escape(article["description"] ?? "")
     let hasHero = !(article["image"] ?? "").isEmpty
     let hasAvatar = !(article["authorImage"] ?? "").isEmpty || !(article["favicon"] ?? "").isEmpty
@@ -1032,8 +1035,8 @@ enum ArticleRouting {
       """
       : ""
     let byline =
-      author.isEmpty && !hasAvatar
-      ? "" : "<div class='byline'>\(avatar)<span>\(author)</span></div>"
+      bylineText.isEmpty && !hasAvatar
+      ? "" : "<div class='byline'>\(avatar)<span>\(bylineText)</span></div>"
     let description = subtitle.isEmpty ? "" : "<p class='subtitle'>\(subtitle)</p>"
     let caption = escape(article["heroCaption"] ?? "")
     let width = max(1, Double(article["heroWidth"] ?? "") ?? 16)
@@ -1045,12 +1048,14 @@ enum ArticleRouting {
       <img id='reader-hero' data-arctic-source="\(escape(article["image"] ?? ""))" \(media.hero.isEmpty ? "" : "src='\(media.hero)'") alt='' style='display:block;width:100%;height:100%;object-fit:contain'></div>
       \(caption.isEmpty ? "" : "<figcaption>\(caption)</figcaption>")</figure>
       """ : ""
+    let publishedAttr =
+      publishedISO.isEmpty ? "" : " data-arctic-published=\"\(escape(publishedISO))\""
     return """
       <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
       <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; font-src data: arctic-font:;">
       <title>\(title)</title><style>\(css)</style></head><body><main>
       <header><div class="source">\(escape(host))</div><h1>\(title)</h1>\(description)\(byline)</header>\(hero)
-      <article id="reader-content">\(article["content"] ?? "")</article></main></body></html>
+      <article id="reader-content"\(publishedAttr)>\(article["content"] ?? "")</article></main></body></html>
       """
   }
 

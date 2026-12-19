@@ -18,6 +18,7 @@ import {
   type MouseEvent,
 } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { formatPublishedDate } from "@workbench/arctic-links";
 import { cleanByline } from "./content";
 import { useDesk } from "./Desk";
 import { Favicon } from "./Index";
@@ -159,8 +160,10 @@ function Page({
     if (text && "html" in text) performance.mark("arctic:text");
   }, [text]);
   const leads = !!text && "html" in text && text.withoutLead !== undefined;
+  const suppressesCover = !!text && "html" in text && text.suppressCover === true;
   const [smallCover, setSmallCover] = useState(false);
-  const cover = !!article.image && !(textCover && leads) && !smallCover;
+  const cover =
+    !!article.image && !(textCover && leads) && !suppressesCover && !smallCover;
 
   const readable = !!text && "html" in text;
   useLayoutEffect(() => {
@@ -233,7 +236,9 @@ function Page({
   });
 
   const author = cleanByline(article.copy?.byline);
+  const published = formatPublishedDate(article.copy?.published);
   const details = [
+    published,
     article.copy && `${minutes(article.copy.words)} min read`,
     article.savedAt &&
       `Saved ${new Date(article.savedAt).toLocaleDateString(undefined, {

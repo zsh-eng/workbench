@@ -35,6 +35,36 @@ import Foundation
     precondition(xArticle.title == "Reading the ice")
     precondition(xArticle.description.isEmpty)
     precondition(xArticle.imageURL?.host == "pbs.twimg.com")
+    // Profile pictures and broken self-page OG URLs are never saved as covers.
+    let avatarPost = try ArticleMetadata.parse(
+      """
+      <html><head><meta property="og:title" content="Ada (@ada) on X">
+      <meta property="og:image" content="https://pbs.twimg.com/profile_images/1/pic_400x400.jpg"></head></html>
+      """, baseURL: xPost)
+    precondition(avatarPost.imageURL == nil)
+    let fxJSON = """
+      {"code":200,"tweet":{"text":"https://x.com/i/article/1","author":{"name":"Alex","screen_name":"aleximm","avatar_url":"https://pbs.twimg.com/profile_images/1/a.jpg"},"article":{"title":"Stripe & the APIs of the Future","preview_text":"The secret to building APIs.","cover_media":{"media_info":{"original_img_url":"https://pbs.twimg.com/media/HZtOz3vaIAA52Lx.jpg"}}}}}
+      """
+    let fxParsed = ArticleMetadata.parseFxTwitter(fxJSON, baseURL: xPost)
+    precondition(fxParsed?.title == "Stripe & the APIs of the Future")
+    precondition(fxParsed?.description == "The secret to building APIs.")
+    precondition(
+      fxParsed?.imageURL?.absoluteString == "https://pbs.twimg.com/media/HZtOz3vaIAA52Lx.jpg")
+    precondition(
+      ArticleMetadata.fxTwitterEndpoint(
+        for: URL(string: "https://x.com/aleximm/status/2133578869735395407?s=46")!)?
+        .absoluteString == "https://api.fxtwitter.com/aleximm/status/2133578869735395407")
+    precondition(
+      ArticleMetadata.fxTwitterEndpoint(for: URL(string: "https://x.com/i/article/123")!) == nil)
+    precondition(
+      ArticleMetadata.fxTwitterEndpoint(
+        for: URL(string: "https://x.com/aleximm/status/123/photo/1")!) == nil)
+    let nytProfileHero = URL(
+      string: "https://static01.nyt.com/images/2026/05/00biz-amodei-profile-facebookJumbo.png")!
+    precondition(!ArticleMetadata.isProfileImageURL(nytProfileHero))
+    precondition(ArticleMetadata.formatPublishedDate("2026-12-17") != nil)
+    precondition(ArticleMetadata.formatPublishedDate("2026-02-31") == nil)
+    precondition(ArticleMetadata.formatPublishedDate("invalid") == nil)
     let plainPost = try ArticleMetadata.parse(
       "<meta property='og:title' content='Sea Reader (@iceberg) on X'>", baseURL: xPost)
     precondition(plainPost.title == "Sea Reader (@iceberg) on X")

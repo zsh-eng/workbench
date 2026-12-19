@@ -207,8 +207,17 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
         let assets = try await MacReaderAssets.shared.load()
         _ = try await source.evaluateJavaScript(
           assets.script, in: nil, contentWorld: .defaultClient)
-        let raw = try await source.evaluateJavaScript(
-          "extractArticle()", in: nil, contentWorld: .defaultClient)
+        let raw: Any?
+        if let endpoint = ArticleMetadata.fxTwitterEndpoint(for: url) {
+          let payload = try await ArticleMetadata.fetchFxTwitterPayload(endpoint)
+          guard !Task.isCancelled, token == generation else { return }
+          raw = try await source.callAsyncJavaScript(
+            "return await extractArticle(payload)", arguments: ["payload": payload],
+            in: nil, contentWorld: .defaultClient)
+        } else {
+          raw = try await source.evaluateJavaScript(
+            "extractArticle()", in: nil, contentWorld: .defaultClient)
+        }
         guard !Task.isCancelled, token == generation,
           let article = raw as? [String: String], article["content"] != nil
         else { return }
@@ -687,9 +696,15 @@ private actor MacReaderAssets {
         .replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "'", with: "&#39;")
     }
     let title = escape(article["title"] ?? source.host ?? "Article")
+    let author = escape(article["author"] ?? "")
+    let publishedISO = article["published"] ?? ""
+    let publishedLabel = escape(ArticleMetadata.formatPublishedDate(publishedISO) ?? "")
+    let byline = [author, publishedLabel].filter { !$0.isEmpty }.joined(separator: " · ")
     let image = article["image"] ?? ""
     let hero =
       image.isEmpty ? "" : "<figure class='hero'><img src='\(escape(image))' alt=''></figure>"
+    let publishedAttr =
+      publishedISO.isEmpty ? "" : " data-arctic-published='\(escape(publishedISO))'"
     return """
       <!doctype html><html><head><meta charset="utf-8">
       <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -697,8 +712,8 @@ private actor MacReaderAssets {
       <title>\(title)</title><style>\(css)</style></head><body><main>
       <header><div class='source'>\(escape(source.host ?? ""))</div><h1>\(title)</h1>
       <p class='subtitle'>\(escape(article["description"] ?? ""))</p>
-      <div class='byline'>\(escape(article["author"] ?? ""))</div></header>\(hero)
-      <article id='reader-content'>\(article["content"] ?? "")</article></main></body></html>
+      <div class='byline'>\(byline)</div></header>\(hero)
+      <article id='reader-content'\(publishedAttr)>\(article["content"] ?? "")</article></main></body></html>
       """
   }
 }

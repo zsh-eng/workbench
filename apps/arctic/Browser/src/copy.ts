@@ -1,4 +1,7 @@
-import { isChallengeText } from "@workbench/arctic-links";
+import {
+  isChallengeText,
+  normalizePublishedDate,
+} from "@workbench/arctic-links";
 import { cleanArticle, cleanByline, countWords } from "./content";
 import type { Article, Copy } from "./articles";
 import { encodeSorted } from "./sync/swift";
@@ -26,9 +29,11 @@ export function copyRecord(
     bytes: number;
     words: number;
     byline?: string;
+    published?: string;
     source: Source;
   },
 ) {
+  const published = normalizePublishedDate(copy.published);
   return {
     key: `content/${article.id}`,
     value: encodeSorted({
@@ -37,6 +42,7 @@ export function copyRecord(
       bytes: copy.bytes,
       words: copy.words,
       ...(copy.byline ? { byline: copy.byline } : {}),
+      ...(published ? { published } : {}),
       format: "html",
       source: copy.source,
       savedAt: Date.now(),
@@ -52,9 +58,13 @@ export async function saveCopy(
   session: Session,
   article: Article,
   body: string,
-  details: { byline?: string; source: Source },
+  details: { byline?: string; published?: string; source: Source },
 ) {
-  const html = cleanArticle(body, article.url);
+  const html = cleanArticle(body, article.url, {
+    title: article.title,
+    subtitle: article.subtitle,
+    author: details.byline,
+  });
   const words = countWords(html);
   if (words < MIN_WORDS)
     throw new Error(`Only ${words} words: this looks like a preview.`);
@@ -67,6 +77,7 @@ export async function saveCopy(
       bytes: file.bytes,
       words,
       byline: cleanByline(details.byline),
+      published: normalizePublishedDate(details.published),
       source: details.source,
     }),
   ]);

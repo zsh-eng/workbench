@@ -21,7 +21,7 @@
         "@workbench/file-batch": "workspace:*",
         "@zsh-eng/local-sync": "workspace:*",
         "@zsh-eng/text-highlighter": "workspace:*",
-        "defuddle": "0.19.4",
+        "defuddle": "0.19.13",
         "dompurify": "3.4.15",
         "linkedom": "0.18.13",
         "lucide-react": "^0.546.0",
@@ -47,7 +47,7 @@
       "dependencies": {
         "@workbench/arctic-links": "workspace:*",
         "@zsh-eng/text-highlighter": "workspace:*",
-        "defuddle": "0.19.4",
+        "defuddle": "0.19.13",
         "dompurify": "3.4.15",
         "highlight.js": "11.12.0",
       },
@@ -57,7 +57,7 @@
     },
     "apps/med": {
       "name": "@workbench/med",
-      "version": "0.30.0",
+      "version": "0.31.0",
       "bin": {
         "med": "dist/cli.js",
         "med-diff": "dist/cli.js",
@@ -1765,7 +1765,7 @@
 
     "defu": ["defu@6.1.4", "", {}, "sha512-mEQCMmwJu317oSz8CwdIOdwf3xMif1ttiM8LTufzc3g6kR+9Pe236twL8j3IYT1F7GfRgGcW6MWxzZjLIkuHIg=="],
 
-    "defuddle": ["defuddle@0.19.4", "", { "dependencies": { "commander": "^12.1.0", "mathml-to-latex": "^1.8.0" }, "optionalDependencies": { "linkedom": "^0.18.12", "temml": "^0.13.3", "turndown": "^7.2.0" }, "bin": { "defuddle": "dist/cli.js" } }, "sha512-Jz98aWlyEeuWcg9u2AavCEKknviI9GijMkrGFPk0wi1Lkfr1DDDw6XM+ak44Ol8kBDmDJsvU9Su2eUY09Fvh3Q=="],
+    "defuddle": ["defuddle@0.19.13", "", { "dependencies": { "commander": "^12.1.0", "mathml-to-latex": "^1.8.0" }, "optionalDependencies": { "linkedom": "^0.18.12", "temml": "^0.13.3", "turndown": "^7.2.0" }, "bin": { "defuddle": "dist/cli.js" } }, "sha512-BMrCxWUmHge6o8ZBKRDTFxXNSfGDiWiV2rzJLh9vVMJnDExzCvLzaSrSH1mwa/sZZtCBa3Z+jccCXNblj3qnCg=="],
 
     "dequal": ["dequal@2.0.3", "", {}, "sha512-0je+qPKHEMohvfRTCEo3CrPG6cAzAYgmzKyxRiYSSDkS6eGJdyVJm7WaYA5ECaAD9wLB2T4EEeymA5aFVcYXCA=="],
 

@@ -503,3 +503,58 @@ it("answers a whole page to a signed-in browser, with its own limit for each acc
   const other = { Cookie: await signedIn(call, origin) };
   expect((await page(story, other)).status).toBe(200);
 }, 60_000);
+
+it("reads X Articles from FxTwitter for previews and whole-page extraction", async () => {
+  dns["api.fxtwitter.com"] = ["104.21.1.1"];
+  const fxPayload = {
+    code: 200,
+    message: "OK",
+    tweet: {
+      url: "https://x.com/aleximm/status/2133578869735395407",
+      text: "https://x.com/i/article/2133383059387060224",
+      author: {
+        name: "Alex Immerman",
+        screen_name: "aleximm",
+        avatar_url:
+          "https://pbs.twimg.com/profile_images/1976649183420620800/goua7v07_200x200.jpg",
+      },
+      article: {
+        created_at: "2026-12-17T15:03:37.000Z",
+        title: "Stripe & the APIs of the Future",
+        preview_text: "The secret to being a Silicon Valley founder.",
+        cover_media: {
+          media_info: {
+            original_img_url: "https://pbs.twimg.com/media/HZtOz3vaIAA52Lx.jpg",
+          },
+        },
+        content: {
+          blocks: [
+            {
+              type: "unstyled",
+              text: "Article prose.",
+              inlineStyleRanges: [],
+              entityRanges: [],
+              data: {},
+            },
+          ],
+          entityMap: [],
+        },
+      },
+    },
+  };
+  pages["api.fxtwitter.com/aleximm/status/2133578869735395407"] = () =>
+    Response.json(fxPayload);
+
+  const url =
+    "https://x.com/aleximm/status/2133578869735395407?a=c_ZWAvU1TDbIvuf8YlQ&s=46";
+  expect(await fetchPreview(url, false)).toEqual({
+    title: "Stripe & the APIs of the Future",
+    subtitle: "The secret to being a Silicon Valley founder.",
+    imageURL: "https://pbs.twimg.com/media/HZtOz3vaIAA52Lx.jpg",
+    faviconURL: "https://x.com/favicon.ico",
+  });
+  const fetched = await fetchPage(url, false);
+  expect(fetched.url).toBe(url);
+  expect(fetched.xPayload).toBeDefined();
+  expect(JSON.parse(fetched.xPayload!)).toEqual(fxPayload);
+});

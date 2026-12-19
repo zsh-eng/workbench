@@ -151,6 +151,7 @@ const uploads: {
   html: string;
   words: number;
   byline?: string;
+  published?: string;
   source: Source;
 }[] = [];
 const chosen = new Set<string>();
@@ -180,6 +181,7 @@ for (const name of (await readdir(folder)).sort()) {
       html,
       words,
       byline: cleanByline(root.getAttribute("data-arctic-byline") ?? ""),
+      published: root.getAttribute("data-arctic-published") || undefined,
       source: source === "arctic" || source === "extractor" ? source : "file",
     });
   }
@@ -234,6 +236,7 @@ const worker = async () => {
         bytes: bytes.byteLength,
         words: item.words,
         byline: item.byline,
+        published: item.published,
         source: item.source,
       }),
       isDeleted: false,

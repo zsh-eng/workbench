@@ -278,6 +278,7 @@ type Reader = {
     html?: string;
     words?: number;
     byline?: string;
+    published?: string;
     problem?: string;
     preview?: LinkPreview;
   }>;
@@ -545,6 +546,7 @@ export async function arctic(options: {
                 bytes: bytes.byteLength,
                 words: read.words!,
                 byline: read.byline,
+                published: read.published,
                 source: "extractor",
               },
             ),

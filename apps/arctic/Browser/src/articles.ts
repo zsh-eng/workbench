@@ -1,3 +1,7 @@
+import {
+  isProfileImageURL,
+  normalizePublishedDate,
+} from "@workbench/arctic-links";
 import type { Fields, RecordStorage } from "./sync/storage";
 import { fromSwift, swiftNow } from "./sync/swift";
 
@@ -37,6 +41,7 @@ export type Copy = {
   words: number;
   bytes: number;
   byline?: string;
+  published?: string;
   source: string;
   savedAt: number;
 };
@@ -157,7 +162,12 @@ function toArticle(id: string, values: Values): Article | undefined {
       /\p{L}{3}/u.test(metadata.subtitle)
         ? metadata.subtitle
         : "",
-    image: https(metadata.imageURL),
+    image: (() => {
+      const candidate = https(metadata.imageURL);
+      return candidate && !isProfileImageURL(candidate, metadata.url)
+        ? candidate
+        : undefined;
+    })(),
     favicon: https(metadata.faviconURL),
     saved: library.saved === true,
     archived: library.archived === true,
@@ -178,6 +188,7 @@ function toArticle(id: string, values: Values): Article | undefined {
             words: Number(copy.words) || 0,
             bytes: Number(copy.bytes) || 0,
             byline: typeof copy.byline === "string" ? copy.byline : undefined,
+            published: normalizePublishedDate(copy.published),
             source: String(copy.source ?? ""),
             savedAt: Number(copy.savedAt) || 0,
           }

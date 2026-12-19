@@ -15,7 +15,7 @@
   "dependencies": {
     "@workbench/arctic-links": "workspace:*",
     "@zsh-eng/text-highlighter": "workspace:*",
-    "defuddle": "0.19.4",
+    "defuddle": "0.19.13",
     "dompurify": "3.4.15",
     "highlight.js": "11.12.0"
   },

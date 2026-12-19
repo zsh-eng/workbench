@@ -10,6 +10,7 @@ import { parseHTML } from "linkedom";
 import { chromium, type Browser } from "playwright";
 import {
   linkTitle,
+  normalizePublishedDate,
   readPreview,
   type LinkPreview,
 } from "@workbench/arctic-links";
@@ -123,6 +124,7 @@ export type Reading = {
   html?: string;
   words?: number;
   byline?: string;
+  published?: string;
   /** Why there is no text worth keeping, such as "PDF" or "paywall preview". */
   problem?: string;
   /** The link's preview, from the publisher's HTML, whether or not it has text. */
@@ -130,11 +132,15 @@ export type Reading = {
 };
 
 /** Cleans an extracted article and counts its words, as upload.ts does. */
-function clean(content: string, url: string) {
+function clean(
+  content: string,
+  url: string,
+  meta?: { title?: string; subtitle?: string; author?: string },
+) {
   const { document } = parseHTML(
     `<!doctype html><html><body>${content}</body></html>`,
   );
-  tidyArticle(document.body, url);
+  tidyArticle(document.body, url, meta);
   return {
     html: document.body.innerHTML.trim(),
     words: (document.body.textContent ?? "").split(/\s+/).filter(Boolean)
@@ -181,11 +187,19 @@ export class ArticleText {
     let preview: LinkPreview | undefined;
     try {
       const page = await this.extractor.extract(url, (fetched) => {
-        preview = readPreview(fetched.html, fetched.url);
+        preview = fetched.preview ?? readPreview(fetched.html, fetched.url);
       });
       title = page.title;
       paywalled ||= page.paywalled;
-      best = { ...clean(page.html, url), byline: cleanByline(page.author) };
+      best = {
+        ...clean(page.html, url, {
+          title: page.title,
+          subtitle: page.description || preview?.subtitle,
+          author: page.author,
+        }),
+        byline: cleanByline(page.author),
+        published: normalizePublishedDate(page.published),
+      };
     } catch (error) {
       problem = reason(error, listed);
     }
@@ -196,9 +210,17 @@ export class ArticleText {
           (await readThroughUnwall(await this.browser, url)) || "<html></html>",
           url,
         );
-        const copy = clean(page.content, url);
+        const copy = clean(page.content, url, {
+          title: page.title || title,
+          subtitle: page.description || preview?.subtitle,
+          author: page.author,
+        });
         if (copy.words >= UNWALL_MIN_WORDS) {
-          best = { ...copy, byline: cleanByline(page.author) };
+          best = {
+            ...copy,
+            byline: cleanByline(page.author),
+            published: normalizePublishedDate(page.published),
+          };
           title ||= page.title;
         }
       } catch {

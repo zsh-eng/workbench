@@ -1,13 +1,17 @@
 import { DefuddleClass, type DefuddleResponse } from "defuddle/node";
 import {
+  fxTwitterEndpoint,
   isChallengePage,
   isChallengeText,
   isNotATitle,
   isXSignIn,
+  normalizePublishedDate,
+  readFxTwitterPreview,
   readPreview,
   xArticleURL,
   type LinkPreview,
 } from "@workbench/arctic-links";
+import { prepareDocumentForDefuddle } from "@workbench/arctic-links/templates";
 import { parseHTML } from "linkedom";
 import { chromium, type Browser, type BrowserContext } from "playwright";
 import { createRequire } from "node:module";
@@ -28,6 +32,7 @@ export type ExtractedArticle = {
   title: string;
   description: string;
   author: string;
+  published?: string;
   image?: string;
   html: string;
   wordCount: number;
@@ -61,10 +66,42 @@ export function fromHTML(html: string, url: string) {
     value: () => ({ display: "" }),
     configurable: true,
   });
-  return new DefuddleClass(document as unknown as Document, {
+  const prepared = prepareDocumentForDefuddle(
+    document as unknown as Document,
+    url,
+  );
+  const result = new DefuddleClass(document as unknown as Document, {
     url,
     useAsync: false,
+    ...(prepared.contentSelector
+      ? { contentSelector: prepared.contentSelector }
+      : {}),
   }).parse();
+  if (prepared.metadata) {
+    result.title ||= prepared.metadata.title ?? "";
+    result.author ||= prepared.metadata.author ?? "";
+    result.description ||= prepared.metadata.description ?? "";
+    result.published ||= prepared.metadata.published ?? "";
+  }
+  return result;
+}
+export async function fromXPayload(payloadText: string, url: string) {
+  const { document } = parseHTML("<!doctype html><html><body></body></html>");
+  Object.defineProperty(document, "URL", { value: url });
+  Object.defineProperty(document, "styleSheets", { value: [] });
+  Object.defineProperty(document.defaultView, "getComputedStyle", {
+    value: () => ({ display: "" }),
+    configurable: true,
+  });
+  return new DefuddleClass(document as unknown as Document, {
+    url,
+    useAsync: true,
+    fetch: (async () =>
+      new Response(payloadText, {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })) as unknown as typeof fetch,
+  }).parseAsync();
 }
 function article(
   result: DefuddleResponse,
@@ -78,6 +115,7 @@ function article(
     title: result.title.slice(0, 1000),
     description: result.description.slice(0, 4000),
     author: result.author.slice(0, 500),
+    published: normalizePublishedDate(result.published),
     image: result.image || undefined,
     html: result.content,
     wordCount: result.wordCount,
@@ -92,16 +130,33 @@ const isHTML = (response: PageResponse) =>
     response.headers["content-type"] ?? "",
   );
 
-/** A fetched page's HTML, in the charset its header names (UTF-8 otherwise). */
+/**
+ * A fetched page's HTML, in the charset named by its header or `<meta>` tag,
+ * falling back from UTF-8 to `windows-1252` when invalid byte sequences appear.
+ */
 function pageText(response: PageResponse) {
-  const charset =
-    response.headers["content-type"]?.match(
-      /charset=["']?([^;\s"']+)/i,
-    )?.[1] ?? "utf-8";
+  const headerCharset = response.headers["content-type"]?.match(
+    /charset=["']?([^;\s"']+)/i,
+  )?.[1];
+  const sniff = response.body.subarray(0, 2048).toString("latin1");
+  const metaCharset =
+    /<meta[^>]+charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(sniff)?.[1];
+  const explicit = headerCharset ?? metaCharset;
+  if (explicit) {
+    try {
+      return new TextDecoder(explicit).decode(response.body);
+    } catch {
+      /* Fall back to UTF-8 below. */
+    }
+  }
   try {
-    return new TextDecoder(charset).decode(response.body);
+    return new TextDecoder("utf-8", { fatal: true }).decode(response.body);
   } catch {
-    return response.body.toString("utf8");
+    try {
+      return new TextDecoder("windows-1252").decode(response.body);
+    } catch {
+      return new TextDecoder("utf-8").decode(response.body);
+    }
   }
 }
 
@@ -137,11 +192,43 @@ export class Extractor {
     return page && page.status >= 200 && page.status < 300 ? page : response;
   }
   /**
+   * Fetches FxTwitter JSON for an explicit X post/Article URL. Returns
+   * undefined when the URL is not eligible or FxTwitter cannot answer, so the
+   * normal HTML fetch path remains a fallback.
+   */
+  private async fxTwitter(
+    url: string,
+  ): Promise<{ raw: string; data: { code?: unknown; tweet?: { article?: unknown; text?: unknown } } } | undefined> {
+    const endpoint = fxTwitterEndpoint(url);
+    if (!endpoint) return undefined;
+    try {
+      const response = await this.fetcher(
+        endpoint,
+        AbortSignal.timeout(8000),
+        this.testOrigin,
+      );
+      if (response.status !== 200) return undefined;
+      const raw = response.body.toString("utf8");
+      const data = JSON.parse(raw) as {
+        code?: unknown;
+        tweet?: { article?: unknown; text?: unknown };
+      };
+      return data?.code === 200 && data.tweet ? { raw, data } : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  /**
    * The link's preview (`readPreview`: title, description, image and icon)
    * from its HTML alone: no extraction and no browser. Rejects a page that
    * is not HTML or does not answer 2xx.
    */
   async preview(url: string): Promise<LinkPreview> {
+    const fx = await this.fxTwitter(url);
+    if (fx) {
+      const preview = readFxTwitterPreview(fx.data, url);
+      if (preview) return preview;
+    }
     const response = await this.publisherPage(url);
     if (response.status < 200 || response.status >= 300)
       throw new DownloadError(`The publisher returned HTTP ${response.status}.`);
@@ -157,8 +244,24 @@ export class Extractor {
    */
   async extract(
     url: string,
-    onPage?: (page: { html: string; url: string }) => void,
+    onPage?: (page: { html: string; url: string; preview?: LinkPreview }) => void,
   ): Promise<ExtractedArticle> {
+    const fx = await this.fxTwitter(url);
+    if (fx) {
+      const preview = readFxTwitterPreview(fx.data, url);
+      if (preview) onPage?.({ html: "", url, preview });
+      try {
+        const result = await fromXPayload(fx.raw, url);
+        const text = textOf(result.content).trim();
+        if (
+          (fx.data.tweet?.article && text.length >= 20) ||
+          usable(result)
+        )
+          return article(result, url, "http");
+      } catch {
+        /* Fall back to publisher page extraction below. */
+      }
+    }
     let response: PageResponse | undefined;
     try {
       response = await this.publisherPage(url);
