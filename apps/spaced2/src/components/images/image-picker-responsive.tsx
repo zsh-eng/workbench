@@ -1,4 +1,4 @@
-import BlobImage from "./blob-image";
+import { Thumbnail } from "./blob-image";
 import {
   Dialog,
   DialogContent,
@@ -29,8 +29,8 @@ function ImageGrid({
         .sort((a, b) => b.cachedAt - a.cachedAt)
         .slice(0, 20),
     [],
-    [],
   );
+  if (!recentImages) return null;
   if (recentImages.length === 0) {
     return (
       <div className="flex items-center justify-center h-40 text-muted-foreground">
@@ -49,9 +49,8 @@ function ImageGrid({
             aria-label={`Copy image link: ${image.altText || "cached image"}`}
             onClick={() => onImageSelect(image)}
           >
-            <BlobImage
-              blob={image.thumbnail}
-              alt={image.altText || "cached image"}
+            <Thumbnail
+              image={image}
               className="rounded-sm shadow-sm w-full h-full object-cover hover:outline hover:outline-ring transition-all duration-150 cursor-pointer aspect-square"
             />
           </button>
