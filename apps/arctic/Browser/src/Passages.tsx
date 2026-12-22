@@ -527,6 +527,8 @@ export function Passages({
                         ? "Note updated"
                         : "Saved to notebook"
                       : "Note cleared",
+                    undefined,
+                    { brief: true },
                   );
                 }
                 return true;
