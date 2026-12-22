@@ -11,7 +11,9 @@
     "./react": "./src/react.ts",
     "./service-worker": "./src/service-worker.ts",
     "./island": "./src/island.tsx",
-    "./island.css": "./src/island.css"
+    "./island.css": "./src/island.css",
+    "./precache": "./src/precache.ts",
+    "./precache-report": "./src/precache-report.ts"
   },
   "scripts": {
     "test": "bun test ./test"
@@ -19,5 +21,16 @@
   "peerDependencies": {
     "react": ">=18",
     "react-dom": ">=18"
+  },
+  "dependencies": {
+    "workbox-cacheable-response": "7.4.0",
+    "workbox-core": "7.4.0",
+    "workbox-expiration": "7.4.0",
+    "workbox-precaching": "7.4.0",
+    "workbox-routing": "7.4.0",
+    "workbox-strategies": "7.4.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.59.1"
   }
 }

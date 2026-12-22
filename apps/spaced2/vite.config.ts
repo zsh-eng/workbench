@@ -1,3 +1,4 @@
+import { precacheReport } from "@workbench/background-activity/precache-report";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { defineConfig } from "vite";
@@ -49,47 +50,33 @@ const loadsWithScreen = (
     (next, info) => info.dynamicImporters.length > 0 && !ELEMENTS.test(next),
   );
 
+const report = precacheReport();
+
 // https://vite.dev/config/
 export default defineConfig({
   server: { proxy: { "/api": "http://127.0.0.1:8791" } },
   plugins: [
     react(),
+    report.plugin,
     VitePWA({
       // The app registers the worker itself (src/lib/app-update.ts) and
       // decides when a new version takes over: never during a review.
       registerType: "prompt",
       injectRegister: false,
-      workbox: {
-        // A new version waits after it installs, keeping this version's
-        // files, and takes over when the page posts SKIP_WAITING.
-        skipWaiting: false,
-        clientsClaim: true,
-        navigateFallbackDenylist: [/^\/api(?:\/|$)/],
+      strategies: "injectManifest",
+      srcDir: "scripts/pwa",
+      filename: "sw.ts",
+      injectManifest: {
+        manifestTransforms: [report.transform],
         globPatterns: [
           "**/*.{js,css,html}",
           // The page's own icons, and the one that Add to Home Screen takes
           // on iOS. Browsers fetch the manifest's icons when they install,
           // so of those only the two that every install uses are here.
-          "{favicon.ico,telescope.svg,apple-touch-icon-180x180.png,pwa-192x192.png,pwa-512x512.png}",
+          "{manifest.webmanifest,favicon.ico,telescope.svg,apple-touch-icon-180x180.png,pwa-192x192.png,pwa-512x512.png}",
         ],
         // The Elements page is a development tool; installs do not fetch it.
         globIgnores: ["**/node_modules/**/*", "**/ElementsRoutes-*.js"],
-        runtimeCaching: [
-          {
-            // Built files outside the precache: KaTeX's fonts, which only
-            // cards with maths use, and the Elements page. Names carry a
-            // content hash, so a cached copy never goes stale.
-            urlPattern: ({ sameOrigin, url }) =>
-              sameOrigin &&
-              /^\/assets\/.+\.(js|css|woff2|woff|ttf)$/.test(url.pathname),
-            handler: "CacheFirst",
-            options: {
-              cacheName: "spaced-assets",
-              expiration: { maxEntries: 60, purgeOnQuotaError: true },
-              cacheableResponse: { statuses: [200] },
-            },
-          },
-        ],
       },
       // The icons come from `globPatterns`.
       includeManifestIcons: false,

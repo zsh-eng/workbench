@@ -24,6 +24,12 @@ around sync: it runs file transfers, owns the app update, and reads sync's
 status through `syncAsJob`, a structural adapter, so neither package
 depends on the other. It is source-only and private, like `activity-time`.
 
+## Offline app updates
+
+Reader and Spaced share [the Workbox installer and release size report](bench/README.md).
+The worker downloads the update. The app chooses when to switch with
+`createAppUpdate` from `@workbench/background-activity/service-worker`.
+
 ## Jobs
 
 ```ts

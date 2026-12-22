@@ -1,6 +1,10 @@
 // The app update waits for a safe moment, on the production service worker.
 // Run after `bun run build`: `bun run test:update`. The test serves a copy of
 // dist/ and publishes new versions into it, so the worker finds a real update.
+import {
+  precacheKey,
+  type PrecacheEntry,
+} from "@workbench/background-activity/service-worker";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
@@ -40,10 +44,12 @@ function publishVersion(): string {
   const before = readFileSync(indexPath, "utf8");
   const after = before.replace("</body>", `<!-- ${label} --></body>`);
   writeFileSync(indexPath, after);
-  const swPath = path.join(root, "sw.js");
-  const sw = readFileSync(swPath, "utf8");
-  expect(sw).toContain(md5(before));
-  writeFileSync(swPath, sw.replaceAll(md5(before), md5(after)));
+  for (const file of ["sw.js", "sw-precache.json"]) {
+    const target = path.join(root, file);
+    const text = readFileSync(target, "utf8");
+    expect(text).toContain(md5(before));
+    writeFileSync(target, text.replaceAll(md5(before), md5(after)));
+  }
   return label;
 }
 
@@ -202,3 +208,29 @@ test("a waiting update applies at the next launch", async () => {
   await page.reload();
   await until(() => pageHas(label), 10_000);
 }, 60_000);
+
+test("the installed files match the report and a fresh page opens offline", async () => {
+  const report: PrecacheEntry[] = JSON.parse(
+    readFileSync(path.join(root, "sw-precache.json"), "utf8"),
+  );
+  const urls = await page.evaluate(async () => {
+    const { scope } = await navigator.serviceWorker.ready;
+    const cache = await caches.open(`workbox-precache-v2-${scope}`);
+    return (await cache.keys()).map((request) => request.url);
+  });
+  expect(urls.sort()).toEqual(
+    report.map((entry) => precacheKey(entry, origin)).sort(),
+  );
+  const context = page.context();
+  await context.setOffline(true);
+  const offline = await context.newPage();
+  try {
+    await offline.goto(`${origin}/create`);
+    await offline
+      .getByPlaceholder("Enter the question")
+      .waitFor({ timeout: 5000 });
+  } finally {
+    await offline.close();
+    await context.setOffline(false);
+  }
+}, 15_000);

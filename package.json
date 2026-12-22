@@ -31,6 +31,7 @@
     "test:e2e:headed": "bun run --cwd apps/reader test:e2e:headed",
     "diagnostics:reader": "bun run --cwd apps/reader diagnostics:reader",
     "diagnostics:network": "bun run --cwd apps/reader diagnostics:network",
+    "benchmark:updates": "node packages/background-activity/bench/updates.mjs",
     "benchmark:highlights": "bun run --cwd apps/reader benchmark:highlights",
     "benchmark:reader-startup": "bun run --cwd apps/reader benchmark:reader-startup",
     "format": "oxfmt apps/reader packages apps/arctic/Web *.md package.json && bun run --cwd apps/med format",

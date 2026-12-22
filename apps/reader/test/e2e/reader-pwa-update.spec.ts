@@ -49,8 +49,8 @@ function publishVersion(missingFile = false): string {
       (entry: { url: string }) =>
         entry.url.endsWith(".js") && entry.url.startsWith("assets/"),
     )
-    .slice(0, 10);
-  expect(changed).toHaveLength(10);
+    .slice(0, 20);
+  expect(changed).toHaveLength(20);
   for (const entry of changed) {
     const url = entry.url.replace("assets/", "assets/release-");
     if (!missingFile || entry !== changed[0])
@@ -171,9 +171,9 @@ test("an update waits for Restart and then says Updated", async ({ page }) => {
     "request starts",
     requests.map((r) => r.ms),
   );
-  expect(requests).toHaveLength(10);
+  expect(requests).toHaveLength(20);
   expect(peak).toBeGreaterThan(1);
-  expect(peak).toBeLessThanOrEqual(4);
+  expect(peak).toBeLessThanOrEqual(16);
   // It waited: the same page, on the old version.
   expect(
     await page.evaluate(

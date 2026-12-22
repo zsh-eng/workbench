@@ -1,9 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import type { Plugin } from "vite";
-
-/** vite-plugin-pwa's file name for the web manifest. */
-const WEB_MANIFEST = "manifest.webmanifest";
 
 interface ManifestEntry {
   url: string;
@@ -25,18 +20,12 @@ export interface ReaderPrecacheOptions {
 }
 
 /**
- * Decides what the service worker precaches, and writes that list with sizes
- * beside the worker as `sw-precache.json`. While a new version installs, the
- * page counts these entries in Cache Storage to show the update's progress.
+ * Select Reader’s offline files before the shared precache report runs.
  *
  * Everything the build emits is precached, so a fresh install reads offline,
  * except code that only on-demand pages load, fonts outside `precacheFonts`
  * and hyphenation patterns outside `precacheHyphenation`. Those download on
  * first use, into the runtime cache that `sw.ts` gives `/assets/`.
- *
- * vite-plugin-pwa adds the web manifest to the worker itself, after this
- * transform. It is listed in `sw-precache.json` and left out of the return,
- * so the worker has it once.
  */
 export function readerPrecache(options: ReaderPrecacheOptions): {
   plugin: Plugin;
@@ -44,16 +33,12 @@ export function readerPrecache(options: ReaderPrecacheOptions): {
     entries: ManifestEntry[],
   ) => Promise<{ manifest: ManifestEntry[] }>;
 } {
-  let outDir: string | null = null;
   const onDemand = new Set<string>();
 
   return {
     plugin: {
       name: "reader-precache",
       apply: "build",
-      configResolved(config) {
-        outDir = path.resolve(config.root, config.build.outDir);
-      },
       generateBundle(_options, bundle) {
         if (this.environment.name !== "client") return;
         const chunks = Object.values(bundle).filter(
@@ -77,22 +62,7 @@ export function readerPrecache(options: ReaderPrecacheOptions): {
           return options.precacheHyphenation.test(entry.url);
         return true;
       });
-      if (outDir) {
-        mkdirSync(outDir, { recursive: true });
-        writeFileSync(
-          path.join(outDir, "sw-precache.json"),
-          JSON.stringify(
-            manifest.map(({ url, revision, size }) => ({
-              url,
-              revision,
-              size,
-            })),
-          ),
-        );
-      }
-      return {
-        manifest: manifest.filter((entry) => entry.url !== WEB_MANIFEST),
-      };
+      return { manifest };
     },
   };
 }
