@@ -117,7 +117,6 @@ function RunFrame({ id, children }: { id: string; children: ReactNode }) {
         replace: true,
         state: { from: source.from },
       });
-      window.scrollTo({ top: 0 });
     },
     [navigate, source.from],
   );

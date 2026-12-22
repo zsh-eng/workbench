@@ -1,5 +1,6 @@
 // Layering needs real layout, so these tests drive the dev server in Chromium.
 // Run with `bun run test:browser`; `bun run test` does not include them.
+import { download } from "./kit/images";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chromium, type Browser, type Page } from "playwright";
 
@@ -138,3 +139,33 @@ test("a dialog covers the tab bar", async () => {
   expect(await coveredTabs(page)).toHaveLength(5);
   await page.context().close();
 }, 30_000);
+
+test("Images keeps existing thumbnails as new downloads arrive and never flashes empty", async () => {
+  const page = await phone();
+  try {
+    await page.goto(origin + "/images");
+    await page.getByText("No images available offline").waitFor();
+    await download(page, 1);
+    const first = page.getByAltText("Sample 1");
+    await first.waitFor();
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.body?.textContent?.includes("No images available offline"))
+          document.documentElement.dataset.emptyShown = "true";
+      }).observe(document, { subtree: true, childList: true });
+    });
+    await page.reload();
+    await first.evaluate((img) => (img as HTMLImageElement).decode());
+    const url = await first.getAttribute("src");
+    await download(page, 2);
+    await page.getByAltText("Sample 2").waitFor();
+    expect(await first.getAttribute("src")).toBe(url);
+    expect(
+      await page.locator("html").getAttribute("data-empty-shown"),
+    ).toBeNull();
+    await page.getByPlaceholder("Search images...").fill("unmatched");
+    await page.getByText("No matching images").waitFor();
+  } finally {
+    await page.context().close();
+  }
+}, 20_000);

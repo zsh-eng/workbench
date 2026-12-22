@@ -213,3 +213,48 @@ private struct Phone: AccountRecordRemote {
   try await phone.records.sync()
   #expect(await text.uploads == 1)
 }
+
+@MainActor @Test func aReadingCheckpointTravelsBothWaysWithoutBecomingAVisit() async throws {
+  let world = World()
+  let server = world.servers[.reading]!
+  let url = URL(string: "https://example.com/\(UUID())")!
+  let id = try ArticleSyncCodec.identity(url)
+  let suite = UUID().uuidString
+  let defaults = UserDefaults(suiteName: suite)!
+  defer { defaults.removePersistentDomain(forName: suite) }
+  let local = PositionStore(profile: .account(world.account), defaults: defaults)
+  let journal = try AccountRecordJournal(root: world.root, scope: server.scope)
+  let phone = Phone(server: server)
+  let json = #"{"index":5,"anchor":"Frozen bay","fraction":0.3,"progress":0.4}"#
+  #expect(local.save(json, for: url))
+  let sent = local.changes()
+  let key = try #require(sent.keys.first)
+  #expect(key.hasPrefix("session/position/\(id)/"))
+  await server.connect(false)
+  await #expect(throws: URLError.self) {
+    _ = try await journal.syncReading([], positions: sent, using: phone)
+  }
+  #expect(PositionStore(profile: .account(world.account), defaults: defaults).changes() == sent)
+  #expect(PositionStore(profile: .local, defaults: defaults).load(url) == nil)
+  let other = PositionStore(
+    profile: .account(SyncScope(origin: world.account.origin, userId: "other", epoch: "first")),
+    defaults: defaults)
+  #expect(other.load(url) == nil)
+  #expect(other.changes().isEmpty)
+  await server.connect(true)
+  let time = Int64(Date().timeIntervalSince1970 * 1000) + 500
+  let web = #"{"index":9,"anchor":"Spring","fraction":0.2,"progress":0.7,"savedAt":\#(time)}"#
+  _ = await server.push(
+    deviceID: "web",
+    changes: [
+      SyncChange(
+        key: "session/position/\(id)/web", value: web, isDeleted: false,
+        schemaVersion: 1, hlc: SyncClock(wallTimeMs: time))
+    ])
+  let (visits, pulled) = try await journal.syncReading([], positions: sent, using: phone)
+  #expect(visits.isEmpty)
+  #expect(await server.value(key) == sent[key])
+  local.merge(pulled, sent: sent)
+  #expect(local.load(url) == web)
+  #expect(local.changes().isEmpty)
+}

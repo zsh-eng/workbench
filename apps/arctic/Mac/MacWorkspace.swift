@@ -129,6 +129,7 @@ enum MacLibraryFolder: Hashable {
     // records one visit when a tab first becomes visible, and again after reopen.
     if visitedTabs.insert(url).inserted { store.visit(url, title: selectedTab?.title ?? "") }
     reader.start()
+    reader.resumeIfChanged()
     reader.renderAnnotations()
     updateActivity()
     prewarmNeighbors(of: url)

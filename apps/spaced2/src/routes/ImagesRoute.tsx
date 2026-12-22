@@ -1,4 +1,4 @@
-import BlobImage from "@/components/images/blob-image";
+import { Thumbnail } from "@/components/images/blob-image";
 import DownloadAllImages from "@/components/images/download-all-images";
 import SelectedImageDialog from "@/components/images/selected-image-dialog";
 import ReturnToTop from "@/components/return-to-top";
@@ -10,10 +10,9 @@ import { Database, ImageIcon } from "lucide-react";
 import { useState } from "react";
 
 export default function ImagesRoute() {
-  const images = useLiveQuery(() => listUsableCachedImages(), [], []);
-  const totalImages = images.length;
-
-  const cachedImages = images;
+  const images = useLiveQuery(() => listUsableCachedImages(), []);
+  const cachedImages = images ?? [];
+  const totalImages = cachedImages.length;
   const totalImageSize = cachedImages.reduce(
     (acc, image) => acc + image.size,
     0,
@@ -51,17 +50,22 @@ export default function ImagesRoute() {
 
             <div className="flex items-center gap-1">
               <ImageIcon className="w-4 h-4" />
-              <span className="text-sm">{totalImages}</span>
+              <span className="text-sm">{images ? totalImages : "…"}</span>
             </div>
             <div className="flex items-center gap-1">
               <Database className="w-4 h-4" />
-              <span className="text-sm">{sizeInMB} MB</span>
+              <span className="text-sm">{images ? sizeInMB + " MB" : "…"}</span>
             </div>
           </div>
         </div>
 
         <div className="grid grid-cols-3 gap-2 w-full rounded-xl">
-          {filteredImages.length === 0 && <EmptyImages />}
+          {images && totalImages === 0 && <EmptyImages />}
+          {totalImages > 0 && filteredImages.length === 0 && (
+            <p className="col-span-3 text-center text-sm text-muted-foreground py-8">
+              No matching images
+            </p>
+          )}
           {filteredImages.map((image) => {
             return (
               <button
@@ -70,10 +74,9 @@ export default function ImagesRoute() {
                 aria-label={`View image: ${image.altText || "cached image"}`}
                 onClick={() => setSelectedImage(image)}
               >
-                <BlobImage
-                  blob={image.thumbnail}
-                  alt={image.altText || "cached image"}
-                  className="rounded-lg shadow-sm w-full sm:w-full sm:h-full hover:scale-105 transition-all duration-300 hover:shadow-lg cursor-pointer"
+                <Thumbnail
+                  image={image}
+                  className="aspect-square w-full h-auto rounded-lg shadow-sm hover:scale-105 transition-transform duration-300 hover:shadow-lg cursor-pointer"
                 />
               </button>
             );

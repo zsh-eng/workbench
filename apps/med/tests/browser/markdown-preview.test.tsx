@@ -8,6 +8,7 @@ import { createMarkdownModel } from "../../src/web/markdown/model";
 import { COPY_PAD, standaloneSvg } from "../../src/web/markdown/copy";
 import type { FileRead } from "../../src/shared/local-file";
 import "../../src/web/pierre-theme";
+import "../../src/web/reset.css";
 import { initializeTheme, themeController } from "../../src/web/themes";
 
 let root: Root | undefined;
@@ -1000,6 +1001,13 @@ test("Mermaid syntax errors keep Check syntax clear of the source without clippi
     "  VeryLongFirstLineThatTriggersHorizontalScrollingAcrossTheErrorBlock -->",
     "```",
   ].join("\n");
+
+  // Load the bundled faces before measuring. A missing @font-face rule
+  // otherwise lets the fallback pass the layout and URL checks.
+  for (const family of ["Geist", "Paper Mono"]) {
+    const faces = await document.fonts.load(`400 14px "${family}"`);
+    expect(faces.length).toBeGreaterThan(0);
+  }
 
   // 1. Session thread (narrow pane): header sits cleanly above code with zero overlap or clipping.
   frame = document.createElement("div");

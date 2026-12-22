@@ -246,7 +246,8 @@ test("the card form previews a diagram; its full screen keeps taps, and a tap on
   expect(await preview.isVisible()).toBe(true);
 
   await preview.locator("p").first().tap();
-  await front.waitFor({ state: "visible" });
+  // The form puts focus back on the next animation frame.
+  await front.and(page.locator(":focus")).waitFor();
   expect(await front.evaluate((area) => area === document.activeElement)).toBe(
     true,
   );

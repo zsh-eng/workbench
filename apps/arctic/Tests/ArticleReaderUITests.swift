@@ -982,11 +982,12 @@ final class ArticleReaderUITests: XCTestCase {
     XCTAssertFalse(app.buttons["continue-reading-open"].exists)
     app.buttons["article-story"].tap()
     showReader(app)
-    // A new settled position makes this article eligible again.
+    // Move back a little. Another forward drag can finish the short
+    // fixture on a Pro Max, where a finished article has no Continue.
     let web = app.webViews.firstMatch
-    let start = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-    let end = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-    start.press(forDuration: 0.1, thenDragTo: end)
+    let start = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    let end = web.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+    start.press(forDuration: 0.1, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
     app.navigationBars.buttons.element(boundBy: 0).tap()
     let resume = app.buttons["continue-reading-open"]
     XCTAssertTrue(resume.waitForExistence(timeout: 5))

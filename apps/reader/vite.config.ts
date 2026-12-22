@@ -75,7 +75,12 @@ export default defineConfig(({ command, mode }) => ({
       devOptions: {
         enabled: true,
       },
-      workbox: {
+      // Keep Vite's classic development worker. The production worker
+      // installs the same manifest with bounded parallel downloads.
+      strategies: command === "build" ? "injectManifest" : "generateSW",
+      srcDir: "scripts/pwa",
+      filename: "sw.ts",
+      injectManifest: {
         // `precache` keeps the code and fonts every reader needs; the rest
         // comes from the `reader-assets` cache after its first use. Either way
         // a font comes from Cache Storage, never an HTTP revalidation. Every
@@ -90,54 +95,17 @@ export default defineConfig(({ command, mode }) => ({
           // when Add to Home Screen is tapped, and keeps it with the icon.
           "{manifest.webmanifest,favicon.ico,apple-touch-icon-180x180.png,pwa-192x192.png,pwa-512x512.png}",
         ],
-        // A new version waits after it installs, keeping this version's files,
-        // and takes over when the page posts SKIP_WAITING: at once by
-        // default, at a safe moment with Debug -> Calm updates.
-        skipWaiting: false,
-        clientsClaim: true,
         manifestTransforms: [precache.manifestTransform],
-        // Design frames must hit the network so `public/_headers` applies
-        // `Content-Security-Policy: frame-ancestors 'self'`.
-        navigateFallbackDenylist: [/^\/api\//, /^\/design\/frame\//],
+
         globIgnores: [
           "**/assets/encode-*.js",
           "**/assets/webp_enc*.js",
           "**/assets/webp_enc*.wasm",
         ],
-        runtimeCaching: [
-          {
-            // Built files outside the precache: on-demand pages, other fonts
-            // and the WebP encoder. Names carry a content hash, so a cached
-            // copy never goes stale.
-            urlPattern: ({ sameOrigin, url }) =>
-              sameOrigin &&
-              /^\/assets\/.+\.(js|css|woff2|wasm)$/.test(url.pathname),
-            handler: "CacheFirst",
-            options: {
-              cacheName: "reader-assets",
-              expiration: { maxEntries: 400, purgeOnQuotaError: true },
-              cacheableResponse: { statuses: [200] },
-            },
-          },
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: "CacheFirst",
-            options: {
-              cacheName: "google-fonts-stylesheets",
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-          {
-            urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-            handler: "CacheFirst",
-            options: {
-              cacheName: "google-fonts-webfonts",
-              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 },
-              cacheableResponse: { statuses: [0, 200] },
-            },
-          },
-        ],
+      },
+      workbox: {
+        clientsClaim: true,
+        navigateFallbackDenylist: [/^\/api\//, /^\/design\/frame\//],
       },
       // The icons come from `globPatterns`, through `precache`, so that
       // `sw-precache.json` counts them. The plugin's own icon entries skip it.

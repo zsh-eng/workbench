@@ -733,3 +733,108 @@ test("phone highlighting island and full-screen Stream Notebook flow", async ({
   await notebook.locator("[data-entry-jump]").first().click();
   await expect(notebook).toHaveCount(0);
 });
+
+test("resumes by paragraph across devices and queues a changed position offline", async ({
+  page,
+  context,
+}) => {
+  const ice = article("https://example.com/place", { title: "Across the ice" });
+  const reading = phone(context.request, "arctic-reading");
+  await phone(context.request).push(ice.records);
+  await addText(context.request, ice, paragraphs(40));
+  const prefix = `session/position/${ice.id}/`;
+  const checkpoint = (number: number) => ({
+    key: prefix + "iphone",
+    value: JSON.stringify({
+      index: number + 2,
+      anchor: paragraphs(number).split("<p>")[number]!.replace("</p>", ""),
+      fraction: 0,
+      progress: 0.4,
+      savedAt: Date.now(),
+    }),
+  });
+  await reading.push([checkpoint(16)]);
+  await page.goto("/");
+  const open = async () => {
+    await page.locator(TITLE, { hasText: "Across the ice" }).click();
+    await expect(page.locator(".prose p")).toHaveCount(40);
+  };
+  const at = async (n: number) =>
+    expect
+      .poll(() =>
+        page
+          .locator(".prose p")
+          .nth(n - 1)
+          .evaluate((node) => Math.abs(node.getBoundingClientRect().top - 64)),
+      )
+      .toBeLessThan(2);
+  await open();
+  await at(16);
+  // A pull may change the next opening, but never a visible article.
+  await reading.push([checkpoint(21)]);
+  const pull = page.waitForResponse((r) =>
+    r.url().includes("arctic-reading/sync/v3/pull"),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await pull;
+  await at(16);
+  await page.keyboard.press("Escape");
+  await open();
+  await at(21);
+  await context.setOffline(true);
+  await page
+    .locator(".prose p")
+    .nth(26)
+    .evaluate((node) =>
+      window.scrollBy(0, node.getBoundingClientRect().top - 64),
+    );
+  await at(27);
+  await page.waitForTimeout(550);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open();
+  await at(27);
+  await context.setOffline(false);
+  await eventually(async () => {
+    const record = [...(await reading.records()).values()].find((row) =>
+      row.key.startsWith(prefix + "web-"),
+    );
+    return record && JSON.parse(record.value).anchor;
+  }).toContain("Paragraph 27.");
+});
+
+test("stepping to the next article flushes a recent scroll before resetting the window", async ({
+  page,
+  context,
+}) => {
+  const first = article("https://example.com/first", { title: "First ice" });
+  const next = article("https://example.com/next", {
+    title: "Next ice",
+    savedAt: Date.now() - 10000,
+  });
+  await phone(context.request).push([...first.records, ...next.records]);
+  for (const item of [first, next])
+    await addText(context.request, item, paragraphs(40));
+  await page.goto("/");
+  await page.locator(TITLE, { hasText: "First ice" }).click();
+  const place = page.locator(".prose p").nth(17);
+  await place.waitFor();
+  await page
+    .locator(".article")
+    .evaluate((el) =>
+      Promise.all(el.getAnimations().map((a) => a.finished)).then(() => {}),
+    );
+  await place.evaluate((node) =>
+    window.scrollBy(0, node.getBoundingClientRect().top - 64),
+  );
+  await page.keyboard.press("j");
+  await expect(page.locator(".article-title")).toHaveText("Next ice");
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.keyboard.press("k");
+  await expect(page.locator(".article-title")).toHaveText("First ice");
+  await expect
+    .poll(() =>
+      place.evaluate((node) => Math.abs(node.getBoundingClientRect().top - 64)),
+    )
+    .toBeLessThan(2);
+});

@@ -47,7 +47,7 @@ import {
 import { articleText, isCover, readyText, type Text } from "./text";
 import { fetchTextNow, useTextFetch } from "./fetch-text";
 import { duration, readingSessions, useReadingClock } from "./reading";
-import { readPosition, savePosition } from "./position";
+import { useReadingPosition } from "./position";
 import { NotesPanel, Passages } from "./Passages";
 import { Sheet, useCompact } from "./surface";
 import { ArticleMenu, Tip, useActions, usePageTitle } from "./ui";
@@ -160,7 +160,8 @@ function Page({
     if (text && "html" in text) performance.mark("arctic:text");
   }, [text]);
   const leads = !!text && "html" in text && text.withoutLead !== undefined;
-  const suppressesCover = !!text && "html" in text && text.suppressCover === true;
+  const suppressesCover =
+    !!text && "html" in text && text.suppressCover === true;
   const [smallCover, setSmallCover] = useState(false);
   const cover =
     !!article.image && !(textCover && leads) && !suppressesCover && !smallCover;
@@ -870,30 +871,4 @@ function TypePanel() {
       </Popover.Portal>
     </Popover.Root>
   );
-}
-
-/** Reopening an article returns to the same place, in this browser. */
-function useReadingPosition(id: string, ready: boolean) {
-  useEffect(() => {
-    if (!ready) return;
-    const saved = readPosition(id);
-    const height = () =>
-      document.documentElement.scrollHeight - window.innerHeight;
-    if (saved > 0.02 && saved < 0.98)
-      window.scrollTo({ top: saved * height() });
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const save = () => {
-      const max = height();
-      if (max > 0) savePosition(id, window.scrollY / max);
-    };
-    const onScroll = () => {
-      clearTimeout(timer);
-      timer = setTimeout(save, 400);
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("scroll", onScroll);
-    };
-  }, [id, ready]);
 }

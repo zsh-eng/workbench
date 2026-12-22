@@ -52,7 +52,8 @@ export function useReadingClock(
 export function readingSessions(storage: RecordStorage): ReadingSession[] {
   const sessions: ReadingSession[] = [];
   for (const key of storage.keys()) {
-    if (!key.startsWith(PREFIX)) continue;
+    if (!key.startsWith(PREFIX) || key.startsWith("session/position/"))
+      continue;
     const view = storage.view(key);
     if (!view || view.isDeleted) continue;
     // A damaged record is skipped; the others still count.

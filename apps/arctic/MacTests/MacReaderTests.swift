@@ -107,6 +107,43 @@ import XCTest
     )
   }
 
+  func testSelectionAppliesAPositionReceivedAfterPreloading() async throws {
+    let suite = UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let positions = PositionStore(profile: store.profile, defaults: defaults)
+    let url = try await seed(12)
+    let reader = MacReader(url: url, store: store, defaults: defaults)
+    reader.readerView.frame.size = NSSize(width: 450, height: 280)
+    reader.start(localOnly: true)
+    try await awaitReady(reader)
+    let json = #"{"index":4,"anchor":"Passage 3. The winter light falls across the water. An article stays separate from links opened from its pages.","fraction":0,"progress":0.5}"#
+    XCTAssertTrue(positions.save(json, for: url))
+    let before = try await reader.readerView.evaluateJavaScript("scrollY") as? Double
+    XCTAssertEqual(before, 0)
+    reader.resumeIfChanged()
+    let after = try await reader.readerView.evaluateJavaScript("scrollY") as? Double
+    XCTAssertGreaterThan(try XCTUnwrap(after), 0)
+    reader.discard()
+  }
+
+  func testSameURLInAnotherProfileGetsANewReader() async throws {
+    let url = try await seed(23)
+    let pool = MacReaderPool()
+    let local = pool.acquire(url, store: store)
+    local.draft = "Local draft"
+    let account = try ArticleSyncRepository.load(
+      root: directory, scope: .account(.init(
+        origin: "https://sync.example", userId: "test", epoch: "first")))
+    try await store.show(account.repository)
+    let signedIn = pool.acquire(url, store: store)
+    XCTAssertFalse(local === signedIn)
+    XCTAssertTrue(signedIn.draft.isEmpty)
+    let original = try ArticleSyncRepository.load(root: directory, scope: .local)
+    try await store.show(original.repository)
+    XCTAssertEqual(pool.acquire(url, store: store).draft, "Local draft")
+  }
+
   func testWarmSwitchReusesWebViewsAndBoundsPool() async throws {
     let urls = try await [seed(0), seed(1), seed(2), seed(3)]
     let pool = MacReaderPool()

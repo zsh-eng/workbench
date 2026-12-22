@@ -19,6 +19,8 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
 @MainActor @Observable final class MacReader: NSObject, WKNavigationDelegate {
   let diagnostics = MacDiagnostics()
   let url: URL
+  fileprivate let positions: PositionStore
+  @ObservationIgnored private var displayedPosition: String?
   let readerView: WKWebView
   private(set) var websiteView: WKWebView?
   private(set) var ready = false
@@ -57,7 +59,8 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
   @ObservationIgnored private var attemptedDOM = false
   @ObservationIgnored private var discarded = false
 
-  init(url: URL, store: ArticleStore) {
+  init(url: URL, store: ArticleStore, defaults: UserDefaults = .standard) {
+    positions = PositionStore(profile: store.profile, defaults: defaults)
     self.url = url
     self.store = store
     bridge = MacScriptBridge()
@@ -74,11 +77,20 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
       WKUserScript(
         source: """
           webkit.messageHandlers.arcticMac.postMessage('readerReady');
-          let positionTimer;
+          // Save only after movement. A restore, or closing an untouched
+          // tab after another device synced, must not publish a new place.
+          let positionTimer, savedY;
+          globalThis.captureChange = () => {
+            if (!globalThis.arcticPosition || savedY === undefined || savedY === scrollY) return null;
+            savedY = scrollY;
+            return arcticPosition.capture(20);
+          };
+          globalThis.markRestored = () => { savedY = scrollY; };
           addEventListener('scroll', () => {
             clearTimeout(positionTimer);
             positionTimer = setTimeout(() => {
-              if (globalThis.arcticPosition) webkit.messageHandlers.arcticMac.postMessage({position: arcticPosition.capture(20)});
+              const position = captureChange();
+              if (position) webkit.messageHandlers.arcticMac.postMessage({position});
             }, 300);
           }, {passive: true});
           let last = 0;
@@ -283,7 +295,8 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
       return
     }
     if let value = message.body as? [String: String], let position = value["position"] {
-      ReaderPosition.save(position, for: url)
+      positions.record(position, for: url)
+      displayedPosition = positions.load(url)
       return
     }
     if let body = message.body as? [String: Any] {
@@ -322,7 +335,8 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
         _ = try? await readerView.evaluateJavaScript(
           assets.annotations + "\n" + ReaderPosition.script + "\n" + assets.selection,
           in: nil, contentWorld: .defaultClient)
-        if let position = ReaderPosition.load(url) {
+        displayedPosition = positions.load(url)
+        if let position = displayedPosition {
           _ = try? await readerView.callAsyncJavaScript(
             "arcticPosition.restore(JSON.parse(position), 20)", arguments: ["position": position],
             in: nil, contentWorld: .defaultClient)
@@ -330,7 +344,7 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
         // Fonts, restored position and the final layout settle behind the
         // placeholder. Network images are deliberately not part of readiness.
         _ = try? await readerView.callAsyncJavaScript(
-          "await document.fonts.ready; if (visible) await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))",
+          "await document.fonts.ready; if (visible) await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))); markRestored()",
           arguments: ["visible": readerView.window != nil], in: nil, contentWorld: .defaultClient)
         guard !Task.isCancelled, !discarded else { return }
         applyAppearance()
@@ -364,6 +378,17 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
     }
   }
 
+  /// Hover can prepare a page before the latest checkpoint arrives.
+  /// Recheck only on selection, never in response to a background pull.
+  func resumeIfChanged() {
+    guard ready, let position = positions.load(url), position != displayedPosition else { return }
+    displayedPosition = position
+    readerView.callAsyncJavaScript(
+      "arcticPosition.restore(JSON.parse(position), 20); markRestored()",
+      arguments: ["position": position], in: nil, in: .defaultClient
+    ) { _ in }
+  }
+
   func checkpoint() {
     diagnostics.stop()
     dismissSelectionTask?.cancel()
@@ -372,9 +397,13 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
     selectedQuote = nil
     guard ready else { return }
     let identity = url
-    readerView.evaluateJavaScript("arcticPosition.capture(20)", in: nil, in: .defaultClient) {
-      result in
-      if case .success(let json as String) = result { ReaderPosition.save(json, for: identity) }
+    let store = positions
+    readerView.evaluateJavaScript("captureChange()", in: nil, in: .defaultClient) {
+      [weak self] result in
+      if case .success(let json as String) = result {
+        store.record(json, for: identity)
+        self?.displayedPosition = store.load(identity)
+      }
     }
   }
 
@@ -606,7 +635,15 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
   @ObservationIgnored private var order: [URL] = []
   @ObservationIgnored private var pressure: DispatchSourceMemoryPressure?
   private var protectedURL: URL?
-  @ObservationIgnored private var drafts: [URL: (String, ReaderQuote?)] = [:]
+  private struct DraftKey: Hashable {
+    let url: URL
+    let scope: String?
+    init(_ reader: MacReader) {
+      url = reader.url
+      scope = reader.positions.scope
+    }
+  }
+  @ObservationIgnored private var drafts: [DraftKey: (String, ReaderQuote?)] = [:]
 
   init() {
     let pressure = DispatchSource.makeMemoryPressureSource(
@@ -620,6 +657,7 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
   deinit { pressure?.cancel() }
   func existing(_ url: URL) -> MacReader? { entries[url] }
   func acquire(_ url: URL, store: ArticleStore, protecting: URL? = nil) -> MacReader {
+    if let entry = entries[url], entry.positions.profile != store.profile { remove(url) }
     protectedURL = protecting ?? url
     order.removeAll { $0 == url }
     order.append(url)
@@ -632,7 +670,7 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
       let victim = order.first(where: { $0 != protectedURL && $0 != url })
     { remove(victim) }
     let entry = MacReader(url: url, store: store)
-    if let draft = drafts[url] {
+    if let draft = drafts[DraftKey(entry)] {
       entry.draft = draft.0
       entry.quotedDraft = draft.1
     }
@@ -643,9 +681,9 @@ private let readerLog = Logger(subsystem: "com.zsheng.ArcticMac", category: "Rea
   func remove(_ url: URL) {
     if let entry = entries.removeValue(forKey: url) {
       if !entry.draft.isEmpty || entry.quotedDraft != nil {
-        drafts[url] = (entry.draft, entry.quotedDraft)
+        drafts[DraftKey(entry)] = (entry.draft, entry.quotedDraft)
       } else {
-        drafts[url] = nil
+        drafts[DraftKey(entry)] = nil
       }
       entry.discard()
     }
