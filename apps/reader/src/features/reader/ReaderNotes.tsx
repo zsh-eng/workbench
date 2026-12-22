@@ -16,6 +16,7 @@ import { deleteHighlight, restoreHighlight } from "@/data/highlights";
 import { highlightKeys } from "@/hooks/use-highlights-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "@/lib/toast";
+import { READING_STATUS_TOAST_ID } from "./hooks/use-reader-status-prompt";
 import {
   createNoteLocationResolver,
   highlightNoteTarget,
@@ -302,6 +303,10 @@ export function ReaderNotes({
       .sort((a, b) => b.createdAt - a.createdAt)[0];
   }, [notes.notes, mobileAnnotation?.highlightId]);
   const composing = !desktop && !embeddedNotebook && open && !notebook;
+  // A recent status confirmation would cover the composer and its check.
+  useEffect(() => {
+    if (composing) toast.dismiss(READING_STATUS_TOAST_ID);
+  }, [composing]);
   const islandState: "none" | "compose" | "note" | "tools" | "notice" =
     desktop || embeddedNotebook || notebook
       ? "none"
@@ -911,21 +916,20 @@ export function ReaderNotes({
 
   // By time, a sheet lists the newest first, under its field at the top;
   // the desktop lists the oldest first, above its field at the foot.
-  const orderedEntries = useMemo(
-    () =>
-      order === "time"
-        ? embedded
-          ? [...shownEntries].reverse()
-          : shownEntries
-        : [...shownEntries].sort(
-            (a, b) =>
-              a.chapterIndex - b.chapterIndex ||
-              a.offset - b.offset ||
-              a.createdAt - b.createdAt ||
-              a.id.localeCompare(b.id),
-          ),
-    [order, shownEntries, embedded],
-  );
+  const orderedEntries = useMemo(() => {
+    // The phone stream builds its own rows. Only the sidebar and keyboard
+    // dock need the full list of cards below.
+    if (!desktop && !dockEntriesDrawn) return [];
+    if (order === "time")
+      return embedded ? [...shownEntries].reverse() : shownEntries;
+    return [...shownEntries].sort(
+      (a, b) =>
+        a.chapterIndex - b.chapterIndex ||
+        a.offset - b.offset ||
+        a.createdAt - b.createdAt ||
+        a.id.localeCompare(b.id),
+    );
+  }, [desktop, dockEntriesDrawn, order, shownEntries, embedded]);
   const groupLabel = useCallback(
     (entry: (typeof notebookEntries)[number]) => {
       if (order === "chapter") return entry.location.chapter;

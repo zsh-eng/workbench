@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { importSampleBook } from "./helpers/fixtures";
 
 // Run after bun run build, with playwright.pwa.config.ts. The test serves a
 // copy of dist/client on its own port and publishes new versions into it, so
@@ -99,6 +100,9 @@ const pageHas = (page: Page, label: string) =>
 
 test("an update waits for Restart and then says Updated", async ({ page }) => {
   await openControlled(page);
+  // The restart control lives in the Library. A new visitor with no books
+  // sees the home page at the same URL.
+  await importSampleBook(page);
   // A page that has just started switches at once; this one is in use.
   await page.waitForTimeout(5_500);
   await page.evaluate(() => {
