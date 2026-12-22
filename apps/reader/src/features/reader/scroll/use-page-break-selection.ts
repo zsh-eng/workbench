@@ -156,7 +156,7 @@ export function usePageBreakSelection({
   resolveSelectionRange: (
     selection: Selection,
   ) => ResolvedSelectionRange | null;
-}): PageBreakSelection | null {
+}) {
   const [state, setState] = useState<PageBreakSelection | null>(null);
 
   const measure = (): PageBreakSelection | null => {
@@ -297,5 +297,5 @@ export function usePageBreakSelection({
     };
   }, [enabled, spread]);
 
-  return state;
+  return { preview: state, measure };
 }

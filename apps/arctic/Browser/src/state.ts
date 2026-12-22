@@ -115,6 +115,7 @@ type Toast = {
   /** The toast's element: it stays the same while the toast changes. */
   id: number;
   message: string;
+  brief?: boolean;
   /** Undo, offered while its countdown runs (UNDO_SECONDS). */
   action?: ToastAction;
   /** What the toast is about. A toast with the same key takes in the next
@@ -150,7 +151,7 @@ const emit = () => toastListeners.forEach((listener) => listener());
 export function showToast(
   message: string | ((count: number) => string),
   action?: ToastAction,
-  { key }: { key?: string } = {},
+  { key, brief }: { key?: string; brief?: boolean } = {},
 ) {
   const words = (count: number) =>
     typeof message === "string" ? message : message(count);
@@ -172,11 +173,12 @@ export function showToast(
       },
     };
   } else if (same && !action && !same.action) {
-    toast = { ...same, message: words(1), round: same.round + 1 };
+    toast = { ...same, message: words(1), brief, round: same.round + 1 };
   } else {
     toast = {
       id: ++toastId,
       message: words(1),
+      brief,
       action,
       key: subject,
       round: 0,
@@ -196,14 +198,16 @@ export function undoToast(id: number) {
 }
 
 /**
- * A notice stays while the pointer or focus is on it, then 6 s more, and a
- * toast that says its change was undone 1.6 s. An offer of Undo keeps its
- * own time: the toast's countdown ends it.
+ * After hover or focus ends, confirmations stay for 1.6 s and other notices
+ * for 6 s. Undo has its own countdown.
  */
 export function holdToast(held: boolean) {
   clearTimeout(toastTimer);
   if (held || !toast || (toast.action && !toast.done)) return;
-  toastTimer = setTimeout(dismissToast, toast.done ? 1600 : 6000);
+  toastTimer = setTimeout(
+    dismissToast,
+    toast.done || toast.brief ? 1600 : 6000,
+  );
 }
 
 /** Dismisses the toast, or only the one with this id. */

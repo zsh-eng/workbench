@@ -592,7 +592,9 @@ test("phone highlighting island and full-screen Stream Notebook flow", async ({
   });
   await island.getByRole("button", { name: "Save note", exact: true }).click();
   await expect(island).toHaveCount(0);
-  await expect(page.getByText("Saved to notebook")).toBeVisible();
+  const saved = page.getByText("Saved to notebook");
+  await expect(saved).toBeVisible();
+  await expect(saved).toBeHidden({ timeout: 3000 });
 
   // Tapping the noted highlight shows the Note Card Island with Edit / Palette / Remove.
   await page.mouse.click(box.x, box.y);
@@ -666,8 +668,14 @@ test("phone highlighting island and full-screen Stream Notebook flow", async ({
   const thoughtCard = notebook.locator(".asn-thought", {
     hasText: "Revised standalone thought.",
   });
-  const cardBox = (await thoughtCard.boundingBox())!;
+  // The stream follows the keyboard down. Wait for the dock to return to
+  // the bottom before taking the fixed coordinates for the long press.
+  await eventually(
+    async () => (await composerPill.boundingBox())!.y,
+  ).toBeGreaterThan(780);
   const cdp = await context.newCDPSession(page);
+  await thoughtCard.click({ trial: true });
+  const cardBox = (await thoughtCard.boundingBox())!;
   await cdp.send("Input.dispatchTouchEvent", {
     type: "touchStart",
     touchPoints: [

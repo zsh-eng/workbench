@@ -12,7 +12,6 @@ import { SpillTab } from "./SpillTab";
 import {
   canonicalBlockRanges,
   usePageBreakSelection,
-  type PageBreakSelection,
   type ResolvedSelectionRange,
 } from "./use-page-break-selection";
 import type { useReaderScrollMode } from "./use-reader-scroll-mode";
@@ -60,7 +59,7 @@ export function useSelectAcross({
   /** A note composer or the notebook is open over the reader. */
   notesActive: boolean;
 }) {
-  const pageBreak = usePageBreakSelection({
+  const { preview, measure } = usePageBreakSelection({
     enabled: enabled && scrollMode.selectAcrossPagesAvailable,
     stageContentRef,
     spread,
@@ -70,8 +69,7 @@ export function useSelectAcross({
     resolveSelectionRange: annotation.resolveSelectionRange,
   });
   // The tab belongs with the highlight tools.
-  const offered =
-    pageBreak && annotation.kind === "creating" ? pageBreak : null;
+  const offered = annotation.kind === "creating" ? preview : null;
 
   // The column is made ready while the tab shows, so a tap opens it soon.
   const { prepareColumn } = scrollMode;
@@ -113,7 +111,10 @@ export function useSelectAcross({
     setHandingOver(false);
   }, [refreshSelection]);
 
-  const visit = (from: PageBreakSelection) => {
+  const visit = () => {
+    // The preview waits for the handles to settle. A tap can beat its timer.
+    const from = measure();
+    if (!from || from.continuation.edge !== offered?.continuation.edge) return;
     const text = chapterAccess.getCanonicalText(from.chapterIndex);
     if (!text) return;
     const { continuation } = from;
@@ -136,9 +137,9 @@ export function useSelectAcross({
 
   const tab = offered ? (
     <SpillTab
-      key={`${offered.continuation.edge}:${offered.continuation.start}:${offered.continuation.end}`}
+      key={offered.continuation.edge}
       pageBreak={offered}
-      onContinue={() => visit(offered)}
+      onContinue={visit}
     />
   ) : null;
 

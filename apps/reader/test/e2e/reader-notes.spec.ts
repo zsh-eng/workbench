@@ -17,6 +17,24 @@ test.use({
   isMobile: true,
 });
 
+test("opening Jot clears the reading status toast from the composer", async ({
+  page,
+  localBook,
+}) => {
+  await openLocalBook(page, localBook.id);
+  await page.getByRole("button", { name: "Mark as reading" }).tap();
+  const status = page
+    .locator(".lift-toast")
+    .filter({ hasText: "Changed status to Reading." });
+  await expect(status).toBeVisible();
+  await showNotesCapsule(page);
+  await page.getByRole("button", { name: "Jot a note" }).tap();
+  await expect(
+    page.getByRole("textbox", { name: "Write a note" }),
+  ).toBeFocused();
+  await expect(status).toHaveCount(0, { timeout: 1000 });
+});
+
 test("captures thoughts over a stable book and browses both notebook orders", async ({
   page,
   localBook,

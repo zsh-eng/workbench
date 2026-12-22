@@ -4,6 +4,7 @@ import {
   nextSpread,
   openLocalBook,
   selectPassage,
+  waitForReaderReady,
   test as base,
 } from "./helpers/fixtures";
 
@@ -124,4 +125,54 @@ test("Copy, Note and Highlight act on the selection as it is when tapped", async
   await expect
     .poll(() => savedHighlightTexts(page, localBook.id))
     .toEqual([words(final)]);
+});
+
+test("continuing a selection over a page break after rotation keeps the latest lines", async ({
+  page,
+  localBook,
+}) => {
+  await openLocalBook(page, localBook.id);
+  for (let turn = 0; turn < 6; turn++) await nextSpread(page);
+  const lines = page.locator(
+    '[data-reader-spread-layer="current"] p[data-reader-block-id] > span',
+  );
+  const last = await lines.last().innerText();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(lines.last()).not.toHaveText(last);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(lines.last()).toHaveText(last);
+  await waitForReaderReady(page);
+
+  await lines.last().evaluate((line) => {
+    const range = document.createRange();
+    range.selectNodeContents(line);
+    const selection = getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await page.evaluate(() =>
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })),
+  );
+  const tab = page.getByRole("button", {
+    name: /^Continue selection onto page/,
+  });
+  await expect(tab).toBeVisible();
+  const beyond = (await tab.getAttribute("aria-label"))!.match(/“(.+)”$/)![1]!;
+
+  // Move the first handle and activate the tab before the preview refreshes.
+  const selected = await lines.evaluateAll((lines) => {
+    const selection = getSelection()!;
+    selection.getRangeAt(0).setStartBefore(lines.at(-4)!);
+    const text = selection.toString();
+    document
+      .querySelector<HTMLButtonElement>("[data-reader-spill-tab]")!
+      .click();
+    return text;
+  });
+  await page.getByRole("button", { name: "Highlight with yellow" }).tap();
+  await expect
+    .poll(async () =>
+      (await savedHighlightTexts(page, localBook.id)).map(words),
+    )
+    .toEqual([words(selected + " " + beyond)]);
 });

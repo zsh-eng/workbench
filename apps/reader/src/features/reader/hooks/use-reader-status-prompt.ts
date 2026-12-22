@@ -5,6 +5,8 @@ import { toast } from "@/lib/toast";
 import { useNavigate } from "react-router-dom";
 import { ReadingStatusChangeMessage } from "@/components/ReadingStatusChangeMessage";
 
+export const READING_STATUS_TOAST_ID = "reading-status";
+
 interface ReaderStatusPrompt {
   previousStatus: ReadingStatus | null;
   targetStatus: "reading" | "finished";
@@ -102,14 +104,14 @@ export function useReaderStatusPrompt({
             // One toast for the book's status: a second change updates it.
             prompt.targetStatus === "finished"
               ? {
-                  id: "reading-status",
+                  id: READING_STATUS_TOAST_ID,
                   duration: 8000,
                   action: {
                     label: "Back to library",
                     onClick: () => navigate("/"),
                   },
                 }
-              : { id: "reading-status" },
+              : { id: READING_STATUS_TOAST_ID },
           );
           dismiss();
           setOperation({ key, pending: false, error: "" });

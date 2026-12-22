@@ -564,17 +564,18 @@ export function MobileStreamNotebook({
   const rows = useMemo<StreamRow[]>(() => {
     const out: StreamRow[] = [];
     let currentSection = "";
+    let label = "";
     for (const entry of visibleEntries) {
       const sectionKey =
         order === "chapter"
           ? `ch:${entry.chapterIndex}`
           : daySectionKey(entry.createdAt);
-      const label =
-        order === "chapter"
-          ? entry.location.chapter
-          : dayGroupLabel(entry.createdAt);
       if (sectionKey !== currentSection) {
         currentSection = sectionKey;
+        label =
+          order === "chapter"
+            ? entry.location.chapter
+            : dayGroupLabel(entry.createdAt);
         out.push({
           kind: "header",
           key: `hdr:${order}:${sectionKey}:${out.length}`,
