@@ -736,11 +736,30 @@ test("a prompt's images are square thumbnails, and a click shows one at full siz
   await first.click();
   const viewer = page.getByRole("dialog", { name: "Image 1 of 2" });
   await expect.element(viewer).toBeVisible();
-  expect(viewer.element().querySelector("img")!.getBoundingClientRect().width).toBeGreaterThan(400);
+  // The workspace shortcut guard checks the explicit role in the capture phase.
+  expect(viewer.element().matches('[role="dialog"]')).toBe(true);
+  // Its first frame has the thumbnail's bounds.
+  await expect
+    .poll(() => viewer.element().querySelector("img")!.getBoundingClientRect().width)
+    .toBeGreaterThan(400);
+  await viewer.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect
+    .element(viewer.getByRole("button", { name: "Reset zoom" }))
+    .toHaveTextContent("150%");
+  await viewer.getByRole("button", { name: "Reset zoom" }).click();
   await userEvent.keyboard("{ArrowRight}");
-  await expect.element(page.getByRole("dialog", { name: "Image 2 of 2" })).toBeVisible();
+  const second = page.getByRole("dialog", { name: "Image 2 of 2" });
+  await expect.element(second).toBeVisible();
+  // A drag can send its final click to the newly mounted picture.
+  const picture = page.elementLocator(second.element().querySelector("img")!);
+  await userEvent.dragAndDrop(picture, picture, { targetPosition: { x: 110, y: 160 } });
+  await expect.element(viewer).toBeVisible();
+  await expect
+    .element(viewer.getByRole("button", { name: "Reset zoom" }))
+    .toHaveTextContent("100%");
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+  expect(getComputedStyle(first.element().querySelector("img")!).opacity).toBe("1");
 });
 
 test("a reply's links act as links, and a web link shows its site's icon", async () => {

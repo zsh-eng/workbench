@@ -5,42 +5,9 @@ import {
   openLocalBook,
   selectPassage,
   waitForReaderReady,
-  test as base,
 } from "./helpers/fixtures";
 
-// WebKit keeps no Blob in IndexedDB for a context without a profile, and the
-// Reader keeps its books there. Each test gets a new profile instead.
-const test = base.extend({
-  context: async (
-    {
-      playwright,
-      browserName,
-      viewport,
-      hasTouch,
-      isMobile,
-      userAgent,
-      deviceScaleFactor,
-      baseURL,
-    },
-    use,
-    testInfo,
-  ) => {
-    const context = await playwright[browserName].launchPersistentContext(
-      testInfo.outputPath("profile"),
-      {
-        viewport,
-        hasTouch,
-        isMobile,
-        userAgent,
-        deviceScaleFactor,
-        baseURL,
-        serviceWorkers: "block",
-      },
-    );
-    await use(context);
-    await context.close();
-  },
-});
+import { test } from "./helpers/profile-test";
 
 // A phone. playwright.config.ts runs this file in Chromium and, as an
 // iPhone, in WebKit.

@@ -9,6 +9,7 @@ import {
   showNotesCapsule,
   openReaderTools,
   waitForSheet,
+  turnPastCover,
 } from "./helpers/fixtures";
 
 test.use({
@@ -22,6 +23,7 @@ test("opening Jot clears the reading status toast from the composer", async ({
   localBook,
 }) => {
   await openLocalBook(page, localBook.id);
+  await turnPastCover(page);
   await page.getByRole("button", { name: "Mark as reading" }).tap();
   const status = page
     .locator(".lift-toast")

@@ -42,7 +42,7 @@ test("gallery has native named image buttons and releases thumbnail and preview 
     await click(button);
     await waitForImages();
     expect(
-      document.querySelector("#image-dialog")?.getAttribute("src"),
+      document.querySelector("dialog img")?.getAttribute("src"),
     ).toStartWith("blob:");
     expect(create.mock.results.length).toBeGreaterThanOrEqual(2);
   } finally {

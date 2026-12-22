@@ -6,6 +6,7 @@
     ".": "./src/player.ts",
     "./react": "./src/react.ts",
     "./frames": "./src/frames.ts",
+    "./lightbox": "./src/lightbox.tsx",
     "./toast": "./src/toast.tsx",
     "./toast.css": "./src/toast.css",
     "./spring": "./src/spring.ts",
@@ -26,7 +27,8 @@
     "./type.css": "./src/type.css"
   },
   "devDependencies": {
-    "@types/react": "19.3.0"
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0"
   },
   "peerDependencies": {
     "react": ">=18",

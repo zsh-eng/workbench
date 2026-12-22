@@ -91,11 +91,23 @@ test("shows the cover image once when the text starts with it", async ({
     "The floe, from the ship.",
   );
 
+  await prose.locator("img").click();
+  const viewer = page.getByRole("dialog");
+  await expect(viewer).toBeVisible();
+  await viewer.getByRole("button", { name: "Zoom in", exact: true }).click();
+  await expect(viewer).toContainText("150%");
+  await page.keyboard.press("Escape");
+  await expect(viewer).toHaveCount(0);
+  await expect(prose).toBeVisible();
+
   // Another picture in the text shows with the cover.
   await page.goBack();
   await open("The tundra");
   await expect(page.locator(".hero img")).toHaveCount(1);
   await expect(prose.locator("img")).toHaveCount(1);
+  await page.getByRole("button", { name: "Enlarge cover" }).press("Enter");
+  await expect(viewer.locator("img")).toHaveAttribute("src", /tundra/);
+  await viewer.getByRole("button", { name: "Close", exact: true }).click();
 });
 
 test("shows article published date, hides profile-pic covers, and cleans Beehiiv avatar/duplicate hero", async ({

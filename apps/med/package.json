@@ -78,6 +78,7 @@
     "zod": "4.6.5"
   },
   "devDependencies": {
+    "@workbench/elements": "workspace:*",
     "@shikijs/langs": "4.4.3",
     "@shikijs/themes": "4.4.3",
     "@stylexjs/eslint-plugin": "0.19.1",

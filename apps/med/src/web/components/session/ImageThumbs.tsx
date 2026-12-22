@@ -1,8 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
-import { Dialog } from "@base-ui/react/dialog";
-import { useState } from "react";
-import { tokens, ui } from "../../theme.stylex";
-import { Icon } from "../Icon";
+import { Lightbox } from "@workbench/elements/lightbox";
+import { useRef, useState } from "react";
+import { tokens } from "../../theme.stylex";
 
 /** The side of a thumbnail, and the space between thumbnails, as the styles
  * below set them. */
@@ -27,10 +26,11 @@ export interface ThumbImage {
  * full size; arrow keys step through the prompt's other images.
  */
 export function ImageThumbs({ images }: { images: ThumbImage[] }) {
+  const thumbs = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<number | null>(null);
   return (
     <>
-      <div {...stylex.props(styles.thumbs)}>
+      <div ref={thumbs} {...stylex.props(styles.thumbs)}>
         {images.map((image, index) => (
           <button
             key={index}
@@ -43,7 +43,12 @@ export function ImageThumbs({ images }: { images: ThumbImage[] }) {
           </button>
         ))}
       </div>
-      <ImageViewer images={images} shown={shown} onShow={setShown} />
+      <ImageViewer
+        images={images}
+        shown={shown}
+        onShow={setShown}
+        thumbnail={(index) => thumbs.current?.querySelectorAll("img")[index]}
+      />
     </>
   );
 }
@@ -55,63 +60,34 @@ export function ImageViewer({
   images,
   shown,
   onShow,
+  thumbnail,
 }: {
   images: ThumbImage[];
   shown: number | null;
   onShow(index: number | null): void;
+  thumbnail(index: number): HTMLImageElement | undefined;
 }) {
-  const current = shown === null ? undefined : images[shown];
-  const step = (by: number) =>
-    shown !== null && onShow((shown + by + images.length) % images.length);
+  if (shown === null || !images[shown]) return null;
+  const neighbor = (by: number) => (shown + by + images.length) % images.length;
   return (
-    <Dialog.Root open={!!current} onOpenChange={(open) => !open && onShow(null)}>
-      <Dialog.Portal>
-        <Dialog.Backdrop {...stylex.props(ui.scrim, styles.backdrop, ui.instant)} />
-        <Dialog.Popup
-          {...stylex.props(styles.viewer, ui.instant)}
-          onKeyDown={(event) => {
-            if (images.length < 2) return;
-            if (event.key === "ArrowRight") step(1);
-            else if (event.key === "ArrowLeft") step(-1);
-            else return;
-            event.preventDefault();
-          }}
-        >
-          <Dialog.Title {...stylex.props(styles.hidden)}>
-            {images.length > 1 ? `Image ${(shown ?? 0) + 1} of ${images.length}` : "Image"}
-          </Dialog.Title>
-          {current && <img alt="" src={imageSource(current)} {...stylex.props(styles.full)} />}
-          <div {...stylex.props(styles.bar)}>
-            {images.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  aria-label="Previous image"
-                  onClick={() => step(-1)}
-                  {...stylex.props(ui.button, ui.iconButton)}
-                >
-                  <Icon name="arrowLeft" size={15} />
-                </button>
-                <span {...stylex.props(styles.count)}>
-                  {(shown ?? 0) + 1} of {images.length}
-                </span>
-                <button
-                  type="button"
-                  aria-label="Next image"
-                  onClick={() => step(1)}
-                  {...stylex.props(ui.button, ui.iconButton, styles.next)}
-                >
-                  <Icon name="arrowLeft" size={15} />
-                </button>
-              </>
-            )}
-            <Dialog.Close aria-label="Close" {...stylex.props(ui.button, ui.iconButton)}>
-              <Icon name="close" size={15} />
-            </Dialog.Close>
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Lightbox
+      src={imageSource(images[shown])}
+      alt="Image"
+      resolveOrigin={() => thumbnail(shown)}
+      gallery={
+        images.length > 1
+          ? {
+              index: shown,
+              count: images.length,
+              loop: true,
+              previous: imageSource(images[neighbor(-1)]!),
+              next: imageSource(images[neighbor(1)]!),
+              onStep: (by) => onShow(neighbor(by)),
+            }
+          : undefined
+      }
+      onClose={() => onShow(null)}
+    />
   );
 }
 
@@ -131,53 +107,4 @@ const styles = stylex.create({
     cursor: "zoom-in",
   },
   thumbImage: { display: "block", width: "100%", height: "100%", objectFit: "cover" },
-  backdrop: { zIndex: 110 },
-  viewer: {
-    position: "fixed",
-    inset: 0,
-    zIndex: 111,
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    padding: 24,
-    outline: "none",
-    pointerEvents: "none",
-  },
-  full: {
-    display: "block",
-    maxWidth: "100%",
-    maxHeight: "calc(100% - 44px)",
-    objectFit: "contain",
-    borderRadius: `calc(8px * ${tokens.round})`,
-    boxShadow: tokens.shadow,
-    pointerEvents: "auto",
-  },
-  bar: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    padding: 3,
-    borderRadius: `calc(8px * ${tokens.round})`,
-    backgroundColor: tokens.panel,
-    boxShadow: tokens.shadow,
-    pointerEvents: "auto",
-  },
-  count: {
-    minWidth: 48,
-    color: tokens.muted,
-    fontFamily: tokens.ui,
-    fontSize: 12,
-    textAlign: "center",
-  },
-  next: { transform: "scaleX(-1)" },
-  hidden: {
-    position: "absolute",
-    width: 1,
-    height: 1,
-    overflow: "hidden",
-    clipPath: "inset(50%)",
-    whiteSpace: "nowrap",
-  },
 });

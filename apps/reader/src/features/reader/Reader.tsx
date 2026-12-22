@@ -3,9 +3,16 @@ import { HighlightToolbarContainer } from "@/features/reader/shared/HighlightToo
 import { useInputBehavior } from "@/features/reader/hooks/use-input-behavior";
 import { useCompactWindow } from "@/hooks/use-compact-window";
 import { useReaderSettings } from "@/hooks/use-reader-settings";
+import { ChapterImageStage } from "./ChapterLightbox";
 import { useDeviceClass } from "@workbench/elements/size-class";
 import { useToast } from "@/hooks/use-toast";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { isInteractiveTapTarget } from "./hooks/use-touch-spread-tap-nav";
 import { highlightNoteTarget } from "./note-locations";
@@ -538,42 +545,43 @@ export function Reader() {
               )}
 
               {/* Reading container — offset by safe-area insets so clientHeight is safe-area-adjusted */}
-              <div
-                onClickCapture={(event) => {
-                  if (
-                    noteViewportHeight === null ||
-                    event.defaultPrevented ||
-                    isInteractiveTapTarget(event.target)
-                  )
-                    return;
-                  if (
-                    "pointerType" in event.nativeEvent &&
-                    event.nativeEvent.pointerType === "touch"
-                  )
-                    return;
-                  if (window.getSelection()?.toString()) return;
-                  event.preventDefault();
-                  closeNotes();
-                }}
-                ref={handleStageSlotRef}
-                data-reader-stage-slot="content"
-                className="absolute z-10"
-                style={{
-                  // Full screen can put a camera cutout at any edge.
-                  top: "env(safe-area-inset-top)",
-                  left: "env(safe-area-inset-left)",
-                  right: "env(safe-area-inset-right)",
-                  bottom: "max(env(safe-area-inset-bottom), 0.625rem)",
-                  // Both drag axes belong to the Reader; preserve native pinch zoom.
-                  // Scroll mode gives the vertical axis back to the browser.
-                  touchAction: scrollMode.scrollGestures
-                    ? "pan-y pinch-zoom"
-                    : chromeInteractionMode === "touch"
-                      ? "pinch-zoom"
-                      : "auto",
-                }}
-              >
-                <DeferredEpubImageProvider key={bookId} bookId={bookId}>
+              <DeferredEpubImageProvider key={bookId} bookId={bookId}>
+                <ChapterImageStage
+                  chapters={sessionResources.chapterAccess}
+                  onClickCapture={(event) => {
+                    if (
+                      noteViewportHeight === null ||
+                      event.defaultPrevented ||
+                      isInteractiveTapTarget(event.target)
+                    )
+                      return;
+                    if (
+                      "pointerType" in event.nativeEvent &&
+                      event.nativeEvent.pointerType === "touch"
+                    )
+                      return;
+                    if (window.getSelection()?.toString()) return;
+                    event.preventDefault();
+                    closeNotes();
+                  }}
+                  ref={handleStageSlotRef}
+                  data-reader-stage-slot="content"
+                  className="absolute z-10"
+                  style={{
+                    // Full screen can put a camera cutout at any edge.
+                    top: "env(safe-area-inset-top)",
+                    left: "env(safe-area-inset-left)",
+                    right: "env(safe-area-inset-right)",
+                    bottom: "max(env(safe-area-inset-bottom), 0.625rem)",
+                    // Both drag axes belong to the Reader; preserve native pinch zoom.
+                    // Scroll mode gives the vertical axis back to the browser.
+                    touchAction: scrollMode.scrollGestures
+                      ? "pan-y pinch-zoom"
+                      : chromeInteractionMode === "touch"
+                        ? "pinch-zoom"
+                        : "auto",
+                  }}
+                >
                   {scrollMode.showSpreadStage && (
                     <PageFurnitureProvider
                       book={book}
@@ -667,8 +675,8 @@ export function Reader() {
                       }
                     />
                   )}
-                </DeferredEpubImageProvider>
-              </div>
+                </ChapterImageStage>
+              </DeferredEpubImageProvider>
 
               <ReaderHeader
                 accessory={
