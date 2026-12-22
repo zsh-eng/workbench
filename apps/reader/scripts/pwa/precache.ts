@@ -32,7 +32,7 @@ export interface ReaderPrecacheOptions {
  * Everything the build emits is precached, so a fresh install reads offline,
  * except code that only on-demand pages load, fonts outside `precacheFonts`
  * and hyphenation patterns outside `precacheHyphenation`. Those download on
- * first use, into the runtime cache that `vite.config.ts` gives `/assets/`.
+ * first use, into the runtime cache that `sw.ts` gives `/assets/`.
  *
  * vite-plugin-pwa adds the web manifest to the worker itself, after this
  * transform. It is listed in `sw-precache.json` and left out of the return,

@@ -105,9 +105,19 @@ opens the Library and any downloaded book offline. That includes code that
 loads on first use but every reader can open, such as Account → Activity.
 Debug pages and labs, the public Design pages (`/design`), and fonts beyond
 the default faces, download on first use into a runtime cache
-(`scripts/pwa/precache.ts`). React and the bundler's helpers
+(`scripts/pwa/sw.ts`). React and the bundler's helpers
 live in their own chunk, so a release changes only the files whose code
 changed and the chunks that name them.
+
+`scripts/pwa/precache.ts` selects the files. The worker installs them in
+four parallel groups in the same Workbox cache. Each group must finish
+before activation. Only the full manifest removes obsolete entries.
+In three local Chromium runs per build with ten changed scripts and
+120 ms of added delay per script, the median time from an update check
+to “Restart to update” fell from 1.91 s to 0.89 s. The six Workbox
+modules were already installed. Importing them directly changed the
+compressed worker size from about 11.4 to 11.3 kB and added no code
+to the Library bundle.
 
 Split code by screen, then prefetch the next likely screen. The Reader is out
 of the bundle the Library paints with; the Library loads it in the background
