@@ -79,6 +79,7 @@ struct LibraryAccount: Codable, Equatable {
     joined = saved != nil
     status = saved == nil ? .signedOut : .syncing
     store.journalCommitted = { [weak self] in self?.syncSoon() }
+    ReaderPosition.edited = { [weak self] in self?.syncSoon() }
     records = AccountRecords(
       root: store.libraryRoot,
       account: { LibraryAccount.saved?.scope },
@@ -495,6 +496,21 @@ actor AccountRecordJournal {
     return pulled.values.compactMap { try? decoder.decode(Record.self, from: Data($0.utf8)) }
   }
 
+  func syncReading(_ sessions: [ArticleReadingSession], positions: [String: String],
+    using remote: any SyncRemote
+  ) async throws -> ([ArticleReadingSession], [String: String]) {
+    // Every device owns its own position keys. Commit before pulling so
+    // failed requests retain the changes in the durable journal.
+    if !positions.isEmpty {
+      try await store.commit(positions.map { LocalMutation(key: $0.key, value: $0.value) })
+    }
+    let visits = try await sync(sessions, using: remote)
+    let checkpoints = await store.snapshot().filter {
+      !$0.value.isDeleted && $0.key.hasPrefix(PositionStore.prefix)
+    }.mapValues { $0.value }
+    return (visits, checkpoints)
+  }
+
   /// Pulls the account's rows and uploads this device's, with nothing to reconcile.
   func sync(using remote: any SyncRemote) async throws {
     try await store.sync(using: remote)
@@ -621,8 +637,15 @@ extension HTTPRemote: AccountRecordRemote {}
       case .reading:
         // Before its files load, this device would seem to have no sessions.
         guard sessions.isLoaded else { continue }
+        guard let scope = account() else { continue }
         let (remote, journal) = try await stream(family)
-        sessions.merge(try await journal.sync(sessions.syncable, using: remote))
+        guard account() == scope else { throw SyncFailure.wrongAccount }
+        let positions = PositionStore(profile: .account(scope))
+        let sent = positions.changes()
+        let (visits, pulled) = try await journal.syncReading(
+          sessions.syncable, positions: sent, using: remote)
+        sessions.merge(visits)
+        positions.merge(pulled, sent: sent)
       case .copies:
         try await syncCopies()
       }

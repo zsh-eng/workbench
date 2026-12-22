@@ -258,8 +258,11 @@ just now**. Sign-out asks first, keeps the account's articles in the account, an
 shows this device's own library again.
 
 Saved, archived, favourite and read state, titles and tags sync, and so do
-highlights, notes and reading sessions, with Arctic for the web as well. Reader
-copies and images stay on each device. The session credential stays in the
+highlights, notes, reading sessions and article positions, including on the web.
+A checkpoint belongs to one article and device. On open, Reader uses the newest
+saved text anchor and falls back to progress if the passage changed. A sync
+does not move an open page. Old local positions stay local until the next scroll.
+Images stay on each device. The session credential stays in the
 device Keychain. Jev keys, cookies and passwords are
 never sync data.
 
@@ -291,7 +294,7 @@ and reads the copy back before it commits. The old file stays unchanged as a
 backup. An unreadable file is never copied or overwritten; Arctic keeps using it.
 
 `../sync-server` owns the shared auth/v3 routes at `https://api.zsheng.app`.
-Reader position sync, and HTML or image upload, are not implemented. See
+See
 [sync-server](../sync-server/README.md) and the
 [measured SQLite journal](Sync/PERFORMANCE.md).
 

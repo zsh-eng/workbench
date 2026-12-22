@@ -308,6 +308,9 @@ enum ArticleRouting {
   var isReader = false
   var readerReady = false
   var positionReady = false
+  @ObservationIgnored private var positionChanged = false
+  fileprivate let positions: PositionStore
+  @ObservationIgnored private var displayedPosition: String?
   @ObservationIgnored private var restoringPosition = false
   /// Website and Reader keep separate scroll positions. After you scroll one,
   /// a switch shows the other at the same words; layouts differ, words do not.
@@ -397,6 +400,7 @@ enum ArticleRouting {
     url: URL, store: ArticleStore, downloadedFile: URL? = nil, speculative: Bool = false,
     direct: Bool = false
   ) {
+    positions = PositionStore(profile: store.profile)
     self.speculative = speculative
     bypassRouting = direct
     frontPage = direct ? url : nil
@@ -597,6 +601,14 @@ enum ArticleRouting {
   /// unrelated publisher resources. Opening Website restarts that request.
   func activate(preferReader: Bool) {
     speculative = false
+    // A prepared WebView can outlive a sync. Only revisit its checkpoint
+    // on opening, never as the result of a pull while reading.
+    if positionReady, positions.load(libraryURL) != displayedPosition {
+      positionReady = false
+      (readerView as? ReaderWebView)?.didLayout = { [weak self] in
+        self?.restoreReaderPositionIfNeeded()
+      }
+    }
     if websiteReady && websiteAnnotationToken.isEmpty { installWebsiteAnnotations() }
     if preferReader { showReader() }
     else if suspendedPublisher { loadWebsite(sourceURL) }
@@ -823,6 +835,11 @@ enum ArticleRouting {
   }
 
   func websiteScrollEnded() { websiteMoved = true }
+
+  func readerScrollActivity() {
+    if positionReady { positionChanged = true }
+    readingActivity?()
+  }
 
   func readerScrollEnded() {
     readerMoved = true
@@ -1172,6 +1189,7 @@ enum ArticleRouting {
       self?.restoreReaderPositionIfNeeded()
     }
     positionReady = false
+    positionChanged = false
     restoringPosition = false
     readerDocumentToken = UUID().uuidString
     preparingReaderAppearance = false
@@ -1276,6 +1294,7 @@ enum ArticleRouting {
     annotationPresentation = nil
     noteDraft = nil
     positionReady = false
+    positionChanged = false
     restoringPosition = false
     websiteMoved = false
     readerMoved = false
@@ -1752,11 +1771,13 @@ enum ArticleRouting {
           return self.restoreReaderPositionIfNeeded()
         }
         self.finishPositionRestore()
+        self.positionChanged = true
         self.captureReaderPosition()
       }
       return
     }
-    guard let position = ReaderPosition.load(libraryURL) else {
+    displayedPosition = positions.load(libraryURL)
+    guard let position = displayedPosition else {
       finishPositionRestore()
       return
     }
@@ -1780,7 +1801,10 @@ enum ArticleRouting {
   }
 
   func captureReaderPosition() {
-    guard readerReady, positionReady, !restoringPosition else { return }
+    // Leaving a page that only restored must not overwrite another
+    // device's newer position, including when the sync ran mid-visit.
+    guard readerReady, positionReady, !restoringPosition, positionChanged else { return }
+    positionChanged = false
     let token = readerDocumentToken
     let url = libraryURL
     readerView.callAsyncJavaScript(
@@ -1790,7 +1814,8 @@ enum ArticleRouting {
       guard let self, self.readerDocumentToken == token,
         case .success(let value) = result, let json = value as? String
       else { return }
-      ReaderPosition.save(json, for: url)
+      self.positions.record(json, for: url)
+      self.displayedPosition = self.positions.load(url)
     }
   }
 
@@ -2041,6 +2066,12 @@ struct WebSurface: UIViewRepresentable {
     browsers.filter { $0.value.readerReady }.map(\.key)
   }
 
+  private func prepared(_ url: URL, in store: ArticleStore) -> ArticleBrowser? {
+    guard let browser = browsers[url], browser.cacheIdentity == url,
+      browser.positions.profile == store.profile else { return nil }
+    return browser
+  }
+
   func open(_ url: URL, store: ArticleStore, preferWebsite: Bool = false) -> ArticleBrowser {
     let began = CFAbsoluteTimeGetCurrent()
     active = url
@@ -2049,7 +2080,7 @@ struct WebSurface: UIViewRepresentable {
     // HTML and fonts, instead of replacing it with another WebView.
     // Publisher shortcuts start a fresh website visit from the publisher. Even a
     // pending cached Reader load must not later replace the page requested.
-    if !preferWebsite, let browser = browsers[url], browser.cacheIdentity == url {
+    if !preferWebsite, let browser = prepared(url, in: store) {
       lastOpenState = browser.readerReady ? "prepared" : "preparing"
       browser.retryFailedWebsiteOnOpen()
       browser.activate(preferReader: store.articles.contains {
@@ -2087,7 +2118,7 @@ struct WebSurface: UIViewRepresentable {
     }
     for url in ordered {
       guard !Task.isCancelled, version == preloadVersion else { return }
-      if let browser = browsers[url], browser.cacheIdentity == url,
+      if let browser = prepared(url, in: store),
         browser.errorMessage == nil, browser.websiteFailure == nil
       {
         continue
@@ -2114,7 +2145,7 @@ struct WebSurface: UIViewRepresentable {
       }
       guard !Task.isCancelled, version == preloadVersion else { return }
       // A tap can supply the browser while this queue is suspended.
-      if let browser = browsers[url], browser.cacheIdentity == url,
+      if let browser = prepared(url, in: store),
         browser.errorMessage == nil, browser.websiteFailure == nil
       {
         continue

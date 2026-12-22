@@ -201,7 +201,7 @@ struct ReaderPage: View {
               webView: browser.readerView, insets: geometry.safeAreaInsets,
               isActive: { browser.isReader && browser.readerReady }, nearEnd: $nearEnd,
               onScrollEnd: browser.readerScrollEnded,
-              onReadingActivity: { browser.readingActivity?() },
+              onReadingActivity: browser.readerScrollActivity,
               onTap: browser.noteDraft == nil ? nil : { browser.noteDismissRequest += 1 }
             )
             .opacity(browser.readerReady && browser.positionReady ? 1 : 0)

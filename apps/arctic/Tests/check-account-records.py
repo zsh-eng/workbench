@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix="arctic-records-check-") as directory:
     (target / "Catalog.swift").write_text(production_tag_catalog(root))
     (target / "Models.swift").write_text("import Foundation\n" + models)
     (target / "TestMode.swift").write_text("enum TestMode { static let enabled = false }\n")
-    for name in ["ArticleSyncRepository", "AnnotationStore", "ReadingSessions"]:
+    for name in ["ArticleSyncRepository", "AnnotationStore", "ReadingSessions", "ReaderPosition"]:
         (target / f"{name}.swift").write_text((root / f"Sources/{name}.swift").read_text())
     (target / "AccountRecords.swift").write_text("import ArcticSync\nimport Foundation\n\n" + records)
     (tests / "AccountRecordsTests.swift").write_text((root / "Tests/AccountRecordsTests.swift").read_text())

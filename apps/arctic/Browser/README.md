@@ -89,6 +89,12 @@ highlighted on either shows on both:
 | `arctic-reading`     | `session/<UUID>`: one visit's active seconds (`src/reading.ts`) |
 | `arctic-annotations` | `annotation/<UUID>`: a highlight or note (`src/annotations.ts`) |
 
+A second kind of record in `arctic-reading`, `session/position/<article ID>/<device ID>`,
+keeps the block index, its opening text, the fraction through it, overall
+progress and `savedAt` in Unix milliseconds. Older clients skip these records
+because they have no visit ID. The newest position applies at the next open,
+even offline. A sync never scrolls an open article.
+
 Reading time counts as on the phone, with the shared rule of
 [activity-time](../../../packages/activity-time/README.md): time between two of
 the reader's own actions (keys, pointer, touch, wheel, and a scroll just after

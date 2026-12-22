@@ -15,15 +15,17 @@ import UIKit
   func refresh(from store: ArticleStore) {
     lookup?.cancel()
     let articles = store.articles
+    let profile = store.profile
     let dismissed = UserDefaults.standard.string(forKey: dismissalKey)
     let work = Task.detached(priority: .userInitiated) {
       () -> (article: SavedArticle, progress: Double, checkpoint: String)? in
+      let positions = PositionStore(profile: profile)
       let recent = articles.filter {
         $0.saved && $0.isArchived != true && $0.lastVisitedAt != nil
       }.sorted { $0.lastVisitedAt! > $1.lastVisitedAt! }
       for candidate in recent {
         guard !Task.isCancelled else { return nil }
-        guard let json = ReaderPosition.load(candidate.url),
+        guard let json = positions.load(candidate.url),
           let position = try? JSONDecoder().decode(ReaderPosition.self, from: Data(json.utf8)),
           position.progress.isFinite, position.progress > 0.01, position.progress < 0.95
         else { continue }
@@ -44,7 +46,7 @@ import UIKit
       } onCancel: {
         work.cancel()
       }
-      guard !Task.isCancelled, let self, let store else { return }
+      guard !Task.isCancelled, let self, let store, store.profile == profile else { return }
       // The library may change while its checkpoints are read off the UI thread.
       self.article = result.flatMap { result in
         store.articles.first {

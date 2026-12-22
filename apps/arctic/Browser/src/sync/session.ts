@@ -42,7 +42,7 @@ const stateKey = (userId: string, ns: string) => `arctic:${userId}:${ns}:sync`;
 /** The account's last sync time and whether its session ended (see local-sync). */
 const statusKey = (userId: string) => `arctic:${userId}:sync-status`;
 
-function deviceId() {
+export function deviceId() {
   const key = "arctic:device";
   let id = localStorage.getItem(key);
   if (!id) {
