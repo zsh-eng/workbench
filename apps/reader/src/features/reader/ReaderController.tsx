@@ -32,11 +32,11 @@ interface ReaderControllerProps {
   chromeInteractionMode: ChromeInteractionMode;
   isChromeSuppressed?: boolean;
   /**
-   * Prototype scroll mode: a tap toggles the chrome and nothing else. Tap
+   * Scroll mode: a tap toggles the chrome and nothing else. Tap
    * zones, page swipes and the upward progress peek are off.
    */
   scrollMode?: boolean;
-  /** Pull to scroll from pages (prototype). */
+  /** Pull to scroll from pages. */
   pull?: TouchPullHandlers;
   onDismissContentTap?: () => void;
   containerRef: RefObject<HTMLElement | null>;

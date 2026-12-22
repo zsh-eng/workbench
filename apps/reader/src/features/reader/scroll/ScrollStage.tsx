@@ -143,6 +143,7 @@ export interface ScrollStageHandle {
   snapToPage: (options?: {
     velocityX?: number;
     pageIndex?: number;
+    undoPull?: boolean;
     slot?: (pageIndex: number) => SpreadSlotPlace | null;
   }) => {
     pageIndex: number;
@@ -602,6 +603,7 @@ export function ScrollStage({
       : null;
   };
 
+  const pullLanding = useRef<number | null>(null);
   // Set by scrolls the reader makes; a settle after one is a reading move.
   const userScrolledRef = useRef(false);
   const reportPositionNow = useEffectEvent(
@@ -620,6 +622,7 @@ export function ScrollStage({
   useLayoutEffect(() => {
     const previousRows = rowsRef.current;
     rowsRef.current = rows;
+    if (previousRows !== rows) pullLanding.current = null;
     const scroller = scrollerRef.current;
     const readingLine = readingLineRef.current;
     if (previousRows === rows || !scroller || phase.kind === "snapping") {
@@ -804,6 +807,7 @@ export function ScrollStage({
       programmaticScrollRef.current = null;
       if (aimed !== null && Math.abs(top - aimed) < 1) return;
       if (delta === 0) return;
+      pullLanding.current = null;
       userScrolledRef.current = true;
 
       showTicks();
@@ -1214,10 +1218,18 @@ export function ScrollStage({
       scroller.style.overflowY = "hidden";
       scroller.scrollTop = scrollTop;
 
+      // A long pull can carry the reading line onto the next page. The
+      // toast undoes that motion only until the reader scrolls or reflows.
+      const requestedPage =
+        options.undoPull &&
+        start.kind === "page" &&
+        pullLanding.current === scrollTop
+          ? start.pageIndex
+          : options.pageIndex;
       const pageIndex =
-        options.pageIndex !== undefined &&
-        column.pageStarts[options.pageIndex] !== undefined
-          ? options.pageIndex
+        requestedPage !== undefined &&
+        column.pageStarts[requestedPage] !== undefined
+          ? requestedPage
           : resolveSnapPage({
               column,
               readingLine: readingLineOffset(
@@ -1286,6 +1298,7 @@ export function ScrollStage({
       });
       pullOffset.set(0);
       setScrollTop(scroller, top);
+      pullLanding.current = scroller.scrollTop;
       commitRange(computeTargetRange(top, scroller.clientHeight));
       rememberReadingLine(top, scroller.clientHeight);
       requestAnimationFrame(() => {

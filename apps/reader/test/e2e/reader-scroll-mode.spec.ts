@@ -575,7 +575,7 @@ test("The spill tab finishes the sentence on the next page, and the highlight re
   ).not.toBe("scroll");
 });
 
-test("Without Debug mode, a visit to the column leaves no Scroll layout behind, a pull stays on the page, and Appearance offers Scroll", async ({
+test("Without Debug, a temporary visit leaves no Scroll layout behind and Appearance offers Scroll", async ({
   page,
   localBook,
 }) => {
@@ -596,16 +596,6 @@ test("Without Debug mode, a visit to the column leaves no Scroll layout behind, 
   expect(
     await page.evaluate(() => localStorage.getItem("reader-reading-mode-v1")),
   ).not.toBe("scroll");
-
-  // A long pull from pages stays on the page.
-  const cdp = await page.context().newCDPSession(page);
-  await touchDrag(cdp, { x: 195, y: 780 }, { x: 195, y: 300 }, 36, false);
-  await expect(page.locator("[data-reader-pull-pill]")).toHaveCount(0);
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchEnd",
-    touchPoints: [],
-  });
-  await expect(page.locator(SCROLL_STAGE)).toHaveCount(0);
 
   // Appearance's Page offers Pages or Scroll, and Scroll reads the
   // chapter as one column.
@@ -733,8 +723,9 @@ test("A pull from pages enters scroll mode only past the threshold", async ({
   page,
   localBook,
 }) => {
+  await withoutDebugMode(page);
   await openLocalBook(page, localBook.id);
-  for (let index = 0; index < 4; index++) await nextSpread(page);
+  for (let index = 0; index < 6; index++) await nextSpread(page);
   const [pageNumber] = await currentPages(page);
   const cdp = await page.context().newCDPSession(page);
   const pill = page.locator("[data-reader-pull-pill]");
@@ -770,6 +761,23 @@ test("A pull from pages enters scroll mode only past the threshold", async ({
       page.evaluate(() => localStorage.getItem("reader-reading-mode-v1")),
     )
     .toBe("scroll");
+  await page.getByRole("button", { name: "Switch back" }).tap();
+  await expect(page.locator(SCROLL_STAGE)).toHaveCount(0);
+  await expect.poll(() => currentPages(page)).toEqual([pageNumber]);
+  expect(
+    await page.evaluate(() => localStorage.getItem("reader-reading-mode-v1")),
+  ).toBe("pages");
+
+  // After scrolling, the action must keep the new passage.
+  await touchDrag(cdp, { x: 195, y: 780 }, { x: 195, y: 300 }, 36);
+  await expect(page.locator(SETTLED_STAGE)).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Switch back" })).toBeVisible();
+  const next = await pageWithRoom(page);
+  expect(next.pageNumber).not.toBe(pageNumber);
+  await scrollStageTo(page, next.pageStart + 90);
+  await page.getByRole("button", { name: "Switch back" }).tap();
+  await expect(page.locator(SCROLL_STAGE)).toHaveCount(0);
+  await expect.poll(() => currentPages(page)).toEqual([next.pageNumber]);
 });
 
 test("A sideways swipe in scroll mode returns to the page that holds the reading line", async ({
