@@ -94,7 +94,7 @@ export function Reader() {
   const isTablet = useDeviceClass() === "tablet";
   const pagesPreference = usePagesPreference();
   const { settings: readerSettings } = useReaderSettings();
-  const { toast } = useToast();
+  const { toast, dismiss } = useToast();
   const [noteComposerPresent, setNoteComposerPresent] = useState(false);
   const [noteDraftPresent, setNoteDraftPresent] = useState(false);
   const [commentPosition, setCommentPosition] = useState({ top: 112, page: 1 });
@@ -205,13 +205,11 @@ export function Reader() {
     openSheet: chromeActions.openReaderSheet,
   });
 
-  // The chapter column: a selection's visit across a page break for every
-  // reader, and Scroll as a reading layout in Debug mode.
+  // The chapter column serves both cross-page selections and continuous reading.
   const selectionHandedOver = useRef<() => void>(() => {});
   const scrollMode = useReaderScrollMode({
     bookId,
     layoutEnabled: true,
-    pullEnabled: debugEnabled,
     touch: chromeInteractionMode === "touch",
     ready: displayReady,
     spread: sessionState.pagination.spread,
@@ -230,6 +228,27 @@ export function Reader() {
     onLocationChange: setScrollLocation,
     onSelectionHandedOver: () => selectionHandedOver.current(),
   });
+
+  // Keep the toast on screen as the reader moves. Switch back at the
+  // current passage, even if the starting page has since changed.
+  const setMode = useRef(scrollMode.setMode);
+  useLayoutEffect(() => {
+    setMode.current = scrollMode.setMode;
+  }, [scrollMode.setMode]);
+  useEffect(() => {
+    if (!scrollMode.pulledToScroll) return;
+    const id = "reader-pull";
+    toast({
+      id,
+      message: "Switched to Scroll",
+      duration: 6000,
+      action: {
+        label: "Switch back",
+        onClick: () => setMode.current("pages", { undoPull: true }),
+      },
+    });
+    return () => dismiss(id);
+  }, [scrollMode.pulledToScroll, toast, dismiss]);
 
   const {
     state: annotationState,

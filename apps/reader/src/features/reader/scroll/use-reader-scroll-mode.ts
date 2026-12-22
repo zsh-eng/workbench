@@ -124,8 +124,6 @@ interface UseReaderScrollModeOptions {
    * reopening in it. A selection's visit to the column works without it.
    */
   layoutEnabled: boolean;
-  /** The pull from pages into scroll mode. Debug mode only for now. */
-  pullEnabled: boolean;
   /** Pull-to-scroll needs touch; the switch works everywhere. */
   touch: boolean;
   /** The reader has painted its first spread. */
@@ -211,7 +209,6 @@ function targetPage(
 export function useReaderScrollMode({
   bookId,
   layoutEnabled,
-  pullEnabled,
   touch,
   ready,
   spread,
@@ -308,15 +305,18 @@ export function useReaderScrollMode({
   );
 
   const close = useCallback(
-    (velocityX = 0, targetPage?: number) => {
+    (options: {
+      velocityX?: number;
+      pageIndex?: number;
+      undoPull?: boolean;
+    }) => {
       if (phase.kind !== "on" || !phase.entered || !stageColumn) return;
       const handle = handleRef.current;
       if (!handle) return;
       const columns = spread?.slots.length ?? 1;
       const firstPage = chapterStartPages[stageColumn.chapterIndex] ?? null;
       const { pageIndex, finished } = handle.snapToPage({
-        velocityX,
-        pageIndex: targetPage,
+        ...options,
         slot: (index) =>
           spreadSlotFor(columns, firstPage === null ? null : firstPage + index),
       });
@@ -362,7 +362,10 @@ export function useReaderScrollMode({
   );
 
   const setMode = useCallback(
-    (next: ReadingMode, options: { velocityX?: number } = {}) => {
+    (
+      next: ReadingMode,
+      options: { velocityX?: number; undoPull?: boolean } = {},
+    ) => {
       // Without Scroll as a layout, only a visit's column returns to pages.
       if (!layoutEnabled && next === "scroll") return;
       if (layoutEnabled) setReadingModePreference(next);
@@ -374,7 +377,7 @@ export function useReaderScrollMode({
         }
         return;
       }
-      close(options.velocityX);
+      close(options);
     },
     [close, layoutEnabled, open, phase],
   );
@@ -731,7 +734,7 @@ export function useReaderScrollMode({
         outcome === "kept" && selectionEndPageRef.current !== null
           ? selectionEndPageRef.current
           : phase.excursion.originPageIndex;
-      close(0, target);
+      close({ pageIndex: target });
     },
     [close, phase],
   );
@@ -741,7 +744,6 @@ export function useReaderScrollMode({
     () => ({
       canStart: () =>
         layoutEnabled &&
-        pullEnabled &&
         touch &&
         phase.kind === "off" &&
         leadingChapter !== null &&
@@ -801,15 +803,7 @@ export function useReaderScrollMode({
         });
       },
     }),
-    [
-      column,
-      layoutEnabled,
-      leadingChapter,
-      phase.kind,
-      pullEnabled,
-      spread,
-      touch,
-    ],
+    [column, layoutEnabled, leadingChapter, phase.kind, spread, touch],
   );
 
   const chapterWords = useMemo(() => {
@@ -903,6 +897,8 @@ export function useReaderScrollMode({
 
   return {
     mode,
+    pulledToScroll:
+      phase.kind === "on" && phase.enter === "pull" && phase.entered,
     /** The saved layout choice, for the settings switch. */
     preferredMode: layoutEnabled ? preferredMode : ("pages" as const),
     setMode,
