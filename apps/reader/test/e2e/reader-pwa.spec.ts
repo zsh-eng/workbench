@@ -8,6 +8,7 @@ import {
   waitForReaderReady,
   waitForSheet,
   nextSpread,
+  turnPastCover,
 } from "./helpers/fixtures";
 
 /** Opens the app once online, so the service worker installs and controls it. */
@@ -327,6 +328,7 @@ test.describe("on a phone", () => {
     await fresh.goto("/");
     await fresh.getByRole("heading", { name: SAMPLE_BOOK_TITLE }).click();
     await waitForReaderReady(fresh);
+    await turnPastCover(fresh);
     await fresh.touchscreen.tap(195, 422);
     const appearance = await openReaderTool(fresh, "Appearance", "Appearance");
     await appearance

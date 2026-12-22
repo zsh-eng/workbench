@@ -17,6 +17,7 @@ import {
   useState,
   type MouseEvent,
 } from "react";
+import { useImageLightbox } from "@workbench/elements/lightbox";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { formatPublishedDate } from "@workbench/arctic-links";
 import { cleanByline } from "./content";
@@ -185,6 +186,20 @@ function Page({
       : undefined;
   const feature = isFeature(article);
   const footnotes = useTypeset(prose, html, feature);
+  const lightbox = useImageLightbox();
+  // Saved HTML can include linked pictures. Leave those links intact.
+  useLayoutEffect(() => {
+    for (const image of prose.current?.querySelectorAll("img") ?? []) {
+      if (image.closest("a,button")) continue;
+      image.dataset.lightbox = "";
+      image.tabIndex = 0;
+      image.setAttribute("role", "button");
+      image.setAttribute(
+        "aria-label",
+        image.alt ? "Enlarge " + image.alt : "Enlarge image",
+      );
+    }
+  }, [html]);
   useReadingPosition(article.id, readable);
   useReadingClock(session, article.url, readable);
 
@@ -260,7 +275,9 @@ function Page({
         article={article}
         onReveal={(id) => setReveal({ id })}
       />
+      {lightbox.viewer}
       <article
+        {...lightbox.events}
         className="article sheet"
         data-opening={feature ? "feature" : undefined}
       >
@@ -296,6 +313,10 @@ function Page({
         {cover && (
           <figure className="hero">
             <img
+              data-lightbox=""
+              tabIndex={0}
+              role="button"
+              aria-label="Enlarge cover"
               src={article.image}
               alt=""
               referrerPolicy="no-referrer"

@@ -163,6 +163,16 @@ test("Images keeps existing thumbnails as new downloads arrive and never flashes
     expect(
       await page.locator("html").getAttribute("data-empty-shown"),
     ).toBeNull();
+    await first.tap();
+    const viewer = page.getByRole("dialog");
+    await viewer.waitFor({ timeout: 3000 });
+    const original = await viewer.locator("img").getAttribute("src");
+    expect(original).toStartWith("blob:");
+    expect(original).not.toEqual(url);
+    await viewer.getByRole("button", { name: "Zoom in", exact: true }).tap();
+    expect(await viewer.textContent()).toContain("150%");
+    await viewer.getByRole("button", { name: "Close", exact: true }).tap();
+    await viewer.waitFor({ state: "detached" });
     await page.getByPlaceholder("Search images...").fill("unmatched");
     await page.getByText("No matching images").waitFor();
   } finally {

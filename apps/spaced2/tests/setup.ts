@@ -2,15 +2,6 @@ import { mock } from "bun:test";
 import { Window } from "happy-dom";
 import { indexedDB, IDBKeyRange } from "fake-indexeddb";
 import { createRequire } from "node:module";
-import * as React from "react";
-
-// vite.config.ts dedupes React. @workbench/elements finds its React peer from
-// the workspace root, which can be another version, so tests give it this
-// app's React in the same way.
-const sharedReact = createRequire(
-  require.resolve("@workbench/elements/react"),
-).resolve("react");
-if (sharedReact !== require.resolve("react")) mock.module(sharedReact, () => React);
 
 const testWindow = new Window({ url: "http://localhost:5178" });
 const browserGlobals = [
@@ -30,3 +21,14 @@ Object.assign(globalThis, {
   cancelAnimationFrame: testWindow.cancelAnimationFrame.bind(testWindow),
 });
 Object.assign(testWindow, { indexedDB, IDBKeyRange });
+
+// vite.config.ts dedupes React. @workbench/elements finds its React peer from
+// the workspace root, which can be another version, so tests give it this
+// app's React in the same way.
+const elements = createRequire(require.resolve("@workbench/elements/react"));
+for (const entry of ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-dom"]) {
+  const shared = elements.resolve(entry);
+  if (shared !== require.resolve(entry)) {
+    mock.module(shared, () => require(entry));
+  }
+}

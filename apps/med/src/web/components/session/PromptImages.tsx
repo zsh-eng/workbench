@@ -102,11 +102,12 @@ export function PromptImageList({
   images: DraftImage[];
   onRemove(image: DraftImage): void;
 }) {
+  const thumbs = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<number | null>(null);
   if (!images.length) return null;
   return (
     <>
-      <div aria-label="Images to send" role="list" {...stylex.props(styles.images)}>
+      <div ref={thumbs} aria-label="Images to send" role="list" {...stylex.props(styles.images)}>
         {images.map((image, index) => (
           <span key={image.id} role="listitem" {...stylex.props(styles.image)}>
             <button
@@ -128,7 +129,12 @@ export function PromptImageList({
           </span>
         ))}
       </div>
-      <ImageViewer images={images} shown={shown} onShow={setShown} />
+      <ImageViewer
+        images={images}
+        shown={shown}
+        onShow={setShown}
+        thumbnail={(index) => thumbs.current?.querySelectorAll("img")[index]}
+      />
     </>
   );
 }

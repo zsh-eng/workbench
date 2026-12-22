@@ -5,6 +5,7 @@ import {
   openReaderTool,
   waitForReaderReady,
   waitForSheetToRest,
+  turnPastCover,
 } from "./helpers/fixtures";
 
 // The phone is the primary device; the desktop panel saves the same settings.
@@ -19,6 +20,7 @@ test.describe("Reader settings on a phone", () => {
     localBook,
   }) => {
     await openLocalBook(page, localBook.id);
+    await turnPastCover(page);
     const openSettings = async () => {
       // This fixture has no reading status. Its contextual action mounts
       // only after the Reader accepts chrome interactions.
@@ -55,6 +57,7 @@ test.describe("Reader settings on a phone", () => {
       });
     await page.reload();
     await waitForReaderReady(page);
+    await turnPastCover(page);
     // The footer carries the page numbers; show it before checking them.
     await page.touchscreen.tap(195, 350);
     await expect(page.getByTestId("reader-page-indicator")).toHaveCount(0);
@@ -83,6 +86,7 @@ test.describe("Reader settings on a phone", () => {
     await expect(pageNumbers).toBeChecked();
     await page.reload();
     await waitForReaderReady(page);
+    await turnPastCover(page);
     await page.touchscreen.tap(195, 350);
     await expect(page.getByTestId("reader-page-indicator")).toHaveCount(1);
   });
@@ -131,7 +135,8 @@ test.describe("Reader settings on a phone", () => {
       };
     });
     await openLocalBook(page, localBook.id);
-    await page.touchscreen.tap(195, 422);
+    await turnPastCover(page);
+    await page.touchscreen.tap(195, 350);
     const settings = await openReaderTool(page, "Appearance", "Appearance");
     await expect(
       page.getByRole("button", { name: "Lora", pressed: true }),

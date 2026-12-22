@@ -252,6 +252,12 @@ export async function nextSpread(page: Page): Promise<void> {
   await waitForReaderReady(page);
 }
 
+/** The sample book's full-page cover opens the lightbox on a tap. */
+export async function turnPastCover(page: Page): Promise<void> {
+  if (await page.locator(`${CURRENT_SPREAD} [data-reader-image-ready]`).count())
+    await nextSpread(page);
+}
+
 export async function openLocalBook(page: Page, bookId: string): Promise<void> {
   // Direct entry tests startup from prepared storage without depending on hover prefetch.
   await page.goto(`/reader/${bookId}`);

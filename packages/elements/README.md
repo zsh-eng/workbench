@@ -11,6 +11,17 @@ demo contract.
 - `@workbench/elements/frames`: `DEVICES`, `FrameMessage`, `FrameTimeMessage`,
   `FrameReadyMessage`, `isFrameReady`, `useDeviceRowScale`, `useNearView`,
   `useFrameSelection`, `useFrameTime`.
+- `@workbench/elements/lightbox` exports `Lightbox` and `useImageLightbox`.
+  Mount `<Lightbox src={url} alt={description} onClose={close} />` while open.
+  The app owns the original URL and any object URL cleanup. Pass `gallery`
+  for a sequence with a zero-based `index`, `count`, `onStep`, and the
+  `previous` and `next` URLs. Pass `null` for a missing or pending image.
+  Set `loop` for a circular gallery. Pass `origin` or `resolveOrigin` to
+  morph back to a thumbnail on close. A custom viewer passed to
+  `useImageLightbox` can resolve its gallery from the selected element.
+  For images in reading surfaces, spread the hook's `events` on the container
+  and render its `viewer` beside it. Give each eligible image `data-lightbox`,
+  a button role, keyboard focus and an accessible name. Leave links alone.
 - `@workbench/elements/toast`: `Toast` and `UndoCountdown`, a toast that
   offers Undo with a ring and a number counting down, after Telegram's undo
   bar. Import `@workbench/elements/toast.css` once and colour it with its

@@ -1,5 +1,10 @@
 import type { Page } from "@playwright/test";
-import { expect, test, waitForReaderReady } from "./helpers/fixtures";
+import {
+  expect,
+  test,
+  turnPastCover,
+  waitForReaderReady,
+} from "./helpers/fixtures";
 
 // The keyboard dock: Jot opens a note field on the keyboard, and a button
 // beside it shows the notes in the keyboard's place, never taller. This
@@ -32,6 +37,7 @@ test.describe("the Reader's Jot", () => {
   async function jot(page: Page, id: string, keyboard = "") {
     await page.goto(`/reader/${id}${keyboard}`);
     await waitForReaderReady(page);
+    await turnPastCover(page);
     await page.touchscreen.tap(195, 422);
     await page.getByRole("button", { name: "Jot a note" }).tap();
     await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "keyboard");
@@ -121,6 +127,7 @@ test.describe("the Reader's Jot", () => {
   }) => {
     await page.goto(`/reader/${localBook.id}?jot=island`);
     await waitForReaderReady(page);
+    await turnPastCover(page);
     await page.touchscreen.tap(195, 422);
     await page.getByRole("button", { name: "Jot a note" }).tap();
     await expect(field(page)).toBeFocused();

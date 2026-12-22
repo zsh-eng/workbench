@@ -109,6 +109,11 @@ export function LazyImage({ src, alt, width, height, style }: LazyImageProps) {
       src={decodedImage.src}
       alt={alt ?? "Chapter image"}
       data-reader-image-ready="true"
+      data-lightbox=""
+      tabIndex={0}
+      role="button"
+      aria-label={alt ? "Enlarge " + alt : "Enlarge image"}
+      draggable={false}
       style={{
         width: `${width}px`,
         height: `${height}px`,

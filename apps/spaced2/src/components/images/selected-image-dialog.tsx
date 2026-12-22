@@ -1,7 +1,6 @@
-import BlobImage from "./blob-image";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Lightbox } from "@workbench/elements/lightbox";
+import useObjectUrl from "@/lib/images/use-object-url";
 import { CachedImage, imagePersistedDb } from "@/lib/images/db";
-import { cn } from "@/lib/utils";
 import { useLiveQuery } from "dexie-react-hooks";
 
 type SelectedImageDialogProps = {
@@ -19,36 +18,14 @@ export default function SelectedImageDialog({
   );
   const blob = imageBlob?.url === image?.url ? imageBlob?.content : undefined;
 
+  const src = useObjectUrl(blob);
+  if (!image || !src) return null;
   return (
-    <Dialog
-      open={!!image}
-      onOpenChange={(open) => {
-        if (!open) {
-          onExit();
-        }
-      }}
-    >
-      <DialogContent
-        className={cn(
-          "p-0 rounded-none w-full animate-in fade-in-0 zoom-in-95 duration-200",
-        )}
-        hideClose
-      >
-        <DialogTitle className="sr-only">Image preview</DialogTitle>
-        <BlobImage
-          blob={blob}
-          id="image-dialog"
-          alt={image?.altText ?? "cached image"}
-          className={cn("shadow-sm w-full")}
-        />
-
-        <div
-          id="hello"
-          className="text-white text-center absolute -bottom-8 left-1/2 -translate-x-1/2"
-        >
-          {image?.altText}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <Lightbox
+      src={src}
+      alt={image.altText || "Cached image"}
+      caption={image.altText}
+      onClose={onExit}
+    />
   );
 }

@@ -3,6 +3,7 @@ import {
   expect,
   openAccountMenu,
   openLocalBook,
+  turnPastCover,
 } from "./helpers/fixtures";
 
 // The phone is the primary device; desktop differs only in how the Reader
@@ -50,6 +51,7 @@ test("persists the switch and gates navigation, Reader tools, and diagnostic rou
   }
 
   await openLocalBook(page, localBook.id);
+  await turnPastCover(page);
   await page.touchscreen.tap(195, 422);
   await page
     .getByRole("button", { name: "Open reader tools", exact: true })
@@ -71,6 +73,7 @@ test("persists the switch and gates navigation, Reader tools, and diagnostic rou
   ).toBeVisible();
 
   await openLocalBook(page, localBook.id);
+  await turnPastCover(page);
   await page.touchscreen.tap(195, 422);
   await page
     .getByRole("button", { name: "Open reader tools", exact: true })

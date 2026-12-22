@@ -57,7 +57,7 @@ export default defineConfig({
     {
       // Specs that also run on an iPhone's engine. A spec sets its own size.
       name: "webkit-iphone",
-      testMatch: ["selection-actions.spec.ts"],
+      testMatch: ["selection-actions.spec.ts", "reader-lightbox.spec.ts"],
       use: { ...devices["iPhone 13"] },
     },
   ],

@@ -78,7 +78,8 @@ interface ResolveTapNavigationActionOptions {
 const HIGHLIGHT_TARGET_SELECTOR = "[data-highlight-id]";
 const CONTROL_TARGET_SELECTOR = [
   "button",
-  "[role='button']",
+  // Images own taps but still let a drag turn a page or start Scroll.
+  "[role='button']:not([data-lightbox])",
   "a[href]",
   "input",
   "textarea",
@@ -88,7 +89,7 @@ const CONTROL_TARGET_SELECTOR = [
   // A table wider than the page scrolls sideways under the finger.
   "[data-reader-table-scroll]",
 ].join(", ");
-const INTERACTIVE_TARGET_SELECTOR = `${HIGHLIGHT_TARGET_SELECTOR}, ${CONTROL_TARGET_SELECTOR}`;
+const INTERACTIVE_TARGET_SELECTOR = `[data-lightbox], ${HIGHLIGHT_TARGET_SELECTOR}, ${CONTROL_TARGET_SELECTOR}`;
 
 export const TOUCH_TAP_MOVE_TOLERANCE_PX = 10;
 export const MAX_TOUCH_TAP_DURATION_MS = 450;
@@ -350,7 +351,11 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
       if (press.axis === "pending") {
         press.axis = "blocked";
         if (event.defaultPrevented || hasActiveTextSelection()) return;
-        if (isInteractiveTapTarget(press.target)) return;
+        if (
+          isControlTarget(press.target) ||
+          matchesTargetSelector(press.target, HIGHLIGHT_TARGET_SELECTOR)
+        )
+          return;
         if (Math.abs(dx) > Math.abs(dy)) {
           press.axis = "horizontal";
           return;

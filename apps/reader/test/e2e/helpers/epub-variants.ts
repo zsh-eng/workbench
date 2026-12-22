@@ -11,6 +11,8 @@ export interface EpubVariant {
   author: string;
   /** Another cover image, or `null` for a book without one. */
   cover?: { bytes: Uint8Array; mediaType: string } | null;
+  /** Extra illustrations in spine documents, relative to OEBPS. */
+  illustrations?: Record<string, Uint8Array>;
   /** Rewrites content documents, by path in the EPUB. */
   documents?: Record<string, (xhtml: string) => string>;
 }
@@ -45,6 +47,13 @@ export function epubVariant(variant: EpubVariant) {
       `media-type="${variant.cover.mediaType}" properties="cover-image"`,
     );
     entries[COVER] = variant.cover.bytes;
+  }
+  for (const [name, bytes] of Object.entries(variant.illustrations ?? {})) {
+    entries[`OEBPS/${name}`] = bytes;
+    opf = opf.replace(
+      "</manifest>",
+      `<item href="${name}" id="illustration-${name}" media-type="image/png"/></manifest>`,
+    );
   }
   entries[OPF] = strToU8(opf);
   for (const [path, rewrite] of Object.entries(variant.documents ?? {}))
