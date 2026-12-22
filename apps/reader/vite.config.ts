@@ -1,3 +1,4 @@
+import { precacheReport } from "@workbench/background-activity/precache-report";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -33,6 +34,8 @@ const precache = readerPrecache({
   precacheHyphenation: /^assets\/hyphen-patterns-en-/,
 });
 
+const report = precacheReport();
+
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => ({
   cacheDir: process.env.VITE_SHARED_API_URL
@@ -66,6 +69,7 @@ export default defineConfig(({ command, mode }) => ({
     }),
     tailwindcss(),
     precache.plugin,
+    report.plugin,
     VitePWA({
       // The app registers the worker itself (src/lib/app-update.ts) and
       // decides when a new version takes over. Isolated debug frames never
@@ -95,7 +99,7 @@ export default defineConfig(({ command, mode }) => ({
           // when Add to Home Screen is tapped, and keeps it with the icon.
           "{manifest.webmanifest,favicon.ico,apple-touch-icon-180x180.png,pwa-192x192.png,pwa-512x512.png}",
         ],
-        manifestTransforms: [precache.manifestTransform],
+        manifestTransforms: [precache.manifestTransform, report.transform],
 
         globIgnores: [
           "**/assets/encode-*.js",

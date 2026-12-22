@@ -12,7 +12,8 @@
     "test:update": "bun test ./tests/browser/app-update.browser.ts",
     "spaced-compile": "bun run ./scripts/spaced-compile.ts",
     "preview": "bun run build && wrangler dev --local --port 8791",
-    "deploy": "bun run build && wrangler deploy",
+    "update:report": "bun ../../scripts/pwa-update.ts dist",
+    "deploy": "bun run build && bun run update:report && wrangler deploy",
     "generate-pwa-assets": "pwa-assets-generator --preset minimal-2023 public/telescope.svg",
     "format": "prettier --write \"src/**/*.{ts,tsx,js,jsx,json,css}\"",
     "build:packages": "bun run --cwd ../../packages/local-sync build"
