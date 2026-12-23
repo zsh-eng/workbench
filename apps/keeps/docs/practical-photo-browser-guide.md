@@ -350,13 +350,13 @@ small requests. A good picker reduces work before the first usable screen.
 
 ### A lazy grid is only half the solution
 
-**Source:** The Swift prototype uses `LazyVGrid`, but requests `--limit 0`,
-fetches the full thumbnail batch, then reloads the completed manifest. It
-reverses the returned array. That is not verified capture-time sorting.
-
-**Design:** Create views lazily **and** schedule camera reads from the visible
-range. Publish each completed preview into the UI without waiting for the
-whole card. Keep the previous usable gallery while a refresh is incomplete.
+The original Swift prototype requested the entire thumbnail batch even though
+it created views lazily. The current [Mac gallery](gallery-session.md) and
+[iPhone app](iphone.md) calculate which rows intersect the viewport and give
+those frames priority in the camera queue. They publish previews as they
+arrive. Local rendering also prepares three rows on either side of the screen.
+See the [Mac grid benchmark](camera-speed.md#mac-grid-benchmark) for the
+separate cost of recycling those views.
 
 ```text
   Scroll position       [ visible: 24 photos ]

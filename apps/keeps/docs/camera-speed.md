@@ -137,8 +137,11 @@ SwiftUI chrome, camera latency and the time between steps.
 Each column is one local run with 204 cached JPEGs. The first column is the
 initial AppKit implementation at `d564514`. There is no comparable timing
 for the former SwiftUI grid. In the second run 60 views sufficed at peak.
-All 740 synchronous updates finished within 8.33 ms in this sample. The result
-is sensitive to machine load and cache residency. Confirm actual frame pacing
+All 740 synchronous updates finished within 8.33 ms in this sample. Three
+additional runs with the iPhone simulator active brought the total to 2,960
+updates. One exceeded 8.33 ms (10.10 ms). Across the four runs the one-row
+p95 ranged from 0.81 to 1.57 ms and the full-screen p95 from 2.73 to 6.38 ms.
+The result is sensitive to machine load and cache residency. Confirm actual frame pacing
 in Instruments with a ProMotion display on a Release build while scrolling
 both a cached gallery and a live session. Look for hitches during cache misses,
 window resizing, long jumps and simultaneous thumbnail arrival.
