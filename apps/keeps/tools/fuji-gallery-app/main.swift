@@ -199,7 +199,7 @@ private struct Photo: View {
                         .aspectRatio(contentMode: fit ? .fit : .fill)
                         .frame(width: swap ? g.size.height : g.size.width, height: swap ? g.size.width : g.size.height)
                         .rotationEffect(.degrees(Double(turns) * 90))
-                        .transition(.opacity)
+                        .transition(fit ? .opacity : .identity)
                 }
             }.frame(width: g.size.width, height: g.size.height).clipped()
         }
@@ -209,7 +209,7 @@ private struct Photo: View {
             image = nil
             let result = await GalleryRaster.shared.load(key)
             guard !Task.isCancelled else { return }
-            withAnimation(reduced ? nil : .easeOut(duration: 0.14)) { image = result }
+            withAnimation(reduced || !fit ? nil : .easeOut(duration: 0.14)) { image = result }
         }
     }
 }
@@ -358,7 +358,9 @@ private struct Lightbox: View {
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage("autoDetail") private var autoDetail = true
-    @State private var drag: CGFloat = 0
+    // Both tracks move in units of one photo, regardless of window width.
+    @State private var dragPages: CGFloat = 0
+    @State private var stripPages: CGFloat = 0
     @State private var zoom = false
     @State private var pan: CGSize = .zero
     @State private var origin: CGSize = .zero
@@ -394,7 +396,7 @@ private struct Lightbox: View {
                                 .scaleEffect(i == index && zoom ? 2 : 1)
                                 .offset(i == index ? pan : .zero)
                                 .clipped()
-                                .offset(x: CGFloat(i - index) * stride + drag)
+                                .offset(x: (CGFloat(i - index) + dragPages) * stride)
                                 .accessibilityHidden(i != index)
                                 .transition(.identity)
                             }
@@ -451,23 +453,51 @@ private struct Lightbox: View {
     }
 
     private var filmstrip: some View {
-        HStack(spacing: 6) {
-            ForEach(-6...6, id: \.self) { delta in
-                let i = index + delta
-                if roll.items.indices.contains(i) {
-                    let item = roll.items[i]
-                    Button { move(to: i) } label: {
-                        Photo(url: roll.thumbnailURL(for: item), orientation: item.orientation,
-                              turns: rotations[item.id] ?? 0, trimBands: item.letterboxed)
-                            .id(item.id)
-                            .frame(width: 48, height: 39)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white, lineWidth: delta == 0 ? 2 : 0))
-                            .opacity(delta == 0 ? 1 : 0.58)
-                    }.accessibilityLabel("Photo \(i + 1)")
-                } else { Color.clear.frame(width: 48, height: 39) }
+        // Keep a second half-strip on either side for jumps. Each view owns
+        // one photo for its entire lifetime, even as it crosses the reticle.
+        let radius = 6
+        let pitch: CGFloat = 54
+        let width = CGFloat(radius * 2 + 1) * pitch - 6
+        let range = max(0, index - 2 * radius)..<min(roll.items.count, index + 2 * radius + 1)
+        let shape = RoundedRectangle(cornerRadius: 6)
+        return ZStack {
+            ForEach(range, id: \.self) { i in
+                let item = roll.items[i]
+                Button { move(to: i) } label: {
+                    Photo(url: roll.thumbnailURL(for: item), orientation: item.orientation,
+                          turns: rotations[item.id] ?? 0, trimBands: item.letterboxed)
+                        .frame(width: 48, height: 39)
+                        .clipShape(shape)
+                        .contentShape(shape)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Photo \(i + 1)")
+                .accessibilityAddTraits(i == index ? .isSelected : [])
+                .accessibilityHidden(abs(i - index) > radius)
+                .allowsHitTesting(abs(i - index) <= radius)
+                .offset(x: (CGFloat(i - index) + dragPages + stripPages) * pitch)
+                .transition(.identity)
             }
-        }.frame(height: 46)
+        }
+        .frame(width: width, height: 46)
+        .clipped()
+        .contentShape(Rectangle())
+        .highPriorityGesture(DragGesture(minimumDistance: 4).onChanged { value in
+            guard !reduced else { return }
+            let pages = value.translation.width / pitch
+            stripPages = min(CGFloat(min(radius, index)),
+                             max(-CGFloat(min(radius, roll.items.count - 1 - index)), pages))
+        }.onEnded { value in
+            let pages = Int((value.translation.width / pitch).rounded())
+            move(to: min(roll.items.count - 1, max(0, index - min(radius, max(-radius, pages)))))
+        })
+        .overlay {
+            shape.strokeBorder(.white, lineWidth: 2)
+                .frame(width: 48, height: 39)
+                .shadow(color: .black.opacity(0.45), radius: 2)
+                .allowsHitTesting(false)
+        }
+        .animation(spring, value: index)
     }
 
     private func actions(_ item: GalleryItem) -> some View {
@@ -519,7 +549,8 @@ private struct Lightbox: View {
                 pan = CGSize(width: x, height: y)
             } else if !reduced {
                 let x = value.translation.width
-                drag = roll.items.indices.contains(index + (x < 0 ? 1 : -1)) ? x : x * 0.15
+                let resistance: CGFloat = roll.items.indices.contains(index + (x < 0 ? 1 : -1)) ? 1 : 0.15
+                dragPages = x * resistance / (size.width + 24)
             }
         }.onEnded { value in
             if zoom { origin = pan; return }
@@ -532,7 +563,8 @@ private struct Lightbox: View {
         let destination = roll.items.indices.contains(i) ? i : index
         let animate = abs(destination - index) <= 1 && !reduced
         withAnimation(animate ? spring : nil) {
-            index = destination; drag = 0; zoom = false; pan = .zero; origin = .zero
+            index = destination; dragPages = 0; stripPages = 0
+            zoom = false; pan = .zero; origin = .zero
         }
     }
 }
