@@ -1,6 +1,6 @@
 import { APP_HEADER_BUTTON } from "@/components/app-header-styles";
 import { APPEARANCE_MODES } from "@/components/appearance/Paper";
-import { PenMark } from "@/components/PenMark";
+import { PrinterMark } from "@/components/PrinterMark";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   DropdownMenu,
@@ -94,7 +94,7 @@ class ActivityLoadBoundary extends Component<
   }
 }
 
-/** Each mode's pen drawing in the menu's Paper row. */
+/** Each paper has a two-ink mark when selected. */
 const MODE_MARKS = {
   light: "sun",
   dark: "moon",
@@ -331,9 +331,6 @@ export function AccountMenu() {
           <DropdownMenuLabel className="pt-2 pb-1 text-xs font-normal text-muted-foreground">
             Paper
           </DropdownMenuLabel>
-          {/* Each mode drawn with the pen. The chosen one is filled with the
-              highlighter, so its name needs no underline. The menu stays
-              open, so the change is seen behind it. */}
           <DropdownMenuRadioGroup
             value={appearanceMode}
             onValueChange={(value) =>
@@ -350,20 +347,17 @@ export function AccountMenu() {
                   aria-label={mode.label}
                   className="flex cursor-default flex-col items-center gap-1 rounded-lg px-1.5 pt-1.5 pb-1 outline-hidden select-none data-[highlighted]:bg-accent"
                 >
-                  {/* 52 px across in a 60 px box, so the row and its
-                      targets keep their height. */}
-                  <PenMark
+                  <PrinterMark
                     mark={MODE_MARKS[mode.value]}
-                    strokeWidth={2.6}
-                    band={selected}
-                    className="h-15 w-13 text-foreground"
+                    selected={selected}
+                    className="h-14 w-11 text-foreground"
                   />
                   <span
                     className={cn(
-                      "text-xs",
+                      "text-xs pb-1 border-b-2",
                       selected
-                        ? "font-medium text-foreground"
-                        : "text-muted-foreground",
+                        ? "border-current font-medium text-foreground"
+                        : "border-transparent text-muted-foreground",
                     )}
                   >
                     {mode.short}

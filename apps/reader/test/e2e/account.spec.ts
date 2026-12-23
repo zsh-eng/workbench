@@ -41,12 +41,9 @@ test.describe("Account menu", () => {
     const menu = await openAccountMenu(page);
     const mode = (name: string) =>
       menu.getByRole("menuitemradio", { name, exact: true });
-    // Only the chosen drawing has the highlighter's fill, drawn first so it
-    // sits under the line.
+    // The active icon uses a second ink. The other two stay monochrome.
     const filled = (name: string) =>
-      mode(name).locator(
-        'svg > path:first-child[fill="var(--highlighter-band)"]',
-      );
+      mode(name).locator('svg [fill^="var(--"][fill$="-line)"]');
     // A closing menu stays on screen for its exit; only an open one has this.
     const open = () => expect(menu).toHaveAttribute("data-open", "");
     await expect(menu.getByRole("menuitemradio")).toHaveCount(3);

@@ -1,6 +1,6 @@
 import { AppHeader } from "@/components/AppNavigation";
 import { APP_PAGE_FRAME } from "@/components/app-header-styles";
-import { PenMark } from "@/components/PenMark";
+import { PrinterMark } from "@/components/PrinterMark";
 import { Button } from "@/components/ui/button";
 import {
   BookCover,
@@ -88,7 +88,11 @@ function dayLabel(timestamp: number, now: number): string {
 export function ReadingSessions() {
   const navigate = useNavigate();
   const query = useSessionsSource();
-  const now = useMemo(() => new Date(), [query.data]);
+  const [openedAt] = useState(Date.now);
+  const now = useMemo(
+    () => new Date(Math.max(openedAt, query.dataUpdatedAt)),
+    [openedAt, query.dataUpdatedAt],
+  );
   const [scale, setScale] = useState<ReadingSessionScale>("month");
   const [ranges, setRanges] = useState(INITIAL_RANGES);
   const range = ranges[scale];
@@ -170,6 +174,7 @@ export function ReadingSessions() {
 
         {query.data && !recorded && (
           <div className="py-24 text-center md:py-32">
+            <PrinterMark mark="time" selected className="mx-auto mb-5 w-14" />
             <p className="font-serif text-[26px] leading-tight md:text-[34px]">
               No reading yet
             </p>
@@ -458,9 +463,8 @@ export function TimeChart({
             </span>
             {note && (
               <>
-                <PenMark
-                  mark="manicule"
-                  strokeWidth={note.hand.width > 40 ? 6.5 : 7}
+                <PrinterMark
+                  mark="pointer"
                   className="absolute"
                   style={note.hand}
                 />

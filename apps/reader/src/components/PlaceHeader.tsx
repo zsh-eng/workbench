@@ -117,6 +117,7 @@ export function PlaceHeader({
   placeholder,
   count,
   onSubmit,
+  navigation,
   status,
   actions,
 }: {
@@ -129,6 +130,8 @@ export function PlaceHeader({
   count?: string;
   /** Enter in the field, for example to open the first result. */
   onSubmit?: () => void;
+  /** A nested view can show the return path in place of the tabs. */
+  navigation?: ReactNode;
   /** Controls that come and go, such as the activity glyph. */
   status?: ReactNode;
   actions?: ReactNode;
@@ -140,7 +143,7 @@ export function PlaceHeader({
         APP_PAGE_FRAME,
         APP_HEADER_TOP,
         "pb-3",
-        searching &&
+        (searching || navigation) &&
           "sticky top-[-0.5rem] z-30 bg-background md:top-[-2.25rem]",
       )}
     >
@@ -200,7 +203,7 @@ export function PlaceHeader({
                 className="absolute inset-0 flex items-center"
                 {...FADE}
               >
-                <PlaceNav current={current} />
+                {navigation ?? <PlaceNav current={current} />}
               </motion.div>
             )}
           </AnimatePresence>

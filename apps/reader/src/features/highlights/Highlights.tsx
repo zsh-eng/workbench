@@ -1,20 +1,14 @@
-import {
-  APP_HEADER_BUTTON,
-  APP_HEADER_ICON,
-  APP_PAGE_FRAME,
-} from "@/components/app-header-styles";
+import { APP_PAGE_FRAME } from "@/components/app-header-styles";
 import { InkStrokes } from "@/components/InkStrokes";
 import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  BookPreview,
+  HighlightViews,
+  passageInk,
+  type View,
+} from "./BookIndex";
+import { PrinterMark } from "@/components/PrinterMark";
 import { HighlightSections } from "@/features/highlights/HighlightSections";
 import { BookCover, useCoverRequest } from "@/features/library/LibraryBooks";
 import { useBooksWithStatuses } from "@/hooks/use-books-with-statuses";
@@ -34,10 +28,17 @@ import {
 import { getChapterTitleFromSpine } from "@/lib/toc-utils";
 import { cn } from "@/lib/utils";
 import { useLiveQuery } from "dexie-react-hooks";
-import { Check, ChevronRight, Copy, SlidersHorizontal } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { Check, ChevronLeft, ChevronRight, Copy } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
 /**
@@ -49,7 +50,6 @@ import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
  */
 
 type Kind = "all" | "highlights" | "notes";
-type Order = "book" | "recent";
 
 interface Entry {
   id: string;
@@ -71,12 +71,6 @@ const KINDS: { value: Kind; label: string }[] = [
   { value: "highlights", label: "Highlights" },
   { value: "notes", label: "Notes" },
 ];
-
-const FADE = {
-  initial: { opacity: 0 },
-  animate: { opacity: 1, transition: MOTION.enter },
-  exit: { opacity: 0, transition: MOTION.exit },
-};
 
 function fold(text: string): string {
   return text
@@ -174,6 +168,7 @@ function useEntries(books: Book[] | undefined): Entry[] | undefined {
 }
 
 interface BookGroup {
+  latest: Entry;
   key: string;
   book: Book;
   entries: Entry[];
@@ -263,31 +258,99 @@ function shortDate(timestamp: number): string {
 }
 
 export function Highlights() {
+  const [params, setParams] = useSearchParams();
+  const bookId = params.get("book");
+  const location = useLocation();
+  const navigate = useNavigate();
+  const listPosition = useRef<{ id: string; top: number } | null>(null);
+  const back = () => {
+    if (location.state?.fromBooks) navigate(-1);
+    else setParams({ view: "books" }, { replace: true });
+  };
+  const showBook = (id: string) => {
+    listPosition.current = { id, top: window.scrollY };
+    setParams({ book: id }, { state: { fromBooks: true } });
+  };
+  // A book and the index share one route. Preserve the row on Back,
+  // including the browser's native back gesture.
+  useLayoutEffect(() => {
+    if (!listPosition.current) return;
+    if (bookId) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    const { id, top } = listPosition.current;
+    window.scrollTo(0, top);
+    document
+      .querySelector<HTMLButtonElement>(`[data-book="${CSS.escape(id)}"]`)
+      ?.focus({ preventScroll: true });
+    listPosition.current = null;
+  }, [bookId]);
+
+  return (
+    <HighlightPage
+      key={bookId}
+      bookId={bookId}
+      back={back}
+      showBook={showBook}
+    />
+  );
+}
+
+function HighlightPage({
+  bookId,
+  back,
+  showBook,
+}: {
+  bookId: string | null;
+  back: () => void;
+  showBook: (id: string) => void;
+}) {
   const navigate = useNavigate();
   const { data } = useBooksWithStatuses();
   const entries = useEntries(data?.books);
-  const { data: sessions } = useReadingSessionsQuery();
+  const { data: sessions, dataUpdatedAt } = useReadingSessionsQuery();
+  const [openedAt] = useState(Date.now);
   const placeSearch = usePlaceSearch();
   const { terms } = placeSearch;
   const [kind, setKind] = useState<Kind>("all");
   const [colors, setColors] = useState<HighlightColor[]>([]);
-  const [order, setOrder] = useState<Order>("book");
+  const [params, setParams] = useSearchParams();
 
+  const reduced = useReducedMotion();
+  const book = bookId
+    ? data?.books.find((item) => item.id === bookId)
+    : undefined;
+  const source = useMemo(
+    () =>
+      bookId ? entries?.filter((item) => item.book.id === bookId) : entries,
+    [entries, bookId],
+  );
+  const single = entries?.every((item) => item.book.id === entries[0]?.book.id);
+  const view = params.get("view");
+  const order: View = bookId
+    ? "passages"
+    : view === "recent"
+      ? "recent"
+      : view === "passages" || (single && !view)
+        ? "passages"
+        : "books";
+  const index = order === "books" && !terms;
   const readingTime = useMemo(() => {
     const totals = new Map<string, number>();
     for (const { bookId, activeMs } of bookReadingVisits(
       sessions?.sessions ?? [],
-      Date.now(),
+      Math.max(openedAt, dataUpdatedAt),
     )) {
       totals.set(bookId, (totals.get(bookId) ?? 0) + activeMs);
     }
     return totals;
-  }, [sessions]);
+  }, [sessions, openedAt, dataUpdatedAt]);
 
   // Search and colour narrow every kind, so each kind can show its count.
   const narrowed = useMemo(() => {
     const words = fold(terms).split(/\s+/).filter(Boolean);
-    return (entries ?? []).filter((entry) => {
+    return (source ?? []).filter((entry) => {
       if (colors.length && !colors.includes(entry.color as HighlightColor))
         return false;
       if (!words.length) return true;
@@ -296,10 +359,10 @@ export function Highlights() {
       );
       return words.every((word) => haystack.includes(word));
     });
-  }, [entries, colors, terms]);
+  }, [source, colors, terms]);
   const counts = useMemo(() => countKinds(narrowed), [narrowed]);
   // Counts keep the width of the totals, so the filters do not move.
-  const totals = useMemo(() => countKinds(entries ?? []), [entries]);
+  const totals = useMemo(() => countKinds(source ?? []), [source]);
   const shown = useMemo(
     () =>
       narrowed.filter(
@@ -314,25 +377,27 @@ export function Highlights() {
     const groups = new Map<string, BookGroup>();
     for (const entry of shown) {
       const group = groups.get(entry.book.id);
-      if (group) group.entries.push(entry);
-      else
+      if (group) {
+        group.entries.push(entry);
+        if (entry.createdAt > group.latest.createdAt) group.latest = entry;
+      } else
         groups.set(entry.book.id, {
           key: `book:${entry.book.id}`,
           book: entry.book,
+          latest: entry,
           entries: [entry],
         });
     }
-    const latest = (group: { entries: Entry[] }) =>
-      Math.max(...group.entries.map((entry) => entry.createdAt));
-    return [...groups.values()]
-      .map((group) => ({
-        ...group,
-        entries: group.entries.sort(
+    const sorted = [...groups.values()].sort(
+      (a, b) => b.latest.createdAt - a.latest.createdAt,
+    );
+    if (!index && order !== "recent")
+      for (const group of sorted)
+        group.entries.sort(
           (a, b) => a.spineIndex - b.spineIndex || a.offset - b.offset,
-        ),
-      }))
-      .sort((a, b) => latest(b) - latest(a));
-  }, [shown]);
+        );
+    return sorted;
+  }, [shown, index, order]);
   // Only Recent shows days. Each day's label is formatted once, not once
   // for each entry: formatting dates is slow.
   const byDay = useMemo(() => {
@@ -379,7 +444,8 @@ export function Highlights() {
     });
     navigate(`/reader/${book.id}`);
   };
-  const first = order === "book" ? byBook[0]?.entries[0] : byDay[0]?.entries[0];
+  const first =
+    order !== "recent" ? byBook[0]?.entries[0] : byDay[0]?.entries[0];
   const row = (entry: Entry, meta: string) => (
     <EntryRow
       passage={entry.passage}
@@ -398,33 +464,21 @@ export function Highlights() {
     />
   );
 
-  const orderMenu = (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label="Order"
-        title="Order"
-        className={APP_HEADER_BUTTON}
-      >
-        <SlidersHorizontal className={APP_HEADER_ICON} strokeWidth={1.6} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-44">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel className="pt-2 pb-1 text-xs font-normal text-muted-foreground">
-            Order
-          </DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={order}
-            onValueChange={(value) => setOrder(value as Order)}
-          >
-            <DropdownMenuRadioItem value="book">By book</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="recent">Recent</DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-
-  const nothingYet = entries !== undefined && entries.length === 0;
+  const backRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    backRef.current?.focus({ preventScroll: true });
+  }, []);
+  const backButton = bookId ? (
+    <button
+      type="button"
+      ref={backRef}
+      className="inline-flex h-10 items-center gap-1 rounded-lg pr-3 text-[16px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      onClick={back}
+    >
+      <ChevronLeft size={20} strokeWidth={1.7} /> Books
+    </button>
+  ) : undefined;
+  const nothingYet = source !== undefined && source.length === 0;
   const nothingFound =
     !nothingYet && entries !== undefined && shown.length === 0;
 
@@ -435,17 +489,64 @@ export function Highlights() {
         current="highlights"
         search={placeSearch}
         label="Search highlights"
-        placeholder="Words, notes, or a book"
-        count={`${shown.length} of ${entries?.length ?? 0}`}
-        onSubmit={() => first && open(first)}
-        actions={<div className="max-md:hidden">{orderMenu}</div>}
+        placeholder={bookId ? "Search this book" : "Words, notes, or a book"}
+        count={`${shown.length} of ${source?.length ?? 0}`}
+        onSubmit={() => !index && first && open(first)}
+        navigation={backButton}
       />
 
       <div className={cn(APP_PAGE_FRAME, "pb-24")}>
+        {!bookId && !!entries?.length && !terms && (
+          <HighlightViews
+            value={order}
+            onChange={(next) => {
+              if (next === order) return;
+              if (next === "books") {
+                setKind("all");
+                setColors([]);
+              }
+              setParams({ view: next }, { replace: true });
+            }}
+          />
+        )}
+        {index && !nothingYet && (
+          <motion.ul
+            aria-label="Books with highlights and notes"
+            initial={reduced ? false : { opacity: 0.78, x: -12 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={MOTION.enter}
+            className="mt-3 max-w-[680px] md:mt-5"
+          >
+            {byBook.map(({ book, latest, entries }) => (
+              <BookPreview
+                key={book.id}
+                book={book}
+                latest={latest}
+                count={entries.length}
+                date={
+                  startOfDay(latest.createdAt) === startOfDay(openedAt)
+                    ? new Date(latest.createdAt).toLocaleTimeString([], {
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })
+                    : shortDate(latest.createdAt)
+                }
+                coverUrl={coverUrls.get(book.id)}
+                requestCover={requestCover}
+                onSelect={() => showBook(book.id)}
+              />
+            ))}
+          </motion.ul>
+        )}
         {nothingYet && (
           <div className="py-24 text-center md:py-32">
+            <PrinterMark mark="quotes" selected className="mx-auto mb-5 w-14" />
             <p className="font-serif text-[26px] leading-tight md:text-[34px]">
-              Nothing kept yet
+              {bookId
+                ? book
+                  ? "Nothing kept in this book"
+                  : "Book unavailable"
+                : "Nothing kept yet"}
             </p>
             <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
               Select text in a book to highlight it or add a note. Everything
@@ -454,11 +555,11 @@ export function Highlights() {
           </div>
         )}
 
-        {entries !== undefined && !nothingYet && (
+        {order !== "books" && entries !== undefined && !nothingYet && (
           <div className="mt-5 flex items-center justify-between gap-3 md:mt-8">
             {/* A phone scrolls the filters sideways; the padding keeps their
                 rings and focus outlines inside the scrolling box. */}
-            <div className="flex min-w-0 items-center gap-5 max-md:-ml-1 max-md:overflow-x-auto max-md:pl-1 max-md:[mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] max-md:[scrollbar-width:none]">
+            <div className="flex min-w-0 items-center gap-5 max-md:-ml-1 max-md:overflow-x-auto max-md:pl-1 max-md:[scrollbar-width:none]">
               <div
                 role="group"
                 aria-label="Show"
@@ -518,7 +619,6 @@ export function Highlights() {
                 }
               />
             </div>
-            <div className="shrink-0 md:hidden">{orderMenu}</div>
           </div>
         )}
 
@@ -546,9 +646,20 @@ export function Highlights() {
           </div>
         )}
 
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={order} {...FADE}>
-            {order === "book" ? (
+        {!index && !nothingYet && (
+          <motion.div
+            key={bookId ?? order}
+            // Keep sticky covers and dates below the pinned Back or Search bar.
+            className={
+              backButton || placeSearch.search !== null
+                ? "md:[&_[data-aside]]:top-20"
+                : undefined
+            }
+            initial={reduced ? false : { opacity: 0.78, x: bookId ? 24 : 0 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={MOTION.shape}
+          >
+            {order !== "recent" ? (
               <HighlightSections
                 kind="book"
                 sections={byBook}
@@ -589,7 +700,7 @@ export function Highlights() {
               />
             )}
           </motion.div>
-        </AnimatePresence>
+        )}
       </div>
     </div>
   );
@@ -702,10 +813,7 @@ function EntryRow({
       () => undefined,
     );
   };
-  const rule =
-    color && color !== "invisible"
-      ? `var(--${color}-secondary)`
-      : "color-mix(in oklab, var(--foreground) 18%, transparent)";
+  const rule = passageInk(color);
   const summary = passage ?? note ?? "";
   return (
     <article className="group relative -mx-3 rounded-xl px-3 py-3 transition-colors duration-150 hover:bg-foreground/[0.025]">

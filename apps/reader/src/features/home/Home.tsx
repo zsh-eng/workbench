@@ -1,6 +1,6 @@
 import { useAppShellReady } from "@/components/AppShell";
 import { HandUnderline } from "@/components/HandUnderline";
-import { PenMark } from "@/components/PenMark";
+import { PrinterMark } from "@/components/PrinterMark";
 import {
   openInstallSheet,
   useInstallAvailability,
@@ -117,7 +117,7 @@ export function Home({
     <div className="mx-auto flex min-h-svh w-full max-w-[1440px] flex-col text-foreground">
       <header className="flex items-center justify-between px-[22px] py-5 md:px-12 xl:px-16 xl:py-[30px]">
         <div className="flex items-center gap-[7px] xl:gap-[9px]">
-          <PenMark mark="icon" strokeWidth={6} className="w-11 xl:w-[58px]" />
+          <PrinterMark mark="reader" className="w-7 xl:w-9" />
           <p className="font-serif text-[24px] leading-none tracking-[-0.01em] xl:text-[30px]">
             Reader
           </p>
@@ -141,11 +141,7 @@ export function Home({
           </p>
           <div className="flex flex-col gap-2.5 pt-1.5">
             <div className="flex items-center gap-4">
-              <PenMark
-                mark="manicule"
-                strokeWidth={6}
-                className="w-[54px] shrink-0 xl:w-[62px] xl:[&>g]:[stroke-width:5.5]"
-              />
+              <PrinterMark mark="pointer" className="w-11 shrink-0 xl:w-14" />
               <button
                 type="button"
                 onClick={onOpenBook}
@@ -196,14 +192,7 @@ export function Home({
       </ul>
 
       <footer className="mx-[22px] mt-auto flex items-center justify-between border-t border-border pt-[22px] pb-[26px] md:mx-12 xl:mx-16 xl:pt-[26px] xl:pb-[30px]">
-        <PenMark
-          mark="word"
-          strokeWidth={3}
-          aria-hidden={false}
-          role="img"
-          aria-label="reader"
-          className="w-[120px] xl:w-[150px]"
-        />
+        <PrinterMark mark="reader" className="w-8" />
         <div className="flex items-center gap-7 text-[14px]">
           <Link to="/design" className={TEXT_LINK}>
             Design
