@@ -117,3 +117,28 @@ visible frame, time to a sharp frame, wasted bytes and time to save. A real
 camera implementation would need supported firmware access. For materially
 higher sustained original-file throughput, benchmark a direct card reader or
 a companion with a faster radio and a fast path to the card.
+
+## Mac grid benchmark
+
+Run `bash scripts/bench-gallery-grid.sh` on a Mac with at least five indexed
+camera previews. It copies up to 204 preview files into a temporary directory
+and repeats the index to 10,000 slots. The optimized harness drives an offscreen
+892 × 698 pt AppKit scroll view and times scrolling and synchronous layout.
+It reports native view count including spares. Decoder callbacks can run
+between samples. It excludes GPU presentation, display refresh, user input,
+SwiftUI chrome, camera latency and the time between steps.
+
+| Vertical distance per update | Initial native grid p95 | Recycled layers p95 |
+| --- | ---: | ---: |
+| 32 pt | 2.46 ms | 0.73 ms |
+| 142 pt (one row) | 3.78 ms | 1.18 ms |
+| 698 pt (one screen) | 18.51 ms | 4.64 ms |
+
+Each column is one local run with 204 cached JPEGs. The first column is the
+initial AppKit implementation at `d564514`. There is no comparable timing
+for the former SwiftUI grid. In the second run 60 views sufficed at peak.
+All 740 synchronous updates finished within 8.33 ms in this sample. The result
+is sensitive to machine load and cache residency. Confirm actual frame pacing
+in Instruments with a ProMotion display on a Release build while scrolling
+both a cached gallery and a live session. Look for hitches during cache misses,
+window resizing, long jumps and simultaneous thumbnail arrival.

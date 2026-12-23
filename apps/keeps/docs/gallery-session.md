@@ -36,7 +36,7 @@ test of the actual session worker and local file operations.
 | Object list | The persistent path reads D621 and validates its count and actual handles. It does not invent handles `1…N`. |
 | Empty card | An empty, valid handle list produces **No photos on this card**. A missing or malformed list produces an error. |
 | Preview loading | One request at a time. Load visible items, then a small nearby window. A download takes priority after the current request ends. |
-| Scrolling | SwiftUI creates grid views lazily. Their appearance events guide the camera queue. These events are an estimate of visibility. |
+| Scrolling | An AppKit scroll view recycles tiles for visible rows plus three rows on either side. Only the visible range goes to the camera scheduler. Local decoding has a 128 MiB cache target. |
 | Cache | Each connection gets a new directory. Publish the metadata manifest atomically as previews arrive. Existing generation files are not overwritten. |
 | Selection | Local IDs are separate from camera handles. Clear selections on disconnect or reconnect. Only verified, known-size JPEG entries are selectable. |
 | Download | Re-read metadata before transfer and inside the download helper. Reject a changed identity. Verify the byte count before publishing the final filename. |
@@ -85,7 +85,7 @@ photos and scrolls. Finish thumbnail 42. Download the two selected photos.
 Then choose thumbnails from the new visible region. Do not keep a long queue
 of requests for the old scroll position.
 
-The queue uses at most 96 nearby candidates in addition to any visible items.
+The queue considers visible items first and fills the candidate list up to 96 with nearby items.
 With no visibility information, it starts with the first 24 handles. This
 bounds speculative work; it does not bound the number of photos that the user
 can browse over a whole session. The complete handle array is still read once.

@@ -120,13 +120,16 @@ selected originals. Neither is an iPhone trace.
 | The Mac scheduler slept 60 ms on every request | Coalesce visibility events. Start the next request as soon as the current one completes. For 33 requests, the old delays alone add up to 1.98 seconds. |
 | A complete index rewrite followed each preview | Save after the first image, each 32 loaded frames, idle and disconnect. Keep image decoding off the UI thread. |
 
-The SwiftUI grid and pager iterate over a stable array of camera handles.
+The SwiftUI grid reads a window of a stable array of camera handles. It keeps three extra rows on either side of the viewport. The pager uses the same handles.
 They look up a frame by index when they need it. This keeps the mutable
 metadata array out of SwiftUI's retained collections. The work queue shares
 that index. While viewing a photo, that page takes priority over the grid.
 The filmstrip only draws nearby frames and never queues its own camera work.
-The strip and pick stack decode at up to 192 pixels on the long edge. Grid
-and viewer previews use up to 960 pixels. Both share a 48 MiB cache budget.
+The strip and pick stack decode at up to 192 pixels on the long edge. The grid
+uses 320, 480 or 640 pixels depending on display scale and tile size. The
+viewer requests up to 960 pixels. The shared decoder limits concurrent reads
+to three and targets 64 MiB for decoded images. Use a Release build on a
+physical phone to evaluate frame pacing. Simulator timing is not representative.
 
 In five local optimized runs of the synthetic 100,000-handle test, median
 D621 parsing and validation went from 8.2 ms to 2.7 ms after reserving the
@@ -162,8 +165,8 @@ FUJI_BUILD_DIR=build/gallery bash scripts/build-gallery-app.sh
 ```
 
 Run the [UI walkthrough](../ios/FrameLinkUITests.swift) with Product → Test
-in Xcode on the same seeded iPhone 17 simulator with at least five cached
-previews and a three-column grid. Disable parallel testing to keep the cache.
+in Xcode on the same seeded iPhone 17 simulator with at least 70 cached
+previews and a three-column grid for the rapid-scroll regression. Disable parallel testing to keep the cache.
 The test opens the share sheet without choosing a recipient.
 
 The [scripted camera](../tests/FujiPTPTests.swift) constructs synthetic replies.
