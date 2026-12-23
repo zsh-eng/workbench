@@ -289,7 +289,7 @@ int fuji_config_device_info_routine(struct PtpRuntime *r) {
 	return 0;
 }
 
-static int fuji_xapp_config_gallery(struct PtpRuntime *r) {
+static int fuji_xapp_config_gallery(struct PtpRuntime *r, int defer_handles) {
 	int rc;
 	fujipriv_t *fuji = fuji_get(r);
 	rc = ptp_get_prop_value(r, PTP_DPC_FUJI_RemotePhotoViewExVersion_DF28);
@@ -306,18 +306,21 @@ static int fuji_xapp_config_gallery(struct PtpRuntime *r) {
 	if (rc) return rc;
 
 	struct PtpCommand cmd;
+	if (defer_handles) app_print(r, "PHASE extension_info");
 	cmd.code = PTP_OC_FUJI_GetExtensionObjectInfo;
 	cmd.param_length = 1;
 	cmd.params[0] = 0x10000001;
 	rc = ptp_send(r, &cmd);
 	if (rc) return rc;
 
+	if (defer_handles) app_print(r, "PHASE extension_thumb");
 	cmd.code = PTP_OC_FUJI_GetExtensionThumb;
 	cmd.param_length = 1;
 	cmd.params[0] = 0x10000001;
 	rc = ptp_send(r, &cmd);
 	if (rc) return rc;
 
+	if (defer_handles) app_print(r, "PHASE folder_index");
 	cmd.code = PTP_OC_FUJI_GetImageImportFolders;
 	cmd.param_length = 0;
 	rc = ptp_send(r, &cmd);
@@ -326,6 +329,7 @@ static int fuji_xapp_config_gallery(struct PtpRuntime *r) {
 	rc = ptp_get_prop_value(r, PTP_DPC_FUJI_Unknown_D22B);
 	if (rc) return rc;
 
+	if (defer_handles) app_print(r, "PHASE date_index");
 	cmd.code = PTP_OC_FUJI_GetImageImportDates;
 	cmd.param_length = 2;
 	cmd.params[0] = 0;
@@ -333,15 +337,17 @@ static int fuji_xapp_config_gallery(struct PtpRuntime *r) {
 	rc = ptp_send(r, &cmd);
 	if (rc) return rc;
 
+	if (defer_handles) app_print(r, "PHASE object_count");
 	rc = ptp_get_prop_value(r, PTP_DPC_FUJI_ImageImportObjectCount);
 	if (rc) return rc;
-	rc = ptp_get_prop_value(r, PTP_DPC_FUJI_ImageImportObjectHandles);
-	if (rc) return rc;
-	return 0;
+	// The persistent worker validates D621 after version negotiation.
+	// Avoid transferring the whole list twice on that path.
+	if (defer_handles) return 0;
+	return ptp_get_prop_value(r, PTP_DPC_FUJI_ImageImportObjectHandles);
 }
 
 // Assumes cmd socket is valid
-int fuji_setup(struct PtpRuntime *r, const char *client_name) {
+static int setup_camera(struct PtpRuntime *r, const char *client_name, int defer_handles) {
 	fujipriv_t *fuji = fuji_get(r);
 	app_print(r, "PHASE initialize");
 
@@ -453,7 +459,7 @@ int fuji_setup(struct PtpRuntime *r, const char *client_name) {
 	if (fuji->transport == FUJI_FEATURE_XAPP_WIRELESS_COMM) {
 		// when xapp enters the gallery for the first time, 0xdf00 isn't set.
 		// It is set when otherwise switching between liveview and gallery.
-		rc = fuji_xapp_config_gallery(r);
+		rc = fuji_xapp_config_gallery(r, defer_handles);
 		if (rc && rc != PTP_CHECK_CODE) return rc;
 	}
 
@@ -497,6 +503,14 @@ int fuji_setup(struct PtpRuntime *r, const char *client_name) {
 	}
 
 	return 0;
+}
+
+int fuji_setup(struct PtpRuntime *r, const char *client_name) {
+	return setup_camera(r, client_name, 0);
+}
+
+int fuji_setup_gallery_session(struct PtpRuntime *r, const char *client_name) {
+	return setup_camera(r, client_name, 1);
 }
 
 static int ptpip_fuji_connect_handshake_(struct PtpRuntime *r, const char *device_name, struct PtpFujiInitResp *resp) {
@@ -622,6 +636,19 @@ static int ptp_get_partial_exif(struct PtpRuntime *r, int handle, unsigned int *
 }
 
 int fuji_get_thumb(struct PtpRuntime *r, int handle, unsigned int *offset, unsigned int *length) {
+	if (fuji_get(r)->transport != FUJI_FEATURE_AUTOSAVE && fuji_get(r)->remote_version > 0x20006) {
+		// Newer cameras need GetObjectInfo immediately before GetThumb.
+		struct PtpObjectInfo oi;
+		*offset = *length = 0;
+		int rc = ptp_get_object_info(r, handle, &oi);
+		if (rc == PTP_CHECK_CODE) return 0;
+		if (rc) return rc;
+		plat_update_object_info(r, handle, &oi);
+	}
+	return fuji_get_thumb_after_info(r, handle, offset, length);
+}
+
+int fuji_get_thumb_after_info(struct PtpRuntime *r, int handle, unsigned int *offset, unsigned int *length) {
 	(*offset) = 0;
 	(*length) = 0;
 	if (fuji_get(r)->transport == FUJI_FEATURE_AUTOSAVE) {
@@ -631,16 +658,6 @@ int fuji_get_thumb(struct PtpRuntime *r, int handle, unsigned int *offset, unsig
 			return 0;
 		}
 	} else {
-		// get_thumb blocks forever unless get_object_info is called on newer cameras
-		if (fuji_get(r)->remote_version > 0x20006) {
-			struct PtpObjectInfo oi;
-			int rc = ptp_get_object_info(r, (int) handle, &oi);
-			if (rc == PTP_CHECK_CODE) return 0;
-			if (rc) return rc;
-
-			plat_update_object_info(r, handle, &oi);
-		}
-
 		int rc = ptp_get_thumbnail(r, (int)handle);
 		if (rc == PTP_CHECK_CODE) {
 			ptp_verbose_log(r, "Thumbnail get failed: %x\n", ptp_get_return_code(r));
@@ -757,7 +774,7 @@ int fuji_config_image_gallery(struct PtpRuntime *r) {
 		}
 
 		if (fuji->transport == FUJI_FEATURE_XAPP_WIRELESS_COMM) {
-			rc = fuji_xapp_config_gallery(r);
+			rc = fuji_xapp_config_gallery(r, 0);
 			if (rc) return rc;
 		} else {
 			rc = fuji_get_events(r);

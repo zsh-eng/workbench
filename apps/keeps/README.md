@@ -16,6 +16,14 @@ Projects using this:
 For the photo-browser project, start with [the practical protocol guide](docs/practical-photo-browser-guide.md):
 connection diagrams, caching examples, transfer rules, and the next prototype steps.
 
+## Frame Link for iPhone
+
+Open [FrameLink.xcodeproj](ios/FrameLink.xcodeproj) for the native iOS 18+
+prototype. With a booted iPhone simulator, run `bash scripts/run-ios-simulator.sh`
+to browse the latest cached Mac previews. Run `bash scripts/test-ios-ptp.sh` to
+test the Swift protocol client without hardware. See the [iPhone field guide](docs/iphone.md)
+for the first device test and the limits of the offline evidence.
+
 ## PTP/IP connection probe
 
 The optional CLI can connect to an already-reachable camera, complete the Fuji
@@ -171,52 +179,48 @@ used to prove a new pairing. A successful encrypted status exchange, client
 identifier write, and notification setup are sufficient when reconnecting a
 pairing that was already verified and saved.
 
-### macOS gallery prototype
+### Frame Link for Mac
 
-The native SwiftUI prototype shows the cached camera roll, reports the current
-Bluetooth, WiFi, and PTP phase, lets you select frames, and downloads selected
-full-size originals to `~/Downloads`.
-
-Build and open it after the one-time camera pairing exists on this Mac:
+Build with Xcode, CMake, pkg-config and libusb on the Mac you plan to use.
 
 ```sh
 bash scripts/build-gallery-app.sh
 open build/FujiGallery.app
 ```
 
-The build copies `.fuji-bt-state.json` into the app bundle. That small JSON file
-identifies the macOS Bluetooth bond, but it does not contain or reproduce the
-bond keys. The app works only on the Mac that owns the bond and with the camera
-registration used to create it. Rebuild the app after a new pairing.
+The app opens offline with any cached previews. Switch on the X-T30 III and
+click **Connect** (⌘K). A new Mac shows **Pair camera** and an interactive
+button guide. Check the confirmation numbers on both devices before accepting.
+The app requests camera Wi-Fi, which can interrupt the Mac’s internet access.
+It does not automatically restore your previous network.
 
-The app starts offline and can show its previous gallery cache from
-`~/Library/Application Support/FujiGalleryPrototype/gallery-cache`. Switch the
-camera on before you select **Connect Camera**. The app
-then changes the Mac's system WiFi connection to the camera network. Internet
-access can pause until macOS returns to the previous network.
+The Mac looks for `pairing.json` under
+`~/Library/Application Support/FujiGalleryPrototype`. Registration stays
+outside the app bundle. A saved registration depends on this Mac’s Bluetooth
+bond. It is separate from the standalone CLI's `.fuji-bt-state.json`.
 
-The app now keeps one PTP session open for browsing and selected-original
-downloads. It reads actual D621 handles, then loads visible thumbnails and a
-small nearby window. The grid preserves camera order, not assumed newest-first
-order. Each connection has new local IDs and cache paths. Cached frames are
-view-only until verified in the current session. Select **Disconnect / Cancel**
-to end the connection; idle sessions close after two minutes.
+Click a photo to inspect it. Drag, use the arrow keys or click a filmstrip
+preview to browse. Double-click to zoom, drag to pan, press R to rotate the
+preview for this session and Space to select it. Escape returns to the grid.
+**Auto HD** fetches a temporary full JPEG after you pause on a live photo
+for 850 ms. Switch it off to keep the camera free for previews. An active
+transfer finishes before the next camera request. **Import to Downloads**
+(⌘I) saves selected originals without overwriting files and can reuse the
+temporary JPEG. Offline previews are view-only.
+Disconnect ends the session. Idle sessions close after two minutes.
 
-Preview bars and byte-progress bars move smoothly toward confirmed progress.
-New thumbnails fade into place. Failed originals retain a `.partial` name;
-complete originals are published without overwriting an existing filename.
-
-The persistent workflow is **offline-tested, not yet camera-tested**. See the
-[implementation and test handover](docs/gallery-session.md) for limits, logs,
-the new CLI command channel, and the next bounded camera test.
-
-To try the UI without a camera or any radio operations:
+To try the UI without Bluetooth, Wi-Fi changes or original-file writes,
+quit the regular app and run the following command. Add `--cached-demo`
+to use local camera previews in place of generated samples.
 
 ```sh
 open -n build/FujiGallery.app --args --demo
 ```
 
-The demo uses a separate cache and does not write originals to Downloads.
+See [measured speed and the firmware design](docs/camera-speed.md),
+[timing your connections](docs/connection-tracing.md) and
+[the offline checks and next camera test](docs/gallery-session.md).
+The new Wi-Fi retry, preview reuse and Auto HD still need a real camera run.
 
 ### Legacy Fudge Android App
 

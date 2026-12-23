@@ -8,7 +8,11 @@ app_bundle="$build_dir/FujiGallery.app"
 app_source="$repo_root/tools/fuji-gallery-app/main.swift"
 info_plist="$repo_root/tools/fuji-gallery-app/Info.plist"
 
-cmake --build "$build_dir"
+worker_dir="$repo_root/${FUJI_BUILD_DIR:-build/mac-worker}"
+if [[ ! -f "$worker_dir/CMakeCache.txt" ]]; then
+    cmake -S "$repo_root" -B "$worker_dir" -DLIBFUJI_INCLUDE_CLI=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo
+fi
+cmake --build "$worker_dir"
 bash "$repo_root/scripts/build-bt-probe.sh"
 
 rm -rf "$app_bundle"
@@ -19,26 +23,34 @@ mkdir -p \
     "$build_dir/swift-module-cache"
 
 xcrun swiftc \
-    -swift-version 5 \
+    -swift-version 5 -O -target "$(uname -m)-apple-macos13" \
     -parse-as-library \
     -module-cache-path "$build_dir/swift-module-cache" \
     -framework AppKit \
     -framework Foundation \
     -framework SwiftUI \
+    "$repo_root/tools/fuji-gallery-app/ConnectionTrace.swift" \
     "$repo_root/tools/fuji-gallery-app/GalleryModels.swift" \
     "$repo_root/tools/fuji-gallery-app/GalleryController.swift" \
+    "$repo_root/ios/FrameLink/Palette.swift" \
+    "$repo_root/ios/FrameLink/CameraModel.swift" \
     "$app_source" \
     -o "$app_bundle/Contents/MacOS/FujiGallery"
 
 cp "$info_plist" "$app_bundle/Contents/Info.plist"
 cp "$build_dir/fuji-bt-probe" "$app_bundle/Contents/Helpers/fuji-bt-probe"
-cp "$build_dir/libfuji-cli" "$app_bundle/Contents/Helpers/libfuji-cli"
+cp "$worker_dir/libfuji-cli" "$app_bundle/Contents/Helpers/libfuji-cli"
 
-if [[ -f "$repo_root/.fuji-bt-state.json" ]]; then
-    cp "$repo_root/.fuji-bt-state.json" "$app_bundle/Contents/Resources/pairing.json"
-else
-    echo "Warning: no .fuji-bt-state.json exists; the app will need paired-camera state before it can connect."
-fi
+resources="$app_bundle/Contents/Resources"
+cp -R "$repo_root/ios/FrameLink/Turntable" "$resources/"
+cp "$repo_root/ios/FrameLink/Assets.xcassets/Camera.imageset/Camera.png" "$resources/"
+icons="$build_dir/FrameLink.iconset"
+mkdir -p "$icons"
+for n in 16 32 128 256 512; do
+    sips -z "$n" "$n" "$repo_root/ios/FrameLink/Assets.xcassets/AppIcon.appiconset/FrameLink.png" --out "$icons/icon_${n}x${n}.png" >/dev/null
+    sips -z "$((n*2))" "$((n*2))" "$repo_root/ios/FrameLink/Assets.xcassets/AppIcon.appiconset/FrameLink.png" --out "$icons/icon_${n}x${n}@2x.png" >/dev/null
+done
+iconutil --convert icns "$icons" --output "$resources/FrameLink.icns"
 
 codesign --force --sign - --identifier local.libfuji.bluetooth-probe \
     "$app_bundle/Contents/Helpers/fuji-bt-probe"

@@ -11,6 +11,54 @@ struct GalleryAppTests {
 
     @MainActor
     static func main() async throws {
+        var launch = CameraWiFiLaunch()
+        precondition(launch.indication([0, 128]) == .wait)
+        precondition(launch.writeAccepted() == .readDetail)
+        precondition(launch.detail([2, 0]) == .delayRetry)
+        precondition(launch.retryDue() == .sendRetry)
+        precondition(launch.writeAccepted() == .wait)
+        precondition(launch.indication([0, 128]) == .readDetail)
+        precondition(launch.detail([2, 0]) == .refused(2))
+        precondition(launch.retryDue() == .wait)
+        for bytes: [UInt8] in [[], [2], [2, 0, 0], [0, 2], [3, 0]] {
+            var test = CameraWiFiLaunch()
+            precondition(test.writeAccepted() == .wait)
+            precondition(test.indication([0, 128]) == .readDetail)
+            guard case .refused = test.detail(bytes) else { preconditionFailure() }
+        }
+        var early = CameraWiFiLaunch()
+        precondition(early.indication([2, 128]) == .wait)
+        precondition(early.indication([1, 128]) == .wait)
+        precondition(early.writeAccepted() == .join)
+        precondition(early.indication([1, 128]) == .wait)
+        var late = CameraWiFiLaunch()
+        precondition(late.writeAccepted() == .wait)
+        precondition(late.indication([0, 128]) == .readDetail)
+        precondition(late.detail([2, 0]) == .delayRetry)
+        precondition(late.indication([1, 128]) == .join)
+        precondition(late.retryDue() == .wait)
+        var pager = GalleryWorkQueue(handles: Array(1...50))
+        pager.focus = 21
+        pager.pendingOriginal = 21
+        for handle: UInt32 in [21,22,20,23,19,24,18] {
+            let c = pager.next()!
+            precondition(c.kind == .thumb && c.handle == handle)
+            pager.finish(request: c.request, success: true)
+        }
+        precondition(pager.next()?.kind == .focus)
+        pager.pendingOriginal = 21
+        pager.focus = 22
+        precondition(pager.pendingOriginal == nil)
+        var picks = GalleryPicks()
+        for handle: UInt32 in [42, 7, 98, 7] { picks.toggle(handle) }
+        precondition(picks.handles == [42, 98] && picks[98] == 2 && picks[7] == nil)
+        picks.toggle(7)
+        picks.remove(42)
+        precondition(picks.handles == [98, 7] && picks[98] == 1 && picks[7] == 2)
+        picks.remove(7)
+        picks.remove(98)
+        precondition(picks.isEmpty)
+
         var queue = GalleryWorkQueue(handles: (1...1000).map(UInt32.init))
         queue.visible = [500, 501]
         let first = queue.next()!
@@ -52,11 +100,14 @@ struct GalleryAppTests {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("fuji-app-test-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
         let worker = URL(fileURLWithPath: CommandLine.arguments[1])
-        let controller = GalleryController(demo: false, storageURL: root, testWorker: worker)
+        let controller = GalleryController(demo: false, storageURL: root, testWorker: worker, testScenario: "trace")
         controller.connectAndLoad()
         await waitFor("incremental previews") { controller.phase == .ready && controller.items.allSatisfy(\.hasPreview) }
         precondition(controller.isConnected && controller.items.count == 2)
         precondition(controller.items.map(\.handle) == [7, 42])
+        precondition(controller.items.first?.orientation == 8)
+        controller.decodedTile(controller.items[0])
+        controller.decodedTile(controller.items[1])
         let originalIDs = controller.items.map(\.id)
         controller.selectAll(); precondition(controller.selected.count == 2)
         controller.downloadSelection()
@@ -68,16 +119,56 @@ struct GalleryAppTests {
         controller.disconnect()
         await waitFor("clean shutdown") { !controller.hasLiveProcess }
         precondition(controller.phase == .offline && controller.selectableCount == 0)
+        ConnectionTrace.flushForTesting()
+        let files = try FileManager.default.contentsOfDirectory(at: controller.traces, includingPropertiesForKeys: nil)
+        precondition(files.count == 1)
+        let trace = try Data(contentsOf: files[0])
+        let points = try trace.split(separator: 10).map { try JSONDecoder().decode(ConnectionTrace.Point.self, from: $0) }
+        precondition(points.map(\.event) == [.start, .scan, .link, .services, .confirm, .register, .network_read,
+            .ap_start, .ap_rejected, .ap_busy, .ap_retry, .ap_ready, .wifi_join, .wifi_join, .tcp_connect, .tcp_refused, .tcp_connect, .initialize, .session_open, .access_wait, .gallery_setup,
+            .object_list, .ready, .first_preview, .first_tile, .download, .original_start, .original_ready, .original_start, .original_ready, .saved, .closed])
+        precondition(points.map(\.ms) == points.map(\.ms).sorted())
+        let text = String(decoding: trace, as: UTF8.self)
+        precondition(!text.contains("private-network") && !text.contains("JPG") && !text.contains(root.path))
         controller.selectAll(); precondition(controller.selected.isEmpty)
+        await waitFor("cache commit") {
+            let manifest = root.appendingPathComponent("gallery-cache/gallery.json")
+            guard let data = try? Data(contentsOf: manifest) else { return false }
+            return (try? JSONDecoder().decode(GalleryManifest.self, from: data))?.items.count == 2
+        }
         let offline = GalleryController(demo: false, storageURL: root)
-        await waitFor("cache commit") { controller.lastUpdated != nil }
         precondition(offline.items.count == 2 && offline.selectableCount == 0)
 
         controller.connectAndLoad()
         await waitFor("fresh generation") { controller.phase == .ready }
         precondition(controller.items.map(\.id) != originalIDs && controller.selected.isEmpty)
+        precondition(controller.items[0].thumbnail != offline.items[0].thumbnail)
+        precondition(controller.items[1].thumbnail == offline.items[1].thumbnail)
+        precondition(controller.canSelect(controller.items[1]))
+        var wrongPhoto = controller.items[1]
+        wrongPhoto.capturedAt = "20261224T235900"
+        precondition(!offline.items[1].matches(wrongPhoto))
         controller.disconnect()
         await waitFor("second shutdown") { !controller.hasLiveProcess }
+
+        let hdRoot = root.appendingPathComponent("hd")
+        let hd = GalleryController(demo: false, storageURL: hdRoot, testWorker: worker, testScenario: "reuse")
+        hd.connectAndLoad()
+        await waitFor("HD preview fixture") { hd.phase == .ready }
+        hd.focus(7)
+        hd.requestOriginal(hd.items[0])
+        await waitFor("temporary original") { hd.fullPhoto?.handle == 7 && hd.fetching == nil }
+        let local = hd.fullPhoto!.url
+        let original = try Data(contentsOf: local)
+        precondition(original.count == 16)
+        let output = hdRoot.appendingPathComponent("test-downloads/photo-7.JPG")
+        precondition(!FileManager.default.fileExists(atPath: output.path))
+        hd.toggle(hd.items[0]); hd.downloadSelection()
+        await waitFor("reuse original") { hd.downloadProgress == 1 && hd.phase == .ready }
+        let copy = try Data(contentsOf: output)
+        precondition(copy == original)
+        hd.disconnect()
+        await waitFor("HD cleanup") { !hd.hasLiveProcess && !FileManager.default.fileExists(atPath: local.path) }
 
         let stalled = GalleryController(demo: false, storageURL: root.appendingPathComponent("stalled"),
                                         testWorker: worker, testScenario: "stall")

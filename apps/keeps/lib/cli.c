@@ -319,7 +319,7 @@ static int probe_transfer_original(struct PtpRuntime *r, struct ProbeTransfer *t
 static int probe_write_gallery_thumbnail(struct PtpRuntime *r, unsigned int handle, const char *path) {
 	unsigned int offset = 0;
 	unsigned int length = 0;
-	int rc = fuji_get_thumb(r, (int)handle, &offset, &length);
+	int rc = fuji_get_thumb_after_info(r, (int)handle, &offset, &length);
 	if (rc) {
 		probe_print(stderr, "Failed to get thumbnail for handle %u (%d)\n", handle, rc);
 		return rc;
@@ -735,10 +735,12 @@ static int fuji_probe_ip(const char *ip_addr, enum FujiTransport transport, cons
 	if (rc) {
 		probe_print(stderr, "TCP connection failed (%d)\n", rc);
 		ptp_close(r);
-		return rc;
+		// EX_TEMPFAIL is reserved for a failure before sending any PTP bytes.
+		return batch->mode == PROBE_BATCH_SESSION ? 75 : rc;
 	}
 
-	rc = fuji_setup(r, client_name);
+	rc = batch->mode == PROBE_BATCH_SESSION ? fuji_setup_gallery_session(r, client_name)
+	                                        : fuji_setup(r, client_name);
 	if (rc) {
 		probe_print(stderr, "Fuji PTP/IP handshake failed (%d)\n", rc);
 		ptpip_device_close(r);
@@ -821,7 +823,7 @@ static int help(void) {
 
 int main(int argc, char **argv) {
 	if (argc >= 2 && !strcmp(argv[1], "--probe-ip")) {
-		probe_log_start(argc, argv);
+		if (!getenv("FRAME_LINK_TRACE_ONLY")) probe_log_start(argc, argv);
 		if (argc < 3) {
 			probe_print(stderr, "--probe-ip requires a camera IP address\n");
 			return probe_log_finish(2);

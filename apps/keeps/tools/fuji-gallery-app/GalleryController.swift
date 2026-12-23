@@ -26,10 +26,24 @@ final class GalleryController: ObservableObject {
     private let testWorker: URL?
     private let testScenario: String
     private var cacheURL: URL { supportURL.appendingPathComponent("gallery-cache") }
-    private var pairingURL: URL {
-        Bundle.main.url(forResource: "pairing", withExtension: "json")
-            ?? supportURL.appendingPathComponent("pairing.json")
+    private var pairingURL: URL { supportURL.appendingPathComponent("pairing.json") }
+    var traces: URL { supportURL.appendingPathComponent("Traces") }
+    @Published private(set) var hasPairing = false
+    @Published private(set) var stage: LinkEvent?
+    @Published private(set) var loaded = 0
+    @Published private(set) var closing = false
+    private var trace: ConnectionTrace?
+    private var firstTile = false
+    private var demoSources = [(url: URL, orientation: Int)]()
+    private var prior = [UInt32: GalleryItem]()
+    var connecting: Bool { hasLiveProcess && !isConnected && phase != .error }
+    var downloading: Bool { downloadCount > 0 }
+    func decodedTile(_ item: GalleryItem) {
+        guard isConnected, !firstTile, item.generation == generation else { return }
+        firstTile = true
+        trace?.mark(.first_tile)
     }
+
     private var currentProcess: Process?
     private var input: FileHandle?
     private var runToken: UUID?
@@ -41,19 +55,18 @@ final class GalleryController: ObservableObject {
     private var demoTask: Task<Void, Never>?
     private var downloadCount = 0
     private var downloadedCount = 0
-    private var downloadTotal: UInt64 = 0
+    private var currentSize: UInt64 = 0
+    private var currentBytes: UInt64 = 0
     private var downloadedBytes: UInt64 = 0
     private var requestSaved = false
     private var requestFailed = false
-    private var closing = false
-    private var log: FileHandle?
-    private var startedAt = Date()
-    private var firstPreview = false
     private var cachedItems: [GalleryItem] = []
+    private var checkpointCount = 0
     private let cacheWriter = DispatchQueue(label: "local.libfuji.cache-writer", qos: .utility)
 
     var canDownload: Bool { isConnected && !closing && downloadCount == 0 && !selected.isEmpty }
-    var selectableCount: Int { items.filter(canSelect).count }
+    var selectableCount: Int { isConnected && !closing ? selectable : 0 }
+    private var selectable = 0
     var hasLiveProcess: Bool { runToken != nil }
 
     init(demo: Bool = CommandLine.arguments.contains("--demo"), storageURL: URL? = nil,
@@ -65,6 +78,7 @@ final class GalleryController: ObservableObject {
         signal(SIGPIPE, SIG_IGN)
         do { try FileManager.default.createDirectory(at: cacheURL, withIntermediateDirectories: true) }
         catch { phase = .error; detail = "Cannot create the cache: \(error.localizedDescription)" }
+        hasPairing = !demo && FileManager.default.fileExists(atPath: pairingURL.path)
         struct Pairing: Decodable { let cameraName: String }
         if !demo, let data = try? Data(contentsOf: pairingURL),
            let pairing = try? JSONDecoder().decode(Pairing.self, from: data) {
@@ -77,39 +91,59 @@ final class GalleryController: ObservableObject {
             objectCount = cached.objectCount
             lastUpdated = (try? manifest.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
         }
-        if demo { cameraName = "SIMULATED CAMERA / NO RADIO"; detail = "Offline demo. No camera or original-file writes." }
+        loaded = items.count
+        if demo {
+            cameraName = "X-T30 III"
+            detail = "Offline demo. No camera or original-file writes."
+            // Optional local preview fixture, never copied into the app bundle.
+            if CommandLine.arguments.contains("--cached-demo") {
+                let root = supportURL.deletingLastPathComponent().appendingPathComponent("FujiGalleryPrototype/gallery-cache")
+                if let data = try? Data(contentsOf: root.appendingPathComponent("gallery.json")),
+                   let cache = try? JSONDecoder().decode(GalleryManifest.self, from: data) {
+                    demoSources = cache.items.compactMap {
+                        let url = root.appendingPathComponent($0.thumbnail).resolvingSymlinksInPath()
+                        guard url.path.hasPrefix(root.path + "/"), url.pathExtension.lowercased() == "jpg",
+                              FileManager.default.fileExists(atPath: url.path) else { return nil }
+                        return (url, $0.orientation ?? 1)
+                    }
+                }
+            }
+        }
     }
 
     func connectAndLoad() {
         guard runToken == nil else { return }
-        guard isDemo || testWorker != nil || FileManager.default.fileExists(atPath: pairingURL.path) else {
-            phase = .error
-            detail = "No saved pairing. Pair the camera with the CLI, then rebuild the app."
-            return
-        }
+        hasPairing = !isDemo && FileManager.default.fileExists(atPath: pairingURL.path)
+        let pair = !isDemo && testWorker == nil && !hasPairing
+        trace = ConnectionTrace(directory: traces, mode: isDemo ? .demo : testWorker != nil ? .fixture : pair ? .pair : .reconnect)
+        firstTile = false; tcpAttempt = 0; tcpFailure = nil
+        stage = .start
         let token = UUID()
         generation = token.uuidString
         let directory = cacheURL.appendingPathComponent("generations/\(generation)")
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let logs = supportURL.appendingPathComponent("session-logs")
-            try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
-            let url = logs.appendingPathComponent("\(generation).log")
-            guard FileManager.default.createFile(atPath: url.path, contents: nil) else { throw CocoaError(.fileWriteUnknown) }
-            log = try FileHandle(forWritingTo: url)
-        } catch { phase = .error; detail = "Cannot prepare session storage: \(error.localizedDescription)"; return }
-        startedAt = Date(); firstPreview = false; closing = false
+        } catch {
+            trace?.mark(.failed)
+            phase = .error; detail = "Cannot prepare session storage: \(error.localizedDescription)"
+            return
+        }
+        closing = false
         runToken = token; isBusy = true; phase = .bluetooth
         selected.removeAll(); verified.removeAll(); queue = nil; cameraPTPState = nil
         downloadCount = 0; downloadProgress = 0; galleryProgress = ""; previewProgress = 0
-        detail = isDemo ? "Starting the offline simulation." : "Reconnecting to the paired camera."
-        record("start mode=\(isDemo ? "demo" : "camera") generation=\(generation)")
+        detail = isDemo ? "Starting the offline simulation." : pair ? "Looking for your X-T30 III." : "Reconnecting to the paired camera."
         if isDemo {
             demoTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 600_000_000)
+                for event: LinkEvent in [.link, .services, .ap_start, .wifi_join, .initialize, .object_list] {
+                    guard let self, self.runToken == token, !Task.isCancelled else { return }
+                    self.updateStage(event)
+                    try? await Task.sleep(nanoseconds: 320_000_000)
+                }
                 guard let self, self.runToken == token, !Task.isCancelled else { return }
+                let count = self.demoSources.isEmpty ? 240 : self.demoSources.count
                 self.demoEvent(["event": "ready", "cameraState": 6,
-                                "handles": (0..<240).map { 7 + $0 * 3 }], token: token)
+                                "handles": (0..<count).map { 7 + $0 * 3 }], token: token)
             }
             return
         }
@@ -118,6 +152,8 @@ final class GalleryController: ObservableObject {
         let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
         process.arguments = ["session", directory.path, downloads.path,
                              "--state", pairingURL.path, "--timeout", "90"]
+        if pair { process.arguments?.append("--pair-new") }
+        process.environment = ProcessInfo.processInfo.environment.merging(["FRAME_LINK_TRACE_ONLY": "1"]) { _, new in new }
         if let testWorker {
             process.executableURL = testWorker
             process.arguments = [directory.path, supportURL.appendingPathComponent("test-downloads").path, testScenario]
@@ -165,6 +201,7 @@ final class GalleryController: ObservableObject {
 
     func disconnect() {
         guard let token = runToken, !closing else { return }
+        if !isConnected || downloading { trace?.mark(.cancel) }
         closing = true; selected.removeAll(); verified.removeAll()
         scheduleTask?.cancel(); demoTask?.cancel()
         detail = "Closing the session. Incomplete originals keep a .partial name."
@@ -192,10 +229,36 @@ final class GalleryController: ObservableObject {
         selected = selected == eligible ? [] : eligible
     }
 
+    private var visibleHandles = Set<UInt32>()
+    @Published private(set) var fullPhoto: (handle: UInt32, url: URL)?
+    @Published private(set) var fetching: UInt32?
+    @Published private(set) var focusProgress = 0.0
+    private var focusBytes: UInt64 = 0
+    private var tcpAttempt = 0
+    private var tcpFailure: LinkEvent?
+
+    func focus(_ handle: UInt32?) {
+        guard isConnected else { return }
+        queue?.focus = handle
+        if handle == nil { queue?.visible = visibleHandles }
+        schedule()
+    }
+
+    func requestOriginal(_ item: GalleryItem) {
+        guard !isDemo, canSelect(item), !downloading, queue?.focus == item.handle,
+              fullPhoto?.handle != item.handle, fetching != item.handle else { return }
+        queue?.pendingOriginal = item.handle
+        schedule()
+    }
+
+    func cancelPendingOriginal() { queue?.pendingOriginal = nil }
+
     func setVisible(_ item: GalleryItem, _ visible: Bool) {
         guard item.generation == generation else { return }
-        if visible { queue?.visible.insert(item.handle) }
-        else { queue?.visible.remove(item.handle) }
+        if visible { visibleHandles.insert(item.handle) }
+        else { visibleHandles.remove(item.handle) }
+        guard queue?.focus == nil else { return }
+        queue?.visible = visibleHandles
         schedule()
     }
 
@@ -209,24 +272,27 @@ final class GalleryController: ObservableObject {
         guard canDownload else { return }
         let chosen = items.filter { selected.contains($0.id) && canSelect($0) }
         guard !chosen.isEmpty else { return }
-        downloadTotal = chosen.reduce(0) { $0 + $1.size }
         downloadedBytes = 0; downloadedCount = 0; downloadCount = chosen.count
-        downloadProgress = 0; downloadProgressText = "Waiting for the current thumbnail."
+        downloadProgress = 0; downloadProgressText = fetching == nil ? "Preparing import…" : "Finishing the HD preview…"
+        cancelPendingOriginal()
         queue?.enqueueDownloads(chosen.map(\.handle))
         phase = .downloading
         detail = isDemo ? "Simulating a transfer. No originals are written." : "Downloading selected originals in this session."
-        record("download_selection count=\(chosen.count) bytes=\(downloadTotal)")
+        trace?.mark(.download, count: chosen.count)
         schedule()
     }
 
     private func schedule() {
-        scheduleTask?.cancel()
-        guard isConnected, !closing else { return }
+        guard isConnected, !closing, queue?.active == nil, scheduleTask == nil else { return }
         scheduleTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 60_000_000)
+            // Coalesce grid changes in this turn without delaying every camera request.
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            self?.scheduleTask = nil
             guard let self, !Task.isCancelled, let token = self.runToken,
                   self.isConnected, !self.closing, self.queue?.active == nil else { return }
             guard let command = self.queue?.next() else {
+                self.persistCache()
                 self.phase = .ready; self.isBusy = false
                 if self.objectCount == 0 { self.detail = "The camera returned an empty object list." }
                 else if self.downloadedCount == 0 {
@@ -234,7 +300,14 @@ final class GalleryController: ObservableObject {
                 }
                 return
             }
-            if command.kind == .download {
+            if command.kind == .focus {
+                self.fetching = command.handle
+                self.fullPhoto = nil
+                self.focusProgress = 0; self.focusBytes = 0
+                self.trace?.mark(.focus_start)
+            } else if command.kind == .download {
+                self.trace?.mark(self.fullPhoto?.handle == command.handle ? .reuse_start : .original_start)
+                self.currentSize = 0; self.currentBytes = 0
                 self.phase = .downloading; self.requestSaved = false; self.requestFailed = false
             } else if self.downloadCount == 0 {
                 self.phase = .loadingGallery
@@ -245,7 +318,6 @@ final class GalleryController: ObservableObject {
     }
 
     private func send(_ command: GalleryCommand, token: UUID) {
-        record("command \(command.line.trimmingCharacters(in: .newlines))")
         if isDemo { simulate(command, token: token); return }
         do {
             guard let input else { throw CocoaError(.fileWriteUnknown) }
@@ -255,110 +327,211 @@ final class GalleryController: ObservableObject {
 
     private func consumeLine(_ line: String, token: UUID) {
         guard runToken == token else { return }
-        // Do not duplicate BLE credentials in the app log. The helper has its own attempt log.
+        guard phase != .error else { return }
         if line.hasPrefix("FUJI_EVENT ") {
-            record(line)
             do {
                 let event = try JSONDecoder().decode(SessionEvent.self, from: Data(line.dropFirst(11).utf8))
                 try consume(event)
             } catch { stopWithError("Invalid session event: \(error.localizedDescription)") }
             return
         }
-        if line.contains("Attempt log:") || line.contains("PHASE ") { record(line) }
         guard !closing, !isConnected, phase != .error else { return }
-        if line.contains("PHASE ") {
-            phase = .openingPTP
-            let descriptions = [("tcp_connect", "Connecting to the camera photo service."),
-                                ("initialize", "Identifying this Mac to the photo service."),
-                                ("session_open", "Opening the PTP session."),
-                                ("access_wait", "Waiting for camera access (up to 20 seconds)."),
-                                ("gallery_setup", "Configuring picture browsing."),
-                                ("object_list", "Reading the actual camera object list.")]
-            if let match = descriptions.first(where: { line.contains($0.0) }) { detail = match.1 }
-        } else if line.contains("ERROR:") {
-            stopWithError(line)
-        } else if line.contains("Camera WiFi SSID") || line.contains("Launching the camera AP") {
-            phase = .startingWiFi; detail = "The camera is starting its private Wi-Fi network."
-        } else if line.contains("WiFi is ready") || line.contains("WiFi association attempt") {
-            phase = .joiningWiFi; detail = "macOS is joining camera Wi-Fi. Internet access can pause."
-        } else if line.contains("macOS is associated") {
-            phase = .openingPTP; detail = "Connecting to the camera photo service."
+        if line.hasPrefix("FUJI_LINK "), let event = LinkEvent(rawValue: String(line.dropFirst("FUJI_LINK ".count))) {
+            updateStage(event)
+        } else if stage == .tcp_connect, line.hasPrefix("PTP: ") {
+            // libpict reports SO_ERROR on asynchronous failures. Synchronous
+            // failures without an errno are deliberately left unclassified.
+            let reason: LinkEvent
+            if line.hasPrefix("PTP: Connection refused") { reason = .tcp_refused }
+            else if line.hasPrefix("PTP: select() returned 0 fds") { reason = .tcp_timeout }
+            else if line.hasPrefix("PTP: Failed to connect: "), let code = Int32(line.split(separator: " ").last ?? "") {
+                switch code {
+                case ENETUNREACH, EHOSTUNREACH, ENETDOWN, EHOSTDOWN: reason = .tcp_unreachable
+                case EACCES, EPERM: reason = .tcp_denied
+                case ETIMEDOUT: reason = .tcp_timeout
+                default: reason = .tcp_other
+                }
+            } else if line == "PTP: Failed to connect to socket" { reason = .tcp_other }
+            else { return }
+            tcpFailure = reason
+            trace?.mark(reason)
+        } else if let range = line.range(of: "PHASE "),
+                  let step = LinkEvent(rawValue: String(line[range.upperBound...])),
+                  [.tcp_connect, .initialize, .session_open, .access_wait, .gallery_setup,
+                   .extension_info, .extension_thumb, .folder_index, .date_index, .object_count, .object_list].contains(step) {
+            updateStage(step)
+        } else if line.hasPrefix("ERROR:") {
+            if stage == .tcp_connect {
+                switch tcpFailure {
+                case .tcp_denied: stopWithError("Check Frame Link’s Local Network access in System Settings.")
+                case .tcp_refused: stopWithError("The photo service refused the connection. Return to shooting mode and retry.")
+                default: stopWithError("Couldn’t reach the photo service. Return to shooting mode and retry.")
+                }
+                return
+            }
+            if line.contains("Timed out") { trace?.mark(.timeout) }
+            stopWithError(String(line.dropFirst(6)).trimmingCharacters(in: .whitespaces))
         }
     }
 
+    private func updateStage(_ event: LinkEvent) {
+        switch event {
+        case .scan: detail = "Leave PAIRING open on your camera."
+        case .link: detail = "Keep your camera on and nearby."
+        case .services, .refresh: detail = "Checking camera controls."
+        case .confirm: detail = "Confirm only if both numbers match."
+        case .register: detail = "Finish pairing on the camera."
+        case .network_read, .ap_start: phase = .startingWiFi; detail = "Waiting for the camera’s network."
+        case .ap_ready, .wifi_join: phase = .joiningWiFi; detail = "Internet access may pause."
+        case .ap_rejected, .ap_busy, .ap_retry, .ap_reserved:
+            trace?.mark(event)
+            detail = event == .ap_busy ? "Camera busy. Retrying once…" : "Checking camera Wi-Fi."
+            return
+        case .tcp_connect:
+            phase = .openingPTP
+            tcpAttempt += 1
+            detail = "Waiting for the photo service · attempt \(tcpAttempt)"
+        case .initialize, .session_open, .access_wait, .gallery_setup, .extension_info, .extension_thumb,
+             .folder_index, .date_index, .object_count, .object_list:
+            phase = .openingPTP
+            detail = event == .access_wait ? "Waiting for camera access." : "Reading the camera roll."
+        default: return
+        }
+        stage = event
+        trace?.mark(event)
+    }
+
     private func consume(_ event: SessionEvent) throws {
-        if event.event == "fatal" { stopWithError(event.message ?? "Camera session failed."); return }
         if closing { return }
+        if event.event == "fatal" {
+            if event.message?.contains("deadline exceeded") == true { trace?.mark(.timeout) }
+            stopWithError(event.message ?? "Camera session failed.")
+            return
+        }
         if event.event == "ready" {
             guard !isConnected, let handles = event.handles, handles.count <= 100_000,
                   Set(handles).count == handles.count, !handles.contains(0), !handles.contains(UInt32.max) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
+            visibleHandles.removeAll()
+            prior.removeAll()
+            // Legacy manifests lack generations. The same handle alone is
+            // never sufficient, even for a card with the same number of photos.
+            if !isDemo && trace?.modeIsReconnect == true {
+                for old in items where old.hasPreview && old.generation != nil && old.format == 0x3801 {
+                    prior[old.handle] = old
+                }
+            }
             queue = GalleryWorkQueue(handles: handles)
+            queue?.cached = Set(prior.keys)
+            // Always fetch a live first frame. Measure the first warm hit separately.
+            if let first = handles.first { queue?.cached.remove(first) }
             items = handles.map { GalleryItem.placeholder(handle: $0, generation: generation) }
-            indexByHandle = Dictionary(uniqueKeysWithValues: handles.enumerated().map { ($1, $0) })
+            indexByHandle = queue?.positions ?? [:]
             objectCount = handles.count; cameraPTPState = event.cameraState
+            loaded = 0; selectable = 0
             cachedItems.removeAll()
+            checkpointCount = -1
             isConnected = true; isBusy = false; phase = .loadingGallery
             detail = "Loading visible previews first. Camera order is preserved."
             updatePreviewProgress()
             // Preserve the last cache until a new preview arrives, or emptiness is confirmed.
             if handles.isEmpty { persistCache() }
-            record("metric session_ready")
+            trace?.mark(.ready, count: handles.count)
             schedule(); return
         }
         guard let command = queue?.active, event.request == command.request else {
             // Ignore late/duplicate replies. Never apply them to another request.
-            record("ignored event with no matching request"); return
+            return
         }
         switch event.event {
         case "item":
-            guard command.kind == .thumb, event.handle == command.handle,
+            guard command.kind == .thumb || command.kind == .check, event.handle == command.handle,
                   let index = indexByHandle[command.handle], let filename = event.filename,
                   let size = event.size, let width = event.width, let height = event.height,
                   let format = event.format, let date = event.capturedAt,
-                  event.thumbnail == "\(command.handle).jpg" else { throw CocoaError(.fileReadCorruptFile) }
+                  event.thumbnail == (command.kind == .check ? "" : "\(command.handle).jpg") else { throw CocoaError(.fileReadCorruptFile) }
             var item = items[index]
             item.filename = filename; item.size = size; item.width = width; item.height = height
+            item.orientation = event.orientation
             item.format = format; item.capturedAt = date
-            item.thumbnail = "generations/\(generation)/\(command.handle).jpg"
+            if command.kind == .check {
+                guard let old = prior.removeValue(forKey: item.handle), old.matches(item),
+                      let path = thumbnailURL(for: old), FileManager.default.fileExists(atPath: path.path) else {
+                    // Re-issue the normal info + thumb pair on a miss.
+                    queue?.finish(request: command.request, success: false)
+                    schedule()
+                    return
+                }
+                item.thumbnail = old.thumbnail
+                trace?.mark(.warm_preview)
+            } else {
+                item.thumbnail = "generations/\(generation)/\(command.handle).jpg"
+            }
             items[index] = item; verified.insert(item.id)
             cachedItems.append(item)
             queue?.finish(request: command.request, success: true)
-            if !firstPreview { firstPreview = true; record("metric first_preview") }
-            updatePreviewProgress(); persistCache(); schedule()
-        case "progress":
-            guard command.kind == .download, let bytes = event.bytes, let total = event.total,
-                  let index = indexByHandle[command.handle], total == items[index].size, bytes <= total else {
+            if canSelect(item) { selectable += 1 }
+            loaded += 1
+            if loaded == 1 { trace?.mark(.first_preview) }
+            if loaded == 12 { trace?.mark(.twelve_previews) }
+            updatePreviewProgress()
+            if cachedItems.count == 1 || cachedItems.count.isMultiple(of: 32) { persistCache() }
+            schedule()
+        case "focused":
+            guard command.kind == .focus, fetching == command.handle, focusProgress == 1,
+                  event.code == 0, let name = event.message, name.hasPrefix(".fuji-"),
+                  name.hasSuffix(".partial"), !name.contains("/"), !name.utf8.contains(0) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            updateDownloadProgress(bytes: downloadedBytes + bytes)
+            fullPhoto = (command.handle, cacheURL.appendingPathComponent("generations/\(generation)/\(name)"))
+            trace?.mark(.focus_ready, count: Int(focusBytes))
+        case "progress" where command.kind == .focus:
+            guard let bytes = event.bytes, let total = event.total, bytes > 0, bytes <= total,
+                  total < UInt32.max else { throw CocoaError(.fileReadCorruptFile) }
+            focusBytes = total
+            focusProgress = Double(bytes) / Double(total)
+        case "progress":
+            guard command.kind == .download, let bytes = event.bytes, let total = event.total,
+                  total > 0, total < UInt32.max, currentSize == 0 || currentSize == total,
+                  bytes > currentBytes, bytes <= total else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            currentSize = total; currentBytes = bytes
+            updateDownloadProgress()
         case "saved":
-            guard command.kind == .download, !requestSaved, event.code == 0 else { throw CocoaError(.fileReadCorruptFile) }
+            guard command.kind == .download, !requestSaved, event.code == 0,
+                  currentSize > 0, currentBytes == currentSize else { throw CocoaError(.fileReadCorruptFile) }
             requestSaved = true
+            trace?.mark(.original_ready, count: Int(currentSize))
             if let index = indexByHandle[command.handle] { selected.remove(items[index].id) }
         case "error":
-            if command.kind == .thumb {
+            if command.kind == .thumb || command.kind == .check {
                 if let index = indexByHandle[command.handle] {
                     items[index].previewError = event.message ?? "Preview unavailable in this session."
                 }
                 queue?.finish(request: command.request, success: false)
                 updatePreviewProgress(); schedule()
             } else { requestFailed = true; detail = event.message ?? "This original could not be saved." }
+        case "done" where command.kind == .focus:
+            fetching = nil
+            queue?.finish(request: command.request, success: fullPhoto?.handle == command.handle)
+            schedule()
         case "done":
             guard command.kind == .download else { throw CocoaError(.fileReadCorruptFile) }
             guard !requestFailed, requestSaved, event.code == 0 else {
                 stopWithError(event.message ?? "Transfer did not publish a complete original."); return
             }
-            if let index = indexByHandle[command.handle] { downloadedBytes += items[index].size }
+            downloadedBytes += currentSize
+            currentBytes = 0
             downloadedCount += 1
-            updateDownloadProgress(bytes: downloadedBytes)
+            updateDownloadProgress()
             queue?.finish(request: command.request, success: true)
             if downloadedCount == downloadCount {
                 downloadCount = 0
                 detail = isDemo ? "Simulation complete. No original files were written."
                     : "Saved \(downloadedCount) originals to Downloads. Session remains open."
-                record("metric selection_saved count=\(downloadedCount)")
+                trace?.mark(.saved, count: downloadedCount)
             }
             schedule()
         default: throw CocoaError(.fileReadCorruptFile)
@@ -371,24 +544,26 @@ final class GalleryController: ObservableObject {
         galleryProgress = "\(count) / \(objectCount) PREVIEWS" + (failed == 0 ? "" : " / \(failed) UNAVAILABLE")
     }
 
-    private func updateDownloadProgress(bytes: UInt64) {
-        let fraction = downloadTotal == 0 ? 0 : Double(bytes) / Double(downloadTotal)
-        // 100% means all files were published, not just that the final bytes arrived.
-        downloadProgress = min(max(downloadProgress, fraction), downloadedCount == downloadCount ? 1 : 0.995)
-        downloadProgressText = "\(Int(downloadProgress * 100))% / " +
-            ByteCountFormatter.string(fromByteCount: Int64(min(bytes, downloadTotal)), countStyle: .file)
+    private func updateDownloadProgress() {
+        let partial = min(0.995, Double(currentBytes) / Double(currentSize))
+        downloadProgress = (Double(downloadedCount) + partial) / Double(downloadCount)
+        downloadProgressText = "\(downloadedCount)/\(downloadCount) SAVED / " +
+            ByteCountFormatter.string(fromByteCount: Int64(downloadedBytes + currentBytes), countStyle: .file)
     }
 
     private func persistCache() {
-        let snapshot = GalleryManifest(cameraState: cameraPTPState ?? 0, objectCount: objectCount,
-                                       items: cachedItems.sorted { (indexByHandle[$0.handle] ?? 0) < (indexByHandle[$1.handle] ?? 0) })
+        guard queue != nil, checkpointCount != cachedItems.count, !cachedItems.isEmpty || objectCount == 0 else { return }
+        checkpointCount = cachedItems.count
+        let batch = cachedItems, order = indexByHandle, state = cameraPTPState ?? 0, count = objectCount
         let destination = cacheURL.appendingPathComponent("gallery.json"), token = runToken
         cacheWriter.async { [weak self] in
             do {
+                let snapshot = GalleryManifest(cameraState: state, objectCount: count,
+                    items: batch.sorted { (order[$0.handle] ?? 0) < (order[$1.handle] ?? 0) })
                 let data = try JSONEncoder().encode(snapshot)
                 try data.write(to: destination, options: .atomic)
                 DispatchQueue.main.async { [weak self] in
-                    guard let self, self.runToken == token else { return }
+                    guard let self, let token, self.generation == token.uuidString else { return }
                     self.lastUpdated = Date()
                 }
             } catch {
@@ -400,13 +575,8 @@ final class GalleryController: ObservableObject {
         }
     }
 
-    private func record(_ text: String) {
-        let line = String(format: "+%.3fs ", Date().timeIntervalSince(startedAt)) + text + "\n"
-        try? log?.write(contentsOf: Data(line.utf8))
-    }
-
     private func stopWithError(_ message: String) {
-        record("stopped: \(message)")
+        trace?.mark(.failed)
         phase = .error; detail = message
         isConnected = false; selected.removeAll(); verified.removeAll()
         scheduleTask?.cancel(); demoTask?.cancel()
@@ -417,17 +587,31 @@ final class GalleryController: ObservableObject {
 
     private func ended(token: UUID, status: Int32) {
         guard runToken == token else { return }
-        record("metric session_end status=\(status)")
-        try? log?.close(); log = nil
+        persistCache()
+        trace?.mark(status == 0 || closing ? .closed : .failed)
+        trace = nil
+        hasPairing = !isDemo && FileManager.default.fileExists(atPath: pairingURL.path)
+        if queue != nil { items.removeAll { !$0.hasPreview } }
+        downloadProgress = 0
         try? input?.close(); input = nil
         currentProcess = nil; runToken = nil; queue = nil
+        fullPhoto = nil; fetching = nil; focusProgress = 0
+        // A terminated worker may not have had time to unlink its scratch file.
+        let directory = cacheURL.appendingPathComponent("generations/" + generation)
+        cacheWriter.async {
+            for file in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+                where file.lastPathComponent.hasPrefix(".fuji-") && file.pathExtension == "partial" {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+        scheduleTask?.cancel(); scheduleTask = nil
         isConnected = false; isBusy = false; selected.removeAll(); verified.removeAll()
         downloadCount = 0
         scheduleTask?.cancel(); demoTask?.cancel()
         if phase != .error {
             phase = status == 0 || closing ? .offline : .error
             detail = status == 0 || closing ? "Session closed. Cached frames are view-only."
-                : "Helper stopped (\(status)). Check session and Bluetooth attempt logs."
+                : "Connection stopped. Check the camera, then try again."
         }
         closing = false
     }
@@ -443,12 +627,19 @@ final class GalleryController: ObservableObject {
         demoTask = Task { [weak self] in
             guard let self else { return }
             if command.kind == .thumb {
-                try? await Task.sleep(nanoseconds: 220_000_000)
+                try? await Task.sleep(nanoseconds: 95_000_000)
                 guard !Task.isCancelled, self.runToken == token else { return }
                 let url = self.cacheURL.appendingPathComponent("generations/\(self.generation)/\(command.handle).jpg")
-                do { try Self.demoJPEG(handle: command.handle).write(to: url) }
+                do {
+                    let index = Int((command.handle - 7) / 3)
+                    if self.demoSources.indices.contains(index) {
+                        try FileManager.default.copyItem(at: self.demoSources[index].url, to: url)
+                    } else { try Self.demoJPEG(handle: command.handle).write(to: url) }
+                }
                 catch { self.stopWithError("Demo image write failed."); return }
-                self.demoEvent(["event": "item", "request": command.request, "handle": command.handle,
+                let sourceIndex = Int((command.handle - 7) / 3)
+                let orientation = self.demoSources.indices.contains(sourceIndex) ? self.demoSources[sourceIndex].orientation : 1
+                self.demoEvent(["orientation": orientation, "event": "item", "request": command.request, "handle": command.handle,
                                 "filename": "DEMO_\(command.handle).JPG", "size": 6_000_000,
                                 "width": 6240, "height": 4160, "format": 0x3801,
                                 "capturedAt": "20260913T120000", "thumbnail": "\(command.handle).jpg"], token: token)

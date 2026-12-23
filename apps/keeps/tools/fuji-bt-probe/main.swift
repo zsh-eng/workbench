@@ -19,6 +19,7 @@ private struct Options {
     var clientName = "libfuji-mac"
     var timeout: TimeInterval
     var holdAfterPairing: TimeInterval = 15
+    var pairNew = false
     var joinWiFi = false
     var thumbnailHandle: UInt32 = 1
     var thumbnailOutput: String?
@@ -89,6 +90,9 @@ private struct Options {
                     throw ProbeError.usage("--hold requires at least 5 seconds.")
                 }
                 options.holdAfterPairing = seconds
+            case "--pair-new":
+                guard command == .session else { throw ProbeError.usage("--pair-new requires session.") }
+                options.pairNew = true
             case "--join":
                 guard command == .handoff else {
                     throw ProbeError.usage("--join is only valid with 'handoff'.")
@@ -152,6 +156,12 @@ private struct Options {
         if command == .session && (options.galleryOutput == nil || options.downloadOutput == nil) {
             throw ProbeError.usage("'session' requires cache and download directories.")
         }
+        if options.pairNew {
+            guard !FileManager.default.fileExists(atPath: options.statePath) else {
+                throw ProbeError.usage("A pairing already exists. Reconnect with the saved camera.")
+            }
+            options.nameFilter = "X-T30 III"
+        }
         return options
     }
 }
@@ -186,7 +196,7 @@ private func printUsage() {
     print("fuji-bt-probe thumbnail OUTPUT [--handle HANDLE] [--client-name NAME] [--state PATH] [--timeout SECONDS]")
     print("fuji-bt-probe gallery OUTPUT_DIR [--limit N] [--client-name NAME] [--state PATH] [--timeout SECONDS]")
     print("fuji-bt-probe download HANDLES OUTPUT_DIR [--client-name NAME] [--state PATH] [--timeout SECONDS]")
-    print("fuji-bt-probe session CACHE_DIR DOWNLOAD_DIR [--state PATH] [--timeout SECONDS]")
+    print("fuji-bt-probe session CACHE_DIR DOWNLOAD_DIR [--pair-new] [--state PATH] [--timeout SECONDS]")
 }
 
 private final class AttemptLogger {
@@ -195,6 +205,13 @@ private final class AttemptLogger {
     let path: String?
 
     init(commandLine: [String]) {
+        // The app owns a structured, credential-free trace. Standalone CLI
+        // invocations keep their local diagnostic log.
+        if ProcessInfo.processInfo.environment["FRAME_LINK_TRACE_ONLY"] == "1" {
+            handle = nil
+            path = nil
+            return
+        }
         let directory = "probe-logs"
         try? FileManager.default.createDirectory(
             atPath: directory,
@@ -243,44 +260,7 @@ private final class AttemptLogger {
 
     private func writeFile(_ text: String) {
         handle?.write(Data(text.utf8))
-        try? handle?.synchronize()
     }
-}
-
-private enum FujiUUID {
-    static let secureAdvertised = CBUUID(string: "a9d2b304-e8d6-4902-8336-352b772d7597")
-    static let securePairService = CBUUID(string: "123d8f06-62a1-4935-9322-833c531ee225")
-    static let secureStatus = CBUUID(string: "f557d96b-8284-4667-8793-b971c1deca2a")
-    static let legacyPairService = CBUUID(string: "91f1de68-dff6-466e-8b65-ff13b0f16fb8")
-    static let legacyPair = CBUUID(string: "aba356eb-9633-4e60-b73f-f52516dbd671")
-    static let identifier = CBUUID(string: "85b9163e-62d1-49ff-a6f5-054b4630d4a1")
-
-    static let configService = CBUUID(string: "4c0020fe-f3b6-40de-acc9-77d129067b14")
-    static let indication1 = CBUUID(string: "a68e3f66-0fcc-4395-8d4c-aa980b5877fa")
-    static let indication2 = CBUUID(string: "bd17ba04-b76b-4892-a545-b73ba1f74dae")
-    static let notification1 = CBUUID(string: "f9150137-5d40-4801-a8dc-f7fc5b01da50")
-    static let geotagUpdate = CBUUID(string: "ad06c7b7-f41a-46f4-a29a-712055319122")
-    static let notification6 = CBUUID(string: "e6692c5c-b7cd-44f4-95fc-eda07ce32560")
-    static let indication3 = CBUUID(string: "049ec406-ef75-4205-a390-08fe209c51f0")
-
-    static let notification3Service = CBUUID(string: "804daa8e-ffeb-4ab3-8e75-6edd7303208d")
-    static let notification3 = CBUUID(string: "7170fd5a-56d9-4c19-b043-7a7047d8e1a0")
-    static let notificationXService = CBUUID(string: "4e941240-d01d-46b9-a5ea-67636806830b")
-    static let ssid = CBUUID(string: "bf6dc9cf-3606-4ec9-a4c8-d77576e93ea4")
-    static let password = CBUUID(string: "e809256a-915c-4967-92e8-53b7d4cad213")
-    static let notification5 = CBUUID(string: "75823784-fbb7-4b71-abae-cd9a34072e3c")
-    static let notification7 = CBUUID(string: "aab609c4-94dd-4d89-bc60-665d5090b828")
-    static let notification8 = CBUUID(string: "2a125640-706d-4dd1-b420-c0f4ab93c361")
-    static let notification9 = CBUUID(string: "82a9f452-c5ce-4ef5-8203-3fc9a47f8171")
-    static let notification10 = CBUUID(string: "deef7187-3f43-4364-9e22-11a8c8a15951")
-    static let geotagSyncInterval = CBUUID(string: "c95d91ae-b247-4d6d-8661-7dd5d6a0f85b")
-
-    static let shutterService = CBUUID(string: "6514eb81-4e8f-458d-aa2a-e691336cdfac")
-    // XApp calls this FUNCTION_LAUNCH_REQUEST. For picture import it sends
-    // FunctionLaunchRequestType.InCameraViewIng (value 3), not RemoteShooting
-    // (value 4). The separate FB15... AP_LAUNCH_REQUEST characteristic is
-    // exposed by the camera, but XApp 2.7.6 does not write it in this flow.
-    static let functionLaunchRequest = CBUUID(string: "600655e6-3637-42f1-8fb2-44efc5c63b13")
 }
 
 private enum PairMode: String, Codable {
@@ -339,6 +319,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     private var wifiSSID: String?
     private var wifiPassword: String?
     private var wifiReadyReceived = false
+    private var launch = CameraWiFiLaunch()
     private var printedWiFiInstructions = false
     private var wifiJoinTimer: Timer?
     private var wifiJoinAttempts = 0
@@ -356,6 +337,10 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     private var ptpAttempt = 0
     private var finishing = false
     private var signals: [DispatchSourceSignal] = []
+
+    private func milestone(_ event: LinkEvent) {
+        if options.command == .session { logger.terminalOnly("FUJI_LINK " + event.rawValue) }
+    }
 
     private var isHandoffWorkflow: Bool {
         options.command == .handoff || options.isAutomatedPTPWorkflow
@@ -396,9 +381,11 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         switch central.state {
         case .poweredOn:
-            if isHandoffWorkflow {
+            guard selectedPeripheral == nil else { return }
+            if isHandoffWorkflow && !options.pairNew {
                 reconnectSavedCamera()
             } else {
+                milestone(.scan)
                 logger.log("Bluetooth is ready. Scanning for Fujifilm advertisements...")
                 central.scanForPeripherals(
                     withServices: nil,
@@ -443,6 +430,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     }
 
     private func connectSavedPeripheral(_ peripheral: CBPeripheral) {
+        milestone(.link)
         bleReconnectAttempts += 1
         logger.log(
             "Reconnecting to saved camera \(selectedName) " +
@@ -490,12 +478,13 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             }
         }
 
-        guard options.command == .pair, selectedPeripheral == nil else { return }
+        guard options.command == .pair || (options.pairNew && secure), selectedPeripheral == nil else { return }
         selectedPeripheral = peripheral
         selectedName = name
         manufacturerData = data
         central.stopScan()
         peripheral.delegate = self
+        milestone(.link)
         logger.log("Connecting to \(name)...")
         central.connect(
             peripheral,
@@ -504,6 +493,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        milestone(.services)
         logger.log("BLE connection established. Discovering GATT services...")
         stage = .discovering
         peripheral.discoverServices(nil)
@@ -514,6 +504,10 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         didFailToConnect peripheral: CBPeripheral,
         error: Error?
     ) {
+        guard savedPairing != nil else {
+            fail("Could not connect. Leave PAIRING open on the camera and try again.")
+            return
+        }
         if isHandoffWorkflow, bleReconnectAttempts < maximumBleReconnectAttempts {
             logger.log(
                 "BLE reconnect failed: \(error?.localizedDescription ?? "unknown error"). " +
@@ -613,10 +607,12 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
                 return
             }
             stage = .readingSecureStatus
-            if isHandoffWorkflow {
+            if savedPairing != nil {
+                milestone(.refresh)
                 logger.log("Saved secure pairing selected. Refreshing the Fuji app session...")
             } else {
                 logger.log("Secure pairing selected.")
+                milestone(.confirm)
                 logger.log("macOS can now show a Bluetooth numeric-confirmation prompt. Confirm the same number on the Mac and camera.")
             }
             peripheral.readValue(for: status)
@@ -643,6 +639,12 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         didUpdateValueFor characteristic: CBCharacteristic,
         error: Error?
     ) {
+        if options.command == .session, characteristic.uuid == FujiUUID.stateErrorDetails {
+            // CoreBluetooth may leave the previous value in place on failure.
+            let bytes = error == nil ? [UInt8](characteristic.value ?? Data()) : []
+            handleLaunch(launch.detail(bytes), on: peripheral)
+            return
+        }
         if let error {
             fail("Read from \(characteristic.uuid) failed: \(error.localizedDescription)")
             return
@@ -695,6 +697,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
                 logger.terminalOnly("Camera WiFi password: \(password)")
             }
             if options.isAutomatedPTPWorkflow {
+                milestone(.ap_start)
                 stage = .joiningWiFi
                 logger.log(
                     "Launching the camera AP immediately. macOS networksetup cannot queue " +
@@ -740,8 +743,14 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
                 }
                 completePairingIfReady()
             } else if isHandoffWorkflow,
+                      stage == .writingWiFiRequest || stage == .waitingForWiFi ||
+                      stage == .readingWiFiPassword && !options.joinWiFi || wifiReadyReceived,
                       characteristic.uuid == FujiUUID.indication1,
                       !bytes.isEmpty {
+                if options.command == .session && !wifiReadyReceived {
+                    handleLaunch(launch.indication(bytes), on: peripheral)
+                    return
+                }
                 if bytes[0] == 0x00 {
                     if wifiReadyReceived {
                         logger.log("The camera reported that its WiFi access point is no longer ready.")
@@ -752,6 +761,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
                         )
                     }
                 } else {
+                    if !wifiReadyReceived { milestone(.ap_ready) }
                     wifiReadyReceived = true
                     logger.log("The camera reported that WiFi is ready.")
                     if stage == .waitingForWiFi {
@@ -792,7 +802,9 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             if options.joinWiFi {
                 stage = .waitingForWiFi
                 logger.log("WiFi function request accepted; waiting for the camera WiFi-ready indication.")
-                if wifiReadyReceived {
+                if options.command == .session {
+                    handleLaunch(launch.writeAccepted(), on: peripheral)
+                } else if wifiReadyReceived {
                     holdReadyWiFiSession()
                 }
                 return
@@ -884,6 +896,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             beginWiFiHandoff()
             return
         }
+        milestone(.register)
         stage = .waitingForCamera
         logger.log(
             "The Bluetooth bond and Fuji client-name writes succeeded. " +
@@ -905,6 +918,14 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
               pendingSubscriptions.isEmpty,
               stage == .subscribing || stage == .waitingForCamera else { return }
         if isHandoffWorkflow {
+            if options.pairNew {
+                guard let peripheral = selectedPeripheral, let pairMode,
+                      savePairing(peripheral: peripheral, mode: pairMode) else {
+                    fail("Cannot save the camera registration on this Mac.")
+                    return
+                }
+                logger.log("Bluetooth pairing exchange completed successfully.")
+            }
             beginWiFiHandoff()
         } else {
             completePairing()
@@ -919,9 +940,48 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             fail("The camera is missing a characteristic required for WiFi handoff.")
             return
         }
+        milestone(.network_read)
         stage = .readingSSID
         logger.log("Fuji app session is active. Reading the camera WiFi network name...")
         peripheral.readValue(for: ssid)
+    }
+
+    private func handleLaunch(_ action: CameraWiFiLaunch.Action, on peripheral: CBPeripheral) {
+        guard !finishing, stage == .waitingForWiFi || stage == .writingWiFiRequest else { return }
+        switch action {
+        case .wait: break
+        case .readDetail:
+            milestone(.ap_rejected)
+            guard let detail = characteristic(FujiUUID.stateErrorDetails), detail.properties.contains(.read) else {
+                handleLaunch(launch.detail([]), on: peripheral)
+                return
+            }
+            peripheral.readValue(for: detail)
+        case .delayRetry:
+            milestone(.ap_busy)
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(200)) { [weak self] in
+                guard let self, !self.finishing, self.stage == .waitingForWiFi else { return }
+                self.handleLaunch(self.launch.retryDue(), on: peripheral)
+            }
+        case .sendRetry:
+            milestone(.ap_retry)
+            stage = .joiningWiFi
+            sendWiFiFunctionRequest(on: peripheral)
+        case .join:
+            milestone(.ap_ready)
+            wifiReadyReceived = true
+            holdReadyWiFiSession()
+        case .reserved:
+            milestone(.ap_reserved)
+            fail("Camera Wi-Fi is reserved for another transfer. Finish it before connecting.")
+        case .refused(let code):
+            let reason = code.map { " (code \($0))" } ?? ""
+            if code == 2 || code == 3 {
+                fail("Camera still busy. Return to shooting mode and try again.")
+            } else {
+                fail("Camera Wi-Fi did not start\(reason). Return to shooting mode and try again.")
+            }
+        }
     }
 
     private func holdReadyWiFiSession() {
@@ -1035,15 +1095,18 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
                 } else if self.options.command == .download,
                           Date().timeIntervalSince(attemptStartedAt) >= 2 {
                     self.fail("The selected-original download failed after PTP/IP started.")
-                } else if self.options.command == .session {
+                } else if self.options.command == .session &&
+                            (completed.terminationReason != .exit || completed.terminationStatus != 75) {
                     self.fail("The camera session ended. Reconnect explicitly; commands were not replayed.")
                 } else if Date() >= deadline {
                     self.fail("PTP/IP did not become ready before the retry window expired.")
                 } else {
-                    self.logger.log("PTP/IP is not ready yet; retrying in 0.5 seconds.")
+                    // Only the session path guarantees a pre-PTP failure here.
+                    let delay = self.options.command == .session && self.ptpAttempt < 22 ? 0.2 : 0.5
+                    self.logger.log("Waiting for PTP/IP, next attempt in \(delay) seconds.")
                     self.ptpRetryTimer?.invalidate()
                     self.ptpRetryTimer = Timer.scheduledTimer(
-                        withTimeInterval: 0.5,
+                        withTimeInterval: delay,
                         repeats: false
                     ) { [weak self] _ in
                         self?.runPTPAttempt()
@@ -1069,6 +1132,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
               let ssid = wifiSSID,
               let password = wifiPassword else { return }
 
+        milestone(.wifi_join)
         readyAssociationAttempts += 1
         let attempt = readyAssociationAttempts
         logger.log(
@@ -1099,7 +1163,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
                     self.runPTPAttempt()
                 }
             } catch {
-                DispatchQueue.main.async {
+                DispatchQueue.main.async { [self] in
                     guard self.stage == .associatingReadyWiFi else { return }
                     self.logger.log("Post-ready WiFi association attempt \(attempt) failed: \(error.localizedDescription)")
                     if attempt >= self.maximumReadyAssociationAttempts {
@@ -1180,7 +1244,7 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
                     completion()
                 }
             } catch {
-                DispatchQueue.main.async {
+                DispatchQueue.main.async { [self] in
                     guard self.stage == .joiningWiFi else { return }
                     self.logger.log("macOS WiFi join attempt \(attempt) failed: \(error.localizedDescription)")
                     if attempt >= self.maximumWiFiJoinAttempts {
@@ -1248,13 +1312,16 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
             return
         }
         stage = .complete
-        savePairing(peripheral: peripheral, mode: pairMode)
+        guard savePairing(peripheral: peripheral, mode: pairMode) else {
+            fail("Cannot save reconnect state.")
+            return
+        }
         logger.log("Bluetooth pairing exchange completed successfully.")
         logger.log("Saved reconnect state to \(options.statePath).")
         finish(status: 0)
     }
 
-    private func savePairing(peripheral: CBPeripheral, mode: PairMode) {
+    private func savePairing(peripheral: CBPeripheral, mode: PairMode) -> Bool {
         let formatter = ISO8601DateFormatter()
         let state = SavedPairing(
             peripheralIdentifier: peripheral.identifier.uuidString,
@@ -1266,13 +1333,25 @@ private final class FujiBluetoothProbe: NSObject, CBCentralManagerDelegate, CBPe
         )
         guard let data = try? JSONEncoder().encode(state) else {
             logger.log("Warning: could not encode reconnect state.")
-            return
+            return false
         }
         do {
-            try data.write(to: URL(fileURLWithPath: options.statePath), options: .atomic)
+            let target = URL(fileURLWithPath: options.statePath)
+            if options.pairNew {
+                // Publish a complete registration, never replace another camera.
+                let temp = target.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
+                try data.write(to: temp, options: .withoutOverwriting)
+                defer { try? FileManager.default.removeItem(at: temp) }
+                try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temp.path)
+                try FileManager.default.linkItem(at: temp, to: target)
+            } else {
+                try data.write(to: target, options: .atomic)
+            }
             chmod(options.statePath, S_IRUSR | S_IWUSR)
+            return true
         } catch {
             logger.log("Warning: could not save reconnect state: \(error.localizedDescription)")
+            return false
         }
     }
 

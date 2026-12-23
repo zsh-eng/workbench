@@ -20,7 +20,10 @@ xcrun swiftc \
     -Xlinker __TEXT \
     -Xlinker __info_plist \
     -Xlinker "$info_plist" \
+    "$repo_root/tools/fuji-bt-probe/CameraWiFiLaunch.swift" \
     "$source_file" \
+    "$repo_root/tools/fuji-gallery-app/ConnectionTrace.swift" \
+    "$repo_root/tools/fuji-bt-probe/FujiUUID.swift" \
     -o "$output_file"
 
 codesign --force --sign - --identifier local.libfuji.bluetooth-probe "$output_file"

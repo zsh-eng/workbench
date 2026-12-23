@@ -1,4 +1,7 @@
 #include "gallery_session.h"
+#ifdef NDEBUG
+#undef NDEBUG
+#endif
 #include <assert.h>
 #include <stdlib.h>
 #include <stdio.h>

@@ -11,7 +11,11 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>Fuji Gallery</string>
+    <string>Frame Link</string>
+    <key>CFBundleIconFile</key>
+    <string>FrameLink.icns</string>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Read previews and selected JPEGs directly from your camera.</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
@@ -21,7 +25,7 @@
     <key>LSMinimumSystemVersion</key>
     <string>13.0</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>Fuji Gallery uses Bluetooth to ask the paired camera to start picture-import Wi-Fi.</string>
+    <string>Frame Link pairs with your camera and requests its photo network.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSPrincipalClass</key>

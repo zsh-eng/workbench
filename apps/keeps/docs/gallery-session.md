@@ -1,12 +1,12 @@
 # Persistent gallery prototype: implementation and test handover
 
-Updated 13 September 2026. This is the implementation record for the
+This is the macOS implementation record. See also the [iPhone prototype](iphone.md) and the
 [practical photo-browser guide](practical-photo-browser-guide.md).
 
 The app now browses and downloads through one PTP session. It does not start
-the camera connection when the app opens. The new workflow has passed offline
-tests. **It has not yet been tested with the X-T30 III.** Earlier successful
-camera tests used the batch commands, not this persistent command channel.
+the camera connection when the app opens. One persistent X-T30 III run loaded
+204 previews. The latest changes to Wi-Fi launch, cached preview reuse and
+HD transfers have passed offline tests. See [timings and next tests](camera-speed.md).
 
 ## 1. Try the UI without the camera
 
@@ -17,8 +17,8 @@ bash scripts/build-gallery-app.sh
 open -n build/FujiGallery.app --args --demo
 ```
 
-Select **Start Simulation**. Scroll down, select two loaded frames, then select
-**Simulate Download**. The demo has 240 generated frames. It uses the same
+Select **Start demo**. Scroll down, select two loaded frames, then select
+**Simulate import**. The demo has 240 generated frames. It uses the same
 event decoder, request queue, and UI as the camera path. It does not start a
 radio, read pairing credentials, or write an original to Downloads. Its cache
 is separate: `~/Library/Application Support/FujiGalleryPrototype-Demo`.
@@ -34,19 +34,27 @@ test of the actual session worker and local file operations.
 | Connection | One helper owns BLE setup and one PTP child. The app sends commands to that child through the helper's standard input. |
 | State | Separate messages for TCP connect, PTP initialization, session open, camera-access wait, gallery setup, and object-list read. |
 | Object list | The persistent path reads D621 and validates its count and actual handles. It does not invent handles `1…N`. |
-| Empty card | An empty, valid handle list produces **Card Empty**. A missing or malformed list produces an error. |
+| Empty card | An empty, valid handle list produces **No photos on this card**. A missing or malformed list produces an error. |
 | Preview loading | One request at a time. Load visible items, then a small nearby window. A download takes priority after the current request ends. |
 | Scrolling | SwiftUI creates grid views lazily. Their appearance events guide the camera queue. These events are an estimate of visibility. |
 | Cache | Each connection gets a new directory. Publish the metadata manifest atomically as previews arrive. Existing generation files are not overwritten. |
 | Selection | Local IDs are separate from camera handles. Clear selections on disconnect or reconnect. Only verified, known-size JPEG entries are selectable. |
 | Download | Re-read metadata before transfer and inside the download helper. Reject a changed identity. Verify the byte count before publishing the final filename. |
-| Progress | Ease the bar toward confirmed progress over 0.45 seconds. Fade new thumbnails over 0.3 seconds. Respect Reduce Motion. |
+| Progress | Ease the bar toward confirmed progress over 0.35 seconds. Fade new thumbnails over 0.22 seconds. Respect Reduce Motion. |
 | Disconnect | An idle session can close normally. Cancellation during an operation terminates the owned worker; the helper reaps it. No automatic command replay. |
 
-The cache is an offline view, not proof that an old handle still names the same
-photo. The app keeps the old grid during connection setup. When D621 succeeds,
-it replaces the live grid with placeholders for that session. It does not yet
-reconcile old and new thumbnails across sessions.
+The app keeps the old grid during connection setup. When D621 succeeds,
+it creates placeholders for that session. It fetches the first handle live.
+For later cached JPEGs, `check` reads fresh metadata. Reuse requires matching
+handle, name, capture time, gallery size, dimensions, format, orientation and
+an existing preview file. A miss falls back to `thumb`. The camera reported
+one common size for all 204 entries, so size alone has little value.
+
+The lightbox gives priority to previews within three frames on either side.
+With Auto HD enabled, `focus` fetches a single temporary original after an
+850 ms pause. A subsequent `download` for that photo rechecks live metadata
+and copies the temporary bytes locally. A new focus transfer replaces that
+file. Both operations share a single serial worker.
 
 The grid preserves the camera's returned order. It does **not** label this order
 as newest-first. Date sorting and filtered pagination need a separate change.
@@ -57,7 +65,7 @@ as newest-first. Date sorting and filtered pagination need a separate change.
 SwiftUI
    | user intent + visible items
    v
-GalleryController ─── incremental local cache + session log
+GalleryController ─── incremental local cache + connection trace
    |
    | one command with one request ID
    v
@@ -88,10 +96,13 @@ match the active request. Only one PTP operation can be active.
 
 ## 4. File safety and the limits of identity checks
 
-For each selected JPEG, compare filename, capture time, format, size, width,
-and height with the metadata observed during preview loading. Check again
-after the full-size transfer setting is applied. A mismatch stops the session
-and requires a new selection.
+Compare storage ID, filename, capture time, format, width and height on both
+reads. Compare the size only while still in gallery mode. After D226 changes
+to 2, take the original length from the new metadata. The X-T30 III cache
+reported 167,936 bytes for all 33 entries. Two originals were over 12 MB each.
+Restore D226 to 0 before the next gallery operation. Validate that reset on
+hardware. Progress gives each selected file equal weight and tracks real bytes
+inside that file. Total bytes for the selection are unknown in advance.
 
 This is a conservative check, not a unique SD-card identifier. Two different
 files with identical metadata can still match. Do not claim complete card-swap
@@ -143,54 +154,30 @@ The CLI's hard deadline closes its sockets through process exit. It does not
 promise a graceful camera-side PTP close. The camera may need a new handoff.
 The app does not send speculative keepalive operations.
 
-The session workflow does not automatically retry a failed PTP process, even
-if the failure happens during TCP connect. This avoids uncertain command
-replay, but AP-to-PTP readiness timing still needs a camera test. If that test
-shows early TCP refusal, add a bounded retry **before** PTP initialization.
-Do not retry the complete session or download as a general fallback.
+The session CLI reserves exit 75 for a failed TCP connect. The helper can
+retry that case during its 20-second startup window. After the first PTP
+packet it never launches a replacement session to replay commands.
 
 Disconnecting does not itself restore the Mac's previous Wi-Fi network. No
 network restoration code was added. A different active network interface can
 remain a separate OS route; this implementation does not configure one.
 
-## 6. Logs and small performance measurements
+## 6. Connection timing
 
-The production app uses:
-
-```text
-~/Library/Application Support/FujiGalleryPrototype/
-    gallery-cache/
-        gallery.json
-        generations/<session UUID>/<handle>.jpg
-    session-logs/<session UUID>.log
-    probe-logs/...
-```
-
-The app log records elapsed time, generation, command IDs, structured replies,
-connection-phase lines, and the helper's attempt-log path. It records milestones
-for session readiness, first preview, selection saved, and session end. The
-helper and CLI retain their existing attempt logs. Logs can contain filenames
-and paths. BLE attempt logs can also contain network credentials; do not commit
-or share them without review.
-
-For the next camera test, measure:
-
-- Connect click to session-ready, and to first preview.
-- Previews fetched before the user scrolls. Compare with the visible count.
-- Bytes received per second during a selected-original transfer.
-- Cancel click to worker exit.
-
-There are no new camera speed results from this implementation session.
+[Connection traces](connection-tracing.md) are recorded automatically.
+The app stores a rolling 30 attempts in the Traces directory alongside
+gallery-cache and pairing.json. Earlier session-logs and probe-logs may
+contain personal information. Keep those local. The standalone CLI still
+writes its own diagnostic logs.
 
 ## 7. Offline checks and the next camera test
 
 Run the focused checks without switching on the camera:
 
 ```sh
-cmake --build build
-ctest --test-dir build --output-on-failure
-python3 scripts/test-gallery-session.py
 bash scripts/test-gallery-app.sh
+ctest --test-dir build/mac-worker --output-on-failure
+FUJI_BUILD_DIR=build/mac-worker python3 scripts/test-gallery-session.py
 bash scripts/build-gallery-app.sh
 codesign --verify --deep --strict build/FujiGallery.app
 ```
@@ -207,15 +194,15 @@ previews, scrolling, selection, transfer progress, and disconnect.
 When the camera is available, run only one camera client:
 
 1. Quit the demo first, then open the app normally: `open build/FujiGallery.app`.
-   The normal app must not say **Offline Simulation**.
-2. Switch the paired X-T30 III on. Select **Connect Camera**.
+   The normal app must not say **Demo**.
+2. Switch the paired X-T30 III on. Select **Connect**.
 3. Confirm a D621 handle list and a first preview. Stop on an error and inspect
    the named phase. Do not start another reverse-engineering sweep.
 4. Scroll. Check that frames arrive without a second BLE or Wi-Fi setup.
 5. Select two loaded JPEGs. Download them. Open both files from Downloads.
    Check dimensions and file sizes against a trusted original.
 6. Select another frame and download it without reconnecting.
-7. Select **Disconnect / Cancel**. Check that no helper remains active.
+7. Select **Disconnect**. Check that no helper remains active.
 8. In a separate, deliberate test, reconnect with an empty card. Test a card
    change only after saving the first run's logs.
 
@@ -238,7 +225,7 @@ creates fresh directories and prevents duplicate thumbnail requests for you.
 
 ## 8. Deliberately deferred
 
-Cross-session photo reconciliation, SD-card fingerprints, filtered date-window
+Stable SD-card fingerprints, filtered date-window
 pagination, date sorting, automatic cache pruning, background iOS transfer,
 RAW and movies, automatic Wi-Fi restoration, and measured camera speed tuning.
 The persistent path currently rejects malformed/unsupported D621 replies. The

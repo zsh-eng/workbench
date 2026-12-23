@@ -69,6 +69,8 @@ fujipriv_t *fuji_get(struct PtpRuntime *r);
 /// Caller must wrap this in a mutex lock. Once returns, r->data will hold the thumb
 /// with bounds set by `offset` and `length`
 int fuji_get_thumb(struct PtpRuntime *r, int handle, unsigned int *offset, unsigned int *length);
+// Call immediately after a successful GetObjectInfo for the same handle.
+int fuji_get_thumb_after_info(struct PtpRuntime *r, int handle, unsigned int *offset, unsigned int *length);
 
 /// @brief Shut down a connection with an error code from struct PtpGeneralError. reason can be NULL. code can be zero for intentional disconnect
 /// @note Not a part of camlib
@@ -88,6 +90,8 @@ int fuji_reset_ptp(struct PtpRuntime *r);
 /// @brief Starts connection and configures everything for image gallery
 /// fuji_config_image_gallery should not be called after this
 int fuji_setup(struct PtpRuntime *r, const char *client_name);
+/// For persistent sessions that immediately read and validate their own D621 list.
+int fuji_setup_gallery_session(struct PtpRuntime *r, const char *client_name);
 
 /// @brief Perform REQ/ACK for PTP/IP connection
 int ptpip_fuji_connect_handshake(struct PtpRuntime *r, const char *device_name, struct PtpFujiInitResp *resp);
