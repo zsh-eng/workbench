@@ -1,11 +1,7 @@
 import { HandUnderline } from "@/components/HandUnderline";
-import { PenMark } from "@/components/PenMark";
+import { PrinterMark } from "@/components/PrinterMark";
 import { cn } from "@/lib/utils";
 
-/**
- * The Library with no books: the icon, drawn in ink over its band, and the
- * one action, underlined by the pen, with a hand that points at it.
- */
 export function EmptyLibrary({
   onChooseFiles,
   disabled = false,
@@ -22,7 +18,7 @@ export function EmptyLibrary({
         className,
       )}
     >
-      <PenMark mark="icon" strokeWidth={5} className="w-24" />
+      <PrinterMark mark="book" selected className="w-16" />
       <p className="mt-6 font-serif text-[26px] leading-tight md:text-[34px]">
         Your library is empty
       </p>
@@ -30,7 +26,7 @@ export function EmptyLibrary({
         Drop EPUB files anywhere on this page, or add them from your files.
       </p>
       <div className="mt-5 flex items-center gap-3">
-        <PenMark mark="manicule" strokeWidth={6.5} className="w-[46px]" />
+        <PrinterMark mark="pointer" className="w-10" />
         <button
           type="button"
           onClick={onChooseFiles}

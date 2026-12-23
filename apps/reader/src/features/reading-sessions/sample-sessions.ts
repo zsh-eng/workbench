@@ -142,6 +142,7 @@ export function useSessionsSource() {
   const source = showSample ? sample : query;
   return {
     data: showSample ? sample.data?.data : query.data,
+    dataUpdatedAt: source.dataUpdatedAt,
     isLoading: source.isLoading,
     error: source.error,
     /** Covers for the sample books, which have no files to read covers from. */
