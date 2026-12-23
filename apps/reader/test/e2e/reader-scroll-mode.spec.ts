@@ -28,7 +28,11 @@ async function showChrome(page: Page) {
     (await tools.count()) > 0 &&
     (await tools.evaluate((element) => {
       const rect = element.getBoundingClientRect();
-      return rect.top > 0 && rect.height > 0;
+      return (
+        !!element.closest("[data-reader-bar-shown]") &&
+        rect.top > 0 &&
+        rect.height > 0
+      );
     }));
   // A tap toggles the chrome; wait for each one to land before another.
   for (let attempt = 0; attempt < 4 && !(await shown()); attempt++) {
@@ -453,7 +457,7 @@ async function clearSelection(page: Page) {
 
 const SPILL_TAB = "[data-reader-spill-tab]";
 
-/** A reader without Debug mode: Scroll is offered; the pull is not. */
+/** The regular reader with Debug mode off. */
 const withoutDebugMode = (page: Page) =>
   page.addInitScript(() =>
     localStorage.setItem("reader-debug-enabled-v1", "false"),
@@ -516,7 +520,7 @@ test("A selection cut by a page break offers the rest of the sentence, clear of 
     // It names what it does and quotes the words on the other page.
     await expect(tab).toHaveAccessibleName(
       edge === "last"
-        ? /^Continue selection onto page \d+: “.+”$/
+        ? /^Extend selection to page \d+: “.+”$/
         : /^Extend selection back to page \d+: “.+”$/,
     );
     await expect.poll(() => clearOfEachOther(page, ISLAND_TOOLS)).toBe(true);
@@ -528,7 +532,7 @@ test("A selection cut by a page break offers the rest of the sentence, clear of 
   await expect(tab).toHaveCount(0);
 });
 
-test("The spill tab finishes the sentence on the next page, and the highlight returns to pages where it ends", async ({
+test("Extend selection finishes the sentence on the next page, and the highlight returns to pages where it ends", async ({
   page,
   localBook,
 }) => {
@@ -544,8 +548,7 @@ test("The spill tab finishes the sentence on the next page, and the highlight re
   const beyond = (await tab.getAttribute("aria-label"))!.match(/“(.+)”$/)![1]!;
   await tab.tap();
 
-  // The column takes the selection and grows it over the break to the end
-  // of the sentence, with the tools back for it.
+  // The full sentence is selected as the column appears.
   await expect(page.locator(SETTLED_STAGE)).toHaveCount(1);
   await expect
     .poll(async () =>
@@ -597,6 +600,11 @@ test("Without Debug, a temporary visit leaves no Scroll layout behind and Appear
     await page.evaluate(() => localStorage.getItem("reader-reading-mode-v1")),
   ).not.toBe("scroll");
 
+  // At startup the header shows until the page is ready. Let it leave
+  // before testing the tap that brings it back.
+  await expect(
+    page.locator('[data-reader-header="mobile"]'),
+  ).not.toBeInViewport();
   // Appearance's Page offers Pages or Scroll, and Scroll reads the
   // chapter as one column.
   await enterScroll(page);
@@ -697,6 +705,63 @@ test.describe("on a desktop", () => {
     // The page went to the spread's first place, beside the next page.
     const slots = page.locator(`${CURRENT_SPREAD} [data-reader-page-slot]`);
     await expect(slots).toHaveCount(2);
+  });
+
+  test("Extending beyond a spread keeps the selection from the facing page", async ({
+    page,
+    localBook,
+  }) => {
+    await withoutDebugMode(page);
+    await openLocalBook(page, localBook.id);
+    for (let index = 0; index < 3; index++) await nextSpread(page);
+    let original = "";
+    let bookText = "";
+    await selectAndRelease(page, async () => {
+      [original, bookText] = await page
+        .locator(CURRENT_SPREAD)
+        .evaluate((spread) => {
+          const slots = spread.querySelectorAll("[data-reader-page-slot]");
+          const lines = (slot: Element) =>
+            slot.querySelectorAll("p[data-reader-block-id] > span");
+          const left = lines(slots[0]!);
+          const right = lines(slots[1]!);
+          const range = document.createRange();
+          range.setStart(left[0]!, 0);
+          range.setEndAfter(right[right.length - 1]!);
+          const selection = getSelection()!;
+          selection.removeAllRanges();
+          selection.addRange(range);
+          // Justification adds a printed hyphen at some line breaks.
+          // Keep the book's own hyphens when checking the saved passage.
+          const text = [...left, ...right]
+            .map((line) => {
+              const printed = line.textContent ?? "";
+              return line.hasAttribute("data-reader-hyphen")
+                ? printed.replace(/-$/, "")
+                : printed;
+            })
+            .join("");
+          return [selection.toString(), text] as const;
+        });
+    });
+    const cue = page.locator(SPILL_TAB);
+    const beyond = (await cue.getAttribute("aria-label"))!.match(
+      /“(.+)”$/,
+    )![1]!;
+    await cue.click();
+    await expect(page.locator(SETTLED_STAGE)).toBeVisible();
+    const expected = letters(original + beyond);
+    expect(letters(await page.evaluate(() => getSelection()!.toString()))).toBe(
+      expected,
+    );
+    await page.getByRole("button", { name: "Highlight with yellow" }).click();
+    await expect
+      .poll(async () =>
+        letters(
+          (await savedHighlights(page, localBook.id))[0]?.selectedText ?? "",
+        ),
+      )
+      .toBe(letters(bookText + beyond));
   });
 
   test("Only the spread's outer edges offer the spill tab, clear of the highlight pill", async ({

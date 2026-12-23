@@ -39,16 +39,13 @@ export function SpillTab({
   const [pull, setPull] = useState(0);
   const press = useRef<{ id: number; y: number; moved: boolean } | null>(null);
 
-  // Under the cut and clear of the handle's knob, as wide as its words:
-  // a tab, not a bar. At the foot it hangs from the cut leftwards, at the
-  // head it stands on the cut and runs right.
-  const anchor = foot
-    ? cut.right - HANDLE_CLEARANCE_PX
-    : cut.left + HANDLE_CLEARANCE_PX;
-  const maxWidth = Math.min(
-    MAX_WIDTH_PX,
-    foot ? anchor - page.left : page.right - anchor,
-  );
+  // A short selection can end close to the left margin. Keep the preview
+  // clear of the handle by opening to its right when it won't fit on the left.
+  const handle = foot ? cut.right : cut.left;
+  const leftRoom = handle - page.left - HANDLE_CLEARANCE_PX;
+  const rightRoom = page.right - handle - HANDLE_CLEARANCE_PX;
+  const opensLeft = foot && (leftRoom >= MIN_WIDTH_PX || leftRoom >= rightRoom);
+  const maxWidth = Math.min(MAX_WIDTH_PX, opensLeft ? leftRoom : rightRoom);
   const minWidth = Math.min(
     maxWidth,
     Math.max(MIN_WIDTH_PX, cut.right - cut.left - HANDLE_CLEARANCE_PX),
@@ -122,7 +119,9 @@ export function SpillTab({
           : "flex-row-reverse rounded-t-[11px] rounded-b-[3px]",
       )}
       style={{
-        ...(foot ? { right: viewportWidth - anchor } : { left: anchor }),
+        ...(opensLeft
+          ? { right: viewportWidth - handle + HANDLE_CLEARANCE_PX }
+          : { left: handle + HANDLE_CLEARANCE_PX }),
         top,
         width: "max-content",
         minWidth,

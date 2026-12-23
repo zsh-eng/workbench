@@ -100,6 +100,8 @@ Appearance → Layout → Reading view chooses Pages or Scroll, for every book o
 
 On touch screens, drag up past the progress preview and release to scroll. Choose **Switch back** in the toast to return to pages at the current passage.
 
+Select text on the last line and tap **Extend selection**. Reader selects through the next sentence boundary in one step and moves the passage into view. A saved mark returns to the page where it ends. Dismissing the selection returns to the original page. Both layouts use the same pen and mark. Debug tools also offer the small tab and handle drag for comparison.
+
 - The engine builds the column from the chapter's paged layout (`shared/layout-column.ts`), so lines break exactly as on the pages. Each page's start is a column offset, and its anchor comes from `pickAnchorForPage`.
 - `ScrollStage` positions rows at exact offsets and mounts only the rows near the view. Long blocks split into chunks of 8 lines. The rows of a text selection stay mounted.
 - Pages → Scroll opens at the current page's offset. Scroll → Pages snaps to the page at the reading line, one third of the way down the screen. An immediate **Switch back** undoes the pull and restores the original page. In a two-page spread the page also slides to its place on the left, and the column fades out so the facing page fades in.

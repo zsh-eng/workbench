@@ -926,11 +926,52 @@ function parseChapterHtmlInternal(
     tables: options.tables === true,
   };
 
+  // Outside a paragraph each loose text node becomes its own block. Reader
+  // can split that node into text and marks. Keep those siblings together
+  // so adding ink changes neither the block IDs nor the line breaks.
+  function isLooseText(node: Node): boolean {
+    return (
+      node.nodeType === Node.TEXT_NODE ||
+      (node instanceof Element && node.matches("mark[data-highlight-id]"))
+    );
+  }
+
   function walkChildren(nodes: Node[], pendingTargets: string[]): WalkResult {
     const blocks: Block[] = [];
     let remainingTargets = [...pendingTargets];
 
-    for (const child of nodes) {
+    for (let i = 0; i < nodes.length; ) {
+      const child = nodes[i]!;
+      if (isLooseText(child)) {
+        const start = i;
+        const blockStart = context.currentCanonicalOffset;
+        let visible = false;
+        do {
+          const text = nodes[i++]!.textContent ?? "";
+          context.currentCanonicalOffset += text.length;
+          visible ||= !!text.trim();
+        } while (i < nodes.length && isLooseText(nodes[i]!));
+        if (!visible) continue;
+
+        const paragraph = document.createElement("p");
+        for (let j = start; j < i; j++)
+          paragraph.appendChild(nodes[j]!.cloneNode(true));
+        const block = createTextBlock(
+          paragraph,
+          "p",
+          `text-${context.counter.value++}`,
+          remainingTargets,
+          context.publisherStyleResolver,
+          context.bookPageBreakHintResolver,
+        );
+        if (block) {
+          recordBlockStart(context, block.id, blockStart);
+          blocks.push(block);
+          remainingTargets = [];
+        }
+        continue;
+      }
+      i++;
       const result = walk(child, remainingTargets);
       blocks.push(...result.blocks);
       remainingTargets = result.remainingTargets;
@@ -947,32 +988,6 @@ function parseChapterHtmlInternal(
   }
 
   function walk(node: Node, pendingTargets: string[] = []): WalkResult {
-    if (node.nodeType === Node.TEXT_NODE) {
-      const text = node.textContent ?? "";
-      const blockStart = context.currentCanonicalOffset;
-      context.currentCanonicalOffset += text.length;
-      if (!text.trim()) {
-        return { blocks: [], remainingTargets: [...pendingTargets] };
-      }
-
-      const p = document.createElement("p");
-      p.textContent = text;
-      const block = createTextBlock(
-        p,
-        "p",
-        `text-${context.counter.value++}`,
-        pendingTargets,
-        context.publisherStyleResolver,
-        context.bookPageBreakHintResolver,
-      );
-      if (block) {
-        recordBlockStart(context, block.id, blockStart);
-      }
-      return block
-        ? { blocks: [block], remainingTargets: [] }
-        : { blocks: [], remainingTargets: [...pendingTargets] };
-    }
-
     if (!(node instanceof Element)) {
       return { blocks: [], remainingTargets: [...pendingTargets] };
     }

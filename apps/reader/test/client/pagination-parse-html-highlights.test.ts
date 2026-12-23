@@ -1,7 +1,32 @@
-import { parseChapterHtml } from "@/lib/pagination-v2";
+import {
+  parseChapterHtml,
+  parseChapterHtmlWithCanonicalText,
+} from "@/lib/pagination-v2";
 import { describe, expect, it } from "vitest";
 
 describe("parseChapterHtml highlight extraction", () => {
+  it("keeps loose marked text in its original block with the same offsets", () => {
+    const chapter = (text: string) =>
+      parseChapterHtmlWithCanonicalText(
+        `<p>First</p><div id="next"><span>${text}</span></div><p>Last</p>`,
+      );
+    const before = chapter("Keep these words together.");
+    const marked = chapter(
+      'Keep <mark data-highlight-id="h1">these <mark data-highlight-id="h2">words</mark></mark> together.',
+    );
+    expect(marked.canonicalText).toEqual(before.canonicalText);
+    expect(marked.blocks).toHaveLength(3);
+    expect(marked.blocks[1]).toMatchObject({
+      targetIds: ["next"],
+      runs: [
+        { text: "Keep " },
+        { text: "these ", highlightMarks: [{ id: "h1" }] },
+        { text: "words", highlightMarks: [{ id: "h1" }, { id: "h2" }] },
+        { text: " together." },
+      ],
+    });
+  });
+
   it("preserves blockquote block tags", () => {
     const blocks = parseChapterHtml(
       "<blockquote>Quoted text for styling parity.</blockquote>",

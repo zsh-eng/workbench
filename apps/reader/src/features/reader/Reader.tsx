@@ -294,13 +294,12 @@ export function Reader() {
     annotation: {
       kind: annotationState.kind,
       resolveSelectionRange,
-      refreshSelection,
     },
     notesActive: noteViewportHeight !== null || noteComposerPresent,
   });
   useLayoutEffect(() => {
-    selectionHandedOver.current = selectAcross.onSelectionHandedOver;
-  }, [selectAcross.onSelectionHandedOver]);
+    selectionHandedOver.current = refreshSelection;
+  }, [refreshSelection]);
 
   const searchOpen = chromeState.activeReaderSheet === "search";
   // Debug mode only: `?search=` steps to the nearest match, for checks and
@@ -434,6 +433,7 @@ export function Reader() {
   const mobileAnnotationVisible =
     isMobile &&
     Boolean(
+      scrollMode.selectionVisit ||
       isCreatingHighlight ||
       activeHighlightData ||
       noteViewportHeight !== null ||
@@ -499,6 +499,7 @@ export function Reader() {
           isChromeSuppressed={isReaderInteractionSuppressed}
           scrollMode={scrollMode.scrollGestures}
           pull={scrollMode.pull}
+          onDismissSelection={isCreatingHighlight ? closeCreation : undefined}
           onDismissContentTap={
             noteViewportHeight === null &&
             !(isMobile && (isCreatingHighlight || activeHighlightData))
@@ -608,7 +609,10 @@ export function Reader() {
                       showTitles={sessionState.settings.showRunningTitles}
                       showNumbers={sessionState.settings.showPageNumbers}
                       // Numbers settle once every chapter is counted.
-                      numbersReady={sessionState.pagination.status === "ready"}
+                      numbersReady={
+                        sessionState.pagination.status === "ready" &&
+                        !selectAcross.hideFolio
+                      }
                     >
                       <div
                         className="absolute inset-0"
@@ -668,6 +672,8 @@ export function Reader() {
                     <ScrollStage
                       key={scrollMode.stageKey}
                       {...scrollMode.stage}
+                      nib={paper.nib}
+                      mark={paper.mark}
                       baseFontSize={
                         sessionState.pagination.paginationConfig.fontConfig
                           .baseSizePx
@@ -875,7 +881,7 @@ export function Reader() {
                     bookId={bookId}
                     mobileAnnotation={
                       isMobile &&
-                      ((isCreatingHighlight && !selectAcross.handingOver) ||
+                      ((isCreatingHighlight && !scrollMode.handingOver) ||
                         activeHighlightData)
                         ? {
                             identity: annotationState,
@@ -1079,7 +1085,7 @@ export function Reader() {
                       bookId={bookId}
                       highlights={sessionState.highlights}
                       isCreatingHighlight={
-                        isCreatingHighlight && !selectAcross.handingOver
+                        isCreatingHighlight && !scrollMode.handingOver
                       }
                       creationPosition={creationPosition}
                       creationCopyText={readSelectionCopyText}

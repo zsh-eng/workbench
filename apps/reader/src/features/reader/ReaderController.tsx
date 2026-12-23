@@ -39,6 +39,7 @@ interface ReaderControllerProps {
   /** Pull to scroll from pages. */
   pull?: TouchPullHandlers;
   onDismissContentTap?: () => void;
+  onDismissSelection?: () => void;
   containerRef: RefObject<HTMLElement | null>;
   topRailHeight: number;
   bottomRailHeight: number;
@@ -73,6 +74,7 @@ export function ReaderController({
   scrollMode = false,
   pull,
   onDismissContentTap,
+  onDismissSelection,
   containerRef,
   topRailHeight,
   bottomRailHeight,
@@ -107,6 +109,7 @@ export function ReaderController({
     enabled: isTouchMode && !isChromeSuppressed && !scrollMode,
     pull,
     onPrevSpread: onPrevPage,
+    onDismissSelection,
     onNextSpread: onNextPage,
     onShowChrome: showChrome,
     onHideChrome: onDismissContentTap ?? hideChrome,
@@ -118,6 +121,7 @@ export function ReaderController({
   useScrollTapChrome({
     containerRef,
     enabled: isTouchMode && !isChromeSuppressed && scrollMode,
+    onDismissSelection,
     chromeVisible: chromeVisible || Boolean(onDismissContentTap),
     onShowChrome: showChrome,
     onHideChrome: onDismissContentTap ?? hideChrome,

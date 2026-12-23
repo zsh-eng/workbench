@@ -107,6 +107,7 @@ type ScrollPhase =
     }
   | {
       kind: "closing";
+      excursion: Excursion | null;
       chapterIndex: number;
       pageIndex: number;
       animationDone: boolean;
@@ -317,6 +318,7 @@ export function useReaderScrollMode({
       const firstPage = chapterStartPages[stageColumn.chapterIndex] ?? null;
       const { pageIndex, finished } = handle.snapToPage({
         ...options,
+        returningSelection: !!phase.excursion,
         slot: (index) =>
           spreadSlotFor(columns, firstPage === null ? null : firstPage + index),
       });
@@ -335,6 +337,7 @@ export function useReaderScrollMode({
       }
       setPhase({
         kind: "closing",
+        excursion: phase.excursion,
         chapterIndex: stageColumn.chapterIndex,
         pageIndex,
         animationDone: false,
@@ -644,19 +647,12 @@ export function useReaderScrollMode({
     );
   }, []);
 
-  // A page selection moves into the column as it shows.
-  const handedOver = useRef(onSelectionHandedOver);
-  handedOver.current = onSelectionHandedOver;
-  useEffect(() => {
-    if (phase.kind !== "on" || !phase.handoff) return;
-    const handle = handleRef.current;
-    if (!handle) return;
-    handle.takeSelection({
-      ...phase.handoff,
-      onDone: () => handedOver.current?.(),
-    });
-    setPhase({ ...phase, handoff: null });
-  }, [phase]);
+  const finishSelection = useCallback(() => {
+    setPhase((current) =>
+      current.kind === "on" ? { ...current, handoff: null } : current,
+    );
+    onSelectionHandedOver?.();
+  }, [onSelectionHandedOver]);
 
   /**
    * Moves a page selection into the column for a visit, which leaves the
@@ -929,6 +925,10 @@ export function useReaderScrollMode({
       stageColumn && stageVisible && stageStart
         ? {
             column: stageColumn,
+            initialSelection:
+              phase.kind === "on" && phase.handoff
+                ? { ...phase.handoff, onDone: finishSelection }
+                : null,
             handleRef,
             contentRef: scrollContentRef,
             onRowsChange: ({ start, end }: { start: number; end: number }) =>
@@ -979,8 +979,12 @@ export function useReaderScrollMode({
     prepareColumn,
     /** Selections in pages can offer a visit to the column. */
     selectAcrossPagesAvailable: phase.kind === "off",
-    /** The column is showing for one selection; see `endExcursion`. */
-    excursion: phase.kind === "on" && phase.excursion !== null && phase.entered,
+    /** Suppress competing controls from the tap through the return animation. */
+    selectionVisit: "excursion" in phase && !!phase.excursion,
+    handingOver: "handoff" in phase && !!phase.handoff,
+    /** The selection has settled and the column can return to pages. */
+    canEndExcursion:
+      !!excursion && phase.kind === "on" && phase.entered && !phase.handoff,
     endExcursion,
   };
 }

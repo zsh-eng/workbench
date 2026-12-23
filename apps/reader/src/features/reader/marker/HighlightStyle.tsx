@@ -6,7 +6,7 @@ import { GROUP_LABEL_TYPE } from "@/components/type-voices";
 import { useReaderSettings } from "@/hooks/use-reader-settings";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
-import { lazy, Suspense, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import {
   setPaperPreference,
   usePaperPreference,
@@ -15,11 +15,7 @@ import {
 import type { HighlightMark } from "@zsh-eng/text-highlighter/pen";
 import { PenArt } from "./PenArt";
 
-const MarkerStrokes = lazy(() =>
-  import("./MarkerStrokes").then((module) => ({
-    default: module.MarkerStrokes,
-  })),
-);
+import { PenLayer } from "./PenLayer";
 
 const NIBS: { value: HighlightNib; label: string }[] = [
   { value: "plain", label: "Plain" },
@@ -73,11 +69,7 @@ function Drawn({
       data-highlight-mark={mark === "highlight" ? undefined : mark}
     >
       {children}
-      {nib !== "plain" && (
-        <Suspense fallback={null}>
-          <MarkerStrokes nib={nib} mark={mark} content={`${nib}:${mark}`} />
-        </Suspense>
-      )}
+      <PenLayer nib={nib} mark={mark} content={`${nib}:${mark}`} />
     </span>
   );
 }

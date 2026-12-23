@@ -3,6 +3,7 @@ import { getBodyLineHeight } from "@/lib/pagination-v2/shared/spacing";
 import type { ResolvedSpread, SpreadConfig } from "@/lib/pagination-v2/types";
 import { motion, useIsPresent, usePresenceData } from "motion/react";
 import { lazy, memo, Suspense, useState } from "react";
+import { PenLayer } from "./marker/PenLayer";
 import { PageFurniture } from "./PageFurniture";
 import { PageSliceView } from "./PageSliceView";
 import type { PaperGrain } from "./paper/paper-grain";
@@ -23,13 +24,6 @@ const PaperMarks = lazy(() =>
 const PaperInk = lazy(() =>
   import("./paper/PaperInk").then((module) => ({ default: module.PaperInk })),
 );
-// A pen's strokes load only once a pen is chosen.
-const MarkerStrokes = lazy(() =>
-  import("./marker/MarkerStrokes").then((module) => ({
-    default: module.MarkerStrokes,
-  })),
-);
-
 export type NavDirection = "forward" | "backward" | "instant";
 
 /** The height a page's text fills: whole lines, where text keeps a grid. */
@@ -112,11 +106,7 @@ export const SpreadView = memo(function SpreadView({
           <PaperMarks grain={paper} content={spread} />
         </Suspense>
       )}
-      {paper === "off" && nib !== "plain" && (
-        <Suspense fallback={null}>
-          <MarkerStrokes nib={nib} mark={mark} content={spread} />
-        </Suspense>
-      )}
+      {paper === "off" && <PenLayer nib={nib} mark={mark} content={spread} />}
       {paper !== "off" && ink === "gl" && (
         <Suspense fallback={null}>
           <PaperInk grain={paper} content={spread} />

@@ -69,11 +69,11 @@ describe("findPageBreakContinuation", () => {
     expect(result.previewTruncated).toBe(true);
   });
 
-  it("stops at the paragraph when the next page starts a new one", () => {
+  it("offers the next paragraph from partway along the last line", () => {
     const bounds = page(fullText, "The merchant", "stood open before me.");
     const selection = {
       start: at(fullText, "and the gate"),
-      end: bounds.end,
+      end: at(fullText, "stood"),
     };
     const result = findPageBreakContinuation({
       fullText,
@@ -82,37 +82,20 @@ describe("findPageBreakContinuation", () => {
       page: bounds,
       edge: "end",
     })!;
-    // Run to the page's last character: the next sentence comes along.
+    expect(fullText.slice(selection.end, result.end)).toBe(
+      "stood open before me.\n  A new paragraph begins here.",
+    );
     expect(result.beyond).toBe("A new paragraph begins here.");
     expect(result.end).toBe(
       at(fullText, "begins here.") + "begins here.".length,
     );
   });
 
-  it("offers nothing for a selection clear of the last line", () => {
+  it("offers nothing until at least one character on the last line is selected", () => {
     const bounds = page(fullText, "The merchant", "I was prosperous, but");
     const selection = {
       start: at(fullText, "The merchant"),
-      end: at(fullText, "spoke"),
-    };
-    expect(
-      findPageBreakContinuation({
-        fullText,
-        blocks,
-        selection,
-        page: { ...bounds, lastLineStart: bounds.end - 4 },
-        edge: "end",
-      }),
-    ).toBeNull();
-  });
-
-  it("offers nothing when the selection's sentence ends on this page", () => {
-    // The last line holds "...spoke softly. I was prosperous, but"; the
-    // selection ends after "softly." and the cut sentence comes later.
-    const bounds = page(fullText, "The merchant", "I was prosperous, but", 60);
-    const selection = {
-      start: at(fullText, "The merchant"),
-      end: at(fullText, "softly.") + "softly.".length,
+      end: bounds.lastLineStart,
     };
     expect(
       findPageBreakContinuation({
@@ -123,6 +106,27 @@ describe("findPageBreakContinuation", () => {
         edge: "end",
       }),
     ).toBeNull();
+  });
+
+  it("can continue before the cut sentence starts on the last line", () => {
+    // The last line holds "...spoke softly. I was prosperous, but"; the
+    // selection ends after "softly." and the cut sentence comes later.
+    const bounds = page(fullText, "The merchant", "I was prosperous, but", 36);
+    const selection = {
+      start: at(fullText, "The merchant"),
+      end: at(fullText, "softly.") + "softly.".length,
+    };
+    const result = findPageBreakContinuation({
+      fullText,
+      blocks,
+      selection,
+      page: bounds,
+      edge: "end",
+    })!;
+    expect(fullText.slice(selection.end, result.end)).toBe(
+      " I was prosperous, but I was also a man who had lost his way, and the gate stood open before me.",
+    );
+    expect(result.beyond).toMatch(/^I was also/);
   });
 
   it("reaches back to where the sentence starts on the previous page", () => {
