@@ -73,10 +73,10 @@ export function buildSample(
           date.getTime() + (hour + visit * 3.5) * 60 * MINUTE_MS;
         if (startedAt > now) continue;
         const scale = weekend ? 2 : 1;
-        // Some opens are only a glance, under the five meaningful minutes.
+        // Some opens are only a glance.
         const glance = next() < 0.12;
         const activeMs = Math.round(
-          (glance ? 1 + next() * 3 : plan.minutes * scale * (0.5 + next())) *
+          (glance ? next() * 0.3 : plan.minutes * scale * (0.5 + next())) *
             MINUTE_MS,
         );
         const lastActiveAt = Math.min(now, startedAt + activeMs * 1.15);
@@ -103,6 +103,12 @@ export function buildSample(
     data: {
       books: library.map((sample) => sample.book),
       sessions,
+      finishes: READING_PLAN.filter(({ toDay }) => toDay > 1).map(
+        ({ id, toDay }) => ({
+          bookId: `elements-${id}`,
+          timestamp: today.getTime() - toDay * DAY_MS,
+        }),
+      ),
     },
     coverUrls: new Map(
       library.map((sample) => [sample.book.id, sample.coverUrl]),

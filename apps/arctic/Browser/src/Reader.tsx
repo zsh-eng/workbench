@@ -20,6 +20,7 @@ import {
 import { useImageLightbox } from "@workbench/elements/lightbox";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { formatPublishedDate } from "@workbench/arctic-links";
+import { readingVisits } from "@workbench/activity-time";
 import { cleanByline } from "./content";
 import { useDesk } from "./Desk";
 import { Favicon } from "./Index";
@@ -514,9 +515,10 @@ function ReadFor({ url }: { url: string }) {
   const sessions = useDerived(useSession().reading, readingSessions);
   const seconds = useMemo(
     () =>
-      sessions
-        .filter((visit) => visit.subject.id === url)
-        .reduce((sum, visit) => sum + visit.activeMs / 1000, 0),
+      readingVisits(
+        sessions.filter((visit) => visit.subject.id === url),
+        Date.now(),
+      ).reduce((sum, visit) => sum + visit.activeMs, 0) / 1000,
     [sessions, url],
   );
   if (seconds < 30) return null;

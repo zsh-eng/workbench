@@ -242,7 +242,12 @@ describe("database query invalidation", () => {
 
     await new SyncV2Client({ syncDb, remote }).sync();
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual(["library", "status", "statuses"]);
+      expect(invalidatedQueries()).toEqual([
+        "library",
+        "sessions",
+        "status",
+        "statuses",
+      ]);
     });
     expect((await db.readingState.get(readingState.id))?.status).toBe(
       "finished",
@@ -275,7 +280,12 @@ describe("database query invalidation", () => {
       "Network failed",
     );
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual(["library", "status", "statuses"]);
+      expect(invalidatedQueries()).toEqual([
+        "library",
+        "sessions",
+        "status",
+        "statuses",
+      ]);
     });
     expect(await db.readingState.get(readingState.id)).toEqual(readingState);
   });

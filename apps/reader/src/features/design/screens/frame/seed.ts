@@ -203,18 +203,25 @@ export async function sampleRows(options: {
   });
   const shownIds = new Set(shown.map((book) => book.id as string));
 
-  const readingState: Row[] = shown.map((book) => {
-    const id = shortId(entryOf(book.id));
-    const at = now - (LAST_READ_HOURS[id] ?? 400) * HOUR_MS;
-    return {
-      id: `design-state-${id}`,
-      bookId: book.id,
-      status: STATUS[id] ?? "want-to-read",
-      timestamp: at,
-      createdAt: at,
-      isDeleted: false,
-    };
-  });
+  const readingState: Row[] = shown
+    .map((book) => {
+      const id = shortId(entryOf(book.id));
+      const at = now - (LAST_READ_HOURS[id] ?? 400) * HOUR_MS;
+      return {
+        id: `design-state-${id}`,
+        bookId: book.id,
+        status: STATUS[id] ?? "want-to-read",
+        timestamp: at,
+        createdAt: at,
+        isDeleted: false,
+      };
+    })
+    .filter(
+      (entry) =>
+        screen !== "sessions" ||
+        entry.status !== "finished" ||
+        (state !== "empty" && state !== "first-week"),
+    );
 
   const readingCheckpoints: Row[] = shown.flatMap((book) => {
     const entry = entryOf(book.id);
@@ -429,10 +436,13 @@ export function yourRowsFor(
   if (screen === "highlights" && state === "empty")
     return only({ highlights: [], notes: [] });
   if (screen === "sessions" && state === "empty")
-    return only({ readingSessions: [] });
+    return only({ readingSessions: [], readingState: [] });
   if (screen === "sessions" && state === "first-week") {
     const since = Date.now() - 7 * DAY_MS;
     return only({
+      readingState: (tables.readingState ?? []).filter(
+        (entry) => (entry.timestamp as number) > since,
+      ),
       readingSessions: (tables.readingSessions ?? []).filter(
         (session) => (session.startedAt as number) > since,
       ),

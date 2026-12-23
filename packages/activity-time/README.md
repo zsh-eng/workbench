@@ -157,6 +157,15 @@ codecs map them without loss of the fields they have:
 
 ## Stats
 
+For books and articles, call `readingVisits(sessions, now)` before choosing
+a date range. It omits isolated opens under 20 seconds and adds their active
+time to the nearest visit of at least 20 seconds on the same subject if
+the gap is at most three minutes. It uses `lastActiveAt` when available
+and otherwise estimates the end from `startedAt + activeMs`. It keeps the
+longer visit's start date, even across midnight. Short opens cannot extend
+the gap. Use these derived rows only for display. The stored records and
+other apps' time totals do not change.
+
 `summarizeTime(sessions, { from, to, bucket })` totals any sessions with a
 `subject`, `startedAt` and `activeMs`. A session counts when it has time and
 started from `from` to `to`; pass the current time as `to`, because another

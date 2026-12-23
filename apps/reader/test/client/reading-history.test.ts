@@ -20,6 +20,7 @@ function session(
 ): HistorySession {
   return {
     id,
+    bookId: "book",
     startedAt,
     activeMs: minutes * MINUTE,
     startSpineIndex: from[0],
@@ -85,7 +86,7 @@ describe("a book's reading history", () => {
     ]);
   });
 
-  it("leaves out a day with under a minute of reading, unless it has a mark", () => {
+  it("lists qualifying visits under a minute even without marks", () => {
     const marks: HistoryMark[] = [
       { id: "h", at: at(14, 9), kind: "highlight", color: "yellow" },
     ];
@@ -94,17 +95,45 @@ describe("a book's reading history", () => {
       marks,
       sessions: [
         session("a", at(10, 8), 10, [0, 0], [0, 50]),
+        {
+          ...session("stray", at(11, 8), 0, [0, 50], [0, 50]),
+          activeMs: 19_999,
+        },
         { ...session("b", at(13, 8), 0, [0, 50], [0, 50]), activeMs: 20_000 },
         { ...session("c", at(14, 9), 0, [0, 50], [0, 55]), activeMs: 30_000 },
       ],
     });
     expect(history.days.map((day) => new Date(day.day).getDate())).toEqual([
-      14, 10,
+      14, 13, 10,
     ]);
     expect(history.days[0].marks).toEqual(marks);
-    // Every session's time still counts in the book's total.
     expect(history.activeMs).toBe(10 * MINUTE + 50_000);
-    expect(history.visits.map((visit) => visit.id)).toEqual(["a", "c"]);
+    expect(history.visits.map((visit) => visit.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("keeps highlights and notes on their own days without a timed visit", () => {
+    const history = buildReadingHistory({
+      ...book,
+      marks: [
+        { id: "h", at: at(10, 16), kind: "highlight", color: "yellow" },
+        { id: "n", at: at(12, 0), kind: "note", color: "blue" },
+      ],
+      sessions: [
+        { ...session("stray", at(10, 16), 0, [0, 0], [0, 0]), activeMs: 2_000 },
+        session("timed", at(11, 23), 61, [1, 0], [1, 50]),
+        {
+          ...session("return", at(12, 0), 0, [1, 50], [1, 50]),
+          activeMs: 4_000,
+        },
+      ],
+    });
+    expect(history.startedAt).toBe(at(10, 16));
+    expect(history.activeMs).toBe(61 * MINUTE + 4_000);
+    expect(history.days).toMatchObject([
+      { day: at(12, 0), activeMs: 0, visits: [], marks: [{ id: "n" }] },
+      { day: at(11, 0), activeMs: 61 * MINUTE + 4_000, marks: [] },
+      { day: at(10, 0), activeMs: 0, visits: [], marks: [{ id: "h" }] },
+    ]);
   });
 
   it("has no pages while the book's pages are not counted", () => {

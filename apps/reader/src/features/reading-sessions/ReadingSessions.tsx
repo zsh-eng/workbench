@@ -14,7 +14,7 @@ import {
   buildReadingSessionsOverview,
   DEFAULT_READING_SESSION_RANGE,
   formatReadingDuration,
-  MIN_MEANINGFUL_READING_MS,
+  type RecentReadingSession,
   type ReadingSessionRange,
   type ReadingTimeBucket,
 } from "@/lib/reading-session-stats";
@@ -59,7 +59,7 @@ function rangeLabel(range: ReadingSessionRange): string {
   if (range.kind === "calendar-month")
     return format(new Date(range.year, range.month, 1), "MMMM yyyy");
   if (range.kind === "calendar-year") return String(range.year);
-  return "Since your first session";
+  return "All time";
 }
 
 function dayLabel(timestamp: number, now: number): string {
@@ -88,18 +88,29 @@ function dayLabel(timestamp: number, now: number): string {
 export function ReadingSessions() {
   const navigate = useNavigate();
   const query = useSessionsSource();
-  const [now] = useState(() => new Date());
+  const now = useMemo(() => new Date(), [query.data]);
   const [scale, setScale] = useState<ReadingSessionScale>("month");
   const [ranges, setRanges] = useState(INITIAL_RANGES);
   const range = ranges[scale];
-  const sessions = query.data?.sessions;
   const books = query.data?.books;
+  const overview = useMemo(
+    () =>
+      buildReadingSessionsOverview({
+        sessions: query.data?.sessions ?? [],
+        finishes: query.data?.finishes ?? [],
+        books: query.data?.books ?? [],
+        range,
+        now: now.getTime(),
+      }),
+    [now, range, query.data],
+  );
+  const recorded = overview.firstRecordedAt !== null;
 
   const options: RangeOption[] = useMemo(() => {
     if (scale === "month") return getMonthOptions(now);
-    if (scale === "year") return getYearOptions(sessions ?? [], now);
+    if (scale === "year") return getYearOptions(overview.firstRecordedAt, now);
     return [{ label: rangeLabel(range), range }];
-  }, [now, range, scale, sessions]);
+  }, [now, range, scale, overview.firstRecordedAt]);
   const index = options.findIndex(
     (option) => getRangeKey(option.range) === getRangeKey(range),
   );
@@ -108,16 +119,6 @@ export function ReadingSessions() {
     if (next) setRanges((current) => ({ ...current, [scale]: next.range }));
   };
 
-  const overview = useMemo(
-    () =>
-      buildReadingSessionsOverview({
-        sessions: sessions ?? [],
-        books: books ?? [],
-        range,
-        now: now.getTime(),
-      }),
-    [books, now, range, sessions],
-  );
   const booksById = useMemo(
     () => new Map((books ?? []).map((book) => [book.id, book])),
     [books],
@@ -135,40 +136,16 @@ export function ReadingSessions() {
   const coverUrls = query.sampleCoverUrls ?? library.coverUrls;
   const requestCover = library.requestCover;
 
-  // Visits of five minutes or more, newest first, by day.
   const visits = useMemo(() => {
-    const days: {
-      label: string;
-      visits: {
-        id: string;
-        book: Book | undefined;
-        startedAt: number;
-        activeMs: number;
-      }[];
-    }[] = [];
-    const visible = buildVisibleSessions(sessions ?? [], range, now.getTime());
-    for (const session of visible.slice(0, 14)) {
+    const days: { label: string; visits: RecentReadingSession[] }[] = [];
+    for (const session of overview.recentSessions) {
       const label = dayLabel(session.startedAt, now.getTime());
-      const visit = {
-        id: session.id,
-        book: booksById.get(session.bookId),
-        startedAt: session.startedAt,
-        activeMs: session.activeMs,
-      };
       const day = days.at(-1);
-      if (day?.label === label) day.visits.push(visit);
-      else days.push({ label, visits: [visit] });
+      if (day?.label === label) day.visits.push(session);
+      else days.push({ label, visits: [session] });
     }
     return days;
-  }, [booksById, now, range, sessions]);
-
-  const recorded = useMemo(
-    () =>
-      (sessions ?? []).some(
-        (session) => session.activeMs >= MIN_MEANINGFUL_READING_MS,
-      ),
-    [sessions],
-  );
+  }, [now, overview.recentSessions]);
   const maxBookMs = overview.bookSummaries[0]?.activeMs ?? 0;
   const openBook = (book: Book) => {
     enterReadingFullscreen();
@@ -280,8 +257,12 @@ export function ReadingSessions() {
                 value={formatReadingDuration(overview.averageSessionMs)}
               />
               <Total
-                label={overview.bookCount === 1 ? "Book" : "Books"}
-                value={String(overview.bookCount)}
+                label={
+                  overview.finishedBookCount === 1
+                    ? "Book finished"
+                    : "Books finished"
+                }
+                value={String(overview.finishedBookCount)}
               />
             </dl>
 
@@ -294,7 +275,7 @@ export function ReadingSessions() {
 
             {overview.sessionCount === 0 ? (
               <p className="py-16 text-center text-[14px] text-muted-foreground">
-                No reading in this period.
+                No reading time recorded in this period.
               </p>
             ) : (
               <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-x-16 gap-y-12 md:mt-16 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
@@ -303,7 +284,7 @@ export function ReadingSessions() {
                     id="sessions-books"
                     className="font-serif text-[19px] leading-tight"
                   >
-                    Books
+                    Time by book
                   </h2>
                   <ol className="mt-4">
                     {overview.bookSummaries.map((summary) => {
@@ -344,7 +325,7 @@ export function ReadingSessions() {
                             className="flex items-baseline justify-between gap-4 border-b border-border/50 py-2.5 last:border-b-0"
                           >
                             <span className="min-w-0 truncate text-[14px]">
-                              {visit.book?.title ?? "Unavailable book"}
+                              {visit.bookTitle}
                             </span>
                             <span className="shrink-0 font-numeric text-[12px] text-muted-foreground tabular-nums">
                               {format(visit.startedAt, "p")} ·{" "}
@@ -363,42 +344,6 @@ export function ReadingSessions() {
       </div>
     </div>
   );
-}
-
-function buildVisibleSessions(
-  sessions: readonly {
-    id: string;
-    bookId: string;
-    startedAt: number;
-    activeMs: number;
-  }[],
-  range: ReadingSessionRange,
-  now: number,
-) {
-  // The overview already applies the range; it keeps only six recent
-  // visits, so the same window is applied here for a longer list.
-  const start =
-    range.kind === "rolling"
-      ? now - range.days * 86_400_000
-      : range.kind === "calendar-month"
-        ? new Date(range.year, range.month, 1).getTime()
-        : range.kind === "calendar-year"
-          ? new Date(range.year, 0, 1).getTime()
-          : 0;
-  const end =
-    range.kind === "calendar-month"
-      ? new Date(range.year, range.month + 1, 1).getTime()
-      : range.kind === "calendar-year"
-        ? new Date(range.year + 1, 0, 1).getTime()
-        : now;
-  return sessions
-    .filter(
-      (session) =>
-        session.activeMs >= MIN_MEANINGFUL_READING_MS &&
-        session.startedAt >= start &&
-        session.startedAt < Math.min(end, now + 1),
-    )
-    .sort((a, b) => b.startedAt - a.startedAt);
 }
 
 export function Total({ label, value }: { label: string; value: string }) {

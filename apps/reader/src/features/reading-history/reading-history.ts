@@ -1,4 +1,8 @@
 import type { HighlightColor } from "@/lib/highlight-constants";
+import {
+  bookReadingVisits,
+  type ReadingSessionAnalyticsRecord,
+} from "@/lib/reading-session-stats";
 
 /**
  * One book's reading history: each visit, grouped by the day it began. It
@@ -8,9 +12,6 @@ import type { HighlightColor } from "@/lib/highlight-constants";
  */
 
 export const HISTORY_DAY = 86_400_000;
-
-/** A day with less reading than this, and no mark, is not listed. */
-const MIN_DAY_MS = 60_000;
 
 export interface HistoryVisit {
   id: string;
@@ -48,6 +49,7 @@ export interface HistoryDay {
   day: number;
   visits: HistoryVisit[];
   activeMs: number;
+  /** Both chapter indices are -1 on a day with marks alone. */
   fromChapter: number;
   toChapter: number;
   fromPage: number;
@@ -59,7 +61,7 @@ export interface HistoryDay {
 export interface ReadingHistory {
   now: number;
   addedAt: number;
-  /** The first visit; `now` when there is none. */
+  /** First listed visit or mark, or `now` for an empty history. */
   startedAt: number;
   /** 0 while the book's pages are not counted. */
   totalPages: number;
@@ -74,10 +76,7 @@ export interface ReadingHistory {
 }
 
 /** A reading session, as much of it as the history reads. */
-export interface HistorySession {
-  id: string;
-  startedAt: number;
-  activeMs: number;
+export interface HistorySession extends ReadingSessionAnalyticsRecord {
   startSpineIndex: number;
   /** Through its chapter, 0 to 100. */
   startScrollProgress: number;
@@ -103,15 +102,15 @@ export function groupHistoryDays(
   const dayOf = (time: number, visit?: HistoryVisit) => {
     const key = historyMidnight(time);
     let day = days.get(key);
-    if (!day && visit) {
+    if (!day) {
       day = {
         day: key,
         visits: [],
         activeMs: 0,
-        fromChapter: visit.fromChapter,
-        toChapter: visit.toChapter,
-        fromPage: visit.fromPage,
-        toPage: visit.toPage,
+        fromChapter: visit?.fromChapter ?? -1,
+        toChapter: visit?.toChapter ?? -1,
+        fromPage: visit?.fromPage ?? 0,
+        toPage: visit?.toPage ?? 0,
         marks: [],
         wentBack: false,
       };
@@ -120,7 +119,7 @@ export function groupHistoryDays(
     return day;
   };
   for (const visit of visits) {
-    const day = dayOf(visit.startedAt, visit)!;
+    const day = dayOf(visit.startedAt, visit);
     day.visits.push(visit);
     day.activeMs += visit.activeMs;
     day.fromChapter = Math.min(day.fromChapter, visit.fromChapter);
@@ -129,7 +128,9 @@ export function groupHistoryDays(
     day.toPage = Math.max(day.toPage, visit.toPage);
     day.wentBack ||= visit.wentBack;
   }
-  for (const mark of marks) dayOf(mark.at)?.marks.push(mark);
+  // The visit can be too short to count or assigned to the previous day.
+  // Keep the mark on its own date without inventing reading time.
+  for (const mark of marks) dayOf(mark.at).marks.push(mark);
   return [...days.values()].sort((a, b) => b.day - a.day);
 }
 
@@ -181,8 +182,7 @@ export function buildReadingHistory({
     chapterOf(chapter) + Math.min(99.99, Math.max(0, progress)) / 100;
 
   let reached = -1;
-  const all = [...sessions]
-    .filter((session) => session.activeMs > 0)
+  const visits = bookReadingVisits(sessions, now)
     .sort((a, b) => a.startedAt - b.startedAt)
     .map((session): HistoryVisit => {
       const start = placeOf(
@@ -214,16 +214,13 @@ export function buildReadingHistory({
       };
     });
 
-  const days = groupHistoryDays(all, marks).filter(
-    (day) => day.activeMs >= MIN_DAY_MS || day.marks.length > 0,
-  );
-  const kept = new Set(days.flatMap((day) => day.visits));
-  const visits = all.filter((visit) => kept.has(visit));
+  const days = groupHistoryDays(visits, marks);
+  const firstDay = days.at(-1);
   const starts = chapterStartPages;
   return {
     now,
     addedAt,
-    startedAt: visits[0]?.startedAt ?? now,
+    startedAt: firstDay?.visits[0]?.startedAt ?? firstDay?.marks[0]?.at ?? now,
     totalPages,
     currentPage: pages?.current ?? 0,
     chapters: chapterTitles.map((title, index) => {
@@ -238,8 +235,7 @@ export function buildReadingHistory({
     visits,
     marks: [...marks],
     days,
-    // Every session counts, as it does wherever the book's time is shown.
-    activeMs: all.reduce((sum, visit) => sum + visit.activeMs, 0),
+    activeMs: visits.reduce((sum, visit) => sum + visit.activeMs, 0),
   };
 }
 

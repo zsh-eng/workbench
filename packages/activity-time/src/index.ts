@@ -1,4 +1,5 @@
 export { ActiveTime, DEFAULT_GAP_MS } from "./active-time";
+export { readingVisits } from "./reading-visits";
 export {
   ACTIVITY_SESSION_VERSION,
   sameSubject,

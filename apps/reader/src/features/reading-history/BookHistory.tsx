@@ -47,6 +47,7 @@ function dateOf(day: number, now: number) {
 }
 
 function chaptersOf(history: ReadingHistory, day: HistoryDay) {
+  if (!day.visits.length) return plural(day.marks.length, "mark");
   const from = history.chapters[day.fromChapter];
   const to = history.chapters[day.toChapter];
   if (!from || !to) return "Reading";
@@ -169,6 +170,7 @@ export function BookHistory({ history }: { history: ReadingHistory }) {
     );
 
   const left = timeLeftAtPace(history);
+  const timedDays = history.days.filter((day) => day.activeMs > 0).length;
   const thisYear = new Date(history.now).getFullYear();
   const newest = history.days[0];
   // "Started today", but "Started Fri 13 Nov".
@@ -197,7 +199,7 @@ export function BookHistory({ history }: { history: ReadingHistory }) {
         <span className="text-foreground">
           {formatReadingDuration(history.activeMs)}
         </span>{" "}
-        over {plural(history.days.length, "day")}
+        {timedDays ? `over ${plural(timedDays, "day")}` : "recorded"}
         {left !== null &&
           left >= 60_000 &&
           `. About ${formatReadingDuration(left)} left`}

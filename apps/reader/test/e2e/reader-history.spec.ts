@@ -2,10 +2,12 @@ import {
   expect,
   openReaderTools,
   test,
+  turnPastCover,
   waitForReaderReady,
   waitForSheet,
 } from "./helpers/fixtures";
 import { seedReadingHistory } from "./helpers/reading-history";
+import { DATABASE_MODULE } from "./helpers/global-setup";
 
 // Reader tools → History: the open book's reading, a day at a time, from
 // the sessions the Reader records.
@@ -24,6 +26,7 @@ test.describe("on a phone", () => {
     await seedReadingHistory(page, localBook.id);
     await page.goto(`/reader/${localBook.id}`);
     await waitForReaderReady(page);
+    await turnPastCover(page);
     await page.touchscreen.tap(195, 422);
     const tools = await openReaderTools(page);
     const card = tools.getByRole("button", { name: "History", exact: true });
@@ -53,6 +56,7 @@ test.describe("on a phone", () => {
   }) => {
     await page.goto(`/reader/${localBook.id}`);
     await waitForReaderReady(page);
+    await turnPastCover(page);
     await page.touchscreen.tap(195, 422);
     const tools = await openReaderTools(page);
     await expect(
@@ -62,6 +66,53 @@ test.describe("on a phone", () => {
       tools.getByRole("button", { name: "History", exact: true }),
     ).toHaveCount(0);
   });
+});
+
+test("a mark during a brief open stays in History without adding time in Highlights", async ({
+  page,
+  localBook,
+}) => {
+  await seedReadingHistory(page, localBook.id, [[1, 9, 0.1, [0, 0], [0, 0]]]);
+  await page.evaluate(
+    async ({ path, bookId }) => {
+      const { syncV2Db: db } = await import(path);
+      const { startedAt } = await db.readingSessions.get("history-0");
+      await db.highlights.put({
+        id: "glance",
+        bookId,
+        spineItemId: "chapter-1",
+        startOffset: 0,
+        endOffset: 20,
+        selectedText: "Down the Rabbit-Hole",
+        textBefore: "",
+        textAfter: "",
+        color: "yellow",
+        createdAt: startedAt + 2_000,
+        isDeleted: false,
+      });
+    },
+    { path: DATABASE_MODULE, bookId: localBook.id },
+  );
+  await page.getByRole("link", { name: "Highlights", exact: true }).click();
+  const book = page.locator("aside").filter({ hasText: "Lewis Carroll" });
+  await expect(book).toBeVisible();
+  await expect(book).not.toContainText("1 min read");
+  await book.getByRole("button", { name: "Open book" }).click();
+  await waitForReaderReady(page);
+  await page.mouse.move(200, 10);
+  await page
+    .getByRole("button", { name: "Open reader tools", exact: true })
+    .click();
+  const tools = page.getByRole("complementary", {
+    name: "Reader tools",
+    exact: true,
+  });
+  await tools.getByRole("button", { name: "History", exact: true }).click();
+  const day = tools
+    .locator("[data-history-day]")
+    .filter({ hasText: "Yesterday" });
+  await expect(day.getByRole("img", { name: "1 mark" })).toBeVisible();
+  await expect(day).toContainText("0 min");
 });
 
 test("on a wider window, History is a panel of the tools sidebar", async ({
@@ -106,6 +157,7 @@ test.describe("a book read over months", () => {
     ]);
     await page.goto(`/reader/${localBook.id}`);
     await waitForReaderReady(page);
+    await turnPastCover(page);
     await page.touchscreen.tap(195, 422);
     const tools = await openReaderTools(page);
     await tools.getByRole("button", { name: "History", exact: true }).tap();

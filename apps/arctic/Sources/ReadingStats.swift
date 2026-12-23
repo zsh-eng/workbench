@@ -26,10 +26,11 @@ struct ReadingStats: Sendable {
     let indices = Dictionary(
       uniqueKeysWithValues: days.enumerated().map { ($0.element.date, $0.offset) })
     var secondsByArticle: [URL: TimeInterval] = [:]
-    for session in sessions {
-      guard session.seconds.isFinite, session.seconds > 0, session.startedAt <= now,
-        articleURL == nil || session.articleURL == articleURL
-      else { continue }
+    let valid = sessions.filter {
+      $0.seconds.isFinite && $0.seconds > 0 && $0.startedAt <= now
+        && (articleURL == nil || $0.articleURL == articleURL)
+    }
+    for session in Self.readingVisits(valid) {
       totalSeconds += session.seconds
       guard let index = indices[calendar.startOfDay(for: session.startedAt)] else { continue }
       days[index].seconds += session.seconds
@@ -39,6 +40,48 @@ struct ReadingStats: Sendable {
     }
     // Count sustained reading across visits, not brief opens or lifetime totals.
     articles = secondsByArticle.values.filter { $0 >= 60 }.count
+  }
+
+  /// Mirror @workbench/activity-time before selecting days. A short open adds
+  /// active time to the nearest visit, but cannot extend its three-minute window.
+  private static func readingVisits(_ sessions: [ArticleReadingSession]) -> [ArticleReadingSession]
+  {
+    var visits: [ArticleReadingSession] = []
+    for article in Dictionary(grouping: sessions, by: \.articleURL).values {
+      let rows = article.sorted { $0.startedAt < $1.startedAt }
+      var previous: (index: Int, end: Date)?
+      var pending: [ArticleReadingSession] = []
+
+      func end(_ row: ArticleReadingSession) -> Date {
+        max(row.updatedAt, row.startedAt.addingTimeInterval(row.seconds))
+      }
+      func attach(toNext next: Int?) {
+        for row in pending {
+          let before = previous.map { max(0, row.startedAt.timeIntervalSince($0.end)) } ?? .infinity
+          let after =
+            next.map { max(0, visits[$0].startedAt.timeIntervalSince(end(row))) } ?? .infinity
+          if let nearest = before <= after ? previous?.index : next, min(before, after) <= 180 {
+            visits[nearest].seconds += row.seconds
+          }
+        }
+        pending.removeAll(keepingCapacity: true)
+      }
+
+      for row in rows {
+        guard row.seconds >= 20 else {
+          pending.append(row)
+          continue
+        }
+        visits.append(row)
+        attach(toNext: visits.count - 1)
+        let lastActive = end(row)
+        if lastActive >= (previous?.end ?? .distantPast) {
+          previous = (visits.count - 1, lastActive)
+        }
+      }
+      attach(toNext: nil)
+    }
+    return visits
   }
 
   static func duration(_ seconds: TimeInterval) -> String {

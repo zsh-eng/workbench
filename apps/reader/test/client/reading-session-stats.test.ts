@@ -38,6 +38,12 @@ describe("buildReadingSessionsOverview", () => {
         session("old", "book-b", 45, HOUR * 2),
         session("empty", "book-a", 1, 0),
       ],
+      finishes: [
+        { bookId: "book-a", timestamp: NOW },
+        { bookId: "book-a", timestamp: NOW - HOUR },
+        { bookId: "book-b", timestamp: NOW + 1 },
+        { bookId: "book-b", timestamp: NOW - 31 * 24 * HOUR },
+      ],
       books,
       range: { kind: "rolling", days: 30 },
       now: NOW,
@@ -45,7 +51,7 @@ describe("buildReadingSessionsOverview", () => {
 
     expect(overview.totalActiveMs).toBe(HOUR * 1.5);
     expect(overview.sessionCount).toBe(2);
-    expect(overview.bookCount).toBe(2);
+    expect(overview.finishedBookCount).toBe(1);
     expect(overview.activeDays).toBe(2);
     expect(overview.averageSessionMs).toBe(HOUR * 0.75);
     expect(overview.timeBuckets).toHaveLength(30);
@@ -61,6 +67,7 @@ describe("buildReadingSessionsOverview", () => {
         session("newer-b", "book-b", 1, HOUR * 2),
         session("newest-a", "book-a", 0, HOUR * 2),
       ],
+      finishes: [],
       books,
       range: { kind: "rolling", days: 7 },
       now: NOW,
@@ -92,6 +99,7 @@ describe("buildReadingSessionsOverview", () => {
         },
         session("new", "book-b", 0, HOUR),
       ],
+      finishes: [],
       books,
       range: { kind: "all" },
       now: NOW,
@@ -117,6 +125,7 @@ describe("buildReadingSessionsOverview", () => {
         },
         session("august", "book-b", 1, HOUR * 2),
       ],
+      finishes: [],
       books,
       range: { kind: "calendar-month", year: 2026, month: 6 },
       now: NOW,
@@ -129,7 +138,7 @@ describe("buildReadingSessionsOverview", () => {
     ]);
   });
 
-  it("filters a calendar year and keeps visits under five minutes out of recent reading", () => {
+  it("shows the same visits in the calendar year totals and Recent", () => {
     const overview = buildReadingSessionsOverview({
       sessions: [
         {
@@ -146,6 +155,7 @@ describe("buildReadingSessionsOverview", () => {
         },
         session("this-year", "book-b", 1, HOUR * 2),
       ],
+      finishes: [],
       books,
       range: { kind: "calendar-year", year: 2025 },
       now: NOW,
@@ -154,6 +164,7 @@ describe("buildReadingSessionsOverview", () => {
     expect(overview.sessionCount).toBe(2);
     expect(overview.timeBuckets).toHaveLength(12);
     expect(overview.recentSessions.map((item) => item.id)).toEqual([
+      "short-last-year",
       "last-year",
     ]);
   });
@@ -161,6 +172,7 @@ describe("buildReadingSessionsOverview", () => {
   it("counts a five-minute visit as recent reading", () => {
     const overview = buildReadingSessionsOverview({
       sessions: [session("five-minutes", "book-a", 0, 5 * 60 * 1000)],
+      finishes: [],
       books,
       range: { kind: "rolling", days: 7 },
       now: NOW,
@@ -169,6 +181,57 @@ describe("buildReadingSessionsOverview", () => {
     expect(overview.recentSessions.map((item) => item.id)).toEqual([
       "five-minutes",
     ]);
+  });
+
+  it("keeps a return after midnight with its visit and excludes isolated opens everywhere", () => {
+    const midnight = new Date(2026, 7, 1).getTime();
+    const sessions = [
+      {
+        id: "july",
+        bookId: "book-a",
+        startedAt: midnight - HOUR,
+        activeMs: HOUR,
+      },
+      { id: "august", bookId: "book-a", startedAt: midnight, activeMs: 5_000 },
+      { id: "stray", bookId: "book-b", startedAt: midnight, activeMs: 9_000 },
+      { id: "old", bookId: "book-a", startedAt: 0, activeMs: 9_000 },
+    ];
+    const options = { sessions, books, finishes: [], now: NOW };
+    const july = buildReadingSessionsOverview({
+      ...options,
+      range: { kind: "calendar-month", year: 2026, month: 6 },
+    });
+    expect(july.firstRecordedAt).toBe(midnight - HOUR);
+    expect(july.totalActiveMs).toBe(HOUR + 5_000);
+    expect(july.recentSessions).toMatchObject([
+      { id: "july", activeMs: HOUR + 5_000 },
+    ]);
+    const august = buildReadingSessionsOverview({
+      ...options,
+      range: { kind: "calendar-month", year: 2026, month: 7 },
+    });
+    expect(august.totalActiveMs).toBe(0);
+    expect(august.activeDays).toBe(0);
+    expect(august.bookSummaries).toEqual([]);
+    expect(august.recentSessions).toEqual([]);
+    expect(getRecordedReadingTimeSummary(sessions, midnight + HOUR)).toEqual({
+      todayMs: 0,
+      totalMs: HOUR + 5_000,
+    });
+  });
+
+  it("includes older finishes in All even without a timed visit", () => {
+    const timestamp = new Date(2020, 1, 1).getTime();
+    const overview = buildReadingSessionsOverview({
+      sessions: [session("now", "book-b", 0, HOUR)],
+      finishes: [{ bookId: "book-a", timestamp }],
+      books,
+      range: { kind: "all" },
+      now: NOW,
+    });
+    expect(overview.firstRecordedAt).toBe(timestamp);
+    expect(overview.finishedBookCount).toBe(1);
+    expect(overview.sessionCount).toBe(1);
   });
 });
 
