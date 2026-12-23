@@ -11,6 +11,7 @@ xcrun swiftc -swift-version 5 -parse-as-library \
     -module-cache-path "$repo_root/build/swift-module-cache" \
     -framework AppKit -framework Foundation -framework Combine \
     "$repo_root/tools/fuji-gallery-app/ConnectionTrace.swift" \
+    "$repo_root/tools/fuji-gallery-app/GalleryRaster.swift" \
     "$repo_root/tools/fuji-gallery-app/GalleryModels.swift" \
     "$repo_root/tools/fuji-gallery-app/GalleryController.swift" \
     "$repo_root/tools/fuji-bt-probe/CameraWiFiLaunch.swift" \

@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 
 @main
 struct GalleryAppTests {
@@ -99,6 +100,36 @@ struct GalleryAppTests {
 
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("fuji-app-test-\(UUID())")
         defer { try? FileManager.default.removeItem(at: root) }
+        let layout = GalleryLayout(count: 100_000, available: 506, columns: 5, inset: 1, gap: 1, aspect: 1)
+        precondition(layout.range(top: 0, viewport: 100) == 0..<5)
+        precondition(layout.range(top: 101, viewport: 202) == 5..<15)
+        precondition(layout.range(top: layout.extent - 200, viewport: 300, extraRows: 3).upperBound == 100_000)
+        for i in stride(from: 0, to: 100_000, by: 73) {
+            let r = layout.range(top: layout.frame(i).minY, viewport: 800, extraRows: 3)
+            precondition(r.contains(i) && r.count <= 75)
+        }
+        let short = GalleryLayout(count: 7, available: 506, columns: 5, inset: 1, gap: 1, aspect: 1)
+        precondition(short.range(top: -5, viewport: 500) == 0..<7)
+        precondition(short.range(top: 202, viewport: 100).isEmpty)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let sample = root.appendingPathComponent("sample.jpg")
+        let pixels = CGContext(data: nil, width: 640, height: 480, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        let writer = CGImageDestinationCreateWithURL(sample as CFURL, "public.jpeg" as CFString, 1, nil)!
+        CGImageDestinationAddImage(writer, pixels.makeImage()!, nil)
+        precondition(CGImageDestinationFinalize(writer))
+        let key = RasterKey(url: sample, pixels: 320, orientation: 6, padded: true)
+        let raster = GalleryRaster()
+        var firstImage: CGImage?, secondImage: CGImage?
+        let stale = raster.request(key) { _ in preconditionFailure("Delivered to a recycled cell") }
+        _ = raster.request(key) { firstImage = $0 }
+        _ = raster.request(key) { secondImage = $0 }
+        raster.cancel(stale)
+        await waitFor("coalesced raster") { firstImage != nil && secondImage != nil }
+        precondition(firstImage === secondImage && firstImage?.width == 212 && firstImage?.height == 320)
+        precondition(raster.cached(key) === firstImage)
+        precondition(raster.cached(RasterKey(url: sample, pixels: 640, orientation: 1, padded: false)) == nil)
+        print("PASS: 100k viewport, preview geometry, coalescing, cancellation and memory hits")
         let worker = URL(fileURLWithPath: CommandLine.arguments[1])
         let controller = GalleryController(demo: false, storageURL: root, testWorker: worker, testScenario: "trace")
         controller.connectAndLoad()

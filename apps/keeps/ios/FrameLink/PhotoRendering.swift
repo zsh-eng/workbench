@@ -63,7 +63,3 @@ struct EditSource: Sendable {
         return target
     }
 }
-
-extension GalleryItem {
-    var letterboxed: Bool { height > 0 && UInt64(width) * 2 == UInt64(height) * 3 }
-}
