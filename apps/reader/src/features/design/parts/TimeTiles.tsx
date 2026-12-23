@@ -173,8 +173,7 @@ export function NumbersTile() {
   const overview = useMemo(
     () =>
       buildReadingSessionsOverview({
-        sessions: sample.sessions,
-        books: sample.books,
+        ...sample,
         range: RANGES[scale],
         now,
       }),

@@ -16,7 +16,11 @@ const TABLE_QUERY_KEYS = {
   highlights: [["highlights"]],
   // The current Reader settings use localStorage, not this legacy sync table.
   readingSettings: [],
-  readingState: [["readingStatus"], ["books", "list"]],
+  readingState: [
+    ["readingStatus"],
+    ["books", "list"],
+    ["readingSessions", "overview"],
+  ],
   notes: [["notes"]],
 } satisfies Record<SyncedTable, readonly QueryKey[]>;
 

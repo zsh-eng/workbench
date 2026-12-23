@@ -107,8 +107,10 @@ export function ReadingPage() {
         <p className="footnote">
           Arctic counts time while an article with text is open and you scroll,
           type or move the pointer. A pause over three minutes counts for
-          nothing. A visit belongs to the day it started; an article counts
-          after a minute of reading in the last seven days.
+          nothing. A visit counts after 20 seconds. Shorter opens join the
+          nearest qualifying visit to the same article within three minutes.
+          A visit belongs to the day it started. An article counts after a
+          minute of reading in the last seven days.
         </p>
       </main>
     </>

@@ -3,6 +3,7 @@ import {
   decodeArcticSession,
   encodeArcticSession,
   localDay,
+  readingVisits,
   summarizeTime,
   type ActivitySession,
 } from "@workbench/activity-time";
@@ -52,7 +53,7 @@ export function useReadingClock(
 export function readingSessions(storage: RecordStorage): ReadingSession[] {
   const sessions: ReadingSession[] = [];
   for (const key of storage.keys()) {
-    if (!key.startsWith(PREFIX) || key.startsWith("session/position/"))
+    if (!key.startsWith(PREFIX) || key.slice(PREFIX.length).includes("/"))
       continue;
     const view = storage.view(key);
     if (!view || view.isDeleted) continue;
@@ -84,7 +85,8 @@ export function readingStats(
     (_, index) =>
       new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6 + index),
   );
-  const week = summarizeTime(sessions, {
+  const visits = readingVisits(sessions, now.getTime());
+  const week = summarizeTime(visits, {
     from: dates[0]!.getTime(),
     to: now.getTime(),
   });
@@ -94,7 +96,7 @@ export function readingStats(
       seconds: (week.buckets.get(localDay(date.getTime())) ?? 0) / 1000,
     })),
     week: week.activeMs / 1000,
-    total: summarizeTime(sessions, { to: now.getTime() }).activeMs / 1000,
+    total: summarizeTime(visits, { to: now.getTime() }).activeMs / 1000,
     articles: week.subjects.filter((article) => article.activeMs >= 60_000)
       .length,
     visits: week.sessions.length,

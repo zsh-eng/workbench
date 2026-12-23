@@ -1,6 +1,5 @@
 import {
   DEFAULT_READING_SESSION_RANGE,
-  type ReadingSessionAnalyticsRecord,
   type ReadingSessionRange,
 } from "@/lib/reading-session-stats";
 import { format, subMonths } from "date-fns";
@@ -41,16 +40,11 @@ export function getMonthOptions(now: Date): RangeOption[] {
 }
 
 export function getYearOptions(
-  sessions: readonly ReadingSessionAnalyticsRecord[],
+  firstRecordedAt: number | null,
   now: Date,
 ): RangeOption[] {
   const currentYear = now.getFullYear();
-  const earliestRecordedYear = sessions.reduce((earliest, session) => {
-    if (session.activeMs <= 0 || session.startedAt > now.getTime()) {
-      return earliest;
-    }
-    return Math.min(earliest, new Date(session.startedAt).getFullYear());
-  }, currentYear);
+  const earliestRecordedYear = new Date(firstRecordedAt ?? now).getFullYear();
   const oldestVisibleYear = Math.min(currentYear - 1, earliestRecordedYear);
   const calendarYears = Array.from(
     { length: currentYear - oldestVisibleYear + 1 },

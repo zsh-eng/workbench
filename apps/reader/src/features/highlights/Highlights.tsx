@@ -27,7 +27,10 @@ import type {
 } from "@/lib/highlight-constants";
 import { MOTION } from "@/lib/motion";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
-import { formatReadingDuration } from "@/lib/reading-session-stats";
+import {
+  bookReadingVisits,
+  formatReadingDuration,
+} from "@/lib/reading-session-stats";
 import { getChapterTitleFromSpine } from "@/lib/toc-utils";
 import { cn } from "@/lib/utils";
 import { useLiveQuery } from "dexie-react-hooks";
@@ -272,12 +275,12 @@ export function Highlights() {
 
   const readingTime = useMemo(() => {
     const totals = new Map<string, number>();
-    for (const session of sessions?.sessions ?? [])
-      if (session.activeMs > 0)
-        totals.set(
-          session.bookId,
-          (totals.get(session.bookId) ?? 0) + session.activeMs,
-        );
+    for (const { bookId, activeMs } of bookReadingVisits(
+      sessions?.sessions ?? [],
+      Date.now(),
+    )) {
+      totals.set(bookId, (totals.get(bookId) ?? 0) + activeMs);
+    }
     return totals;
   }, [sessions]);
 

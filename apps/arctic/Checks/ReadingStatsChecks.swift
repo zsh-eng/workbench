@@ -21,7 +21,7 @@ import Foundation
     let stats = ReadingStats(sessions: sessions, now: now, calendar: calendar)
     precondition(stats.days.count == 7 && Set(stats.days.map(\.date)).count == 7)
     precondition(stats.weekSeconds == 225 && stats.totalSeconds == 825)
-    precondition(stats.todaySeconds == 45 && stats.visits == 4 && stats.articles == 2)
+    precondition(stats.todaySeconds == 45 && stats.visits == 3 && stats.articles == 2)
     precondition(stats.activeDays == 3)
     precondition(calendar.component(.day, from: stats.days.first!.date) == 4)
     // Guard our calendar aggregation across DST. UI tests cover displayed labels.
@@ -32,12 +32,39 @@ import Foundation
     // inclusive one-minute threshold. Older reading must not qualify an article.
     let c = URL(string: "https://example.com/c")!
     let threshold = ReadingStats(
-      sessions: [visit(-7, 600, a), visit(0, 59, a),
-        visit(-1, 25, b), visit(0, 35, b), visit(0, 61, c)],
+      sessions: [
+        visit(-7, 600, a), visit(0, 59, a),
+        visit(-1, 25, b), visit(0, 35, b), visit(0, 61, c),
+      ],
       now: now, calendar: calendar)
     precondition(threshold.articles == 2)
     precondition(threshold.weekSeconds == 180 && threshold.totalSeconds == 780)
     precondition(threshold.visits == 4 && threshold.todaySeconds == 155)
+    // The first qualifying visit starts before the week. Its short return
+    // belongs to that earlier day, even when another visit starts later.
+    let start = stats.days[0].date
+    func open(_ offset: Double, _ seconds: Double, _ url: URL = a) -> ArticleReadingSession {
+      let date = start.addingTimeInterval(offset)
+      return ArticleReadingSession(
+        id: UUID(), articleURL: url, startedAt: date,
+        updatedAt: date.addingTimeInterval(seconds), seconds: seconds)
+    }
+    let fragments = ReadingStats(
+      sessions: [
+        open(401, 8), open(400, 5), open(200, 20), open(110, 10),
+        open(0, 12), open(-40, 20), open(200, 19.999, b),
+      ],
+      now: now, calendar: calendar)
+    // 110 joins the nearer later visit. 400 is exactly three minutes after
+    // it ends. 401 cannot use the attached time to extend the gap.
+    precondition(fragments.visits == 1 && fragments.weekSeconds == 35)
+    precondition(fragments.totalSeconds == 67 && fragments.days[0].seconds == 35)
+    var resumed = open(0, 50)
+    resumed.updatedAt = start.addingTimeInterval(500)
+    let overlapping = ReadingStats(
+      sessions: [resumed, open(100, 25), open(680, 10), open(681, 10, b)],
+      now: now, calendar: calendar)
+    precondition(overlapping.visits == 2 && overlapping.weekSeconds == 85)
     let empty = ReadingStats(sessions: [], now: now, calendar: calendar)
     precondition(empty.weekSeconds == 0 && empty.articles == 0 && empty.days.count == 7)
     print(

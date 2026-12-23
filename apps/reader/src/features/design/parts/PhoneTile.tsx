@@ -188,8 +188,7 @@ function SessionsScreen() {
   const overview = useMemo(() => {
     const { data } = buildSample(SAMPLE_LIBRARY, now);
     return buildReadingSessionsOverview({
-      sessions: data.sessions,
-      books: data.books,
+      ...data,
       range: DEFAULT_READING_SESSION_RANGE,
       now,
     });
@@ -207,7 +206,10 @@ function SessionsScreen() {
           label="Typical visit"
           value={formatReadingDuration(overview.averageSessionMs)}
         />
-        <Total label="Books" value={String(overview.bookCount)} />
+        <Total
+          label="Books finished"
+          value={String(overview.finishedBookCount)}
+        />
       </dl>
       <TimeChart buckets={overview.timeBuckets} days />
     </div>

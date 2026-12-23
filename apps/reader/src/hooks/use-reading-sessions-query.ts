@@ -4,7 +4,10 @@ import {
   type Book,
   type ReadingSession,
 } from "@/lib/db";
-import { getRecordedReadingTimeSummary } from "@/lib/reading-session-stats";
+import {
+  getRecordedReadingTimeSummary,
+  type BookFinish,
+} from "@/lib/reading-session-stats";
 import { useQuery } from "@tanstack/react-query";
 
 export const readingSessionKeys = {
@@ -22,6 +25,7 @@ function isActiveRecord(record: { isDeleted: boolean }): boolean {
 export interface ReadingSessionsData {
   books: Book[];
   sessions: ReadingSession[];
+  finishes: BookFinish[];
 }
 
 /** Loads the local-first source records used by the product Sessions page. */
@@ -29,12 +33,17 @@ export function useReadingSessionsQuery() {
   return useQuery({
     queryKey: readingSessionKeys.overview,
     queryFn: async (): Promise<ReadingSessionsData> => {
-      const [books, sessions] = await Promise.all([
+      const [books, sessions, finishes] = await Promise.all([
         db.books.filter(isActiveRecord).toArray(),
         db.readingSessions.filter(isActiveRecord).toArray(),
+        db.readingState
+          .filter(
+            (state) => isActiveRecord(state) && state.status === "finished",
+          )
+          .toArray(),
       ]);
 
-      return { books, sessions };
+      return { books, sessions, finishes };
     },
   });
 }
