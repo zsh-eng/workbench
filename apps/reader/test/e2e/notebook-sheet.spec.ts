@@ -4,6 +4,8 @@ import {
   expect,
   openLocalBook,
   openReaderTool,
+  turnPastCover,
+  showNotesCapsule,
 } from "./helpers/fixtures";
 
 test.use({
@@ -36,20 +38,42 @@ async function addHighlights(page: Page, bookId: string, count: number) {
   );
 }
 
+async function openNotebook(page: Page, bookId: string) {
+  await openLocalBook(page, bookId);
+  await turnPastCover(page);
+  await showNotesCapsule(page);
+  return openReaderTool(page, "Notebook", "Notebook");
+}
+
 const entryIds = (dialog: Locator) =>
   dialog
     .locator("[data-note-id]")
     .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-note-id")));
+
+test("Saved quotes and reply previews use upright text", async ({
+  page,
+  localBook,
+}) => {
+  await addHighlights(page, localBook.id, 1);
+  const notebook = await openNotebook(page, localBook.id);
+  const passage = "Passage 0. Words kept from the page.";
+  const entry = notebook.getByRole("article").filter({ hasText: passage });
+  await expect(entry.getByText(passage)).toHaveCSS("font-style", "normal");
+
+  await entry.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Reply", exact: true }).click();
+  await expect(notebook.getByTestId("note-quote").getByText(passage)).toHaveCSS(
+    "font-style",
+    "normal",
+  );
+});
 
 test("Entries deleted in quick succession join one Undo toast, and Undo restores them in place", async ({
   page,
   localBook,
 }) => {
   await addHighlights(page, localBook.id, 4);
-  await openLocalBook(page, localBook.id);
-  await page.touchscreen.tap(195, 422);
-  const notebook = await openReaderTool(page, "Notebook", "Notebook");
-  await expect(notebook).toBeVisible();
+  const notebook = await openNotebook(page, localBook.id);
 
   const before = await entryIds(notebook);
   expect(before).toHaveLength(4);
@@ -73,10 +97,7 @@ test("Stream Notebook supports note-to-note replies, jump to parent, and Back bu
   page,
   localBook,
 }) => {
-  await openLocalBook(page, localBook.id);
-  await page.touchscreen.tap(195, 422);
-  const notebook = await openReaderTool(page, "Notebook", "Notebook");
-  await expect(notebook).toBeVisible();
+  const notebook = await openNotebook(page, localBook.id);
 
   const input = notebook.getByRole("textbox", { name: "Write a note" });
   await input.fill("Parent thought in stream");
