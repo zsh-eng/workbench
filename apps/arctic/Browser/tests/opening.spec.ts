@@ -135,10 +135,10 @@ test("Arctic opens from what is stored while every request stays open", async ({
     timeout: 3000,
   });
   await page.getByRole("button", { name: "Done", exact: true }).click();
-  // Done archives it; the last in its run goes back to the library, which
-  // no longer has it.
+  // Done finishes the article and archives it. The last in its run
+  // returns to the library, which no longer lists it.
   await expect(page).toHaveURL(`${origin}/`);
-  await expect(page.locator(".toast")).toContainText("Archived");
+  await expect(page.locator(".toast")).toContainText("Finished");
   await expect(page.locator(TITLE, { hasText: "The tundra" })).toBeHidden();
 
   // An open that comes back later finds the same library, and the edit.

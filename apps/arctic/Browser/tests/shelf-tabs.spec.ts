@@ -1,0 +1,104 @@
+import { expect, test } from "@playwright/test";
+import { signUp, article, addText, phone, paragraphs } from "./phone";
+
+test("switching tabs keeps the article, text anchor and library query", async ({
+  page,
+  context,
+}, info) => {
+  await signUp(context);
+  const post = article("https://example.com/harbour", {
+    title: "Harbour walls",
+  });
+  await phone(context.request).push(post.records);
+  await addText(context.request, post, paragraphs(70));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/shelf");
+  const button = (name: string | RegExp) =>
+    page.getByRole("button", { name, exact: true });
+  const tabs = page.locator(".shelf-tabs");
+  await expect(button("Inbox")).toHaveAttribute("aria-current", "page");
+  const search = page.getByRole("searchbox");
+  await search.fill("Harbour");
+  await page.locator(".shelf-row .shelf-link").click();
+  const text = page.locator(".study-sheet .prose p").nth(21);
+  await expect(text).toBeAttached();
+  await text.evaluate((p) => p.scrollIntoView({ block: "start" }));
+  await expect(tabs).toBeHidden();
+  await page.evaluate(() => scrollBy(0, -40));
+  await expect(tabs).toBeVisible();
+  await expect(button("Article")).toHaveAttribute("aria-current", "page");
+  await page.screenshot({
+    path: info.outputPath("reading-tab.png"),
+    animations: "disabled",
+  });
+  await button("Settings").click();
+  await expect(button("Settings")).toHaveAttribute("aria-current", "page");
+  await button(/^Typography/).click();
+  await button("Larger text").click();
+  await button("Done").click();
+  await button("Back to article").click();
+  await expect(text).toBeInViewport();
+  await expect.poll(async () => (await text.boundingBox())?.y).toBeLessThan(70);
+  await expect(tabs).toBeVisible();
+  await button("Inbox").click();
+  await expect(search).toHaveValue("Harbour");
+  await button("Article").click();
+  await expect(text).toBeInViewport();
+  const later = page.locator(".study-sheet .prose p").nth(42);
+  await later.evaluate((p) => p.scrollIntoView({ block: "start" }));
+  await expect(tabs).toBeHidden();
+  await page.goBack();
+  await expect(search).toHaveValue("Harbour");
+  await button("Settings").click();
+  await button("Article").click();
+  await expect(later).toBeInViewport();
+  await expect(tabs).toBeVisible();
+  await button("Settings").click();
+  await button("Inbox").click();
+  await expect(search).toHaveValue("Harbour");
+});
+
+test("desktop settings expose adjustments in place and narrow windows use sheets", async ({
+  page,
+  context,
+}, info) => {
+  await signUp(context);
+  await page.goto("/shelf?article=settings");
+  const button = (name: string | RegExp) =>
+    page.getByRole("button", { name, exact: true });
+  await expect(page.locator(".pref-inline")).toHaveCount(3);
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await page.getByRole("radio", { name: "Pine" }).click();
+  await button("Folio").click();
+  await button("Larger text").click();
+  await button("Georgia").click();
+  await expect(page.locator(".reading-sample")).toHaveCSS("font-size", "22px");
+  await expect(page.locator(".reading-sample")).toHaveCSS(
+    "font-family",
+    /Georgia/,
+  );
+  await page.screenshot({
+    path: info.outputPath("desktop-reading.png"),
+    animations: "disabled",
+  });
+  for (const width of [810, 1024, 1280]) {
+    await page.setViewportSize({ width, height: 880 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button(/^Typography/).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.setViewportSize({ width: 1024, height: 844 });
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await expect(button("Georgia")).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/settings");
+  await expect(page.locator(".pref-inline")).toHaveCount(3);
+  await page.getByRole("radio", { name: "Flexoki" }).check({ force: true });
+  await button("Larger text").click();
+  await page
+    .getByRole("radio", { name: "List", exact: true })
+    .check({ force: true });
+  await expect(page.locator("dialog")).toHaveCount(0);
+});

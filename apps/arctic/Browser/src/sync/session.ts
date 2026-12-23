@@ -81,6 +81,9 @@ export class Session {
    * while a failed pull waits to try again (RestoreIsland.tsx).
    */
   linksRestored: boolean;
+  // A cold shelf link samples its position only once, after the initial
+  // reading pull. Failed pulls release the reader to use local data.
+  openingJournal: boolean;
   private listeners = new Set<() => void>();
   private files = new Map<string, Promise<string>>();
 
@@ -97,6 +100,7 @@ export class Session {
       channel.storage.timeCommits = true;
     this.restoring = !channels.library.stateStore.read()?.bootstrapped;
     this.linksRestored = !this.restoring;
+    this.openingJournal = !channels.reading.stateStore.read()?.bootstrapped;
     this.controller = createSyncController({
       run: async ({ signal, markRestoring }) => {
         if (!channels.library.stateStore.read()?.bootstrapped) markRestoring();
@@ -130,6 +134,10 @@ export class Session {
             }
             // The library marks links without text only after this.
             if (channel === channels.content) this.emit();
+            if (channel === channels.reading && this.openingJournal) {
+              this.openingJournal = false;
+              this.emit();
+            }
           }
           // A push asks for the scope first; with nothing to send it is a
           // wasted request. An edit made from here on asks for another sync.

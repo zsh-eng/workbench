@@ -261,6 +261,12 @@ function CardEditor({
   onSave: (note: string) => void;
   onDone: () => void;
 }) {
+  // A new card starts at the top of the article until Margin positions it.
+  // Native autoFocus scrolls there before the card reaches its passage.
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    field.current?.focus({ preventScroll: true });
+  }, []);
   const [draft, setDraft] = useState(value);
   const saved = useRef(value);
   const latest = useRef(draft);
@@ -286,7 +292,7 @@ function CardEditor({
       className="note-card-editor"
       value={draft}
       placeholder="Write a note"
-      autoFocus
+      ref={field}
       rows={2}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={onDone}

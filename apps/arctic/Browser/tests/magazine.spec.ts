@@ -306,6 +306,7 @@ test("Settings offer Magazine, Cards and List; a wide window shows the last two 
   await expect(grid).toHaveAttribute("data-layout", "magazine");
   const choose = async (name: string) => {
     await page.goto("/settings");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await page
       .getByRole("radiogroup", { name: "Layout" })
       .getByRole("radio", { name })

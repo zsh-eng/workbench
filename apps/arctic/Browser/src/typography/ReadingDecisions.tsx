@@ -1,0 +1,273 @@
+import type { Annotation } from "../annotations";
+import { Popover } from "@base-ui/react/popover";
+import {
+  Archive,
+  ArchiveRestore,
+  ArrowRight,
+  Bookmark,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  Ellipsis,
+  Library,
+  ChevronLeft,
+  Hash,
+  Highlighter,
+  CircleMinus,
+} from "lucide-react";
+import { useState } from "react";
+
+export type Outcome = "saved" | "finished" | "dnf" | "archived";
+export type Decision = { status: Outcome; kept: boolean };
+export type View = Outcome | "kept" | "all" | "highlights";
+export const initialDecision: Decision = { status: "saved", kept: false };
+export const views = {
+  saved: { title: "Saved", icon: BookOpen },
+  kept: { title: "Kept", icon: Bookmark },
+  finished: { title: "Finished", icon: CheckCircle2 },
+  archived: { title: "Archive", icon: Archive },
+  dnf: { title: "Didn’t finish", icon: CircleMinus },
+  highlights: { title: "Highlights", icon: Highlighter },
+  all: { title: "All articles", icon: Library },
+};
+export function loadDecisions(key: string) {
+  try {
+    const values = JSON.parse(localStorage.getItem(key) ?? "{}");
+    return Object.fromEntries(
+      Object.entries<Decision>(values).filter(
+        ([, v]) =>
+          v &&
+          ["saved", "finished", "dnf", "archived"].includes(v.status) &&
+          typeof v.kept === "boolean",
+      ),
+    );
+  } catch {
+    return {} as Record<string, Decision>;
+  }
+}
+
+export function ViewPicker({
+  view,
+  select,
+  totals,
+}: {
+  view: View;
+  select: (view: View) => void;
+  totals: Record<View, number>;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger
+        className="shelf-view"
+        aria-label={"View, " + views[view].title}
+      >
+        {views[view].title}
+        <ChevronDown size={14} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner
+          positionMethod="fixed"
+          className="study-layer"
+          sideOffset={6}
+          align="start"
+        >
+          <Popover.Popup
+            className="study-menu decision-menu shelf-view-menu"
+            aria-label="Library views"
+          >
+            {(Object.keys(views) as View[]).map((name) => {
+              const { title, icon: Icon } = views[name];
+              return (
+                <button
+                  key={name}
+                  aria-label={title}
+                  aria-pressed={view === name}
+                  onClick={() => {
+                    select(name);
+                    setOpen(false);
+                  }}
+                >
+                  <Icon size={16} />
+                  {title}
+                  <span>{totals[name]}</span>
+                </button>
+              );
+            })}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+export type Actions = Decision & {
+  setOutcome: (status: Outcome, advance?: boolean) => void;
+  toggleKeep: () => void;
+};
+function Keep({ actions }: { actions: Actions }) {
+  return (
+    <button aria-pressed={actions.kept} onClick={actions.toggleKeep}>
+      <Bookmark size={16} fill={actions.kept ? "currentColor" : "none"} />
+      {actions.kept ? "Kept" : "Keep"}
+    </button>
+  );
+}
+export function ReadingMenu({
+  highlights,
+  reveal,
+  actions,
+  tags,
+  search,
+}: {
+  actions: Actions;
+  highlights: Annotation[];
+  reveal: (id: string) => void;
+  tags: string[];
+  search: (tag: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [notes, showNotes] = useState(false);
+  const { status, setOutcome } = actions;
+  return (
+    <Popover.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (next) showNotes(false);
+        setOpen(next);
+      }}
+    >
+      <Popover.Trigger aria-label="Article actions" className="shelf-more">
+        <Ellipsis size={19} />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner
+          positionMethod="fixed"
+          className="study-layer"
+          sideOffset={6}
+          align="end"
+        >
+          <Popover.Popup
+            className="study-menu decision-menu"
+            aria-label="Article actions"
+          >
+            {!notes ? (
+              <>
+                <Keep actions={actions} />
+                {highlights.length > 0 && (
+                  <button onClick={() => showNotes(true)}>
+                    <Highlighter size={16} />
+                    Highlights<span>{highlights.length}</span>
+                  </button>
+                )}
+                <div className="decision-group">
+                  {status !== "saved" && (
+                    <button onClick={() => setOutcome("saved")}>
+                      <ArchiveRestore size={17} />
+                      Move to Saved
+                    </button>
+                  )}
+                  {status !== "archived" && (
+                    <button onClick={() => setOutcome("archived")}>
+                      <Archive size={17} />
+                      Archive
+                    </button>
+                  )}
+                  {status !== "dnf" && (
+                    <button onClick={() => setOutcome("dnf")}>
+                      <CircleMinus size={17} />
+                      Didn’t finish
+                    </button>
+                  )}
+                  {status !== "finished" && (
+                    <button onClick={() => setOutcome("finished")}>
+                      <CheckCircle2 size={17} />
+                      Mark as finished
+                    </button>
+                  )}
+                </div>
+                {tags.length > 0 && (
+                  <div className="decision-group">
+                    {tags.map((tag) => (
+                      <button key={tag} onClick={() => search(tag)}>
+                        <Hash size={16} />
+                        {tag}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <button
+                  className="decision-back"
+                  onClick={() => showNotes(false)}
+                >
+                  <ChevronLeft size={16} />
+                  Highlights
+                </button>
+                <div className="decision-group">
+                  {highlights.map((item) => (
+                    <button
+                      className="decision-quote"
+                      key={item.id}
+                      onClick={() => {
+                        setOpen(false);
+                        reveal(item.id);
+                      }}
+                    >
+                      <i data-colour={item.colour ?? "yellow"} />
+                      <span>
+                        {item.quote?.exact}
+                        {item.note && <small>{item.note}</small>}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+export function EndChoices({
+  actions,
+  next,
+  go,
+}: {
+  actions: Actions;
+  next?: string;
+  go: () => void;
+}) {
+  const { status, setOutcome } = actions;
+  if (status !== "saved" && !next) return null;
+  return (
+    <footer className="reading-choices">
+      {status === "saved" && (
+        <button className="reading-done" onClick={() => setOutcome("finished")}>
+          <Check size={16} />
+          Done
+        </button>
+      )}
+      {next && (
+        <button
+          className="shelf-next"
+          title={status === "saved" ? "Finish and open " + next : next}
+          aria-label={
+            (status === "saved" ? "Finish and open " : "Open ") + next
+          }
+          onClick={() =>
+            status === "saved" ? setOutcome("finished", true) : go()
+          }
+        >
+          <span>{next}</span>
+          <ArrowRight size={16} />
+        </button>
+      )}
+    </footer>
+  );
+}

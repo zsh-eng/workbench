@@ -115,10 +115,41 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
 
   /** Changes fields of a live record. */
   edit(key: string, fields: Fields) {
-    return this.serial(() => this.editNow(key, fields));
+    return this.serial(() => this.commitPending([this.makeEdit(key, fields)]));
   }
 
-  private async editNow(key: string, fields: Fields) {
+  /** Commit an archive flag and its reading disposition in one local transaction.
+   * Acquire locks in library → reading order. Neither observer sees half an edit. */
+  editWithReading(
+    key: string,
+    fields: Fields,
+    reading: RecordStorage,
+    changes: { key: string; value: string; isDeleted: boolean }[],
+  ) {
+    if (
+      this.ns !== "arctic" ||
+      reading.ns !== "arctic-reading" ||
+      this.db !== reading.db
+    )
+      throw new Error("Invalid Arctic shelf stores");
+    return this.serial(() =>
+      reading.serial(async () => {
+        const library = this.makeEdit(key, fields);
+        const items = reading.makeWrites(changes);
+        await transact(this.db, ["outbox"], "readwrite", async (tx) => {
+          const outbox = tx.objectStore("outbox");
+          outbox.put(library);
+          for (const item of items) outbox.put(item);
+        });
+        this.pending.set(key, library);
+        for (const item of items) reading.pending.set(item.key, item);
+        reading.emit(items.map((item) => item.key));
+        this.emit([key]);
+      }),
+    );
+  }
+
+  private makeEdit(key: string, fields: Fields): Pending {
     const row = this.rows.get(key);
     const previous = this.pending.get(key);
     // A record saved here and not yet uploaded has only its whole value.
@@ -143,18 +174,18 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
       next.patch = { ...(previous?.patch ?? {}), ...fields };
       next.base = previous?.base ?? JSON.parse(row!.value);
     }
-    await this.commitPending([next]);
+    return next;
   }
 
   /** Writes whole values, or removals, in one transaction. */
   write(changes: { key: string; value: string; isDeleted?: boolean }[]) {
-    return this.serial(() => this.writeNow(changes));
+    return this.serial(() => this.commitPending(this.makeWrites(changes)));
   }
 
-  private async writeNow(
+  private makeWrites(
     changes: { key: string; value: string; isDeleted?: boolean }[],
   ) {
-    const writes = changes.map((change) => ({
+    return changes.map((change) => ({
       ns: this.ns,
       key: change.key,
       hlc: this.tick(),
@@ -162,7 +193,6 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
       value: change.value,
       isDeleted: change.isDeleted ?? false,
     }));
-    await this.commitPending(writes);
   }
 
   async getPendingChanges(): Promise<SyncPushChange[]> {

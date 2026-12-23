@@ -1,0 +1,214 @@
+/* Paper and ink stay independent of the reading theme's type metrics.
+   Declare the pair once for both the swatch and the active page. */
+body:has(main[data-palette="Arctic"]),
+.colour-swatch[data-paper="Arctic"] {
+  --sheet: #fff;
+  --text: #17191c;
+  --tint: #285f81;
+  --night-sheet: #141619;
+  --night-text: #eceef1;
+  --night-tint: #89c4e5;
+}
+body:has(main[data-palette="Flexoki"]),
+.colour-swatch[data-paper="Flexoki"] {
+  --sheet: #fffcf0;
+  --text: #282622;
+  --tint: #9f462b;
+  --night-sheet: #100f0f;
+  --night-text: #cecdc3;
+  --night-tint: #e69878;
+}
+body:has(main[data-palette="Pine"]),
+.colour-swatch[data-paper="Pine"] {
+  --sheet: #eff3ec;
+  --text: #202d26;
+  --tint: #306447;
+  --night-sheet: #14211d;
+  --night-text: #dfeae0;
+  --night-tint: #9bcda9;
+}
+body:has(main[data-palette="Night"]),
+.colour-swatch[data-paper="Night"] {
+  --sheet: #f1f1f5;
+  --text: #282732;
+  --tint: #5f5588;
+  --night-sheet: #000;
+  --night-text: #c9c9c6;
+  --night-tint: #b0a6dd;
+}
+body:has(main[data-palette]:not([data-palette="Original"])) {
+  --paper: light-dark(var(--sheet), var(--night-sheet));
+  --print: light-dark(var(--text), var(--night-text));
+  --rust: light-dark(var(--tint), var(--night-tint));
+  --faded: color-mix(in srgb, var(--print) 68%, var(--paper));
+  --pref-card: light-dark(
+    color-mix(in srgb, var(--paper), white 55%),
+    color-mix(in srgb, var(--paper), white 6%)
+  );
+  --raised: var(--pref-card);
+  --bg: var(--paper);
+  --fg: var(--print);
+  --detail: var(--rust);
+  --accent: var(--rust);
+  --ink: var(--rust);
+  --muted: var(--faded);
+  --fg-2: var(--faded);
+  --fill: color-mix(in srgb, var(--print) 6%, var(--paper));
+  --rule: color-mix(in srgb, var(--print) 12%, var(--paper));
+}
+body:has(main[data-palette]:not([data-palette="Original"]))
+  :is(.sample-edition, .theme-sample) {
+  --bg: var(--paper);
+  --fg: var(--print);
+  --detail: var(--rust);
+}
+main[data-palette]:not([data-palette="Original"])[data-edition="Daily"]
+  .study-sheet
+  .prose,
+main[data-palette]:not([data-palette="Original"])
+  [data-edition="Daily"]
+  .reading-sample
+  p {
+  color: color-mix(in srgb, var(--fg) 90%, var(--bg));
+}
+.colour-swatch {
+  --swatch-page: light-dark(var(--sheet), var(--night-sheet));
+  --swatch-mark: light-dark(var(--tint), var(--night-tint));
+  display: block;
+  position: relative;
+  width: 46px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--swatch-page);
+  color: var(--swatch-mark);
+  box-shadow:
+    0 1px 2px rgb(0 0 0/0.07),
+    0 0 0 1px color-mix(in srgb, currentColor 10%, transparent);
+}
+/* Five vertical panels. Keep the moon and the shore within the round crop. */
+.colour-swatch::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: url("../artwork/palettes.webp?inline") 0 54% / 510% auto no-repeat;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0/0.06);
+}
+.colour-swatch[data-paper="Arctic"]::after {
+  background-position-x: 25%;
+}
+.colour-swatch[data-paper="Flexoki"]::after {
+  background-position-x: 50%;
+}
+.colour-swatch[data-paper="Pine"]::after {
+  background-position-x: 75%;
+}
+.colour-swatch[data-paper="Night"]::after {
+  background-position: 100% 41%;
+}
+.colour-swatch[data-paper="Original"] {
+  --swatch-page: var(--bg);
+  --swatch-mark: var(--detail);
+}
+.colour-swatch[data-paper="Original"]:is(
+    [data-edition="Book"],
+    [data-edition="Essay"]
+  ) {
+  --bg: light-dark(white, #151515);
+  --detail: light-dark(#a34929, #e79975);
+}
+.colour-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.colour-value .colour-swatch {
+  width: 19px;
+}
+.colour-list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin: 0 -10px 4px;
+}
+.colour-list label {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding-block: 8px;
+  font: 450 13px/1.3 var(--ui);
+  letter-spacing: -0.015em;
+  color: var(--faded);
+  position: relative;
+  cursor: pointer;
+}
+.colour-list input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+.colour-list .colour-swatch::before {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: inherit;
+  border: 1.6px solid currentColor;
+  opacity: 0;
+  scale: 0.84;
+}
+.colour-list label:has(:checked) {
+  font-weight: 570;
+  color: var(--print);
+}
+.colour-list input:checked + .colour-swatch::before {
+  opacity: 1;
+  scale: 1;
+}
+.colour-list input:focus-visible + .colour-swatch {
+  outline: 2px solid var(--print);
+  outline-offset: 6px;
+}
+.preferences .colour-preview {
+  margin: 4px 0 20px;
+  padding: 0 clamp(18px, 6vw, 28px);
+  border-radius: 10px;
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    0 3px 9px #00000006;
+}
+.preferences .colour-preview .reading-sample {
+  padding-block: 26px;
+  text-wrap: pretty;
+}
+.colour-preview .reading-sample p {
+  max-width: none;
+}
+@media (width<365px) {
+  .colour-list label {
+    font-size: 12px;
+  }
+  .colour-list .colour-swatch {
+    width: 38px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .colour-list .colour-swatch,
+  .colour-list .colour-swatch::before {
+    transition:
+      scale 0.22s cubic-bezier(0.23, 1.42, 0.44, 1),
+      opacity 0.13s;
+  }
+  .colour-list label:active .colour-swatch {
+    scale: 0.88;
+  }
+  .preferences .colour-preview,
+  .preferences .colour-preview p {
+    transition:
+      background-color 0.14s,
+      color 0.14s;
+  }
+}

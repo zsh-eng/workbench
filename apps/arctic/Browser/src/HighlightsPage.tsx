@@ -1,3 +1,4 @@
+import { groupHighlights } from "./groupHighlights";
 import { Search } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
@@ -12,32 +13,10 @@ export function HighlightsPage() {
   const articles = useArticles();
   const [query, setQuery] = useState("");
   const search = useDeferredValue(query.trim().toLowerCase());
-  const byURL = useMemo(
-    () => new Map(articles.map((article) => [article.url, article])),
-    [articles],
+  const groups = useMemo(
+    () => groupHighlights(annotations, articles, search),
+    [annotations, articles, search],
   );
-  const groups = useMemo(() => {
-    const groups = new Map<string, Annotation[]>();
-    for (const item of annotations) {
-      const article = byURL.get(item.articleURL);
-      const text = `${item.quote?.exact ?? ""}\n${item.note}\n${article?.title ?? item.articleURL}`;
-      if (search && !text.toLowerCase().includes(search)) continue;
-      groups.set(item.articleURL, [
-        ...(groups.get(item.articleURL) ?? []),
-        item,
-      ]);
-    }
-    return [...groups]
-      .map(([url, items]) => ({
-        url,
-        article: byURL.get(url),
-        items: items.sort(
-          (a, b) => (a.quote?.start ?? -1) - (b.quote?.start ?? -1),
-        ),
-        latest: Math.max(...items.map((item) => item.updatedAt)),
-      }))
-      .sort((a, b) => b.latest - a.latest);
-  }, [annotations, byURL, search]);
   usePageTitle("Highlights");
 
   return (

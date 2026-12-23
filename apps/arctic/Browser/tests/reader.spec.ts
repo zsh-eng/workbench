@@ -201,7 +201,8 @@ test("counts reading time as the phone does and syncs it in the phone's format",
   await act();
   await page.clock.runFor(50_000);
   await act();
-  await page.clock.runFor(240_000);
+  // Stay beyond the 3 min idle cutoff but under the server’s 5 min clock skew limit.
+  await page.clock.runFor(200_000);
   await act();
   await page.clock.runFor(20_000);
   await act();
@@ -385,6 +386,46 @@ test("highlights and notes passages in the phone's format, and shows the phone's
       ).deletedAt,
   ).toBeGreaterThan(800_000_000);
   await eventually(async () => await strokeOf("rose")).toBe(null);
+});
+
+test("reading down hides the desktop header and phone toolbar until a short upward scroll or the end", async ({
+  page,
+  context,
+}) => {
+  const item = article("https://example.com/scroll", { title: "The crossing" });
+  await phone(context.request).push(item.records);
+  await addText(context.request, item, paragraphs(80));
+  await page.goto("/");
+  await page.locator(TITLE, { hasText: "The crossing" }).click();
+  await page.locator(".prose p").last().waitFor();
+  for (const [width, selector] of [
+    [1280, ".reader-bar"],
+    [390, ".dock"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 820 });
+    const bar = page.locator(selector);
+    await expect(bar).toHaveCSS("opacity", "1");
+    await page.evaluate(() => scrollTo(0, 400));
+    await expect(bar).toHaveCSS("opacity", "0");
+    await expect(bar).toHaveCSS("pointer-events", "none");
+    await page.evaluate(() => scrollBy(0, -4));
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    await expect(bar).toHaveAttribute("data-hidden", "");
+    await page.evaluate(() => scrollBy(0, -12));
+    await expect(bar).toHaveCSS("opacity", "1");
+    await page.evaluate(() => scrollBy(0, 50));
+    await expect(bar).toHaveCSS("opacity", "0");
+    await page.evaluate(() =>
+      scrollTo(0, document.documentElement.scrollHeight),
+    );
+    await expect(bar).toHaveCSS("opacity", "1");
+    await page.evaluate(() => scrollTo(0, 0));
+  }
 });
 
 test("a long read opens as a feature, under its site's name, with an initial, an end mark and its footnotes beside the text", async ({
@@ -744,6 +785,55 @@ test("phone highlighting island and full-screen Stream Notebook flow", async ({
   // Jump button closes Notebook and returns to the highlighted passage.
   await notebook.locator("[data-entry-jump]").first().click();
   await expect(notebook).toHaveCount(0);
+});
+
+test("switching highlights on a phone keeps the previous draft with its passage", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const floe = article("https://example.com/quick-notes", {
+    title: "Quick notes",
+  });
+  await phone(context.request).push(floe.records);
+  await addText(context.request, floe, paragraphs(12));
+  await page.goto("/");
+  await page.locator(TITLE, { hasText: "Quick notes" }).click();
+  const island = page.locator(".arctic-island");
+  const first = page.locator(".prose p").nth(1);
+  await first.evaluate((p) => p.scrollIntoView({ block: "center" }));
+  for (const [i, colour] of ["sage", "rose"].entries()) {
+    await first.evaluate((p, i) => {
+      const range = document.createRange();
+      range.setStart(p.firstChild!, i * 13);
+      range.setEnd(p.firstChild!, i * 13 + 11);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+    }, i);
+    await island.getByRole("button", { name: "Highlight " + colour }).click();
+    await expect(island).toBeHidden();
+  }
+  const pick = async (colour: string) => {
+    const box = await page
+      .locator('.passage-ink .arctic-ink[style*="--hl-ink-' + colour + '"]')
+      .first()
+      .evaluate((el) => {
+        const rect = el.parentElement!.getBoundingClientRect();
+        return { x: rect.left + 8, y: rect.top + rect.height / 2 };
+      });
+    await page.mouse.click(box.x, box.y);
+  };
+  await pick("sage");
+  await island.getByRole("button", { name: "Note", exact: true }).click();
+  await island.getByRole("textbox").fill("A draft on sage");
+  await pick("rose");
+  await expect(
+    island.getByRole("button", { name: "Note", exact: true }),
+  ).toBeVisible();
+  await pick("sage");
+  await expect(island.getByRole("region", { name: "Note" })).toContainText(
+    "A draft on sage",
+  );
 });
 
 test("resumes by paragraph across devices and queues a changed position offline", async ({

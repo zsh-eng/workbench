@@ -106,6 +106,20 @@ const router = createBrowserRouter([
       { path: "copies", element: <Copies /> },
       { path: "settings", element: <SettingsPage /> },
       { path: "reading", element: <ReadingPage /> },
+      {
+        path: "shelf",
+        hydrateFallbackElement: <></>,
+        lazy: () => import("./typography/LibraryStudy"),
+      },
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: "typography",
+              hydrateFallbackElement: <></>,
+              lazy: () => import("./typography/LibraryStudy"),
+            },
+          ]
+        : []),
       { path: "highlights", element: <HighlightsPage /> },
       { path: "*", element: <Navigate to="/" replace /> },
     ],

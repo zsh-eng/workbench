@@ -1,5 +1,8 @@
+import { SwipeRow } from "./Swipe";
+import { shelfRecords } from "./shelfSync";
 import {
   LayoutGrid,
+  ListOrdered,
   LayoutPanelTop,
   List,
   Search,
@@ -44,6 +47,7 @@ import { useTextFetch } from "./fetch-text";
 import { useReservedPictures } from "./links";
 import {
   useArticles,
+  useDerived,
   useCopiesRestored,
   useRestoring,
   useSession,
@@ -53,7 +57,7 @@ import {
 import { useCompact, useWide } from "./surface";
 import { idlePrefetchable, isCover, prefetch } from "./text";
 import { useProgress } from "./position";
-import { AccountMenu, CardMenu, CardMenuButton } from "./ui";
+import { useActions, AccountMenu, CardMenu, CardMenuButton } from "./ui";
 import { RestoreIsland } from "./RestoreIsland";
 import {
   Favicon,
@@ -241,6 +245,8 @@ export function Library({ folder }: { folder: Folder }) {
     [layout, visible, rendered, columns, deferredQuery, reserved],
   );
   const rows = useMemo(() => visible.slice(0, rendered), [visible, rendered]);
+  const actions = useActions();
+  const records = useDerived(useSession().reading, shelfRecords);
   const list = waiting ? (
     <Waiting layout={layout} />
   ) : visible.length > 0 ? (
@@ -277,9 +283,9 @@ export function Library({ folder }: { folder: Folder }) {
               />
             ),
           )
-        : visible
-            .slice(0, rendered)
-            .map((article, index) => (
+        : visible.slice(0, rendered).map((article, index) => {
+            const record = records.get(article.id);
+            const card = (
               <Card
                 key={article.id}
                 article={article}
@@ -287,7 +293,25 @@ export function Library({ folder }: { folder: Folder }) {
                 eager={index < (compact ? 10 : 12)}
                 reserved={reserved.has(article.id)}
               />
-            ))}
+            );
+            if (
+              !compact ||
+              layout !== "list" ||
+              !article.saved ||
+              article.archived
+            )
+              return card;
+            return (
+              <SwipeRow
+                key={article.id}
+                queued={!!record && "rank" in record}
+                onQueue={() => actions.toggleQueue(article)}
+                onArchive={() => actions.archive(article)}
+              >
+                {card}
+              </SwipeRow>
+            );
+          })}
     </main>
   ) : (
     <div className="empty">
@@ -627,6 +651,7 @@ function PhoneDock({
 }) {
   return (
     <LinkDock>
+      <ShelfLink />
       <button type="button" className="search-capsule" onClick={onSearch}>
         <Search size={17} />
         Search{" "}
@@ -770,6 +795,7 @@ function LibraryBar({
       <StatusNote status={status} />
       <SearchField query={query} onQuery={onQuery} input={input} />
       <AddLinkButton />
+      <ShelfLink />
       <AccountMenu />
     </div>
   );
@@ -1036,4 +1062,17 @@ function loaded(image: HTMLImageElement) {
   if (image.naturalWidth / image.naturalHeight < 1.6)
     image.dataset.shape = "upright";
   image.dataset.loaded = "";
+}
+
+function ShelfLink() {
+  return (
+    <Link
+      className="icon-button"
+      to="/shelf"
+      aria-label="Reading shelf"
+      title="Reading shelf"
+    >
+      <ListOrdered size={19} />
+    </Link>
+  );
 }

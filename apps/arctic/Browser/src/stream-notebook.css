@@ -1007,6 +1007,11 @@ body:has([data-arctic-stream-notebook]) .toaster {
   will-change: transform;
 }
 
+/* Keep the selected text and draft legible even when WebKit skips
+   backdrop blur while the keyboard moves the island. */
+:root .arctic-island.asn-glass {
+  background: color-mix(in srgb, var(--raised) 96%, transparent);
+}
 .arctic-island {
   pointer-events: auto;
   max-width: min(460px, calc(100vw - 24px));

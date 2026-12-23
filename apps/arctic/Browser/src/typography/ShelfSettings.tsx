@@ -1,0 +1,215 @@
+import { useEffect, useLayoutEffect, useRef } from "react";
+import {
+  BookOpen,
+  Paintbrush,
+  ChevronLeft,
+  List,
+  AlignLeft,
+  PanelTop,
+  Type,
+  Palette,
+} from "lucide-react";
+import {
+  ModePicker,
+  Choice,
+  PreferencePicker,
+  PreferenceGroup,
+  ReadingSample,
+  SwitchRow,
+} from "../Preferences";
+import {
+  names,
+  readingStyle,
+  TypeEditor,
+  type StudyPreferences,
+} from "./Study";
+import { palettes, ThemeGrid, type PaletteName } from "./Themes";
+import "./colours.css";
+import { usePageTitle } from "../ui";
+
+export function ShelfSettings({
+  preferences,
+  back,
+  backLabel,
+}: {
+  preferences: StudyPreferences;
+  back: () => void;
+  backLabel: string;
+}) {
+  const { prefs, change, style, setStyle } = preferences;
+  const title = useRef<HTMLHeadingElement>(null);
+  usePageTitle("Settings");
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    title.current?.focus({ preventScroll: true });
+  }, []);
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      event.preventDefault();
+      back();
+    };
+    window.addEventListener("keydown", escape);
+    return () => window.removeEventListener("keydown", escape);
+  }, [back]);
+  return (
+    <main
+      className="preferences shelf-settings type-study"
+      data-palette={prefs.palette}
+      data-colour={prefs.mode}
+    >
+      <header className="preference-nav">
+        <button aria-label={backLabel} onClick={back}>
+          <ChevronLeft size={25} strokeWidth={2.4} />
+        </button>
+        <h1 tabIndex={-1} ref={title}>
+          Settings
+        </h1>
+      </header>
+      <PreferenceGroup title="Appearance">
+        <ModePicker
+          value={prefs.mode}
+          values={["Auto", "Light", "Dark"]}
+          change={(mode) => change({ mode })}
+        />
+        <PreferencePicker
+          title="Colours"
+          icon={Paintbrush}
+          value={
+            <span className="colour-value">
+              <Swatch palette={prefs.palette} name={prefs.name} />
+              {prefs.palette}
+            </span>
+          }
+        >
+          {(_, inline) => (
+            <>
+              {!inline && (
+                <div
+                  className="sample-edition colour-preview"
+                  style={readingStyle(style)}
+                  data-edition={prefs.name}
+                >
+                  <div
+                    className="reading-sample"
+                    role="region"
+                    aria-label="Reading preview"
+                  >
+                    <p>
+                      The bookshop opened just as it began to rain. I went in
+                      and stayed for an hour.
+                    </p>
+                  </div>
+                </div>
+              )}
+              <Choice
+                label="Colours"
+                className="colour-list"
+                value={prefs.palette}
+                onChange={(palette) => change({ palette })}
+                options={palettes.map((palette) => [
+                  palette,
+                  <>
+                    <Swatch palette={palette} name={prefs.name} />
+                    <span>{palette}</span>
+                  </>,
+                ])}
+              />
+            </>
+          )}
+        </PreferencePicker>
+        <PreferencePicker title="Theme" value={prefs.name} icon={Palette}>
+          {(close) => (
+            <div className="preference-detail theme-menu">
+              <ThemeGrid
+                names={names}
+                name={prefs.name}
+                select={(name) => {
+                  change({ name });
+                  close();
+                }}
+              />
+            </div>
+          )}
+        </PreferencePicker>
+      </PreferenceGroup>
+      <PreferenceGroup title="Reading">
+        <PreferencePicker
+          title="Typography"
+          value={
+            (style.face === "Iowan" ? "Iowan Old Style" : style.face) +
+            " · " +
+            style.size +
+            "px"
+          }
+          icon={Type}
+        >
+          {(_, inline) => (
+            <>
+              <div
+                className="sample-edition"
+                style={readingStyle(style)}
+                data-edition={prefs.name}
+              >
+                <ReadingSample />
+              </div>
+              <div className="preference-detail study-menu type-palette">
+                <TypeEditor
+                  inline={inline}
+                  name={prefs.name}
+                  value={style}
+                  change={setStyle}
+                />
+              </div>
+            </>
+          )}
+        </PreferencePicker>
+        <SwitchRow
+          label="Hide bars on scroll"
+          icon={PanelTop}
+          checked={prefs.autoHide}
+          change={(autoHide) => change({ autoHide })}
+        />
+      </PreferenceGroup>
+      <PreferenceGroup
+        title="Library"
+        caption={
+          preferences.temporary &&
+          "Storage is unavailable. Changes last until you refresh."
+        }
+      >
+        <SwitchRow
+          label="Continue reading"
+          icon={BookOpen}
+          checked={prefs.resume}
+          change={(resume) => change({ resume })}
+        />
+        {prefs.resume && (
+          <SwitchRow
+            label="Show excerpts"
+            icon={AlignLeft}
+            checked={prefs.excerpts}
+            change={(excerpts) => change({ excerpts })}
+          />
+        )}
+        <SwitchRow
+          label="Compact list"
+          icon={List}
+          checked={prefs.compact}
+          change={(compact) => change({ compact })}
+        />
+      </PreferenceGroup>
+    </main>
+  );
+}
+
+function Swatch({ palette, name }: { palette: PaletteName; name: string }) {
+  return (
+    <span
+      aria-hidden
+      className="colour-swatch"
+      data-paper={palette}
+      data-edition={name}
+    />
+  );
+}

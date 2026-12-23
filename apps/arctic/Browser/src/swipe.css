@@ -1,0 +1,114 @@
+.swipe-track {
+  position: relative;
+  touch-action: pan-y pinch-zoom;
+  --travel: 0px;
+  --swipe-inset: 0px;
+  --action-gap: 10px;
+  margin-inline: calc(-1 * var(--swipe-inset));
+  min-width: 0;
+}
+.swipe-track:is([data-drag], [data-open], :has(.swipe-action)) {
+  overflow: clip;
+}
+.swipe-track .swipe-action {
+  position: absolute;
+  inset: 2px auto 2px 0;
+  width: calc(80px - var(--action-gap));
+  padding: 0;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  border-radius: 12px;
+  font: 550 12px/1.2 var(--ui, system-ui);
+  color: white;
+  background: #397567;
+  transform: translateX(
+    calc(-100% + max(0px, var(--travel) - var(--action-gap)))
+  );
+}
+.swipe-track .swipe-action.archive {
+  left: auto;
+  right: 0;
+  background: #a14d34;
+  justify-content: flex-start;
+  transform: translateX(
+    calc(100% + min(0px, var(--travel) + var(--action-gap)))
+  );
+}
+/* Keep the button's hit box in sight when it rests. The trailing colour
+   only becomes visible as the finger pulls beyond it. */
+.swipe-action::before {
+  content: "";
+  position: absolute;
+  inset: 0 50% 0 auto;
+  width: 100vw;
+  background: inherit;
+  z-index: -1;
+  pointer-events: none;
+}
+.swipe-action.archive::before {
+  left: 50%;
+  right: auto;
+}
+.swipe-track[data-side="queue"] {
+  border-radius: 12px 0 0 12px;
+}
+.swipe-track[data-side="archive"] {
+  border-radius: 0 12px 12px 0;
+}
+.swipe-action span {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: calc(80px - var(--action-gap));
+}
+.swipe-action i {
+  display: grid;
+}
+.swipe-action svg {
+  grid-area: 1/1;
+  transition:
+    scale 140ms cubic-bezier(0.2, 0.8, 0.35, 1.4),
+    opacity 90ms;
+}
+.swipe-track:not([data-armed]) .swipe-action svg:last-child,
+.swipe-track[data-armed] .swipe-action svg:first-child {
+  opacity: 0;
+  scale: 0.45;
+}
+.swipe-face {
+  padding-inline: var(--swipe-inset);
+  position: relative;
+}
+.swipe-track:is([data-drag], [data-open], :has(.swipe-action)) .swipe-face {
+  transform: translateX(var(--travel));
+}
+.swipe-track:not([data-drag]) :is(.swipe-face, .swipe-action) {
+  transition: transform 210ms cubic-bezier(0.2, 0.89, 0.26, 1);
+}
+.swipe-track[data-drag] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .swipe-track:not([data-drag]) :is(.swipe-action, .swipe-face),
+  .swipe-action svg {
+    transition: none;
+  }
+}
+
+/* Let the moving row and colour reach the glass. Keep the text on its
+   original grid, including the wider margin on a single-column tablet. */
+.grid[data-layout="list"] .swipe-track {
+  --swipe-inset: var(--gutter);
+  --action-gap: 0px;
+  border-radius: 0;
+}
+@media (width < 810px) {
+  .shelf-main .swipe-track {
+    --swipe-inset: max(20px, 50vw - 290px);
+    --action-gap: 0px;
+    border-radius: 0;
+  }
+}

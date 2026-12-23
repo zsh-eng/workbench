@@ -1,9 +1,19 @@
+import {
+  queueIds,
+  shelfRecords,
+  moveQueued,
+  outcome,
+  setOutcome,
+} from "./shelfSync";
 import { createPortal } from "react-dom";
 import { Menu } from "@base-ui/react/menu";
 import { Tooltip } from "@base-ui/react/tooltip";
 import {
   Archive,
   ArchiveRestore,
+  ListPlus,
+  ListMinus,
+  BookX,
   ArrowUpRight,
   BookmarkPlus,
   ChevronLeft,
@@ -38,6 +48,8 @@ import type { SyncSummary } from "@zsh-eng/local-sync";
 import { signInWithGoogle, signOut } from "./api";
 import { edits, editLibrary, removeArticle, type Article } from "./articles";
 import {
+  articles,
+  useDerived,
   dismissToast,
   holdToast,
   reportError,
@@ -55,13 +67,15 @@ import type { Session } from "./sync/session";
 import type { Fields } from "./sync/storage";
 
 /** A page's bar: back to the library, and the account. */
-export function PageBar() {
+export function PageBar({ title }: { title?: string }) {
   const navigate = useNavigate();
   return (
     <div className="bar">
       <button type="button" className="back" onClick={() => navigate("/")}>
-        <ChevronLeft size={20} /> Library
+        <ChevronLeft size={title ? 25 : 20} strokeWidth={title ? 2.4 : 2} />{" "}
+        {title ? <span className="visually-hidden">Library</span> : "Library"}
       </button>
+      {title && <h1 className="bar-title">{title}</h1>}
       <span className="spacer" />
       <AccountMenu />
     </div>
@@ -130,28 +144,67 @@ export function useActions() {
   return {
     favourite: (article: Article) =>
       run(library(article, edits.favourite(!article.favourite))),
-    archive: (article: Article) => {
+    toggleQueue: (article: Article) => {
+      const previous = queueIds(
+        articles(session),
+        shelfRecords(session.reading),
+      );
+      const removing = previous.includes(article.id);
+      const order = removing
+        ? previous.filter((id) => id !== article.id)
+        : [...previous, article.id];
+      void moveQueued(session, article.id, order).then(
+        () =>
+          showToast(removing ? "Removed from queue" : "Added to queue", {
+            label: "Undo",
+            run: () =>
+              void moveQueued(session, article.id, previous).catch(reportError),
+            done: "Undone",
+          }),
+        reportError,
+      );
+    },
+    archive: (article: Article, decision?: "dnf" | "finished") => {
+      const prior = shelfRecords(session.reading).get(article.id);
       const archived = !article.archived;
-      return run(library(article, edits.archive(archived))).then(
-        (done) =>
-          done &&
+      return run(() =>
+        setOutcome(
+          session,
+          article.id,
+          archived ? (decision ?? "archived") : "saved",
+        ),
+      ).then((done) => {
+        if (done)
           showToast(
             (count) =>
               archived
                 ? count === 1
-                  ? "Archived"
+                  ? decision === "dnf"
+                    ? "Didn’t finish"
+                    : decision === "finished"
+                      ? "Finished"
+                      : "Archived"
                   : `${count} archived`
                 : count === 1
                   ? "Moved to Saved"
                   : `${count} moved to Saved`,
             {
               label: "Undo",
-              run: () => void run(library(article, edits.archive(!archived))),
+              run: () =>
+                void run(() =>
+                  setOutcome(
+                    session,
+                    article.id,
+                    outcome(article, prior),
+                    prior,
+                  ),
+                ),
               done: archived ? "Back in Saved" : "Back in Archive",
             },
-            { key: archived ? "archive" : "unarchive" },
-          ),
-      );
+            { key: decision ?? (archived ? "archive" : "unarchive") },
+          );
+        return done;
+      });
     },
     save: (article: Article) =>
       run(library(article, edits.save())).then(
@@ -258,11 +311,31 @@ type ArticleAction = {
  * What an article's menu and a phone's action sheet offer: its place in the
  * library, the original, and removal.
  */
-function articleActions(
+function useArticleActions(
   article: Article,
   actions: ReturnType<typeof useActions>,
   onRemoved?: () => void,
 ) {
+  const record = useDerived(useSession().reading, shelfRecords).get(article.id);
+  const queued = record && "rank" in record;
+  const reading: ArticleAction[] =
+    article.saved && !article.archived
+      ? [
+          {
+            icon: queued ? ListMinus : ListPlus,
+            label: queued ? "Remove from queue" : "Add to queue",
+            run: () => actions.toggleQueue(article),
+          },
+          {
+            icon: BookX,
+            label: "Didn’t finish",
+            run: () =>
+              void actions.archive(article, "dnf").then((ok) => {
+                if (ok) onRemoved?.();
+              }),
+          },
+        ]
+      : [];
   const library: ArticleAction[] = article.saved
     ? [
         {
@@ -308,7 +381,7 @@ function articleActions(
       onRemoved?.();
     },
   };
-  return { library, original, copyLink, remove };
+  return { library, reading, original, copyLink, remove };
 }
 
 function ActionRows({
@@ -322,7 +395,7 @@ function ActionRows({
   onRemoved?: () => void;
   inToolbar: boolean;
 }) {
-  const { library, original, copyLink, remove } = articleActions(
+  const { library, reading, original, copyLink, remove } = useArticleActions(
     article,
     useActions(),
     onRemoved,
@@ -363,6 +436,7 @@ function ActionRows({
         {library.map(row)}
       </div>
       <div className="action-group">
+        {reading.map(row)}
         {row(original)}
         {row(share ?? copyLink)}
       </div>
@@ -454,7 +528,7 @@ function ArticleMenuPopup({
   anchor?: HTMLElement;
   onRemoved?: () => void;
 }) {
-  const { library, original, copyLink, remove } = articleActions(
+  const { library, reading, original, copyLink, remove } = useArticleActions(
     article,
     useActions(),
     onRemoved,
@@ -484,7 +558,7 @@ function ArticleMenuPopup({
             anchor && ((type) => (type === "keyboard" ? anchor : true))
           }
         >
-          {[...library, original, copyLink].map(item)}
+          {[...library, ...reading, original, copyLink].map(item)}
           <Menu.Separator className="menu-separator" />
           {item(remove)}
         </Menu.Popup>

@@ -1,4 +1,9 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import {
+  useLayoutEffect,
+  useState,
+  type MouseEvent,
+  type RefObject,
+} from "react";
 
 /*
  * The finishing touches a page of text gets once it is set, as attributes on
@@ -129,4 +134,31 @@ export function allInMargin(root: HTMLElement, footnotes: Footnote[]) {
     items.length > 0 &&
     [...items].every((item) => footnotes.some((note) => note.id === item.id))
   );
+}
+
+/**
+ * A footnote's mark goes to its note, and the note's ↩ back to the mark,
+ * here rather than on the publisher's page: in the margin, the note there
+ * answers (Margin.tsx); otherwise the page scrolls to it.
+ */
+export function followFootnote(event: MouseEvent<HTMLElement>) {
+  const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
+  const hash = link && /#(fn(?:ref)?:[^#]+)$/.exec(link.href)?.[1];
+  if (!link || !hash) return;
+  const target = event.currentTarget.querySelector<HTMLElement>(
+    `[id="${CSS.escape(decodeURIComponent(hash))}"]`,
+  );
+  if (!target) return;
+  event.preventDefault();
+  const note = hash.startsWith("fn:")
+    ? document.querySelector<HTMLElement>(
+        `.sidenote[data-id="${CSS.escape(decodeURIComponent(hash))}"]`,
+      )
+    : null;
+  if (note) {
+    note.dataset.flash = "";
+    setTimeout(() => delete note.dataset.flash, 1400);
+    return;
+  }
+  target.scrollIntoView({ behavior: "smooth", block: "center" });
 }

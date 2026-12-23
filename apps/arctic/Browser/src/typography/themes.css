@@ -1,0 +1,418 @@
+/* Scope the surface to the study, including its portalled popovers. */
+body:has(.type-study) {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #151515);
+  --fg: light-dark(#171719, #e8e8e6);
+  --raised: light-dark(#fff, #242424);
+  --fg-2: color-mix(in srgb, var(--fg) 68%, var(--bg));
+  --fg-3: color-mix(in srgb, var(--fg) 42%, var(--bg));
+  --fill: color-mix(in srgb, var(--fg) 6%, var(--bg));
+  --rule: color-mix(in srgb, var(--fg) 11%, var(--bg));
+}
+body:has(.type-study[data-colour="Light"]) {
+  color-scheme: light;
+}
+body:has(.type-study[data-colour="Dark"]) {
+  color-scheme: dark;
+}
+body:has(.type-study[data-edition="Daily"]),
+.sample-edition[data-edition="Daily"],
+.colour-swatch[data-paper="Original"][data-edition="Daily"],
+.theme-sample[data-edition="Daily"] {
+  --bg: light-dark(#f8f8f5, #1b1b19);
+  --fg: light-dark(#252521, #eeede6);
+  --detail: light-dark(#a34a2b, #e69975);
+}
+body:has(.type-study[data-edition="Folio"]),
+.sample-edition[data-edition="Folio"],
+.colour-swatch[data-paper="Original"][data-edition="Folio"],
+.theme-sample[data-edition="Folio"] {
+  --bg: light-dark(#fcf9f2, #211e1b);
+  --fg: light-dark(#29241e, #ede4d3);
+  --detail: light-dark(#924733, #e7a488);
+}
+body:has(.type-study[data-edition="Dispatch"]),
+.sample-edition[data-edition="Dispatch"],
+.colour-swatch[data-paper="Original"][data-edition="Dispatch"],
+.theme-sample[data-edition="Dispatch"] {
+  --bg: light-dark(#fffeff, #19191b);
+  --fg: light-dark(#19191c, #efeeec);
+  --detail: light-dark(#af271e, #ff8474);
+}
+body:has(.type-study[data-edition="Manual"]),
+.sample-edition[data-edition="Manual"],
+.colour-swatch[data-paper="Original"][data-edition="Manual"],
+.theme-sample[data-edition="Manual"] {
+  --bg: light-dark(#f6f7f3, #181b18);
+  --fg: light-dark(#1a221c, #ebeee7);
+  --detail: light-dark(#386747, #93c7a3);
+}
+.type-study:is(
+    [data-edition="Daily"],
+    [data-edition="Folio"],
+    [data-edition="Manual"],
+    [data-edition="Dispatch"]
+  )
+  .study-sheet {
+  --accent: var(--detail);
+}
+.study-sheet .sidenote-label,
+.study-sheet .prose #footnotes li::marker {
+  color: var(--accent);
+}
+.study-sheet .prose a:hover {
+  color: var(--accent);
+}
+.study-sheet .prose ::selection {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+/* Everyday articles. The title, byline and paragraphs share a left edge. */
+[data-edition="Daily"] .study-sheet > h1 {
+  font: 520 clamp(22px, 1.4 * var(--reading-size), 29px)/1.25 var(--ui);
+  letter-spacing: -0.032em;
+  text-wrap: pretty;
+}
+[data-edition="Daily"] .study-source {
+  margin-top: 7px;
+}
+[data-edition="Daily"] .study-source a {
+  color: color-mix(in srgb, var(--detail) 72%, var(--quiet));
+}
+[data-edition="Daily"] .reading-sample p,
+[data-edition="Daily"] .study-sheet .prose {
+  color: light-dark(#41413c, #d1d0c9);
+}
+[data-edition="Daily"] .study-sheet .prose {
+  margin-top: 28px;
+}
+[data-edition="Daily"] .prose :is(h1, h2, h3, h4, strong, a) {
+  color: var(--fg);
+}
+[data-edition="Daily"] .prose :is(h2, h3, h4) {
+  font: 550 1.08em/1.35 var(--ui);
+  letter-spacing: -0.022em;
+  margin: 1.95em 0 0.7em;
+}
+[data-edition="Daily"] .prose strong {
+  font-weight: 580;
+}
+[data-edition="Daily"] .prose a {
+  text-decoration-color: color-mix(in srgb, var(--detail) 44%, transparent);
+}
+[data-edition="Daily"] .prose :is(a:hover, sup a),
+[data-edition="Daily"] .study-source a:hover {
+  color: var(--detail);
+}
+[data-edition="Daily"] .prose sup a {
+  text-decoration: none;
+  padding-inline: 0.12em;
+}
+[data-edition="Daily"] .prose pre {
+  letter-spacing: normal;
+  background: color-mix(in srgb, var(--fg) 4%, var(--bg));
+}
+
+/* A literary quarterly. Indent successive paragraphs, leaving the opening
+   paragraph and the first line after each heading flush with the column. */
+[data-edition="Folio"] .study-sheet > h1,
+.theme-sample[data-edition="Folio"] > span {
+  font-family: Didot, "Bodoni 72", "Times New Roman", serif;
+  font-weight: 400;
+  letter-spacing: -0.035em;
+  text-align: center;
+}
+[data-edition="Folio"] .study-sheet > h1 {
+  font-size: clamp(26px, calc(var(--reading-size) * 1.48), 34px);
+  line-height: 1.16;
+}
+[data-edition="Folio"] .study-source {
+  justify-content: center;
+  color: var(--detail);
+  font:
+    italic 16px/1.5 Baskerville,
+    Georgia,
+    serif;
+  margin-top: 13px;
+}
+[data-edition="Folio"] .prose p + p:not([data-figure]) {
+  text-indent: 1.4em;
+}
+[data-edition="Folio"] .prose :is(li, figure, blockquote, #footnotes) p + p,
+[data-edition="Folio"] .prose p[data-figure] + p {
+  text-indent: 0;
+}
+[data-edition="Folio"] .prose :is(h2, h3) {
+  font-weight: 400;
+  font-style: italic;
+  text-align: center;
+  font-size: 1.16em;
+  letter-spacing: -0.015em;
+  margin: 1.6em auto 0.8em;
+}
+[data-edition="Folio"] .prose blockquote {
+  font-style: italic;
+  border: 0;
+  padding: 0;
+  margin: 1.3em 1.5em;
+  color: inherit;
+}
+[data-edition="Folio"] .sidenote {
+  font:
+    15px/1.35 Baskerville,
+    Georgia,
+    serif;
+}
+[data-edition="Folio"] .prose p[data-end]::after {
+  content: " ◆";
+  display: inline;
+  color: var(--detail);
+  background: none;
+  font-size: 0.48em;
+  vertical-align: middle;
+  clip-path: none;
+}
+
+/* A newspaper column. A short rule marks the headline. The byline,
+   subheads and notes keep their own scale. */
+[data-edition="Dispatch"] .study-sheet > h1,
+.theme-sample[data-edition="Dispatch"] > span {
+  font-family: Georgia, "Times New Roman", serif;
+  font-weight: bold;
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+}
+[data-edition="Dispatch"] .study-sheet > h1:before,
+.theme-sample[data-edition="Dispatch"] > span:before {
+  content: "";
+  display: block;
+  width: 1.3em;
+  height: 0.12em;
+  background: var(--detail);
+  margin-bottom: 0.5em;
+}
+[data-edition="Dispatch"] .study-sheet > h1 {
+  font-size: clamp(25px, calc(var(--reading-size) * 1.56), 32px);
+}
+[data-edition="Dispatch"] .study-source {
+  margin-top: 14px;
+  padding-bottom: 13px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--quiet);
+}
+[data-edition="Dispatch"] .study-source a {
+  color: var(--detail);
+}
+[data-edition="Dispatch"] .study-sheet .prose {
+  margin-top: 21px;
+}
+[data-edition="Dispatch"] .prose :is(h2, h3) {
+  margin: 1.55em 0 0.48em;
+  font: 650 1em/1.3 var(--ui);
+  letter-spacing: -0.018em;
+}
+[data-edition="Dispatch"] .prose blockquote {
+  border-color: var(--detail);
+  color: var(--fg);
+}
+[data-edition="Dispatch"] .prose a {
+  text-decoration-color: color-mix(in srgb, var(--detail) 50%, transparent);
+}
+[data-edition="Dispatch"] .sidenote-label {
+  font-weight: 650;
+}
+
+/* A technical manual. Keep code distinct and let the headings carry
+   the strongest contrast. */
+[data-edition="Manual"] .study-sheet > h1,
+.theme-sample[data-edition="Manual"] > span {
+  font-family: var(--ui);
+  font-weight: 550;
+  letter-spacing: -0.038em;
+}
+[data-edition="Manual"] .study-source {
+  font: 12px/1.5 var(--mono);
+  letter-spacing: -0.025em;
+}
+[data-edition="Manual"] .prose {
+  color: color-mix(in srgb, var(--fg) 83%, var(--bg));
+}
+[data-edition="Manual"] .prose :is(h1, h2, h3, h4, strong, a) {
+  color: var(--fg);
+}
+[data-edition="Manual"] .prose :is(h2, h3) {
+  font: 580 1.1em/1.35 var(--ui);
+  letter-spacing: -0.025em;
+}
+[data-edition="Manual"] .prose :is(code, pre) {
+  color: var(--detail);
+  letter-spacing: -0.02em;
+}
+[data-edition="Manual"] .prose pre {
+  background: color-mix(in srgb, var(--raised) 58%, var(--bg));
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+}
+[data-edition="Manual"] .prose pre code {
+  font-size: inherit;
+}
+[data-edition="Manual"] .prose a {
+  text-underline-offset: 0.2em;
+}
+[data-edition="Manual"] .sidenote-label {
+  font-family: var(--mono);
+}
+
+/* The picker takes the same space in the bar for all six names. */
+.study-presets > button {
+  width: 40px;
+  color: var(--quiet);
+}
+.study-presets .theme-trigger {
+  width: 108px;
+  color: var(--fg);
+  gap: 6px;
+  padding: 0;
+  font-weight: 500;
+}
+.theme-trigger svg {
+  color: var(--quiet);
+}
+.study-menu.theme-menu {
+  padding: 14px;
+  width: min(344px, 100vw - 2 * var(--inset));
+  border-radius: 22px;
+}
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.theme-menu .theme-grid button {
+  display: grid;
+  gap: 6px;
+  justify-content: stretch;
+  text-align: left;
+  padding: 0;
+  background: none;
+  color: var(--quiet);
+  min-width: 0;
+}
+.theme-sample {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 13px;
+  height: 76px;
+  color: var(--fg);
+  background: var(--bg);
+  border-radius: 11px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+.theme-sample > span {
+  font:
+    18px/1.15 Charter,
+    Georgia,
+    serif;
+  margin-bottom: 2px;
+}
+.theme-sample[data-edition="Book"] > span {
+  font:
+    20px/1.1 "Iowan Old Style",
+    Palatino,
+    serif;
+}
+.theme-sample[data-edition="Daily"] > span {
+  font: 500 16px/1.2 var(--ui);
+}
+.theme-sample:not(
+  :is(
+    [data-edition="Daily"],
+    [data-edition="Folio"],
+    [data-edition="Manual"],
+    [data-edition="Dispatch"]
+  )
+) {
+  --bg: light-dark(white, #151515);
+  --fg: light-dark(#171719, #e8e8e6);
+}
+.theme-sample i {
+  height: 2px;
+  background: currentColor;
+  opacity: 0.27;
+  border-radius: 1px;
+}
+.theme-sample i:last-child {
+  width: 60%;
+}
+.theme-sample[data-edition="Folio"] i:last-child {
+  margin-inline: auto;
+}
+.theme-sample[data-edition="Manual"] i:last-child {
+  background: var(--detail);
+  opacity: 0.75;
+}
+.theme-grid [aria-pressed="true"] .theme-sample {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.theme-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  padding-inline: 2px;
+}
+.theme-choice kbd {
+  font: 11px/1 var(--mono);
+  color: var(--quiet);
+}
+.theme-grid button:hover .theme-choice,
+.theme-grid [aria-pressed="true"] .theme-choice {
+  color: var(--fg);
+}
+.theme-mode {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 13px;
+  padding: 3px;
+  background: var(--fill);
+  margin-top: 16px;
+}
+.theme-menu .theme-mode button {
+  font-size: 13px;
+  min-height: 34px;
+  flex: 1;
+  padding: 0 6px;
+  color: var(--quiet);
+  gap: 5px;
+}
+.theme-menu .theme-mode button[aria-pressed="true"] {
+  color: var(--fg);
+  background: var(--raised);
+  box-shadow:
+    0 1px 4px #0001,
+    0 0 0 1px var(--edge);
+}
+@media (max-width: 365px) {
+  .study-presets .theme-trigger {
+    width: 86px;
+  }
+  .theme-grid {
+    gap: 8px;
+  }
+  .theme-menu .theme-mode button {
+    padding: 0 2px;
+  }
+}
+@media (pointer: coarse) {
+  .theme-menu .theme-mode button {
+    min-height: 40px;
+  }
+  .theme-choice kbd {
+    display: none;
+  }
+}

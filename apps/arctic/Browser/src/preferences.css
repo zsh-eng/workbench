@@ -1,0 +1,583 @@
+/* Shared by the signed-in app and the local shelf. */
+body:has(main.preferences),
+body:has(.shelf-study) {
+  --paper: light-dark(#faf9f6, #1b1b19);
+  --print: light-dark(#262521, #eeeae3);
+  --faded: light-dark(#706d65, #b5b1a9);
+  --hairline: color-mix(in srgb, var(--print) 12%, transparent);
+  --rust: light-dark(#a34929, #e79975);
+  --heading: "Iowan Old Style", Charter, Georgia, serif;
+}
+body:has(main.preferences) {
+  --pref-width: min(548px, 100% - 40px);
+  --pref-card: light-dark(#fffefa, #272724);
+  --pref-ui: var(--ui);
+  background: var(--paper);
+}
+body:has(main.preferences:not(.shelf-settings)) {
+  --paper: var(--bg);
+  --print: var(--fg);
+  --rust: var(--accent);
+  --faded: color-mix(in srgb, var(--fg) 70%, var(--bg));
+  --pref-card: var(--raised);
+}
+main.preferences,
+.bar:has(.bar-title) {
+  width: var(--pref-width);
+  margin: 0 auto;
+  color: var(--print);
+  font: 400 16px/1.35 var(--ui);
+  letter-spacing: -0.018em;
+}
+main.preferences {
+  padding-bottom: max(42px, env(safe-area-inset-bottom));
+}
+.preference-nav,
+.bar:has(.bar-title) {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  box-sizing: border-box;
+  height: calc(64px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 0 0;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  border: 0;
+  background: var(--paper);
+}
+.bar:has(.bar-title) .spacer {
+  display: none;
+}
+.bar:has(.bar-title) .avatar {
+  justify-self: end;
+}
+.bar .bar-title,
+.preference-nav h1,
+.pref-sheet header h2 {
+  margin: 0;
+  font: 540 16px/1.25 var(--ui);
+  letter-spacing: -0.025em;
+  color: var(--print);
+  outline: none;
+}
+.bar:has(.bar-title) button.back,
+.preference-nav button,
+.pref-sheet header button {
+  display: flex;
+  align-items: center;
+  justify-self: start;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  margin: 0;
+  justify-content: flex-start;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  color: var(--print);
+}
+.bar:has(.bar-title) button.back svg,
+.preference-nav button svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.65;
+}
+.preference-section {
+  margin-top: 29px;
+}
+.preference-section:first-child,
+.preference-nav + .preference-section {
+  margin-top: 14px;
+}
+.preference-section > h2 {
+  margin: 0 0 6px;
+  font: 400 22px/1.3 var(--heading);
+  letter-spacing: -0.024em;
+}
+.preference-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 53px;
+  width: 100%;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.preference-row + .preference-row::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: var(--hairline);
+}
+.pref-icon {
+  color: var(--faded);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-right: 12px;
+}
+.pref-label {
+  margin-right: auto;
+}
+.pref-value {
+  margin-left: 8px;
+  font-size: 14px;
+  color: var(--faded);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.preference-row > svg {
+  flex: none;
+  color: var(--faded);
+  margin: 0 -4px 0 5px;
+}
+.preference-switch input {
+  flex: none;
+  width: 36px;
+  height: 21px;
+  appearance: none;
+  border: 0;
+  border-radius: 13px;
+  padding: 0;
+  margin: 0 0 0 8px;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--print) 20%, var(--paper));
+  transition: background 0.12s;
+}
+.preference-switch input:checked {
+  background: var(--rust);
+}
+.preference-switch input::before {
+  content: "";
+  display: block;
+  margin: 3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--paper);
+  transition: transform 0.14s var(--ease);
+}
+.preference-switch input:checked::before {
+  transform: translateX(15px);
+}
+.preferences :is(button, input):focus-visible,
+.pref-modes label:has(:focus-visible) {
+  outline: 2px solid var(--rust);
+  outline-offset: 3px;
+}
+.pref-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin: 16px 0 6px;
+}
+.pref-modes label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  position: relative;
+  gap: 9px 0;
+  cursor: pointer;
+  color: var(--faded);
+  font: 450 14px/1.3 var(--ui);
+  border-radius: 10px;
+  -webkit-tap-highlight-color: transparent;
+}
+.pref-modes label:has(:checked) {
+  color: var(--print);
+  font-weight: 560;
+}
+.pref-modes input {
+  position: absolute;
+  inset: 50%;
+  margin: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+  opacity: 0;
+}
+/* The three views share a print. The small overscan keeps its seams outside
+   the frame, including at fractional widths. Inline it for offline settings. */
+.pref-landscape {
+  display: block;
+  grid-column: 1/-1;
+  width: 100%;
+  aspect-ratio: 16/9;
+  border-radius: 10px;
+  background: var(--fill) url("./artwork/inlet.webp?inline") center / 105% auto
+    no-repeat;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.05);
+}
+.pref-landscape[data-light="sunset"] {
+  background-position-y: 0;
+}
+.pref-landscape[data-light="night"] {
+  background-position-y: 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pref-landscape {
+    transition: scale 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .pref-modes label:active .pref-landscape {
+    scale: 0.97;
+  }
+}
+.pref-modes label:has(:checked) .pref-landscape {
+  outline: 1.5px solid var(--rust);
+  outline-offset: 2px;
+}
+.pref-modes label > svg:last-child {
+  color: var(--rust);
+  visibility: hidden;
+}
+.pref-modes label:has(:checked) > svg:last-child {
+  visibility: visible;
+}
+.preference-caption {
+  font: 400 13px/1.5 var(--ui);
+  letter-spacing: -0.005em;
+  color: var(--faded);
+  margin: 2px 0 0 32px;
+}
+body:has(.pref-sheet[open]) {
+  overflow: hidden;
+}
+.preferences .pref-sheet {
+  outline: none;
+  width: min(430px, 100% - 24px);
+  max-width: 100%;
+  max-height: calc(
+    100dvh - 36px - env(safe-area-inset-top) - env(safe-area-inset-bottom)
+  );
+  border: 0;
+  padding: 0;
+  border-radius: 19px;
+  overscroll-behavior: contain;
+  background: var(--pref-card);
+  color: var(--print);
+  box-shadow:
+    0 0 0 1px var(--hairline),
+    0 16px 64px #0002;
+}
+.pref-sheet > div {
+  padding: 0 20px 14px;
+}
+.pref-sheet::backdrop {
+  background: rgb(21 19 16/0.26);
+}
+.pref-sheet header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  margin: 0 -20px;
+  padding: 7px 20px;
+  background: var(--pref-card);
+}
+.pref-sheet header h2 {
+  font: 400 21px/1.25 var(--heading);
+}
+.pref-sheet header button {
+  margin: 0;
+  justify-self: end;
+  color: var(--rust);
+  font-size: 15px;
+  font-weight: 520;
+  justify-content: flex-end;
+}
+@media (width<540px) {
+  .preferences .pref-sheet {
+    margin: auto auto max(12px, env(safe-area-inset-bottom));
+  }
+  .preference-caption:has(.layout-hint) {
+    display: none;
+  }
+}
+@media (width<370px) {
+  main.preferences {
+    font-size: 15px;
+  }
+  .pref-value {
+    font-size: 13px;
+  }
+}
+@media (hover: hover) {
+  button.preference-row:hover .pref-value,
+  .preference-row:hover .pref-icon,
+  .preference-nav button:hover {
+    color: var(--rust);
+  }
+}
+button.preference-row:active {
+  opacity: 0.7;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pref-sheet[open] {
+    animation: pref-in 0.12s var(--ease);
+  }
+  @keyframes pref-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preference-switch input,
+  .preference-switch input::before {
+    transition: none;
+  }
+}
+.preferences .field {
+  border: 0;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 10px 0;
+}
+.preferences .field:has(.swatches, .fonts, [aria-label="Layout"]) {
+  display: block;
+}
+.preferences .field:has(.swatches, .fonts, [aria-label="Layout"]) .field-label {
+  display: none;
+}
+.preferences .field-label {
+  font: inherit;
+  font-size: 15px;
+}
+.preferences .field .segmented,
+.preferences .stepper {
+  border-radius: 12px;
+  padding: 3px;
+}
+.preferences .segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+.preferences .segmented label {
+  padding: 9px 5px;
+  border-radius: 9px;
+  font: 500 13px/1.35 var(--pref-ui);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.preferences .field:not(:has([aria-label="Layout"])) .segmented {
+  width: min(224px, 60%);
+}
+.preferences .stepper button {
+  height: 38px;
+  width: 44px;
+}
+.preferences :is(.swatches, .fonts) {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.preferences :is(.swatches, .fonts) label {
+  position: relative;
+}
+.preferences :is(.fonts .glyph, .swatch) {
+  width: 100%;
+}
+.preferences .glyph {
+  background: var(--fill);
+}
+@media (width<380px) {
+  .preferences .field:has(.segmented) {
+    display: grid;
+  }
+  .preferences .field:not(:has([aria-label="Layout"])) .segmented {
+    width: 100%;
+  }
+  .preferences .segmented svg {
+    display: none;
+  }
+}
+
+.preferences .offline {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  padding: 12px 0;
+  font-size: 16px;
+}
+.preferences .offline .pref-icon {
+  grid-row: 1 / 4;
+  align-self: center;
+}
+.preferences .offline .offline-status {
+  font: inherit;
+  color: var(--print);
+}
+.preferences .offline .offline-status strong {
+  font-weight: 520;
+}
+.preferences .offline .offline-status span {
+  color: var(--faded);
+}
+.preferences .offline .row-actions:has(.download-ready) {
+  margin-top: 2px;
+}
+.preferences .offline .row-actions {
+  margin-top: 10px;
+}
+.download-ready {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--faded);
+  font-size: 14px;
+  cursor: default;
+}
+
+.preferences .offline progress {
+  height: 5px;
+}
+.preferences :is(input, button) {
+  scroll-margin-top: calc(74px + env(safe-area-inset-top));
+}
+.reading-sample {
+  color: var(--fg);
+  font: 400 var(--reading-size)/var(--reading-leading) var(--reading-font);
+  letter-spacing: var(--tracking, normal);
+  padding: 18px 0;
+  text-align: var(--alignment, left);
+  overflow-wrap: anywhere;
+}
+.reading-sample p {
+  margin: 0 auto;
+}
+@media (width>=600px) {
+  .reading-sample p {
+    /* Scale each measure into the sheet, keeping its relative width. */
+    max-width: calc(100% - (800px - var(--measure)) * 0.45);
+  }
+}
+.preferences:not(.shelf-settings) .reading-sample p {
+  max-width: calc(100% - (760px - var(--measure)) * 0.32);
+}
+:root[data-align="justify"] .preferences:not(.shelf-settings) .reading-sample {
+  text-align: justify;
+}
+.sample-edition {
+  background: var(--bg);
+  margin-inline: -20px;
+  padding-inline: 20px;
+}
+.sample-edition:is([data-edition="Essay"], [data-edition="Book"]) {
+  --bg: light-dark(white, #151515);
+  --fg: light-dark(#171719, #e8e8e6);
+}
+.reading-sample p + p {
+  margin-top: var(--para, 1em);
+}
+.sample-edition[data-edition="Folio"] p + p {
+  text-indent: 1.4em;
+}
+
+.pref-sheet .reading-sample {
+  max-height: 26dvh;
+  overflow: auto;
+}
+@media (width<600px) {
+  .preferences .sample-edition {
+    padding-inline: var(--phone-inset);
+  }
+}
+
+.preferences .pref-sheet :is(.segmented, .stepper, .fonts .glyph) {
+  background: color-mix(in srgb, var(--print) 6%, var(--pref-card));
+}
+:root .preferences .pref-sheet .segmented label:has(:checked) {
+  background: var(--pref-card);
+}
+
+@media (width >= 810px) {
+  body:has(main.preferences) {
+    --pref-width: min(936px, 100% - clamp(68px, 10vw, 140px));
+  }
+  main.preferences {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 30px clamp(44px, 6vw, 92px);
+    align-items: start;
+    font-size: 15px;
+  }
+  main.preferences > .preference-nav {
+    grid-column: 1/-1;
+    margin-bottom: -20px;
+  }
+  main.preferences .preference-section {
+    margin: 0;
+    min-width: 0;
+  }
+  main.preferences .preference-section:nth-of-type(2) {
+    grid-column: 2;
+    grid-row: span 3;
+  }
+  .pref-inline h3 {
+    margin: 25px 0 12px;
+    font: 530 14px/1.4 var(--ui);
+    letter-spacing: -0.012em;
+  }
+  .pref-inline:first-child h3 {
+    margin-top: 16px;
+  }
+  .preferences .pref-inline .reading-sample {
+    height: 164px;
+    overflow: auto;
+    align-content: safe center;
+    padding: 18px 0;
+  }
+  .pref-inline > .reading-sample,
+  .pref-inline .sample-edition {
+    margin: 0 0 14px;
+    padding-inline: 20px;
+    border-radius: 14px;
+    box-shadow: 0 0 0 1px var(--hairline);
+  }
+  .preferences .pref-inline > .reading-sample {
+    padding-inline: 20px;
+  }
+  .pref-inline .preference-detail {
+    padding-bottom: 0;
+  }
+  .pref-inline .theme-grid {
+    gap: 15px 12px;
+  }
+  .pref-inline .theme-sample {
+    height: 64px;
+  }
+  .pref-inline .type-adjust input {
+    cursor: pointer;
+  }
+  .pref-inline .field:first-child {
+    padding-top: 0;
+  }
+  .preferences .pref-inline .fonts {
+    row-gap: 16px;
+  }
+  .pref-inline + .preference-row {
+    margin-top: 8px;
+  }
+  .pref-inline .colour-list {
+    margin-inline: -8px;
+  }
+}

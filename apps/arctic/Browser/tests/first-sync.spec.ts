@@ -228,7 +228,8 @@ test("at every width, the restore island floats at the top centre, below the bar
       [390, 844, 61],
       [600, 900, 142],
       [768, 1024, 142],
-      [1024, 768, 8],
+      // At 1024 the Reading shelf link occupies the middle of the masthead.
+      [1024, 768, 72],
       [1280, 800, 8],
       [1920, 1080, 8],
     ] as const) {

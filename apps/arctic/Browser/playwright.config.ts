@@ -45,7 +45,7 @@ export default defineConfig({
     // Only a production build registers the service worker.
     {
       name: "production",
-      testMatch: /(offline|opening|releases)\.spec\.ts$/,
+      testMatch: /(offline|opening|releases|shelf-sync)\.spec\.ts$/,
       use: { baseURL: preview },
     },
   ],
