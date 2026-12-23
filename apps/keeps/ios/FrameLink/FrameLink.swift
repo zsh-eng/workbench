@@ -38,15 +38,12 @@ private struct ContactSheet: View {
     @State private var inspecting: Inspection?
     @State private var destination: UInt32?
     @Namespace private var transition
+    @Namespace private var inactive
     @State private var showInfo = false
     @State private var confirmStop = false
-    @State private var anchor: UInt32?
-    @State private var returnTo: UInt32?
+
     @Environment(\.accessibilityReduceMotion) private var reduced
     private var spring: Animation? { reduced ? nil : .snappy(duration: 0.32, extraBounce: 0.12) }
-    private var shown: [UInt32] {
-        picks ? roll.selected.handles : roll.handles
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -54,17 +51,32 @@ private struct ContactSheet: View {
             if roll.handles.isEmpty {
                 empty
             } else {
-                gallery.id(roll.generation)
+                // Keep the roll mounted under Picks. UIKit preserves its exact
+                // scroll offset, including a partially visible first row.
+                ZStack {
+                    PhoneGrid(roll: roll, columns: columns, picks: false, active: !picks,
+                              selecting: selecting, transition: picks ? inactive : transition, open: open)
+                        .opacity(picks ? 0 : 1)
+                        .allowsHitTesting(!picks)
+                        .accessibilityHidden(picks)
+                    if picks {
+                        PhoneGrid(roll: roll, columns: columns, picks: true, active: true,
+                                  selecting: selecting, transition: transition, open: open)
+                    }
+                }
+                    .id(roll.generation)
+                    .sensoryFeedback(.selection, trigger: roll.selected.count) { _, _ in
+                        roll.transfer == nil && inspecting == nil
+                    }
             }
-        }
-        .background(.white)
-        .overlay(alignment: .bottom) {
             if let progress = roll.transfer {
                 transfer(progress)
             } else if !roll.selected.isEmpty {
-                dock.transition(.scale(scale: reduced ? 1 : 0.85, anchor: .bottom).combined(with: .opacity))
+                dock.padding(.top, 5)
+                    .transition(.scale(scale: reduced ? 1 : 0.85, anchor: .bottom).combined(with: .opacity))
             }
         }
+        .background(.white)
         .animation(spring, value: roll.selected.isEmpty)
         .onChange(of: roll.selected.isEmpty) { _, empty in
             if empty && picks { switchView() }
@@ -123,10 +135,10 @@ private struct ContactSheet: View {
     }
 
     private var header: some View {
-        VStack(spacing: 16) {
-            HStack(spacing: 12) {
+        VStack(spacing: 4) {
+            HStack(spacing: 10) {
                 Button { showInfo = true } label: {
-                    Image("Camera").resizable().scaledToFit().frame(width: 57, height: 48)
+                    Image("Camera").resizable().scaledToFit().frame(width: 48, height: 42)
                         .shadow(color: Palette.ink.opacity(0.20), radius: 4, y: 4)
                 }.accessibilityLabel("Explore camera controls").disabled(roll.busy)
                 VStack(alignment: .leading, spacing: 3) {
@@ -164,7 +176,7 @@ private struct ContactSheet: View {
             }
             if !roll.handles.isEmpty {
                 HStack(spacing: 8) {
-                    Text(picks ? "Picks" : "Camera roll").font(.title.weight(.heavy)).tracking(-0.8)
+                    Text(picks ? "Picks" : "Camera roll").font(.title3.weight(.heavy)).tracking(-0.5)
                         .lineLimit(1).minimumScaleFactor(0.7)
                     Text(picks ? roll.selected.count : roll.handles.count, format: .number)
                         .font(.subheadline.bold()).foregroundStyle(Palette.ink).contentTransition(.numericText())
@@ -192,7 +204,7 @@ private struct ContactSheet: View {
                     }
                 }
             }
-        }.padding(.horizontal, 20).padding(.top, 10).padding(.bottom, 12)
+        }.padding(.horizontal, 16).padding(.vertical, 4)
     }
 
     private var empty: some View {
@@ -213,28 +225,131 @@ private struct ContactSheet: View {
     }
 
     private func switchView() {
-        if !picks { returnTo = anchor }
         selecting = false
         picks.toggle()
-        anchor = picks ? nil : returnTo
     }
 
-    private var gallery: some View {
-        let list = shown
-        let shape = RoundedRectangle(cornerRadius: columns == 3 ? 18 : 23, style: .continuous)
-        return ScrollView {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: columns), spacing: 6) {
-                ForEach(list, id: \.self) { handle in
-                    ZStack { tile(handle, shape: shape) }
-                }
-            }.scrollTargetLayout()
-                .padding(.horizontal, 12).padding(.bottom, !roll.selected.isEmpty || roll.transfer != nil ? 94 : 14)
+    private var dock: some View {
+        HStack(spacing: 6) {
+            Button {
+                withAnimation(spring) { switchView() }
+            } label: {
+                HStack(spacing: 9) {
+                    if picks {
+                        Image(systemName: "photo.stack.fill").font(.title3)
+                    } else {
+                        ZStack {
+                            ForEach(Array(roll.selected.handles.prefix(3).enumerated()), id: \.element) { i, handle in
+                                if let item = roll.frame(handle) {
+                                    Preview(item: item, edit: roll.edits[item.handle], small: true)
+                                        .frame(width: 32, height: 32).clipShape(.rect(cornerRadius: 9))
+                                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white, lineWidth: 2))
+                                        .rotationEffect(.degrees(Double(i - 1) * 12)).offset(x: CGFloat(i - 1) * 4)
+                                }
+                            }
+                        }.frame(width: 40).allowsHitTesting(false)
+                    }
+                    Text(picks ? "All photos" : "Picks · \(roll.selected.count)").contentTransition(.numericText())
+                }.frame(maxWidth: .infinity, minHeight: 44).contentShape(Capsule())
+            }.accessibilityIdentifier("showPicks")
+            Button { roll.action() } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: roll.live ? "arrow.down.to.line" : "square.and.arrow.up")
+                    Text(roll.live ? "Import \(roll.selected.count)" : "Share previews")
+                }.foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 44)
+                    .background(Palette.ink, in: Capsule())
+            }.accessibilityIdentifier("sharePreviews")
         }
-        .scrollPosition(id: $anchor, anchor: .top)
-        .sensoryFeedback(.selection, trigger: roll.selected.count) { _, _ in roll.transfer == nil && inspecting == nil }
+        .font(.headline).lineLimit(1).minimumScaleFactor(0.72)
+        .padding(5).background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().strokeBorder(.white.opacity(0.9)))
+        .shadow(color: Palette.ink.opacity(0.22), radius: 16, y: 6)
+        .padding(.horizontal, 16).padding(.bottom, 8)
     }
 
-    @ViewBuilder private func tile(_ handle: UInt32, shape: RoundedRectangle) -> some View {
+    private func transfer(_ progress: Double) -> some View {
+        VStack(spacing: 9) {
+            HStack {
+                Text(roll.state).font(.headline)
+                Spacer()
+                Text(ByteCountFormatter.string(fromByteCount: Int64(roll.bytes), countStyle: .file))
+                    .font(.subheadline.weight(.medium)).monospacedDigit()
+            }
+            track(progress)
+        }.padding(14).background(.regularMaterial, in: .rect(cornerRadius: 28))
+            .shadow(color: Palette.ink.opacity(0.18), radius: 16, y: 5).padding(.horizontal, 16).padding(.bottom, 8)
+    }
+
+    private func track(_ fraction: Double) -> some View {
+        GeometryReader { proxy in
+            Capsule().fill(Palette.shutter).frame(width: proxy.size.width * fraction)
+                .animation(reduced ? nil : .easeOut(duration: 0.32), value: fraction)
+        }.frame(height: 5).background(Palette.ink.opacity(0.12), in: Capsule())
+            .accessibilityElement().accessibilityLabel("Progress").accessibilityValue(fraction.formatted(.percent))
+    }
+}
+
+// Keep matched transition sources in SwiftUI. Only a small range of tiles
+// participates in layout, even while the full scroll indicator stays accurate.
+private struct PhoneGrid: View {
+    @ObservedObject var roll: Roll
+    let columns: Int
+    let picks: Bool
+    let active: Bool
+    let selecting: Bool
+    let transition: Namespace.ID
+    let open: (GalleryItem) -> Void
+    @State private var position = ScrollPosition()
+    @State private var viewport = 0..<0
+    @Environment(\.displayScale) private var scale
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    private var spring: Animation? { reduced ? nil : .snappy(duration: 0.24) }
+
+    var body: some View {
+        GeometryReader { proxy in
+            let list = picks ? roll.selected.handles : roll.handles
+            let layout = GalleryLayout(count: list.count, available: proxy.size.width,
+                                       columns: columns == 2 ? 2 : 3, inset: 8, gap: 4, aspect: 1)
+            let first = viewport.isEmpty || viewport.lowerBound >= list.count
+                ? layout.range(top: 0, viewport: proxy.size.height) : viewport
+            let visible = first.clamped(to: list.indices)
+            let margin = layout.columns * 3
+            let start = max(0, visible.lowerBound - margin)
+            let end = min(list.count, visible.upperBound + margin)
+            let pixels = RasterKey.gridSize(layout.width, scale: scale)
+            let shape = RoundedRectangle(cornerRadius: columns == 3 ? 12 : 16, style: .continuous)
+            ScrollView {
+                ZStack(alignment: .topLeading) {
+                    ForEach(list[start..<end], id: \.self) { handle in
+                        if let i = picks ? roll.selected[handle].map({ $0 - 1 }) : roll.position(of: handle) {
+                            let frame = layout.frame(i)
+                            tile(handle, shape: shape, pixels: pixels, visible: visible.contains(i))
+                                .frame(width: frame.width, height: frame.height)
+                                .offset(x: frame.minX, y: frame.minY)
+                        }
+                    }
+                }
+                .frame(width: proxy.size.width, height: layout.extent, alignment: .topLeading)
+                .padding(.bottom, 8)
+            }
+            .contentShape(Rectangle())
+            .clipped()
+            .scrollPosition($position)
+            .onScrollGeometryChange(for: Range<Int>.self) { geometry in
+                layout.range(top: geometry.visibleRect.minY, viewport: geometry.visibleRect.height)
+            } action: { _, range in
+                viewport = range
+            }
+            .onChange(of: active ? Set(list[visible]) : nil, initial: true) { _, handles in
+                if let handles { roll.viewport(handles, generation: roll.generation) }
+            }
+            .onChange(of: columns) { _, _ in
+                position.scrollTo(y: layout.frame(visible.lowerBound).minY)
+            }
+        }
+    }
+
+    @ViewBuilder private func tile(_ handle: UInt32, shape: RoundedRectangle, pixels: Int, visible: Bool) -> some View {
         if let item = roll.frame(handle) {
             let number = roll.selected[item.handle]
             let selectable = roll.eligible(item)
@@ -243,7 +358,7 @@ private struct ContactSheet: View {
                     if selecting && selectable { roll.toggle(item) }
                     else { open(item) }
                 } label: {
-                    Preview(item: item, edit: roll.edits[item.handle], decoded: { roll.decodedTile(item) })
+                    Preview(item: item, edit: roll.edits[item.handle], pixels: pixels, visible: visible, decoded: { roll.decodedTile(item) })
                         .clipShape(shape)
                         .scaleEffect(number == nil || reduced ? 1 : 0.93)
                         .background(number == nil ? Color.clear : Palette.paper, in: shape)
@@ -266,67 +381,7 @@ private struct ContactSheet: View {
                 }
             }
             .animation(spring, value: number)
-            .onAppear { roll.visible(item, true) }.onDisappear { roll.visible(item, false) }
         }
-    }
-
-    private var dock: some View {
-        HStack(spacing: 6) {
-            Button {
-                withAnimation(spring) { switchView() }
-            } label: {
-                HStack(spacing: 9) {
-                    if picks {
-                        Image(systemName: "photo.stack.fill").font(.title3)
-                    } else {
-                        ZStack {
-                            ForEach(Array(roll.selected.handles.prefix(3).enumerated()), id: \.element) { i, handle in
-                                if let item = roll.frame(handle) {
-                                    Preview(item: item, edit: roll.edits[item.handle], small: true)
-                                        .frame(width: 32, height: 32).clipShape(.rect(cornerRadius: 9))
-                                        .overlay(RoundedRectangle(cornerRadius: 9).stroke(.white, lineWidth: 2))
-                                        .rotationEffect(.degrees(Double(i - 1) * 12)).offset(x: CGFloat(i - 1) * 4)
-                                }
-                            }
-                        }.frame(width: 40)
-                    }
-                    Text(picks ? "All photos" : "Picks · \(roll.selected.count)").contentTransition(.numericText())
-                }.frame(maxWidth: .infinity, minHeight: 52).contentShape(Capsule())
-            }.accessibilityIdentifier("showPicks")
-            Button { roll.action() } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: roll.live ? "arrow.down.to.line" : "square.and.arrow.up")
-                    Text(roll.live ? "Import \(roll.selected.count)" : "Share previews")
-                }.foregroundStyle(.white).padding(.horizontal, 18).frame(minHeight: 52)
-                    .background(Palette.ink, in: Capsule())
-            }.accessibilityIdentifier("sharePreviews")
-        }
-        .font(.headline).lineLimit(1).minimumScaleFactor(0.72)
-        .padding(7).background(.ultraThickMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(.white.opacity(0.9)))
-        .shadow(color: Palette.ink.opacity(0.22), radius: 16, y: 6)
-        .padding(.horizontal, 16).padding(.bottom, 8)
-    }
-
-    private func transfer(_ progress: Double) -> some View {
-        VStack(spacing: 9) {
-            HStack {
-                Text(roll.state).font(.headline)
-                Spacer()
-                Text(ByteCountFormatter.string(fromByteCount: Int64(roll.bytes), countStyle: .file))
-                    .font(.subheadline.weight(.medium)).monospacedDigit()
-            }
-            track(progress)
-        }.padding(20).background(.ultraThickMaterial, in: .rect(cornerRadius: 28))
-            .shadow(color: Palette.ink.opacity(0.18), radius: 16, y: 5).padding(.horizontal, 16).padding(.bottom, 8)
-    }
-
-    private func track(_ fraction: Double) -> some View {
-        GeometryReader { proxy in
-            Capsule().fill(Palette.shutter).frame(width: proxy.size.width * fraction)
-                .animation(reduced ? nil : .easeOut(duration: 0.32), value: fraction)
-        }.frame(height: 5).background(Palette.ink.opacity(0.12), in: Capsule())
-            .accessibilityElement().accessibilityLabel("Progress").accessibilityValue(fraction.formatted(.percent))
     }
 }
 
@@ -345,84 +400,52 @@ private struct Badge: View {
     }
 }
 
-// Both shared objects are thread safe. Only immutable images enter the cache.
-final class Decoder: @unchecked Sendable {
+@MainActor final class Decoder {
     static let shared = Decoder()
-    let cache = NSCache<NSString, UIImage>()
-    let workers = OperationQueue()
-    init() {
-        workers.maxConcurrentOperationCount = 3
-        workers.qualityOfService = .userInitiated
-        cache.totalCostLimit = 48 * 1024 * 1024
-    }
+    private let edits = OperationQueue()
+    init() { edits.maxConcurrentOperationCount = 2 }
 
-    @MainActor func photo(_ item: GalleryItem, edit: Crop?, small: Bool = false) async -> UIImage? {
-        guard let url = item.url, let raw = await image(url, small: small), !Task.isCancelled else { return nil }
-        let original = raw.prepared(orientation: item.orientation, padded: item.letterboxed)
+    func photo(_ item: GalleryItem, edit: Crop?, pixels: Int = 960) async -> UIImage? {
+        guard let key = item.raster(pixels),
+              let image = await GalleryRaster.shared.load(key), !Task.isCancelled else { return nil }
+        let original = UIImage(cgImage: image)
         guard let edit else { return original }
         return await withCheckedContinuation { continuation in
-            workers.addOperation { continuation.resume(returning: original.applying(edit)) }
-        }
-    }
-
-    func image(_ url: URL, small: Bool) async -> UIImage? {
-        let size = small ? 192 : 960
-        let key = "\(size):\(url.path)"
-        if let image = cache.object(forKey: key as NSString) { return image }
-        guard !Task.isCancelled else { return nil }
-        return await withCheckedContinuation { continuation in
-            workers.addOperation { [self] in
-                if let image = cache.object(forKey: key as NSString) { return continuation.resume(returning: image) }
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                      let frame = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true,
-                        kCGImageSourceCreateThumbnailWithTransform: false,
-                        kCGImageSourceShouldCacheImmediately: true,
-                        kCGImageSourceThumbnailMaxPixelSize: size
-                      ] as CFDictionary) else { return continuation.resume(returning: nil) }
-                let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-                let image = UIImage(cgImage: frame, scale: 1, orientation: orientation(properties?[kCGImagePropertyOrientation] as? Int))
-                cache.setObject(image, forKey: key as NSString, cost: frame.bytesPerRow * frame.height)
-                continuation.resume(returning: image)
-            }
+            edits.addOperation { continuation.resume(returning: original.applying(edit)) }
         }
     }
 }
 
-private func orientation(_ value: Int?) -> UIImage.Orientation {
-    switch value {
-    case 3: return .down
-    case 6: return .right
-    case 8: return .left
-    default: return .up
+private extension GalleryItem {
+    @MainActor func raster(_ pixels: Int) -> RasterKey? {
+        url.map { RasterKey(url: $0, pixels: pixels, orientation: orientation, padded: letterboxed) }
     }
 }
 
 struct RenderKey: Equatable {
     let url: URL?
     let edit: Crop?
+    var pixels = 960
 }
 
 struct Preview: View {
     let item: GalleryItem
     let edit: Crop?
     var small = false
+    var pixels = 640
+    var visible = true
     var decoded: (() -> Void)? = nil
     @State private var image: UIImage?
-    @State private var missing = false
+    @State private var displayed: RenderKey?
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
+        let key = RenderKey(url: item.url, edit: edit, pixels: small ? 192 : pixels)
         Rectangle().fill(Palette.ink.opacity(0.055))
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let image {
-                    Image(uiImage: image).resizable().scaledToFill()
-                        .transition(.opacity)
-                } else {
-                    Image(systemName: missing || item.previewError != nil ? "exclamationmark.triangle" : "photo")
-                        .font(.callout).foregroundStyle(.secondary)
-                        .accessibilityLabel(missing || item.previewError != nil ? "Unavailable" : "Loading preview")
+                if let image, displayed?.url == key.url {
+                    Image(uiImage: image).resizable().scaledToFill().transition(.opacity)
                 }
             }.clipped()
             .overlay(alignment: .bottomLeading) {
@@ -431,14 +454,22 @@ struct Preview: View {
                         .padding(6).background(.black.opacity(0.45), in: Circle()).padding(7)
                 }
             }
-            .task(id: RenderKey(url: item.url, edit: edit)) {
-                guard item.hasPreview else { return }
-                let result = await Decoder.shared.photo(item, edit: edit, small: small)
-                guard !Task.isCancelled else { return }
-                withAnimation(reduced ? nil : .easeOut(duration: 0.22)) {
-                    image = result; missing = result == nil
+            .task(id: key) {
+                guard let raster = item.raster(key.pixels) else { image = nil; displayed = nil; return }
+                if displayed == key && image != nil { return }
+                if edit == nil, let hit = GalleryRaster.shared.cached(raster) {
+                    image = UIImage(cgImage: hit); displayed = key
+                } else {
+                    let result = await Decoder.shared.photo(item, edit: edit, pixels: key.pixels)
+                    guard !Task.isCancelled else { return }
+                    withAnimation(reduced || !visible ? nil : .easeOut(duration: 0.12)) {
+                        image = result; displayed = key
+                    }
                 }
-                if result != nil { decoded?() }
+                if visible && image != nil { decoded?() }
+            }
+            .onChange(of: visible) { _, shown in
+                if shown && image != nil && displayed == key { decoded?() }
             }
     }
 }

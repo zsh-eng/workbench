@@ -65,7 +65,7 @@ struct Lightbox: View {
                         .background(LinearGradient(colors: [.black.opacity(0.7), .clear], startPoint: .top, endPoint: .bottom)
                             .padding(.bottom, -42).ignoresSafeArea())
                     Spacer()
-                    VStack(spacing: 16) {
+                    VStack(spacing: 8) {
                         if let item {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
@@ -89,7 +89,7 @@ struct Lightbox: View {
                             }.padding(.horizontal, 22)
                         }
                         if !list.isEmpty { strip(list, around: offset) }
-                    }.padding(.bottom, 8)
+                    }.padding(.bottom, 2)
                         .background(LinearGradient(colors: [.clear, .black.opacity(0.78), .black.opacity(0.92)],
                                                    startPoint: .top, endPoint: .bottom)
                             .padding(.top, -65).ignoresSafeArea())
@@ -168,7 +168,7 @@ private struct LightboxPage: View {
                     .accessibilityLabel(item.filename)
             } else if unavailable || item.previewError != nil {
                 Label("Preview unavailable", systemImage: "photo.badge.exclamationmark")
-            } else { ProgressView() }
+            } else { Color.clear }
         }.task(id: RenderKey(url: item.url, edit: edit)) {
             guard item.hasPreview else { return }
             let result = await Decoder.shared.photo(item, edit: edit)

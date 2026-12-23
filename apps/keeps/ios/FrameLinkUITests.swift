@@ -1,7 +1,43 @@
 import XCTest
 
-// Run on the seeded simulator. The fixture needs at least five cached JPEGs.
+// Run on the seeded simulator. Seed at least 70 JPEGs for the scrolling test.
 final class FrameLinkUITests: XCTestCase {
+    @MainActor func testViewportAndPicks() throws {
+        #if targetEnvironment(simulator)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+        let frames = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'frame-'"))
+        let first = frames.element(boundBy: 0)
+        XCTAssertTrue(first.waitForExistence(timeout: 8))
+        let original = first.identifier
+        let firstPhoto = app.buttons[original]
+        let badge = app.buttons[original.replacingOccurrences(of: "frame-", with: "pick-")]
+        badge.tap()
+        let grid = app.scrollViews.firstMatch
+        XCTAssertTrue(grid.waitForExistence(timeout: 4))
+        grid.swipeUp(velocity: .fast)
+        grid.swipeUp(velocity: .fast)
+        XCTAssertFalse(firstPhoto.isHittable)
+        XCTAssertLessThan(frames.count, 70, "The grid must stay bounded after a jump")
+        let visible = frames.allElementsBoundByIndex.filter { $0.isHittable }
+        XCTAssertGreaterThan(visible.count, 2)
+        let target = visible[1].identifier
+        app.buttons["showPicks"].tap()
+        XCTAssertTrue(firstPhoto.waitForExistence(timeout: 4))
+        XCTAssertTrue(firstPhoto.isHittable)
+        app.buttons["showPicks"].tap()
+        XCTAssertTrue(app.buttons[target].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.buttons[target].isHittable)
+        app.buttons[target].tap()
+        XCTAssertTrue(app.buttons["closeViewer"].waitForExistence(timeout: 5))
+        app.buttons["closeViewer"].tap()
+        XCTAssertTrue(app.buttons["showPicks"].waitForExistence(timeout: 4))
+        #else
+        throw XCTSkip("Offline simulator only")
+        #endif
+    }
+
     @MainActor func testSkipSetup() throws {
         #if targetEnvironment(simulator)
         let app = XCUIApplication()

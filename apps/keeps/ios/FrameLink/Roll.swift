@@ -361,10 +361,10 @@ final class Roll: ObservableObject {
         phase("Offline")
     }
 
-    func visible(_ item: GalleryItem, _ on: Bool) {
-        guard live, !stopRequested, item.generation == token.uuidString else { return }
-        if on { gridVisible.insert(item.handle) } else { gridVisible.remove(item.handle) }
-        if focused == nil { queue?.visible = gridVisible; wake?.yield() }
+    func viewport(_ handles: Set<UInt32>, generation: UUID) {
+        guard live, !stopRequested, generation == token, gridVisible != handles else { return }
+        gridVisible = handles
+        if focused == nil { queue?.visible = handles; wake?.yield() }
     }
 
     // The full-screen cover and grid have independent appearance lifetimes.
@@ -372,7 +372,8 @@ final class Roll: ObservableObject {
     func focus(_ handle: UInt32?) {
         guard live, !stopRequested, focused != handle else { return }
         focused = handle
-        queue?.visible = handle.map { Set([$0]) } ?? gridVisible
+        queue?.focus = handle
+        if handle == nil { queue?.visible = gridVisible }
         wake?.yield()
     }
 
