@@ -37,8 +37,6 @@ export interface ClientBox {
 export interface PageBreakSelection {
   locators: SelectionLocators;
   chapterIndex: number;
-  /** The selection's own canonical range. */
-  selection: { start: number; end: number };
   continuation: PageBreakContinuation;
   /** The cut page, chapter-local. */
   pageIndex: number;
@@ -52,6 +50,7 @@ export interface PageBreakSelection {
   page: ClientBox;
   /** The page's text face, so a preview reads like the page. */
   fontFamily: string;
+  fontSize: string;
 }
 
 export interface ResolvedSelectionRange {
@@ -243,7 +242,6 @@ export function usePageBreakSelection({
       return {
         locators,
         chapterIndex: range.chapterIndex,
-        selection: { start: range.startOffset, end: range.endOffset },
         continuation,
         pageIndex: slot.page.currentPageInChapter - 1,
         pageText: bounds,
@@ -256,6 +254,7 @@ export function usePageBreakSelection({
           right: contentRect.right,
         },
         fontFamily: getComputedStyle(edgeSlice).fontFamily,
+        fontSize: getComputedStyle(edgeSlice).fontSize,
       };
     }
     return null;

@@ -23,6 +23,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { PageSliceView } from "../PageSliceView";
+import { PenLayer, type HighlightPreference } from "../marker/PenLayer";
 import { SWIPE_SETTLE_SPRING } from "../hooks/use-spread-swipe-navigation";
 import {
   buildScrollRows,
@@ -43,10 +44,10 @@ import {
 import {
   createColumnTextPoints,
   wordEnds,
-  wordStartsBackward,
   type ChapterTextSource,
 } from "./column-text-points";
 import { restoreSelection, type SelectionLocators } from "./selection-transfer";
+import { followSelection, type SelectionDrag } from "./follow-selection";
 
 /** Rows rendered beyond each edge of the view. */
 const OVERSCAN_ROWS = 12;
@@ -104,9 +105,8 @@ export type ScrollStageStart =
 export type ScrollStageEnter = "keep-page" | "fade-all" | "pull";
 
 /**
- * A page selection handed to the column. It is selected again as the column
- * appears; an extension then grows it across the page break while the
- * column eases the text on the other side into view.
+ * A tap selects the whole range as the column appears. Only a drag
+ * changes the endpoint as the text moves.
  */
 export interface SelectionHandoff {
   locators: SelectionLocators | null;
@@ -116,8 +116,9 @@ export interface SelectionHandoff {
     /** The canonical range the selection grows to. */
     start: number;
     end: number;
-    /** Where the page's selection stopped; growth starts here. */
-    grownFrom: number;
+    /** A drag starts at the first word on the following page. */
+    pageEnd: number;
+    drag?: SelectionDrag;
     text: ChapterTextSource;
   } | null;
   /** Without an extension: ease the lines past this edge into view. */
@@ -127,7 +128,10 @@ export interface SelectionHandoff {
 }
 
 /** How long the column takes to bring the other page's words in. */
-const HANDOFF_MS = 620;
+const HANDOFF_MOTION = {
+  duration: 0.36,
+  ease: [0.32, 0, 0.18, 1],
+} as const;
 /** Where a grown selection's far end comes to rest, down the view. */
 const HANDOFF_END_AT = 0.56;
 const HANDOFF_START_AT = 0.3;
@@ -144,6 +148,7 @@ export interface ScrollStageHandle {
     velocityX?: number;
     pageIndex?: number;
     undoPull?: boolean;
+    returningSelection?: boolean;
     slot?: (pageIndex: number) => SpreadSlotPlace | null;
   }) => {
     pageIndex: number;
@@ -162,12 +167,11 @@ export interface ScrollStageHandle {
   finishPull: (commit: boolean) => Promise<void>;
   /** Selects the same text as a selection made on a page. */
   restoreSelection: (locators: SelectionLocators) => boolean;
-  /** Takes a page selection as the column appears; see SelectionHandoff. */
-  takeSelection: (handoff: SelectionHandoff) => void;
 }
 
-interface ScrollStageProps {
+interface ScrollStageProps extends HighlightPreference {
   handleRef: Ref<ScrollStageHandle>;
+  initialSelection: SelectionHandoff | null;
   column: ChapterColumnLayout;
   baseFontSize: number;
   bodyLineHeight: number;
@@ -241,11 +245,16 @@ function unionRange(a: RowRange, b: RowRange | null): RowRange {
   return { start: Math.min(a.start, b.start), end: Math.max(a.end, b.end) };
 }
 
-function rowRangeForPage(rows: readonly ScrollRow[], pageIndex: number) {
+function rowRangeForPages(
+  rows: readonly ScrollRow[],
+  first: number,
+  last = first,
+) {
   let start = -1;
   let end = -1;
   for (let index = 0; index < rows.length; index++) {
-    if (rows[index]!.pageIndex !== pageIndex) continue;
+    const page = rows[index]!.pageIndex;
+    if (page < first || page > last) continue;
     if (start < 0) start = index;
     end = index + 1;
   }
@@ -281,9 +290,7 @@ interface ScrollRowViewProps {
   top: number;
   width: number;
   baseFontSize: number;
-  dimmed: boolean;
   current: boolean;
-  fadeMs: number;
 }
 
 const ScrollRowView = memo(function ScrollRowView({
@@ -292,9 +299,7 @@ const ScrollRowView = memo(function ScrollRowView({
   top,
   width,
   baseFontSize,
-  dimmed,
   current,
-  fadeMs,
 }: ScrollRowViewProps) {
   return (
     <div
@@ -306,8 +311,6 @@ const ScrollRowView = memo(function ScrollRowView({
         top,
         width,
         height: row.height,
-        opacity: dimmed ? 0 : 1,
-        transition: `opacity ${fadeMs}ms cubic-bezier(0.22, 1, 0.36, 1)`,
       }}
     >
       <PageSliceView
@@ -410,7 +413,10 @@ function ProgressiveEdgeBlur({
  */
 export function ScrollStage({
   handleRef,
+  initialSelection,
   column,
+  nib,
+  mark,
   baseFontSize,
   bodyLineHeight,
   paddingTopPx: readingTopPx,
@@ -544,6 +550,11 @@ export function ScrollStage({
     computeTargetRange(initialScrollTop, stageHeightEstimate),
   );
   const rangeRef = useRef(range);
+  // A single pen follows the mounted rows, including strokes across a break.
+  const penContent = useMemo(
+    () => ({ rows, range, paddingTopPx }),
+    [rows, range, paddingTopPx],
+  );
 
   const notifyRowsChange = useEffectEvent(onRowsChange);
   useLayoutEffect(() => {
@@ -650,6 +661,15 @@ export function ScrollStage({
 
   // Mount only: later positions belong to the reader.
   const openAtInitialPosition = useEffectEvent((scroller: HTMLDivElement) => {
+    // A selection can span both facing pages before it crosses the break.
+    // Keep both neighbours mounted until the native selection pins its rows.
+    if (initialSelection?.extension) {
+      pinnedRangeRef.current = rowRangeForPages(
+        rows,
+        startPageIndex - 1,
+        startPageIndex + 1,
+      );
+    }
     setScrollTop(scroller, initialScrollTop);
     commitRange(computeTargetRange(initialScrollTop, scroller.clientHeight));
     rememberReadingLine(initialScrollTop, scroller.clientHeight);
@@ -1033,12 +1053,8 @@ export function ScrollStage({
     });
   };
 
-  // A selection handed over from a page: selected again on the column's
-  // first visible frame, then grown across the break once it settles.
-  const handoffRef = useRef<{
-    handoff: SelectionHandoff;
-    restored: boolean;
-  } | null>(null);
+  // Each entry mounts a fresh stage. Consume its selection once, before paint.
+  const handoffRef = useRef(initialSelection);
   const handoffAnimationRef = useRef<{ stop: () => void } | null>(null);
   useEffect(() => () => handoffAnimationRef.current?.stop(), []);
 
@@ -1052,66 +1068,84 @@ export function ScrollStage({
     if (!scroller || !content) return finish();
     const { extension } = handoff;
     const reveal = extension?.edge ?? handoff.reveal;
+    const selection = window.getSelection();
+    const points = extension && createColumnTextPoints(content, extension.text);
+    const start = extension && points?.start(extension.start);
+    const end = extension && points?.end(extension.end);
+    if (selection && start && end && !extension?.drag) {
+      const [anchor, focus] = reveal === "start" ? [end, start] : [start, end];
+      selection.setBaseAndExtent(
+        anchor.node,
+        anchor.offset,
+        focus.node,
+        focus.offset,
+      );
+    } else if (handoff.locators) {
+      restoreSelection(content, handoff.locators);
+    }
     if (!reveal) return finish();
 
-    // Keep the page and its neighbours mounted while the view moves.
-    const around = [startPageIndex - 1, startPageIndex, startPageIndex + 1]
-      .map((pageIndex) => rowRangeForPage(rows, pageIndex))
-      .reduce<RowRange | null>(
-        (union, part) => (part ? unionRange(part, union) : union),
-        null,
-      );
-    pinnedRangeRef.current = around;
-    flushSync(() => {
-      commitRange(
-        computeTargetRange(scroller.scrollTop, scroller.clientHeight),
-      );
-    });
-
-    const selection = window.getSelection();
-    const points = extension
-      ? createColumnTextPoints(content, extension.text)
-      : null;
-    // Growth runs word by word from where the page's selection stopped.
-    const steps = (() => {
-      if (!extension || !points) return [];
-      const fixed =
-        extension.edge === "end"
-          ? points.start(extension.start)
-          : points.end(extension.end);
-      if (!fixed) return [];
-      const offsets =
-        extension.edge === "end"
-          ? wordEnds(
-              extension.text.fullText,
-              extension.grownFrom,
-              extension.end,
-            )
-          : wordStartsBackward(
-              extension.text.fullText,
-              extension.start,
-              extension.grownFrom,
-            );
-      return offsets.flatMap((offset) => {
-        const point =
-          extension.edge === "end" ? points.end(offset) : points.start(offset);
-        return point ? [{ fixed, point }] : [];
+    if (extension?.drag && handoff.locators && points && start && selection) {
+      const steps = wordEnds(
+        extension.text.fullText,
+        extension.pageEnd,
+        points.endOfPage(startPageIndex + 1) ?? extension.end,
+      ).flatMap((offset) => {
+        const point = points.end(offset);
+        return point ? [{ point }] : [];
       });
-    })();
-    const select = (index: number) => {
-      const step = steps[index];
-      if (!step || !selection) return;
-      selection.setBaseAndExtent(
-        step.fixed.node,
-        step.fixed.offset,
-        step.point.node,
-        step.point.offset,
-      );
-    };
+      handoffAnimationRef.current = followSelection({
+        pointer: extension.drag,
+        scroller,
+        scrollTo: (top) => setScrollTop(scroller, top),
+        content,
+        original: handoff.locators,
+        steps,
+        lineHeight: bodyLineHeight,
+        select: (index) => {
+          const point = steps[index]?.point;
+          if (point)
+            selection.setBaseAndExtent(
+              start.node,
+              start.offset,
+              point.node,
+              point.offset,
+            );
+        },
+        finish: (endpointY) => {
+          // Leave room for the tools, without moving a selection already
+          // clear of them. Dragging back or cancelling keeps the page still.
+          const top = scroller.scrollTop;
+          const delta =
+            endpointY === null
+              ? 0
+              : endpointY - scroller.getBoundingClientRect().bottom + 144;
+          const done = () => {
+            rememberReadingLine(scroller.scrollTop, scroller.clientHeight);
+            finish();
+          };
+          if (delta <= 0 || prefersReducedMotion) {
+            if (delta > 0) setScrollTop(scroller, top + delta);
+            done();
+            return;
+          }
+          const settle = animate(top, top + delta, {
+            duration: 0.25,
+            ease: [0.22, 1, 0.36, 1],
+            onUpdate: (value) => setScrollTop(scroller, value),
+          });
+          handoffAnimationRef.current = settle;
+          void settle.then(() => {
+            if (handoffAnimationRef.current === settle) done();
+          });
+        },
+      });
+      return;
+    }
 
     // Where the view comes to rest: the grown end a little above the
     // middle, or the grown start a third of the way down.
-    const last = steps.at(-1)?.point;
+    const last = reveal === "end" ? end : start;
     const target = (() => {
       const viewTop = scroller.getBoundingClientRect().top;
       const height = scroller.clientHeight;
@@ -1138,56 +1172,31 @@ export function ScrollStage({
       Math.min(scroller.scrollHeight - scroller.clientHeight, from + target),
     );
 
-    if (prefersReducedMotion || (Math.abs(to - from) < 1 && !steps.length)) {
+    const done = () => {
+      rememberReadingLine(scroller.scrollTop, scroller.clientHeight);
+      finish();
+    };
+    if (prefersReducedMotion || Math.abs(to - from) < 1) {
       setScrollTop(scroller, to);
-      select(steps.length - 1);
-      return finish();
+      return done();
     }
-    let shown = -1;
     const animation = animate(from, to, {
-      duration: HANDOFF_MS / 1000,
-      ease: [0.22, 1, 0.36, 1],
-      onUpdate: (value) => {
-        setScrollTop(scroller, value);
-        const progress = to === from ? 1 : (value - from) / (to - from);
-        const index = Math.min(
-          steps.length - 1,
-          Math.floor(progress * steps.length),
-        );
-        if (index > shown) {
-          shown = index;
-          select(index);
-        }
-      },
+      ...HANDOFF_MOTION,
+      onUpdate: (value) => setScrollTop(scroller, value),
     });
     handoffAnimationRef.current = animation;
     void animation.then(() => {
       if (handoffAnimationRef.current !== animation) return;
       handoffAnimationRef.current = null;
-      select(steps.length - 1);
-      rememberReadingLine(scroller.scrollTop, scroller.clientHeight);
-      finish();
+      done();
     });
   });
 
-  const progressHandoff = useEffectEvent((kind: Phase["kind"]) => {
-    const pending = handoffRef.current;
-    if (!pending) return;
-    const content = contentRef.current;
-    if (!pending.restored && pending.handoff.locators && content) {
-      restoreSelection(content, pending.handoff.locators);
-    }
-    pending.restored = true;
-    if (kind !== "settled") return;
-    handoffRef.current = null;
-    // After the frame that shows the column, outside React's commit.
-    const frame = requestAnimationFrame(() => runHandoff(pending.handoff));
-    handoffAnimationRef.current = { stop: () => cancelAnimationFrame(frame) };
-  });
   useLayoutEffect(() => {
-    if (phase.kind === "entering" || phase.kind === "settled") {
-      progressHandoff(phase.kind);
-    }
+    if (phase.kind !== "entering" || !handoffRef.current) return;
+    const handoff = handoffRef.current;
+    handoffRef.current = null;
+    runHandoff(handoff);
   }, [phase.kind]);
 
   // The page's left edge in its spread, less the column's: the paged stage
@@ -1239,7 +1248,7 @@ export function ScrollStage({
               ),
             });
       const pageStart = column.pageStarts[pageIndex] ?? 0;
-      pinnedRangeRef.current = rowRangeForPage(rows, pageIndex);
+      pinnedRangeRef.current = rowRangeForPages(rows, pageIndex);
       flushSync(() => {
         commitRange(computeTargetRange(scrollTop, scroller.clientHeight));
         setPhase({ kind: "snapping", pageIndex });
@@ -1256,7 +1265,11 @@ export function ScrollStage({
         swipeX.set(targetX);
         return { pageIndex, finished: Promise.resolve() };
       }
-      const vertical = animate(snapOffset, target, SWIPE_SETTLE_SPRING);
+      const vertical = animate(
+        snapOffset,
+        target,
+        options.returningSelection ? HANDOFF_MOTION : SWIPE_SETTLE_SPRING,
+      );
       const sideways = animate(swipeX, targetX, {
         ...SWIPE_SETTLE_SPRING,
         velocity: options.velocityX ?? 0,
@@ -1313,12 +1326,6 @@ export function ScrollStage({
       if (!content) return false;
       return restoreSelection(content, locators);
     },
-    takeSelection: (handoff) => {
-      handoffRef.current = { handoff, restored: false };
-      if (phase.kind === "entering" || phase.kind === "settled") {
-        progressHandoff(phase.kind);
-      }
-    },
   }));
 
   const handleClick: MouseEventHandler<HTMLDivElement> = (event) => {
@@ -1331,25 +1338,15 @@ export function ScrollStage({
     event.stopPropagation();
   };
 
-  const isRowDimmed = (row: ScrollRow): boolean => {
-    // During and right after a pull, the page and the lines it revealed
-    // below stay visible.
-    const pulledInto =
-      row.pageIndex === startPageIndex || row.pageIndex === startPageIndex + 1;
-    switch (phase.kind) {
-      case "mounting":
-      case "entering":
-        if (enter === "fade-all") return true;
-        if (enter === "pull") return !pulledInto;
-        return row.pageIndex !== startPageIndex;
-      case "pulling":
-        return !pulledInto;
-      case "settled":
-        return false;
-      case "snapping":
-        return row.pageIndex !== phase.pageIndex;
-    }
-  };
+  // Fade the neighbouring text and its ink as one surface. During a pull
+  // the revealed page belongs to the visible area too.
+  const snapping = phase.kind === "snapping";
+  const visiblePage = snapping ? phase.pageIndex : startPageIndex;
+  const visibleStart = column.pageStarts[visiblePage] ?? 0;
+  const visibleEnd =
+    column.pageStarts[visiblePage + (!snapping && enter === "pull" ? 2 : 1)] ??
+    column.height;
+  const fadeAll = !snapping && enter === "fade-all";
   const chromeOpacity = phase.kind === "settled" ? 1 : 0;
   const fadeMs = phase.kind === "snapping" ? FADE_OUT_MS : FADE_IN_MS;
   const pulling = phase.kind === "pulling";
@@ -1399,6 +1396,7 @@ export function ScrollStage({
           <div
             ref={contentRef}
             data-reader-scroll-content=""
+            data-highlight-mark={mark === "highlight" ? undefined : mark}
             data-reader-chapter-index={column.chapterIndex}
             className="relative h-full"
             style={{
@@ -1407,6 +1405,7 @@ export function ScrollStage({
               marginLeft: `max(${paddingLeftPx}px, calc((100% - ${column.width}px) / 2))`,
             }}
           >
+            <PenLayer nib={nib} mark={mark} content={penContent} />
             {rows.slice(range.start, range.end).map((row, offset) => {
               const index = range.start + offset;
               return (
@@ -1417,12 +1416,25 @@ export function ScrollStage({
                   top={paddingTopPx + row.y}
                   width={column.width}
                   baseFontSize={baseFontSize}
-                  dimmed={isRowDimmed(row)}
                   current={row.pageIndex === startPageIndex}
-                  fadeMs={fadeMs}
                 />
               );
             })}
+
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -inset-x-2 z-10"
+              style={{
+                top: paddingTopPx + visibleStart,
+                height: visibleEnd - visibleStart,
+                background: fadeAll ? "var(--background)" : undefined,
+                boxShadow: "0 0 0 110vmax var(--background)",
+                opacity: phase.kind === "settled" ? 0 : 1,
+                transition: prefersReducedMotion
+                  ? "none"
+                  : `opacity ${fadeMs}ms cubic-bezier(0.22, 1, 0.36, 1)`,
+              }}
+            />
 
             {/* Page ticks: where each page starts. They show while scrolling. */}
             <div

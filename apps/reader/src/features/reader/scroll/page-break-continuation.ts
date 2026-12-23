@@ -136,14 +136,9 @@ function words(text: string): string[] {
  * The continuation of a selection that reaches a page's last line (edge
  * "end") or first line (edge "start").
  *
- * A selection reaches across the break when the sentence it ends in (or
- * starts in) continues on the other page. One that runs to the very last
- * character of the page also continues into the next sentence, since there
- * is nothing left on the page to drag to. The range then grows to that
- * sentence's end (or start), but never past its paragraph.
- *
- * Returns null when the selection is clear of the edge, the sentence ends
- * on this page, or there is no more text in the chapter.
+ * Any selection on the last line can grow through the rest of that line
+ * and the first sentence on the next page. At the top, offer to go back
+ * when the selection reaches the first character or a continuing sentence.
  */
 export function findPageBreakContinuation({
   fullText,
@@ -169,13 +164,6 @@ export function findPageBreakContinuation({
       (span) => span.start <= next && next < span.end,
     );
     if (!sentence) return null;
-    const pageEndTrimmed = lastNonSpaceEnd(fullText, page.end, page.start);
-    const cut = sentence.start < page.end;
-    const toEnd = selection.end >= pageEndTrimmed;
-    // The selection's own sentence ends on this page: drag the handle on.
-    if (!cut && !toEnd) return null;
-    // A cut sentence that the selection has not reached yet.
-    if (cut && sentence.start > selection.end) return null;
     const blockEnd = lastNonSpaceEnd(fullText, block.end, block.start);
     const end = capForward(fullText, next, Math.min(sentence.end, blockEnd));
     const beyond = fullText.slice(next, end);

@@ -34,6 +34,7 @@ interface UseTouchSpreadTapNavOptions {
   onPrevSpread: () => void;
   onShowChrome?: () => void;
   onHideChrome?: () => void;
+  onDismissSelection?: () => void;
   chromeVisible?: boolean;
   canGoNext: boolean;
   canGoPrev: boolean;
@@ -47,7 +48,14 @@ interface TouchPressState {
   startedAt: number;
   target: EventTarget | null;
   moved: boolean;
-  axis: "pending" | "horizontal" | "down" | "peek" | "pull" | "blocked";
+  axis:
+    | "pending"
+    | "horizontal"
+    | "down"
+    | "peek"
+    | "pull"
+    | "blocked"
+    | "selection";
   peekStartOffset: number;
   /** The pull took over; finger travel beyond the peek. */
   pulling: boolean;
@@ -168,9 +176,35 @@ export function isCleanTouchTap(candidate: TouchTapCandidate): boolean {
   );
 }
 
-function hasActiveTextSelection(): boolean {
+export function hasActiveTextSelection(): boolean {
   const selection = window.getSelection();
   return Boolean(selection && !selection.isCollapsed && selection.toString());
+}
+
+/** Leave taps on the selected words and native handles to the browser. */
+export function dismissOutsideSelection(
+  x: number,
+  y: number,
+  dismiss?: () => void,
+): boolean {
+  if (!dismiss) return false;
+  const selection = window.getSelection();
+  if (!selection?.rangeCount || selection.isCollapsed) return false;
+  const clearance = 22;
+  const rects = Array.from(selection.getRangeAt(0).getClientRects());
+  if (
+    !rects.length ||
+    rects.some(
+      (rect) =>
+        x >= rect.left - clearance &&
+        x <= rect.right + clearance &&
+        y >= rect.top - clearance &&
+        y <= rect.bottom + clearance,
+    )
+  )
+    return false;
+  dismiss();
+  return true;
 }
 
 export function isReaderScrollGesture(candidate: {
@@ -237,6 +271,7 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
     onPrevSpread,
     onShowChrome,
     onHideChrome,
+    onDismissSelection,
     chromeVisible = false,
     canGoNext,
     canGoPrev,
@@ -251,6 +286,9 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
 
   // Native listeners keep their lifetime but use committed navigation state.
   const showChrome = useEffectEvent(() => onShowChrome?.());
+  const dismissSelection = useEffectEvent((x: number, y: number) =>
+    dismissOutsideSelection(x, y, onDismissSelection),
+  );
   const hideChromeForPull = useEffectEvent(() => onHideChrome?.());
   const canPeek = useEffectEvent(() => !chromeVisible);
   const pullCanStart = useEffectEvent(() => pull?.canStart() ?? false);
@@ -456,6 +494,21 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
         moved: press.moved,
       });
 
+      // A browser can keep the selection and skip the compatibility click.
+      // An outside tap dismisses the tools and never also turns a page.
+      if (press.axis === "selection") {
+        if (
+          isCleanTap &&
+          !isDefaultPrevented &&
+          !isInteractiveTapTarget(press.target ?? endTarget) &&
+          dismissSelection(press.startX, press.startY)
+        ) {
+          preventDefault();
+          markHandled(clientX);
+        }
+        return;
+      }
+
       if (
         press.axis !== "horizontal" &&
         press.axis !== "blocked" &&
@@ -502,7 +555,7 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
         startedAt: Date.now(),
         target: event.target,
         moved: false,
-        axis: hasActiveTextSelection() ? "blocked" : "pending",
+        axis: hasActiveTextSelection() ? "selection" : "pending",
         peekStartOffset: 0,
         pulling: false,
         pullDistance: 0,
@@ -569,7 +622,7 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
         startedAt: Date.now(),
         target: event.target,
         moved: false,
-        axis: hasActiveTextSelection() ? "blocked" : "pending",
+        axis: hasActiveTextSelection() ? "selection" : "pending",
         peekStartOffset: 0,
         pulling: false,
         pullDistance: 0,

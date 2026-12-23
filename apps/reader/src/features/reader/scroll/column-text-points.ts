@@ -30,7 +30,7 @@ export function createColumnTextPoints(
       "[data-scroll-row-index] > [data-reader-page-slice], [data-reader-page-content] > [data-reader-page-slice]",
     ),
   ];
-  const aligned: SliceText[] = [];
+  const aligned: { slice: SliceText; element: Element }[] = [];
   for (const { element, blockId, startsPage } of collectTextSliceElements(
     slices,
   )) {
@@ -42,13 +42,26 @@ export function createColumnTextPoints(
       block.start,
       startsPage,
     );
-    if (result) aligned.push(result);
+    if (result) aligned.push({ slice: result, element });
   }
 
   return {
+    /** A free drag can go past the sentence on the next mounted page. */
+    endOfPage(pageIndex: number) {
+      for (let i = aligned.length - 1; i >= 0; i--) {
+        const { element, slice } = aligned[i]!;
+        if (
+          element
+            .closest("[data-page-index]")
+            ?.getAttribute("data-page-index") === String(pageIndex)
+        )
+          return slice.end;
+      }
+      return null;
+    },
     /** Where the character at `offset` starts. */
     start(offset: number): DomPoint | null {
-      for (const slice of aligned) {
+      for (const { slice } of aligned) {
         if (offset >= slice.end) continue;
         const range = slice.rangeFor(Math.max(offset, slice.start), slice.end);
         if (range)
@@ -59,7 +72,7 @@ export function createColumnTextPoints(
     /** Where the character before `offset` ends. */
     end(offset: number): DomPoint | null {
       for (let index = aligned.length - 1; index >= 0; index--) {
-        const slice = aligned[index]!;
+        const { slice } = aligned[index]!;
         if (offset <= slice.start) continue;
         const range = slice.rangeFor(slice.start, Math.min(offset, slice.end));
         if (range) return { node: range.endContainer, offset: range.endOffset };
@@ -76,17 +89,4 @@ export function wordEnds(fullText: string, from: number, to: number): number[] {
     ends.push(from + (match.index ?? 0) + match[0].length);
   }
   return ends;
-}
-
-/** Offsets at the start of each word of `[from, to)`, nearest `to` first. */
-export function wordStartsBackward(
-  fullText: string,
-  from: number,
-  to: number,
-): number[] {
-  const starts: number[] = [];
-  for (const match of fullText.slice(from, to).matchAll(/\S+/g)) {
-    starts.push(from + (match.index ?? 0));
-  }
-  return starts.reverse();
 }

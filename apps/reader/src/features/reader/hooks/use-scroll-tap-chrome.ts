@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, type RefObject } from "react";
 import { dispatchReaderTouchTapHandled } from "./reader-interaction-events";
 import {
+  dismissOutsideSelection,
+  hasActiveTextSelection,
   isCleanTouchTap,
   isInteractiveTapTarget,
 } from "./use-touch-spread-tap-nav";
@@ -11,11 +13,7 @@ interface UseScrollTapChromeOptions {
   chromeVisible: boolean;
   onShowChrome: () => void;
   onHideChrome: () => void;
-}
-
-function hasActiveTextSelection(): boolean {
-  const selection = window.getSelection();
-  return Boolean(selection && !selection.isCollapsed && selection.toString());
+  onDismissSelection?: () => void;
 }
 
 /**
@@ -29,7 +27,11 @@ export function useScrollTapChrome({
   chromeVisible,
   onShowChrome,
   onHideChrome,
+  onDismissSelection,
 }: UseScrollTapChromeOptions): void {
+  const dismissSelection = useEffectEvent((x: number, y: number) =>
+    dismissOutsideSelection(x, y, onDismissSelection),
+  );
   const toggleChrome = useEffectEvent(() => {
     if (chromeVisible) onHideChrome();
     else onShowChrome();
@@ -44,20 +46,20 @@ export function useScrollTapChrome({
       startX: number;
       startY: number;
       startedAt: number;
+      selection: boolean;
       target: EventTarget | null;
     } | null = null;
 
     const onPointerDown = (event: PointerEvent) => {
       if (event.pointerType === "mouse" || !event.isPrimary) return;
-      press = hasActiveTextSelection()
-        ? null
-        : {
-            id: event.pointerId,
-            startX: event.clientX,
-            startY: event.clientY,
-            startedAt: Date.now(),
-            target: event.target,
-          };
+      press = {
+        selection: hasActiveTextSelection(),
+        id: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        startedAt: Date.now(),
+        target: event.target,
+      };
     };
     const onPointerUp = (event: PointerEvent) => {
       const current = press;
@@ -66,7 +68,6 @@ export function useScrollTapChrome({
       if (event.defaultPrevented || isInteractiveTapTarget(current.target)) {
         return;
       }
-      if (hasActiveTextSelection()) return;
       const isTap = isCleanTouchTap({
         startX: current.startX,
         startY: current.startY,
@@ -77,6 +78,12 @@ export function useScrollTapChrome({
         moved: false,
       });
       if (!isTap) return;
+      if (current.selection) {
+        if (dismissSelection(current.startX, current.startY))
+          event.preventDefault();
+        return;
+      }
+      if (hasActiveTextSelection()) return;
       toggleChrome();
       dispatchReaderTouchTapHandled();
     };

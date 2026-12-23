@@ -1,17 +1,15 @@
 import type { FontConfig, ResolvedSpread } from "@/lib/pagination-v2";
 import { AnimatePresence } from "motion/react";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { ReaderSessionChapterAccess } from "../hooks/use-reader-session";
 import { SpillTab } from "./SpillTab";
+import { SelectionCue } from "./SelectionCue";
+import type { SelectionDrag } from "./follow-selection";
+import { readSelectionPrototype } from "./selection-prototype";
 import {
   canonicalBlockRanges,
   usePageBreakSelection,
+  type PageBreakSelection,
   type ResolvedSelectionRange,
 } from "./use-page-break-selection";
 import type { useReaderScrollMode } from "./use-reader-scroll-mode";
@@ -23,11 +21,9 @@ const RETURN_AFTER_KEEP_MS = 520;
 const RETURN_AFTER_DISMISS_MS = 160;
 
 /**
- * Selecting across a page break. A page selection that a break cuts
- * offers the spill tab under the cut; tapping it visits the column: the
- * selection moves in and grows to the end of the sentence, and once it
- * becomes a highlight or a note (or is dismissed) the column snaps back to
- * pages.
+ * A selection at a page break can extend through the sentence. Reader
+ * shows the complete selection in the column and returns to pages when
+ * the reader keeps or dismisses it.
  */
 export function useSelectAcross({
   enabled,
@@ -54,7 +50,6 @@ export function useSelectAcross({
     resolveSelectionRange: (
       selection: Selection,
     ) => ResolvedSelectionRange | null;
-    refreshSelection: () => void;
   };
   /** A note composer or the notebook is open over the reader. */
   notesActive: boolean;
@@ -80,43 +75,33 @@ export function useSelectAcross({
 
   // The visit to the column. It ends once the selection is a highlight or
   // a note, or is gone.
-  const [handedOver, setHandedOver] = useState(false);
-  // From the tap until the column holds the grown selection, the tools
-  // would act on the page's shorter one, so they wait.
-  const [handingOver, setHandingOver] = useState(false);
   const kept = useRef(false);
-  const visiting = scrollMode.mode === "scroll" && handedOver;
-  useEffect(() => {
-    if (scrollMode.mode === "pages") {
-      setHandedOver(false);
-      setHandingOver(false);
-      kept.current = false;
-    }
-  }, [scrollMode.mode]);
   const idle = annotation.kind === "idle" && !notesActive;
-  const { endExcursion } = scrollMode;
+  const { canEndExcursion, endExcursion } = scrollMode;
   useEffect(() => {
-    if (!visiting || !scrollMode.excursion || !idle) return;
+    if (!canEndExcursion || !idle) return;
     const timer = window.setTimeout(
       () => endExcursion(kept.current ? "kept" : "dismissed"),
       kept.current ? RETURN_AFTER_KEEP_MS : RETURN_AFTER_DISMISS_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [endExcursion, idle, scrollMode.excursion, visiting]);
+  }, [canEndExcursion, endExcursion, idle]);
 
-  const { refreshSelection } = annotation;
-  const onSelectionHandedOver = useCallback(() => {
-    refreshSelection();
-    setHandedOver(true);
-    setHandingOver(false);
-  }, [refreshSelection]);
-
-  const visit = () => {
+  const [prototype] = useState(readSelectionPrototype);
+  const capture = () => {
     // The preview waits for the handles to settle. A tap can beat its timer.
     const from = measure();
-    if (!from || from.continuation.edge !== offered?.continuation.edge) return;
+    return from && from.continuation.edge === offered?.continuation.edge
+      ? from
+      : null;
+  };
+  const visit = (
+    from: PageBreakSelection | null = capture(),
+    drag?: SelectionDrag,
+  ) => {
+    if (!from) return false;
     const text = chapterAccess.getCanonicalText(from.chapterIndex);
-    if (!text) return;
+    if (!text) return false;
     const { continuation } = from;
     const entered = scrollMode.enterWithSelection(from.locators, {
       pageIndex: from.pageIndex,
@@ -124,38 +109,54 @@ export function useSelectAcross({
         edge: continuation.edge,
         start: continuation.start,
         end: continuation.end,
-        grownFrom:
-          continuation.edge === "end"
-            ? from.selection.end
-            : from.selection.start,
+        drag,
+        pageEnd: from.pageText.end,
         text: { fullText: text.fullText, blocks: canonicalBlockRanges(text) },
       },
       reveal: continuation.edge,
     });
-    if (entered) setHandingOver(true);
+    if (entered) kept.current = false;
+    return entered;
   };
 
-  const tab = offered ? (
-    <SpillTab
-      key={offered.continuation.edge}
-      pageBreak={offered}
-      onContinue={visit}
-    />
-  ) : null;
+  const cue =
+    prototype !== "current" &&
+    offered?.continuation.edge === "end" &&
+    document.documentElement.clientHeight - offered.cut.bottom >= 45
+      ? offered
+      : null;
+  const tab =
+    offered && !cue ? (
+      <SpillTab
+        key={offered.continuation.edge}
+        pageBreak={offered}
+        onContinue={visit}
+      />
+    ) : null;
 
   return {
+    hideFolio: !!cue,
     /** The spill tab, under the cut. */
-    overlay: <AnimatePresence>{tab}</AnimatePresence>,
+    overlay: (
+      <>
+        <AnimatePresence>{tab}</AnimatePresence>
+        {prototype !== "current" && (
+          <SelectionCue
+            offered={cue}
+            follow={prototype === "follow"}
+            capture={capture}
+            visit={visit}
+          />
+        )}
+      </>
+    ),
     /** The tools give the page's foot to the spill tab. */
     islandDock: (isMobile && offered?.continuation.edge === "end"
       ? "top"
       : "bottom") as "top" | "bottom",
-    /** The selection is moving into the column; its tools wait for it. */
-    handingOver,
     /** The visit keeps its selection: return to where it ends. */
     keep: () => {
-      if (scrollMode.excursion) kept.current = true;
+      if (scrollMode.selectionVisit) kept.current = true;
     },
-    onSelectionHandedOver,
   };
 }
