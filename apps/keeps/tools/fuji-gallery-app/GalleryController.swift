@@ -7,8 +7,11 @@ import Foundation
 final class GalleryController: ObservableObject {
     @Published var phase: ConnectionPhase = .offline
     @Published var detail = "Switch the camera on, then connect. Cached frames are view-only."
-    @Published var items: [GalleryItem] = []
-    @Published var selected = Set<String>()
+    // The grid reads only the bound range. A single incoming thumbnail never
+    // publishes or copies the full array. loaded or phase publishes UI changes.
+    private(set) var items: [GalleryItem] = [] { didSet { gridRevision &+= 1 } }
+    private(set) var gridRevision = 0
+    @Published var selected = Set<String>() { didSet { gridRevision &+= 1 } }
     @Published var objectCount = 0
     @Published var cameraName = "FUJIFILM CAMERA"
     @Published var cameraPTPState: Int?
@@ -16,7 +19,7 @@ final class GalleryController: ObservableObject {
     @Published var previewProgress = 0.0
     @Published var downloadProgress = 0.0
     @Published var downloadProgressText = ""
-    @Published var isConnected = false
+    @Published var isConnected = false { didSet { gridRevision &+= 1 } }
     @Published var isBusy = false
     @Published var lastUpdated: Date?
     let isDemo: Bool
@@ -31,7 +34,7 @@ final class GalleryController: ObservableObject {
     @Published private(set) var hasPairing = false
     @Published private(set) var stage: LinkEvent?
     @Published private(set) var loaded = 0
-    @Published private(set) var closing = false
+    @Published private(set) var closing = false { didSet { gridRevision &+= 1 } }
     private var trace: ConnectionTrace?
     private var firstTile = false
     private var demoSources = [(url: URL, orientation: Int)]()
@@ -53,7 +56,7 @@ final class GalleryController: ObservableObject {
     private var verified = Set<String>()
     private var scheduleTask: Task<Void, Never>?
     private var demoTask: Task<Void, Never>?
-    private var downloadCount = 0
+    private var downloadCount = 0 { didSet { gridRevision &+= 1 } }
     private var downloadedCount = 0
     private var currentSize: UInt64 = 0
     private var currentBytes: UInt64 = 0
@@ -253,12 +256,13 @@ final class GalleryController: ObservableObject {
 
     func cancelPendingOriginal() { queue?.pendingOriginal = nil }
 
-    func setVisible(_ item: GalleryItem, _ visible: Bool) {
-        guard item.generation == generation else { return }
-        if visible { visibleHandles.insert(item.handle) }
-        else { visibleHandles.remove(item.handle) }
+    func setViewport(_ range: Range<Int>) {
+        guard isConnected, !closing, range.upperBound <= items.count else { return }
+        let handles = Set(items[range].map(\.handle))
+        guard handles != visibleHandles else { return }
+        visibleHandles = handles
         guard queue?.focus == nil else { return }
-        queue?.visible = visibleHandles
+        queue?.visible = handles
         schedule()
     }
 

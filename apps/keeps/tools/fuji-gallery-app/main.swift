@@ -179,10 +179,6 @@ private struct CameraRail: View {
     }
 }
 
-private extension GalleryItem {
-    var hasBands: Bool { height > 0 && UInt64(width) * 2 == UInt64(height) * 3 }
-}
-
 private struct Photo: View {
     let url: URL?
     var fit = false
@@ -190,107 +186,31 @@ private struct Photo: View {
     var turns = 0
     var trimBands = false
     var highResolution = false
-    var decoded: (() -> Void)? = nil
     @State private var image: CGImage?
-    @State private var missing = false
     @Environment(\.accessibilityReduceMotion) private var reduced
-    private static let cache: NSCache<NSURL, CGImage> = {
-        let store = NSCache<NSURL, CGImage>()
-        store.totalCostLimit = 64 * 1024 * 1024
-        return store
-    }()
     var body: some View {
+        let key = url.map { RasterKey(url: $0, pixels: highResolution ? 4096 : fit ? 1280 : 192,
+                                      orientation: orientation, padded: trimBands) }
         GeometryReader { g in
             ZStack {
                 if let image {
-                    let rotation = turns + (orientation == 8 ? -1 : orientation == 6 ? 1 : orientation == 3 ? 2 : 0)
-                    let swap = !rotation.isMultiple(of: 2)
+                    let swap = !turns.isMultiple(of: 2)
                     Image(decorative: image, scale: 1).resizable()
                         .aspectRatio(contentMode: fit ? .fit : .fill)
                         .frame(width: swap ? g.size.height : g.size.width, height: swap ? g.size.width : g.size.height)
-                        .rotationEffect(.degrees(Double(rotation) * 90))
+                        .rotationEffect(.degrees(Double(turns) * 90))
                         .transition(.opacity)
-                } else if !highResolution {
-                    Image(systemName: missing ? "exclamationmark.triangle" : "photo")
-                        .font(.title2).foregroundStyle(.secondary)
                 }
             }.frame(width: g.size.width, height: g.size.height).clipped()
         }
-        .task(id: url) {
-            missing = false; image = nil
-            guard let url else { return }
-            if let hit = Self.cache.object(forKey: url as NSURL) {
-                image = hit; decoded?(); return
-            }
-            let result = await Task.detached(priority: .userInitiated) { () -> CGImage? in
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-                guard let pixels = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                    kCGImageSourceCreateThumbnailFromImageAlways: true,
-                    kCGImageSourceCreateThumbnailWithTransform: orientation == nil,
-                    kCGImageSourceThumbnailMaxPixelSize: highResolution ? 4096 : 1280,
-                    kCGImageSourceShouldCacheImmediately: true
-                ] as CFDictionary) else { return nil }
-                if trimBands && pixels.width * 3 == pixels.height * 4 {
-                    let h = pixels.width * 2 / 3 & ~1
-                    return pixels.cropping(to: CGRect(x: 0, y: (pixels.height - h) / 2, width: pixels.width, height: h)) ?? pixels
-                }
-                return pixels
-            }.value
+        .task(id: key) {
+            guard let key else { image = nil; return }
+            if let hit = GalleryRaster.shared.cached(key) { image = hit; return }
+            image = nil
+            let result = await GalleryRaster.shared.load(key)
             guard !Task.isCancelled else { return }
-            guard let result else { missing = true; return }
-            Self.cache.setObject(result, forKey: url as NSURL, cost: result.bytesPerRow * result.height)
-            withAnimation(reduced ? nil : .easeOut(duration: 0.22)) { image = result }
-            decoded?()
+            withAnimation(reduced ? nil : .easeOut(duration: 0.14)) { image = result }
         }
-    }
-}
-
-private struct Tile: View {
-    let item: GalleryItem
-    let roll: GalleryController
-    let turns: Int
-    let picked: Bool
-    let selectable: Bool
-    let inspect: () -> Void
-    @State private var hovered = false
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 17, style: .continuous)
-        Color.black.opacity(0.045).aspectRatio(1.23, contentMode: .fit)
-            .overlay {
-                Photo(url: roll.thumbnailURL(for: item), orientation: item.orientation, turns: turns,
-                      trimBands: item.hasBands, decoded: { roll.decodedTile(item) })
-                if item.previewError != nil { Text("Unavailable").font(.caption.bold()).padding(8).background(.white, in: Capsule()) }
-            }
-            .overlay(alignment: .bottomLeading) {
-                if hovered && item.hasPreview {
-                    Text(item.filename).font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .lineLimit(1).padding(.horizontal, 8).padding(.vertical, 4).foregroundStyle(.white)
-                        .background(.black.opacity(0.5), in: Capsule()).padding(9)
-                }
-            }
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(picked ? Palette.shutter : Color.clear, lineWidth: 3))
-            .contentShape(shape)
-            .onTapGesture { if item.hasPreview { inspect() } }
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel("Preview " + item.filename)
-            .accessibilityAction { if item.hasPreview { inspect() } }
-            .overlay(alignment: .topTrailing) {
-                if selectable {
-                    Button { roll.toggle(item) } label: {
-                        Image(systemName: picked ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 23, weight: .semibold))
-                            .symbolRenderingMode(.palette).foregroundStyle(.white, Palette.shutter)
-                            .background(picked ? Palette.shutter : Color.black.opacity(0.22), in: Circle())
-                            .shadow(color: .black.opacity(0.18), radius: 3)
-                            .frame(width: 42, height: 42)
-                    }.accessibilityLabel((picked ? "Deselect " : "Select ") + item.filename).disabled(roll.downloading)
-                }
-            }
-            .onHover { hovered = $0 }
-            .onAppear { roll.setVisible(item, true) }
-            .onDisappear { roll.setVisible(item, false) }
     }
 }
 
@@ -314,9 +234,9 @@ private struct ContentView: View {
             CameraRail(roll: roll)
             VStack(spacing: 0) {
                 HStack(spacing: 15) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Camera roll").font(.system(size: 29, weight: .heavy)).tracking(-1)
-                        Text(subtitle).font(.system(size: 13, weight: .medium)).foregroundStyle(muted)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Camera roll").font(.system(size: 19, weight: .heavy)).tracking(-0.5)
+                        Text(subtitle).font(.system(size: 12, weight: .medium)).foregroundStyle(muted).lineLimit(1).monospacedDigit()
                     }
                     Spacer()
                     if !roll.items.isEmpty {
@@ -333,9 +253,18 @@ private struct ContentView: View {
                             .padding(.horizontal, 15).frame(height: 34).background(Palette.paper, in: Capsule())
                             .disabled(roll.downloading || roll.selectableCount == 0)
                     }
-                }.padding(.horizontal, 26).padding(.top, 34).padding(.bottom, 21)
+                }.padding(.horizontal, 18).frame(height: 62)
+                    .overlay(alignment: .bottom) {
+                        if roll.isConnected && !roll.downloading && roll.phase == .loadingGallery {
+                            ProgressView(value: roll.previewProgress)
+                                .progressViewStyle(.linear).controlSize(.mini)
+                                .animation(reduced ? nil : .easeOut(duration: 0.28), value: roll.previewProgress)
+                        }
+                    }
                 if roll.items.isEmpty { empty } else { grid }
-                footer
+                if roll.downloading || !roll.selected.isEmpty || roll.downloadProgress == 1 {
+                    footer
+                }
             }.background(.white)
         }
         .frame(minWidth: 880, minHeight: 636)
@@ -387,25 +316,15 @@ private struct ContentView: View {
     }
 
     private var grid: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120 + 42 * density), spacing: 8)], spacing: 8) {
-                ForEach(roll.items.indices, id: \.self) { i in
-                    let item = roll.items[i]
-                    Tile(item: item, roll: roll, turns: rotations[item.id] ?? 0, picked: roll.selected.contains(item.id), selectable: roll.canSelect(item)) {
-                        inspecting = i
-                    }.id(item.id)
-                }
-            }.padding(.horizontal, 24).padding(.bottom, 14)
-        }.id(roll.items.first?.generation)
+        MacGrid(roll: roll, density: density, rotations: rotations) { inspecting = $0 }
     }
 
     private var footer: some View {
         VStack(spacing: 0) {
-            if roll.downloading || (roll.isConnected && roll.phase == .loadingGallery) {
-                ProgressView(value: roll.downloading ? roll.downloadProgress : roll.previewProgress)
+            if roll.downloading {
+                ProgressView(value: roll.downloadProgress)
                     .progressViewStyle(.linear)
                     .animation(reduced ? nil : .easeOut(duration: 0.35), value: roll.downloadProgress)
-                    .animation(reduced ? nil : .easeOut(duration: 0.35), value: roll.previewProgress)
             } else { Divider() }
             HStack(spacing: 14) {
                 if roll.downloading {
@@ -424,15 +343,9 @@ private struct ContentView: View {
                     Button(action: roll.downloadSelection) {
                         Pill(text: roll.isDemo ? "Simulate import" : "Import to Downloads", symbol: "arrow.down.to.line")
                     }.disabled(!roll.canDownload).keyboardShortcut("i", modifiers: .command)
-                } else {
-                    Image(systemName: roll.isConnected ? "checkmark.circle" : "photo.stack")
-                    Text(roll.isConnected ? "Click a photo to preview it or its circle to select it." :
-                         roll.isDemo ? "Demo mode · No Bluetooth or Wi-Fi changes" :
-                         roll.loaded > 0 ? "Browse offline. Connect to import originals." : "Originals save to Downloads.")
-                    Spacer()
                 }
             }.font(.system(size: 14, weight: .semibold)).foregroundStyle(muted)
-                .padding(.horizontal, 25).frame(height: 68)
+                .padding(.horizontal, 16).frame(height: 50)
         }
     }
 
@@ -467,7 +380,7 @@ private struct Lightbox: View {
                                 ZStack {
                                     if page.hasPreview {
                                         Photo(url: roll.thumbnailURL(for: page), fit: true, orientation: page.orientation,
-                                              turns: rotations[page.id] ?? 0, trimBands: page.hasBands)
+                                              turns: rotations[page.id] ?? 0, trimBands: page.letterboxed)
                                         if let full = roll.fullPhoto, full.handle == page.handle {
                                             Photo(url: full.url, fit: true, orientation: page.orientation,
                                                   turns: rotations[page.id] ?? 0, highResolution: true)
@@ -475,7 +388,7 @@ private struct Lightbox: View {
                                         }
                                     } else if page.previewError != nil {
                                         Text("Preview unavailable")
-                                    } else { ProgressView().controlSize(.large) }
+                                    } else { Color.clear }
                                 }
                                 .frame(width: g.size.width, height: g.size.height)
                                 .scaleEffect(i == index && zoom ? 2 : 1)
@@ -534,7 +447,7 @@ private struct Lightbox: View {
                 withAnimation(spring) { rotations[item.id, default: 0] += 1; pan = .zero; origin = .zero }
             } label: { Image(systemName: "rotate.right").frame(width: 32, height: 38) }
                 .keyboardShortcut("r", modifiers: []).accessibilityLabel("Rotate preview")
-        }.font(.system(size: 17, weight: .semibold)).padding(.horizontal, 23).frame(height: 72)
+        }.font(.system(size: 17, weight: .semibold)).padding(.horizontal, 23).frame(height: 52)
     }
 
     private var filmstrip: some View {
@@ -545,7 +458,7 @@ private struct Lightbox: View {
                     let item = roll.items[i]
                     Button { move(to: i) } label: {
                         Photo(url: roll.thumbnailURL(for: item), orientation: item.orientation,
-                              turns: rotations[item.id] ?? 0, trimBands: item.hasBands)
+                              turns: rotations[item.id] ?? 0, trimBands: item.letterboxed)
                             .id(item.id)
                             .frame(width: 48, height: 39)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -554,7 +467,7 @@ private struct Lightbox: View {
                     }.accessibilityLabel("Photo \(i + 1)")
                 } else { Color.clear.frame(width: 48, height: 39) }
             }
-        }.frame(height: 62)
+        }.frame(height: 46)
     }
 
     private func actions(_ item: GalleryItem) -> some View {
@@ -583,7 +496,7 @@ private struct Lightbox: View {
                     }.disabled(!roll.canDownload)
                 }
             }
-        }.font(.system(size: 14, weight: .semibold)).padding(.horizontal, 24).frame(height: 54).padding(.bottom, 10)
+        }.font(.system(size: 14, weight: .semibold)).padding(.horizontal, 24).frame(height: 46).padding(.bottom, 3)
     }
 
     private func arrow(_ delta: Int) -> some View {
