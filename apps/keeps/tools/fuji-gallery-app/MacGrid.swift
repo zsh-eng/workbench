@@ -62,6 +62,7 @@ struct MacGrid: NSViewRepresentable {
 
     func clear() {
         for view in bound.values { view.recycle(); view.removeFromSuperview() }
+        for view in pool { view.removeFromSuperview() }
         bound.removeAll()
         pool.removeAll()
         grid = nil
@@ -122,7 +123,6 @@ struct MacGrid: NSViewRepresentable {
             for i in buffered where !next.contains(i) {
                 guard let cell = bound.removeValue(forKey: i) else { continue }
                 cell.recycle()
-                cell.removeFromSuperview()
                 pool.append(cell)
             }
             buffered = next
@@ -137,7 +137,8 @@ struct MacGrid: NSViewRepresentable {
             } else {
                 cell = pool.popLast() ?? TileView()
                 bound[i] = cell
-                canvas.addSubview(cell)
+                if cell.superview == nil { canvas.addSubview(cell) }
+                cell.isHidden = false
                 cell.frame = geometry.frame(i)
             }
             if reframe { cell.frame = geometry.frame(i) }
@@ -151,15 +152,19 @@ struct MacGrid: NSViewRepresentable {
         }
         for i in visible { update(i) }
         for i in next where !visible.contains(i) { update(i) }
+        while pool.count > geometry.columns * 3 { pool.removeLast().removeFromSuperview() }
+        for cell in pool where !cell.isHidden { cell.isHidden = true }
         CATransaction.commit()
-        if pool.count > geometry.columns * 3 { pool.removeLast(pool.count - geometry.columns * 3) }
         if visible != previous || force { grid.roll.setViewport(visible) }
     }
 }
 
 @MainActor private final class TileView: NSView {
     private let photo = CALayer()
-    private let badge = NSButton()
+    private let badge = CAShapeLayer()
+    private let check = CAShapeLayer()
+    private var label = ""
+    private var error: String?
     private var index = 0
     private var action: ((Int, Bool) -> Void)?
     private var key: RasterKey?
@@ -184,15 +189,22 @@ struct MacGrid: NSViewRepresentable {
         layer?.addSublayer(photo)
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        badge.isBordered = false
-        badge.title = ""
-        badge.imagePosition = .imageOnly
-        badge.target = self
-        badge.action = #selector(toggle)
-        badge.contentTintColor = .white
-        badge.wantsLayer = true
-        badge.layer?.cornerRadius = 11
-        addSubview(badge)
+        badge.bounds = CGRect(x: 0, y: 0, width: 22, height: 22)
+        badge.path = CGPath(ellipseIn: badge.bounds.insetBy(dx: 1, dy: 1), transform: nil)
+        badge.strokeColor = NSColor.white.cgColor
+        badge.lineWidth = 2
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: 6, y: 11))
+        path.addLine(to: CGPoint(x: 10, y: 7))
+        path.addLine(to: CGPoint(x: 16, y: 15))
+        check.path = path
+        check.strokeColor = NSColor.white.cgColor
+        check.fillColor = nil
+        check.lineWidth = 2
+        check.lineCap = .round
+        check.lineJoin = .round
+        badge.addSublayer(check)
+        layer?.addSublayer(badge)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -218,14 +230,30 @@ struct MacGrid: NSViewRepresentable {
         if ready { action?(index, false) }
         return ready
     }
-    @objc private func toggle() { action?(index, true) }
+    private func toggle() { action?(index, true) }
+
+    override func accessibilityLabel() -> String? {
+        ready ? "Preview " + label : error ?? "Loading preview"
+    }
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        guard selectable else { return [] }
+        return [NSAccessibilityCustomAction(name: picked == true ? "Deselect" : "Select", handler: { [weak self] in
+            self?.toggle()
+            return true
+        })]
+    }
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        badge.contentsScale = window?.backingScaleFactor ?? 2
+        check.contentsScale = badge.contentsScale
+    }
 
     func recycle() {
         GalleryRaster.shared.cancel(ticket)
         photo.removeAllAnimations()
         photo.contents = nil
         key = nil; ticket = nil; action = nil; identifierKey = nil
-        picked = nil; ready = false; visible = false
+        ready = false; visible = false
     }
 
     func bind(index: Int, item: GalleryItem, grid: MacGrid, pixels: Int, visible: Bool,
@@ -237,24 +265,22 @@ struct MacGrid: NSViewRepresentable {
         let changed = identifierKey != item.id || ready != item.hasPreview
         let promoted = !self.visible && visible
         self.visible = visible
-        if changed || picked != selected || eligible != selectable {
+        if changed {
             self.index = index
             self.action = action
             identifierKey = item.id
             ready = item.hasPreview
-            selectable = eligible
-            picked = selected
-            badge.isHidden = !eligible
-            badge.image = NSImage(systemSymbolName: selected ? "checkmark" : "circle", accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(pointSize: selected ? 12 : 19, weight: .bold))
-            badge.layer?.backgroundColor = (selected ? Self.accent : NSColor.black.withAlphaComponent(0.22)).cgColor
-            layer?.borderWidth = selected ? 3 : 0
-            toolTip = ready ? item.filename : item.previewError
-            setAccessibilityLabel(ready ? "Preview " + item.filename : item.previewError ?? "Loading preview")
-            setAccessibilityCustomActions(eligible ? [NSAccessibilityCustomAction(
-                name: selected ? "Deselect" : "Select", handler: { [weak self] in self?.toggle(); return true })] : [])
+            label = item.filename
         }
-        badge.isEnabled = !roll.downloading
+        error = item.previewError
+        selectable = eligible && !roll.downloading
+        if badge.isHidden == eligible { badge.isHidden = !eligible }
+        if picked != selected {
+            picked = selected
+            badge.fillColor = (selected ? Self.accent : NSColor.black.withAlphaComponent(0.22)).cgColor
+            check.isHidden = !selected
+            layer?.borderWidth = selected ? 3 : 0
+        }
         if turns != rotation { turns = rotation; needsLayout = true }
         if !changed, key?.pixels == pixels, !(promoted && ticket != nil) {
             if promoted && photo.contents != nil { roll.decodedTile(item) }
@@ -278,7 +304,7 @@ struct MacGrid: NSViewRepresentable {
             ticket = GalleryRaster.shared.request(next, prefetch: !visible) { [weak self, weak roll] image in
                 guard let self, self.key == next else { return }
                 self.ticket = nil
-                guard let image else { self.toolTip = "Preview unavailable"; return }
+                guard let image else { self.error = "Preview unavailable"; return }
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
                 self.photo.contents = image
