@@ -1977,7 +1977,7 @@ export function MobileStreamNotebook({
                       <p
                         className={cn(
                           "truncate text-[12.5px] leading-[1.35] text-foreground/85",
-                          bannerInfo.serif && "font-serif italic",
+                          bannerInfo.serif && "font-serif",
                         )}
                       >
                         {bannerInfo.preview}
@@ -2616,7 +2616,7 @@ const ProductionStreamEntry = memo(function ProductionStreamEntry({
                 aria-hidden
                 className="absolute inset-y-0 left-0 w-[3px] bg-[var(--entry-ink)]"
               />
-              <p className="whitespace-pre-wrap break-words font-serif text-[14.5px] italic leading-[1.5] text-foreground/92">
+              <p className="whitespace-pre-wrap break-words font-serif text-[14.5px] leading-[1.5] text-foreground/92">
                 {entry.quote!.selectedText}
               </p>
             </div>
