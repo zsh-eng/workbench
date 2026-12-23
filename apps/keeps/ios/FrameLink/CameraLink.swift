@@ -1,7 +1,14 @@
 import CoreBluetooth
 import Foundation
 import Network
+#if FRAME_LINK_AUTO_JOIN
 import NetworkExtension
+#endif
+
+struct CameraNetwork {
+    let name: String
+    let password: String
+}
 
 // Keep diagnostics separate from the short, contextual instructions in Setup.
 enum ConnectionStep: String {
@@ -27,6 +34,15 @@ final class CameraLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private var subscriptions = Set<CBUUID>()
     private var ssid = "", password = ""
     private var joining = false
+    private(set) var manualNetwork: CameraNetwork?
+
+    func confirmManualJoin() {
+        guard manualNetwork != nil, let completion else { return }
+        manualNetwork = nil
+        timeout?.cancel()
+        self.completion = nil
+        completion.resume()
+    }
     private var waitingForAP = false
     private var completion: CheckedContinuation<Void, Error>?
     private var timeout: Task<Void, Never>?
@@ -65,7 +81,8 @@ final class CameraLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
         if let camera { central?.cancelPeripheralConnection(camera) }
         central?.delegate = nil; camera?.delegate = nil
         completion?.resume(throwing: CancellationError()); completion = nil
-        password = ""
+        manualNetwork = nil
+        password = ""; ssid = ""
     }
 
     private func fail(_ message: String) {
@@ -168,6 +185,7 @@ final class CameraLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
             guard data.starts(with: [1, 0x80]) else { return }
             trace.mark(.ap_ready)
             waitingForAP = false; joining = true
+            #if FRAME_LINK_AUTO_JOIN
             status(.join)
             let config = NEHotspotConfiguration(ssid: ssid, passphrase: password, isWEP: false)
             config.joinOnce = true
@@ -185,6 +203,18 @@ final class CameraLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
                     completion.resume()
                 }
             }
+            #else
+            manualNetwork = CameraNetwork(name: ssid, password: password)
+            password = ""
+            timeout?.cancel()
+            timeout = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(90))
+                guard !Task.isCancelled, let self, self.manualNetwork != nil else { return }
+                self.trace.mark(.timeout)
+                self.fail("Camera Wi-Fi timed out. Reconnect and join in Settings.")
+            }
+            status(.join)
+            #endif
         default: break
         }
     }

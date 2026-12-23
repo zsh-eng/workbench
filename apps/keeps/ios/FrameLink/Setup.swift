@@ -53,6 +53,7 @@ struct CameraSetup: View {
     @State private var replaying = false
 
     private var moment: Moment {
+        if roll.manualNetwork != nil { return .wifi }
         if roll.isReplay { return preview }
         if roll.live { return .photos }
         if roll.setupError != nil { return .retry }
@@ -86,6 +87,7 @@ struct CameraSetup: View {
             if roll.setupStep == .registering { return "Finish pairing on your camera." }
             return CameraGuide.confirm.hint
         case .wifi:
+            if roll.manualNetwork != nil { return "Join the camera in Settings, then return here." }
             if roll.setupStep == .reading || roll.setupStep == .starting { return "Waiting for your camera’s network." }
             return "Tap Join when your iPhone asks."
         case .opening: return "Allow local network access if asked."
@@ -131,46 +133,13 @@ struct CameraSetup: View {
                             .accessibilityIdentifier("closeSetup")
                     }
                 }.padding(.horizontal, 15).padding(.top, 11)
-                artwork
-                VStack(spacing: 7) {
-                    Text(title).font(.title.weight(.heavy)).tracking(-0.8)
-                    Text(hint).font(.body.weight(.medium)).foregroundStyle(Palette.ink.opacity(0.64))
-                }
-                .multilineTextAlignment(.center).padding(.horizontal, 16)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(minHeight: 78).id(moment)
-                .transition(reduced ? .opacity : .opacity.combined(with: .offset(y: 7)))
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("setupPrompt")
-                HStack(spacing: 6) {
-                    let progress = teaching ? instruction.rawValue : moment.progress
-                    ForEach(0..<4, id: \.self) { i in
-                        Capsule().fill(i <= progress ? Palette.shutter : Palette.ink.opacity(0.12))
-                            .frame(width: progress == i ? 22 : 7, height: 7)
+                if let network = roll.manualNetwork {
+                    NetworkInstructions(network: network) {
+                        roll.confirmManualJoin()
+                        if roll.isReplay { dismiss() }
                     }
-                }.padding(.vertical, 17).accessibilityHidden(true)
-                Button { proceed() } label: {
-                    HStack(spacing: 9) {
-                        if moment.busy && !roll.isReplay { ProgressView().tint(Palette.shutter) }
-                        Text(actionTitle).contentTransition(.opacity)
-                        if !moment.busy { Image(systemName: "arrow.right").font(.subheadline.bold()) }
-                    }.font(.headline.weight(.bold)).foregroundStyle(moment.busy ? Palette.ink : Color.white)
-                        .frame(maxWidth: .infinity, minHeight: 56)
-                        .background(moment.busy ? Color.white : Palette.ink, in: Capsule())
-                        .shadow(color: Palette.ink.opacity(moment.busy ? 0 : 0.10), radius: 10, y: 6)
-                }.accessibilityLabel(actionTitle).accessibilityIdentifier("setupContinue").padding(.horizontal, 25)
-                if !moment.busy && moment != .photos {
-                    HStack(spacing: 22) {
-                        if teaching && instruction != .waiting {
-                            Button(roll.isReplay ? "Skip guide" : "Already in pairing") { begin() }
-                                .frame(minHeight: 44).accessibilityIdentifier("skipGuide")
-                        }
-                        if !roll.handles.isEmpty {
-                            Button("Browse cached photos") { close() }
-                                .frame(minHeight: 44).accessibilityIdentifier("browseCache")
-                        }
-                    }.font(.subheadline.bold()).foregroundStyle(Palette.ink)
+                } else {
+                    standardPrompt
                 }
             }
         }
@@ -206,6 +175,50 @@ struct CameraSetup: View {
             }
         }
         #endif
+    }
+
+    @ViewBuilder private var standardPrompt: some View {
+        artwork
+        VStack(spacing: 7) {
+            Text(title).font(.title.weight(.heavy)).tracking(-0.8)
+            Text(hint).font(.body.weight(.medium)).foregroundStyle(Palette.ink.opacity(0.64))
+        }
+        .multilineTextAlignment(.center).padding(.horizontal, 16)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(minHeight: 78).id(moment)
+        .transition(reduced ? .opacity : .opacity.combined(with: .offset(y: 7)))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("setupPrompt")
+        HStack(spacing: 6) {
+            let progress = teaching ? instruction.rawValue : moment.progress
+            ForEach(0..<4, id: \.self) { i in
+                Capsule().fill(i <= progress ? Palette.shutter : Palette.ink.opacity(0.12))
+                    .frame(width: progress == i ? 22 : 7, height: 7)
+            }
+        }.padding(.vertical, 17).accessibilityHidden(true)
+        Button { proceed() } label: {
+            HStack(spacing: 9) {
+                if moment.busy && !roll.isReplay { ProgressView().tint(Palette.shutter) }
+                Text(actionTitle).contentTransition(.opacity)
+                if !moment.busy { Image(systemName: "arrow.right").font(.subheadline.bold()) }
+            }.font(.headline.weight(.bold)).foregroundStyle(moment.busy ? Palette.ink : Color.white)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(moment.busy ? Color.white : Palette.ink, in: Capsule())
+                .shadow(color: Palette.ink.opacity(moment.busy ? 0 : 0.10), radius: 10, y: 6)
+        }.accessibilityLabel(actionTitle).accessibilityIdentifier("setupContinue").padding(.horizontal, 25)
+        if !moment.busy && moment != .photos {
+            HStack(spacing: 22) {
+                if teaching && instruction != .waiting {
+                    Button(roll.isReplay ? "Skip guide" : "Already in pairing") { begin() }
+                        .frame(minHeight: 44).accessibilityIdentifier("skipGuide")
+                }
+                if !roll.handles.isEmpty {
+                    Button("Browse cached photos") { close() }
+                        .frame(minHeight: 44).accessibilityIdentifier("browseCache")
+                }
+            }.font(.subheadline.bold()).foregroundStyle(Palette.ink)
+        }
     }
 
     private func close() {
@@ -296,5 +309,50 @@ private struct SignalRings: View {
                         .delay(Double(i) * 0.7), value: expanding)
             }
         }.onAppear { expanding = true }
+    }
+}
+
+private struct NetworkInstructions: View {
+    let network: CameraNetwork
+    let resume: () -> Void
+    @Environment(\.scenePhase) private var phase
+    @State private var copied = false
+    @State private var revealed = false
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Image(systemName: "wifi").font(.system(size: 32, weight: .bold))
+                .foregroundStyle(.white).frame(width: 68, height: 68).background(Palette.shutter, in: Circle())
+            Text("Join camera Wi-Fi").font(.title.weight(.heavy)).tracking(-0.8)
+            Text("Open Settings → Wi-Fi and join this network. If it’s hidden, choose Other… and enter its name. Then return here.")
+                .font(.body.weight(.medium)).foregroundStyle(Palette.ink.opacity(0.72))
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 12) {
+                Text(network.name).font(.system(.callout, design: .monospaced, weight: .bold))
+                    .textSelection(.enabled).accessibilityIdentifier("joinSSID")
+                Divider()
+                HStack {
+                    Button { revealed.toggle() } label: {
+                        Image(systemName: revealed ? "eye.slash" : "eye").frame(width: 36, height: 44)
+                    }.accessibilityLabel(revealed ? "Hide password" : "Show password")
+                    Text(revealed && phase == .active ? network.password : "••••••••")
+                        .font(.system(.callout, design: .monospaced)).privacySensitive()
+                    Spacer(minLength: 0)
+                    Button {
+                        UIPasteboard.general.setItems([["public.utf8-plain-text": network.password]],
+                            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(90)])
+                        copied = true
+                    } label: {
+                        Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+                            .font(.subheadline.bold()).frame(minHeight: 44)
+                    }.accessibilityLabel("Copy password")
+                }
+            }.padding(14).background(.white, in: .rect(cornerRadius: 20))
+            Button(action: resume) {
+                Text("I’ve joined").font(.headline.bold()).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 52).background(Palette.ink, in: Capsule())
+            }.accessibilityIdentifier("confirmWiFi")
+        }.padding(.horizontal, 25).padding(.vertical, 10)
+            .onChange(of: phase) { _, phase in if phase != .active { revealed = false } }
     }
 }

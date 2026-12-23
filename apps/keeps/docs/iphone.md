@@ -79,8 +79,10 @@ the radio stack and don't create a live connection trace.
 
 1. Open [the project](../ios/FrameLink.xcodeproj) in Xcode. Select an iPhone
    with iOS 18 or later. Choose your signing team and a unique bundle ID.
-   The device profile must include Hotspot Configuration. The project supplies
-   the entitlement and Bluetooth and local network usage descriptions.
+   The default build supports a Personal Team and leaves Wi-Fi selection to
+   Settings. If Xcode still lists Hotspot Configuration after pulling changes,
+   reopen the project and check that the app target uses FrameLink/FrameLink.entitlements.
+   Free provisioning requires periodic renewal. [Apple account overview](https://developer.apple.com/help/account/basics/about-your-developer-account/)
 2. Close other camera clients. From the X-T30 III shooting display, press
    DISP/BACK. Highlight Bluetooth and press MENU/OK. Highlight PAIRING
    and press MENU/OK again. Tap Find my camera in Frame Link, or Already in
@@ -90,11 +92,14 @@ the radio stack and don't create a live connection trace.
    matching nearby X-T30 III.
    Check the confirmation number on both devices. The phone has its own bond.
    The name `FrameLink-iOS` must be consistent across Bluetooth and PTP.
-3. Approve the camera Wi-Fi join and local network access. Keep the app in
-   front. Bluetooth confirmation and the timing of the first handoff still
-   need a real test. If the camera has completed registration but cannot start
-   Wi-Fi, return to shooting mode and reconnect. No password is stored by
-   Frame Link. A saved peripheral ID is in app preferences.
+3. Wait for **Join camera Wi-Fi**. Tap Copy if you need the password. Open
+   **Settings → Wi-Fi**, join the displayed network, return to Frame Link
+   and tap **I’ve joined**. Allow Local Network access. The manual step has
+   a 90-second app timeout. The camera may time out sooner. If it does,
+   return to shooting mode and reconnect. Frame Link keeps the network
+   details in memory only. A copied password expires on the local clipboard
+   after 90 seconds. iOS may remember the network. The app stores the paired
+   peripheral ID in preferences. Keep the app in front during transfers.
 4. Check that previews appear. Scroll beyond the initial window. Select two
    JPEGs and tap Import. Check Files → On My iPhone → Frame Link → Originals.
    Compare file sizes and open both. Scroll again and import one more JPEG.
@@ -105,6 +110,17 @@ the radio stack and don't create a live connection trace.
    previews. Earlier cache directories are not actively pruned. Idle sessions
    time out after two minutes. Use Console with subsystem
    `local.libfuji.FrameLink` for phase timing. Camera speed remains unmeasured.
+
+## Optional automatic join
+
+The default device build excludes the automatic join API and uses an empty
+entitlements dictionary. With a team and profile supporting Apple's
+[Hotspot Configuration entitlement](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.developer.networking.hotspotconfiguration),
+pass `-xcconfig ios/AutoJoin.xcconfig` to xcodebuild from the repository root.
+It selects FrameLink/AutoJoin.entitlements and FRAME_LINK_AUTO_JOIN together.
+The camera network then uses the system approval prompt. Simulator mode
+can show the manual step with `bash scripts/run-ios-simulator.sh --review-wifi`.
+It uses fictional credentials and does not establish a Bluetooth or Wi-Fi link.
 
 ## What changed and why
 

@@ -41,6 +41,13 @@ final class Roll: ObservableObject {
     private var session: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
     private var link: CameraLink?
+    @Published private(set) var manualNetwork: CameraNetwork?
+    func confirmManualJoin() {
+        guard manualNetwork != nil, connecting || isReplay else { return }
+        manualNetwork = nil
+        link?.confirmManualJoin()
+    }
+
     private var tcp: CameraTCP?
     private var queue: GalleryWorkQueue?
     private var gridVisible = Set<UInt32>()
@@ -57,6 +64,11 @@ final class Roll: ObservableObject {
     private var started = ContinuousClock.now
 
     init() {
+        #if targetEnvironment(simulator)
+        if ProcessInfo.processInfo.arguments.contains("--review-wifi") {
+            manualNetwork = CameraNetwork(name: "FUJIFILM-X-T30-III-DEMO", password: "example-only")
+        }
+        #endif
         let url = Self.root.appendingPathComponent("gallery.json")
         Task {
             let (items, positions, order) = await Task.detached(priority: .userInitiated) {
@@ -116,7 +128,9 @@ final class Roll: ObservableObject {
         case .registering: trace?.mark(.register)
         case .reading: trace?.mark(.network_read)
         case .starting: trace?.mark(.ap_start)
-        case .join: trace?.mark(.wifi_join)
+        case .join:
+            manualNetwork = link?.manualNetwork
+            trace?.mark(.wifi_join)
         }
         setupStep = step
         phase(step.rawValue)
@@ -185,7 +199,13 @@ final class Roll: ObservableObject {
                 do { try await socket.connect(); break }
                 catch {
                     socket.close()
-                    guard ContinuousClock.now < until else { throw error }
+                    guard ContinuousClock.now < until else {
+                        #if FRAME_LINK_AUTO_JOIN
+                        throw error
+                        #else
+                        throw CameraFault.invalid("Couldn’t reach your camera. Check Wi-Fi in Settings and allow Local Network access, then reconnect.")
+                        #endif
+                    }
                     try await Task.sleep(for: .milliseconds(400))
                 }
             }
@@ -347,6 +367,7 @@ final class Roll: ObservableObject {
         token = UUID()
         watchdog?.cancel(); wake?.finish(); wake = nil
         tcp?.close(); tcp = nil
+        manualNetwork = nil
         link?.stop(); link = nil
         if live {
             frames = frames.filter(\.hasPreview)

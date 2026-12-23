@@ -38,6 +38,28 @@ final class FrameLinkUITests: XCTestCase {
         #endif
     }
 
+    @MainActor func testManualWiFiRoundTrip() throws {
+        #if targetEnvironment(simulator)
+        let app = XCUIApplication()
+        app.launchArguments = ["--review-wifi"]
+        app.launch()
+        let confirm = app.buttons["confirmWiFi"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["joinSSID"].exists)
+        app.buttons["Show password"].tap()
+        XCTAssertTrue(app.staticTexts["example-only"].exists)
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["example-only"].exists)
+        confirm.tap()
+        XCTAssertTrue(app.buttons["Select"].waitForExistence(timeout: 5))
+        XCTAssertFalse(confirm.exists)
+        #else
+        throw XCTSkip("Offline simulator only")
+        #endif
+    }
+
     @MainActor func testSkipSetup() throws {
         #if targetEnvironment(simulator)
         let app = XCUIApplication()

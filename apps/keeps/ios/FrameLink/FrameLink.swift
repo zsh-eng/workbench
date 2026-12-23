@@ -18,7 +18,8 @@ struct Pop: ButtonStyle {
         WindowGroup {
             ContactSheet(roll: roll)
                 .onChange(of: scene) { _, phase in
-                    if phase == .background { roll.disconnect(force: true) }
+                    // Only the Settings handoff can survive a background transition.
+                    if phase == .background && roll.manualNetwork == nil { roll.disconnect(force: true) }
                 }
         }
     }
@@ -90,7 +91,8 @@ private struct ContactSheet: View {
         .onChange(of: roll.cacheReady, initial: true) { _, ready in
             guard ready, !roll.busy else { return }
             #if targetEnvironment(simulator)
-            if ProcessInfo.processInfo.arguments.contains("--review-setup") { showInfo = true }
+            if ProcessInfo.processInfo.arguments.contains("--review-setup") ||
+               ProcessInfo.processInfo.arguments.contains("--review-wifi") { showInfo = true }
             #else
             if roll.handles.isEmpty && !CameraLink.hasSavedCamera { showInfo = true }
             #endif
