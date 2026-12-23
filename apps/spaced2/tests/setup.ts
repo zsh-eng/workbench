@@ -25,10 +25,11 @@ Object.assign(testWindow, { indexedDB, IDBKeyRange });
 // vite.config.ts dedupes React. @workbench/elements finds its React peer from
 // the workspace root, which can be another version, so tests give it this
 // app's React in the same way.
-const elements = createRequire(require.resolve("@workbench/elements/react"));
+const appRequire = createRequire(import.meta.url);
+const elements = createRequire(appRequire.resolve("@workbench/elements/react"));
 for (const entry of ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-dom"]) {
   const shared = elements.resolve(entry);
-  if (shared !== require.resolve(entry)) {
-    mock.module(shared, () => require(entry));
+  if (shared !== appRequire.resolve(entry)) {
+    mock.module(shared, () => appRequire(entry));
   }
 }

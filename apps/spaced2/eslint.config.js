@@ -5,7 +5,8 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 
 export default tseslint.config(
-  { ignores: ['dist'] },
+  // Local migration, investigation, and release snapshots are not maintained source.
+  { ignores: ['dist', 'consolidation.local/**', 'cutover.local/**', 'investigation.local/**', 'optimizer.local/**', 'release-20260919.local/**'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],
