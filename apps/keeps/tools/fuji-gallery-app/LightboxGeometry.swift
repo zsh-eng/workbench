@@ -5,6 +5,17 @@ struct LightboxTransform: Equatable {
     private(set) var scale: CGFloat = 1
     private(set) var offset: CGSize = .zero
 
+    static let doubleSize = LightboxTransform(scale: 2)
+
+    static func cover(source: CGSize, turns: Int, tile: CGRect) -> (image: CGRect, crop: CGRect) {
+        let swap = !turns.isMultiple(of: 2)
+        let w = swap ? source.height : source.width
+        let h = swap ? source.width : source.height
+        let factor = max(tile.width / w, tile.height / h)
+        return (CGRect(x: tile.midX - w * factor / 2, y: tile.midY - h * factor / 2,
+                       width: w * factor, height: h * factor), tile)
+    }
+
     func frame(source: CGSize, turns: Int, in viewport: CGSize) -> CGRect {
         guard source.width > 0, source.height > 0 else { return .zero }
         let swap = !turns.isMultiple(of: 2)

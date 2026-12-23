@@ -226,6 +226,7 @@ private struct Photo: View {
 
 private struct ContentView: View {
     @StateObject private var roll = GalleryController()
+    @State private var gridRef = GridReference()
     @State private var inspecting: Int?
     @State private var density = 1.0
     @State private var rotations = [String: Int]()
@@ -283,11 +284,10 @@ private struct ContentView: View {
         .overlay {
             if let i = inspecting, roll.items.indices.contains(i) {
                 Lightbox(roll: roll, index: Binding(get: { inspecting ?? i }, set: { inspecting = $0 }),
-                         rotations: $rotations, close: { inspecting = nil })
-                    .transition(reduced ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
+                         rotations: $rotations, grid: gridRef, dismiss: { inspecting = nil })
+                    .transition(.identity)
             }
         }
-        .animation(reduced ? nil : .easeOut(duration: 0.2), value: inspecting != nil)
         .ignoresSafeArea()
         .preferredColorScheme(.light).fontDesign(.rounded).foregroundStyle(Palette.ink).tint(Palette.shutter).buttonStyle(Press())
         .onChange(of: roll.isConnected) { connected in inspecting = nil; if connected { rotations.removeAll() } }
@@ -326,7 +326,7 @@ private struct ContentView: View {
     }
 
     private var grid: some View {
-        MacGrid(roll: roll, density: density, rotations: rotations) { inspecting = $0 }
+        MacGrid(roll: roll, density: density, rotations: rotations, reference: gridRef) { inspecting = $0 }
     }
 
     private var footer: some View {
@@ -398,12 +398,18 @@ private struct Lightbox: View {
     @ObservedObject var roll: GalleryController
     @Binding var index: Int
     @Binding var rotations: [String: Int]
-    let close: () -> Void
+    let grid: GridReference
+    let dismiss: () -> Void
+    @State private var expanded = false
+    @State private var closing = false
+    @State private var flight: (rect: CGRect, image: CGImage)?
+    @State private var motion: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage("autoDetail") private var autoDetail = true
     // Both tracks move in units of one photo, regardless of window width.
     @State private var dragPages: CGFloat = 0
     @State private var stripPages: CGFloat = 0
+    @State private var lastDrag: CGFloat = 0
     @State private var scrub = FilmstripScrub()
     @State private var settle: Task<Void, Never>?
     @State private var transform = LightboxTransform()
@@ -414,33 +420,119 @@ private struct Lightbox: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.65).ignoresSafeArea()
+            Color.black.opacity(expanded ? 0.65 : 0).ignoresSafeArea()
                 .onTapGesture(perform: close).accessibilityHidden(true)
             if roll.items.indices.contains(index) {
                 let item = roll.items[index]
                 VStack(spacing: 0) {
-                    header(item)
-                    viewer(item)
-                    filmstrip
-                    actions(item)
+                    header(item).opacity(expanded ? 1 : 0)
+                    viewer(item).zIndex(1)
+                    VStack(spacing: 0) {
+                        filmstrip
+                        actions(item)
+                    }.opacity(expanded ? 1 : 0)
                 }
-                .background(Color(white: 0.052))
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.12)).allowsHitTesting(false))
-                .shadow(color: .black.opacity(0.32), radius: 18, y: 8)
+                .background {
+                    let panel = RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    panel.fill(Color(white: 0.052))
+                        .overlay(panel.strokeBorder(.white.opacity(0.12)))
+                        .shadow(color: .black.opacity(0.32), radius: 18, y: 8)
+                        .scaleEffect(expanded || reduced ? 1 : 0.94)
+                        .opacity(expanded ? 1 : 0)
+                }
                 .padding(.horizontal, 28).padding(.top, 40).padding(.bottom, 20)
                 .accessibilityAddTraits(.isModal)
                 .task(id: item.id) { roll.focus(item.handle) }
                 .task(id: "\(item.id)-\(item.hasPreview)-\(autoDetail)-\(roll.downloading)") {
                     guard autoDetail, !roll.downloading, roll.canSelect(item) else { return }
                     try? await Task.sleep(nanoseconds: 850_000_000)
-                    if !Task.isCancelled { roll.requestOriginal(item) }
+                    if !Task.isCancelled && !closing { roll.requestOriginal(item) }
                 }
             }
         }
         .foregroundStyle(.white).preferredColorScheme(.dark)
-        .onDisappear { settle?.cancel(); roll.focus(nil) }
+        .coordinateSpace(name: "lightbox")
+        .onAppear { present(opening: true) }
+        .onDisappear {
+            motion?.cancel()
+            settle?.cancel()
+            grid.scroll?.finishTransition()
+            roll.focus(nil)
+        }
+        .onChange(of: index) { _ in grid.scroll?.finishTransition() }
         .onChange(of: autoDetail) { if !$0 { roll.cancelPendingOriginal() } }
+    }
+
+    private func close() {
+        guard !closing else { return }
+        closing = true
+        cancelScrub()
+        present(opening: false)
+    }
+
+    // The grid is virtualized in AppKit. Capture just the current tile, then
+    // interpolate the image and its crop independently, without stretching it.
+    private func present(opening: Bool) {
+        motion?.cancel()
+        guard roll.items.indices.contains(index) else { dismiss(); return }
+        let item = roll.items[index]
+        let tile = grid.scroll?.transitionTile(index, reveal: !opening)
+        if !reduced, let tile {
+            let full = roll.fullPhoto.flatMap { photo in
+                photo.handle == item.handle ? GalleryRaster.shared.cached(
+                    RasterKey(url: photo.url, pixels: 4096, orientation: item.orientation, padded: false)) : nil
+            }
+            let preview = roll.thumbnailURL(for: item).flatMap {
+                GalleryRaster.shared.cached(RasterKey(url: $0, pixels: 1280, orientation: item.orientation, padded: item.letterboxed))
+            }
+            if let image = full ?? preview ?? tile.image {
+                flight = (tile.rect, image)
+                grid.scroll?.hideTransitionTile(index)
+            }
+        }
+        let duration = reduced ? 0.12 : (opening ? 0.32 : 0.25)
+        motion = Task { @MainActor in
+            // Mount the snapshot at its starting geometry before changing its target.
+            try? await Task.sleep(nanoseconds: 12_000_000)
+            guard !Task.isCancelled else { return }
+            let animation = Animation.timingCurve(0.22, 0.82, 0.23, 1, duration: duration)
+            if #available(macOS 14, *) {
+                withAnimation(animation) { expanded = opening } completion: {
+                    finishMotion(opening: opening)
+                }
+            } else {
+                withAnimation(animation) { expanded = opening }
+                try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+                if !Task.isCancelled { finishMotion(opening: opening) }
+            }
+        }
+    }
+
+    private func finishMotion(opening: Bool) {
+        guard opening != closing else { return }
+        flight = nil
+        if !opening {
+            grid.scroll?.finishTransition()
+            dismiss()
+        }
+    }
+
+    private func movingPhoto(_ image: CGImage, tile: CGRect, viewport: CGRect, turns: Int) -> some View {
+        let source = CGSize(width: image.width, height: image.height)
+        let large = transform.frame(source: source, turns: turns, in: viewport.size)
+        let small = LightboxTransform.cover(source: source, turns: turns, tile: tile.offsetBy(dx: -viewport.minX, dy: -viewport.minY))
+        let crop = expanded ? large.intersection(CGRect(origin: .zero, size: viewport.size)) : small.crop
+        let drawn = expanded ? large : small.image
+        let swap = !turns.isMultiple(of: 2)
+        return Image(decorative: image, scale: 1).resizable()
+            .frame(width: swap ? drawn.height : drawn.width, height: swap ? drawn.width : drawn.height)
+            .rotationEffect(.degrees(Double(turns) * 90))
+            .offset(x: drawn.midX - crop.midX, y: drawn.midY - crop.midY)
+            .frame(width: crop.width, height: crop.height)
+            .clipShape(RoundedRectangle(cornerRadius: expanded ? 0 : 11, style: .continuous))
+            .position(x: crop.midX, y: crop.midY)
+            .allowsHitTesting(false)
+            .transition(.identity)
     }
 
     private func sourceSize(_ item: GalleryItem) -> CGSize {
@@ -485,6 +577,12 @@ private struct Lightbox: View {
             .frame(width: g.size.width, height: g.size.height)
             .contentShape(Rectangle())
             .clipped()
+            .opacity(expanded && flight == nil ? 1 : 0)
+            .overlay {
+                if let flight {
+                    movingPhoto(flight.image, tile: flight.rect, viewport: g.frame(in: .named("lightbox")), turns: turns)
+                }
+            }
             .onPreferenceChange(PhotoSizes.self) { sizes = $0 }
             .onChange(of: frame.size) { transform.pan(to: transform.offset, content: $0, in: viewport) }
             .onTapGesture(count: 2, coordinateSpace: .local) { point in
@@ -506,8 +604,8 @@ private struct Lightbox: View {
                 }
             }
         }
-        .overlay(alignment: .leading) { arrow(-1) }
-        .overlay(alignment: .trailing) { arrow(1) }
+        .overlay(alignment: .leading) { arrow(-1).opacity(expanded ? 1 : 0) }
+        .overlay(alignment: .trailing) { arrow(1).opacity(expanded ? 1 : 0) }
     }
 
     private func header(_ item: GalleryItem) -> some View {
@@ -528,8 +626,7 @@ private struct Lightbox: View {
             }
             Button {
                 withAnimation(spring) {
-                    transform = LightboxTransform()
-                    if !zoomed { transform.zoom(to: 2, at: .zero, content: .zero, in: .zero) }
+                    transform = zoomed ? LightboxTransform() : .doubleSize
                 }
             } label: {
                 Image(systemName: zoomed ? "minus.magnifyingglass" : "plus.magnifyingglass").frame(width: 32, height: 38)
@@ -584,14 +681,11 @@ private struct Lightbox: View {
             }
         }
         .highPriorityGesture(DragGesture(minimumDistance: 4).onChanged { value in
-            cancelScrub()
-            guard !reduced else { return }
-            let pages = value.translation.width / pitch
-            stripPages = min(CGFloat(min(radius, index)),
-                             max(-CGFloat(min(radius, roll.items.count - 1 - index)), pages))
-        }.onEnded { value in
-            let pages = Int((value.translation.width / pitch).rounded())
-            move(to: min(roll.items.count - 1, max(0, index - min(radius, max(-radius, pages)))))
+            scrubBy(value.translation.width - lastDrag, coasting: false)
+            lastDrag = value.translation.width
+        }.onEnded { _ in
+            lastDrag = 0
+            snapStrip()
         })
         .overlay {
             shape.strokeBorder(.white, lineWidth: 2)
@@ -649,7 +743,9 @@ private struct Lightbox: View {
         scrub = FilmstripScrub()
     }
 
-    private func scrubBy(_ points: CGFloat) {
+    private func scrubBy(_ points: CGFloat, coasting: Bool = true) {
+        guard !closing else { return }
+        flight = nil
         settle?.cancel()
         let next = scrub.advance(index: index, count: roll.items.count, points: points)
         var transaction = Transaction(animation: nil)
@@ -662,12 +758,17 @@ private struct Lightbox: View {
             }
             stripPages = reduced ? 0 : scrub.remainder
         }
+        guard coasting else { return }
         // Let trackpad momentum coast before snapping to the nearest frame.
         settle = Task { @MainActor in
             do { try await Task.sleep(nanoseconds: 120_000_000) } catch { return }
-            scrub = FilmstripScrub()
-            withAnimation(spring) { stripPages = 0 }
+            snapStrip()
         }
+    }
+
+    private func snapStrip() {
+        scrub = FilmstripScrub()
+        withAnimation(spring) { stripPages = 0 }
     }
 
     private func dragGesture(_ size: CGSize, content: CGSize) -> some Gesture {
@@ -691,6 +792,8 @@ private struct Lightbox: View {
     }
 
     private func move(to i: Int) {
+        guard !closing else { return }
+        flight = nil
         cancelScrub()
         let destination = roll.items.indices.contains(i) ? i : index
         let animate = abs(destination - index) <= 1 && !reduced

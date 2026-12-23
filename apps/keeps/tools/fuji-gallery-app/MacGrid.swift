@@ -1,17 +1,25 @@
 import AppKit
 import SwiftUI
 
+/// Look up one tile on demand. Scrolling never publishes frames to SwiftUI.
+@MainActor final class GridReference {
+    weak var scroll: GridScroll?
+}
+
 /// AppKit scrolls a single document. Its height represents the entire card,
 /// but it only owns views for the viewport and a few rows on either side.
 struct MacGrid: NSViewRepresentable {
     let roll: GalleryController
     let density: Double
     let rotations: [String: Int]
+    var reference: GridReference? = nil
     let inspect: (Int) -> Void
     @Environment(\.accessibilityReduceMotion) var reduced
+    @Environment(\.isEnabled) var enabled
 
     func makeNSView(context: Context) -> GridScroll { GridScroll() }
     func updateNSView(_ scroll: GridScroll, context: Context) {
+        reference?.scroll = scroll
         scroll.configure(self)
     }
     static func dismantleNSView(_ scroll: GridScroll, coordinator: ()) {
@@ -33,6 +41,12 @@ struct MacGrid: NSViewRepresentable {
     private var session: String?
     private var revision = -1
     private var pixels = 0
+    private var transitioning: Int?
+
+    func finishTransition() {
+        if let transitioning { bound[transitioning]?.alphaValue = 1 }
+        transitioning = nil
+    }
 
     init() {
         super.init(frame: .zero)
@@ -48,6 +62,25 @@ struct MacGrid: NSViewRepresentable {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    // The lightbox covers the entire full-size content window, top to bottom.
+    func transitionTile(_ index: Int, reveal: Bool) -> (rect: CGRect, image: CGImage?)? {
+        guard let geometry, (0..<geometry.count).contains(index), let window else { return nil }
+        let rect = geometry.frame(index)
+        if reveal, !contentView.bounds.contains(rect) {
+            canvas.scrollToVisible(rect)
+            bind()
+        }
+        let frame = canvas.convert(rect, to: nil)
+        return (CGRect(x: frame.minX, y: window.frame.height - frame.maxY,
+                       width: frame.width, height: frame.height), bound[index]?.raster)
+    }
+
+    func hideTransitionTile(_ index: Int) {
+        finishTransition()
+        transitioning = index
+        bound[index]?.alphaValue = 0
+    }
+
     func configure(_ value: MacGrid) {
         let id = value.roll.items.first?.generation
         let reset = grid == nil || id != session
@@ -61,6 +94,7 @@ struct MacGrid: NSViewRepresentable {
     }
 
     func clear() {
+        finishTransition()
         for view in bound.values { view.recycle(); view.removeFromSuperview() }
         for view in pool { view.removeFromSuperview() }
         bound.removeAll()
@@ -138,13 +172,14 @@ struct MacGrid: NSViewRepresentable {
                 cell = pool.popLast() ?? TileView()
                 bound[i] = cell
                 if cell.superview == nil { canvas.addSubview(cell) }
+                cell.alphaValue = transitioning == i ? 0 : 1
                 cell.isHidden = false
                 cell.frame = geometry.frame(i)
             }
             if reframe { cell.frame = geometry.frame(i) }
             let item = grid.roll.items[i]
             cell.bind(index: i, item: item, grid: grid, pixels: pixels, visible: visible.contains(i)) { [weak self] index, pick in
-                guard let grid = self?.grid, grid.roll.items.indices.contains(index) else { return }
+                guard let grid = self?.grid, grid.roll.items.indices.contains(index), grid.enabled else { return }
                 let current = grid.roll.items[index]
                 guard current.hasPreview else { return }
                 if pick { grid.roll.toggle(current) } else { grid.inspect(index) }
@@ -161,6 +196,9 @@ struct MacGrid: NSViewRepresentable {
 
 @MainActor private final class TileView: NSView {
     private let photo = CALayer()
+    private(set) var raster: CGImage? {
+        didSet { photo.contents = raster }
+    }
     private let badge = CAShapeLayer()
     private let check = CAShapeLayer()
     private var label = ""
@@ -251,7 +289,7 @@ struct MacGrid: NSViewRepresentable {
     func recycle() {
         GalleryRaster.shared.cancel(ticket)
         photo.removeAllAnimations()
-        photo.contents = nil
+        raster = nil
         key = nil; ticket = nil; action = nil; identifierKey = nil
         ready = false; visible = false
     }
@@ -283,7 +321,7 @@ struct MacGrid: NSViewRepresentable {
         }
         if turns != rotation { turns = rotation; needsLayout = true }
         if !changed, key?.pixels == pixels, !(promoted && ticket != nil) {
-            if promoted && photo.contents != nil { roll.decodedTile(item) }
+            if promoted && raster != nil { roll.decodedTile(item) }
             return
         }
         guard let url = roll.thumbnailURL(for: item) else {
@@ -292,12 +330,12 @@ struct MacGrid: NSViewRepresentable {
         }
         let next = RasterKey(url: url, pixels: pixels, orientation: item.orientation, padded: item.letterboxed)
         let old = ticket
-        if key?.url != url { photo.contents = nil }
+        if key?.url != url { raster = nil }
         key = next
         let animate = !grid.reduced && visible && changed && old == nil
         let hit = GalleryRaster.shared.cached(next)
         if let hit {
-            photo.contents = hit
+            raster = hit
             ticket = nil
             if visible { roll.decodedTile(item) }
         } else {
@@ -307,7 +345,7 @@ struct MacGrid: NSViewRepresentable {
                 guard let image else { self.error = "Preview unavailable"; return }
                 CATransaction.begin()
                 CATransaction.setDisableActions(true)
-                self.photo.contents = image
+                self.raster = image
                 if animate && self.visible {
                     let fade = CABasicAnimation(keyPath: "opacity")
                     fade.fromValue = 0; fade.toValue = 1; fade.duration = 0.12

@@ -6,6 +6,14 @@ struct GalleryAppTests {
     static func checkLightbox() {
         let viewport = CGSize(width: 1000, height: 600)
         let source = CGSize(width: 3000, height: 2000)
+        let tile = CGRect(x: 620, y: 140, width: 162, height: 132)
+        for turns in 0...3 {
+            let start = LightboxTransform.cover(source: source, turns: turns, tile: tile)
+            precondition(start.crop == tile && start.image.contains(tile))
+            precondition(start.image.midX == tile.midX && start.image.midY == tile.midY)
+            let aspect: CGFloat = turns.isMultiple(of: 2) ? 1.5 : 2.0 / 3.0
+            precondition(abs(start.image.width / start.image.height - aspect) < 0.001)
+        }
         var view = LightboxTransform()
         let fitted = view.frame(source: source, turns: 0, in: viewport)
         precondition(fitted == CGRect(x: 50, y: 0, width: 900, height: 600))
