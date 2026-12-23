@@ -555,7 +555,8 @@ function LiftSurface({ session }: { session: Session }) {
     const close: Surface["close"] = (how = "return") => {
       if (closing) return closing;
       light(null);
-      root.style.pointerEvents = "none";
+      // Keep intercepting taps until unmount. After pointerup a touch
+      // browser can still dispatch a click to the link under the menu.
       closing = (async () => {
         if (how !== "instant") {
           const out = { duration: reduced ? 120 : 200, easing: EASE_IN_OUT };

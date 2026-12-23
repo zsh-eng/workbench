@@ -7,6 +7,8 @@ import { db, isNotDeleted } from "./database";
 
 export type { BookCoverRef };
 
+export type BookRating = 1 | 2 | 3 | 4 | 5;
+
 /**
  * A book as the app reads it. The structure fields (manifest, spine, toc)
  * come from this device's copy of the EPUB once it is expanded (see
@@ -20,6 +22,7 @@ export interface Book {
   author: string;
   fileSize: number;
   dateAdded: number;
+  rating?: BookRating;
   metadata: Record<string, unknown>;
   manifest: ManifestItem[];
   spine: SpineItem[];
@@ -51,6 +54,27 @@ export interface TOCItem {
 
 export async function addBook(book: Book): Promise<string> {
   return db.books.add({ ...syncedBookRow(book), isDeleted: false });
+}
+
+/** Prepared EPUBs can outlive a rating change. Read the synced row directly. */
+export async function getBookRating(id: string) {
+  const book = await db.books.get(id);
+  return book && isNotDeleted(book) ? (book.rating ?? null) : null;
+}
+
+/** Rate the current synced row, without copying local EPUB data or reviving a removed book. */
+export async function setBookRating(
+  id: string,
+  rating: BookRating | undefined,
+) {
+  await db.transaction("rw", db.books, async () => {
+    const book = await db.books.get(id);
+    if (!book || book.isDeleted) throw new Error("Book no longer available");
+    if (book.rating === rating) return;
+    if (rating === undefined) delete book.rating;
+    else book.rating = rating;
+    await db.books.put({ ...syncedBookRow(book), isDeleted: false });
+  });
 }
 
 export async function getBook(id: string): Promise<Book | undefined> {

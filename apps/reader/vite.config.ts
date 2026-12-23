@@ -97,7 +97,7 @@ export default defineConfig(({ command, mode }) => ({
           // and so do the launch screens and store screenshots: iOS fetches
           // a launch screen from the network, never through this worker,
           // when Add to Home Screen is tapped, and keeps it with the icon.
-          "{manifest.webmanifest,favicon.ico,apple-touch-icon-180x180.png,pwa-192x192.png,pwa-512x512.png}",
+          "{manifest.webmanifest,favicon.ico,icon-small.svg,apple-touch-icon-180x180.png,pwa-192x192.png,pwa-512x512.png,maskable-icon-512x512.png}",
         ],
         manifestTransforms: [precache.manifestTransform, report.transform],
 
@@ -132,6 +132,12 @@ export default defineConfig(({ command, mode }) => ({
         icons: [
           { src: "pwa-192x192.png", sizes: "192x192", type: "image/png" },
           { src: "pwa-512x512.png", sizes: "512x512", type: "image/png" },
+          {
+            src: "maskable-icon-512x512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
         ],
         // Chrome's richer install dialog. Public-domain books only; made
         // by scripts/pwa-screenshots.ts. Not precached.

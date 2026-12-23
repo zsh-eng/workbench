@@ -45,9 +45,10 @@ export class BookRemovedError extends Error {
 }
 
 /** Inside a transaction over `db.books`: throws if the book has gone. */
-async function assertBookInLibrary(bookId: string): Promise<void> {
+async function assertBookInLibrary(bookId: string): Promise<Book> {
   const current = await db.books.get(bookId);
   if (!current || current.isDeleted) throw new BookRemovedError(bookId);
+  return current;
 }
 
 /**
@@ -171,8 +172,11 @@ async function commitMaterialization(
     "rw",
     [...fileTables, ...bookMaterializationTables()],
     async () => {
-      // An established book may have been removed while its EPUB was read.
-      if (!source) await assertBookInLibrary(book.id);
+      // The book can be removed or rated while its EPUB downloads.
+      if (!source) {
+        const current = await assertBookInLibrary(book.id);
+        preparedBook.rating = current.rating;
+      }
       // Another tab may have added the same file since the caller looked.
       const existing = source && (await getBookBySourceFileId(source.id));
       if (existing)

@@ -3,9 +3,12 @@ import type { ReadingStatus } from "@/lib/db";
 import { createElement, useState } from "react";
 import { toast } from "@/lib/toast";
 import { useNavigate } from "react-router-dom";
-import { ReadingStatusChangeMessage } from "@/components/ReadingStatusChangeMessage";
+import {
+  ReadingStatusChangeMessage,
+  READING_STATUS_TOAST_ID,
+} from "@/components/ReadingStatusChangeMessage";
 
-export const READING_STATUS_TOAST_ID = "reading-status";
+export { READING_STATUS_TOAST_ID };
 
 interface ReaderStatusPrompt {
   previousStatus: ReadingStatus | null;
@@ -98,6 +101,7 @@ export function useReaderStatusPrompt({
         .then(() => {
           toast.success(
             createElement(ReadingStatusChangeMessage, {
+              bookId,
               previousStatus: status,
               status: prompt.targetStatus,
             }),

@@ -1,4 +1,6 @@
 import { useAppShellReady } from "@/components/AppShell";
+import { RatingStars } from "@/components/BookRating";
+import { DetentSheet } from "@/components/ui/detent-sheet";
 import { AddBookIcon } from "@/components/AddBookIcon";
 import {
   APP_HEADER_BUTTON,
@@ -60,7 +62,13 @@ import {
   type DragEvent,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import { BookRow, BookTile, ReadingShelf, ShelfBook } from "./LibraryBooks";
+import {
+  BookCover,
+  BookRow,
+  BookTile,
+  ReadingShelf,
+  ShelfBook,
+} from "./LibraryBooks";
 import {
   LIBRARY_FILTERS,
   LIBRARY_SORTS,
@@ -248,8 +256,9 @@ function LibraryPage() {
     onDevice,
     filter === ON_DEVICE_FILTER.value,
   );
-  const filterRow = useMoreToTheRight();
+  const { ref: filterRef, more: moreFilters } = useMoreToTheRight();
   const [view, setViewState] = useState(readViewPreferences);
+  const [rating, setRating] = useState<{ book: Book; open: boolean }>();
   const placeSearch = usePlaceSearch();
   const { terms } = placeSearch;
 
@@ -308,9 +317,8 @@ function LibraryPage() {
       cancelled = true;
     };
   }, [fontsReady]);
-  useLayoutEffect(() => {
-    if (booksLoaded && initialCoversReady && fontsReady) setDisplayReady(true);
-  }, [booksLoaded, fontsReady, initialCoversReady]);
+  if (!displayReady && booksLoaded && initialCoversReady && fontsReady)
+    setDisplayReady(true);
   useAppShellReady(displayReady);
 
   // Warm the app-lifetime pagination worker after the reveal has painted, with
@@ -554,6 +562,7 @@ function LibraryPage() {
     living: debugEnabled && view.livingCovers,
     onCoverRequest: requestCover,
     onPrefetch: handlePrefetch,
+    onRate: () => setRating({ book, open: true }),
     onRemove: handleRemove,
   });
 
@@ -639,10 +648,10 @@ function LibraryPage() {
               )}
             >
               <div
-                ref={filterRow.ref}
+                ref={filterRef}
                 role="group"
                 aria-label="Show"
-                data-more={filterRow.more || undefined}
+                data-more={moreFilters || undefined}
                 className="flex min-w-0 items-center gap-3 overflow-x-auto [scrollbar-width:none] max-md:data-[more]:[mask-image:linear-gradient(to_right,black_calc(100%-20px),transparent)] md:gap-4"
               >
                 {[...LIBRARY_FILTERS, ON_DEVICE_FILTER].map((option) => {
@@ -726,6 +735,34 @@ function LibraryPage() {
         )}
       </div>
 
+      {rating && (
+        <DetentSheet
+          presentation="tray"
+          title="Your rating"
+          isOpen={rating.open}
+          onOpenChange={(open) => setRating({ ...rating, open })}
+        >
+          <div
+            key={rating.book.id}
+            className="flex shrink-0 flex-col items-center px-5 pt-2 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-center"
+          >
+            <div className="rating-book">
+              <BookCover
+                book={rating.book}
+                coverUrl={coverUrls.get(rating.book.id)}
+                className="size-full rounded-[3px]"
+              />
+            </div>
+            <h3 className="mt-4 line-clamp-2 text-balance font-serif text-[22px] leading-[1.12]">
+              {rating.book.title}
+            </h3>
+            <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
+              {rating.book.author}
+            </p>
+            <RatingStars bookId={rating.book.id} />
+          </div>
+        </DetentSheet>
+      )}
       {drop.overlay}
     </div>
   );

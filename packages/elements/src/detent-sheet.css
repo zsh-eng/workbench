@@ -39,6 +39,64 @@
   --ns-full: calc(100dvh - 32px);
 }
 
+/* Short, single-purpose trays stay within thumb reach on every device.
+   The same two strokes form Close at the root and Back one step in. */
+.detent-sheet-overlay[data-tray] {
+  --ns-max-width: 25rem;
+}
+
+.detent-sheet-overlay[data-tray] .detent-sheet-header {
+  height: 44px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+}
+
+.detent-tray-action {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: inherit;
+  border: 5px solid transparent;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 7%, transparent) padding-box;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.detent-tray-action:active {
+  background-color: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.detent-tray-action::before,
+.detent-tray-action::after {
+  content: "";
+  grid-area: 1 / 1;
+  width: 16px;
+  height: 2px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: rotate(-45deg);
+}
+
+.detent-tray-action::after {
+  transform: rotate(45deg);
+}
+
+.detent-tray-action[data-back]::before {
+  transform: translateY(-3px) rotate(-45deg) scaleX(0.63);
+}
+
+.detent-tray-action[data-back]::after {
+  transform: translateY(3px) rotate(45deg) scaleX(0.63);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .detent-tray-action::before,
+  .detent-tray-action::after {
+    transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
 .detent-sheet-backdrop,
 .detent-sheet-dismiss {
   position: fixed;

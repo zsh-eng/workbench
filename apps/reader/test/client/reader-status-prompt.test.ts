@@ -3,6 +3,8 @@ import {
   useReaderStatusPrompt,
 } from "@/features/reader/hooks/use-reader-status-prompt";
 import { renderToStaticMarkup } from "react-dom/server";
+import { createElement } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -168,9 +170,15 @@ it("keeps finish dismissal separate from the start prompt and saves on confirmat
   act(() => result.current?.onConfirm());
   await waitFor(() => expect(result.current).toBeUndefined());
   expect(mocks.setStatusAsync).toHaveBeenCalledWith("finished");
-  expect(renderToStaticMarkup(mocks.success.mock.calls[0][0])).toBe(
-    "Changed status to <strong>Finished</strong>.",
+  const message = renderToStaticMarkup(
+    createElement(
+      QueryClientProvider,
+      { client: new QueryClient() },
+      mocks.success.mock.calls[0][0],
+    ),
   );
+  expect(message).toContain("Changed status to <strong>Finished</strong>.");
+  expect(message).toContain('aria-label="Your rating"');
   const options = mocks.success.mock.calls[0][1];
   expect(options.action.label).toBe("Back to library");
   expect(mocks.navigate).not.toHaveBeenCalled();

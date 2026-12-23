@@ -114,7 +114,11 @@ function nameTestTablet(page: Page) {
 function saveTabletPlace(
   page: Page,
   bookId: string,
-  place: { currentSpineIndex: number; scrollProgress: number; lastRead: number },
+  place: {
+    currentSpineIndex: number;
+    scrollProgress: number;
+    lastRead: number;
+  },
 ) {
   return page.evaluate(
     async ({ bookId, place }) => {
@@ -207,7 +211,9 @@ test.describe("desktop handoff prompt under a pointer", () => {
     });
     const action = page
       .locator("[data-reader-foot-prompt]")
-      .getByRole("button", { name: /Continue at p\. \d+ from your Test tablet/ });
+      .getByRole("button", {
+        name: /Continue at p\. \d+ from your Test tablet/,
+      });
     await expect(action).toBeVisible();
     const target = (await action.textContent())!.match(/p\. (\d+)/)![1];
     const header = page.locator('[data-reader-header="desktop"]');
@@ -372,6 +378,18 @@ test("offers to finish at the last page", async ({ page, localBook }) => {
   await expect(page.locator(".lift-toast")).toContainText(
     "Changed status to Finished.",
   );
+  await page
+    .locator(".lift-toast")
+    .getByRole("button", { name: "3 stars" })
+    .click();
+  await expect
+    .poll(() =>
+      page.evaluate(async (id) => {
+        const path = "/src/lib/db.ts";
+        return (await (await import(path)).getBook(id))?.rating;
+      }, localBook.id),
+    )
+    .toBe(3);
   await expect(finish).toHaveCount(0);
   await page
     .locator(".lift-toast")

@@ -305,6 +305,9 @@ export interface DetentSheetProps {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   title: string;
+  /** A tray holds one short task at the bottom, even in a tablet window.
+   * Its title bar offers Close at the root and Back for a child step. */
+  presentation?: "sheet" | "tray";
   /**
    * Visible heights where the sheet rests, smallest first: pixels, or a
    * percentage of the sheet or viewport. The sheet opens at the first and can
@@ -389,6 +392,7 @@ export function DetentSheet({
   isOpen,
   onOpenChange,
   title,
+  presentation = "sheet",
   snapPoints,
   height = "content",
   stacked = false,
@@ -403,7 +407,8 @@ export function DetentSheet({
   const id = useId();
   const hasDetents = Boolean(snapPoints?.length);
   const form = useTabletSheets();
-  const isCenteredForm = form && !hasDetents;
+  const tray = presentation === "tray";
+  const isCenteredForm = form && !hasDetents && !tray;
   const [mounted, setMounted] = useState(isOpen);
   if (isOpen && !mounted) setMounted(true);
 
@@ -1627,6 +1632,7 @@ export function DetentSheet({
     <div
       ref={rootRef}
       className="detent-sheet-overlay"
+      data-tray={tray ? "" : undefined}
       data-sheet-layout={form ? "form" : "phone"}
       data-position={isCenteredForm ? "center" : "bottom"}
     >
@@ -1716,7 +1722,17 @@ export function DetentSheet({
                 <h2 className="detent-sheet-sr-only">{title}</h2>
               ) : (
                 <div className="detent-sheet-header">
-                  {backButton ?? <div />}
+                  {tray ? (
+                    <button
+                      type="button"
+                      className="detent-tray-action"
+                      data-back={onBack ? "" : undefined}
+                      aria-label={onBack ? backLabel : "Close"}
+                      onClick={onBack ?? actions.close}
+                    />
+                  ) : (
+                    (backButton ?? <div />)
+                  )}
                   <h2 className={join("detent-sheet-title", titleClassName)}>
                     {title}
                   </h2>

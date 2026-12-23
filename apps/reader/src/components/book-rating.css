@@ -1,0 +1,117 @@
+/* A shallow stack of leaves under the actual cover. */
+.rating-book {
+  position: relative;
+  width: 4rem;
+  aspect-ratio: 2 / 3;
+  isolation: isolate;
+  transform: perspective(480px) rotateX(10deg) rotateY(-13deg) rotateZ(-6deg);
+  box-shadow:
+    1px 1px 1px #0003,
+    4px 9px 10px -5px #0004,
+    6px 14px 24px -9px #0003;
+}
+
+.rating-book::before,
+.rating-book::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 3px;
+  pointer-events: none;
+}
+.rating-book::before {
+  z-index: -1;
+  background: var(--background);
+  box-shadow:
+    1px 1px var(--border),
+    2px 2px var(--background),
+    3px 3px var(--border),
+    4px 4px var(--muted-foreground);
+}
+.rating-book::after {
+  background:
+    linear-gradient(
+      90deg,
+      #fff3,
+      #0002 4%,
+      #0004 6%,
+      #fff2 8%,
+      transparent 11%
+    ),
+    linear-gradient(135deg, #fff2, transparent 55%);
+}
+
+.rating-star {
+  display: block;
+  aspect-ratio: 1;
+  background: url("../assets/rating-star.webp?inline") center / contain
+    no-repeat;
+  filter: grayscale(1) drop-shadow(0 1px 1px #0003);
+  opacity: 0.35;
+  transform: scale(0.91);
+  pointer-events: none;
+}
+.rating-choice[data-lit] .rating-star {
+  filter: drop-shadow(0 2px 1px #0002);
+  opacity: 1;
+  transform: none;
+}
+.rating-choice[data-preview] .rating-star {
+  transform: translateY(-4px) scale(1.13) rotate(5deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Two tiny gold cubes lift off the final point on a new favourite. */
+  .rating-choice[data-favourite] {
+    position: relative;
+  }
+  .rating-choice[data-favourite]::before,
+  .rating-choice[data-favourite]::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    width: 9px;
+    height: 10px;
+    pointer-events: none;
+    clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+    background: conic-gradient(
+      from 60deg,
+      var(--yellow-line) 120deg,
+      color-mix(in srgb, var(--yellow-line) 68%, black) 120deg 240deg,
+      color-mix(in srgb, var(--yellow-line) 55%, white) 240deg
+    );
+    animation: rating-glint 520ms ease-out both;
+    --travel: 18px;
+  }
+  .rating-choice[data-favourite]::after {
+    --travel: -12px;
+    animation-delay: 65ms;
+    scale: 0.72;
+  }
+  @keyframes rating-glint {
+    from {
+      transform: scale(0);
+    }
+    42% {
+      transform: translate(var(--travel), -21px) rotate(25deg);
+    }
+    to {
+      transform: translate(calc(var(--travel) * 1.45), -15px) rotate(65deg)
+        scale(0);
+    }
+  }
+  .rating-star {
+    transition:
+      transform 280ms cubic-bezier(0.22, 1.55, 0.38, 1),
+      opacity 140ms,
+      filter 140ms;
+  }
+  .rating-words {
+    animation: rating-appear 180ms ease-out both;
+  }
+  @keyframes rating-appear {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+  }
+}
