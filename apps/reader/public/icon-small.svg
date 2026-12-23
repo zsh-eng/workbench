@@ -1,15 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
-  <!-- Reader's icon cut for 64 px and less: Spread (icon.svg) as two plain
-       strokes, the top and the bottom edge of the open pages, over the
-       band. At these sizes the broad nib's hairlines fade to grey. The
-       paper is a tile with round corners and nothing outside it, so the
-       icon sits on a dark tab as it does on a light one. The band stays
-       inside the tile. The colours are icon.svg's. scripts/app-icons.ts
-       sets the stroke for each size. -->
-  <rect width="16" height="16" rx="3.6" fill="#ffffff"/>
-  <path d="M3.3 6.5H14L13.2 11.1H2.5Z" fill="#ffe965"/>
-  <g id="nib" fill="none" stroke="#0a0a0a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M2.7 8.2C4.1 4 6.8 4 8 7.7C9.2 4 11.9 4 13.3 8.2"/>
-    <path d="M2.7 12.1C4.1 7.9 6.8 7.9 8 11.6C9.2 7.9 11.9 7.9 13.3 12.1"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><title>Reader</title><style>rect{fill:#f7f3ea}path{fill:#161513}circle{fill:#e7361c}.night{display:none}@media(prefers-color-scheme:dark){rect{fill:#1b1a19}path{fill:#eee6d6}circle{fill:#ff5033}.night{display:inline}.day{display:none}}</style><rect width="400" height="400"/><g class="day"><path fill-rule="evenodd" d="M320.29 83.16H176.54C109.52 83.16 73.76 114.5 73.76 160.1 73.76 203.21 107.1 229.06 149.92 233.3 160.86 235.99 164.57 244.6 164.57 258.86 164.57 290.67 146.67 300.9 105.57 296L105.57 312H214V102H246V312H267L267 161C267 121 284 105 320.29 99Z"/><circle cx="310" cy="289" r="24"/></g><g class="night"><path fill-rule="evenodd" d="M320.29 83.16H176.54C110 83.16 76 115 76 160 76 202 109 228 151 232 162 234 166 243 166 258 166 290 147 300.9 105.57 296L105.57 312H214V102H246V312H267L267 161C267 121 284 105 320.29 99Z"/><circle cx="310" cy="289" r="24"/></g></svg>

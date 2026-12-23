@@ -180,6 +180,20 @@ test("a fresh install opens the Library and a book offline, and keeps Debug page
   await expect(fresh.getByRole("heading", { name: "Notes Lab" })).toBeVisible();
 });
 
+test("the tab icon switches inks with system appearance", async ({ page }) => {
+  await page.goto("/");
+  const icon = page.locator('link[rel="icon"][type="image/svg+xml"]');
+  await page.goto(await icon.evaluate((link: HTMLLinkElement) => link.href));
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator("rect")).toHaveCSS(
+      "fill",
+      colorScheme === "light" ? "rgb(247, 243, 234)" : "rgb(27, 26, 25)",
+    );
+    await expect(page.locator("path:visible")).toHaveCount(1);
+  }
+});
+
 test("an install keeps its web manifest and icons offline, and lists them for the update progress", async ({
   page,
   context,
@@ -226,7 +240,10 @@ test("an install keeps its web manifest and icons offline, and lists them for th
       const urls = [
         ...manifest.icons.map((icon) => new URL(icon.src, manifestUrl).href),
         link("apple-touch-icon"),
-        link("icon"),
+        ...Array.from(
+          document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]'),
+          (icon) => icon.href,
+        ),
       ];
       const missing: string[] = [];
       for (const url of urls) {

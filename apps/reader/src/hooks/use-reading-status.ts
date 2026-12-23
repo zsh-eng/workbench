@@ -70,5 +70,6 @@ export function useReadingStatus(bookId: string | undefined) {
     setStatus: mutation.mutate,
     setStatusAsync: mutation.mutateAsync,
     isUpdating: mutation.isPending,
+    pendingStatus: mutation.isPending ? mutation.variables : undefined,
   };
 }

@@ -3,7 +3,7 @@ import { buildChapterEntries } from "@/features/reader/data/chapter-content-pipe
 import { prepareBook } from "@/lib/book-preparation";
 import { BookImportError, describeImportError } from "@/lib/book-import-errors";
 import { addBookFromFile } from "@/lib/book-service";
-import { db, getBook, type Book, type TOCItem } from "@/lib/db";
+import { db, getBook, setBookRating, type Book, type TOCItem } from "@/lib/db";
 import { getOrCreateDeviceId } from "@/lib/device";
 import { parseEPUB } from "@/lib/epub-parser";
 import { FetchFileRemoteApi, files } from "@/lib/files";
@@ -101,6 +101,7 @@ describe("a book whose table of contents is larger than a synced record", () => 
     const imported = (await getBook(book.id))!;
     expect(tocEntries(imported.toc)).toBe(epub.tocEntries);
     expect(tocLabels(imported.toc).at(-1)).toBe(epub.lastTopic);
+    await setBookRating(book.id, 4);
 
     // Every change it sends passes the server's own validation.
     const outbox = await db._sync_outbox.toArray();
@@ -117,6 +118,7 @@ describe("a book whose table of contents is larger than a synced record", () => 
     await sync();
     const arrived = (await getBook(book.id))!;
     expect(arrived.title).toBe(LARGE_TECHNICAL_BOOK.title);
+    expect(arrived.rating).toBe(4);
     // Before its EPUB is here, the row lists every chapter.
     expect(arrived.spine).toHaveLength(epub.spineItems);
 
@@ -129,6 +131,12 @@ describe("a book whose table of contents is larger than a synced record", () => 
     expect(buildChapterEntries(opened)).toHaveLength(epub.spineItems);
     // Reading it here sends nothing back: the structure stays on the device.
     expect(await db._sync_outbox.count()).toBe(0);
+    await setBookRating(book.id, undefined);
+    await sync();
+    await startDevice();
+    await sync();
+    expect(await getBook(book.id)).toMatchObject({ title: arrived.title });
+    expect((await getBook(book.id))!.rating).toBeUndefined();
   });
 
   it("leaves app versions that read the structure from the row a book they can open", async () => {

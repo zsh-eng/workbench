@@ -172,6 +172,38 @@ test("a book's Read now waits for durable preparation, and the sheet opens nothi
   await waitForReaderReady(page);
 });
 
+test("rating a book from the desktop menu survives cover prefetch and does not finish it", async ({
+  page,
+  localBook,
+}) => {
+  const book = page.getByRole("heading", { name: SAMPLE_BOOK_TITLE });
+  await book.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rate book…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Your rating" });
+  await dialog.getByRole("button", { name: "4 stars" }).press("Enter");
+  await expect(
+    dialog.getByRole("button", { name: "Clear rating" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await book.hover();
+  await book.click({ button: "right" });
+  await expect(
+    page.getByRole("menuitemradio", { name: "Want to read" }),
+  ).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("menuitem", { name: "Edit rating…" }).click();
+  await expect(dialog.getByRole("button", { name: "4 stars" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(
+    await page.evaluate(async (id) => {
+      const path = "/src/lib/db.ts";
+      return (await import(path)).getReadingStatus(id);
+    }, localBook.id),
+  ).toBeNull();
+});
+
 test("updates reading status and library placement while offline", async ({
   page,
   localBook,

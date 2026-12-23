@@ -31,6 +31,11 @@ demo contract.
   (UIKit's sheet, Telegram's, a release, a pop, a morph), and
   `springDisplacement`, `settleTime`, `springCurve` (a CSS `linear()`
   easing) and `springTransition` (for `motion`).
+- `@workbench/elements/detent-sheet` supports `presentation="tray"` for a
+  short task over the current screen. Keep one tray mounted, use its title
+  row and let the content set the height. It stays at the bottom even on a
+  tablet. Supply `onBack` for a child step to change Close into Back.
+  With no snap points the existing sheet spring follows changes in height.
 - `@workbench/elements/sheet-motion`: `springSheetScroller`, which moves a
   React Aria `Sheet` on a spring instead of a smooth scroll, `springSheetTo`
   (one move on another spring, as the keyboard's), `holdRestOnResize`

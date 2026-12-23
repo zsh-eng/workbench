@@ -1,9 +1,13 @@
 import { BlurHashCanvas } from "@/components/BlurHashCanvas";
+import { RatingMark } from "@/components/BookRating";
 import {
   READING_STATUS_LABELS,
   READING_STATUS_OPTIONS,
 } from "@/components/BookStatusSheet";
-import { ReadingStatusChangeMessage } from "@/components/ReadingStatusChangeMessage";
+import {
+  ReadingStatusChangeMessage,
+  READING_STATUS_TOAST_ID,
+} from "@/components/ReadingStatusChangeMessage";
 import { RemoveBookDialog } from "@/components/RemoveBookDialog";
 import {
   DropdownMenu,
@@ -35,6 +39,7 @@ import {
   CircleCheck,
   CloudDownload,
   MoreHorizontal,
+  Star,
   OctagonX,
   Trash2,
 } from "lucide-react";
@@ -51,6 +56,7 @@ const LivingCover = lazy(() =>
 
 /** What each book part needs from the Library page. */
 export interface LibraryBookProps {
+  onRate: () => void;
   book: Book;
   status: ReadingStatus | null;
   /** The book's file is here; false while that is not known. */
@@ -223,8 +229,12 @@ export function Hairline({
  * What a book's two menus do: the reading status, and the question before
  * a book is removed. One for each book, so both menus agree.
  */
-function useBookActions(book: Book, status: ReadingStatus | null) {
-  const { toast } = useToast();
+function useBookActions(
+  book: Book,
+  status: ReadingStatus | null,
+  onRate: () => void,
+) {
+  const { toast, dismiss } = useToast();
   const setStatus = useSetReadingStatus(book.id);
   const [removeOpen, setRemoveOpen] = useState(false);
   // The mutation owns the optimistic value until refreshed queries take over.
@@ -237,33 +247,44 @@ function useBookActions(book: Book, status: ReadingStatus | null) {
     if (next === displayStatus || setStatus.isPending) return;
     const message = (
       <ReadingStatusChangeMessage
+        bookId={book.id}
         previousStatus={displayStatus}
         status={next}
       />
     );
     const failed = "Couldn’t change reading status.";
+    const feedback = {
+      id: READING_STATUS_TOAST_ID,
+      message,
+      duration: next === "finished" ? 8000 : undefined,
+    };
     if (lifted)
       showLiftToast({
-        message,
+        ...feedback,
         icon: READING_STATUS_OPTIONS.find((option) => option.value === next)
           ?.icon,
       });
-    setStatus.mutate(next, {
-      onSuccess: () => {
-        if (!lifted) toast({ message });
+    // The book can move off this shelf before the write resolves.
+    void setStatus.mutateAsync(next).then(
+      () => {
+        if (!lifted) toast(feedback);
       },
-      onError: () => {
+      () => {
         if (lifted)
           showLiftToast({ message: failed, icon: OctagonX, tone: "error" });
         else toast({ message: failed, variant: "destructive" });
       },
-    });
+    );
   };
 
   return {
     displayStatus,
     pending: setStatus.isPending,
     changeStatus,
+    onRate: () => {
+      dismiss(READING_STATUS_TOAST_ID);
+      onRate();
+    },
     removeOpen,
     setRemoveOpen,
   };
@@ -323,6 +344,12 @@ function useBookLiftMenu(
       }),
     ),
     { type: "separator" },
+    {
+      label: book.rating ? "Edit rating…" : "Rate book…",
+      icon: Star,
+      when: "leaving",
+      onSelect: actions.onRate,
+    },
     {
       label: "Remove book…",
       icon: Trash2,
@@ -407,6 +434,10 @@ function BookActions({
             ))}
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={actions.onRate}>
+            <Star />
+            {book.rating ? "Edit rating…" : "Rate book…"}
+          </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
             onClick={() => setRemoveOpen(true)}
@@ -515,11 +546,12 @@ export function ShelfBook({
   progress,
   onCoverRequest,
   onPrefetch,
+  onRate,
   onRemove,
 }: LibraryBookProps & { progress: number }) {
   const [element, setElement] = useState<HTMLAnchorElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const actions = useBookActions(book, status);
+  const actions = useBookActions(book, status, onRate);
   const lift = useBookLiftMenu(book, actions, { onDevice });
   useCoverRequest(element, book, coverUrl, onCoverRequest);
   return (
@@ -552,7 +584,7 @@ export function ShelfBook({
           </span>
           <Hairline value={progress} className="mt-3 w-full md:max-w-[160px]" />
           <span className="mt-1.5 block font-numeric text-[11.5px] text-muted-foreground tabular-nums">
-            {Math.round(progress * 100)}%
+            {Math.round(progress * 100)}% <RatingMark rating={book.rating} />
           </span>
         </span>
       </BookLink>
@@ -585,11 +617,12 @@ export function BookTile({
   living,
   onCoverRequest,
   onPrefetch,
+  onRate,
   onRemove,
 }: LibraryBookProps) {
   const [element, setElement] = useState<HTMLAnchorElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const actions = useBookActions(book, status);
+  const actions = useBookActions(book, status, onRate);
   const lift = useBookLiftMenu(book, actions, { onDevice });
   useCoverRequest(element, book, coverUrl, onCoverRequest);
   return (
@@ -619,6 +652,7 @@ export function BookTile({
         <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">
           {book.author}
         </span>
+        <RatingMark rating={book.rating} />
       </BookLink>
       <LibraryCoverActivity
         bookId={book.id}
@@ -648,11 +682,12 @@ export function BookRow({
   lastRead,
   onCoverRequest,
   onPrefetch,
+  onRate,
   onRemove,
 }: LibraryBookProps & { lastRead: number | undefined }) {
   const [element, setElement] = useState<HTMLAnchorElement | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const actions = useBookActions(book, status);
+  const actions = useBookActions(book, status, onRate);
   // The row has no surface of its own, so it lifts on a card.
   const lift = useBookLiftMenu(book, actions, { onDevice, plate: true });
   useCoverRequest(element, book, coverUrl, onCoverRequest);
@@ -682,6 +717,7 @@ export function BookRow({
             · {book.author}
           </span>
         </span>
+        <RatingMark rating={book.rating} />
       </BookLink>
       <LibraryCoverActivity
         bookId={book.id}

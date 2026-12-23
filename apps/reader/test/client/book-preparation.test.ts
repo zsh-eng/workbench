@@ -3,7 +3,7 @@ import {
   BookRemovedError,
   prepareBook,
 } from "@/lib/book-preparation";
-import { db, type Book, type BookFile } from "@/lib/db";
+import { db, setBookRating, type Book, type BookFile } from "@/lib/db";
 import { files, parseFileId, type FileId } from "@/lib/files";
 import { strToU8, zipSync } from "fflate";
 import { Blob as NodeBlob } from "node:buffer";
@@ -116,6 +116,20 @@ describe("prepareBook integration", () => {
       recipeVersion: BOOK_MATERIALIZATION_RECIPE_VERSION,
     });
   });
+
+  it.each([4, undefined] as const)(
+    "keeps the latest rating (%s) while repairing a cover",
+    async (rating) => {
+      const book = createBook(await files.put(createTestEpub()));
+      book.cover = { fileId: COMPLETE_COVER_FILE_ID, blurHash: null };
+      book.rating = 3;
+      await db.books.put({ ...book, isDeleted: false });
+      await setBookRating(book.id, rating);
+      const result = await prepareBook(book);
+      expect(result.bookChanged).toBe(true);
+      expect((await db.books.get(book.id))!.rating).toBe(rating);
+    },
+  );
 
   it("writes nothing for a book removed while its EPUB was read", async () => {
     const sourceFileId = await files.put(createTestEpub());
