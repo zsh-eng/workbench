@@ -3,6 +3,41 @@ import ImageIO
 
 @main
 struct GalleryAppTests {
+    static func checkLightbox() {
+        let viewport = CGSize(width: 1000, height: 600)
+        let source = CGSize(width: 3000, height: 2000)
+        var view = LightboxTransform()
+        let fitted = view.frame(source: source, turns: 0, in: viewport)
+        precondition(fitted == CGRect(x: 50, y: 0, width: 900, height: 600))
+        let rotated = view.frame(source: source, turns: 1, in: viewport)
+        precondition(!rotated.contains(CGPoint(x: 120, y: 20)))
+        precondition(rotated.contains(CGPoint(x: 500, y: 300)))
+        let cursor = CGPoint(x: 650, y: 250)
+        view.zoom(to: 2, at: cursor, content: fitted.size, in: viewport)
+        precondition(view.offset == CGSize(width: -150, height: 50))
+        let enlarged = view.frame(source: source, turns: 0, in: viewport)
+        view.pan(to: CGSize(width: 900, height: -900), content: enlarged.size, in: viewport)
+        precondition(view.offset == CGSize(width: 400, height: -300))
+        view.zoom(to: 10, at: cursor, content: enlarged.size, in: viewport)
+        precondition(view.scale == 6)
+        view.zoom(to: 0.5, at: cursor, content: .zero, in: viewport)
+        precondition(view == LightboxTransform())
+        view.zoom(to: 2, at: cursor, content: rotated.size, in: viewport)
+        precondition(view.offset == CGSize(width: 0, height: 50))
+
+        var strip = FilmstripScrub()
+        let pitch = FilmstripScrub.pitch
+        precondition(strip.advance(index: 0, count: 42, points: -pitch / 4) == 0)
+        precondition(strip.advance(index: 0, count: 42, points: -pitch / 2) == 1)
+        precondition(strip.remainder == 0.25)
+        precondition(strip.advance(index: 1, count: 42, points: -10 * pitch) == 11)
+        precondition(strip.advance(index: 11, count: 42, points: -42 * pitch) == 41)
+        precondition(strip.remainder == 0)
+        precondition(strip.advance(index: 41, count: 42, points: pitch) == 40)
+        precondition(strip.advance(index: 40, count: 42, points: 50 * pitch) == 0)
+        precondition(strip.advance(index: 0, count: 1, points: -pitch) == 0)
+    }
+
     @MainActor
     static func waitFor(_ description: String, _ condition: () -> Bool) async {
         let deadline = Date().addingTimeInterval(6)
@@ -12,6 +47,7 @@ struct GalleryAppTests {
 
     @MainActor
     static func main() async throws {
+        checkLightbox()
         var launch = CameraWiFiLaunch()
         precondition(launch.indication([0, 128]) == .wait)
         precondition(launch.writeAccepted() == .readDetail)

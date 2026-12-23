@@ -179,6 +179,15 @@ private struct CameraRail: View {
     }
 }
 
+// Only mounted lightbox pages report dimensions. The HD image takes
+// precedence over its preview once it has actually decoded.
+private struct PhotoSizes: PreferenceKey {
+    static var defaultValue: [URL: CGSize] = [:]
+    static func reduce(value: inout [URL: CGSize], nextValue: () -> [URL: CGSize]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
 private struct Photo: View {
     let url: URL?
     var fit = false
@@ -193,12 +202,13 @@ private struct Photo: View {
                                       orientation: orientation, padded: trimBands) }
         GeometryReader { g in
             ZStack {
-                if let image {
+                if let image, let url {
                     let swap = !turns.isMultiple(of: 2)
                     Image(decorative: image, scale: 1).resizable()
                         .aspectRatio(contentMode: fit ? .fit : .fill)
                         .frame(width: swap ? g.size.height : g.size.width, height: swap ? g.size.width : g.size.height)
                         .rotationEffect(.degrees(Double(turns) * 90))
+                        .preference(key: PhotoSizes.self, value: fit ? [url: CGSize(width: image.width, height: image.height)] : [:])
                         .transition(fit ? .opacity : .identity)
                 }
             }.frame(width: g.size.width, height: g.size.height).clipped()
@@ -351,6 +361,39 @@ private struct ContentView: View {
 
 }
 
+// SwiftUI on macOS 13 doesn't expose wheel deltas or the pinch location.
+// Observe only events over this region, leaving buttons and drags to SwiftUI.
+private struct TrackpadRegion: NSViewRepresentable {
+    let mask: NSEvent.EventTypeMask
+    let handle: (NSEvent, CGPoint) -> Void
+
+    final class Region: NSView {
+        var monitor: Any?
+        var handle: ((NSEvent, CGPoint) -> Void)?
+        override var isFlipped: Bool { true }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    func makeNSView(context: Context) -> Region {
+        let view = Region()
+        view.monitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak view] event in
+            guard let view, let window = view.window, event.window === window,
+                  !view.isHiddenOrHasHiddenAncestor else { return event }
+            let point = view.convert(event.locationInWindow, from: nil)
+            guard view.visibleRect.contains(point) else { return event }
+            view.handle?(event, point)
+            return nil
+        }
+        return view
+    }
+
+    func updateNSView(_ view: Region, context: Context) { view.handle = handle }
+    static func dismantleNSView(_ view: Region, coordinator: ()) {
+        if let monitor = view.monitor { NSEvent.removeMonitor(monitor) }
+        view.handle = nil
+    }
+}
+
 private struct Lightbox: View {
     @ObservedObject var roll: GalleryController
     @Binding var index: Int
@@ -361,59 +404,32 @@ private struct Lightbox: View {
     // Both tracks move in units of one photo, regardless of window width.
     @State private var dragPages: CGFloat = 0
     @State private var stripPages: CGFloat = 0
-    @State private var zoom = false
-    @State private var pan: CGSize = .zero
-    @State private var origin: CGSize = .zero
+    @State private var scrub = FilmstripScrub()
+    @State private var settle: Task<Void, Never>?
+    @State private var transform = LightboxTransform()
+    @State private var panStart: CGSize?
+    @State private var sizes: [URL: CGSize] = [:]
     private var spring: Animation? { reduced ? nil : .interactiveSpring(response: 0.34, dampingFraction: 0.88) }
     private var nearby: Range<Int> { max(0, index - 1)..<min(index + 2, roll.items.count) }
 
     var body: some View {
         ZStack {
-            Color(white: 0.052).ignoresSafeArea()
+            Color.black.opacity(0.65).ignoresSafeArea()
+                .onTapGesture(perform: close).accessibilityHidden(true)
             if roll.items.indices.contains(index) {
                 let item = roll.items[index]
                 VStack(spacing: 0) {
                     header(item)
-                    GeometryReader { g in
-                        let stride = g.size.width + 24
-                        ZStack {
-                            ForEach(nearby, id: \.self) { i in
-                                let page = roll.items[i]
-                                ZStack {
-                                    if page.hasPreview {
-                                        Photo(url: roll.thumbnailURL(for: page), fit: true, orientation: page.orientation,
-                                              turns: rotations[page.id] ?? 0, trimBands: page.letterboxed)
-                                        if let full = roll.fullPhoto, full.handle == page.handle {
-                                            Photo(url: full.url, fit: true, orientation: page.orientation,
-                                                  turns: rotations[page.id] ?? 0, highResolution: true)
-                                                .id(full.url)
-                                        }
-                                    } else if page.previewError != nil {
-                                        Text("Preview unavailable")
-                                    } else { Color.clear }
-                                }
-                                .frame(width: g.size.width, height: g.size.height)
-                                .scaleEffect(i == index && zoom ? 2 : 1)
-                                .offset(i == index ? pan : .zero)
-                                .clipped()
-                                .offset(x: (CGFloat(i - index) + dragPages) * stride)
-                                .accessibilityHidden(i != index)
-                                .transition(.identity)
-                            }
-                        }
-                        .frame(width: g.size.width, height: g.size.height)
-                        .contentShape(Rectangle())
-                        .clipped()
-                        .onTapGesture(count: 2) {
-                            withAnimation(spring) { zoom.toggle(); pan = .zero; origin = .zero }
-                        }
-                        .gesture(dragGesture(g.size))
-                    }
-                    .overlay(alignment: .leading) { arrow(-1) }
-                    .overlay(alignment: .trailing) { arrow(1) }
+                    viewer(item)
                     filmstrip
                     actions(item)
                 }
+                .background(Color(white: 0.052))
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.12)).allowsHitTesting(false))
+                .shadow(color: .black.opacity(0.32), radius: 18, y: 8)
+                .padding(.horizontal, 28).padding(.top, 40).padding(.bottom, 20)
+                .accessibilityAddTraits(.isModal)
                 .task(id: item.id) { roll.focus(item.handle) }
                 .task(id: "\(item.id)-\(item.hasPreview)-\(autoDetail)-\(roll.downloading)") {
                     guard autoDetail, !roll.downloading, roll.canSelect(item) else { return }
@@ -423,12 +439,80 @@ private struct Lightbox: View {
             }
         }
         .foregroundStyle(.white).preferredColorScheme(.dark)
-        .onDisappear { roll.focus(nil) }
+        .onDisappear { settle?.cancel(); roll.focus(nil) }
         .onChange(of: autoDetail) { if !$0 { roll.cancelPendingOriginal() } }
     }
 
+    private func sourceSize(_ item: GalleryItem) -> CGSize {
+        if let full = roll.fullPhoto, full.handle == item.handle, let size = sizes[full.url] { return size }
+        if let url = roll.thumbnailURL(for: item), let size = sizes[url] { return size }
+        let swap = item.orientation == 6 || item.orientation == 8
+        return CGSize(width: Int(swap ? item.height : item.width), height: Int(swap ? item.width : item.height))
+    }
+
+    private func viewer(_ item: GalleryItem) -> some View {
+        GeometryReader { g in
+            let viewport = g.size
+            let source = sourceSize(item)
+            let turns = rotations[item.id] ?? 0
+            let frame = transform.frame(source: source, turns: turns, in: viewport)
+            let stride = g.size.width + 24
+            ZStack {
+                ForEach(nearby, id: \.self) { i in
+                    let page = roll.items[i]
+                    ZStack {
+                        if page.hasPreview {
+                            Photo(url: roll.thumbnailURL(for: page), fit: true, orientation: page.orientation,
+                                  turns: rotations[page.id] ?? 0, trimBands: page.letterboxed)
+                            if let full = roll.fullPhoto, full.handle == page.handle {
+                                Photo(url: full.url, fit: true, orientation: page.orientation,
+                                      turns: rotations[page.id] ?? 0, highResolution: true)
+                                    .id(full.url)
+                            }
+                        } else if page.previewError != nil {
+                            Text("Preview unavailable")
+                        } else { Color.clear }
+                    }
+                    .frame(width: g.size.width, height: g.size.height)
+                    .scaleEffect(i == index ? transform.scale : 1)
+                    .offset(i == index ? transform.offset : .zero)
+                    .clipped()
+                    .offset(x: (CGFloat(i - index) + dragPages) * stride)
+                    .accessibilityHidden(i != index)
+                    .transition(.identity)
+                }
+            }
+            .frame(width: g.size.width, height: g.size.height)
+            .contentShape(Rectangle())
+            .clipped()
+            .onPreferenceChange(PhotoSizes.self) { sizes = $0 }
+            .onChange(of: frame.size) { transform.pan(to: transform.offset, content: $0, in: viewport) }
+            .onTapGesture(count: 2, coordinateSpace: .local) { point in
+                guard frame.contains(point) else { return }
+                withAnimation(spring) {
+                    transform.zoom(to: transform.scale > 1 ? 1 : 2, at: point, content: frame.size, in: viewport)
+                }
+            }
+            .onTapGesture(coordinateSpace: .local) { point in
+                if !frame.contains(point) { close() }
+            }
+            .gesture(dragGesture(viewport, content: frame.size))
+            .background {
+                TrackpadRegion(mask: .magnify) { event, point in
+                    guard source != .zero else { return }
+                    let current = transform.frame(source: source, turns: turns, in: viewport)
+                    transform.zoom(to: transform.scale * (1 + event.magnification), at: point,
+                                   content: current.size, in: viewport)
+                }
+            }
+        }
+        .overlay(alignment: .leading) { arrow(-1) }
+        .overlay(alignment: .trailing) { arrow(1) }
+    }
+
     private func header(_ item: GalleryItem) -> some View {
-        HStack(spacing: 16) {
+        let zoomed = transform.scale > 1
+        return HStack(spacing: 16) {
             Button(action: close) { Image(systemName: "xmark").frame(width: 38, height: 38)
                     .background(.white.opacity(0.12), in: Circle()) }
                 .keyboardShortcut(.escape, modifiers: []).accessibilityLabel("Close preview")
@@ -442,11 +526,16 @@ private struct Lightbox: View {
                 Toggle("Auto HD", isOn: $autoDetail).toggleStyle(.switch).controlSize(.small)
                     .help("Fetch one full JPEG after a pause. A transfer already in progress will finish.")
             }
-            Button { withAnimation(spring) { zoom.toggle(); pan = .zero; origin = .zero } } label: {
-                Image(systemName: zoom ? "minus.magnifyingglass" : "plus.magnifyingglass").frame(width: 32, height: 38)
-            }.accessibilityLabel(zoom ? "Zoom out" : "Zoom in").help("Double-click the photo to zoom")
             Button {
-                withAnimation(spring) { rotations[item.id, default: 0] += 1; pan = .zero; origin = .zero }
+                withAnimation(spring) {
+                    transform = LightboxTransform()
+                    if !zoomed { transform.zoom(to: 2, at: .zero, content: .zero, in: .zero) }
+                }
+            } label: {
+                Image(systemName: zoomed ? "minus.magnifyingglass" : "plus.magnifyingglass").frame(width: 32, height: 38)
+            }.accessibilityLabel(zoomed ? "Zoom out" : "Zoom in").help("Pinch or double-click to zoom. Drag to pan.")
+            Button {
+                withAnimation(spring) { rotations[item.id, default: 0] += 1; transform = LightboxTransform() }
             } label: { Image(systemName: "rotate.right").frame(width: 32, height: 38) }
                 .keyboardShortcut("r", modifiers: []).accessibilityLabel("Rotate preview")
         }.font(.system(size: 17, weight: .semibold)).padding(.horizontal, 23).frame(height: 52)
@@ -456,7 +545,7 @@ private struct Lightbox: View {
         // Keep a second half-strip on either side for jumps. Each view owns
         // one photo for its entire lifetime, even as it crosses the reticle.
         let radius = 6
-        let pitch: CGFloat = 54
+        let pitch = FilmstripScrub.pitch
         let width = CGFloat(radius * 2 + 1) * pitch - 6
         let range = max(0, index - 2 * radius)..<min(roll.items.count, index + 2 * radius + 1)
         let shape = RoundedRectangle(cornerRadius: 6)
@@ -482,7 +571,20 @@ private struct Lightbox: View {
         .frame(width: width, height: 46)
         .clipped()
         .contentShape(Rectangle())
+        .background {
+            TrackpadRegion(mask: .scrollWheel) { event, _ in
+                let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
+                let delta = abs(dx) > abs(dy) ? dx : dy
+                guard delta != 0 else { return }
+                if event.hasPreciseScrollingDeltas {
+                    scrubBy(delta)
+                } else {
+                    move(to: index + (delta < 0 ? 1 : -1))
+                }
+            }
+        }
         .highPriorityGesture(DragGesture(minimumDistance: 4).onChanged { value in
+            cancelScrub()
             guard !reduced else { return }
             let pages = value.translation.width / pitch
             stripPages = min(CGFloat(min(radius, index)),
@@ -541,30 +643,60 @@ private struct Lightbox: View {
             .disabled(!roll.items.indices.contains(index + delta)).padding(18)
     }
 
-    private func dragGesture(_ size: CGSize) -> some Gesture {
+    private func cancelScrub() {
+        settle?.cancel()
+        settle = nil
+        scrub = FilmstripScrub()
+    }
+
+    private func scrubBy(_ points: CGFloat) {
+        settle?.cancel()
+        let next = scrub.advance(index: index, count: roll.items.count, points: points)
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            if next != index {
+                index = next
+                transform = LightboxTransform()
+                panStart = nil
+            }
+            stripPages = reduced ? 0 : scrub.remainder
+        }
+        // Let trackpad momentum coast before snapping to the nearest frame.
+        settle = Task { @MainActor in
+            do { try await Task.sleep(nanoseconds: 120_000_000) } catch { return }
+            scrub = FilmstripScrub()
+            withAnimation(spring) { stripPages = 0 }
+        }
+    }
+
+    private func dragGesture(_ size: CGSize, content: CGSize) -> some Gesture {
         DragGesture(minimumDistance: 5).onChanged { value in
-            if zoom {
-                let x = min(size.width / 2, max(-size.width / 2, origin.width + value.translation.width))
-                let y = min(size.height / 2, max(-size.height / 2, origin.height + value.translation.height))
-                pan = CGSize(width: x, height: y)
+            if transform.scale > 1 {
+                let start = panStart ?? transform.offset
+                panStart = start
+                transform.pan(to: CGSize(width: start.width + value.translation.width,
+                                         height: start.height + value.translation.height),
+                              content: content, in: size)
             } else if !reduced {
                 let x = value.translation.width
                 let resistance: CGFloat = roll.items.indices.contains(index + (x < 0 ? 1 : -1)) ? 1 : 0.15
                 dragPages = x * resistance / (size.width + 24)
             }
         }.onEnded { value in
-            if zoom { origin = pan; return }
+            if panStart != nil { panStart = nil; return }
             let x = value.predictedEndTranslation.width
             move(to: index + (abs(x) > min(110, size.width * 0.14) ? (x < 0 ? 1 : -1) : 0))
         }
     }
 
     private func move(to i: Int) {
+        cancelScrub()
         let destination = roll.items.indices.contains(i) ? i : index
         let animate = abs(destination - index) <= 1 && !reduced
         withAnimation(animate ? spring : nil) {
             index = destination; dragPages = 0; stripPages = 0
-            zoom = false; pan = .zero; origin = .zero
+            transform = LightboxTransform(); panStart = nil
         }
     }
 }

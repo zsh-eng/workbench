@@ -32,6 +32,7 @@ xcrun swiftc \
     "$repo_root/tools/fuji-gallery-app/ConnectionTrace.swift" \
     "$repo_root/tools/fuji-gallery-app/MacGrid.swift" \
     "$repo_root/tools/fuji-gallery-app/GalleryRaster.swift" \
+    "$repo_root/tools/fuji-gallery-app/LightboxGeometry.swift" \
     "$repo_root/tools/fuji-gallery-app/GalleryModels.swift" \
     "$repo_root/tools/fuji-gallery-app/GalleryController.swift" \
     "$repo_root/ios/FrameLink/Palette.swift" \
