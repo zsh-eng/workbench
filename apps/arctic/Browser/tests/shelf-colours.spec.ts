@@ -276,21 +276,31 @@ test.describe("Notebook", () => {
         const action = dialog.querySelector(".passage-send button")!;
         const radius = (el: Element) =>
           parseFloat(getComputedStyle(el).borderTopLeftRadius);
-        const padding =
-          action.getBoundingClientRect().left -
-          dialog.getBoundingClientRect().left;
-        const mask = getComputedStyle(c)
-          .clipPath.match(/([0-9.]+)px/g)!
-          .map(parseFloat);
+        const group = dialog.querySelector(".passage-length")!;
+        const gap = radius(dialog) - radius(action);
+        const outer = dialog.getBoundingClientRect();
+        const left = action.getBoundingClientRect();
+        const right = dialog
+          .querySelector(".passage-send button:last-child")!
+          .getBoundingClientRect();
         return {
-          center: mask[0]! + mask.at(-1)! - radius(preview),
-          frame: radius(preview) / preview.getBoundingClientRect().width,
-          control: radius(dialog) - padding - radius(action),
+          frame: radius(preview),
+          edges: [
+            left.left - outer.left,
+            outer.right - right.right,
+            outer.bottom - left.bottom,
+          ],
+          gap,
+          selection:
+            radius(group) -
+            radius(group.querySelector("i")!) -
+            parseFloat(getComputedStyle(group).borderTopWidth),
         };
       });
-      expect(geometry.center).toBeCloseTo(0, 2);
-      expect(geometry.frame).toBeCloseTo(96 / 1200, 3);
-      expect(geometry.control).toBeCloseTo(0, 1);
+      expect(geometry.frame).toBe(16);
+      for (const edge of geometry.edges)
+        expect(edge).toBeCloseTo(geometry.gap, 1);
+      expect(geometry.selection).toBe(0);
     }
     await page.setViewportSize({ width: 390, height: 844 });
     const exportFile = page.waitForEvent("download");
@@ -337,19 +347,19 @@ test.describe("Notebook", () => {
             0,
           ) / expected.length;
         return {
-          // The arcs intersect the top-left diagonal at about 28 and 71.
-          rounded:
-            ctx.getImageData(26, 26, 1, 1).data[3] === 0 &&
-            ctx.getImageData(30, 30, 1, 1).data[3] === 255 &&
-            ctx.getImageData(68, 68, 1, 1).data[0]! < 250 &&
-            ctx.getImageData(72, 72, 1, 1).data[0] === 255,
+          // The background runs to all four edges of the exported PNG.
+          opaque: [0, img.width - 1].every((x) =>
+            [0, img.height - 1].every(
+              (y) => ctx.getImageData(x, y, 1, 1).data[3] === 255,
+            ),
+          ),
           quote: original.every((v, i) => pixels[i] === v),
           glass: averageError < 6,
         };
       },
       "data:image/png;base64," + Buffer.concat(bytes).toString("base64"),
     );
-    expect(matches).toEqual({ quote: true, glass: true, rounded: true });
+    expect(matches).toEqual({ quote: true, glass: true, opaque: true });
     await page.keyboard.press("Escape");
     await expect(canvas).toHaveCount(0);
     await button("Share passage").last().click();

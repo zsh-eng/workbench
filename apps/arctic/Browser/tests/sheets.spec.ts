@@ -109,7 +109,7 @@ test("Undo takes archives back, from the toast, with ⌘Z, and several at once",
 test("a sheet closes every way, from each place it rests, without an error", async ({
   page,
   context,
-}) => {
+}, info) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
   const floe = article("https://example.com/floe", {
@@ -175,6 +175,23 @@ test("a sheet closes every way, from each place it rests, without an error", asy
   for (const way of Object.keys(ways))
     await close(await open(more, "Actions for Brash ice"), way);
   const actions = await open(more, "Actions for Brash ice");
+  await page.screenshot({ path: info.outputPath("article-tray.png") });
+  const centres = await actions
+    .locator(".action-group")
+    .last()
+    .evaluate((group) => {
+      const bottomLeft = (el: Element) => {
+        const box = el.getBoundingClientRect();
+        const radius = parseFloat(getComputedStyle(el).borderBottomLeftRadius);
+        return { x: box.left + radius, y: box.bottom - radius };
+      };
+      return [
+        bottomLeft(group),
+        bottomLeft(group.closest(".detent-sheet-content")!),
+      ] as const;
+    });
+  expect(centres[0].x).toBeCloseTo(centres[1].x, 0);
+  expect(centres[0].y).toBeCloseTo(centres[1].y, 0);
   await actions.getByRole("button", { name: "Archive" }).click();
   await expect(actions).toHaveCount(0);
   await expect(page.locator(TITLE, { hasText: "Brash ice" })).toHaveCount(0);

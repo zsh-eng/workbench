@@ -208,17 +208,12 @@ const fields: Record<
   },
 };
 
-// Both arcs turn around the same point on the 1200px export.
-const frameRadius = 96;
-const inset = 60;
-const cardRadius = frameRadius - inset;
-
-export function frameMask({ width }: HTMLCanvasElement) {
-  const unit = 100 / width;
-  return {
-    outer: frameRadius * unit + "cqi",
-    inner: `inset(${inset * unit}cqi round ${cardRadius * unit}cqi)`,
-  };
+// Keep the preview mask and PNG crop in the same 1200px coordinate space.
+const insetX = 70,
+  insetY = 98,
+  radius = 62;
+export function cardMask({ width, height }: HTMLCanvasElement) {
+  return `inset(${(100 * insetY) / height}% ${(100 * insetX) / width}% round ${(100 * radius) / width}% / ${(100 * radius) / height}%)`;
 }
 
 export function drawBackground(
@@ -252,19 +247,16 @@ export function framePassage(
   const { width, height } = plain;
   canvas.width = width;
   canvas.height = height;
-  const ctx = canvas.getContext("2d")!;
-  ctx.beginPath();
-  ctx.roundRect(0, 0, width, height, frameRadius);
-  ctx.clip();
   drawBackground(canvas, paper);
+  const ctx = canvas.getContext("2d")!;
   ctx.resetTransform();
   ctx.beginPath();
   ctx.roundRect(
-    inset,
-    inset,
-    width - 2 * inset,
-    height - 2 * inset,
-    cardRadius,
+    insetX,
+    insetY,
+    width - 2 * insetX,
+    height - 2 * insetY,
+    radius,
   );
   ctx.save();
   ctx.shadowColor = "#150f3442";

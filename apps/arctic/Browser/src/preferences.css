@@ -380,6 +380,7 @@ button.preference-row:active {
   width: min(224px, 60%);
 }
 .preferences .stepper button {
+  border-radius: 9px;
   height: 38px;
   width: 44px;
 }

@@ -283,7 +283,7 @@ body:has(.type-study[data-edition="Manual"]),
 .study-menu.theme-menu {
   padding: 14px;
   width: min(344px, 100vw - 2 * var(--inset));
-  border-radius: 22px;
+  border-radius: 25px 25px 27px 27px;
 }
 .theme-grid {
   display: grid;
@@ -383,6 +383,7 @@ body:has(.type-study[data-edition="Manual"]),
   margin-top: 16px;
 }
 .theme-menu .theme-mode button {
+  border-radius: 10px;
   font-size: 13px;
   min-height: 34px;
   flex: 1;

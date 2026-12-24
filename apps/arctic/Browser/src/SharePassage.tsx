@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import {
   drawPassage,
   drawBackground,
-  frameMask,
+  cardMask,
   framePassage,
   backgrounds,
   plain,
@@ -86,9 +86,7 @@ export function SharePassage({
         return;
       }
       viewport.style.aspectRatio = plain.width + "/" + plain.height;
-      const mask = frameMask(plain);
-      viewport.style.borderRadius = mask.outer;
-      plain.style.clipPath = mask.inner;
+      plain.style.clipPath = cardMask(plain);
       // Only the textures move. They fill the same frame for every excerpt.
       rail.querySelectorAll("canvas").forEach((canvas, i) => {
         const paper = papers[i]!;

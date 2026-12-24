@@ -154,9 +154,11 @@
 }
 .type-size,
 .type-align {
-  padding: 3px;
+  --control-radius: 14px;
+  --control-inset: 3px;
+  padding: var(--control-inset);
   background: var(--well);
-  border-radius: 14px;
+  border-radius: var(--control-radius);
   font-size: 14px;
   font-weight: 500;
 }
@@ -166,7 +168,7 @@
 .type-size button,
 .type-align button {
   width: 44px;
-  border-radius: 11px;
+  border-radius: calc(var(--control-radius) - var(--control-inset));
 }
 .type-size button:hover:not(:disabled),
 .type-align button[aria-pressed="true"] {
@@ -289,6 +291,7 @@
 }
 .study-list {
   padding: 6px;
+  border-radius: 15px;
   width: min(370px, 100vw - 2 * var(--inset));
 }
 .study-list button {

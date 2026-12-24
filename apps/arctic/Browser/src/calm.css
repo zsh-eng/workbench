@@ -84,8 +84,8 @@
   align-items: center;
   gap: 12px;
   height: 52px;
-  padding: 0 10px 0 18px;
-  border-radius: 16px;
+  padding: 0 9px 0 18px;
+  border-radius: 19px;
   background: var(--raised);
   color: var(--fg-3);
   box-shadow:

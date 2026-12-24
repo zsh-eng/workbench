@@ -66,7 +66,24 @@ test("desktop settings expose adjustments in place and narrow windows use sheets
   await page.goto("/shelf?article=settings");
   const button = (name: string | RegExp) =>
     page.getByRole("button", { name, exact: true });
+  const checkButtons = async () => {
+    const errors = await page
+      .locator(".type-actions > div")
+      .evaluateAll((trays) =>
+        trays.map((tray) => {
+          const button = tray.querySelector("button")!;
+          const radius = (el: Element) =>
+            parseFloat(getComputedStyle(el).borderTopLeftRadius);
+          const inset =
+            button.getBoundingClientRect().left -
+            tray.getBoundingClientRect().left;
+          return radius(tray) - inset - radius(button);
+        }),
+      );
+    expect(errors).toEqual([0, 0]);
+  };
   await expect(page.locator(".pref-inline")).toHaveCount(3);
+  await checkButtons();
   await expect(page.locator("dialog")).toHaveCount(0);
   await page.getByRole("radio", { name: "Pine" }).click();
   await button("Folio").click();
@@ -90,6 +107,11 @@ test("desktop settings expose adjustments in place and narrow windows use sheets
   await page.setViewportSize({ width: 390, height: 844 });
   await button(/^Typography/).click();
   await expect(page.getByRole("dialog")).toBeVisible();
+  await checkButtons();
+  await page.screenshot({
+    path: info.outputPath("typography-tray.png"),
+    animations: "disabled",
+  });
   await page.setViewportSize({ width: 1024, height: 844 });
   await expect(page.locator("dialog")).toHaveCount(0);
   await expect(button("Georgia")).toHaveAttribute("aria-pressed", "true");

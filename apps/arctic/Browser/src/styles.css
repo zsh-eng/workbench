@@ -983,7 +983,7 @@ a.article-source:hover {
 .menu {
   min-width: 220px;
   padding: 5px;
-  border-radius: 12px;
+  border-radius: 13px;
   background: var(--raised);
   box-shadow:
     0 0 0 1px var(--rule),
@@ -2134,7 +2134,7 @@ a.article-source:hover {
 /* With a note open the bar is a card, its corners concentric with the
    field's. */
 .passage-bar:has(.note-editor) {
-  border-radius: 18px;
+  border-radius: 26px 26px 16px 16px;
 }
 .passage-row {
   display: flex;
@@ -2671,7 +2671,8 @@ a.article-source:hover {
 
 /* Sheets on a phone */
 .action-sheet {
-  padding: 2px 14px 4px;
+  --action-inset: 14px;
+  padding: 2px var(--action-inset) var(--action-inset);
 }
 .action-head {
   display: grid;
@@ -2697,6 +2698,13 @@ a.article-source:hover {
   border-radius: 14px;
   background: color-mix(in srgb, var(--fg) 4.5%, var(--raised));
   overflow: hidden;
+}
+/* Only the final action sits in the curved foot of a floating sheet. */
+.action-sheet .action-group:last-child {
+  margin-bottom: 0;
+  --corner: max(14px, calc(var(--detent-sheet-corner) - var(--action-inset)));
+  border-bottom-left-radius: var(--corner);
+  border-bottom-right-radius: var(--corner);
 }
 .action-row {
   display: flex;

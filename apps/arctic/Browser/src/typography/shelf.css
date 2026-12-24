@@ -390,6 +390,7 @@ body:has(.shelf-study, .shelf-settings) {
   border-radius: 16px;
 }
 .study-menu.decision-menu button {
+  border-radius: 10px;
   justify-content: flex-start;
   gap: 11px;
   width: 100%;
@@ -813,9 +814,8 @@ body:has(.shelf-study[data-colour="Dark"]) {
   margin-top: 6px;
 }
 .preference-detail .type-align,
-.preference-detail .type-size,
-.preference-detail .type-actions button {
-  border-radius: 12px;
+.preference-detail .type-size {
+  --control-radius: 12px;
 }
 .preference-detail .theme-choice {
   font: 500 14px/1.4 var(--pref-ui);
