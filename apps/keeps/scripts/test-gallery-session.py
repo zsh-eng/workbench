@@ -39,6 +39,9 @@ class SessionTests(unittest.TestCase):
         rc, events, files = self.run_session('thumb 1 7\nfocus 2 7\nquit 3 0\n')
         self.assertEqual(rc, 0)
         self.assertIn('focused', [e['event'] for e in events])
+        chunks = [e for e in events if e['event'] == 'progress']
+        self.assertEqual(chunks[0]['thumbnail'], next(e['message'] for e in events if e['event'] == 'focused'))
+        self.assertNotIn('thumbnail', chunks[1])
         self.assertEqual(files, {})
         rc, _, files = self.run_session('thumb 1 7\nfocus 2 7\ndownload 3 7\nquit 4 0\n', 'reuse')
         self.assertEqual(rc, 0)

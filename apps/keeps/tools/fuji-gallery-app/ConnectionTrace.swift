@@ -9,6 +9,7 @@ enum LinkEvent: String, Codable {
     case extension_info, extension_thumb, folder_index, date_index, object_count
     case ap_rejected, ap_busy, ap_retry, ap_reserved
     case tcp_refused, tcp_unreachable, tcp_denied, tcp_timeout, tcp_other
+    case detail_hit, embedded_hit, embedded_miss
     case warm_preview, reuse_start, focus_start, focus_ready, original_start, original_ready
     case download, saved, cancel, timeout, failed, closed
 }
@@ -68,7 +69,7 @@ final class ConnectionTrace: @unchecked Sendable {
         guard !finished, let file else { return }
         if !seen.insert(event).inserted && ![.link, .tcp_connect, .wifi_join, .download, .saved,
             .ap_rejected, .tcp_refused, .tcp_unreachable, .tcp_denied, .tcp_timeout, .tcp_other,
-            .reuse_start, .focus_start, .focus_ready, .original_start, .original_ready].contains(event) { return }
+            .embedded_hit, .embedded_miss, .detail_hit, .reuse_start, .focus_start, .focus_ready, .original_start, .original_ready].contains(event) { return }
         #if os(iOS)
         let platform = "ios"
         #else

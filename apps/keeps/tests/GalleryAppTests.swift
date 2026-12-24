@@ -3,6 +3,58 @@ import ImageIO
 
 @main
 struct GalleryAppTests {
+    static func checkDetailCache(in root: URL, thumbnail: URL) async throws {
+        func jpeg(_ w: Int, _ h: Int) -> Data {
+            let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            let data = NSMutableData()
+            let writer = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil)!
+            CGImageDestinationAddImage(writer, context.makeImage()!, nil)
+            precondition(CGImageDestinationFinalize(writer))
+            return data as Data
+        }
+        // EXIF APP1 with an empty IFD0 and a JPEG in IFD1.
+        func withPreview(_ small: Data, in original: Data) -> Data {
+            var exif = Data("Exif\0\0II".utf8)
+            exif.append(contentsOf: [42,0,8,0,0,0, 0,0,14,0,0,0, 3,0,
+                3,1,3,0,1,0,0,0,6,0,0,0, 1,2,4,0,1,0,0,0,56,0,0,0,
+                2,2,4,0,1,0,0,0])
+            withUnsafeBytes(of: UInt32(small.count).littleEndian) { exif.append(contentsOf: $0) }
+            exif.append(Data(count: 4))
+            exif.append(small)
+            var combined = Data([255,216,255,225])
+            withUnsafeBytes(of: UInt16(exif.count + 2).bigEndian) { combined.append(contentsOf: $0) }
+            combined.append(exif)
+            combined.append(original.dropFirst(2))
+            return combined
+        }
+        var item = GalleryItem.placeholder(handle: 7, generation: "fixture")
+        item.width = 3000; item.height = 2000; item.orientation = 6
+        item.thumbnail = "thumb.jpg"; item.filename = "frame.jpg"
+        let original = jpeg(3000, 2000)
+        let source = root.appendingPathComponent("original.jpg")
+        try original.write(to: source)
+        let medium = jpeg(1200, 800)
+        let prefix = Data(withPreview(medium, in: original).prefix(medium.count + 2048))
+        let embedded = DetailPreview.embedded(in: prefix, item: item)
+        precondition(embedded?.width == 800 && embedded?.height == 1200, "Missing embedded preview")
+        precondition(DetailPreview.embedded(in: original, item: item) == nil)
+        precondition(DetailPreview.embedded(in: withPreview(jpeg(160, 120), in: original), item: item) == nil)
+        precondition(DetailPreview.embedded(in: Data([255,216]), item: item) == nil)
+        let folder = root.appendingPathComponent("details")
+        let detail = DetailPreview(item: item, thumbnail: thumbnail, directory: folder)
+        try detail.write(original: source)
+        let hit = await detail.cached()
+        precondition(hit?.height == 2048 && hit?.width == 1365)
+        let other = DetailPreview(item: item, thumbnail: source, directory: folder)
+        let miss = await other.cached()
+        precondition(miss == nil, "Reused a handle with different preview pixels")
+        try detail.trim(to: 0)
+        let removed = await detail.cached()
+        precondition(removed == nil)
+        print("PASS: partial JPEG embedded preview, fallback, orientation, detail cache isolation and eviction")
+    }
+
     static func checkLightbox() {
         // Reproduce the two overlapping visibleRects observed in the Mac demo.
         // A scroll must reach exactly one handler regardless of monitor order.
@@ -194,6 +246,7 @@ struct GalleryAppTests {
         let writer = CGImageDestinationCreateWithURL(sample as CFURL, "public.jpeg" as CFString, 1, nil)!
         CGImageDestinationAddImage(writer, pixels.makeImage()!, nil)
         precondition(CGImageDestinationFinalize(writer))
+        try await checkDetailCache(in: root, thumbnail: sample)
         let key = RasterKey(url: sample, pixels: 320, orientation: 6, padded: true)
         let raster = GalleryRaster()
         var firstImage: CGImage?, secondImage: CGImage?

@@ -55,7 +55,12 @@ static int same_photo(const struct PtpObjectInfo *a, const struct PtpObjectInfo 
         a->img_width == b->img_width && a->img_height == b->img_height &&
         !strcmp(a->filename, b->filename) && !strcmp(a->date_created, b->date_created);
 }
-struct Transfer { FILE *file; const struct PtpObjectInfo *expected; unsigned int request, written, original_size; };
+struct Transfer {
+    FILE *file;
+    const struct PtpObjectInfo *expected;
+    unsigned int request, written, original_size;
+    const char *preview_name;
+};
 static int info(void *arg, struct PtpObjectInfo *oi) {
     struct Transfer *t = arg;
     // X-T30 III reports a common size in gallery mode. Only the metadata
@@ -72,8 +77,15 @@ static int chunk(void *arg, void *data, unsigned int size, unsigned int offset, 
     if (fwrite(data, 1, size, t->file) != size) return 1;
     t->written += size;
     struct Event e; begin(&e);
-    fprintf(e.file, "{\"event\":\"progress\",\"request\":%u,\"bytes\":%u,\"total\":%u}",
-        t->request, t->written, total); end(&e); return 0;
+    fprintf(e.file, "{\"event\":\"progress\",\"request\":%u,\"bytes\":%u,\"total\":%u",
+        t->request, t->written, total);
+    // Let the viewer look for an embedded JPEG in bytes already received.
+    // The camera transfer must continue sequentially to its normal end.
+    if (t->preview_name && !offset && size < total) {
+        if (fflush(t->file)) { fclose(e.file); free(e.bytes); return 1; }
+        fputs(",\"thumbnail\":", e.file); string(e.file, t->preview_name);
+    }
+    fputc('}', e.file); end(&e); return 0;
 }
 // One session-local original. Never trust a file from an earlier session.
 struct FocusFile { char path[PATH_MAX]; unsigned int handle, size; };
@@ -92,6 +104,7 @@ static int save_original(struct PtpRuntime *r, unsigned int handle, unsigned int
     int fd = mkstemps(temporary, 8);
     if (fd < 0) return PTP_IO_ERR;
     struct Transfer t = {.file = fdopen(fd, "wb"), .expected = expected, .request = request};
+    if (preview) t.preview_name = strrchr(temporary, '/') + 1;
     if (!t.file) { close(fd); unlink(temporary); return PTP_IO_ERR; }
     int rc = 0;
     if (!preview && focus->handle == handle && focus->path[0]) {

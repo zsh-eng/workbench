@@ -234,6 +234,7 @@ final class GalleryController: ObservableObject {
 
     private var visibleHandles = Set<UInt32>()
     @Published private(set) var fullPhoto: (handle: UInt32, url: URL)?
+    @Published private(set) var detailPhoto: (id: String, image: CGImage)?
     @Published private(set) var fetching: UInt32?
     var pendingOriginal: UInt32? { queue?.pendingOriginal }
     @Published private(set) var focusProgress = 0.0
@@ -242,10 +243,44 @@ final class GalleryController: ObservableObject {
     private var tcpFailure: LinkEvent?
 
     func focus(_ handle: UInt32?) {
+        if handle == nil { detailPhoto = nil }
         guard isConnected else { return }
         queue?.focus = handle
         if handle == nil { queue?.visible = visibleHandles }
         schedule()
+    }
+
+    func loadDetail(_ item: GalleryItem) async {
+        if detailPhoto?.id != item.id { detailPhoto = nil }
+        guard let thumbnail = thumbnailURL(for: item), fullPhoto?.handle != item.handle,
+              let image = await DetailPreview(item: item, thumbnail: thumbnail).cached(),
+              !Task.isCancelled, fullPhoto?.handle != item.handle else { return }
+        detailPhoto = (item.id, image)
+        trace?.mark(.detail_hit)
+    }
+
+    private func inspectPrefix(_ name: String, bytes: UInt64, command: GalleryCommand) {
+        guard bytes > 0, bytes <= 1_048_576, name.hasPrefix(".fuji-"), name.hasSuffix(".partial"),
+              !name.contains("/"), !name.utf8.contains(0), let index = indexByHandle[command.handle] else { return }
+        let item = items[index]
+        let url = cacheURL.appendingPathComponent("generations/\(generation)/\(name)")
+        Task { [weak self] in
+            let image = await Task.detached(priority: .userInitiated) { () -> CGImage? in
+                guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+                defer { try? file.close() }
+                guard let prefix = try? file.read(upToCount: Int(bytes)) else { return nil }
+                return DetailPreview.embedded(in: prefix, item: item)
+            }.value
+            guard let self, self.generation == item.generation, self.queue?.active == command,
+                  self.queue?.focus == item.handle, self.fullPhoto == nil else { return }
+            self.trace?.mark(image == nil ? .embedded_miss : .embedded_hit)
+            if let image, self.detailPhoto?.id != item.id { self.detailPhoto = (item.id, image) }
+        }
+    }
+
+    private func cacheDetail(_ handle: UInt32, original: URL) {
+        guard !isDemo, let index = indexByHandle[handle], let thumbnail = thumbnailURL(for: items[index]) else { return }
+        DetailPreview(item: items[index], thumbnail: thumbnail).store(original: original)
     }
 
     func requestOriginal(_ item: GalleryItem) {
@@ -501,10 +536,14 @@ final class GalleryController: ObservableObject {
                 throw CocoaError(.fileReadCorruptFile)
             }
             fullPhoto = (command.handle, cacheURL.appendingPathComponent("generations/\(generation)/\(name)"))
+            if let fullPhoto { cacheDetail(command.handle, original: fullPhoto.url) }
             trace?.mark(.focus_ready, count: Int(focusBytes))
         case "progress" where command.kind == .focus:
             guard let bytes = event.bytes, let total = event.total, bytes > 0, bytes <= total,
                   total < UInt32.max else { throw CocoaError(.fileReadCorruptFile) }
+            if focusBytes == 0, let name = event.thumbnail, bytes < total {
+                inspectPrefix(name, bytes: bytes, command: command)
+            }
             focusBytes = total
             focusProgress = Double(bytes) / Double(total)
         case "progress":
@@ -519,6 +558,12 @@ final class GalleryController: ObservableObject {
             guard command.kind == .download, !requestSaved, event.code == 0,
                   currentSize > 0, currentBytes == currentSize else { throw CocoaError(.fileReadCorruptFile) }
             requestSaved = true
+            if let path = event.message, !isDemo, fullPhoto?.handle != command.handle {
+                let url = URL(fileURLWithPath: path).standardizedFileURL
+                if url.deletingLastPathComponent().path == URL.downloadsDirectory.path {
+                    cacheDetail(command.handle, original: url)
+                }
+            }
             trace?.mark(.original_ready, count: Int(currentSize))
             if let index = indexByHandle[command.handle] { selected.remove(items[index].id) }
         case "error":
@@ -611,7 +656,7 @@ final class GalleryController: ObservableObject {
         downloadProgress = 0
         try? input?.close(); input = nil
         currentProcess = nil; runToken = nil; queue = nil
-        fullPhoto = nil; fetching = nil; focusProgress = 0
+        fullPhoto = nil; detailPhoto = nil; fetching = nil; focusProgress = 0
         // A terminated worker may not have had time to unlink its scratch file.
         let directory = cacheURL.appendingPathComponent("generations/" + generation)
         cacheWriter.async {

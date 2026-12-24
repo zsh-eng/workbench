@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import ImageIO
 import CoreGraphics
@@ -65,6 +66,10 @@ struct RasterKey: Hashable {
             let h = raw.width * 2 / 3 & ~1
             image = raw.cropping(to: CGRect(x: 0, y: (raw.height - h) / 2, width: raw.width, height: h)) ?? raw
         }
+        return Self.oriented(image, orientation: orientation)
+    }
+
+    static func oriented(_ image: CGImage, orientation: Int?) -> CGImage? {
         // Fuji supplies orientation in object metadata separately from the JPEG.
         let angle: CGFloat
         switch orientation {
@@ -183,6 +188,102 @@ struct RasterKey: Hashable {
         func finish(_ image: CGImage?) {
             continuation?.resume(returning: image)
             continuation = nil
+        }
+    }
+}
+
+/// A lightbox-only JPEG. Originals and the gallery index never reference these
+/// files. The camera thumbnail plus metadata identifies the rendered preview,
+/// even when the same PTP handle is reused by a different card.
+struct DetailPreview {
+    let item: GalleryItem
+    let thumbnail: URL
+    var directory = URL.cachesDirectory.appendingPathComponent("FrameLink/Detail", isDirectory: true)
+    private static let writer: OperationQueue = {
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        queue.qualityOfService = .utility
+        return queue
+    }()
+    private static let limit = 96 * 1024 * 1024
+    static let pixels = 2048
+
+    private func destination() -> URL? {
+        guard item.hasPreview, let file = try? FileHandle(forReadingFrom: thumbnail) else { return nil }
+        defer { try? file.close() }
+        guard let bytes = try? file.read(upToCount: 1_048_577), bytes.count <= 1_048_576,
+              bytes.starts(with: [0xff, 0xd8]) else { return nil }
+        let metadata = [item.filename, item.capturedAt, String(item.width), String(item.height),
+                        String(item.orientation ?? 0), String(item.size)]
+        guard let fields = try? JSONEncoder().encode(metadata) else { return nil }
+        var hash = SHA256()
+        hash.update(data: fields)
+        hash.update(data: bytes)
+        let key = hash.finalize().map { String(format: "%02x", $0) }.joined()
+        return directory.appendingPathComponent(key + ".jpg")
+    }
+
+    func cached() async -> CGImage? {
+        await Task.detached(priority: .userInitiated) {
+            guard let url = destination(), FileManager.default.fileExists(atPath: url.path) else { return nil }
+            return RasterKey(url: url, pixels: Self.pixels, orientation: 1, padded: false).decode()
+        }.value
+    }
+
+    /// Only request an existing thumbnail. Generating one from an incomplete
+    /// baseline JPEG could produce a partially gray frame.
+    static func embedded(in prefix: Data, item: GalleryItem) -> CGImage? {
+        guard prefix.count <= 1_048_576, prefix.starts(with: [0xff, 0xd8]),
+              let source = CGImageSourceCreateWithData(prefix as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: false,
+                kCGImageSourceCreateThumbnailFromImageIfAbsent: false,
+                kCGImageSourceCreateThumbnailWithTransform: item.orientation == nil,
+                kCGImageSourceThumbnailMaxPixelSize: pixels,
+                kCGImageSourceShouldCacheImmediately: true
+              ] as CFDictionary), max(image.width, image.height) > 640,
+              item.width > 0, item.height > 0 else { return nil }
+        let aspect = Double(max(item.width, item.height)) / Double(min(item.width, item.height))
+        let actual = Double(max(image.width, image.height)) / Double(min(image.width, image.height))
+        guard abs(aspect - actual) < 0.02 else { return nil }
+        return RasterKey.oriented(image, orientation: item.orientation)
+    }
+
+    func store(original: URL) {
+        Self.writer.addOperation {
+            autoreleasepool { try? write(original: original) }
+        }
+    }
+
+    func write(original: URL) throws {
+        guard let url = destination(), !FileManager.default.fileExists(atPath: url.path),
+              let image = RasterKey(url: original, pixels: Self.pixels, orientation: item.orientation, padded: false).decode(),
+              max(image.width, image.height) > 640 else { return }
+        let bytes = NSMutableData()
+        guard let writer = CGImageDestinationCreateWithData(bytes, "public.jpeg" as CFString, 1, nil) else { return }
+        CGImageDestinationAddImage(writer, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+        guard CGImageDestinationFinalize(writer) else { return }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try (bytes as Data).write(to: url, options: .atomic)
+        try trim(to: Self.limit)
+    }
+
+    func trim(to limit: Int) throws {
+        let files = try FileManager.default.contentsOfDirectory(at: directory,
+            includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])
+        var total = 0
+        var entries: [(url: URL, bytes: Int, date: Date)] = []
+        for file in files where file.pathExtension == "jpg" && file.deletingPathExtension().lastPathComponent.count == 64 {
+            let info = try file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            guard let bytes = info.fileSize, let date = info.contentModificationDate else { continue }
+            total += bytes
+            entries.append((file, bytes, date))
+        }
+        guard total > limit else { return }
+        for file in entries.sorted(by: { $0.date < $1.date }) {
+            try FileManager.default.removeItem(at: file.url)
+            total -= file.bytes
+            if total <= limit * 9 / 10 { break }
         }
     }
 }

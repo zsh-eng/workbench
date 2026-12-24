@@ -8,6 +8,7 @@ from pathlib import Path
 from statistics import median
 
 EVENTS = set("""start scan link services confirm refresh register network_read ap_start ap_ready wifi_join
+detail_hit embedded_hit embedded_miss
 ap_rejected ap_busy ap_retry ap_reserved tcp_refused tcp_unreachable tcp_denied tcp_timeout tcp_other warm_preview reuse_start focus_start focus_ready original_start original_ready
 tcp_connect initialize session_open access_wait gallery_setup object_list ready first_preview
 extension_info extension_thumb folder_index date_index object_count

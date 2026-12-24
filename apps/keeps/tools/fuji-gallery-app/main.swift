@@ -446,10 +446,16 @@ private struct Lightbox: View {
                 .padding(.horizontal, 28).padding(.top, 40).padding(.bottom, 20)
                 .accessibilityAddTraits(.isModal)
                 .task(id: item.id) { roll.focus(item.handle) }
-                .task(id: "\(item.id)-\(item.hasPreview)-\(autoDetail)-\(roll.downloading)") {
+                .task(id: item.thumbnail) {
+                    guard item.hasPreview else { return }
+                    await roll.loadDetail(item)
+                }
+                .task(id: "\(item.id)-\(item.hasPreview)-\(autoDetail)-\(roll.downloading)-\(transform.scale > 1)") {
                     guard autoDetail, !roll.downloading, roll.canSelect(item) else { return }
-                    try? await Task.sleep(nanoseconds: 850_000_000)
-                    if !Task.isCancelled && !closing { roll.requestOriginal(item) }
+                    let zoomed = transform.scale > 1
+                    try? await Task.sleep(nanoseconds: zoomed ? 160_000_000 : 850_000_000)
+                    guard !Task.isCancelled, !closing, zoomed || roll.detailPhoto?.id != item.id else { return }
+                    roll.requestOriginal(item)
                 }
             }
         }
@@ -559,6 +565,14 @@ private struct Lightbox: View {
                         if page.hasPreview {
                             Photo(url: roll.thumbnailURL(for: page), fit: true, orientation: page.orientation,
                                   turns: rotations[page.id] ?? 0, trimBands: page.letterboxed)
+                            if let detail = roll.detailPhoto, detail.id == page.id {
+                                let turns = rotations[page.id] ?? 0
+                                let swap = !turns.isMultiple(of: 2)
+                                Image(decorative: detail.image, scale: 1).resizable().scaledToFit()
+                                    .frame(width: swap ? viewport.height : viewport.width,
+                                           height: swap ? viewport.width : viewport.height)
+                                    .rotationEffect(.degrees(Double(turns) * 90))
+                            }
                             if let full = roll.fullPhoto, full.handle == page.handle {
                                 Photo(url: full.url, fit: true, orientation: page.orientation,
                                       turns: rotations[page.id] ?? 0, highResolution: true)
@@ -719,7 +733,9 @@ private struct Lightbox: View {
         } else if roll.pendingOriginal == item.handle {
             Text(roll.fetching == nil ? "HD queued" : "HD queued · Finishing previous photo")
         } else if !roll.isDemo && roll.canSelect(item) {
-            Button { roll.requestOriginal(item) } label: { Label("Load HD", systemImage: "arrow.down.circle") }
+            Button { roll.requestOriginal(item) } label: {
+                Label(roll.detailPhoto?.id == item.id ? "Load original" : "Load HD", systemImage: "arrow.down.circle")
+            }
         } else if item.hasPreview {
             Text("Preview")
         }

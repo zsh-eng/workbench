@@ -12,7 +12,8 @@ class ReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             points = [("start", 0, None), ("date_index", 1000, None),
                       ("first_tile", 1200, None), ("focus_start", 2100, None),
-                      ("focus_ready", 6100, 12000000), ("reuse_start", 7100, None),
+                      ("embedded_hit", 2400, None), ("focus_ready", 6100, 12000000),
+                      ("detail_hit", 6200, None), ("reuse_start", 7100, None),
                       ("original_ready", 7200, 12000000), ("closed", 8000, None)]
             path = Path(folder) / "run-focus.jsonl"
             path.write_text("".join(json.dumps(dict(
