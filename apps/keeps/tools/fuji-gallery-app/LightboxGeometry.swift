@@ -33,6 +33,14 @@ struct LightboxTransform: Equatable {
         offset = CGSize(width: min(x, max(-x, proposed.width)), height: min(y, max(-y, proposed.height)))
     }
 
+    mutating func scroll(dx: CGFloat, dy: CGFloat, precise: Bool, content: CGSize, in viewport: CGSize) {
+        guard scale > 1 else { return }
+        // Trackpads report points. Conventional wheels report lines.
+        let unit: CGFloat = precise ? 1 : 16
+        pan(to: CGSize(width: offset.width + dx * unit, height: offset.height + dy * unit),
+            content: content, in: viewport)
+    }
+
     mutating func zoom(to requested: CGFloat, at point: CGPoint, content: CGSize, in viewport: CGSize) {
         let next = min(6, max(1, requested))
         if next == 1 { self = Self(); return }
@@ -48,6 +56,11 @@ struct LightboxTransform: Equatable {
 struct FilmstripScrub {
     static let pitch: CGFloat = 54
     private(set) var remainder: CGFloat = 0
+
+    static func horizontalDelta(dx: CGFloat, dy: CGFloat) -> CGFloat {
+        // Discard sideways drift during a vertical gesture.
+        abs(dx) > abs(dy) ? dx : 0
+    }
 
     // Keep sub-frame motion between events. Discard overscroll at either end
     // so reversing direction moves the strip immediately.

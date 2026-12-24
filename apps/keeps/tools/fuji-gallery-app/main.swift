@@ -596,11 +596,16 @@ private struct Lightbox: View {
             }
             .gesture(dragGesture(viewport, content: frame.size))
             .background {
-                TrackpadRegion(mask: .magnify) { event, point in
-                    guard source != .zero else { return }
+                TrackpadRegion(mask: [.magnify, .scrollWheel]) { event, point in
+                    guard !closing, source != .zero else { return }
                     let current = transform.frame(source: source, turns: turns, in: viewport)
-                    transform.zoom(to: transform.scale * (1 + event.magnification), at: point,
-                                   content: current.size, in: viewport)
+                    if event.type == .scrollWheel {
+                        transform.scroll(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+                                         precise: event.hasPreciseScrollingDeltas, content: current.size, in: viewport)
+                    } else {
+                        transform.zoom(to: transform.scale * (1 + event.magnification), at: point,
+                                       content: current.size, in: viewport)
+                    }
                 }
             }
         }
@@ -670,8 +675,7 @@ private struct Lightbox: View {
         .contentShape(Rectangle())
         .background {
             TrackpadRegion(mask: .scrollWheel) { event, _ in
-                let dx = event.scrollingDeltaX, dy = event.scrollingDeltaY
-                let delta = abs(dx) > abs(dy) ? dx : dy
+                let delta = FilmstripScrub.horizontalDelta(dx: event.scrollingDeltaX, dy: event.scrollingDeltaY)
                 guard delta != 0 else { return }
                 if event.hasPreciseScrollingDeltas {
                     scrubBy(delta)
