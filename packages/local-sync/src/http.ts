@@ -50,6 +50,8 @@ async function readJson(response: Response): Promise<unknown> {
 export function createNamespacedHttpClient(options: {
   origin: string;
   namespace: string;
+  /** Pin the owner even before a namespace has received its first scope. */
+  expectedUserId?: string;
   stateStore: SyncClientStateStore;
   fetch?: typeof fetch;
   signal?: AbortSignal;
@@ -69,7 +71,12 @@ export function createNamespacedHttpClient(options: {
     return state;
   }
   function checkEndpoint(scope: SyncScope) {
-    if (scope.origin !== origin || scope.namespace !== options.namespace)
+    if (
+      scope.origin !== origin ||
+      scope.namespace !== options.namespace ||
+      (options.expectedUserId !== undefined &&
+        scope.userId !== options.expectedUserId)
+    )
       throw new SyncScopeError("Incorrect sync server scope");
   }
   async function getScope() {
