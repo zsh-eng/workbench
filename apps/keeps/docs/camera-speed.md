@@ -3,7 +3,7 @@
 **A frame in 150 ms is a useful design target.** Our measured cold connection took
 14.955 seconds. Getting close to a 100× reduction in the wait means having the
 right pixels on the Mac by the time someone opens the app. The following separates
-the current Mac build, measurements on the previous build, and a proposed change
+the current apps, measurements on an earlier Mac build, and a proposed change
 to camera firmware.
 
 ## Where the first 15 seconds went
@@ -49,22 +49,35 @@ historical transfers requires 2.2–2.8 Gb/s of payload. Fujifilm lists 2.4 GHz
 802.11b/g/n for this model and gives no maximum JPEG transfer rate.
 [Fujifilm X-T30 III specifications](https://app.fujifilm-dsc.com/en-int/manual/x-t30-iii/technical_notes/spec/index.html)
 
-## What the Mac can do with stock firmware
+## What Frame Link can do with stock firmware
 
+- On foreground entry while disconnected, listen for a paired camera for up
+  to three seconds if Bluetooth permission already exists. A positive hint
+  expires within 15 seconds. This does not connect, request camera Wi-Fi or
+  establish that the camera is switched on. Connect still works without a hit.
 - Keep the previous gallery visible through setup. Fetch the first handle live.
   For later JPEGs, compare live metadata with the saved manifest before
   skipping the thumbnail request. Identical metadata is possible across cards.
   The camera would need to expose a persistent identity for a stronger check.
 - Prioritize the open photo and the filmstrip around it. When **Auto HD** is
-  on, pause on a verified JPEG for 850 ms to request its original. Let the
+  on, pause on a verified JPEG for 850 ms (160 ms when zoomed). Let the
   nearest three previews on each side finish first. Rapid paging cancels a
   queued request. An active transfer finishes before other camera work resumes.
-  Switch Auto HD off for uninterrupted fast culling. **Load HD** still works.
-- Keep one temporary original, render it at up to 4,096 pixels on the long edge
-  and reuse the original bytes for Import after a fresh identity check. The
-  original goes to Downloads only on explicit import. The temporary file is
-  removed on replacement or normal session shutdown. A crash can leave a file.
-- Retry a refused Wi-Fi launch once after 200 ms only when the camera explicitly
+  Turn Auto HD off for fast culling. Manual HD requests still work.
+- Inspect the first chunk of an HD transfer for a larger embedded image.
+  Use it only if it exceeds 640 pixels and has the expected aspect ratio.
+  This adds zero PTP requests and saves no transfer bytes. A synthetic JPEG
+  exercises the path. The X-T30 III may have no such preview.
+- Save a display copy up to 2,048 pixels from completed originals in a
+  96 MiB disk cache. On a return visit, a hit avoids automatic original
+  transfer at normal zoom. Zooming with Auto HD or requesting the original
+  explicitly can still fetch it. This cache is never an import source.
+- Keep one temporary original. Render it at up to 4,096 pixels on Mac or
+  3,072 on iPhone. Reuse its bytes for Import after a fresh identity check.
+  Only an explicit import saves the original to Downloads (Mac) or Files
+  (iPhone). Replacement or normal shutdown removes the temporary file.
+  A crash can leave a file.
+- On Mac, retry a refused Wi-Fi launch once after 200 ms only when the camera explicitly
   reports transient error 2. Check TCP readiness at shorter intervals during
   startup. Once PTP has started we never replay a failed transaction.
 

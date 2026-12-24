@@ -59,9 +59,15 @@ start   scan* → link → services → confirm* → register*   * new camera
 | ready → first_preview | Request scheduling, metadata, JPEG transfer and file write. |
 | first_preview → first_tile | Grid decoding and UI scheduling. Lazy grids may prepare tiles just outside the viewport. |
 | download → saved | The selected batch, including file publication and any iOS edits. |
-| focus_start → focus_ready | One temporary JPEG on Mac. Excludes the focus delay, queue wait and display decoding. |
-| original_start → original_ready | One fresh import, including metadata checks and file publication. |
-| reuse_start → original_ready | Import using the temporary original. Includes a fresh metadata check and local copy. |
+| focus_start → focus_ready | One temporary JPEG on Mac or iPhone. Excludes the focus delay, queue wait and display decoding. |
+| original_start → original_ready | One fresh import, including file publication. |
+| reuse_start → original_ready | Local copy of a verified temporary original. |
+
+On iPhone the initial metadata check for an import precedes the start marker.
+On Mac the check is inside the interval. The detailed timeline shows
+`embedded_hit` or `embedded_miss` when the viewer finishes inspecting the
+first chunk of an active transfer. A `detail_hit` means the viewer loaded a
+screen-sized preview from disk. None of these are original imports.
 
 For the last three rows the completion count is the file length in bytes.
 The detailed report labels local copies separately from camera transfer rates.

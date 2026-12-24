@@ -27,6 +27,18 @@ The grid button remembers your preferred density. Picks, sharing and import
 use the numbered tap order. Opening a photo from Picks lets you review that
 set without losing your place when you deselect a photo.
 
+## HD in the lightbox
+
+While connected, tap **HD** to change **Auto HD** or choose **Load original**.
+By default pausing for 850 ms on a JPEG queues its original. Pinching in
+shortens that delay to 160 ms. Swiping away drops queued work. A transfer
+already in progress finishes before the next request. Leave Auto HD off
+when you want the camera to spend its bandwidth on browsing.
+
+Import can reuse the last complete temporary JPEG after a live metadata
+check. Cached HD previews improve viewing across sessions. Offline sharing
+still uses the smaller previews. See [camera speed](camera-speed.md).
+
 ## Crop and rotate
 
 Open the crop tool at the upper right of the lightbox. Drag the corners or
@@ -99,7 +111,7 @@ the radio stack and don't create a live connection trace.
    return to shooting mode and reconnect. Frame Link keeps the network
    details in memory only. A copied password expires on the local clipboard
    after 90 seconds. iOS may remember the network. The app stores the paired
-   peripheral ID in preferences. Keep the app in front during transfers.
+   peripheral ID in preferences and the local preview index. Keep the app in front during transfers.
 4. Check that previews appear. Scroll beyond the initial window. Select two
    JPEGs and tap Import. Check Files → On My iPhone → Frame Link → Originals.
    Compare file sizes and open both. Scroll again and import one more JPEG.

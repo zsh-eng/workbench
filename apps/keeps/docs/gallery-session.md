@@ -52,7 +52,8 @@ one common size for all 204 entries, so size alone has little value.
 
 The lightbox gives priority to previews within three frames on either side.
 With Auto HD enabled, `focus` fetches a single temporary original after an
-850 ms pause. A subsequent `download` for that photo rechecks live metadata
+850 ms pause (160 ms when zoomed). A [cached HD preview](camera-speed.md)
+suppresses the automatic transfer at normal zoom. A subsequent `download` for that photo rechecks live metadata
 and copies the temporary bytes locally. A new focus transfer replaces that
 file. Both operations share a single serial worker.
 
