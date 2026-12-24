@@ -48,9 +48,10 @@ final class CameraLink: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate
     private var timeout: Task<Void, Never>?
     private let status: (ConnectionStep) -> Void
     static let savedKey = "PairedCamera"
-    static var hasSavedCamera: Bool {
-        UserDefaults.standard.string(forKey: savedKey).flatMap(UUID.init) != nil
+    static var pairedID: UUID? {
+        UserDefaults.standard.string(forKey: savedKey).flatMap(UUID.init)
     }
+    static var hasSavedCamera: Bool { pairedID != nil }
     private var registrationConfirmed = false
     private var geotagRequests = 0
     private var identifying = false
@@ -301,10 +302,11 @@ final class CameraTCP: CameraStream {
 
     func readExactly(_ count: Int) async throws -> Data {
         var data = Data()
+        data.reserveCapacity(count)
         while data.count < count {
             let remaining = count - data.count
             let chunk: Data = try await withCheckedThrowingContinuation { continuation in
-                connection.receive(minimumIncompleteLength: 1, maximumLength: remaining) { bytes, _, _, error in
+                connection.receive(minimumIncompleteLength: min(remaining, 64 * 1024), maximumLength: remaining) { bytes, _, _, error in
                     if let bytes, !bytes.isEmpty { continuation.resume(returning: bytes) }
                     else { continuation.resume(throwing: error ?? CameraFault.invalid("Camera connection closed.")) }
                 }

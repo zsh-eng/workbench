@@ -218,23 +218,57 @@ final class FujiPTP {
     }
 
     func preview(_ handle: UInt32) async throws -> (FrameInfo, Data) {
-        let metadata = try await info(handle)
-        let jpeg = try await request(0x100a, [handle])
+        let (metadata, jpeg) = try await preview(handle, reuse: { _ in false })
+        guard let jpeg else { throw CameraFault.invalid("Missing preview.") }
         return (metadata, jpeg)
     }
 
+    func preview(_ handle: UInt32, reuse: (FrameInfo) -> Bool) async throws -> (FrameInfo, Data?) {
+        let metadata = try await info(handle)
+        if reuse(metadata) { return (metadata, nil) }
+        return (metadata, try await request(0x100a, [handle]))
+    }
+
+    // Only this PTP session can reuse its own completed, private focus file.
+    private var focused: (metadata: FrameInfo, url: URL, size: UInt32)?
+
+    private func clearFocus() {
+        if let focused { try? FileManager.default.removeItem(at: focused.url) }
+        focused = nil
+    }
+
+    deinit { clearFocus() }
+
     // The caller discards this session on any error. Never resume a failed command.
     func download(_ expected: FrameInfo, into folder: URL,
+                  forFocus: Bool = false, firstChunk: ((Data) -> Void)? = nil,
+                  onSource: (Bool) -> Void = { _ in },
                   progress: (UInt32, UInt32) async -> Void) async throws -> URL {
         let handle = expected.handle
         guard expected.format == 0x3801, try await info(handle) == expected else {
             throw CameraFault.invalid("The frame changed. Reconnect and select it again.")
         }
+        let manager = FileManager.default
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        // URL resource values can be cached even after the OS evicts a file.
+        if let focused, focused.metadata == expected,
+           let values = try? manager.attributesOfItem(atPath: focused.url.path),
+           values[.type] as? FileAttributeType == .typeRegular,
+           (values[.size] as? NSNumber)?.uint64Value == UInt64(focused.size) {
+            if forFocus { return focused.url }
+            onSource(true)
+            let temp = folder.appendingPathComponent(".\(UUID()).partial")
+            defer { try? manager.removeItem(at: temp) }
+            try manager.copyItem(at: focused.url, to: temp)
+            try Task.checkCancellation()
+            await progress(focused.size, focused.size)
+            return try publish(temp, metadata: expected, into: folder)
+        }
+        if forFocus { clearFocus() }
+        onSource(false)
         try await set(0xd226, 2)
         let original = try await info(handle)
         guard expected.matchesOriginal(original) else { throw CameraFault.invalid("Original metadata changed.") }
-        let manager = FileManager.default
-        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
         let temp = folder.appendingPathComponent(".\(UUID()).partial")
         try Data().write(to: temp, options: .withoutOverwriting)
         defer { try? manager.removeItem(at: temp) }
@@ -248,6 +282,7 @@ final class FujiPTP {
                 throw CameraFault.invalid("Invalid JPEG transfer.")
             }
             try file.write(contentsOf: data)
+            if offset == 0, data.count < original.size { firstChunk?(data) }
             offset += UInt32(data.count)
             await progress(offset, original.size)
         }
@@ -255,6 +290,19 @@ final class FujiPTP {
         try file.close()
         try await set(0xd226, 0)
         try Task.checkCancellation()
+        if forFocus {
+            let target = folder.appendingPathComponent("\(UUID()).jpg")
+            try manager.moveItem(at: temp, to: target)
+            focused = (expected, target, original.size)
+            return target
+        }
+        return try publish(temp, metadata: original, into: folder)
+    }
+
+    private func publish(_ temp: URL, metadata original: FrameInfo, into folder: URL) throws -> URL {
+        try Task.checkCancellation()
+        let handle = original.handle
+        let manager = FileManager.default
         let safe = original.filename.utf8.allSatisfy {
             (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46, 95].contains($0)
         } && original.filename.lowercased().hasSuffix(".jpg")
@@ -269,6 +317,7 @@ final class FujiPTP {
     }
 
     func finish() async {
+        clearFocus()
         _ = try? await request(0x1003)
         stream.close()
     }

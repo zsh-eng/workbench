@@ -412,6 +412,10 @@ private struct Badge: View {
               let image = await GalleryRaster.shared.load(key), !Task.isCancelled else { return nil }
         let original = UIImage(cgImage: image)
         guard let edit else { return original }
+        return await applying(edit, to: original)
+    }
+
+    func applying(_ edit: Crop, to original: UIImage) async -> UIImage? {
         return await withCheckedContinuation { continuation in
             edits.addOperation { continuation.resume(returning: original.applying(edit)) }
         }

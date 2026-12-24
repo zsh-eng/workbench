@@ -4,6 +4,7 @@ struct GalleryManifest: Codable {
     let cameraState: Int
     let objectCount: Int
     let items: [GalleryItem]
+    var cameraID: UUID? = nil
 }
 
 struct GalleryItem: Codable, Identifiable, Hashable {
@@ -20,6 +21,7 @@ struct GalleryItem: Codable, Identifiable, Hashable {
     var generation: String?
     var previewError: String? = nil
     var orientation: Int? = nil
+    var storage: UInt32? = nil
 
     var id: String { localID ?? "legacy-\(handle)-\(filename)" }
     var hasPreview: Bool { !thumbnail.isEmpty }
@@ -28,7 +30,7 @@ struct GalleryItem: Codable, Identifiable, Hashable {
         handle == other.handle && filename == other.filename && !filename.isEmpty &&
         capturedAt == other.capturedAt && capturedAt.count >= 15 && size > 0 && size == other.size &&
         width == other.width && height == other.height && format == other.format &&
-        orientation == other.orientation && hasPreview
+        orientation == other.orientation && storage == other.storage && hasPreview
     }
 
     static func placeholder(handle: UInt32, generation: String) -> GalleryItem {

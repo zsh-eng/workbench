@@ -52,6 +52,30 @@ final class Roll: ObservableObject {
     private var queue: GalleryWorkQueue?
     private var gridVisible = Set<UInt32>()
     private var focused: UInt32?
+    @Published private(set) var fullPhoto: (id: String, url: URL)?
+    @Published private(set) var embedded: (id: String, image: CGImage)?
+    @Published private(set) var fetching: UInt32?
+    @Published private(set) var focusProgress = 0.0
+    var pendingOriginal: UInt32? { queue?.pendingOriginal }
+
+    func displayedDetail(_ item: GalleryItem) {
+        if focused == item.handle { trace?.mark(.detail_hit) }
+    }
+
+    func requestDetail(_ item: GalleryItem) {
+        guard live, !stopRequested, focused == item.handle, eligible(item),
+              fullPhoto?.id != item.id, fetching != item.handle, pendingOriginal != item.handle else { return }
+        objectWillChange.send()
+        queue?.pendingOriginal = item.handle
+        wake?.yield()
+    }
+
+    func cancelDetail() {
+        guard pendingOriginal != nil else { return }
+        objectWillChange.send()
+        queue?.pendingOriginal = nil
+    }
+
     private var index = [UInt32: Int]()
     private var verified = [UInt32: FrameInfo]()
     private var wake: AsyncStream<Void>.Continuation?
@@ -59,6 +83,7 @@ final class Roll: ObservableObject {
     private var saved = [URL]()
     private var previousBytes: UInt64 = 0
     private var stopRequested = false
+    private var cacheCameraID: UUID?
     private var cached = [GalleryItem]()
     private let cache = DispatchQueue(label: "FrameLink.index", qos: .utility)
     private var started = ContinuousClock.now
@@ -71,16 +96,17 @@ final class Roll: ObservableObject {
         #endif
         let url = Self.root.appendingPathComponent("gallery.json")
         Task {
-            let (items, positions, order) = await Task.detached(priority: .userInitiated) {
+            let (items, positions, order, cameraID) = await Task.detached(priority: .userInitiated) {
                 guard let data = try? Data(contentsOf: url),
                       let manifest = try? JSONDecoder().decode(GalleryManifest.self, from: data)
-                else { return ([GalleryItem](), [UInt32: Int](), [UInt32]()) }
+                else { return ([GalleryItem](), [UInt32: Int](), [UInt32](), Optional<UUID>.none) }
                 var handles = Set<UInt32>()
                 let items = manifest.items.filter { $0.hasPreview && handles.insert($0.handle).inserted }
                     .sorted { $0.capturedAt > $1.capturedAt }
-                return (items, Self.positions(items), items.map(\.handle))
+                return (items, Self.positions(items), items.map(\.handle), manifest.cameraID)
             }.value
             if !live && frames.isEmpty {
+                cacheCameraID = cameraID
                 index = positions; frames = items; handles = order; loaded = items.count
             }
             cacheReady = true
@@ -221,12 +247,22 @@ final class Roll: ObservableObject {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let (events, continuation) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
             wake = continuation
-            let (work, placeholders) = await Task.detached(priority: .userInitiated) {
+            let currentID = CameraLink.pairedID
+            let previous = trace.modeIsReconnect && currentID != nil && currentID == cacheCameraID ? frames : []
+            let (work, placeholders, reuse) = await Task.detached(priority: .userInitiated) {
+                var reuse: [UInt32: GalleryItem] = [:]
+                for item in previous where item.generation != nil && item.hasPreview && item.format == 0x3801 {
+                    reuse[item.handle] = item
+                }
+                // The first live preview is always fresh.
+                if let first = handles.first { reuse.removeValue(forKey: first) }
                 let generation = attempt.uuidString
                 return (GalleryWorkQueue(handles: handles),
-                        handles.map { GalleryItem.placeholder(handle: $0, generation: generation) })
+                        handles.map { GalleryItem.placeholder(handle: $0, generation: generation) }, reuse)
             }.value
             try Task.checkCancellation()
+            cacheCameraID = currentID
+            var prior = reuse
             queue = work
             index = work.positions
             frames = placeholders
@@ -249,20 +285,26 @@ final class Roll: ObservableObject {
                     if command.kind == .thumb {
                         deadline(30)
                         do {
-                            let (metadata, jpeg) = try await camera.preview(handle)
+                            let old = prior.removeValue(forKey: handle)
+                            let oldURL = old?.url
+                            let placeholder = frames[position]
+                            let (metadata, jpeg) = try await camera.preview(handle) { metadata in
+                                guard let old, let oldURL, old.matches(metadata.applying(to: placeholder)) else { return false }
+                                return FileManager.default.fileExists(atPath: oldURL.path)
+                            }
                             try Task.checkCancellation()
-                            guard jpeg.starts(with: [0xff, 0xd8]) else { throw CameraFault.response(0x100a, 0x2002) }
-                            let name = "\(handle).jpg"
-                            let url = directory.appendingPathComponent(name)
-                            try await Task.detached { try jpeg.write(to: url, options: .atomic) }.value
-                            try Task.checkCancellation()
-                            var item = frames[position]
-                            item.filename = metadata.filename
-                            item.capturedAt = metadata.capturedAt
-                            item.width = metadata.width; item.height = metadata.height
-                            item.format = metadata.format; item.size = UInt64(metadata.size)
-                            item.orientation = metadata.orientation
-                            item.thumbnail = path + "/" + name
+                            var item = metadata.applying(to: placeholder)
+                            if let jpeg {
+                                guard jpeg.starts(with: [0xff, 0xd8]) else { throw CameraFault.response(0x100a, 0x2002) }
+                                let name = "\(handle).jpg"
+                                let url = directory.appendingPathComponent(name)
+                                try await Task.detached { try jpeg.write(to: url, options: .atomic) }.value
+                                try Task.checkCancellation()
+                                item.thumbnail = path + "/" + name
+                            } else if let old {
+                                item.thumbnail = old.thumbnail
+                                trace.mark(.warm_preview)
+                            } else { throw CameraFault.invalid("Missing preview.") }
                             verified[handle] = metadata
                             frames[position] = item
                             cached.append(item); loaded += 1
@@ -275,14 +317,47 @@ final class Roll: ObservableObject {
                             frames[position].previewError = "Unavailable"
                             success = false
                         }
-                    } else if let metadata = verified[handle] {
+                    } else if command.kind == .focus, let metadata = verified[handle] {
                         deadline(300)
+                        let item = frames[position]
+                        fullPhoto = nil
+                        embedded = nil
+                        fetching = handle
+                        focusProgress = 0
+                        trace.mark(.focus_start)
+                        let url = try await camera.download(metadata, into: FileManager.default.temporaryDirectory, forFocus: true, firstChunk: { [weak self] bytes in
+                            Task.detached(priority: .userInitiated) { [weak self] in
+                                let image = DetailPreview.embedded(in: bytes, item: item)
+                                await self?.receiveEmbedded(image, for: item, attempt: attempt)
+                            }
+                        }) { [weak self] received, size in
+                            guard let self, self.token == attempt else { return }
+                            self.focusProgress = Double(received) / Double(size)
+                        }
+                        try Task.checkCancellation()
+                        fullPhoto = (item.id, url)
+                        fetching = nil
+                        trace.mark(.focus_ready, count: (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize)
+                        if let thumbnail = item.url {
+                            DetailPreview(item: item, thumbnail: thumbnail).store(original: url)
+                        }
+                    } else if command.kind == .download, let metadata = verified[handle] {
+                        deadline(300)
+                        let item = frames[position]
+                        var reused = false
                         phase("Importing \(saved.count + 1) of \(chosen.count)")
                         let folder = URL.documentsDirectory.appendingPathComponent("Originals")
-                        let url = try await camera.download(metadata, into: folder) { [weak self] received, size in
+                        let url = try await camera.download(metadata, into: folder, onSource: { local in
+                            reused = local
+                            trace.mark(local ? .reuse_start : .original_start)
+                        }) { [weak self] received, size in
                             self?.progress(attempt, received, size)
                         }
                         try Task.checkCancellation()
+                        trace.mark(.original_ready, count: Int(bytes - previousBytes))
+                        if !reused, let thumbnail = item.url {
+                            DetailPreview(item: item, thumbnail: thumbnail).store(original: url)
+                        }
                         if let edit = edits[handle] {
                             phase("Rendering edit \(saved.count + 1) of \(chosen.count)")
                             let source = EditSource(url: url, orientation: metadata.orientation, padded: false, edit: edit)
@@ -329,6 +404,12 @@ final class Roll: ObservableObject {
         }
     }
 
+    private func receiveEmbedded(_ image: CGImage?, for item: GalleryItem, attempt: UUID) {
+        guard token == attempt, fetching == item.handle, focused == item.handle else { return }
+        trace?.mark(image == nil ? .embedded_miss : .embedded_hit)
+        if let image { embedded = (item.id, image) }
+    }
+
     private func progress(_ attempt: UUID, _ received: UInt32, _ size: UInt32) {
         guard token == attempt, transfer != nil else { return }
         bytes = previousBytes + UInt64(received)
@@ -339,7 +420,7 @@ final class Roll: ObservableObject {
     private func checkpoint() {
         guard live, cached.count != publishedCount, !cached.isEmpty || frames.isEmpty else { return }
         publishedCount = cached.count
-        let snapshot = GalleryManifest(cameraState: 6, objectCount: frames.count, items: cached)
+        let snapshot = GalleryManifest(cameraState: 6, objectCount: frames.count, items: cached, cameraID: cacheCameraID)
         let target = Self.root.appendingPathComponent("gallery.json")
         cache.async { [log] in
             do { try JSONEncoder().encode(snapshot).write(to: target, options: .atomic) }
@@ -350,7 +431,7 @@ final class Roll: ObservableObject {
     func disconnect(force: Bool = false) {
         guard busy else { return }
         if connecting || transfer != nil { trace?.mark(.cancel) }
-        if force || connecting || transfer != nil {
+        if force || connecting || transfer != nil || fetching != nil {
             session?.cancel()
             reset()
         } else {
@@ -375,6 +456,7 @@ final class Roll: ObservableObject {
             handles = frames.map(\.handle)
         }
         queue = nil; gridVisible.removeAll(); focused = nil
+        fullPhoto = nil; embedded = nil; fetching = nil; focusProgress = 0
         selected = GalleryPicks(); verified.removeAll()
         connecting = false; live = false; transfer = nil; publishedCount = -1
         setupStep = nil
@@ -433,6 +515,8 @@ final class Roll: ObservableObject {
             }
             return
         }
+        cancelDetail()
+        cancelDetail()
         chosen = items.map(\.handle)
         saved = []; bytes = 0; previousBytes = 0; transfer = 0
         trace?.mark(.download, count: chosen.count)
@@ -451,5 +535,18 @@ extension GalleryItem {
         let parts = capturedAt.split(separator: "T")
         guard parts.count == 2, parts[0].count == 8, parts[1].count >= 4 else { return "—" }
         return "\(parts[0].suffix(2)).\(parts[0].dropFirst(4).prefix(2)).\(parts[0].prefix(4))   \(parts[1].prefix(2)):\(parts[1].dropFirst(2).prefix(2))"
+    }
+}
+
+private extension FrameInfo {
+    func applying(to placeholder: GalleryItem) -> GalleryItem {
+        var item = placeholder
+        item.filename = filename
+        item.capturedAt = capturedAt
+        item.width = width; item.height = height
+        item.format = format; item.size = UInt64(size)
+        item.storage = storage
+        item.orientation = orientation
+        return item
     }
 }

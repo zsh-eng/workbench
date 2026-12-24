@@ -133,7 +133,30 @@ private final class CameraScript: CameraStream {
         precondition(updates == [1048576, UInt32(content.count)] && script.writes == [0,2,0])
         let second = try await ptp.download(info, into: folder) { _,_ in }
         precondition(first != second)
+        let (checked, cached) = try await ptp.preview(7) { $0 == info }
+        precondition(checked == info && cached == nil && script.ops.last == 0x1008)
+        let (_, refreshed) = try await ptp.preview(42) { $0 == info }
+        precondition(refreshed != nil && script.ops.suffix(2) == [0x1008, 0x100a])
+        let privateFolder = traceFolder.appendingPathComponent("focus")
+        var prefixes = [Data]()
+        let focused = try await ptp.download(info, into: privateFolder, forFocus: true,
+            firstChunk: { prefixes.append($0) }) { _, _ in }
+        precondition(prefixes == [CameraScript.file.prefix(1_048_576)])
+        let before = script.ops.count
+        let reused = try await ptp.download(info, into: folder) { received, total in
+            precondition(received == total && total == CameraScript.file.count)
+        }
+        precondition(script.ops.dropFirst(before).elementsEqual([0x1008]), "Expected only a live metadata check")
+        let reusedBytes = try Data(contentsOf: reused)
+        precondition(reusedBytes == CameraScript.file)
+        try FileManager.default.removeItem(at: reused)
+        // A purged cache file must fall back to the normal verified transfer.
+        try FileManager.default.removeItem(at: focused)
+        let restored = try await ptp.download(info, into: privateFolder, forFocus: true) { _,_ in }
+        precondition(script.offsets.count == 8)
         await ptp.finish()
+        precondition(!FileManager.default.fileExists(atPath: restored.path))
+        print("PASS: verified warm previews, one first-chunk callback, local import reuse, eviction and cleanup")
         for failure in ["changed", "short", "transaction"] {
             let script = CameraScript()
             let client = FujiPTP(script)

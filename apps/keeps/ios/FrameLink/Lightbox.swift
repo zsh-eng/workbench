@@ -8,6 +8,8 @@ struct Lightbox: View {
     @State private var controls = true
     @State private var zoomed = false
     @State private var editor: GalleryItem?
+    @AppStorage("autoDetail") private var autoDetail = true
+    @State private var detail: (id: String, image: UIImage)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduced
     private var position: UInt32 { page ?? request.id }
@@ -31,7 +33,7 @@ struct Lightbox: View {
                         ZStack {
                             if let frame = roll.frame(handle) {
                                 LightboxPage(item: frame, edit: roll.edits[handle], active: handle == position,
-                                             zoomed: $zoomed) {
+                                             detail: detail?.id == frame.id ? detail?.image : nil, zoomed: $zoomed) {
                                     withAnimation(reduced ? nil : .easeOut(duration: 0.18)) { controls.toggle() }
                                 }
                             }
@@ -70,10 +72,22 @@ struct Lightbox: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(item.stamp).font(.subheadline.bold())
-                                    Text(roll.edits[position] == nil ? "Camera preview" : "Edited preview")
+                                    Text(status(item))
                                         .font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.7))
                                 }
                                 Spacer()
+                                if roll.live && roll.transfer == nil {
+                                    Menu {
+                                        Toggle("Auto HD", isOn: $autoDetail)
+                                        Button("Load original") { roll.requestDetail(item) }
+                                            .disabled(!roll.eligible(item) || roll.fullPhoto?.id == item.id ||
+                                                      roll.fetching == position || roll.pendingOriginal == position)
+                                    } label: {
+                                        Text("HD").font(.caption.bold()).padding(5)
+                                            .background(.white.opacity(autoDetail ? 0.24 : 0.08), in: .rect(cornerRadius: 6))
+                                            .frame(width: 44, height: 46)
+                                    }.accessibilityLabel("HD preview settings")
+                                }
                                 if roll.eligible(item) {
                                     let number = roll.selected[position]
                                     Button { roll.toggle(item) } label: {
@@ -103,11 +117,57 @@ struct Lightbox: View {
             roll.focus(handle)
             zoomed = false
         }
+        .task(id: item?.url) {
+            detail = nil
+            guard let item, let thumbnail = item.url, roll.fullPhoto?.id != item.id else { return }
+            if let cached = await DetailPreview(item: item, thumbnail: thumbnail).cached(),
+               !Task.isCancelled, roll.fullPhoto?.id != item.id {
+                detail = (item.id, UIImage(cgImage: cached))
+                roll.displayedDetail(item)
+            }
+        }
+        .task(id: roll.fullPhoto?.id == item?.id ? roll.fullPhoto?.url : nil) {
+            guard let item, let full = roll.fullPhoto, full.id == item.id else { return }
+            let key = RasterKey(url: full.url, pixels: 3072, orientation: item.orientation, padded: false)
+            if let original = await GalleryRaster.shared.load(key), !Task.isCancelled {
+                detail = (item.id, UIImage(cgImage: original))
+            }
+        }
+        .onChange(of: roll.embedded?.id) { _, _ in
+            if let preview = roll.embedded, preview.id == item?.id, detail?.id != preview.id {
+                detail = (preview.id, UIImage(cgImage: preview.image))
+            }
+        }
+        .task(id: DetailRequest(id: item?.id, ready: item?.hasPreview == true && roll.live &&
+                                roll.transfer == nil && editor == nil && autoDetail, zoom: zoomed)) {
+            guard let item, autoDetail, editor == nil, roll.live, roll.eligible(item) else { return }
+            try? await Task.sleep(for: .milliseconds(zoomed ? 160 : 850))
+            guard !Task.isCancelled, zoomed || detail?.id != item.id else { return }
+            roll.requestDetail(item)
+        }
+        .onChange(of: autoDetail) { _, enabled in if !enabled { roll.cancelDetail() } }
         .onDisappear { roll.focus(nil) }
         .onChange(of: roll.live) { _, active in if !active { dismiss() } }
         .fullScreenCover(item: $editor, onDismiss: { roll.focus(position) }) { frame in
-            EditLoader(roll: roll, item: frame)
+            EditLoader(roll: roll, item: frame, detail: detail?.id == frame.id ? detail?.image : nil)
         }
+    }
+
+    private struct DetailRequest: Equatable {
+        let id: String?
+        let ready: Bool
+        let zoom: Bool
+    }
+
+    private func status(_ item: GalleryItem) -> String {
+        if item.previewError != nil { return "Preview unavailable" }
+        if !item.hasPreview { return "Loading preview…" }
+        if roll.edits[position] != nil { return "Edited preview" }
+        if roll.fullPhoto?.id == item.id { return "Full JPEG" }
+        if roll.fetching == position { return "Loading HD · \(Int(roll.focusProgress * 100))%" }
+        if roll.pendingOriginal == position { return "HD queued" }
+        if detail?.id == item.id { return "HD preview" }
+        return "Camera preview"
     }
 
     private func strip(_ list: [UInt32], around offset: Int) -> some View {
@@ -136,6 +196,7 @@ struct Lightbox: View {
 private struct EditLoader: View {
     @ObservedObject var roll: Roll
     let item: GalleryItem
+    let detail: UIImage?
     @State private var image: UIImage?
     @State private var failed = false
     @Environment(\.dismiss) private var dismiss
@@ -147,31 +208,44 @@ private struct EditLoader: View {
                 VStack { Text("Preview unavailable"); Button("Close") { dismiss() } }
             } else { ProgressView() }
         }.task {
-            image = await Decoder.shared.photo(item, edit: nil)
+            if let detail { image = detail }
+            else { image = await Decoder.shared.photo(item, edit: nil) }
             failed = image == nil
         }.preferredColorScheme(.dark)
     }
 }
 
 private struct LightboxPage: View {
+    private struct PageKey: Equatable {
+        let render: RenderKey
+        let source: ObjectIdentifier?
+    }
     let item: GalleryItem
     let edit: Crop?
     let active: Bool
+    let detail: UIImage?
     @Binding var zoomed: Bool
     let toggleControls: () -> Void
     @State private var image: UIImage?
     @State private var unavailable = false
     var body: some View {
         ZStack {
-            if let image {
+            if let image = (edit == nil ? detail : nil) ?? image {
                 ZoomPhoto(image: image, active: active, zoomed: $zoomed, toggleControls: toggleControls)
                     .accessibilityLabel(item.filename)
             } else if unavailable || item.previewError != nil {
                 Label("Preview unavailable", systemImage: "photo.badge.exclamationmark")
             } else { Color.clear }
-        }.task(id: RenderKey(url: item.url, edit: edit)) {
+        }.task(id: PageKey(render: RenderKey(url: item.url, edit: edit), source: detail.map(ObjectIdentifier.init))) {
             guard item.hasPreview else { return }
-            let result = await Decoder.shared.photo(item, edit: edit)
+            let result: UIImage?
+            if let detail, let edit {
+                result = await Decoder.shared.applying(edit, to: detail)
+            } else if detail != nil {
+                return
+            } else {
+                result = await Decoder.shared.photo(item, edit: edit)
+            }
             guard !Task.isCancelled else { return }
             image = result
             unavailable = result == nil
@@ -209,7 +283,8 @@ private struct ZoomPhoto: UIViewRepresentable {
     func updateUIView(_ view: PhotoScroll, context: Context) {
         context.coordinator.parent = self
         if view.photo.image !== image || !active {
-            view.setZoomScale(1, animated: false)
+            // The fitted geometry is unchanged when a sharper copy arrives.
+            if !active || view.photo.image == nil { view.setZoomScale(1, animated: false) }
             view.photo.image = image
             view.setNeedsLayout()
         }
