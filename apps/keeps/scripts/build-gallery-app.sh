@@ -26,6 +26,9 @@ xcrun swiftc \
     -swift-version 5 -O -target "$(uname -m)-apple-macos13" \
     -parse-as-library \
     -module-cache-path "$build_dir/swift-module-cache" \
+    -D FRAME_LINK_GALLERY \
+    -framework CoreBluetooth \
+    "$repo_root/tools/fuji-bt-probe/FujiUUID.swift" \
     -framework AppKit \
     -framework Foundation \
     -framework SwiftUI \

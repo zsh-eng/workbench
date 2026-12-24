@@ -31,6 +31,8 @@ private struct Pill: View {
 }
 
 private struct CameraRail: View {
+    @StateObject private var nearby = NearbyCamera()
+    @Environment(\.scenePhase) private var scene
     @ObservedObject var roll: GalleryController
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var step: CameraGuide?
@@ -76,6 +78,7 @@ private struct CameraRail: View {
         }
         if roll.isConnected { return "X-T30 III  ·  Camera Wi-Fi" }
         if needsPair { return "Pair once to browse over camera Wi-Fi." }
+        if nearby.detected { return "Nearby over Bluetooth · Check camera power before connecting." }
         return "Turn on your camera. Connecting may pause internet access."
     }
     private var label: String {
@@ -172,6 +175,11 @@ private struct CameraRail: View {
             }.help("Show local connection timings in Finder").padding(.bottom, 12)
         }
         .frame(width: 288)
+        .task(id: scene == .active && !roll.hasLiveProcess && roll.hasPairing) {
+            if scene == .active && !roll.hasLiveProcess && roll.hasPairing {
+                await nearby.check(roll.pairedIdentifier())
+            }
+        }
         .background(Palette.paper)
         .clipped()
         .animation(reduced ? nil : .easeOut(duration: 0.2), value: step)

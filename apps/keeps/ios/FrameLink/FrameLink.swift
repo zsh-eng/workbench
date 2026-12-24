@@ -32,6 +32,8 @@ struct Inspection: Identifiable {
 }
 
 private struct ContactSheet: View {
+    @StateObject private var nearby = NearbyCamera()
+    @Environment(\.scenePhase) private var scene
     @ObservedObject var roll: Roll
     @AppStorage("gridColumns") private var columns = 3
     @State private var picks = false
@@ -113,6 +115,11 @@ private struct ContactSheet: View {
                 .navigationTransition(.zoom(sourceID: destination ?? request.id, in: transition))
         }
         .sheet(item: $roll.exports) { ShareSheet(urls: $0.urls) }
+        .task(id: scene == .active && !roll.busy && !roll.isReplay) {
+            if scene == .active && !roll.busy && !roll.isReplay {
+                await nearby.check(CameraLink.pairedID)
+            }
+        }
         .sheet(isPresented: $showInfo, onDismiss: roll.clearSetupError) {
             CameraSetup(roll: roll)
                 .presentationDetents([.height(530), .large])
@@ -133,6 +140,7 @@ private struct ContactSheet: View {
             return "\(roll.loaded) of \(roll.handles.count) previews"
         }
         if roll.busy { return roll.state }
+        if nearby.detected { return "Nearby over Bluetooth" }
         return roll.handles.isEmpty ? "Offline" : "Cached previews"
     }
 

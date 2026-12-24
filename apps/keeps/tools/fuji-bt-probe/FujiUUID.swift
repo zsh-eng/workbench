@@ -36,3 +36,54 @@ enum FujiUUID {
     // exposed by the camera, but XApp 2.7.6 does not write it in this flow.
     static let functionLaunchRequest = CBUUID(string: "600655e6-3637-42f1-8fb2-44efc5c63b13")
 }
+
+#if os(iOS) || FRAME_LINK_GALLERY
+import Combine
+import Foundation
+
+/// A short hint on foreground entry. An advertisement can outlive the
+/// camera's power switch, so this never starts a connection or blocks one.
+@MainActor
+final class NearbyCamera: NSObject, ObservableObject, @preconcurrency CBCentralManagerDelegate {
+    @Published private(set) var detected = false
+    private var manager: CBCentralManager?
+    private var target: UUID?
+
+    func check(_ identifier: UUID?) async {
+        #if !targetEnvironment(simulator)
+        guard !Task.isCancelled, let identifier, CBManager.authorization == .allowedAlways else { return }
+        manager?.delegate = nil
+        if manager?.isScanning == true { manager?.stopScan() }
+        detected = false
+        target = identifier
+        let central = CBCentralManager(delegate: self, queue: nil,
+                                      options: [CBCentralManagerOptionShowPowerAlertKey: false])
+        manager = central
+        do {
+            try await Task.sleep(nanoseconds: 3_000_000_000)
+            guard manager === central else { return }
+            central.delegate = nil
+            if central.isScanning { central.stopScan() }
+            if detected { try await Task.sleep(nanoseconds: 12_000_000_000) }
+        } catch {}
+        guard manager === central else { return }
+        central.delegate = nil
+        if central.isScanning { central.stopScan() }
+        manager = nil
+        detected = false
+        #endif
+    }
+
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        guard central === manager, central.state == .poweredOn, !detected else { return }
+        central.scanForPeripherals(withServices: [FujiUUID.secureAdvertised])
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+                        advertisementData: [String: Any], rssi: NSNumber) {
+        guard central === manager, peripheral.identifier == target else { return }
+        central.stopScan()
+        detected = true
+    }
+}
+#endif

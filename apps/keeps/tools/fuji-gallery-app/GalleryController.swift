@@ -72,6 +72,13 @@ final class GalleryController: ObservableObject {
     private var selectable = 0
     var hasLiveProcess: Bool { runToken != nil }
 
+    func pairedIdentifier() -> UUID? {
+        struct Pairing: Decodable { let peripheralIdentifier: UUID }
+        guard hasPairing, !isDemo, testWorker == nil,
+              let data = try? Data(contentsOf: pairingURL) else { return nil }
+        return try? JSONDecoder().decode(Pairing.self, from: data).peripheralIdentifier
+    }
+
     init(demo: Bool = CommandLine.arguments.contains("--demo"), storageURL: URL? = nil,
          testWorker: URL? = nil, testScenario: String = "normal") {
         isDemo = demo
