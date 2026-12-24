@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "noEmit": true, "types": ["node"] },
+  "include": ["src/opfs", "lab", "test/dst.test.ts", "test/opfs.test.ts"]
+}

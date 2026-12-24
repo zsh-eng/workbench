@@ -1,0 +1,14 @@
+{
+  "seed": 1,
+  "runs": 10000,
+  "steps": 150,
+  "events": 2380034,
+  "writes": 536401,
+  "torn": 78606,
+  "lost": 513481,
+  "duplicates": 67809,
+  "restarts": 120107,
+  "partitions": 120345,
+  "stale": 38261,
+  "head": 248869
+}

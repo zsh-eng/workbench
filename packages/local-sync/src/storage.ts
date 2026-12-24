@@ -113,6 +113,9 @@ export interface SyncStorage<Prepared> {
   applyRemoteRecords(
     prepared: Prepared,
     localDeviceId: string,
+    /** Full, non-final pages only. An adapter can persist this with rows
+     * and resume a partial restore without declaring bootstrap complete. */
+    resumeCursor?: number,
   ): Promise<SyncApplyResult>;
   reconcilePushResults(
     sent: readonly SyncPushChange[],

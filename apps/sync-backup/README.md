@@ -17,6 +17,7 @@ bun run wb tree
 bun run wb status
 bun run wb db path
 bun run wb db schema --table records
+bun run wb db verify-replica --namespace reader --json
 bun run wb snapshot create
 bun run wb snapshot list
 bun run wb snapshot verify <id>
@@ -438,3 +439,17 @@ Review: this guide, `src/cli.ts`, `src/sync.ts`, `src/store.ts`,
 device-auth routes/tests and `src/cli-links.ts`.
 
 See [verified live timings](BENCHMARKS.md) for measured results.
+
+## Verify local records in the shared replica engine
+
+Run `bun run wb db verify-replica` on an existing mirror. Omit `--namespace`
+to check all stored scopes. The command uses a read-only SQLite transaction
+and private temporary files unlinked before the first write. It loads the
+local records, compacts them, drops the cache and verifies each field against
+SQLite. See the [rollout guide](../../packages/local-sync/docs/ROLLOUT.md).
+
+This offline check covers the records present in the mirror. A partial
+mirror can pass. It does not check remote completeness or file contents.
+It never promotes a cursor or replaces the SQLite mirror. Allow temporary
+space for both the log and snapshot. SQLite still provides SQL queries,
+transactional snapshots and the backup catalog.

@@ -60,6 +60,7 @@ Usage: wb <command> [options]
   watch install                 Install the KeepAlive macOS watch LaunchAgent
   watch status                  Show the watch LaunchAgent and log paths
   watch uninstall               Remove the watch LaunchAgent; retain local data
+  db verify-replica             Rebuild and compare a temporary copy offline
   db path                       Print the SQLite path
   db schema [--table NAME]       Print physical SQLite schema
   spaced build                  Fold Spaced records into spaced.sqlite (offline):
@@ -204,7 +205,7 @@ async function main() {
           : command === "namespace" || command === "table"
             ? sub === "list"
             : command === "db"
-              ? ["path", "schema"].includes(sub)
+              ? ["path", "schema", "verify-replica"].includes(sub)
               : command === "snapshot"
                 ? ["create", "list", "verify"].includes(sub)
                 : command === "arctic"
@@ -215,9 +216,10 @@ async function main() {
                         command,
                       ) && !sub;
   if (!known) throw Error("Unknown command. Run wb --help.");
-  if (v.namespace && !["sync", "table", "tree", "watch"].includes(command))
+  const verifyReplica = command === "db" && sub === "verify-replica";
+  if (v.namespace && !verifyReplica && !["sync", "table", "tree", "watch"].includes(command))
     throw Error(
-      "--namespace is only valid for sync, table list, tree, and watch",
+      "--namespace is only valid for sync, table list, tree, watch and db verify-replica",
     );
   const watchCmd = command === "watch" && !sub;
   const watchInstall = command === "watch" && sub === "install";
@@ -299,6 +301,14 @@ async function main() {
     throw Error("--table requires exactly one --namespace");
   if (v.namespace?.some((n) => !NAMESPACES.includes(n)))
     throw Error(`Supported namespaces: ${NAMESPACES.join(", ")}`);
+  if (verifyReplica) {
+    const { verifyMirror } = await import("./verify-replica");
+    const results = await verifyMirror(directory, v.namespace);
+    print(json ? results : table(results.map(({ namespace, checked, tombstones, before, after, openMs }) => ({
+      namespace, verified: checked, tombstones, logBytes: before, indexedBytes: after, openMs: openMs.toFixed(2),
+    }))), json);
+    return;
+  }
   if (command === "schedule") {
     print(schedule(sub, origin, directory), json);
     return;

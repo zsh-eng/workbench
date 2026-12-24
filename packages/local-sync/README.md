@@ -7,14 +7,24 @@ client receives its own storage adapter, transport, and durable state store.
 [Engine decisions and evidence](docs/ENGINE.md) covers the request budget,
 IndexedDB benchmark, connection plan and deterministic fault replay.
 
+[OPFS and deterministic simulation](docs/OPFS.md) covers the opt-in storage
+experiment, failure replay and Bun AOT. [Scale tests](docs/SCALE.md) cover
+indexed startup and sync budgets for 500k and 1M rows. Read the
+[account and limits proposal](docs/PRODUCT.md) before integrating an app.
+
+[Adoption guide](docs/ROLLOUT.md) covers the typed session API, Reader
+handoff checks, the offline CLI verifier and deployment gates.
+
 ## Entry points
 
-| Import                      | Responsibility                                   | Additional peers              |
-| --------------------------- | ------------------------------------------------ | ----------------------------- |
-| `@zsh-eng/local-sync`       | Protocol, clock, state store, sync engine        | None                          |
-| `@zsh-eng/local-sync/dexie` | Local mutation capture and atomic reconciliation | `dexie`                       |
-| `@zsh-eng/local-sync/hono`  | Authenticated routes and compacted D1 storage    | `hono`, `@hono/zod-validator` |
-| `@zsh-eng/local-sync/react` | Status and sync history hooks                    | `react`                       |
+| Import                            | Responsibility                                      | Additional peers              |
+| --------------------------------- | --------------------------------------------------- | ----------------------------- |
+| `@zsh-eng/local-sync`             | Protocol, clock, state store, sync engine           | None                          |
+| `@zsh-eng/local-sync/dexie`       | Local mutation capture and atomic reconciliation    | `dexie`                       |
+| `@zsh-eng/local-sync/hono`        | Authenticated routes and compacted D1 storage       | `hono`, `@hono/zod-validator` |
+| `@zsh-eng/local-sync/react`       | Status and sync history hooks                       | `react`                       |
+| `@zsh-eng/local-sync/opfs`        | Scoped replicas, typed tables and copy verification | None                          |
+| `@zsh-eng/local-sync/opfs/worker` | Worker installation and file adapter                | None                          |
 
 The package depends on Zod. Adapter peers are optional for consumers that use
 only the core. The package ships ESM JavaScript and TypeScript declarations.

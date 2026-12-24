@@ -47,28 +47,16 @@ for (const variant of ["reader-desktop", "reader-mobile", "spaced"] as const) {
     if (spaced) {
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
       await expect(page.getByRole("dialog")).toBeVisible();
-    } else {
-      await expect(page.getByText("Your library is empty")).toBeVisible({
-        timeout: 30_000,
-      });
-      await page
-        .getByRole("button", {
-          name:
-            variant === "reader-mobile" ? "Open navigation" : "Toggle sidebar",
-          exact: true,
-        })
-        .click();
     }
-    const signIn = page.getByRole("button", {
-      name: spaced ? "Continue with Google" : "Sign in with Google",
-      exact: true,
-    });
+    const signIn = spaced
+      ? page.getByRole("button", { name: "Continue with Google", exact: true })
+      : page
+          .locator("header")
+          .getByRole("button", { name: "Sign in", exact: true });
     await signIn.click();
     await expect(
       page.getByText(
-        spaced
-          ? "Google sign-in unavailable"
-          : "Could not sign in with Google.",
+        spaced ? "Google sign-in unavailable" : "Couldn’t sign in with Google.",
         { exact: true },
       ),
     ).toBeVisible();

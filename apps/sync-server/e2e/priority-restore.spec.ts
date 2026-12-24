@@ -114,7 +114,9 @@ test("a new device shows the books from the priority pull, and a delete in the f
     bootstrapped: false,
   });
   const island = page.locator(".ba-island-slot");
-  await expect(island.getByRole("status")).toHaveText("Restoring your library…");
+  await expect(island.getByRole("status")).toHaveText(
+    "Restoring your library…",
+  );
   await expect(page.locator(".ba-island")).toHaveText(
     /^Restoring library\s*3 books$/,
   );
@@ -123,7 +125,9 @@ test("a new device shows the books from the priority pull, and a delete in the f
   await account.deleteBook(2);
   release();
   await expect
-    .poll(async () => (await syncState(page))?.bootstrapped, { timeout: 30_000 })
+    .poll(async () => (await syncState(page))?.bootstrapped, {
+      timeout: 30_000,
+    })
     .toBe(true);
   await expect(bookLink(page, "Cedar")).toHaveCount(0);
   await expect(bookLink(page, "Alder")).toBeVisible();
@@ -158,7 +162,10 @@ test("a server without the prefix filter restores with a plain pull", async ({
     await route.fulfill({
       status: 400,
       contentType: "application/json",
-      headers: { "Access-Control-Allow-Origin": app, "Access-Control-Allow-Credentials": "true" },
+      headers: {
+        "Access-Control-Allow-Origin": app,
+        "Access-Control-Allow-Credentials": "true",
+      },
       body: '{"success":false}',
     });
   });
@@ -166,8 +173,136 @@ test("a server without the prefix filter restores with a plain pull", async ({
   await page.goto(app);
   for (const title of BOOKS) await expect(bookLink(page, title)).toBeVisible();
   await expect
-    .poll(async () => (await syncState(page))?.bootstrapped, { timeout: 30_000 })
+    .poll(async () => (await syncState(page))?.bootstrapped, {
+      timeout: 30_000,
+    })
     .toBe(true);
   expect(refused).toBe(1);
   await context.close();
+});
+
+test("Reader restores into OPFS, reopens an offline edit and returns to the IndexedDB client", async ({
+  context,
+  page,
+}) => {
+  await seed(context);
+  // Keep the real loopback document origin. Start only the new adapter
+  // until we are ready to verify the legacy app on a fresh page.
+  await page.route("**/src/main.tsx*", (route) => route.abort());
+  await page.goto(app);
+  const scope = await (
+    await context.request.get(reader + "/sync/v3/state", {
+      headers: { Origin: app },
+    })
+  ).json();
+  const modulePath = "/src/lib/sync-v2/replica.ts";
+  const restored = await page.evaluate(
+    async ({ scope, modulePath }) => {
+      const { openReaderReplica } = await import(modulePath);
+      const library = await openReaderReplica({ scope, activate: 0 });
+      const phases: string[] = [];
+      try {
+        await library.sync({
+          pullOnly: true,
+          observer: {
+            pulled({ priority }: { priority: boolean }) {
+              phases.push(priority ? "priority" : "full");
+            },
+            pushed() {
+              throw Error("unexpected push");
+            },
+          },
+        });
+        await library.compact();
+        return { stats: await library.stats(), phases };
+      } finally {
+        library.close();
+      }
+    },
+    { scope, modulePath },
+  );
+  expect(restored.stats).toMatchObject({
+    rows: 603,
+    pending: 0,
+    bootstrapped: true,
+  });
+  expect(restored.phases[0]).toBe("priority");
+  expect(restored.phases).toContain("full");
+  const handle = await page.evaluateHandle(
+    async ({ scope, modulePath }) => {
+      const { openReaderReplica } = await import(modulePath);
+      return openReaderReplica({ scope });
+    },
+    { scope, modulePath },
+  );
+  await context.setOffline(true);
+  try {
+    const pending = await handle.evaluate(async (library) => {
+      const books = library.table("books");
+      const { row, version } = await books.get("priority-book-0");
+      await library.commit([
+        books.edit({ ...row, title: "Offline Alder" }, version),
+      ]);
+      return (await library.stats()).pending;
+    });
+    expect(pending).toBe(1);
+  } finally {
+    await handle.evaluate((library) => library.close());
+    await handle.dispose();
+    await context.setOffline(false);
+  }
+  await page.reload();
+  const replay = await page.evaluate(
+    async ({ scope, modulePath }) => {
+      const { openReaderReplica } = await import(modulePath);
+      const library = await openReaderReplica({ scope });
+      try {
+        const before = await library.stats();
+        const pass = await library.sync();
+        return { before, pass, after: await library.stats() };
+      } finally {
+        library.close();
+      }
+    },
+    { scope, modulePath },
+  );
+  expect(replay.before.pending).toBe(1);
+  expect(replay.pass.pushed).toBe(1);
+  expect(replay.after.pending).toBe(0);
+  // The normal app restores only from the local test server. No OPFS
+  // module or shared in-memory state is involved in this projection.
+  await page.unroute("**/src/main.tsx*");
+  await page.goto(app);
+  await expect(bookLink(page, "Offline Alder")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect
+    .poll(async () => (await syncState(page))?.bootstrapped)
+    .toBe(true);
+  const audit = await page.evaluate(
+    async ({ modulePath, scope }) => {
+      const auditModule = "/src/lib/sync-v2/replica-audit.ts";
+      const { auditReaderReplica } = await import(auditModule);
+      const { openReaderReplica } = await import(modulePath);
+      const library = await openReaderReplica({ scope });
+      try {
+        await library.sync({ pullOnly: true });
+        const result = await auditReaderReplica(library);
+        const books = library.table("books");
+        const { row, version } = await books.get("priority-book-0");
+        await library.commit([
+          books.edit({ ...row, title: "Unsent" }, version),
+        ]);
+        const blocked = await auditReaderReplica(library).then(
+          () => false,
+          (error: Error) => error.message.includes("Pending"),
+        );
+        return { ...result, blocked };
+      } finally {
+        library.close();
+      }
+    },
+    { modulePath, scope },
+  );
+  expect(audit).toEqual({ checked: 603, blocked: true });
 });

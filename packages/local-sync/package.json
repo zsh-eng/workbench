@@ -24,12 +24,22 @@
     "./react": {
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js"
+    },
+    "./opfs": {
+      "types": "./dist/opfs/index.d.ts",
+      "import": "./dist/opfs/index.js"
+    },
+    "./opfs/worker": {
+      "types": "./dist/opfs/worker.d.ts",
+      "import": "./dist/opfs/worker.js"
     }
   },
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
-    "prepack": "bun run build"
+    "prepack": "bun run build",
+    "simulate": "bun lab/run.ts",
+    "check:lab": "tsc -p tsconfig.lab.json"
   },
   "dependencies": {
     "zod": "4.3.6"

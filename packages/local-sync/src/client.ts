@@ -193,6 +193,7 @@ export class SyncClient<Prepared> {
       const result = await this.storage.applyRemoteRecords(
         preparedRecords,
         state.deviceId,
+        validResponse.hasMore ? validResponse.cursor : undefined,
       );
       pulled += result.applied;
       skipped += result.skipped;
@@ -319,6 +320,7 @@ export class SyncClient<Prepared> {
             const result = await this.storage.applyRemoteRecords(
               prepared,
               deviceId,
+              !prefixes && page.hasMore ? page.cursor : undefined,
             );
             check();
             pulled += result.applied;

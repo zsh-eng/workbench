@@ -1,0 +1,230 @@
+{
+  "desktop": [
+    {
+      "browserName": "chromium",
+      "total": 1000000,
+      "version": 1141,
+      "samples": [
+        {
+          "phase": "log",
+          "before": 491637441,
+          "after": 431628159,
+          "indexBytes": 2559719,
+          "reclaimed": true,
+          "tailFrames": 626,
+          "elapsed": 5948,
+          "count": 636,
+          "p50": 2.1999998092651367,
+          "p99": 27.800000190734863,
+          "worst": 42.19999980926514
+        },
+        {
+          "phase": "indexed",
+          "before": 431956287,
+          "after": 431574838,
+          "indexBytes": 2559709,
+          "reclaimed": true,
+          "tailFrames": 490,
+          "elapsed": 4993.800000190735,
+          "count": 505,
+          "p50": 2.799999713897705,
+          "p99": 21.300000190734863,
+          "worst": 161.09999990463257
+        }
+      ]
+    },
+    {
+      "browserName": "webkit",
+      "total": 1000000,
+      "version": 1048,
+      "samples": [
+        {
+          "phase": "log",
+          "before": 491629665,
+          "after": 431623004,
+          "indexBytes": 2559719,
+          "reclaimed": true,
+          "tailFrames": 613,
+          "elapsed": 5024.000000000002,
+          "count": 623,
+          "p50": 2,
+          "p99": 8,
+          "worst": 30
+        },
+        {
+          "phase": "indexed",
+          "before": 431901596,
+          "after": 431543611,
+          "indexBytes": 2559709,
+          "reclaimed": true,
+          "tailFrames": 412,
+          "elapsed": 3449,
+          "count": 425,
+          "p50": 1,
+          "p99": 14,
+          "worst": 25.00000000000182
+        }
+      ]
+    },
+    {
+      "browserName": "chromium",
+      "total": 1000000,
+      "version": 1163,
+      "samples": [
+        {
+          "phase": "log",
+          "before": 491627073,
+          "after": 431621807,
+          "indexBytes": 2559719,
+          "reclaimed": true,
+          "tailFrames": 610,
+          "elapsed": 6021.700000286102,
+          "count": 615,
+          "p50": 2.200000286102295,
+          "p99": 22.59999990463257,
+          "worst": 269.90000009536743
+        },
+        {
+          "phase": "indexed",
+          "before": 431980247,
+          "after": 431595175,
+          "indexBytes": 2559709,
+          "reclaimed": true,
+          "tailFrames": 541,
+          "elapsed": 5374.799999713898,
+          "count": 548,
+          "p50": 2.5999999046325684,
+          "p99": 20.699999809265137,
+          "worst": 26
+        }
+      ]
+    },
+    {
+      "browserName": "webkit",
+      "total": 1000000,
+      "version": 1148,
+      "samples": [
+        {
+          "phase": "log",
+          "before": 491684097,
+          "after": 431655961,
+          "indexBytes": 2559719,
+          "reclaimed": true,
+          "tailFrames": 696,
+          "elapsed": 5921,
+          "count": 710,
+          "p50": 2,
+          "p99": 10,
+          "worst": 31
+        },
+        {
+          "phase": "indexed",
+          "before": 431946025,
+          "after": 431550266,
+          "indexBytes": 2559709,
+          "reclaimed": true,
+          "tailFrames": 428,
+          "elapsed": 3785,
+          "count": 438,
+          "p50": 2,
+          "p99": 14,
+          "worst": 33
+        }
+      ]
+    }
+  ],
+  "iosSimulator": [
+    {
+      "total": 100000,
+      "applyMs": 2868,
+      "before": 61413154,
+      "after": 55584697,
+      "indexBytes": 332587,
+      "reclaimed": true,
+      "tailFrames": 128,
+      "compactMs": 2014,
+      "edits": 132,
+      "p50": 5,
+      "p99": 50,
+      "worst": 90,
+      "firstMs": 478,
+      "rows": 100001,
+      "cursor": 100000
+    },
+    {
+      "total": 100000,
+      "applyMs": 3837,
+      "before": 61403234,
+      "after": 55578039,
+      "indexBytes": 332587,
+      "reclaimed": true,
+      "tailFrames": 111,
+      "compactMs": 1425,
+      "edits": 116,
+      "p50": 4,
+      "p99": 33,
+      "worst": 45,
+      "firstMs": 77,
+      "rows": 100001,
+      "cursor": 100000
+    },
+    {
+      "total": 100000,
+      "applyMs": 1296,
+      "before": 61399514,
+      "after": 55576073,
+      "indexBytes": 332587,
+      "reclaimed": true,
+      "tailFrames": 106,
+      "compactMs": 1075,
+      "edits": 110,
+      "p50": 2,
+      "p99": 31,
+      "worst": 38,
+      "firstMs": 54,
+      "rows": 100001,
+      "cursor": 100000
+    },
+    {
+      "total": 100000,
+      "applyMs": 1093,
+      "before": 61391465,
+      "after": 55570988,
+      "indexBytes": 332587,
+      "reclaimed": true,
+      "tailFrames": 93,
+      "compactMs": 843,
+      "edits": 97,
+      "p50": 2,
+      "p99": 9,
+      "worst": 9,
+      "firstMs": 42,
+      "rows": 100001,
+      "cursor": 100000
+    }
+  ],
+  "simulation": [
+    {
+      "first": 1,
+      "runs": 10000,
+      "crashes": 8307,
+      "tail": 4517,
+      "indexed": 5003,
+      "boundary": 30869
+    },
+    {
+      "seed": 1,
+      "runs": 10000,
+      "steps": 150,
+      "events": 2380034,
+      "writes": 536401,
+      "torn": 78606,
+      "lost": 513481,
+      "duplicates": 67809,
+      "restarts": 120107,
+      "partitions": 120345,
+      "stale": 38261,
+      "head": 248869
+    }
+  ]
+}
