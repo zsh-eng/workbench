@@ -1,9 +1,10 @@
 import {
   observeSyncHlcBatch,
   bindSyncScope,
+  checkSyncIdentity,
   type SyncClientStateStore,
 } from "./client-state.js";
-import { SyncRecordError, SyncScopeError } from "./errors.js";
+import { SyncRecordError } from "./errors.js";
 import {
   checkSyncValueSize,
   DEFAULT_SYNC_PULL_LIMIT,
@@ -14,6 +15,7 @@ import {
   syncScopeSchema,
   syncPullResponseSchema,
   syncPushResponseSchema,
+  type SyncClientState,
   type SyncPullBody,
   type SyncPullResponse,
   type SyncPushChange,
@@ -84,11 +86,17 @@ export class SyncClient<Prepared> {
   async pull(
     options: SyncOptions = {},
   ): Promise<Pick<SyncRunResult, "pulled" | "skipped">> {
-    const { observer } = options;
-    await this.bindScope();
-    if (!this.remote.pullStream) return this.pullPages(observer);
-    const primed = new Map<string, number>();
-    const state = this.requireState();
+    const initial = await this.bindScope("allow-bound");
+    return this.pullBound(options.observer, initial);
+  }
+
+  private pullBound(
+    observer: SyncPassObserver | undefined,
+    initial: SyncClientState,
+  ) {
+    const state = this.requireState(initial);
+    if (!this.remote.pullStream) return this.pullPages(observer, initial);
+    const pass = { initial, primed: new Map<string, number>() };
     // A full pull commits only after a priority pull ends, so a cursor past
     // 0 means an earlier attempt's priority pull ended: the device has it.
     if (
@@ -97,8 +105,8 @@ export class SyncClient<Prepared> {
       state.bootstrapped ||
       state.pullCursor > 0
     )
-      return this.pullStreaming(observer, { primed });
-    return this.pullWithPriority(observer, primed);
+      return this.pullStreaming(observer, pass);
+    return this.pullWithPriority(observer, pass);
   }
 
   /**
@@ -114,11 +122,11 @@ export class SyncClient<Prepared> {
    */
   private async pullWithPriority(
     observer: SyncPassObserver | undefined,
-    primed: Map<string, number>,
+    pass: PullPass,
   ): Promise<Pick<SyncRunResult, "pulled" | "skipped">> {
     const together = new AbortController();
     const first = this.pullStreaming(observer, {
-      primed,
+      ...pass,
       prefixes: this.priority,
       abort: together.signal,
     });
@@ -132,13 +140,13 @@ export class SyncClient<Prepared> {
     const ended = () => clearTimeout(timer);
     first.then(ended, ended);
     const rest = this.pullStreaming(observer, {
-      primed,
+      ...pass,
       after: first,
       abort: AbortSignal.any([together.signal, impatient.signal]),
     }).catch(async (error: unknown) => {
       if (!impatient.signal.aborted || together.signal.aborted) throw error;
       await first;
-      return this.pullStreaming(observer, { primed, abort: together.signal });
+      return this.pullStreaming(observer, { ...pass, abort: together.signal });
     });
     try {
       const [priority, full] = await Promise.all([first, rest]);
@@ -156,13 +164,14 @@ export class SyncClient<Prepared> {
   /** A remote without a stream: one request per page, no priority pull. */
   private async pullPages(
     observer: SyncPassObserver | undefined,
+    initial: SyncClientState,
   ): Promise<Pick<SyncRunResult, "pulled" | "skipped">> {
     let pulled = 0;
     let skipped = 0;
     let head: number | undefined;
 
     while (true) {
-      const state = this.requireState();
+      const state = this.requireState(initial);
       const request: SyncPullBody = {
         cursor: state.pullCursor,
         ...(head === undefined ? {} : { head }),
@@ -170,6 +179,7 @@ export class SyncClient<Prepared> {
         excludeOwnDevice: state.bootstrapped,
       };
       const response = await this.remote.pull(state.deviceId, request);
+      this.requireState(state);
       const validResponse = syncPullResponseSchema.parse(response);
       validatePullResponse(request, validResponse, head);
       const preparedRecords = this.storage.prepareRemoteRecords(
@@ -187,7 +197,7 @@ export class SyncClient<Prepared> {
       pulled += result.applied;
       skipped += result.skipped;
 
-      const currentState = this.requireState();
+      const currentState = this.requireState(state);
       this.stateStore.write({
         ...currentState,
         pullCursor: validResponse.cursor,
@@ -238,13 +248,12 @@ export class SyncClient<Prepared> {
     let pulled = 0,
       skipped = 0,
       head: number | undefined;
-    const initial = this.requireState();
+    const { initial } = pass;
     const deviceId = initial.deviceId;
     let priorityCursor = 0;
     const check = () => {
       controller.signal.throwIfAborted();
-      if (this.requireState().deviceId !== deviceId)
-        throw new SyncScopeError("Sync account/device changed during pull");
+      this.requireState(initial);
     };
     try {
       while (true) {
@@ -362,18 +371,27 @@ export class SyncClient<Prepared> {
   }
 
   async push(options: SyncOptions = {}): Promise<number> {
-    await this.bindScope();
-    const state = this.requireState();
+    return this.pushPending(options, await this.bindScope());
+  }
+
+  private async pushPending(
+    options: SyncOptions,
+    state: SyncClientState,
+  ): Promise<number> {
+    this.requireState(state);
     const pendingSnapshot = await this.storage.getPendingChanges();
+    this.requireState(state);
     // A change that can never be sent stays in the outbox and fails the pass
     // once the others have gone, so it holds none of them back.
     const { sendable, unsendable } = partitionPushChanges(pendingSnapshot);
     let pushed = 0;
 
     for (const changes of createPushBatches(sendable)) {
+      this.requireState(state);
       const response = syncPushResponseSchema.parse(
         await this.remote.push(state.deviceId, changes),
       );
+      this.requireState(state);
       validatePushResponse(changes, response);
       const preparedWinners = this.storage.prepareRemoteRecords(
         response.results.map((result) => result.winner),
@@ -393,23 +411,32 @@ export class SyncClient<Prepared> {
     return pushed;
   }
 
-  private async bindScope(): Promise<void> {
-    if (!this.remote.getScope) return;
-    const scope = syncScopeSchema.parse(await this.remote.getScope());
-    this.signal?.throwIfAborted();
+  private async bindScope(mode?: "allow-bound"): Promise<SyncClientState> {
+    const initial = this.requireState();
+    if (!this.remote.getScope) return initial;
+    const scope = syncScopeSchema.parse(await this.remote.getScope(mode));
+    this.requireState(initial);
     bindSyncScope(this.stateStore, scope);
+    return { ...initial, scope };
   }
 
   private async runSync(
     observer: SyncPassObserver | undefined,
   ): Promise<SyncRunResult> {
-    const pullResult = await this.pull({ observer });
-    const pushed = await this.push({ observer });
+    const initial = await this.bindScope("allow-bound");
+    const pullResult = await this.pullBound(observer, initial);
+    // Other transports can require a fresh check. Keep the identity
+    // pinned across both halves, including the first cold sync.
+    this.requireState(initial);
+    await this.bindScope("allow-bound");
+    const pushed = await this.pushPending({ observer }, initial);
     return { ...pullResult, pushed };
   }
 
-  private requireState() {
+  private requireState(expected?: SyncClientState) {
+    this.signal?.throwIfAborted();
     const state = this.stateStore.read();
+    if (expected) checkSyncIdentity(expected, state);
     if (state === null) {
       throw new Error("Sync client state is not initialized");
     }
@@ -425,6 +452,7 @@ const FULL_PULL_PATIENCE_MS = 10_000;
 
 /** One pull of a sync pass: a priority pull, or the full pull after it. */
 interface PullPass {
+  initial: SyncClientState;
   /** Each key a priority pull applied, with its server sequence. */
   primed: Map<string, number>;
   /** A priority pull of these key prefixes. */

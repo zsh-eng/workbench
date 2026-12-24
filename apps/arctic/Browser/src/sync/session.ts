@@ -205,10 +205,10 @@ export class Session {
         storage,
         remote: {
           ...http.remote,
-          getScope: () => {
+          getScope: (mode) => {
             const scope = known;
             known = undefined;
-            return scope ? Promise.resolve(scope) : http.remote.getScope!();
+            return scope ? Promise.resolve(scope) : http.remote.getScope!(mode);
           },
         },
         stateStore,
