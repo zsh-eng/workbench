@@ -105,20 +105,20 @@ export function Component() {
         Opening library…
       </p>
     );
-  if (active && opening && navigator.onLine)
-    return (
-      <p className="quiet-page" role="status">
-        Finding your place…
-      </p>
-    );
-  if (active && !active.copy)
-    return copiesReady || !navigator.onLine ? (
-      <Navigate replace to={"/read/" + active.id} state={{ from: "/shelf" }} />
-    ) : (
-      <p className="quiet-page" role="status">
-        Opening article…
-      </p>
-    );
+  // Keep Shelf mounted during first sync so opening a result preserves search.
+  let pending: string | undefined;
+  if (active && opening && navigator.onLine) pending = "Finding your place…";
+  else if (active && !active.copy) {
+    if (copiesReady || !navigator.onLine)
+      return (
+        <Navigate
+          replace
+          to={"/read/" + active.id}
+          state={{ from: "/shelf" }}
+        />
+      );
+    pending = "Opening article…";
+  }
   const decisions = Object.fromEntries(
     articles.map((a) => [
       a.id,
@@ -135,6 +135,7 @@ export function Component() {
       scope={session.account.userId}
       account={{
         session,
+        pending,
         ids: queueIds(articles, records),
         records,
         decisions,

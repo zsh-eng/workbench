@@ -256,6 +256,7 @@ export function Shelf({
   seed?: string[];
   account?: {
     session: Session;
+    pending?: string;
     ids: string[];
     decisions: Record<string, Decision>;
     records: Map<string, ShelfRecord>;
@@ -685,6 +686,12 @@ export function Shelf({
       </>
     );
   if (active) {
+    if (account?.pending)
+      return (
+        <p className="quiet-page" role="status">
+          {account.pending}
+        </p>
+      );
     const next = queue.find((a) => a.id !== active.id);
     // Another reader (or browser Back after scrolling further) may have
     // advanced the synced checkpoint while this tab was parked.

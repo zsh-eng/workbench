@@ -12,6 +12,15 @@ test("switching tabs keeps the article, text anchor and library query", async ({
   await phone(context.request).push(post.records);
   await addText(context.request, post, paragraphs(70));
   await page.setViewportSize({ width: 390, height: 844 });
+  // The inbox can be searched before the first reading positions arrive.
+  let release!: () => void;
+  const journal = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/arctic-reading/sync/v3/pull**", async (route) => {
+    await journal;
+    await route.continue();
+  });
   await page.goto("/shelf");
   const button = (name: string | RegExp) =>
     page.getByRole("button", { name, exact: true });
@@ -20,6 +29,11 @@ test("switching tabs keeps the article, text anchor and library query", async ({
   const search = page.getByRole("searchbox");
   await search.fill("Harbour");
   await page.locator(".shelf-row .shelf-link").click();
+  try {
+    await expect(page.getByText("Finding your place…")).toBeVisible();
+  } finally {
+    release();
+  }
   const text = page.locator(".study-sheet .prose p").nth(21);
   await expect(text).toBeAttached();
   await text.evaluate((p) => p.scrollIntoView({ block: "start" }));
