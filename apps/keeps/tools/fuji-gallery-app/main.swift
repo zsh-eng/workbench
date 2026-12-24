@@ -380,7 +380,7 @@ private struct TrackpadRegion: NSViewRepresentable {
             guard let view, let window = view.window, event.window === window,
                   !view.isHiddenOrHasHiddenAncestor else { return event }
             let point = view.convert(event.locationInWindow, from: nil)
-            guard view.visibleRect.contains(point) else { return event }
+            guard LightboxInput.contains(point, bounds: view.bounds, visible: view.visibleRect) else { return event }
             view.handle?(event, point)
             return nil
         }

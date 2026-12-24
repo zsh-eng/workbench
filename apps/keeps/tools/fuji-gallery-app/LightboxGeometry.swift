@@ -1,5 +1,13 @@
 import Foundation
 
+enum LightboxInput {
+    // AppKit can report the entire hosting window as visible for both
+    // unclipped regions. Never consume input from the other region.
+    static func contains(_ point: CGPoint, bounds: CGRect, visible: CGRect) -> Bool {
+        bounds.contains(point) && visible.contains(point)
+    }
+}
+
 /// All points are in the visible photo viewport, with the origin at top left.
 struct LightboxTransform: Equatable {
     private(set) var scale: CGFloat = 1

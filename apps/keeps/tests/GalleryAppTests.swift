@@ -4,6 +4,21 @@ import ImageIO
 @main
 struct GalleryAppTests {
     static func checkLightbox() {
+        // Reproduce the two overlapping visibleRects observed in the Mac demo.
+        // A scroll must reach exactly one handler regardless of monitor order.
+        let photo = CGRect(x: 28, y: 92, width: 1094, height: 538)
+        let stripFrame = CGRect(x: 227, y: 630, width: 696, height: 46)
+        let window = CGRect(x: 0, y: 0, width: 1150, height: 745)
+        func accepts(_ region: CGRect, _ point: CGPoint) -> Bool {
+            LightboxInput.contains(CGPoint(x: point.x - region.minX, y: point.y - region.minY),
+                                   bounds: CGRect(origin: .zero, size: region.size),
+                                   visible: window.offsetBy(dx: -region.minX, dy: -region.minY))
+        }
+        for regions in [[photo, stripFrame], [stripFrame, photo]] {
+            precondition(regions.filter { accepts($0, CGPoint(x: 575, y: 652)) } == [stripFrame])
+            precondition(regions.filter { accepts($0, CGPoint(x: 575, y: 325)) } == [photo])
+            precondition(!regions.contains { accepts($0, CGPoint(x: 575, y: 700)) })
+        }
         let viewport = CGSize(width: 1000, height: 600)
         let source = CGSize(width: 3000, height: 2000)
         let tile = CGRect(x: 620, y: 140, width: 162, height: 132)
@@ -41,6 +56,13 @@ struct GalleryAppTests {
 
         var strip = FilmstripScrub()
         let pitch = FilmstripScrub.pitch
+        var cursorIndex = 14
+        for dx: CGFloat in [-8, -12, -34, -54, 0, 54] {
+            let points = FilmstripScrub.horizontalDelta(dx: dx, dy: dx == 0 ? 745 : 1)
+            cursorIndex = strip.advance(index: cursorIndex, count: 42, points: points)
+        }
+        precondition(cursorIndex == 15 && abs(strip.remainder) < 0.001)
+        strip = FilmstripScrub()
         precondition(FilmstripScrub.horizontalDelta(dx: 0, dy: pitch) == 0)
         precondition(FilmstripScrub.horizontalDelta(dx: -3, dy: -pitch) == 0)
         precondition(FilmstripScrub.horizontalDelta(dx: -pitch, dy: 3) == -pitch)
