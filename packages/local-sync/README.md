@@ -4,6 +4,9 @@ Local-first record sync extracted from the Reader's sync v2 implementation.
 The core has no application, React, Dexie, or browser-storage imports. Each
 client receives its own storage adapter, transport, and durable state store.
 
+[Engine decisions and evidence](docs/ENGINE.md) covers the request budget,
+IndexedDB benchmark, connection plan and deterministic fault replay.
+
 ## Entry points
 
 | Import                      | Responsibility                                   | Additional peers              |
@@ -140,8 +143,10 @@ registry, authentication and epoch lifecycle.
 `createNamespacedHttpClient({ origin, namespace, stateStore, signal })` supplies
 `remote` for `SyncClient` and `request(path, init, refresh)` for namespaced file
 APIs. It uses cookie credentials and the host's `/api/apps/:namespace/sync/v3/state`
-endpoint. `SyncClient` obtains and binds the scope before pull and push. By
-default `request` asks for the scope first; with `refresh` false it sends the
+endpoint. A full sync or pull may reuse the bound scope when the transport
+verifies it on every exchange. A standalone push and an explicit `getScope()`
+refresh it. The pass remains pinned to one device and scope through retries.
+By default `request` asks for the scope first. With `refresh` false it sends the
 scope the state store has bound, and concurrent requests made before one is
 bound share one question. Keep one client for many requests: the browser
 sends identical scope requests one at a time. Requests

@@ -36,8 +36,11 @@ const collect = async (source: AsyncIterable<SyncPullResponse>) => {
   return values;
 };
 function fixture(
-  stream: NonNullable<SyncRemote["pullStream"]>,
+  stream: SyncRemote["pullStream"],
   apply?: SyncStorage<readonly SyncRecord[]>["applyRemoteRecords"],
+  pull: SyncRemote["pull"] = async () => {
+    throw new Error("Unexpected fallback");
+  },
 ) {
   let current = createSyncClientState("test");
   const stateStore: SyncClientStateStore = {
@@ -51,9 +54,7 @@ function fixture(
     stateStore,
     remote: {
       pullStream: stream,
-      pull: async () => {
-        throw new Error("Unexpected fallback");
-      },
+      pull,
       push: async () => ({ results: [] }),
     },
     storage: {
@@ -136,6 +137,26 @@ describe("bounded sync streams", () => {
       expect(cancelled).toBe(true);
     }
   });
+  it("pins the original identity across fallback pages", async () => {
+    const requests: string[] = [];
+    const f = fixture(undefined, undefined, async (device, request) => {
+      requests.push(device);
+      return page(request.cursor + 1, request.cursor < 2);
+    });
+    const replacement = createSyncClientState("replacement");
+    await expect(
+      f.client.pull({
+        observer: {
+          pulled: () => f.stateStore.write(replacement),
+          pushed: () => {},
+        },
+      }),
+    ).rejects.toMatchObject({ name: "SyncScopeError" });
+    expect(requests).toEqual(["test"]);
+    expect(f.applied).toEqual([1]);
+    expect(f.stateStore.read()).toEqual(replacement);
+  });
+
   it("keeps a fixed head across clean windows and commits each page once", async () => {
     const requests: unknown[] = [];
     const f = fixture(async function* (_device, request) {

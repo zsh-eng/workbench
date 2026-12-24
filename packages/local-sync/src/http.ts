@@ -1,4 +1,8 @@
-import { bindSyncScope, type SyncClientStateStore } from "./client-state.js";
+import {
+  bindSyncScope,
+  checkSyncIdentity,
+  type SyncClientStateStore,
+} from "./client-state.js";
 import { SyncHttpError, SyncNetworkError, SyncScopeError } from "./errors.js";
 import {
   syncScopeSchema,
@@ -59,15 +63,25 @@ export function createNamespacedHttpClient(options: {
       ...(other ? [other] : []),
       AbortSignal.timeout(30_000),
     ]);
+  function currentState() {
+    const state = options.stateStore.read();
+    if (!state) throw new SyncScopeError("Missing sync state");
+    return state;
+  }
+  function checkEndpoint(scope: SyncScope) {
+    if (scope.origin !== origin || scope.namespace !== options.namespace)
+      throw new SyncScopeError("Incorrect sync server scope");
+  }
   async function getScope() {
+    const initial = currentState();
     const response = await fetchOrNetworkError(send, `${base}/sync/v3/state`, {
       credentials: "include",
       signal: signal(),
     });
     if (!response.ok) throw new SyncHttpError(response.status, response);
     const next = syncScopeSchema.parse(await readJson(response));
-    if (next.origin !== origin || next.namespace !== options.namespace)
-      throw new SyncScopeError("Incorrect sync server scope");
+    checkEndpoint(next);
+    checkSyncIdentity(initial, options.stateStore.read());
     options.signal?.throwIfAborted();
     bindSyncScope(options.stateStore, next);
     return next;
@@ -81,8 +95,11 @@ export function createNamespacedHttpClient(options: {
    * refuses a request whose scope no longer holds.
    */
   function knownScope() {
-    const known = options.stateStore.read()?.scope;
-    if (known) return known;
+    const known = currentState().scope;
+    if (known) {
+      checkEndpoint(known);
+      return known;
+    }
     asking ??= getScope().finally(() => {
       asking = undefined;
     });
@@ -94,9 +111,12 @@ export function createNamespacedHttpClient(options: {
     init: RequestInit,
     refresh: boolean,
   ) {
-    const expected = refresh ? await getScope() : await knownScope();
+    const initial = currentState();
+    const scope = refresh ? await getScope() : await knownScope();
+    const expected = { ...initial, scope };
+    checkSyncIdentity(expected, options.stateStore.read());
     const headers = new Headers(init.headers);
-    headers.set("X-Sync-Scope", JSON.stringify(expected));
+    headers.set("X-Sync-Scope", JSON.stringify(scope));
     const response = await fetchOrNetworkError(send, `${base}${path}`, {
       ...init,
       headers,
@@ -104,9 +124,9 @@ export function createNamespacedHttpClient(options: {
       signal: signal(init.signal),
     });
     options.signal?.throwIfAborted();
-    bindSyncScope(options.stateStore, expected);
+    checkSyncIdentity(expected, options.stateStore.read());
     if (!response.ok) throw new SyncHttpError(response.status, response);
-    if (response.headers.get("X-Sync-Scope") !== JSON.stringify(expected))
+    if (response.headers.get("X-Sync-Scope") !== JSON.stringify(scope))
       throw new SyncScopeError("Sync response scope changed");
     return { response, expected };
   }
@@ -132,12 +152,13 @@ export function createNamespacedHttpClient(options: {
       false,
     );
     for await (const page of readSyncPullStream(response, streamSignal)) {
-      bindSyncScope(options.stateStore, expected);
+      checkSyncIdentity(expected, options.stateStore.read());
       yield page;
     }
   }
   const remote: SyncRemote = {
-    getScope,
+    getScope: async (mode) =>
+      mode === "allow-bound" ? knownScope() : getScope(),
     async pull(deviceId, query) {
       const params = new URLSearchParams(
         Object.entries(query).map(([key, value]) => [key, String(value)]),

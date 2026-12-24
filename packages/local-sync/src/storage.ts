@@ -8,8 +8,9 @@ import type {
 } from "./protocol.js";
 
 export interface SyncRemote {
-  /** Authenticated stream identity. Required by namespaced v3 transports. */
-  getScope?(): Promise<SyncScope>;
+  /** Refresh by default. Only transports that enforce the scope on every
+   * request and response may reuse the bound scope during a sync pass. */
+  getScope?(mode?: "allow-bound"): Promise<SyncScope>;
   /** Optional bounded-window stream. Must honor cancellation, including pending reads. */
   pullStream?(
     deviceId: string,

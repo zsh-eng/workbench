@@ -74,9 +74,17 @@ async function applyPreparedRemoteRecords(
   const events: SyncEvent[] = [];
 
   await db.transaction("rw", [db._sync_outbox, ...tables], async () => {
-    const localChanges = await db._sync_outbox.bulkGet(
-      prepared.map((record) => record.source.key),
-    );
+    // Most restore pages have no competing edits. Probe one key instead
+    // of issuing a get per row. Keep the probe and puts in this transaction
+    // so a concurrent local edit cannot slip between them.
+    const empty =
+      prepared.length > 1 &&
+      (await db._sync_outbox.limit(1).primaryKeys()).length === 0;
+    const localChanges = empty
+      ? []
+      : await db._sync_outbox.bulkGet(
+          prepared.map((record) => record.source.key),
+        );
     const rowsByTable = new Map<string, Record<string, unknown>[]>();
 
     prepared.forEach((record, index) => {

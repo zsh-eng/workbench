@@ -90,6 +90,33 @@ export function observeSyncHlcBatch(
   if (latest !== state.hlc) store.write({ ...state, hlc: latest });
 }
 
+/** A late response must never initialize a replacement store or advance it. */
+export function checkSyncIdentity(
+  expected: SyncClientState,
+  current: SyncClientState | null,
+): void {
+  if (
+    expected.deviceId !== current?.deviceId ||
+    (expected.scope && !sameScope(expected.scope, current.scope))
+  )
+    throw new SyncScopeError(
+      "Sync account, device or stream changed during sync",
+    );
+}
+
+function sameScope(
+  expected: SyncScope,
+  actual: SyncScope | undefined,
+): boolean {
+  return (
+    actual !== undefined &&
+    expected.origin === actual.origin &&
+    expected.userId === actual.userId &&
+    expected.namespace === actual.namespace &&
+    expected.epoch === actual.epoch
+  );
+}
+
 /** Refuse implicit account/epoch changes. New isolated stores may bind once. */
 export function bindSyncScope(
   store: SyncClientStateStore,
@@ -98,13 +125,7 @@ export function bindSyncScope(
   const state = store.read();
   if (!state) throw new Error("Missing sync state");
   if (state.scope) {
-    if (
-      Object.keys(scope).some(
-        (key) =>
-          scope[key as keyof SyncScope] !==
-          state.scope![key as keyof SyncScope],
-      )
-    )
+    if (!sameScope(scope, state.scope))
       throw new SyncScopeError(
         "Sync account, namespace, server or epoch changed. Local data is preserved; migration is required.",
       );
