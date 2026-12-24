@@ -201,6 +201,7 @@ export class Session {
       const http = createNamespacedHttpClient({
         origin: API_ORIGIN,
         namespace: ns,
+        expectedUserId: account.userId,
         stateStore,
       });
       let known =
@@ -456,6 +457,7 @@ export class Session {
 
   close() {
     this.controller.dispose();
+    for (const channel of Object.values(this.channels)) channel.storage.close();
     this.db.close();
   }
 

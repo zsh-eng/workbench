@@ -137,6 +137,28 @@ it("refuses a bound scope for another origin or namespace before sending", async
   expect(server.requests).toEqual([]);
 });
 
+it("never binds an empty local profile to another signed-in user", async () => {
+  const server = host();
+  const a = replica(server, "a");
+  const http = createNamespacedHttpClient({
+    origin: ORIGIN,
+    namespace: "library",
+    expectedUserId: "someone-else",
+    stateStore: a.store,
+    fetch: server.fetch,
+  });
+  await expect(http.remote.getScope!()).rejects.toMatchObject({
+    name: "SyncScopeError",
+  });
+  expect(a.store.read().scope).toBeUndefined();
+  await a.connect().sync();
+  server.requests.length = 0;
+  await expect(
+    http.request("/files/new", { method: "PUT", body: "private" }, false),
+  ).rejects.toMatchObject({ name: "SyncScopeError" });
+  expect(server.requests).toEqual([]);
+});
+
 type Device = ReturnType<typeof replica>;
 
 /** Model only local intent. The server and each replica must independently

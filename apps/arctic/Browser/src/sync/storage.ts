@@ -1,6 +1,7 @@
 import {
   compareSyncHlc,
-  nextSyncHlcBatch,
+  observeSyncHlc,
+  tickSyncHlcBatch,
   type SyncClientStateStore,
   type SyncHlc,
   type SyncPushChange,
@@ -29,6 +30,8 @@ type Pending = {
   isDeleted?: boolean;
 };
 
+type Snapshot = { key: string; row?: Stored; pending?: Pending };
+type Write = { key: string; value: string; isDeleted?: boolean };
 type View = { value: string; isDeleted: boolean };
 
 const same = (left: unknown, right: unknown) =>
@@ -50,7 +53,7 @@ function applyFields(value: Fields, patch: Fields): Fields {
 export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
   private rows = new Map<string, Stored>();
   private pending = new Map<string, Pending>();
-  private sent = new Map<string, number>();
+  private readonly peers: BroadcastChannel | undefined;
   /** Edits and remote records apply one at a time, each to the state the last one committed. */
   private lock: Promise<unknown> = Promise.resolve();
   private listeners = new Set<(keys: string[]) => void>();
@@ -67,7 +70,37 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
     private readonly clock: SyncClientStateStore,
     /** Restores invariants after fields merge, such as "unsaved is not archived". */
     private readonly normalize: (fields: Fields) => Fields = (fields) => fields,
-  ) {}
+  ) {
+    if (typeof BroadcastChannel !== "undefined") {
+      this.peers = new BroadcastChannel("sync:" + db.name + ":" + ns);
+      this.peers.onmessage = ({ data }) => {
+        if (
+          !Array.isArray(data) ||
+          !data.every((key) => typeof key === "string")
+        )
+          return;
+        void this.serial(async () => {
+          const state = await transact(
+            this.db,
+            ["records", "outbox"],
+            "readonly",
+            (tx) => Promise.all(data.map((key) => this.read(tx, key))),
+          );
+          this.publish(state, false);
+        }).catch((error) => {
+          if (this.peers?.onmessage)
+            console.error("Could not refresh shared library", error);
+        });
+      };
+    }
+  }
+
+  close() {
+    if (this.peers) {
+      this.peers.onmessage = null;
+      this.peers.close();
+    }
+  }
 
   async load() {
     await transact(this.db, ["records", "outbox"], "readonly", async (tx) => {
@@ -103,8 +136,13 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
 
   /** The record as this browser shows it: the synced value with unsent edits applied. */
   view(key: string): View | undefined {
-    const row = this.rows.get(key);
-    const pending = this.pending.get(key);
+    return this.project(this.rows.get(key), this.pending.get(key));
+  }
+
+  private project(
+    row: Stored | undefined,
+    pending: Pending | undefined,
+  ): View | undefined {
     if (!pending) return row;
     if (pending.patch) {
       if (!row || row.isDeleted) return row;
@@ -113,18 +151,55 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
     return { value: pending.value!, isDeleted: pending.isDeleted ?? false };
   }
 
-  /** Changes fields of a live record. */
-  edit(key: string, fields: Fields) {
-    return this.serial(() => this.commitPending([this.makeEdit(key, fields)]));
+  /** Read the durable pair inside the transaction that will change it.
+   * Another tab may have edited the key since this view was projected. */
+  private async read(tx: IDBTransaction, key: string): Promise<Snapshot> {
+    const id = [this.ns, key];
+    const [row, pending] = await Promise.all([
+      promised<Stored | undefined>(tx.objectStore("records").get(id)),
+      promised<Pending | undefined>(tx.objectStore("outbox").get(id)),
+    ]);
+    return { key, row, pending };
   }
 
-  /** Commit an archive flag and its reading disposition in one local transaction.
-   * Acquire locks in library → reading order. Neither observer sees half an edit. */
+  private publish(state: Snapshot[], broadcast = true) {
+    this.projectRows(state);
+    this.notify(state, broadcast);
+  }
+  private projectRows(state: Snapshot[]) {
+    if (!state.length) return;
+    for (const { key, row, pending } of state) {
+      if (row) this.rows.set(key, row);
+      else this.rows.delete(key);
+      if (pending) this.pending.set(key, pending);
+      else this.pending.delete(key);
+    }
+  }
+  private notify(state: Snapshot[], broadcast = true) {
+    if (!state.length) return;
+    const keys = state.map((item) => item.key);
+    if (broadcast && this.peers?.onmessage) this.peers.postMessage(keys);
+    this.emit(keys);
+  }
+
+  edit(key: string, fields: Fields) {
+    return this.serial(async () => {
+      const item = await transact(
+        this.db,
+        ["records", "outbox"],
+        "readwrite",
+        (tx) => this.putEdit(tx, key, fields),
+      );
+      this.publish([item]);
+    });
+  }
+
+  /** Commit both namespaces together. Acquire local queues in library → reading order. */
   editWithReading(
     key: string,
     fields: Fields,
     reading: RecordStorage,
-    changes: { key: string; value: string; isDeleted: boolean }[],
+    changes: Write[],
   ) {
     if (
       this.ns !== "arctic" ||
@@ -134,24 +209,30 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
       throw new Error("Invalid Arctic shelf stores");
     return this.serial(() =>
       reading.serial(async () => {
-        const library = this.makeEdit(key, fields);
-        const items = reading.makeWrites(changes);
-        await transact(this.db, ["outbox"], "readwrite", async (tx) => {
-          const outbox = tx.objectStore("outbox");
-          outbox.put(library);
-          for (const item of items) outbox.put(item);
-        });
-        this.pending.set(key, library);
-        for (const item of items) reading.pending.set(item.key, item);
-        reading.emit(items.map((item) => item.key));
-        this.emit([key]);
+        const [item, items] = await transact(
+          this.db,
+          ["records", "outbox"],
+          "readwrite",
+          (tx) =>
+            Promise.all([
+              this.putEdit(tx, key, fields),
+              reading.putWrites(tx, changes),
+            ]),
+        );
+        this.projectRows([item]);
+        reading.projectRows(items);
+        this.notify([item]);
+        reading.notify(items);
       }),
     );
   }
 
-  private makeEdit(key: string, fields: Fields): Pending {
-    const row = this.rows.get(key);
-    const previous = this.pending.get(key);
+  private async putEdit(
+    tx: IDBTransaction,
+    key: string,
+    fields: Fields,
+  ): Promise<Snapshot> {
+    const { row, pending: previous } = await this.read(tx, key);
     // A record saved here and not yet uploaded has only its whole value.
     const live =
       previous?.value !== undefined
@@ -161,7 +242,7 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
     const next: Pending = {
       ns: this.ns,
       key,
-      hlc: this.tick(),
+      hlc: this.tick(row, previous),
       rev: (previous?.rev ?? 0) + 1,
     };
     if (previous?.value !== undefined) {
@@ -174,48 +255,71 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
       next.patch = { ...(previous?.patch ?? {}), ...fields };
       next.base = previous?.base ?? JSON.parse(row!.value);
     }
-    return next;
+    tx.objectStore("outbox").put(next);
+    return { key, row, pending: next };
   }
 
-  /** Writes whole values, or removals, in one transaction. */
-  write(changes: { key: string; value: string; isDeleted?: boolean }[]) {
-    return this.serial(() => this.commitPending(this.makeWrites(changes)));
+  write(changes: Write[]) {
+    return this.serial(async () => {
+      const items = await transact(
+        this.db,
+        ["records", "outbox"],
+        "readwrite",
+        (tx) => this.putWrites(tx, changes),
+      );
+      this.publish(items);
+    });
   }
 
-  private makeWrites(
-    changes: { key: string; value: string; isDeleted?: boolean }[],
-  ) {
-    return changes.map((change) => ({
-      ns: this.ns,
-      key: change.key,
-      hlc: this.tick(),
-      rev: (this.pending.get(change.key)?.rev ?? 0) + 1,
-      value: change.value,
-      isDeleted: change.isDeleted ?? false,
-    }));
+  private async putWrites(tx: IDBTransaction, changes: Write[]) {
+    const state = await Promise.all(
+      changes.map((change) => this.read(tx, change.key)),
+    );
+    for (const [i, change] of changes.entries()) {
+      const item = state[i]!;
+      item.pending = {
+        ns: this.ns,
+        key: change.key,
+        hlc: this.tick(item.row, item.pending),
+        rev: (item.pending?.rev ?? 0) + 1,
+        value: change.value,
+        isDeleted: change.isDeleted ?? false,
+      };
+      tx.objectStore("outbox").put(item.pending);
+    }
+    return state;
   }
 
   async getPendingChanges(): Promise<SyncPushChange[]> {
-    this.sent.clear();
-    const changes: SyncPushChange[] = [];
-    for (const pending of this.pending.values()) {
-      let value = pending.value;
-      if (pending.patch) {
-        const row = this.rows.get(pending.key);
-        if (!row || row.isDeleted) continue;
-        value = this.merged(row, pending.patch);
-      }
-      if (value === undefined) continue;
-      this.sent.set(pending.key, pending.rev);
-      changes.push({
-        key: pending.key,
-        value,
-        isDeleted: pending.isDeleted ?? false,
-        schemaVersion: 1,
-        hlc: pending.hlc,
+    return transact(this.db, ["records", "outbox"], "readonly", async (tx) => {
+      const pending = await promised<Pending[]>(
+        tx.objectStore("outbox").getAll(namespaceRange(this.ns)),
+      );
+      const rows = await Promise.all(
+        pending.map((item) =>
+          item.patch
+            ? promised<Stored | undefined>(
+                tx.objectStore("records").get([this.ns, item.key]),
+              )
+            : undefined,
+        ),
+      );
+      const changes: SyncPushChange[] = [];
+      pending.forEach((item, i) => {
+        const row = rows[i];
+        if (item.patch && (!row || row.isDeleted)) return;
+        const view = this.project(row, item);
+        if (view)
+          changes.push({
+            key: item.key,
+            value: view.value,
+            isDeleted: view.isDeleted,
+            schemaVersion: 1,
+            hlc: item.hlc,
+          });
       });
-    }
-    return changes;
+      return changes;
+    });
   }
 
   prepareRemoteRecords(records: readonly SyncRecord[]) {
@@ -266,7 +370,7 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
       patch,
       base: value,
       rev: pending.rev + 1,
-      hlc: later ? this.tick() : pending.hlc,
+      hlc: later ? this.tick(record, pending) : pending.hlc,
     };
   }
 
@@ -277,49 +381,54 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
   private async commitRemoteNow(
     items: { record: SyncRecord; sent?: SyncPushChange }[],
   ) {
-    const rows: Stored[] = [];
-    const pending = new Map<string, Pending | null>();
-    for (const { record, sent } of items) {
-      rows.push({ ...record, ns: this.ns });
-      const current = this.pending.get(record.key);
-      if (!current) continue;
-      const accepted =
-        sent !== undefined &&
-        sent.value === record.value &&
-        sent.isDeleted === record.isDeleted &&
-        compareSyncHlc(sent.hlc, record.hlc) === 0;
-      if (accepted && this.sent.get(record.key) === current.rev)
-        pending.set(record.key, null);
-      else if (!accepted) pending.set(record.key, this.rebase(current, record));
-      // An edit made while its upload was in flight stays queued.
-    }
+    if (!items.length) return;
     const start = performance.now();
-    await transact(this.db, ["records", "outbox"], "readwrite", async (tx) => {
-      const records = tx.objectStore("records");
-      const outbox = tx.objectStore("outbox");
-      for (const row of rows) records.put(row);
-      for (const [key, item] of pending)
-        if (item) outbox.put(item);
-        else outbox.delete([this.ns, key]);
-    });
+    const state = await transact(
+      this.db,
+      ["records", "outbox"],
+      "readwrite",
+      async (tx) => {
+        const records = tx.objectStore("records");
+        const outbox = tx.objectStore("outbox");
+        const snapshots = await Promise.all(
+          items.map(({ record }) => this.read(tx, record.key)),
+        );
+        for (const [index, { record, sent }] of items.entries()) {
+          const snapshot = snapshots[index]!;
+          if (snapshot.row && snapshot.row.serverSeq > record.serverSeq)
+            continue;
+          const current = snapshot.pending;
+          const view = current && this.project(snapshot.row, current);
+          snapshot.row = { ...record, ns: this.ns };
+          records.put(snapshot.row);
+          if (!current) continue;
+          if (
+            sent &&
+            (compareSyncHlc(sent.hlc, current.hlc) !== 0 ||
+              sent.value !== view?.value ||
+              sent.isDeleted !== view.isDeleted)
+          )
+            continue;
+          const accepted =
+            sent &&
+            sent.value === record.value &&
+            sent.isDeleted === record.isDeleted &&
+            compareSyncHlc(sent.hlc, record.hlc) === 0;
+          snapshot.pending = accepted
+            ? undefined
+            : (this.rebase(current, record) ?? undefined);
+          if (snapshot.pending) outbox.put(snapshot.pending);
+          else outbox.delete([this.ns, record.key]);
+        }
+        return snapshots;
+      },
+    );
     if (this.timeCommits)
       performance.measure("arctic:commit", {
         start,
-        detail: { ns: this.ns, rows: rows.length },
+        detail: { ns: this.ns, rows: items.length },
       });
-    for (const row of rows) this.rows.set(row.key, row);
-    for (const [key, item] of pending)
-      if (item) this.pending.set(key, item);
-      else this.pending.delete(key);
-    this.emit(rows.map((row) => row.key));
-  }
-
-  private async commitPending(items: Pending[]) {
-    await transact(this.db, ["outbox"], "readwrite", async (tx) => {
-      for (const item of items) tx.objectStore("outbox").put(item);
-    });
-    for (const item of items) this.pending.set(item.key, item);
-    this.emit(items.map((item) => item.key));
+    this.publish(state);
   }
 
   private merged(row: Stored, patch: Fields) {
@@ -334,8 +443,18 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
     return run;
   }
 
-  private tick() {
-    return nextSyncHlcBatch(1, this.clock, Date.now())[0]!;
+  // Another tab can checkpoint an old localStorage clock. The durable
+  // versions read inside this IDB transaction are a lower bound for this key.
+  private tick(row?: SyncRecord, pending?: Pending) {
+    const state = this.clock.read();
+    if (!state) throw new Error("Missing sync state");
+    const floor = observeSyncHlc(state.hlc, [
+      ...(row ? [row.hlc] : []),
+      ...(pending ? [pending.hlc] : []),
+    ]);
+    const hlc = tickSyncHlcBatch(floor, 1, Date.now())[0]!;
+    this.clock.write({ ...state, hlc });
+    return hlc;
   }
 
   private emit(keys: string[]) {
