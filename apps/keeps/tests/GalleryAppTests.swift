@@ -264,7 +264,16 @@ struct GalleryAppTests {
         await waitFor("HD preview fixture") { hd.phase == .ready }
         hd.focus(7)
         hd.requestOriginal(hd.items[0])
+        precondition(hd.pendingOriginal == 7)
+        hd.focus(42)
+        precondition(hd.pendingOriginal == nil)
+        hd.focus(7)
+        hd.requestOriginal(hd.items[0])
+        hd.cancelPendingOriginal()
+        precondition(hd.pendingOriginal == nil)
+        hd.requestOriginal(hd.items[0])
         await waitFor("temporary original") { hd.fullPhoto?.handle == 7 && hd.fetching == nil }
+        precondition(hd.pendingOriginal == nil)
         let local = hd.fullPhoto!.url
         let original = try Data(contentsOf: local)
         precondition(original.count == 16)

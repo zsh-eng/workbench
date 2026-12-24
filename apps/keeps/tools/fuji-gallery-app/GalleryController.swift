@@ -235,6 +235,7 @@ final class GalleryController: ObservableObject {
     private var visibleHandles = Set<UInt32>()
     @Published private(set) var fullPhoto: (handle: UInt32, url: URL)?
     @Published private(set) var fetching: UInt32?
+    var pendingOriginal: UInt32? { queue?.pendingOriginal }
     @Published private(set) var focusProgress = 0.0
     private var focusBytes: UInt64 = 0
     private var tcpAttempt = 0
@@ -249,12 +250,17 @@ final class GalleryController: ObservableObject {
 
     func requestOriginal(_ item: GalleryItem) {
         guard !isDemo, canSelect(item), !downloading, queue?.focus == item.handle,
-              fullPhoto?.handle != item.handle, fetching != item.handle else { return }
+              fullPhoto?.handle != item.handle, fetching != item.handle, pendingOriginal != item.handle else { return }
+        objectWillChange.send()
         queue?.pendingOriginal = item.handle
         schedule()
     }
 
-    func cancelPendingOriginal() { queue?.pendingOriginal = nil }
+    func cancelPendingOriginal() {
+        guard pendingOriginal != nil else { return }
+        objectWillChange.send()
+        queue?.pendingOriginal = nil
+    }
 
     func setViewport(_ range: Range<Int>) {
         guard isConnected, !closing, range.upperBound <= items.count else { return }
@@ -408,7 +414,13 @@ final class GalleryController: ObservableObject {
     private func consume(_ event: SessionEvent) throws {
         if closing { return }
         if event.event == "fatal" {
-            if event.message?.contains("deadline exceeded") == true { trace?.mark(.timeout) }
+            if event.message?.contains("deadline exceeded") == true {
+                trace?.mark(.timeout)
+                if phase == .ready && queue?.active == nil {
+                    stopWithError("The camera was idle for 2 minutes. Reconnect to import your photos.")
+                    return
+                }
+            }
             stopWithError(event.message ?? "Camera session failed.")
             return
         }

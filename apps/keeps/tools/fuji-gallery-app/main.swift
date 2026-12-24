@@ -63,7 +63,7 @@ private struct CameraRail: View {
             default: return "Connecting…"
             }
         }
-        if roll.phase == .error { return "Couldn’t connect" }
+        if roll.phase == .error { return roll.cameraPTPState == nil ? "Couldn’t connect" : "Session ended" }
         if roll.isConnected { return roll.downloading ? "Importing…" : "Connected" }
         return "X-T30 III"
     }
@@ -71,6 +71,9 @@ private struct CameraRail: View {
         if let step { return step.hint }
         if roll.connecting || roll.phase == .error || roll.closing { return roll.detail }
         if roll.isDemo { return roll.isConnected ? "Simulated camera · No files saved" : "No camera or original files needed." }
+        if roll.isConnected && roll.phase == .ready {
+            return roll.objectCount == 0 ? "No photos on this card." : "The session closes after 2 minutes without a transfer."
+        }
         if roll.isConnected { return "X-T30 III  ·  Camera Wi-Fi" }
         if needsPair { return "Pair once to browse over camera Wi-Fi." }
         return "Turn on your camera. Connecting may pause internet access."
@@ -592,7 +595,7 @@ private struct Lightbox: View {
                 }
             }
             .onTapGesture(coordinateSpace: .local) { point in
-                if !frame.contains(point) { close() }
+                if !frame.isEmpty && !frame.contains(point) { close() }
             }
             .gesture(dragGesture(viewport, content: frame.size))
             .background {
@@ -620,7 +623,8 @@ private struct Lightbox: View {
                     .background(.white.opacity(0.12), in: Circle()) }
                 .keyboardShortcut(.escape, modifiers: []).accessibilityLabel("Close preview")
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.filename.isEmpty ? "Loading preview" : item.filename).font(.headline)
+                Text(item.hasPreview ? item.filename : item.previewError == nil ? "Loading preview…" : "No preview")
+                    .font(.headline).lineLimit(1).truncationMode(.middle)
                 Text("\(index + 1) of \(roll.items.count)").foregroundStyle(.white.opacity(0.65))
                     .monospacedDigit().font(.subheadline)
             }
@@ -635,11 +639,12 @@ private struct Lightbox: View {
                 }
             } label: {
                 Image(systemName: zoomed ? "minus.magnifyingglass" : "plus.magnifyingglass").frame(width: 32, height: 38)
-            }.accessibilityLabel(zoomed ? "Zoom out" : "Zoom in").help("Pinch or double-click to zoom. Drag to pan.")
+            }.disabled(!item.hasPreview)
+                .accessibilityLabel(zoomed ? "Zoom out" : "Zoom in").help("Pinch or double-click to zoom. Drag to pan.")
             Button {
                 withAnimation(spring) { rotations[item.id, default: 0] += 1; transform = LightboxTransform() }
             } label: { Image(systemName: "rotate.right").frame(width: 32, height: 38) }
-                .keyboardShortcut("r", modifiers: []).accessibilityLabel("Rotate preview")
+                .disabled(!item.hasPreview).keyboardShortcut("r", modifiers: []).accessibilityLabel("Rotate preview")
         }.font(.system(size: 17, weight: .semibold)).padding(.horizontal, 23).frame(height: 52)
     }
 
@@ -658,6 +663,7 @@ private struct Lightbox: View {
                     Photo(url: roll.thumbnailURL(for: item), orientation: item.orientation,
                           turns: rotations[item.id] ?? 0, trimBands: item.letterboxed)
                         .frame(width: 48, height: 39)
+                        .background(.white.opacity(0.08))
                         .clipShape(shape)
                         .contentShape(shape)
                 }
@@ -698,32 +704,61 @@ private struct Lightbox: View {
                 .allowsHitTesting(false)
         }
         .animation(spring, value: index)
+        .help("Scroll horizontally or drag to browse photos")
+    }
+
+    @ViewBuilder private func previewStatus(_ item: GalleryItem) -> some View {
+        if !roll.isConnected {
+            Text(roll.isDemo ? "Cached demo preview" : "Cached preview · Connect to import")
+                .foregroundStyle(.white.opacity(0.7))
+        } else if roll.fullPhoto?.handle == item.handle {
+            Label("Full JPEG", systemImage: "checkmark.circle")
+        } else if roll.fetching == item.handle {
+            ProgressView(value: roll.focusProgress).frame(width: 90)
+            Text("HD \(Int(roll.focusProgress * 100))%").monospacedDigit()
+        } else if roll.pendingOriginal == item.handle {
+            Text(roll.fetching == nil ? "HD queued" : "HD queued · Finishing previous photo")
+        } else if !roll.isDemo && roll.canSelect(item) {
+            Button { roll.requestOriginal(item) } label: { Label("Load HD", systemImage: "arrow.down.circle") }
+        } else if item.hasPreview {
+            Text("Preview")
+        }
     }
 
     private func actions(_ item: GalleryItem) -> some View {
         HStack(spacing: 14) {
-            if roll.fullPhoto?.handle == item.handle {
-                Label("Full JPEG", systemImage: "checkmark.circle")
-            } else if roll.fetching == item.handle {
-                ProgressView(value: roll.focusProgress).frame(width: 90)
-                Text("HD \(Int(roll.focusProgress * 100))%").monospacedDigit()
-            } else if !roll.isDemo && roll.canSelect(item) && !roll.downloading {
-                Button { roll.requestOriginal(item) } label: { Label("Load HD", systemImage: "arrow.down.circle") }
-            } else { Text(roll.downloading ? roll.downloadProgressText : "Preview") }
-            Spacer()
-            if roll.canSelect(item) {
-                let picked = roll.selected.contains(item.id)
-                Button { roll.toggle(item) } label: {
-                    Label(picked ? "Selected" : "Select", systemImage: picked ? "checkmark.circle.fill" : "circle")
-                        .padding(.horizontal, 17).frame(height: 38)
-                        .background(picked ? Palette.shutter : .white.opacity(0.14), in: Capsule())
-                }.keyboardShortcut(.space, modifiers: []).disabled(roll.downloading)
-                if !roll.selected.isEmpty && !roll.downloading {
+            if roll.downloading {
+                Text(roll.downloadProgressText).monospacedDigit()
+                ProgressView(value: roll.downloadProgress)
+                    .progressViewStyle(.linear)
+                    .animation(reduced ? nil : .easeOut(duration: 0.18), value: roll.downloadProgress)
+                Text(roll.downloadProgress, format: .percent.precision(.fractionLength(0))).monospacedDigit()
+            } else {
+                if roll.downloadProgress == 1 && roll.selected.isEmpty {
+                    Label(roll.isDemo ? "Demo complete · No originals saved" : "Saved to Downloads",
+                          systemImage: "checkmark.circle.fill")
+                    if !roll.isDemo {
+                        Button("Show in Finder") { NSWorkspace.shared.open(URL.downloadsDirectory) }
+                            .underline()
+                    }
+                    Divider().frame(height: 16).overlay(.white.opacity(0.25))
+                }
+                previewStatus(item)
+                Spacer()
+                if roll.canSelect(item) {
+                    let picked = roll.selected.contains(item.id)
+                    Button { roll.toggle(item) } label: {
+                        Label(picked ? "Selected" : "Select", systemImage: picked ? "checkmark.circle.fill" : "circle")
+                            .padding(.horizontal, 17).frame(height: 38)
+                            .background(picked ? Palette.shutter : .white.opacity(0.14), in: Capsule())
+                    }.keyboardShortcut(.space, modifiers: [])
+                }
+                if !roll.selected.isEmpty {
                     Button { roll.downloadSelection() } label: {
                         Label(roll.isDemo ? "Simulate import" : "Import \(roll.selected.count)", systemImage: "arrow.down.to.line")
                             .padding(.horizontal, 17).frame(height: 38)
                             .foregroundStyle(Palette.ink).background(.white, in: Capsule())
-                    }.disabled(!roll.canDownload)
+                    }.disabled(!roll.canDownload).keyboardShortcut("i", modifiers: .command)
                 }
             }
         }.font(.system(size: 14, weight: .semibold)).padding(.horizontal, 24).frame(height: 46).padding(.bottom, 3)
