@@ -43,11 +43,9 @@ import {
 } from "./scroll-model";
 import {
   createColumnTextPoints,
-  wordEnds,
   type ChapterTextSource,
 } from "./column-text-points";
 import { restoreSelection, type SelectionLocators } from "./selection-transfer";
-import { followSelection, type SelectionDrag } from "./follow-selection";
 
 /** Rows rendered beyond each edge of the view. */
 const OVERSCAN_ROWS = 12;
@@ -104,25 +102,16 @@ export type ScrollStageStart =
  */
 export type ScrollStageEnter = "keep-page" | "fade-all" | "pull";
 
-/**
- * A tap selects the whole range as the column appears. Only a drag
- * changes the endpoint as the text moves.
- */
 export interface SelectionHandoff {
-  locators: SelectionLocators | null;
+  locators: SelectionLocators;
   extension: {
     /** "end": grows past the page's foot; "start": back past its head. */
     edge: "end" | "start";
     /** The canonical range the selection grows to. */
     start: number;
     end: number;
-    /** A drag starts at the first word on the following page. */
-    pageEnd: number;
-    drag?: SelectionDrag;
     text: ChapterTextSource;
-  } | null;
-  /** Without an extension: ease the lines past this edge into view. */
-  reveal?: "end" | "start";
+  };
   /** The selection is in place and the view at rest. */
   onDone?: () => void;
 }
@@ -663,7 +652,7 @@ export function ScrollStage({
   const openAtInitialPosition = useEffectEvent((scroller: HTMLDivElement) => {
     // A selection can span both facing pages before it crosses the break.
     // Keep both neighbours mounted until the native selection pins its rows.
-    if (initialSelection?.extension) {
+    if (initialSelection) {
       pinnedRangeRef.current = rowRangeForPages(
         rows,
         startPageIndex - 1,
@@ -1067,12 +1056,12 @@ export function ScrollStage({
     };
     if (!scroller || !content) return finish();
     const { extension } = handoff;
-    const reveal = extension?.edge ?? handoff.reveal;
+    const reveal = extension.edge;
     const selection = window.getSelection();
-    const points = extension && createColumnTextPoints(content, extension.text);
-    const start = extension && points?.start(extension.start);
-    const end = extension && points?.end(extension.end);
-    if (selection && start && end && !extension?.drag) {
+    const points = createColumnTextPoints(content, extension.text);
+    const start = points.start(extension.start);
+    const end = points.end(extension.end);
+    if (selection && start && end) {
       const [anchor, focus] = reveal === "start" ? [end, start] : [start, end];
       selection.setBaseAndExtent(
         anchor.node,
@@ -1080,67 +1069,8 @@ export function ScrollStage({
         focus.node,
         focus.offset,
       );
-    } else if (handoff.locators) {
+    } else {
       restoreSelection(content, handoff.locators);
-    }
-    if (!reveal) return finish();
-
-    if (extension?.drag && handoff.locators && points && start && selection) {
-      const steps = wordEnds(
-        extension.text.fullText,
-        extension.pageEnd,
-        points.endOfPage(startPageIndex + 1) ?? extension.end,
-      ).flatMap((offset) => {
-        const point = points.end(offset);
-        return point ? [{ point }] : [];
-      });
-      handoffAnimationRef.current = followSelection({
-        pointer: extension.drag,
-        scroller,
-        scrollTo: (top) => setScrollTop(scroller, top),
-        content,
-        original: handoff.locators,
-        steps,
-        lineHeight: bodyLineHeight,
-        select: (index) => {
-          const point = steps[index]?.point;
-          if (point)
-            selection.setBaseAndExtent(
-              start.node,
-              start.offset,
-              point.node,
-              point.offset,
-            );
-        },
-        finish: (endpointY) => {
-          // Leave room for the tools, without moving a selection already
-          // clear of them. Dragging back or cancelling keeps the page still.
-          const top = scroller.scrollTop;
-          const delta =
-            endpointY === null
-              ? 0
-              : endpointY - scroller.getBoundingClientRect().bottom + 144;
-          const done = () => {
-            rememberReadingLine(scroller.scrollTop, scroller.clientHeight);
-            finish();
-          };
-          if (delta <= 0 || prefersReducedMotion) {
-            if (delta > 0) setScrollTop(scroller, top + delta);
-            done();
-            return;
-          }
-          const settle = animate(top, top + delta, {
-            duration: 0.25,
-            ease: [0.22, 1, 0.36, 1],
-            onUpdate: (value) => setScrollTop(scroller, value),
-          });
-          handoffAnimationRef.current = settle;
-          void settle.then(() => {
-            if (handoffAnimationRef.current === settle) done();
-          });
-        },
-      });
-      return;
     }
 
     // Where the view comes to rest: the grown end a little above the

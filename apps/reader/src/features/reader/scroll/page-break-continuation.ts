@@ -35,16 +35,10 @@ export interface PageBreakContinuation {
   end: number;
   /** The words on the other page, as a reader would quote them. */
   beyond: string;
-  /** A few words from `beyond`, nearest the break. */
-  preview: string;
-  /** `beyond` runs on past the preview. */
-  previewTruncated: boolean;
-  wordCount: number;
 }
 
 /** Longer runs stop at a word boundary: the column shows the rest. */
 const MAX_CONTINUATION_CHARS = 600;
-const PREVIEW_WORDS = 5;
 
 const sentenceSegmenter =
   typeof Intl !== "undefined" && "Segmenter" in Intl
@@ -128,17 +122,10 @@ function capBackward(fullText: string, from: number, to: number) {
   return cut >= 0 && cut < to ? cut + 1 : to - MAX_CONTINUATION_CHARS;
 }
 
-function words(text: string): string[] {
-  return collapse(text).split(" ").filter(Boolean);
-}
-
 /**
  * The continuation of a selection that reaches a page's last line (edge
  * "end") or first line (edge "start").
- *
- * Any selection on the last line can grow through the rest of that line
- * and the first sentence on the next page. At the top, offer to go back
- * when the selection reaches the first character or a continuing sentence.
+ * A partial edge line counts in either direction.
  */
 export function findPageBreakContinuation({
   fullText,
@@ -167,15 +154,11 @@ export function findPageBreakContinuation({
     const blockEnd = lastNonSpaceEnd(fullText, block.end, block.start);
     const end = capForward(fullText, next, Math.min(sentence.end, blockEnd));
     const beyond = fullText.slice(next, end);
-    const beyondWords = words(beyond);
     return {
       edge,
       start: selection.start,
       end,
       beyond: collapse(beyond),
-      preview: beyondWords.slice(0, PREVIEW_WORDS).join(" "),
-      previewTruncated: beyondWords.length > PREVIEW_WORDS,
-      wordCount: beyondWords.length,
     };
   }
 
@@ -188,11 +171,6 @@ export function findPageBreakContinuation({
     (span) => span.start < previous && previous <= span.end,
   );
   if (!sentence) return null;
-  const pageStartTrimmed = firstNonSpace(fullText, page.start, page.end);
-  const cut = sentence.end > pageStartTrimmed;
-  const fromStart = selection.start <= pageStartTrimmed;
-  if (!cut && !fromStart) return null;
-  if (cut && sentence.end < selection.start) return null;
   const blockStart = firstNonSpace(fullText, block.start, block.end);
   const start = capBackward(
     fullText,
@@ -200,14 +178,10 @@ export function findPageBreakContinuation({
     previous,
   );
   const beyond = fullText.slice(start, previous);
-  const beyondWords = words(beyond);
   return {
     edge,
     start,
     end: selection.end,
     beyond: collapse(beyond),
-    preview: beyondWords.slice(-PREVIEW_WORDS).join(" "),
-    previewTruncated: beyondWords.length > PREVIEW_WORDS,
-    wordCount: beyondWords.length,
   };
 }

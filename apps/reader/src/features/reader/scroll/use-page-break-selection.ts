@@ -40,14 +40,12 @@ export interface PageBreakSelection {
   continuation: PageBreakContinuation;
   /** The cut page, chapter-local. */
   pageIndex: number;
-  /** The cut page's own canonical text bounds. */
-  pageText: PageTextBounds;
   /** Book page number of the page the continuation is on. */
   otherPageNumber: number;
   /** The selection's line box at the cut: its last line, or its first. */
   cut: ClientBox;
-  /** The cut page's text column; its foot or head is the page edge. */
-  page: ClientBox;
+  /** Horizontal extent of the text column. */
+  page: Pick<ClientBox, "left" | "right">;
   /** The page's text face, so a preview reads like the page. */
   fontFamily: string;
   fontSize: string;
@@ -234,7 +232,6 @@ export function usePageBreakSelection({
                 ? rect
                 : first,
             );
-      const sliceRect = edgeSlice.getBoundingClientRect();
       const content =
         slotElement.querySelector("[data-reader-page-content]") ?? slotElement;
       const contentRect = content.getBoundingClientRect();
@@ -244,12 +241,9 @@ export function usePageBreakSelection({
         chapterIndex: range.chapterIndex,
         continuation,
         pageIndex: slot.page.currentPageInChapter - 1,
-        pageText: bounds,
         otherPageNumber,
         cut: box(cutRect),
         page: {
-          top: edge === "start" ? sliceRect.top : contentRect.top,
-          bottom: edge === "end" ? sliceRect.bottom : contentRect.bottom,
           left: contentRect.left,
           right: contentRect.right,
         },
@@ -265,6 +259,8 @@ export function usePageBreakSelection({
     setState((current) =>
       current &&
       next &&
+      current.continuation.edge === next.continuation.edge &&
+      current.otherPageNumber === next.otherPageNumber &&
       current.continuation.start === next.continuation.start &&
       current.continuation.end === next.continuation.end &&
       current.cut.bottom === next.cut.bottom &&

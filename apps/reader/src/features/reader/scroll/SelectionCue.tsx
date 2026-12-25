@@ -1,36 +1,32 @@
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import type { SelectionDrag } from "./follow-selection";
 import type { PageBreakSelection } from "./use-page-break-selection";
 
-interface Press extends SelectionDrag {
+interface Press {
+  originY: number;
   id: number;
   selection: PageBreakSelection;
   originX: number;
   moved: boolean;
-  following: boolean;
 }
 
-/** Leave the native knob free. The text and arrow share one touch target.
- * Keep that target mounted (and captured) through the change of layout. */
+/** Both page edges use the same gesture. Keep the selection captured on
+ * press in case the browser collapses it before release. */
 export function SelectionCue({
   offered,
-  follow,
   capture,
   visit,
 }: {
   offered: PageBreakSelection | null;
-  follow: boolean;
   capture: () => PageBreakSelection | null;
-  visit: (from: PageBreakSelection | null, drag?: SelectionDrag) => boolean;
+  visit: (from: PageBreakSelection | null) => void;
 }) {
   const reduced = useReducedMotion();
   const press = useRef<Press | null>(null);
   const [held, setHeld] = useState<PageBreakSelection | null>(null);
   const [pull, setPull] = useState(0);
   const cancel = () => {
-    if (press.current) press.current.state = "cancelled";
     press.current = null;
     setHeld(null);
     setPull(0);
@@ -49,40 +45,28 @@ export function SelectionCue({
       document.removeEventListener("visibilitychange", cancel);
       window.removeEventListener("blur", cancel);
       window.removeEventListener("resize", cancel);
-      if (press.current) press.current.state = "cancelled";
     };
   }, []);
   const snapshot = held ?? offered;
   if (!snapshot) return null;
   const { cut, page, fontFamily, continuation, otherPageNumber } = snapshot;
-  const width = page.right - page.left;
-  const knob = Math.min(width - 12, Math.max(12, cut.right - page.left));
-  const room = document.documentElement.clientHeight - cut.bottom;
-  const compact = room < 55;
-  const height = compact ? 44 : 55;
+  const previous = continuation.edge === "start";
+  const direction = previous ? -1 : 1;
+  const Arrow = previous ? ArrowUp : ArrowDown;
+  const room = previous
+    ? cut.top
+    : document.documentElement.clientHeight - cut.bottom;
+  const inset = previous ? "safe-area-inset-top" : "safe-area-inset-bottom";
   const label = "Extend selection to page " + otherPageNumber;
-  const line = (
-    <span
-      className="block overflow-hidden whitespace-nowrap text-left font-normal text-foreground/80"
-      style={{
-        fontFamily,
-        fontSize: snapshot.fontSize,
-        lineHeight: compact ? "20px" : "24px",
-        background: "linear-gradient(to right,var(--selection),transparent)",
-        maskImage: "linear-gradient(to right,black 63%,transparent)",
-      }}
-    >
-      {continuation.beyond}
-    </span>
-  );
+  const gradient = previous ? "to left" : "to right";
   return (
     <motion.button
       type="button"
-      data-reader-spill-tab="end"
-      data-selection-cue={follow ? "follow" : "extend"}
+      data-selection-edge={continuation.edge}
+      data-selection-cue="extend"
       aria-label={label + ": “" + continuation.beyond + "”"}
-      initial={{ opacity: 0, y: reduced ? 0 : -3 }}
-      animate={{ opacity: press.current?.following ? 0 : 1, y: 0 }}
+      initial={{ opacity: 0, y: reduced ? 0 : -3 * direction }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: reduced ? 0 : 0.14 }}
       onMouseDown={(e) => e.preventDefault()}
       onPointerDown={(e) => {
@@ -98,36 +82,23 @@ export function SelectionCue({
           selection,
           originX: e.clientX,
           originY: e.clientY,
-          x: e.clientX,
-          y: e.clientY,
           moved: false,
-          following: false,
-          state: "down",
         };
         setHeld(selection);
       }}
       onPointerMove={(e) => {
         const p = press.current;
         if (!p || p.id !== e.pointerId) return;
-        p.x = e.clientX;
-        p.y = e.clientY;
-        const dy = p.y - p.originY;
-        p.moved ||= Math.hypot(p.x - p.originX, dy) > 6;
-        if (p.following) return;
-        if (follow && dy >= 14) p.following = visit(p.selection, p);
-        setPull(Math.min(1, Math.max(0, dy / (follow ? 14 : 26))));
+        const distance = direction * (e.clientY - p.originY);
+        p.moved ||= Math.hypot(e.clientX - p.originX, distance) > 6;
+        setPull(Math.min(1, Math.max(0, distance / 26)));
       }}
       onPointerUp={(e) => {
         const p = press.current;
         if (!p || p.id !== e.pointerId) return;
-        p.x = e.clientX;
-        p.y = e.clientY;
-        p.state = "released";
-        if (!p.following && (!p.moved || e.clientY - p.originY >= 26))
+        cancel();
+        if (!p.moved || direction * (e.clientY - p.originY) >= 26)
           visit(p.selection);
-        press.current = null;
-        setHeld(null);
-        setPull(0);
       }}
       onLostPointerCapture={(e) => {
         if (e.pointerId === press.current?.id) cancel();
@@ -140,64 +111,47 @@ export function SelectionCue({
       }}
       className="fixed z-30 touch-none bg-background text-[12px] font-semibold select-none"
       style={{
-        top: cut.bottom + 1,
+        ...(previous
+          ? { bottom: `calc(100% - ${cut.top - 1}px)` }
+          : { top: cut.bottom + 1 }),
         left: page.left,
-        width,
-        height,
+        width: page.right - page.left,
+        // Keep the label clear of the notch and the selection itself.
+        height: `clamp(0px, calc(${room - 1}px - env(${inset}, 0px)), 55px)`,
+        containerType: "size",
         color: "color-mix(in oklab,var(--blue-line) 65%,var(--foreground))",
       }}
     >
-      {follow ? (
-        <span className="relative flex h-full flex-col justify-start text-left">
-          <span
-            style={{
-              width: knob > width * 0.5 ? knob - 15 : width,
-              paddingLeft: knob > width * 0.5 ? 0 : knob + 15,
-            }}
-          >
-            {line}
-          </span>
-          <span
-            className="mt-1 text-[12px]"
-            style={{ textAlign: knob < width * 0.5 ? "right" : "left" }}
-          >
-            Drag to select on page {otherPageNumber}
-          </span>
-          <svg
-            className="absolute"
-            width="24"
-            height="35"
-            viewBox="0 0 24 35"
-            style={{
-              left: knob - 12,
-              top: compact ? 6 : 10,
-              transform: "translateY(" + (reduced ? 0 : pull * 5) + "px)",
-            }}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden
-          >
-            <path d="M12 4v18" strokeDasharray="1 4" />
-            <path d="m7 19 5 5 5-5" />
-          </svg>
+      <span
+        className="flex h-full flex-col justify-center gap-1.5"
+        style={{
+          flexDirection: previous ? "column-reverse" : "column",
+          transform: `translateY(${reduced ? 0 : direction * pull * 7}px)`,
+        }}
+      >
+        <span className="flex items-center gap-1 before:mr-1 before:h-px before:flex-1 before:bg-border after:ml-1 after:h-px after:flex-1 after:bg-border">
+          <Arrow className="size-3.5" aria-hidden />
+          {label}
         </span>
-      ) : (
         <span
-          className="flex h-full flex-col justify-center gap-1.5"
+          className="hidden overflow-hidden whitespace-nowrap font-normal text-foreground/80 [@container(height>=54px)]:block"
           style={{
-            transform: "translateY(" + (reduced ? 0 : pull * 7) + "px)",
+            fontFamily,
+            fontSize: snapshot.fontSize,
+            lineHeight: "24px",
+            textAlign: previous ? "right" : "left",
+            background: `linear-gradient(${gradient},var(--selection),transparent)`,
+            maskImage: `linear-gradient(${gradient},black 63%,transparent)`,
           }}
         >
-          <span className="flex items-center gap-1 before:mr-1 before:h-px before:flex-1 before:bg-border after:ml-1 after:h-px after:flex-1 after:bg-border">
-            <ArrowDown className="size-3.5" aria-hidden />
-            {label}
+          <span
+            className="inline-block min-w-full"
+            style={{ float: previous ? "right" : "left" }}
+          >
+            {continuation.beyond}
           </span>
-          {!compact && line}
         </span>
-      )}
+      </span>
     </motion.button>
   );
 }

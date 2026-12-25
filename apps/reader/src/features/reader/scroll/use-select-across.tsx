@@ -1,11 +1,7 @@
 import type { FontConfig, ResolvedSpread } from "@/lib/pagination-v2";
-import { AnimatePresence } from "motion/react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { ReaderSessionChapterAccess } from "../hooks/use-reader-session";
-import { SpillTab } from "./SpillTab";
 import { SelectionCue } from "./SelectionCue";
-import type { SelectionDrag } from "./follow-selection";
-import { readSelectionPrototype } from "./selection-prototype";
 import {
   canonicalBlockRanges,
   usePageBreakSelection,
@@ -63,10 +59,10 @@ export function useSelectAcross({
     publisherBookStylingEnabled,
     resolveSelectionRange: annotation.resolveSelectionRange,
   });
-  // The tab belongs with the highlight tools.
+  // The cue belongs with the highlight tools.
   const offered = annotation.kind === "creating" ? preview : null;
 
-  // The column is made ready while the tab shows, so a tap opens it soon.
+  // The column is made ready while the cue shows, so a tap opens it soon.
   const { prepareColumn } = scrollMode;
   const offeredChapter = offered?.chapterIndex ?? null;
   useEffect(() => {
@@ -87,7 +83,6 @@ export function useSelectAcross({
     return () => window.clearTimeout(timer);
   }, [canEndExcursion, endExcursion, idle]);
 
-  const [prototype] = useState(readSelectionPrototype);
   const capture = () => {
     // The preview waits for the handles to settle. A tap can beat its timer.
     const from = measure();
@@ -95,62 +90,27 @@ export function useSelectAcross({
       ? from
       : null;
   };
-  const visit = (
-    from: PageBreakSelection | null = capture(),
-    drag?: SelectionDrag,
-  ) => {
-    if (!from) return false;
+  const visit = (from: PageBreakSelection | null) => {
+    if (!from) return;
     const text = chapterAccess.getCanonicalText(from.chapterIndex);
-    if (!text) return false;
+    if (!text) return;
     const { continuation } = from;
-    const entered = scrollMode.enterWithSelection(from.locators, {
-      pageIndex: from.pageIndex,
+    const entered = scrollMode.enterWithSelection(from.pageIndex, {
+      locators: from.locators,
       extension: {
         edge: continuation.edge,
         start: continuation.start,
         end: continuation.end,
-        drag,
-        pageEnd: from.pageText.end,
         text: { fullText: text.fullText, blocks: canonicalBlockRanges(text) },
       },
-      reveal: continuation.edge,
     });
     if (entered) kept.current = false;
-    return entered;
   };
 
-  const cue =
-    prototype !== "current" &&
-    offered?.continuation.edge === "end" &&
-    document.documentElement.clientHeight - offered.cut.bottom >= 45
-      ? offered
-      : null;
-  const tab =
-    offered && !cue ? (
-      <SpillTab
-        key={offered.continuation.edge}
-        pageBreak={offered}
-        onContinue={visit}
-      />
-    ) : null;
-
   return {
-    hideFolio: !!cue,
-    /** The spill tab, under the cut. */
-    overlay: (
-      <>
-        <AnimatePresence>{tab}</AnimatePresence>
-        {prototype !== "current" && (
-          <SelectionCue
-            offered={cue}
-            follow={prototype === "follow"}
-            capture={capture}
-            visit={visit}
-          />
-        )}
-      </>
-    ),
-    /** The tools give the page's foot to the spill tab. */
+    hideFolio: offered?.continuation.edge === "end",
+    overlay: <SelectionCue offered={offered} capture={capture} visit={visit} />,
+    /** Keep the tools at the opposite edge. */
     islandDock: (isMobile && offered?.continuation.edge === "end"
       ? "top"
       : "bottom") as "top" | "bottom",
