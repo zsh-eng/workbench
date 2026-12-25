@@ -32,7 +32,7 @@ const SCREENS: { id: Screen; label: string }[] = [
   { id: "reader", label: "Reader" },
   { id: "library", label: "Library" },
   { id: "highlights", label: "Highlights" },
-  { id: "sessions", label: "Sessions" },
+  { id: "sessions", label: "Statistics" },
 ];
 
 const noop = () => {};
@@ -49,7 +49,7 @@ function stayHere(event: MouseEvent) {
 function PhonePlaces({
   current,
 }: {
-  current: "library" | "highlights" | "sessions";
+  current: "library" | "highlights" | "journal";
 }) {
   return (
     <div className="[&_a]:text-[22px]">
@@ -195,7 +195,7 @@ function SessionsScreen() {
   }, [now]);
   return (
     <div className="h-full overflow-hidden bg-background px-4 pt-[60px]">
-      <PhonePlaces current="sessions" />
+      <PhonePlaces current="journal" />
       <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-7 [&_dd]:text-[30px]">
         <Total
           label="Reading time"

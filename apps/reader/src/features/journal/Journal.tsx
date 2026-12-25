@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { JournalViews } from "./JournalViews";
+import { Link, useSearchParams } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -20,8 +21,6 @@ import {
 } from "./snapshot";
 import "./journal.css";
 
-const tabs = ["Timeline", "Books", "Highlights"] as const;
-type Tab = (typeof tabs)[number];
 const months = [
   "Jan",
   "Feb",
@@ -98,20 +97,17 @@ function Detail({
   book: b,
   icons,
   close,
-  focus,
 }: {
   book: Book;
   icons: Snapshot["icons"];
   close: () => void;
-  focus?: Mark;
 }) {
   const ref = useRef<HTMLElement>(null);
   const [filter, setFilter] = useState("All");
   const [limit, setLimit] = useState(10);
   const marks = b.marks.filter(
     (m) =>
-      m !== focus &&
-      (filter === "All" || (filter === "Notes" ? m.note : m.source === filter)),
+      filter === "All" || (filter === "Notes" ? m.note : m.source === filter),
   );
   useEffect(() => {
     ref.current?.scrollTo(0, 0);
@@ -172,7 +168,6 @@ function Detail({
           <BookOpen size={15} /> Open in Reader
         </Link>
       )}
-      {focus && <Passage mark={focus} />}
       {b.review && (
         <div className="jr-review">
           <h3>
@@ -371,15 +366,15 @@ export function Journal({
   manage: () => void;
 }) {
   const { icons } = data;
-  const [tab, setTab] = useState<Tab>("Timeline");
+  const [params] = useSearchParams();
+  const tab = params.get("view") === "books" ? "Books" : "Timeline";
 
   const [source, setSource] = useState("All sources");
   const [shelf, setShelf] = useState("All books");
   const [selectedMonth, setMonth] = useState("");
-  const [chosen, setSelection] = useState<{ id: string; mark?: Mark }>();
-  const selected = chosen && data.books.find((b) => b.id === chosen.id);
-  const selection = selected
-    ? { book: selected, mark: selected.marks.find((m) => m === chosen?.mark) }
+  const [chosen, setSelection] = useState<string>();
+  const selection = chosen
+    ? data.books.find((b) => b.id === chosen)
     : undefined;
   const memberships = useMemo(
     () =>
@@ -426,7 +421,7 @@ export function Journal({
   };
   useEffect(() => {
     reset();
-  }, [text]);
+  }, [text, tab]);
   useEffect(() => {
     if (
       shelf !== "All books" &&
@@ -442,19 +437,9 @@ export function Journal({
     requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
   };
   const match = (b: Book) => query(b.title) || query(b.author);
-  const rows: { book: Book; when: string; mark?: Mark }[] = [];
+  const rows: { book: Book; when: string }[] = [];
   for (const b of books) {
-    if (tab === "Highlights") {
-      for (const m of b.marks) {
-        if (
-          m.kind === "bookmark" ||
-          (!source.startsWith("All") && m.source !== source) ||
-          (!match(b) && !query(m.text) && !query(m.note))
-        )
-          continue;
-        rows.push({ book: b, when: m.date, mark: m });
-      }
-    } else if (tab === "Books") {
+    if (tab === "Books") {
       if (
         (shelf === "All books" ||
           shelf === b.status ||
@@ -473,9 +458,7 @@ export function Journal({
   rows.sort((a, b) => b.when.localeCompare(a.when));
   const shown = rows.slice(0, limit);
   const preview =
-    selection?.book ?? data.books.find((b) => b.id === shown[0]?.book.id);
-  const previewMark =
-    selection?.mark ?? (!selection ? shown[0]?.mark : undefined);
+    selection ?? data.books.find((b) => b.id === shown[0]?.book.id);
   const statuses = [...new Set(sorted.map((b) => b.status))];
   return (
     <div
@@ -490,21 +473,7 @@ export function Journal({
       <div className="jr-layout">
         <div className="jr-master">
           <div className="jr-controls">
-            <div className="jr-tabs">
-              {tabs.map((name) => (
-                <button
-                  key={name}
-                  aria-pressed={tab === name}
-                  onClick={() => {
-                    setTab(name);
-                    reset();
-                  }}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-
+            <JournalViews current={tab} />
             <label className="jr-source" title="Journal sources">
               <Icons
                 icons={icons}
@@ -596,14 +565,10 @@ export function Journal({
             {tab !== "Timeline" && (
               <small className="jr-count">
                 {rows.length.toLocaleString()}{" "}
-                {tab === "Books"
-                  ? rows.length === 1
-                    ? "book"
-                    : "books"
-                  : "highlights and notes"}
+                {rows.length === 1 ? "book" : "books"}
               </small>
             )}
-            {shown.map(({ book: b, when, mark }, idx) => {
+            {shown.map(({ book: b, when }, idx) => {
               const date = when.slice(0, 7);
               const prev = shown[idx - 1]?.when.slice(0, 7);
               const n =
@@ -620,55 +585,49 @@ export function Journal({
                   {date !== prev && date && tab !== "Books" && (
                     <h3 className="jr-month">
                       {monthName(date)}
-                      {q || tab === "Highlights" ? " " + date.slice(0, 4) : ""}
+                      {q ? " " + date.slice(0, 4) : ""}
                     </h3>
                   )}
                   <button
                     className="jr-item"
-                    aria-pressed={preview?.id === b.id && previewMark === mark}
+                    aria-pressed={preview?.id === b.id}
                     onClick={(e) => {
                       opener.current = e.currentTarget;
-                      setSelection({ id: b.id, mark });
+                      setSelection(b.id);
                     }}
                   >
                     <Cover book={b} />
                     <div>
                       <strong>{b.title}</strong>
-                      {mark ? (
-                        <>
-                          <small>
-                            {shortDate(mark.date)} · {mark.source}
-                          </small>
-                          <p>{mark.text || mark.note}</p>
-                        </>
-                      ) : (
-                        <>
-                          <small>{b.author}</small>
-                          <div className="jr-meta">
-                            <Icons icons={icons} list={b.sources} />
-                            <span>
-                              {b.status === "On shelf" && b.shelf
-                                ? shelfName(b.shelf)
-                                : b.status}
-                            </span>
-                            {b.stars !== null && (
-                              <span>
-                                <Star size={12} fill="currentColor" />
-                                {b.stars}
-                              </span>
-                            )}
-                            {n > 0 && (
-                              <span>
-                                {n} {n === 1 ? "highlight" : "highlights"}
-                              </span>
-                            )}
-                          </div>
-                        </>
-                      )}
+                      <small>{b.author}</small>
+                      <div className="jr-meta">
+                        <Icons icons={icons} list={b.sources} />
+                        <span>
+                          {b.status === "On shelf" && b.shelf
+                            ? shelfName(b.shelf)
+                            : b.status}
+                        </span>
+                        {b.stars !== null && (
+                          <span>
+                            <Star size={12} fill="currentColor" />
+                            {b.stars}
+                          </span>
+                        )}
+                        {n > 0 && (
+                          <span>
+                            {n} {n === 1 ? "highlight" : "highlights"}
+                          </span>
+                        )}
+                      </div>
+                      {tab === "Timeline" &&
+                        b.review &&
+                        b.events.some(
+                          (e) =>
+                            e.finish &&
+                            e.date.startsWith(q ? date : month || year),
+                        ) && <p>{b.review}</p>}
                     </div>
-                    {!mark && tab === "Timeline" && (
-                      <time>{shortDate(when)}</time>
-                    )}
+                    {tab === "Timeline" && <time>{shortDate(when)}</time>}
                   </button>
                 </div>
               );
@@ -689,11 +648,7 @@ export function Journal({
               </div>
             ) : (
               !shown.length && (
-                <p className="jr-empty">
-                  {tab === "Highlights" && source === "Goodreads"
-                    ? "Goodreads reviews are in Books. Choose Reader or Libby for highlights."
-                    : "No matches in this view."}
-                </p>
+                <p className="jr-empty">No matches in this view.</p>
               )
             )}
             {limit < rows.length && (
@@ -705,16 +660,10 @@ export function Journal({
         </div>
         {preview && (
           <Detail
-            key={
-              String(!!selection) +
-              preview.id +
-              "-" +
-              (previewMark ? preview.marks.indexOf(previewMark) : -1)
-            }
+            key={String(!!selection) + preview.id}
             book={preview}
             icons={icons}
             close={close}
-            focus={previewMark}
           />
         )}
       </div>

@@ -1,3 +1,4 @@
+import { bookReadingVisits } from "@/lib/reading-session-stats";
 import type { ImportedHistory, journalRecords } from "@/data/journal";
 import type { ReadingStatus } from "@/types/reading-state";
 
@@ -177,33 +178,49 @@ function identity(b: { title: string; author: string }) {
       .replace(/[^\p{Letter}\p{Number}]/gu, "");
   return clean(b.title) + "|" + clean(b.author);
 }
-// A reviewed ID takes precedence. Never guess between editions or match a
-// bare title. Keep Reader rows out of imports so edits and deletions stay live.
+// Keep this identical for the journal and the highlights index. Explicit
+// links win. Never choose one of several matching editions.
+export function matchEditions<
+  T extends { id: string; title: string; author: string },
+>(library: T[], rows: External[]) {
+  const result = new Map<External, T>();
+  const links = new Map<string, External>();
+  const candidates = new Map<string, External | null>();
+  for (const row of rows) {
+    if (row.readerId) links.set(row.readerId, row);
+    else if (row.author.trim()) {
+      const key = identity(row);
+      candidates.set(key, candidates.has(key) ? null : row);
+    }
+  }
+  const counts = new Map<string, number>();
+  for (const book of library) {
+    const key = identity(book);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  for (const book of library) {
+    const key = identity(book);
+    const row =
+      links.get(book.id) ??
+      (counts.get(key) === 1 ? candidates.get(key) : null);
+    if (row) result.set(row, book);
+  }
+  return result;
+}
 export function journalBooks(
   records: Records,
   history: ImportedHistory | null,
 ): Book[] {
   const rows = history?.books ?? [];
   const books = rows.map((row) => externalBook(row, history?.readerFrom));
-  const links = new Map<string, Book>();
-  const candidates = new Map<string, Book | null>();
-  rows.forEach((row, i) => {
-    if (row.readerId) links.set(row.readerId, books[i]);
-    else if (row.author.trim()) {
-      const key = identity(row);
-      candidates.set(key, candidates.has(key) ? null : books[i]);
-    }
-  });
-  const counts = new Map<string, number>();
-  for (const r of records.books) {
-    const key = identity(r);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
+  const matched = matchEditions(records.books, rows);
   const native = new Map<string, Book>();
+  rows.forEach((row, i) => {
+    const reader = matched.get(row);
+    if (reader) native.set(reader.id, books[i]);
+  });
   for (const r of records.books) {
-    const key = identity(r);
-    let b =
-      links.get(r.id) ?? (counts.get(key) === 1 ? candidates.get(key) : null);
+    let b = native.get(r.id);
     if (!b) {
       b = blank("reader:" + r.id, r.title, r.author);
       books.push(b);
@@ -234,7 +251,7 @@ export function journalBooks(
     b.status = status[state.status];
   }
   const time = new Map<Book, { days: Set<string>; ms: number }>();
-  for (const s of records.sessions) {
+  for (const s of bookReadingVisits(records.sessions, Date.now())) {
     const b = native.get(s.bookId);
     if (!b || s.activeMs <= 0) continue;
     const t = time.get(b) ?? { days: new Set<string>(), ms: 0 };

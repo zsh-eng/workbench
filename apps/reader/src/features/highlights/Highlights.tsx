@@ -1,16 +1,21 @@
+import { cachedHistory, importedHistory } from "@/data/journal";
+import { matchEditions } from "@/features/journal/snapshot";
+import libbyIcon from "@/features/journal/libby.png";
 import { APP_PAGE_FRAME } from "@/components/app-header-styles";
 import { InkStrokes } from "@/components/InkStrokes";
 import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
 import { Button } from "@/components/ui/button";
 import {
   BookPreview,
+  PassageCover,
+  type PassageBook,
   HighlightViews,
   passageInk,
   type View,
 } from "./BookIndex";
 import { PrinterMark } from "@/components/PrinterMark";
 import { HighlightSections } from "@/features/highlights/HighlightSections";
-import { BookCover, useCoverRequest } from "@/features/library/LibraryBooks";
+import { useCoverRequest } from "@/features/library/LibraryBooks";
 import { useBooksWithStatuses } from "@/hooks/use-books-with-statuses";
 import { useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
 import { useReadingSessionsQuery } from "@/hooks/use-reading-sessions-query";
@@ -52,8 +57,9 @@ import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 type Kind = "all" | "highlights" | "notes";
 
 interface Entry {
+  libby?: boolean;
   id: string;
-  book: Book;
+  book: PassageBook;
   kind: "highlight" | "note";
   passage: string | null;
   color: AnnotationColor | null;
@@ -89,6 +95,7 @@ type Annotations = {
 let lastAnnotations: Annotations | undefined;
 
 function useEntries(books: Book[] | undefined): Entry[] | undefined {
+  const history = useLiveQuery(importedHistory, [], cachedHistory());
   const annotations = useLiveQuery(
     async () => {
       const [highlights, notes] = await Promise.all([
@@ -101,7 +108,7 @@ function useEntries(books: Book[] | undefined): Entry[] | undefined {
     lastAnnotations,
   );
   return useMemo(() => {
-    if (!annotations || !books) return undefined;
+    if (!annotations || !books || history === undefined) return undefined;
     const booksById = new Map(books.map((book) => [book.id, book]));
     const highlightsById = new Map(
       annotations.highlights.map((highlight) => [highlight.id, highlight]),
@@ -163,14 +170,53 @@ function useEntries(books: Book[] | undefined): Entry[] | undefined {
         },
       });
     }
+    if (history) {
+      const matched = matchEditions(books, history.books);
+      for (const work of history.books) {
+        const book = matched.get(work) ?? {
+          id: "libby:" + work.id,
+          title: work.title,
+          author: work.author,
+          importedCover: work.cover,
+        };
+        work.libby.forEach((edition, idx) => {
+          edition.marks.forEach((m, i) => {
+            if (m.kind === "bookmark") return;
+            entries.push({
+              book,
+              libby: true,
+              id: "libby:" + work.id + ":" + idx + ":" + i,
+              kind: m.note ? "note" : "highlight",
+              passage: m.text || null,
+              note: m.note || null,
+              chapter: m.chapter
+                ? "Libby · " +
+                  (/^\d+$/.test(m.chapter) ? "Chapter " : "") +
+                  m.chapter
+                : "Libby",
+              color:
+                m.color === "#FFB"
+                  ? "yellow"
+                  : m.color === "#FFE0EC"
+                    ? "magenta"
+                    : null,
+              createdAt: m.placedAt ?? new Date(m.date + "T12:00").getTime(),
+              spineIndex: Number.MAX_SAFE_INTEGER,
+              offset: m.position ?? i,
+              target: null,
+            });
+          });
+        });
+      }
+    }
     return entries;
-  }, [annotations, books]);
+  }, [annotations, books, history]);
 }
 
 interface BookGroup {
   latest: Entry;
   key: string;
-  book: Book;
+  book: PassageBook;
   entries: Entry[];
 }
 
@@ -258,7 +304,10 @@ function shortDate(timestamp: number): string {
 }
 
 export function Highlights() {
+  const { data } = useBooksWithStatuses();
+  const all = useEntries(data?.books);
   const [params, setParams] = useSearchParams();
+  const [origin, setOrigin] = useState("All");
   const bookId = params.get("book");
   const location = useLocation();
   const navigate = useNavigate();
@@ -290,6 +339,10 @@ export function Highlights() {
   return (
     <HighlightPage
       key={bookId}
+      all={all}
+      available={data?.books}
+      origin={origin}
+      setOrigin={setOrigin}
       bookId={bookId}
       back={back}
       showBook={showBook}
@@ -298,17 +351,34 @@ export function Highlights() {
 }
 
 function HighlightPage({
+  all,
+  available,
+  origin,
+  setOrigin,
   bookId,
   back,
   showBook,
 }: {
+  all: Entry[] | undefined;
+  available: Book[] | undefined;
+  origin: string;
+  setOrigin: (s: string) => void;
   bookId: string | null;
   back: () => void;
   showBook: (id: string) => void;
 }) {
   const navigate = useNavigate();
-  const { data } = useBooksWithStatuses();
-  const entries = useEntries(data?.books);
+
+  const hasLibby = all?.some((e) => e.libby);
+  const entries = useMemo(
+    () =>
+      !hasLibby || origin === "All"
+        ? all
+        : all?.filter((entry) =>
+            origin === "Libby" ? entry.libby : !entry.libby,
+          ),
+    [all, origin, hasLibby],
+  );
   const { data: sessions, dataUpdatedAt } = useReadingSessionsQuery();
   const [openedAt] = useState(Date.now);
   const placeSearch = usePlaceSearch();
@@ -319,7 +389,7 @@ function HighlightPage({
 
   const reduced = useReducedMotion();
   const book = bookId
-    ? data?.books.find((item) => item.id === bookId)
+    ? available?.find((item) => item.id === bookId)
     : undefined;
   const source = useMemo(
     () =>
@@ -418,12 +488,16 @@ function HighlightPage({
     return days;
   }, [shown, order]);
 
-  const groupBooks = useMemo(() => byBook.map(({ book }) => book), [byBook]);
+  const groupBooks = useMemo(
+    () => byBook.flatMap(({ book }) => ("importedCover" in book ? [] : [book])),
+    [byBook],
+  );
   const { coverUrls, requestCover } = useLibraryCoverUrls(groupBooks, {
     loadRemainingInBackground: true,
   });
 
   const open = (entry: Entry) => {
+    if (entry.libby) return;
     enterReadingFullscreen();
     beginReaderTrace({
       bookId: entry.book.id,
@@ -460,7 +534,7 @@ function HighlightPage({
       ]
         .filter(Boolean)
         .join("\n\n")}
-      onOpen={() => open(entry)}
+      onOpen={entry.libby ? undefined : () => open(entry)}
     />
   );
 
@@ -493,6 +567,43 @@ function HighlightPage({
         count={`${shown.length} of ${source?.length ?? 0}`}
         onSubmit={() => !index && first && open(first)}
         navigation={backButton}
+        actions={
+          hasLibby && !bookId ? (
+            <label className="relative flex size-10 cursor-pointer items-center justify-center rounded-full focus-within:ring-2 focus-within:ring-ring">
+              {origin !== "Libby" && (
+                <img
+                  alt="Reader"
+                  src="/pwa-64x64.png"
+                  className="size-5 rounded-md"
+                />
+              )}
+              {origin !== "Reader" && (
+                <img
+                  alt="Libby"
+                  src={libbyIcon}
+                  className={cn(
+                    "size-5 rounded-md",
+                    origin === "All" && "-ml-1.5",
+                  )}
+                />
+              )}
+              <select
+                aria-label="Passage source"
+                className="absolute inset-0 w-full cursor-pointer opacity-0"
+                value={origin}
+                onChange={(e) => {
+                  setOrigin(e.target.value);
+                  setKind("all");
+                  setColors([]);
+                }}
+              >
+                <option value="All">All sources</option>
+                <option>Reader</option>
+                <option>Libby</option>
+              </select>
+            </label>
+          ) : undefined
+        }
       />
 
       <div className={cn(APP_PAGE_FRAME, "pb-24")}>
@@ -672,7 +783,9 @@ function HighlightPage({
                     readingMs={readingTime.get(book.id) ?? 0}
                     coverUrl={coverUrls.get(book.id)}
                     onCoverRequest={requestCover}
-                    onOpenBook={() => openBook(book)}
+                    onOpenBook={
+                      "importedCover" in book ? undefined : () => openBook(book)
+                    }
                   />
                 )}
                 entry={(entry) =>
@@ -715,15 +828,20 @@ function BookAside({
   onCoverRequest,
   onOpenBook,
 }: {
-  book: Book;
+  book: PassageBook;
   entries: Entry[];
   readingMs: number;
   coverUrl: string | undefined;
   onCoverRequest: (book: Book) => void;
-  onOpenBook: () => void;
+  onOpenBook?: () => void;
 }) {
   const [element, setElement] = useState<HTMLElement | null>(null);
-  useCoverRequest(element, book, coverUrl, onCoverRequest);
+  useCoverRequest(
+    element,
+    "importedCover" in book ? undefined : book,
+    coverUrl,
+    onCoverRequest,
+  );
   const notes = entries.filter((entry) => entry.kind === "note").length;
   const highlights = entries.length - notes;
   const counts = [
@@ -735,19 +853,25 @@ function BookAside({
     .join(" · ");
   return (
     <aside ref={setElement} className="mb-3 flex gap-3.5 md:mb-0 md:block">
-      <button
-        type="button"
-        onClick={onOpenBook}
-        aria-label={`Open ${book.title}`}
-        className="block w-11 shrink-0 rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 md:w-[72px]"
-      >
-        <BookCover
+      {onOpenBook ? (
+        <button
+          type="button"
+          onClick={onOpenBook}
+          aria-label={`Open ${book.title}`}
+          className="block w-11 shrink-0 rounded-[3px] outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 md:w-[72px]"
+        >
+          <PassageCover
+            book={book}
+            coverUrl={coverUrl}
+            className="aspect-[2/3] w-full rounded-[3px] shadow-[0_1px_2px_rgb(0_0_0/0.1),0_10px_22px_-14px_rgb(0_0_0/0.4)]"
+          />
+        </button>
+      ) : (
+        <PassageCover
           book={book}
-          coverUrl={coverUrl}
-          compact
-          className="aspect-[2/3] w-full rounded-[3px] shadow-[0_1px_2px_rgb(0_0_0/0.1),0_10px_22px_-14px_rgb(0_0_0/0.4)]"
+          className="aspect-[2/3] w-11 shrink-0 self-start rounded-[3px] shadow-sm md:w-[72px]"
         />
-      </button>
+      )}
       <div className="min-w-0 md:mt-4">
         <h2
           id={`book-${book.id}`}
@@ -767,14 +891,16 @@ function BookAside({
             </span>
           )}
         </p>
-        <button
-          type="button"
-          onClick={onOpenBook}
-          className="mt-3 hidden items-center gap-0.5 rounded-sm text-[13px] text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:inline-flex"
-        >
-          Open book
-          <ChevronRight className="size-3.5" strokeWidth={1.8} />
-        </button>
+        {onOpenBook && (
+          <button
+            type="button"
+            onClick={onOpenBook}
+            className="mt-3 hidden items-center gap-0.5 rounded-sm text-[13px] text-muted-foreground outline-none transition-colors duration-150 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:inline-flex"
+          >
+            Open book
+            <ChevronRight className="size-3.5" strokeWidth={1.8} />
+          </button>
+        )}
       </div>
     </aside>
   );
@@ -799,7 +925,7 @@ function EntryRow({
   meta: string;
   terms: string;
   copyText: string;
-  onOpen: () => void;
+  onOpen?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -817,13 +943,20 @@ function EntryRow({
   const summary = passage ?? note ?? "";
   return (
     <article className="group relative -mx-3 rounded-xl px-3 py-3 transition-colors duration-150 hover:bg-foreground/[0.025]">
-      <button
-        type="button"
-        onClick={onOpen}
-        aria-label={`Open at: ${summary.slice(0, 80)}`}
-        className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      />
-      <div className="pointer-events-none relative flex gap-3.5">
+      {onOpen && (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={`Open at: ${summary.slice(0, 80)}`}
+          className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+      )}
+      <div
+        className={cn(
+          "relative flex gap-3.5",
+          onOpen ? "pointer-events-none" : "pr-8 select-text",
+        )}
+      >
         <span
           aria-hidden="true"
           className="mt-1 mb-6 w-[3px] shrink-0 self-stretch rounded-full"
@@ -859,7 +992,10 @@ function EntryRow({
         aria-label={copied ? "Copied" : "Copy"}
         title={copied ? "Copied" : "Copy"}
         onClick={copy}
-        className="absolute top-2.5 right-2 grid size-7 place-items-center rounded-md text-muted-foreground opacity-0 outline-none transition-opacity duration-150 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring [@media(hover:none)]:hidden"
+        className={cn(
+          "absolute top-2.5 right-2 grid size-7 place-items-center rounded-md text-muted-foreground opacity-0 outline-none transition-opacity duration-150 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring ",
+          onOpen ? "[@media(hover:none)]:hidden" : "opacity-80 max-md:size-9",
+        )}
       >
         {copied ? (
           <Check className="size-3.5" />

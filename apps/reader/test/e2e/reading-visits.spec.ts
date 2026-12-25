@@ -9,7 +9,8 @@ test("Sessions counts finishes and folds brief returns into reading time", async
 }) => {
   await page.goto("/");
   await seedReadingVisits(page);
-  await page.getByRole("link", { name: "Sessions" }).click();
+  await page.getByRole("link", { name: "Journal", exact: true }).click();
+  await page.getByRole("button", { name: "Statistics", exact: true }).click();
   const totals = page.locator("dl dd");
   await expect(totals).toHaveText(["40 min", "2", "20 min", "1"]);
   await expect(page.getByText("Book finished", { exact: true })).toBeVisible();
@@ -25,6 +26,12 @@ test("Sessions counts finishes and folds brief returns into reading time", async
   await expect(page.getByRole("img", { name: /your longest day/ })).toHaveCount(
     1,
   );
+  await page.getByRole("button", { name: /Visits on/ }).click();
+  const detail = page.getByRole("region", { name: "Visits on selected day" });
+  await expect(detail.getByRole("listitem")).toHaveCount(1);
+  await expect(detail).toContainText("10 min");
+  await detail.getByRole("button", { name: "Close" }).click();
+  await expect(detail).toHaveCount(0);
   expect(
     await page.evaluate(async (path) => {
       const { syncV2Db } = await import(path);
@@ -52,7 +59,8 @@ test("a finish alone counts and a deleted finish disappears while Sessions is op
     },
     { path: DATABASE_MODULE, bookId: localBook.id },
   );
-  await page.getByRole("link", { name: "Sessions" }).click();
+  await page.getByRole("link", { name: "Journal", exact: true }).click();
+  await page.getByRole("button", { name: "Statistics", exact: true }).click();
   await expect(page.locator("dl dd")).toHaveText(["0 min", "0", "0 min", "1"]);
   await expect(
     page.getByText("No reading time recorded in this period."),

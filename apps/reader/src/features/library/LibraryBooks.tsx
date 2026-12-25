@@ -75,12 +75,12 @@ export const COVER_SHADOW =
 /** Loads a cover once its book nears the screen. */
 export function useCoverRequest(
   element: HTMLElement | null,
-  book: Book,
+  book: Book | undefined,
   coverUrl: string | undefined,
   onCoverRequest: (book: Book) => void,
 ) {
   useEffect(() => {
-    if (coverUrl || !book.cover || !element) return;
+    if (coverUrl || !book?.cover || !element) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (!entries.some((entry) => entry.isIntersecting)) return;

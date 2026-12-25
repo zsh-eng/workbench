@@ -1,3 +1,4 @@
+import { JournalViews } from "@/features/journal/JournalViews";
 import { AppHeader } from "@/components/AppNavigation";
 import { APP_PAGE_FRAME } from "@/components/app-header-styles";
 import { PrinterMark } from "@/components/PrinterMark";
@@ -11,6 +12,7 @@ import { useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
 import type { Book } from "@/lib/db";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
 import {
+  bookReadingVisits,
   buildReadingSessionsOverview,
   DEFAULT_READING_SESSION_RANGE,
   formatReadingDuration,
@@ -109,6 +111,23 @@ export function ReadingSessions() {
     [now, range, query.data],
   );
   const recorded = overview.firstRecordedAt !== null;
+  const [selection, selectDay] = useState<string>();
+  const activeDay = overview.timeBuckets.find(
+    (b) => b.activeMs > 0 && b.key === selection,
+  );
+  // Recent is capped at fourteen visits. Resolve tapped days from all visits.
+  const dayVisits = useMemo(
+    () =>
+      activeDay
+        ? bookReadingVisits(query.data?.sessions ?? [], now.getTime())
+            .filter(
+              (visit) =>
+                format(visit.startedAt, "yyyy-MM-dd") === activeDay.key,
+            )
+            .sort((a, b) => a.startedAt - b.startedAt)
+        : [],
+    [activeDay, now, query.data],
+  );
 
   const options: RangeOption[] = useMemo(() => {
     if (scale === "month") return getMonthOptions(now);
@@ -120,6 +139,7 @@ export function ReadingSessions() {
   );
   const step = (by: number) => {
     const next = options[index + by];
+    selectDay(undefined);
     if (next) setRanges((current) => ({ ...current, [scale]: next.range }));
   };
 
@@ -163,9 +183,18 @@ export function ReadingSessions() {
 
   return (
     <div className="min-h-full bg-background">
-      <h1 className="sr-only">Sessions</h1>
-      <AppHeader current="sessions" className="pb-3" />
+      <h1 className="sr-only">Journal · Statistics</h1>
+      <AppHeader current="journal" className="pb-3" />
       <div className={cn(APP_PAGE_FRAME, "pb-24")}>
+        <div className="jr jr-statistics">
+          <JournalViews current="Statistics" />
+          <span
+            title="Recorded in Reader"
+            className="text-xs text-muted-foreground"
+          >
+            Reader
+          </span>
+        </div>
         {query.error && !query.data && (
           <p className="py-24 text-center text-[14px] text-muted-foreground md:py-32">
             Reading history couldn't be loaded on this device.
@@ -176,7 +205,7 @@ export function ReadingSessions() {
           <div className="py-24 text-center md:py-32">
             <PrinterMark mark="time" selected className="mx-auto mb-5 w-14" />
             <p className="font-serif text-[26px] leading-tight md:text-[34px]">
-              No reading yet
+              No reading yet in Reader
             </p>
             <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
               Time you spend in a book gathers here: how long, how often, and
@@ -203,7 +232,10 @@ export function ReadingSessions() {
                       key={option.value}
                       type="button"
                       aria-pressed={active}
-                      onClick={() => setScale(option.value)}
+                      onClick={() => {
+                        selectDay(undefined);
+                        setScale(option.value);
+                      }}
                       className={cn(
                         "shrink-0 rounded-sm py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
                         active
@@ -274,10 +306,49 @@ export function ReadingSessions() {
             {/* A week's and a month's bars are days (getBucketDefinitions
                 in lib/reading-session-stats.ts). */}
             <TimeChart
+              selectedDay={activeDay?.key}
+              onDay={(key) => selectDay(key === selection ? undefined : key)}
               buckets={overview.timeBuckets}
               days={scale === "week" || scale === "month"}
             />
 
+            {activeDay && (
+              <section
+                aria-label="Visits on selected day"
+                className="mt-6 max-w-lg border-y border-border py-3"
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="font-serif text-xl">
+                    {format(new Date(activeDay.key + "T12:00"), "EEEE, d MMMM")}
+                  </h2>
+                  <button
+                    type="button"
+                    className="min-h-10 px-1 text-sm text-muted-foreground"
+                    onClick={() => selectDay(undefined)}
+                  >
+                    Close
+                  </button>
+                </div>
+                <ol>
+                  {dayVisits.map((v) => (
+                    <li
+                      key={v.id}
+                      className="flex items-baseline gap-3 py-2 text-sm"
+                    >
+                      <time className="shrink-0 text-xs text-muted-foreground">
+                        {format(v.startedAt, "p")}
+                      </time>
+                      <span className="min-w-0 flex-1">
+                        {booksById.get(v.bookId)?.title ?? "Unavailable book"}
+                      </span>
+                      <span className="shrink-0 tabular-nums">
+                        {formatReadingDuration(v.activeMs)}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </section>
+            )}
             {overview.sessionCount === 0 ? (
               <p className="py-16 text-center text-[14px] text-muted-foreground">
                 No reading time recorded in this period.
@@ -372,9 +443,13 @@ export function Total({ label, value }: { label: string; value: string }) {
  * padding is the note's room above the bars.
  */
 export function TimeChart({
+  selectedDay,
+  onDay,
   buckets,
   days,
 }: {
+  selectedDay?: string;
+  onDay?: (key: string) => void;
   buckets: ReadingTimeBucket[];
   days: boolean;
 }) {
@@ -417,20 +492,32 @@ export function TimeChart({
           {buckets.map((bucket, index) => (
             <li key={bucket.key} className="group flex h-full items-end">
               {bucket.activeMs > 0 && (
-                <span
-                  tabIndex={0}
-                  role="img"
-                  aria-label={`${bucket.label}: ${formatReadingDuration(bucket.activeMs)}${index === longest ? ", your longest day" : ""}`}
-                  className={cn(
-                    "block w-full outline-none transition-colors duration-150",
-                    index === longest
-                      ? "rounded-[4px_1px_0_0/6px_2px_0_0] bg-[var(--highlighter-band)] group-focus-within:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))] group-hover:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))]"
-                      : "rounded-t-[2px] bg-foreground/[0.16] group-focus-within:bg-foreground/70 group-hover:bg-foreground/70",
+                <span className="relative flex h-full w-full items-end">
+                  {days && onDay && (
+                    <button
+                      type="button"
+                      aria-label={"Visits on " + bucket.label}
+                      aria-pressed={bucket.key === selectedDay}
+                      onClick={() => onDay(bucket.key)}
+                      className="absolute inset-0 cursor-pointer rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+                    />
                   )}
-                  style={{
-                    height: `${Math.max(2, (bucket.activeMs / max) * 100)}%`,
-                  }}
-                />
+                  <span
+                    tabIndex={days && onDay ? undefined : 0}
+                    role="img"
+                    aria-label={`${bucket.label}: ${formatReadingDuration(bucket.activeMs)}${index === longest ? ", your longest day" : ""}`}
+                    className={cn(
+                      "pointer-events-none block w-full outline-none transition-colors duration-150",
+                      selectedDay === bucket.key && "ring-1 ring-foreground",
+                      index === longest
+                        ? "rounded-[4px_1px_0_0/6px_2px_0_0] bg-[var(--highlighter-band)] group-focus-within:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))] group-hover:bg-[color-mix(in_oklab,var(--highlighter-band)_70%,var(--foreground))]"
+                        : "rounded-t-[2px] bg-foreground/[0.16] group-focus-within:bg-foreground/70 group-hover:bg-foreground/70",
+                    )}
+                    style={{
+                      height: `${Math.max(2, (bucket.activeMs / max) * 100)}%`,
+                    }}
+                  />
+                </span>
               )}
               {bucket.activeMs > 0 && (
                 <span

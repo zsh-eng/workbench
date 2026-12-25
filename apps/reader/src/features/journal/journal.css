@@ -612,3 +612,13 @@
     height: 17px;
   }
 }
+.jr-statistics {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 468px;
+}
+.jr-statistics .jr-tabs {
+  flex: 1;
+  margin: 0;
+}

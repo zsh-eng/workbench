@@ -11,23 +11,22 @@ import { Link } from "react-router-dom";
 /**
  * Navigation without a sidebar. The page titles are the places: the one you
  * are on is in ink, on an underline in the highlighter's ink, and the others
- * are muted. The account menu holds everything else. Library, Journal, Highlights
- * and Sessions share the frame, so the titles stay in place between them.
+ * are muted. The account menu holds everything else. Library, Highlights
+ * and Journal share the frame, so the titles stay in place between them.
  */
-export type AppPlace = "library" | "journal" | "highlights" | "sessions";
+export type AppPlace = "library" | "highlights" | "journal";
 
 const PLACES: { place: AppPlace; label: string; to: string }[] = [
   { place: "library", label: "Library", to: "/" },
-  { place: "journal", label: "Journal", to: "/journal" },
   { place: "highlights", label: "Highlights", to: "/highlights" },
-  { place: "sessions", label: "Sessions", to: "/reading-sessions" },
+  { place: "journal", label: "Journal", to: "/journal" },
 ];
 
 export function PlaceNav({ current }: { current: AppPlace }) {
   return (
     <nav
       aria-label="Places"
-      className="flex w-full min-w-0 items-baseline gap-[clamp(6px,2.5vw,14px)] [container-type:inline-size] md:gap-5"
+      className="flex w-full min-w-0 items-baseline gap-[clamp(7px,3vw,14px)] [container-type:inline-size] md:gap-5"
     >
       {PLACES.map(({ place, label, to }) => {
         const active = place === current;
@@ -38,7 +37,7 @@ export function PlaceNav({ current }: { current: AppPlace }) {
             aria-current={active ? "page" : undefined}
             className={cn(
               APP_TITLE_TYPE,
-              "text-[clamp(12px,6.65cqw,22px)] md:text-[clamp(20px,6cqw,30px)] rounded-sm whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background",
+              "text-[clamp(13px,9cqw,22px)] rounded-sm whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background",
               active
                 ? "text-foreground"
                 : "text-muted-foreground/70 hover:text-foreground",

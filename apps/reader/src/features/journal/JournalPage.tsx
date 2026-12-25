@@ -185,7 +185,7 @@ export function JournalPage() {
         current="journal"
         search={search}
         label="Search journal"
-        placeholder="Book, author or passage"
+        placeholder="Book or author"
       />
       {books && history !== undefined && (
         <>

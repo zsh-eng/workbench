@@ -13,6 +13,8 @@ const edition = z.object({
   marks: z.array(
     z.object({
       date: day,
+      placedAt: z.number().int().nonnegative().max(8640000000000000).optional(),
+      position: z.number().min(0).max(1).optional(),
       text: z.string(),
       note: z.string(),
       chapter: z.string(),
@@ -61,13 +63,24 @@ export type ImportedHistory = z.infer<typeof historyFile>;
 
 // One atomic replacement in the current profile. This table is deliberately
 // outside the sync table map. The original file remains the portable backup.
+// A warm return from an EPUB needs the same list height before IndexedDB
+// resolves. This cache follows the lifetime of the profile's DB connection.
+let lastHistory: ImportedHistory | null | undefined;
+export function cachedHistory() {
+  return lastHistory;
+}
 export async function replaceHistory(file: File) {
   const history = historyFile.parse(JSON.parse(await file.text()));
   await db.journalImports.put({ id: "history", history });
+  lastHistory = history;
 }
-export const removeHistory = () => db.journalImports.delete("history");
+export async function removeHistory() {
+  await db.journalImports.delete("history");
+  lastHistory = null;
+}
 export async function importedHistory() {
-  return (await db.journalImports.get("history"))?.history ?? null;
+  return (lastHistory =
+    (await db.journalImports.get("history"))?.history ?? null);
 }
 
 export async function journalRecords() {
