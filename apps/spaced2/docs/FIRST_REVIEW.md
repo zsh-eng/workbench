@@ -1,12 +1,13 @@
 # First review on a new device
 
-A person who signs in to Spaced on a new device waits for the whole
-restore before the first card shows: Spaced keeps "Restoring your cards and
-review history…" on every page until the last record commits, and only
-then loads `operations` into memory. This file holds the measurements, the
-go/no-go bar (written before any prototype was measured), the proposal, its
-critique and the results. The engine side is local-sync's
+Spaced restores cards and decks first. Review opens as soon as those records
+are ready. The rest of the review history loads in the background. Stats
+waits for the full history. See [current behavior](../ARCHITECTURE.md) and
 [priority restore](../../../packages/local-sync/docs/PRIORITY_RESTORE.md).
+
+The original implementation blocked every page until the last history record
+committed. This report preserves the baseline, the acceptance criteria, the
+proposal and the [results](#results).
 
 ## The restore lab
 
