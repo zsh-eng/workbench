@@ -1,6 +1,14 @@
+import { Link } from "react-router-dom";
+import { useSession, useStatusText } from "../state";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import {
   BookOpen,
+  Library,
+  History,
+  Clock,
+  FileText,
+  LogOut,
+  ChevronRight,
   Paintbrush,
   ChevronLeft,
   List,
@@ -10,6 +18,7 @@ import {
   Palette,
 } from "lucide-react";
 import {
+  PreferenceIcon,
   ModePicker,
   Choice,
   PreferencePicker,
@@ -25,13 +34,51 @@ import {
 } from "./Study";
 import { palettes, ThemeGrid, type PaletteName } from "./Themes";
 import "./colours.css";
-import { usePageTitle } from "../ui";
+import { usePageTitle, syncAction, leave } from "../ui";
+
+function Account() {
+  const status = useStatusText();
+  const session = useSession();
+  const sync = syncAction(session, status);
+  const links = [
+    ["History", "/history", History],
+    ["Reading time", "/reading", Clock],
+    ["Article text", "/copies", FileText],
+    ["Classic library", "/library", Library],
+  ] as const;
+  return (
+    <PreferenceGroup title="Account" caption={session.account.email}>
+      <button
+        className="preference-row"
+        title={status.detail}
+        onClick={sync.run}
+      >
+        <PreferenceIcon icon={sync.icon} />
+        <span className="pref-label">{sync.label}</span>
+        <span className="pref-value">{status.label}</span>
+      </button>
+      {links.map(([name, path, icon]) => (
+        <Link key={path} className="preference-row" to={path}>
+          <PreferenceIcon icon={icon} />
+          <span className="pref-label">{name}</span>
+          <ChevronRight aria-hidden size={16} />
+        </Link>
+      ))}
+      <button className="preference-row" onClick={() => void leave(session)}>
+        <PreferenceIcon icon={LogOut} />
+        <span className="pref-label">Sign out</span>
+      </button>
+    </PreferenceGroup>
+  );
+}
 
 export function ShelfSettings({
+  connected,
   preferences,
   back,
   backLabel,
 }: {
+  connected: boolean;
   preferences: StudyPreferences;
   back: () => void;
   backLabel: string;
@@ -45,7 +92,12 @@ export function ShelfSettings({
   }, []);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        document.querySelector(".detent-sheet-overlay, .menu, dialog[open]")
+      )
+        return;
       event.preventDefault();
       back();
     };
@@ -119,17 +171,27 @@ export function ShelfSettings({
           )}
         </PreferencePicker>
         <PreferencePicker title="Theme" value={prefs.name} icon={Palette}>
-          {(close) => (
-            <div className="preference-detail theme-menu">
-              <ThemeGrid
-                names={names}
-                name={prefs.name}
-                select={(name) => {
-                  change({ name });
-                  close();
-                }}
-              />
-            </div>
+          {(_, inline) => (
+            <>
+              {!inline && (
+                <div
+                  className="sample-edition edition-preview"
+                  style={readingStyle(style)}
+                  data-edition={prefs.name}
+                >
+                  <ReadingSample title="An hour of rain" />
+                </div>
+              )}
+              <div className="preference-detail theme-menu">
+                <ThemeGrid
+                  names={names}
+                  name={prefs.name}
+                  select={(name) => {
+                    change({ name });
+                  }}
+                />
+              </div>
+            </>
           )}
         </PreferencePicker>
       </PreferenceGroup>
@@ -151,7 +213,7 @@ export function ShelfSettings({
                 style={readingStyle(style)}
                 data-edition={prefs.name}
               >
-                <ReadingSample />
+                <ReadingSample title={inline ? "An hour of rain" : undefined} />
               </div>
               <div className="preference-detail study-menu type-palette">
                 <TypeEditor
@@ -199,6 +261,7 @@ export function ShelfSettings({
           change={(compact) => change({ compact })}
         />
       </PreferenceGroup>
+      {connected && <Account />}
     </main>
   );
 }

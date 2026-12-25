@@ -1,5 +1,6 @@
 import { previewAnnotations } from "./useStudyHighlights";
 import { Tooltip } from "@base-ui/react/tooltip";
+import { LiftMenuHost } from "@workbench/elements/lift-menu";
 import { Toaster } from "../ui";
 import "@zsh-eng/text-highlighter/pen.css";
 import { createRoot } from "react-dom/client";
@@ -28,6 +29,7 @@ const display = (content: React.ReactNode) =>
     <Tooltip.Provider delay={500}>
       {content}
       <Toaster />
+      <LiftMenuHost />
     </Tooltip.Provider>,
   );
 const read = async (id: string) => {

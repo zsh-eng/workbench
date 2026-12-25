@@ -73,10 +73,20 @@ Each run replaces the previous preview.
 
 ### Library and queue
 
-Open **Reading shelf** (`/shelf`) from the library, the list icon next
-to Search on a phone, or the command palette. Links without a copy open
+Arctic opens **Reading shelf** at `/`. Existing `/shelf` bookmarks still work.
+Settings includes sync, account controls and **Classic library** (`/library`).
+Long press an article or right-click it for queue, Keep and reading actions.
+Tap an article image, including a linked image, to browse the pictures in
+order. Swipe or use the arrow keys. Links without a copy open
 in the regular reader. The shelf starts with saved, unarchived articles.
-Continue reading shows up to three recent checkpoints between 2% and 98%.
+Saved shows article thumbnails when available. Search, the queue and
+**Compact list** keep text rows. Continue reading shows up to three
+recent checkpoints. When these have artwork, swipe between covers or
+use the arrows in a wide window. The list button still queues an article.
+
+Tap **Paste** beside Search to save a copied address. Clipboard access
+starts with the tap. If the browser declines or the text is not a link,
+type the address in the field that opens. Use **Undo** to remove a new save.
 On phones, switch between **Inbox**, **Article** and **Settings** below
 the page. Inbox keeps your search. Article returns to the open text.
 With no open article, it uses Continue reading, then the queue, then
@@ -383,7 +393,7 @@ suits its hands:
   `packages/elements/docs/SIZE_CLASSES.md`). The top holds the folders on
   one line, the current one on a capsule that slides, and the account.
   Search and **+** sit at the bottom, in thumb reach; search turns the top line into the field.
-  **+** saves a link the way Safari edits its address: the search capsule
+  **Paste** saves a copied address directly. For manual entry, tap **+**. The search capsule
   becomes a link field above the keyboard, with Paste while it is empty and
   Save once it is not; the **+** turns to × and the list waits under a light
   scrim (`LinkDock` in `src/AddLink.tsx`). On iPhone, Safari shows its own

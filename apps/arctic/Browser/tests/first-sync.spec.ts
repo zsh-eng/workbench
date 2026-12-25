@@ -68,7 +68,7 @@ test("a new device shows its library once, in order, then its texts and highligh
     if (request.method() !== "OPTIONS")
       requests.push(`${request.method()} ${new URL(request.url()).pathname}`);
   });
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-id]").first()).toBeVisible();
   expect(
     await page.evaluate(
@@ -109,7 +109,7 @@ test("on a phone, the restore island says what it waits for, and folds into the 
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const release = await holdLinks(page);
-  await page.goto("/");
+  await page.goto("/library");
   const island = page.locator(".strip .ba-island-slot");
   await expect(island.getByRole("status")).toHaveText("Getting your library…");
   await expect(page.locator(".ba-island")).toHaveText("Getting your library");
@@ -165,7 +165,7 @@ test("with room, the restore island folds away by the count", async ({
   page,
 }) => {
   const release = await holdLinks(page);
-  await page.goto("/");
+  await page.goto("/library");
   const island = page.locator(".one-field .ba-island-slot");
   await expect(island.getByRole("status")).toHaveText("Getting your library…");
   release();
@@ -218,7 +218,7 @@ test("at every width, the restore island floats at the top centre, below the bar
 }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   const release = await holdLinks(page);
-  await page.goto("/");
+  await page.goto("/library");
   try {
     // The top below which it floats: under the phone's strip, the bar and
     // the shelf's tabs, or at the top of a wide window, in the masthead's

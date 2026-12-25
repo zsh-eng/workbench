@@ -106,7 +106,7 @@
   border-radius: 0;
 }
 @media (width < 810px) {
-  .shelf-main .swipe-track {
+  :is(.shelf-main, .shelf-queue) .swipe-track {
     --swipe-inset: max(20px, 50vw - 290px);
     --action-gap: 0px;
     border-radius: 0;

@@ -67,11 +67,17 @@ import type { Session } from "./sync/session";
 import type { Fields } from "./sync/storage";
 
 /** A page's bar: back to the library, and the account. */
-export function PageBar({ title }: { title?: string }) {
+export function PageBar({
+  title,
+  back = "/",
+}: {
+  title?: string;
+  back?: string;
+}) {
   const navigate = useNavigate();
   return (
     <div className="bar">
-      <button type="button" className="back" onClick={() => navigate("/")}>
+      <button type="button" className="back" onClick={() => navigate(back)}>
         <ChevronLeft size={title ? 25 : 20} strokeWidth={title ? 2.4 : 2} />{" "}
         {title ? <span className="visually-hidden">Library</span> : "Library"}
       </button>
@@ -596,7 +602,7 @@ function Item({
  * What the sync row does: sync now, or what the status asks for (sign in
  * again after a session ends, reload after the server requires an update).
  */
-function syncAction(session: Session, status: SyncSummary) {
+export function syncAction(session: Session, status: SyncSummary) {
   if (status.action === "sign-in")
     return {
       label: "Sign in again",
@@ -810,7 +816,7 @@ function AccountSheet({
 }
 
 /** Signing out removes this browser's copy. Unsent edits upload first when possible. */
-async function leave(session: Session) {
+export async function leave(session: Session) {
   if (session.pendingCount) await session.sync();
   if (
     session.pendingCount &&

@@ -25,7 +25,7 @@ test("theme, reading type and layout stay with this browser", async ({
   await page.getByRole("radio", { name: "List" }).check({ force: true });
 
   // public/appearance.js sets the theme before the app runs.
-  await page.goto("/");
+  await page.goto("/library");
   const root = page.locator("html");
   await expect(root).toHaveAttribute("data-theme", "flexoki");
   await expect(root).toHaveAttribute("data-mode", "dark");

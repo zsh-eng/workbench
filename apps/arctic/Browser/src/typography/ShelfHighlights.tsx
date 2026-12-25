@@ -135,6 +135,9 @@ function Excerpt({ item }: { item: Annotation }) {
           {item.quote.exact}
         </span>
       )}
+      {!item.quote && item.note && (
+        <span className="shelf-note">Article note</span>
+      )}
       {item.note && <span className="shelf-note">{item.note}</span>}
     </>
   );

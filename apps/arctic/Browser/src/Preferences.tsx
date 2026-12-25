@@ -175,9 +175,10 @@ export function SwitchRow({
   );
 }
 
-export function ReadingSample() {
+export function ReadingSample({ title }: { title?: string }) {
   return (
     <div className="reading-sample" role="region" aria-label="Reading preview">
+      {title && <strong>{title}</strong>}
       <p>The bookshop opened just as it began to rain.</p>
       <p>I went in and stayed for an hour.</p>
     </div>

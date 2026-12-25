@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { addText, article, paragraphs, phone, signUp, TITLE } from "./phone";
+import { addText, article, paragraphs, phone, signUp } from "./phone";
 
 // The production project: a build with its service worker.
 test("downloads saved text for reading offline", async ({ page, context }) => {
@@ -37,6 +37,6 @@ test("downloads saved text for reading offline", async ({ page, context }) => {
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
   await page.goto("/");
-  await page.locator(TITLE, { hasText: "The tundra" }).click();
+  await page.locator(".shelf-row strong", { hasText: "The tundra" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
 });

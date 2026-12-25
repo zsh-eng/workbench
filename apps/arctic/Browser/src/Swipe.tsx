@@ -28,7 +28,8 @@ type SwipeProps = {
   children: ReactNode;
   queued: boolean;
   onQueue: () => void;
-  onArchive: () => Promise<unknown>;
+  // In Up next, either direction removes the row from the queue only.
+  onArchive?: () => Promise<unknown>;
 };
 export function SwipeRow({
   disabled,
@@ -67,7 +68,7 @@ function InteractiveRow({
   function commit(side: number) {
     const el = node.current;
     if (!el || el.hasAttribute("data-archiving")) return;
-    if (side > 0) {
+    if (side > 0 || !onArchive) {
       settle();
       onQueue();
       return;
@@ -132,6 +133,9 @@ function InteractiveRow({
   function move(e: PointerEvent<HTMLDivElement>) {
     const d = drag.current;
     if (!d || d.id !== e.pointerId) return;
+    // After a long press, dragging chooses a menu item. Never commit
+    // a swipe with the same finger when it lifts.
+    if (!d.locked && document.querySelector("[data-lift-menu]")) return settle();
     const dx = e.clientX - d.x,
       dy = e.clientY - d.y;
     if (!d.locked) {
@@ -202,7 +206,7 @@ function InteractiveRow({
     >
       {active &&
         ([1, -1] as const).map((side) => {
-          const Icon = side === 1 ? Queue : Archive;
+          const Icon = side === 1 || !onArchive ? Queue : Archive;
           return (
             <button
               key={side}
@@ -216,7 +220,11 @@ function InteractiveRow({
                   <Icon size={20} />
                   <Check size={20} />
                 </i>
-                {side === 1 ? (queued ? "Remove" : "Queue") : "Archive"}
+                {side === 1 || !onArchive
+                  ? queued
+                    ? "Remove"
+                    : "Queue"
+                  : "Archive"}
               </span>
             </button>
           );

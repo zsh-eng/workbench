@@ -38,6 +38,10 @@ export default async function ({ page }: { page: Page }) {
     await shot("pine");
     await button("Iowan").click();
     await page.getByText("Dark", { exact: true }).click();
+    const sample = page.locator(".reading-sample");
+    await expect
+      .poll(() => sample.evaluate((el) => el.scrollHeight - el.clientHeight))
+      .toBeLessThan(2);
     await shot("desktop-dark");
     return;
   }
@@ -79,6 +83,11 @@ export default async function ({ page }: { page: Page }) {
   await button(/^Theme/).click();
   await shot("change-theme");
   await button("Folio").click();
+  await expect(page.locator(".edition-preview")).toHaveAttribute(
+    "data-edition",
+    "Folio",
+  );
+  await button("Done").click();
   await button(/^Typography/).click();
   await button("Larger text").click();
   await shot("change-type");
@@ -128,7 +137,10 @@ export default async function ({ page }: { page: Page }) {
     "true",
   );
   await page.locator(".shelf-row .shelf-link").first().click();
-  await expect(button("Reading theme, Folio")).toBeVisible();
+  await expect(page.locator(".type-study")).toHaveAttribute(
+    "data-edition",
+    "Folio",
+  );
   await page.locator(".prose").waitFor();
   await page.evaluate(() => scrollBy(0, 500));
   await expect(page.locator(".study-bar")).toHaveAttribute("data-scrolled", "");

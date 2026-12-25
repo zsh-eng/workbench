@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import {
-  Link,
   useMatch,
   useLocation,
   Navigate,
   useNavigate,
   useSearchParams,
 } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
 import { editLibrary, edits, sortFolder } from "../articles";
 import { saveAnnotation, editAnnotation } from "../annotations";
 import { useAnnotations } from "../Passages";
@@ -17,6 +15,7 @@ import {
   useCopiesRestored,
   useDerived,
   useSession,
+  useSyncing,
   useRestoring,
   reportError,
 } from "../state";
@@ -55,14 +54,17 @@ function Tracking({
 
 export function Component() {
   const session = useSession();
-  const shelf = !!useMatch("/shelf");
+  const shelf = !useMatch("/typography");
   const copiesReady = useCopiesRestored();
+  const syncing = useSyncing();
+  const waitingForCopies = !copiesReady && syncing && navigator.onLine;
   const opening = useSyncExternalStore(
     (listener) => session.subscribe(listener),
     () => session.openingJournal,
   );
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const notebook = params.get("view") === "highlights";
   const current = params.get("article") ?? "";
   const restoring = useRestoring();
   const places = useDerived(session.reading, positions);
@@ -76,23 +78,33 @@ export function Component() {
     () => annotations.filter((a) => a.articleURL === active?.url && a.quote),
     [annotations, active?.url],
   );
-  usePageTitle(active?.title ?? (shelf ? "Reading shelf" : "Typography"));
+  usePageTitle(
+    active?.title ??
+      (notebook ? "Highlights" : shelf ? "Reading shelf" : "Typography"),
+  );
   const read = async (id: string) => {
     const article = library.find((a) => a.id === id)!;
     const text = await articleText(session, article);
     if (!text || "error" in text) throw new Error("Missing copy");
     return text.html;
   };
+  // Bookmarks created by the classic library include folder filters.
+  if (shelf && (params.has("topic") || params.has("q")))
+    return <Navigate replace to={"/library?" + params.toString()} />;
   if (shelf) sortFolder(articles, "saved");
-  const samples = articles.map(({ id, title, url, copy, tags }) => ({
-    id,
-    title,
-    url,
-    byline: cleanByline(copy?.byline),
-    tags,
-    words: copy?.words ?? 0,
-    place: places.get(id),
-  }));
+  const samples = articles.map(
+    ({ id, title, url, copy, tags, image, favicon }) => ({
+      image,
+      favicon,
+      id,
+      title,
+      url,
+      byline: cleanByline(copy?.byline),
+      tags,
+      words: copy?.words ?? 0,
+      place: places.get(id),
+    }),
+  );
   if (!shelf)
     return samples.length ? (
       <Study scope={session.account.userId} articles={samples} read={read} />
@@ -109,12 +121,12 @@ export function Component() {
   let pending: string | undefined;
   if (active && opening && navigator.onLine) pending = "Finding your place…";
   else if (active && !active.copy) {
-    if (copiesReady || !navigator.onLine)
+    if (!waitingForCopies)
       return (
         <Navigate
           replace
           to={"/read/" + active.id}
-          state={{ from: "/shelf" }}
+          state={{ from: notebook ? "/highlights" : "/shelf", passage }}
         />
       );
     pending = "Opening article…";
@@ -136,19 +148,15 @@ export function Component() {
       account={{
         session,
         pending,
+        notebook,
+        showNotebook: (show) =>
+          void setParams(show ? { view: "highlights" } : {}, {
+            replace: true,
+            preventScrollReset: true,
+          }),
         ids: queueIds(articles, records),
         records,
         decisions,
-        home: (
-          <Link
-            className="shelf-home"
-            to="/"
-            aria-label="Back to library"
-            title="Back to library"
-          >
-            <ArrowLeft size={19} />
-          </Link>
-        ),
         marks: {
           annotations: marks,
           save: (item) => saveAnnotation(session, item),
@@ -173,20 +181,31 @@ export function Component() {
       }}
       current={current}
       passage={passage}
-      navigate={(id, replace, passage) => {
+      navigate={(id, replace, passage, keepNotebook = notebook) => {
+        // A link can arrive before its copy on a new device. Keep the
+        // shelf and search mounted until we know whether it has text.
+        const target = articles.find((a) => a.id === id);
         if (
           id &&
           id !== "settings" &&
-          !articles.find((a) => a.id === id)?.copy
+          (!target || (!target.copy && !waitingForCopies))
         ) {
-          void navigate("/read/" + id, { state: { from: "/shelf", passage } });
+          void navigate("/read/" + id, {
+            state: { from: notebook ? "/highlights" : "/shelf", passage },
+          });
           return;
         }
-        void setParams(id ? { article: id } : {}, {
-          state: passage ? { passage } : null,
-          preventScrollReset: true,
-          replace,
-        });
+        void setParams(
+          {
+            ...(keepNotebook && { view: "highlights" }),
+            ...(id && { article: id }),
+          },
+          {
+            state: passage ? { passage } : null,
+            preventScrollReset: true,
+            replace,
+          },
+        );
       }}
     />
   );

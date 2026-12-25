@@ -1,3 +1,9 @@
+import { ShelfLink } from "./ShelfLink";
+import type { LiftMenuItem } from "@workbench/elements/lift-menu";
+import { typing } from "../Palette";
+import { ShelfPaste } from "../AddLink";
+import { ShelfArt, ContinueStrip } from "./ShelfArt";
+import { useQueueDrag } from "./useQueueDrag";
 import { groupHighlights } from "../groupHighlights";
 import type { Annotation } from "../annotations";
 import { ShelfHighlights } from "./ShelfHighlights";
@@ -5,17 +11,24 @@ import { listMotion } from "../motion";
 import { SwipeRow } from "../Swipe";
 import type { Session } from "../sync/session";
 import { moveQueued, setOutcome, type ShelfRecord } from "../shelfSync";
-import { reportError } from "../state";
+import { reportError, showToast } from "../state";
 import type { useStudyHighlights } from "./useStudyHighlights";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  Archive,
+  ArchiveRestore,
+  BookmarkMinus,
+  CheckCircle2,
+  CircleMinus,
+  Link2,
+  ListMinus,
+  ArrowUpRight,
   ArrowUp,
   ArrowDown,
   ArrowRight,
   Bookmark,
   BookOpen,
   Inbox,
-  Check,
   GripVertical,
   ListPlus,
   ListOrdered,
@@ -42,6 +55,8 @@ import {
 import "./shelf.css";
 
 export type Entry = Sample & {
+  image?: string;
+  favicon?: string;
   words: number;
   tags: string[];
   place?: Position;
@@ -92,10 +107,7 @@ function describe(
 ): Item {
   const place =
     local && local.savedAt > (entry.place?.savedAt ?? 0) ? local : entry.place;
-  const progress =
-    place && place.progress > 0.02 && place.progress < 0.98
-      ? place.progress
-      : 0;
+  const progress = place && place.progress > 0.02 ? place.progress : 0;
   return {
     ...entry,
     ...decision,
@@ -110,15 +122,20 @@ function Queue({
   items,
   open,
   arrange,
+  menu,
   remove,
 }: {
   items: Item[];
   open: (id: string) => void;
   arrange: (from: number, to: number) => void;
+  menu: (item: Item) => LiftMenuItem[];
   remove: (item: Item) => void;
 }) {
-  const [drag, setDrag] = useState<number | null>(null);
-  const [over, setOver] = useState<number | null>(null);
+  const drag = useQueueDrag(
+    items.map((item) => item.id),
+    arrange,
+  );
+  const [editing, edit] = useState<string>();
   const total = items.reduce((n, a) => n + a.remaining, 0);
   return (
     <aside className="shelf-queue" aria-label="Reading queue">
@@ -144,91 +161,77 @@ function Queue({
           article to read it next.
         </p>
       )}
-      <ol>
+      <ol ref={drag.list}>
         {items.map((item, i) => (
           <li
             key={item.id}
-            data-dragging={drag === i || undefined}
-            data-drop={
-              over === i && drag !== null && drag !== i
-                ? drag < i
-                  ? "after"
-                  : "before"
-                : undefined
-            }
-            onDragOver={(e) => {
-              if (drag !== null) {
-                e.preventDefault();
-                setOver(i);
-              }
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              if (drag !== null) arrange(drag, i);
-              setDrag(null);
-              setOver(null);
+            data-return-id={item.id}
+            data-tools={editing === item.id || undefined}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) edit(undefined);
             }}
           >
-            <span
-              className="shelf-handle"
-              draggable
-              title="Drag to reorder"
-              onDragStart={(e) => {
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", String(i + 1));
-                setDrag(i);
-              }}
-              onDragEnd={() => {
-                setDrag(null);
-                setOver(null);
-              }}
-            >
-              <span>{String(i + 1).padStart(2, "0")}</span>
-              <GripVertical size={16} />
-            </span>
-            <button
-              className="shelf-link"
-              onClick={() => open(item.id)}
-              onKeyDown={(e) => {
-                if (
-                  e.altKey &&
-                  (e.key === "ArrowUp" || e.key === "ArrowDown")
-                ) {
-                  e.preventDefault();
-                  arrange(i, i + (e.key === "ArrowUp" ? -1 : 1));
-                }
-              }}
-            >
-              <strong>{item.title}</strong>
-              <small>
-                {item.remaining} min{item.progress ? " left" : ""}
-              </small>
-            </button>
-            <div className="shelf-tools">
+            <SwipeRow queued onQueue={() => remove(item)}>
               <button
-                disabled={!i}
-                aria-label={"Move up " + item.title}
-                title="Move up"
-                onClick={() => arrange(i, i - 1)}
+                type="button"
+                className="shelf-handle"
+                aria-label={"Reorder " + item.title}
+                aria-expanded={editing === item.id}
+                title="Drag to reorder or tap for controls"
+                onPointerDown={(e) => drag.start(e, i)}
+                onClick={(e) => {
+                  if (!e.detail || !drag.suppress.current)
+                    edit(editing === item.id ? undefined : item.id);
+                }}
               >
-                <ArrowUp size={14} />
+                <span>{String(i + 1).padStart(2, "0")}</span>
+                <GripVertical size={16} />
               </button>
-              <button
-                disabled={i === items.length - 1}
-                aria-label={"Move down " + item.title}
-                title="Move down"
-                onClick={() => arrange(i, i + 1)}
+              <ShelfLink
+                label={item.title}
+                items={() => menu(item)}
+                onClick={() => open(item.id)}
+                onKeyDown={(e) => {
+                  if (
+                    e.altKey &&
+                    (e.key === "ArrowUp" || e.key === "ArrowDown")
+                  ) {
+                    e.preventDefault();
+                    arrange(i, i + (e.key === "ArrowUp" ? -1 : 1));
+                  }
+                }}
               >
-                <ArrowDown size={14} />
-              </button>
-              <button
-                aria-label={"Remove " + item.title}
-                title="Remove from queue"
-                onClick={() => remove(item)}
-              >
-                <X size={15} />
-              </button>
-            </div>
+                <strong>{item.title}</strong>
+                <small>
+                  {item.remaining} min{item.progress ? " left" : ""}
+                </small>
+              </ShelfLink>
+              <div className="shelf-tools">
+                <button
+                  disabled={!i}
+                  aria-label={"Move up " + item.title}
+                  title="Move up"
+                  onClick={() => arrange(i, i - 1)}
+                >
+                  <ArrowUp size={14} />
+                </button>
+                <button
+                  disabled={i === items.length - 1}
+                  aria-label={"Move down " + item.title}
+                  title="Move down"
+                  onClick={() => arrange(i, i + 1)}
+                >
+                  <ArrowDown size={14} />
+                </button>
+                <button
+                  aria-label={"Remove " + item.title}
+                  title="Remove from queue"
+                  onClick={() => remove(item)}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            </SwipeRow>
           </li>
         ))}
       </ol>
@@ -257,17 +260,23 @@ export function Shelf({
   account?: {
     session: Session;
     pending?: string;
+    notebook: boolean;
+    showNotebook: (show: boolean) => void;
     ids: string[];
     decisions: Record<string, Decision>;
     records: Map<string, ShelfRecord>;
-    home: React.ReactNode;
     tracking: (resume?: Position) => React.ReactNode;
     marks: ReturnType<typeof useStudyHighlights>;
     favourite: (id: string, kept: boolean) => Promise<void>;
   };
   current: string;
   passage?: string;
-  navigate: (id: string, replace?: boolean, passage?: string) => void;
+  navigate: (
+    id: string,
+    replace?: boolean,
+    passage?: string,
+    notebook?: boolean,
+  ) => void;
 }) {
   const preferences = useStudyPreferences();
   const { prefs } = preferences;
@@ -296,7 +305,13 @@ export function Shelf({
   );
   const decisions = account?.decisions ?? localDecisions;
   const [folded, fold] = useState<Set<string>>(() => new Set());
-  const [view, setView] = useState<View>("saved");
+  const [selected, setView] = useState<View>("saved");
+  // The browser history entry owns the notebook. The offline study has no router.
+  const view = account?.notebook
+    ? "highlights"
+    : account && selected === "highlights"
+      ? "saved"
+      : selected;
   const priorView = useRef<View>("saved");
   const [searching, setSearching] = useState(false);
   const [filters, filter] = useState<string[]>([]);
@@ -316,10 +331,59 @@ export function Shelf({
   }, [undo]);
   const [query, search] = useState("");
   const [queueOnly, showQueue] = useState(false);
+  // Widening the window brings the inbox and its controls back beside the queue.
+  useLayoutEffect(() => {
+    if (!queueOnly) return;
+    const split = matchMedia("(min-width: 810px)");
+    const reset = () => {
+      if (split.matches) showQueue(false);
+    };
+    reset();
+    split.addEventListener("change", reset);
+    return () => split.removeEventListener("change", reset);
+  }, [queueOnly]);
   const [notice, announce] = useState("");
   const [temporary, setTemporary] = useState(false);
   const field = useRef<HTMLInputElement>(null);
   const listY = useRef(0);
+  const queueY = useRef(0);
+  const restoreUndo = useRef(false);
+  const returnToQueue = useRef(false);
+  const returnRow = useRef<{ id: string; top: number } | null>(null);
+  function rememberList(skip?: string) {
+    listY.current = scrollY;
+    returnToQueue.current = queueOnly;
+    const rail = document.querySelector(".shelf-queue");
+    queueY.current = rail?.scrollTop ?? 0;
+    // A recent read may move into Continue reading while we're away.
+    // Anchor a surviving row, not the article that's about to move.
+    const previous = returnRow.current?.id;
+    returnRow.current = null;
+    if (!scrollY || highlights) return;
+    const root = queueOnly ? rail : document.querySelector(".shelf-main");
+    const rows = root?.querySelectorAll<HTMLElement>(
+      queueOnly ? "[data-return-id]" : ".shelf-row[data-return-id]",
+    );
+    if (!rows) return;
+    // Prefer the row immediately above a selection to rows near the
+    // section break, which can move in and out of Continue reading.
+    const preferred = restoreUndo.current ? previous : skip;
+    for (const row of rows) {
+      if (
+        !restoreUndo.current &&
+        row.dataset.returnId === preferred &&
+        returnRow.current
+      )
+        break;
+      const box = row.getBoundingClientRect();
+      if (row.dataset.returnId === skip || box.bottom <= 0 || !box.height)
+        continue;
+      if (box.top >= innerHeight) break;
+      returnRow.current = { id: row.dataset.returnId!, top: box.top };
+      if (restoreUndo.current ? row.dataset.returnId === preferred : !skip)
+        break;
+    }
+  }
   const entries = articles.map((a) =>
     describe(a, decisions[a.id], places[a.id]),
   );
@@ -352,6 +416,8 @@ export function Shelf({
         .sort((a, b) => b.place!.savedAt - a.place!.savedAt)
         .slice(0, 3);
   const reading = searching || view !== "saved" ? [] : underway;
+  const illustrated = !prefs.compact && !searching && view === "saved";
+  const carousel = illustrated && reading.some((a) => a.image);
   const previous = parked && byId.get(parked.id);
   const resume =
     previous && previous.status === parked?.status ? parked : undefined;
@@ -439,7 +505,7 @@ export function Shelf({
     const latest = currentIds();
     const removing = latest.includes(item.id);
     if (!swiped && undo?.id === item.id) offerUndo(null);
-    if (swiped)
+    if (swiped || removing)
       offerUndo({
         id: item.id,
         status: item.status,
@@ -512,10 +578,7 @@ export function Shelf({
     if (parked?.id === a.id) park(undefined);
     if (!active) return;
     const next = advance ? remaining.find((id) => byId.has(id)) : undefined;
-    if (!next) {
-      showQueue(false);
-      listY.current = 0;
-    }
+
     navigate(next ?? "");
   }
   const feedback = undo && (
@@ -532,6 +595,10 @@ export function Shelf({
             order(next, undo.id);
             offerUndo(null);
             return;
+          }
+          if (browsing) {
+            restoreUndo.current = true;
+            rememberList(undo.id);
           }
           if (account) {
             void listMotion(async () => {
@@ -561,7 +628,7 @@ export function Shelf({
   );
   function open(id: string, passage?: string) {
     offerUndo(null);
-    if (browsing) listY.current = scrollY;
+    if (browsing) rememberList(id);
     if (id !== "settings") park(undefined);
     navigate(id, false, passage);
   }
@@ -585,7 +652,7 @@ export function Shelf({
   }
   function article() {
     if (active || !book) return;
-    if (browsing) listY.current = scrollY;
+    if (browsing) rememberList();
     if (!resume) {
       const target = byId.get(book)!;
       park({
@@ -602,9 +669,37 @@ export function Shelf({
     setOrigin(active ? "article" : "library");
     open("settings");
   }
+  function restoreList() {
+    const anchor = returnRow.current;
+    const rail = document.querySelector(".shelf-queue");
+    if (rail) rail.scrollTop = queueY.current;
+    const row =
+      anchor &&
+      (returnToQueue.current
+        ? rail
+        : document.querySelector(".shelf-main")
+      )?.querySelector<HTMLElement>(
+        (returnToQueue.current ? "" : ".shelf-row") +
+          '[data-return-id="' +
+          CSS.escape(anchor.id) +
+          '"]',
+      );
+    window.scrollTo(
+      0,
+      row?.offsetHeight && anchor
+        ? scrollY + row.getBoundingClientRect().top - anchor.top
+        : listY.current,
+    );
+  }
+  useLayoutEffect(() => {
+    if (!undo && restoreUndo.current) {
+      restoreUndo.current = false;
+      if (browsing) restoreList();
+    }
+  }, [undo, browsing]);
   useLayoutEffect(() => {
     if (!browsing) return;
-    window.scrollTo(0, listY.current);
+    restoreList();
     if (origin === "library") {
       const target = gear.current?.offsetWidth ? gear : mobileGear;
       target.current?.focus({ preventScroll: true });
@@ -627,7 +722,7 @@ export function Shelf({
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey &&
-        document.activeElement !== field.current
+        !typing(e)
       ) {
         e.preventDefault();
         field.current?.focus();
@@ -637,10 +732,76 @@ export function Shelf({
     return () => window.removeEventListener("keydown", shortcut);
   });
 
+  // Slide the selected tab across the strip. Keep vertical gestures native
+  // and wait for release before leaving the reader or saving its position.
+  const slide = useRef<{
+    pointer: number;
+    x: number;
+    y: number;
+    width: number;
+    start: number;
+  } | null>(null);
+  const consumed = useRef(false);
   const tabs = (
     <nav
       className="shelf-tabs"
       aria-label="Reading shelf"
+      onPointerDown={(e) => {
+        if (!e.isPrimary || e.button !== 0) return;
+        consumed.current = false;
+        const tab = (e.target as Element).closest("button[aria-current]");
+        if (!tab) return;
+        tab.setPointerCapture(e.pointerId);
+        const { left, width } = tab.getBoundingClientRect();
+        const middle = e.currentTarget.getBoundingClientRect().width / 2;
+        slide.current = {
+          pointer: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          width,
+          start: Math.round((left + width / 2 - middle) / width),
+        };
+      }}
+      onPointerMove={(e) => {
+        const d = slide.current;
+        if (!d || d.pointer !== e.pointerId) return;
+        const dx = e.clientX - d.x;
+        if (!consumed.current && Math.abs(dx) < 7) return;
+        consumed.current = true;
+        const t = d.start + dx / d.width;
+        const spill = t - Math.max(-1, Math.min(1, t));
+        e.currentTarget.style.setProperty(
+          "--slide",
+          (t - spill * 0.86) * d.width + "px",
+        );
+        e.currentTarget.toggleAttribute("data-sliding", true);
+      }}
+      onPointerUp={(e) => {
+        const d = slide.current;
+        if (!d || d.pointer !== e.pointerId) return;
+        slide.current = null;
+        const nav = e.currentTarget;
+        nav.style.removeProperty("--slide");
+        nav.removeAttribute("data-sliding");
+        if (!consumed.current || Math.abs(e.clientY - d.y) > 64) return;
+        const index = Math.min(
+          2,
+          Math.max(0, 1 + d.start + Math.round((e.clientX - d.x) / d.width)),
+        );
+        nav.querySelectorAll("button")[index]?.click();
+      }}
+      onLostPointerCapture={(e) => {
+        if (slide.current?.pointer !== e.pointerId) return;
+        slide.current = null;
+        e.currentTarget.style.removeProperty("--slide");
+        e.currentTarget.removeAttribute("data-sliding");
+      }}
+      onClickCapture={(e) => {
+        if (e.detail && consumed.current) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }}
       data-page={active ? "article" : inSettings ? "settings" : "inbox"}
     >
       <button
@@ -674,6 +835,7 @@ export function Shelf({
       <>
         {tabs}
         <ShelfSettings
+          connected={!!account}
           preferences={preferences}
           backLabel={
             origin === "article" ? "Back to article" : "Back to library"
@@ -722,7 +884,16 @@ export function Shelf({
             place: active.status === "finished" ? undefined : active.place,
             marks: account?.marks,
             passage,
-            tracking: account?.tracking(start),
+            // Only an explicit Finish ends a shelf read. The classic reader
+            // still infers completion from reaching the bottom of the page.
+            tracking: account?.tracking(
+              start ??
+                (!passage &&
+                active.status !== "finished" &&
+                active.progress >= 0.98
+                  ? active.place
+                  : undefined),
+            ),
             save: account
               ? undefined
               : (place) => {
@@ -746,7 +917,8 @@ export function Shelf({
                   filter([tag]);
                   search("");
                   listY.current = 0;
-                  navigate("");
+                  returnRow.current = null;
+                  navigate("", false, undefined, false);
                 }}
               />
             ),
@@ -763,6 +935,71 @@ export function Shelf({
       </>
     );
   }
+  function menu(item: Item): LiftMenuItem[] {
+    const queued = queue.includes(item);
+    const actions: LiftMenuItem[] = [];
+    const decideFromList = (status: Outcome) => () =>
+      void listMotion(() => decide(item, status), true).catch(reportError);
+    if (item.status === "saved")
+      actions.push({
+        label: queued ? "Remove from queue" : "Add to queue",
+        icon: queued ? ListMinus : ListPlus,
+        onSelect: () => toggle(item, true),
+      });
+    actions.push(
+      {
+        label: item.kept ? "Remove from Kept" : "Keep",
+        icon: item.kept ? BookmarkMinus : Bookmark,
+        onSelect: () => change(item.id, { kept: !item.kept }),
+      },
+      { type: "separator" },
+    );
+    if (item.status !== "saved")
+      actions.push({
+        label: "Reopen",
+        icon: ArchiveRestore,
+        when: "leaving",
+        onSelect: decideFromList("saved"),
+      });
+    else
+      actions.push({
+        label: "Archive",
+        icon: Archive,
+        when: "leaving",
+        onSelect: decideFromList("archived"),
+      });
+    if (item.status !== "dnf")
+      actions.push({
+        label: "Didn’t finish",
+        icon: CircleMinus,
+        when: "leaving",
+        onSelect: decideFromList("dnf"),
+      });
+    if (item.status !== "finished")
+      actions.push({
+        label: "Mark as finished",
+        icon: CheckCircle2,
+        when: "leaving",
+        onSelect: decideFromList("finished"),
+      });
+    actions.push(
+      { type: "separator" },
+      {
+        label: "Copy link",
+        icon: Link2,
+        onSelect: () =>
+          void navigator.clipboard
+            .writeText(item.url)
+            .then(() => showToast("Link copied"), reportError),
+      },
+      {
+        label: "Open original",
+        icon: ArrowUpRight,
+        onSelect: () => window.open(item.url, "_blank", "noopener,noreferrer"),
+      },
+    );
+    return actions;
+  }
   const add = (item: Item) => {
     if (item.status !== "saved")
       return (
@@ -770,18 +1007,25 @@ export function Shelf({
           Reopen
         </button>
       );
-    const added = queue.includes(item);
+    const place = queue.indexOf(item) + 1;
+    const added = place > 0;
     return (
       <button
         className="shelf-icon"
         aria-label={
           (added ? "Remove from queue: " : "Add to queue: ") + item.title
         }
-        title={added ? "Remove from queue" : "Add to queue"}
+        title={added ? "Queue position " + place + " · Remove" : "Add to queue"}
         aria-pressed={added}
         onClick={() => toggle(item)}
       >
-        {added ? <Check size={17} /> : <ListPlus size={18} />}
+        {added ? (
+          <span className="queue-place" aria-hidden="true">
+            {String(place).padStart(2, "0")}
+          </span>
+        ) : (
+          <ListPlus size={18} />
+        )}
       </button>
     );
   };
@@ -798,7 +1042,6 @@ export function Shelf({
       >
         <header>
           <h1>
-            {account?.home}
             <svg aria-hidden="true" viewBox="0 0 36 31" width="25" height="22">
               <path
                 d="M4 16a14 14 0 1 1 28 0M1 18h34v2H1zm4 5h26v1.7H5zm6 4h14v1.4H11z"
@@ -834,6 +1077,14 @@ export function Shelf({
             />
             {!searching && <kbd>/</kbd>}
           </label>
+          {account && !searching && !queueOnly && view === "saved" && (
+            <ShelfPaste
+              onShow={() => {
+                offerUndo(null);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+          )}
           {searching && (
             <button className="search-close" onClick={clearSearch}>
               Done
@@ -874,16 +1125,15 @@ export function Shelf({
         <div className="shelf-grid">
           <div className="shelf-main">
             {!!reading.length && (
-              <section aria-label="Continue reading">
-                <div className="shelf-heading">
-                  <h2>Continue reading</h2>
-                </div>
+              <ContinueStrip carousel={carousel} items={reading}>
                 {reading.map((a) => (
                   <SwipeRow
                     key={a.id}
                     id={a.id}
                     queued={queue.includes(a)}
-                    disabled={a.status !== "saved"}
+                    disabled={
+                      a.status !== "saved" || (carousel && reading.length > 1)
+                    }
                     onQueue={() => toggle(a, true)}
                     onArchive={() =>
                       listMotion(() => decide(a, "archived"), true).catch(
@@ -892,17 +1142,24 @@ export function Shelf({
                     }
                   >
                     <div className="shelf-current">
-                      <button
+                      <ShelfLink
+                        label={a.title}
+                        items={() => menu(a)}
                         className="shelf-resume shelf-link"
                         onClick={() => open(a.id)}
                       >
+                        {carousel && <ShelfArt src={a.image} large />}
                         <strong>{a.title}</strong>
-                        {prefs.excerpts && a.place?.anchor && (
-                          <span className="shelf-excerpt">
-                            {a.place.anchor}
-                          </span>
-                        )}
-                        <small>
+                        {(!carousel || !a.image) &&
+                          prefs.excerpts &&
+                          a.place?.anchor && (
+                            <span className="shelf-excerpt">
+                              {a.place.anchor}
+                            </span>
+                          )}
+                        <small
+                          className={carousel ? "visually-hidden" : undefined}
+                        >
                           <span
                             className="shelf-indicator"
                             style={{
@@ -912,17 +1169,24 @@ export function Shelf({
                                 "deg, var(--shelf-track) 0)",
                             }}
                           />
-                          {Math.round(a.progress * 100)}% <span>·</span>{" "}
-                          {a.remaining} min left <span>·</span>{" "}
+                          {a.progress >= 0.98 ? (
+                            "Almost done"
+                          ) : (
+                            <>
+                              {Math.round(a.progress * 100)}% <span>·</span>{" "}
+                              {a.remaining} min left
+                            </>
+                          )}{" "}
+                          <span>·</span>{" "}
                           <span className="shelf-site">{a.site}</span>{" "}
                           <ArrowRight size={15} />
                         </small>
-                      </button>
+                      </ShelfLink>
                       {add(a)}
                     </div>
                   </SwipeRow>
                 ))}
-              </section>
+              </ContinueStrip>
             )}
             <section
               aria-label={
@@ -942,6 +1206,7 @@ export function Shelf({
                       if (highlights !== (value === "highlights")) {
                         filter([]);
                         search("");
+                        account?.showNotebook(value === "highlights");
                         priorView.current = value;
                         setSearching(false);
                         field.current?.blur();
@@ -954,7 +1219,9 @@ export function Shelf({
                 <span>
                   {highlights
                     ? groups.reduce((sum, g) => sum + g.items.length, 0)
-                    : saved.length}
+                    : view === "saved" && !searching
+                      ? totals.saved
+                      : saved.length}
                 </span>
               </div>
               {highlights && (
@@ -1018,8 +1285,17 @@ export function Shelf({
                     )
                   }
                 >
-                  <div className="shelf-row">
-                    <button className="shelf-link" onClick={() => open(a.id)}>
+                  <div
+                    className="shelf-row"
+                    data-illustrated={illustrated || undefined}
+                    data-return-id={a.id}
+                  >
+                    <ShelfLink
+                      label={a.title}
+                      items={() => menu(a)}
+                      onClick={() => open(a.id)}
+                    >
+                      {illustrated && a.image && <ShelfArt src={a.image} />}
                       <strong>{a.title}</strong>
                       <small>
                         {a.kept && (
@@ -1029,7 +1305,21 @@ export function Shelf({
                             fill="currentColor"
                           />
                         )}
-                        {a.site} <span>·</span>{" "}
+                        {illustrated && a.favicon && (
+                          <img
+                            className="shelf-favicon"
+                            key={a.favicon}
+                            alt=""
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            src={a.favicon}
+                            onError={(event) => {
+                              event.currentTarget.hidden = true;
+                            }}
+                          />
+                        )}
+                        <span className="shelf-domain">{a.site}</span>{" "}
+                        <span>·</span>{" "}
                         {a.status === "saved"
                           ? !a.words
                             ? "Link"
@@ -1046,7 +1336,7 @@ export function Shelf({
                             </span>
                           )}
                       </small>
-                    </button>
+                    </ShelfLink>
                     {add(a)}
                   </div>
                 </SwipeRow>
@@ -1086,6 +1376,7 @@ export function Shelf({
           <Queue
             items={queue}
             open={open}
+            menu={menu}
             arrange={arrange}
             remove={(item) => toggle(item)}
           />

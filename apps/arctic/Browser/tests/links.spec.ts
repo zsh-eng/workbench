@@ -36,7 +36,7 @@ test("a pasted link is saved first, in the phone's format, and Undo takes it bac
 }) => {
   const ice = article("https://example.com/ice", { title: "Older reading" });
   await phone(context.request).push(ice.records);
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card")).toHaveCount(1);
 
   // Prose is not a link; it is left alone.
@@ -140,7 +140,7 @@ test("a phone keeps the reader's actions in thumb reach, in sheets", async ({
     ...older.flatMap((item) => item.records),
   ]);
   await addText(context.request, floe, paragraphs(30));
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(1);
 
   // Save a link from the library's bottom bar: + turns the search capsule
@@ -275,7 +275,7 @@ test("the phone's link bar saves nothing after Cancel, and shows what it saves",
     title: "Older reading",
   });
   await phone(context.request).push(older.records);
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card")).toHaveCount(1);
   const add = page.getByRole("button", { name: "Save a link" });
   const field = page.getByPlaceholder("Paste a link");
@@ -303,5 +303,5 @@ test("the phone's link bar saves nothing after Cancel, and shows what it saves",
   await expect(page.locator(".toast")).toContainText("Saved");
   await expect(page.locator(TITLE)).toHaveText(["Sea smoke", "Older reading"]);
   await expect(search).toHaveValue("");
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL("/library");
 });

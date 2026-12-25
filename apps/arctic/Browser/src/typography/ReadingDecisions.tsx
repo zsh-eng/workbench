@@ -250,7 +250,7 @@ export function EndChoices({
       {status === "saved" && (
         <button className="reading-done" onClick={() => setOutcome("finished")}>
           <Check size={16} />
-          Done
+          Finish
         </button>
       )}
       {next && (
@@ -264,7 +264,10 @@ export function EndChoices({
             status === "saved" ? setOutcome("finished", true) : go()
           }
         >
-          <span>{next}</span>
+          <span>
+            {status === "saved" && <small>Finish &amp; next</small>}
+            {next}
+          </span>
           <ArrowRight size={16} />
         </button>
       )}

@@ -2244,8 +2244,7 @@ a.article-source:hover {
 .passage:hover {
   background: var(--fill);
 }
-.passage blockquote,
-.highlight-list blockquote {
+.passage blockquote {
   display: -webkit-box;
   -webkit-line-clamp: 6;
   -webkit-box-orient: vertical;
@@ -2257,54 +2256,13 @@ a.article-source:hover {
   font-size: 15px;
   line-height: 1.5;
 }
-.passage p,
-.highlight-list .note {
+.passage p {
   margin: 6px 0 0 15px;
   font-size: 14px;
   line-height: 1.45;
   color: var(--fg-2);
   white-space: pre-wrap;
 }
-.page-search {
-  width: 100%;
-  margin-top: 24px;
-}
-.highlight-list h2 a {
-  color: inherit;
-  text-decoration: none;
-}
-.highlight-list h2 a:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--fg-3);
-}
-.highlight-host {
-  font-size: 13px;
-  color: var(--fg-2);
-}
-.highlight-list ol {
-  display: grid;
-  gap: 18px;
-  margin: 18px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.highlight-list li > a {
-  color: inherit;
-  text-decoration: none;
-}
-.highlight-list li > a:hover blockquote {
-  color: var(--fg-2);
-}
-.article-note-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fg-2);
-}
-.highlight-list .article-note-label + .note {
-  margin-left: 0;
-  color: var(--fg);
-}
-
 /* Phone surfaces. A phone keeps the top for content and puts what a thumb
    does at the bottom: search and save in the library, every article action
    in the reader. Both bars are the same quiet strip with a hairline. */
@@ -3048,3 +3006,18 @@ button.action-row:active {
 .dock-search .icon-button {
   flex: none;
 }
+
+/* Direct paste and manual entry share the phone dock. */
+.dock-search .search-capsule span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.dock-search .search-capsule svg { flex: none; }
+.dock-search .dock-paste {
+  background: var(--fill);
+  height: 40px;
+  padding-inline: 14px;
+  border-radius: 20px;
+  font-weight: 500;
+}
+.dock-paste[aria-busy=true] { opacity: .55; }

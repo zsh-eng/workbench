@@ -12,7 +12,7 @@ test("shelf colours follow the mode, preserve type and reach the reader", async 
   await phone(context.request).push(first.records);
   await addText(context.request, first, paragraphs(45));
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(1);
   await page.getByRole("link", { name: "Reading shelf" }).click();
   const button = (name: string | RegExp) =>
@@ -32,6 +32,11 @@ test("shelf colours follow the mode, preserve type and reach the reader", async 
   await page.getByText("Light", { exact: true }).click();
   await button(/^Theme/).click();
   await button("Folio").click();
+  await expect(page.locator(".edition-preview")).toHaveAttribute(
+    "data-edition",
+    "Folio",
+  );
+  await button("Done").click();
   await button(/^Typography/).click();
   await button("Larger text").click();
   await button("Done").click();
@@ -100,7 +105,10 @@ test("shelf colours follow the mode, preserve type and reach the reader", async 
   await button("Back to library").click();
   await expect(body).toHaveCSS("background-color", "rgb(20, 33, 29)");
   await page.locator(".shelf-row .shelf-link").click();
-  await expect(button("Reading theme, Folio")).toBeVisible();
+  await expect(page.locator(".type-study")).toHaveAttribute(
+    "data-edition",
+    "Folio",
+  );
   await expect(page.locator(".prose")).toHaveCSS("font-size", "22px");
   await expect(body).toHaveCSS("background-color", "rgb(20, 33, 29)");
   await button("Back to library").click();
@@ -415,5 +423,10 @@ test.describe("Notebook", () => {
     await button("View, Highlights").click();
     await button("Saved").click();
     await expect(page.locator(".shelf-row")).toHaveCount(1);
+    await page.goBack();
+    await expect(page.locator(".study-sheet .prose")).toBeVisible();
+    await page.goBack();
+    await expect(button("View, Highlights")).toBeVisible();
+    await expect(page).toHaveURL(/view=highlights/);
   });
 });

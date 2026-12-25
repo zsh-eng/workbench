@@ -28,12 +28,13 @@ test("queue, conflicting moves, offline DNF and progress travel between two brow
   await library.push([...first.records, ...second.records]);
   for (const item of [first, second])
     await addText(context.request, item, paragraphs(80));
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(2);
   await page.getByRole("link", { name: "Reading shelf" }).click();
   for (const name of ["The open sea", "Notes on paper"])
     await page.getByRole("button", { name: "Add to queue: " + name }).click();
   await page.getByRole("button", { name: "Queue 2" }).click();
+  await page.getByRole("button", { name: "Reorder The open sea" }).click();
   await page.getByRole("button", { name: "Move down The open sea" }).click();
   await expect(page.locator(".shelf-queue li strong")).toHaveText([
     "Notes on paper",
@@ -93,6 +94,7 @@ test("queue, conflicting moves, offline DNF and progress travel between two brow
     // Move the same article after the offline DNF on the other device.
     await page.evaluate(() => scrollBy(0, -18));
     await page.getByRole("button", { name: "Back to library" }).click();
+    await page.getByRole("button", { name: "Reorder The open sea" }).click();
     await page.getByRole("button", { name: "Move up The open sea" }).click();
     await eventually(async () =>
       Number(
@@ -158,7 +160,7 @@ test("swipe reveals, reverses, cancels and commits only on release", async ({
         }).records,
     ),
   );
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-id]")).toHaveCount(titles.length);
   const client = await context.newCDPSession(page);
   const touch = async (
@@ -296,6 +298,15 @@ test("swipe reveals, reverses, cancels and commits only on release", async ({
   await expect(queue(0)).toBeVisible();
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(queue(1)).toBeVisible();
+  await queue(1).tap();
+  await fullWidth();
+  await swipe(304, -209);
+  await expect(row.locator(".swipe-action.archive")).toHaveText("Remove");
+  await touch("touchEnd");
+  await expect(page.locator(".shelf-queue li")).toHaveCount(0);
+  await page.getByRole("button", { name: "Undo" }).tap();
+  await expect(page.locator(".shelf-queue li")).toHaveCount(1);
+  await page.getByRole("button", { name: "Library", exact: true }).tap();
   await swipe(180, 8, -110);
   await touch("touchEnd");
   await eventually(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);

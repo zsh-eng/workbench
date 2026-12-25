@@ -17,7 +17,7 @@ test("compare settings on a saved copy without shifting the page or losing footn
     '<div id="footnotes"><ol><li id="fn:1"><p>A long note beside a short one. <a href="#fnref:1">↩</a></p></li><li id="fn:2">Another note. <a href="#fnref:2">↩</a></li></ol></div>';
   await addText(context.request, first, body + paragraphs(60) + notes);
   await addText(context.request, second, paragraphs(8));
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(2);
   await page.setViewportSize({ width: 1040, height: 820 });
   await page.goto("/typography");
@@ -169,7 +169,7 @@ test("upgrade the previous default once and keep custom type settings", async ({
   });
   await phone(context.request).push(story.records);
   await addText(context.request, story, paragraphs(8));
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(1);
   await page.goto("/typography");
   const theme = page.getByRole("button", { name: /Reading theme,/ });

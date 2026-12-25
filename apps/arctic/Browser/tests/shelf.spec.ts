@@ -27,7 +27,7 @@ test("queue and resume articles with synced progress", async ({
   for (const a of [one, two, three])
     await addText(context.request, a, paragraphs(90));
   await page.setViewportSize({ width: 1240, height: 850 });
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(3);
   await page.getByRole("link", { name: "Reading shelf" }).click();
   const button = (name: string) =>
@@ -98,6 +98,7 @@ test("queue and resume articles with synced progress", async ({
   await expect(page.locator(".shelf-resume")).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 820 });
   await button("Queue 2").click();
+  await button("Reorder Third morning").click();
   await button("Move down Third morning").click();
   await expect(queue).toHaveText(["First morning", "Third morning"]);
   await button("Remove First morning").click();
@@ -132,7 +133,7 @@ test("keep independently, stop and undo, then resume a DNF from tag search", asy
   for (const a of [first, other, none])
     await addText(context.request, a, paragraphs(80));
   await page.setViewportSize({ width: 1120, height: 820 });
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(3);
   await page.getByRole("link", { name: "Reading shelf" }).click();
   const button = (name: string) =>
@@ -229,7 +230,7 @@ test("keep independently, stop and undo, then resume a DNF from tag search", asy
   await button("Article actions").click();
   await act("Kept");
   await page.keyboard.press("Escape");
-  await footer.getByRole("button", { name: "Done", exact: true }).click();
+  await footer.getByRole("button", { name: "Finish", exact: true }).click();
   await expect(rows).toContainText("Finished");
   await button("Done").click();
   await button("View, Saved").click();
@@ -249,7 +250,7 @@ test("archive from mid-article without finishing, undo and reopen from Archive",
   const first = article("https://example.com/halfway", { title: "Halfway" });
   await phone(context.request).push(first.records);
   await addText(context.request, first, paragraphs(80));
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(1);
   await page.getByRole("link", { name: "Reading shelf" }).click();
   const button = (name: string) =>
@@ -309,7 +310,7 @@ test("settings preserve the library view and update the reader", async ({
   await phone(context.request).push(post.records);
   await addText(context.request, post, paragraphs(40));
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(1);
   await page.getByRole("link", { name: "Reading shelf" }).click();
   const button = (name: string | RegExp) =>
@@ -318,6 +319,11 @@ test("settings preserve the library view and update the reader", async ({
   await page.getByText("Dark", { exact: true }).click();
   await button(/^Theme/).click();
   await button("Folio").click();
+  await expect(page.locator(".edition-preview")).toHaveAttribute(
+    "data-edition",
+    "Folio",
+  );
+  await button("Done").click();
   await button(/^Typography/).click();
   await button("Larger text").click();
   await expect(page.locator(".reading-sample")).toHaveCSS("font-size", "22px");
@@ -333,7 +339,10 @@ test("settings preserve the library view and update the reader", async ({
   );
   await expect(page.locator("body")).toHaveCSS("color-scheme", "dark");
   await page.locator(".shelf-row .shelf-link").first().click();
-  await expect(button(/Reading theme, Folio/)).toBeVisible();
+  await expect(page.locator(".type-study")).toHaveAttribute(
+    "data-edition",
+    "Folio",
+  );
   await expect(page.locator(".prose")).toHaveCSS("font-size", "22px");
   await button("Back to library").click();
   await expect(button("Settings")).toBeVisible();
@@ -345,4 +354,52 @@ test("settings preserve the library view and update the reader", async ({
   ).toBeChecked();
   await button("Back to library").click();
   await expect(button("Settings")).toBeVisible();
+});
+
+test("the last paragraph stays parked until Finish, including after a reload", async ({
+  page,
+  context,
+}, info) => {
+  await signUp(context);
+  const post = article("https://example.com/watch", {
+    title: "The last watch",
+  });
+  await phone(context.request).push(post.records);
+  await addText(context.request, post, paragraphs(80));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/shelf");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.locator(".shelf-row .shelf-link").click();
+  const title = page.locator(".running-title");
+  await expect(title).toHaveCSS("opacity", "0");
+  const last = page.locator(".study-sheet .prose p").last();
+  await last.waitFor();
+  await button("Typography").click();
+  await button("Themes").click();
+  await button("Folio").click();
+  await expect(page.locator(".type-study")).toHaveAttribute(
+    "data-edition",
+    "Folio",
+  );
+  await page.screenshot({
+    path: info.outputPath("reader-themes.png"),
+    animations: "disabled",
+  });
+  await page.keyboard.press("Escape");
+  await last.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await expect(title).toHaveCSS("opacity", "1");
+  await expect(title).toHaveText("The last watch");
+  await button("Back to library").click();
+  await expect(page.locator(".shelf-resume")).toContainText("Almost done");
+  await page.reload();
+  await expect(page.locator(".shelf-resume")).toContainText("Almost done");
+  await page.locator(".shelf-resume").click();
+  await expect(last).toBeInViewport();
+  await button("Finish").click();
+  await expect(page.locator(".shelf-resume")).toHaveCount(0);
+  await expect(page.locator(".shelf-feedback")).toContainText("Finished");
+  await page.goto("/read/" + post.id);
+  await page.locator(".prose p").last().waitFor();
+  await expect(page.locator(".prose p").first()).toBeInViewport();
 });

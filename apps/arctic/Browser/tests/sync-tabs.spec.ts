@@ -59,7 +59,7 @@ test("a stale reply cannot erase a different tab's newer edit", async ({
 });
 
 async function open(tab: Page, profile: string) {
-  await tab.goto("/");
+  await tab.goto("/library");
   await tab.evaluate(async (user) => {
     const base = "/src/sync/";
     const { openDatabase } = await import(base + "idb.ts");

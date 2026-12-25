@@ -547,6 +547,9 @@ button.preference-row:active {
     align-content: safe center;
     padding: 18px 0;
   }
+  .preferences .pref-inline .reading-sample:has(strong) {
+    height: 220px;
+  }
   .pref-inline > .reading-sample,
   .pref-inline .sample-edition {
     margin: 0 0 14px;

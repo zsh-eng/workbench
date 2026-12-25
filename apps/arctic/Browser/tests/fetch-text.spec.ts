@@ -102,7 +102,7 @@ test("a saved article without text gets its page's text after a sync, and the ph
 }) => {
   const night = article(site.longRead, { title: "The long polar night" });
   await phone(context.request).push(night.records);
-  await page.goto("/");
+  await page.goto("/library");
   await expect(
     page.locator(TITLE, { hasText: "The long polar night" }),
   ).toBeVisible();
@@ -141,7 +141,7 @@ test("a page without text says why, and waits a day before it is asked for again
     ...elsewhere.records,
   ]);
   const asked = pageRequests(page);
-  await page.goto("/");
+  await page.goto("/library");
   // Newest saved first, two at a time. Local development fetches only
   // *.localhost pages.
   await eventually(() => failures(page).then(Object.keys)).toHaveLength(3);
@@ -181,7 +181,7 @@ test("a page without text says why, and waits a day before it is asked for again
 });
 
 test("a link saved here gets its text right away", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/library");
   // The library's one field saves an address (src/Index.tsx).
   const field = page.getByPlaceholder("Search or paste a link");
   await field.fill(site.longRead);
@@ -209,7 +209,7 @@ test("every saved article's text stays in this browser after a sync, without the
       addText(context.request, item, `<h2>${item.url}</h2>${paragraphs(12)}`),
     ),
   );
-  await page.goto("/");
+  await page.goto("/library");
   // Neither article was opened.
   await eventually(() => keptCopies(page)).toEqual(files.sort());
 });
@@ -234,7 +234,7 @@ test("with Save-Data on, nothing downloads in the background", async ({
     if (request.url().endsWith("/files/batch")) batches.push(request.url());
   });
   const started = Date.now();
-  await page.goto("/");
+  await page.goto("/library");
   await eventually(() => lastSynced(page)).toBeGreaterThan(started);
   // The decisions follow the sync at once; give any request time to start.
   await page.waitForTimeout(1000);

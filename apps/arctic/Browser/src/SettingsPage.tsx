@@ -39,7 +39,7 @@ export function SettingsPage() {
   usePageTitle("Settings");
   return (
     <>
-      <PageBar title="Settings" />
+      <PageBar title="Settings" back="/library" />
       <main className="preferences">
         <PreferenceGroup title="Appearance">
           <ModePicker

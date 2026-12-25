@@ -28,7 +28,7 @@ test("a sheet whose code failed to load opens on the next tap", async ({
   await page.route("**/src/sheet.tsx*", (route) =>
     offline ? route.abort("internetdisconnected") : route.continue(),
   );
-  await page.goto("/");
+  await page.goto("/library");
   await page.locator(TITLE, { hasText: "A floe at dawn" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
   const text = page
@@ -59,7 +59,7 @@ test("Undo takes archives back, from the toast, with ⌘Z, and several at once",
       savedAt: Date.UTC(2026, 9, 1),
     }).records,
   ]);
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card")).toHaveCount(2);
 
   const archive = async (title: string) => {
@@ -169,7 +169,7 @@ test("a sheet closes every way, from each place it rests, without an error", asy
   };
 
   // A sheet that fits its content.
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card")).toHaveCount(2);
   const more = page.getByRole("button", { name: "More for Brash ice" });
   for (const way of Object.keys(ways))

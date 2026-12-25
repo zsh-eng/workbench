@@ -10,7 +10,7 @@ import {
   Star,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useImageLightbox } from "@workbench/elements/lightbox";
+import { useArticleGallery } from "./ArticleGallery";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { formatPublishedDate } from "@workbench/arctic-links";
 import { readingVisits } from "@workbench/activity-time";
@@ -181,20 +181,7 @@ function Page({
       : undefined;
   const feature = isFeature(article);
   const footnotes = useTypeset(prose, html, feature);
-  const lightbox = useImageLightbox();
-  // Saved HTML can include linked pictures. Leave those links intact.
-  useLayoutEffect(() => {
-    for (const image of prose.current?.querySelectorAll("img") ?? []) {
-      if (image.closest("a,button")) continue;
-      image.dataset.lightbox = "";
-      image.tabIndex = 0;
-      image.setAttribute("role", "button");
-      image.setAttribute(
-        "aria-label",
-        image.alt ? "Enlarge " + image.alt : "Enlarge image",
-      );
-    }
-  }, [html]);
+  const lightbox = useArticleGallery(prose, html);
   useReadingPosition(article.id, readable, { passage: !!reveal });
   useReadingClock(session, article.url, readable);
 
@@ -693,15 +680,17 @@ function ArticleActions({
           {!done && (
             <Tip
               label={article.archived ? "Move to Saved" : "Archive"}
-              keys="E"
+              keys={article.archived ? "E" : undefined}
             >
               <button
                 type="button"
                 className="icon-button"
                 aria-label={article.archived ? "Move to Saved" : "Archive"}
                 onClick={() => {
-                  void actions.archive(article);
-                  if (!article.archived) leave();
+                  // A phone's Archive returns to the list. Only Done advances.
+                  void actions.archive(article).then((ok) => {
+                    if (ok && !article.archived) onBack();
+                  });
                 }}
               >
                 {article.archived ? (

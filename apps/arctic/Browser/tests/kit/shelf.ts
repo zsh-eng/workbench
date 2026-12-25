@@ -83,6 +83,7 @@ export default async function ({ page }: { page: Page }) {
   await expect(list).toHaveCount(3);
   await shot("queue");
   const first = await list.first().innerText();
+  if (mobile) await button("Reorder " + first).click();
   await button("Move down " + first).click();
   await expect(list.nth(1)).toHaveText(first);
   await button("Remove " + first).click();

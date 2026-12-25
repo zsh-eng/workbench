@@ -115,7 +115,7 @@ for (const size of [
     page,
   }) => {
     await page.setViewportSize(size);
-    await page.goto("/");
+    await page.goto("/library");
     await expect(page.locator(".card[data-id]")).toHaveCount(links.length);
     // Pictures below the first screen load lazily, as each comes near.
     for (const card of await page.locator(".card").all())
@@ -195,7 +195,7 @@ test("A link saved on an iPad leads at once in its picture's place, which its og
   const site = await publisher({ delayMs: 1500 });
   try {
     await page.setViewportSize({ width: 820, height: 1180 });
-    await page.goto("/");
+    await page.goto("/library");
     await expect(page.locator(".card[data-id]")).toHaveCount(links.length);
     const id = identity(site.story);
     // Each state of the new card: its kind, and whether its picture's
@@ -253,7 +253,7 @@ test("A tap on a picture or a site cover opens the article", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 820, height: 1180 });
-  await page.goto("/");
+  await page.goto("/library");
   await page.locator('.card[data-kind="lead"] .cover').tap();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
   await page.goBack();
@@ -270,7 +270,7 @@ test("In Split View, Magazine keeps two columns to 600 px, then one", async ({
     [375, 1],
   ] as const) {
     await page.setViewportSize({ width, height: 1024 });
-    await page.goto("/");
+    await page.goto("/library");
     await expect(page.locator(".card[data-id]")).toHaveCount(links.length);
     expect((await layout(page)).columns).toBe(columns);
     expect(
@@ -283,7 +283,7 @@ test("In a wide window, three columns, and the lead's picture takes exactly two"
   page,
 }) => {
   await page.setViewportSize({ width: 1680, height: 1000 });
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-id]")).toHaveCount(links.length);
   const { columns, cells } = await layout(page);
   expect(columns).toBe(3);
@@ -301,7 +301,7 @@ test("Settings offer Magazine, Cards and List; a wide window shows the last two 
   page,
 }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
-  await page.goto("/");
+  await page.goto("/library");
   const grid = page.locator("main.grid");
   await expect(grid).toHaveAttribute("data-layout", "magazine");
   const choose = async (name: string) => {
@@ -311,7 +311,7 @@ test("Settings offer Magazine, Cards and List; a wide window shows the last two 
       .getByRole("radiogroup", { name: "Layout" })
       .getByRole("radio", { name })
       .check({ force: true });
-    await page.goto("/");
+    await page.goto("/library");
   };
   await choose("Cards");
   await expect(page.locator("main.index-list")).toBeVisible();
@@ -324,7 +324,7 @@ test("The default is Magazine on a touch screen wider than a phone, List on a ph
   page,
 }) => {
   await page.setViewportSize({ width: 820, height: 1180 });
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator("main.grid")).toHaveAttribute(
     "data-layout",
     "magazine",

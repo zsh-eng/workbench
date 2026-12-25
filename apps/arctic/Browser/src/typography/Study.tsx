@@ -30,11 +30,19 @@ import {
   restorePlace,
   type Position,
 } from "../place";
+import { useArticleGallery } from "../ArticleGallery";
 import { PassageLayer } from "../Passages";
 import { useStudyHighlights } from "./useStudyHighlights";
 import type { Annotation } from "../annotations";
 import { useTypeset, followFootnote } from "../typeset";
-import { Themes, modes, palettes, type PaletteName, type Mode } from "./Themes";
+import {
+  Themes,
+  ThemeChoices,
+  modes,
+  palettes,
+  type PaletteName,
+  type Mode,
+} from "./Themes";
 import "./study.css";
 import "./themes.css";
 
@@ -207,6 +215,7 @@ function restore(raw: string | null) {
 }
 
 function Controls({
+  themes,
   name,
   value,
   change,
@@ -214,9 +223,15 @@ function Controls({
   name: string;
   value: Style;
   change: (v: Style) => void;
+  themes?: Parameters<typeof Themes>[0];
 }) {
+  const [showThemes, switchPanel] = useState(false);
   return (
-    <Popover.Root>
+    <Popover.Root
+      onOpenChange={(open) => {
+        if (open) switchPanel(false);
+      }}
+    >
       <Popover.Trigger className="study-aa" aria-label="Typography">
         Aa
       </Popover.Trigger>
@@ -224,14 +239,43 @@ function Controls({
         <Popover.Positioner
           positionMethod="fixed"
           align="end"
+          collisionPadding={14}
           sideOffset={6}
           className="study-layer"
         >
           <Popover.Popup
-            className="study-menu type-palette"
+            className={
+              showThemes
+                ? "study-menu theme-menu reader-options"
+                : "study-menu type-palette reader-options"
+            }
             aria-label="Typography"
           >
-            <TypeEditor name={name} value={value} change={change} />
+            {themes && (
+              <div
+                className="reader-sections"
+                role="group"
+                aria-label="Appearance"
+              >
+                <button
+                  aria-pressed={!showThemes}
+                  onClick={() => switchPanel(false)}
+                >
+                  Type
+                </button>
+                <button
+                  aria-pressed={showThemes}
+                  onClick={() => switchPanel(true)}
+                >
+                  Themes
+                </button>
+              </div>
+            )}
+            {themes && showThemes ? (
+              <ThemeChoices {...themes} />
+            ) : (
+              <TypeEditor name={name} value={value} change={change} />
+            )}
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
@@ -503,6 +547,8 @@ function Page({
   // a newer checkpoint must not move a page that is already open.
   const initial = useRef(library);
   const notes = useTypeset(prose, body ?? undefined, false);
+  const gallery = useArticleGallery(prose, body ?? undefined);
+  const [attempt, retry] = useState(0);
   const load = useEffectEvent(read);
   useEffect(() => {
     let current = true;
@@ -517,7 +563,7 @@ function Page({
     return () => {
       current = false;
     };
-  }, [sample.id]);
+  }, [sample.id, attempt]);
   useLayoutEffect(() => {
     window.scrollTo(0, 0);
   }, [sample.id]);
@@ -534,11 +580,7 @@ function Page({
             last = window.scrollY;
           })
         : undefined;
-    if (
-      saved &&
-      (entry.resume ||
-        (!entry.passage && saved.progress > 0.02 && saved.progress < 0.98))
-    ) {
+    if (saved && (entry.resume || (!entry.passage && saved.progress > 0.02))) {
       restorePlace(saved.progress, saved);
       if (last !== null) last = window.scrollY;
       // A direct reopen can lay out prose or code with fallback fonts.
@@ -585,7 +627,8 @@ function Page({
     return () => observer.disconnect();
   }, [width]);
   return (
-    <article className="article study-sheet">
+    <article className="article study-sheet" {...gallery.events}>
+      {gallery.viewer}
       <div
         className="text-pen-layer passage-ink"
         ref={ink}
@@ -601,7 +644,19 @@ function Page({
       {body === undefined ? (
         <p role="status">Opening…</p>
       ) : body === null ? (
-        <p role="alert">This copy could not be opened.</p>
+        <div className="missing">
+          <p role="alert">This copy could not be opened.</p>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              setBody(undefined);
+              retry((count) => count + 1);
+            }}
+          >
+            Try again
+          </button>
+        </div>
       ) : (
         <div
           ref={prose}
@@ -736,6 +791,24 @@ export function StudyReader({
   // direction. The automatic jump is not a downward reading gesture.
   const [loaded, setLoaded] = useState(!library?.resume);
   const bar = useReadingBar<HTMLElement>(sample.id, false, autoHide && loaded);
+  const hasLibrary = !!library;
+  useLayoutEffect(() => {
+    const nav = bar.current;
+    const title = nav?.nextElementSibling?.querySelector("h1");
+    if (!hasLibrary || !title || !nav) return;
+    const observe = new IntersectionObserver(
+      ([entry]) => {
+        if (entry)
+          nav.toggleAttribute(
+            "data-title",
+            entry.boundingClientRect.bottom <= nav.offsetHeight,
+          );
+      },
+      { rootMargin: "-" + nav.offsetHeight + "px 0px 0px" },
+    );
+    observe.observe(title);
+    return () => observe.disconnect();
+  }, [bar, sample.id, hasLibrary]);
   const anchor = useRef<{ node: Element; top: number } | null>(null);
   function update(next: string, style?: Style) {
     // Keep the first visible block in place through typography changes.
@@ -773,6 +846,13 @@ export function StudyReader({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const themes = {
+    name,
+    names,
+    mode,
+    select: update,
+    changeMode: (mode: Mode) => change({ mode }),
+  };
   return (
     <main
       className="type-study"
@@ -781,7 +861,11 @@ export function StudyReader({
       data-colour={mode}
       style={readingStyle(v)}
     >
-      <nav ref={bar} aria-label="Reading comparison" className="study-bar">
+      <nav
+        ref={bar}
+        aria-label={library ? "Reading controls" : "Reading comparison"}
+        className="study-bar"
+      >
         {library ? (
           <button
             className="study-pick"
@@ -794,15 +878,20 @@ export function StudyReader({
         ) : (
           <Picker items={articles} current={sample.id} select={select} />
         )}
-        <Themes
-          name={name}
-          names={names}
-          mode={mode}
-          select={update}
-          changeMode={(mode) => change({ mode })}
-        />
+        {library ? (
+          <span className="running-title" aria-hidden="true">
+            {sample.title}
+          </span>
+        ) : (
+          <Themes {...themes} />
+        )}
         <div className="study-tools">
-          <Controls name={name} value={v} change={(s) => update(name, s)} />
+          <Controls
+            themes={library ? themes : undefined}
+            name={name}
+            value={v}
+            change={(s) => update(name, s)}
+          />
           {library?.actions(marks.annotations, (id) => setReveal({ id }))}
         </div>
       </nav>

@@ -64,7 +64,7 @@ export default async function ({ page }: { page: Page }) {
   await shot("finish");
   await page
     .locator(".reading-choices")
-    .getByRole("button", { name: "Done" })
+    .getByRole("button", { name: "Finish" })
     .click();
   await expect(button("Undo")).toBeVisible();
   await shot("recorded");

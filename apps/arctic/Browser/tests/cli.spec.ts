@@ -116,7 +116,7 @@ test("wb arctic save writes the web's records, restores History as the web does,
   // The web: one account saves a new link and a link from History.
   await signUp(context);
   await phone(context.request).push([...inHistory, ...shelf.records]);
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card")).toHaveCount(1);
   await saveInWeb(
     page,
@@ -208,7 +208,7 @@ test("wb arctic save writes the web's records, restores History as the web does,
   // The web app reads what wb saved, newest first: the restored link, then
   // the new one under its host until the phone fetches its title.
   const reader = await terminal.newPage();
-  await reader.goto("/");
+  await reader.goto("/library");
   await expect(reader.locator(TITLE)).toHaveText([
     "Polar night",
     "example.com",

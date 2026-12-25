@@ -49,7 +49,7 @@ const library = async (context: BrowserContext, id: string) =>
 test("shows the phone's library, with topics, search and folders", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card")).toHaveCount(2);
   // The publisher suffix is display noise, as on the phone.
   await expect(page.locator(TITLE).first()).toHaveText(
@@ -140,7 +140,7 @@ test("saves article text from files and reads it; refuses previews and strangers
   expect(file).toContain("Paragraph 12.");
   expect(file).not.toContain("<script");
 
-  await page.goto("/");
+  await page.goto("/library");
   await page.locator(TITLE, { hasText: "How sea ice keeps time" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
   await expect(page.locator(".byline")).toContainText("Ann Lee");
@@ -150,7 +150,7 @@ test("archive and favourite write records in the phone's format and keep its fie
   page,
   context,
 }) => {
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("button", { name: "More for How sea ice keeps time" })
     .click();
@@ -205,7 +205,7 @@ test("an edit made offline merges with a later change from the phone", async ({
   page,
   context,
 }) => {
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card")).toHaveCount(2);
   await context.setOffline(true);
   await page
@@ -242,7 +242,7 @@ test("remove writes tombstones for the article; Undo restores it", async ({
   page,
   context,
 }) => {
-  await page.goto("/");
+  await page.goto("/library");
   await page
     .getByRole("button", { name: "More for The tundra in winter" })
     .click();

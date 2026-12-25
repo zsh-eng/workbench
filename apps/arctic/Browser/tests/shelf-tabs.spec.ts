@@ -138,3 +138,40 @@ test("desktop settings expose adjustments in place and narrow windows use sheets
     .check({ force: true });
   await expect(page.locator("dialog")).toHaveCount(0);
 });
+
+test("sliding the selected tab previews, cancels and commits on release", async ({
+  page,
+  context,
+}) => {
+  await signUp(context);
+  const post = article("https://example.com/wind", { title: "Wind" });
+  await phone(context.request).push(post.records);
+  await addText(context.request, post, paragraphs(30));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/shelf");
+  await page.locator(".shelf-row").waitFor();
+  const nav = page.locator(".shelf-tabs");
+  const client = await context.newCDPSession(page);
+  const touch = (
+    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+    x?: number,
+  ) =>
+    client.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: x === undefined ? [] : [{ x, y: 812 }],
+    });
+  for (const end of ["touchCancel", "touchEnd"] as const) {
+    await touch("touchStart", 109);
+    await touch("touchMove", 156);
+    await touch("touchMove", 195);
+    await expect(nav).toHaveAttribute("data-sliding", "");
+    await expect(nav).toHaveAttribute("data-page", "inbox");
+    await touch(end);
+    await expect(nav).not.toHaveAttribute("data-sliding");
+    await expect(nav).toHaveAttribute(
+      "data-page",
+      end === "touchEnd" ? "article" : "inbox",
+    );
+  }
+  await expect(page.locator(".study-sheet h1")).toHaveText("Wind");
+});

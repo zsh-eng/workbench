@@ -63,30 +63,10 @@ export function Themes({
               className="study-menu theme-menu"
               aria-label="Reading themes"
             >
-              <ThemeGrid
-                shortcuts
-                names={names}
-                name={name}
-                select={(title) => {
-                  select(title);
-                  setOpen(false);
-                }}
+              <ThemeChoices
+                {...{ name, names, mode, select, changeMode }}
+                close={() => setOpen(false)}
               />
-              <div role="group" aria-label="Page colour" className="theme-mode">
-                {modes.map((m, i) => {
-                  const Icon = [SunMoon, Sun, Moon][i]!;
-                  return (
-                    <button
-                      key={m}
-                      aria-pressed={mode === m}
-                      onClick={() => changeMode(m)}
-                    >
-                      <Icon size={15} />
-                      {m}
-                    </button>
-                  );
-                })}
-              </div>
             </Popover.Popup>
           </Popover.Positioner>
         </Popover.Portal>
@@ -142,5 +122,44 @@ export function ThemeGrid({
         </button>
       ))}
     </div>
+  );
+}
+
+export function ThemeChoices({
+  name,
+  names,
+  mode,
+  select,
+  changeMode,
+  close,
+}: Parameters<typeof Themes>[0] & { close?: () => void }) {
+  return (
+    <>
+      {" "}
+      <ThemeGrid
+        shortcuts
+        names={names}
+        name={name}
+        select={(title) => {
+          select(title);
+          close?.();
+        }}
+      />
+      <div role="group" aria-label="Page colour" className="theme-mode">
+        {modes.map((m, i) => {
+          const Icon = [SunMoon, Sun, Moon][i]!;
+          return (
+            <button
+              key={m}
+              aria-pressed={mode === m}
+              onClick={() => changeMode(m)}
+            >
+              <Icon size={15} />
+              {m}
+            </button>
+          );
+        })}
+      </div>
+    </>
   );
 }
