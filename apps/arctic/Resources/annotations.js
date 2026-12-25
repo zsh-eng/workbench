@@ -100,17 +100,14 @@
   var BAND_WAVE_SHARE = 0.95 / 1.4;
   var EDGE_ROUGHNESS = 0.45;
   var CORNER_RADIUS_PX = 3;
-  var POOL_BUILDUP = 0.12;
-  var FLOW_FADE = 0.1;
   function hashJitter(seed) {
     const x = Math.sin(seed * 9301 + 49297) * 233280;
     return (x - Math.floor(x)) * 2 - 1;
   }
   function seedOf(text) {
     let value = 2166136261;
-    for (let index = 0;index < text.length; index++) {
+    for (let index = 0;index < text.length; index++)
       value = Math.imul(value ^ text.charCodeAt(index), 16777619);
-    }
     return value >>> 0;
   }
   function edge(from, width, fromY, toY, seed, wave) {
@@ -120,7 +117,10 @@
     for (let index = first;index <= last; index++) {
       const x = index * EDGE_SEGMENT_PX - from;
       const y = fromY + (toY - fromY) * (x / width) + hashJitter(seed + index * 17) * wave + hashJitter(seed + index * 17 + 911) * wave * EDGE_ROUGHNESS;
-      vertices.push({ x, y });
+      vertices.push({
+        x,
+        y
+      });
     }
     return vertices;
   }
@@ -130,13 +130,22 @@
       return [["L", end]];
     return inside.map((vertex, index) => {
       const next = inside[index + 1];
-      const to = next ? { x: (vertex.x + next.x) / 2, y: (vertex.y + next.y) / 2 } : end;
-      return ["Q", vertex, to];
+      return [
+        "Q",
+        vertex,
+        next ? {
+          x: (vertex.x + next.x) / 2,
+          y: (vertex.y + next.y) / 2
+        } : end
+      ];
     });
   }
   function toward(from, to, distance) {
     const t = Math.min(0.5, distance / (Math.hypot(to.x - from.x, to.y - from.y) || 1));
-    return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+    return {
+      x: from.x + (to.x - from.x) * t,
+      y: from.y + (to.y - from.y) * t
+    };
   }
   function outline(corners, radius, top, bottom) {
     const { startTop, startBottom, endTop, endBottom } = corners;
@@ -147,19 +156,34 @@
     return [
       ["M", at(startTop, radius)],
       ...smooth(top, startTop.x + radius, endTop.x - radius, at(endTop, -radius)),
-      ["Q", endTop, toward(endTop, endBottom, radius)],
+      [
+        "Q",
+        endTop,
+        toward(endTop, endBottom, radius)
+      ],
       ["L", toward(endBottom, endTop, radius)],
-      ["Q", endBottom, at(endBottom, -radius)],
+      [
+        "Q",
+        endBottom,
+        at(endBottom, -radius)
+      ],
       ...smooth([...bottom].reverse(), startBottom.x + radius, endBottom.x - radius, at(startBottom, radius)),
-      ["Q", startBottom, toward(startBottom, startTop, radius)],
+      [
+        "Q",
+        startBottom,
+        toward(startBottom, startTop, radius)
+      ],
       ["L", toward(startTop, startBottom, radius)],
-      ["Q", startTop, at(startTop, radius)]
+      [
+        "Q",
+        startTop,
+        at(startTop, radius)
+      ]
     ];
   }
   var n = (value) => value.toFixed(2);
   function cssPath(commands) {
-    const parts = commands.map(([command, ...points]) => [command, ...points.map(({ x, y }) => `${n(x)} ${n(y)}`)].join(" "));
-    return `path("${parts.join(" ")} Z")`;
+    return `path("${commands.map(([command, ...points]) => [command, ...points.map(({ x, y }) => `${n(x)} ${n(y)}`)].join(" ")).join(" ")} Z")`;
   }
   function cornerRadius(nib, height) {
     if (nib === "bullet")
@@ -175,7 +199,7 @@
     const pressure = hand.pressure * (band ? BAND_PRESSURE : 1);
     const swell = jitter(501) * pressure;
     const taper = jitter(502) * pressure * TAPER;
-    const height = (band ? core + BAND_PAD_PX * 2 : line.height + hand.verticalPad * 2) + swell;
+    const height = (band ? core + 4 : line.height + hand.verticalPad * 2) + swell;
     const top = mark === "underline" ? line.top + line.height - core - BAND_PAD_PX - swell / 2 : mark === "strike" ? line.top + line.height * STRIKE_CENTRE - height / 2 : line.top - hand.verticalPad - swell / 2;
     const slant = (salt) => nib === "chisel" ? (hand.chiselAngle + jitter(salt) * hand.chiselJitter) / 90 * height * 0.9 : 0;
     const startSlant = slant(601);
@@ -186,10 +210,22 @@
     const width = Math.max(1, line.width + before + after);
     const wave = band ? hand.edgeWave * BAND_WAVE_SHARE : hand.edgeWave;
     const commands = outline({
-      startTop: { x: startSlant, y: taper / 2 },
-      startBottom: { x: 0, y: height - taper / 2 },
-      endTop: { x: width, y: -taper / 2 },
-      endBottom: { x: width - endSlant, y: height + taper / 2 }
+      startTop: {
+        x: startSlant,
+        y: taper / 2
+      },
+      startBottom: {
+        x: 0,
+        y: height - taper / 2
+      },
+      endTop: {
+        x: width,
+        y: -taper / 2
+      },
+      endBottom: {
+        x: width - endSlant,
+        y: height + taper / 2
+      }
     }, Math.max(0, Math.min(cornerRadius(nib, height), (width - startSlant - endSlant) / 2, height / 2)), edge(left, width, taper / 2, -taper / 2, seed + 200, wave), edge(left, width, height - taper / 2, height + taper / 2, seed + 300, wave));
     const angle = jitter(701) * hand.tilt * Math.PI / 180;
     const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
@@ -206,11 +242,11 @@
     const minY = Math.min(0, ...points.map((point) => point.y));
     const maxX = Math.max(width, ...points.map((point) => point.x));
     const maxY = Math.max(height, ...points.map((point) => point.y));
-    const placed = turned.map(([command, ...points2]) => [
-      command,
-      ...points2.map(({ x, y }) => ({ x: x - minX, y: y - minY }))
-    ]);
-    const end = 1 + 0.7 * POOL_BUILDUP;
+    const placed = turned.map(([command, ...points2]) => [command, ...points2.map(({ x, y }) => ({
+      x: x - minX,
+      y: y - minY
+    }))]);
+    const end = 1.084;
     return {
       left: left + minX,
       top: top + minY,
@@ -218,20 +254,29 @@
       height: maxY - minY,
       clipPath: cssPath(placed),
       pool: [
-        { at: "2px", alpha: end },
-        { at: "min(10px, 40%)", alpha: 1 },
-        { at: "max(calc(100% - 10px), 60%)", alpha: 1 - FLOW_FADE },
-        { at: "calc(100% - 2px)", alpha: end * (1 - FLOW_FADE) }
+        {
+          at: "2px",
+          alpha: end
+        },
+        {
+          at: "min(10px, 40%)",
+          alpha: 1
+        },
+        {
+          at: "max(calc(100% - 10px), 60%)",
+          alpha: 0.9
+        },
+        {
+          at: "calc(100% - 2px)",
+          alpha: end * 0.9
+        }
       ]
     };
   }
   function inkGradient(pool, colour) {
     const most = Math.max(...pool.map((stop) => stop.alpha));
-    const stops = pool.map((stop) => `color-mix(in srgb, ${colour} ${Math.round(stop.alpha / most * 100)}%, transparent) ${stop.at}`);
-    return `linear-gradient(86deg, ${stops.join(", ")})`;
+    return `linear-gradient(86deg, ${pool.map((stop) => `color-mix(in srgb, ${colour} ${Math.round(stop.alpha / most * 100)}%, transparent) ${stop.at}`).join(", ")})`;
   }
-  var GRAIN_WIDTH = 256;
-  var GRAIN_HEIGHT = 32;
   var STREAK_ALPHA = 0.22;
   var grains = /* @__PURE__ */ new Map;
   function grainTile(paper) {
@@ -241,27 +286,32 @@
     if (typeof document === "undefined")
       return "none";
     const canvas = document.createElement("canvas");
-    canvas.width = GRAIN_WIDTH;
-    canvas.height = GRAIN_HEIGHT;
+    canvas.width = 256;
+    canvas.height = 32;
     const context = canvas.getContext("2d", { willReadFrequently: true });
     if (!context)
       return "none";
     context.fillStyle = paper;
     context.fillRect(0, 0, 1, 1);
     const [red = 255, green = 255, blue = 255] = context.getImageData(0, 0, 1, 1).data;
-    const image = context.createImageData(GRAIN_WIDTH, GRAIN_HEIGHT);
-    const octaves = [
-      { cellX: 64, cellY: 4, weight: 0.6 },
-      { cellX: 16, cellY: 2, weight: 0.4 }
-    ];
+    const image = context.createImageData(256, 32);
+    const octaves = [{
+      cellX: 64,
+      cellY: 4,
+      weight: 0.6
+    }, {
+      cellX: 16,
+      cellY: 2,
+      weight: 0.4
+    }];
     const lattice = (x, y, octave) => (hashJitter(x * 73 + y * 9173 + octave * 31337) + 1) / 2;
     const ease = (t) => t * t * (3 - 2 * t);
-    for (let y = 0;y < GRAIN_HEIGHT; y++) {
-      for (let x = 0;x < GRAIN_WIDTH; x++) {
+    for (let y = 0;y < 32; y++)
+      for (let x = 0;x < 256; x++) {
         let value = 0;
         octaves.forEach(({ cellX, cellY, weight }, octave) => {
-          const columns = GRAIN_WIDTH / cellX;
-          const rows = GRAIN_HEIGHT / cellY;
+          const columns = 256 / cellX;
+          const rows = 32 / cellY;
           const gx = x / cellX;
           const gy = y / cellY;
           const x0 = Math.floor(gx);
@@ -274,13 +324,12 @@
           value += (top * (1 - ty) + bottom * ty) * weight;
         });
         const skip = Math.min(1, Math.max(0, (0.58 - value) / 0.3));
-        const index = (y * GRAIN_WIDTH + x) * 4;
+        const index = (y * 256 + x) * 4;
         image.data[index] = red;
         image.data[index + 1] = green;
         image.data[index + 2] = blue;
         image.data[index + 3] = Math.round(skip * STREAK_ALPHA * 255);
       }
-    }
     context.putImageData(image, 0, 0);
     const url = `url(${canvas.toDataURL()})`;
     grains.set(paper, url);
@@ -336,7 +385,12 @@
       speed: 1.5,
       minMs: 140,
       maxMs: 270,
-      easing: [0.22, 0.72, 0.3, 1],
+      easing: [
+        0.22,
+        0.72,
+        0.3,
+        1
+      ],
       kneeMs: 170,
       maxSpreadMs: 440,
       tauMs: 520
@@ -345,7 +399,12 @@
       speed: 3,
       minMs: 90,
       maxMs: 160,
-      easing: [0.5, 0, 0.75, 0],
+      easing: [
+        0.5,
+        0,
+        0.75,
+        0
+      ],
       kneeMs: 100,
       maxSpreadMs: 210,
       tauMs: 260
@@ -365,13 +424,14 @@
       return [];
     const profile = PEN_MOTION[kind];
     const durations = widths.map((w) => Math.min(profile.maxMs, Math.max(profile.minMs, w / profile.speed)));
-    if (widths.length === 1) {
-      return [{ delay: start, duration: durations[0] }];
-    }
+    if (widths.length === 1)
+      return [{
+        delay: start,
+        duration: durations[0]
+      }];
     const positions = [0];
-    for (let i = 0;i < durations.length - 1; i++) {
+    for (let i = 0;i < durations.length - 1; i++)
       positions.push(positions[i] + durations[i]);
-    }
     const totalSpan = positions[positions.length - 1];
     const rawSpread = totalSpan * PEN_MOTION.overlap;
     const cascading = rawSpread > profile.kneeMs;
@@ -394,21 +454,37 @@
       if (typeof element.animate !== "function")
         continue;
       const { delay, duration } = schedule[i];
-      animations.push(element.animate(keyframes, { ...options, duration, delay }));
+      animations.push(element.animate(keyframes, {
+        ...options,
+        duration,
+        delay
+      }));
     }
     return animations;
   }
   function drawOn(strokes, delay = 0) {
-    return run(strokes, "drawOn", [
-      { clipPath: HIDDEN, opacity: 0.78 },
-      { clipPath: SHOWN, opacity: 1 }
-    ], { easing: bezier(PEN_MOTION.drawOn.easing), fill: "backwards" }, delay);
+    return run(strokes, "drawOn", [{
+      clipPath: HIDDEN,
+      opacity: 0.78
+    }, {
+      clipPath: SHOWN,
+      opacity: 1
+    }], {
+      easing: bezier(PEN_MOTION.drawOn.easing),
+      fill: "backwards"
+    }, delay);
   }
   async function liftOff(strokes) {
-    const animations = run([...strokes].reverse(), "liftOff", [
-      { clipPath: SHOWN, opacity: 1 },
-      { clipPath: HIDDEN, opacity: 0.75 }
-    ], { easing: bezier(PEN_MOTION.liftOff.easing), fill: "forwards" });
+    const animations = run([...strokes].reverse(), "liftOff", [{
+      clipPath: SHOWN,
+      opacity: 1
+    }, {
+      clipPath: HIDDEN,
+      opacity: 0.75
+    }], {
+      easing: bezier(PEN_MOTION.liftOff.easing),
+      fill: "forwards"
+    });
     await Promise.all(animations.map((animation) => animation.finished.catch(() => {
       return;
     })));
@@ -417,10 +493,7 @@
   function handKeyOf(hand) {
     return Object.keys(DEFAULT_HAND).map((name) => hand[name]).join(",");
   }
-  function createPen(layer, {
-    strokeClass = "text-pen-stroke",
-    inkClass = "text-pen-ink"
-  } = {}) {
+  function createPen(layer, { strokeClass = "text-pen-stroke", inkClass = "text-pen-ink" } = {}) {
     const strokes = /* @__PURE__ */ new Map;
     const lifting = /* @__PURE__ */ new Set;
     let seen;
@@ -436,16 +509,27 @@
         position: "absolute",
         inset: "0",
         backgroundRepeat: "repeat, no-repeat",
-        backgroundSize: `${GRAIN_WIDTH}px ${GRAIN_HEIGHT}px, 100% 100%`
+        backgroundSize: `256px 32px, 100% 100%`
       });
       element.appendChild(ink);
       layer.appendChild(element);
-      return { element, ink, id, width: 0, top: 0, left: 0, look: "" };
+      return {
+        element,
+        ink,
+        id,
+        width: 0,
+        top: 0,
+        left: 0,
+        look: ""
+      };
     }
     function draw(highlights, { nib, mark, paper, animate = true, hand: partial }) {
       if (destroyed || layer.offsetWidth === 0)
         return;
-      const hand = partial ? { ...DEFAULT_HAND, ...partial } : DEFAULT_HAND;
+      const hand = partial ? {
+        ...DEFAULT_HAND,
+        ...partial
+      } : DEFAULT_HAND;
       const handKey = partial ? handKeyOf(hand) : "";
       const origin = layer.getBoundingClientRect();
       const lines = linesOf(highlights, origin, origin.width / layer.offsetWidth);
@@ -486,7 +570,7 @@
           element.style.height = `${shape.height}px`;
           ink.style.clipPath = shape.clipPath;
           ink.style.backgroundImage = `${grain}, ${inkGradient(shape.pool, colour)}`;
-          ink.style.backgroundPosition = `${Math.round(hashJitter(seed) * GRAIN_WIDTH)}px 0, 0 0`;
+          ink.style.backgroundPosition = `${Math.round(hashJitter(seed) * 256)}px 0, 0 0`;
         }
         if (drawn.ink.hasAttribute("data-deep") !== line.deep)
           drawn.ink.toggleAttribute("data-deep", line.deep);
@@ -540,7 +624,11 @@
       lifting.clear();
       seen = undefined;
     }
-    return { draw, retrace, destroy };
+    return {
+      draw,
+      retrace,
+      destroy
+    };
   }
 
   // ink.ts
@@ -767,9 +855,7 @@
           Math.min(item.node.length, end - item.start),
           colour
         ]).filter(([start, end]) => end > start);
-        const boundaries = [
-          ...new Set(pieces.flatMap(([start, end]) => [start, end]))
-        ].sort((a, b) => a - b);
+        const boundaries = [...new Set(pieces.flatMap(([start, end]) => [start, end]))].sort((a, b) => a - b);
         const merged = [];
         for (let i = 0;i + 1 < boundaries.length; i++) {
           const start = boundaries[i];
