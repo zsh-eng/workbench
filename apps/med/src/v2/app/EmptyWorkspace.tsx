@@ -9,15 +9,35 @@ interface EmptyWorkspaceProps {
    * is not in it yet. The column stays empty; it does not say "No active threads".
    */
   waiting: boolean;
+  pendingReview: boolean;
+  needsLaunch: boolean;
   rightSidebarOpen: boolean;
   onNewThread: () => void;
 }
 
 /** The main column and right panel when no thread is open. */
-export function EmptyWorkspace({ waiting, rightSidebarOpen, onNewThread }: EmptyWorkspaceProps) {
+export function EmptyWorkspace({
+  pendingReview,
+  needsLaunch,
+  waiting,
+  rightSidebarOpen,
+  onNewThread,
+}: EmptyWorkspaceProps) {
   return (
     <div {...stylex.props(styles.frame)}>
       <main {...stylex.props(styles.main)}>
+        {needsLaunch ? (
+          <div role="status" {...stylex.props(styles.hint)}>
+            Run <code>med web</code> and open its launch link in this browser. This tab will
+            reconnect automatically.
+          </div>
+        ) : (
+          pendingReview && (
+            <div role="status" {...stylex.props(styles.hint)}>
+              Opening review…
+            </div>
+          )
+        )}
         {!waiting && (
           <>
             <div {...stylex.props(styles.heading)}>No active threads</div>

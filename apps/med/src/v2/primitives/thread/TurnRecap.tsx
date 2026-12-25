@@ -8,6 +8,7 @@ import { tokens } from "@/v2/theme/tokens.stylex";
 /** The facts of the turn's changes, for the recap at the thread's end. */
 export interface ReviewDockFacts {
   readonly reviewId: string;
+  readonly title?: string;
   readonly files: number;
   readonly added: number;
   readonly removed: number;
@@ -39,6 +40,7 @@ export function TurnRecap({
       data-recap={shown ? "shown" : "hidden"}
       {...stylex.props(styles.recap, !shown && styles.recapHidden)}
     >
+      {reviewDock.title && <h2 {...stylex.props(styles.title)}>{reviewDock.title}</h2>}
       <p {...stylex.props(text.num, styles.recapFacts)}>
         <span>
           {reviewDock.files.toLocaleString()} {reviewDock.files === 1 ? "file" : "files"}
@@ -83,6 +85,7 @@ const styles = stylex.create({
     gap: 10,
     marginTop: 12,
   },
+  title: { fontSize: 18, lineHeight: 1.4, fontWeight: 550, margin: 0, overflowWrap: "anywhere" },
   recapHidden: { visibility: "hidden" },
   recapFacts: {
     display: "flex",

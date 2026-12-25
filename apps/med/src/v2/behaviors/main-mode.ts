@@ -22,7 +22,7 @@ interface NoteMode {
 }
 
 /** A page of its own, as the sidebar's footer or Settings opens it. */
-export type PageName = "pulls" | "dashboards" | "usage" | "settings" | "sources";
+export type PageName = "pulls" | "dashboards" | "usage" | "settings" | "sources" | "archived";
 
 const PAGES: readonly PageName[] = ["pulls", "dashboards", "usage", "settings", "sources"];
 
@@ -42,6 +42,7 @@ export function stripV2Prefix(pathname: string): string {
 /** The page that an address names: `/usage`, `/dashboards/<id>`, or `/v2/usage`. */
 export function pageOfPath(pathname: string): PageName | null {
   const clean = stripV2Prefix(pathname);
+  if (isArchivedPath(clean)) return "archived";
   const part = clean.split("/")[1] ?? "";
   return PAGES.find((page) => page === part) ?? null;
 }
@@ -53,7 +54,7 @@ export function reviewIdOfPath(pathname: string): string | null {
   return match?.[1] ?? null;
 }
 
-/** Whether an address asks for the Archived sidebar view (`/archived` or `/history`). */
+/** Whether an address asks for the Archived page (`/archived` or `/history`). */
 export function isArchivedPath(pathname: string): boolean {
   const clean = stripV2Prefix(pathname);
   return clean === "/archived" || clean === "/history";

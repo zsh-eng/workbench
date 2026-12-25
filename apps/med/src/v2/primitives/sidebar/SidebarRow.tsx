@@ -17,6 +17,7 @@ import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 export function SidebarRow({
   item,
   slot,
+  detail,
   selected,
   editing,
   menuOpen,
@@ -33,6 +34,7 @@ export function SidebarRow({
 }: {
   item: SidebarItem;
   slot: boolean;
+  detail?: string;
   selected: boolean;
   editing: boolean;
   menuOpen: boolean;
@@ -92,6 +94,7 @@ export function SidebarRow({
         <>
           <span {...stylex.props(styles.title, styles.rowTitle, text.truncate)}>{item.title}</span>
 
+          {detail && <span {...stylex.props(styles.detail, text.truncate)}>{detail}</span>}
           <span {...stylex.props(styles.rowMeta, menuOpen && styles.rowMetaHidden)}>
             <StatusIndicator item={item} />
           </span>
@@ -166,10 +169,19 @@ const styles = stylex.create({
   },
   // Every title has one weight: a row shows that it is unread by its dot only.
   title: { flex: "1", minWidth: 0, fontWeight: 400 },
+  detail: {
+    color: tokens.muted,
+    fontSize: 11,
+    maxWidth: "44%",
+    direction: "rtl",
+    textAlign: "right",
+  },
   rowTitle: { color: tokens.text },
   // The status gives its place to the row's actions while the row is hovered
   // or holds focus, and while the row's menu is open.
   rowMeta: {
+    minWidth: 18,
+    justifyContent: "flex-end",
     display: "inline-flex",
     alignItems: "center",
     gap: 7,

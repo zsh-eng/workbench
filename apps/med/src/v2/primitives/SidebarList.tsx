@@ -61,6 +61,16 @@ export function SidebarList({
   onDelete,
 }: SidebarListProps) {
   const sections = useMemo(() => selectSidebarSections(state), [state]);
+  const duplicates = useMemo(() => {
+    const titles = new Set<string>();
+    const repeated = new Set<string>();
+    for (const item of state.items) {
+      if (item.archived) continue;
+      if (titles.has(item.title)) repeated.add(item.title);
+      titles.add(item.title);
+    }
+    return repeated;
+  }, [state.items]);
   const archivable = useMemo(() => archivableRecent(sections.flat), [sections.flat]);
   const [filterOpen, setFilterOpen] = useState(Boolean(state.filter));
   const [openMenu, setOpenMenu] = useState<OpenMenuState | null>(null);
@@ -171,6 +181,7 @@ export function SidebarList({
       <SidebarRow
         key={item.id}
         item={item}
+        detail={duplicates.has(item.title) ? item.branch || item.repoName : undefined}
         slot={drag?.id === item.id}
         selected={state.selectedId === item.id}
         editing={isEditing}
@@ -211,6 +222,7 @@ export function SidebarList({
       ref={listRef}
       role="listbox"
       aria-label="Threads"
+      data-slot="thread-list"
       tabIndex={state.selectedId ? -1 : 0}
       onKeyDown={handleKeyDown}
       {...stylex.props(styles.list, drag && styles.listDragging)}

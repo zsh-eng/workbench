@@ -249,9 +249,8 @@ export function useLiftDrag({
         draggedClickSuppressRef.current = true;
         onLift();
         showDrag({ id: item.id, left: rect.left, width: rect.width, target: home });
-        updateLiftedPosition();
-        moved.preventDefault();
-        return;
+        // The first move can also be the last one in a quick drag.
+        // Resolve its target after the empty pin shelf has mounted.
       }
       moved.preventDefault();
       updateLiftedPosition();

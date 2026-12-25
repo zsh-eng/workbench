@@ -7,7 +7,16 @@
  * deletion, unified Cmd+A select-all across tokens + text, and full Cmd+Z / Cmd+Shift+Z undo/redo.
  */
 
-export type PromptTokenKind = "file" | "branch" | "note" | "review" | "comment" | "command";
+import { encodeInlineQuote } from "@/v2/behaviors/reply-quote";
+
+export type PromptTokenKind =
+  | "quote"
+  | "file"
+  | "branch"
+  | "note"
+  | "review"
+  | "comment"
+  | "command";
 
 export interface PromptToken {
   readonly id: string;
@@ -165,20 +174,22 @@ export function serializeTokenInput(state: TokenInputState): {
   const parts: string[] = [];
   for (const segment of state.segments) {
     if (segment.type === "token") {
+      // A quote belongs in the prompt, in place, not in the attachments.
+      if (segment.token.kind === "quote") {
+        parts.push(encodeInlineQuote(segment.token.value));
+        continue;
+      }
       tokens.push(segment.token);
       const prefix =
         segment.token.kind === "branch" ? "#" : segment.token.kind === "command" ? "/" : "@";
       parts.push(`${prefix}${segment.token.value}`);
     } else if (segment.text) {
-      parts.push(segment.text);
+      parts.push(segment.text.trim());
     }
   }
-  if (state.draftText) parts.push(state.draftText);
+  if (state.draftText) parts.push(state.draftText.trim());
   return {
-    text: parts
-      .join(" ")
-      .replace(/[ \t]{2,}/g, " ")
-      .trim(),
+    text: parts.join(" ").trim(),
     tokens,
   };
 }

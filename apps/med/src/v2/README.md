@@ -14,9 +14,10 @@ file has the rules for code in this folder.
 | `design/`     | The `/design` workbench: every primitive on fixtures.            | all of the above               |
 | `app/`        | The `/v2` window: host data (`@/web/data`, `@/shared`) to props. | all of the above, `@/web/data` |
 
-Only `app/`, `theme/icons.tsx`, `theme/code.ts` and four files of
+Only `app/`, `theme/icons.tsx`, `theme/code.ts` and five files of
 `behaviors/` import from outside `v2`:
 
+- `behaviors/reply-quote.ts` shares Classic’s pure inline quote format.
 - `behaviors/markdown.ts` is the adapter of Med's one Markdown parser, Pierre
   Words (`@/web/markdown/words`), which is pure.
 - `behaviors/markdown-comments.ts`, `behaviors/diff-lines.ts` and
@@ -34,7 +35,8 @@ One place mounts classic components: the Dashboards page
 (`app/pages/dashboards/`) draws its panels with classic's charts, time picker
 and History menu until v2 has its own ([PROGRESS.md](PROGRESS.md), Pages from
 classic Med). For them, `app/use-dashboards.ts` imports classic's theme
-controller (`@/web/themes`).
+controller (`@/web/themes`). The thread adapter uses Classic's
+`useStreamedReplies` to keep text visible until the saved reply arrives.
 
 ## Styles
 

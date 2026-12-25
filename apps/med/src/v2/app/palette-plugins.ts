@@ -18,6 +18,7 @@ interface PalettePluginOptions {
   onShowSidebarView: (view: SidebarView) => void;
   onShowPanel: (panel: RightPanel) => void;
   onOpenSources: () => void;
+  onOpenArchived: () => void;
   onNewThread: () => void;
   onRestart: () => void;
   customRootItems?: readonly PaletteCommandItem<V2IconName>[];
@@ -44,6 +45,7 @@ export function createPalettePlugins({
   onShowSidebarView,
   onShowPanel,
   onOpenSources,
+  onOpenArchived,
   onNewThread,
   onRestart,
   customRootItems = [],
@@ -82,7 +84,7 @@ export function createPalettePlugins({
           group: "Go to",
           icon: "history",
           title: "Open archived thread",
-          run: () => onShowSidebarView("archived"),
+          run: onOpenArchived,
         },
         {
           id: "sources",

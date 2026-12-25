@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useMemo, useState } from "react";
 import type { Thread } from "@/shared/threads";
+import { SessionAgents, agentsOf } from "@/v2/app/SessionAgents";
 import { ComposerBanner } from "@/v2/app/ComposerBanner";
 import { ChangesPanel } from "@/v2/app/panels/ChangesPanel";
 import { InspectorPanel } from "@/v2/app/panels/InspectorPanel";
@@ -11,7 +12,7 @@ import { useGuidedReview } from "@/v2/app/use-guided-review";
 import { useReviewFile } from "@/v2/app/use-review-file";
 import { useThreadSession } from "@/v2/app/use-thread-session";
 import { useWorkingChanges } from "@/v2/app/use-working-changes";
-import type { TriggerOption } from "@/v2/behaviors/token-input";
+import type { TokenInputState, TriggerOption } from "@/v2/behaviors/token-input";
 import { SessionThreadView } from "@/v2/primitives/SessionThreadView";
 import { tokens } from "@/v2/theme/tokens.stylex";
 import { openIn } from "@/web/data/agent-inbox";
@@ -21,13 +22,14 @@ import { useMinuteClock } from "@/web/data/relative-time";
 
 interface ThreadWorkspaceProps {
   thread: Thread;
+  drafts: Map<string, TokenInputState>;
   /** A note or a page covers the thread: it stays mounted, so its stream and draft stay. */
   hidden: boolean;
   rightSidebarOpen: boolean;
   rightPanel: RightPanel;
   /** The panel fills the workspace; the thread stays mounted, out of view. */
   rightExpanded: boolean;
-  onSelectRightPanel: (panel: RightPanel) => void;
+  onSelectRightPanel: (panel: RightPanel, expand?: boolean) => void;
   /** How the Review panel shows a review: the window's choice, the same for each thread. */
   reviewAs: ReviewAs;
   onReviewAs: (as: ReviewAs) => void;
@@ -45,6 +47,7 @@ interface ThreadWorkspaceProps {
 /** The active thread: its session in the main column, and the right panel beside it. */
 export function ThreadWorkspace({
   thread,
+  drafts,
   hidden,
   rightSidebarOpen,
   rightPanel,
@@ -60,8 +63,11 @@ export function ThreadWorkspace({
   requestedReview,
   onNotice,
 }: ThreadWorkspaceProps) {
-  const { isSession, streamConn, owned, inbox, usage, agentLabel, commands, streamState } =
+  const { items, isSession, streamConn, owned, inbox, usage, agentLabel, commands, streamState } =
     useThreadSession(thread);
+  const agents = useMemo(() => agentsOf(items), [items]);
+  const [agentId, selectAgent] = useState<string | null>(null);
+  const activeAgent = agents.find((agent) => agent.id === agentId);
   const triggerOptions = useMemo(
     () => [...commands, ...noteTriggerOptions],
     [commands, noteTriggerOptions],
@@ -106,13 +112,14 @@ export function ThreadWorkspace({
   );
   const openReview = (reviewId: string) => {
     review.setSelectedReviewId(reviewId);
-    onSelectRightPanel("review");
+    onSelectRightPanel("review", streamState.turns.length === 0);
   };
 
   const latestReview = thread.reviews[0];
   const reviewDock = latestReview
     ? {
         reviewId: latestReview.id,
+        title: streamState.turns.length === 0 ? latestReview.title : undefined,
         files: latestReview.changes?.files ?? 0,
         added: latestReview.changes?.additions ?? 0,
         removed: latestReview.changes?.deletions ?? 0,
@@ -147,67 +154,77 @@ export function ThreadWorkspace({
   return (
     <div {...stylex.props(styles.workspace, hidden && styles.hidden)}>
       <main {...stylex.props(styles.main, rightExpanded && styles.hidden)}>
-        <SessionThreadView
-          height="100%"
-          store={streamState}
-          placeholder={`Message ${agentLabel}, or @ to mention…`}
+        <SessionAgents
+          agents={agents}
+          active={activeAgent}
+          select={selectAgent}
           now={now}
-          loading={isSession && (streamConn === null || streamConn.status === "connecting")}
-          triggerOptions={triggerOptions}
-          reviewDock={reviewDock}
-          composerBanner={composerBanner}
-          hideComposer={!isSession}
-          onSend={(payload) => {
-            if (!isSession || (!payload.text.trim() && payload.tokens.length === 0)) return;
-            const attachments = payload.tokens.map((tok) => ({
-              label: tok.label,
-              text: tok.value,
-            }));
-            void inbox
-              .send({
-                id: crypto.randomUUID(),
-                text: payload.text.trim() || payload.tokens.map((t) => t.label).join(" "),
-                noteIds: [],
-                ...(attachments.length > 0 ? { attachments } : {}),
-              })
-              .catch((err: unknown) => {
-                onNotice(err instanceof Error ? err.message : "Could not send message.");
-              });
-          }}
-          onStop={
-            owned.state
-              ? () => {
-                  void owned.act({ action: "interrupt" }).catch(() => {});
-                }
-              : undefined
-          }
-          onForkTurn={
-            isSession && thread.agent === "claude"
-              ? (turnId) => {
-                  void forkSession(thread.id, { at: turnId }, browserFetch)
-                    .then((forked) => {
-                      if (forked.id) onSelectThread(forked.id);
-                    })
-                    .catch((err: unknown) => {
-                      onNotice(err instanceof Error ? err.message : "Could not fork turn.");
-                    });
-                }
-              : undefined
-          }
-          onOpenReview={openReview}
-          onWikiLink={(target) => {
-            const match = vaultNotes.find(
-              (n) =>
-                n.title.toLowerCase() === target.toLowerCase() ||
-                n.path.toLowerCase().includes(target.toLowerCase()),
-            );
-            if (match) {
-              void onOpenVaultNote(match.vaultId, match.vaultName, match.path);
-            } else {
-              onOpenObsidianPalette();
-            }
-          }}
+          seq={streamState.seq}
         />
+        <div {...stylex.props(styles.main, activeAgent && styles.hidden)}>
+          <SessionThreadView
+            drafts={drafts}
+            height="100%"
+            store={streamState}
+            placeholder={`Message ${agentLabel}, or @ to mention…`}
+            now={now}
+            loading={isSession && (streamConn === null || streamConn.status === "connecting")}
+            triggerOptions={triggerOptions}
+            reviewDock={reviewDock}
+            composerBanner={composerBanner}
+            hideComposer={!isSession}
+            onSend={(payload) => {
+              if (!isSession || (!payload.text.trim() && payload.tokens.length === 0)) return;
+              const attachments = payload.tokens.map((tok) => ({
+                label: tok.label,
+                text: tok.value,
+              }));
+              void inbox
+                .send({
+                  id: crypto.randomUUID(),
+                  text: payload.text.trim() || payload.tokens.map((t) => t.label).join(" "),
+                  noteIds: [],
+                  ...(attachments.length > 0 ? { attachments } : {}),
+                })
+                .catch((err: unknown) => {
+                  onNotice(err instanceof Error ? err.message : "Could not send message.");
+                });
+            }}
+            onStop={
+              owned.state
+                ? () => {
+                    void owned.act({ action: "interrupt" }).catch(() => {});
+                  }
+                : undefined
+            }
+            onForkTurn={
+              isSession && thread.agent === "claude"
+                ? (turnId) => {
+                    void forkSession(thread.id, { at: turnId }, browserFetch)
+                      .then((forked) => {
+                        if (forked.id) onSelectThread(forked.id);
+                      })
+                      .catch((err: unknown) => {
+                        onNotice(err instanceof Error ? err.message : "Could not fork turn.");
+                      });
+                  }
+                : undefined
+            }
+            onOpenReview={openReview}
+            onWikiLink={(target) => {
+              const match = vaultNotes.find(
+                (n) =>
+                  n.title.toLowerCase() === target.toLowerCase() ||
+                  n.path.toLowerCase().includes(target.toLowerCase()),
+              );
+              if (match) {
+                void onOpenVaultNote(match.vaultId, match.vaultName, match.path);
+              } else {
+                onOpenObsidianPalette();
+              }
+            }}
+          />
+        </div>
       </main>
 
       {(rightSidebarOpen || fileKept) && (
@@ -216,6 +233,7 @@ export function ThreadWorkspace({
           {...stylex.props(
             styles.sidebar,
             rightPanel === "inspector" ? styles.sidebarNarrow : styles.sidebarWide,
+            rightPanel === "review" && styles.sidebarReview,
             rightExpanded && styles.sidebarExpanded,
             !rightSidebarOpen && styles.hidden,
           )}
@@ -331,6 +349,7 @@ const styles = stylex.create({
   },
   sidebarNarrow: { width: 300 },
   sidebarWide: { width: 440 },
+  sidebarReview: { width: "min(62%, 860px)", maxWidth: "max(50%, calc(100% - 400px))" },
   // Expanded: the panel is the workspace, with no hairline at its left edge.
   sidebarExpanded: { flex: "1", width: "auto", maxWidth: "none", boxShadow: "none" },
   // Each panel's padding and flow inside the shared scroll box.

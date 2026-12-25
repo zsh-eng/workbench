@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { memo, useCallback } from "react";
+import { splitInlineQuotes } from "@/v2/behaviors/reply-quote";
 import { promptMarkdown } from "@/v2/behaviors/markdown";
 import type { SessionTurn, TurnBlock } from "@/v2/behaviors/stream-store";
 import { foldTurn, formatWorked, relativeTime, replyIndex } from "@/v2/behaviors/turn-work";
@@ -76,11 +77,26 @@ export function PureTurnItem({
       >
         <div {...stylex.props(styles.unit)}>
           <div {...stylex.props(styles.userRow)}>
-            <div {...stylex.props(styles.userBubble)}>
+            <div data-quote-source="" {...stylex.props(styles.userBubble)}>
               {turn.blocks.map((block) => {
                 if (block.kind !== "markdown") return null;
                 // What the user typed is plain text, with its line breaks and
                 // its `<tags>`, unless it holds Markdown.
+                if (block.text.includes("<quote>")) {
+                  return (
+                    <div key={block.id} {...stylex.props(styles.userText)}>
+                      {splitInlineQuotes(block.text).map((part, index) =>
+                        part.kind === "quote" ? (
+                          <span key={index} {...stylex.props(styles.quoted)}>
+                            {part.text}
+                          </span>
+                        ) : (
+                          part.text
+                        ),
+                      )}
+                    </div>
+                  );
+                }
                 const markdown = promptMarkdown(block.text);
                 return markdown === undefined ? (
                   <div key={block.id} {...stylex.props(styles.userText)}>
@@ -116,7 +132,7 @@ export function PureTurnItem({
   // An open fold shows the whole turn in its order, under the row.
   const blocks = !folds || foldOpen ? turn.blocks : folded.shown;
   // The turn that runs has no reply yet: its last text can still grow.
-  const reply = live ? undefined : replyOf(turn);
+  const reply = replyOf(turn);
 
   return (
     <article
@@ -141,10 +157,13 @@ export function PureTurnItem({
 
       {blocks.map((block) => {
         if (block.kind === "markdown") {
-          const isReply = block.id === reply?.id;
+          const isReply = !live && block.id === reply?.id;
           return (
             <div key={block.id} {...stylex.props(styles.unit, isReply && threadReply)}>
-              <div {...stylex.props(styles.reply)}>
+              <div
+                data-quote-source={live && block.id === reply?.id ? "live" : ""}
+                {...stylex.props(styles.reply)}
+              >
                 <MarkdownSurface
                   size="thread"
                   kind="reply"
@@ -171,6 +190,7 @@ export function PureTurnItem({
                       aria-label="Quote reply"
                       title="Quote in message"
                       xstyle={styles.turnAction}
+                      onMouseDown={(event) => event.preventDefault()}
                       onClick={() => onQuoteTurn(turn)}
                     >
                       <V2Icon name="reply" size={13} />
@@ -283,6 +303,15 @@ const styles = stylex.create({
     color: tokens.text,
   },
   // A message without Markdown, at the size of the thread's prose.
+  quoted: {
+    display: "block",
+    borderLeftWidth: 2,
+    borderLeftStyle: "solid",
+    borderLeftColor: tokens.lineStrong,
+    paddingLeft: 9,
+    marginBlock: 4,
+    color: tokens.muted,
+  },
   userText: {
     fontSize: 14.5,
     lineHeight: 1.6,

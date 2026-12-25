@@ -474,7 +474,7 @@ export function DocumentView({
           onClose={() => setFind((given) => ({ ...given, open: false }))}
         />
       )}
-      <div {...stylex.props(styles.contents)}>
+      <div {...stylex.props(styles.contents, files > 0 && styles.reviewContents)}>
         <DocumentContents
           page={page}
           matches={matches}
@@ -681,6 +681,12 @@ const styles = stylex.create({
     minWidth: 0,
     width: 256,
     minHeight: 0,
+  },
+  // In a review the file list is useful even when comments move below the lines.
+  reviewContents: {
+    display: { default: "block", "@container (max-width: 899px)": "none" },
+    flexBasis: 224,
+    width: 224,
   },
   scroller: {
     flex: "1",
