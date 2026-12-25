@@ -1,4 +1,4 @@
-import { SHARED_API_ORIGIN } from "../shared-api";
+import { SHARED_API_ORIGIN, syncProfile } from "../shared-api";
 /** Reader composition: shared engine plus this app's database, codecs and transport. */
 import { getLabRuntime, getRuntimeStorage } from "@/features/sync-lab/runtime";
 import { honoClient } from "@/lib/api";
@@ -58,6 +58,8 @@ export class SyncV2Client extends SyncClient<readonly PreparedRemoteRecord[]> {
         (SHARED_API_ORIGIN
           ? createNamespacedHttpClient({
               origin: SHARED_API_ORIGIN,
+              expectedUserId: syncProfile?.requireUserId(),
+              guardScope: options.syncDb.guardScope,
               namespace: "reader",
               signal: options.signal,
               stateStore: readerSyncStateStore(

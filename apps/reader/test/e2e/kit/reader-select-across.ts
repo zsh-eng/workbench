@@ -1,25 +1,6 @@
 import type { Page } from "@playwright/test";
-import {
-  expect,
-  openAccountMenu,
-  waitForReaderReady,
-} from "../helpers/fixtures";
+import { expect, nextSpread, waitForReaderReady } from "../helpers/fixtures";
 import bookSpread from "./reader-book-spread";
-
-export async function chooseCue(page: Page, variant: string) {
-  const menu = await openAccountMenu(page);
-  await menu.getByRole("menuitem", { name: "Settings" }).tap();
-  const toggle = page.getByRole("switch", { name: "Debug mode" });
-  if (!(await toggle.isChecked())) await toggle.tap();
-  await page.getByRole("link", { name: /Debug tools/ }).tap();
-  const radio = page.getByRole("radio", { name: variant, exact: true });
-  await page.getByText(variant, { exact: true }).tap();
-  await expect(radio).toBeChecked();
-  const back = page.getByRole("link", { name: "Back to library" });
-  await expect(back).toHaveCount(1);
-  await back.tap();
-  await openSample(page);
-}
 
 async function openSample(page: Page) {
   await page
@@ -29,13 +10,20 @@ async function openSample(page: Page) {
   await waitForReaderReady(page);
 }
 
-/** A real browser selection, starting on the last line of page seven. */
-export async function selectLastLine(page: Page, through?: string) {
+export function selectLastLine(page: Page, through?: string) {
+  return selectEdge(page, "end", through);
+}
+
+export async function selectEdge(
+  page: Page,
+  edge: "start" | "end",
+  through?: string,
+) {
   const text = await page
     .locator(
       '[data-reader-spread-layer="current"] p[data-reader-block-id] > span',
     )
-    .last()
+    .nth(edge === "start" ? 0 : -1)
     .evaluate((line, through) => {
       const range = document.createRange();
       range.selectNodeContents(line);
@@ -60,7 +48,7 @@ export async function selectLastLine(page: Page, through?: string) {
   await page.evaluate(() =>
     document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })),
   );
-  await expect(page.locator("[data-reader-spill-tab=end]")).toBeVisible();
+  await expect(page.locator(`[data-selection-edge=${edge}]`)).toBeVisible();
   return text;
 }
 
@@ -76,24 +64,39 @@ export async function tapWithoutClick(page: Page, x: number, y: number) {
   await page.touchscreen.tap(x, y);
 }
 
-/** Kit clip with sample-book.ts, KIT_CUE=current|extend|follow and optional KIT_ACTION=partial|dismiss. */
+/** Kit clip with sample-book.ts and optional KIT_ACTION=previous|partial|dismiss. */
 export default async function compare({ page }: { page: Page }) {
-  const mode = process.env.KIT_CUE;
-  if (!mode) await openSample(page);
-  else
-    await chooseCue(
-      page,
-      mode === "follow"
-        ? "Follow the handle"
-        : mode === "extend"
-          ? "Extend selection"
-          : "Small tab",
-    );
+  await openSample(page);
   await bookSpread({ page });
-  // At 390 × 700, the bottom line contains more than one sentence.
-  const partial = process.env.KIT_ACTION === "partial";
-  await selectLastLine(page, partial ? "“Oh dear!" : undefined);
-  const tab = page.locator("[data-reader-spill-tab=end]");
+  const previous = process.env.KIT_ACTION === "previous";
+  if (previous) {
+    await nextSpread(page);
+    await waitForReaderReady(page);
+    await page.waitForTimeout(450);
+    // Peek at the page count before selecting the first line.
+    const cdp = await page.context().newCDPSession(page);
+    for (let i = 0; i <= 12; i++) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type: i ? "touchMove" : "touchStart",
+        touchPoints: [{ x: 195, y: 650 - i * 15 }],
+      });
+      await page.waitForTimeout(20);
+    }
+    await page.waitForTimeout(550);
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+    await page.waitForTimeout(900);
+    await selectEdge(page, "start");
+  } else {
+    await selectLastLine(
+      page,
+      process.env.KIT_ACTION === "partial" ? "“Oh dear!" : undefined,
+    );
+  }
+  const tab = page.getByRole("button", { name: /^Extend selection/ });
+  await expect(tab).toBeVisible();
   await page.waitForTimeout(1150);
   if (process.env.KIT_ACTION === "dismiss") {
     await page.evaluate(() => {
@@ -116,24 +119,7 @@ export default async function compare({ page }: { page: Page }) {
     await page.waitForTimeout(1200);
     return;
   }
-  if (mode === "follow") {
-    const rect = (await tab.boundingBox())!;
-    const cdp = await page.context().newCDPSession(page);
-    const x = rect.x + rect.width * 0.88,
-      y = rect.y + 20;
-    for (let i = 0; i <= 32; i++) {
-      await cdp.send("Input.dispatchTouchEvent", {
-        type: i ? "touchMove" : "touchStart",
-        touchPoints: [{ x: x - 4 * i, y: y + Math.min(i * 2, 36) }],
-      });
-      await page.waitForTimeout(17);
-    }
-    await page.waitForTimeout(640);
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchEnd",
-      touchPoints: [],
-    });
-  } else await tab.tap();
+  await tab.tap();
   await expect(
     page.locator('[data-reader-scroll-stage="settled"]'),
   ).toBeVisible();

@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 const origin = "https://api.test";
 vi.mock("@/lib/shared-api", () => ({
   SHARED_API_ORIGIN: "https://api.test",
+  syncProfile: { requireUserId: () => "user" },
   SHARED_STORAGE_SUFFIX: ":test",
 }));
 

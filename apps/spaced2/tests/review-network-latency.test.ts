@@ -1,5 +1,5 @@
 import { test, expect } from "bun:test";
-import SyncEngine from "@/lib/sync/engine";
+import SyncEngine, { spacedSync } from "@/lib/sync/engine";
 import { db, rawDb } from "@/lib/db/persistence";
 import MemoryDB, { memoryReady } from "@/lib/db/memory";
 import { gradeCardOperation } from "@/lib/sync/operation";
@@ -85,6 +85,7 @@ for (const phase of ["identity", "pull", "push"] as const) {
     } finally {
       release();
       await sync;
+      spacedSync.signOut();
       globalThis.fetch = originalFetch;
       await Promise.all([
         rawDb.operations.clear(),

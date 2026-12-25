@@ -159,11 +159,9 @@ async function seed(context: BrowserContext) {
 }
 
 const syncState = (page: Page) =>
-  page.evaluate(() => {
-    const key = Object.keys(localStorage).find((name) =>
-      name.startsWith("spaced-records-v3-state"),
-    );
-    return key ? JSON.parse(localStorage.getItem(key)!) : null;
+  page.evaluate(async () => {
+    const path = "/src/lib/db/persistence.ts";
+    return (await import(path)).stateStore.read();
   });
 /** The front of the card under review. */
 async function front(page: Page, previous?: string) {

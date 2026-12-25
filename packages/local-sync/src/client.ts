@@ -259,7 +259,9 @@ export class SyncClient<Prepared> {
       while (true) {
         check();
         let request: SyncPullBody = {
-          cursor: prefixes ? priorityCursor : this.requireState().pullCursor,
+          cursor: prefixes
+            ? priorityCursor
+            : this.requireState(initial).pullCursor,
           ...(head === undefined ? {} : { head }),
           limit: DEFAULT_SYNC_PULL_LIMIT,
           excludeOwnDevice: initial.bootstrapped,
@@ -328,7 +330,7 @@ export class SyncClient<Prepared> {
               notePrimed(primed, records, result);
             } else {
               this.stateStore.write({
-                ...this.requireState(),
+                ...this.requireState(initial),
                 pullCursor: page.cursor,
               });
             }
@@ -350,7 +352,7 @@ export class SyncClient<Prepared> {
             if (prefixes) observer?.prioritized?.();
             else
               this.stateStore.write({
-                ...this.requireState(),
+                ...this.requireState(initial),
                 bootstrapped: true,
               });
             return { pulled, skipped };
@@ -404,6 +406,7 @@ export class SyncClient<Prepared> {
         changes,
         preparedWinners,
       );
+      this.requireState(state);
       options.observer?.pushed({ sent: changes, results: response.results });
     }
 

@@ -1,3 +1,4 @@
+import { SHARED_STORAGE_SUFFIX } from "@/lib/shared-api";
 import { z } from "zod";
 import {
   EMPTY_READER_HISTORY,
@@ -5,7 +6,8 @@ import {
   type ReaderJumpHistory,
 } from "../jump-history";
 
-export const READER_HISTORY_STORAGE_KEY = "reader-jump-history-v1";
+export const READER_HISTORY_STORAGE_KEY =
+  "reader-jump-history-v1" + SHARED_STORAGE_SUFFIX;
 const MAX_BOOK_HISTORIES = 50;
 const index = z.number().int().nonnegative();
 const anchorBase = { chapterIndex: index, blockId: z.string().min(1) };

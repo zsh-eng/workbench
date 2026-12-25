@@ -42,7 +42,6 @@ import {
   READING_WORDS_PER_MINUTE,
   spreadSlotFor,
 } from "./scroll-model";
-import { captureSelection, type SelectionLocators } from "./selection-transfer";
 
 export type { ReadingMode };
 
@@ -659,40 +658,14 @@ export function useReaderScrollMode({
    * reading layout alone and returns to pages with `endExcursion`.
    */
   const enterWithSelection = useCallback(
-    (
-      captured?: SelectionLocators | null,
-      options: {
-        /** The page that holds the selection; the leading page otherwise. */
-        pageIndex?: number;
-        extension?: Handoff["extension"];
-        reveal?: Handoff["reveal"];
-      } = {},
-    ) => {
+    (pageIndex: number, handoff: Handoff) => {
       if (phase.kind !== "off") return false;
-      const container = stageContentRef.current?.querySelector(
-        '[data-reader-spread-layer="current"]',
+      const page = spreadPages(spread).find(
+        (candidate) => candidate.currentPageInChapter - 1 === pageIndex,
       );
-      const locators =
-        captured ??
-        (container ? captureSelection(container, window.getSelection()) : null);
-      const page =
-        options.pageIndex === undefined
-          ? undefined
-          : spreadPages(spread).find(
-              (candidate) =>
-                candidate.currentPageInChapter - 1 === options.pageIndex,
-            );
-      return open({
-        page,
-        excursion: true,
-        handoff: {
-          locators,
-          extension: options.extension ?? null,
-          reveal: options.reveal,
-        },
-      });
+      return open({ page, excursion: true, handoff });
     },
-    [open, phase.kind, spread, stageContentRef],
+    [open, phase.kind, spread],
   );
 
   // During a visit, the page that holds the selection's end, which is where

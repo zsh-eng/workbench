@@ -4,6 +4,7 @@ import {
 } from "@/features/sync-lab/runtime";
 import { useSyncExternalStore } from "react";
 import { authClient, useSession } from "@/lib/auth-client";
+import { syncProfile } from "@/lib/shared-api";
 import { syncService } from "@/lib/sync-service";
 import type { SyncAuth } from "@zsh-eng/local-sync";
 import { useSyncStatus } from "@zsh-eng/local-sync/react";
@@ -28,6 +29,7 @@ export function observeAuthSession(): () => void {
   return authClient.$store.atoms.session.subscribe((value) => {
     const { data, error, isPending } = value as SessionAnswer;
     if (isPending) return;
+    if (data?.user && syncProfile && !syncProfile.select(data.user.id)) return;
     if (data?.user)
       syncService.controller.confirmSignedIn(
         {
@@ -38,8 +40,10 @@ export function observeAuthSession(): () => void {
         },
         data.session.id,
       );
-    else if (!error || error.status === 401)
+    else if (!error || error.status === 401) {
       syncService.controller.confirmSignedOut();
+      syncProfile?.select(null);
+    }
   });
 }
 

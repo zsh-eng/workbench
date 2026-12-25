@@ -12,11 +12,11 @@ type TapNavigationAction =
 type TouchPressSource = "pointer" | "touch";
 
 /**
- * Pull to scroll (scroll-mode prototype). An upward drag first lifts the
- * progress peek; travel past the peek's height hands over to the pull, which
- * moves the text instead. With the chrome showing there is no peek, so the
- * pull starts at once.
+ * Upward drags first lift the page-count preview. Leave room to overshoot
+ * the preview before the text moves, even when controls hide the preview.
  */
+const PULL_START_GAP_PX = 80;
+
 export interface TouchPullHandlers {
   canStart: () => boolean;
   start: () => boolean;
@@ -59,7 +59,6 @@ interface TouchPressState {
   peekStartOffset: number;
   /** The pull took over; finger travel beyond the peek. */
   pulling: boolean;
-  pullDistance: number;
   pullOriginY: number;
 }
 
@@ -342,7 +341,7 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
     };
 
     const releasePeekCapture = (press: TouchPressState) => {
-      if (press.source !== "pointer" || press.axis !== "peek") return;
+      if (press.source !== "pointer") return;
       if (container.hasPointerCapture(press.id)) {
         container.releasePointerCapture(press.id);
       }
@@ -404,9 +403,7 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
         }
         if (Date.now() - press.startedAt > MAX_TOUCH_TAP_DURATION_MS) return;
         if (!canPeek()) {
-          // No peek with the chrome showing: the pull starts at once.
-          if (!beginPull(press, clientY)) return;
-          hideChromeForPull();
+          if (!pullCanStart()) return;
           press.axis = "pull";
           if (press.source === "pointer") container.setPointerCapture(press.id);
         } else {
@@ -417,27 +414,25 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
         }
       }
 
-      if (press.axis === "pull") {
-        event.preventDefault();
-        press.pullDistance = Math.max(0, press.pullOriginY - clientY);
-        pullMove(press.pullDistance);
-        return;
-      }
-      if (press.axis !== "peek") return;
+      if (press.axis !== "peek" && press.axis !== "pull") return;
       event.preventDefault();
+      const peek = press.axis === "peek";
+      const height = peek ? peekHeight.get() : 0;
       const travel = press.peekStartOffset - dy;
-      const height = peekHeight.get();
-      if (travel > height && !press.pulling) {
-        beginPull(press, clientY);
+      // Count fresh travel from touch-down even if an earlier peek is
+      // still settling. Anchor at the threshold, independent of event rate.
+      const origin = press.startY - height - PULL_START_GAP_PX;
+      if (!press.pulling && clientY < origin) {
+        const started = beginPull(press, origin);
+        if (started && !peek) hideChromeForPull();
       }
       if (press.pulling) {
-        // The peek recedes as the text takes over.
-        press.pullDistance = Math.max(0, press.pullOriginY - clientY);
-        pullMove(press.pullDistance);
-        peekOffset.set(Math.max(0, height - press.pullDistance * 1.5));
-        return;
+        const distance = Math.max(0, press.pullOriginY - clientY);
+        pullMove(distance);
+        if (peek) peekOffset.set(Math.max(0, height - distance * 1.5));
+      } else if (peek) {
+        peekOffset.set(Math.max(0, Math.min(height, travel)));
       }
-      peekOffset.set(Math.max(0, Math.min(height, travel)));
     };
 
     const markHandled = (x: number) => {
@@ -477,11 +472,11 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
         if (press.axis === "peek") endPeek();
         return;
       }
-      if (press.axis === "peek") {
+      if (press.axis === "peek" || press.axis === "pull") {
         preventDefault();
         markHandled(clientX);
         releasePeekCapture(press);
-        endPeek();
+        if (press.axis === "peek") endPeek();
         return;
       }
       const isCleanTap = isCleanTouchTap({
@@ -558,7 +553,6 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
         axis: hasActiveTextSelection() ? "selection" : "pending",
         peekStartOffset: 0,
         pulling: false,
-        pullDistance: 0,
         pullOriginY: 0,
       };
     };
@@ -625,7 +619,6 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
         axis: hasActiveTextSelection() ? "selection" : "pending",
         peekStartOffset: 0,
         pulling: false,
-        pullDistance: 0,
         pullOriginY: 0,
       };
     };

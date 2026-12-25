@@ -1,3 +1,4 @@
+import { SHARED_STORAGE_SUFFIX } from "@/lib/api";
 import { memoryReady } from "@/lib/db/memory";
 import { downloadImagesLocally } from "@/lib/images/db";
 import { searchForLinks } from "@/lib/images/download-all";
@@ -86,7 +87,9 @@ export function createImagesActivity({
       },
     },
     lanes: { images: 1 },
-    persist: storage ? { storage, key: "spaced-activity-v1" } : undefined,
+    persist: storage
+      ? { storage, key: "spaced-activity-v1" + SHARED_STORAGE_SUFFIX }
+      : undefined,
     paused: ready !== undefined,
   });
   void ready?.then(() => manager.resume());

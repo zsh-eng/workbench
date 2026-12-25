@@ -455,7 +455,7 @@ async function clearSelection(page: Page) {
   });
 }
 
-const SPILL_TAB = "[data-reader-spill-tab]";
+const EXTEND_CUE = "[data-selection-cue=extend]";
 
 /** The regular reader with Debug mode off. */
 const withoutDebugMode = (page: Page) =>
@@ -468,7 +468,7 @@ type Box = { top: number; bottom: number; left: number; right: number };
 const overlaps = (a: Box, b: Box) =>
   a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-/** Boxes of the selection, the spill tab and the highlight tools. */
+/** Boxes of the selection, the selection cue and the highlight tools. */
 const selectionLayout = (page: Page, tools: string) =>
   page.evaluate(
     ({ tab, tools }) => {
@@ -485,7 +485,7 @@ const selectionLayout = (page: Page, tools: string) =>
         tools: box(document.querySelector(tools)!.getBoundingClientRect()),
       };
     },
-    { tab: SPILL_TAB, tools },
+    { tab: EXTEND_CUE, tools },
   );
 
 /** Nothing covers anything else: the selection, the tab, the tools. */
@@ -506,7 +506,7 @@ test("A selection cut by a page break offers the rest of the sentence, clear of 
   await openLocalBook(page, localBook.id);
   for (let index = 0; index < 6; index++) await nextSpread(page);
 
-  const tab = page.locator(SPILL_TAB);
+  const tab = page.locator(EXTEND_CUE);
   for (const edge of ["last", "first"] as const) {
     // The next page's head continues this page's last sentence.
     if (edge === "first") {
@@ -519,10 +519,13 @@ test("A selection cut by a page break offers the rest of the sentence, clear of 
     await expect(tab).toBeVisible();
     // It names what it does and quotes the words on the other page.
     await expect(tab).toHaveAccessibleName(
-      edge === "last"
-        ? /^Extend selection to page \d+: “.+”$/
-        : /^Extend selection back to page \d+: “.+”$/,
+      /^Extend selection to page \d+: “.+”$/,
     );
+    await expect(tab).toHaveAttribute(
+      "data-selection-edge",
+      edge === "last" ? "end" : "start",
+    );
+    await expect(tab).toContainText("Extend selection to page");
     await expect.poll(() => clearOfEachOther(page, ISLAND_TOOLS)).toBe(true);
   }
 
@@ -543,7 +546,7 @@ test("Extend selection finishes the sentence on the next page, and the highlight
   const [pageNumber] = await currentPages(page);
 
   const selected = await selectAtPageEdge(page, "last");
-  const tab = page.locator(SPILL_TAB);
+  const tab = page.locator(EXTEND_CUE);
   await expect(tab).toBeVisible();
   const beyond = (await tab.getAttribute("aria-label"))!.match(/“(.+)”$/)![1]!;
   await tab.tap();
@@ -586,7 +589,7 @@ test("Without Debug, a temporary visit leaves no Scroll layout behind and Appear
   await openLocalBook(page, localBook.id);
   for (let index = 0; index < 6; index++) await nextSpread(page);
   await selectAtPageEdge(page, "last");
-  await page.locator(SPILL_TAB).tap();
+  await page.locator(EXTEND_CUE).tap();
   await expect(page.locator(SETTLED_STAGE)).toHaveCount(1);
 
   // Reloading mid-visit reopens the book in pages.
@@ -744,7 +747,7 @@ test.describe("on a desktop", () => {
           return [selection.toString(), text] as const;
         });
     });
-    const cue = page.locator(SPILL_TAB);
+    const cue = page.locator(EXTEND_CUE);
     const beyond = (await cue.getAttribute("aria-label"))!.match(
       /“(.+)”$/,
     )![1]!;
@@ -764,7 +767,7 @@ test.describe("on a desktop", () => {
       .toBe(letters(bookText + beyond));
   });
 
-  test("Only the spread's outer edges offer the spill tab, clear of the highlight pill", async ({
+  test("Only the spread's outer edges offer the selection cue, clear of the highlight pill", async ({
     page,
     localBook,
   }) => {
@@ -773,14 +776,14 @@ test.describe("on a desktop", () => {
     for (let index = 0; index < 3; index++) await nextSpread(page);
     // The right page's foot: the next page is not in view.
     await selectAtPageEdge(page, "last", 1);
-    await expect(page.locator(SPILL_TAB)).toBeVisible();
+    await expect(page.locator(EXTEND_CUE)).toBeVisible();
     await expect
       .poll(() => clearOfEachOther(page, ".highlight-toolbar"))
       .toBe(true);
     // The left page's foot: the facing page shows the rest.
     await selectAtPageEdge(page, "last", 0);
     await expect(page.locator(".highlight-toolbar")).toBeVisible();
-    await expect(page.locator(SPILL_TAB)).toHaveCount(0);
+    await expect(page.locator(EXTEND_CUE)).toHaveCount(0);
   });
 });
 
@@ -797,11 +800,36 @@ test("A pull from pages enters scroll mode only past the threshold", async ({
   const release = () =>
     cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 
+  // A quick overshoot beyond the fully open footer must not move the text.
+  const peek = page.locator("[data-reader-progress-peek]");
+  const height = await peek.evaluate(
+    (node) => node.getBoundingClientRect().height,
+  );
+  await touchDrag(
+    cdp,
+    { x: 195, y: 700 },
+    { x: 195, y: 700 - height - 60 },
+    8,
+    false,
+  );
+  await expect(peek).toBeInViewport({ ratio: 1 });
+  await expect(pill).toHaveCount(0);
+  await expect(page.locator(SCROLL_STAGE)).toHaveCount(0);
+  await release();
+  await expect(peek).not.toBeInViewport();
+  expect(await currentPages(page)).toEqual([pageNumber]);
+
   // A short pull: the peek, then a little text, then back to the page. The
   // pull starts once the chapter's column is ready in the background.
   let pulled = false;
   for (let attempt = 0; attempt < 10 && !pulled; attempt++) {
-    await touchDrag(cdp, { x: 195, y: 700 }, { x: 195, y: 520 }, 12, false);
+    await touchDrag(
+      cdp,
+      { x: 195, y: 700 },
+      { x: 195, y: 700 - height - 125 },
+      12,
+      false,
+    );
     pulled = await expect(pill)
       .toHaveAttribute("data-reader-pull-pill", "pulling", { timeout: 1000 })
       .then(() => true)

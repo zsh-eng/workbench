@@ -134,6 +134,54 @@ the server. Versions compare clock wall time, counter, and device ID. Pull uses
 a fixed sequence head for each paginated run. Push returns the current winner
 for every submitted key, including rejected or repeated changes.
 
+## Browser account isolation
+
+Call `openBrowserSyncProfile` once per document before opening a database.
+Give it the API origin, app namespace and the old client-state and status keys.
+Use its immutable `suffix` on the database, cursor, outbox, file cache, drafts
+and account history. The app still owns its store names. See
+[Reader](../../apps/reader/src/lib/shared-api.ts) and
+[Spaced](../../apps/spaced2/src/lib/api.ts).
+
+| Current state | Event | Result |
+| --- | --- | --- |
+| Guest | Local edit | Save in guest storage. Never send it. |
+| Any | Verified account differs | Call `select(userId)`. Cancel the old work and reload under the new owner. |
+| Account | Confirmed session loss or sign-out | Call `select(null)`. Reopen guest. Retain the account outbox. |
+| Account | Offline or unreachable | Keep the current library open and queue edits. |
+| Account | Server epoch changed | Stop. Preserve the old data and require explicit recovery. |
+| Retired document | Late response | Ignore it. A new generation must start its own requests. |
+
+A false result from `select` means the caller must return immediately. Subscribe
+to the profile's abort signal to stop the controller. Pin record and file clients
+to `expectedUserId: profile.requireUserId()`. The host still authenticates each
+request. The browser selection alone never authorizes an upload.
+
+For Dexie, add a local metadata table with primary key `key`. Pass
+`guardScope: createDexieScopeGuard(db.table("metadata"))` to both transports,
+sharing one guard per open database. The first transaction reads or pins the
+origin, namespace, user and epoch under `syncScope`. Concurrent claims
+serialize in IndexedDB. Subsequent calls compare against that binding in
+memory. This also covers a file request that arrives before record sync.
+
+| Remaining local data | Recovery |
+| --- | --- |
+| Records and metadata, cursor missing | Check the pinned scope before binding. Start at zero. Keep pending edits. |
+| Cursor, no database | Rewind the cursor and include the device's own writes. Only server-accepted edits can return. |
+| Neither | Restore the authenticated account from the server. |
+
+The epoch check requires the previous scope in client state or database
+metadata. A legacy store that lost both before upgrade has no proof of its
+previous epoch.
+
+An existing bound store keeps its old name for its owner. A fresh unbound
+guest store stays local. Ambiguous ownership leaves the store untouched and
+detached. No records are copied. A same-origin storage event retires other
+tabs. Other apps learn of a session change on their next account check.
+This separates normal application views. A person with browser storage
+access can still read retained data. Clearing all site data destroys any
+edits that have yet to reach the server.
+
 ## Optional namespaced shared host
 
 A host can pass a validated `namespace` beside its authenticated `userId` in
@@ -143,7 +191,7 @@ then use `(userId, namespace)`. Omitting the namespace retains the v2 schema;
 adding a namespace does not migrate existing data. The host owns the allowed-app
 registry, authentication and epoch lifecycle.
 
-`createNamespacedHttpClient({ origin, namespace, stateStore, signal })` supplies
+`createNamespacedHttpClient({ origin, namespace, expectedUserId, stateStore, signal })` supplies
 `remote` for `SyncClient` and `request(path, init, refresh)` for namespaced file
 APIs. It uses cookie credentials and the host's `/api/apps/:namespace/sync/v3/state`
 endpoint. A full sync or pull may reuse the bound scope when the transport

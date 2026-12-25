@@ -52,6 +52,8 @@ export function createNamespacedHttpClient(options: {
   namespace: string;
   /** Pin the owner even before a namespace has received its first scope. */
   expectedUserId?: string;
+  /** Confirm the account and epoch in the database before binding or sending. */
+  guardScope?: (scope: SyncScope) => Promise<void>;
   stateStore: SyncClientStateStore;
   fetch?: typeof fetch;
   signal?: AbortSignal;
@@ -80,6 +82,7 @@ export function createNamespacedHttpClient(options: {
       throw new SyncScopeError("Incorrect sync server scope");
   }
   async function getScope() {
+    options.signal?.throwIfAborted();
     const initial = currentState();
     const response = await fetchOrNetworkError(send, `${base}/sync/v3/state`, {
       credentials: "include",
@@ -88,6 +91,12 @@ export function createNamespacedHttpClient(options: {
     if (!response.ok) throw new SyncHttpError(response.status, response);
     const next = syncScopeSchema.parse(await readJson(response));
     checkEndpoint(next);
+    if (initial.scope) checkEndpoint(initial.scope);
+    if (options.guardScope) {
+      checkSyncIdentity(initial, options.stateStore.read());
+      options.signal?.throwIfAborted();
+      await options.guardScope(initial.scope ?? next);
+    }
     checkSyncIdentity(initial, options.stateStore.read());
     options.signal?.throwIfAborted();
     bindSyncScope(options.stateStore, next);
@@ -101,10 +110,17 @@ export function createNamespacedHttpClient(options: {
    * store that sync resets and binds again is followed. The server still
    * refuses a request whose scope no longer holds.
    */
-  function knownScope() {
-    const known = currentState().scope;
+  async function knownScope() {
+    options.signal?.throwIfAborted();
+    const initial = currentState();
+    const known = initial.scope;
     if (known) {
       checkEndpoint(known);
+      if (options.guardScope) {
+        await options.guardScope(known);
+        options.signal?.throwIfAborted();
+        checkSyncIdentity(initial, options.stateStore.read());
+      }
       return known;
     }
     asking ??= getScope().finally(() => {
@@ -118,8 +134,11 @@ export function createNamespacedHttpClient(options: {
     init: RequestInit,
     refresh: boolean,
   ) {
+    options.signal?.throwIfAborted();
     const initial = currentState();
     const scope = refresh ? await getScope() : await knownScope();
+    options.signal?.throwIfAborted();
+    init.signal?.throwIfAborted();
     const expected = { ...initial, scope };
     checkSyncIdentity(expected, options.stateStore.read());
     const headers = new Headers(init.headers);

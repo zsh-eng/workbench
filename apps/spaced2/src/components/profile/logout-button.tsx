@@ -14,6 +14,7 @@ import {
   logoutAndClearLocalData,
   needsLocalAccountCleanup,
 } from "@/lib/auth/privacy";
+import { syncProfile } from "@/lib/api";
 import { spacedSync } from "@/lib/sync/engine";
 import { cn } from "@/lib/utils";
 import { useSyncStatus } from "@zsh-eng/local-sync/react";
@@ -32,7 +33,7 @@ export function LogoutButton() {
   const handleLogout = async () => {
     try {
       await logoutAndClearLocalData();
-      location.reload();
+      if (!syncProfile) location.reload();
     } catch (error) {
       setRetryCleanup(needsLocalAccountCleanup());
       throw error;
@@ -65,8 +66,9 @@ export function LogoutButton() {
               : "Sign out of your account?"}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Your local cards, review history, saved card draft, and cached
-            images will be cleared from this browser for privacy.
+            {syncProfile
+              ? "Your cards, draft and pending changes will stay in this browser. Sign in to this account again to reopen them."
+              : "Your local cards, review history, saved card draft, and cached images will be cleared from this browser for privacy."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

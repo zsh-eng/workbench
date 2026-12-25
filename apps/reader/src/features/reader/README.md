@@ -98,9 +98,9 @@ On an installed Android app, opening a book hides the system bars with the Fulls
 
 Appearance → Layout → Reading view chooses Pages or Scroll, for every book on the device; a book read in scroll mode reopens there, at the same line. Scroll mode shows one chapter as a vertical column (`scroll/`).
 
-On touch screens, drag up past the progress preview and release to scroll. Choose **Switch back** in the toast to return to pages at the current passage.
+On touch screens, drag up to see the page count. Another 80 px of travel past the preview starts the pull. Release when the prompt says **Release to scroll**. Choose **Switch back** in the toast to return to pages at the current passage.
 
-Select text on the last line and tap **Extend selection**. Reader selects through the next sentence boundary in one step and moves the passage into view. A saved mark returns to the page where it ends. Dismissing the selection returns to the original page. Both layouts use the same pen and mark. Debug tools also offer the small tab and handle drag for comparison.
+Select the first or last line and tap **Extend selection**. Reader selects through the previous or next sentence boundary in one step and moves the passage into view. A saved mark returns to the page where it ends. Dismissing the selection returns to the original page. Both layouts use the same pen and mark.
 
 - The engine builds the column from the chapter's paged layout (`shared/layout-column.ts`), so lines break exactly as on the pages. Each page's start is a column offset, and its anchor comes from `pickAnchorForPage`.
 - `ScrollStage` positions rows at exact offsets and mounts only the rows near the view. Long blocks split into chunks of 8 lines. The rows of a text selection stay mounted.

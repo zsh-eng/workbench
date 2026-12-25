@@ -1,5 +1,10 @@
 import { createLocalSyncState } from "./local-sync-state";
-import { API_BASE, SHARED_API_ORIGIN, SHARED_STORAGE_SUFFIX } from "@/lib/api";
+import {
+  API_BASE,
+  SHARED_API_ORIGIN,
+  SHARED_STORAGE_SUFFIX,
+  syncProfile,
+} from "@/lib/api";
 import {
   broadcastRecordsChanged,
   broadcastRecordsCleared,
@@ -11,6 +16,7 @@ import {
   SyncHttpError,
   SyncScopeError,
   createSyncClientState,
+  browserSyncWakeups,
   createSyncController,
   isSyncBlocked,
   type SyncFailure,
@@ -22,6 +28,7 @@ import { DexieSyncStorage } from "@zsh-eng/local-sync/dexie";
 import {
   db,
   rawDb,
+  guardScope,
   stateStore,
   ensureSyncState,
   STATE_KEY,
@@ -109,12 +116,8 @@ async function runSync({ signal, markRestoring }: SyncRunContext) {
       const { userId, user } = await response.json();
       if (typeof userId !== "string" || !userId)
         throw new Error("Invalid account identity");
-      spacedSync.confirmSignedIn({
-        userId,
-        name: user?.name ?? undefined,
-        email: user?.email ?? undefined,
-        image: user?.image ?? undefined,
-      });
+      signal.throwIfAborted();
+      if (syncProfile && !syncProfile.select(userId)) return;
       const state = await withSyncLock(async () => {
         signal.throwIfAborted();
         const owner = await db.metadataKv.get("owner");
@@ -145,6 +148,13 @@ async function runSync({ signal, markRestoring }: SyncRunContext) {
         if (!state.bootstrapped) restoring = phaseOf(state);
         phaseFromSync = true;
         return state;
+      });
+      signal.throwIfAborted();
+      spacedSync.confirmSignedIn({
+        userId,
+        name: user?.name ?? undefined,
+        email: user?.email ?? undefined,
+        image: user?.image ?? undefined,
       });
       if (!state.bootstrapped) {
         markRestoring();
@@ -182,7 +192,7 @@ async function runSync({ signal, markRestoring }: SyncRunContext) {
             locally(() => storage.reconcilePushResults(sent, records)),
         },
         stateStore: localState!.store,
-        remote: createRemote(signal, localState!.store),
+        remote: createRemote(signal, localState!.store, { userId, guardScope }),
         signal,
         priority: SPACED_RESTORE_PRIORITY,
       });
@@ -208,6 +218,14 @@ async function runSync({ signal, markRestoring }: SyncRunContext) {
           void Dexie.delete(legacy).catch(() => {});
         localStorage.removeItem("spaced-records-v2-state");
       }
+    } catch (error) {
+      if (
+        !signal.aborted &&
+        error instanceof SyncHttpError &&
+        error.status === 401
+      )
+        syncProfile?.select(null);
+      throw error;
     } finally {
       try {
         if (!stopped && localState) {
@@ -326,9 +344,18 @@ function followOtherTab() {
  * `useSyncSummary` from `@zsh-eng/local-sync/react`.
  */
 export const spacedSync = createSyncController({
+  wakeups: syncProfile?.userId
+    ? browserSyncWakeups(SHARED_API_ORIGIN, "spaced", () => stateStore.read())
+    : undefined,
   run: runSync,
   intervalMs: 30_000,
   persist: { storage: localStorage, key: SYNC_STATUS_KEY },
+});
+syncProfile?.signal.addEventListener("abort", () => {
+  stopped = true;
+  disableLocalWrites();
+  stopPending();
+  spacedSync.dispose();
 });
 restoring = savedPhase();
 refresh();

@@ -51,6 +51,12 @@ epoch. Each request sends its expected scope. A changed account or epoch stops
 sync and preserves local data. After a server reset, use a fresh browser profile
 or an explicit export/import migration. Do not reuse an old cursor.
 
+Browser clients can open `/api/apps/<namespace>/events?epoch=…&device=…`
+with a trusted origin and a session cookie. The epoch must match the
+authenticated stream. A `sync` message requests a normal HTTP pass.
+The CLI uses `/api/events` with a bearer credential.
+See [connection management](../../packages/local-sync/docs/ENGINE.md#connection-plan).
+
 Files use scoped R2 paths and verified `xxh64:` IDs. Upload limits are 100 MiB for
 Reader and 2 MiB for Spaced. Delete removes a file from the catalog but retains
 its bytes. Physical garbage collection is not implemented. Arctic file routes

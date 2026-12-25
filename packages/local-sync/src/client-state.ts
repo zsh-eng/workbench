@@ -104,7 +104,7 @@ export function checkSyncIdentity(
     );
 }
 
-function sameScope(
+export function sameScope(
   expected: SyncScope,
   actual: SyncScope | undefined,
 ): boolean {

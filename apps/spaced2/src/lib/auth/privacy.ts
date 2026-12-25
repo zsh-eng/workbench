@@ -1,3 +1,4 @@
+import { syncProfile } from "../api";
 import { logout } from "@/lib/auth";
 import { clearImageCache } from "@/lib/images/db";
 import SyncEngine from "@/lib/sync/engine";
@@ -6,7 +7,7 @@ let remoteLogoutComplete = false;
 let localCleanupComplete = false;
 let pending: Promise<void> | undefined;
 
-/** Clear sensitive local data only after the server confirms sign-out. */
+/** Close the shared profile or clear legacy storage after the server confirms sign-out. */
 export function logoutAndClearLocalData(): Promise<void> {
   if (pending) return pending;
   pending = (async () => {
@@ -15,6 +16,12 @@ export function logoutAndClearLocalData(): Promise<void> {
       if (!response.success)
         throw new Error(response.message ?? "Failed to sign out");
       remoteLogoutComplete = true;
+    }
+    if (syncProfile) {
+      // Keep the outbox with its owner, including edits made during logout.
+      syncProfile.select(null);
+      localCleanupComplete = true;
+      return;
     }
     const results = await Promise.allSettled([
       SyncEngine.wipeDatabase(),

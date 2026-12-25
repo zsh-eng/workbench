@@ -3,14 +3,7 @@ import { GROUP_LABEL_TYPE } from "@/components/type-voices";
 import { APP_TITLE_TYPE } from "@/components/app-header-styles";
 import { BackToLibrary } from "@/components/ui/back-to-library";
 import { getLabRuntime } from "@/features/sync-lab/runtime";
-import { Check, ChevronRight } from "lucide-react";
-import { useState } from "react";
-import {
-  readSelectionPrototype,
-  selectionPrototypes,
-  setSelectionPrototype,
-  type SelectionPrototype,
-} from "../reader/scroll/selection-prototype";
+import { ChevronRight } from "lucide-react";
 import { Link } from "react-router-dom";
 
 interface DebugTool {
@@ -92,56 +85,6 @@ const GROUPS: { title: string; tools: DebugTool[] }[] = [
 const ROW =
   "flex items-center gap-4 px-4 py-3.5 outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.05]";
 
-function SelectionPicker() {
-  const [selected, setSelected] = useState(readSelectionPrototype);
-  return (
-    <fieldset className="mb-8">
-      <legend className={cn("mb-2 ml-1", GROUP_LABEL_TYPE)}>
-        Selection across pages
-      </legend>
-      <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
-        {(Object.keys(selectionPrototypes) as SelectionPrototype[]).map(
-          (value) => {
-            const [name, description] = selectionPrototypes[value];
-            return (
-              <label
-                key={value}
-                className={cn(
-                  ROW,
-                  "cursor-pointer has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-inset",
-                )}
-              >
-                <input
-                  className="sr-only"
-                  type="radio"
-                  name="page-selection"
-                  checked={selected === value}
-                  aria-label={name}
-                  onChange={() => {
-                    setSelectionPrototype(value);
-                    setSelected(value);
-                  }}
-                />
-                <span className="flex-1">
-                  <span className="block text-sm font-medium">{name}</span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    {description}
-                  </span>
-                </span>
-                {selected === value && <Check aria-hidden className="size-4" />}
-              </label>
-            );
-          },
-        )}
-      </div>
-      <p className="mt-2 mx-1 text-xs text-muted-foreground">
-        Open a book in Pages and select the last line. The choice applies to
-        this device in Debug mode.
-      </p>
-    </fieldset>
-  );
-}
-
 /** Every diagnostic and design tool. Debug mode only. */
 export function DebugTools() {
   const inLab = Boolean(getLabRuntime());
@@ -166,7 +109,6 @@ export function DebugTools() {
             hide them.
           </p>
         </header>
-        <SelectionPicker />
         {GROUPS.map((group) => {
           const tools = group.tools.filter((tool) => !(tool.reload && inLab));
           return (

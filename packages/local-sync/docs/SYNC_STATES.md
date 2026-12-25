@@ -37,7 +37,7 @@ signed in. `navigator.onLine` alone cannot help:
 | Account    | `unknown`, `signed-in` (`confirmed` or from this device's cache), `signed-out`, `expired` (a remembered user whose session ended) | server answers only, and the user signing out |
 | Sync       | `running`, `restoring`, `pending`, `lastSyncedAt`, `failure`, `failures`, `retryAt`                                               | the scheduler and each attempt                |
 
-The identity and the last sync time persist per API origin, so "signed in,
+The identity and the last sync time persist under the app’s profile key, so "signed in,
 offline" survives a restart.
 
 ### Rules
@@ -56,7 +56,23 @@ offline" survives a restart.
   (2 s, doubling to 5 min, jittered to 75–100 %, never earlier than
   Retry-After). Otherwise it is the earlier of the periodic sync and a
   requested sync. Reconnecting runs an attempt now, even during backoff.
+  Going offline cancels the active pass. A reconnect during cancellation waits
+  for that pass to finish. Repeated online events coalesce. Hidden tabs skip
+  idle polls but retain pending writes, requested passes and retry timers.
   Returning to the page runs one when healthy, at most every 5 s.
+- **Browser notifications only request a pass.** Reader and Spaced use
+  [Web Locks](../src/wakeups.ts) to elect one visible tab per app origin,
+  server, namespace and account. The browser sends its session cookie on
+  upgrade. The server verifies the origin and stream epoch. A different
+  device's push sends only `sync`. Opening the socket requests a pass to
+  cover missed changes. Hiding the tab, going offline, stopping or losing
+  the session releases the lock. If locks or sockets are unavailable,
+  the normal poll and retry rules still apply.
+- **An account change cancels the old attempt.** Its pending count, failure,
+  retry timer and last success do not carry over. A confirmed session loss
+  also cancels a manual recovery. These transitions have executable tests in
+  [status.test.ts](../test/status.test.ts). The TLA+ model covers the original
+  scheduler and does not model document retirement or tab visibility.
 - **Sync pauses** while signed out or expired, after a 410 (this app version
   can no longer sync) and after a 409 or scope change (local data belongs to
   another account). Sync now still runs, except offline.

@@ -1,3 +1,4 @@
+import { SHARED_STORAGE_SUFFIX } from "@/lib/shared-api";
 import { getRuntimeStorage } from "@/features/sync-lab/runtime";
 import type { ContentAnchor } from "@/lib/pagination-v2";
 import { useSyncExternalStore } from "react";
@@ -59,7 +60,8 @@ export function useReadingModePreference(): ReadingMode {
   );
 }
 
-const SCROLL_PLACE_STORAGE_KEY = "reader-scroll-place-v1";
+const SCROLL_PLACE_STORAGE_KEY =
+  "reader-scroll-place-v1" + SHARED_STORAGE_SUFFIX;
 const MAX_SCROLL_PLACES = 30;
 
 type ScrollPlaces = Record<string, ContentAnchor>;

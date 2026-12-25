@@ -1,4 +1,4 @@
-import { SHARED_STORAGE_SUFFIX } from "../shared-api";
+import { SHARED_STORAGE_SUFFIX, syncProfile } from "../shared-api";
 import { getLabRuntime, getRuntimeStorage } from "@/features/sync-lab/runtime";
 import type { SyncClientStateStorage } from "@/lib/sync-v2/client-state";
 /**
@@ -25,8 +25,13 @@ import { getOrCreateDeviceId } from "@/lib/device";
 import {
   getOrCreateSyncClientState,
   nextSyncHlcBatch,
+  readerSyncStateStore,
 } from "@/lib/sync-v2/client-state";
-import { installSync, SYNC_JOURNAL_SCHEMA } from "@zsh-eng/local-sync/dexie";
+import {
+  createDexieScopeGuard,
+  installSync,
+  SYNC_JOURNAL_SCHEMA,
+} from "@zsh-eng/local-sync/dexie";
 import { READER_SYNC_TABLES } from "./tables";
 export { SYNC_V2_SYNCED_TABLES } from "./tables";
 import type { SyncJournalEntry, SyncPushChange } from "@zsh-eng/local-sync";
@@ -38,7 +43,7 @@ import Dexie, { type Table, type Transaction } from "dexie";
 export const SYNC_V2_DATABASE_NAME =
   "epub-reader-db-v2" + SHARED_STORAGE_SUFFIX;
 /** The schema version this code opens. Sync Lab checks a source library against it. */
-export const SYNC_V2_DATABASE_VERSION = 8;
+export const SYNC_V2_DATABASE_VERSION = 9;
 const LEGACY_DATABASE_NAME = "epub-reader-db";
 
 export interface SyncV2DeletionState {
@@ -99,6 +104,7 @@ export const SYNC_V2_STORES = {
   ...SYNC_V2_VERSION_7_STORES,
   // What each sync pass moved, on this device only: never synced.
   _sync_journal: SYNC_JOURNAL_SCHEMA,
+  _sync_metadata: "key",
 } as const;
 
 export const SYNC_V2_VERSION_4_STORES = {
@@ -265,9 +271,20 @@ export class EPUBReaderSyncV2DB extends Dexie {
 
   _sync_outbox!: Table<SyncPushChange, string>;
   _sync_journal!: Table<SyncJournalEntry, string>;
+  readonly guardScope: ReturnType<typeof createDexieScopeGuard>;
 
   constructor(databaseName = SYNC_V2_DATABASE_NAME) {
     super(databaseName);
+    if (syncProfile && databaseName === SYNC_V2_DATABASE_NAME) {
+      // IndexedDB can be evicted independently of localStorage. An empty
+      // library must replay even our own writes. Keep the clock and epoch.
+      this.on("populate", () => {
+        const store = readerSyncStateStore();
+        const state = store.read();
+        if (state && (state.bootstrapped || state.pullCursor))
+          store.write({ ...state, pullCursor: 0, bootstrapped: false });
+      });
+    }
     this.version(1).stores(SYNC_V2_VERSION_1_STORES);
     this.version(2).stores({ readingProgress: null });
     this.version(3)
@@ -288,9 +305,11 @@ export class EPUBReaderSyncV2DB extends Dexie {
       noteDrafts: SYNC_V2_STORES.noteDrafts,
     });
     this.version(7).stores({ bookStructures: SYNC_V2_STORES.bookStructures });
+    this.version(8).stores({ _sync_journal: SYNC_V2_STORES._sync_journal });
     this.version(SYNC_V2_DATABASE_VERSION).stores({
-      _sync_journal: SYNC_V2_STORES._sync_journal,
+      _sync_metadata: SYNC_V2_STORES._sync_metadata,
     });
+    this.guardScope = createDexieScopeGuard(this.table("_sync_metadata"));
   }
 }
 

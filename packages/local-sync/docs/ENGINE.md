@@ -49,30 +49,28 @@ named coordinator that can own storage and sockets. Its
 keeps accepted sockets connected while the object sleeps. Assume the object
 can restart with no heap state. A [page can freeze or be discarded](https://developer.chrome.com/docs/web-platform/page-lifecycle-api).
 
-Next increment for web clients, still proposed:
+Reader and Spaced use [browser wake-ups](../src/wakeups.ts) on the shared
+service. One visible tab holds a Web Lock per app origin, server, account
+and namespace. Closing or hiding it releases the lock to a waiting tab.
+Local editing and the ordinary sync pass use separate locks.
 
-- Extend Reader's [per-pass lock](../../../apps/reader/src/lib/sync-service.ts) to elect one active owner per app origin and account with a
-  [Web Lock](https://developer.mozilla.org/en-US/docs/Web/API/Web_Locks_API).
-  Coordinate tabs over BroadcastChannel. Keep local editing independent.
-  Different app origins cannot share this lock. Subscribe once for all of
-  Arctic's namespaces, and keep each namespace's cursor separate.
-- Before enabling web watchers, verify browser origin policy, session
-  expiry, logout and account switching. Bind the connection to a session
-  generation. Revoke old subscriptions. Minimize hints to a namespace
-  and optional high-water mark. Never put record values in a wake-up.
-- Connect, then pull. On any relevant hint during a pass, set one dirty bit
-  and pull again after it finishes. Keep HTTP catch-up on reconnect, resume
-  and an infrequent safety timer for missed notifications. Never copy the
-  hinted cursor into storage. A dropped or duplicated hint affects latency.
-- Back off with jitter. Release ownership when frozen or signed out. Recover
-  from a dead owner before slowing the existing periodic checks. Test the
-  race between subscription and first pull, duplicate owners, eviction,
-  idle timeout, a silent partition, account revocation and hint storms.
-- Track connection, auth, restore, pending edits, transfer and notification
-  health independently. A quiet or disconnected socket says nothing about
-  whether an edit committed. Reuse the [controller](SYNC_STATES.md) and
-  [metadata-only journal](SYNC_HISTORY.md). A network failure must never
-  sign a person out.
+- The [upgrade route](../../../apps/sync-server/src/index.ts) checks the
+  session cookie, trusted origin and stream epoch. The notifier retains
+  the namespace, device ID and expiry across hibernation. Only pushes by
+  other devices in the same namespace send the literal message `sync`.
+- Opening the socket and receiving a hint request an ordinary HTTP pass.
+  The [controller](SYNC_STATES.md) coalesces requests, retains backoff,
+  and keeps periodic recovery active. Only HTTP advances the cursor.
+  A closed socket reconnects with jitter and a delay capped at one minute.
+- Losing the session stops the client subscription. The notifier checks
+  expiry before delivery. A remote revocation can still leave an open
+  socket until the client learns of it or the session expires. A hint
+  never contains record values, identifiers or a cursor.
+
+[Browser tests](../../../apps/sync-server/e2e/wakeups.spec.ts) exercise
+two tabs and a second device. Before reducing polling, test silent
+partitions, long suspensions and revocation during a notification burst.
+Arctic still needs a subscription across multiple namespaces.
 
 [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/)
 publishes a service running behind a private network over an outbound connector.

@@ -109,22 +109,10 @@ app.get("/api/me", requireUser, (c) =>
   }),
 );
 app.get("/api/namespaces", requireUser, c => c.json({ namespaces: NAMESPACES }));
-// Hibernatable WebSocket wake-up stream for `wb watch` (src/notifier.ts).
-// Sends only `{ type: "sync", namespace, cursor, deviceId }` hints; clients
-// still pull actual records through the normal cursor-based sync routes.
-app.get("/api/events", requireUser, async (c) => {
-  if (c.req.header("Upgrade")?.toLowerCase() !== "websocket") {
-    return c.json({ error: "Expected WebSocket upgrade" }, 426);
-  }
-  if (!c.env.SYNC_NOTIFIER) {
-    return c.json({ error: "Realtime events are not enabled" }, 503);
-  }
-  const stub = c.env.SYNC_NOTIFIER.get(
-    c.env.SYNC_NOTIFIER.idFromName(c.get("user").id),
-  );
-  return stub.fetch("https://notifier/connect", {
-    headers: c.req.raw.headers,
-  });
+// CLI watchers receive the full hint for all of their namespaces.
+app.get("/api/events", requireUser, (c) => {
+  if (!c.get("cli")) return c.json({ error: "CLI credential required" }, 403);
+  return connectNotifier(c);
 });
 // A saved link's preview, and a whole page for its text, for Arctic for the
 // web (src/preview.ts).
@@ -201,6 +189,38 @@ app.use("/api/apps/:namespace/*", requireUser, async (c, next) => {
   }
   await next();
 });
+// WebSockets cannot set X-Sync-Scope. Check the unique stream epoch
+// against the authenticated account and app before upgrading.
+app.get("/api/apps/:namespace/events", (c) => {
+  if (!c.req.header("Origin") || c.get("cli"))
+    return c.json({ error: "Browser session required" }, 403);
+  if (c.req.query("epoch") !== c.get("scope").epoch)
+    return c.json({ error: "SYNC_SCOPE_CHANGED" }, 409);
+  const device = syncDeviceIdSchema.safeParse(c.req.query("device"));
+  if (!device.success) return c.json({ error: "Invalid device" }, 400);
+  return connectNotifier(c, { namespace: c.get("namespace"), device: device.data });
+});
+
+function connectNotifier(
+  c: Context<AppEnv>,
+  browser?: { namespace: string; device: string },
+) {
+  if (c.req.header("Upgrade")?.toLowerCase() !== "websocket")
+    return c.json({ error: "Expected WebSocket upgrade" }, 426);
+  if (!c.env.SYNC_NOTIFIER)
+    return c.json({ error: "Realtime events are not enabled" }, 503);
+  const stub = c.env.SYNC_NOTIFIER.get(
+    c.env.SYNC_NOTIFIER.idFromName(c.get("user").id),
+  );
+  const url = new URL("https://notifier/connect");
+  url.searchParams.set("expires", String(c.get("session").expiresAt.getTime()));
+  if (browser) {
+    url.searchParams.set("namespace", browser.namespace);
+    url.searchParams.set("device", browser.device);
+  }
+  return stub.fetch(url.href, { headers: c.req.raw.headers });
+}
+
 app.get("/api/apps/:namespace/sync/v3/state", (c) => c.json(c.get("scope")));
 // Notify connected watchers whenever a sync push commits accepted changes.
 app.use("/api/apps/:namespace/sync/v3/push", async (c, next) => {

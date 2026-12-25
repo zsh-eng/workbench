@@ -1,5 +1,6 @@
 import { createNamespacedHttpClient, SyncHttpError } from "@zsh-eng/local-sync";
-import { SHARED_API_ORIGIN } from "./shared-api";
+import { SHARED_API_ORIGIN, syncProfile } from "./shared-api";
+import { syncV2SyncDb } from "./sync-v2/db";
 import { getOrCreateDeviceId } from "./device";
 import {
   getOrCreateSyncClientState,
@@ -20,6 +21,8 @@ export function readerApiFetch(
   init?: RequestInit,
 ): Promise<Response> {
   if (!SHARED_API_ORIGIN) return fetch(input, init);
+  if (syncProfile?.userId === null)
+    return Promise.resolve(new Response(null, { status: 401 }));
   getOrCreateSyncClientState(getOrCreateDeviceId());
   const url = new URL(
     typeof input === "string"
@@ -31,6 +34,9 @@ export function readerApiFetch(
   );
   client ??= createNamespacedHttpClient({
     origin: SHARED_API_ORIGIN,
+    expectedUserId: syncProfile?.requireUserId(),
+    guardScope: syncV2SyncDb.guardScope,
+    signal: syncProfile?.signal,
     namespace: "reader",
     stateStore: readerSyncStateStore(),
   });

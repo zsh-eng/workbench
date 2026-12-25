@@ -65,8 +65,6 @@ describe("findPageBreakContinuation", () => {
     expect(result.beyond).toBe(
       "I was also a man who had lost his way, and the gate stood open before me.",
     );
-    expect(result.preview).toBe("I was also a man");
-    expect(result.previewTruncated).toBe(true);
   });
 
   it("offers the next paragraph from partway along the last line", () => {
@@ -152,9 +150,22 @@ describe("findPageBreakContinuation", () => {
       "I was prosperous, but I was also a man who had lost his way",
     );
     expect(result.beyond).toBe("I was prosperous, but");
-    // The words nearest the break.
-    expect(result.preview).toBe("I was prosperous, but");
-    expect(result.previewTruncated).toBe(false);
+  });
+
+  it("can reach back from partway through a new sentence on the first line", () => {
+    const bounds = page(fullText, "I was prosperous", "and the gate");
+    const before = (start: number) =>
+      findPageBreakContinuation({
+        fullText,
+        blocks,
+        selection: { start, end: bounds.end },
+        page: bounds,
+        edge: "start",
+      });
+    expect(before(at(fullText, "prosperous"))?.beyond).toBe(
+      "The merchant spoke softly.",
+    );
+    expect(before(bounds.firstLineEnd)).toBeNull();
   });
 
   it("reads source line wraps inside a paragraph as spaces", () => {

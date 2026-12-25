@@ -1,20 +1,23 @@
 import { createNamespacedHttpClient, SyncHttpError } from "@zsh-eng/local-sync";
-import { SHARED_API_ORIGIN } from "../api";
-import { persistenceReady, stateStore } from "../db/persistence";
+import { SHARED_API_ORIGIN, syncProfile } from "../api";
+import { guardScope, persistenceReady, stateStore } from "../db/persistence";
 
 let client: ReturnType<typeof createNamespacedHttpClient> | undefined;
 
 /**
  * A request to Spaced's shared files, answered with any status. One client
  * keeps the account's scope, so a read does not ask for it first; the server
- * still refuses a changed account (409). A write checks the scope first, and
- * so does a read after sign-out cleared the stored scope, so that it never
- * binds the last account's scope to a new state.
+ * still refuses a changed account (409). Writes refresh the scope first.
+ * Guest requests stay local.
  */
 export async function requestSharedFile(path: string, init?: RequestInit) {
+  if (syncProfile?.userId === null) return new Response(null, { status: 401 });
   await persistenceReady;
   client ??= createNamespacedHttpClient({
     origin: SHARED_API_ORIGIN,
+    expectedUserId: syncProfile?.requireUserId(),
+    signal: syncProfile?.signal,
+    guardScope,
     namespace: "spaced",
     stateStore,
   });

@@ -10,7 +10,11 @@ import {
   type SyncClientState,
   type SyncPushChange,
 } from "@zsh-eng/local-sync";
-import { DexieSyncStorage, installSync } from "@zsh-eng/local-sync/dexie";
+import {
+  createDexieScopeGuard,
+  DexieSyncStorage,
+  installSync,
+} from "@zsh-eng/local-sync/dexie";
 import { host, ORIGIN } from "./sync-host";
 
 type Row = { id: string; title: string; isDeleted: boolean };
@@ -19,7 +23,11 @@ class Replica extends Dexie {
   _sync_outbox!: Table<SyncPushChange, string>;
   constructor(name: string) {
     super(name);
-    this.version(1).stores({ notes: "id", _sync_outbox: "key" });
+    this.version(1).stores({
+      notes: "id",
+      _sync_outbox: "key",
+      metadata: "key",
+    });
   }
 }
 
@@ -42,15 +50,23 @@ function replica(server: ReturnType<typeof host>, deviceId: string) {
   let now = 1000;
   installSync(db, tables, (count) => nextSyncHlcBatch(count, store, now));
   const storage = new DexieSyncStorage({ db: raw, tables });
-  const connect = (send: typeof fetch = server.fetch) =>
+  const connect = (
+    send: typeof fetch = server.fetch,
+    expectedUserId = "user",
+    signal?: AbortSignal,
+  ) =>
     new SyncClient({
       remote: createNamespacedHttpClient({
         origin: ORIGIN,
         namespace: "library",
         stateStore: store,
         fetch: send,
+        expectedUserId,
+        guardScope: createDexieScopeGuard(raw.table("metadata")),
+        signal,
       }).remote,
       storage,
+      signal,
       stateStore: store,
     });
   return {
@@ -159,6 +175,68 @@ it("never binds an empty local profile to another signed-in user", async () => {
   expect(server.requests).toEqual([]);
 });
 
+it.each([false, true])(
+  "checks the outbox epoch after cursor loss (reset=%s)",
+  async (reset) => {
+    const server = host();
+    const a = replica(server, "before");
+    await a.connect().sync();
+    await a.db.notes.put({ id: "draft", title: "pending", isDeleted: false });
+    const pending = await a.db._sync_outbox.toArray();
+    // Simulate a restart after losing only localStorage, with a fresh HTTP
+    // client and a new device. The records and their local metadata survive.
+    a.store.write(createSyncClientState("after"));
+    server.requests.length = 0;
+    if (reset) {
+      server.resetEpoch();
+      await expect(a.connect().sync()).rejects.toMatchObject({
+        name: "SyncScopeError",
+      });
+      const files = createNamespacedHttpClient({
+        origin: ORIGIN,
+        namespace: "library",
+        stateStore: a.store,
+        expectedUserId: "user",
+        guardScope: createDexieScopeGuard(a.db.table("metadata")),
+        fetch: server.fetch,
+      });
+      await expect(
+        files.request("/files/new", { method: "PUT", body: "private" }),
+      ).rejects.toMatchObject({ name: "SyncScopeError" });
+      expect(server.requests).toEqual(["/sync/v3/state", "/sync/v3/state"]);
+      expect(a.store.read()).toEqual(createSyncClientState("after"));
+      expect(await a.db._sync_outbox.toArray()).toEqual(pending);
+    } else {
+      expect((await a.connect().sync()).pushed).toBe(1);
+      expect(await a.db._sync_outbox.count()).toBe(0);
+    }
+  },
+);
+
+it("two tabs cannot claim one outbox for different accounts", async () => {
+  const a = replica(host(), "tab");
+  const second = new Replica(a.db.name);
+  try {
+    const pin = (db: Replica, userId: string) =>
+      createDexieScopeGuard(db.table("metadata"))({
+        origin: ORIGIN,
+        userId,
+        namespace: "library",
+        epoch: "one",
+      });
+    const claims = await Promise.allSettled([
+      pin(a.db, "alice"),
+      pin(second, "bob"),
+    ]);
+    expect(claims.filter((c) => c.status === "fulfilled")).toHaveLength(1);
+    expect(claims.find((c) => c.status === "rejected")).toMatchObject({
+      reason: { name: "SyncScopeError" },
+    });
+  } finally {
+    second.close();
+  }
+});
+
 type Device = ReturnType<typeof replica>;
 
 /** Model only local intent. The server and each replica must independently
@@ -218,6 +296,7 @@ for (let i = 0; i < runs; i++) {
       return Math.floor((state / 2 ** 32) * n);
     };
     const server = host();
+    const stranger = host("other");
     const devices = ["a", "b", "c"].map((id) => replica(server, id));
     const oracle = model();
     const trace: string[] = [];
@@ -225,32 +304,52 @@ for (let i = 0; i < runs; i++) {
       for (let step = 0; step < steps; step++) {
         const device = devices[pick(devices.length)]!;
         const id = String(pick(4));
-        const op = pick(9);
+        const op = pick(11);
         const before = device.store.read();
         device.setTime(1000 + pick(4));
         const edit = (isDeleted: boolean) =>
           oracle.edit(device, { id, title: `edit-${step}`, isDeleted });
         trace.push(
-          `${step} ${device.deviceId} ${["put", "put", "delete", "sync", "offline", "lost-ack", "race", "restart", "pull"][op]} ${id}`,
+          `${step} ${device.deviceId} ${["put", "put", "delete", "sync", "offline", "lost-ack", "race", "restart", "pull", "cookie-swap", "cancel-ack"][op]} ${id}`,
         );
         if (op < 3) await edit(op === 2);
         else if (op === 7) {
           device.db.close({ disableAutoOpen: false });
         } else if (op === 8) await device.connect().pull();
-        else {
-          if (op === 5 || op === 6) await edit(false);
-          const client = device.connect(async (input, init) => {
-            if (op === 4) throw new TypeError("partition");
-            const reply = await server.fetch(input, init);
-            if (String(input).endsWith("/push") && reply.ok) {
-              if (op === 5) throw new TypeError("reply lost after commit");
-              if (op === 6) await edit(true);
-            }
-            return reply;
-          });
+        else if (op === 9) {
+          const pending = await device.db._sync_outbox.toArray();
+          await expect(
+            device.connect(stranger.fetch).sync(),
+          ).rejects.toMatchObject(
+            before.scope ? { status: 409 } : { name: "SyncScopeError" },
+          );
+          expect(device.store.read()).toEqual(before);
+          expect(await device.db._sync_outbox.toArray()).toEqual(pending);
+        } else {
+          const cancellation = new AbortController();
+          if (op === 5 || op === 6 || op === 10) await edit(false);
+          const client = device.connect(
+            async (input, init) => {
+              if (op === 4) throw new TypeError("partition");
+              const reply = await server.fetch(input, init);
+              if (String(input).endsWith("/push") && reply.ok) {
+                if (op === 5) throw new TypeError("reply lost after commit");
+                if (op === 6) await edit(true);
+                if (op === 10) cancellation.abort();
+              }
+              return reply;
+            },
+            "user",
+            cancellation.signal,
+          );
           const pass = client.sync();
           expect(client.sync()).toBe(pass);
-          if (op === 4 || op === 5)
+          if (op === 10) {
+            await expect(pass).rejects.toMatchObject({ name: "AbortError" });
+            expect(
+              await device.db._sync_outbox.get(encodeSyncKey("notes", id)),
+            ).toBeDefined();
+          } else if (op === 4 || op === 5)
             await expect(pass).rejects.toMatchObject({
               name: "SyncNetworkError",
             });
@@ -260,6 +359,9 @@ for (let i = 0; i < runs; i++) {
         expect(after.pullCursor).toBeGreaterThanOrEqual(before.pullCursor);
         if (before.bootstrapped) expect(after.bootstrapped).toBe(true);
       }
+      const isolated = replica(stranger, "isolated");
+      await isolated.connect(stranger.fetch, "other").sync();
+      expect(await isolated.db.notes.count()).toBe(0);
       // With no new edits, one round drains every outbox. A second round
       // learns the writes committed after each replica's last pull.
       for (const d of devices) await d.connect().sync();
