@@ -1,11 +1,13 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import { refreshDelay } from "@/v2/behaviors/refresh";
 
-type Read = (scope: string, signal: AbortSignal) => void;
+type Read = (scope: string, signal: AbortSignal, accept: () => boolean) => void;
 
 interface Run {
   scope: string;
   controller: AbortController;
+  started: number;
+  accepted: number;
   lastReadAt: number | null;
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -15,7 +17,13 @@ function schedule(run: Run, pause: number, read: Read) {
   run.timer = setTimeout(
     () => {
       run.lastReadAt = Date.now();
-      read(run.scope, run.controller.signal);
+      const id = ++run.started;
+      const { signal } = run.controller;
+      read(run.scope, signal, () => {
+        if (signal.aborted || id < run.accepted) return false;
+        run.accepted = id;
+        return true;
+      });
     },
     refreshDelay(run.lastReadAt, Date.now(), pause),
   );
@@ -26,6 +34,8 @@ function schedule(run: Run, pause: number, read: Read) {
  * `version` changes or the window gets focus, at most one read each `pause`.
  * `read` gets a signal that aborts when the scope changes or ends. A newer
  * version does not abort a read in flight: a stream of changes would starve it.
+ * Call accept() before publishing a result. Once a newer read publishes,
+ * no older result for that scope can replace it.
  */
 export function useRefresh(
   scope: string | null,
@@ -39,9 +49,15 @@ export function useRefresh(
 
   useEffect(() => {
     if (scope === null) return;
-    const current: Run = { scope, controller: new AbortController(), lastReadAt: null };
+    const current: Run = {
+      scope,
+      controller: new AbortController(),
+      lastReadAt: null,
+      started: 0,
+      accepted: 0,
+    };
     run.current = current;
-    const readNow: Read = (at, signal) => readLatest(at, signal);
+    const readNow: Read = (...args) => readLatest(...args);
     // Files and notes change outside Med: the user comes back from there.
     const onFocus = () => schedule(current, pause, readNow);
     window.addEventListener("focus", onFocus);
@@ -54,7 +70,7 @@ export function useRefresh(
   }, [scope, pause]);
 
   useEffect(() => {
-    if (run.current) schedule(run.current, pause, (at, signal) => readLatest(at, signal));
+    if (run.current) schedule(run.current, pause, (...args) => readLatest(...args));
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- `scope` and `version` are the triggers: a new one asks for a read.
   }, [scope, version, pause]);
 }

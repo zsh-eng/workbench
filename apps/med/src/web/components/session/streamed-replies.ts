@@ -42,7 +42,7 @@ export function finishedBlocks(text: string) {
   // The marker of the code block that is open, such as "```".
   let fence = "";
   let math: "$$" | "\\[" | "" = "";
-  for (let at = 0; ; ) {
+  for (let at = 0; ;) {
     const next = text.indexOf("\n", at);
     // The last line is still arriving.
     if (next < 0) break;
@@ -75,50 +75,81 @@ export function finishedBlocks(text: string) {
 
 /** How many of the latest items a streamed reply's copy can be among. */
 const RECENT = 12;
-/** How much of a reply's start tells it apart. */
-const HEAD = 200;
+/** A burst of tools can separate a reply from the latest item. */
+const ID_WINDOW = 48;
 /** How long a reply that stopped streaming waits for the transcript's copy. */
 const KEEP_MS = 10_000;
 
-/** Whether the transcript already holds the reply that streamed as `id`.
- * Checks exact ID first (immune to repeated text and tool bursts), then
- * prefix-matches only items that arrived after this reply started streaming
- * so a repeated short reply from an earlier turn does not suppress it. */
-function transcriptHas(items: SessionItem[], id: string, reply: Kept) {
-  const recent = Math.max(0, items.length - RECENT);
-  for (let at = Math.max(0, items.length - 48); at < items.length; at++) {
+/** Some hosts give the stream and its saved copy different IDs. Prefer exact
+ * IDs. A text match must belong to this turn and to just one stream. */
+function savedCopy(
+  items: SessionItem[],
+  id: string,
+  reply: Kept,
+  kept: ReadonlyMap<string, Kept>,
+  owners: ReadonlyMap<string, string>,
+): string | undefined {
+  for (let at = Math.max(0, items.length - ID_WINDOW); at < items.length; at++) {
     const item = items[at]!;
-    if (item.kind === "agent" && item.id === id) return true;
+    if (item.kind === "agent" && item.id === id) return id;
   }
-  const head = reply.text.trim().slice(0, HEAD);
-  if (!head) return false;
-  let from = recent;
-  if (reply.afterId !== undefined) {
-    const at = items.findLastIndex((item) => item.id === reply.afterId);
-    if (at >= 0) from = at + 1;
+  const text = reply.text.trim();
+  const anchor =
+    reply.afterId === undefined ? -1 : items.findLastIndex((item) => item.id === reply.afterId);
+  let from = anchor + 1;
+  if (anchor < 0) {
+    // A stream can connect before history loads. Do not mistake a similar
+    // answer to an earlier prompt for the current one.
+    from = Math.max(0, items.length - RECENT);
+    for (let at = items.length - 1; at >= from; at--) {
+      const item = items[at]!;
+      if (item.kind === "user" && !item.queued) {
+        from = at + 1;
+        break;
+      }
+    }
   }
   for (let at = from; at < items.length; at++) {
     const item = items[at]!;
-    if (item.kind === "agent" && item.text.trim().startsWith(head)) return true;
+    if (item.kind !== "agent" || kept.has(item.id)) continue;
+    const owner = owners.get(item.id);
+    if (owner !== undefined && owner !== id) continue;
+    if (item.text.trim().startsWith(text)) return item.id;
   }
-  return false;
+  return undefined;
+}
+
+/** A newly observed stream may already have a saved copy followed by
+ * tools or thoughts. Include the last reply, stopping at a new prompt. */
+function beforeReply(items: SessionItem[]) {
+  for (let at = items.length - 1; at >= Math.max(0, items.length - ID_WINDOW); at--) {
+    const item = items[at]!;
+    if (item.kind === "agent") return items[at - 1]?.id;
+    if (item.kind === "user" && !item.queued) return item.id;
+  }
+  return items.at(-1)?.id;
 }
 
 interface Kept {
   text: string;
   /** When it shows: after the transcript's latest item. */
   at: number;
-  /** The transcript's last item when this reply started streaming live. */
+  /** Last item known to precede the live reply. */
   afterId?: string;
   /** The host stopped streaming it. */
   stopped?: boolean;
 }
 
+type Display = "blocks" | "partial";
+
 interface State {
+  display: Display;
   items: SessionItem[];
   streaming: Streaming | undefined;
   /** The replies that streamed, by the host's ID, oldest first. */
   kept: ReadonlyMap<string, Kept>;
+  /** Recent saved IDs and the streams they replaced. */
+  owners: ReadonlyMap<string, string>;
   shown: StreamedReply[];
 }
 
@@ -128,29 +159,39 @@ function advance(
   state: State | undefined,
   items: SessionItem[],
   streaming: Streaming | undefined,
+  display: Display,
   expired = false,
 ): State {
   const live = streaming?.text.trim() ? streaming : undefined;
   const kept = new Map(state?.kept);
-  for (const [id, reply] of kept) {
-    if (id === live?.id) continue;
-    if (transcriptHas(items, id, reply) || (expired && reply.stopped)) kept.delete(id);
-    else if (!reply.stopped) kept.set(id, { ...reply, stopped: true });
-  }
+  const owners = new Map(state?.owners);
   // The text as it came, so the transcript's copy renders from the same cache entry.
   if (live) {
     const existing = kept.get(live.id);
     kept.set(live.id, {
       text: live.text,
       at: existing?.at ?? items.at(-1)?.at ?? 0,
-      afterId: existing ? existing.afterId : state ? items.at(-1)?.id : undefined,
+      afterId: existing ? existing.afterId : beforeReply(items),
     });
   }
   const shown: StreamedReply[] = [];
   for (const [id, reply] of kept) {
-    if (transcriptHas(items, id, reply)) continue;
+    const saved = savedCopy(items, id, reply, kept, owners);
+    if (saved !== undefined) {
+      owners.set(saved, id);
+      if (owners.size > ID_WINDOW) owners.delete(owners.keys().next().value!);
+      if (id !== live?.id) kept.delete(id);
+      continue;
+    }
+    if (id !== live?.id) {
+      if (expired && reply.stopped) {
+        kept.delete(id);
+        continue;
+      }
+      if (!reply.stopped) kept.set(id, { ...reply, stopped: true });
+    }
     const settled = id !== live?.id || !!live.ended;
-    const text = settled ? reply.text : finishedBlocks(reply.text);
+    const text = settled || display === "partial" ? reply.text : finishedBlocks(reply.text);
     if (text) shown.push({ id: `streaming-${id}`, at: reply.at, text, settled });
   }
   const before = state?.shown ?? [];
@@ -162,24 +203,29 @@ function advance(
         reply.text === before[index]!.text &&
         reply.settled === before[index]!.settled,
     );
-  return { items, streaming, kept, shown: same ? before : shown };
+  return { display, items, streaming, kept, owners, shown: same ? before : shown };
 }
 
 /**
  * The replies to show after the transcript's `items`: the one that streams
- * now, in whole blocks, and those that stopped streaming whose copy the
+ * now (whole blocks by default), and those that stopped streaming whose copy the
  * transcript does not have yet. The same replies return the same array.
  */
 export function useStreamedReplies(
   items: SessionItem[],
   streaming: Streaming | undefined,
+  display: Display = "blocks",
 ): StreamedReply[] {
-  const [state, setState] = useState(() => advance(undefined, items, streaming));
+  const [state, setState] = useState(() => advance(undefined, items, streaming, display));
   // New items or a new reply adjust the state as this renders.
   const current =
-    state.items === items && state.streaming === streaming
+    state.items === items &&
+    state.display === display &&
+    state.streaming?.id === streaming?.id &&
+    state.streaming?.text === streaming?.text &&
+    state.streaming?.ended === streaming?.ended
       ? state
-      : advance(state, items, streaming);
+      : advance(state, items, streaming, display);
   if (current !== state) setState(current);
   // A reply that waits for the transcript leaves after a while, even with
   // nothing else to show.
@@ -190,7 +236,7 @@ export function useStreamedReplies(
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(
-      () => setState((state) => advance(state, state.items, state.streaming, true)),
+      () => setState((state) => advance(state, state.items, state.streaming, state.display, true)),
       KEEP_MS,
     );
     return () => clearTimeout(timer);

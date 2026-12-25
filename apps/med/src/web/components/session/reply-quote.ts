@@ -34,18 +34,19 @@ export function summarizeQuote(text: string, maxChars = 220): string {
 /** Wraps a cited passage in `<quote>...</quote>` tags so its position relative
  * to surrounding user text is preserved for both the editor and the agent. */
 export function encodeInlineQuote(text: string): string {
-  const cleaned = text.trim().replace(/<\/quote>/gi, "<\\/quote>");
+  // Add one escape even when the passage itself shows an escaped tag.
+  const cleaned = text.trim().replace(/<([\\]*\/quote>)/gi, "<\\$1");
   return cleaned ? `<quote>${cleaned}</quote>` : "";
 }
 
 /** Decodes an encoded `<quote>` body back into readable text. */
 export function decodeInlineQuote(raw: string): string {
-  return raw.replace(/<\\\/quote>/gi, "</quote>").trim();
+  return raw.replace(/<\\([\\]*\/quote>)/gi, "<$1").trim();
 }
 
 /** Single-line truncated preview label for an inline quote badge. */
 export function quotePreview(raw: string, maxChars = 48): string {
-  const oneLine = decodeInlineQuote(raw).replace(/\s+/g, " ").trim();
+  const oneLine = raw.replace(/\s+/g, " ").trim();
   if (oneLine.length <= maxChars) return oneLine;
   const cut = oneLine.slice(0, maxChars);
   const space = cut.lastIndexOf(" ");

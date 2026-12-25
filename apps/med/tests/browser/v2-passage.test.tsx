@@ -1,5 +1,5 @@
 import { sessionSnapshotToStreamStore } from "@/v2/app/daemon-adapter";
-import { useStreamingText } from "@/v2/app/use-thread-session";
+import { useStreamedReplies } from "@/web/components/session/streamed-replies";
 import type { SessionItem } from "@/web/data/session-store";
 import type { Streaming } from "@/web/components/session/streamed-replies";
 import { afterEach, expect, test } from "vitest";
@@ -23,7 +23,7 @@ test("a selection in a growing reply is quoted in place, once, without an attach
     streaming?: Streaming;
     seq: number;
   }) {
-    const streamingText = useStreamingText(items, streaming);
+    const streamingReplies = useStreamedReplies(items, streaming, "partial");
     return (
       <ThemeScope theme="dark">
         <SessionThreadView
@@ -31,7 +31,7 @@ test("a selection in a growing reply is quoted in place, once, without an attach
           store={sessionSnapshotToStreamStore(
             "sample",
             { items, running: !!streaming, plan: [], toolCalls: 0 },
-            { seq, streamingText },
+            { seq, streamingReplies },
           )}
           onSend={(payload) => sent.push(payload)}
         />

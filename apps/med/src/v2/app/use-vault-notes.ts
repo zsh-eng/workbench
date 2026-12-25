@@ -38,24 +38,32 @@ export function useVaultNotes(onMainMode: Dispatch<SetStateAction<MainMode>>, no
     return () => window.removeEventListener(SOURCES_CHANGED, onChanged);
   }, []);
 
-  useRefresh(`vaults:${sourcesTick}`, notesShown ? 1 : 0, VAULTS_PAUSE, (_scope, signal) => {
-    void (async () => {
-      // No answer for the vaults: keep what the window has.
-      const list = await browseApi.vaults(signal).catch(() => null);
-      if (!list || signal.aborted) return;
-      setVaults((previous) =>
-        JSON.stringify(previous) === JSON.stringify(list) ? previous : list,
-      );
-      // Each vault answers for itself: one that fails does not stop the others.
-      const listings = await Promise.all(
-        list.map(async (vault) => ({
-          vault,
-          files: await browseApi.vaultFiles(vault.id, signal).catch(() => null),
-        })),
-      );
-      if (!signal.aborted) setVaultNotes((previous) => collectVaultNotes(previous, listings));
-    })();
-  });
+  useRefresh(
+    `vaults:${sourcesTick}`,
+    notesShown ? 1 : 0,
+    VAULTS_PAUSE,
+    (_scope, signal, accept) => {
+      void (async () => {
+        // No answer for the vaults: keep what the window has.
+        const list = await browseApi.vaults(signal).catch(() => null);
+        if (!list || signal.aborted) return;
+        // Each vault answers for itself: one that fails does not stop the others.
+        const listings = await Promise.all(
+          list.map(async (vault) => ({
+            vault,
+            files: await browseApi.vaultFiles(vault.id, signal).catch(() => null),
+          })),
+        );
+        // Publish one consistent snapshot, even when a later list arrives
+        // while the current file requests are still running.
+        if (!accept()) return;
+        setVaults((previous) =>
+          JSON.stringify(previous) === JSON.stringify(list) ? previous : list,
+        );
+        setVaultNotes((previous) => collectVaultNotes(previous, listings));
+      })();
+    },
+  );
 
   const openVaultNote = useCallback(
     async (vaultId: string, vaultName: string, path: string) => {

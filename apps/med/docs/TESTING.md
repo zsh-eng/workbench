@@ -18,6 +18,33 @@ bun run check:med
 CLI and browser against temporary repositories. `check:med` also checks
 formatting, lint, and types. The push tests use temporary local bare remotes.
 
+## Replaying V2 races
+
+Run from the Workbench root. The browser tests use an isolated Chromium
+profile. The combinations check builds a temporary repository and starts
+its own host. Choose a free port for this worktree.
+
+```sh
+bun run heavy bun run --cwd apps/med test:unit tests/v2
+bun run heavy bun run --cwd apps/med test:browser v2-refresh v2-stream v2-passage session-streaming --reporter=verbose --silent=false
+bun run heavy bun run --cwd apps/med build
+bun run heavy bun run --cwd apps/med v2:check --dist dist --only combinations --port 6754
+```
+
+- `v2-refresh` uses a virtual clock and controls the HTTP responses. It
+  replays all six completion orders for three working diffs and switches
+  repositories while another read is outstanding.
+- `v2-stream` varies transcript arrival, stream completion, IDs, and turn
+  boundaries. The line starting with `med.project` contains pairs of start
+  time and duration in milliseconds from Chromium's User Timing API.
+  Compare the median and p95 of 30 updates after five warmups with 1,000
+  saved turns. This measures conversion to display data only. Layout and
+  paint are outside the measurement.
+- `quote-fuzz` and `data-flow` use fixed seeds for 2,000 quoted passages
+  and 1,000 thread restores. Replay the full file to keep the same sequence.
+- `combinations` checks the four right panels with the sidebar open and
+  closed at two widths, then opens standalone and repository file links.
+
 ## Keeping the suite fast
 
 The suite is bound by this Mac's processors, not by waiting, so a test's cost

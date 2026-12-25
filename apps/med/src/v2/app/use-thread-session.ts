@@ -2,8 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Thread } from "@/shared/threads";
 import { sessionSnapshotToStreamStore } from "@/v2/app/daemon-adapter";
 import type { TriggerOption } from "@/v2/behaviors/token-input";
-import { useStreamedReplies, type Streaming } from "@/web/components/session/streamed-replies";
-import type { SessionItem } from "@/web/data/session-store";
+import { useStreamedReplies } from "@/web/components/session/streamed-replies";
 import { useAgentInbox } from "@/web/data/agent-inbox";
 import { browserFetch } from "@/web/data/live";
 import { useOwnedSession } from "@/web/data/owned-session";
@@ -13,13 +12,6 @@ import {
   type SessionStreamState,
 } from "@/web/data/session-stream";
 import { useThreadUsage } from "@/web/data/thread-usage";
-
-/** The live text can disappear one event before the saved transcript arrives.
- * Use Classic's bounded wait for the copy, keeping V2's partial paragraphs. */
-export function useStreamingText(items: SessionItem[], streaming: Streaming | undefined) {
-  const replies = useStreamedReplies(items, streaming);
-  return streaming?.text || replies.at(-1)?.text;
-}
 
 const EMPTY_SNAPSHOT = { items: [], plan: [], running: false, toolCalls: 0 };
 const NOOP_SUBSCRIBE = () => () => {};
@@ -90,11 +82,16 @@ export function useThreadSession(thread: Thread) {
     owned.state?.name ??
     (thread.agent === "codex" ? "Codex" : thread.agent === "pi" ? "Pi" : "Claude");
 
-  const streamingText = useStreamingText(sessionSnapshot.items, owned.state?.streaming);
+  // Keep partial paragraphs, but drop a live copy as soon as its transcript arrives.
+  const streamingReplies = useStreamedReplies(
+    sessionSnapshot.items,
+    owned.state?.streaming,
+    "partial",
+  );
   const stream = useMemo(
     () =>
       sessionSnapshotToStreamStore(thread.id, sessionSnapshot, {
-        streamingText,
+        streamingReplies,
         agentLabel,
         ownedStatus: owned.state?.status,
         sentMessages: inbox.state?.messages,
@@ -103,7 +100,7 @@ export function useThreadSession(thread: Thread) {
     [
       thread.id,
       sessionSnapshot,
-      streamingText,
+      streamingReplies,
       owned.state?.status,
       agentLabel,
       inbox.state?.messages,

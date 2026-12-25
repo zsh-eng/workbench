@@ -36,13 +36,18 @@ export function useNotifications(liveThreads: readonly Thread[], viewOpen: boole
     () => liveThreads.reduce((max, t) => Math.max(max, t.updatedAt), 0),
     [liveThreads],
   );
-  useRefresh("replies", `${latestThreadUpdate}:${viewOpen}`, REPLIES_PAUSE, (_scope, signal) => {
-    void readCommentReplyNotifications(signal, browserFetch)
-      .then((replies) => {
-        if (!signal.aborted) setCommentReplies(replies);
-      })
-      .catch(() => {});
-  });
+  useRefresh(
+    "replies",
+    `${latestThreadUpdate}:${viewOpen}`,
+    REPLIES_PAUSE,
+    (_scope, signal, accept) => {
+      void readCommentReplyNotifications(signal, browserFetch)
+        .then((replies) => {
+          if (accept()) setCommentReplies(replies);
+        })
+        .catch(() => {});
+    },
+  );
 
   const entries = useMemo<Entry[]>(() => {
     const threadEntries: Entry[] = liveThreads
