@@ -62,3 +62,11 @@ it("bounds the number of stored books in the same value", () => {
   expect(records).toHaveLength(50);
   expect(records[0].bookId).toBe("5");
 });
+
+it("cannot restore an old trail or replace a new one after the same EPUB is added elsewhere", () => {
+  saveReaderJumpHistory(localStorage, "a", "source", history, 1);
+  expect(loadReaderJumpHistory(localStorage, "a", "source", 2)).toEqual(EMPTY_READER_HISTORY);
+  saveReaderJumpHistory(localStorage, "a", "source", { ...history, cursor: 1 }, 2);
+  saveReaderJumpHistory(localStorage, "a", "source", history, 1);
+  expect(loadReaderJumpHistory(localStorage, "a", "source", 2).cursor).toBe(1);
+});

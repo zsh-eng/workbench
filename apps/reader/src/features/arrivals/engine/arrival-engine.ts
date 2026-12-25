@@ -34,11 +34,6 @@ export interface ArrivalFrameInput {
   cover: Blob | null;
   /** A living cover's depth map, when the book has a hand-made scene. */
   relief: string | null;
-  /**
-   * The arrival sheet shows this book: it is watched from the first frame,
-   * before its view reports that it is on screen.
-   */
-  watched?: boolean;
 }
 
 export interface ArrivalViewOptions {
@@ -89,9 +84,7 @@ function push(list: number[], value: number) {
 }
 
 /**
- * One book's place in time and its images, kept across remounts. Several
- * views can show one book (a tile, the arrival sheet, the cover between
- * them); the book advances once a frame and each view draws it.
+ * Keep the drawing across tile remounts. Each book advances once per frame.
  */
 interface ArrivalState {
   shown: number;
@@ -435,7 +428,7 @@ class ArrivalEngine {
     const { stage } = input.progress;
     const ready = stage === "ready";
     // A book that finished while nobody saw it arrives at rest.
-    const seen = input.watched || views.some((view) => view.visible);
+    const seen = views.some((view) => view.visible);
     if (ready && !state.seen && !seen) {
       state.shown = state.paced = 1;
       state.rested = true;
@@ -592,9 +585,6 @@ class ArrivalEngine {
     gl.bindVertexArray(null);
     view.present(canvas);
     view.drawn = state.shown;
-    // The canvas holds a whole frame: paper, or the cover with its image.
-    // The arrival sheet's flight waits for this before it lets go.
-    if (cover || state.shown < COVER_START) options.canvas.dataset.arrivalPainted = "";
     stats.draws++;
   }
 }

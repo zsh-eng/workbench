@@ -1,0 +1,25 @@
+/* Let the book clear the label before they cross. The sheet keeps its
+   native dismissal spring, but no longer covers the incoming prompt. */
+[data-releasing-jacket] {
+  animation: release-jacket 85ms ease-out forwards;
+}
+.detent-sheet-stage:has([data-releasing-jacket]) {
+  animation: release-jacket 130ms ease-in 35ms forwards;
+}
+@keyframes release-jacket {
+  to {
+    opacity: 0;
+  }
+}
+
+/* The sheet carries the whole composition. Only the jacket settles a little later. */
+@media (prefers-reduced-motion: no-preference) {
+  .arrival-jacket {
+    animation: settle-jacket 460ms cubic-bezier(0.2, 0.75, 0.22, 1);
+  }
+}
+@keyframes settle-jacket {
+  from {
+    transform: translateY(8px) scale(0.92);
+  }
+}

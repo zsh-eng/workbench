@@ -181,7 +181,13 @@ span.reading-volume::before {
   .reading-prompt {
     transition: translate 260ms var(--settle);
   }
-  canvas.reading-volume[data-painted] {
+  .reading-prompt[data-arrived] .reading-prompt-paper {
+    animation: reader-receive 255ms var(--settle) backwards;
+  }
+  .reading-prompt[data-arrived] :is(.reading-action, .reading-dismiss) {
+    animation: reader-prompt-ink 190ms var(--settle) 50ms backwards;
+  }
+  .reading-prompt:not([data-arrived]) canvas.reading-volume[data-painted] {
     animation: reader-prompt-ink 150ms var(--settle);
   }
   span.reading-volume {
@@ -214,5 +220,12 @@ span.reading-volume::before {
   }
   to {
     stroke-dashoffset: 0;
+  }
+}
+
+@keyframes reader-receive {
+  from {
+    opacity: 0;
+    transform: translateY(38px);
   }
 }

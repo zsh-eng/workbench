@@ -32,9 +32,12 @@ export function useArrivalGrid(shown: readonly Book[], holdPlaces: boolean): Arr
     const placed = new Set<string>();
     const items: ArrivalGridItem[] = [];
     for (const place of places) {
+      if (place.inSheet) continue;
       const book =
         place.sourceFileId && !place.duplicate ? bySource.get(place.sourceFileId) : undefined;
       if (book) {
+        // A quick reimport can still have its earlier place on the shelf.
+        if (placed.has(book.id)) continue;
         items.push({ book });
         placed.add(book.id);
       } else if (!place.settled) {
@@ -48,7 +51,7 @@ export function useArrivalGrid(shown: readonly Book[], holdPlaces: boolean): Arr
 
 /** Arrivals not on the shelf yet: an empty library waits for them. */
 export function usePendingArrivalCount(): number {
-  return useArrivalPlaces().filter((place) => place.pending).length;
+  return useArrivalPlaces().filter((place) => !place.inSheet && place.pending).length;
 }
 
 /** The title set in type, as the Library draws a book without a cover. */
@@ -139,13 +142,13 @@ function ArrivalPlaceTile({ arrival }: { arrival: Arrival }) {
     <>
       <h3
         className={cn(
-          "mt-3 line-clamp-2 font-serif text-[15.5px] leading-[1.18] font-normal",
+          "mt-2 line-clamp-2 font-serif text-[15.5px] leading-[1.36] font-normal",
           arrival.title === null && "min-h-[2lh] text-muted-foreground",
         )}
       >
         {title}
       </h3>
-      <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">
+      <span className="block truncate text-[12px] text-muted-foreground">
         {stage === "duplicate"
           ? "Already in your library"
           : failure

@@ -61,6 +61,35 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+describe("Page turns onto an image", () => {
+  it("leaves a fresh press and keyboard activation alone when a browser skipped the first click", () => {
+    const h = setup();
+    h.stage.getBoundingClientRect = () => new DOMRect(0, 0, 390, 844);
+    const image = document.createElement("img");
+    image.setAttribute("data-lightbox", "");
+    const click = (detail: number) =>
+      image.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          detail,
+          clientX: 320,
+          clientY: 200,
+        }),
+      );
+    h.pointer("pointerdown", 320, 200);
+    h.pointer("pointerup", 320, 200);
+    expect(h.onNextSpread).toHaveBeenCalledOnce();
+    h.stage.append(image);
+    expect(click(0)).toBe(true);
+    h.pointer("pointerdown", 320, 200, true, image);
+    h.pointer("pointerup", 320, 200, true, image);
+    expect(click(1)).toBe(true);
+    expect(h.onNextSpread).toHaveBeenCalledOnce();
+    h.cleanup();
+  });
+});
+
 describe("Reader progress peek", () => {
   it("caps the offset at the measured peek height before release", () => {
     const h = setup();

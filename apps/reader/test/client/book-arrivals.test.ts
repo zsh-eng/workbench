@@ -1,9 +1,5 @@
 import { ArrivalProvider, type Arrival } from "@/features/arrivals/arrival-store";
-import {
-  ArrivalTile,
-  useArrivalGrid,
-  usePendingArrivalCount,
-} from "@/features/arrivals/ArrivalTile";
+import { useArrivalGrid, usePendingArrivalCount } from "@/features/arrivals/ArrivalTile";
 import { ArrivingCover } from "@/features/arrivals/ArrivingCover";
 import { ArrivalRecords, BOOK_IMPORT_KIND, bookImportKind } from "@/lib/book-arrivals";
 import { BookImportError } from "@/lib/book-import-errors";
@@ -214,21 +210,14 @@ describe("the covers grid while books arrive", () => {
     expect(result.current).toBe(0);
   });
 
-  it("leaves a book's place empty while the arrival sheet shows it", () => {
+  it("leaves the shelf alone until the sheet releases a pending import", () => {
     const records = new ArrivalRecords();
     const { keys } = records.start(["one.epub"]);
     records.present(keys[0]!, true);
-    const view = render(
-      createElement("ul", null, createElement(ArrivalTile, { arrivalKey: keys[0]! })),
-      { wrapper: provider(records) },
-    );
-    const place = () => view.container.querySelector("[data-arrival-place]");
-
-    expect(place()?.getAttribute("data-arrival-place")).toBe(keys[0]);
-
+    const { result } = grid(records, [book("older", 1)]);
+    expect(describeItems(result.current)).toEqual(["older"]);
     act(() => records.present(keys[0]!, false));
-    expect(place()).toBeNull();
-    expect(view.container.querySelector("[data-arrival-tile]")).not.toBeNull();
+    expect(describeItems(result.current)).toEqual([keys[0], "older"]);
   });
 
   it("keeps the place of a book in the arrival sheet after its batch, until the sheet lets it go", () => {
@@ -250,19 +239,22 @@ describe("the covers grid while books arrive", () => {
   });
 });
 
-// The engine reads the media query the first time it is asked, here.
+function preferReducedMotion() {
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        matches: query.includes("prefers-reduced-motion"),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }) as unknown as MediaQueryList,
+  );
+}
+
 describe("reduced motion", () => {
   it("never draws an arriving cover: the paper gives way to the cover once it is ready", async () => {
-    vi.stubGlobal(
-      "matchMedia",
-      (query: string) =>
-        ({
-          matches: query.includes("prefers-reduced-motion"),
-          media: query,
-          addEventListener: () => {},
-          removeEventListener: () => {},
-        }) as unknown as MediaQueryList,
-    );
+    preferReducedMotion();
     const onSettled = vi.fn();
     const arrival = (stage: "preparing" | "ready"): Arrival => ({
       key: "import:1:0",
@@ -279,7 +271,7 @@ describe("reduced motion", () => {
       existingCover: null,
       error: null,
       settled: false,
-      presented: false,
+      sheet: null,
       progress: { stage, fraction: stage === "ready" ? 1 : 0.7 },
       changedAt: 0,
     });

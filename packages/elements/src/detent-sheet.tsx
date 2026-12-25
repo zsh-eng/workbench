@@ -970,6 +970,7 @@ export function DetentSheet({
   useEffect(() => {
     const panel = panelRef.current;
     if (!mounted || !panel) return;
+    let disposed = false;
     const onResize = () => {
       if (heightAnimRef.current) return;
       const prev = geometryRef.current;
@@ -988,16 +989,17 @@ export function DetentSheet({
           // Animate panel height directly so the card's bottom edge stays
           // anchored above the screen edge on both grow and shrink.
           const curve = springCurve(SPRINGS.snappy, Math.abs(delta));
+          // Writing the observed height in this callback starts a resize
+          // loop in WebKit. Measure again once the spring releases it.
+          observer.unobserve(panel);
           const wa = panel.animate(
             [{ height: `${prev.panelHeight}px` }, { height: `${next.panelHeight}px` }],
             { duration: curve.duration, easing: curve.easing },
           );
           heightAnimRef.current = wa;
-          wa.onfinish = () => {
+          wa.onfinish = wa.oncancel = () => {
             if (heightAnimRef.current === wa) heightAnimRef.current = null;
-          };
-          wa.oncancel = () => {
-            if (heightAnimRef.current === wa) heightAnimRef.current = null;
+            if (!disposed) observer.observe(panel);
           };
         } else {
           applyImmediate(0);
@@ -1015,6 +1017,7 @@ export function DetentSheet({
     observer.observe(panel);
     window.addEventListener("resize", onResize);
     return () => {
+      disposed = true;
       observer.disconnect();
       window.removeEventListener("resize", onResize);
     };

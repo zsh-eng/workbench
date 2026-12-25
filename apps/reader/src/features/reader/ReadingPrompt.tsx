@@ -1,9 +1,10 @@
-import { type ReactNode, useEffect, useEffectEvent, useId, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useId, useLayoutEffect, useState } from "react";
 import { ArrowRight, Check, X } from "lucide-react";
 import type { ReaderStatusAction } from "./hooks/use-reader-status-prompt";
 import type { Book } from "@/data/books";
 import type { Highlight } from "@/types/highlight";
-import { BookVolume } from "./volume/BookVolume";
+import type { IncomingJacket } from "./volume/arrival";
+import { BookVolume, VolumeCanvas } from "./volume/BookVolume";
 import "./reading-prompt.css";
 
 export function ReadingPrompt({
@@ -12,6 +13,7 @@ export function ReadingPrompt({
   onLibrary,
   title,
   book,
+  jacket,
   highlights,
   children,
   autoDismiss = true,
@@ -24,9 +26,16 @@ export function ReadingPrompt({
   onLibrary: () => void;
   title: string;
   book?: Book;
+  jacket?: IncomingJacket;
   highlights?: readonly Highlight[];
 }) {
   const errorId = useId();
+  // Retain the existing binding for this prompt, including the later
+  // Mark as reading animation. No second cover fetch or canvas readback.
+  const [binding] = useState(() => jacket && { paint: jacket.paint, failed: false });
+  useLayoutEffect(() => {
+    jacket?.onReady();
+  }, [jacket]);
   const finished = prompt.targetStatus === "finished";
   const saved = prompt.confirmed;
   // Fast local writes should go straight from the action to the receipt.
@@ -111,6 +120,7 @@ export function ReadingPrompt({
   return (
     <div
       data-reader-status-prompt=""
+      data-arrived={binding ? "" : undefined}
       data-testid="chrome-accessory"
       className="reading-prompt"
       data-saved={saved || undefined}
@@ -122,7 +132,18 @@ export function ReadingPrompt({
       <span className="reading-prompt-paper" aria-hidden="true" />
       <span className="reading-prompt-art" aria-hidden="true">
         {/* Book closed → open on starting, open → closed on finishing. */}
-        {book ? (
+        {binding ? (
+          <VolumeCanvas
+            binding={binding}
+            // A one-page import can go straight to the finish action.
+            // Keep its jacket closed just like the one that travelled here.
+            open={open && !finished}
+            initiallyOpen={false}
+            delay={automatic && open ? 420 : 0}
+            className={jacket ? "reading-volume invisible" : "reading-volume"}
+            fallback={null}
+          />
+        ) : book ? (
           <BookVolume book={book} highlights={highlights ?? []} open={open} automatic={automatic} />
         ) : (
           <span className="reading-volume" data-open={open || undefined} />

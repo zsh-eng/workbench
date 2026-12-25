@@ -100,7 +100,10 @@ describe("database query invalidation", () => {
     // A partial row is sufficient here: the raw connection has no Book validator.
     await syncDb.table("books").put({ id: "book-a", title: "New title" });
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual(["allHighlights", "book", "library", "sessions"]);
+      expect(invalidatedQueries()).toEqual(["allHighlights", "library", "sessions"]);
+      expect(queryClient.getQueryState(QUERY_KEYS.book)).toBeUndefined();
+      expect(queryClient.getQueryState(QUERY_KEYS.checkpoint)).toBeUndefined();
+      expect(queryClient.getQueryData(QUERY_KEYS.artifact)).toEqual({ cached: true });
     });
   });
 

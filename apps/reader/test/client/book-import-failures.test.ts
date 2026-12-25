@@ -1,5 +1,19 @@
+import { BookRemovedError, prepareNewBook } from "@/lib/book-preparation";
+import { parseEPUB } from "@/lib/epub-parser";
 import { addBookFromFile } from "@/lib/book-service";
-import { db } from "@/lib/db";
+import { encodeSyncKey } from "@zsh-eng/local-sync";
+import {
+  db,
+  deleteBook,
+  getBook,
+  setBookRating,
+  setReadingStatus,
+  getReadingStatus,
+  getReadingCheckpointsForBook,
+  upsertCurrentDeviceReadingCheckpoint,
+  updateCurrentDeviceReadingSession,
+  getBookReadingSessions,
+} from "@/lib/db";
 import { FetchFileRemoteApi, files } from "@/lib/files";
 import { strToU8, zipSync, type Zippable } from "fflate";
 import { Blob as NodeBlob } from "node:buffer";
@@ -89,7 +103,7 @@ const NOTHING = {
   outbox: 0,
 };
 
-describe("a failed import leaves nothing behind", () => {
+describe("EPUB import and recovery", () => {
   let uploads: ReturnType<typeof vi.spyOn>;
 
   beforeEach(async () => {
@@ -165,6 +179,90 @@ describe("a failed import leaves nothing behind", () => {
     expect(await stored()).toEqual(NOTHING);
     expect(uploads).not.toHaveBeenCalled();
     await retryWithGoodFile();
+  });
+
+  it("replaces a removal in the sync queue with a fresh copy of the same EPUB", async () => {
+    const file = good();
+    const { id } = await addBookFromFile(file, { dateAdded: 1 });
+    await files.drain();
+    await setBookRating(id, 4);
+    await setReadingStatus(id, "finished");
+    await deleteBook(id);
+    const key = encodeSyncKey("books", id);
+    expect(await db._sync_outbox.get(key)).toMatchObject({ isDeleted: true });
+
+    // A final checkpoint saved by an older Reader after it removed the book.
+    await db.readingCheckpoints.put({
+      id: "resume:test:" + id,
+      bookId: id,
+      deviceId: "test",
+      currentSpineIndex: 0,
+      scrollProgress: 50,
+      lastRead: 1,
+      isDeleted: false,
+    });
+    const added = await addBookFromFile(file, { dateAdded: 2 });
+    expect(added.id).toBe(id);
+    const copy = await getBook(id);
+    expect(copy).toMatchObject({ dateAdded: 2, spine: added.spine, cover: added.cover });
+    expect(copy?.rating).toBeUndefined();
+    expect(await getReadingStatus(id)).toBeNull();
+    expect(await getReadingCheckpointsForBook(id)).toEqual([]);
+    expect(await stored()).toMatchObject({ books: 1, bookFiles: 5, materializations: 1, files: 2 });
+    expect(await db._sync_outbox.get(key)).toMatchObject({ isDeleted: false });
+    await expect(addBookFromFile(file)).rejects.toMatchObject({ name: "DuplicateBookError" });
+  });
+
+  it("rejects late saves from a tab still reading the removed copy", async () => {
+    const file = good();
+    const first = await addBookFromFile(file, { dateAdded: 1 });
+    await files.drain();
+    await deleteBook(first.id);
+    const next = await addBookFromFile(file, { dateAdded: 1 });
+    expect(next.dateAdded).toBeGreaterThan(first.dateAdded);
+    const checkpoint = { bookId: next.id, currentSpineIndex: 0, scrollProgress: 5, lastRead: 3 };
+    await upsertCurrentDeviceReadingCheckpoint(checkpoint, next.dateAdded);
+    expect(
+      await upsertCurrentDeviceReadingCheckpoint(
+        { ...checkpoint, scrollProgress: 90, lastRead: 4 },
+        first.dateAdded,
+      ),
+    ).toBeUndefined();
+    expect(await getReadingCheckpointsForBook(next.id)).toMatchObject([checkpoint]);
+    const session = {
+      id: "old-session",
+      bookId: first.id,
+      readerInstanceId: "old-tab",
+      startedAt: 1,
+      endedAt: 4,
+      lastActiveAt: 4,
+      activeMs: 3,
+      startSpineIndex: 0,
+      endSpineIndex: 0,
+      startScrollProgress: 1,
+      endScrollProgress: 90,
+    };
+    expect(await updateCurrentDeviceReadingSession(session, first.dateAdded)).toBeUndefined();
+    expect(await getBookReadingSessions(next.id)).toEqual([]);
+  });
+
+  it("does not undo a newer removal while another tab parses the EPUB", async () => {
+    const file = good();
+    const first = await addBookFromFile(file, { dateAdded: 1 });
+    await files.drain();
+    await deleteBook(first.id);
+    const source = await files.identify(file, { mediaType: file.type });
+    const pending = await parseEPUB(file, { sourceFileId: source.id, bookId: first.id });
+
+    const second = await addBookFromFile(file, { dateAdded: 2 });
+    await files.drain();
+    await deleteBook(second.id);
+
+    await expect(prepareNewBook(pending, source, first.dateAdded)).rejects.toBeInstanceOf(
+      BookRemovedError,
+    );
+    expect(await getBook(first.id)).toBeUndefined();
+    expect(await stored()).toMatchObject({ books: 1, bookFiles: 0, materializations: 0, files: 0 });
   });
 
   it("runs out of storage while writing the book", async () => {

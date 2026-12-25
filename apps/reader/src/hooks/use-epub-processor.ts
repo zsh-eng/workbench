@@ -14,8 +14,8 @@ export interface UseEpubProcessorReturn {
 }
 
 export const epubPreparationKeys = {
-  book: (book: Pick<Book, "id" | "sourceFileId">) =>
-    ["epubPreparation", book.id, book.sourceFileId] as const,
+  book: (book: Pick<Book, "id" | "sourceFileId" | "dateAdded">) =>
+    ["epubPreparation", book.id, book.sourceFileId, book.dateAdded] as const,
   disabled: ["epubPreparation", "disabled"] as const,
 };
 

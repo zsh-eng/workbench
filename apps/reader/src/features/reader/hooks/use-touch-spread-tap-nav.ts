@@ -253,7 +253,6 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
   } = options;
 
   const pressRef = useRef<TouchPressState | null>(null);
-  const lastHandledTapRef = useRef<{ at: number; x: number } | null>(null);
   const peekOffset = useMotionValue(0);
   const peekHeight = useMotionValue(0);
   const prefersReducedMotion = useReducedMotion();
@@ -403,23 +402,11 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
       }
     };
 
-    const markHandled = (x: number) => {
-      lastHandledTapRef.current = { at: Date.now(), x };
-    };
-
-    const wasRecentlyHandled = (x: number): boolean => {
-      const last = lastHandledTapRef.current;
-      if (!last) return false;
-
-      const withinTimeWindow = Date.now() - last.at < 400;
-      const withinDistanceWindow = Math.abs(last.x - x) <= 3;
-      return withinTimeWindow && withinDistanceWindow;
-    };
-
-    const handleHandledTap = (clientX: number) => {
-      markHandled(clientX);
-      dispatchReaderTouchTapHandled();
-      clearDomSelectionSoon();
+    // The browser can hit-test again after pointerup, against the next page.
+    // Only the click belonging to this press has already been handled.
+    let pendingClick: { x: number; y: number; at: number } | null = null;
+    const markHandled = (x: number, y: number) => {
+      pendingClick = { x, y, at: performance.now() };
     };
 
     const finishTouchPress = (
@@ -433,7 +420,7 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
       const endedAt = Date.now();
       if (press.pulling) {
         preventDefault();
-        markHandled(clientX);
+        markHandled(clientX, clientY);
         pullEnd(Math.max(0, press.pullOriginY - clientY));
         if (press.source === "pointer" && container.hasPointerCapture(press.id))
           container.releasePointerCapture(press.id);
@@ -442,7 +429,7 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
       }
       if (press.axis === "peek" || press.axis === "pull") {
         preventDefault();
-        markHandled(clientX);
+        markHandled(clientX, clientY);
         releasePeekCapture(press);
         if (press.axis === "peek") endPeek();
         return;
@@ -467,7 +454,7 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
           dismissSelection(press.startX, press.startY)
         ) {
           preventDefault();
-          markHandled(clientX);
+          markHandled(clientX, clientY);
         }
         return;
       }
@@ -499,10 +486,15 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
         isDefaultPrevented,
         preventDefault,
       );
-      if (handled) handleHandledTap(clientX);
+      if (handled) {
+        markHandled(clientX, clientY);
+        dispatchReaderTouchTapHandled();
+        clearDomSelectionSoon();
+      }
     };
 
     const onPointerDown = (event: PointerEvent) => {
+      pendingClick = null;
       if (event.pointerType === "mouse") return;
       if (event.button !== 0) return;
       if (event.isPrimary === false || pressRef.current) {
@@ -560,6 +552,7 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
 
     const onTouchStart = (event: TouchEvent) => {
       if (window.PointerEvent) return;
+      pendingClick = null;
       if (event.touches.length !== 1) {
         cancelPress();
         return;
@@ -605,8 +598,6 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
       if (touch.identifier !== press.id) return;
       pressRef.current = null;
 
-      if (press.axis !== "peek" && wasRecentlyHandled(touch.clientX)) return;
-
       finishTouchPress(
         press,
         touch.clientX,
@@ -630,10 +621,15 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
       if (hasActiveTextSelection()) cancelPress();
     };
 
-    // A handled touch can still produce a compatibility click on Android.
     const onClick = (event: MouseEvent) => {
-      if (event.detail === 0 || isInteractiveTapTarget(event.target)) return;
-      if (!wasRecentlyHandled(event.clientX)) return;
+      const tap = pendingClick;
+      if (!tap || event.detail === 0) return;
+      pendingClick = null;
+      if (
+        performance.now() - tap.at >= 400 ||
+        hasExceededTouchTapMoveTolerance(tap.x, tap.y, event.clientX, event.clientY)
+      )
+        return;
       event.preventDefault();
       event.stopPropagation();
     };

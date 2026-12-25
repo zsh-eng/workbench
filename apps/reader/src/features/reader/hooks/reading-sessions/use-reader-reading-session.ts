@@ -13,6 +13,7 @@ import {
 
 interface UseReaderReadingSessionOptions {
   bookId?: string;
+  dateAdded?: number;
   spread: ResolvedSpread | null;
   /** Scroll mode's location; it replaces the spread while set. */
   location?: ReaderLocation | null;
@@ -56,6 +57,7 @@ export function readerSessionGapMs(): number {
  */
 export function useReaderReadingSession({
   bookId,
+  dateAdded,
   spread,
   location: scrollLocation = null,
 }: UseReaderReadingSessionOptions): void {
@@ -64,7 +66,10 @@ export function useReaderReadingSession({
     app: "reader",
     gapMs: readerSessionGapMs,
     persist: async (session) => {
-      await updateCurrentDeviceReadingSession(toReaderSession(session, readerInstanceId));
+      await updateCurrentDeviceReadingSession(
+        toReaderSession(session, readerInstanceId),
+        dateAdded,
+      );
     },
     onError: (error) => {
       console.error("Failed to save reading session:", error);

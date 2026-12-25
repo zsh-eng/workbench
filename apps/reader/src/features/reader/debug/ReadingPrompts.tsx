@@ -1,6 +1,6 @@
 import { ArrowRight, ChevronLeft, RotateCcw, X } from "lucide-react";
 import { lazy, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { RatingControl } from "@/components/BookRating";
 import { READING_STATUS_LABELS } from "@/components/BookStatusSheet";
 import type { BookRating } from "@/data/books";
@@ -11,6 +11,7 @@ import {
 import { getReaderStatusPrompt, type ReaderStatusAction } from "../hooks/use-reader-status-prompt";
 import { ReadingPrompt } from "../ReadingPrompt";
 
+const MiniaturePreview = lazy(() => import("./MiniaturePreview"));
 const CoverPreview = lazy(() => import("./CoverPreview"));
 
 const layouts = ["Current", "Book", "Status", "Question"] as const;
@@ -164,6 +165,8 @@ export function ReadingPrompts() {
   const [situation, setSituation] = useState<Situation>("Want to read");
   const [replay, setReplay] = useState(0);
   const [preview, setPreview] = useState(false);
+  const [params] = useSearchParams();
+  if (params.has("miniatures")) return <MiniaturePreview />;
   if (preview) return <CoverPreview back={() => setPreview(false)} />;
   return (
     <main className="relative mx-auto flex h-dvh max-w-lg flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)] text-foreground">
@@ -197,12 +200,14 @@ export function ReadingPrompts() {
           value={situation}
           select={setSituation}
         />
-        <button
-          className="mx-auto flex min-h-11 items-center gap-2 text-sm font-semibold"
-          onClick={() => setPreview(true)}
-        >
-          Cover &amp; Undo <ArrowRight size={16} aria-hidden />
-        </button>
+        <div className="flex items-center justify-center gap-6 text-sm font-semibold">
+          <Link to="?miniatures" className="flex min-h-11 items-center gap-2">
+            Miniatures <ArrowRight size={16} aria-hidden />
+          </Link>
+          <button className="flex min-h-11 items-center gap-2" onClick={() => setPreview(true)}>
+            Cover &amp; Undo <ArrowRight size={16} aria-hidden />
+          </button>
+        </div>
         <p className="text-center text-xs text-muted-foreground">
           Preview only. Your library stays unchanged.
         </p>

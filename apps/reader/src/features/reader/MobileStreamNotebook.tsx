@@ -1,3 +1,4 @@
+import { Miniature } from "@/components/Miniature";
 import {
   computeKeyboardDockLift,
   useInteractiveKeyboardDismiss,
@@ -1399,6 +1400,7 @@ export function MobileStreamNotebook({
             >
               {entries.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
+                  <Miniature subject="notes" className="mb-4 size-24" />
                   <p className="font-serif text-[17px] leading-relaxed text-muted-foreground">
                     Write your first note below. Your thoughts and saved quotes will appear here.
                   </p>

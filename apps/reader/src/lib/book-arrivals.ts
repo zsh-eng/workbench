@@ -43,11 +43,8 @@ export interface ArrivalRecord {
   error: BookImportError | null;
   /** The drawing has come to rest and the plain cover has taken over. */
   settled: boolean;
-  /**
-   * The arrival sheet shows this book. Its place in the grid stays empty
-   * until the sheet closes and the cover comes down into it.
-   */
-  presented: boolean;
+  /** An open sheet owns the cover. After release the shelf uses a quiet fade. */
+  sheet: "open" | "closed" | null;
 }
 
 export interface BookImportInput {
@@ -120,7 +117,7 @@ export class ArrivalRecords {
       existingCover: null,
       error: null,
       settled: false,
-      presented: false,
+      sheet: null,
     }));
     for (const record of added) this.outcomes.set(record.key, deferred());
     this.publish([...added, ...this.records]);
@@ -195,18 +192,18 @@ export class ArrivalRecords {
     const next = this.records.filter(
       (record) =>
         !this.ended.has(record.batch) ||
-        record.presented ||
+        record.sheet === "open" ||
         (record.error !== null && record.bookId === null),
     );
     if (next.length !== this.records.length) this.publish(next);
   }
 
-  /** The arrival sheet shows the book, or has let it go to its place. */
+  /** Hold or release the record for the arrival sheet. */
   present(key: string, presented: boolean) {
     const record = this.records.find((item) => item.key === key);
-    if (!record || record.presented === presented) return;
-    this.update(key, { presented });
-    // A book let go after its batch ended keeps its place while it lands.
+    if (!record || (record.sheet === "open") === presented) return;
+    this.update(key, { sheet: presented ? "open" : "closed" });
+    // Allow a shelf tile to finish drawing after the sheet closes.
     if (!presented && this.ended.has(record.batch))
       window.setTimeout(() => this.prune(), BATCH_LINGER_MS);
   }

@@ -6,6 +6,7 @@ import {
   openReaderTool,
   openReaderTools,
   showNotesCapsule,
+  turnPastCover,
   waitForReaderReady,
   waitForSheet,
   waitForSheetToRest,
@@ -117,6 +118,7 @@ test("A page tapped while Reader tools still opens takes taps", async ({ page })
 
 test("A menu and a toast opened from the Notebook take taps", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
+  await turnPastCover(page);
   await page.touchscreen.tap(195, 422);
   const notebook = await openReaderTool(page, "Notebook", "Notebook");
   const input = notebook.getByRole("textbox", { name: "Write a note" });
@@ -142,6 +144,7 @@ test("The Reader opens Contents as a detent sheet, even where an older build sto
   // it stored no longer counts.
   await page.addInitScript(() => localStorage.setItem("reader-detent-sheets-v1", "false"));
   await openLocalBook(page, localBook.id);
+  await turnPastCover(page);
   await page.touchscreen.tap(195, 422);
   const contents = await openReaderTool(page, /Contents/, "Contents");
   await expect.poll(() => screenShare(contents)).toBeCloseTo(0.55, 1);
@@ -159,6 +162,7 @@ test("The Reader opens Contents as a detent sheet, even where an older build sto
 
 test("Search rests at the medium detent and full height", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
+  await turnPastCover(page);
   await page.touchscreen.tap(195, 422);
   const sheet = await openReaderTool(page, /Search book/, "Search book");
 
@@ -213,6 +217,7 @@ test("Open notebook in the notes bubble opens the same full-screen Notebook as R
     return dialog;
   };
   await openLocalBook(page, localBook.id);
+  await turnPastCover(page);
 
   // Reader tools → Notebook opens the pushed full-screen Stream Notebook.
   await page.touchscreen.tap(195, 422);
@@ -297,6 +302,7 @@ test("In a 500 px window on an iPad, Reader tools and Contents are phone sheets"
 }) => {
   await page.setViewportSize({ width: 500, height: 1180 });
   await openLocalBook(page, localBook.id);
+  await turnPastCover(page);
   // A tap on the page shows the header.
   await page.touchscreen.tap(250, 590);
   const sheet = await openReaderTools(page);
@@ -317,6 +323,7 @@ test("In a 500 px window on an iPad, Reader tools and Contents are phone sheets"
 test("In a 678 px window on an iPad, Reader tools are a sidebar", async ({ page, localBook }) => {
   await page.setViewportSize({ width: 678, height: 1180 });
   await openLocalBook(page, localBook.id);
+  await turnPastCover(page);
   await page.touchscreen.tap(339, 590);
   await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   const sidebar = page.getByRole("complementary", { name: "Reader tools" });

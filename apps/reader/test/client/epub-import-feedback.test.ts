@@ -10,6 +10,7 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 const mocks = vi.hoisted(() => ({
   add: vi.fn(),
   toast: vi.fn(),
+  dismiss: vi.fn(),
   navigate: vi.fn(),
   present: vi.fn(),
   compact: true,
@@ -18,7 +19,7 @@ vi.mock("@/hooks/use-compact-window", () => ({
   useCompactWindow: () => mocks.compact,
 }));
 vi.mock("@/hooks/use-toast", () => ({
-  useToast: () => ({ toast: mocks.toast }),
+  useToast: () => ({ toast: mocks.toast, dismiss: mocks.dismiss }),
 }));
 vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate }));
 vi.mock("@/hooks/use-epub-processor", () => ({
@@ -57,10 +58,16 @@ vi.mock("@/lib/book-arrivals", () => ({
     present: mocks.present,
   },
 }));
-vi.mock("@/features/arrivals/LazyArrivingCover", () => ({
-  preloadArrivals: () => {},
-  preloadArrivingCover: () => {},
-  LazyArrivalSheet: ({ arrivalKey }: { arrivalKey: string }) =>
+vi.mock("@/features/arrivals/arrival-store", () => ({
+  useArrivalEnvironment: () => ({ records: mocks }),
+}));
+vi.mock("@/features/arrivals/ArrivingCover", () => ({
+  warmArrivingCover: () => {},
+  ArrivingCover: () => null,
+}));
+vi.mock("@/features/arrivals/ArrivalSheet", () => ({
+  loadBindingSheets: () => {},
+  ArrivalSheet: ({ arrivalKey }: { arrivalKey: string }) =>
     createElement("div", { role: "dialog" }, arrivalKey),
 }));
 vi.mock("@/features/arrivals/ArrivalNotice", () => ({
@@ -141,10 +148,11 @@ it("one file arrives in the sheet, which says how it went: no toast", async () =
   mocks.add.mockRejectedValue(duplicate());
   const { result } = setup();
   await act(() => result.current.importFiles(files.slice(0, 1)));
-  expect(screen.getByRole("dialog").textContent).toBe("arrival:one.epub");
+  expect((await screen.findByRole("dialog")).textContent).toBe("arrival:one.epub");
   expect(screen.queryByRole("region")).toBeNull();
   // Its place in the grid waits for the sheet from the first frame.
   expect(mocks.present).toHaveBeenCalledExactlyOnceWith("arrival:one.epub", true);
+  expect(mocks.dismiss).toHaveBeenCalledWith("book-removed");
   expect(mocks.toast).not.toHaveBeenCalled();
   expect(result.current.isProcessing).toBe(false);
 });

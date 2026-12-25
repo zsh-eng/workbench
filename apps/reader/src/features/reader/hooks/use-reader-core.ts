@@ -16,7 +16,7 @@ import { BOOK_LEADING_SCALE } from "@/lib/pagination-v2/shared/spacing";
 import type { Highlight } from "@/types/highlight";
 import { getReadingFont } from "@/lib/reading-fonts";
 import type { FontFamily, ReaderSettings } from "@/types/reader.types";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReaderLocation } from "../reader-location";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { ReaderHighlightTarget } from "./use-reader-chapter-content";
@@ -175,7 +175,12 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
 
   const spreadConfig = useMemo(() => buildSpreadConfig(spreadColumns), [spreadColumns]);
 
-  const jumpHistory = useReaderJumpHistory(book?.id ?? "", book?.sourceFileId ?? "");
+  // Another tab can replace this EPUB under the same ID. A mounted
+  // Reader still belongs to the copy whose pages it first displayed.
+  const [opened, setOpened] = useState(() => book && { id: book.id, dateAdded: book.dateAdded });
+  if (book && opened?.id !== book.id) setOpened({ id: book.id, dateAdded: book.dateAdded });
+  const dateAdded = opened?.id === bookId ? opened?.dateAdded : undefined;
+  const jumpHistory = useReaderJumpHistory(book?.id ?? "", book?.sourceFileId ?? "", dateAdded);
   // While scrolling, the scroll position owns history. The engine still
   // reports its own place after background layout; only its navigations
   // (contents, links, notes, history) count then.
@@ -218,6 +223,7 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
 
   useReaderCheckpointController({
     bookId,
+    dateAdded,
     spread: pagination.spread,
     location: scrollLocation,
     isFullyPaginated: pagination.status === "ready",
@@ -225,6 +231,7 @@ export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResul
 
   useReaderReadingSession({
     bookId,
+    dateAdded,
     spread: pagination.spread,
     location: scrollLocation,
   });

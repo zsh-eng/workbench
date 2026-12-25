@@ -41,7 +41,7 @@ export async function parseEPUB(file: Blob, options: ParseEPUBOptions): Promise<
   const arrayBuffer = await file.arrayBuffer();
   const uint8Array = new Uint8Array(arrayBuffer);
 
-  const unzipped = await openArchive(uint8Array);
+  const unzipped = await openArchive(uint8Array, file);
   if (isDrmProtected(unzipped)) throw new BookImportError({ kind: "drm" });
 
   const { opfDoc, structure } = await readPackage((path) => unzipped[path]);
@@ -112,11 +112,11 @@ function createDerivedBlobFactory(source: Blob): (content: Uint8Array, mediaType
  * ZIP that does not open is damaged; one without an EPUB's container or
  * mimetype is some other archive.
  */
-async function openArchive(bytes: Uint8Array): Promise<Record<string, Uint8Array>> {
+async function openArchive(bytes: Uint8Array, source: Blob): Promise<Record<string, Uint8Array>> {
   if (!isZip(bytes)) throw new BookImportError({ kind: "not-epub", format: sniffFormat(bytes) });
   let entries: Record<string, Uint8Array>;
   try {
-    entries = await unzipAsync(bytes);
+    entries = await unzipAsync(bytes, source);
   } catch (error) {
     throw new BookImportError({ kind: "damaged" }, error);
   }
@@ -173,10 +173,35 @@ function isDrmProtected(entries: Record<string, Uint8Array>): boolean {
   );
 }
 
-/**
- * Unzip the EPUB file asynchronously
- */
-function unzipAsync(data: Uint8Array): Promise<Record<string, Uint8Array>> {
+// fflate's async API still inflates small entries synchronously. A novel
+// can have hundreds. Move the whole archive to one worker, including those
+// entries, and transfer each extracted buffer back without cloning it.
+async function unzipAsync(data: Uint8Array, source: Blob): Promise<Record<string, Uint8Array>> {
+  if (typeof Worker !== "undefined") {
+    let worker: Worker | undefined;
+    let entries: Record<string, Uint8Array> | null | undefined;
+    try {
+      worker = new Worker(new URL("./epub-unzip.worker.ts", import.meta.url), { type: "module" });
+      const job = worker;
+      entries = await new Promise<Record<string, Uint8Array> | null>((resolve, reject) => {
+        job.onmessage = ({ data }) => resolve(data);
+        job.onmessageerror = reject;
+        job.onerror = (event) => {
+          event.preventDefault();
+          reject(event);
+        };
+        job.postMessage(data, [data.buffer]);
+      });
+    } catch {
+      // A worker module may be unavailable offline. Transfer detaches the
+      // original bytes, so read them again only if fallback needs them.
+      if (!data.byteLength) data = new Uint8Array(await source.arrayBuffer());
+    } finally {
+      worker?.terminate();
+    }
+    if (entries === null) throw new Error("Invalid ZIP archive");
+    if (entries) return entries;
+  }
   return new Promise((resolve, reject) => {
     unzip(data, (err, result) => {
       if (err) reject(err);

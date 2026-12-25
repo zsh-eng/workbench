@@ -50,7 +50,7 @@ const bookDownload: JobKind<BookDownloadInput> = {
       });
     }
     signal.throwIfAborted();
-    // Unzipping runs in fflate's workers; the main thread only stores.
+    // The archive worker unpacks each book before the main thread stores it.
     progress({ phase: "preparing" });
     try {
       await prepareBook(book, blob);

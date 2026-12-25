@@ -27,8 +27,7 @@ export interface Arrival extends ArrivalRecord {
 /**
  * How arrivals draw: `develop`, `light` and `ink` are shaders, `calm` is
  * CSS only, and `still` is what reduced motion gets: paper, then the cover.
- * The design review chose raking light for the Library's grid; one book on
- * its own arrives in the arrival sheet, in ink.
+ * The Library uses raking light for both single and batch imports.
  */
 export type ArrivalLook = "develop" | "light" | "ink" | "calm" | "still";
 
@@ -65,6 +64,7 @@ export interface ArrivalSource {
 export interface ArrivalPlace {
   key: string;
   sourceFileId: ArrivalRecord["sourceFileId"];
+  inSheet: boolean;
   duplicate: boolean;
   settled: boolean;
   /**
@@ -149,13 +149,21 @@ class ArrivalFeed {
     const places = arrivals.map((arrival): ArrivalPlace => ({
       key: arrival.key,
       sourceFileId: arrival.sourceFileId,
+      inSheet: arrival.sheet === "open",
       duplicate: arrival.progress.stage === "duplicate",
       settled: arrival.settled,
       pending: !arrival.settled && arrival.progress.stage !== "duplicate",
     }));
     const signature = places
       .map((place) =>
-        [place.key, place.sourceFileId, place.duplicate, place.settled, place.pending].join(" "),
+        [
+          place.key,
+          place.sourceFileId,
+          place.inSheet,
+          place.duplicate,
+          place.settled,
+          place.pending,
+        ].join(" "),
       )
       .join("\n");
     if (this.places?.signature === signature) {

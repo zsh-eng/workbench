@@ -3,12 +3,26 @@ import { test } from "./helpers/profile-test";
 import { importAndOpenEpub } from "./helpers/reader-books";
 import { galleryBook, title } from "./kit/chapter-gallery";
 import { drag } from "./kit/reader-gallery";
+import { turnToCover } from "./kit/turn-to-image";
 import { diagramBook } from "./kit/diagram-book";
 
 test.use({
   viewport: { width: 390, height: 844 },
   isMobile: true,
   hasTouch: true,
+});
+
+test("a page tap cannot also open the incoming image, but a second tap can", async ({
+  page,
+  localBook,
+}) => {
+  await page.goto(`/reader/${localBook.id}`);
+  await waitForReaderReady(page);
+  const viewer = page.getByRole("dialog", { name: "Chapter image" });
+  const { x, y } = await turnToCover(page);
+  await expect(viewer).toHaveCount(0);
+  await page.touchscreen.tap(x, y);
+  await expect(viewer).toBeVisible();
 });
 
 test("a zoomed diagram stays open across rotation without turning the page", async ({

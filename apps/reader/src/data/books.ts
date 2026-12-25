@@ -250,12 +250,17 @@ async function deleteUnusedFiles(
   await db.files.bulkDelete(unused);
 }
 
-export async function getBookBySourceFileId(
+/**
+ * The unique source index also covers deleted rows. A fresh import can
+ * reuse that sync identity, but none of the removed book's metadata.
+ */
+export async function lookupBookForImport(
   sourceFileId: FileId,
   connection = db,
-): Promise<Book | undefined> {
-  const book = await connection.books.first("sourceFileId", sourceFileId);
-  return book && isNotDeleted(book)
-    ? withBookStructure(book, await connection.bookStructures.get(book.id))
-    : undefined;
+): Promise<{ id: string; dateAdded: number; book?: Book } | undefined> {
+  const row = await connection.books.first("sourceFileId", sourceFileId);
+  if (!row) return;
+  const identity = { id: row.id, dateAdded: row.dateAdded };
+  if (row.isDeleted) return identity;
+  return { ...identity, book: withBookStructure(row, await connection.bookStructures.get(row.id)) };
 }

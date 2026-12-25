@@ -53,6 +53,7 @@ const recordsSchema = z
     z.object({
       bookId: z.string(),
       sourceFileId: z.string(),
+      dateAdded: z.number().optional(),
       history: historySchema,
     }),
   )
@@ -74,10 +75,16 @@ export function loadReaderJumpHistory(
   storage: HistoryStorage,
   bookId: string,
   sourceFileId: string,
+  dateAdded?: number,
 ): ReaderJumpHistory {
+  // An unversioned trail cannot prove which copy it belongs to. Fall
+  // back to the durable checkpoint for those older Reader versions.
   return (
     readRecords(storage).find(
-      (record) => record.bookId === bookId && record.sourceFileId === sourceFileId,
+      (record) =>
+        record.bookId === bookId &&
+        record.sourceFileId === sourceFileId &&
+        record.dateAdded === dateAdded,
     )?.history ?? EMPTY_READER_HISTORY
   );
 }
@@ -90,8 +97,19 @@ export function saveReaderJumpHistory(
   bookId: string,
   sourceFileId: string,
   history: ReaderJumpHistory,
+  dateAdded?: number,
 ): void {
-  const records = readRecords(storage).filter((record) => record.bookId !== bookId);
-  records.push({ bookId, sourceFileId, history });
+  const saved = readRecords(storage);
+  // A tab still on the removed copy must not evict a newer trail.
+  if (
+    dateAdded !== undefined &&
+    saved.some(
+      (record) =>
+        record.bookId === bookId && record.dateAdded !== undefined && record.dateAdded > dateAdded,
+    )
+  )
+    return;
+  const records = saved.filter((record) => record.bookId !== bookId);
+  records.push({ bookId, sourceFileId, dateAdded, history });
   storage.setItem(READER_HISTORY_STORAGE_KEY, JSON.stringify(records.slice(-MAX_BOOK_HISTORIES)));
 }

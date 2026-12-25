@@ -1,3 +1,4 @@
+import { Miniature } from "@/components/Miniature";
 import { AppHeader } from "@/components/AppNavigation";
 import { APP_PAGE_FRAME } from "@/components/app-header-styles";
 import { PrinterMark } from "@/components/PrinterMark";
@@ -155,7 +156,9 @@ export function ReadingSessions() {
 
         {query.data && !recorded && (
           <div className="py-24 text-center md:py-32">
-            <PrinterMark mark="time" selected className="mx-auto mb-5 w-14" />
+            <Miniature subject="sessions" className="mx-auto mb-4 size-28">
+              <PrinterMark mark="time" selected className="mx-auto mb-5 w-14" />
+            </Miniature>
             <p className="font-serif text-[26px] leading-tight md:text-[34px]">No reading yet</p>
             <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
               Time you spend in a book gathers here: how long, how often, and with which books.

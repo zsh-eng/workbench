@@ -135,7 +135,7 @@ def lamp(point, power, width, color):
 def stamp(angle, foil, lacquer):
     def place(x, y):
         return rotate(
-            -0.663 - (x - 200) * 0.00258, (200 - y) * 0.00258 + 0.04, -0.312, angle
+            -0.663 - (x - 200) * 0.00258, (200 - y) * 0.00258 + 0.04, -0.186, angle
         )
 
     outline = [(320.29, 83.16), (176.54, 83.16)]
@@ -219,12 +219,12 @@ def build(t):
 
     # A continuous spine rolls from a semicircle into the back of the spread.
     def spine(u, v):
-        return rotate(0, (v - 0.5) * 1.83, -0.264, hinge * u)
+        return rotate(0, (v - 0.5) * 1.83, -0.155, hinge * u)
 
     if hinge > 0.001:
-        patch("Spine", spine, cloth, thickness=0.092, bevel=0.012)
+        patch("Spine", spine, cloth, thickness=0.058, bevel=0.012)
         # Paper linings inside the curved part of the binding.
-        for k in range(8):
+        for k in range(5):
             patch(
                 "Lining",
                 lambda u, v, k=k: rotate(
@@ -239,7 +239,7 @@ def build(t):
             patch(
                 "Headband",
                 lambda u, v, k=k: rotate(
-                    0, (v - 0.5) * 1.732, -0.206, hinge * (k + u) / 21
+                    0, (v - 0.5) * 1.732, -0.119, hinge * (k + u) / 21
                 ),
                 marker if k % 2 else pages[3],
                 3,
@@ -251,22 +251,22 @@ def build(t):
 
         def board(u, v, side=side, angle=angle):
             x = u * 1.22
-            crease = 0.021 * exp(-(((x - 0.12) / 0.037) ** 2))
+            crease = 0.012 * exp(-(((x - 0.065) / 0.026) ** 2))
             corner = 0.07 - math.sqrt(max(0, 0.07**2 - max(0, x - 1.15) ** 2))
             return rotate(
-                side * x, (v - 0.5) * (1.83 - 2 * corner), -0.264 + crease, angle
+                side * x, (v - 0.5) * (1.83 - 2 * corner), -0.155 + crease, angle
             )
 
-        patch("Cover", board, cloth, 96, thickness=0.092, bevel=0.023)
+        patch("Cover", board, cloth, 96, thickness=0.058, bevel=0.023)
 
         # The sewn sections curve most at the centre fold. The top edges
         # fan out progressively and throw separate shadows on the cut.
         def page(u, v, depth=0, side=side, angle=angle):
             arch = 0.16 * sin(pi * u**0.74) - 0.04 * u
-            z = -0.018 - depth + opening * (1 - depth / 0.2) * arch
+            z = -0.018 - depth + opening * (1 - depth / 0.118) * arch
             return rotate(side * u * (1.09 + depth * 0.25), (v - 0.5) * 1.72, z, angle)
 
-        for k in range(16):
+        for k in range(9):
             d = 0.012 * k + 0.009
             patch(
                 "Signature",
@@ -376,14 +376,14 @@ def build(t):
     # Track the centre of the moving boards, with a slight turn towards
     # the light so the spine and page edges do not disappear in silhouette.
     target = Vector(
-        (0.52 * (1 - opening) - 0.07 * sin(hinge), -0.045, 0.28 * sin(hinge))
+        (0.54 * (1 - opening) - 0.07 * sin(hinge), -0.045, 0.28 * sin(hinge))
     )
     bpy.ops.object.camera_add()
     camera = bpy.context.object
     scene.camera = camera
     camera.data.type = "ORTHO"
-    camera.data.ortho_scale = 2.61 + 0.25 * opening + 0.29 * sin(hinge)
-    camera.location = target + Vector((2.7 - 1.5 * opening, -5.5, 9))
+    camera.data.ortho_scale = 2.35 + 0.51 * opening + 0.37 * sin(hinge)
+    camera.location = target + Vector((2.2 - 1.0 * opening, -4.3 - 1.2 * opening, 9))
     camera.rotation_euler = (
         (target - camera.location).to_track_quat("-Z", "Y").to_euler()
     )
@@ -404,7 +404,7 @@ def build(t):
             {
                 "cover": surface(
                     lambda u, v: rotate(
-                        -0.151 - 1.03 * u, 0.872 * (1 - 2 * v), -0.311, hinge
+                        -0.032 - 1.16 * u, 0.888 * (1 - 2 * v), -0.185, hinge
                     ),
                     1,
                 ),

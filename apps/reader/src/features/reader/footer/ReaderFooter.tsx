@@ -40,6 +40,8 @@ export interface ReaderFooterProps {
    * With `hoverChrome`, it keeps the footer shown until it is answered.
    */
   prompt?: ReactNode;
+  /** The jacket is already moving into the prompt from the import sheet. */
+  receivingJacket?: boolean;
   /** A pointer's hover over the bottom rail shows and hides the chrome. */
   hoverChrome?: boolean;
   isLoading?: boolean;
@@ -72,6 +74,7 @@ export function ReaderFooter({
   onOpenContents,
   noteAccessory,
   prompt,
+  receivingJacket,
   hoverChrome = false,
   isLoading = false,
   showPageNumbers = true,
@@ -121,7 +124,9 @@ export function ReaderFooter({
   if (suppressed) return null;
   // A pointer that nears the prompt crosses the bottom rail, and a footer
   // that hover shows and hides would carry the prompt away from it.
-  const footerVisible = chromeVisible || (hoverChrome && Boolean(prompt));
+  // A narrow window can have a mouse. Receive the jacket at the bottom
+  // before the hover controls lift the prompt and its miniature together.
+  const footerVisible = !receivingJacket && (chromeVisible || (hoverChrome && Boolean(prompt)));
   const footerShown = footerVisible && rise > 0;
   const promptY = footerShown ? -(rise + 8) : 0;
 
@@ -137,11 +142,15 @@ export function ReaderFooter({
               isMobile ? "justify-start" : "justify-center",
             )}
             style={{ bottom: "max(env(safe-area-inset-bottom), 0.75rem)" }}
-            initial={{
-              opacity: 0,
-              y: reducedMotion ? promptY : promptY + 76,
-              scale: reducedMotion ? 1 : 0.97,
-            }}
+            initial={
+              receivingJacket
+                ? false
+                : {
+                    opacity: 0,
+                    y: reducedMotion ? promptY : promptY + 76,
+                    scale: reducedMotion ? 1 : 0.97,
+                  }
+            }
             animate={{
               opacity: 1,
               y: promptY,

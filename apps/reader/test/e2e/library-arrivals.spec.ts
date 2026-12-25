@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
+import { holdJacket } from "./kit/slow-arrival";
 import { epubVariant } from "./helpers/epub-variants";
 import {
   expect,
@@ -44,6 +45,8 @@ async function watchArrivals(page: Page) {
       looks: [] as string[],
       canvas: false,
       sheet: false,
+      unpainted: false,
+      firstTitle: null as string | null,
     };
     Object.assign(window, { __arrivalsSeen: seen });
     new MutationObserver(() => {
@@ -54,7 +57,12 @@ async function watchArrivals(page: Page) {
         if (!seen.looks.includes(look)) seen.looks.push(look);
       }
       if (document.querySelector("[data-arrival-canvas]")) seen.canvas = true;
-      if (document.querySelector("[data-arrival-sheet]")) seen.sheet = true;
+      const sheet = document.querySelector("[data-arrival-sheet]");
+      if (sheet) {
+        seen.sheet = true;
+        seen.firstTitle ??= sheet.querySelector("h2")?.textContent ?? null;
+        if (sheet.querySelector("canvas:not([data-painted])")) seen.unpainted = true;
+      }
     }).observe(document, {
       subtree: true,
       childList: true,
@@ -74,6 +82,8 @@ function seen(page: Page) {
             looks: string[];
             canvas: boolean;
             sheet: boolean;
+            unpainted: boolean;
+            firstTitle: string | null;
           };
         }
       ).__arrivalsSeen,
@@ -102,45 +112,6 @@ async function chooseFiles(page: Page, files: ReturnType<typeof books> | string)
     .first();
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), add.click()]);
   await chooser.setFiles(files);
-}
-
-/**
- * Counts the frames in which the cover flying down from the arrival sheet
- * fades, and those in which the first cover in the grid under it was not
- * drawn yet: a blank card under the fade breaks the book's identity.
- */
-async function watchLanding(page: Page) {
-  await page.evaluate(() => {
-    const landing = { flying: 0, fading: 0, blank: 0 };
-    Object.assign(window, { __landing: landing });
-    const sample = () => {
-      const flight = document.querySelector("[data-arrival-flight]");
-      if (flight) landing.flying++;
-      if (flight && Number(getComputedStyle(flight).opacity) < 1) {
-        landing.fading++;
-        const tile = document.querySelector("ul.grid > li");
-        const canvas = tile?.querySelector("canvas[data-arrival-canvas]");
-        const images = [...(tile?.querySelectorAll("img") ?? [])];
-        const drawn = canvas
-          ? canvas.hasAttribute("data-arrival-painted")
-          : images.length > 0 && images.every((image) => image.complete && image.naturalWidth > 0);
-        if (!drawn) landing.blank++;
-      }
-      requestAnimationFrame(sample);
-    };
-    requestAnimationFrame(sample);
-  });
-}
-
-function landing(page: Page) {
-  return page.evaluate(
-    () =>
-      (
-        window as unknown as {
-          __landing: { flying: number; fading: number; blank: number };
-        }
-      ).__landing,
-  );
 }
 
 async function shelfTitles(page: Page) {
@@ -175,10 +146,9 @@ test("one book arrives in the arrival sheet, and Read now opens it", async ({ pa
 
   const sheet = page.locator("[data-arrival-sheet]");
   await expect(sheet.getByRole("heading", { name: "Arriving book 1" })).toBeVisible(READY);
-  // Its place in the grid waits for it, empty.
-  await expect(page.locator("[data-arrival-place]")).toHaveCount(1);
   const read = sheet.getByRole("button", { name: "Read now" });
   await expect(read).toBeEnabled(READY);
+  expect(await seen(page)).toMatchObject({ firstTitle: "Arriving book 1", unpainted: false });
   // The sheet is the confirmation: no toast, no dialog.
   await expect(page.getByText("Added 1 book.", { exact: true })).toHaveCount(0);
 
@@ -189,53 +159,303 @@ test("one book arrives in the arrival sheet, and Read now opens it", async ({ pa
   await waitForReaderReady(page);
 });
 
+test("a slow jacket shows only progress until the complete book can enter", async ({ page }) => {
+  const release = await holdJacket(page);
+  await watchArrivals(page);
+  await page.goto("/");
+  try {
+    await chooseFiles(page, books(["Arriving book 1"]));
+    const waiting = page.locator('[data-arrival-sheet="waiting"]');
+    await expect(waiting.getByRole("status")).toHaveText("Adding to your library");
+    await expect(waiting.locator("button, canvas, h2")).toHaveCount(0);
+  } finally {
+    // Finish during entry. Only the completed sheet needs to come to rest.
+    release();
+  }
+  const sheet = await waitForArrival(page);
+  await expect(sheet.locator("canvas[data-painted]")).toBeVisible();
+  await expect(sheet.getByRole("heading", { name: "Arriving book 1" })).toBeVisible();
+  expect(await seen(page)).toMatchObject({ firstTitle: "Arriving book 1", unpainted: false });
+});
+
+test("a stalled jacket cannot block reading a saved book", async ({ page }) => {
+  const release = await holdJacket(page);
+  await page.goto("/");
+  try {
+    await chooseFiles(page, books(["Arriving book 1"]));
+    const sheet = await waitForArrival(page);
+    await expect(sheet.locator("canvas")).toHaveCount(0);
+    await expect(
+      sheet.getByRole("button", { name: "Open Arriving book 1" }).locator("img"),
+    ).toBeVisible();
+    await sheet.getByRole("button", { name: "Read now" }).tap();
+    await waitForReaderReady(page);
+  } finally {
+    release();
+  }
+});
+
+test("a white-edged jacket glides closed into the reading prompt", async ({ page }) => {
+  await watchArrivals(page);
+  await page.goto("/");
+  const title = "White jacket";
+  const bytes = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 300;
+    canvas.height = 480;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, 300, 480);
+    ctx.fillStyle = "black";
+    ctx.fillRect(35, 65, 230, 350);
+    return canvas.toDataURL().split(",")[1]!;
+  });
+  await chooseFiles(page, [
+    epubVariant({
+      name: "white",
+      title,
+      author: "Author",
+      cover: { bytes: Buffer.from(bytes, "base64"), mediaType: "image/png" },
+    }),
+  ]);
+  const sheet = await waitForArrival(page);
+  const button = sheet.getByRole("button", { name: `Open ${title}` });
+  const canvas = button.locator("canvas[data-painted]");
+  await expect(canvas).toBeVisible(READY);
+  // Sample the exposed spine and black centre at the start and after the
+  // old automatic flip would have run. An open page has no black centre.
+  const closed = (target: Locator) =>
+    target.evaluate((node: HTMLCanvasElement) => {
+      const ctx = node.getContext("2d")!;
+      const pixel = (x: number) =>
+        ctx.getImageData(node.width * x, node.height * 0.4, 1, 1).data[0]!;
+      return pixel(0.25) > 225 && pixel(0.5) < 60;
+    });
+  expect(await closed(canvas)).toBe(true);
+  await page.waitForTimeout(1200);
+  expect(await closed(canvas)).toBe(true);
+  // Sample in the page so a slow automation round trip cannot miss the flight.
+  const [sample] = await Promise.all([
+    page.waitForFunction(
+      () => {
+        const node = document.querySelector<HTMLCanvasElement>("[data-arrival-flight] canvas");
+        const glide = node?.getAnimations()[0];
+        if (!node || !glide) return;
+        const ctx = node.getContext("2d")!;
+        const centre = ctx.getImageData(node.width / 2, node.height * 0.4, 1, 1).data[0]!;
+        return glide.finished.then(() => {
+          const { x, y, width } = node.getBoundingClientRect();
+          return { x, y, width, centre };
+        });
+      },
+      undefined,
+      { timeout: 5000 },
+    ),
+    button.tap(),
+  ]);
+  const landing = (await sample.jsonValue())!;
+  expect(landing.centre).toBeLessThan(60);
+  expect(landing.width).toBeLessThan(100);
+  await waitForReaderReady(page);
+  await expect(page.locator("[data-arrival-flight]")).toHaveCount(0);
+  await expect(page.locator("[data-reader-ready]")).toBeVisible();
+  const prompt = page.locator("[data-reader-status-prompt][data-arrived]");
+  const miniature = prompt.locator("canvas");
+  await expect(miniature).toBeVisible();
+  expect(await closed(miniature)).toBe(true);
+  const box = (await miniature.boundingBox())!;
+  expect(box.width).toBeCloseTo(landing.width, 0);
+  expect(box.x).toBeCloseTo(landing.x, 0);
+  expect(box.y).toBeCloseTo(landing.y, 0);
+  await prompt.getByRole("button", { name: "Mark as reading" }).tap();
+  await expect(prompt.getByRole("status")).toHaveText("Reading");
+});
+
+test.describe("a narrow window with a mouse", () => {
+  test.use({ isMobile: false, hasTouch: false });
+
+  test("a single page receives one closed jacket before the footer rises", async ({ page }) => {
+    await watchArrivals(page);
+    await page.goto("/");
+    await chooseFiles(page, [
+      epubVariant({
+        name: "single-page",
+        title: "One page",
+        author: "Author",
+        documents: {
+          "OEBPS/content.opf": (opf) =>
+            opf.replace(
+              /<spine[^>]*>[\s\S]*?<\/spine>/,
+              '<spine><itemref idref="coverpage-wrapper"/></spine>',
+            ),
+        },
+      }),
+    ]);
+    const sheet = await waitForArrival(page);
+    await expect(sheet.locator("canvas[data-painted]")).toBeVisible();
+    await sheet.getByRole("button", { name: "Read now" }).click();
+    await expect(page.locator("[data-arrival-flight]")).toBeVisible();
+    await expect(page.locator("[data-reader-footer]")).toHaveCount(0);
+    await waitForReaderReady(page);
+    await expect(page.locator("[data-arrival-flight]")).toHaveCount(0);
+    const prompt = page.locator("[data-reader-status-prompt][data-arrived]");
+    await expect(prompt.getByRole("button", { name: "Mark as finished" })).toBeVisible();
+    await expect(prompt.locator("canvas")).toBeVisible();
+    await expect(page.locator("[data-reader-footer]")).toBeVisible();
+  });
+});
+
 test("closing the sheet early leaves the book arriving in its place", async ({
   page,
   localBook,
 }) => {
   void localBook;
   await watchArrivals(page);
+  const release = await holdJacket(page);
   await page.reload();
-
-  await chooseFiles(page, books(["Arriving book 1"]));
-  const sheet = page.locator("[data-arrival-sheet]");
-  await expect(sheet).toBeVisible(READY);
-  await watchLanding(page);
-  // A press on the page above the sheet closes it.
-  await page.mouse.click(195, 120);
-
-  await expect(sheet).toHaveCount(0, READY);
-  await expect(page.locator("[data-arrival-flight]")).toHaveCount(0, READY);
-  // The cover flew down and let go only over its place, drawn.
-  expect(await landing(page)).toMatchObject({ blank: 0 });
-  expect((await landing(page)).fading).toBeGreaterThan(0);
+  try {
+    await chooseFiles(page, books(["Arriving book 1"]));
+    // The backdrop takes taps as soon as the progress sheet enters.
+    await expect(page.locator('[data-arrival-sheet="waiting"]')).toBeVisible(READY);
+    await page.touchscreen.tap(195, 120);
+  } finally {
+    // Finish the jacket while the progress sheet is on its way out.
+    release();
+  }
+  await expect(page.locator("[data-arrival-sheet]")).toHaveCount(0, READY);
+  expect((await seen(page)).firstTitle).toBeNull();
   const titles = page.getByRole("heading", { level: 3 });
   await expect(titles.first()).toHaveText("Arriving book 1", READY);
   await expect(titles.nth(1)).toHaveText(SAMPLE_BOOK_TITLE);
-  // The book lands for good: its place is no longer held for the sheet.
-  await expect(page.locator("[data-arrival-place]")).toHaveCount(0);
   await expect(page.locator("[data-arrival-tile]")).toHaveCount(0, READY);
   await expect(titles.first()).toHaveText("Arriving book 1");
+  expect((await seen(page)).looks).not.toContain("shader");
 });
 
-test("closing the sheet once the book is ready lands it on its own cover", async ({ page }) => {
-  await watchArrivals(page);
+test("the original EPUB remains readable if its archive worker cannot load", async ({ page }) => {
+  let blocked = false;
+  await page.route(/epub-unzip\.worker\.ts/, (route) => {
+    blocked = true;
+    return route.abort();
+  });
   await page.goto("/");
+  await chooseFiles(page, SAMPLE_EPUB_PATH);
+  const sheet = await waitForArrival(page);
+  expect(blocked).toBe(true);
+  await sheet.getByRole("button", { name: "Read now" }).tap();
+  await waitForReaderReady(page);
+});
 
-  await chooseFiles(page, books(["Arriving book 1"]));
+test("one sheet holds the book until dismissal, keeping the existing shelf still", async ({
+  page,
+  localBook,
+}) => {
+  void localBook;
+  await watchArrivals(page);
+  await page.reload();
+  const existing = page.locator("ul.grid > li").first();
+  await expect(existing).toBeVisible(READY);
+  const oldPosition = await existing.boundingBox();
+  const oldItem = await existing.elementHandle();
+  const title = "Photography and Typography";
+  await chooseFiles(page, books([title]));
   const sheet = page.locator("[data-arrival-sheet]");
   await expect(sheet.getByRole("button", { name: "Read now" })).toBeEnabled(READY);
   // Focus is in the sheet once it has come up; Escape closes it.
   const dialog = await waitForSheet(page, "In your library", READY);
   await waitForSheetToRest(dialog);
   await expect(dialog).toBeFocused();
-  await watchLanding(page);
-  await page.keyboard.press("Escape");
+  const miniature = sheet.locator("canvas[data-painted]");
+  await expect(miniature).toBeVisible(READY);
+  const bounds = await miniature.boundingBox();
+  expect(bounds!.width).toBeGreaterThan(150);
+  expect(bounds!.x + bounds!.width / 2).toBeCloseTo(195, 0);
+  await expect(page.locator("ul.grid > li")).toHaveCount(1);
+  expect(await oldItem!.boundingBox()).toEqual(oldPosition);
+  expect((await seen(page)).places).toBe(0);
+  const heading = sheet.getByRole("heading", { name: title });
+  // EB Garamond has long descenders. Even the last line needs room for g and y.
+  const leading = await heading.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return parseFloat(style.lineHeight) / parseFloat(style.fontSize);
+  });
+  expect(leading).toBeGreaterThan(1.3);
 
-  await expect(page.locator("[data-arrival-flight]")).toHaveCount(0, READY);
-  expect(await landing(page)).toMatchObject({ blank: 0 });
-  expect((await landing(page)).fading).toBeGreaterThan(0);
-  await expect(page.locator("[data-arrival-place]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0, READY);
+  await expect(page.locator("ul.grid > li")).toHaveCount(2, READY);
+  await expect(existing.getByRole("heading")).toHaveText(title, READY);
+  await expect(page.locator("ul.grid [data-arrival-look]")).toHaveCount(0, READY);
+  await expect(existing.locator("img").first()).toBeInViewport({ ratio: 1 });
+  expect(await oldItem!.isVisible()).toBe(true);
+});
+
+test("a coverless book has a still binding on a small phone with reduced motion", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  const title = "A book with an unusually long title that wraps over several lines";
+  await chooseFiles(page, [epubVariant({ name: "cloth", title, author: "Author", cover: null })]);
+  const sheet = await waitForArrival(page);
+  const miniature = sheet.locator("canvas[data-painted]");
+  await expect(miniature).toBeVisible(READY);
+  await expect(sheet.getByRole("button", { name: "Read now" })).toBeInViewport({ ratio: 1 });
+  await expect(sheet.getByRole("heading", { name: title })).toBeVisible();
+  // The vermilion dot beside Reader’s pilcrow is visible only on the closed
+  // jacket. Reduced motion must show it immediately, even during the hold.
+  const red = await miniature.evaluate((canvas: HTMLCanvasElement) => {
+    const [r, g, b] = canvas
+      .getContext("2d")!
+      .getImageData(canvas.width * 0.639, canvas.height * 0.553, 1, 1).data;
+    return r! - Math.max(g!, b!);
+  });
+  expect(red).toBeGreaterThan(100);
+  await sheet.getByRole("button", { name: `Open ${title}` }).tap();
+  await expect(page.locator("[data-arrival-flight]")).toHaveCount(0);
+  await waitForReaderReady(page);
+});
+
+test("rotating before the sheet loads releases the first book to the wide Library", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/ArrivalSheet.tsx*", async (route) => {
+    await blocked;
+    await route.continue();
+  });
+  await page.goto("/");
+  try {
+    await chooseFiles(page, books(["Arriving book 1"]));
+    await expect.poll(async () => (await stored(page)).books, READY).toBe(1);
+    await expect(
+      page.locator("[data-arrival-sheet], [data-lift-preview], [data-arrival-tile]"),
+    ).toHaveCount(0);
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(page.getByRole("heading", { level: 3, name: "Arriving book 1" })).toBeVisible(
+      READY,
+    );
+  } finally {
+    release();
+  }
+});
+
+test("rotating during dismissal does not leave the import open as a wide notice", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await chooseFiles(page, books(["Arriving book 1"]));
+  const sheet = await waitForArrival(page);
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator("[data-arrival-notice]")).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("heading", { name: "Arriving book 1", level: 3 })).toBeVisible();
 });
 
 test("the same book again shows the copy you have in the sheet", async ({ page, localBook }) => {
@@ -402,7 +622,6 @@ test.describe("on a wide window", () => {
     // place, which nothing held empty.
     expect(await seen(page)).toMatchObject({ sheet: false, places: 1 });
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.locator("[data-arrival-place]")).toHaveCount(0);
     await expect(page.getByText("Added 1 book.", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 3 }).first()).toHaveText(
       "Arriving book 1",

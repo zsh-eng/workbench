@@ -83,7 +83,7 @@ function arrivalOf(cover: Blob, step: (typeof STEPS)[number]): Arrival {
     existingCover: null,
     error: null,
     settled: false,
-    presented: false,
+    sheet: null,
     progress: { stage: step.stage, fraction: step.fraction },
     changedAt: performance.now(),
   };

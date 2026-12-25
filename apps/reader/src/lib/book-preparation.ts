@@ -4,7 +4,7 @@ import { DuplicateBookError } from "@/lib/book-import-errors";
 import {
   bookMaterializationTables,
   db,
-  getBookBySourceFileId,
+  lookupBookForImport,
   getBookFile,
   getBookMaterialization,
   getBookStructure,
@@ -41,9 +41,10 @@ export class BookRemovedError extends Error {
 }
 
 /** Inside a transaction over `db.books`: throws if the book has gone. */
-async function assertBookInLibrary(bookId: string, connection = db): Promise<Book> {
-  const current = await connection.books.get(bookId);
-  if (!current || current.isDeleted) throw new BookRemovedError(bookId);
+async function assertBookInLibrary(book: Book, connection = db): Promise<Book> {
+  const current = await connection.books.get(book.id);
+  if (!current || current.isDeleted || current.dateAdded !== book.dateAdded)
+    throw new BookRemovedError(book.id);
   return current;
 }
 
@@ -52,7 +53,7 @@ async function assertBookInLibrary(bookId: string, connection = db): Promise<Boo
  * open. The same operation handles an established client and a new download.
  */
 export async function prepareBook(book: Book, sourceBlob?: Blob): Promise<BookPreparationResult> {
-  const key = `${book.id}:${book.sourceFileId}`;
+  const key = `${book.id}:${book.sourceFileId}:${book.dateAdded}`;
   const pending = pendingPreparations.get(key);
   if (pending) return pending;
 
@@ -70,8 +71,9 @@ export async function prepareBook(book: Book, sourceBlob?: Blob): Promise<BookPr
 export async function prepareNewBook(
   parsedEpub: ParsedEPUB,
   source: IdentifiedFile,
+  removedDateAdded?: number,
 ): Promise<BookPreparationResult> {
-  return commitMaterialization(parsedEpub.book, parsedEpub, source);
+  return commitMaterialization(parsedEpub.book, parsedEpub, source, removedDateAdded);
 }
 
 async function prepareBookOnce(book: Book, sourceBlob?: Blob): Promise<BookPreparationResult> {
@@ -96,7 +98,7 @@ async function prepareBookOnce(book: Book, sourceBlob?: Blob): Promise<BookPrepa
     const expanded = await readExpandedStructure(book).catch(() => null);
     if (expanded) {
       await db.transaction("rw", [db.books, db.bookStructures], async (db) => {
-        await assertBookInLibrary(book.id, db);
+        await assertBookInLibrary(book, db);
         await putBookStructure(book, expanded, db);
       });
       return {
@@ -141,6 +143,7 @@ async function commitMaterialization(
   book: Book,
   parsedEpub: ParsedEPUB,
   source: IdentifiedFile | null,
+  removedDateAdded?: number,
 ): Promise<BookPreparationResult> {
   const cover = await prepareCover(book, parsedEpub.coverBlob);
   const writeBook = source !== null || !coversEqual(book.cover, cover.ref);
@@ -156,30 +159,48 @@ async function commitMaterialization(
   const stored = [source, cover.file].filter((file) => file !== null);
   // Files are locked only when this commit stores one: covers read them.
   const fileTables = stored.length ? [db.files, db.fileUploadOperations] : [];
-  await db.transaction("rw", [...fileTables, ...bookMaterializationTables()], async (db) => {
-    // The book can be removed or rated while its EPUB downloads.
-    if (!source) {
-      const current = await assertBookInLibrary(book.id, db);
-      preparedBook.rating = current.rating;
-    }
-    // Another tab may have added the same file since the caller looked.
-    const existing = source && (await getBookBySourceFileId(source.id, db));
-    if (existing)
-      throw new DuplicateBookError(
-        "A book with this file already exists in your library",
-        existing,
+  const historyTables =
+    removedDateAdded !== undefined ? [db.readingCheckpoints, db.readingSessions] : [];
+  await db.transaction(
+    "rw",
+    [...fileTables, ...historyTables, ...bookMaterializationTables()],
+    async (db) => {
+      // The book can be removed or rated while its EPUB downloads.
+      if (!source) {
+        const current = await assertBookInLibrary(book, db);
+        preparedBook.rating = current.rating;
+      }
+      // Another tab may have added the same file since the caller looked.
+      const previous = source && (await lookupBookForImport(source.id, db));
+      if (previous?.book)
+        throw new DuplicateBookError(
+          "A book with this file already exists in your library",
+          previous.book,
+        );
+      // A different copy was added and removed while parsing. Respect
+      // the newer removal instead of overwriting it with this import.
+      if (previous && (previous.id !== book.id || previous.dateAdded !== removedDateAdded))
+        throw new BookRemovedError(previous.id);
+      if (previous) {
+        // Older Readers could save once more after removal on unmount.
+        // Leave existing tombstones and their sync timestamps alone.
+        for (const table of [db.readingCheckpoints, db.readingSessions]) {
+          const rows = await table.byIndex("bookId", book.id);
+          await table.bulkDelete(rows.filter((row) => !row.isDeleted).map((row) => row.id));
+        }
+      }
+      for (const file of stored) await files.store(file, db);
+      await replaceBookMaterialization(
+        {
+          book: preparedBook,
+          bookFiles: parsedEpub.files,
+          recipeVersion: BOOK_MATERIALIZATION_RECIPE_VERSION,
+          writeBook,
+        },
+        db,
       );
-    for (const file of stored) await files.store(file, db);
-    await replaceBookMaterialization(
-      {
-        book: preparedBook,
-        bookFiles: parsedEpub.files,
-        recipeVersion: BOOK_MATERIALIZATION_RECIPE_VERSION,
-        writeBook,
-      },
-      db,
-    );
-  });
+    },
+  );
 
   return {
     book: preparedBook,

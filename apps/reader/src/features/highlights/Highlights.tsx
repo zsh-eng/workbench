@@ -1,3 +1,4 @@
+import { Miniature } from "@/components/Miniature";
 import { APP_PAGE_FRAME } from "@/components/app-header-styles";
 import { InkStrokes } from "@/components/InkStrokes";
 import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
@@ -488,7 +489,9 @@ function HighlightPage({
         )}
         {nothingYet && (
           <div className="py-24 text-center md:py-32">
-            <PrinterMark mark="quotes" selected className="mx-auto mb-5 w-14" />
+            <Miniature subject="highlights" className="mx-auto mb-4 size-28">
+              <PrinterMark mark="quotes" selected className="mx-auto mb-5 w-14" />
+            </Miniature>
             <p className="font-serif text-[26px] leading-tight md:text-[34px]">
               {bookId
                 ? book

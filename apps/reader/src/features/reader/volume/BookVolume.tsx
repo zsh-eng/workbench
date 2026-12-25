@@ -36,18 +36,30 @@ export function BookVolume({
   automatic: boolean;
 }) {
   const { url, error } = useFileUrl(book.cover?.fileId, { localOnly: true });
-  const night = isNightPaper(useReaderSettings().settings.theme);
   const [edition] = useState(() => bookEdition(book, highlights));
+  const waiting = !!book.cover?.fileId && !url && !error;
+  const binding = useBinding(waiting ? null : { ...edition, cover: url });
+  return (
+    <VolumeCanvas
+      binding={binding}
+      open={open}
+      initiallyOpen={open && !automatic}
+      delay={automatic && open ? 420 : 0}
+      className="reading-volume"
+      fallback={<span className="reading-volume" data-open={open || undefined} />}
+    />
+  );
+}
+
+export function useBinding(edition: Edition | null) {
+  const night = isNightPaper(useReaderSettings().settings.theme);
+  const { title, author, cover, passage, chapter } = edition ?? {};
   const [paint, setPaint] = useState<Awaited<ReturnType<typeof bind>>>();
   const [failed, setFailed] = useState(false);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const reduced = useReducedMotion();
-  const frame = useRef(open && !automatic ? lastFrame : 0);
-  const waiting = !!book.cover?.fileId && !url && !error;
   useEffect(() => {
-    if (waiting) return;
+    if (title === undefined || author === undefined) return;
     let active = true;
-    void bind({ ...edition, cover: url }, night)
+    void bind({ title, author, cover, passage, chapter }, night)
       .then((draw) => {
         if (active) setPaint(() => draw);
       })
@@ -57,38 +69,69 @@ export function BookVolume({
     return () => {
       active = false;
     };
-  }, [edition, night, url, waiting]);
+  }, [title, author, cover, passage, chapter, night]);
 
+  return { paint, failed };
+}
+
+export type Binding = ReturnType<typeof useBinding>;
+
+/** Play the same bound book in either direction, starting from its current pose. */
+export function VolumeCanvas({
+  binding: { paint, failed },
+  open,
+  initiallyOpen,
+  delay,
+  className,
+  fallback,
+  size = 192,
+  duration = 580,
+  openOffset = -4,
+}: {
+  binding: Binding;
+  open: boolean;
+  initiallyOpen: boolean;
+  delay: number;
+  className: string;
+  fallback: React.ReactNode;
+  size?: number;
+  duration?: number;
+  openOffset?: number;
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const reduced = useReducedMotion();
+  const frame = useRef(initiallyOpen ? lastFrame : 0);
   useLayoutEffect(() => {
     const node = canvas.current;
     if (!paint || !node) return;
     const from = frame.current,
       to = open ? lastFrame : 0;
-    const duration = reduced ? 0 : (580 * Math.abs(from - to)) / lastFrame;
-    const start = performance.now() + (automatic && open ? 420 : 0);
+    const travel = reduced ? 0 : (duration * Math.abs(from - to)) / lastFrame;
+    const start = performance.now() + delay;
     let id = 0,
       previous = -1;
     const draw = (now: number) => {
-      const t = duration ? Math.max(0, Math.min(1, (now - start) / duration)) : 1;
+      const t = travel ? Math.max(0, Math.min(1, (now - start) / travel)) : 1;
       frame.current = Math.round(from + (to - from) * t);
       if (previous !== frame.current) {
         previous = frame.current;
         paint(node, frame.current);
-        node.style.transform = "translateX(" + (-4 * frame.current) / lastFrame + "px)";
+        if (openOffset)
+          node.style.transform = "translateX(" + (openOffset * frame.current) / lastFrame + "px)";
       }
       if (t < 1) id = requestAnimationFrame(draw);
     };
     draw(performance.now());
     return () => cancelAnimationFrame(id);
-  }, [open, paint, automatic, reduced]);
-  if (failed && !paint) return <span className="reading-volume" data-open={open || undefined} />;
+  }, [open, paint, delay, duration, openOffset, reduced]);
+  if (failed && !paint) return fallback;
   return (
     <canvas
       ref={canvas}
-      className="reading-volume"
+      className={className}
       data-painted={paint ? "" : undefined}
-      width={192}
-      height={192}
+      width={size}
+      height={size}
     />
   );
 }

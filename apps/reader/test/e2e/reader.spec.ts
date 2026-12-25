@@ -5,6 +5,7 @@ import {
   openLocalBook,
   SAMPLE_BOOK_TITLE,
   test,
+  turnPastCover,
   waitForReaderReady,
 } from "./helpers/fixtures";
 
@@ -273,6 +274,7 @@ test.describe("Reader touch subscriptions", () => {
     localBook,
   }) => {
     await openLocalBook(page, localBook.id);
+    await turnPastCover(page);
     const current = page.locator('[data-reader-spread-layer="current"]');
     const beforeTap = await currentPages(page);
     let bounds = await current.boundingBox();

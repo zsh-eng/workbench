@@ -20,6 +20,7 @@ import { readerLocationFromSpread, type ReaderLocation } from "../reader-locatio
 
 interface UseReaderCheckpointControllerOptions {
   bookId?: string;
+  dateAdded?: number;
   spread: ResolvedSpread | null;
   /** Scroll mode's location; it replaces the spread while set. */
   location?: ReaderLocation | null;
@@ -44,6 +45,7 @@ interface UseReaderCheckpointControllerOptions {
  */
 export function useReaderCheckpointController({
   bookId,
+  dateAdded,
   spread,
   location: scrollLocation = null,
   isFullyPaginated,
@@ -63,46 +65,57 @@ export function useReaderCheckpointController({
     (checkpoint: Omit<ReadingCheckpoint, "id" | "deviceId">) => {
       const mutation = queryClient
         .getMutationCache()
-        .build<string, Error, Omit<ReadingCheckpoint, "id" | "deviceId">, void>(queryClient, {
-          mutationKey: [...readerCheckpointKeys.currentDevice(checkpoint.bookId), "save"],
-          // Scope serializes durable writes across Reader mounts. onMutate still
-          // runs immediately for each request, including requests waiting in scope.
-          scope: {
-            id: JSON.stringify(readerCheckpointKeys.currentDevice(checkpoint.bookId)),
+        .build<string | undefined, Error, Omit<ReadingCheckpoint, "id" | "deviceId">, void>(
+          queryClient,
+          {
+            mutationKey: [...readerCheckpointKeys.currentDevice(checkpoint.bookId), "save"],
+            // Scope serializes durable writes across Reader mounts. onMutate still
+            // runs immediately for each request, including requests waiting in scope.
+            scope: {
+              id: JSON.stringify(readerCheckpointKeys.currentDevice(checkpoint.bookId)),
+            },
+            networkMode: "always", // IndexedDB writes must also run while offline.
+            mutationFn: (value) => upsertCurrentDeviceReadingCheckpoint(value, dateAdded),
+            onMutate: (nextCheckpoint) => {
+              const queryKey = readerCheckpointKeys.currentDevice(nextCheckpoint.bookId);
+              const deviceId = getOrCreateDeviceId();
+              // Cancellation takes effect synchronously. Publish before yielding so a
+              // Reader opened in the same turn can capture the latest requested save.
+              void queryClient.cancelQueries({ queryKey, exact: true });
+              queryClient.setQueryData<ReaderCheckpointData>(queryKey, {
+                checkpoint: {
+                  ...nextCheckpoint,
+                  id: createReadingCheckpointId(nextCheckpoint.bookId, deviceId),
+                  deviceId,
+                },
+              });
+            },
+            onSuccess: (id, saved) => {
+              // Discard an optimistic exit save rejected by a book removal.
+              if (id === undefined)
+                queryClient.removeQueries({
+                  queryKey: readerCheckpointKeys.currentDevice(saved.bookId),
+                  exact: true,
+                });
+            },
+            onError: (error, failedCheckpoint) => {
+              // A storage failure must not discard the user's in-memory position.
+              // Allow the next periodic/lifecycle flush to retry the latest snapshot.
+              if (lastRequestedRef.current?.checkpoint === failedCheckpoint) {
+                lastRequestedRef.current = null;
+              }
+              console.error("Failed to save Reader checkpoint:", error);
+            },
+            onSettled: (_data, _error, settledCheckpoint) => {
+              if (lastRequestedRef.current?.checkpoint === settledCheckpoint) {
+                lastRequestedRef.current.pending = false;
+              }
+            },
           },
-          networkMode: "always", // IndexedDB writes must also run while offline.
-          mutationFn: upsertCurrentDeviceReadingCheckpoint,
-          onMutate: (nextCheckpoint) => {
-            const queryKey = readerCheckpointKeys.currentDevice(nextCheckpoint.bookId);
-            const deviceId = getOrCreateDeviceId();
-            // Cancellation takes effect synchronously. Publish before yielding so a
-            // Reader opened in the same turn can capture the latest requested save.
-            void queryClient.cancelQueries({ queryKey, exact: true });
-            queryClient.setQueryData<ReaderCheckpointData>(queryKey, {
-              checkpoint: {
-                ...nextCheckpoint,
-                id: createReadingCheckpointId(nextCheckpoint.bookId, deviceId),
-                deviceId,
-              },
-            });
-          },
-          onError: (error, failedCheckpoint) => {
-            // A storage failure must not discard the user's in-memory position.
-            // Allow the next periodic/lifecycle flush to retry the latest snapshot.
-            if (lastRequestedRef.current?.checkpoint === failedCheckpoint) {
-              lastRequestedRef.current = null;
-            }
-            console.error("Failed to save Reader checkpoint:", error);
-          },
-          onSettled: (_data, _error, settledCheckpoint) => {
-            if (lastRequestedRef.current?.checkpoint === settledCheckpoint) {
-              lastRequestedRef.current.pending = false;
-            }
-          },
-        });
+        );
       void mutation.execute(checkpoint).catch(() => undefined);
     },
-    [queryClient],
+    [queryClient, dateAdded],
   );
 
   const flushLatest = useCallback(

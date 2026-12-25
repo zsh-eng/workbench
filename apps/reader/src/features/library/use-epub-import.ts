@@ -5,6 +5,9 @@ import {
   preloadArrivals,
   preloadArrivingCover,
 } from "@/features/arrivals/LazyArrivingCover";
+import { IncomingJacketContext, type IncomingJacket } from "@/features/reader/volume/arrival";
+import { readerCheckpointKeys } from "@/features/reader/data/reader-cache/checkpoint-keys";
+import { bookKeys } from "@/hooks/use-book-loader";
 import { useCompactWindow } from "@/hooks/use-compact-window";
 import { useToast } from "@/hooks/use-toast";
 import { markEpubPreparationReady } from "@/hooks/use-epub-processor";
@@ -70,23 +73,36 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
   const [problems, setProblems] = useState<readonly ImportOutcome[] | null>(null);
   const [showProblems, setShowProblems] = useState(false);
   // The book that arrives on its own, in the sheet or the notice.
-  const [arrivalKey, setArrivalKey] = useState<string | null>(null);
+  const [singleBook, setSingleBook] = useState<{ key: string; jacket?: IncomingJacket } | null>(
+    null,
+  );
+  const arrivalKey = singleBook?.key ?? null;
   // The phone layout of the shared size classes: below 600 px one book
   // arrives in a sheet. The choice follows the window, also mid-arrival.
   const compact = useCompactWindow();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { toast } = useToast();
+  const { toast, dismiss } = useToast();
 
   // Each book stands in its place on the shelf as soon as it is ready,
   // also after Try again, not when the batch ends.
   useEffect(() => {
     const shelved = new Set<string>();
     return appArrivals.subscribe(() => {
-      for (const { bookId } of appArrivals.getSnapshot()) {
-        if (!bookId || shelved.has(bookId)) continue;
-        shelved.add(bookId);
-        void queryClient.invalidateQueries({ queryKey: ["books"] });
+      for (const { key, bookId } of appArrivals.getSnapshot()) {
+        if (!bookId || shelved.has(key)) continue;
+        shelved.add(key);
+        // A reimport reuses the ID. Drop the old position and any failed
+        // lookup before the Reader captures its initial page, also on retry.
+        for (const queryKey of [
+          bookKeys.detail(bookId),
+          readerCheckpointKeys.currentDevice(bookId),
+          readerCheckpointKeys.book(bookId),
+        ]) {
+          if (queryClient.getQueryState(queryKey))
+            queryClient.removeQueries({ queryKey, exact: true, type: "inactive" });
+        }
+        void queryClient.invalidateQueries({ queryKey: bookKeys.list() });
       }
     });
   }, [queryClient]);
@@ -107,24 +123,21 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      dismiss("book-removed");
       setIsProcessing(true);
       const arrivals = importBooks(epubFiles);
       // One file on its own arrives in a sheet or a notice; several fill
       // the grid, and a file that is not an EPUB is one of several, so the
       // toast says so.
       const single = allFiles.length === 1;
-      if (compact) preloadArrivals();
+      if (compact && single) preloadArrivals();
       else preloadArrivingCover();
       void navigate("/");
       if (single) {
-        // On a phone the place waits for the sheet from the first frame, so
-        // the grid does not draw the cover before the sheet takes it. On a
-        // wide window the place draws the book itself.
-        if (compact) appArrivals.present(arrivals.keys[0]!, true);
-        setArrivalKey(arrivals.keys[0]!);
+        setSingleBook({ key: arrivals.keys[0]! });
       } else if (!compact) {
         // A batch takes the place of the last book's notice.
-        setArrivalKey(null);
+        setSingleBook(null);
       }
 
       try {
@@ -194,7 +207,7 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
         setIsProcessing(false);
       }
     },
-    [compact, isProcessing, navigate, queryClient, toast],
+    [compact, dismiss, isProcessing, navigate, queryClient, toast],
   );
 
   const openFilePicker = useCallback(() => {
@@ -230,7 +243,11 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
         : {
             key: arrivalKey,
             arrivalKey,
-            onOpenBook: (bookId: string, title: string) => {
+            onOpenBook: (bookId: string, title: string, jacket?: IncomingJacket) => {
+              if (jacket)
+                setSingleBook((current) =>
+                  current?.key === arrivalKey ? { ...current, jacket } : current,
+                );
               enterReadingFullscreen();
               beginReaderTrace({
                 bookId,
@@ -241,10 +258,14 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
             },
             onChooseFile: openFilePicker,
             // A sheet or notice closing late leaves a newer book's open.
-            onDone: () => setArrivalKey((current) => (current === arrivalKey ? null : current)),
+            onDone: () =>
+              setSingleBook((current) => (current?.key === arrivalKey ? null : current)),
           },
     [arrivalKey, compact, navigate, openFilePicker],
   );
+
+  // Rotating out of compact mode during a flight must not reopen the sheet.
+  if (!compact && singleBook?.jacket) setSingleBook(null);
 
   const arrivalNotice = useMemo(
     () =>
@@ -264,7 +285,11 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
   return createElement(
     EpubImportContext.Provider,
     { value },
-    children,
+    createElement(
+      IncomingJacketContext.Provider,
+      { value: compact ? singleBook?.jacket : undefined },
+      children,
+    ),
     arrival && compact ? createElement(LazyArrivalSheet, arrival) : null,
     // The notice shows with the Library page; its book is kept here.
     arrival && !compact

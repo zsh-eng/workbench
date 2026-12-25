@@ -175,6 +175,7 @@ function dispatchClick(element: HTMLElement, clientX = 150) {
         cancelable: true,
         button: 0,
         clientX,
+        clientY: 80,
       }),
     );
   });

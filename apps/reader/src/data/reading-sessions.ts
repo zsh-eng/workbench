@@ -57,8 +57,18 @@ export async function createCurrentDeviceReadingSession(
 
 export async function updateCurrentDeviceReadingSession(
   session: CurrentDeviceReadingSessionInput,
-): Promise<string> {
+  expectedDateAdded?: number,
+): Promise<string | undefined> {
   const record = withCurrentDeviceReadingSession(session);
-  await db.readingSessions.put({ ...record, isDeleted: false });
-  return record.id;
+  return db.transaction("rw", [db.books, db.readingSessions], async (db) => {
+    // The Reader ends the session on unmount, including after removal.
+    const book = await db.books.get(record.bookId);
+    if (
+      book?.isDeleted ||
+      (expectedDateAdded !== undefined && book?.dateAdded !== expectedDateAdded)
+    )
+      return;
+    await db.readingSessions.put({ ...record, isDeleted: false });
+    return record.id;
+  });
 }

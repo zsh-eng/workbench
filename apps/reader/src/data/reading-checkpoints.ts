@@ -92,11 +92,21 @@ export async function getLatestReadingCheckpoints(): Promise<Map<string, Reading
 
 export async function upsertReadingCheckpoint(
   checkpoint: Omit<ReadingCheckpoint, "id" | "movedAt">,
-): Promise<string> {
+  expectedDateAdded?: number,
+): Promise<string | undefined> {
   const id = createReadingCheckpointId(checkpoint.bookId, checkpoint.deviceId);
   const scrollProgress = normalizeCheckpointScrollProgress(checkpoint.scrollProgress);
-  await db.transaction("rw", db.readingCheckpoints, async (db) => {
-    const saved = await db.readingCheckpoints.get(id);
+  return db.transaction("rw", [db.books, db.readingCheckpoints], async (db) => {
+    // Closing the Reader can flush a final position after Remove book.
+    const [book, saved] = await Promise.all([
+      db.books.get(checkpoint.bookId),
+      db.readingCheckpoints.get(id),
+    ]);
+    if (
+      book?.isDeleted ||
+      (expectedDateAdded !== undefined && book?.dateAdded !== expectedDateAdded)
+    )
+      return;
     const stayed =
       saved !== undefined &&
       isNotDeleted(saved) &&
@@ -113,15 +123,19 @@ export async function upsertReadingCheckpoint(
       movedAt,
       isDeleted: false,
     });
+    return id;
   });
-  return id;
 }
 
 export async function upsertCurrentDeviceReadingCheckpoint(
   checkpoint: Omit<ReadingCheckpoint, "id" | "deviceId" | "movedAt">,
-): Promise<string> {
-  return upsertReadingCheckpoint({
-    ...checkpoint,
-    deviceId: getOrCreateDeviceId(),
-  });
+  expectedDateAdded?: number,
+): Promise<string | undefined> {
+  return upsertReadingCheckpoint(
+    {
+      ...checkpoint,
+      deviceId: getOrCreateDeviceId(),
+    },
+    expectedDateAdded,
+  );
 }

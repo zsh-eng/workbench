@@ -6,7 +6,8 @@ import { useReaderSettings } from "@/hooks/use-reader-settings";
 import { ChapterImageStage } from "./ChapterLightbox";
 import { useDeviceClass } from "@workbench/elements/size-class";
 import { useToast } from "@/hooks/use-toast";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { IncomingJacketContext } from "./volume/arrival";
+import { useContext, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { isInteractiveTapTarget } from "./hooks/use-touch-spread-tap-nav";
 import { highlightNoteTarget } from "./note-locations";
@@ -63,6 +64,8 @@ import { useReaderSheetRequest } from "./hooks/use-reader-sheet-request";
 export function Reader() {
   const debugEnabled = useDebugEnabled();
   const { bookId } = useParams<{ bookId: string }>();
+  const incoming = useContext(IncomingJacketContext);
+  const jacket = incoming?.bookId === bookId ? incoming : undefined;
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   // `?font=` lays the book out in a reading font without saving it, for
@@ -406,6 +409,8 @@ export function Reader() {
   }
 
   const book = sessionState.book;
+  const showLoadingChrome = !displayReady && !jacket;
+  const incomingJacket = statusPrompt && !handoffPrompt ? jacket : undefined;
   const currentChapterEntry =
     sessionState.chapters.entries[
       sessionState.navigation.displayChapterIndex ?? sessionState.navigation.currentChapterIndex
@@ -464,7 +469,11 @@ export function Reader() {
     // The Reader never scrolls as a whole: `overflow-clip`, unlike hidden,
     // makes no scroll container, so bringing a sliding header, a hidden
     // footer or a focused control into view can't shift the page.
-    <div data-reader-root="" className="relative h-dvh overflow-clip overscroll-none bg-background">
+    <div
+      data-reader-root=""
+      data-reader-ready={displayReady ? bookId : undefined}
+      className="relative h-dvh overflow-clip overscroll-none bg-background"
+    >
       {displayReady && (
         <DisplayReadyCommitProbe
           key={bookId}
@@ -705,7 +714,7 @@ export function Reader() {
                     )
                   ))
                 }
-                chromeVisible={noteViewportHeight === null && (!displayReady || chromeVisible)}
+                chromeVisible={noteViewportHeight === null && (showLoadingChrome || chromeVisible)}
                 chromeSurfaceProps={chromeSurfaceProps}
                 bookTitle={book.title}
                 isMobile={isMobile}
@@ -739,8 +748,9 @@ export function Reader() {
                 }
               />
 
-              {/* Keep both chrome edges visible while pagination prepares. */}
+              {/* The arriving jacket owns the bottom edge during the first layout. */}
               <ReaderFooter
+                receivingJacket={!!incomingJacket}
                 suppressed={mobileAnnotationVisible}
                 pageStep={resolvedSpreadColumns}
                 pageIndicator={
@@ -755,7 +765,7 @@ export function Reader() {
                   />
                 }
                 isMobile={isMobile}
-                chromeVisible={noteViewportHeight === null && (!displayReady || chromeVisible)}
+                chromeVisible={noteViewportHeight === null && (showLoadingChrome || chromeVisible)}
                 chromeSurfaceProps={chromeSurfaceProps}
                 isContentsOpen={chromeState.activeReaderSheet === "contents"}
                 isContentsRequested={requestedSheet === "contents"}
@@ -799,6 +809,7 @@ export function Reader() {
                     />
                   ) : statusPrompt && (isMobile || statusPrompt.onUndo) ? (
                     <ReadingPrompt
+                      jacket={incomingJacket}
                       key={`${book.id}:${statusPrompt.targetStatus}`}
                       title={book.title}
                       book={book}

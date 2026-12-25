@@ -8,28 +8,19 @@ many at once. Every import goes this way (shipped 2026-11-09).
 
 ## The two moments
 
-- **One book** on a phone arrives in a sheet at the medium detent, over
-  the Library. The cover is large and comes in as ink, then the title, the
-  author and the number of chapters, then **Read now**. On a wider window
-  it arrives in its place in the grid, with a notice (below).
+- **One book** on a phone opens a confirmation sheet over the Library.
+  Tap the closed book or choose **Read now** to start reading.
+  A wider window shows a notice instead.
 - **Two or more books** arrive in the covers grid, each in its own place,
   under a raking light. There is no sheet.
 
 ### Why a sheet for one book
 
-One book is a moment you watch, so it gets room: the cover as tall as the
-medium detent allows, and words that a tile has no space for. On a
-390 × 844 phone the cover is 195 × 292 (a grid tile is 169 × 254); on a
-430 × 932 phone it is 227 × 341. On a 375 × 667 phone the detent leaves
-only 130 × 195, smaller than a tile. A larger cover needs a taller detent. A sheet is
-the right container and a full-screen overlay is not:
-
-- The Library stays in view above the sheet, so you see where the book is
-  going.
-- It closes the way every phone sheet closes: a swipe down or a press
-  above it. Closing early is never a loss.
-- It does not navigate. The book is still one thing in one place: its
-  place in the grid waits empty while the sheet shows it.
+The sheet fits its contents. Its centred book uses the same binding, paper,
+ribbon and cover proportions as the reading toast. The book is saved as
+soon as the import completes. The sheet shows it first. Home or the
+existing Library stays still behind the dimmed backdrop. A swipe down
+or a press above the sheet closes it at any time.
 
 The sheet is modal: the Library behind it is inert until it closes. That is
 the cost. It is small for one book, because the sheet closes in one
@@ -66,35 +57,37 @@ notice says what arrived (`ArrivalNotice.tsx`):
 
 ### One book, step by step
 
-| The import                                    | The sheet says         | The cover                                      | The words                                          |
-| --------------------------------------------- | ---------------------- | ---------------------------------------------- | -------------------------------------------------- |
-| File chosen                                   | Adding to your library | Paper, in the cover's place                    | The file name, muted                               |
-| Saving (hash, store, duplicate check)         | Adding to your library | Paper                                          | The file name, muted                               |
-| Reading (unzip, OPF, title, author, cover)    | Adding to your library | Paper until the cover is found                 | Title and author, as soon as they are read         |
-| Preparing (cover decode, resize, WebP, write) | Adding to your library | Ink drops bloom down the cover, grey to colour | "16 chapters", once the table of contents is known |
-| Ready                                         | In your library        | The plain cover                                | Read now becomes active                            |
-
-- **Read now** opens the book in the Reader. It replaces the "Open book"
-  toast action, which stays for the switch off.
-- **Closing the sheet** sends the cover down to its place in the grid in
-  460 ms, as a compositor transform. The place draws the book from the
-  same arrival state. The flying cover stays until the place has painted
-  the book (a frame on its canvas, or its images loaded; a second at
-  most), and then fades over it in 160 ms. It never fades over a blank
-  card.
-- **Closing early** does the same while the book is still arriving: the
-  place goes on drawing it in raking light from where the ink was, and it
-  is on the shelf when it is ready.
+- On a phone, the sheet enters with the saved book, title and finished
+  cover together. If preparation takes more than 650 ms, a small **Adding
+  to your library** sheet appears first. It expands when the book is ready.
+  Closing it lets the import finish on the shelf.
+- Reader uses the jacket edges to colour the binding. A book without a
+  jacket gets Reader's stamped pilcrow. If the binding fails or takes
+  more than 2.5 seconds after saving, the sheet uses the flat cover or
+  sets the title in type. The book can still open.
+- **In your library** enables the book and **Read now** together. Either
+  starts navigation immediately. The closed jacket shrinks into the
+  reading prompt over 440 ms. The first spread appears as soon as it is
+  ready. The jacket moves independently of pagination and never covers
+  the screen. It leaves after the prompt mounts and the motion ends,
+  with a 1.4 s limit if the book fails to open or no prompt appears.
+  This transition does not change reading status.
+- **Closing the sheet** gives the book its place in the Library. Visible
+  neighbours slide aside as the sheet leaves. A cover that wraps to the
+  next row fades in there. Reduce Motion skips the movement. An unfinished
+  import continues in the Library.
 - **The same book again** shows "Already in your library" with the copy
   you have, and Read now opens that copy. No place opens in the grid, and
   the Duplicate book dialog does not open.
-- **A failure** shows "Couldn’t add this book", a faded empty cover and
-  **Try again**. Closing the sheet does not fly an empty cover; the failed
-  place in the grid shows Try again and Dismiss.
+- **After removal**, importing the same EPUB writes a fresh book under
+  its original sync ID. The unique file index still holds that ID while
+  the book is deleted. Only the ID is reused.
+- **A failure** shows the reason and offers **Try again** for a retryable
+  error or **Choose another file** for an unsuitable file.
 - **A slow step** names itself in the detail line after 2.5 s ("Reading
   the book…").
-- With **Reduce Motion** the cover in the sheet uses the still look, and
-  closing it does not fly: the sheet goes and the place draws the book.
+- With **Reduce Motion**, the sheet shows the finished cover without
+  moving it into the prompt. The shelf uses the still look.
 
 ## What the grid says
 
@@ -137,7 +130,7 @@ black and white turns into the cover.
    it goes. In its pool the paper's surface stands up in a warm grazing
    light; behind it the colour is back. Chosen in review because it reads
    as light being turned on the book, which is the seed of the idea.
-2. **Ink (the sheet).** Three drops fall near the top of the cover and
+2. **Ink (comparison).** Three drops fall near the top of the cover and
    bloom down into blotting paper in soft lobes, dark inks a little ahead,
    with a pale bleed and a faint tide line, then dry to the cover's
    colour. It is too busy for a grid of five, and right for one large
@@ -166,10 +159,9 @@ Two looks are not shaders:
 - **Calm (CSS).** The black and white cover fades up when the book is read,
   and its colour fades up over it when it is ready. Opacity only, so the
   compositor does all of it. Weak devices and a lost context fall back to
-  this, in the grid and in the sheet.
+  this in the grid.
 - **Still.** With Reduce Motion on: paper, then one short cross-fade to the
-  cover when the book is ready. Nothing moves, in the grid or in the
-  sheet.
+  cover when the book is ready. The cover stays in place.
 
 **Not built: the spine sliding into a shelf.** The Library is a grid of
 covers, not a shelf of spines. EPUBs have no spine art, so the spine would
@@ -203,7 +195,13 @@ batch is that nothing moves.
 
 ## Performance
 
-- One WebGL2 context for every arriving cover, on an `OffscreenCanvas`.
+- On a phone, a single import uses a CSS fade in the grid. The file
+  picker starts decoding the paper and cloth images. The sheet warms
+  Reader and its pagination worker even on the first import from Home.
+  It prefetches the first chapter through the usual book cache.
+- The EPUB worker inflates the archive and transfers the extracted buffers.
+  This includes the many short entries that fflate handles synchronously.
+- Batch and wide-window imports share one WebGL2 context on an `OffscreenCanvas`.
   Each tile has its own canvas with a `bitmaprenderer` context and takes
   its frame with `transferToImageBitmap`, without a copy. The page scrolls
   on the compositor, and menus and focus rings stay above the cover.
@@ -220,27 +218,36 @@ batch is that nothing moves.
   saved, in idle time, not in the frame that shows the first cover.
 - The grid reads only where the places are. Each cover reads its own
   progress, so a step of one import re-renders one tile, not the shelf.
-- One book can have more than one view: the sheet's cover, the flying
-  cover and the grid place. The engine keeps one state for each book and
-  advances it once a frame; each view keeps only what it last drew and
-  whether it was told the book is at rest. So the ink in the sheet and the
-  light in the grid show the same progress, and a place that appears after
-  the book came to rest still settles.
-- A book that finished while no view was on screen arrives at rest. A
-  book the sheet shows counts as seen from its first frame, before the
-  sheet's view reports that it is on screen, so its ink always plays.
-- The sheet and the flight are a lazy chunk. With the switch on it loads
-  when the file picker opens (or when a drop starts an import), so it is
-  ready before the files are. A loaded chunk renders at once: `React.lazy`
-  suspends on its first render even then, and React holds the fallback
-  for up to 300 ms, which left a blank card under the landing cover. The
-  flight is a WAAPI transform, so the compositor carries it through a
-  main-thread stall, and while it flies it is the book's only drawing.
+- The engine keeps the shelf drawing across tile remounts. Books that
+  finish off screen appear at rest.
+- Opening the picker preloads the drawing and, on phones, the sheet.
+  The sheet uses its own canvas and the same import record as the shelf.
 - An empty Library waits for its first book until that book settles on
   the shelf, not only until the import writes it, so "Your library is
   empty" does not come back while the Library reads its books.
 
-### Measured
+### Measuring a single import
+
+Run from the repository root against the warm e2e server. Each run starts
+with a fresh signed-out library. Set `READER_IMPORT_EPUB` to use a local
+file in place of the sample. Set `READER_TAP_IMMEDIATELY=1` to tap as soon
+as the sheet settles. The default waits 1.6 seconds to include the idle
+prefetch. Keep the trace local.
+
+```sh
+bun run heavy bun run kit time / --before apps/reader/test/e2e/kit/signed-out.ts \
+  --steps apps/reader/test/e2e/kit/open-arrival.ts --runs 1 --warmup 0 \
+  --throttle 4 --trace /tmp/arrival.json
+bun run kit frames /tmp/arrival.json
+```
+
+The import ends when the book is ready and a frame shows the painted
+binding. The reveal window covers the next 1.2 seconds. The read interval
+starts at the click and ends after the Reader reports its page ready and
+both the sheet and the moving jacket have gone. The prompt can stay
+visible while reading.
+
+### Historical grid measurements
 
 Chromium on an M1 Pro (Metal), production build, 390 × 844 at 3×, CPU
 slowed with DevTools throttling. rAF runs at 120 Hz here (8.3 ms frames).
@@ -284,6 +291,9 @@ the GPU on an iPhone. The worst case is four covers on screen at 2×, about
 0.7 megapixels a frame of a short fragment shader; living covers draw more
 than that on the same phones.
 
+Historical measurements for the former ink sheet and closing flight
+follow. They do not measure the current miniature.
+
 Round two, the same machine and build, 120 Hz rAF, two runs each (the
 sheet after its cover grew to fill the detent; the batch three runs).
 "Sheet arrival" is one real import into the sheet, from the press to rest.
@@ -309,16 +319,6 @@ other runs stayed near 0.5 ms, and the median is far under the 4 ms
 budget. At 6× the flight's longest frame is one task when the press is
 released; the flight itself does not stop, because it is a compositor
 transform.
-
-## Known issues
-
-- **A small book can be ready before the sheet is up.** The sheet's code
-  now loads when the file picker opens, and the book is the sheet's from
-  the first frame, so the ink still plays (at its minimum pace) and the
-  grid never draws the cover first. But at 4× CPU a 200 KB EPUB is ready
-  within about 0.3 s, so the sheet comes up already saying "In your
-  library" while the ink finishes. That is true, and Read now works at
-  once.
 
 ## The first attempt, and what it taught
 
@@ -354,9 +354,12 @@ inside that place, follows the real work, and stops when it is done.
   `importBooks(files)` starts a batch.
 - `src/features/arrivals/`: the store that joins records and jobs, the
   tiles, the covers, and the engine and shaders.
-- `src/features/arrivals/ArrivalSheet.tsx`: the one-book sheet, Read now
-  and the flight to the grid. `ArrivalRecords.present(key)` keeps a book's
-  grid place empty, and alive after its batch, while the sheet shows it.
+- `src/features/arrivals/ArrivalSheet.tsx` shows the phone confirmation.
+  `ArrivalRecords.present(key, true)` holds its record after the batch ends.
+- `src/features/arrivals/JacketFlight.tsx` copies the painted cover once
+  and moves it with a transform. The reading prompt reuses the binding
+  from `src/features/reader/volume/BookVolume.tsx`. Only an open book
+  needs the printed page textures.
 - `src/features/arrivals/ArrivalNotice.tsx`: the one-book notice on a wide
   window. It holds no place: the grid draws the book.
 - `src/features/library/use-epub-import.ts`: an import goes through

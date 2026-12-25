@@ -9,11 +9,11 @@ import { QUIET_HISTORY, updateHistoryPresentation } from "../history-presentatio
 /** A book-scoped controller. Worker results update it directly, before React
  * can batch renders, so intermediate confirmed jumps are not lost.
  */
-export function useReaderJumpHistory(bookId: string, sourceFileId: string) {
+export function useReaderJumpHistory(bookId: string, sourceFileId: string, dateAdded?: number) {
   const owner = useMemo(() => {
     let initial = EMPTY_READER_HISTORY;
     try {
-      initial = loadReaderJumpHistory(getRuntimeStorage(), bookId, sourceFileId);
+      initial = loadReaderJumpHistory(getRuntimeStorage(), bookId, sourceFileId, dateAdded);
     } catch {
       /* Storage can be unavailable; navigation still works in memory. */
     }
@@ -53,14 +53,14 @@ export function useReaderJumpHistory(bookId: string, sourceFileId: string) {
         snapshot = { history: next, presentation };
         if (next !== previous)
           try {
-            saveReaderJumpHistory(getRuntimeStorage(), bookId, sourceFileId, next);
+            saveReaderJumpHistory(getRuntimeStorage(), bookId, sourceFileId, next, dateAdded);
           } catch (error) {
             console.warn("Could not save Reader jump history", error);
           }
         notify();
       },
     };
-  }, [bookId, sourceFileId]);
+  }, [bookId, sourceFileId, dateAdded]);
   const snapshot = useSyncExternalStore(owner.subscribe, owner.getSnapshot);
   const select = useCallback(
     (

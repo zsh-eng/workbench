@@ -1,0 +1,50 @@
+.miniature {
+  display: block;
+  flex: none;
+  overflow: clip;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px #0002) drop-shadow(0 4px 3px #0002);
+}
+
+/* Six columns and six rows of Cycles poses. Rest on the final pose,
+   including when motion is reduced. Start only once the sheet is ready. */
+.miniature img {
+  max-width: none;
+  width: 600%;
+  height: 600%;
+  visibility: hidden;
+  transform: translateX(calc(-500% / 6));
+  translate: 0 calc(-500% / 6);
+}
+.miniature img[data-ready] {
+  visibility: visible;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .miniature {
+    --sweep: 900ms;
+  }
+  .miniature[data-miniature="sessions"] {
+    --sweep: 1200ms;
+  }
+  .miniature img[data-ready] {
+    animation:
+      miniature-column calc(var(--sweep) / 6) steps(6) 6,
+      miniature-row var(--sweep) steps(6);
+  }
+}
+@keyframes miniature-column {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes miniature-row {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 -100%;
+  }
+}

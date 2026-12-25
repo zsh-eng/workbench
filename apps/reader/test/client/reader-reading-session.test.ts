@@ -180,6 +180,7 @@ describe("useReaderReadingSession", () => {
     renderHook(() =>
       useReaderReadingSession({
         bookId: "book-1",
+        dateAdded: 42,
         spread: makeSpread({ intent: { kind: "preview", source: "scrubber" } }),
       }),
     );
@@ -194,6 +195,7 @@ describe("useReaderReadingSession", () => {
     renderHook(() =>
       useReaderReadingSession({
         bookId: "book-1",
+        dateAdded: 42,
         spread: makeSpread({
           intent: { kind: "restore" },
           chapterIndex: 3,
@@ -216,6 +218,7 @@ describe("useReaderReadingSession", () => {
         endSpineIndex: 3,
         endScrollProgress: 50,
       }),
+      42,
     );
 
     wait(CHECKPOINT_MS);
@@ -225,7 +228,7 @@ describe("useReaderReadingSession", () => {
 
   it("counts browser input and page turns, and discards a quiet stretch longer than the gap", async () => {
     const { rerender } = renderHook(
-      ({ spread }) => useReaderReadingSession({ bookId: "book-1", spread }),
+      ({ spread }) => useReaderReadingSession({ bookId: "book-1", dateAdded: 42, spread }),
       { initialProps: { spread: makeSpread({ intent: { kind: "restore" } }) } },
     );
     await flushReactWork();
@@ -237,6 +240,7 @@ describe("useReaderReadingSession", () => {
     await flushReactWork();
     expect(mockedUpdateSession).toHaveBeenLastCalledWith(
       expect.objectContaining({ activeMs: 60_000, lastActiveAt: Date.now() }),
+      42,
     );
 
     // A page turn after eleven quiet minutes counts nothing, but moves the end.
@@ -253,6 +257,7 @@ describe("useReaderReadingSession", () => {
         startSpineIndex: 2,
         endSpineIndex: 5,
       }),
+      42,
     );
   });
 
@@ -260,6 +265,7 @@ describe("useReaderReadingSession", () => {
     const { unmount } = renderHook(() =>
       useReaderReadingSession({
         bookId: "book-1",
+        dateAdded: 42,
         spread: makeSpread({ intent: { kind: "restore" } }),
       }),
     );
@@ -274,6 +280,7 @@ describe("useReaderReadingSession", () => {
 
     expect(mockedUpdateSession).toHaveBeenLastCalledWith(
       expect.objectContaining({ endedAt: null, activeMs: 60_000 }),
+      42,
     );
 
     unmount();
@@ -281,13 +288,14 @@ describe("useReaderReadingSession", () => {
 
     expect(mockedUpdateSession).toHaveBeenLastCalledWith(
       expect.objectContaining({ endedAt: Date.now(), activeMs: 60_000 }),
+      42,
     );
   });
 
   it("keeps each mounted reader's rows apart", async () => {
     const spread = makeSpread({ intent: { kind: "restore" } });
-    renderHook(() => useReaderReadingSession({ bookId: "book-1", spread }));
-    renderHook(() => useReaderReadingSession({ bookId: "book-1", spread }));
+    renderHook(() => useReaderReadingSession({ bookId: "book-1", dateAdded: 42, spread }));
+    renderHook(() => useReaderReadingSession({ bookId: "book-1", dateAdded: 42, spread }));
     await flushReactWork();
 
     const rows = mockedUpdateSession.mock.calls.map(([row]) => row);

@@ -1,5 +1,6 @@
 import * as cache from "@/features/reader/data/reader-cache/cache";
-import { epubPreparationKeys } from "@/hooks/use-epub-processor";
+import { bookKeys } from "@/hooks/use-book-loader";
+import { epubPreparationKeys, markEpubPreparationReady } from "@/hooks/use-epub-processor";
 import { prefetchReaderBook } from "@/features/reader/data/reader-cache/prefetch";
 import type { ReaderDecoratedChapterArtifact } from "@/features/reader/data/chapter-content-pipeline";
 import { useReaderChapterContent } from "@/features/reader/hooks/use-reader-chapter-content";
@@ -69,6 +70,14 @@ it("keeps an offline preparation error in the query without rejecting hover pref
   await expect(prefetchReaderBook(client, book)).resolves.toBeUndefined();
   expect(client.getQueryState(epubPreparationKeys.book(book))?.status).toBe("error");
   expect(client.getQueriesData({ queryKey: ["readerChapterArtifact"] })).toHaveLength(0);
+});
+
+it("prefetches the new import even if a previous copy was prepared here", async () => {
+  markEpubPreparationReady(client, { ...book, dateAdded: 0 });
+  await prefetchReaderBook(client, book);
+  expect(client.getQueryData(bookKeys.detail(book.id))).toMatchObject({
+    dateAdded: book.dateAdded,
+  });
 });
 
 it.each([

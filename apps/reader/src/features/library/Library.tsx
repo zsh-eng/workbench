@@ -30,6 +30,7 @@ import { preloadReader } from "@/features/reader/load-reader";
 import { Home } from "@/features/home/Home";
 import { EmptyLibrary } from "./EmptyLibrary";
 import { useAuth } from "@/hooks/use-auth";
+import { useArrivalPlaces } from "@/features/arrivals/arrival-store";
 import { useBooksWithStatuses } from "@/hooks/use-books-with-statuses";
 import { useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
 import { useLocalBookPreparationRepair } from "@/hooks/use-local-book-preparation-repair";
@@ -77,6 +78,7 @@ import {
   type LibrarySort,
   type LibraryViewPreferences,
 } from "./library-view";
+import { useShelfInsertion } from "./use-shelf-insertion";
 import { useEpubImport } from "./use-epub-import";
 import {
   ArrivalTile,
@@ -194,7 +196,14 @@ function useFileDrop(importFiles: (files: FileList) => Promise<unknown>) {
  * page that the answer most often asks for.
  */
 export function Library() {
-  const { data } = useBooksWithStatuses();
+  const { data: library } = useBooksWithStatuses();
+  // Import commits immediately. Let the phone sheet show the new book
+  // alone until dismissal, keeping Home, list and grid in their old places.
+  const held = useArrivalPlaces().find((place) => place.inSheet && !place.duplicate)?.sourceFileId;
+  const data = useMemo(() => {
+    if (!library || !held) return library;
+    return { ...library, books: library.books.filter((book) => book.sourceFileId !== held) };
+  }, [library, held]);
   const arriving = usePendingArrivalCount();
   const unfinished = useRestoreUnfinished();
   const { status: authStatus } = useAuth();
@@ -205,7 +214,7 @@ export function Library() {
     (authStatus === "unknown" && !syncService.controller.signingIn());
   const showHome =
     data !== undefined && data.books.length === 0 && arriving === 0 && !unfinished && visitor;
-  if (!showHome) return <LibraryPage />;
+  if (!showHome) return <LibraryPage data={data} holdingBook={!!held} />;
   return (
     <div className="min-h-full bg-background" {...drop.target}>
       <Home onOpenBook={openFilePicker} importing={isProcessing} />
@@ -220,14 +229,20 @@ export function Library() {
  * shows once. Search turns the page title into the query and narrows the
  * page in place: press the button, /, Cmd-F, or start typing.
  */
-function LibraryPage() {
+function LibraryPage({
+  data,
+  holdingBook,
+}: {
+  data: ReturnType<typeof useBooksWithStatuses>["data"];
+  holdingBook: boolean;
+}) {
+  const shelf = useShelfInsertion(holdingBook);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { settings } = useReaderSettings();
   const { importFiles, isProcessing, openFilePicker, arrivalNotice } = useEpubImport();
   const { deleteBook } = useSync();
-  const { data } = useBooksWithStatuses();
   const debugEnabled = useDebugEnabled();
   const drop = useFileDrop(importFiles);
 
@@ -385,7 +400,7 @@ function LibraryPage() {
   const handleRemove = useCallback(
     async (bookId: string) => {
       await deleteBook(bookId);
-      toast({ message: "Removed book from library." });
+      toast({ id: "book-removed", message: "Removed book from library." });
     },
     [deleteBook, toast],
   );
@@ -626,7 +641,10 @@ function LibraryPage() {
                         : "No books here. Change a book’s status from its menu to file it here."}
                   </p>
                 ) : view.layout === "covers" ? (
-                  <ul className="grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 md:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] md:gap-x-8">
+                  <ul
+                    ref={shelf}
+                    className="grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 md:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] md:gap-x-8"
+                  >
                     {gridItems.map((item) =>
                       "book" in item ? (
                         <BookTile key={item.book.id} {...bookProps(item.book)} />
@@ -636,7 +654,7 @@ function LibraryPage() {
                     )}
                   </ul>
                 ) : (
-                  <ul>
+                  <ul ref={shelf}>
                     {shown.map((book) => (
                       <BookRow
                         key={book.id}

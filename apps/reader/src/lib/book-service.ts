@@ -1,7 +1,7 @@
 import { asBookImportError, BookImportError, DuplicateBookError } from "@/lib/book-import-errors";
 import { prepareBook, prepareNewBook } from "@/lib/book-preparation";
 import type { Book } from "@/lib/db";
-import { getBookBySourceFileId } from "@/lib/db";
+import { lookupBookForImport } from "@/lib/db";
 import { parseEPUB } from "@/lib/epub-parser";
 import { files, type FileId } from "@/lib/files";
 
@@ -48,11 +48,11 @@ export async function addBookFromFile(file: File, options: AddBookOptions = {}):
     const source = await files.identify(file, {
       mediaType: "application/epub+zip",
     });
-    const existingBook = await getBookBySourceFileId(source.id);
-    if (existingBook) {
+    const previous = await lookupBookForImport(source.id);
+    if (previous?.book) {
       // The bytes belong to a book you have: keep them, and it opens here.
       await files.store(source);
-      const prepared = await prepareBook(existingBook, file);
+      const prepared = await prepareBook(previous.book, file);
       throw new DuplicateBookError(
         "A book with this file already exists in your library",
         prepared.book,
@@ -62,10 +62,14 @@ export async function addBookFromFile(file: File, options: AddBookOptions = {}):
     options.onStep?.({ stage: "reading", sourceFileId: source.id });
     const parsedEpub = await parseEPUB(file, {
       sourceFileId: source.id,
+      bookId: previous?.id,
       fileName: file.name,
     });
     if (options.dateAdded !== undefined) parsedEpub.book.dateAdded = options.dateAdded;
 
+    // Even two imports in the same millisecond need distinct identities.
+    if (previous)
+      parsedEpub.book.dateAdded = Math.max(parsedEpub.book.dateAdded, previous.dateAdded + 1);
     options.onStep?.({
       stage: "preparing",
       sourceFileId: source.id,
@@ -74,7 +78,7 @@ export async function addBookFromFile(file: File, options: AddBookOptions = {}):
       cover: parsedEpub.coverBlob ?? null,
       chapters: parsedEpub.book.toc.length || null,
     });
-    const prepared = await prepareNewBook(parsedEpub, source);
+    const prepared = await prepareNewBook(parsedEpub, source, previous?.dateAdded);
     return prepared.book;
   } catch (error) {
     if (error instanceof DuplicateBookError) throw error;

@@ -599,12 +599,10 @@ export function BookTile({
             )}
           />
         </span>
-        <h3 className="mt-3 line-clamp-2 font-serif text-[15.5px] leading-[1.18] font-normal">
+        <h3 className="mt-2 line-clamp-2 font-serif text-[15.5px] leading-[1.36] font-normal">
           {book.title}
         </h3>
-        <span className="mt-0.5 block truncate text-[12px] text-muted-foreground">
-          {book.author}
-        </span>
+        <span className="block truncate text-[12px] text-muted-foreground">{book.author}</span>
         <RatingMark rating={book.rating} />
       </BookLink>
       <LibraryCoverActivity

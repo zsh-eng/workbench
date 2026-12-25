@@ -71,7 +71,7 @@ export function ReaderBookActionsSheet({
 
   const confirmRemove = async () => {
     await deleteBook(book.id);
-    toast({ message: "Removed book from library." });
+    toast({ id: "book-removed", message: "Removed book from library." });
     void navigate("/");
   };
 

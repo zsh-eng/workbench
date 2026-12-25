@@ -38,7 +38,7 @@ export interface ArrivingCoverProps {
 /** Covers decoded once, so a cover that moves to another tile shows at once. */
 const decodedUrls = new Set<string>();
 
-export function useDecoded(url: string | null): boolean {
+function useDecoded(url: string | null): boolean {
   const [decoded, setDecoded] = useState<string | null>(null);
   useEffect(() => {
     if (!url || decodedUrls.has(url)) return;
@@ -76,18 +76,6 @@ function useEngineAvailable(): boolean {
 }
 
 /**
- * Whether an arriving cover shows a whole picture: its drawing has a frame,
- * or, without one, its images have loaded. Type needs nothing to load.
- */
-export function arrivalPainted(cover: Element): boolean {
-  const canvas = cover.querySelector("canvas[data-arrival-canvas]");
-  if (canvas) return canvas.hasAttribute("data-arrival-painted");
-  return [...cover.querySelectorAll("img")].every(
-    (image) => image.complete && image.naturalWidth > 0,
-  );
-}
-
-/**
  * A book's cover while it arrives: paper while the file is saved and read,
  * then the chosen look, in step with the import, then the plain cover.
  * With reduced motion the paper simply gives way to the cover.
@@ -108,7 +96,6 @@ export function ArrivingCover(props: ArrivingCoverProps) {
   return (
     <span
       data-arrival={arrival.progress.stage}
-      data-arrival-key={arrival.key}
       data-arrival-look={look}
       className={cn("relative block overflow-hidden bg-secondary", className)}
     >
@@ -154,7 +141,6 @@ function ShaderArrival(props: ArrivingCoverProps & { look: ArrivalDirection }) {
     changedAt: arrival.changedAt,
     cover: arrival.cover,
     relief,
-    watched: arrival.presented,
   });
   useLayoutEffect(() => {
     input.current = {
@@ -162,7 +148,6 @@ function ShaderArrival(props: ArrivingCoverProps & { look: ArrivalDirection }) {
       changedAt: arrival.changedAt,
       cover: arrival.cover,
       relief,
-      watched: arrival.presented,
     };
   });
   useLayoutEffect(() => {
