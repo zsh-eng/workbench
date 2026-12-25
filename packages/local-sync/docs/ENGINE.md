@@ -119,21 +119,28 @@ a reproducible benchmark for those figures.
 offers file primitives, including synchronous worker access. It leaves the
 database responsible for indexes, atomic commits and recovery.
 
-Keep Dexie for now. Measure where costs come from before changing the store.
-For an OPFS experiment, implement the same adapter contract in a worker.
-Test 1k, 10k and 100k keys with empty, sparse and dense outboxes, sparse
-multi-key reads, 500-row pages, one-row edits, large values, cold start,
-several tabs, interrupted checkpoints and quota exhaustion. Include the cost
-of copying values between worker and UI. Shadow a disposable copy first,
-compare exact rows and tombstones, test restore and rollback. The existing
-outbox stays authoritative through any experiment.
+Keep IndexedDB. The [matched browser trials](WB_QUERIES.md) compared
+the same index on both stores. The OPFS pilot and CLI verifier were retired.
+Use the [Reader comparison](READER_BENCH.md) for import and sync timings.
 
-### Reproduce the storage comparison
+### Outbox lookups during restore
 
-On a page with more than one row, [the Dexie adapter](../src/dexie/storage.ts)
-reads at most one outbox key. If empty it skips all per-row conflict reads.
-Otherwise it still uses `bulkGet`. The probe, conflict checks and puts share
-one read/write transaction. A single row goes straight to its normal lookup.
+[The Dexie adapter](../src/dexie/storage.ts) reads at most one page of
+outbox keys. If the result is shorter than the page, it contains every
+pending key. Only matches need value reads. Otherwise the adapter checks
+every incoming key. A single row goes straight to its normal lookup. The
+probe, conflict checks and puts share one read/write transaction.
+
+[The adapter test](../test/dexie.test.ts) checks 500 incoming rows with
+0, 1, 2, 500 and 501 pending keys. With one competing edit and one
+unrelated edit, one value is fetched. A full probe still reads all 500
+values by key. These are request counts, not elapsed times.
+
+### Previous empty-outbox optimization
+
+The following measurements compared the original per-key reads with a
+one-key probe that skipped value reads only for an empty outbox. They
+predate the intersection check.
 
 Local headless browser sample, 500 synthetic notes with 400-character bodies,
 40 timed pages per adapter per browser and condition. The

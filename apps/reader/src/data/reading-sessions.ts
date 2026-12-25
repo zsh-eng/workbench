@@ -36,11 +36,9 @@ export interface ReadingSession extends ReaderSessionRow {
 export async function getBookReadingSessions(
   bookId: string,
 ): Promise<ReadingSession[]> {
-  return db.readingSessions
-    .where("bookId")
-    .equals(bookId)
-    .filter(isNotDeleted)
-    .toArray();
+  return (
+    await db.readingSessions.where("bookId").equals(bookId).toArray()
+  ).filter(isNotDeleted);
 }
 
 type CurrentDeviceReadingSessionInput = Omit<ReadingSession, "deviceId">;

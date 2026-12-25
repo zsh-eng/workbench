@@ -73,11 +73,9 @@ export async function getCurrentDeviceReadingCheckpoint(
 export async function getReadingCheckpointsForBook(
   bookId: string,
 ): Promise<ReadingCheckpoint[]> {
-  return db.readingCheckpoints
-    .where("bookId")
-    .equals(bookId)
-    .filter(isNotDeleted)
-    .toArray();
+  return (
+    await db.readingCheckpoints.where("bookId").equals(bookId).toArray()
+  ).filter(isNotDeleted);
 }
 
 /**

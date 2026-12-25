@@ -7,7 +7,7 @@ import { ReviewChart } from "@/components/stats/review-chart";
 import { TimeBarChart } from "@/components/stats/time-bar-chart";
 import { useState } from "react";
 import type { FrameSpecimenProps } from "./selection";
-import { sampleReviewLogs } from "./stats-fixture";
+import { sampleReviewLogs, sampleDays } from "./stats-fixture";
 
 const DAYS: Record<string, number> = { quarter: 90, week: 7, none: 0 };
 
@@ -17,20 +17,22 @@ const DAYS: Record<string, number> = { quarter: 90, week: 7, none: 0 };
  * route's classes.
  */
 export function StatsSpecimen({ state }: FrameSpecimenProps) {
-  const [reviewLogs] = useState(() => sampleReviewLogs(DAYS[state] ?? 90));
+  const [days] = useState(() =>
+    sampleDays(sampleReviewLogs(DAYS[state] ?? 90)),
+  );
   return (
     <div className="min-h-svh bg-muted px-2 pt-20 pb-12 dark:bg-background md:px-0 md:pt-8">
       <div className="mx-auto flex h-full w-full flex-col gap-2 pb-6 md:px-24 xl:w-2/3">
-        {reviewLogs.length > 0 ? (
+        {days.length > 0 ? (
           <>
-            <BasicStats reviewLogs={reviewLogs} />
-            <Heatmap reviewLogs={reviewLogs} />
-            <TimeBarChart reviewLogs={reviewLogs} />
+            <BasicStats days={days} />
+            <Heatmap days={days} />
+            <TimeBarChart days={days} />
             <div className="flex w-full flex-col gap-2 sm:flex-row">
-              <RatingPieChart reviewLogs={reviewLogs} />
-              <TimeOfDayChart reviewLogs={reviewLogs} />
+              <RatingPieChart days={days} />
+              <TimeOfDayChart days={days} />
             </div>
-            <ReviewChart reviewLogs={reviewLogs} />
+            <ReviewChart days={days} />
           </>
         ) : (
           <EmptyStats />

@@ -7,6 +7,9 @@ client receives its own storage adapter, transport, and durable state store.
 [Engine decisions and evidence](docs/ENGINE.md) covers the request budget,
 IndexedDB benchmark, connection plan and deterministic fault replay.
 
+See the [storage and sync model](docs/MODEL.md), [account proposal](docs/PRODUCT.md)
+and [browser storage decision](docs/WB_QUERIES.md).
+
 ## Entry points
 
 | Import                      | Responsibility                                   | Additional peers              |

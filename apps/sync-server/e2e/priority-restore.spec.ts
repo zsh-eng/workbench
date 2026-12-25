@@ -106,7 +106,9 @@ test("a new device shows the books from the priority pull, and a delete in the f
 
   const page = await context.newPage();
   await page.goto(app);
-  for (const title of BOOKS) await expect(bookLink(page, title)).toBeVisible();
+  // Include cold Vite module loading. The full pull remains held.
+  for (const title of BOOKS)
+    await expect(bookLink(page, title)).toBeVisible({ timeout: 15_000 });
   // The books are on screen while the full pull has not started to commit,
   // and the restore island says the restore goes on.
   expect(await syncState(page)).toMatchObject({
@@ -114,7 +116,9 @@ test("a new device shows the books from the priority pull, and a delete in the f
     bootstrapped: false,
   });
   const island = page.locator(".ba-island-slot");
-  await expect(island.getByRole("status")).toHaveText("Restoring your library…");
+  await expect(island.getByRole("status")).toHaveText(
+    "Restoring your library…",
+  );
   await expect(page.locator(".ba-island")).toHaveText(
     /^Restoring library\s*3 books$/,
   );
@@ -123,7 +127,9 @@ test("a new device shows the books from the priority pull, and a delete in the f
   await account.deleteBook(2);
   release();
   await expect
-    .poll(async () => (await syncState(page))?.bootstrapped, { timeout: 30_000 })
+    .poll(async () => (await syncState(page))?.bootstrapped, {
+      timeout: 30_000,
+    })
     .toBe(true);
   await expect(bookLink(page, "Cedar")).toHaveCount(0);
   await expect(bookLink(page, "Alder")).toBeVisible();
@@ -158,7 +164,10 @@ test("a server without the prefix filter restores with a plain pull", async ({
     await route.fulfill({
       status: 400,
       contentType: "application/json",
-      headers: { "Access-Control-Allow-Origin": app, "Access-Control-Allow-Credentials": "true" },
+      headers: {
+        "Access-Control-Allow-Origin": app,
+        "Access-Control-Allow-Credentials": "true",
+      },
       body: '{"success":false}',
     });
   });
@@ -166,7 +175,9 @@ test("a server without the prefix filter restores with a plain pull", async ({
   await page.goto(app);
   for (const title of BOOKS) await expect(bookLink(page, title)).toBeVisible();
   await expect
-    .poll(async () => (await syncState(page))?.bootstrapped, { timeout: 30_000 })
+    .poll(async () => (await syncState(page))?.bootstrapped, {
+      timeout: 30_000,
+    })
     .toBe(true);
   expect(refused).toBe(1);
   await context.close();

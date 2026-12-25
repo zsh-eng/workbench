@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Label, Pie, PieChart } from "recharts";
-import { Rating, ReviewLog } from "ts-fsrs";
+import type { ReviewDay } from "@/lib/db/review-stats";
 
 import {
   Card,
@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/chart";
 
 interface RatingPieChartProps {
-  reviewLogs: ReviewLog[];
+  days: ReviewDay[];
 }
 
 const chartConfig = {
@@ -46,14 +46,13 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
-export function RatingPieChart({ reviewLogs }: RatingPieChartProps) {
+export function RatingPieChart({ days }: RatingPieChartProps) {
   const chartData = React.useMemo(() => {
-    const counts = reviewLogs.reduce((acc: Record<string, number>, log) => {
-      const rating = Rating[log.rating].toLowerCase();
-      acc[rating] = (acc[rating] || 0) + 1;
-      return acc;
-    }, {});
-
+    const counts: Record<string, number> = {};
+    for (const day of days) {
+      for (const [grade, count] of Object.entries(day.ratings))
+        counts[grade] = (counts[grade] ?? 0) + count;
+    }
     return [
       {
         rating: "again",
@@ -69,7 +68,7 @@ export function RatingPieChart({ reviewLogs }: RatingPieChartProps) {
         fill: "hsl(var(--chart-5))",
       },
     ];
-  }, [reviewLogs]);
+  }, [days]);
 
   const totalReviews = React.useMemo(() => {
     return chartData.reduce((acc, curr) => acc + curr.count, 0);

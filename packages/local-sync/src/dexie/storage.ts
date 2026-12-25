@@ -57,6 +57,26 @@ export class DexieSyncStorage implements SyncStorage<
   }
 }
 
+// A short key probe covers the entire outbox. A full probe cannot rule
+// out any missing keys. Keep the probe and reads inside the apply transaction.
+async function competingEdits(db: SyncDexieDatabase, keys: string[]) {
+  const edits = new Map<string, SyncPushChange>();
+  if (keys.length > 1) {
+    const pending = await db._sync_outbox.limit(keys.length).primaryKeys();
+    if (!pending.length) return edits;
+    if (pending.length < keys.length) {
+      const candidates = new Set(pending);
+      keys = keys.filter((key) => candidates.has(key));
+    }
+  }
+  if (keys.length) {
+    for (const change of await db._sync_outbox.bulkGet(keys)) {
+      if (change) edits.set(change.key, change);
+    }
+  }
+  return edits;
+}
+
 /** Compare pending local versions and apply eligible remote rows atomically. */
 async function applyPreparedRemoteRecords(
   db: SyncDexieDatabase,
@@ -74,21 +94,14 @@ async function applyPreparedRemoteRecords(
   const events: SyncEvent[] = [];
 
   await db.transaction("rw", [db._sync_outbox, ...tables], async () => {
-    // Most restore pages have no competing edits. Probe one key instead
-    // of issuing a get per row. Keep the probe and puts in this transaction
-    // so a concurrent local edit cannot slip between them.
-    const empty =
-      prepared.length > 1 &&
-      (await db._sync_outbox.limit(1).primaryKeys()).length === 0;
-    const localChanges = empty
-      ? []
-      : await db._sync_outbox.bulkGet(
-          prepared.map((record) => record.source.key),
-        );
+    const localChanges = await competingEdits(
+      db,
+      prepared.map((record) => record.source.key),
+    );
     const rowsByTable = new Map<string, Record<string, unknown>[]>();
 
-    prepared.forEach((record, index) => {
-      const localChange = localChanges[index];
+    prepared.forEach((record) => {
+      const localChange = localChanges.get(record.source.key);
       if (
         localChange !== undefined &&
         compareSyncVersions(
@@ -217,7 +230,10 @@ function prepareRemoteRecords(
     if (row.id !== rowId) {
       throw new Error(`Sync value ID does not match key ${record.key}`);
     }
-    if (row.isDeleted !== record.isDeleted) {
+    if (
+      typeof record.isDeleted !== "boolean" ||
+      row.isDeleted !== record.isDeleted
+    ) {
       throw new Error(`Sync deletion state does not match value ${record.key}`);
     }
 

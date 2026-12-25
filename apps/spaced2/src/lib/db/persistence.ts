@@ -1,3 +1,4 @@
+import { installReviewStats, type StatsRow } from "./review-stats";
 import { SHARED_STORAGE_SUFFIX } from "../api";
 import { withSyncLock } from "../sync/lock";
 import Dexie, { type Table } from "dexie";
@@ -20,6 +21,7 @@ export function ensureSyncState() {
 export class SpacedDatabase extends Dexie {
   operations!: Table<StoredOperation, string>;
   reviewLogOperations!: Table<StoredOperation, string>;
+  reviewStats!: Table<StatsRow, string>;
   _sync_outbox!: Table<SyncPushChange, string>;
   metadataKv!: Table<{ key: string; value: unknown }, string>;
   constructor(name = DATABASE_NAME, captureWrites = false) {
@@ -30,6 +32,8 @@ export class SpacedDatabase extends Dexie {
       _sync_outbox: "key",
       metadataKv: "key",
     });
+    this.version(2).stores({ reviewStats: "date" });
+    installReviewStats(this);
     if (captureWrites)
       installSync(this, syncTables, (count) => {
         ensureSyncState();

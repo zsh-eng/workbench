@@ -1,3 +1,8 @@
+import {
+  RATING_NUMBER_TO_NAME,
+  STATE_NUMBER_TO_NAME,
+} from "@/lib/card-mapping";
+import { summarizeReviews } from "@/lib/db/review-stats";
 import { Rating, State, type ReviewLog } from "ts-fsrs";
 
 export type SampleReviewLog = ReviewLog & { duration: number };
@@ -84,4 +89,15 @@ export function sampleReviewLogs(days: number, now = Date.now()) {
     }
   }
   return logs;
+}
+
+export function sampleDays(logs: (ReviewLog & { duration?: number })[]) {
+  return summarizeReviews(
+    logs.map((log) => ({
+      review: log.review,
+      duration: log.duration ?? 0,
+      grade: RATING_NUMBER_TO_NAME[log.rating],
+      state: STATE_NUMBER_TO_NAME[log.state],
+    })),
+  );
 }

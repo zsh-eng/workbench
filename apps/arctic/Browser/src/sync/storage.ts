@@ -153,11 +153,17 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
 
   /** Read the durable pair inside the transaction that will change it.
    * Another tab may have edited the key since this view was projected. */
-  private async read(tx: IDBTransaction, key: string): Promise<Snapshot> {
+  private async read(
+    tx: IDBTransaction,
+    key: string,
+    checkOutbox = true,
+  ): Promise<Snapshot> {
     const id = [this.ns, key];
     const [row, pending] = await Promise.all([
       promised<Stored | undefined>(tx.objectStore("records").get(id)),
-      promised<Pending | undefined>(tx.objectStore("outbox").get(id)),
+      checkOutbox
+        ? promised<Pending | undefined>(tx.objectStore("outbox").get(id))
+        : undefined,
     ]);
     return { key, row, pending };
   }
@@ -390,8 +396,22 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
       async (tx) => {
         const records = tx.objectStore("records");
         const outbox = tx.objectStore("outbox");
+        // Restore pages usually have few pending edits. A bounded key scan
+        // lets us skip misses without cloning pending article bodies.
+        const keys =
+          items.length > 1
+            ? await promised(
+                outbox.getAllKeys(namespaceRange(this.ns), items.length),
+              )
+            : undefined;
+        const pending =
+          keys && keys.length < items.length
+            ? new Set(keys.map((key) => (key as [string, string])[1]))
+            : undefined;
         const snapshots = await Promise.all(
-          items.map(({ record }) => this.read(tx, record.key)),
+          items.map(({ record }) =>
+            this.read(tx, record.key, pending?.has(record.key)),
+          ),
         );
         for (const [index, { record, sent }] of items.entries()) {
           const snapshot = snapshots[index]!;

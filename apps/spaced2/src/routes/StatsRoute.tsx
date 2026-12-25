@@ -6,16 +6,26 @@ import { RatingPieChart } from "@/components/stats/rating-pie-chart";
 import { ReviewChart } from "@/components/stats/review-chart";
 import { TimeBarChart } from "@/components/stats/time-bar-chart";
 import { db } from "@/lib/db/persistence";
-import { processReviewLogOperations } from "@/lib/review/review";
+import {
+  readReviewDays,
+  rebuildReviewDays,
+  studyZone,
+} from "@/lib/db/review-stats";
+import { useStatisticsClock } from "@/components/hooks/use-clock";
+import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Loader2 } from "lucide-react";
 
 export default function StatsRoute() {
-  const allReviewLogOperations = useLiveQuery(() =>
-    db.reviewLogOperations.toArray(),
-  );
-
-  if (!allReviewLogOperations) {
+  useStatisticsClock();
+  const zone = studyZone();
+  const days = useLiveQuery(() => readReviewDays(db, zone), [zone]);
+  const [error, setError] = useState<unknown>();
+  useEffect(() => {
+    if (days === null) void rebuildReviewDays(db, zone).catch(setError);
+  }, [days, zone]);
+  if (error) throw error;
+  if (!days) {
     return (
       <div className="flex flex-col h-full col-start-1 col-end-13 xl:col-start-3 xl:col-end-11 md:px-24 pb-6 gap-2 animate-fade-in">
         <div className="flex flex-col h-full min-h-96 justify-center items-center">
@@ -25,21 +35,20 @@ export default function StatsRoute() {
     );
   }
 
-  const reviewLogs = processReviewLogOperations(allReviewLogOperations);
-  const hasStats = reviewLogs.length > 0;
+  const hasStats = days.length > 0;
 
   return (
     <div className="flex flex-col h-full col-start-1 col-end-13 xl:col-start-3 xl:col-end-11 md:px-24 pb-6 gap-2 animate-fade-in">
       {hasStats ? (
         <>
-          <BasicStats reviewLogs={reviewLogs} />
-          <Heatmap reviewLogs={reviewLogs} />
-          <TimeBarChart reviewLogs={reviewLogs} />
+          <BasicStats days={days} />
+          <Heatmap days={days} />
+          <TimeBarChart days={days} />
           <div className="flex sm:flex-row flex-col gap-2 w-full">
-            <RatingPieChart reviewLogs={reviewLogs} />
-            <TimeOfDayChart reviewLogs={reviewLogs} />
+            <RatingPieChart days={days} />
+            <TimeOfDayChart days={days} />
           </div>
-          <ReviewChart reviewLogs={reviewLogs} />
+          <ReviewChart days={days} />
         </>
       ) : (
         <EmptyStats />

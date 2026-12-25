@@ -1,4 +1,5 @@
 /** Durable notebook entries. Each mutation uses the ordinary sync outbox path. */
+import type { SyncV2Note } from "@/lib/sync-v2/db";
 import type { Highlight } from "@/types/highlight";
 import type { Note, NoteAnchor, NoteTarget } from "@/types/note";
 import { db, isNotDeleted } from "./database";
@@ -99,36 +100,26 @@ export async function createBookmark(
   });
 }
 
-function ordered(notes: Note[]): Note[] {
-  return notes.sort(
-    (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
-  );
+function ordered(notes: SyncV2Note[]): Note[] {
+  return notes
+    .filter(isNotDeleted)
+    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
 }
 
 export async function getBookNotes(bookId: string): Promise<Note[]> {
-  return ordered(
-    await db.notes
-      .where("bookId")
-      .equals(bookId)
-      .filter(isNotDeleted)
-      .toArray(),
-  );
+  return ordered(await db.notes.where("bookId").equals(bookId).toArray());
 }
 
 export async function getNotesByHighlight(
   highlightId: string,
 ): Promise<Note[]> {
   return ordered(
-    await db.notes
-      .where("highlightId")
-      .equals(highlightId)
-      .filter(isNotDeleted)
-      .toArray(),
+    await db.notes.where("highlightId").equals(highlightId).toArray(),
   );
 }
 
 export async function getAllNotes(): Promise<Note[]> {
-  return ordered(await db.notes.filter(isNotDeleted).toArray());
+  return ordered(await db.notes.toArray());
 }
 
 export async function updateNote(id: string, content: string): Promise<void> {

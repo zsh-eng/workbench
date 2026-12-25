@@ -117,6 +117,52 @@ test("tabs compose field edits, see peer commits and ignore a delayed older winn
   expect(await page.evaluate(() => window.store.pendingCount)).toBe(0);
 });
 
+test("restore probes only pending overlaps and keeps a newer edit", async ({
+  page,
+}) => {
+  const profile = crypto.randomUUID();
+  await open(page, profile);
+  const counts = await page.evaluate(async () => {
+    const store = window.store;
+    const rows = Array.from({ length: 500 }, (_, i) => ({
+      deviceId: "seed",
+      serverSeq: i + 1,
+      key: String(i),
+      schemaVersion: 1,
+      hlc: { wallTimeMs: 1, counter: 0 },
+      value: '{"title":"remote"}',
+      isDeleted: false,
+    }));
+    let reads = 0;
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (key) {
+      if (this.name === "outbox") reads++;
+      return get.call(this, key);
+    };
+    try {
+      await store.applyRemoteRecords(rows);
+      const empty = reads;
+      await store.write([
+        { key: "499", value: '{"title":"mine"}' },
+        { key: "unrelated", value: "{}" },
+      ]);
+      reads = 0;
+      await store.applyRemoteRecords(rows);
+      return [empty, reads];
+    } finally {
+      IDBObjectStore.prototype.get = get;
+    }
+  });
+  expect(counts).toEqual([0, 1]);
+  await open(page, profile);
+  expect(
+    await page.evaluate(() => [
+      window.store.view("499")?.value,
+      window.store.pendingCount,
+    ]),
+  ).toEqual(['{"title":"mine"}', 2]);
+});
+
 declare global {
   interface Window {
     store: import("../src/sync/storage").RecordStorage;

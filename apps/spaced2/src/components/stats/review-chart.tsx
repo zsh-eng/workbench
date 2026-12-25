@@ -1,13 +1,8 @@
-import {
-  addStudyMonths,
-  studyDayDate,
-  studyDayKey,
-  isInStudyRange,
-} from "@/lib/study-day";
+import { addStudyMonths, studyDayDate, studyDayKey } from "@/lib/study-day";
 import { useStatisticsClock } from "@/components/hooks/use-clock";
 import * as React from "react";
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
-import { ReviewLog, State } from "ts-fsrs";
+import type { ReviewDay } from "@/lib/db/review-stats";
 
 import {
   Card,
@@ -24,7 +19,7 @@ import {
 } from "@/components/ui/chart";
 
 interface ReviewChartProps {
-  reviewLogs: ReviewLog[];
+  days: ReviewDay[];
 }
 
 const chartConfig = {
@@ -46,7 +41,7 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
-export function ReviewChart({ reviewLogs }: ReviewChartProps) {
+export function ReviewChart({ days }: ReviewChartProps) {
   const clock = useStatisticsClock();
   const [activeChart, setActiveChart] =
     React.useState<keyof typeof chartConfig>("learning");
@@ -56,47 +51,10 @@ export function ReviewChart({ reviewLogs }: ReviewChartProps) {
     const today = studyDayKey(clock);
     const threeMonthsAgo = addStudyMonths(today, -3);
 
-    const dailyCounts = reviewLogs
-      .filter((log) => isInStudyRange(log.review, threeMonthsAgo, today))
-      .reduce(
-        (
-          acc: Record<
-            string,
-            {
-              date: string;
-              new: number;
-              learning: number;
-              relearning: number;
-              review: number;
-            }
-          >,
-          log,
-        ) => {
-          const date = studyDayKey(log.review);
-          if (!acc[date]) {
-            acc[date] = {
-              date,
-              new: 0,
-              learning: 0,
-              relearning: 0,
-              review: 0,
-            };
-          }
-
-          if (log.state === State.New) acc[date].new++;
-          else if (log.state === State.Learning) acc[date].learning++;
-          else if (log.state === State.Review) acc[date].review++;
-          else if (log.state === State.Relearning) acc[date].relearning++;
-
-          return acc;
-        },
-        {},
-      );
-
-    return Object.values(dailyCounts).sort((a, b) =>
-      a.date.localeCompare(b.date),
-    );
-  }, [reviewLogs, clock]);
+    return days
+      .filter((day) => day.date >= threeMonthsAgo && day.date <= today)
+      .map((day) => ({ date: day.date, ...day.counts }));
+  }, [days, clock]);
 
   const total = React.useMemo(
     () => ({
