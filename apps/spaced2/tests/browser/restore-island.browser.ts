@@ -11,7 +11,7 @@ let browser: Browser;
 beforeAll(async () => {
   server = Bun.spawn(
     [
-      "./node_modules/.bin/vite",
+      "./node_modules/.bin/vp", "dev",
       "--host",
       "127.0.0.1",
       "--port",

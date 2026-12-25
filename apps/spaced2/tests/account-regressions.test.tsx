@@ -44,7 +44,7 @@ function deferred<T>() {
 const ada = { name: "Ada Lovelace", email: "ada@example.test" };
 /** The server's answer to the account check; the pull has nothing new. */
 function answerMe(me: () => Response) {
-  globalThis.fetch = (async (url) => {
+  globalThis.fetch = Object.assign(async (url: Parameters<typeof fetch>[0]) => {
     if (String(url).endsWith("/me")) return me();
     const cursor = stateStore.read()?.pullCursor ?? 0;
     return streamResponse({
@@ -53,7 +53,7 @@ function answerMe(me: () => Response) {
       head: cursor,
       hasMore: false,
     });
-  }) as typeof fetch;
+  }, { preconnect: originalFetch.preconnect });
 }
 /** A sync that the server answers for this user, as after signing in. */
 async function signedInAs(user: typeof ada) {
@@ -66,9 +66,9 @@ function goOffline() {
     configurable: true,
   });
   window.dispatchEvent(new Event("offline"));
-  globalThis.fetch = (async () => {
+  globalThis.fetch = Object.assign(async () => {
     throw new TypeError("Failed to fetch");
-  }) as typeof fetch;
+  }, { preconnect: originalFetch.preconnect });
 }
 function goOnline() {
   Object.defineProperty(navigator, "onLine", {
@@ -120,10 +120,10 @@ test("the first pull returns the active promise and resolves only after local ap
   stateStore.write(createSyncClientState(crypto.randomUUID()));
   await setClientId("pull-client");
   const response = deferred<Response>();
-  globalThis.fetch = (async (url) =>
+  globalThis.fetch = Object.assign(async (url: Parameters<typeof fetch>[0]) =>
     String(url).endsWith("/me")
       ? Response.json({ userId: "test-user" })
-      : response.promise) as typeof fetch;
+      : response.promise, { preconnect: originalFetch.preconnect });
   const first = SyncEngine.syncFromServer();
   expect(first).toBeInstanceOf(Promise);
   expect(SyncEngine.syncFromServer()).toBe(first);
@@ -148,8 +148,8 @@ test("the first pull returns the active promise and resolves only after local ap
 });
 
 test("client registration waits for the local client ID write", async () => {
-  globalThis.fetch = (async () =>
-    Response.json({ clientId: "registered-client" })) as typeof fetch;
+  globalThis.fetch = Object.assign(async () =>
+    Response.json({ clientId: "registered-client" }), { preconnect: originalFetch.preconnect });
   const gate = deferred<void>();
   const put = db.metadataKv.put.bind(db.metadataKv);
   const spy = spyOn(db.metadataKv, "put").mockImplementation(
@@ -165,7 +165,7 @@ test("client registration waits for the local client ID write", async () => {
     expect(finished).toBe(false);
     gate.resolve();
     await registering;
-    expect(await getClientId()).toBe(stateStore.read()?.deviceId);
+    expect(await getClientId()).toBe(stateStore.read()!.deviceId);
   } finally {
     spy.mockRestore();
   }
@@ -174,10 +174,10 @@ test("client registration waits for the local client ID write", async () => {
 for (const mode of ["login", "register"] as const) {
   test(`${mode} keeps fields and restores submission after a transport exception`, async () => {
     let calls = 0;
-    globalThis.fetch = (async () => {
+    globalThis.fetch = Object.assign(async () => {
       calls++;
       throw new TypeError("Network failed");
-    }) as typeof fetch;
+    }, { preconnect: originalFetch.preconnect });
     const onSubmit = async (values: { email: string; password: string }) => {
       await (mode === "login" ? login : register)(
         values.email,
@@ -284,8 +284,8 @@ test("System theme follows appearance changes and removes its listener for a fix
 });
 
 test("choosing Dark on the Profile page makes the app dark, and the choice survives a reload", async () => {
-  globalThis.fetch = (async () =>
-    new Response(null, { status: 401 })) as typeof fetch;
+  globalThis.fetch = Object.assign(async () =>
+    new Response(null, { status: 401 }), { preconnect: originalFetch.preconnect });
   const theme = (view: { container: HTMLElement }, name: string) =>
     [
       ...view.container.querySelectorAll<HTMLLabelElement>(
@@ -325,7 +325,7 @@ test("the session-expired notice follows the server: a refused session shows it,
 
 test("the login callback's sync button registers this device, syncs and goes home", async () => {
   const calls: string[] = [];
-  globalThis.fetch = (async (url) => {
+  globalThis.fetch = Object.assign(async (url: Parameters<typeof fetch>[0]) => {
     calls.push(String(url));
     if (String(url).endsWith("/me"))
       return Response.json({ userId: "test-user" });
@@ -335,7 +335,7 @@ test("the login callback's sync button registers this device, syncs and goes hom
       head: stateStore.read()?.pullCursor ?? 0,
       hasMore: false,
     });
-  }) as typeof fetch;
+  }, { preconnect: originalFetch.preconnect });
   const view = await mount(
     <MemoryRouter initialEntries={["/login-success?clientId=callback-client"]}>
       <Routes>
@@ -356,13 +356,13 @@ test("the login callback's sync button registers this device, syncs and goes hom
   } finally {
     hold.mockRestore();
   }
-  expect(await getClientId()).toBe(stateStore.read()?.deviceId);
+  expect(await getClientId()).toBe(stateStore.read()!.deviceId);
   expect(calls.some((url) => url.includes("/sync/v2/pull-stream?"))).toBe(true);
 });
 
 test("offline account triggers are disabled native buttons", async () => {
-  globalThis.fetch = (async () =>
-    Response.json({ success: true })) as typeof fetch;
+  globalThis.fetch = Object.assign(async () =>
+    Response.json({ success: true }), { preconnect: originalFetch.preconnect });
   Object.defineProperty(navigator, "onLine", {
     value: false,
     configurable: true,
@@ -396,8 +396,8 @@ test("offline account triggers are disabled native buttons", async () => {
 });
 
 test("offline, the profile leads with the offline notice, and the notice goes when back online", async () => {
-  globalThis.fetch = (async () =>
-    new Response(null, { status: 401 })) as typeof fetch;
+  globalThis.fetch = Object.assign(async () =>
+    new Response(null, { status: 401 }), { preconnect: originalFetch.preconnect });
   Object.defineProperty(navigator, "onLine", {
     value: false,
     configurable: true,

@@ -1,6 +1,6 @@
 import { HOLD_TO_CANCEL_THRESHOLD_MS } from "@/lib/card-mapping";
 import { isEventTargetInput } from "@/lib/utils";
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useEffect, useRef, useState } from "react";
 
 type UsePressableActionOptions = {
   /** The keyboard key that triggers this action */
@@ -35,7 +35,7 @@ export function usePressableAction({
   const [pressed, setPressed] = useState<boolean | undefined>(undefined);
   const timePressedRef = useRef<number | null>(null);
   const actionRef = useRef(onAction);
-  actionRef.current = onAction;
+  useLayoutEffect(() => {actionRef.current = onAction;}, [onAction]);
 
   useEffect(() => {
     const cancel = () => {

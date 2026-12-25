@@ -1,5 +1,5 @@
 import { matchPath, useLocation } from "react-router";
-import { useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { ActivityIsland } from "@workbench/background-activity/island";
 import { useSyncStatus } from "@zsh-eng/local-sync/react";
 import SyncEngine, { spacedSync } from "@/lib/sync/engine";
@@ -97,8 +97,8 @@ export function RestoreIsland({
     spacedSync,
     (sync) => sync.failure?.kind ?? null,
   );
-  const seen = useRef(false);
-  if (status.restoring) seen.current = true;
+  const [seen,setSeen] = useState(Boolean(status.restoring));
+  if (status.restoring && !seen) setSeen(true);
   const { content, status: words } = restoreIsland(
     given ?? {
       connection,
@@ -106,7 +106,7 @@ export function RestoreIsland({
       failure: failure ? { kind: failure } : null,
     },
     restoreStage(status),
-    seen.current,
+    seen,
   );
   return (
     <ActivityIsland content={content} status={words} className={className}>

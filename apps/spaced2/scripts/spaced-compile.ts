@@ -305,7 +305,7 @@ async function resolveAssetPath(
 }
 
 async function hashBytes(bytes: Uint8Array) {
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const digest = await crypto.subtle.digest("SHA-256", bytes.slice());
   return Array.from(new Uint8Array(digest))
     .slice(0, 8)
     .map((value) => value.toString(16).padStart(2, "0"))

@@ -1,3 +1,4 @@
+import { blobPart } from "@/lib/files/blob-part";
 import { API_BASE, SHARED_API_ORIGIN, SHARED_STORAGE_SUFFIX } from "@/lib/api";
 import {
   requestSharedFile,
@@ -266,7 +267,7 @@ export class ImageCacheStore {
       fetchOne: fetchSharedFile,
       store: async (id, bytes, type) => {
         const { url, altText } = shared.get(id)!;
-        const blob = new Blob([bytes], { type });
+        const blob = new Blob([blobPart(bytes)], { type });
         try {
           const { newlyDownloaded } = await this.ensureImage(url, altText, blob);
           onSettled(url, { newlyDownloaded });

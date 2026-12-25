@@ -159,7 +159,6 @@ for (const width of [599, 599.5, 600, 601]) {
     });
     const originalMatchMedia = window.matchMedia;
     window.matchMedia = ((query: string) => ({
-      ...originalMatchMedia.call(window, query),
       matches: query === COMPACT_QUERY ? width < 600 : false,
       media: query,
       addEventListener() {},

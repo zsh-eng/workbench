@@ -18,7 +18,7 @@ import {
 import { verifyOtpFormSchema, VerifyOtpFormValues } from "@/lib/form-schema";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 
 type VerifyOtpProps = {
   onSubmit: (data: VerifyOtpFormValues) => Promise<void>;
@@ -34,7 +34,7 @@ export default function VerifyOtpForm({ onSubmit }: VerifyOtpProps) {
 
   const { submit, pending, error } = useAccountSubmit(onSubmit);
   const attemptedPin = useRef<string>();
-  const pinWatch = form.watch("pin");
+  const pinWatch = useWatch({control: form.control, name:"pin"});
 
   // A complete code is tried once. A failed code can be retried with the button.
   useEffect(() => {

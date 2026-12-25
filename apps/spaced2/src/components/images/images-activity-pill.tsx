@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { jobFraction } from "@workbench/background-activity";
 import { useJob } from "@workbench/background-activity/react";
 import { Check, CloudOff } from "lucide-react";
-import { useEffect, useState } from "react";
+import {useClock} from "@/components/hooks/use-clock";
 import { useLocation, useNavigate } from "react-router";
 
 /** A finished download confirms for this long, then the pill leaves. */
@@ -51,16 +51,9 @@ export default function ImagesActivityPill() {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const finishedAt = job?.state === "done" ? (job.finishedAt ?? 0) : null;
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if (finishedAt === null) return;
-    const left = finishedAt + CONFIRM_MS - Date.now();
-    if (left <= 0) return;
-    const timer = setTimeout(() => setTick((tick) => tick + 1), left);
-    return () => clearTimeout(timer);
-  }, [finishedAt]);
-  const confirming =
-    finishedAt !== null && Date.now() < finishedAt + CONFIRM_MS;
+  const expires = finishedAt === null ? 0 : finishedAt + CONFIRM_MS;
+  const now = useClock([expires]);
+  const confirming = now < expires;
   const active =
     job &&
     (job.state === "queued" ||

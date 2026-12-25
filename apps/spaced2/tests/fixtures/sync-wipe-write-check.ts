@@ -14,7 +14,7 @@ function deferred() {
 }
 await setClientId("write-client");
 globalThis.fetch = (async (url) =>
-  String(url).endsWith("/me")
+  (url instanceof Request ? url.url : String(url)).endsWith("/me")
     ? Response.json({ userId: "wipe-user" })
     : streamResponse({
         records: [deckRecord("in-flight-deck", "Private")],

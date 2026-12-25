@@ -7,7 +7,7 @@ import {
 import { Input } from "@/components/ui/input";
 import useObjectUrl from "@/lib/images/use-object-url";
 import { Loader2, Upload } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 interface ImageUploadDialogProps {
   image: string | File | null;
@@ -29,10 +29,12 @@ export default function ImageUploadDialog({
   const [error, setError] = useState<string>();
   const lock = useRef(false);
   const objectUrl = useObjectUrl(open && image instanceof Blob ? image : null);
-  useEffect(() => {
+  const [previous,setPrevious] = useState(image);
+  if (image !== previous) {
+    setPrevious(image);
     setAltText("");
     setError(undefined);
-  }, [image]);
+  }
   if (image === null) return null;
   const imageUrl = typeof image === "string" ? image : objectUrl;
   const busy = loading || pending;

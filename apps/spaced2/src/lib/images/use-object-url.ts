@@ -5,6 +5,7 @@ export default function useObjectUrl(blob: Blob | null | undefined) {
   useEffect(() => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
+    // oxlint-disable-next-line react/set-state-in-effect -- Publish the browser URL for the lifetime of this effect.
     setValue({ blob, url });
     return () => URL.revokeObjectURL(url);
   }, [blob]);

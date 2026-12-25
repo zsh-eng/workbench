@@ -55,6 +55,6 @@ export class PromiseRateLimiterQueue {
     // If we do it in the task, there is a chance that multiple tasks
     // will get started before the limit is decremented
     this.limit--;
-    task();
+    void task();
   }
 }

@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function BouncyButton({
   children,
@@ -18,42 +18,28 @@ export default function BouncyButton({
   disabled?: boolean;
   onClick?: () => void;
 }) {
-  const [isPressed, setIsPressed] = useState(false);
+  const [pointerDown, setPointerDown] = useState(false);
+  const isPressed = pressed ?? pointerDown;
+  const [wasPressed, setWasPressed] = useState(isPressed);
   const [isReleased, setIsReleased] = useState(false);
-
-  const handlePress = useCallback(() => {
-    setIsPressed(true);
-    setIsReleased(false);
-  }, []);
-
-  const handleRelease = useCallback(() => {
-    if (!isPressed) return;
-    setIsPressed(false);
-    setIsReleased(true);
-    // Reset the release state after the animation
-    setTimeout(() => setIsReleased(false), 150);
-  }, [isPressed]);
+  if (wasPressed !== isPressed) {
+    setWasPressed(isPressed);
+    setIsReleased(!isPressed);
+  }
 
   useEffect(() => {
-    if (!isPressed) return;
+    if (!isReleased) return;
+    const timer = setTimeout(() => setIsReleased(false), 150);
+    return () => clearTimeout(timer);
+  }, [isReleased]);
 
-    const handleMouseUp = () => {
-      handleRelease();
-    };
-
-    document.addEventListener("mouseup", handleMouseUp);
-    return () => document.removeEventListener("mouseup", handleMouseUp);
-  }, [isPressed, handleRelease]);
-
+  const handlePress = () => setPointerDown(true);
+  const handleRelease = () => setPointerDown(false);
   useEffect(() => {
-    if (pressed === undefined) return;
-
-    if (pressed && !isPressed) {
-      handlePress();
-    } else if (!pressed && isPressed) {
-      handleRelease();
-    }
-  }, [pressed, isPressed, handlePress, handleRelease]);
+    if (!pointerDown) return;
+    document.addEventListener("mouseup", handleRelease);
+    return () => document.removeEventListener("mouseup", handleRelease);
+  }, [pointerDown]);
 
   const Comp = asButton ? "button" : "div";
 

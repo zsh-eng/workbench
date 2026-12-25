@@ -45,7 +45,7 @@ for await (const raw of createInterface({ input: createReadStream(path) })) {
     continue;
   }
   if (event.name === "thread_name") {
-    threads.set(`${event.pid}:${event.tid}`, String(event.args?.name ?? "?"));
+    threads.set(`${event.pid}:${event.tid}`, typeof event.args?.name === "string" ? event.args.name : "?");
     continue;
   }
   if (event.ph !== "X") continue;

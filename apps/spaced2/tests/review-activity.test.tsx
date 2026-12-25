@@ -74,7 +74,7 @@ async function grade(container: HTMLElement, cardId: string) {
     button.click();
     for (let attempt = 0; attempt < 100; attempt++) {
       const reviews = await rawDb.reviewLogOperations.toArray();
-      if (reviews.some((review) => review.payload.cardId === cardId)) return;
+      if (reviews.some((review) => review.type === "reviewLog" && review.payload.cardId === cardId)) return;
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     throw new Error(`Review for ${cardId} did not save`);
@@ -99,8 +99,9 @@ async function review(...cards: [string, number][]) {
 
 async function duration(cardId: string) {
   const reviews = await rawDb.reviewLogOperations.toArray();
-  return reviews.find((review) => review.payload.cardId === cardId)?.payload
-    .duration;
+  for (const review of reviews) {
+    if (review.type === "reviewLog" && review.payload.cardId === cardId) return review.payload.duration;
+  }
 }
 
 function setVisibility(state: DocumentVisibilityState) {

@@ -1,3 +1,4 @@
+import { blobPart } from "@/lib/files/blob-part";
 import {
   bundleManifestSchema,
   type BundleCard,
@@ -62,7 +63,7 @@ export function createFileFromBundleAsset(
   }
 
   const fileName = assetFilePath.split("/").at(-1) || "asset";
-  return new File([bytes], fileName, {
+  return new File([blobPart(bytes)], fileName, {
     type: getMimeType(fileName),
   });
 }

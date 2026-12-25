@@ -53,7 +53,7 @@ function NavPathCommandItem({
   return (
     <CommandItem
       onSelect={() => {
-        navigate(path);
+        void navigate(path);
         onSelect();
       }}
     >
@@ -165,7 +165,7 @@ export default function CommandBar() {
   });
 
   function handleDeckSelect(deckId: string) {
-    navigate(`/decks/${deckId}`);
+    void navigate(`/decks/${deckId}`);
     setOpen(false);
   }
 

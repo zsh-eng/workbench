@@ -1,59 +1,14 @@
 import { precacheReport } from "@workbench/background-activity/precache-report";
-import react from "@vitejs/plugin-react-swc";
-import path from "path";
-import { defineConfig } from "vite";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import path from "node:path";
+import { defineConfig } from "vite-plus";
 import { VitePWA } from "vite-plugin-pwa";
-
-type ModuleInfo = {
-  isEntry: boolean;
-  importers: readonly string[];
-  dynamicImporters: readonly string[];
-} | null;
-
-/** The Elements page is a development tool: it may import anything. */
-const ELEMENTS = /\/src\/elements\//;
-
-/** Whether static imports alone reach this module from a module that `starts`. */
-function reachedFrom(
-  id: string,
-  getModuleInfo: (id: string) => ModuleInfo,
-  starts: (id: string, info: NonNullable<ModuleInfo>) => boolean,
-) {
-  const seen = new Set([id]);
-  const queue = [id];
-  for (const next of queue) {
-    const info = getModuleInfo(next);
-    if (!info) continue;
-    if (starts(next, info)) return true;
-    for (const importer of info.importers)
-      if (!seen.has(importer)) {
-        seen.add(importer);
-        queue.push(importer);
-      }
-  }
-  return false;
-}
-
-const loadsWithEntry = (
-  id: string,
-  getModuleInfo: (id: string) => ModuleInfo,
-) => reachedFrom(id, getModuleInfo, (_, info) => info.isEntry);
-
-/** A lazy screen (a dynamic import's target) other than Elements loads it. */
-const loadsWithScreen = (
-  id: string,
-  getModuleInfo: (id: string) => ModuleInfo,
-) =>
-  reachedFrom(
-    id,
-    getModuleInfo,
-    (next, info) => info.dynamicImporters.length > 0 && !ELEMENTS.test(next),
-  );
 
 const report = precacheReport();
 
-// https://vite.dev/config/
 export default defineConfig({
+  cacheDir: process.env.VITE_SHARED_API_URL ? "node_modules/.vite-shared" : undefined,
   // Scan the app and its lazy card renderer, not local optimizer reports.
   // Discovering maths or syntax highlighting mid-review reloads the page.
   optimizeDeps: {
@@ -62,6 +17,7 @@ export default defineConfig({
   server: { proxy: { "/api": "http://127.0.0.1:8791" } },
   plugins: [
     react(),
+    tailwindcss(),
     report.plugin,
     VitePWA({
       // The app registers the worker itself (src/lib/app-update.ts) and
@@ -142,25 +98,31 @@ export default defineConfig({
   worker: { format: "es" },
   build: {
     target: "esnext",
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        // Packages that the first load needs share a vendor chunk, with the
-        // bundler's helpers; packages that only lazy screens import stay with
-        // those screens.
-        //
-        // The entry chunk names every lazy file, so its name changes with
-        // every release. A lazy screen that imported from it would change
-        // too, and so would the charts it imports. The app code that Stats
-        // shares with the first load has its own chunk instead, which
-        // changes only when that code does.
-        manualChunks(id, { getModuleInfo }) {
-          if (id.includes("node_modules") || id.startsWith("\0"))
-            return loadsWithEntry(id, getModuleInfo) ? "vendor" : undefined;
-          if (
-            loadsWithEntry(id, getModuleInfo) &&
-            loadsWithScreen(id, getModuleInfo)
-          )
-            return "shared";
+        // Keep lazy screens and the Markdown worker out of the first load.
+        // Shared code must not import the entry, which names every lazy chunk.
+        codeSplitting: {
+          includeDependenciesRecursively: false,
+          groups: [
+            {name: "vendor", tags:["$initial"], test: /node_modules[\\/]|^\0/},
+            {
+              tags: ["$initial"],
+              test: id => !id.includes("node_modules"),
+              debugName: "shared",
+              name(id, graph) {
+                // Follow static importers back to a lazy screen. Elements
+                // can import the whole app and must not decide its chunks.
+                const seen = new Set([id]);
+                for (const module of seen) {
+                  const info = graph.getModuleInfo(module);
+                  if (!info) continue;
+                  if (info.dynamicImporters.length && !module.includes("/src/elements/")) return "shared";
+                  for (const importer of info.importers) seen.add(importer);
+                }
+              },
+            },
+          ],
         },
       },
     },

@@ -109,12 +109,14 @@ const Carousel = React.forwardRef<
         return;
       }
 
+      // oxlint-disable-next-line react/set-state-in-effect -- Read the initial Embla state before listening for changes.
       onSelect(api);
       api.on("reInit", onSelect);
       api.on("select", onSelect);
 
       return () => {
-        api?.off("select", onSelect);
+        api.off("reInit", onSelect);
+        api.off("select", onSelect);
       };
     }, [api, onSelect]);
 

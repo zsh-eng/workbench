@@ -2,9 +2,9 @@ import { nextStudyDayStart } from "@/lib/study-day";
 import { useEffect, useState } from "react";
 
 /** Refresh at a time boundary, and after the page resumes from sleep. */
-export function useClock(boundaries: number[]) {
+export function useClock(boundaries: number[] | ((now: number) => number)) {
   const [now, setNow] = useState(Date.now);
-  const next = Math.min(...boundaries.filter((boundary) => boundary > now));
+  const next = typeof boundaries === "function" ? boundaries(now) : Math.min(...boundaries.filter((boundary) => boundary > now));
   useEffect(() => {
     const refresh = () => setNow(Date.now());
     const timer = Number.isFinite(next)
@@ -26,5 +26,5 @@ export function useClock(boundaries: number[]) {
 
 /** Refresh statistics at the next local 04:00 boundary and on resume. */
 export function useStatisticsClock() {
-  return useClock([nextStudyDayStart(Date.now())]);
+  return useClock(nextStudyDayStart);
 }

@@ -1,7 +1,7 @@
 import { sampleDays } from "@/elements/stats-fixture";
 import { studyDayKey } from "@/lib/study-day";
 import { afterEach, expect, test, setSystemTime } from "bun:test";
-import { act } from "react";
+import { act, useLayoutEffect } from "react";
 import { MemoryRouter } from "react-router";
 import { createEmptyCard, Rating, State } from "ts-fsrs";
 import { render, click } from "./dom";
@@ -26,7 +26,7 @@ import { BasicStats } from "@/components/stats/basic";
 import { ReviewChart } from "@/components/stats/review-chart";
 import { Heatmap } from "@/components/stats/heatmap";
 
-function card(id = crypto.randomUUID()): CardWithMetadata {
+function card(id: string = crypto.randomUUID()): CardWithMetadata {
   return {
     ...createEmptyCard(new Date(Date.now() - 1000)),
     id,
@@ -245,8 +245,9 @@ test("an open action keeps its original card after a queue change and rejects a 
     cards: CardWithMetadata[];
     current: CardWithMetadata;
   }) {
-    action = useReviewActionTarget(cards, current);
-    return <button onClick={action.capture}>Open</button>;
+    const target = useReviewActionTarget(cards, current);
+    useLayoutEffect(() => {action = target;});
+    return <button onClick={target.capture}>Open</button>;
   }
   const view = await mount(
     <Target cards={[original, next]} current={original} />,

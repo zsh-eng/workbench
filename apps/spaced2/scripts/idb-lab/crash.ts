@@ -15,12 +15,12 @@
  * crash only. The operating system keeps what the browser has written, so it
  * says nothing about a power loss, where relaxed durability could matter.
  */
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Page } from "playwright";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium } from "../../../../packages/agent-kit/node_modules/@playwright/test/index.js";
+import { chromium } from "playwright";
 import restoreLabDevice from "../../tests/kit/restore-lab-device";
 
 const flag = (name: string, fallback?: string) => {

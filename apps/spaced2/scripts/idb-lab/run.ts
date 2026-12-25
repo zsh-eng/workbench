@@ -23,7 +23,7 @@ import {
   webkit,
   type Browser,
   // The kit's Playwright: its WebKit build is the one installed.
-} from "../../../../packages/agent-kit/node_modules/@playwright/test/index.js";
+} from "playwright";
 import { spawn, spawnSync } from "node:child_process";
 import {
   appendFileSync,
@@ -474,6 +474,6 @@ try {
     );
   }
 } finally {
-  server.stop(true);
+  await server.stop(true);
 }
 process.exit(0);

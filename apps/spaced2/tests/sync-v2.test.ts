@@ -237,7 +237,7 @@ test("FSRS-6 uses explicit learning steps and produces finite schedules without 
   expect(again.nextCard.due.getTime() - now.getTime()).toBe(60000);
   expect(good.nextCard.due.getTime() - now.getTime()).toBe(600000);
   expect(good.nextCard.learning_steps).toBe(1);
-  for (const rating of [Rating.Again, Rating.Hard, Rating.Good, Rating.Easy]) {
+  for (const rating of [Rating.Again, Rating.Hard, Rating.Good, Rating.Easy] as const) {
     const next = gradeCard(card, rating, now).nextCard;
     expect(
       Number.isFinite(next.stability) && Number.isFinite(next.due.getTime()),

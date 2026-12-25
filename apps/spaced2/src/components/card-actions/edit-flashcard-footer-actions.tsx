@@ -1,4 +1,5 @@
 import { type EditFlashcardActions } from "@/components/card-actions/edit-flashcard-responsive";
+import {useClock} from "@/components/hooks/use-clock";
 import { cn } from "@/lib/utils";
 import { Ban, BookmarkIcon, Eye, Trash } from "lucide-react";
 
@@ -21,7 +22,9 @@ export default function EditFlashcardFooterActions({
     onClose();
   };
 
-  const isSuspended = actions.suspended && actions.suspended > new Date();
+  const until = actions.suspended?.getTime() ?? 0;
+  const now = useClock([until]);
+  const isSuspended = until > now;
 
   return (
     <fieldset

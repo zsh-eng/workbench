@@ -45,7 +45,7 @@ export function FormTextareaImageUpload<TFieldValues extends FieldValues>({
 
     // Only handle the first image for now
     const image = images[0];
-    onUploadImage?.(image);
+    void onUploadImage?.(image);
   };
 
   return (

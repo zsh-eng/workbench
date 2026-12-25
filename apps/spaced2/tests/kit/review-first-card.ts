@@ -10,7 +10,7 @@ export default async function firstCard({ page }: { page: Page }) {
     const w = window as { __firstCard?: number };
     const look = () => {
       const article = document.querySelector("main article");
-      if (/#\d+/.test(article?.textContent ?? "")) {
+      if (article && /#\d+/.test(article.textContent ?? "")) {
         requestAnimationFrame(() => {
           w.__firstCard = performance.now();
           console.info("first card", article.textContent?.match(/#\d+/)?.[0]);

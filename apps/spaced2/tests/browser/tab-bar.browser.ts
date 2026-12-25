@@ -12,7 +12,7 @@ let browser: Browser;
 beforeAll(async () => {
   server = Bun.spawn(
     [
-      "./node_modules/.bin/vite",
+      "./node_modules/.bin/vp", "dev",
       "--host",
       "127.0.0.1",
       "--port",
@@ -94,7 +94,7 @@ test("Stats reads daily rows on reopen and follows a live undo without scanning 
         await import("/src/lib/review/review.ts");
       const { sampleReviewLogs } =
         await import("/src/elements/stats-fixture.ts");
-      const logs = sampleReviewLogs(730).map((log: { duration: number }) =>
+      const logs = sampleReviewLogs(730).map((log) =>
         reviewLogToReviewLogOperation(log, crypto.randomUUID(), log.duration),
       );
       await rawDb.reviewLogOperations.bulkPut(logs.map(toStoredOperation));
@@ -184,7 +184,7 @@ test("stats content scrolls under the tab bar, never over it, and clears it at t
       await import("/src/lib/review/review.ts");
     const { sampleReviewLogs } = await import("/src/elements/stats-fixture.ts");
     await rawDb.reviewLogOperations.bulkPut(
-      sampleReviewLogs(90).map((log: { duration: number }) =>
+      sampleReviewLogs(90).map((log) =>
         toStoredOperation(
           reviewLogToReviewLogOperation(log, crypto.randomUUID(), log.duration),
         ),

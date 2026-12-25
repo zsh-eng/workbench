@@ -11,7 +11,8 @@ export default defineConfig({
   },
   fmt: {
     ignorePatterns: [
-      "apps/spaced2/**",
+      "**/*.local/**",
+      "apps/spaced2/docs/*_RESULTS.json",
       "apps/med/**",
       "apps/reader/worker-configuration.d.ts",
       "apps/reader/diagnostics/**",
@@ -29,6 +30,11 @@ export default defineConfig({
       "typescript/require-array-sort-compare": ["error", { ignoreStringArrays: true }],
     },
     overrides: [
+      {
+        // Bun types describe rejects matchers as synchronous. Await the actual rejection in tests.
+        files: ["apps/spaced2/**/*.test.*"],
+        rules: {"typescript/await-thenable": "off"},
+      },
       {
         // Mock requests and HTML ranges use platform string conversions.
         files: ["**/*.test.*", "**/*.spec.*", "**/*-fixture.*"],
@@ -54,6 +60,6 @@ export default defineConfig({
     env: {
       browser: true,
     },
-    ignorePatterns: ["apps/med/**", "apps/spaced2/**", "**/dist/**", "apps/reader/diagnostics/**"],
+    ignorePatterns: ["apps/med/**", "**/*.local/**", "**/dist/**", "apps/reader/diagnostics/**"],
   },
 });

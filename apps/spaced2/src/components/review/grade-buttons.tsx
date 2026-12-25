@@ -73,6 +73,7 @@ export default function DesktopGradeButtons({
   card,
 }: GradeButtonsProps) {
   const { schedulingCards, now } = useMemo(() => {
+    // oxlint-disable-next-line react/purity -- Sample once per card so all four FSRS previews share the same review time.
     const now = new Date();
     return { schedulingCards: previewGradeSchedule(card, now), now };
   }, [card]);

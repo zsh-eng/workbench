@@ -133,7 +133,7 @@ export default function ImportRoute({
       }
     }
 
-    computeProbableDuplicates();
+    void computeProbableDuplicates();
 
     return () => {
       cancelled = true;

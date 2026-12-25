@@ -1,5 +1,6 @@
 import { toStoredOperation } from "@/lib/sync/records";
 // Run in a separate process: sign-out deliberately stops sync and image writes until reload.
+import Dexie from "dexie";
 import assert from "node:assert/strict";
 import { act } from "react";
 import { render, click } from "../dom";
@@ -32,11 +33,12 @@ const pullStarted = deferred<void>(),
 let remoteSuccess = false,
   logoutCalls = 0;
 globalThis.fetch = (async (url, options) => {
-  if (String(url).includes("/auth/sign-out")) {
+  const address = url instanceof Request ? url.url : String(url);
+  if (address.includes("/auth/sign-out")) {
     logoutCalls++;
     return new Response(null, { status: remoteSuccess ? 200 : 500 });
   }
-  if (String(url).endsWith("/me"))
+  if (address.endsWith("/me"))
     return Response.json({ userId: "privacy-user" });
   if (options?.method === "POST") {
     pushStarted.resolve();
@@ -93,10 +95,9 @@ remoteSuccess = true;
 const deleteStarted = deferred<void>(),
   deletion = deferred<void>();
 const originalDelete = db.delete.bind(db);
-db.delete = async () => {
+db.delete = () => {
   deleteStarted.resolve();
-  await deletion.promise;
-  throw new Error("Storage temporarily unavailable");
+  return Dexie.Promise.resolve(deletion.promise).then(() => { throw new Error("Storage temporarily unavailable"); });
 };
 let reloads = 0;
 Object.defineProperty(location, "reload", {

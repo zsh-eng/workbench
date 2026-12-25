@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Page } from "playwright";
 import { LAB_API, labAccount, type LabSize } from "../../scripts/restore-lab";
 
 /**
@@ -53,8 +53,9 @@ export default async function restoreLabDevice({
  */
 function recordMilestones(expected: { origin: string }) {
   if (location.origin !== expected.origin) return;
-  const marks: Record<string, number> & {
-    counts?: [number, string, boolean][];
+  const marks: {
+    blockedUntil?: number; firstReview?: number; restored?: number; settled?: number;
+    counts: [number, string, boolean][];
   } = { counts: [] };
   (window as { __restoreLab?: typeof marks }).__restoreLab = marks;
   const visible = (element: Element) => {
@@ -95,9 +96,9 @@ function recordMilestones(expected: { origin: string }) {
       document.querySelector("[data-due-count]") ??
       document.querySelector('a[href="/"]')
     )?.textContent?.trim();
-    const last = marks.counts!.at(-1);
+    const last = marks.counts.at(-1);
     if (count !== undefined && (last?.[1] !== count || last?.[2] !== restoring))
-      marks.counts!.push([now, count, restoring]);
+      marks.counts.push([now, count, restoring]);
     if (
       Object.keys(localStorage).some(
         (key) =>

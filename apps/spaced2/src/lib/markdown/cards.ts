@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { plainCard, type RenderedCard } from "./model";
 import type { RenderTask } from "./render.worker";
 
@@ -175,13 +175,12 @@ export function useRenderedCard(
     () => cache.get(text) ?? failed.get(text),
   );
   // The cache can drop a card that is on screen; it stays.
-  const last = useRef<{ text: string; card: RenderedCard }>();
-  if (card) last.current = { text, card };
+  const [last,setLast] = useState<{ text: string; card: RenderedCard }>();
+  if (card && (last?.card !== card || last.text !== text)) setLast({text,card});
   useEffect(() => {
     if (!cache.has(text)) void renderCard(text);
   }, [text]);
   if (card) return card;
-  if (last.current && (keepPrevious || last.current.text === text))
-    return last.current.card;
+  if (last && (keepPrevious || last.text === text)) return last.card;
   return undefined;
 }

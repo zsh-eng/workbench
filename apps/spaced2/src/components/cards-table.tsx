@@ -73,16 +73,16 @@ const FlashcardTable = ({
             onBookmark: (bookmarked) =>
               handleCardSave(bookmarked, selectedCard),
             onDelete: () => {
-              handleCardDelete(selectedCard);
+              void handleCardDelete(selectedCard);
               setOpen(false);
             },
             onBury: () => {
-              handleCardBury(selectedCard);
+              void handleCardBury(selectedCard);
               setOpen(false);
             },
             suspended: selectedCard.suspended,
             onUnsuspend: () => {
-              handleCardUnsuspend(selectedCard);
+              void handleCardUnsuspend(selectedCard);
               setOpen(false);
             },
           }}

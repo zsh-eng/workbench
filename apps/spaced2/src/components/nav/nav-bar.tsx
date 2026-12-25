@@ -14,23 +14,23 @@ export default function NavBar() {
       if (!e.shiftKey) return;
       if (isEventTargetInput(e)) return;
       if (e.key == "!") {
-        navigate("/decks");
+        void navigate("/decks");
         return;
       }
       if (e.key == "@") {
-        navigate("/saved");
+        void navigate("/saved");
         return;
       }
       if (e.key == "#") {
-        navigate("/");
+        void navigate("/");
         return;
       }
       if (e.key == "$") {
-        navigate("/create");
+        void navigate("/create");
         return;
       }
       if (e.key == "%") {
-        navigate("/profile");
+        void navigate("/profile");
         return;
       }
     };

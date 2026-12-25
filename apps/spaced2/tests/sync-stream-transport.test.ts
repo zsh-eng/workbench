@@ -13,13 +13,13 @@ async function collect(source: AsyncIterable<unknown>) {
 }
 test("old servers are probed once, then use paginated fallback", async () => {
   const paths: string[] = [];
-  globalThis.fetch = (async (input) => {
+  globalThis.fetch = Object.assign(async (input: Parameters<typeof fetch>[0]) => {
     const path = String(input);
     paths.push(path);
     return path.includes("pull-stream")
       ? new Response("missing", { status: 404 })
       : Response.json(page);
-  }) as typeof fetch;
+  }, { preconnect: originalFetch.preconnect });
   const signal = new AbortController().signal;
   const remote = createRemote(signal);
   expect(await collect(remote.pullStream!("device", query, signal))).toEqual([
@@ -33,10 +33,10 @@ test("old servers are probed once, then use paginated fallback", async () => {
 });
 test("does not hide authentication errors behind fallback", async () => {
   let requests = 0;
-  globalThis.fetch = (async () => {
+  globalThis.fetch = Object.assign(async () => {
     requests++;
     return new Response("unauthorized", { status: 401 });
-  }) as typeof fetch;
+  }, { preconnect: originalFetch.preconnect });
   const signal = new AbortController().signal;
   await expect(
     collect(createRemote(signal).pullStream!("device", query, signal)),
@@ -45,11 +45,11 @@ test("does not hide authentication errors behind fallback", async () => {
 });
 test("reads a complete stream and rejects a truncated one", async () => {
   for (const complete of [true, false]) {
-    globalThis.fetch = (async () =>
+    globalThis.fetch = Object.assign(async () =>
       new Response(
         JSON.stringify(page) + "\n" + (complete ? '{"type":"end"}\n' : ""),
         { headers: { "Content-Type": "application/x-ndjson" } },
-      )) as typeof fetch;
+      ), { preconnect: originalFetch.preconnect });
     const signal = new AbortController().signal;
     const run = collect(
       createRemote(signal).pullStream!("device", query, signal),

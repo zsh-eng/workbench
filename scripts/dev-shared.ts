@@ -79,7 +79,7 @@ const children = [
       [
         "bun",
         "run",
-        ...(app === "spaced2" ? ["vite"] : ["vp", "dev"]),
+        "vp", "dev",
         "--host",
         "localhost",
         "--port",

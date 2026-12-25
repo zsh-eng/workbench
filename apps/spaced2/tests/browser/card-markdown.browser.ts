@@ -19,7 +19,7 @@ beforeAll(async () => {
   if (!(await up()))
     server = Bun.spawn(
       [
-        "./node_modules/.bin/vite",
+        "./node_modules/.bin/vp", "dev",
         "--host",
         "127.0.0.1",
         "--port",

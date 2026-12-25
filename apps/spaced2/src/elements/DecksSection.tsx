@@ -18,6 +18,7 @@ const DECK_STATES = [
 function DeckCards() {
   const selection = useSelection(DECK_STATES);
   const [decks] = useState(() => ({
+    date: new Date(),
     decks: sampleDecks(),
     long: sampleLongDecks(),
   }));
@@ -36,7 +37,7 @@ function DeckCards() {
               id="_all"
               name="All Cards"
               description=""
-              lastModified={new Date()}
+              lastModified={decks.date}
               cardCount={total}
             />
             {decks.decks.map((deck) => (

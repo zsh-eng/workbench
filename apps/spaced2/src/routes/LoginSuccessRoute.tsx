@@ -20,7 +20,7 @@ export default function LoginSuccessRoute() {
                 toast.promise(delayAfter(registerAndSync(), 1000), {
                   loading: "Syncing...",
                   success: () => {
-                    navigate("/");
+                    void navigate("/");
                     return "Synced successfully!";
                   },
                   error: "Error syncing",

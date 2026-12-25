@@ -37,8 +37,9 @@ export function CardMarkdown({
   const ref = useRef<HTMLElement>(null);
   const [large, setLarge] = useState<Large | null>(null);
   const html = card?.html ?? "";
+  const hasDiagrams = !!card?.diagrams.length;
   useEffect(() => {
-    if (!card?.diagrams.length || !ref.current) return;
+    if (!hasDiagrams || !ref.current) return;
     const undo = drawDiagrams(ref.current, (source, natural) =>
       setLarge({ source, natural }),
     );
@@ -47,9 +48,7 @@ export function CardMarkdown({
       // Another card's diagram never stays open over this one.
       setLarge(null);
     };
-    // The HTML, not the card object: an equal card draws once.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html]);
+  }, [html, hasDiagrams]);
   return (
     <>
       <article

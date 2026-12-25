@@ -209,6 +209,7 @@ export function CreateUpdateFlashcardForm({
     async (event?: React.BaseSyntheticEvent) => {
       event?.preventDefault();
       if (submitting.current) return;
+      // oxlint-disable-next-line react/immutability -- The dialog and form share this mutable submit lock across keyboard and pointer events.
       submitting.current = true;
       try {
         // A field's error shows beside its text, so Preview gives way.

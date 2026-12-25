@@ -30,6 +30,6 @@ const elements = createRequire(appRequire.resolve("@workbench/elements/react"));
 for (const entry of ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-dom"]) {
   const shared = elements.resolve(entry);
   if (shared !== appRequire.resolve(entry)) {
-    mock.module(shared, () => appRequire(entry));
+    await mock.module(shared, () => appRequire(entry));
   }
 }

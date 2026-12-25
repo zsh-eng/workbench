@@ -65,7 +65,6 @@ export default async function seed({
   await page.goto(`${baseURL}/profile`);
   await page.evaluate(async (cards) => {
     const { createNewCard } = await import(
-      // @ts-expect-error A dev server path, not a module of this program.
       "/src/lib/sync/operation.ts"
     );
     for (const card of cards) {

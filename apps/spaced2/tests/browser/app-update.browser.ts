@@ -89,7 +89,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await browser?.close();
-  server?.stop(true);
+  await server?.stop(true);
   if (root) rmSync(root, { recursive: true, force: true });
 });
 
@@ -218,6 +218,16 @@ test("the installed files match the report and a fresh page opens offline", asyn
     const cache = await caches.open(`workbox-precache-v2-${scope}`);
     return (await cache.keys()).map((request) => request.url);
   });
+  expect(report.some(({ url }) => url.includes("ElementsRoutes-"))).toBe(false);
+  // The app names every lazy chunk. A reverse import from Stats would force
+  // a download of the charts even for a change to an unrelated screen.
+  const entry = report.find(({url}) => /^assets\/index-.*\.js$/.test(url));
+  const stats = report.filter(({url}) => /\/(StatsRoute|time-bar-chart)-.*\.js$/.test(url));
+  expect(entry).toBeDefined();
+  expect(stats.some(({url}) => url.includes("StatsRoute-"))).toBe(true);
+  for (const {url} of stats) {
+    expect(readFileSync(path.join(root, url), "utf8")).not.toContain(path.basename(entry!.url));
+  }
   expect(urls.sort()).toEqual(
     report.map((entry) => precacheKey(entry, origin)).sort(),
   );

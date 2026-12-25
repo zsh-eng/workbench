@@ -14,12 +14,10 @@ export function excludeLinksFromMarkdown(markdown: string) {
   return markdown.replace(/!\[.*?\]\((.*?)\)/g, "");
 }
 
-export function debounce(func: () => void, delay: number = 300) {
-  let timeout: NodeJS.Timeout;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return function (...args: any[]) {
+export function debounce<Args extends unknown[]>(func: (...args: Args) => void, delay = 300) {
+  let timeout: ReturnType<typeof setTimeout>;
+  return function (this: unknown, ...args: Args) {
     clearTimeout(timeout);
-    // @ts-expect-error basic debounce implementation
     timeout = setTimeout(() => func.apply(this, args), delay);
   };
 }

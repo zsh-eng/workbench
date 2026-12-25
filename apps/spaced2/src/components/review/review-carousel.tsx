@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/carousel";
 import { CardWithMetadata } from "@/lib/types";
 import { cn, isEventTargetInput } from "@/lib/utils";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 const FLIP_CARD_KEY = " ";
 
@@ -52,7 +52,11 @@ export default function MobileReviewCarousel({
   card: CardWithMetadata;
 }) {
   const [api, setApi] = useState<CarouselApi>();
-  const [current, setCurrent] = useState(1);
+  const subscribe = useCallback((notify: () => void) => {
+    api?.on("select", notify);
+    return () => {api?.off("select", notify);};
+  }, [api]);
+  const current = useSyncExternalStore(subscribe, () => (api?.selectedScrollSnap() ?? 0) + 1);
 
   useEffect(
     function resetCarousel() {
@@ -67,13 +71,6 @@ export default function MobileReviewCarousel({
       if (!api) {
         return;
       }
-
-      setCurrent(api.selectedScrollSnap() + 1);
-
-      const select = () => {
-        setCurrent(api.selectedScrollSnap() + 1);
-      };
-      api.on("select", select);
 
       const handleSpacePress = (event: KeyboardEvent) => {
         if (
@@ -94,7 +91,6 @@ export default function MobileReviewCarousel({
       };
       window.addEventListener("keydown", handleSpacePress);
       return () => {
-        api.off("select", select);
         window.removeEventListener("keydown", handleSpacePress);
       };
     },
