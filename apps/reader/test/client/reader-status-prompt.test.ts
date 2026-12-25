@@ -164,7 +164,7 @@ it("keeps finish dismissal separate from the start prompt and saves on confirmat
       mocks.success.mock.calls[0][0],
     ),
   );
-  expect(message).toContain("Changed status to <strong>Finished</strong>.");
+  expect(message).toContain("<strong>Finished</strong>");
   expect(message).toContain('aria-label="Your rating"');
   const options = mocks.success.mock.calls[0][1];
   expect(options.action.label).toBe("Back to library");

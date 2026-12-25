@@ -39,6 +39,11 @@ const GROUPS: { title: string; tools: DebugTool[] }[] = [
         to: "/design",
       },
       {
+        title: "Reading prompts",
+        description: "Compare ways to start and finish a sample book.",
+        to: "/debug/reading-prompts",
+      },
+      {
         title: "Design experiments",
         description: "Interactive studies for marginalia, spreads, highlights, and reading habits.",
         to: "/debug/experiments",

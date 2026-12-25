@@ -881,3 +881,34 @@ test("Search marks its matches in the scroll column as rows mount", async ({ pag
   await scrollStageTo(page, matchTop);
   await expect.poll(() => scrollSearchMarks(page, "reader-search-active")).toEqual(["Dinah"]);
 });
+
+test("two settled advances in Scroll start reading and the Undo window expires", async ({
+  page,
+  localBook,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.clock.install();
+  await openLocalBook(page, localBook.id);
+  for (let index = 0; index < 9; index++) await nextSpread(page);
+  await enterScroll(page);
+  await page.waitForTimeout(400);
+  const undo = page.locator("[data-automatic]").getByRole("button", { name: "Undo" });
+  for (let i = 0; i < 2; i++) {
+    const target = await pageWithRoom(page);
+    await page.clock.fastForward(31_000);
+    await scrollStageTo(page, target.pageStart + 40);
+    await page.waitForTimeout(450);
+    if (i === 0) await expect(undo).toHaveCount(0);
+  }
+  await expect(undo).toBeVisible();
+  await page.clock.fastForward(7_000);
+  await expect(undo).toBeVisible();
+  await page.clock.fastForward(2_000);
+  await expect(undo).toHaveCount(0);
+  expect(
+    await page.evaluate(async (id) => {
+      const path = "/src/lib/db.ts";
+      return (await import(path)).getReadingStatus(id);
+    }, localBook.id),
+  ).toBe("reading");
+});

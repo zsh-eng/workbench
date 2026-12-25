@@ -117,8 +117,32 @@ export function RatingStars({ bookId, compact = false }: { bookId: string; compa
     mutationFn: (rating: BookRating | undefined) => setBookRating(bookId, rating),
   });
   const rating = save.isPending ? save.variables : stored;
+  return (
+    <RatingControl
+      compact={compact}
+      rating={rating}
+      onRate={save.mutate}
+      celebrate={save.isSuccess && save.variables === 5}
+      error={save.isError}
+    />
+  );
+}
+
+export function RatingControl({
+  compact,
+  rating,
+  onRate,
+  celebrate,
+  error,
+}: {
+  compact: boolean;
+  rating?: BookRating | null;
+  onRate: (score: BookRating | undefined) => void;
+  celebrate?: boolean;
+  error?: boolean;
+}) {
   const drag = useRatingDrag((score) => {
-    if (score !== rating) save.mutate(score);
+    if (score !== rating) onRate(score);
   });
   const shown = drag.preview ?? rating ?? 0;
   return (
@@ -136,11 +160,7 @@ export function RatingStars({ bookId, compact = false }: { bookId: string; compa
             aria-pressed={rating === score}
             data-lit={score <= shown ? "" : undefined}
             data-preview={score === drag.preview ? "" : undefined}
-            data-favourite={
-              !compact && score === 5 && save.isSuccess && save.variables === 5 && rating === 5
-                ? ""
-                : undefined
-            }
+            data-favourite={!compact && score === 5 && celebrate && rating === 5 ? "" : undefined}
             className={cn(
               "rating-choice grid min-w-0 flex-1 cursor-pointer place-items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-current",
               compact ? "h-11" : "h-14",
@@ -165,14 +185,14 @@ export function RatingStars({ bookId, compact = false }: { bookId: string; compa
             <button
               type="button"
               className="rating-words mx-auto mt-3 block min-h-11 rounded-full bg-secondary px-5 text-sm font-medium text-secondary-foreground transition-colors hover:bg-muted"
-              onClick={() => save.mutate(undefined)}
+              onClick={() => onRate(undefined)}
             >
               Clear rating
             </button>
           )}
         </>
       )}
-      {save.isError && (
+      {error && (
         <span role="alert" className="block text-sm">
           Couldn’t save your rating. Try again.
         </span>

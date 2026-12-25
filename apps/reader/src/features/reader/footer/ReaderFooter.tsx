@@ -2,7 +2,7 @@ import type { ReaderChromeSurfaceProps } from "@/features/reader/chrome";
 import { MOTION } from "@/lib/motion";
 import type { ChapterEntry } from "@/features/reader/types";
 import { cn } from "@/lib/utils";
-import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useCallback, useState, type ReactNode } from "react";
 import { FooterChapterRow } from "./FooterChapterRow";
 import { FooterScrubberLoading } from "./FooterLoadingState";
@@ -78,6 +78,7 @@ export function ReaderFooter({
   pageIndicator,
   progressLabel,
 }: ReaderFooterProps) {
+  const reducedMotion = useReducedMotion();
   const [cancelMomentumSignal, setCancelMomentumSignal] = useState(0);
   // How far the footer rises above its own bottom padding, kept from the
   // last time it showed: the prompt rises as far.
@@ -130,27 +131,42 @@ export function ReaderFooter({
         {prompt && (
           <motion.div
             key="foot-prompt"
+            data-above-notes={footerShown && noteAccessory ? "" : undefined}
             className={cn(
               "pointer-events-none absolute inset-x-0 z-30 flex px-3 *:pointer-events-auto sm:px-4",
               isMobile ? "justify-start" : "justify-center",
             )}
             style={{ bottom: "max(env(safe-area-inset-bottom), 0.75rem)" }}
-            // It rises into its place, not from the bottom edge across a
-            // footer that shows with it.
-            initial={{ opacity: 0, y: promptY + 8 }}
+            initial={{
+              opacity: 0,
+              y: reducedMotion ? promptY : promptY + 76,
+              scale: reducedMotion ? 1 : 0.97,
+            }}
             animate={{
               opacity: 1,
               y: promptY,
-              transition: {
-                opacity: MOTION.enter,
-                y: isMobile
-                  ? footerShown
-                    ? MOTION.chromeEnter
-                    : MOTION.chromeExit
-                  : MOTION.desktopChromeFade,
-              },
+              scale: 1,
+              transition: reducedMotion
+                ? { duration: 0 }
+                : {
+                    opacity: { duration: 0.15 },
+                    y: { type: "spring", stiffness: 390, damping: 35, mass: 0.88 },
+                    scale: { duration: 0.26 },
+                  },
             }}
-            exit={{ opacity: 0, transition: MOTION.exit }}
+            exit={
+              reducedMotion
+                ? { opacity: 0, transition: { duration: 0 } }
+                : {
+                    opacity: 0,
+                    y: promptY + 112,
+                    transition: {
+                      duration: 0.24,
+                      ease: [0.42, 0, 0.82, 0.5],
+                      opacity: { duration: 0.16, delay: 0.08 },
+                    },
+                  }
+            }
           >
             {prompt}
           </motion.div>

@@ -3,7 +3,7 @@
  */
 
 import { getReadingStatus, setReadingStatus, type ReadingStatus } from "@/lib/db";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { bookKeys } from "./use-book-loader";
 
 /**
@@ -14,6 +14,18 @@ export const readingStatusKeys = {
   allStatuses: () => [...readingStatusKeys.all, "all"] as const,
   book: (bookId: string) => [...readingStatusKeys.all, bookId] as const,
 };
+
+function refreshStatus(queryClient: QueryClient, bookId: string | undefined) {
+  return Promise.all([
+    queryClient.invalidateQueries({
+      queryKey: readingStatusKeys.book(bookId ?? ""),
+    }),
+    queryClient.invalidateQueries({
+      queryKey: readingStatusKeys.allStatuses(),
+    }),
+    queryClient.invalidateQueries({ queryKey: bookKeys.list() }),
+  ]);
+}
 
 /**
  * Updates one reading status and refreshes every query that derives library
@@ -29,16 +41,7 @@ export function useSetReadingStatus(bookId: string | undefined) {
       return await setReadingStatus(bookId, status);
     },
     // Keep the optimistic UI pending until its authoritative queries refresh.
-    onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: readingStatusKeys.book(bookId ?? ""),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: readingStatusKeys.allStatuses(),
-        }),
-        queryClient.invalidateQueries({ queryKey: bookKeys.list() }),
-      ]),
+    onSuccess: () => refreshStatus(queryClient, bookId),
   });
 }
 
@@ -46,6 +49,7 @@ export function useSetReadingStatus(bookId: string | undefined) {
  * Hook for querying and mutating reading status for a single book
  */
 export function useReadingStatus(bookId: string | undefined) {
+  const client = useQueryClient();
   const query = useQuery({
     networkMode: "always", // Reading status uses IndexedDB, including offline writes.
     queryKey: readingStatusKeys.book(bookId ?? ""),
@@ -61,6 +65,7 @@ export function useReadingStatus(bookId: string | undefined) {
   const mutation = useSetReadingStatus(bookId);
 
   return {
+    refresh: () => refreshStatus(client, bookId),
     status: query.data ?? null,
     isLoading: query.isLoading,
     setStatus: mutation.mutate,

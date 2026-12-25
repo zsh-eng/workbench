@@ -1,3 +1,6 @@
+import { RatingControl } from "@/components/BookRating";
+import type { BookRating } from "@/data/books";
+import { ReadingPrompt } from "@/features/reader/ReadingPrompt";
 import { ReadingStatusChangeMessage } from "@/components/ReadingStatusChangeMessage";
 import { ReaderChromeAccessory } from "@/features/reader/ReaderChromeAccessory";
 import { ReaderHeader } from "@/features/reader/ReaderHeader";
@@ -41,12 +44,16 @@ export function ChromeSpecimen({ state, nonce }: { state: string; nonce: number 
   const [chromeVisible, setChromeVisible] = useState(true);
   const [page, setPage] = useState(17);
   const [dismissed, setDismissed] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [rating, setRating] = useState<BookRating>();
   const [pending, setPending] = useState(false);
   const [replay, setReplay] = useState({ state, nonce });
   // A new state, or the same one again, brings the prompt back.
   if (replay.state !== state || replay.nonce !== nonce) {
     setReplay({ state, nonce });
     setDismissed(false);
+    setRating(undefined);
+    setConfirmed(false);
     setPending(false);
   }
   useEffect(() => {
@@ -54,6 +61,10 @@ export function ChromeSpecimen({ state, nonce }: { state: string; nonce: number 
     const timer = window.setTimeout(() => {
       setPending(false);
       if (state === "error") return;
+      if (isMobile) {
+        setConfirmed(true);
+        return;
+      }
       setDismissed(true);
       toast.success(
         <ReadingStatusChangeMessage
@@ -63,7 +74,7 @@ export function ChromeSpecimen({ state, nonce }: { state: string; nonce: number 
       );
     }, SAVE_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [pending, state]);
+  }, [pending, state, isMobile]);
 
   const status = getReaderStatusPrompt(
     state === "again" ? "dnf" : state === "finish" ? "reading" : null,
@@ -86,19 +97,17 @@ export function ChromeSpecimen({ state, nonce }: { state: string; nonce: number 
       }}
     />
   );
-  const accessory = !dismissed && state !== "none" && state !== "handoff" && status && (
-    <ReaderChromeAccessory
-      kind="reading"
-      placement={isMobile ? "top" : "header"}
-      prompt={{
-        ...status,
-        isPending: pending,
-        error: state === "error" && !pending ? "Couldn’t update reading status. Try again." : "",
-        onConfirm: () => setPending(true),
-        onDismiss: dismiss,
-      }}
-    />
-  );
+  const prompt = !dismissed &&
+    state !== "none" &&
+    state !== "handoff" &&
+    status && {
+      ...status,
+      confirmed,
+      isPending: pending,
+      error: state === "error" && !pending ? "Couldn’t update reading status. Try again." : "",
+      onConfirm: () => setPending(true),
+      onDismiss: dismiss,
+    };
   const chapter = chapterOfPage(page);
 
   return (
@@ -106,7 +115,7 @@ export function ChromeSpecimen({ state, nonce }: { state: string; nonce: number 
       <SamplePage onTap={() => setChromeVisible((visible) => !visible)} />
       <ReaderHeader
         chromeVisible={chromeVisible}
-        accessory={accessory}
+        accessory={!isMobile && prompt && <ReaderChromeAccessory kind="reading" prompt={prompt} />}
         bookTitle={SAMPLE_BOOK_TITLE}
         isMobile={isMobile}
         onBackToLibrary={() => {}}
@@ -129,7 +138,18 @@ export function ChromeSpecimen({ state, nonce }: { state: string; nonce: number 
         onGoToChapter={(index) => setPage(CHAPTER_START_PAGES[index])}
         onPrevChapter={() => setPage(CHAPTER_START_PAGES[Math.max(0, chapter - 1)])}
         onOpenContents={() => {}}
-        prompt={handoff}
+        prompt={
+          handoff ||
+          (isMobile && prompt && (
+            <ReadingPrompt
+              key={nonce}
+              title={SAMPLE_BOOK_TITLE}
+              prompt={prompt}
+              onLibrary={dismiss}
+              rating={<RatingControl compact rating={rating} onRate={setRating} />}
+            />
+          ))
+        }
         noteAccessory={
           isMobile && (
             <NotesCapsule

@@ -8,6 +8,7 @@ import {
   openReaderTools,
   selectPassage,
   waitForReaderReady,
+  turnPastCover,
   waitForSheet,
 } from "./helpers/fixtures";
 
@@ -67,9 +68,33 @@ test.describe("mobile Reader accessories", () => {
     isMobile: true,
     hasTouch: true,
   });
+  test("the Design preview rates a sample without opening the library", async ({ page }) => {
+    await page.goto("/design/frame/chrome?state=finish");
+    const card = page.locator("[data-reader-status-prompt]");
+    await card.getByRole("button", { name: "Mark as finished" }).tap();
+    const score = card.getByRole("button", { name: "4 stars" });
+    await score.tap();
+    await expect(score).toHaveAttribute("aria-pressed", "true");
+    await card.getByRole("button", { name: "Back to library" }).tap();
+    await expect(card).toHaveCount(0);
+    await expect(page).toHaveURL(/design\/frame\/chrome/);
+  });
+
+  test("confirms reading at the prompt without a second toast", async ({ page, localBook }) => {
+    await openLocalBook(page, localBook.id);
+    const prompt = page.locator("[data-reader-status-prompt]");
+    await prompt.getByRole("button", { name: "Mark as reading" }).tap();
+    await expect(prompt.getByRole("status")).toHaveText("Reading");
+    await expect(page.locator(".lift-toast")).toHaveCount(0);
+    await expect(prompt).toHaveCount(0);
+    await page.reload();
+    await waitForReaderReady(page);
+    await expect(page.getByRole("button", { name: "Mark as reading" })).toHaveCount(0);
+  });
   test("offers the reading status and loads the book cover", async ({ page, localBook }) => {
     await openLocalBook(page, localBook.id);
     await expect(page.getByRole("button", { name: "Mark as reading", exact: true })).toBeVisible();
+    await turnPastCover(page);
     await page.touchscreen.tap(195, 350);
     const tools = await openReaderTools(page);
     await tools.getByRole("button", { name: /Reading status/ }).click();
@@ -338,7 +363,7 @@ test("offers to finish at the last page", async ({ page, localBook }) => {
     await nextSpread(page);
   }
   await expect(finish).toBeVisible();
-  await expect(page.locator("[data-reader-top-prompt]")).toContainText("Mark as finished");
+  await expect(page.locator("[data-reader-status-prompt]")).toContainText("Mark as finished");
   const readStatus = () =>
     page.evaluate(async (id) => {
       const path = "/src/lib/db.ts";
@@ -347,8 +372,25 @@ test("offers to finish at the last page", async ({ page, localBook }) => {
   expect(await readStatus()).toBeNull();
   await finish.click();
   await expect.poll(readStatus).toBe("finished");
-  await expect(page.locator(".lift-toast")).toContainText("Changed status to Finished.");
-  await page.locator(".lift-toast").getByRole("button", { name: "3 stars" }).click();
+  const review = page.locator("[data-reader-status-prompt]");
+  await expect(review.getByRole("status")).toHaveText("Finished");
+  await expect(page.locator(".lift-toast")).toHaveCount(0);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect(review.getByRole("button", { name: "Back to library" })).toBeInViewport();
+  await expect.poll(() => review.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Start a drag and hold it past the normal eight-second dismissal.
+  const firstStar = review.getByRole("button", { name: "1 star" });
+  const thirdStar = review.getByRole("button", { name: "3 stars" });
+  const secondStar = review.getByRole("button", { name: "2 stars" });
+  await secondStar.click();
+  await expect(secondStar).toHaveAttribute("aria-pressed", "true");
+  await firstStar.hover();
+  await page.mouse.down();
+  await thirdStar.hover();
+  await expect(thirdStar).toHaveAttribute("data-preview", "");
+  await page.waitForTimeout(8100);
+  await expect(thirdStar).toBeVisible();
+  await page.mouse.up();
   await expect
     .poll(() =>
       page.evaluate(async (id) => {
@@ -358,10 +400,7 @@ test("offers to finish at the last page", async ({ page, localBook }) => {
     )
     .toBe(3);
   await expect(finish).toHaveCount(0);
-  await page
-    .locator(".lift-toast")
-    .getByRole("button", { name: "Back to library", exact: true })
-    .click();
+  await review.getByRole("button", { name: "Back to library", exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await openLocalBook(page, localBook.id);
   await waitForReaderReady(page);

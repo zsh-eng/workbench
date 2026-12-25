@@ -24,6 +24,8 @@ import { resolvePaper, usePaperPreference } from "./paper/paper-preference";
 import { ReaderProgressPeek } from "./footer/ReaderProgressPeek";
 import { ReaderFooter } from "./footer";
 import { ReaderHistoryPageIndicator } from "./footer/ReaderHistoryPageIndicator";
+import { RatingStars } from "@/components/BookRating";
+import { ReadingPrompt } from "./ReadingPrompt";
 import { ReaderChromeAccessory } from "./ReaderChromeAccessory";
 import { NotesCapsule } from "./NotesIsland";
 import { usePaginatedReaderLayout } from "./hooks/use-paginated-reader-layout";
@@ -330,6 +332,22 @@ export function Reader() {
   }, [resumeBackgroundLoad, settledPaintReady]);
   const statusPrompt = useReaderStatusPrompt({
     bookId,
+    inlineReceipt: isMobile,
+    surface:
+      !handoffPrompt &&
+      searchActiveIndex === null &&
+      !chromeState.activeReaderSheet &&
+      !scrollMode.selectionVisit &&
+      annotationState.kind !== "active" &&
+      !noteComposerPresent &&
+      !isCreatingHighlight &&
+      !activeHighlightData
+        ? {
+            spread: sessionState.pagination.spread,
+            scroll: scrollLocation,
+            column: sessionState.pagination.scrollColumn,
+          }
+        : undefined,
     isReady: displayReady,
     // Only the complete page map can identify the actual end of the book.
     isLastPage:
@@ -675,13 +693,13 @@ export function Reader() {
                       onClose={search.exit}
                     />
                   ) : (
-                    // A newer position from another device goes first, at
-                    // the footer; the status prompt waits for it here.
+                    !isMobile &&
                     !handoffPrompt &&
-                    statusPrompt && (
+                    statusPrompt &&
+                    !statusPrompt.onUndo && (
                       <ReaderChromeAccessory
                         kind="reading"
-                        placement={isMobile ? "top" : "header"}
+                        placement="header"
                         prompt={statusPrompt}
                       />
                     )
@@ -769,17 +787,27 @@ export function Reader() {
                 isLoading={!displayReady || sessionState.pagination.status !== "ready"}
                 hoverChrome={showHoverRails}
                 prompt={
-                  handoffPrompt &&
                   searchActiveIndex === null &&
                   !isReaderInteractionSuppressed &&
-                  !(isMobile && annotationState.kind === "active") && (
+                  !(isMobile && annotationState.kind === "active") &&
+                  (handoffPrompt ? (
                     <ReaderChromeAccessory
                       kind="handoff"
                       placement="foot"
                       prompt={handoffPrompt}
                       currentPage={sessionState.navigation.currentPage}
                     />
-                  )
+                  ) : statusPrompt && (isMobile || statusPrompt.onUndo) ? (
+                    <ReadingPrompt
+                      key={`${book.id}:${statusPrompt.targetStatus}`}
+                      title={book.title}
+                      book={book}
+                      highlights={sessionState.highlights}
+                      prompt={statusPrompt}
+                      rating={<RatingStars bookId={book.id} compact />}
+                      onLibrary={() => navigate("/")}
+                    />
+                  ) : null)
                 }
                 noteAccessory={
                   isMobile && (

@@ -37,7 +37,7 @@ type ReaderChromeAccessoryProps = {
   | { kind: "handoff"; prompt: ReaderHandoffPrompt; currentPage: number }
 );
 
-/** Reader prompts share one compact surface on desktop and phones. A
+/** Desktop status and device handoff use a compact prompt. A
  * handoff wears the glyph of the device it came from, and only the page
  * order sets its arrow: a more recent checkpoint can be earlier in the
  * book. */

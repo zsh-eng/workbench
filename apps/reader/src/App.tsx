@@ -60,6 +60,10 @@ const ReaderTraceViewer = lazyPage(
   () => import("@/features/reader/diagnostics/ReaderTraceViewer"),
   "ReaderTraceViewer",
 );
+const ReadingPrompts = lazyPage(
+  () => import("@/features/reader/debug/ReadingPrompts"),
+  "ReadingPrompts",
+);
 const ReaderChromeDebug = lazyPage(
   () => import("@/features/reader/debug/ReaderChromeDebug"),
   "ReaderChromeDebug",
@@ -186,6 +190,14 @@ function App({ children }: { children?: ReactNode }) {
                       />
                       <Route path="/sessions" element={<Navigate to="/devices" replace />} />
                     </Route>
+                    <Route
+                      path="/debug/reading-prompts"
+                      element={
+                        <DebugPage>
+                          <ReadingPrompts />
+                        </DebugPage>
+                      }
+                    />
                     <Route
                       path="/debug/jump-history"
                       element={

@@ -14,11 +14,18 @@ export function ReadingStatusChangeMessage({
   status: ReadingStatus;
   bookId?: string;
 }) {
+  if (status === "finished") {
+    return (
+      <>
+        <strong>Finished</strong>
+        {bookId && <RatingStars bookId={bookId} compact />}
+      </>
+    );
+  }
   return (
     <>
       Changed {previousStatus ? <strong>{READING_STATUS_LABELS[previousStatus]}</strong> : "status"}{" "}
       to <strong>{READING_STATUS_LABELS[status]}</strong>.
-      {bookId && status === "finished" && <RatingStars bookId={bookId} compact />}
     </>
   );
 }

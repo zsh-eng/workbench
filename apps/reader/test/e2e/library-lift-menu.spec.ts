@@ -228,7 +228,7 @@ test.describe("Library lift menu", () => {
     });
     await opened.getByRole("menuitemradio", { name: "Finished" }).tap();
 
-    await expect(toast(page)).toHaveText("Changed Want to read to Finished.");
+    await expect(toast(page)).toHaveText("Finished");
     expect(
       await page.evaluate(
         () => (window as unknown as { liftHandover: Promise<boolean> }).liftHandover,
@@ -323,7 +323,7 @@ test.describe("Library lift menu", () => {
     expect(lit.y).toBeCloseTo(row.y, 0);
 
     await finger();
-    await expect(toast(page)).toHaveText("Changed Want to read to Finished.");
+    await expect(toast(page)).toHaveText("Finished");
     await expect(menu(page)).toBeHidden();
   });
 
@@ -361,7 +361,7 @@ test.describe("Library lift menu", () => {
   test("a second toast takes the first one's place", async ({ page, localBook: _book }) => {
     let opened = await openMenu(page);
     await opened.getByRole("menuitemradio", { name: "Finished" }).tap();
-    await expect(toast(page)).toHaveText("Changed Want to read to Finished.");
+    await expect(toast(page)).toHaveText("Finished");
     await expect(opened).toBeHidden();
 
     opened = await openMenu(page);

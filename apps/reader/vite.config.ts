@@ -90,6 +90,7 @@ export default defineConfig(({ command, mode }) => ({
         // woff fallbacks Fontsource also emits stay out.
         globPatterns: [
           "**/*.{js,css,html,woff2}",
+          "assets/{folio-*,cloth,imprint}-*.webp",
           // The installed app's own files: its web manifest and the icons
           // that browsers and the install sheet show. Other sizes stay out,
           // and so do the launch screens and store screenshots: iOS fetches

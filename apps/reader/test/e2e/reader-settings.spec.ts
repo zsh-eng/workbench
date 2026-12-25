@@ -90,7 +90,7 @@ test.describe("Reader settings on a phone", () => {
   }) => {
     await openLocalBook(page, localBook.id);
     const action = page
-      .locator("[data-reader-top-prompt]")
+      .locator("[data-reader-status-prompt]")
       .getByRole("button", { name: "Mark as reading", exact: true });
     await expect(action).toBeVisible();
     await action.click();

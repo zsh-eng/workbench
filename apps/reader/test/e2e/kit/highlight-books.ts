@@ -39,4 +39,7 @@ export default async function highlightBooks(kit: { page: Page; context: Browser
   await signedOut(kit);
   await kit.page.goto("/");
   await seedHighlightBooks(kit.page);
+  // The kit navigates again after this fixture. Let the app finish its
+  // initial module imports first, including on a cold WebKit launch.
+  await kit.page.getByRole("button", { name: /^Account/ }).waitFor();
 }

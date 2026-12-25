@@ -21,15 +21,42 @@ export async function setReadingStatus(
   return db.readingState.add({ ...entry, isDeleted: false });
 }
 
-export async function getReadingStatus(bookId: string): Promise<ReadingState["status"] | null> {
-  const latest = await db.readingState
+function latestEntry(bookId: string) {
+  return db.readingState
     .where("[bookId+timestamp]")
     .between([bookId, Dexie.minKey], [bookId, Dexie.maxKey])
     .filter(isNotDeleted)
     .reverse()
     .first();
+}
 
-  return latest?.status ?? null;
+export async function getReadingStatus(bookId: string): Promise<ReadingState["status"] | null> {
+  return (await latestEntry(bookId))?.status ?? null;
+}
+
+// The cached library can lag another tab or sync. Decide and append in
+// one transaction so only one reader can claim this transition.
+export function startReadingIfEligible(bookId: string) {
+  return db.transaction("rw", db.books, db.readingState, async () => {
+    const book = await db.books.get(bookId);
+    if (!book || book.isDeleted) return;
+    const previous = await latestEntry(bookId);
+    if (previous && (previous.status !== "want-to-read" || previous.timestamp >= Date.now()))
+      return;
+    const id = await setReadingStatus(bookId, "reading");
+    return { id, previous: previous?.status ?? null };
+  });
+}
+
+// Retract this exact event through the synced delete path. This also
+// restores an empty history, without inventing a new "unset" status.
+export function undoReadingStart(bookId: string, id: string) {
+  return db.transaction("rw", db.readingState, async () => {
+    const current = await latestEntry(bookId);
+    if (current?.id !== id || current.status !== "reading") return false;
+    await db.readingState.delete(id);
+    return true;
+  });
 }
 
 export async function getAllReadingStatuses(): Promise<Map<string, ReadingState["status"]>> {

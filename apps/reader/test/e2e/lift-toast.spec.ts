@@ -14,7 +14,7 @@ const show = (page: Page, state: string) => page.goto(`/design/frame/feedback?st
 
 test("an action closes its toast", async ({ page }) => {
   await show(page, "finished");
-  await expect(toast(page)).toContainText("Changed Reading to Finished.");
+  await expect(toast(page)).toContainText("Finished");
   await toast(page).getByRole("button", { name: "Back to library" }).tap();
   await expect(toast(page)).toHaveCount(0);
 });

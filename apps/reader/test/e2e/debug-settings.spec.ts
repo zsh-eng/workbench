@@ -28,6 +28,7 @@ test("persists the switch and gates navigation, Reader tools, and diagnostic rou
 
   for (const path of [
     "/debug",
+    "/debug/reading-prompts",
     "/reader-traces",
     `/debug/reader/${localBook.id}`,
     "/diagnostics/reader",
@@ -66,4 +67,137 @@ test("Debug tools opens the Design pages", async ({ page }) => {
   await page.getByRole("link", { name: /^Design\s*Reader’s parts/ }).click();
   await expect(page).toHaveURL(/\/design$/);
   await expect(page).toHaveTitle("Parts · Reader design");
+});
+
+test("sample prompts reset on replay and never change the library", async ({ page, localBook }) => {
+  await page.goto("/debug");
+  await page.getByRole("link", { name: /^Reading prompts/ }).tap();
+  const card = page.locator("[data-reader-status-prompt]");
+  const tap = (name: string) => page.getByRole("button", { name, exact: true }).tap();
+  await expect(card).toHaveCount(4);
+  const readRating = () =>
+    page.evaluate(async (id) => {
+      const path = "/src/lib/db.ts";
+      return (await import(path)).getBookRating(id);
+    }, localBook.id);
+  const before = await readRating();
+  await tap("Status");
+  await tap("New");
+  await expect(card).toContainText("Not set");
+  await tap("Return");
+  await expect(card).toContainText("Did not finish");
+  await tap("Question");
+  await tap("Not now");
+  await expect(card).toHaveCount(0);
+  await tap("Replay prompt");
+  await tap("Mark as reading");
+  await expect(card.getByRole("status")).toHaveText("Reading");
+  await tap("Last page");
+  await tap("Mark as finished");
+  await tap("4 stars");
+  const score = card.getByRole("button", { name: "4 stars" });
+  await expect(score).toHaveAttribute("aria-pressed", "true");
+  await tap("Replay prompt");
+  await tap("Mark as finished");
+  await expect(score).toHaveAttribute("aria-pressed", "false");
+  expect(await readRating()).toBe(before);
+  await openLocalBook(page, localBook.id);
+  await expect(page.getByRole("button", { name: "Mark as reading" })).toBeVisible();
+});
+
+test("Cover & Undo previews a library book without recording a status change", async ({
+  page,
+  localBook,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/debug/reading-prompts");
+  const tap = (name: string) => page.getByRole("button", { name, exact: true }).tap();
+  await tap("Cover & Undo");
+  const history = () =>
+    page.evaluate(async (id) => {
+      const path = "/src/lib/db.ts";
+      return (await import(path)).getReadingHistory(id);
+    }, localBook.id);
+  const before = await history();
+  await page.getByRole("combobox", { name: "Preview book" }).selectOption(localBook.id);
+  const cover = page.getByRole("img", { name: /Alice.*Wonderland/ });
+  const pixels = () => cover.evaluate((node: HTMLCanvasElement) => node.toDataURL());
+  await expect(page.getByRole("button", { name: "Mark as reading" })).toBeEnabled();
+  await expect(cover).toBeVisible();
+  await expect
+    .poll(() =>
+      cover.evaluate(
+        (node: HTMLCanvasElement) =>
+          node.getContext("2d")!.getImageData(node.width / 2, node.height / 2, 1, 1).data[3],
+      ),
+    )
+    .toBeGreaterThan(0);
+  const closed = await pixels();
+  await tap("Simulate reading");
+  await expect(page.getByRole("status")).toContainText("Marked as reading");
+  await expect.poll(async () => (await pixels()) !== closed).toBe(true);
+  await tap("Undo");
+  await expect.poll(async () => (await pixels()) === closed).toBe(true);
+  await expect(page.getByRole("status")).toContainText("Want to read");
+  expect(await history()).toEqual(before);
+  await tap("Back to reading prompts");
+  await expect(page.locator("[data-reader-status-prompt]")).toHaveCount(4);
+});
+
+test("bindings match the imported cover and use the Reader stamp for a bare EPUB", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const { olive, navy, bare } = await page.evaluate(async () => {
+    const service = "/src/lib/book-service.ts";
+    const arrivals = "/src/features/design/screens/frame/arrivals.ts";
+    const books = "/src/features/design/screens/frame/books.ts";
+    const { addBookFromFile } = await import(service);
+    const { arrivingBooks } = await import(arrivals);
+    const { sampleEpub, SAMPLE_TEXTS } = await import(books);
+    const [walden, moby] = await arrivingBooks(["walden", "moby"]);
+    const epub = sampleEpub(SAMPLE_TEXTS[0], { title: "Plain edition", author: "Thoreau" });
+    return {
+      olive: (await addBookFromFile(walden)).id,
+      navy: (await addBookFromFile(moby)).id,
+      bare: (await addBookFromFile(new File([epub], "plain.epub", { type: epub.type }))).id,
+    };
+  });
+  await page.goto("/debug/reading-prompts");
+  await page.getByRole("button", { name: "Cover & Undo" }).tap();
+  const select = async (id: string) => {
+    await page.getByRole("combobox", { name: "Preview book" }).selectOption(id);
+    await expect(page.getByRole("button", { name: "Mark as reading" })).toBeEnabled();
+  };
+  const hero = page.locator('canvas[role="img"]');
+  const pixel = (x: number, y: number) =>
+    hero.evaluate(
+      (node: HTMLCanvasElement, point) => {
+        const [r, g, b] = node
+          .getContext("2d")!
+          .getImageData(node.width * point.x, node.height * point.y, 1, 1).data;
+        return { r: r!, g: g!, b: b! };
+      },
+      { x, y },
+    );
+  // In the closed pose the middle of the spine is left of the publisher's artwork.
+  const spine = () => pixel(0.25, 0.4);
+  await select(olive);
+  const green = await spine();
+  expect(green.g).toBeGreaterThan(green.b + 12);
+  await select(navy);
+  const blue = await spine();
+  expect(blue.b).toBeGreaterThan(blue.r + 12);
+
+  const closed = () => hero.evaluate((node: HTMLCanvasElement) => node.toDataURL());
+  await select("no-cover");
+  const stamped = await closed();
+  await select(bare);
+  await expect(hero).toHaveAccessibleName(/Plain edition/);
+  expect(await closed()).toBe(stamped);
+  // Reader’s vermilion dot beside the pilcrow, well above the ribbon.
+  const dot = await pixel(0.628, 0.509);
+  expect(dot.r).toBeGreaterThan(Math.max(dot.g, dot.b) + 100);
+  await page.getByRole("button", { name: "Mark as reading" }).tap();
+  await expect(page.getByRole("status")).toContainText("Plain edition");
 });

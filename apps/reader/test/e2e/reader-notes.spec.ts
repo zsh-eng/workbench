@@ -25,7 +25,7 @@ test("opening Jot clears the reading status toast from the composer", async ({
   await openLocalBook(page, localBook.id);
   await turnPastCover(page);
   await page.getByRole("button", { name: "Mark as reading" }).tap();
-  const status = page.locator(".lift-toast").filter({ hasText: "Changed status to Reading." });
+  const status = page.locator("[data-reader-status-prompt]").getByRole("status");
   await expect(status).toBeVisible();
   await showNotesCapsule(page);
   await page.getByRole("button", { name: "Jot a note" }).tap();
