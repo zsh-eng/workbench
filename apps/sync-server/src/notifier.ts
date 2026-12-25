@@ -9,7 +9,7 @@ export interface SyncNotification {
 }
 
 /**
- * Per-user hibernatable WebSocket hub that pokes connected CLI watchers when a
+ * Per-user hibernatable WebSocket hub that pokes connected clients when a
  * sync push commits accepted records. Stores no state: D1 owns every cursor,
  * and notifications are wake-up hints only.
  *
@@ -33,14 +33,30 @@ export class SyncNotifier extends DurableObject<Bindings> {
       const pair = new WebSocketPair();
       const [client, server] = Object.values(pair) as [WebSocket, WebSocket];
       this.ctx.acceptWebSocket(server);
+      server.serializeAttachment({
+        expires: Number(url.searchParams.get("expires")),
+        namespace: url.searchParams.get("namespace"),
+        device: url.searchParams.get("device"),
+      });
       return new Response(null, { status: 101, webSocket: client });
     }
 
     if (url.pathname === "/notify" && request.method === "POST") {
       const payload = await request.text();
+      const event: SyncNotification = JSON.parse(payload);
       for (const socket of this.ctx.getWebSockets()) {
         try {
-          socket.send(payload);
+          const subscription = socket.deserializeAttachment();
+          if (!subscription || subscription.expires <= Date.now()) {
+            socket.close(4001, "Reconnect to authenticate");
+            continue;
+          }
+          if (subscription.namespace === null) socket.send(payload);
+          else if (
+            subscription.namespace === event.namespace &&
+            subscription.device !== event.deviceId
+          )
+            socket.send("sync");
         } catch {
           try {
             socket.close(1011, "Send failed");
@@ -55,7 +71,10 @@ export class SyncNotifier extends DurableObject<Bindings> {
     return new Response("Not found", { status: 404 });
   }
 
-  override webSocketMessage(_ws: WebSocket, _message: string | ArrayBuffer): void {
+  override webSocketMessage(
+    _ws: WebSocket,
+    _message: string | ArrayBuffer,
+  ): void {
     // Keepalive "ping" is answered by setWebSocketAutoResponse without waking.
   }
 

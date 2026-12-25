@@ -362,7 +362,7 @@ export async function runMigrationScenario(
 }
 
 /**
- * A rollback runs version 7 code on a version 8 database. Dexie 4 opens a
+ * A rollback runs version 7 code on the current database. Dexie 4 opens a
  * database newer than the version it declares as it is, when the newer
  * schema only adds to the declared one, so that code reads its rows.
  */

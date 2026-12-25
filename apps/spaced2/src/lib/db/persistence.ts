@@ -2,7 +2,7 @@ import { installReviewStats, type StatsRow } from "./review-stats";
 import { SHARED_STORAGE_SUFFIX } from "../api";
 import { withSyncLock } from "../sync/lock";
 import Dexie, { type Table } from "dexie";
-import { installSync } from "@zsh-eng/local-sync/dexie";
+import { createDexieScopeGuard, installSync } from "@zsh-eng/local-sync/dexie";
 import {
   createSyncClientState,
   createSyncClientStateStore,
@@ -43,6 +43,7 @@ export class SpacedDatabase extends Dexie {
 }
 export const db = new SpacedDatabase(DATABASE_NAME, true);
 export const rawDb = new SpacedDatabase();
+export const guardScope = createDexieScopeGuard(rawDb.metadataKv);
 
 // A cleared IndexedDB must never retain a cursor from an older database.
 export const persistenceReady = withSyncLock(async () => {

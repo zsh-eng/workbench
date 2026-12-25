@@ -40,7 +40,12 @@ competes with rendering; more parallel work is not automatically faster.
 
 Production Reader uses `https://api.zsheng.app` for auth, sync, files, and devices,
 with namespace `reader`. `apps/sync-server` owns that service. Browser stores are
-scoped to the API origin. The Reader Worker (`server/index.ts`) serves static
+scoped to the API origin and [local profile](../../../packages/local-sync/README.md#browser-account-isolation).
+Guest work stays local. Sign-out closes the account library and keeps its
+outbox for the same account. Recreating an evicted database resets the pull
+cursor so the first pull includes this device’s own records. Version 9 adds
+a local `_sync_metadata` table to keep the account and server epoch alongside
+the outbox. The Reader Worker (`server/index.ts`) serves static
 assets only; legacy Reader sync, file, auth, and Arctic routes have been retired.
 See the [migration evidence](../../sync-server/MIGRATION.md).
 

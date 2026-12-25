@@ -4,6 +4,7 @@ import {
   readSyncPullStream,
   syncPushResponseSchema,
   type SyncRemote,
+  type SyncScope,
   type SyncClientStateStore,
   createNamespacedHttpClient,
   SyncHttpError,
@@ -12,13 +13,16 @@ import {
 export function createRemote(
   signal: AbortSignal,
   stateStore?: SyncClientStateStore,
+  account?: { userId: string; guardScope: (scope: SyncScope) => Promise<void> },
 ): SyncRemote {
   if (SHARED_API_ORIGIN) {
-    if (!stateStore)
+    if (!stateStore || !account)
       throw new Error("Shared sync requires a local state store");
     return createNamespacedHttpClient({
       origin: SHARED_API_ORIGIN,
       namespace: "spaced",
+      expectedUserId: account.userId,
+      guardScope: account.guardScope,
       stateStore,
       signal,
     }).remote;

@@ -12,7 +12,15 @@ an account only through a confirmed copy. An edit in account A never enters B.
 Guest data belongs to this browser profile. Other people who use the same
 profile can see it. Explain this before offering a guest copy on a shared device.
 
-## Current evidence
+## Implementation status
+
+Reader and Spaced now use [browser profiles](../README.md#browser-account-isolation)
+for shared sync. The [browser test](../../../apps/sync-server/e2e/account-profiles.spec.ts)
+uses the same record key in three libraries and checks recovery after a lost
+session, an account switch and IndexedDB eviction. Guest copy, explicit local
+removal, export and the usage limits below remain proposals.
+
+## Baseline evidence
 
 - **Reader** keys the [library](../../../apps/reader/src/lib/sync-v2/db.ts#L39)
   and [client state](../../../apps/reader/src/lib/sync-v2/client-state.ts#L17)

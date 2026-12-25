@@ -80,11 +80,9 @@ async function seed(context: BrowserContext) {
 }
 
 const syncState = (page: Page) =>
-  page.evaluate(() => {
-    const key = Object.keys(localStorage).find((name) =>
-      name.startsWith("epub-reader-sync-v2-state"),
-    );
-    return key ? JSON.parse(localStorage.getItem(key)!) : null;
+  page.evaluate(async () => {
+    const path = "/src/lib/sync-v2/client-state.ts";
+    return (await import(path)).readSyncClientState();
   });
 const bookLink = (page: Page, title: string) =>
   page.getByRole("link", { name: new RegExp(`^Open ${title}`) });

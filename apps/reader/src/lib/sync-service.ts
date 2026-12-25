@@ -5,6 +5,7 @@
  */
 import {
   browserSyncNetwork,
+  browserSyncWakeups,
   createSyncController,
   type SyncFailure,
   type SyncNetworkSource,
@@ -17,7 +18,11 @@ import {
   subscribeRuntimeOnline,
 } from "@/features/sync-lab/runtime";
 import { getOrCreateDeviceId } from "@/lib/device";
-import { SHARED_STORAGE_SUFFIX } from "@/lib/shared-api";
+import {
+  SHARED_API_ORIGIN,
+  SHARED_STORAGE_SUFFIX,
+  syncProfile,
+} from "@/lib/shared-api";
 import {
   getOrCreateSyncClientState,
   readSyncClientState,
@@ -53,12 +58,13 @@ function readerNetwork(): SyncNetworkSource {
   const browser = browserSyncNetwork();
   return {
     isOnline: getRuntimeOnline,
+    isVisible: browser.isVisible,
     subscribe(listener) {
       const stopOnline = subscribeRuntimeOnline((online) =>
         listener(online ? "online" : "offline"),
       );
       const stopVisible = browser.subscribe((event) => {
-        if (event === "visible") listener(event);
+        if (event === "visible" || event === "hidden") listener(event);
       });
       return () => {
         stopOnline();
@@ -86,8 +92,13 @@ function oneTabAtATime(
 /** Owns automatic record sync for one application lifetime. */
 class SyncService {
   readonly controller = createSyncController({
+    wakeups: syncProfile?.userId
+      ? browserSyncWakeups(SHARED_API_ORIGIN, "reader", readSyncClientState)
+      : undefined,
     run: ({ signal, markRestoring, pass }) =>
       oneTabAtATime(signal, async () => {
+        // Let a recreated database invalidate the old cursor before any pull.
+        if (syncProfile) await syncV2SyncDb.open();
         if (!readSyncClientState()?.bootstrapped) markRestoring();
         await new SyncV2Client({
           syncDb: syncV2SyncDb,
@@ -106,6 +117,15 @@ class SyncService {
   constructor() {
     getOrCreateSyncClientState(getOrCreateDeviceId());
     if (typeof window === "undefined") return;
+    syncProfile?.signal.addEventListener("abort", () => this.dispose());
+    if (syncProfile?.userId) {
+      this.unsubscribers.push(
+        this.controller.subscribe(() => {
+          if (this.getSnapshot().failure?.kind === "unauthorized")
+            syncProfile?.select(null);
+        }),
+      );
+    }
     const lab = getLabRuntime();
     if (!lab) return;
     // Lab clients have a synthetic account (see use-auth): Sync Lab's is

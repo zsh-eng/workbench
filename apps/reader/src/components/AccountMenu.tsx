@@ -32,6 +32,7 @@ import { authClient } from "@/lib/auth-client";
 import { useDebugEnabled } from "@/lib/debug-preference";
 import { files } from "@/lib/files";
 import { signInWithGoogle } from "@/lib/sign-in";
+import { syncProfile } from "@/lib/shared-api";
 import { syncService } from "@/lib/sync-service";
 import { cn } from "@/lib/utils";
 import {
@@ -202,8 +203,10 @@ export function AccountMenu() {
   const handleSignOut = async () => {
     try {
       if (getLabRuntime()) return;
-      await authClient.signOut();
+      const result = await authClient.signOut();
+      if (result?.error) throw result.error;
       syncService.controller.signOut();
+      if (syncProfile && !syncProfile.select(null)) return;
       navigate("/");
       toast({ message: "Signed out." });
     } catch (error) {

@@ -1,3 +1,4 @@
+import { waitForLibrary } from "./library";
 import { test, expect } from "@playwright/test";
 import { importSampleBook } from "../../reader/test/e2e/helpers/fixtures";
 const api = "http://localhost:8792";
@@ -25,6 +26,7 @@ test("Reader and Spaced share login and restore their own local data in a fresh 
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create local account" }).click();
   await expect(page).toHaveURL("http://localhost:5175/");
+  await waitForLibrary(page, "reader");
   await importSampleBook(page);
   await expect
     .poll(() =>
@@ -53,6 +55,7 @@ test("Reader and Spaced share login and restore their own local data in a fresh 
     .toBeGreaterThan(0);
   const spaced = await context.newPage();
   await spaced.goto("http://localhost:5180");
+  await waitForLibrary(spaced, "spaced");
   const identity = await spaced.evaluate(
     async (api) =>
       (await fetch(`${api}/api/me`, { credentials: "include" })).json(),
@@ -120,6 +123,7 @@ test("Reader and Spaced share login and restore their own local data in a fresh 
     expect(login.ok()).toBe(true);
     const reader = await restored.newPage();
     await reader.goto("http://localhost:5175");
+    await waitForLibrary(reader, "reader");
     await expect
       .poll(() =>
         reader.evaluate(async () => {
@@ -144,6 +148,7 @@ test("Reader and Spaced share login and restore their own local data in a fresh 
     }, bookId);
     const cards = await restored.newPage();
     await cards.goto("http://localhost:5180");
+    await waitForLibrary(cards, "spaced");
     await expect
       .poll(() =>
         cards.evaluate(async () => {

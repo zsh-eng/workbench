@@ -1,3 +1,4 @@
+import { SHARED_STORAGE_SUFFIX } from "@/lib/shared-api";
 import { getRuntimeStorage } from "@/features/sync-lab/runtime";
 import { useBookNotesQuery } from "@/hooks/use-notes-query";
 import type { TOCItem } from "@/lib/db";
@@ -42,7 +43,9 @@ const READER_RESULTS_PLACED = 32;
 const RESULTS_PAGE = 30;
 /** Times a search worker is started for one book, counting the first. */
 const MAX_SEARCH_WORKER_STARTS = 3;
-const QUERY_KEY_PREFIX = "epub-reader-search-query:";
+const QUERY_KEY_PREFIX =
+  "epub-reader-search-query:" +
+  (SHARED_STORAGE_SUFFIX ? SHARED_STORAGE_SUFFIX + ":" : "");
 
 export interface ReaderSearchResult extends TextMatch {
   id: string;

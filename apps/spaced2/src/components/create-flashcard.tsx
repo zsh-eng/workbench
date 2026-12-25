@@ -1,3 +1,4 @@
+import { SHARED_STORAGE_SUFFIX, syncProfile } from "@/lib/api";
 import { CardMarkdown } from "@/components/flashcard-content";
 import { FormTextareaImageUpload } from "@/components/form/form-textarea-image-upload";
 import CachedImagesContainer from "@/components/images/cached-images-container";
@@ -70,7 +71,9 @@ function SidePreview({
               className="prose prose-sm dark:prose-invert max-w-none flex flex-col prose-img:rounded-lg"
             />
           ) : (
-            <p className="text-sm text-muted-foreground">No {label.toLowerCase()} yet</p>
+            <p className="text-sm text-muted-foreground">
+              No {label.toLowerCase()} yet
+            </p>
           )}
         </section>
       )}
@@ -78,7 +81,9 @@ function SidePreview({
   );
 }
 /** The Create page keeps its unsaved card here. */
-export const LOCALSTORAGE_KEY = "create-flashcard-draft";
+export const LOCALSTORAGE_KEY =
+  "create-flashcard-draft" +
+  (syncProfile?.usesLegacyStorage ? "" : SHARED_STORAGE_SUFFIX);
 
 const saveDraft = (values: CardContentFormValues) => {
   try {
@@ -267,7 +272,11 @@ export function CreateUpdateFlashcardForm({
                 />
               </div>
               {preview && (
-                <SidePreview form={form} name={name} onEdit={() => edit(name)} />
+                <SidePreview
+                  form={form}
+                  name={name}
+                  onEdit={() => edit(name)}
+                />
               )}
             </div>
           ))}

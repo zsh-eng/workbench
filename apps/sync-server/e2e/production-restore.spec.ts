@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { waitForLibrary } from "./library";
 import { readFileSync } from "node:fs";
 const fixtureFile = process.env.SHARED_REHEARSAL_FIXTURE;
 test.skip(
@@ -40,6 +41,7 @@ test("restores the production snapshot through both real web apps", async ({
       )
       .toBe(200);
   await page.goto("http://localhost:5175");
+  await waitForLibrary(page, "reader", undefined, 100000);
   const readerCounts = await page.evaluate(async () => {
     const syncPath = "/src/lib/sync-service.ts",
       dbPath = "/src/lib/sync-v2/db.ts";
@@ -67,6 +69,7 @@ test("restores the production snapshot through both real web apps", async ({
   }, fixture.bookId);
   const cards = await context.newPage();
   await cards.goto("http://localhost:5180");
+  await waitForLibrary(cards, "spaced", undefined, 100000);
   const spacedCounts = await cards.evaluate(async () => {
     const syncPath = "/src/lib/sync/engine.ts",
       dbPath = "/src/lib/db/persistence.ts";

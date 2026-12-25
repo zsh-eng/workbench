@@ -4,6 +4,7 @@
  * the controller what its auth client learns; it keeps its own transport,
  * storage and UI. See docs/SYNC_STATES.md for the states and rules.
  */
+import type { SyncWakeups } from "./wakeups.js";
 import { z } from "zod/mini";
 import type { SyncKeyValueStorage } from "./client-state.js";
 import type {
@@ -27,17 +28,21 @@ export const DEFAULT_SYNC_RETRY = { initialMs: 2_000, maxMs: 5 * 60_000 };
 /** A tab that becomes visible again syncs, unless an attempt started this recently. */
 const WAKE_GAP_MS = 5_000;
 
-export type SyncNetworkEvent = "online" | "offline" | "visible";
+export type SyncNetworkEvent = "online" | "offline" | "visible" | "hidden";
 
 /** What the device says about its network. Trust `false`; `true` is only a hint. */
 export interface SyncNetworkSource {
   isOnline(): boolean;
+  /** Hide idle polls while a tab is in the background. Writes still sync. */
+  isVisible?(): boolean;
   subscribe(listener: (event: SyncNetworkEvent) => void): () => void;
 }
 
 /** `navigator.onLine`, the online and offline events, and the page becoming visible. */
 export function browserSyncNetwork(): SyncNetworkSource {
   return {
+    isVisible: () =>
+      typeof document === "undefined" || document.visibilityState !== "hidden",
     isOnline: () =>
       typeof navigator === "undefined" || navigator.onLine !== false,
     subscribe(listener) {
@@ -45,7 +50,7 @@ export function browserSyncNetwork(): SyncNetworkSource {
       const online = () => listener("online");
       const offline = () => listener("offline");
       const visible = () => {
-        if (document.visibilityState === "visible") listener("visible");
+        listener(document.visibilityState === "hidden" ? "hidden" : "visible");
       };
       window.addEventListener("online", online);
       window.addEventListener("offline", offline);
@@ -60,7 +65,7 @@ export function browserSyncNetwork(): SyncNetworkSource {
 }
 
 export interface SyncRunContext {
-  /** Aborted by stop() and signOut(). */
+  /** Aborted on stop, account changes, session loss and disconnect. */
   signal: AbortSignal;
   /** Marks this attempt as the device's first download, shown as "Restoring…". */
   markRestoring(): void;
@@ -77,6 +82,8 @@ export interface SyncControllerOptions {
   /** One full sync, such as pull then push. Throw on failure; the controller classifies it. */
   run(context: SyncRunContext): Promise<void>;
   network?: SyncNetworkSource;
+  /** Optional hints to pull sooner. Never replaces scheduled recovery. */
+  wakeups?: SyncWakeups;
   /** Automatic sync while healthy. 0 turns periodic sync off. */
   intervalMs?: number;
   /** Backoff after failures: doubles from the initial delay to the maximum, with jitter. */
@@ -203,6 +210,7 @@ export function createSyncController(
   /** The next periodic attempt, or the next retry while failing. */
   let nextAt = Infinity;
   let lastAttemptAt = -Infinity;
+  let reconnect = false;
   /** Changes with the credentials. An answer to older credentials does not change auth. */
   let authEpoch = 0;
   /**
@@ -234,17 +242,50 @@ export function createSyncController(
     return started && !paused() && network.isOnline();
   }
 
+  let subscription: { userId: string; stop: () => void } | undefined;
+
+  function reconcileWakeups() {
+    if (!options.wakeups) return;
+    const { auth } = status;
+    const owner =
+      automatic() &&
+      network.isVisible?.() !== false &&
+      auth.status === "signed-in" &&
+      auth.confirmed
+        ? auth.user.userId
+        : undefined;
+    if (subscription?.userId === owner) return;
+    subscription?.stop();
+    subscription = undefined;
+    if (!owner || active) return;
+    try {
+      const stop = options.wakeups(owner, () => requestSync(75));
+      if (stop) subscription = { userId: owner, stop };
+    } catch {
+      // Optional transport or local state unavailable. The next pass can retry.
+    }
+  }
+
+  function requestSync(delayMs = 0) {
+    requestedAt = Math.min(requestedAt, now() + delayMs);
+    if (!active) schedule();
+  }
+
   /** One timer: the retry while failing, otherwise the earlier of periodic and requested. */
   function schedule() {
+    reconcileWakeups();
     clearTimeout(timer);
     timer = undefined;
     let retryAt: number | null = null;
     if (automatic() && !active) {
-      const due = status.failures > 0 ? nextAt : Math.min(nextAt, requestedAt);
+      const periodic =
+        !status.pending && network.isVisible?.() === false ? Infinity : nextAt;
+      const due =
+        status.failures > 0 ? nextAt : Math.min(periodic, requestedAt);
       const trigger: SyncTrigger =
         status.failures > 0
           ? "retry"
-          : requestedAt <= nextAt
+          : requestedAt <= periodic
             ? "change"
             : "interval";
       if (status.failures > 0) retryAt = nextAt;
@@ -268,6 +309,7 @@ export function createSyncController(
     const epoch = authEpoch;
     const confirmed = confirmations;
     attempt = controller;
+    reconnect = false;
     requestedAt = Infinity;
     lastAttemptAt = now();
     publish({
@@ -289,7 +331,8 @@ export function createSyncController(
           (result.outcome === "failed" &&
             result.failure.kind === "unauthorized" &&
             confirmed !== confirmations);
-        if (again && automatic()) void begin("sign-in");
+        if (reconnect && automatic()) void begin("online");
+        else if (again && automatic()) void begin("sign-in");
         else schedule();
         return result;
       },
@@ -310,7 +353,8 @@ export function createSyncController(
       await options.run({
         signal: controller.signal,
         markRestoring: () => {
-          if (attempt === controller) publish({ restoring: true });
+          if (attempt === controller && !controller.signal.aborted)
+            publish({ restoring: true });
         },
         trigger,
         pass,
@@ -403,20 +447,23 @@ export function createSyncController(
     return Math.max(jittered, server);
   }
 
-  function onNetwork(event: "online" | "offline" | "visible") {
+  function onNetwork(event: SyncNetworkEvent) {
+    if (event === "hidden") {
+      schedule();
+      return;
+    }
     if (event === "offline") {
+      attempt?.abort();
       publish({ connection: "offline" });
       schedule();
       return;
     }
     if (event === "online") {
-      if (status.connection === "offline") publish({ connection: "online" });
-      // A changed network is worth one attempt now, even during backoff.
+      if (status.connection !== "offline") return;
+      publish({ connection: "online" });
+      // An aborted pass must settle before the new one starts.
       if (automatic() && !active) void begin("online");
-      else {
-        requestedAt = now();
-        schedule();
-      }
+      else if (automatic()) reconnect = true;
       return;
     }
     if (
@@ -426,6 +473,7 @@ export function createSyncController(
       now() - lastAttemptAt >= WAKE_GAP_MS
     )
       void begin("visible");
+    else schedule();
   }
 
   function attach() {
@@ -492,6 +540,7 @@ export function createSyncController(
   }
 
   function syncNow(): Promise<SyncAttempt> {
+    if (disposed) return Promise.resolve(CANCELLED);
     attach();
     if (!network.isOnline()) {
       publish({ connection: "offline" });
@@ -510,6 +559,15 @@ export function createSyncController(
     confirmations++;
     const auth = status.auth;
     const identity = pickIdentity(user);
+    const previous = rememberedUser();
+    const switching =
+      previous !== undefined && previous.userId !== identity.userId;
+    if (switching) {
+      attempt?.abort();
+      sessionId = refusedSessionId = undefined;
+      nextAt = requestedAt = Infinity;
+      lastAttemptAt = -Infinity;
+    }
     const known =
       auth.status === "signed-in" || auth.status === "expired"
         ? auth.user
@@ -535,7 +593,13 @@ export function createSyncController(
       !sameIdentity(auth.user, identity)
     )
       next.auth = { status: "signed-in", user: identity, confirmed: true };
-    if (status.failure?.kind === "unauthorized") {
+    if (switching) {
+      next.lastSyncedAt = null;
+      next.pending = 0;
+      next.retryAt = null;
+      next.restoring = false;
+    }
+    if (switching || status.failure?.kind === "unauthorized") {
       next.failure = null;
       next.failures = 0;
     }
@@ -546,6 +610,7 @@ export function createSyncController(
   }
 
   function confirmSignedOut() {
+    attempt?.abort();
     const auth = status.auth;
     if (auth.status === "signed-out" || auth.status === "expired") {
       // A sign-in that did not leave this page is over too.
@@ -577,6 +642,8 @@ export function createSyncController(
       failure: null,
       failures: 0,
       lastSyncedAt: null,
+      pending: 0,
+      restoring: false,
     });
     save();
     schedule();
@@ -594,12 +661,12 @@ export function createSyncController(
     start,
     stop,
     syncNow,
-    requestSync(delayMs = 0) {
-      requestedAt = Math.min(requestedAt, now() + delayMs);
-      if (!active) schedule();
-    },
+    requestSync,
     setPending(count) {
+      if (status.pending === count) return;
       publish({ pending: count });
+      // A hidden tab with pending writes must keep its periodic flush.
+      if (!active && network.isVisible?.() === false) schedule();
     },
     confirmSignedIn,
     confirmSignedOut,

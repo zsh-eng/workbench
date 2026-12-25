@@ -17,7 +17,9 @@ import Spaced code.
 - The `spaced2` Worker (`server/index.ts`) serves the built frontend static
   assets only. Production auth, sync, images, and devices use
   `https://api.zsheng.app` in `apps/sync-server`, with namespace `spaced`.
-  Local records and images use API-origin-scoped browser stores.
+  Local records, images and drafts use [separate profiles](../../packages/local-sync/README.md#browser-account-isolation)
+  per API origin and account. The guest profile never uploads records.
+  The local `metadataKv` table keeps the sync scope beside the outbox.
   Google callback: `https://api.zsheng.app/api/auth/callback/google`.
 
 ## Review statistics
@@ -51,13 +53,13 @@ sync uploads the outbox and downloads remote records. The generic shared
 package handles HLC conflict ordering and the protocol. Spaced's record adapter
 validates domain payloads. Deck membership is a last-write-wins boolean.
 
-The app sync engine retries in the background every 30 seconds while online,
-and on connectivity or visibility changes. Transient failures do not show a
+The app polls every 30 seconds while online and visible. Hidden tabs keep
+periodic sync for pending writes. Reconnect and return can trigger a pass. Transient failures do not show a
 retry banner. A new device pulls `operations` first (local-sync's priority
 restore): its pages keep their frames until those records are stored, then
 open while the review history restores, except Stats. An island that grows
 out of the Spaced icon says the stage. Every page, tab and offline start
-takes the phase from what the device saved. See `docs/FIRST_REVIEW.md`. Session expiry still asks the user to sign in.
+takes the phase from what the device saved. See `docs/FIRST_REVIEW.md`. A confirmed session loss or sign-out reopens the guest profile. Pending changes stay with their owner.
 
 Network requests hold only the cross-tab network-sync lock. Local writes and
 incoming transactions use a separate short lock. The app's sync state bridge

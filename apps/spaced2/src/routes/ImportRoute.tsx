@@ -1,3 +1,4 @@
+import { SHARED_STORAGE_SUFFIX } from "@/lib/api";
 import { useCards, useDecks } from "@/components/hooks/query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -19,7 +20,8 @@ import { Loader2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-const DECK_SELECTION_STORAGE_KEY = "bundle-import-selected-decks";
+const DECK_SELECTION_STORAGE_KEY =
+  "bundle-import-selected-decks" + SHARED_STORAGE_SUFFIX;
 
 type DuplicatePolicy = "create" | "skip";
 

@@ -17,7 +17,7 @@ const BASE = `${ORIGIN}/api/apps/library`;
  * routes and SQL on SQLite. `held` delays the full pull's request (a pull
  * stream without `prefix`) until `release`.
  */
-export function host() {
+export function host(userId = "user") {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(NAMESPACED_SYNC_D1_SCHEMA_SQL);
   onTestFinished(() => sqlite.close());
@@ -26,7 +26,7 @@ export function host() {
   const scope = () =>
     JSON.stringify({
       origin: ORIGIN,
-      userId: "user",
+      userId,
       namespace: "library",
       epoch,
     });
@@ -59,7 +59,7 @@ export function host() {
       createSyncHonoRoutes({
         requireAuth: (_, next) => next(),
         getIdentity: (c) => ({
-          userId: "user",
+          userId,
           namespace: "library",
           deviceId: c.req.header("X-Device-ID"),
         }),

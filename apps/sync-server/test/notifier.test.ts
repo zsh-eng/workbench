@@ -12,7 +12,11 @@ const origin = "http://localhost:8792";
 
 async function call(path: string, init?: RequestInit) {
   const ctx = createExecutionContext();
-  const response = await worker.fetch(new Request(origin + path, init), env, ctx);
+  const response = await worker.fetch(
+    new Request(origin + path, init),
+    env,
+    ctx,
+  );
   await waitOnExecutionContext(ctx);
   return response;
 }
@@ -69,8 +73,11 @@ it("rejects unauthenticated and non-WebSocket /api/events requests", async () =>
   const cookie = await signedIn(call, origin);
   const token = await cliTokenFor(cookie);
   expect(
-    (await call("/api/events", { headers: { Authorization: `Bearer ${token}` } }))
-      .status,
+    (
+      await call("/api/events", {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+    ).status,
   ).toBe(426);
 });
 
@@ -203,5 +210,86 @@ it("pushes wake-up notifications over hibernatable WebSocket scoped per user", a
     expect(received.length).toBe(countBefore);
   } finally {
     ws.close(1000, "done");
+  }
+});
+
+it("binds browser signals to a trusted origin, cookie, stream and other devices", async () => {
+  const cookie = await signedIn(call, origin);
+  const state = async (namespace: string) =>
+    (
+      await call("/api/apps/" + namespace + "/sync/v3/state", {
+        headers: { Cookie: cookie },
+      })
+    ).text();
+  const reader = await state("reader");
+  const spaced = await state("spaced");
+  const headers = { Cookie: cookie, Upgrade: "websocket", Origin: origin };
+  const path =
+    "/api/apps/reader/events?device=phone&epoch=" + JSON.parse(reader).epoch;
+  expect((await call("/api/events", { headers })).status).toBe(403);
+  expect(
+    (
+      await call(path, {
+        headers: { ...headers, Origin: "https://untrusted.invalid" },
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (await call(path, { headers: { Cookie: cookie, Upgrade: "websocket" } }))
+      .status,
+  ).toBe(403);
+  expect(
+    (
+      await call(path, {
+        headers: { ...headers, Cookie: await signedIn(call, origin) },
+      })
+    ).status,
+  ).toBe(409);
+  const upgrade = await call(path, { headers });
+  expect(upgrade.status).toBe(101);
+  const ws = upgrade.webSocket!;
+  ws.accept();
+  const messages: string[] = [];
+  ws.addEventListener("message", (event) => {
+    messages.push(String(event.data));
+  });
+  const push = async (scope: string, device: string) => {
+    const response = await call(
+      "/api/apps/" + JSON.parse(scope).namespace + "/sync/v3/push",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: cookie,
+          "X-Device-ID": device,
+          "X-Sync-Scope": scope,
+        },
+        body: JSON.stringify({
+          changes: [
+            {
+              key: device,
+              value: "{}",
+              isDeleted: false,
+              schemaVersion: 1,
+              hlc: { wallTimeMs: Date.now(), counter: 0 },
+            },
+          ],
+        }),
+      },
+    );
+    expect(response.status).toBe(200);
+  };
+  try {
+    await push(spaced, "mac");
+    await push(reader, "phone");
+    const remote = nextMessage(ws);
+    await push(reader, "mac");
+    expect(await remote).toBe("sync");
+    const fence = nextMessage(ws);
+    ws.send("ping");
+    expect(await fence).toBe("pong");
+    expect(messages).toEqual(["sync", "pong"]);
+  } finally {
+    ws.close();
   }
 });

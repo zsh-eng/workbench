@@ -15,6 +15,12 @@ function fakeNetwork(online = true) {
   const listeners = new Set<(event: SyncNetworkEvent) => void>();
   const network = {
     online,
+    shown: true,
+    isVisible: () => network.shown,
+    hide() {
+      network.shown = false;
+      for (const listener of listeners) listener("hidden");
+    },
     isOnline: () => network.online,
     subscribe(listener: (event: SyncNetworkEvent) => void) {
       listeners.add(listener);
@@ -25,6 +31,7 @@ function fakeNetwork(online = true) {
       for (const listener of listeners) listener(next ? "online" : "offline");
     },
     visible() {
+      network.shown = true;
       for (const listener of listeners) listener("visible");
     },
   };
@@ -81,6 +88,39 @@ afterEach(() => {
 });
 
 describe("sync status", () => {
+  it("subscribes only for a visible confirmed session and coalesces wakeups", async () => {
+    const network = fakeNetwork();
+    const run = vi.fn(async () => {});
+    const stop = vi.fn();
+    const wakeups = vi.fn((_owner: string, _wake: () => void) => stop);
+    const controller = createSyncController({ network, run, wakeups });
+    controller.start();
+    await controller.drain();
+    expect(wakeups).not.toHaveBeenCalled();
+    controller.confirmSignedIn(ada);
+    await controller.drain();
+    expect(wakeups).toHaveBeenCalledTimes(1);
+    const [owner, wake] = wakeups.mock.calls[0]!;
+    expect(owner).toBe(ada.userId);
+    run.mockClear();
+    wake();
+    wake();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(run).toHaveBeenCalledTimes(1);
+    network.hide();
+    expect(stop).toHaveBeenCalledTimes(1);
+    network.visible();
+    expect(wakeups).toHaveBeenCalledTimes(2);
+    network.set(false);
+    expect(stop).toHaveBeenCalledTimes(2);
+    network.set(true);
+    await controller.drain();
+    expect(wakeups).toHaveBeenCalledTimes(3);
+    controller.signOut();
+    expect(stop).toHaveBeenCalledTimes(3);
+    controller.dispose();
+  });
+
   it("a signed-in device that starts offline says Offline, never Sign in, and syncs when the network returns", async () => {
     const storage = memoryStorage();
     const network = fakeNetwork();
@@ -585,4 +625,138 @@ describe("failure classification", () => {
       classifySyncFailure(new DOMException("Stopped", "AbortError")),
     ).toBeNull();
   });
+});
+
+describe("connection and account transitions", () => {
+  it.each(["success", "failure"])(
+    "ignores late %s after switching account",
+    async (reply) => {
+      const server = fakeServer();
+      const persist = { storage: memoryStorage(), key: "status" };
+      const controller = createSyncController({
+        network: fakeNetwork(),
+        run: server.run,
+        persist,
+        user: ada,
+      });
+      const first = controller.syncNow();
+      server.last().resolve();
+      await first;
+      controller.setPending(5);
+      const late = controller.syncNow();
+      controller.confirmSignedIn({ userId: "bob" });
+      expect(server.last().signal.aborted).toBe(true);
+      if (reply === "success") server.last().resolve();
+      else server.last().reject(new SyncHttpError(503));
+      expect(await late).toEqual({ outcome: "cancelled" });
+      for (const page of [
+        controller,
+        createSyncController({ run: server.run, persist }),
+      ])
+        expect(page.getSnapshot()).toMatchObject({
+          auth: { user: { userId: "bob" } },
+          pending: 0,
+          lastSyncedAt: null,
+          failure: null,
+        });
+    },
+  );
+
+  it("cancels a pass on confirmed session loss and preserves the owner's pending count", async () => {
+    const server = fakeServer();
+    const controller = createSyncController({
+      network: fakeNetwork(),
+      run: server.run,
+      user: ada,
+    });
+    controller.setPending(2);
+    controller.start();
+    controller.confirmSignedOut();
+    expect(server.last().signal.aborted).toBe(true);
+    server.last().resolve();
+    await controller.drain();
+    expect(controller.getSnapshot()).toMatchObject({
+      pending: 2,
+      lastSyncedAt: null,
+      auth: { status: "expired" },
+    });
+    controller.signOut();
+    expect(controller.getSnapshot().pending).toBe(0);
+  });
+
+  it("coalesces flapping while a disconnected pass drains", async () => {
+    const network = fakeNetwork();
+    const server = fakeServer();
+    const controller = createSyncController({ network, run: server.run });
+    controller.start();
+    for (let i = 0; i < 10; i++) {
+      network.set(false);
+      network.set(true);
+    }
+    expect(server.attempts).toHaveLength(1);
+    expect(server.last().signal.aborted).toBe(true);
+    server.last().reject(offlineFetch());
+    await vi.advanceTimersByTimeAsync(0);
+    network.set(true);
+    network.visible();
+    server.last().resolve();
+    await controller.drain();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(server.attempts).toHaveLength(2);
+    expect(controller.getSnapshot().failure).toBeNull();
+  });
+
+  it("suspends idle polls in the background, flushes writes and catches up once", async () => {
+    const network = fakeNetwork();
+    const run = vi.fn(async () => {});
+    const controller = createSyncController({ network, run });
+    controller.start();
+    await controller.drain();
+    network.hide();
+    await vi.advanceTimersByTimeAsync(600000);
+    expect(run).toHaveBeenCalledTimes(1);
+    controller.requestSync();
+    await vi.advanceTimersByTimeAsync(600000);
+    expect(run).toHaveBeenCalledTimes(2);
+    network.visible();
+    network.visible();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(run).toHaveBeenCalledTimes(4);
+  });
+});
+
+it("rejects a late recovery after another confirmed sign-out and does not restart a disposed controller", async () => {
+  const server = fakeServer();
+  const controller = createSyncController({
+    run: server.run,
+    network: fakeNetwork(),
+    user: ada,
+  });
+  controller.confirmSignedOut();
+  const manual = controller.syncNow();
+  controller.confirmSignedOut();
+  const queued = controller.syncNow();
+  controller.dispose();
+  server.last().resolve();
+  expect(await manual).toEqual({ outcome: "cancelled" });
+  expect(await queued).toEqual({ outcome: "cancelled" });
+  expect(controller.getSnapshot().auth.status).toBe("expired");
+  expect(server.attempts).toHaveLength(1);
+});
+
+it("continues periodic flushes while a hidden tab has pending records", async () => {
+  const network = fakeNetwork();
+  const run = vi.fn(async () => {});
+  const controller = createSyncController({ network, run });
+  controller.start();
+  await controller.drain();
+  network.hide();
+  controller.setPending(1);
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(run).toHaveBeenCalledTimes(2);
+  controller.setPending(0);
+  await vi.advanceTimersByTimeAsync(90000);
+  expect(run).toHaveBeenCalledTimes(2);
 });
