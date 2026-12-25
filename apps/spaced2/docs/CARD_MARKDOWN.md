@@ -76,7 +76,7 @@ pair was high, and both builds paint the next card from a cache.
 ```sh
 # From the root, build and serve the assets.
 bun run heavy bun run build:spaced2
-bun run --cwd apps/spaced2 vp preview --port 5265 --strictPort
+bun run --cwd apps/spaced2 vp preview --host 127.0.0.1 --port 5265 --strictPort
 
 # In a second terminal at the root
 E2E_PORT=5265 bun run heavy bun run kit time / --before apps/spaced2/tests/kit/markdown-cards.ts \

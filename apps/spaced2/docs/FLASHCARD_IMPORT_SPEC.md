@@ -63,12 +63,21 @@ check the preview. Choose decks or leave the cards unassigned. The default
 creates every card. To avoid repeats, select the option to skip probable
 duplicates.
 
-The [duplicate check](../src/lib/import/fingerprint.ts) compares both sides
-with existing cards and earlier cards in the batch. It normalizes line endings
-and surrounding whitespace and ignores image targets while retaining alt text.
-Two cards with different images can therefore match. Recompiling a note creates
-a new note ID. Importing an edited note does not update the previous card.
+The [duplicate check](../src/lib/import/fingerprint.ts) compares both sides.
+It normalizes line endings and surrounding whitespace and ignores image
+targets while retaining alt text. Two cards with different images can
+therefore match. The preview compares with stored cards. During import,
+Spaced also checks against earlier successes in the batch. Recompiling a
+note gives it a new note ID. Importing an edit leaves the previous card intact.
 
-The [import session](../src/lib/import/session.ts) tracks successes and
-failures separately. Retry failed cards after correcting the problem. Undo
-soft-deletes cards created by the last batch.
+## If some cards fail
+
+The summary counts imported, skipped and failed cards. The form resets to
+**Create duplicates**. Importing the same ZIP again with that setting will
+repeat the successes.
+
+- To start over, use [Undo Last Import](../src/lib/import/session.ts) before
+  leaving the page. Check that all imported cards were removed, correct the
+  problem and import the corrected ZIP.
+- To keep the successes, reopen the bundle, choose **Skip probable duplicates**
+  and check the duplicate count before importing.

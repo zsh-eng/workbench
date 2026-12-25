@@ -46,8 +46,6 @@ SHARED_APPS=spaced2 SHARED_APP_PORT=5850 SHARED_API_PORT=8850 SHARED_INSPECTOR_P
 
 ## Screenshots
 
-### Screenshots
-
 ### Desktop Dark
 
 ![Desktop](public/screenshots/desktop.png)
