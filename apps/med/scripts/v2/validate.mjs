@@ -16,6 +16,7 @@ import { documentFindChecks } from "./validate-document-find.mjs";
 import { reviewFileChecks } from "./validate-review-file.mjs";
 import { noteFileChecks } from "./validate-note-file.mjs";
 import { reviewPanelChecks } from "./validate-review-panel.mjs";
+import { continuity } from "./validate-continuity.mjs";
 import { mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -35,6 +36,7 @@ const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artif
 await mkdir(out, { recursive: true });
 
 const groups = {
+  continuity,
   async combinations({ page, panel, check, row, world, origin }) {
     await row("Daylight saving times").click();
     const input = page.locator('[data-slot="token-input"] input');

@@ -13,6 +13,7 @@ import { useReviewFile } from "@/v2/app/use-review-file";
 import { useThreadSession } from "@/v2/app/use-thread-session";
 import { useWorkingChanges } from "@/v2/app/use-working-changes";
 import type { TokenInputState, TriggerOption } from "@/v2/behaviors/token-input";
+import type { ReadingPositions } from "@/v2/behaviors/scroll-anchor";
 import { SessionThreadView } from "@/v2/primitives/SessionThreadView";
 import { tokens } from "@/v2/theme/tokens.stylex";
 import { openIn } from "@/web/data/agent-inbox";
@@ -22,6 +23,7 @@ import { useMinuteClock } from "@/web/data/relative-time";
 
 interface ThreadWorkspaceProps {
   thread: Thread;
+  positions: ReadingPositions;
   drafts: Map<string, TokenInputState>;
   /** A note or a page covers the thread: it stays mounted, so its stream and draft stay. */
   hidden: boolean;
@@ -47,6 +49,7 @@ interface ThreadWorkspaceProps {
 /** The active thread: its session in the main column, and the right panel beside it. */
 export function ThreadWorkspace({
   thread,
+  positions,
   drafts,
   hidden,
   rightSidebarOpen,
@@ -63,8 +66,18 @@ export function ThreadWorkspace({
   requestedReview,
   onNotice,
 }: ThreadWorkspaceProps) {
-  const { items, isSession, streamConn, owned, inbox, usage, agentLabel, commands, streamState } =
-    useThreadSession(thread);
+  const {
+    earlier,
+    items,
+    isSession,
+    streamConn,
+    owned,
+    inbox,
+    usage,
+    agentLabel,
+    commands,
+    streamState,
+  } = useThreadSession(thread);
   const agents = useMemo(() => agentsOf(items), [items]);
   const [agentId, selectAgent] = useState<string | null>(null);
   const activeAgent = agents.find((agent) => agent.id === agentId);
@@ -163,12 +176,19 @@ export function ThreadWorkspace({
         />
         <div {...stylex.props(styles.main, activeAgent && styles.hidden)}>
           <SessionThreadView
+            positions={positions}
+            earlier={earlier}
+            generation={streamConn?.generation}
             drafts={drafts}
             height="100%"
             store={streamState}
             placeholder={`Message ${agentLabel}, or @ to mention…`}
             now={now}
-            loading={isSession && (streamConn === null || streamConn.status === "connecting")}
+            loading={
+              isSession &&
+              items.length === 0 &&
+              (streamConn === null || streamConn.status === "connecting")
+            }
             triggerOptions={triggerOptions}
             reviewDock={reviewDock}
             composerBanner={composerBanner}

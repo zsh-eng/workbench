@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useMemo, useState, useSyncExternalStore } from "react";
 import type { Thread } from "@/shared/threads";
 import { sessionSnapshotToStreamStore } from "@/v2/app/daemon-adapter";
 import type { TriggerOption } from "@/v2/behaviors/token-input";
@@ -9,6 +9,9 @@ import { useOwnedSession } from "@/web/data/owned-session";
 import {
   followSession,
   keptSessionStore,
+  keptPages,
+  loadSessionPage,
+  prependPage,
   type SessionStreamState,
 } from "@/web/data/session-stream";
 import { useThreadUsage } from "@/web/data/thread-usage";
@@ -88,6 +91,10 @@ export function useThreadSession(thread: Thread) {
     owned.state?.streaming,
     "partial",
   );
+  const loaded = sessionStore && keptPages(sessionStore);
+  const start =
+    loaded && loaded.generation === streamConn?.generation ? loaded.start : streamConn?.start;
+  const truncated = start === undefined ? streamConn?.truncated : start > 0;
   const stream = useMemo(
     () =>
       sessionSnapshotToStreamStore(thread.id, sessionSnapshot, {
@@ -95,7 +102,7 @@ export function useThreadSession(thread: Thread) {
         agentLabel,
         ownedStatus: owned.state?.status,
         sentMessages: inbox.state?.messages,
-        truncated: streamConn?.truncated,
+        truncated,
       }),
     [
       thread.id,
@@ -104,7 +111,7 @@ export function useThreadSession(thread: Thread) {
       owned.state?.status,
       agentLabel,
       inbox.state?.messages,
-      streamConn?.truncated,
+      truncated,
     ],
   );
   // A count of the stream's changes, for the thread view's scroll anchor. It
@@ -115,7 +122,9 @@ export function useThreadSession(thread: Thread) {
   if (counted.stream !== stream) setCounted({ stream, seq });
   const streamState = useMemo(() => ({ ...stream, seq }), [stream, seq]);
 
+  const earlier = useEarlierPage(thread, sessionStore, streamConn, start);
   return {
+    earlier,
     items: sessionSnapshot.items,
     isSession,
     streamConn,
@@ -125,5 +134,52 @@ export function useThreadSession(thread: Thread) {
     agentLabel,
     commands,
     streamState,
+  };
+}
+
+/** A page belongs to one live view. Never insert a late response after a reset or switch. */
+function useEarlierPage(
+  thread: Thread,
+  store: ReturnType<typeof keptSessionStore> | null,
+  conn: SessionStreamState | null,
+  start: number | undefined,
+) {
+  const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
+  const request = useRef<AbortController | null>(null);
+  const generation = conn?.generation;
+  const [view, setView] = useState(generation);
+  if (view !== generation) {
+    setView(generation);
+    setState("idle");
+  }
+  useLayoutEffect(() => {
+    return () => {
+      request.current?.abort();
+      request.current = null;
+    };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a first view invalidates any in-flight history page.
+  }, [generation, store]);
+  if (!store || conn?.status !== "live" || thread.agent === "acp") return;
+  if (!start) return;
+  return {
+    state,
+    async load() {
+      if (request.current) return;
+      const controller = new AbortController();
+      request.current = controller;
+      setState("loading");
+      try {
+        const page = await loadSessionPage(thread.id, start, (url, init) =>
+          browserFetch(url, { ...init, signal: controller.signal }),
+        );
+        if (controller.signal.aborted) return;
+        prependPage(store, page);
+        setState("idle");
+      } catch {
+        if (!controller.signal.aborted) setState("failed");
+      } finally {
+        if (request.current === controller) request.current = null;
+      }
+    },
   };
 }

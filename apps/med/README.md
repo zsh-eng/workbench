@@ -26,6 +26,10 @@ _Bun · Vitesse Dark_
 
 ## Review agent changes
 
+Med opens a conversation at the latest reply. Switch threads and come back in the same window to resume reading. At the top of a long conversation, choose **Load earlier messages** to read older pages. **Jump to latest** returns to the end. The button says **New output below** when a reply arrives out of view.
+
+For Git workspaces, the vault editor, or media diffs, open the command palette and choose **Open workspace in Classic**. Classic opens in a separate tab so the original thread and draft stay in place.
+
 Open an agent's review link, leave line comments, then copy comments from all its repositories back to the agent. Comments appear immediately and stay attached to the captured code.
 
 The agent can split its change into a [Guide](docs/usage/guide.md): a summary, then segments that you read one at a time, each with only its files and the agent's comments. The file list also opens a range one commit at a time. A later version opens on what is new since you last looked.

@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
+import { openClassic } from "./validate-workspace.mjs";
 import { removeGitEnvironment } from "./git-environment.mjs";
 import { installFakeGh } from "./fake-gh.mjs";
 
@@ -129,7 +130,7 @@ try {
         response.request().method() === "POST",
     );
   const openingReview = reviewResponse();
-  await page.goto(conn.origin);
+  await openClassic(page);
   assert.equal((await openingReview).status(), 200, "managed host must open working changes");
   await page.locator('[data-review-status="ready"]').waitFor();
   // A commit opens as a revision range, from the command palette.
@@ -163,6 +164,7 @@ try {
   await changedReview;
   await page.locator('[data-review-status="ready"]').waitFor();
   await page.goto(`${conn.origin}/sources`);
+  await openClassic(page, "/sources");
   await page.locator(`a[href="/vault/${added.id}"]`).click();
   const tree = page.getByRole("complementary", { name: "Vault files", exact: true });
   const sidebarBox = await page
@@ -178,6 +180,9 @@ try {
   await page.keyboard.press("ArrowLeft");
   assert.equal(Number(await resizer.getAttribute("aria-valuenow")), sidebarBox.width);
   await tree.getByRole("treeitem", { name: "Nested.md", exact: true }).click();
+  await page.getByRole("tab", { name: "Nested.md", exact: true }).waitFor();
+  assert.equal(new URL(page.url()).searchParams.get("view"), "classic");
+  await page.reload();
   await page.getByRole("tab", { name: "Nested.md", exact: true }).waitFor();
   await tree.getByRole("treeitem", { name: "Other.md", exact: true }).click();
   await page.getByRole("tab", { name: "Other.md", exact: true }).waitFor();
@@ -259,7 +264,7 @@ try {
   assert.equal(await tree.isVisible(), false);
   await files.click();
   await tree.waitFor();
-  await page.keyboard.press("Meta+Shift+k");
+  await page.keyboard.press("Meta+o");
   await page.getByRole("combobox", { name: "Find file", exact: true }).fill("Target");
   await page.keyboard.press("Enter");
   await page.getByRole("tab", { name: "Target.md", exact: true }).waitFor();

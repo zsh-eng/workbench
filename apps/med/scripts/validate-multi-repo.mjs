@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
+import { openClassic } from "./validate-workspace.mjs";
 import { removeGitEnvironment } from "./git-environment.mjs";
 import { installFakeGh } from "./fake-gh.mjs";
 
@@ -125,6 +126,7 @@ try {
   const selectedTab = (name) =>
     page.getByRole("radio", { name, exact: true, checked: true }).filter({ visible: true });
   await page.goto(url);
+  await openClassic(page);
   await shows("frontend", "main");
 
   // UI-specific actions below also check request routing through the real host.
@@ -236,6 +238,7 @@ try {
   const other = await context.newPage();
   other.on("pageerror", (error) => pageErrors.push(error.message));
   await other.goto(url);
+  await openClassic(other);
   await shows("frontend", "main", other);
   const post = (path, body) =>
     fetch(`${launch.origin}${path}`, {
@@ -258,7 +261,9 @@ try {
   assert.deepEqual(await post("/api/windows/review", { id: handoff.id, open: true }), {
     windows: 1,
   });
-  await page.waitForURL(`**/review/${handoff.id}`);
+  await page.waitForURL(
+    (url) => url.pathname === `/review/${handoff.id}` && url.searchParams.get("view") === "classic",
+  );
   await review("frontend").waitFor();
   assert.ok(!other.url().includes("/review/"));
   await other.close();

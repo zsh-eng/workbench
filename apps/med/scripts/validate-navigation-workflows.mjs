@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, realpath, rm, writeFile, readFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
+import { openClassic } from "./validate-workspace.mjs";
 import { removeGitEnvironment } from "./git-environment.mjs";
 import { installFakeGh } from "./fake-gh.mjs";
 
@@ -116,6 +117,7 @@ try {
     .getByRole("banner", { name: "Workspace", exact: true })
     .getByRole("button", { name: "frontend. Copy the path", exact: true });
   await page.goto(url);
+  await openClassic(page);
   await page.locator('[data-review-status="ready"]:visible').waitFor();
   await checkout.waitFor();
 
@@ -130,7 +132,7 @@ try {
   const picker = page.getByRole("dialog", { name: "Find file" });
   const input = page.getByRole("combobox", { name: "Find file" });
   const openPicker = async () => {
-    await page.keyboard.press("Meta+Shift+k");
+    await page.keyboard.press("Meta+o");
     await input.waitFor();
   };
   await openPicker();
