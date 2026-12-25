@@ -31,9 +31,7 @@ export async function sweepDatabases(own = ""): Promise<void> {
   // read after the list include the lock of each database in it.
   const databases = await indexedDB.databases();
   const held = await locks.query();
-  const live = new Set(
-    [...(held.held ?? []), ...(held.pending ?? [])].map((lock) => lock.name),
-  );
+  const live = new Set([...(held.held ?? []), ...(held.pending ?? [])].map((lock) => lock.name));
   for (const { name } of databases) {
     if (!name?.startsWith(DATABASE_PREFIX) || name === own) continue;
     if (live.has(LOCK_PREFIX + name)) continue;

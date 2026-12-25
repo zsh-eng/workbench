@@ -38,9 +38,7 @@ describe("copyText", () => {
       value: execCommand,
     });
 
-    await expect(copyText("The whole passage, past the page")).resolves.toBe(
-      true,
-    );
+    await expect(copyText("The whole passage, past the page")).resolves.toBe(true);
     expect(copied).toBe("The whole passage, past the page");
     expect(getSelection()!.toString()).toBe("passage");
     expect(document.querySelector("textarea")).toBeNull();

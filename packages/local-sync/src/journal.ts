@@ -176,8 +176,7 @@ export function syncKeyTable(key: string): string {
   if (key.startsWith("[")) {
     try {
       const decoded: unknown = JSON.parse(key);
-      if (Array.isArray(decoded) && typeof decoded[0] === "string")
-        return decoded[0];
+      if (Array.isArray(decoded) && typeof decoded[0] === "string") return decoded[0];
     } catch {
       // Not a pair: fall through to the slash form.
     }
@@ -232,9 +231,7 @@ export function createSyncJournal(options: SyncJournalOptions): SyncJournal {
   const kindOf = options.kindOf ?? syncKeyTable;
   const dayOf = options.dayOf ?? localDayStart;
   const limits = { ...DEFAULT_SYNC_JOURNAL_LIMITS, ...options.limits };
-  const onError =
-    options.onError ??
-    ((error: unknown) => console.error("Sync journal:", error));
+  const onError = options.onError ?? ((error: unknown) => console.error("Sync journal:", error));
   const listeners = new Set<() => void>();
   let snapshot: SyncJournalSnapshot = { entries: [], loaded: false };
   let chain: Promise<unknown> = Promise.resolve();
@@ -357,8 +354,7 @@ export function createSyncJournal(options: SyncJournalOptions): SyncJournal {
             key: change.key,
             at: change.hlc.wallTimeMs,
             deleted: change.isDeleted,
-            ...(sameVersion(winner, change) ||
-            (winner.isDeleted && change.isDeleted)
+            ...(sameVersion(winner, change) || (winner.isDeleted && change.isDeleted)
               ? {}
               : {
                   lost: {
@@ -394,8 +390,7 @@ export function createSyncJournal(options: SyncJournalOptions): SyncJournal {
         result.outcome === "failed"
           ? {
               kind: result.failure.kind,
-              ...("status" in result.failure &&
-              result.failure.status !== undefined
+              ...("status" in result.failure && result.failure.status !== undefined
                 ? { status: result.failure.status }
                 : {}),
             }
@@ -480,29 +475,18 @@ export function createSyncJournal(options: SyncJournalOptions): SyncJournal {
 }
 
 /** The newest pass, if it failed and nothing has said sync recovered. */
-function openFailure(
-  entries: readonly SyncJournalEntry[],
-): SyncJournalPass | null {
+function openFailure(entries: readonly SyncJournalEntry[]): SyncJournalPass | null {
   let newest: SyncJournalPass | null = null;
   for (const entry of entries)
-    if (
-      entry.type === "pass" &&
-      (!newest || entry.startedAt > newest.startedAt)
-    )
-      newest = entry;
-  return newest?.outcome === "failed" && newest.recoveredAt === undefined
-    ? newest
-    : null;
+    if (entry.type === "pass" && (!newest || entry.startedAt > newest.startedAt)) newest = entry;
+  return newest?.outcome === "failed" && newest.recoveredAt === undefined ? newest : null;
 }
 
 function sorted(entries: readonly SyncJournalEntry[]): SyncJournalEntry[] {
-  return [...entries].sort(
-    (a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id),
-  );
+  return [...entries].sort((a, b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id));
 }
 
-const keysOf = (entry: SyncJournalPass) =>
-  entry.received.length + entry.sent.length;
+const keysOf = (entry: SyncJournalPass) => entry.received.length + entry.sent.length;
 
 /**
  * Drops what is too old, then rolls the oldest passes up into their days
@@ -533,12 +517,7 @@ function compactEntries(
     // A restore holds counts, not keys, and reads as one group: it stays.
     if (entry.restore) continue;
     const day = dayOf(entry.startedAt);
-    const rolled = rollUp(
-      changed.get(day) ?? days.get(day),
-      entry,
-      day,
-      kindOf,
-    );
+    const rolled = rollUp(changed.get(day) ?? days.get(day), entry, day, kindOf);
     changed.set(day, rolled);
     remove.push(entry.id);
     count -= 1;

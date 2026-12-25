@@ -100,21 +100,10 @@ const LANGUAGE_PATTERNS: Record<string, string> = {
 const NO_LANGUAGE = new Set(["", "und", "mul", "zxx", "mis"]);
 
 /** English regions that spell as Britain does. */
-const BRITISH_ENGLISH_REGIONS = new Set([
-  "au",
-  "gb",
-  "ie",
-  "in",
-  "nz",
-  "sg",
-  "uk",
-  "za",
-]);
+const BRITISH_ENGLISH_REGIONS = new Set(["au", "gb", "ie", "in", "nz", "sg", "uk", "za"]);
 
 /** The pattern file for a book's language tag, if there is one. */
-export function resolveHyphenationPatterns(
-  language: string | undefined,
-): string | null {
+export function resolveHyphenationPatterns(language: string | undefined): string | null {
   const [primary = "", ...subtags] = (language ?? "")
     .trim()
     .toLowerCase()
@@ -123,9 +112,7 @@ export function resolveHyphenationPatterns(
   if (NO_LANGUAGE.has(primary)) return "en-us";
   const base = THREE_LETTER_LANGUAGES[primary] ?? primary;
   if (base === "en") {
-    return subtags.some((subtag) => BRITISH_ENGLISH_REGIONS.has(subtag))
-      ? "en-gb"
-      : "en-us";
+    return subtags.some((subtag) => BRITISH_ENGLISH_REGIONS.has(subtag)) ? "en-gb" : "en-us";
   }
   const name = LANGUAGE_PATTERNS[base] ?? base;
   return Object.hasOwn(PATTERNS, name) ? name : null;
@@ -137,10 +124,7 @@ export type HyphenPoints = (segment: string) => readonly number[];
 const loaded = new Map<string, HyphenPoints>();
 const loading = new Map<string, Promise<void>>();
 
-function createHyphenPoints(
-  name: string,
-  hyphenate: (word: string) => string,
-): HyphenPoints {
+function createHyphenPoints(name: string, hyphenate: (word: string) => string): HyphenPoints {
   const hyphenatesCapitals = UNCASED_NOUNS_LANGUAGE.test(name);
   const bySegment = new Map<string, readonly number[]>();
 
@@ -152,9 +136,7 @@ function createHyphenPoints(
       // Book typesetters leave names and acronyms whole. German capitalises
       // every noun, so there only an all-capitals word stays whole.
       if (
-        hyphenatesCapitals
-          ? word === word.toLocaleUpperCase()
-          : word !== word.toLocaleLowerCase()
+        hyphenatesCapitals ? word === word.toLocaleUpperCase() : word !== word.toLocaleLowerCase()
       ) {
         continue;
       }
@@ -166,13 +148,8 @@ function createHyphenPoints(
       for (const part of parts.slice(0, -1)) {
         offset += part.length;
         const left = countGraphemes(word.slice(0, offset));
-        if (
-          left >= MIN_LEFT_GRAPHEMES &&
-          wordGraphemes - left >= MIN_RIGHT_GRAPHEMES
-        ) {
-          (points ??= []).push(
-            countGraphemes(segment.slice(0, match.index + offset)),
-          );
+        if (left >= MIN_LEFT_GRAPHEMES && wordGraphemes - left >= MIN_RIGHT_GRAPHEMES) {
+          (points ??= []).push(countGraphemes(segment.slice(0, match.index + offset)));
         }
       }
     }
@@ -194,9 +171,7 @@ function createHyphenPoints(
  * Waits for a language's patterns, but no longer than a reader should wait to
  * see a book. Lines laid out before they arrive have no hyphens.
  */
-export function waitForHyphenPoints(
-  language: string | undefined,
-): Promise<void> {
+export function waitForHyphenPoints(language: string | undefined): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, HYPHENATION_WAIT_MS);
     void ensureHyphenPoints(language).then(resolve);
@@ -207,9 +182,7 @@ export function waitForHyphenPoints(
  * Loads a language's patterns, for `getHyphenPoints`. Without them a book is
  * justified without hyphens, so a failed load only logs.
  */
-export function ensureHyphenPoints(
-  language: string | undefined,
-): Promise<void> {
+export function ensureHyphenPoints(language: string | undefined): Promise<void> {
   const name = resolveHyphenationPatterns(language);
   if (!name || loaded.has(name)) return Promise.resolve();
 
@@ -239,9 +212,7 @@ export function ensureHyphenPoints(
 }
 
 /** A loaded language's hyphen points; null until `ensureHyphenPoints` ends. */
-export function getHyphenPoints(
-  language: string | undefined,
-): HyphenPoints | null {
+export function getHyphenPoints(language: string | undefined): HyphenPoints | null {
   const name = resolveHyphenationPatterns(language);
   return name ? (loaded.get(name) ?? null) : null;
 }

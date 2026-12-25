@@ -7,10 +7,7 @@ const MIN_VISIT_MS = 20_000;
 type ReadingSession = TimedSession & { lastActiveAt?: number };
 
 function lastActive(session: ReadingSession) {
-  return Math.max(
-    session.startedAt + session.activeMs,
-    session.lastActiveAt ?? -Infinity,
-  );
+  return Math.max(session.startedAt + session.activeMs, session.lastActiveAt ?? -Infinity);
 }
 
 /**
@@ -19,10 +16,7 @@ function lastActive(session: ReadingSession) {
  * identity stay with the full visit, even across midnight. Apply before
  * selecting a date range. Never write these derived times back to storage.
  */
-export function readingVisits<T extends ReadingSession>(
-  sessions: readonly T[],
-  now: number,
-): T[] {
+export function readingVisits<T extends ReadingSession>(sessions: readonly T[], now: number): T[] {
   const subjects = new Map<string, T[]>();
   for (const session of sessions) {
     if (!(session.activeMs > 0 && session.startedAt <= now)) continue;
@@ -43,9 +37,7 @@ export function readingVisits<T extends ReadingSession>(
     function attachShortVisits(next?: T) {
       for (const row of pending) {
         const before = Math.max(0, row.startedAt - previousEnd);
-        const after = next
-          ? Math.max(0, next.startedAt - lastActive(row))
-          : Infinity;
+        const after = next ? Math.max(0, next.startedAt - lastActive(row)) : Infinity;
         const nearest = before <= after ? previous : next;
         if (nearest && Math.min(before, after) <= DEFAULT_GAP_MS) {
           nearest.activeMs += row.activeMs;

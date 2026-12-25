@@ -20,12 +20,8 @@ export const MAX_SYNC_PULL_PREFIXES = 8;
 export const MAX_SYNC_KEY_PREFIX_LENGTH = 256;
 
 const textEncoder = new TextEncoder();
-const safeNonNegativeInteger = z
-  .int()
-  .check(z.nonnegative(), z.maximum(Number.MAX_SAFE_INTEGER));
-const safePositiveInteger = z
-  .int()
-  .check(z.positive(), z.maximum(Number.MAX_SAFE_INTEGER));
+const safeNonNegativeInteger = z.int().check(z.nonnegative(), z.maximum(Number.MAX_SAFE_INTEGER));
+const safePositiveInteger = z.int().check(z.positive(), z.maximum(Number.MAX_SAFE_INTEGER));
 
 export const syncDeviceIdSchema = z
   .string()
@@ -59,9 +55,7 @@ export const syncPushChangeSchema = z.strictObject({
 
 export const syncPushBodySchema = z
   .strictObject({
-    changes: z
-      .array(syncPushChangeSchema)
-      .check(z.maxLength(MAX_SYNC_PUSH_CHANGES)),
+    changes: z.array(syncPushChangeSchema).check(z.maxLength(MAX_SYNC_PUSH_CHANGES)),
   })
   .check(
     z.superRefine((body, context) => {
@@ -110,11 +104,7 @@ export const syncPushResponseSchema = z.strictObject({
  */
 export const syncKeyPrefixSchema = z
   .string()
-  .check(
-    z.minLength(1),
-    z.maxLength(MAX_SYNC_KEY_PREFIX_LENGTH),
-    z.regex(/^[\x20-\x7e]+$/),
-  );
+  .check(z.minLength(1), z.maxLength(MAX_SYNC_KEY_PREFIX_LENGTH), z.regex(/^[\x20-\x7e]+$/));
 export const syncKeyPrefixesSchema = z
   .array(syncKeyPrefixSchema)
   .check(z.minLength(1), z.maxLength(MAX_SYNC_PULL_PREFIXES));
@@ -126,17 +116,12 @@ const syncPullShape = {
   excludeOwnDevice: z.boolean(),
 };
 const cursorWithinHead = <Body extends { cursor: number; head?: number }>() =>
-  z.refine<Body>(
-    (body) => body.head === undefined || body.cursor <= body.head,
-    {
-      message: "cursor must not exceed head",
-      path: ["cursor"],
-    },
-  );
+  z.refine<Body>((body) => body.head === undefined || body.cursor <= body.head, {
+    message: "cursor must not exceed head",
+    path: ["cursor"],
+  });
 
-export const syncPullBodySchema = z
-  .strictObject(syncPullShape)
-  .check(cursorWithinHead());
+export const syncPullBodySchema = z.strictObject(syncPullShape).check(cursorWithinHead());
 
 /** A pull as a server reads it: optionally only keys with one of `prefixes`. */
 export const syncPrefixPullBodySchema = z
@@ -220,10 +205,7 @@ export const syncPullResponseSchema = z
 
       const lastRecord = response.records.at(-1);
       if (response.hasMore) {
-        if (
-          lastRecord === undefined ||
-          response.cursor !== lastRecord.serverSeq
-        ) {
+        if (lastRecord === undefined || response.cursor !== lastRecord.serverSeq) {
           context.addIssue({
             code: "custom",
             message: "a partial page cursor must equal its last serverSeq",
@@ -286,9 +268,7 @@ export function encodeSyncKey(tableName: string, recordId: string): string {
 
 /** The prefix of every key that `encodeSyncKey(tableName, id)` makes. */
 export function syncTablePrefix(tableName: string): string {
-  return syncKeyPrefixSchema.parse(
-    JSON.stringify([tableName, ""]).slice(0, -'""]'.length),
-  );
+  return syncKeyPrefixSchema.parse(JSON.stringify([tableName, ""]).slice(0, -'""]'.length));
 }
 
 /**
@@ -298,16 +278,13 @@ export function syncTablePrefix(tableName: string): string {
  * prefix. A prefix that another prefix covers is left out, so no key is in
  * two ranges.
  */
-export function syncPrefixRanges(
-  prefixes: readonly string[],
-): [start: string, end: string][] {
+export function syncPrefixRanges(prefixes: readonly string[]): [start: string, end: string][] {
   const kept: string[] = [];
   for (const prefix of [...new Set(prefixes)].sort())
     if (!kept.some((other) => prefix.startsWith(other))) kept.push(prefix);
   return kept.map((prefix) => [
     prefix,
-    prefix.slice(0, -1) +
-      String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1),
+    prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1),
   ]);
 }
 

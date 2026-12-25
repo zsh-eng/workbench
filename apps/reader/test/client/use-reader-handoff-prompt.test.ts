@@ -38,9 +38,7 @@ const BOOK_ID = "book-1";
 const CURRENT_DEVICE_ID = "device-current";
 const SESSION_STARTED_AT = 1_800_000_000_000;
 
-function makeCheckpoint(
-  overrides: Partial<ReadingCheckpoint> = {},
-): ReadingCheckpoint {
+function makeCheckpoint(overrides: Partial<ReadingCheckpoint> = {}): ReadingCheckpoint {
   const bookId = overrides.bookId ?? BOOK_ID;
   const deviceId = overrides.deviceId ?? CURRENT_DEVICE_ID;
 
@@ -67,22 +65,14 @@ function createQueryClient(): QueryClientType {
 
 function createWrapper(queryClient: QueryClientType) {
   return function Wrapper({ children }: { children: ReactNode }) {
-    return createElement(
-      QueryClientProvider,
-      { client: queryClient },
-      children,
-    );
+    return createElement(QueryClientProvider, { client: queryClient }, children);
   };
 }
 
-function setCheckpoints(
-  queryClient: QueryClientType,
-  checkpoints: ReadingCheckpoint[],
-): void {
-  queryClient.setQueryData<ReaderCheckpointsData>(
-    readerCheckpointKeys.book(BOOK_ID),
-    { checkpoints },
-  );
+function setCheckpoints(queryClient: QueryClientType, checkpoints: ReadingCheckpoint[]): void {
+  queryClient.setQueryData<ReaderCheckpointsData>(readerCheckpointKeys.book(BOOK_ID), {
+    checkpoints,
+  });
 }
 
 afterEach(() => {
@@ -124,10 +114,7 @@ describe("reader handoff checkpoint helpers", () => {
     });
 
     expect(
-      getLatestUnreadRemoteReadingCheckpoint(
-        [currentCheckpoint, remoteCheckpoint],
-        sessionStart,
-      ),
+      getLatestUnreadRemoteReadingCheckpoint([currentCheckpoint, remoteCheckpoint], sessionStart),
     ).toBeNull();
   });
 
@@ -147,10 +134,7 @@ describe("reader handoff checkpoint helpers", () => {
     });
 
     expect(
-      getLatestUnreadRemoteReadingCheckpoint(
-        [currentCheckpoint, remoteCheckpoint],
-        sessionStart,
-      ),
+      getLatestUnreadRemoteReadingCheckpoint([currentCheckpoint, remoteCheckpoint], sessionStart),
     ).toBe(remoteCheckpoint);
   });
 
@@ -169,9 +153,7 @@ describe("reader handoff checkpoint helpers", () => {
       scrollProgress: 50,
     });
 
-    expect(
-      resolveHandoffCheckpointPage(checkpoint, [1, 11, null], 30),
-    ).toBeNull();
+    expect(resolveHandoffCheckpointPage(checkpoint, [1, 11, null], 30)).toBeNull();
   });
 });
 
@@ -454,9 +436,7 @@ describe("useReaderHandoffPrompt", () => {
     await waitFor(() => {
       expect(result.current.promptState.show).toBe(true);
     });
-    expect(result.current.promptState.checkpoint).toEqual(
-      newerRemoteCheckpoint,
-    );
+    expect(result.current.promptState.checkpoint).toEqual(newerRemoteCheckpoint);
 
     queryClient.clear();
   });
@@ -490,18 +470,13 @@ describe("useReaderHandoffPrompt", () => {
       lastRead: 1002,
     });
     act(() => {
-      setCheckpoints(queryClient, [
-        laterCurrentCheckpoint,
-        remoteAfterSessionStart,
-      ]);
+      setCheckpoints(queryClient, [laterCurrentCheckpoint, remoteAfterSessionStart]);
     });
 
     await waitFor(() => {
       expect(result.current.promptState.show).toBe(true);
     });
-    expect(result.current.promptState.checkpoint).toEqual(
-      remoteAfterSessionStart,
-    );
+    expect(result.current.promptState.checkpoint).toEqual(remoteAfterSessionStart);
 
     queryClient.clear();
   });

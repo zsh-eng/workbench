@@ -1,13 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  cpSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { importSampleBook } from "./helpers/fixtures";
@@ -46,8 +40,7 @@ function publishVersion(missingFile = false): string {
   const entries = JSON.parse(readFileSync(manifest, "utf8"));
   const changed = entries
     .filter(
-      (entry: { url: string }) =>
-        entry.url.endsWith(".js") && entry.url.startsWith("assets/"),
+      (entry: { url: string }) => entry.url.endsWith(".js") && entry.url.startsWith("assets/"),
     )
     .slice(0, 20);
   expect(changed).toHaveLength(20);
@@ -106,9 +99,7 @@ test.afterAll(() => {
 });
 
 async function openControlled(page: Page) {
-  await page.route("**/api/**", (route) =>
-    route.fulfill({ status: 503, body: "" }),
-  );
+  await page.route("**/api/**", (route) => route.fulfill({ status: 503, body: "" }));
   await page.goto("/");
   await page.evaluate(async () => {
     await navigator.serviceWorker.ready;
@@ -124,10 +115,7 @@ async function checkForUpdate(page: Page) {
 }
 
 const pageHas = (page: Page, label: string) =>
-  page.evaluate(
-    (text) => document.documentElement.outerHTML.includes(text),
-    label,
-  );
+  page.evaluate((text) => document.documentElement.outerHTML.includes(text), label);
 
 test("an update waits for Restart and then says Updated", async ({ page }) => {
   await openControlled(page);
@@ -159,12 +147,10 @@ test("an update waits for Restart and then says Updated", async ({ page }) => {
   const restart = page.getByRole("button", { name: "Restart to update" });
   await expect(restart).toBeVisible({ timeout: 20_000 });
   const elapsed = Date.now() - started;
-  await test
-    .info()
-    .attach("update", {
-      body: JSON.stringify({ elapsed, requests, peak }),
-      contentType: "application/json",
-    });
+  await test.info().attach("update", {
+    body: JSON.stringify({ elapsed, requests, peak }),
+    contentType: "application/json",
+  });
   console.log(
     "Update to restart (ms)",
     elapsed,
@@ -175,27 +161,25 @@ test("an update waits for Restart and then says Updated", async ({ page }) => {
   expect(peak).toBeGreaterThan(1);
   expect(peak).toBeLessThanOrEqual(16);
   // It waited: the same page, on the old version.
-  expect(
-    await page.evaluate(
-      () => (window as unknown as { __before?: boolean }).__before,
-    ),
-  ).toBe(true);
+  expect(await page.evaluate(() => (window as unknown as { __before?: boolean }).__before)).toBe(
+    true,
+  );
   expect(await pageHas(page, label)).toBe(false);
   // The progress counts sw-precache.json, so each of its files is now in the
   // precache and the count reaches its total.
   expect(
     await page.evaluate(async () => {
       const scope = (await navigator.serviceWorker.getRegistration())!.scope;
-      const entries = (await (
-        await fetch("/sw-precache.json", { cache: "no-store" })
-      ).json()) as { url: string; revision: string | null }[];
+      const entries = (await (await fetch("/sw-precache.json", { cache: "no-store" })).json()) as {
+        url: string;
+        revision: string | null;
+      }[];
       const cache = await caches.open(`workbox-precache-v2-${scope}`);
       const stored = new Set((await cache.keys()).map((key) => key.url));
       return entries
         .filter((entry) => {
           const url = new URL(entry.url, scope);
-          if (entry.revision)
-            url.searchParams.set("__WB_REVISION__", entry.revision);
+          if (entry.revision) url.searchParams.set("__WB_REVISION__", entry.revision);
           return !stored.has(url.href);
         })
         .map((entry) => entry.url);
@@ -212,10 +196,7 @@ test("an update waits for Restart and then says Updated", async ({ page }) => {
   });
 });
 
-test("a missing chunk leaves the previous version available offline", async ({
-  page,
-  context,
-}) => {
+test("a missing chunk leaves the previous version available offline", async ({ page, context }) => {
   await openControlled(page);
   const label = publishVersion(true);
   const failed = await page.evaluate(async () => {
@@ -228,10 +209,7 @@ test("a missing chunk leaves the previous version available offline", async ({
           const worker = registration.installing!;
           worker.addEventListener("statechange", () => {
             if (worker.state === "redundant" || worker.state === "installed")
-              resolve(
-                worker.state === "redundant" &&
-                  previous === registration.active,
-              );
+              resolve(worker.state === "redundant" && previous === registration.active);
           });
         },
         { once: true },

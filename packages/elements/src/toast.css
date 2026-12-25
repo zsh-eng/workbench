@@ -61,8 +61,7 @@
 
 .wb-toast {
   box-sizing: border-box;
-  animation: wb-toast-open var(--wb-spring-pop-duration) var(--wb-spring-pop)
-    backwards;
+  animation: wb-toast-open var(--wb-spring-pop-duration) var(--wb-spring-pop) backwards;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -182,12 +181,11 @@
    ever, or its offer ends at once. Pointing at a toast, focus in it, or a
    hidden page holds the time left. */
 .wb-countdown-ring {
-  animation: wb-countdown-drain calc(var(--wb-countdown-seconds) * 1s) linear
-    forwards var(--wb-countdown-play, running) !important;
+  animation: wb-countdown-drain calc(var(--wb-countdown-seconds) * 1s) linear forwards
+    var(--wb-countdown-play, running) !important;
 }
 .wb-countdown-digit {
-  animation: wb-countdown-tick 1s var(--wb-countdown-seconds) both
-    var(--wb-countdown-play, running) !important;
+  animation: wb-countdown-tick 1s var(--wb-countdown-seconds) both var(--wb-countdown-play, running) !important;
 }
 .wb-countdown:is([data-paused], [data-hidden]),
 .wb-toast:focus-within {

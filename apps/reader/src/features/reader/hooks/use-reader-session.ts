@@ -90,9 +90,7 @@ export interface ReaderSessionPaginationState {
 }
 
 export interface ReaderSessionState {
-  historyPresentation: ReturnType<
-    typeof useReaderCore
-  >["jumpHistory"]["presentation"];
+  historyPresentation: ReturnType<typeof useReaderCore>["jumpHistory"]["presentation"];
   jumpHistory: ReturnType<typeof useReaderCore>["jumpHistory"]["state"];
   status: ReaderSessionStatus;
   book: Book | null;
@@ -104,12 +102,8 @@ export interface ReaderSessionState {
 }
 
 export interface ReaderSessionResources {
-  locateAnchors: ReturnType<
-    typeof useReaderCore
-  >["pagination"]["locateAnchors"];
-  locateTextOffsets: ReturnType<
-    typeof useReaderCore
-  >["pagination"]["locateTextOffsets"];
+  locateAnchors: ReturnType<typeof useReaderCore>["pagination"]["locateAnchors"];
+  locateTextOffsets: ReturnType<typeof useReaderCore>["pagination"]["locateTextOffsets"];
   chapterAccess: ReaderSessionChapterAccess;
 }
 
@@ -177,9 +171,7 @@ export interface UseReaderSessionResult {
  * values. This keeps the UI focused on rendering and user interaction while we
  * continue splitting the underlying modules behind this boundary.
  */
-export function useReaderSession(
-  options: UseReaderSessionOptions,
-): UseReaderSessionResult {
+export function useReaderSession(options: UseReaderSessionOptions): UseReaderSessionResult {
   const core = useReaderCore(options);
   const { createHighlight } = useReaderHighlightActions(options.bookId);
 
@@ -222,13 +214,10 @@ export function useReaderSession(
       },
       pagination: {
         anchorPages: core.pagination.anchorPages,
-        historyAnchorPages:
-          core.pagination.anchorPagesByScope.history ?? EMPTY_HISTORY_PAGES,
+        historyAnchorPages: core.pagination.anchorPagesByScope.history ?? EMPTY_HISTORY_PAGES,
         highlightAnchorPages:
-          core.pagination.anchorPagesByScope["notebook-highlights"] ??
-          EMPTY_HISTORY_PAGES,
-        searchLocations:
-          core.pagination.textOffsetsByScope.search ?? EMPTY_SEARCH_LOCATIONS,
+          core.pagination.anchorPagesByScope["notebook-highlights"] ?? EMPTY_HISTORY_PAGES,
+        searchLocations: core.pagination.textOffsetsByScope.search ?? EMPTY_SEARCH_LOCATIONS,
         spread: core.pagination.spread,
         spreadWindow: core.pagination.spreadWindow,
         status: core.pagination.status,
@@ -284,11 +273,7 @@ export function useReaderSession(
       locateAnchors: core.pagination.locateAnchors,
       locateTextOffsets: core.pagination.locateTextOffsets,
     }),
-    [
-      chapterAccess,
-      core.pagination.locateAnchors,
-      core.pagination.locateTextOffsets,
-    ],
+    [chapterAccess, core.pagination.locateAnchors, core.pagination.locateTextOffsets],
   );
 
   const { goToTextOffset } = core.pagination;
@@ -297,8 +282,7 @@ export function useReaderSession(
   const actions = useMemo<ReaderSessionActions>(
     () => ({
       selectHistoryVisit: (index) => core.jumpHistory.select(index, goToAnchor),
-      previewHistoryVisit: (index) =>
-        core.jumpHistory.preview(index, goToAnchor),
+      previewHistoryVisit: (index) => core.jumpHistory.preview(index, goToAnchor),
       restoreHistoryVisit: () => core.jumpHistory.restore(goToAnchor),
       setHistoryExpanded: core.jumpHistory.setExpanded,
       goBackInHistory: () => core.jumpHistory.go("back", goToAnchor),

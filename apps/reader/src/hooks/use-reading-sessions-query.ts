@@ -1,21 +1,11 @@
-import {
-  db,
-  getBookReadingSessions,
-  type Book,
-  type ReadingSession,
-} from "@/lib/db";
-import {
-  getRecordedReadingTimeSummary,
-  type BookFinish,
-} from "@/lib/reading-session-stats";
+import { db, getBookReadingSessions, type Book, type ReadingSession } from "@/lib/db";
+import { getRecordedReadingTimeSummary, type BookFinish } from "@/lib/reading-session-stats";
 import { useQuery } from "@tanstack/react-query";
 
 export const readingSessionKeys = {
   overview: ["readingSessions", "overview"] as const,
-  bookTime: (bookId: string) =>
-    ["readingSessions", "bookTime", bookId] as const,
-  bookHistory: (bookId: string) =>
-    ["readingSessions", "bookHistory", bookId] as const,
+  bookTime: (bookId: string) => ["readingSessions", "bookTime", bookId] as const,
+  bookHistory: (bookId: string) => ["readingSessions", "bookHistory", bookId] as const,
 };
 
 function isActiveRecord(record: { isDeleted: boolean }): boolean {
@@ -37,9 +27,7 @@ export function useReadingSessionsQuery() {
         db.books.filter(isActiveRecord).toArray(),
         db.readingSessions.filter(isActiveRecord).toArray(),
         db.readingState
-          .filter(
-            (state) => isActiveRecord(state) && state.status === "finished",
-          )
+          .filter((state) => isActiveRecord(state) && state.status === "finished")
           .toArray(),
       ]);
 
@@ -52,8 +40,7 @@ export function useReadingSessionsQuery() {
 export function useBookReadingTimeQuery(bookId: string, enabled: boolean) {
   return useQuery({
     queryKey: readingSessionKeys.bookTime(bookId),
-    queryFn: async () =>
-      getRecordedReadingTimeSummary(await getBookReadingSessions(bookId)),
+    queryFn: async () => getRecordedReadingTimeSummary(await getBookReadingSessions(bookId)),
     networkMode: "always",
     enabled,
   });

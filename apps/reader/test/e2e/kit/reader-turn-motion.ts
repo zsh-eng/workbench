@@ -93,9 +93,7 @@ export default async function turnMotion({ page }: { page: Page }) {
   const rest = frames.at(-1)!;
   const atRest = (frame: (typeof frames)[number]) =>
     frame.state === rest.state &&
-    frame.values.every(
-      (value, index) => Math.abs(value - rest.values[index]!) <= 0.5,
-    );
+    frame.values.every((value, index) => Math.abs(value - rest.values[index]!) <= 0.5);
   const lastMoving = frames.findLastIndex((frame) => !atRest(frame));
   const released = releasedAt ?? frames[0]!.at;
   const firstMoving = frames.find(
@@ -103,9 +101,7 @@ export default async function turnMotion({ page }: { page: Page }) {
       index > 0 &&
       frame.at >= released &&
       (frame.state !== frames[index - 1]!.state ||
-        frame.values.some(
-          (value, at) => value !== frames[index - 1]!.values[at],
-        )),
+        frame.values.some((value, at) => value !== frames[index - 1]!.values[at])),
   )!;
   const elapsed = frames[lastMoving + 1]!.at - released;
   console.log(

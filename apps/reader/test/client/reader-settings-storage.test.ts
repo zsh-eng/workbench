@@ -1,7 +1,4 @@
-import {
-  ReaderSettingsProvider,
-  useReaderSettings,
-} from "@/hooks/use-reader-settings";
+import { ReaderSettingsProvider, useReaderSettings } from "@/hooks/use-reader-settings";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { toast } from "@/lib/toast";
@@ -14,8 +11,7 @@ function Probe() {
   return createElement(
     "button",
     {
-      onClick: () =>
-        setAppearanceMode(appearanceMode === "light" ? "dark" : "light"),
+      onClick: () => setAppearanceMode(appearanceMode === "light" ? "dark" : "light"),
     },
     `${appearanceMode}:${settings.theme}`,
   );
@@ -46,13 +42,7 @@ describe("Justify's default", () => {
   function mountOnScreen(width: number, height: number) {
     vi.spyOn(window.screen, "width", "get").mockReturnValue(width);
     vi.spyOn(window.screen, "height", "get").mockReturnValue(height);
-    return render(
-      createElement(
-        ReaderSettingsProvider,
-        null,
-        createElement(TextAlignProbe),
-      ),
-    );
+    return render(createElement(ReaderSettingsProvider, null, createElement(TextAlignProbe)));
   }
 
   const shown = () => screen.getByRole("button").textContent;
@@ -94,9 +84,7 @@ it("falls back when storage access is denied without replacing saved preferences
   expect(screen.getByRole("button").textContent).toBe("light:light");
   expect(document.documentElement.classList.contains("light")).toBe(true);
   get.mockRestore();
-  expect(localStorage.getItem("epub-reader-settings")).toBe(
-    '{"theme":"night"}',
-  );
+  expect(localStorage.getItem("epub-reader-settings")).toBe('{"theme":"night"}');
 });
 
 it("applies themes after write failures, reports once, and saves after recovery", () => {
@@ -112,9 +100,7 @@ it("applies themes after write failures, reports once, and saves after recovery"
   expect(toast.error).toHaveBeenCalledTimes(1);
   set.mockRestore();
   fireEvent.click(screen.getByRole("button"));
-  expect(JSON.parse(localStorage.getItem("epub-reader-settings")!).theme).toBe(
-    "dark",
-  );
+  expect(JSON.parse(localStorage.getItem("epub-reader-settings")!).theme).toBe("dark");
   expect(localStorage.getItem("epub-reader-appearance")).toBe("dark");
 });
 
@@ -124,8 +110,7 @@ it("preserves unread settings while saved System appearance applies", () => {
   localStorage.setItem("epub-reader-appearance", "system");
   const read = localStorage.getItem.bind(localStorage);
   const get = vi.spyOn(localStorage, "getItem").mockImplementation((key) => {
-    if (key === "epub-reader-settings")
-      throw new DOMException("Denied", "SecurityError");
+    if (key === "epub-reader-settings") throw new DOMException("Denied", "SecurityError");
     return read(key);
   });
   vi.spyOn(window, "matchMedia").mockReturnValue({
@@ -143,11 +128,7 @@ it("preserves unread settings while saved System appearance applies", () => {
 it("reopens a saved Inter choice in System, the sans that replaced it", () => {
   localStorage.setItem("epub-reader-settings", '{"fontFamily":"inter"}');
   function FontProbe() {
-    return createElement(
-      "output",
-      null,
-      useReaderSettings().settings.fontFamily,
-    );
+    return createElement("output", null, useReaderSettings().settings.fontFamily);
   }
   render(createElement(ReaderSettingsProvider, null, createElement(FontProbe)));
   expect(screen.getByRole("status").textContent).toBe("system");

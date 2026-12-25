@@ -104,17 +104,13 @@ export class FilesManager implements Files {
   }
 
   /** Calculates a Blob's id and stored form. It writes nothing. */
-  async identify(
-    blob: Blob,
-    metadata: FileMetadata = {},
-  ): Promise<IdentifiedFile> {
+  async identify(blob: Blob, metadata: FileMetadata = {}): Promise<IdentifiedFile> {
     const id = await computeFileId(blob);
     const mediaType = metadata.mediaType || blob.type || DEFAULT_MEDIA_TYPE;
     return {
       id,
       mediaType,
-      blob:
-        blob.type === mediaType ? blob : blob.slice(0, blob.size, mediaType),
+      blob: blob.type === mediaType ? blob : blob.slice(0, blob.size, mediaType),
     };
   }
 
@@ -128,40 +124,32 @@ export class FilesManager implements Files {
     return this.track(this.storeFile(file));
   }
 
-  private async storeFile({
-    id,
-    blob,
-    mediaType,
-  }: IdentifiedFile): Promise<void> {
-    await db.transaction(
-      "rw",
-      [db.files, db.fileUploadOperations],
-      async () => {
-        const existingFile = await db.files.get(id);
-        if (existingFile?.remotePresent) return;
+  private async storeFile({ id, blob, mediaType }: IdentifiedFile): Promise<void> {
+    await db.transaction("rw", [db.files, db.fileUploadOperations], async () => {
+      const existingFile = await db.files.get(id);
+      if (existingFile?.remotePresent) return;
 
-        if (!existingFile) {
-          await db.files.add({
-            id,
-            blob,
-            mediaType,
-            size: blob.size,
-            storedAt: Date.now(),
-            remotePresent: false,
-          });
-        }
-
-        const existingOperation = await db.fileUploadOperations.get(id);
-        if (existingOperation) return;
-
-        await db.fileUploadOperations.add({
+      if (!existingFile) {
+        await db.files.add({
           id,
-          createdAt: Date.now(),
-          retryCount: 0,
-          lastFailure: { kind: "none" },
+          blob,
+          mediaType,
+          size: blob.size,
+          storedAt: Date.now(),
+          remotePresent: false,
         });
-      },
-    );
+      }
+
+      const existingOperation = await db.fileUploadOperations.get(id);
+      if (existingOperation) return;
+
+      await db.fileUploadOperations.add({
+        id,
+        createdAt: Date.now(),
+        retryCount: 0,
+        lastFailure: { kind: "none" },
+      });
+    });
 
     // Inside a caller's transaction the rows exist once that one commits.
     const outer = Dexie.currentTransaction;
@@ -180,10 +168,7 @@ export class FilesManager implements Files {
     return this.track(this.getFile(id, options));
   }
 
-  private async getFile(
-    id: FileId,
-    options: FileDownloadOptions,
-  ): Promise<Blob> {
+  private async getFile(id: FileId, options: FileDownloadOptions): Promise<Blob> {
     const localFile = await db.files.get(id);
     if (localFile) return localFile.blob;
     options.signal?.throwIfAborted();
@@ -224,14 +209,12 @@ export class FilesManager implements Files {
     download.holders += signal ? 1 : Number.POSITIVE_INFINITY;
     if (onProgress) {
       download.listeners.add(onProgress);
-      if (download.progress)
-        onProgress(download.progress.bytes, download.progress.total);
+      if (download.progress) onProgress(download.progress.bytes, download.progress.total);
     }
     return new Promise<Blob>((resolve, reject) => {
       const onAbort = () => {
         download.holders -= 1;
-        if (download.holders <= 0)
-          download.controller.abort(abortError(signal!));
+        if (download.holders <= 0) download.controller.abort(abortError(signal!));
         reject(abortError(signal!));
       };
       signal?.addEventListener("abort", onAbort, { once: true });
@@ -272,28 +255,20 @@ export class FilesManager implements Files {
       try {
         await this.remote.delete(id);
       } catch (error) {
-        if (
-          !(error instanceof FileRemoteRequestError) ||
-          error.status !== 404
-        ) {
+        if (!(error instanceof FileRemoteRequestError) || error.status !== 404) {
           throw error;
         }
       }
 
-      await db.transaction(
-        "rw",
-        [db.files, db.fileUploadOperations],
-        async () => {
-          const localFile = await db.files.get(id);
-          if (localFile) {
-            await db.files.update(id, { remotePresent: false });
-          }
-          await db.fileUploadOperations.delete(id);
-        },
-      );
+      await db.transaction("rw", [db.files, db.fileUploadOperations], async () => {
+        const localFile = await db.files.get(id);
+        if (localFile) {
+          await db.files.update(id, { remotePresent: false });
+        }
+        await db.fileUploadOperations.delete(id);
+      });
     } finally {
-      if (resumeUploads && lifecycleVersion === this.uploadLifecycleVersion)
-        this.resumeUploads();
+      if (resumeUploads && lifecycleVersion === this.uploadLifecycleVersion) this.resumeUploads();
     }
   }
 
@@ -348,36 +323,27 @@ export class FilesManager implements Files {
   }
 
   private track<T>(operation: Promise<T>): Promise<T> {
-    const tracked = operation.finally(() =>
-      this.pendingOperations.delete(tracked),
-    );
+    const tracked = operation.finally(() => this.pendingOperations.delete(tracked));
     this.pendingOperations.add(tracked);
     return tracked;
   }
 
-  private async downloadAndStore(
-    id: FileId,
-    options: FileDownloadOptions,
-  ): Promise<Blob> {
+  private async downloadAndStore(id: FileId, options: FileDownloadOptions): Promise<Blob> {
     const blob = await this.remote.get(id, options);
     options.signal?.throwIfAborted();
     const mediaType = blob.type || DEFAULT_MEDIA_TYPE;
 
-    await db.transaction(
-      "rw",
-      [db.files, db.fileUploadOperations],
-      async () => {
-        await db.files.put({
-          id,
-          blob,
-          mediaType,
-          size: blob.size,
-          storedAt: Date.now(),
-          remotePresent: true,
-        });
-        await db.fileUploadOperations.delete(id);
-      },
-    );
+    await db.transaction("rw", [db.files, db.fileUploadOperations], async () => {
+      await db.files.put({
+        id,
+        blob,
+        mediaType,
+        size: blob.size,
+        storedAt: Date.now(),
+        remotePresent: true,
+      });
+      await db.fileUploadOperations.delete(id);
+    });
 
     return blob;
   }
@@ -408,10 +374,7 @@ export class FilesManager implements Files {
       this.uploadRetryTimer = null;
       this.startUploadLoop();
     }, this.uploadRetryDelayMs);
-    this.uploadRetryDelayMs = Math.min(
-      this.uploadRetryDelayMs * 2,
-      UPLOAD_RETRY_MAX_MS,
-    );
+    this.uploadRetryDelayMs = Math.min(this.uploadRetryDelayMs * 2, UPLOAD_RETRY_MAX_MS);
   }
 
   /**
@@ -439,8 +402,7 @@ export class FilesManager implements Files {
         this.scheduleUploadRetry();
         return;
       }
-      if (outcome === "uploaded")
-        this.uploadRetryDelayMs = UPLOAD_RETRY_INITIAL_MS;
+      if (outcome === "uploaded") this.uploadRetryDelayMs = UPLOAD_RETRY_INITIAL_MS;
     }
   }
 
@@ -459,14 +421,10 @@ export class FilesManager implements Files {
     const sessionId = this.sessionId;
     try {
       await this.remote.put(operation.id, localFile.blob, localFile.mediaType);
-      await db.transaction(
-        "rw",
-        [db.files, db.fileUploadOperations],
-        async () => {
-          await db.files.update(operation.id, { remotePresent: true });
-          await db.fileUploadOperations.delete(operation.id);
-        },
-      );
+      await db.transaction("rw", [db.files, db.fileUploadOperations], async () => {
+        await db.files.update(operation.id, { remotePresent: true });
+        await db.fileUploadOperations.delete(operation.id);
+      });
       return "uploaded";
     } catch (error) {
       if (
@@ -479,8 +437,7 @@ export class FilesManager implements Files {
       }
       const message = error instanceof Error ? error.message : String(error);
       const refusedStatus =
-        error instanceof FileRemoteRequestError &&
-        REFUSED_UPLOAD_STATUSES.has(error.status)
+        error instanceof FileRemoteRequestError && REFUSED_UPLOAD_STATUSES.has(error.status)
           ? error.status
           : null;
       await db.fileUploadOperations.update(operation.id, {
@@ -502,6 +459,4 @@ export class FilesManager implements Files {
   }
 }
 
-export const files = new FilesManager(
-  getLabRuntime()?.fileRemote ?? new FetchFileRemoteApi(),
-);
+export const files = new FilesManager(getLabRuntime()?.fileRemote ?? new FetchFileRemoteApi());

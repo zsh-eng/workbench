@@ -1,9 +1,5 @@
 export { computeFileId, fileIdFromContentHash, parseFileId } from "./file-id";
-export {
-  FetchFileRemoteApi,
-  FileRemoteRequestError,
-  type FileRemoteApi,
-} from "./file-remote-api";
+export { FetchFileRemoteApi, FileRemoteRequestError, type FileRemoteApi } from "./file-remote-api";
 export { files, FilesManager } from "./files-manager";
 export type {
   FileDownloadOptions,

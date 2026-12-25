@@ -12,12 +12,8 @@ it("keeps numbers absent through loading and reveals only a ready page", () => {
     }),
   );
   expect(screen.queryByTestId("reader-page-indicator")).toBeNull();
-  rerender(
-    createElement(FooterPageIndicator, { currentPage: 3, totalPages: 10 }),
-  );
-  expect(screen.getByTestId("reader-page-indicator").textContent).toContain(
-    "of 10",
-  );
+  rerender(createElement(FooterPageIndicator, { currentPage: 3, totalPages: 10 }));
+  expect(screen.getByTestId("reader-page-indicator").textContent).toContain("of 10");
   rerender(
     createElement(FooterPageIndicator, {
       currentPage: 3,

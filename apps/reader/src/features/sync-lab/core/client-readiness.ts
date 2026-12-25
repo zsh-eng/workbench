@@ -21,21 +21,14 @@ export function waitForLabClients(
     };
     const cancel = () => finish(new Error("Sequence was disposed"));
     const timer = setTimeout(
-      () =>
-        finish(
-          new Error(
-            "Clients did not become ready for replay within the time limit",
-          ),
-        ),
+      () => finish(new Error("Clients did not become ready for replay within the time limit")),
       timeoutMs,
     );
     const check = () => {
       const clients = controller.getSnapshot().clients;
       if (
         ids.every((id) =>
-          clients.some(
-            (client) => client.id === id && client.endpoint && !client.busy,
-          ),
+          clients.some((client) => client.id === id && client.endpoint && !client.busy),
         )
       )
         finish();

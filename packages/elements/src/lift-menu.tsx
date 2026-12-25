@@ -169,8 +169,7 @@ function snapshot(target: HTMLElement): HTMLElement {
     image.decoding = "sync";
     image.loading = "eager";
   }
-  for (const element of copy.querySelectorAll("[id]"))
-    element.removeAttribute("id");
+  for (const element of copy.querySelectorAll("[id]")) element.removeAttribute("id");
   return copy;
 }
 
@@ -194,10 +193,7 @@ export function useLiftMenu(options: LiftMenuOptions) {
   return setSource;
 }
 
-function attachPress(
-  source: HTMLElement,
-  options: () => LiftMenuOptions,
-): () => void {
+function attachPress(source: HTMLElement, options: () => LiftMenuOptions): () => void {
   type Press = {
     touch: number;
     x: number;
@@ -219,10 +215,7 @@ function attachPress(
     if (!shrink) return;
     const transform = getComputedStyle(target).transform;
     shrink.cancel();
-    target.animate(
-      { transform: [transform, "none"] },
-      { duration: 200, easing: EASE_OUT },
-    );
+    target.animate({ transform: [transform, "none"] }, { duration: 200, easing: EASE_OUT });
   };
 
   const open = (rect: DOMRect, pressScale: number) => {
@@ -253,10 +246,7 @@ function attachPress(
     const reduced = prefersReducedMotion();
     // A timer opens the menu, not the animation's end: a page that draws
     // no frames must still answer the press.
-    press.delay = window.setTimeout(
-      () => open(rect, reduced ? 1 : scale),
-      PRESS_MS,
-    );
+    press.delay = window.setTimeout(() => open(rect, reduced ? 1 : scale), PRESS_MS);
     if (reduced) return;
     press.shrink = target.animate(
       { transform: ["scale(1)", `scale(${scale})`] },
@@ -265,14 +255,11 @@ function attachPress(
   };
 
   const touchOf = (event: TouchEvent) =>
-    Array.from(event.changedTouches).find(
-      (touch) => touch.identifier === press?.touch,
-    );
+    Array.from(event.changedTouches).find((touch) => touch.identifier === press?.touch);
 
   const onStart = (event: TouchEvent) => {
     if (press) return release();
-    if (event.touches.length !== 1 || state.session || options().disabled)
-      return;
+    if (event.touches.length !== 1 || state.session || options().disabled) return;
     const touch = event.changedTouches[0]!;
     // The screen's edge belongs to the swipe back.
     if (touch.clientX < 8) return;
@@ -280,8 +267,7 @@ function attachPress(
       touch: touch.identifier,
       x: touch.clientX,
       y: touch.clientY,
-      target:
-        source.querySelector<HTMLElement>("[data-lift-preview]") ?? source,
+      target: source.querySelector<HTMLElement>("[data-lift-preview]") ?? source,
       delay: window.setTimeout(shrink, PRESS_DELAY_MS),
       shrink: null,
       opened: false,
@@ -297,8 +283,7 @@ function attachPress(
       surface?.fingerMoved(touch.clientX, touch.clientY);
       return;
     }
-    if (Math.hypot(touch.clientX - press.x, touch.clientY - press.y) > SLOP)
-      release();
+    if (Math.hypot(touch.clientX - press.x, touch.clientY - press.y) > SLOP) release();
   };
 
   const onEnd = (event: TouchEvent) => {
@@ -380,10 +365,7 @@ function attachPress(
 /** Draws the open lift menu. One for the whole app. */
 export function LiftMenuHost() {
   const session = useSyncExternalStore(subscribe, () => state.session);
-  return createPortal(
-    session && <LiftSurface key={session.id} session={session} />,
-    document.body,
-  );
+  return createPortal(session && <LiftSurface key={session.id} session={session} />, document.body);
 }
 
 function LiftSurface({ session }: { session: Session }) {
@@ -430,25 +412,18 @@ function LiftSurface({ session }: { session: Session }) {
     const safe = getComputedStyle(root);
     const width = root.clientWidth;
     const top = parseFloat(safe.paddingTop) + TOP_INSET;
-    const bottom =
-      root.clientHeight - parseFloat(safe.paddingBottom) - BOTTOM_INSET;
+    const bottom = root.clientHeight - parseFloat(safe.paddingBottom) - BOTTOM_INSET;
     const menuWidth = menu.offsetWidth;
     const menuHeight = menu.offsetHeight;
     const scale = Math.min(
       1,
-      Math.max(
-        MIN_PREVIEW_SCALE,
-        (bottom - top - MENU_GAP - menuHeight) / rect.height,
-      ),
+      Math.max(MIN_PREVIEW_SCALE, (bottom - top - MENU_GAP - menuHeight) / rect.height),
     );
     const onLeft = rect.left + rect.width / 2 <= width / 2;
     const w = rect.width * scale;
     const h = rect.height * scale;
     const x = onLeft ? rect.left : rect.right - w;
-    const y = Math.max(
-      top,
-      Math.min(rect.top, bottom - menuHeight - MENU_GAP - h),
-    );
+    const y = Math.max(top, Math.min(rect.top, bottom - menuHeight - MENU_GAP - h));
     // The menu lines up with the part's edge, on the part's side.
     const menuX = Math.max(
       EDGE,
@@ -458,8 +433,7 @@ function LiftSurface({ session }: { session: Session }) {
     // The menu grows out of the part's lower edge, from the point nearest
     // its own middle, and shrinks back into it.
     const growX = (edgeLeft: number, edgeRight: number) =>
-      Math.max(edgeLeft, Math.min(edgeRight, menuX + menuWidth / 2)) -
-      (menuX + menuWidth / 2);
+      Math.max(edgeLeft, Math.min(edgeRight, menuX + menuWidth / 2)) - (menuX + menuWidth / 2);
     const growY = (edgeBottom: number) => edgeBottom - (menuY + menuHeight / 2);
 
     Object.assign(preview.style, {
@@ -473,15 +447,12 @@ function LiftSurface({ session }: { session: Session }) {
     // The original gives way to its copy in one frame.
     for (const animation of target.getAnimations()) animation.cancel();
     const visibility = target.style.visibility;
-    target.style.setProperty("visibility","hidden");
+    target.style.setProperty("visibility", "hidden");
 
     if (reduced) {
       preview.style.transform = `scale(${scale})`;
       for (const part of [backdrop, preview, menu, plate])
-        part?.animate(
-          { opacity: [0, 1] },
-          { duration: 150, easing: EASE_IN_OUT, fill: "both" },
-        );
+        part?.animate({ opacity: [0, 1] }, { duration: 150, easing: EASE_IN_OUT, fill: "both" });
     } else {
       const spring = {
         ...springTiming(
@@ -520,25 +491,23 @@ function LiftSurface({ session }: { session: Session }) {
         },
         spring,
       );
-      menu.animate(
-        { opacity: [0, 1] },
-        { duration: 50, easing: "linear", fill: "both" },
-      );
+      menu.animate({ opacity: [0, 1] }, { duration: 50, easing: "linear", fill: "both" });
     }
 
     // One highlight follows the finger from row to row.
     let lit: HTMLButtonElement | null = null;
     const rowAt = (px: number, py: number) => {
       if (Number.isNaN(px)) return null;
-      const row = document
-        .elementFromPoint(px, py)
-        ?.closest<HTMLButtonElement>(".lift-menu-item");
+      const row = document.elementFromPoint(px, py)?.closest<HTMLButtonElement>(".lift-menu-item");
       return row && menu.contains(row) && !row.disabled ? row : null;
     };
     const light = (row: HTMLButtonElement | null) => {
       if (row === lit) return;
       lit = row;
-      if (!row) {delete highlight.dataset.on; return;}
+      if (!row) {
+        delete highlight.dataset.on;
+        return;
+      }
       // It appears in place, and moves only between rows.
       const moving = "on" in highlight.dataset;
       if (!moving) highlight.style.transition = "none";
@@ -609,8 +578,7 @@ function LiftSurface({ session }: { session: Session }) {
 
     const select = (row: HTMLButtonElement) => {
       const item = items[Number(row.dataset.index)];
-      if (closing || !item || item.type === "separator" || item.disabled)
-        return;
+      if (closing || !item || item.type === "separator" || item.disabled) return;
       if (item.when === "closed") return void close().then(item.onSelect);
       // The action first: its toast and the closing menu start together.
       item.onSelect();
@@ -626,11 +594,7 @@ function LiftSurface({ session }: { session: Session }) {
     const own: Surface = {
       close,
       fingerMoved(px, py) {
-        if (
-          !armed &&
-          Math.hypot(px - session.finger.x, py - session.finger.y) > SLOP
-        )
-          armed = true;
+        if (!armed && Math.hypot(px - session.finger.x, py - session.finger.y) > SLOP) armed = true;
         if (armed) light(rowAt(px, py));
       },
       fingerLifted(px, py) {
@@ -652,8 +616,7 @@ function LiftSurface({ session }: { session: Session }) {
       light(rowAt(event.clientX, event.clientY));
     };
     const onPointerMove = (event: PointerEvent) => {
-      if (held || event.pointerType === "mouse")
-        light(rowAt(event.clientX, event.clientY));
+      if (held || event.pointerType === "mouse") light(rowAt(event.clientX, event.clientY));
     };
     const onPointerUp = (event: PointerEvent) => {
       if (!held) return;
@@ -704,9 +667,7 @@ function LiftSurface({ session }: { session: Session }) {
       if (!step) return;
       event.preventDefault();
       const rows = Array.from(
-        menu.querySelectorAll<HTMLButtonElement>(
-          ".lift-menu-item:not(:disabled)",
-        ),
+        menu.querySelectorAll<HTMLButtonElement>(".lift-menu-item:not(:disabled)"),
       );
       const at = rows.indexOf(document.activeElement as HTMLButtonElement);
       rows[(at + step + rows.length) % rows.length]?.focus();
@@ -736,18 +697,13 @@ function LiftSurface({ session }: { session: Session }) {
       for (const part of [backdrop, preview, menu])
         for (const animation of part.getAnimations()) animation.cancel();
       preview.replaceChildren();
-      target.style.setProperty("visibility",visibility);
-      if (
-        root.contains(document.activeElement) &&
-        focused instanceof HTMLElement
-      )
+      target.style.setProperty("visibility", visibility);
+      if (root.contains(document.activeElement) && focused instanceof HTMLElement)
         focused.focus({ preventScroll: true });
     };
   }, [session]);
 
-  const icons = session.items.some(
-    (item) => item.type !== "separator" && item.icon,
-  );
+  const icons = session.items.some((item) => item.type !== "separator" && item.icon);
   return (
     <div ref={rootRef} className="lift-menu" data-lift-menu="">
       <div ref={backdropRef} className="lift-menu-backdrop" />

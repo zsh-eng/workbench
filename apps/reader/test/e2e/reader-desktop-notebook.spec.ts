@@ -12,9 +12,7 @@ test("desktop notes edit in place and keep compose and edit drafts separate", as
 }) => {
   await openLocalBook(page, localBook.id);
   await page.mouse.move(200, 10);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   const tools = page.getByRole("complementary", {
     name: "Reader tools",
     exact: true,
@@ -81,9 +79,7 @@ test("desktop notes edit in place and keep compose and edit drafts separate", as
   await expect(editor).toHaveValue("Saved when I leave the note.");
   await second.locator("p").click();
   await expect(editor).toHaveCount(0);
-  await expect
-    .poll(async () => (await readSaved()).content)
-    .toBe("Saved when I leave the note.");
+  await expect.poll(async () => (await readSaved()).content).toBe("Saved when I leave the note.");
   await first.locator("p").dblclick();
   await editor.fill("Saved when I change panels.");
   await tools.getByRole("button", { name: "Contents", exact: true }).click();
@@ -122,9 +118,7 @@ test("desktop deletion undo follows deletion order and leaves text undo to the e
 }) => {
   await openLocalBook(page, localBook.id);
   await page.mouse.move(200, 10);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   const tools = page.getByRole("complementary", {
     name: "Reader tools",
     exact: true,
@@ -135,11 +129,7 @@ test("desktop deletion undo follows deletion order and leaves text undo to the e
     name: "Write a note",
     exact: true,
   });
-  for (const content of [
-    "First thought.",
-    "Second thought.",
-    "Third thought.",
-  ]) {
+  for (const content of ["First thought.", "Second thought.", "Third thought."]) {
     await compose.fill(content);
     await tools.getByRole("button", { name: "Save note", exact: true }).click();
     await expect(compose).toHaveValue("");
@@ -192,15 +182,11 @@ test("desktop deletion undo follows deletion order and leaves text undo to the e
     .getByRole("button", { name: "Close reader tools", exact: true })
     .click();
   await expect(tools).toBeHidden();
-  await expect(
-    page.getByRole("textbox", { name: "Write a note", exact: true }),
-  ).toBeHidden();
+  await expect(page.getByRole("textbox", { name: "Write a note", exact: true })).toBeHidden();
   await page.keyboard.press(`${modifier}+z`);
   expect(await deletedIds()).toEqual([ids[0], ids[1]]);
   await page.mouse.move(200, 10);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   // Click a note to move focus out of the composer before using panel Undo.
   await panel.getByText("Third thought.", { exact: true }).click();
   await page.keyboard.press(`${modifier}+Shift+z`);
@@ -237,8 +223,7 @@ test("a notebook highlight has the note menu: copy, delete, and Undo", async ({
     )!;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let node = walker.nextNode();
-    while (node && (node.textContent?.trim().length ?? 0) < 30)
-      node = walker.nextNode();
+    while (node && (node.textContent?.trim().length ?? 0) < 30) node = walker.nextNode();
     const range = document.createRange();
     range.setStart(node!, 0);
     range.setEnd(node!, 25);
@@ -246,21 +231,13 @@ test("a notebook highlight has the note menu: copy, delete, and Undo", async ({
     getSelection()!.addRange(range);
     return range.toString();
   });
-  await expect
-    .poll(() => page.evaluate(() => getSelection()?.toString().length))
-    .toBe(25);
-  await page.evaluate(() =>
-    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })),
-  );
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString().length)).toBe(25);
+  await page.evaluate(() => document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
   await page.getByRole("button", { name: "Highlight with green" }).click();
-  const mark = page.locator(
-    '[data-reader-spread-layer="current"] mark[data-color="green"]',
-  );
+  const mark = page.locator('[data-reader-spread-layer="current"] mark[data-color="green"]');
   await expect(mark.first()).toBeVisible();
   await page.mouse.move(200, 10);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   const tools = page.getByRole("complementary", {
     name: "Reader tools",
     exact: true,

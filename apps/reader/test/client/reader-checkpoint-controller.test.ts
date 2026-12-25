@@ -1,8 +1,4 @@
-import {
-  cleanup,
-  renderHook as renderHookBase,
-  act,
-} from "@testing-library/react";
+import { cleanup, renderHook as renderHookBase, act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   CHECKPOINT_FLUSH_INTERVAL_MS,
@@ -16,9 +12,7 @@ import type { ResolvedSpread, SpreadIntent } from "@/lib/pagination-v2";
 
 vi.mock("@/lib/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/db")>()),
-  upsertCurrentDeviceReadingCheckpoint: vi.fn(() =>
-    Promise.resolve("checkpoint-id"),
-  ),
+  upsertCurrentDeviceReadingCheckpoint: vi.fn(() => Promise.resolve("checkpoint-id")),
 }));
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -116,12 +110,12 @@ describe("reader checkpoint snapshot derivation", () => {
       totalPagesInChapter: 40,
     });
 
-    expect(
-      createReaderCheckpointSnapshot("book-1", spread, true)?.bookProgress,
-    ).toBeCloseTo(33 / 99);
-    expect(
-      createReaderCheckpointSnapshot("book-1", spread, false),
-    ).not.toHaveProperty("bookProgress");
+    expect(createReaderCheckpointSnapshot("book-1", spread, true)?.bookProgress).toBeCloseTo(
+      33 / 99,
+    );
+    expect(createReaderCheckpointSnapshot("book-1", spread, false)).not.toHaveProperty(
+      "bookProgress",
+    );
   });
 
   it("saves a scroll-mode location like the page that holds it", () => {
@@ -161,9 +155,7 @@ describe("reader checkpoint snapshot derivation", () => {
     });
 
     expect(createReaderCheckpointSnapshot(undefined, spread, true)).toBeNull();
-    expect(
-      createReaderCheckpointSnapshot("book-1", { ...spread, slots: [] }, true),
-    ).toBeNull();
+    expect(createReaderCheckpointSnapshot("book-1", { ...spread, slots: [] }, true)).toBeNull();
   });
 });
 
@@ -204,10 +196,7 @@ describe("useReaderCheckpointController", () => {
   it("persists committed linear navigation immediately without duplicating the same page", async () => {
     const { rerender } = renderHook(
       ({ spread }) =>
-        useReaderCheckpointController({isFullyPaginated: false,
-          bookId: "book-1",
-          spread,
-        }),
+        useReaderCheckpointController({ isFullyPaginated: false, bookId: "book-1", spread }),
       {
         initialProps: {
           spread: makeSpread({

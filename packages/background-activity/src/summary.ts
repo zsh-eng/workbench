@@ -50,8 +50,7 @@ export function isNotable(job: Job): boolean {
 export function jobFraction(job: Job): number | null {
   if (job.state === "done") return 1;
   const { bytes, totalBytes, done, total } = job.progress;
-  if (totalBytes !== null && totalBytes > 0)
-    return Math.min(1, bytes / totalBytes);
+  if (totalBytes !== null && totalBytes > 0) return Math.min(1, bytes / totalBytes);
   if (total !== null && total > 0) return Math.min(1, done / total);
   return null;
 }
@@ -66,8 +65,7 @@ export function summarizeActivity(
   const shown: Job[] = [];
   let nextChangeAt: number | null = null;
   const later = (at: number) => {
-    if (at > now && (nextChangeAt === null || at < nextChangeAt))
-      nextChangeAt = at;
+    if (at > now && (nextChangeAt === null || at < nextChangeAt)) nextChangeAt = at;
   };
   let busy = false;
   for (const job of snapshot.jobs) {
@@ -92,15 +90,8 @@ export function summarizeActivity(
     if (now >= visibleAt) shown.push(job);
     else later(visibleAt);
   }
-  shown.sort(
-    (a, b) =>
-      rank(a) - rank(b) ||
-      a.createdAt - b.createdAt ||
-      a.id.localeCompare(b.id),
-  );
-  const active = shown.filter(
-    (job) => job.state !== "done" && job.state !== "failed",
-  );
+  shown.sort((a, b) => rank(a) - rank(b) || a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  const active = shown.filter((job) => job.state !== "done" && job.state !== "failed");
   const fractions = shown
     .filter((job) => job.state !== "failed")
     .map(jobFraction)
@@ -138,9 +129,7 @@ export function formatProgress(job: Job): string | null {
     const of = formatBytes(totalBytes);
     const unit = of.split(" ")[1];
     const part = formatBytes(bytes);
-    return part.endsWith(` ${unit}`)
-      ? `${part.split(" ")[0]} of ${of}`
-      : `${part} of ${of}`;
+    return part.endsWith(` ${unit}`) ? `${part.split(" ")[0]} of ${of}` : `${part} of ${of}`;
   }
   if (total !== null && total > 0) return `${done} of ${total}`;
   if (bytes > 0) return formatBytes(bytes);
@@ -173,10 +162,7 @@ export function describeJob(job: Job, now: number): string {
       return progress ? `${verb} · ${progress}` : verb;
     }
     case "retrying": {
-      const seconds = Math.max(
-        1,
-        Math.ceil(((job.retryAt ?? now) - now) / 1_000),
-      );
+      const seconds = Math.max(1, Math.ceil(((job.retryAt ?? now) - now) / 1_000));
       return `Retrying in ${seconds} s`;
     }
     case "failed":

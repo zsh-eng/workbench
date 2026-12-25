@@ -1,7 +1,4 @@
-import {
-  highlightKeys,
-  HIGHLIGHTS_QUERY_GC_TIME_MS,
-} from "@/hooks/use-highlights-query";
+import { highlightKeys, HIGHLIGHTS_QUERY_GC_TIME_MS } from "@/hooks/use-highlights-query";
 import { bookKeys } from "@/hooks/use-book-loader";
 import { ensureEpubPreparationReady } from "@/hooks/use-epub-processor";
 import { getBook, getBookHighlights, type Book } from "@/lib/db";
@@ -43,10 +40,8 @@ export async function prefetchReaderBook(
   options: PrefetchReaderBookOptions = {},
 ): Promise<void> {
   const includeArtifacts = options.includeArtifacts ?? true;
-  const publisherBookStylingEnabled =
-    options.publisherBookStylingEnabled ?? false;
-  const matchPublisherBodyTextSize =
-    options.matchPublisherBodyTextSize ?? false;
+  const publisherBookStylingEnabled = options.publisherBookStylingEnabled ?? false;
+  const matchPublisherBodyTextSize = options.matchPublisherBodyTextSize ?? false;
   const chapterEntries = buildChapterEntries(book);
 
   if (chapterEntries.length === 0) return;
@@ -118,8 +113,7 @@ export async function prefetchReaderBook(
   for (const chapterIndex of limitedChapterLoadOrder) {
     const chapter = chapterEntries[chapterIndex]!;
     const baseContent = bodyCache.baseContentByChapter.get(chapterIndex)!;
-    const chapterHighlights =
-      highlightsBySpineItemId.get(chapter.spineItemId) ?? [];
+    const chapterHighlights = highlightsBySpineItemId.get(chapter.spineItemId) ?? [];
     const highlightSignature = buildHighlightSignature(chapterHighlights);
 
     await queryClient.prefetchQuery(
@@ -141,7 +135,5 @@ export async function prefetchReaderBooks(
   books: readonly Book[],
   options: PrefetchReaderBookOptions = {},
 ): Promise<void> {
-  await Promise.all(
-    books.map((book) => prefetchReaderBook(queryClient, book, options)),
-  );
+  await Promise.all(books.map((book) => prefetchReaderBook(queryClient, book, options)));
 }

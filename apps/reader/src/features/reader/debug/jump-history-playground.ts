@@ -1,9 +1,6 @@
 import { getRuntimeStorage } from "@/features/sync-lab/runtime";
 import type { SpreadIntent } from "@/lib/pagination-v2";
-import {
-  loadReaderJumpHistory,
-  saveReaderJumpHistory,
-} from "../data/jump-history-storage";
+import { loadReaderJumpHistory, saveReaderJumpHistory } from "../data/jump-history-storage";
 import {
   EMPTY_READER_HISTORY,
   READER_HISTORY_LIMIT,
@@ -36,13 +33,7 @@ export type PlaygroundAction =
   | { type: "visit"; kind: ActionType; destination: string }
   | { type: "history"; targetIndex: number }
   | {
-      type:
-        | "back"
-        | "forward"
-        | "end-group"
-        | "relayout"
-        | "show-history"
-        | "hide-history";
+      type: "back" | "forward" | "end-group" | "relayout" | "show-history" | "hide-history";
     };
 
 const visit = (kind: ActionType, destination: string): PlaygroundAction => ({
@@ -91,8 +82,7 @@ export const EXAMPLES: {
   },
   {
     name: "Nested internal links",
-    description:
-      "Keep every link source. Back and Forward only move the cursor.",
+    description: "Keep every link source. Back and Forward only move the cursor.",
     actions: [
       visit("internal-link", "B"),
       visit("internal-link", "C"),
@@ -105,11 +95,7 @@ export const EXAMPLES: {
   {
     name: "Close and reopen a picker",
     description: "Ending the group keeps H1 when you next jump to H2.",
-    actions: [
-      visit("highlight", "H1"),
-      { type: "end-group" },
-      visit("highlight", "H2"),
-    ],
+    actions: [visit("highlight", "H1"), { type: "end-group" }, visit("highlight", "H2")],
   },
   {
     name: "Reach the history limit",
@@ -120,13 +106,8 @@ export const EXAMPLES: {
   },
   {
     name: "Pages 81 → 140 → 25",
-    description:
-      "Follow the trail, not page order. Finish at 140 with visits on both sides.",
-    actions: [
-      visit("highlight", "140"),
-      visit("internal-link", "25"),
-      { type: "back" },
-    ],
+    description: "Follow the trail, not page order. Finish at 140 with visits on both sides.",
+    actions: [visit("highlight", "140"), visit("internal-link", "25"), { type: "back" }],
   },
   {
     name: "Device handoffs",
@@ -152,8 +133,7 @@ export const EXAMPLES: {
 ];
 
 export function actionLabel(action: PlaygroundAction): string {
-  if (action.type === "history")
-    return `Select history entry ${action.targetIndex}`;
+  if (action.type === "history") return `Select history entry ${action.targetIndex}`;
   if (action.type === "visit")
     return `${ACTION_TYPES.find(([kind]) => kind === action.kind)?.[1]} → ${action.destination}`;
   return {
@@ -177,15 +157,10 @@ export interface PlaygroundSession {
   firstSlot: number;
 }
 
-export function createPlayground(
-  initial = EMPTY_READER_HISTORY,
-): PlaygroundSession {
+export function createPlayground(initial = EMPTY_READER_HISTORY): PlaygroundSession {
   const controller = new ReaderJumpHistoryController(initial);
   if (!initial.entries.length)
-    controller.record(
-      { type: "block", chapterIndex: 0, blockId: "A" },
-      { kind: "restore" },
-    );
+    controller.record({ type: "block", chapterIndex: 0, blockId: "A" }, { kind: "restore" });
   return {
     controller,
     snapshot: controller.getSnapshot(),
@@ -223,8 +198,7 @@ export function runPlaygroundAction(
   let firstSlot = session.firstSlot;
   if (action.type === "show-history" || action.type === "hide-history") {
     historyVisible = action.type === "show-history";
-    result =
-      "Only the footer presentation changed. Array and cursor unchanged.";
+    result = "Only the footer presentation changed. Array and cursor unchanged.";
   } else if (action.type === "history") {
     const entry = before.entries[action.targetIndex];
     if (entry)
@@ -252,18 +226,14 @@ export function runPlaygroundAction(
         : kind === "preview"
           ? { kind: "preview", source: "scrubber" }
           : { kind: "jump", source: kind };
-    controller.record(
-      { type: "block", chapterIndex: 0, blockId: destination },
-      intent,
-    );
+    controller.record({ type: "block", chapterIndex: 0, blockId: destination }, intent);
     if (kind === "preview") {
       preview = destination;
       result = `Previewing ${destination}. Array and cursor unchanged.`;
     }
   }
   const snapshot = controller.getSnapshot();
-  if (action.type === "visit" && action.kind === "normal")
-    historyVisible = false;
+  if (action.type === "visit" && action.kind === "normal") historyVisible = false;
   else if (snapshot !== before) historyVisible = true;
   if (snapshot !== before) {
     if (snapshot.entries === before.entries)
@@ -288,9 +258,6 @@ export function runPlaygroundAction(
     actionCount,
     historyVisible,
     firstSlot,
-    log: [
-      { id: actionCount, action: actionLabel(action), result },
-      ...session.log,
-    ].slice(0, 12),
+    log: [{ id: actionCount, action: actionLabel(action), result }, ...session.log].slice(0, 12),
   };
 }

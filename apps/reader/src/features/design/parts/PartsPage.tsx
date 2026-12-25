@@ -2,13 +2,7 @@ import { Bento } from "../bento";
 import { CoversTile, EmptyPageTile, PromptTile } from "./BookTiles";
 import { ControlsTile } from "./ControlsTile";
 import { HeroTile } from "./HeroTile";
-import {
-  GreysTile,
-  InksTile,
-  LightDarkTile,
-  PaperTile,
-  SignatureTile,
-} from "./PaletteTiles";
+import { GreysTile, InksTile, LightDarkTile, PaperTile, SignatureTile } from "./PaletteTiles";
 import { PenTile } from "./PenTile";
 import { PhoneTile } from "./PhoneTile";
 import { SheetsTile } from "./SheetsTile";

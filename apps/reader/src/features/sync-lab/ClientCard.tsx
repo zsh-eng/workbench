@@ -1,12 +1,5 @@
 import { useState } from "react";
-import {
-  ArrowDownToLine,
-  ChevronDown,
-  RefreshCw,
-  Trash2,
-  Wifi,
-  WifiOff,
-} from "lucide-react";
+import { ArrowDownToLine, ChevronDown, RefreshCw, Trash2, Wifi, WifiOff } from "lucide-react";
 import type { LabView, SyncLabController } from "./core/controller";
 import type { LabMode } from "./types";
 
@@ -105,9 +98,7 @@ export function ClientCard({
           <input
             type="checkbox"
             checked={client.autoSync}
-            onChange={(event) =>
-              controller.setAutoSync(client.id, event.target.checked)
-            }
+            onChange={(event) => controller.setAutoSync(client.id, event.target.checked)}
           />{" "}
           Auto sync (30s)
         </label>
@@ -188,11 +179,7 @@ export function ClientCard({
             <button
               className="lab-button"
               disabled={!ready || !bookId}
-              onClick={() =>
-                run(() =>
-                  controller.command(client.id, { type: "download", bookId }),
-                )
-              }
+              onClick={() => run(() => controller.command(client.id, { type: "download", bookId }))}
             >
               <ArrowDownToLine size={13} /> EPUB
             </button>
@@ -212,10 +199,7 @@ export function ClientCard({
               value={network.latencyMs}
               onChange={(event) =>
                 controller.configure(client.id, {
-                  latencyMs: Math.max(
-                    0,
-                    Math.min(10000, Number(event.target.value)),
-                  ),
+                  latencyMs: Math.max(0, Math.min(10000, Number(event.target.value))),
                 })
               }
             />
@@ -234,33 +218,22 @@ export function ClientCard({
               }
             />
           </label>
-          <p className="lab-hint">
-            HLC only; server limit +300s. App timers use real time.
-          </p>
+          <p className="lab-hint">HLC only; server limit +300s. App timers use real time.</p>
           <div className="lab-row lab-wrap">
-            <button
-              className="lab-button"
-              onClick={() => controller.offlineFor(client.id, 10)}
-            >
+            <button className="lab-button" onClick={() => controller.offlineFor(client.id, 10)}>
               Offline for 10s
             </button>
             <button
               className="lab-button"
-              onClick={() =>
-                controller.configure(client.id, { failure: "request" })
-              }
+              onClick={() => controller.configure(client.id, { failure: "request" })}
             >
               {network.failNext ? "Failure armed" : "Fail next request"}
             </button>
             <button
               className="lab-button"
-              onClick={() =>
-                controller.configure(client.id, { failure: "response" })
-              }
+              onClick={() => controller.configure(client.id, { failure: "response" })}
             >
-              {network.loseNextResponse
-                ? "Response loss armed"
-                : "Lose next write response"}
+              {network.loseNextResponse ? "Response loss armed" : "Lose next write response"}
             </button>
           </div>
         </details>

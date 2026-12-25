@@ -1,9 +1,6 @@
 import { optionalTimestampMs, type TimestampInput } from "@/lib/timestamps";
 import type { Highlight } from "@/types/highlight";
-import {
-    EPUB_HIGHLIGHT_END_ATTRIBUTE,
-    EPUB_HIGHLIGHT_START_ATTRIBUTE,
-} from "@/types/reader.types";
+import { EPUB_HIGHLIGHT_END_ATTRIBUTE, EPUB_HIGHLIGHT_START_ATTRIBUTE } from "@/types/reader.types";
 import { applyHighlights } from "@zsh-eng/text-highlighter";
 
 export interface VirtualChapterSource {
@@ -24,9 +21,7 @@ function sortHighlightsByOffset(a: Highlight, b: Highlight): number {
 }
 
 function getHighlightUpdatedAtValue(highlight: Highlight): number {
-  return (
-    optionalTimestampMs(highlight.updatedAt as TimestampInput | undefined) ?? 0
-  );
+  return optionalTimestampMs(highlight.updatedAt as TimestampInput | undefined) ?? 0;
 }
 
 export function buildHighlightSignature(highlights: Highlight[]): string {
@@ -47,9 +42,7 @@ export function buildHighlightSignature(highlights: Highlight[]): string {
   );
 }
 
-export function buildHighlightsBySpineItemId(
-  highlights: Highlight[],
-): Map<string, Highlight[]> {
+export function buildHighlightsBySpineItemId(highlights: Highlight[]): Map<string, Highlight[]> {
   const bySpineItemId = new Map<string, Highlight[]>();
 
   for (const highlight of highlights) {
@@ -65,10 +58,7 @@ export function buildHighlightsBySpineItemId(
   return bySpineItemId;
 }
 
-export function applyHighlightsToChapterHtml(
-  html: string,
-  highlights: Highlight[],
-): string {
+export function applyHighlightsToChapterHtml(html: string, highlights: Highlight[]): string {
   if (highlights.length === 0) return html;
 
   const container = createVirtualContainer(html);

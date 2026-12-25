@@ -1,10 +1,6 @@
 import { SpreadStage } from "@/features/reader/SpreadStage";
 import { getSpreadContentKey } from "@/features/reader/spread-identity";
-import type {
-  PaginationConfig,
-  ResolvedSpread,
-  SpreadConfig,
-} from "@/lib/pagination-v2";
+import type { PaginationConfig, ResolvedSpread, SpreadConfig } from "@/lib/pagination-v2";
 import { act, createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
@@ -32,11 +28,7 @@ const SPREAD_CONFIG: SpreadConfig = {
 };
 
 /** A one-page spread showing `text`, numbered `currentSpread` in the book. */
-function makeSpread(
-  currentSpread: number,
-  text: string,
-  blockId = "text-4",
-): ResolvedSpread {
+function makeSpread(currentSpread: number, text: string, blockId = "text-4"): ResolvedSpread {
   return {
     slots: [
       {
@@ -109,9 +101,7 @@ describe("spread identity", () => {
     expect(getSpreadContentKey(makeSpread(1, "The Lobster Quadrille"))).toBe(
       getSpreadContentKey(makeSpread(52, "The Lobster Quadrille")),
     );
-    expect(
-      getSpreadContentKey(makeSpread(52, "The Lobster Quadrille")),
-    ).not.toBe(
+    expect(getSpreadContentKey(makeSpread(52, "The Lobster Quadrille"))).not.toBe(
       getSpreadContentKey(makeSpread(53, "“Oh, you sing,”", "text-9")),
     );
   });
@@ -121,15 +111,12 @@ describe("spread identity", () => {
     document.body.append(container);
     const root = createRoot(container);
 
-    flushSync(() =>
-      root.render(renderStage(makeSpread(1, "The Lobster Quadrille"))),
-    );
+    flushSync(() => root.render(renderStage(makeSpread(1, "The Lobster Quadrille"))));
     const paragraph = container.querySelector("[data-reader-block-id]")!;
     const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
     let text: Node | null = null;
     while (walker.nextNode())
-      if (walker.currentNode.textContent?.includes("Lobster"))
-        text = walker.currentNode;
+      if (walker.currentNode.textContent?.includes("Lobster")) text = walker.currentNode;
     expect(text?.textContent).toBe("The Lobster Quadrille");
     const range = document.createRange();
     range.setStart(text!, 4);
@@ -138,9 +125,7 @@ describe("spread identity", () => {
     getSelection()!.addRange(range);
 
     // Laying out the earlier chapters renumbers the open spread.
-    flushSync(() =>
-      root.render(renderStage(makeSpread(52, "The Lobster Quadrille"))),
-    );
+    flushSync(() => root.render(renderStage(makeSpread(52, "The Lobster Quadrille"))));
     expect(container.querySelector("[data-reader-block-id]")).toBe(paragraph);
     expect(
       container

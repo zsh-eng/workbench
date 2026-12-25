@@ -1,10 +1,6 @@
 import { PlaceNav } from "@/components/AppNavigation";
 import { SAMPLE_LIBRARY } from "@/features/design/sample-library";
-import {
-  BookCover,
-  COVER_SHADOW,
-  Hairline,
-} from "@/features/library/LibraryBooks";
+import { BookCover, COVER_SHADOW, Hairline } from "@/features/library/LibraryBooks";
 import { HighlightBody, NotebookNote } from "@/features/reader/NotebookNote";
 import { TimeChart, Total } from "@/features/reading-sessions/ReadingSessions";
 import { buildSample } from "@/features/reading-sessions/sample-sessions";
@@ -46,11 +42,7 @@ function stayHere(event: MouseEvent) {
  * A place's titles as a phone sets them. The app sizes them for the
  * window, and this window is wider than the phone it draws.
  */
-function PhonePlaces({
-  current,
-}: {
-  current: "library" | "highlights" | "sessions";
-}) {
+function PhonePlaces({ current }: { current: "library" | "highlights" | "sessions" }) {
   return (
     <div className="[&_a]:text-[22px]">
       <PlaceNav current={current} />
@@ -197,19 +189,10 @@ function SessionsScreen() {
     <div className="h-full overflow-hidden bg-background px-4 pt-[60px]">
       <PhonePlaces current="sessions" />
       <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-7 [&_dd]:text-[30px]">
-        <Total
-          label="Reading time"
-          value={formatReadingDuration(overview.totalActiveMs)}
-        />
+        <Total label="Reading time" value={formatReadingDuration(overview.totalActiveMs)} />
         <Total label="Days read" value={String(overview.activeDays)} />
-        <Total
-          label="Typical visit"
-          value={formatReadingDuration(overview.averageSessionMs)}
-        />
-        <Total
-          label="Books finished"
-          value={String(overview.finishedBookCount)}
-        />
+        <Total label="Typical visit" value={formatReadingDuration(overview.averageSessionMs)} />
+        <Total label="Books finished" value={String(overview.finishedBookCount)} />
       </dl>
       <TimeChart buckets={overview.timeBuckets} days />
     </div>
@@ -230,11 +213,7 @@ const SCREEN_VIEWS: Record<Screen, () => ReactNode> = {
  */
 export function PhoneTile() {
   const [screen, setScreen] = useState<Screen>("reader");
-  const [areaRef, scale] = useFitScale<HTMLDivElement>(
-    PHONE.width,
-    PHONE.height,
-    0.93,
-  );
+  const [areaRef, scale] = useFitScale<HTMLDivElement>(PHONE.width, PHONE.height, 0.93);
   return (
     <Tile
       place={[9, 4, 1, 7]}

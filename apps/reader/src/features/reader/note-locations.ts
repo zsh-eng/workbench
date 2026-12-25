@@ -23,12 +23,8 @@ import {
 import type { ReaderSessionChapterAccess } from "./hooks/use-reader-session";
 import type { ChapterEntry } from "./types";
 
-export function highlightNoteTarget(
-  highlight: Highlight,
-  existing: boolean,
-): NoteTarget {
-  const { spineItemId, startOffset, endOffset, textBefore, textAfter } =
-    highlight;
+export function highlightNoteTarget(highlight: Highlight, existing: boolean): NoteTarget {
+  const { spineItemId, startOffset, endOffset, textBefore, textAfter } = highlight;
   const anchor = { spineItemId, startOffset, endOffset, textBefore, textAfter };
   return existing
     ? {
@@ -56,8 +52,7 @@ export function createNoteLocationResolver(
     let preparedChapter = prepared.get(chapterBlocks);
     if (!preparedChapter) {
       preparedChapter = prepareBlocks(chapterBlocks, config.fontConfig, {
-        publisherBookStylingEnabled:
-          config.publisherBookStylingEnabled ?? false,
+        publisherBookStylingEnabled: config.publisherBookStylingEnabled ?? false,
       });
       prepared.set(chapterBlocks, preparedChapter);
     }
@@ -69,11 +64,7 @@ export function createNoteLocationResolver(
         (chapter) => chapter.spineItemId === anchor.spineItemId,
       );
       const data = source(chapterIndex);
-      if (
-        !data ||
-        anchor.startOffset > data.chapterCanonicalText.fullText.length
-      )
-        return null;
+      if (!data || anchor.startOffset > data.chapterCanonicalText.fullText.length) return null;
       const text = data.chapterCanonicalText.fullText;
       if (
         (anchor.textBefore &&
@@ -82,10 +73,8 @@ export function createNoteLocationResolver(
             anchor.startOffset,
           ) !== anchor.textBefore) ||
         (anchor.textAfter &&
-          text.slice(
-            anchor.endOffset,
-            anchor.endOffset + anchor.textAfter.length,
-          ) !== anchor.textAfter)
+          text.slice(anchor.endOffset, anchor.endOffset + anchor.textAfter.length) !==
+            anchor.textAfter)
       )
         return null;
       if (!data.chapterCanonicalText.fullText && data.chapterBlocks[0])
@@ -107,9 +96,7 @@ export function createNoteLocationResolver(
         const data = source(chapterIndex);
         if (!data) return null;
         for (const slice of textSlicesOf(slot.page.content)) {
-          const offset =
-            slice.lines[0]?.startOffset ??
-            slice.lines[0]?.fragments[0]?.anchorStart;
+          const offset = slice.lines[0]?.startOffset ?? slice.lines[0]?.fragments[0]?.anchorStart;
           if (!offset) continue;
           const startOffset = resolveTextAnchorToCanonicalOffset({
             ...data,
@@ -128,10 +115,7 @@ export function createNoteLocationResolver(
               spineItemId: chapters[chapterIndex].spineItemId,
               startOffset,
               endOffset: startOffset,
-              textBefore: text.slice(
-                Math.max(0, startOffset - 50),
-                startOffset,
-              ),
+              textBefore: text.slice(Math.max(0, startOffset - 50), startOffset),
               textAfter: text.slice(startOffset, startOffset + 50),
             },
           };
@@ -209,29 +193,16 @@ export function noteMarginTop(anchor: ContentAnchor | null): number {
   // The current page, or the scroll column in scroll mode.
   const slices = `:is([data-reader-spread-layer="current"], [data-reader-scroll-content]) [${CONTENT_ANCHOR_BLOCK_ID_ATTR}="${CSS.escape(anchor.blockId)}"]`;
   if (anchor.type === "block")
-    return (
-      document.querySelector(slices)?.getBoundingClientRect().top ??
-      MARGIN_NOTE_FALLBACK_TOP
-    );
+    return document.querySelector(slices)?.getBoundingClientRect().top ?? MARGIN_NOTE_FALLBACK_TOP;
   // Use the fragment that contains the offset. An offset between fragments,
   // such as a space at a line end, takes the nearest fragment before it.
   let preceding: { fragment: Element; start: TextCursorOffset } | null = null;
-  for (const fragment of document.querySelectorAll(
-    `${slices} [${CONTENT_ANCHOR_START_ATTR}]`,
-  )) {
-    const start = parseTextCursorOffset(
-      fragment.getAttribute(CONTENT_ANCHOR_START_ATTR),
-    );
-    const end = parseTextCursorOffset(
-      fragment.getAttribute(CONTENT_ANCHOR_END_ATTR),
-    );
+  for (const fragment of document.querySelectorAll(`${slices} [${CONTENT_ANCHOR_START_ATTR}]`)) {
+    const start = parseTextCursorOffset(fragment.getAttribute(CONTENT_ANCHOR_START_ATTR));
+    const end = parseTextCursorOffset(fragment.getAttribute(CONTENT_ANCHOR_END_ATTR));
     if (!start || !end || compareCursors(start, anchor.offset) > 0) continue;
-    if (compareCursors(anchor.offset, end) < 0)
-      return fragment.getBoundingClientRect().top;
-    if (!preceding || compareCursors(start, preceding.start) > 0)
-      preceding = { fragment, start };
+    if (compareCursors(anchor.offset, end) < 0) return fragment.getBoundingClientRect().top;
+    if (!preceding || compareCursors(start, preceding.start) > 0) preceding = { fragment, start };
   }
-  return (
-    preceding?.fragment.getBoundingClientRect().top ?? MARGIN_NOTE_FALLBACK_TOP
-  );
+  return preceding?.fragment.getBoundingClientRect().top ?? MARGIN_NOTE_FALLBACK_TOP;
 }

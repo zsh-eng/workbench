@@ -48,9 +48,7 @@ describe("prepareBook integration", () => {
     const storedSource = await db.files.get(sourceFileId);
     expect(storedSource?.size).toBeGreaterThan(0);
     expect(storedSource?.blob.size).toBe(storedSource?.size);
-    expect(new Uint8Array(await storedSource!.blob.arrayBuffer())).toEqual(
-      expectedBytes,
-    );
+    expect(new Uint8Array(await storedSource!.blob.arrayBuffer())).toEqual(expectedBytes);
     const book = createBook(sourceFileId);
     await db.books.put({ ...book, isDeleted: false });
     await db.bookFiles.put(createChapterFile(book.id, "partial chapter"));
@@ -73,19 +71,14 @@ describe("prepareBook integration", () => {
       manifest: book.manifest,
     });
 
-    const storedFiles = await db.bookFiles
-      .where("bookId")
-      .equals(book.id)
-      .toArray();
+    const storedFiles = await db.bookFiles.where("bookId").equals(book.id).toArray();
     expect(storedFiles.map((file) => file.path).sort()).toEqual([
       "META-INF/container.xml",
       "OEBPS/chapter.xhtml",
       "OEBPS/content.opf",
       "mimetype",
     ]);
-    const chapter = storedFiles.find(
-      (file) => file.path === "OEBPS/chapter.xhtml",
-    );
+    const chapter = storedFiles.find((file) => file.path === "OEBPS/chapter.xhtml");
     expect(await chapter?.content.text()).toContain("Complete chapter");
     expect(await db.bookMaterializations.get(book.id)).toMatchObject({
       bookId: book.id,
@@ -95,9 +88,7 @@ describe("prepareBook integration", () => {
   });
 
   it("keeps a synchronized cover while expanding the source on a new client", async () => {
-    const sourceFileId = await files.put(
-      createTestEpub({ invalidCover: true }),
-    );
+    const sourceFileId = await files.put(createTestEpub({ invalidCover: true }));
     const book = createBook(sourceFileId, {
       cover: { fileId: COMPLETE_COVER_FILE_ID, blurHash: BLUR_HASH },
       manifest: [
@@ -158,10 +149,7 @@ describe("prepareBook integration", () => {
     await expect(prepareBook(book)).rejects.toThrow();
 
     expect(await db.bookMaterializations.get(book.id)).toBeUndefined();
-    const storedFiles = await db.bookFiles
-      .where("bookId")
-      .equals(book.id)
-      .toArray();
+    const storedFiles = await db.bookFiles.where("bookId").equals(book.id).toArray();
     expect(storedFiles).toHaveLength(1);
     expect(await storedFiles[0]!.content.text()).toBe("existing chapter");
   });
@@ -206,9 +194,7 @@ function createChapterFile(bookId: string, content: string): BookFile {
 }
 
 function createTestEpub(options: { invalidCover?: boolean } = {}): Blob {
-  const coverMetadata = options.invalidCover
-    ? '<meta name="cover" content="cover-image" />'
-    : "";
+  const coverMetadata = options.invalidCover ? '<meta name="cover" content="cover-image" />' : "";
   const coverManifest = options.invalidCover
     ? '<item id="cover-image" href="cover.jpg" media-type="image/jpeg" />'
     : "";
@@ -234,12 +220,8 @@ function createTestEpub(options: { invalidCover?: boolean } = {}): Blob {
         </manifest>
         <spine><itemref idref="chapter" /></spine>
       </package>`),
-    "OEBPS/chapter.xhtml": strToU8(
-      "<html><body><p>Complete chapter</p></body></html>",
-    ),
-    ...(options.invalidCover
-      ? { "OEBPS/cover.jpg": strToU8("not an image") }
-      : {}),
+    "OEBPS/chapter.xhtml": strToU8("<html><body><p>Complete chapter</p></body></html>"),
+    ...(options.invalidCover ? { "OEBPS/cover.jpg": strToU8("not an image") } : {}),
   });
 
   return new NodeBlob([archive], {

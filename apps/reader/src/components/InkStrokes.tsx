@@ -1,14 +1,10 @@
-import {
-  HIGHLIGHT_COLORS,
-  type HighlightColor,
-} from "@/lib/highlight-constants";
+import { HIGHLIGHT_COLORS, type HighlightColor } from "@/lib/highlight-constants";
 import { InkSwatches, type InkSwatch } from "@zsh-eng/text-highlighter/react";
 
-const READER_SWATCHES: readonly InkSwatch<HighlightColor>[] =
-  HIGHLIGHT_COLORS.map(({ name }) => ({
-    id: name,
-    color: `var(--${name}-secondary)`,
-  }));
+const READER_SWATCHES: readonly InkSwatch<HighlightColor>[] = HIGHLIGHT_COLORS.map(({ name }) => ({
+  id: name,
+  color: `var(--${name}-secondary)`,
+}));
 
 /**
  * The four inks, each a short stroke of the highlighter, powered by

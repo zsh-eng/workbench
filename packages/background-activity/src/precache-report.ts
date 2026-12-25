@@ -10,13 +10,7 @@ export function precacheReport() {
     plugin: {
       name: "precache-report",
       apply: "build" as const,
-      configResolved({
-        root,
-        build,
-      }: {
-        root: string;
-        build: { outDir: string };
-      }) {
+      configResolved({ root, build }: { root: string; build: { outDir: string } }) {
         output = resolve(root, build.outDir, "sw-precache.json");
         try {
           const data = JSON.parse(readFileSync(output, "utf8"));
@@ -44,9 +38,7 @@ export function precacheReport() {
       // vite-plugin-pwa adds the web manifest after transforms. Keep it
       // in the size report, but avoid scheduling its download twice.
       return {
-        manifest: entries.filter(
-          (entry) => entry.url !== "manifest.webmanifest",
-        ),
+        manifest: entries.filter((entry) => entry.url !== "manifest.webmanifest"),
       };
     },
   };

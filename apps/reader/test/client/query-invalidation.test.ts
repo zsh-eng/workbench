@@ -1,9 +1,6 @@
 import { subscribeToQueryInvalidation } from "@/lib/query-invalidation";
 import { getOrCreateSyncClientState } from "@/lib/sync-v2/client-state";
-import {
-  createSyncV2ApplicationDb,
-  EPUBReaderSyncV2DB,
-} from "@/lib/sync-v2/db";
+import { createSyncV2ApplicationDb, EPUBReaderSyncV2DB } from "@/lib/sync-v2/db";
 import { encodeSyncKey, encodeSyncValue } from "@zsh-eng/local-sync";
 import { SyncV2Client, type SyncV2Remote } from "@/lib/sync-v2/sync";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
@@ -93,11 +90,7 @@ describe("database query invalidation", () => {
     });
 
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual([
-        "checkpoint",
-        "checkpoints",
-        "library",
-      ]);
+      expect(invalidatedQueries()).toEqual(["checkpoint", "checkpoints", "library"]);
     });
     expect(queryClient.getQueryData(QUERY_KEYS.body)).toBe(body);
     expect(await db._sync_outbox.count()).toBe(1);
@@ -107,42 +100,25 @@ describe("database query invalidation", () => {
     // A partial row is sufficient here: the raw connection has no Book validator.
     await syncDb.table("books").put({ id: "book-a", title: "New title" });
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual([
-        "allHighlights",
-        "book",
-        "library",
-        "sessions",
-      ]);
+      expect(invalidatedQueries()).toEqual(["allHighlights", "book", "library", "sessions"]);
     });
   });
 
   it("batches multiple table and index changes into one invalidation after commit", async () => {
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-    await syncDb.transaction(
-      "rw",
-      [syncDb.highlights, syncDb.notes],
-      async () => {
-        await syncDb
-          .table("highlights")
-          .put({ id: "highlight-a", bookId: "book-a" });
-        await syncDb.table("notes").put({ id: "note-a", bookId: "book-a" });
-        expect(invalidate).not.toHaveBeenCalled();
-      },
-    );
+    await syncDb.transaction("rw", [syncDb.highlights, syncDb.notes], async () => {
+      await syncDb.table("highlights").put({ id: "highlight-a", bookId: "book-a" });
+      await syncDb.table("notes").put({ id: "note-a", bookId: "book-a" });
+      expect(invalidate).not.toHaveBeenCalled();
+    });
 
     await vi.waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
-    expect(invalidatedQueries()).toEqual([
-      "allHighlights",
-      "chapterNotes",
-      "highlights",
-      "notes",
-    ]);
+    expect(invalidatedQueries()).toEqual(["allHighlights", "chapterNotes", "highlights", "notes"]);
   });
 
   it("refetches an active query from committed data", async () => {
     const readStatus = vi.fn(
-      async () =>
-        (await db.readingState.get(readingState.id))?.status ?? "missing",
+      async () => (await db.readingState.get(readingState.id))?.status ?? "missing",
     );
     const observer = new QueryObserver(queryClient, {
       queryKey: QUERY_KEYS.status,
@@ -155,9 +131,7 @@ describe("database query invalidation", () => {
         expect(queryClient.getQueryData(QUERY_KEYS.status)).toBe("reading");
       });
       expect(readStatus).toHaveBeenCalledTimes(1);
-      expect(queryClient.getQueryState(QUERY_KEYS.body)?.isInvalidated).toBe(
-        false,
-      );
+      expect(queryClient.getQueryState(QUERY_KEYS.body)?.isInvalidated).toBe(false);
     } finally {
       stop();
     }
@@ -180,9 +154,7 @@ describe("database query invalidation", () => {
       bookId: "book-a",
       isDeleted: false,
     });
-    await vi.waitFor(() =>
-      expect(invalidatedQueries()).toContain("highlights"),
-    );
+    await vi.waitFor(() => expect(invalidatedQueries()).toContain("highlights"));
     warmQueries();
 
     await db.highlights.delete("highlight-a");
@@ -242,16 +214,9 @@ describe("database query invalidation", () => {
 
     await new SyncV2Client({ syncDb, remote }).sync();
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual([
-        "library",
-        "sessions",
-        "status",
-        "statuses",
-      ]);
+      expect(invalidatedQueries()).toEqual(["library", "sessions", "status", "statuses"]);
     });
-    expect((await db.readingState.get(readingState.id))?.status).toBe(
-      "finished",
-    );
+    expect((await db.readingState.get(readingState.id))?.status).toBe("finished");
   });
 
   it("keeps a committed pull visible when the next page fails", async () => {
@@ -276,16 +241,9 @@ describe("database query invalidation", () => {
       };
     };
 
-    await expect(new SyncV2Client({ syncDb, remote }).sync()).rejects.toThrow(
-      "Network failed",
-    );
+    await expect(new SyncV2Client({ syncDb, remote }).sync()).rejects.toThrow("Network failed");
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual([
-        "library",
-        "sessions",
-        "status",
-        "statuses",
-      ]);
+      expect(invalidatedQueries()).toEqual(["library", "sessions", "status", "statuses"]);
     });
     expect(await db.readingState.get(readingState.id)).toEqual(readingState);
   });

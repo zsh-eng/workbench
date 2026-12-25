@@ -57,10 +57,7 @@ const schema = z.strictObject({
           .min(-86400000 * 365)
           .max(86400000 * 365),
         reconnectAfterMs: safeNumber.max(86400000).optional(),
-        database: z.record(
-          z.string(),
-          z.array(z.record(z.string(), z.unknown())).max(MAX_ROWS),
-        ),
+        database: z.record(z.string(), z.array(z.record(z.string(), z.unknown())).max(MAX_ROWS)),
       }),
     )
     .max(4),
@@ -98,8 +95,7 @@ export function validateLabSnapshot(value: unknown): LabSnapshot {
   for (const client of result.clients) {
     if (ids.has(client.id)) throw new Error("Duplicate client ID");
     ids.add(client.id);
-    if (Object.keys(client.storage).length > 100)
-      throw new Error("Too many storage keys");
+    if (Object.keys(client.storage).length > 100) throw new Error("Too many storage keys");
     const encodedState = client.storage[SYNC_CLIENT_STATE_STORAGE_KEY];
     if (!encodedState) throw new Error("Missing client sync state");
     const state = syncClientStateSchema.parse(JSON.parse(encodedState));
@@ -161,10 +157,7 @@ export function validateLabSnapshot(value: unknown): LabSnapshot {
   if (totalRows > MAX_ROWS) throw new Error("Snapshot has too many rows");
   const fileIds = new Set<string>();
   for (const file of result.server.files) {
-    if (
-      file.blob.size !== file.metadata.fileSize ||
-      fileIds.has(file.metadata.id)
-    )
+    if (file.blob.size !== file.metadata.fileSize || fileIds.has(file.metadata.id))
       throw new Error("Invalid or duplicate server file");
     fileIds.add(file.metadata.id);
   }
@@ -180,8 +173,7 @@ type Encoded =
   | { type: string; value: Encoded; mediaType?: string };
 async function encode(value: unknown, depth = 0): Promise<Encoded> {
   if (depth > 50) throw new Error("Snapshot nesting exceeds limit");
-  if (value === null || typeof value === "string" || typeof value === "boolean")
-    return value;
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (value === undefined) return { type: "undefined", value: null };
   if (value instanceof Blob) {
@@ -191,12 +183,10 @@ async function encode(value: unknown, depth = 0): Promise<Encoded> {
       binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
     return { type: "blob", value: btoa(binary), mediaType: value.type };
   }
-  if (Array.isArray(value))
-    return Promise.all(value.map((entry) => encode(entry, depth + 1)));
+  if (Array.isArray(value)) return Promise.all(value.map((entry) => encode(entry, depth + 1)));
   if (value instanceof Map)
     return { type: "map", value: await encode(Array.from(value), depth + 1) };
-  if (value instanceof Date)
-    return { type: "date", value: value.toISOString() };
+  if (value instanceof Date) return { type: "date", value: value.toISOString() };
   if (typeof value === "object")
     return {
       type: "object",
@@ -204,13 +194,8 @@ async function encode(value: unknown, depth = 0): Promise<Encoded> {
     };
   throw new Error("Unsupported snapshot value");
 }
-function decode(
-  value: unknown,
-  budget: { nodes: number; bytes: number },
-  depth = 0,
-): unknown {
-  if (++budget.nodes > 1_000_000 || depth > 50)
-    throw new Error("Snapshot structure exceeds limit");
+function decode(value: unknown, budget: { nodes: number; bytes: number }, depth = 0): unknown {
+  if (++budget.nodes > 1_000_000 || depth > 50) throw new Error("Snapshot structure exceeds limit");
   if (
     value === null ||
     typeof value === "string" ||
@@ -218,10 +203,8 @@ function decode(
     typeof value === "number"
   )
     return value;
-  if (Array.isArray(value))
-    return value.map((entry) => decode(entry, budget, depth + 1));
-  if (!value || typeof value !== "object")
-    throw new Error("Invalid snapshot encoding");
+  if (Array.isArray(value)) return value.map((entry) => decode(entry, budget, depth + 1));
+  if (!value || typeof value !== "object") throw new Error("Invalid snapshot encoding");
   const node = value as Record<string, unknown>;
   if (node.type === "undefined" && node.value === null) return undefined;
   if (
@@ -229,16 +212,11 @@ function decode(
     typeof node.value === "string" &&
     typeof node.mediaType === "string"
   ) {
-    if (
-      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
-        node.value,
-      )
-    )
+    if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(node.value))
       throw new Error("Invalid binary encoding");
     const binary = atob(node.value);
     budget.bytes += binary.length;
-    if (budget.bytes > MAX_BYTES)
-      throw new Error("Snapshot files exceed limit");
+    if (budget.bytes > MAX_BYTES) throw new Error("Snapshot files exceed limit");
     return new Blob([Uint8Array.from(binary, (char) => char.charCodeAt(0))], {
       type: node.mediaType,
     });
@@ -249,14 +227,10 @@ function decode(
     Number.isFinite(Date.parse(node.value))
   )
     return new Date(node.value);
-  if (
-    (node.type === "object" || node.type === "map") &&
-    Array.isArray(node.value)
-  ) {
+  if ((node.type === "object" || node.type === "map") && Array.isArray(node.value)) {
     const entries = decode(node.value, budget, depth + 1) as unknown[];
     const pairs = entries.map((entry) => {
-      if (!Array.isArray(entry) || entry.length !== 2)
-        throw new Error("Invalid object entry");
+      if (!Array.isArray(entry) || entry.length !== 2) throw new Error("Invalid object entry");
       if (
         node.type === "object" &&
         (typeof entry[0] !== "string" ||
@@ -272,9 +246,7 @@ function decode(
   throw new Error("Invalid snapshot node");
 }
 
-export async function serializeLabSnapshot(
-  snapshot: LabSnapshot,
-): Promise<string> {
+export async function serializeLabSnapshot(snapshot: LabSnapshot): Promise<string> {
   // Normalize values from child windows into this realm before Blob/Map checks.
   snapshot = structuredClone(snapshot);
   validateLabSnapshot(snapshot);
@@ -283,15 +255,11 @@ export async function serializeLabSnapshot(
     version: 1,
     payload: await encode(snapshot),
   });
-  if (json.length > MAX_BYTES * 1.5)
-    throw new Error("Snapshot export exceeds 150 MB");
+  if (json.length > MAX_BYTES * 1.5) throw new Error("Snapshot export exceeds 150 MB");
   return json;
 }
-export async function deserializeLabSnapshot(
-  text: string,
-): Promise<LabSnapshot> {
-  if (text.length > MAX_BYTES * 1.5)
-    throw new Error("Snapshot import exceeds 150 MB");
+export async function deserializeLabSnapshot(text: string): Promise<LabSnapshot> {
+  if (text.length > MAX_BYTES * 1.5) throw new Error("Snapshot import exceeds 150 MB");
   const envelope = z
     .strictObject({
       format: z.literal("reader-sync-lab"),
@@ -299,18 +267,14 @@ export async function deserializeLabSnapshot(
       payload: z.unknown(),
     })
     .parse(JSON.parse(text));
-  const snapshot = validateLabSnapshot(
-    decode(envelope.payload, { nodes: 0, bytes: 0 }),
-  );
+  const snapshot = validateLabSnapshot(decode(envelope.payload, { nodes: 0, bytes: 0 }));
   const files = [
     ...snapshot.server.files.map(({ metadata, blob }) => ({
       id: metadata.id,
       blob,
     })),
     ...snapshot.clients.flatMap((client) =>
-      (client.database.files ?? []).map(
-        (row) => row as { id: string; blob: Blob },
-      ),
+      (client.database.files ?? []).map((row) => row as { id: string; blob: Blob }),
     ),
   ];
   for (const file of files) {

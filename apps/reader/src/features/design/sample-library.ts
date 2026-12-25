@@ -72,12 +72,7 @@ export const SAMPLE_LIBRARY: SampleBook[] = [
     "alice",
     "Alice's Adventures in Wonderland",
     "Lewis Carroll",
-    cover(
-      ["Alice's", "Adventures in", "Wonderland"],
-      "Lewis Carroll",
-      "#c9b79c",
-      "#3b2f2a",
-    ),
+    cover(["Alice's", "Adventures in", "Wonderland"], "Lewis Carroll", "#c9b79c", "#3b2f2a"),
     0.09,
   ),
   sample(
@@ -87,13 +82,7 @@ export const SAMPLE_LIBRARY: SampleBook[] = [
     cover(["Moby-Dick"], "Herman Melville", "#1f3550", "#e8eef2"),
     0.71,
   ),
-  sample(
-    "pride",
-    "Pride and Prejudice",
-    "Jane Austen",
-    prideAndPrejudiceCover,
-    0.25,
-  ),
+  sample("pride", "Pride and Prejudice", "Jane Austen", prideAndPrejudiceCover, 0.25),
   sample(
     "walden",
     "Walden",
@@ -122,11 +111,5 @@ export const SAMPLE_LIBRARY: SampleBook[] = [
     cover(["Great", "Expectations"], "Charles Dickens", "#e9e1cf", "#2a2a2a"),
     0,
   ),
-  sample(
-    "time-machine",
-    "The Time Machine",
-    "H. G. Wells",
-    timeMachineCover,
-    0,
-  ),
+  sample("time-machine", "The Time Machine", "H. G. Wells", timeMachineCover, 0),
 ];

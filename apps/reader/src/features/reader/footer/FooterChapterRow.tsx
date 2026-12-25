@@ -71,9 +71,7 @@ export function FooterChapterRow({
 
   const prevChapterStart = chapterStartPages[metricsChapterIndex - 1];
   const currentChapterStart = chapterStartPages[metricsChapterIndex];
-  const nextChapterStart = hasNext
-    ? chapterStartPages[nextActionableChapterIndex]
-    : null;
+  const nextChapterStart = hasNext ? chapterStartPages[nextActionableChapterIndex] : null;
 
   const pagesFromCurrentChapterStart =
     currentChapterStart != null ? currentPage - currentChapterStart : null;
@@ -107,9 +105,7 @@ export function FooterChapterRow({
   // A tap that waits for the Reader shows on the title at once.
   const contentsActive = isContentsOpen || isContentsRequested;
   const currentChapterTitle =
-    displayChapterIndex != null
-      ? (chapterEntries[displayChapterIndex]?.title ?? "")
-      : "";
+    displayChapterIndex != null ? (chapterEntries[displayChapterIndex]?.title ?? "") : "";
 
   return (
     // relative container: buttons sit at edges, title is absolutely centered
@@ -127,15 +123,9 @@ export function FooterChapterRow({
                 ? "pointer-events-none"
                 : "hover:bg-secondary/70 hover:text-foreground",
             )}
-            aria-label={
-              isPastCurrentChapterStart
-                ? "Start of current chapter"
-                : "Previous chapter"
-            }
+            aria-label={isPastCurrentChapterStart ? "Start of current chapter" : "Previous chapter"}
             disabled={showBlurredLoadingDetails}
-            initial={
-              animateReadyDetails ? { opacity: 0, filter: "blur(8px)" } : false
-            }
+            initial={animateReadyDetails ? { opacity: 0, filter: "blur(8px)" } : false}
             animate={{
               opacity: showBlurredLoadingDetails ? 0.76 : 1,
               filter: showBlurredLoadingDetails ? "blur(6px)" : "blur(0px)",
@@ -179,9 +169,7 @@ export function FooterChapterRow({
                 filter: showBlurredLoadingDetails ? "blur(6px)" : "blur(0px)",
               }}
               exit={{ opacity: 0, y: -4, scale: 0.98 }}
-              whileHover={
-                showBlurredLoadingDetails ? undefined : { scale: 1.03 }
-              }
+              whileHover={showBlurredLoadingDetails ? undefined : { scale: 1.03 }}
               whileTap={showBlurredLoadingDetails ? undefined : { scale: 0.97 }}
               transition={{ duration: 0.15 }}
               className={cn(
@@ -190,8 +178,7 @@ export function FooterChapterRow({
                 showBlurredLoadingDetails
                   ? "pointer-events-none"
                   : "hover:bg-secondary/70 hover:text-foreground",
-                contentsActive &&
-                  "bg-secondary/70 text-foreground shadow-sm ring-1 ring-border/70",
+                contentsActive && "bg-secondary/70 text-foreground shadow-sm ring-1 ring-border/70",
               )}
             >
               <span className="truncate">{currentChapterTitle}</span>
@@ -215,9 +202,7 @@ export function FooterChapterRow({
             )}
             aria-label="Next chapter"
             disabled={showBlurredLoadingDetails}
-            initial={
-              animateReadyDetails ? { opacity: 0, filter: "blur(8px)" } : false
-            }
+            initial={animateReadyDetails ? { opacity: 0, filter: "blur(8px)" } : false}
             animate={{
               opacity: showBlurredLoadingDetails ? 0.76 : 1,
               filter: showBlurredLoadingDetails ? "blur(6px)" : "blur(0px)",

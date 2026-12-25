@@ -9,8 +9,7 @@ import type {
   SpreadIntent,
 } from "./types";
 
-export const PAGINATION_WORKER_FONTS_READY_MARK =
-  "pagination-worker-fonts-ready";
+export const PAGINATION_WORKER_FONTS_READY_MARK = "pagination-worker-fonts-ready";
 
 // ---------------------------------------------------------------------------
 // Commands (main thread → worker)
@@ -188,16 +187,14 @@ export interface WorkerTiming {
 // All events carry the `epoch` so the hook can discard stale responses.
 // ---------------------------------------------------------------------------
 
-export interface PartialReadyEvent
-  extends PaginationEventMetadata, SpreadWindowEventMetadata {
+export interface PartialReadyEvent extends PaginationEventMetadata, SpreadWindowEventMetadata {
   type: "partialReady";
   epoch: number;
   chapterDiagnostics: PaginationChapterDiagnostics | null;
   workerTiming?: WorkerTiming;
 }
 
-export interface ReadyEvent
-  extends PaginationEventMetadata, SpreadWindowEventMetadata {
+export interface ReadyEvent extends PaginationEventMetadata, SpreadWindowEventMetadata {
   type: "ready";
   epoch: number;
   chapterDiagnostics: PaginationChapterDiagnostics[];
@@ -216,8 +213,7 @@ export interface ProgressEvent extends PaginationEventMetadata {
   chapterDiagnostics: PaginationChapterDiagnostics | null;
 }
 
-export interface PageContentEvent
-  extends PaginationEventMetadata, SpreadWindowEventMetadata {
+export interface PageContentEvent extends PaginationEventMetadata, SpreadWindowEventMetadata {
   type: "pageContent";
   epoch: number;
 }

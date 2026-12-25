@@ -77,8 +77,7 @@ export function LibraryCoverActivity(props: {
 
 async function missingBooks(books: readonly Book[]): Promise<Book[]> {
   const missing: Book[] = [];
-  for (const book of books)
-    if (!(await files.hasLocal(book.sourceFileId))) missing.push(book);
+  for (const book of books) if (!(await files.hasLocal(book.sourceFileId))) missing.push(book);
   return missing;
 }
 
@@ -160,24 +159,15 @@ function finishedDownloads(): string {
 }
 
 /** The ids of the books on this device; null until they are known. */
-export function useBooksOnDevice(
-  books: readonly Book[] | undefined,
-): ReadonlySet<string> | null {
+export function useBooksOnDevice(books: readonly Book[] | undefined): ReadonlySet<string> | null {
   // Only a finished download changes the answer; progress does not render.
-  const finished = useSyncExternalStore(
-    activity.subscribe,
-    finishedDownloads,
-    finishedDownloads,
-  );
+  const finished = useSyncExternalStore(activity.subscribe, finishedDownloads, finishedDownloads);
   const [ids, setIds] = useState<ReadonlySet<string> | null>(null);
   useEffect(() => {
     if (!books) return;
     let cancelled = false;
     void Promise.all(
-      books.map(
-        async (book) =>
-          [book.id, await files.hasLocal(book.sourceFileId)] as const,
-      ),
+      books.map(async (book) => [book.id, await files.hasLocal(book.sourceFileId)] as const),
     ).then((results) => {
       if (cancelled) return;
       setIds(new Set(results.filter(([, here]) => here).map(([id]) => id)));
@@ -209,16 +199,14 @@ export function useOnDeviceFilter(
   let current = view;
   if (current.active !== active)
     current = { active, held: active ? null : current.held, fresh: false };
-  if (active && live && !current.fresh)
-    current = { ...current, held: live, fresh: true };
+  if (active && live && !current.fresh) current = { ...current, held: live, fresh: true };
   if (current !== view) setView(current);
 
   // Back from another app: the next look takes in what finished meanwhile.
   useEffect(() => {
     if (!active) return;
     const onChange = () => {
-      if (document.visibilityState === "visible")
-        setView((now) => ({ ...now, fresh: false }));
+      if (document.visibilityState === "visible") setView((now) => ({ ...now, fresh: false }));
     };
     document.addEventListener("visibilitychange", onChange);
     return () => document.removeEventListener("visibilitychange", onChange);

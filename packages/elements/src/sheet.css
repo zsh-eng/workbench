@@ -65,10 +65,7 @@
   --wb-sheet-radius: 38px;
   --wb-sheet-display-radius: 47.33px;
   /* The sheet's box: the stage and the scroller are a screen wide. */
-  --wb-sheet-width: min(
-    100dvw - 2 * var(--wb-sheet-inset),
-    var(--wb-sheet-max-width, 28rem)
-  );
+  --wb-sheet-width: min(100dvw - 2 * var(--wb-sheet-inset), var(--wb-sheet-max-width, 28rem));
   /* Full height leaves the status bar and a little of the page above. */
   --wb-sheet-full: calc(100dvh - max(env(safe-area-inset-top), 12px) - 8px);
 }
@@ -81,42 +78,35 @@
    clip-path, and React Aria reads full view from it. */
 .wb-sheet-overlay [data-sheet-scroll] {
   --wb-sheet-spread: calc(var(--wb-sheet-inset) * (1 - var(--wb-sheet-float)));
-  --wb-sheet-left: calc(
-    (100dvw - var(--wb-sheet-width)) / 2 - var(--wb-sheet-spread)
-  );
+  --wb-sheet-left: calc((100dvw - var(--wb-sheet-width)) / 2 - var(--wb-sheet-spread));
   --wb-sheet-span: calc(var(--wb-sheet-width) + 2 * var(--wb-sheet-spread));
   --wb-sheet-corner: calc(
-    (var(--wb-sheet-display-radius) - var(--wb-sheet-inset)) *
-      var(--wb-sheet-float)
+    (var(--wb-sheet-display-radius) - var(--wb-sheet-inset)) * var(--wb-sheet-float)
   );
   --wb-sheet-bottom: calc(
-    100dvh - var(--wb-sheet-inset) * var(--wb-sheet-float) -
-      var(--wb-sheet-corner)
+    100dvh - var(--wb-sheet-inset) * var(--wb-sheet-float) - var(--wb-sheet-corner)
   );
   scroll-timeline: --wb-sheet-scroll block;
   mask:
     linear-gradient(#000 0 0) var(--wb-sheet-left) 0 / var(--wb-sheet-span)
       calc(var(--wb-sheet-bottom) + 1px) no-repeat,
-    linear-gradient(#000 0 0)
-      calc(var(--wb-sheet-left) + var(--wb-sheet-corner) - 1px)
-      var(--wb-sheet-bottom) /
-      calc(var(--wb-sheet-span) - 2 * var(--wb-sheet-corner) + 2px)
+    linear-gradient(#000 0 0) calc(var(--wb-sheet-left) + var(--wb-sheet-corner) - 1px)
+      var(--wb-sheet-bottom) / calc(var(--wb-sheet-span) - 2 * var(--wb-sheet-corner) + 2px)
       var(--wb-sheet-corner) no-repeat,
     radial-gradient(
         circle at 100% 0,
         #000 calc(var(--wb-sheet-corner) - 0.5px),
         #0000 var(--wb-sheet-corner)
       )
-      var(--wb-sheet-left) var(--wb-sheet-bottom) / var(--wb-sheet-corner)
-      var(--wb-sheet-corner) no-repeat,
+      var(--wb-sheet-left) var(--wb-sheet-bottom) / var(--wb-sheet-corner) var(--wb-sheet-corner)
+      no-repeat,
     radial-gradient(
         circle at 0 0,
         #000 calc(var(--wb-sheet-corner) - 0.5px),
         #0000 var(--wb-sheet-corner)
       )
       calc(var(--wb-sheet-left) + var(--wb-sheet-span) - var(--wb-sheet-corner))
-      var(--wb-sheet-bottom) / var(--wb-sheet-corner) var(--wb-sheet-corner)
-      no-repeat;
+      var(--wb-sheet-bottom) / var(--wb-sheet-corner) var(--wb-sheet-corner) no-repeat;
 }
 
 .wb-sheet {
@@ -203,9 +193,7 @@
    and at full height its top is 32 pt down, as a page sheet's. */
 .wb-sheet-overlay[data-sheet-layout="form"] {
   --wb-sheet-inset: 20px;
-  --wb-sheet-display-radius: calc(
-    var(--wb-sheet-radius) + var(--wb-sheet-inset)
-  );
+  --wb-sheet-display-radius: calc(var(--wb-sheet-radius) + var(--wb-sheet-inset));
   --wb-sheet-width: min(100dvw - 40px, var(--wb-sheet-form-width, 580px));
   --wb-sheet-full: calc(100dvh - 32px);
 }
@@ -224,8 +212,7 @@
   --wb-sheet-inset: 0px;
   --wb-sheet-full: calc(100dvh - 64px - var(--sheet-scroll-padding-y, 0px));
 }
-.wb-sheet-overlay[data-sheet-layout="form"][data-position="center"]
-  [data-sheet-scroll] {
+.wb-sheet-overlay[data-sheet-layout="form"][data-position="center"] [data-sheet-scroll] {
   mask: none;
 }
 .wb-sheet-overlay[data-sheet-layout="form"][data-position="center"] .wb-sheet {
@@ -235,8 +222,7 @@
   border-radius: var(--wb-sheet-radius);
   box-shadow: var(--wb-sheet-float-shadow, var(--wb-sheet-shadow, none));
 }
-.wb-sheet-overlay[data-sheet-layout="form"][data-position="center"]
-  .wb-sheet::before {
+.wb-sheet-overlay[data-sheet-layout="form"][data-position="center"] .wb-sheet::before {
   border-bottom: 1px solid var(--wb-sheet-edge, transparent);
   border-radius: var(--wb-sheet-radius);
   box-shadow: none;

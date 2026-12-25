@@ -12,12 +12,7 @@ export function EmptyLibrary({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col items-center py-20 text-center md:py-28",
-        className,
-      )}
-    >
+    <div className={cn("flex flex-col items-center py-20 text-center md:py-28", className)}>
       <PrinterMark mark="book" selected className="w-16" />
       <p className="mt-6 font-serif text-[26px] leading-tight md:text-[34px]">
         Your library is empty
@@ -33,9 +28,7 @@ export function EmptyLibrary({
           disabled={disabled}
           className="rounded-sm py-2.5 text-[17px] leading-snug font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50"
         >
-          <HandUnderline seed="choose-epub-files">
-            Choose EPUB files
-          </HandUnderline>
+          <HandUnderline seed="choose-epub-files">Choose EPUB files</HandUnderline>
         </button>
       </div>
     </div>

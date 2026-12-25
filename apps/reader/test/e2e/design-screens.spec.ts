@@ -27,8 +27,7 @@ test.use({
   hasTouch: false,
 });
 
-const tile = (page: Page, name: string) =>
-  page.getByRole("region", { name, exact: true });
+const tile = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 
 /** A tile's frame, or the one whose title has `titled` in it. */
 function frameIn(
@@ -72,14 +71,10 @@ async function frameBooks(element: Locator) {
   return frame!.evaluate(booksIn, DATABASE_MODULE);
 }
 
-test("Screens opens signed out, with no Debug, and runs the app in each tile", async ({
-  page,
-}) => {
+test("Screens opens signed out, with no Debug, and runs the app in each tile", async ({ page }) => {
   await page.goto("/design/screens");
   await expect(page).toHaveTitle("Screens · Reader design");
-  await expect(
-    page.getByRole("heading", { name: "Screens", level: 1 }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Screens", level: 1 })).toBeVisible();
   for (const name of TILES) await expect(tile(page, name), name).toBeAttached();
   await expect(page.getByText(/debug/i)).toHaveCount(0);
 
@@ -90,9 +85,7 @@ test("Screens opens signed out, with no Debug, and runs the app in each tile", a
     timeout: 30_000,
   });
   await expect(library.getByText("The Time Machine").first()).toBeVisible();
-  await expect(
-    library.getByRole("button", { name: /^Account/ }).first(),
-  ).toBeVisible();
+  await expect(library.getByRole("button", { name: /^Account/ }).first()).toBeVisible();
   await expect(library.getByText(/debug/i)).toHaveCount(0);
 });
 
@@ -112,16 +105,12 @@ test("a frame takes no focus from the page, does not scroll it, and sends nothin
   await page.goto("/design/screens");
   // The account menu opens in its frame, below the view, and the app moves
   // focus into it as it opens.
-  await expect(
-    frameIn(page, "Account").frame.getByText("ada@example.com"),
-  ).toBeVisible({ timeout: 45_000 });
-  await expect(
-    frameIn(page, "Library").frame.getByText("Walden").first(),
-  ).toBeVisible();
+  await expect(frameIn(page, "Account").frame.getByText("ada@example.com")).toBeVisible({
+    timeout: 45_000,
+  });
+  await expect(frameIn(page, "Library").frame.getByText("Walden").first()).toBeVisible();
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
-  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe(
-    "BODY",
-  );
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("BODY");
   expect(outside).toEqual([]);
 });
 
@@ -133,15 +122,11 @@ test("a tile's switch changes its frame in place", async ({ page }) => {
   });
   await mark(element);
 
-  await tile(page, "Library")
-    .getByRole("button", { name: "One book", exact: true })
-    .click();
+  await tile(page, "Library").getByRole("button", { name: "One book", exact: true }).click();
   await expect(frame.getByText("Pride and Prejudice")).toHaveCount(0);
   await expect(frame.getByText("Walden").first()).toBeVisible();
 
-  await tile(page, "Library")
-    .getByRole("button", { name: "Search", exact: true })
-    .click();
+  await tile(page, "Library").getByRole("button", { name: "Search", exact: true }).click();
   await expect(frame.locator('input[type="search"]')).toHaveValue("time");
   await expect(frame.getByText("The Time Machine").first()).toBeVisible();
   expect(await kept(element), "the frame did not reload").toBe(true);
@@ -178,9 +163,7 @@ test("the stage changes the frames' paper, device and text size without a reload
   const size = await sizeOf();
   await stage.getByRole("button", { name: "Increase font size" }).click();
   await expect(stage).toContainText("17");
-  await expect
-    .poll(sizeOf, { timeout: 15_000 })
-    .toBeCloseTo((size * 17) / 16, 0);
+  await expect.poll(sizeOf, { timeout: 15_000 }).toBeCloseTo((size * 17) / 16, 0);
 
   for (const frame of [library, window, phone])
     expect(await kept(frame.element), "the frame did not reload").toBe(true);
@@ -216,8 +199,7 @@ test("Sample leaves this device's library as it was, and Yours shows it", async 
   expect(sample.ids).toContain("elements-walden");
   expect(sample.ids).not.toContain(localBook.id);
   // The frames keep their settings in memory, not in this device's storage.
-  const storage = () =>
-    page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
+  const storage = () => page.evaluate(() => Object.fromEntries(Object.entries(localStorage)));
   const stored = await storage();
   // A state that adds a book adds it to the frame's database alone.
   await tile(page, "Every state of the Library").scrollIntoViewIfNeeded();
@@ -230,13 +212,9 @@ test("Sample leaves this device's library as it was, and Yours shows it", async 
   expect(await visitor()).toEqual(before);
 
   // Yours: this device's books, copied into the frame alone.
-  await tile(page, "The stage")
-    .getByRole("button", { name: "Yours", exact: true })
-    .click();
+  await tile(page, "The stage").getByRole("button", { name: "Yours", exact: true }).click();
   await expect(tile(page, "The stage")).toContainText("Nothing is sent");
-  await expect
-    .poll(async () => (await frameBooks(library.element)).ids)
-    .toEqual([localBook.id]);
+  await expect.poll(async () => (await frameBooks(library.element)).ids).toEqual([localBook.id]);
   expect(await visitor()).toEqual(before);
   expect(await storage()).toEqual(stored);
 
@@ -245,10 +223,7 @@ test("Sample leaves this device's library as it was, and Yours shows it", async 
     (await indexedDB.databases()).map((database) => database.name ?? ""),
   );
   for (const name of names)
-    expect(
-      name === before.database || name.startsWith("design-frame-"),
-      name,
-    ).toBe(true);
+    expect(name === before.database || name.startsWith("design-frame-"), name).toBe(true);
 });
 
 /**
@@ -269,15 +244,10 @@ async function recordFrameErrors(page: Page) {
       error(...args);
     };
     window.addEventListener("error", (event) => report(event.message));
-    window.addEventListener("unhandledrejection", (event) =>
-      report(String(event.reason)),
-    );
+    window.addEventListener("unhandledrejection", (event) => report(String(event.reason)));
   }, FRAME_ERRORS);
   return () =>
-    page.evaluate(
-      (key) => JSON.parse(localStorage.getItem(key) ?? "[]") as string[],
-      FRAME_ERRORS,
-    );
+    page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "[]") as string[], FRAME_ERRORS);
 }
 
 /** The Design frames' databases on this site. */
@@ -299,17 +269,15 @@ for (const leave of ["the bar's Parts", "another address"] as const)
     await page.goto("/design/screens");
     // The Reader's frames have a place and a session to save as they go.
     const window = frameIn(page, "The Reader", "in a window");
-    await expect(
-      window.frame.locator("[data-content-anchor-start]").first(),
-    ).toBeVisible({ timeout: 30_000 });
+    await expect(window.frame.locator("[data-content-anchor-start]").first()).toBeVisible({
+      timeout: 30_000,
+    });
     await expect(
       frameIn(page, "The Reader", "on a phone")
         .frame.locator("[data-content-anchor-start]")
         .first(),
     ).toBeVisible();
-    await expect(
-      frameIn(page, "Library").frame.getByText("Walden").first(),
-    ).toBeVisible();
+    await expect(frameIn(page, "Library").frame.getByText("Walden").first()).toBeVisible();
     expect((await frameDatabases(page)).length).toBeGreaterThan(2);
     expect(await frameErrors()).toEqual([]);
 
@@ -319,21 +287,15 @@ for (const leave of ["the bar's Parts", "another address"] as const)
         .getByRole("link", { name: "Parts" })
         .click();
     else await page.goto("/design");
-    await expect(
-      page.getByRole("heading", { name: "Elements", level: 1 }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Elements", level: 1 })).toBeVisible();
     await expect.poll(() => frameDatabases(page)).toEqual([]);
     expect(await frameErrors()).toEqual([]);
     expect(errors).toEqual([]);
   });
 
-test("Screens deletes a frame's database that a closed tab left", async ({
-  page,
-}) => {
+test("Screens deletes a frame's database that a closed tab left", async ({ page }) => {
   const names = () =>
-    page.evaluate(async () =>
-      (await indexedDB.databases()).map((entry) => entry.name),
-    );
+    page.evaluate(async () => (await indexedDB.databases()).map((entry) => entry.name));
   await page.goto("/");
   await page.evaluate(
     () =>
@@ -353,21 +315,17 @@ test("Screens deletes a frame's database that a closed tab left", async ({
   await expect.poll(names).not.toContain("design-frame-left-behind");
 });
 
-test("the Reader's states and specimens play in their frames", async ({
-  page,
-}) => {
+test("the Reader's states and specimens play in their frames", async ({ page }) => {
   await page.goto("/design/screens");
   const window = frameIn(page, "The Reader", "in a window");
-  await expect(
-    window.frame.locator("[data-content-anchor-start]").first(),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(window.frame.locator("[data-content-anchor-start]").first()).toBeVisible({
+    timeout: 30_000,
+  });
   const reader = tile(page, "The Reader");
   await reader.getByRole("button", { name: "Selection", exact: true }).click();
   await expect(window.frame.locator("[data-selection-tools]")).toBeVisible();
   await reader.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(
-    window.frame.locator('input[aria-label="Search this book"]'),
-  ).toHaveValue("books");
+  await expect(window.frame.locator('input[aria-label="Search this book"]')).toHaveValue("books");
 
   // The strip's Reader set: the Reader's specimens, each in its own frame.
   // The Library set's frames go, and their databases with them.
@@ -379,9 +337,7 @@ test("the Reader's states and specimens play in their frames", async ({
   });
   const { database } = await frameBooks(shelf);
   const databases = () =>
-    page.evaluate(async () =>
-      (await indexedDB.databases()).map((entry) => entry.name),
-    );
+    page.evaluate(async () => (await indexedDB.databases()).map((entry) => entry.name));
   expect(await databases()).toContain(database);
   // The new frames wait until the old ones are gone: a new frame also
   // deletes what gone frames left, and here the old frames must do it.
@@ -403,18 +359,16 @@ test("the Reader's states and specimens play in their frames", async ({
   ).toBeVisible({ timeout: 45_000 });
 
   // With Empty, the Library is empty, and the Reader opens the sample's book.
-  await tile(page, "The stage")
-    .getByRole("button", { name: "Empty", exact: true })
-    .click();
-  await expect(
-    frameIn(page, "Library").frame.getByText("Your library is empty"),
-  ).toBeVisible({ timeout: 30_000 });
+  await tile(page, "The stage").getByRole("button", { name: "Empty", exact: true }).click();
+  await expect(frameIn(page, "Library").frame.getByText("Your library is empty")).toBeVisible({
+    timeout: 30_000,
+  });
   await expect
     .poll(async () => (await frameBooks(window.element)).ids)
     .toContain("elements-walden");
-  await expect(
-    window.frame.locator("[data-content-anchor-start]").first(),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(window.frame.locator("[data-content-anchor-start]").first()).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(window.frame.getByText(/book not found/i)).toHaveCount(0);
 });
 

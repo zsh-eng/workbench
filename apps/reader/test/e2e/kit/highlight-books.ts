@@ -35,10 +35,7 @@ export async function seedHighlightBooks(page: Page) {
   }, DATABASE_MODULE);
 }
 
-export default async function highlightBooks(kit: {
-  page: Page;
-  context: BrowserContext;
-}) {
+export default async function highlightBooks(kit: { page: Page; context: BrowserContext }) {
   await signedOut(kit);
   await kit.page.goto("/");
   await seedHighlightBooks(kit.page);

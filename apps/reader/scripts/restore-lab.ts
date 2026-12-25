@@ -36,28 +36,17 @@ import xxhash from "xxhash-wasm";
 // RESTORE_LAB_API and RESTORE_LAB_APP_ORIGIN move the lab to other ports.
 // RESTORE_LAB_APPS ("origin=upstream,...") serves several builds, such as a
 // before and an after, behind the one shaped API link.
-export const LAB_APP_ORIGIN =
-  process.env.RESTORE_LAB_APP_ORIGIN ?? "https://localhost:5523";
+export const LAB_APP_ORIGIN = process.env.RESTORE_LAB_APP_ORIGIN ?? "https://localhost:5523";
 export const LAB_API = process.env.RESTORE_LAB_API ?? "https://localhost:5522";
 const API_UPSTREAM = process.env.LAB_API_UPSTREAM ?? "http://127.0.0.1:5521";
 const APP_UPSTREAM = process.env.LAB_APP_UPSTREAM ?? "http://127.0.0.1:5526";
-const LAB_APPS = (
-  process.env.RESTORE_LAB_APPS ?? `${LAB_APP_ORIGIN}=${APP_UPSTREAM}`
-)
+const LAB_APPS = (process.env.RESTORE_LAB_APPS ?? `${LAB_APP_ORIGIN}=${APP_UPSTREAM}`)
   .split(",")
-  .map(
-    (route) => route.split("=").map((part) => part.trim()) as [string, string],
-  );
+  .map((route) => route.split("=").map((part) => part.trim()) as [string, string]);
 /** The lab serves HTTPS, so an origin without a port is on 443. */
 const portOf = (origin: string) => Number(new URL(origin).port || 443);
-const CACHE = path.resolve(
-  import.meta.dirname,
-  "../node_modules/.cache/restore-lab",
-);
-const SAMPLE_EPUB = path.resolve(
-  import.meta.dirname,
-  "../test/fixtures/sample.epub",
-);
+const CACHE = path.resolve(import.meta.dirname, "../node_modules/.cache/restore-lab");
+const SAMPLE_EPUB = path.resolve(import.meta.dirname, "../test/fixtures/sample.epub");
 
 /** A local test account per size; the password is for the local server only. */
 export const labAccount = (size: LabSize) => ({
@@ -91,8 +80,7 @@ export const hasCover = (index: number) => index % 8 !== 7;
 if (import.meta.main) {
   const [command, size] = process.argv.slice(2);
   if (command === "proxy") proxy();
-  else if (command === "seed" && size && size in LAB_SIZES)
-    await seed(size as LabSize);
+  else if (command === "seed" && size && size in LAB_SIZES) await seed(size as LabSize);
   else {
     console.error("usage: restore-lab.ts proxy | seed small|medium|large");
     process.exit(64);
@@ -131,20 +119,15 @@ function proxy() {
   const bytesPerMs = (mbps * 1e6) / 8 / 1000;
   // One link: API responses share its bandwidth in the order their bytes arrive.
   let linkFreeAt = 0;
-  const sleep = (ms: number) =>
-    new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
   const tls = { ...certificate(), allowHTTP1: true };
 
   const forwardTo =
     (upstream: URL, shaped: boolean) =>
-    async (
-      request: http2.Http2ServerRequest,
-      response: http2.Http2ServerResponse,
-    ) => {
+    async (request: http2.Http2ServerRequest, response: http2.Http2ServerResponse) => {
       const url = new URL(request.url, upstream);
       const body: Buffer[] = [];
-      for await (const chunk of request as AsyncIterable<Buffer>)
-        body.push(chunk);
+      for await (const chunk of request as AsyncIterable<Buffer>) body.push(chunk);
       if (shaped) {
         const authenticated =
           request.method !== "OPTIONS" &&
@@ -153,9 +136,7 @@ function proxy() {
         await sleep(rttMs + (authenticated ? serverMs : 0));
       }
       const headers = Object.fromEntries(
-        Object.entries(request.headers).filter(
-          ([name]) => !name.startsWith(":"),
-        ),
+        Object.entries(request.headers).filter(([name]) => !name.startsWith(":")),
       );
       const forward = http.request(
         url,
@@ -176,8 +157,7 @@ function proxy() {
             for await (const chunk of answer as AsyncIterable<Buffer>) {
               if (shaped) {
                 const now = performance.now();
-                linkFreeAt =
-                  Math.max(now, linkFreeAt) + chunk.length / bytesPerMs;
+                linkFreeAt = Math.max(now, linkFreeAt) + chunk.length / bytesPerMs;
                 await sleep(linkFreeAt - now);
               }
               if (response.destroyed) break;
@@ -208,9 +188,7 @@ function proxy() {
   console.log(
     `Restore lab: API ${LAB_API} -> ${API_UPSTREAM} (${rttMs} ms + ` +
       `${serverMs} ms per request, ${mbps} Mbit/s); ` +
-      LAB_APPS.map(([origin, upstream]) => `app ${origin} -> ${upstream}`).join(
-        "; ",
-      ),
+      LAB_APPS.map(([origin, upstream]) => `app ${origin} -> ${upstream}`).join("; "),
   );
 }
 
@@ -235,8 +213,7 @@ async function seed(size: LabSize) {
       headers,
       body: JSON.stringify(account),
     });
-  if (!auth.ok)
-    throw new Error(`Sign-in failed: ${auth.status} ${await auth.text()}`);
+  if (!auth.ok) throw new Error(`Sign-in failed: ${auth.status} ${await auth.text()}`);
   const cookie = auth.headers
     .getSetCookie()
     .map((value) => value.split(";")[0])
@@ -248,11 +225,11 @@ async function seed(size: LabSize) {
   );
   const device = "restore-lab-phone";
   const syncHeaders = { ...base, "X-Sync-Scope": scope, "X-Device-ID": device };
-  const existing = await (
+  const existing = (await (
     await fetch(`${api}/sync/v3/pull?cursor=0&limit=1&excludeOwnDevice=false`, {
       headers: syncHeaders,
     })
-  ).json() as { records: unknown[] };
+  ).json()) as { records: unknown[] };
   if (existing.records.length > 0) {
     console.log(`${account.email} already has records; nothing to seed.`);
     return;
@@ -275,10 +252,7 @@ async function seed(size: LabSize) {
     coverRefs.push(
       hasCover(index)
         ? {
-            fileId: await upload(
-              readFileSync(covers[index]!.file),
-              "image/webp",
-            ),
+            fileId: await upload(readFileSync(covers[index]!.file), "image/webp"),
             blurHash: covers[index]!.blurHash,
           }
         : null,
@@ -310,13 +284,9 @@ async function seed(size: LabSize) {
   };
   const bookId = (index: number) => `restore-lab-book-${index}`;
   const chapters = (index: number) => 12 + (index % 40);
-  const words =
-    "the of and a to in is was he for it with as his on be at by".split(" ");
+  const words = "the of and a to in is was he for it with as his on be at by".split(" ");
   const text = (seed: number, length: number) =>
-    Array.from(
-      { length },
-      (_, i) => words[(seed * 7 + i * 13) % words.length],
-    ).join(" ");
+    Array.from({ length }, (_, i) => words[(seed * 7 + i * 13) % words.length]).join(" ");
 
   // The order of a real account moved to the shared server: highlights,
   // progress, sessions, statuses, then the books, so books arrive last.
@@ -364,11 +334,7 @@ async function seed(size: LabSize) {
   }
   for (let index = 0; index < profile.books; index++) {
     const status =
-      index < profile.reading
-        ? "reading"
-        : index % 4 === 0
-          ? "finished"
-          : "want-to-read";
+      index < profile.reading ? "reading" : index % 4 === 0 ? "finished" : "want-to-read";
     add("readingState", {
       id: `restore-lab-state-${index}`,
       bookId: bookId(index),
@@ -401,10 +367,7 @@ async function seed(size: LabSize) {
         description: text(index, 80),
       },
       manifest,
-      spine:
-        index < profile.reading
-          ? sample.spine
-          : manifest.map((item) => ({ idref: item.id })),
+      spine: index < profile.reading ? sample.spine : manifest.map((item) => ({ idref: item.id })),
       toc: manifest.map((item, chapter) => ({
         label: `Chapter ${chapter + 1}: ${text(index + chapter, 5)}`,
         href: item.href,
@@ -440,10 +403,7 @@ async function seed(size: LabSize) {
       headers: { ...syncHeaders, "Content-Type": "application/json" },
       body: JSON.stringify({ changes: batch }),
     });
-    if (!response.ok)
-      throw new Error(
-        `Push failed: ${response.status} ${await response.text()}`,
-      );
+    if (!response.ok) throw new Error(`Push failed: ${response.status} ${await response.text()}`);
     batch = [];
     bytes = 0;
   };
@@ -462,9 +422,7 @@ async function seed(size: LabSize) {
 
 /** The sample EPUB's manifest and spine, as the importer stores them. */
 function sampleStructure() {
-  const opf = new TextDecoder().decode(
-    unzipSync(readFileSync(SAMPLE_EPUB))["OEBPS/content.opf"],
-  );
+  const opf = new TextDecoder().decode(unzipSync(readFileSync(SAMPLE_EPUB))["OEBPS/content.opf"]);
   const manifest = [
     ...opf.matchAll(
       /<item href="([^"]+)" id="([^"]+)" media-type="([^"]+)"(?: properties="([^"]+)")?\/>/g,
@@ -475,9 +433,9 @@ function sampleStructure() {
     mediaType: mediaType!,
     ...(properties ? { properties } : {}),
   }));
-  const spine = [...opf.matchAll(/<itemref idref="([^"]+)"/g)].map(
-    ([, idref]) => ({ idref: idref! }),
-  );
+  const spine = [...opf.matchAll(/<itemref idref="([^"]+)"/g)].map(([, idref]) => ({
+    idref: idref!,
+  }));
   return { manifest, spine };
 }
 
@@ -488,10 +446,7 @@ function epubOfSize(name: string): Uint8Array {
   entries[opf] = strToU8(
     new TextDecoder()
       .decode(entries[opf])
-      .replace(
-        /<dc:identifier id="id">[^<]*</,
-        `<dc:identifier id="id">urn:restore-lab:${name}<`,
-      ),
+      .replace(/<dc:identifier id="id">[^<]*</, `<dc:identifier id="id">urn:restore-lab:${name}<`),
   );
   // Images make most of a real EPUB's bytes; random bytes do not compress.
   const padding = new Uint8Array(EPUB_BYTES);
@@ -514,19 +469,13 @@ async function makeCovers(count: number) {
       child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
       child.on("error", reject);
       child.on("close", (code) =>
-        code === 0
-          ? resolve(Buffer.concat(chunks))
-          : reject(new Error(`magick exited ${code}`)),
+        code === 0 ? resolve(Buffer.concat(chunks)) : reject(new Error(`magick exited ${code}`)),
       );
     });
   const covers: { file: string; blurHash: string }[] = [];
   const pending = Array.from({ length: count }, (_, index) => index);
   const work = async () => {
-    for (
-      let index = pending.shift();
-      index !== undefined;
-      index = pending.shift()
-    ) {
+    for (let index = pending.shift(); index !== undefined; index = pending.shift()) {
       const file = path.join(CACHE, `cover-${index}.webp`);
       const hue = (index * 47) % 360;
       if (!existsSync(file))
@@ -561,14 +510,7 @@ async function makeCovers(count: number) {
           "80",
           file,
         ]);
-      const pixels = await run([
-        file,
-        "-resize",
-        "32x48!",
-        "-depth",
-        "8",
-        "rgba:-",
-      ]);
+      const pixels = await run([file, "-resize", "32x48!", "-depth", "8", "rgba:-"]);
       covers[index] = {
         file,
         blurHash: encodeBlurHash(new Uint8ClampedArray(pixels), 32, 48, 4, 3),

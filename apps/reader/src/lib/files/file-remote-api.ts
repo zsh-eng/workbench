@@ -1,10 +1,6 @@
 import { readerApiFetch } from "../shared-fetch";
 import { parseFileId } from "@/lib/files/file-id";
-import type {
-  FileDownloadOptions,
-  FileId,
-  RemoteFile,
-} from "@/lib/files/types";
+import type { FileDownloadOptions, FileId, RemoteFile } from "@/lib/files/types";
 
 export interface FileRemoteApi {
   put(id: FileId, blob: Blob, mediaType: string): Promise<RemoteFile>;
@@ -23,10 +19,7 @@ export class FileRemoteRequestError extends Error {
   }
 }
 
-async function requireSuccessfulResponse(
-  response: Response,
-  operation: string,
-): Promise<void> {
+async function requireSuccessfulResponse(response: Response, operation: string): Promise<void> {
   if (response.ok) return;
 
   const responseText = await response.text().catch(() => "");

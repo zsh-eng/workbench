@@ -24,22 +24,16 @@ export type ArrivalGridItem = { book: Book } | { arrivalKey: string };
  * moves when the next one lands. Elsewhere books simply appear as they
  * finish, and draw their arrival where they land.
  */
-export function useArrivalGrid(
-  shown: readonly Book[],
-  holdPlaces: boolean,
-): ArrivalGridItem[] {
+export function useArrivalGrid(shown: readonly Book[], holdPlaces: boolean): ArrivalGridItem[] {
   const places = useArrivalPlaces();
   return useMemo(() => {
-    if (!holdPlaces || places.length === 0)
-      return shown.map((book) => ({ book }));
+    if (!holdPlaces || places.length === 0) return shown.map((book) => ({ book }));
     const bySource = new Map(shown.map((book) => [book.sourceFileId, book]));
     const placed = new Set<string>();
     const items: ArrivalGridItem[] = [];
     for (const place of places) {
       const book =
-        place.sourceFileId && !place.duplicate
-          ? bySource.get(place.sourceFileId)
-          : undefined;
+        place.sourceFileId && !place.duplicate ? bySource.get(place.sourceFileId) : undefined;
       if (book) {
         items.push({ book });
         placed.add(book.id);
@@ -107,10 +101,7 @@ export function useSlowStep(arrival: Arrival): string | null {
   useEffect(() => {
     if (!working) return;
     const left = arrival.changedAt + SLOW_STEP_MS - performance.now();
-    const timer = window.setTimeout(
-      () => setSlow(arrival.changedAt),
-      Math.max(0, left),
-    );
+    const timer = window.setTimeout(() => setSlow(arrival.changedAt), Math.max(0, left));
     return () => window.clearTimeout(timer);
   }, [arrival.changedAt, working]);
   return working && slow === arrival.changedAt
@@ -135,13 +126,11 @@ function ArrivalPlaceTile({ arrival }: { arrival: Arrival }) {
   const fileTitle = arrival.fileName.replace(/\.epub$/i, "");
   const title = arrival.title ?? fileTitle;
   const slowStep = useSlowStep(arrival);
-  const failure =
-    stage === "failed" ? describeImportError(arrivalError(arrival)) : null;
+  const failure = stage === "failed" ? describeImportError(arrivalError(arrival)) : null;
   const coverClass = cn(
     "aspect-[2/3] w-full rounded-[3px] transition-opacity duration-200",
     COVER_SHADOW,
-    (stage === "queued" || stage === "duplicate" || stage === "failed") &&
-      "opacity-45",
+    (stage === "queued" || stage === "duplicate" || stage === "failed") && "opacity-45",
   );
   // Until the title is known the place keeps room for two lines of it, so
   // the rows below never move down when it comes; then it matches the tile
@@ -227,11 +216,7 @@ function ArrivalPlaceTile({ arrival }: { arrival: Arrival }) {
         arrival={arrival}
         plain={
           arrival.cover ? null : (
-            <TypeCover
-              title={title}
-              author={arrival.author ?? ""}
-              className="size-full"
-            />
+            <TypeCover title={title} author={arrival.author ?? ""} className="size-full" />
           )
         }
         plainReady={false}

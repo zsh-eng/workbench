@@ -55,8 +55,8 @@ that the user installed and signed in to. For Claude, Med runs `claude` with
 `src/host/owned-sessions.ts` starts the agents:
 
 - **Claude Code**: `claude -p --input-format stream-json --output-format
-stream-json --include-partial-messages --verbose --permission-prompt-tool
-stdio --session-id <id>`, with `--model`, `--effort`, and `--permission-mode`
+  stream-json --include-partial-messages --verbose --permission-prompt-tool
+  stdio --session-id <id>`, with `--model`, `--effort`, and `--permission-mode`
   when chosen. `initialize` gives the commands, models, and modes; Med drops
   the account field. `can_use_tool` becomes **Allow**, **Allow for this
   session**, or **Deny**. `interrupt`, `set_model`, and `set_permission_mode`

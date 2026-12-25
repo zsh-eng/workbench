@@ -174,9 +174,7 @@ export function StatesTile() {
               className="aspect-[390/534] xl:min-h-0"
             />
             <div className="flex flex-col gap-px px-1">
-              <span className="font-serif text-[17px] leading-[1.2]">
-                {mini.name}
-              </span>
+              <span className="font-serif text-[17px] leading-[1.2]">{mini.name}</span>
               <span className="text-xs text-muted-foreground">{mini.note}</span>
             </div>
           </li>

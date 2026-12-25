@@ -35,9 +35,7 @@ describe("a highlight's lines", () => {
       ],
       { left: 0, top: 0 },
     );
-    expect(
-      lines.map(({ key, left, right, top }) => ({ key, left, right, top })),
-    ).toEqual([
+    expect(lines.map(({ key, left, right, top }) => ({ key, left, right, top }))).toEqual([
       { key: "a:0", left: 40, right: 120, top: 19 },
       { key: "a:1", left: 0, right: 90, top: 40 },
       { key: "b:0", left: 10, right: 60, top: 60 },
@@ -46,11 +44,7 @@ describe("a highlight's lines", () => {
   });
 
   it("are in the layer's own px, however it is scaled", () => {
-    const [line] = linesOf(
-      [yellow("a", box(150, 120, 100))],
-      { left: 50, top: 20 },
-      2,
-    );
+    const [line] = linesOf([yellow("a", box(150, 120, 100))], { left: 50, top: 20 }, 2);
     expect(line).toMatchObject({ left: 50, right: 100, top: 50, bottom: 60 });
   });
 });
@@ -59,9 +53,7 @@ describe("the pen", () => {
   let layer: HTMLElement;
   const animate = vi.fn();
   const style = { nib: "chisel", mark: "highlight" } as const;
-  const strokes = () => [
-    ...layer.querySelectorAll<HTMLElement>(".text-pen-stroke"),
-  ];
+  const strokes = () => [...layer.querySelectorAll<HTMLElement>(".text-pen-stroke")];
 
   beforeEach(() => {
     layer = document.createElement("div");
@@ -101,13 +93,7 @@ describe("the pen", () => {
   it("draws a new highlight on, line by line, unless the page turned", () => {
     const pen = createPen(layer);
     pen.draw([yellow("a", box(40, 20, 300))], style);
-    pen.draw(
-      [
-        yellow("a", box(40, 20, 300)),
-        yellow("b", box(0, 60, 300), box(0, 84, 150)),
-      ],
-      style,
-    );
+    pen.draw([yellow("a", box(40, 20, 300)), yellow("b", box(0, 60, 300), box(0, 84, 150))], style);
     expect(animate).toHaveBeenCalledTimes(2);
     const [, first] = animate.mock.calls[0]!;
     const [, second] = animate.mock.calls[1]!;
@@ -139,20 +125,13 @@ describe("the pen", () => {
   it("compresses long multi-line highlights into a monotonic cascading stagger", () => {
     const short = scheduleStrokes([300, 150], "drawOn");
     expect(short[0]!.delay).toBe(0);
-    expect(short[1]!.delay).toBeCloseTo(
-      short[0]!.duration * PEN_MOTION.overlap,
-    );
+    expect(short[1]!.delay).toBeCloseTo(short[0]!.duration * PEN_MOTION.overlap);
 
     const endOf = (widths: number[], kind: "drawOn" | "liftOff" = "drawOn") =>
-      Math.max(
-        ...scheduleStrokes(widths, kind).map((s) => s.delay + s.duration),
-      );
+      Math.max(...scheduleStrokes(widths, kind).map((s) => s.delay + s.duration));
 
     const three = scheduleStrokes([460, 460, 280], "drawOn");
-    const eight = scheduleStrokes(
-      [460, 460, 460, 460, 460, 460, 460, 290],
-      "drawOn",
-    );
+    const eight = scheduleStrokes([460, 460, 460, 460, 460, 460, 460, 290], "drawOn");
     const twelve = scheduleStrokes(Array(11).fill(460).concat([220]), "drawOn");
 
     // Strictly staggered in reading order.
@@ -162,21 +141,15 @@ describe("the pen", () => {
     // Cascading stagger starts much sooner than naive sequential 0.8x overlap.
     expect(eight[1]!.delay).toBeLessThan(eight[0]!.duration * 0.4);
     // Total duration stays monotonic across lengths and comfortably bounded.
-    expect(endOf([460, 460, 280])).toBeLessThan(
-      endOf([460, 460, 460, 460, 460, 460, 460, 290]),
-    );
+    expect(endOf([460, 460, 280])).toBeLessThan(endOf([460, 460, 460, 460, 460, 460, 460, 290]));
     expect(endOf([460, 460, 460, 460, 460, 460, 460, 290])).toBeLessThan(
       endOf(Array(11).fill(460).concat([220])),
     );
-    expect(twelve[twelve.length - 1]!.delay).toBeLessThan(
-      PEN_MOTION.drawOn.maxSpreadMs,
-    );
+    expect(twelve[twelve.length - 1]!.delay).toBeLessThan(PEN_MOTION.drawOn.maxSpreadMs);
     expect(three[2]!.delay).toBeGreaterThan(three[1]!.delay);
 
     // Narrow multi-line marks (e.g. poetry) also stay monotonic without a jump.
-    expect(endOf([120, 120, 120, 120])).toBeLessThan(
-      endOf([120, 120, 120, 120, 120]),
-    );
+    expect(endOf([120, 120, 120, 120])).toBeLessThan(endOf([120, 120, 120, 120, 120]));
     expect(endOf([450, 50])).toBeLessThanOrEqual(endOf([450, 51]));
 
     // Edge cases: empty, single clamped width, and non-zero start delay.
@@ -189,9 +162,7 @@ describe("the pen", () => {
     ]);
 
     // Lift-off also stays bounded on long paragraphs.
-    expect(
-      endOf([460, 460, 460, 460, 460, 460, 460, 290], "liftOff"),
-    ).toBeLessThan(400);
+    expect(endOf([460, 460, 460, 460, 460, 460, 460, 290], "liftOff")).toBeLessThan(400);
 
     // Production pen wiring applies the cascade on draw-on and reverse lift-off.
     const pen = createPen(layer);
@@ -219,8 +190,7 @@ describe("the pen", () => {
   it("draws in the hand it is given, and in Reader's own without one", () => {
     const pen = createPen(layer);
     const highlight = yellow("a", box(40, 20, 300));
-    const clip = () =>
-      (strokes()[0]!.firstElementChild as HTMLElement).style.clipPath;
+    const clip = () => (strokes()[0]!.firstElementChild as HTMLElement).style.clipPath;
     pen.draw([highlight], style);
     const own = clip();
     pen.draw([highlight], { ...style, hand: { ...DEFAULT_HAND } });

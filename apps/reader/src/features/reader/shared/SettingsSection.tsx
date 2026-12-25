@@ -1,8 +1,5 @@
 import { Button } from "@/components/ui/button";
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@/components/ui/segmented-controls";
+import { SegmentedToggleGroup, SegmentedToggleGroupItem } from "@/components/ui/segmented-controls";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
@@ -54,9 +51,7 @@ function SliderRow({
     <div className="space-y-1">
       <div className="flex items-center justify-between">
         <span className="text-[11px] text-muted-foreground">{label}</span>
-        <span className="text-[11px] tabular-nums text-muted-foreground">
-          {format(value)}
-        </span>
+        <span className="text-[11px] tabular-nums text-muted-foreground">{format(value)}</span>
       </div>
       <Slider
         min={min}
@@ -86,9 +81,7 @@ export function SettingsSection({
   columnSpacingPx,
   onColumnSpacingPxChange,
 }: SettingsSectionProps) {
-  const alignmentValue = isJustifiedTextAlign(settings.textAlign)
-    ? "justify"
-    : settings.textAlign;
+  const alignmentValue = isJustifiedTextAlign(settings.textAlign) ? "justify" : settings.textAlign;
   const segmentedGroupClassName = "w-full rounded-lg bg-secondary/40 p-1";
   const segmentedItemClassName = "h-8 flex-1 rounded-md";
 
@@ -113,15 +106,10 @@ export function SettingsSection({
                       : "border-transparent hover:bg-muted/50",
                   )}
                 >
-                  <span
-                    className="text-base"
-                    style={{ fontFamily: font.stack }}
-                  >
+                  <span className="text-base" style={{ fontFamily: font.stack }}>
                     Aa
                   </span>
-                  <span className="mt-0.5 text-[10px] text-muted-foreground">
-                    {font.label}
-                  </span>
+                  <span className="mt-0.5 text-[10px] text-muted-foreground">{font.label}</span>
                 </button>
               );
             })}
@@ -147,9 +135,7 @@ export function SettingsSection({
           max={2.5}
           step={0.1}
           format={(v) => v.toFixed(1)}
-          onChange={(v) =>
-            onUpdateSettings({ lineHeight: Math.round(v * 10) / 10 })
-          }
+          onChange={(v) => onUpdateSettings({ lineHeight: Math.round(v * 10) / 10 })}
         />
 
         {/* Text alignment */}
@@ -168,28 +154,16 @@ export function SettingsSection({
             }}
             className={segmentedGroupClassName}
           >
-            <SegmentedToggleGroupItem
-              value="left"
-              className={segmentedItemClassName}
-            >
+            <SegmentedToggleGroupItem value="left" className={segmentedItemClassName}>
               <AlignLeft className="size-3.5" />
             </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem
-              value="center"
-              className={segmentedItemClassName}
-            >
+            <SegmentedToggleGroupItem value="center" className={segmentedItemClassName}>
               <AlignCenter className="size-3.5" />
             </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem
-              value="right"
-              className={segmentedItemClassName}
-            >
+            <SegmentedToggleGroupItem value="right" className={segmentedItemClassName}>
               <AlignRight className="size-3.5" />
             </SegmentedToggleGroupItem>
-            <SegmentedToggleGroupItem
-              value="justify"
-              className={segmentedItemClassName}
-            >
+            <SegmentedToggleGroupItem value="justify" className={segmentedItemClassName}>
               <AlignJustify className="size-3.5" />
             </SegmentedToggleGroupItem>
           </SegmentedToggleGroup>
@@ -197,9 +171,7 @@ export function SettingsSection({
 
         {isJustifiedTextAlign(settings.textAlign) ? (
           <div className="space-y-1">
-            <span className="text-[11px] text-muted-foreground">
-              Justification
-            </span>
+            <span className="text-[11px] text-muted-foreground">Justification</span>
             <SegmentedToggleGroup
               value={settings.textAlign}
               onValueChange={(value) => {
@@ -226,9 +198,7 @@ export function SettingsSection({
         ) : null}
 
         <div className="space-y-2 rounded-lg border border-border/50 bg-secondary/20 px-3 py-2.5">
-          <span className="text-[11px] text-muted-foreground">
-            Publisher styling
-          </span>
+          <span className="text-[11px] text-muted-foreground">Publisher styling</span>
           <div className="flex items-center justify-between gap-3">
             <span className="text-[11px] text-foreground">Book styles</span>
             <Switch
@@ -246,9 +216,7 @@ export function SettingsSection({
               !settings.publisherBookStylingEnabled && "opacity-50",
             )}
           >
-            <span className="text-[11px] text-foreground">
-              Match body text size
-            </span>
+            <span className="text-[11px] text-foreground">Match body text size</span>
             <Switch
               checked={settings.matchPublisherBodyTextSize}
               onCheckedChange={(matchPublisherBodyTextSize) =>
@@ -264,9 +232,7 @@ export function SettingsSection({
         {/* Content width */}
         <div className="space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] text-muted-foreground">
-              Content width
-            </span>
+            <span className="text-[11px] text-muted-foreground">Content width</span>
             <Button
               variant={viewportAutoMode ? "secondary" : "ghost"}
               size="sm"
@@ -283,8 +249,7 @@ export function SettingsSection({
               step={10}
               value={[viewport.width]}
               onValueChange={([v]) => {
-                if (v !== undefined)
-                  onViewportChange({ ...viewport, width: v });
+                if (v !== undefined) onViewportChange({ ...viewport, width: v });
               }}
               disabled={viewportAutoMode}
               className="flex-1"
@@ -298,9 +263,7 @@ export function SettingsSection({
         {/* Content height */}
         <div className="space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] text-muted-foreground">
-              Content Height
-            </span>
+            <span className="text-[11px] text-muted-foreground">Content Height</span>
           </div>
           <div className="flex items-center gap-3">
             <Slider
@@ -309,8 +272,7 @@ export function SettingsSection({
               step={10}
               value={[viewport.height]}
               onValueChange={([v]) => {
-                if (v !== undefined)
-                  onViewportChange({ ...viewport, height: v });
+                if (v !== undefined) onViewportChange({ ...viewport, height: v });
               }}
               disabled={viewportAutoMode}
               className="flex-1"
@@ -329,9 +291,7 @@ export function SettingsSection({
           max={2.0}
           step={0.1}
           format={(v) => v.toFixed(1)}
-          onChange={(v) =>
-            onParagraphSpacingFactorChange(Math.round(v * 10) / 10)
-          }
+          onChange={(v) => onParagraphSpacingFactorChange(Math.round(v * 10) / 10)}
         />
         <>
           <div className="space-y-1">
@@ -340,29 +300,18 @@ export function SettingsSection({
               value={String(spreadColumns)}
               onValueChange={(value) => {
                 if (value === "1" || value === "2" || value === "3") {
-                  onSpreadColumnsChange(
-                    Number.parseInt(value, 10) as 1 | 2 | 3,
-                  );
+                  onSpreadColumnsChange(Number.parseInt(value, 10) as 1 | 2 | 3);
                 }
               }}
               className={segmentedGroupClassName}
             >
-              <SegmentedToggleGroupItem
-                value="1"
-                className={segmentedItemClassName}
-              >
+              <SegmentedToggleGroupItem value="1" className={segmentedItemClassName}>
                 1
               </SegmentedToggleGroupItem>
-              <SegmentedToggleGroupItem
-                value="2"
-                className={segmentedItemClassName}
-              >
+              <SegmentedToggleGroupItem value="2" className={segmentedItemClassName}>
                 2
               </SegmentedToggleGroupItem>
-              <SegmentedToggleGroupItem
-                value="3"
-                className={segmentedItemClassName}
-              >
+              <SegmentedToggleGroupItem value="3" className={segmentedItemClassName}>
                 3
               </SegmentedToggleGroupItem>
             </SegmentedToggleGroup>

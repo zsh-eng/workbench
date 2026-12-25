@@ -98,16 +98,12 @@ function hasActiveTextSelection(): boolean {
 
 function isSystemNavigationEdge(clientX: number): boolean {
   return (
-    clientX <= SYSTEM_NAVIGATION_EDGE_PX ||
-    window.innerWidth - clientX <= SYSTEM_NAVIGATION_EDGE_PX
+    clientX <= SYSTEM_NAVIGATION_EDGE_PX || window.innerWidth - clientX <= SYSTEM_NAVIGATION_EDGE_PX
   );
 }
 
 /** Applies resistance when the user pulls beyond a book boundary. */
-export function rubberBandSwipeOffset(
-  distance: number,
-  dimension: number,
-): number {
+export function rubberBandSwipeOffset(distance: number, dimension: number): number {
   if (dimension <= 0 || distance === 0) return 0;
 
   const normalizedDistance = (Math.abs(distance) * 0.55) / dimension;
@@ -119,8 +115,7 @@ export function rubberBandSwipeOffset(
 export function projectSwipeOffset(offset: number, velocity: number): number {
   const velocityPerMillisecond = velocity / 1000;
   const projectedTravel =
-    (velocityPerMillisecond * SWIPE_DECELERATION_RATE) /
-    (1 - SWIPE_DECELERATION_RATE);
+    (velocityPerMillisecond * SWIPE_DECELERATION_RATE) / (1 - SWIPE_DECELERATION_RATE);
   return offset + projectedTravel;
 }
 
@@ -132,14 +127,7 @@ export function resolveSwipeTarget(options: {
   canGoPrevious: boolean;
   canGoNext: boolean;
 }): number {
-  const {
-    startOffset = 0,
-    offset,
-    velocity,
-    width,
-    canGoPrevious,
-    canGoNext,
-  } = options;
+  const { startOffset = 0, offset, velocity, width, canGoPrevious, canGoNext } = options;
   if (width <= 0) return 0;
 
   const gestureOffset = offset - startOffset;
@@ -189,9 +177,7 @@ export function useSpreadSwipeNavigation(
   const dragY = useMotionValue(0);
   const grabY = useMotionValue(0);
   const verticalAnimationRef = useRef<{ stop: () => void } | null>(null);
-  const turnRef = useRef<
-    (direction: SwipeDirection, holdY?: number) => boolean
-  >(() => false);
+  const turnRef = useRef<(direction: SwipeDirection, holdY?: number) => boolean>(() => false);
   const [phase, setPhaseState] = useState<SwipePhase>("idle");
 
   const phaseRef = useRef<SwipePhase>("idle");
@@ -201,9 +187,7 @@ export function useSpreadSwipeNavigation(
   const animationGenerationRef = useRef(0);
   const settleTargetOffsetRef = useRef<number | null>(null);
   const stageWidthRef = useRef(0);
-  const settleRef = useRef<(targetOffset: number, velocity: number) => void>(
-    () => {},
-  );
+  const settleRef = useRef<(targetOffset: number, velocity: number) => void>(() => {});
   const lastObservedCurrentSpreadIdRef = useRef(currentSpreadId);
   // Gesture subscriptions read adjacent targets from the latest committed render.
   const notifySwipeStart = useEffectEvent(() => onSwipeStart?.());
@@ -243,8 +227,7 @@ export function useSpreadSwipeNavigation(
     const pendingNavigation = pendingNavigationRef.current;
     if (!pendingNavigation || pendingNavigation.dispatched) return;
 
-    const reachedCurrentSpread =
-      pendingNavigation.direction === "next" ? offset <= 0 : offset >= 0;
+    const reachedCurrentSpread = pendingNavigation.direction === "next" ? offset <= 0 : offset >= 0;
     if (!reachedCurrentSpread) return;
 
     pendingNavigation.dispatched = true;
@@ -385,9 +368,7 @@ export function useSpreadSwipeNavigation(
 
       const startOffset = dragOffset.get();
       const resuming = phaseRef.current === "settling";
-      const resumeTargetOffset = resuming
-        ? settleTargetOffsetRef.current
-        : null;
+      const resumeTargetOffset = resuming ? settleTargetOffsetRef.current : null;
       stopAnimation();
       setPhase("idle");
       const rect = container.getBoundingClientRect();
@@ -457,10 +438,7 @@ export function useSpreadSwipeNavigation(
       } else if (nextOffset > 0 && adjacentSpreads().previous === null) {
         nextOffset = rubberBandSwipeOffset(nextOffset, gesture.width);
       } else {
-        nextOffset = Math.max(
-          -gesture.width,
-          Math.min(gesture.width, nextOffset),
-        );
+        nextOffset = Math.max(-gesture.width, Math.min(gesture.width, nextOffset));
       }
       dragOffset.set(nextOffset);
       dragY.set(gesture.startDragY + deltaY);
@@ -474,10 +452,7 @@ export function useSpreadSwipeNavigation(
       releasePointerCapture(event.pointerId);
       if (gesture.axis !== "horizontal") {
         if (gesture.resumeTargetOffset !== null) {
-          const tapZone = getHorizontalTapZone(
-            event.clientX,
-            container.getBoundingClientRect(),
-          );
+          const tapZone = getHorizontalTapZone(event.clientX, container.getBoundingClientRect());
           // The parent tap recognizer owns center taps that toggle reader chrome.
           // Resume the page spring without consuming that clean pointerup.
           if (tapZone !== "center") event.preventDefault();
@@ -501,10 +476,7 @@ export function useSpreadSwipeNavigation(
 
     turnRef.current = (direction, holdY) => {
       if (phaseRef.current !== "idle" || gestureRef.current) return false;
-      const target =
-        direction === "next"
-          ? adjacentSpreads().next
-          : adjacentSpreads().previous;
+      const target = direction === "next" ? adjacentSpreads().next : adjacentSpreads().previous;
       if (target === null) return false;
       const rect = container.getBoundingClientRect();
       stageWidthRef.current = rect.width;
@@ -556,8 +528,7 @@ export function useSpreadSwipeNavigation(
   ]);
 
   const turn = useCallback(
-    (direction: SwipeDirection, holdY?: number) =>
-      turnRef.current(direction, holdY),
+    (direction: SwipeDirection, holdY?: number) => turnRef.current(direction, holdY),
     [],
   );
 

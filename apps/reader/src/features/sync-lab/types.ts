@@ -45,10 +45,7 @@ export interface LabEvent {
 export interface LabHost {
   connect(id: string): LabRuntimeConfig;
   attach(id: string, endpoint: LabClientEndpoint): void;
-  event(
-    id: string,
-    event: SyncV2Event | { phase: string; outcome: string; key: string },
-  ): void;
+  event(id: string, event: SyncV2Event | { phase: string; outcome: string; key: string }): void;
 }
 declare global {
   interface Window {

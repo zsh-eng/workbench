@@ -3,13 +3,8 @@ import type { BookStylesheet } from "@/lib/pagination-v2";
 import type { ChapterEntry } from "../types";
 
 function getStylesheetLinks(chapterDoc: Document): HTMLLinkElement[] {
-  return Array.from(
-    chapterDoc.querySelectorAll<HTMLLinkElement>("link[href]"),
-  ).filter((link) =>
-    (link.getAttribute("rel") ?? "")
-      .toLowerCase()
-      .split(/\s+/)
-      .includes("stylesheet"),
+  return Array.from(chapterDoc.querySelectorAll<HTMLLinkElement>("link[href]")).filter((link) =>
+    (link.getAttribute("rel") ?? "").toLowerCase().split(/\s+/).includes("stylesheet"),
   );
 }
 
@@ -55,9 +50,7 @@ export async function loadChapterStylesheets(options: {
   const { chapterDoc, chapter, stylesheetLoader } = options;
   const stylesheets: BookStylesheet[] = [];
 
-  for (const styleElement of Array.from(
-    chapterDoc.querySelectorAll("style"),
-  )) {
+  for (const styleElement of Array.from(chapterDoc.querySelectorAll("style"))) {
     const cssText = styleElement.textContent?.trim();
     if (!cssText) continue;
     stylesheets.push({ cssText, basePath: chapter.href });

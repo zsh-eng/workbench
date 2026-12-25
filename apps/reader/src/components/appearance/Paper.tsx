@@ -1,7 +1,4 @@
-import {
-  useReaderSettings,
-  type AppearanceMode,
-} from "@/hooks/use-reader-settings";
+import { useReaderSettings, type AppearanceMode } from "@/hooks/use-reader-settings";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { isNightPaper, PAPER_LABELS } from "@/lib/reader-papers";
 import { cn } from "@/lib/utils";
@@ -142,14 +139,10 @@ export function PaperModeTiles({ compact = false }: { compact?: boolean }) {
                 className={cn(
                   "truncate",
                   compact ? "text-xs" : "text-[13px]",
-                  selected
-                    ? "font-medium text-foreground"
-                    : "text-muted-foreground",
+                  selected ? "font-medium text-foreground" : "text-muted-foreground",
                 )}
               >
-                <span className={cn(selected && "highlighter-underline")}>
-                  {mode.label}
-                </span>
+                <span className={cn(selected && "highlighter-underline")}>{mode.label}</span>
               </span>
               {!compact && (
                 <span className="truncate text-xs text-muted-foreground/80">
@@ -167,14 +160,10 @@ export function PaperModeTiles({ compact = false }: { compact?: boolean }) {
 function describeRow(side: "day" | "night", mode: AppearanceMode): string {
   if (side === "day") {
     if (mode === "dark") return "Not used while Dark is on.";
-    return mode === "light"
-      ? "The paper Light uses."
-      : "The paper Match system uses by day.";
+    return mode === "light" ? "The paper Light uses." : "The paper Match system uses by day.";
   }
   if (mode === "light") return "Not used while Light is on.";
-  return mode === "dark"
-    ? "The paper Dark uses."
-    : "The paper Match system uses by night.";
+  return mode === "dark" ? "The paper Dark uses." : "The paper Match system uses by night.";
 }
 
 /**
@@ -220,8 +209,7 @@ export function PaperChoices({ compact = false }: { compact?: boolean }) {
           className={cn(
             "flex items-center justify-between gap-4 transition-opacity duration-150",
             compact ? "min-h-[3.25rem] py-2" : "min-h-[4.25rem] py-3",
-            !row.used &&
-              "opacity-45 focus-within:opacity-100 hover:opacity-100",
+            !row.used && "opacity-45 focus-within:opacity-100 hover:opacity-100",
           )}
         >
           <div className="min-w-0">

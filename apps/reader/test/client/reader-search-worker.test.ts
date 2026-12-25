@@ -77,9 +77,7 @@ describe("search worker", () => {
     const from = { chapterIndex: 120, offset };
     const matches = async (searchId: number, limit: number) => {
       handle({ type: "search", searchId, query: "needle", limit, from });
-      await waitFor(() =>
-        of(searchId).some((response) => response.type === "done"),
-      );
+      await waitFor(() => of(searchId).some((response) => response.type === "done"));
       return of(searchId).flatMap((response) =>
         response.type === "progress"
           ? response.chapters.flatMap(({ chapterIndex, matches }) =>
@@ -93,9 +91,7 @@ describe("search worker", () => {
     const near = await matches(1, 450);
     expect(near[0]).toEqual([120, offset + "The ".length]);
     expect(near).toHaveLength(450);
-    expect(near.every(([chapter]) => chapter === 120 || chapter === 121)).toBe(
-      true,
-    );
+    expect(near.every(([chapter]) => chapter === 120 || chapter === 121)).toBe(true);
 
     // With no limit it wraps round to the chapter's start, then stops.
     const all = await matches(2, 100_000);
@@ -107,9 +103,7 @@ describe("search worker", () => {
       missingChapters: 0,
     });
     const last = of(2).findLast((response) => response.type === "progress");
-    expect(last?.type === "progress" && last.searchedChapters).toBe(
-      CHAPTER_COUNT,
-    );
+    expect(last?.type === "progress" && last.searchedChapters).toBe(CHAPTER_COUNT);
   });
 
   it("searches a book opened while the last one is still being prepared", async () => {
@@ -129,9 +123,7 @@ describe("search worker", () => {
     });
     const total = async (searchId: number, query: string) => {
       handle({ type: "search", searchId, query, limit: 100 });
-      await waitFor(() =>
-        of(searchId).some((response) => response.type === "done"),
-      );
+      await waitFor(() => of(searchId).some((response) => response.type === "done"));
       return of(searchId).at(-1);
     };
     expect(await total(1, "pin")).toMatchObject({

@@ -14,9 +14,7 @@ test.use({
 /** Opens the desktop notebook and writes these notes in it. */
 async function writeNotes(page: Page, contents: string[]) {
   await page.mouse.move(200, 10);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   const tools = page.getByRole("complementary", {
     name: "Reader tools",
     exact: true,
@@ -37,18 +35,13 @@ async function writeNotes(page: Page, contents: string[]) {
   return {
     rows,
     remove: async (content: string) => {
-      await panel
-        .getByText(content, { exact: true })
-        .click({ button: "right" });
+      await panel.getByText(content, { exact: true }).click({ button: "right" });
       await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
     },
   };
 }
 
-test("deletions share one toast, and Undo turns it into Restored", async ({
-  page,
-  localBook,
-}) => {
+test("deletions share one toast, and Undo turns it into Restored", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
   const { rows, remove } = await writeNotes(page, [
     "First thought.",
@@ -75,12 +68,8 @@ test("deletions share one toast, and Undo turns it into Restored", async ({
   await same.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(rows).toHaveCount(3);
   await expect(same).toContainText("Restored");
-  await expect(
-    page.getByRole("status").filter({ hasText: "Restored" }),
-  ).toHaveCount(1);
-  await expect(
-    same.getByRole("button", { name: "Undo", exact: true }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "Restored" })).toHaveCount(1);
+  await expect(same.getByRole("button", { name: "Undo", exact: true })).toHaveCount(0);
   await expect(toasts).toHaveCount(1);
 
   // Then it leaves.
@@ -92,10 +81,7 @@ test("the countdown shows the seconds left, holds while pointed at, and starts a
   localBook,
 }) => {
   await openLocalBook(page, localBook.id);
-  const { rows, remove } = await writeNotes(page, [
-    "First thought.",
-    "Second thought.",
-  ]);
+  const { rows, remove } = await writeNotes(page, ["First thought.", "Second thought."]);
   const toast = page.locator(".lift-toast");
   const digit = toast.locator(".wb-countdown-digit");
 
@@ -106,9 +92,7 @@ test("the countdown shows the seconds left, holds while pointed at, and starts a
   // Pointing at the toast holds the count.
   await toast.hover();
   await expect
-    .poll(() =>
-      digit.evaluate((element) => element.getAnimations()[0]?.playState),
-    )
+    .poll(() => digit.evaluate((element) => element.getAnimations()[0]?.playState))
     .toBe("paused");
   const held = (await digit.textContent())!;
   await page.waitForTimeout(1500);

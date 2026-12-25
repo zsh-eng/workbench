@@ -83,17 +83,12 @@ export class SyncClient<Prepared> {
     return run;
   }
 
-  async pull(
-    options: SyncOptions = {},
-  ): Promise<Pick<SyncRunResult, "pulled" | "skipped">> {
+  async pull(options: SyncOptions = {}): Promise<Pick<SyncRunResult, "pulled" | "skipped">> {
     const initial = await this.bindScope("allow-bound");
     return this.pullBound(options.observer, initial);
   }
 
-  private pullBound(
-    observer: SyncPassObserver | undefined,
-    initial: SyncClientState,
-  ) {
+  private pullBound(observer: SyncPassObserver | undefined, initial: SyncClientState) {
     const state = this.requireState(initial);
     if (!this.remote.pullStream) return this.pullPages(observer, initial);
     const pass = { initial, primed: new Map<string, number>() };
@@ -182,18 +177,13 @@ export class SyncClient<Prepared> {
       this.requireState(state);
       const validResponse = syncPullResponseSchema.parse(response);
       validatePullResponse(request, validResponse, head);
-      const preparedRecords = this.storage.prepareRemoteRecords(
-        validResponse.records,
-      );
+      const preparedRecords = this.storage.prepareRemoteRecords(validResponse.records);
 
       observeSyncHlcBatch(
         validResponse.records.map((record) => record.hlc),
         this.stateStore,
       );
-      const result = await this.storage.applyRemoteRecords(
-        preparedRecords,
-        state.deviceId,
-      );
+      const result = await this.storage.applyRemoteRecords(preparedRecords, state.deviceId);
       pulled += result.applied;
       skipped += result.skipped;
 
@@ -233,14 +223,9 @@ export class SyncClient<Prepared> {
     const { primed, prefixes } = pass;
     let after = pass.after;
     const controller = new AbortController();
-    const signals = [this.signal, pass.abort].filter(
-      (signal) => signal !== undefined,
-    );
-    const abortWith = (signal: AbortSignal) => () =>
-      controller.abort(signal.reason);
-    const listeners = signals.map(
-      (signal) => [signal, abortWith(signal)] as const,
-    );
+    const signals = [this.signal, pass.abort].filter((signal) => signal !== undefined);
+    const abortWith = (signal: AbortSignal) => () => controller.abort(signal.reason);
+    const listeners = signals.map((signal) => [signal, abortWith(signal)] as const);
     for (const [signal, listener] of listeners) {
       signal.addEventListener("abort", listener, { once: true });
       if (signal.aborted) listener();
@@ -259,21 +244,14 @@ export class SyncClient<Prepared> {
       while (true) {
         check();
         let request: SyncPullBody = {
-          cursor: prefixes
-            ? priorityCursor
-            : this.requireState(initial).pullCursor,
+          cursor: prefixes ? priorityCursor : this.requireState(initial).pullCursor,
           ...(head === undefined ? {} : { head }),
           limit: DEFAULT_SYNC_PULL_LIMIT,
           excludeOwnDevice: initial.bootstrapped,
         };
         const iterator = (
           prefixes
-            ? this.remote.pullPrefixed!(
-                deviceId,
-                request,
-                prefixes,
-                controller.signal,
-              )
+            ? this.remote.pullPrefixed!(deviceId, request, prefixes, controller.signal)
             : this.remote.pullStream!(deviceId, request, controller.signal)
         )[Symbol.asyncIterator]();
         // Attach rejection handlers immediately so prefetched failures never escape unhandled.
@@ -298,8 +276,7 @@ export class SyncClient<Prepared> {
             if (
               prefixes &&
               page.records.some(
-                (record) =>
-                  !prefixes.some((prefix) => record.key.startsWith(prefix)),
+                (record) => !prefixes.some((prefix) => record.key.startsWith(prefix)),
               )
             )
               return { pulled, skipped };
@@ -309,19 +286,14 @@ export class SyncClient<Prepared> {
               check();
             }
             head = page.head;
-            const records = prefixes
-              ? page.records
-              : withoutPrimed(page.records, primed);
+            const records = prefixes ? page.records : withoutPrimed(page.records, primed);
             const prepared = this.storage.prepareRemoteRecords(records);
             observeSyncHlcBatch(
               records.map((record) => record.hlc),
               this.stateStore,
             );
             pending = next();
-            const result = await this.storage.applyRemoteRecords(
-              prepared,
-              deviceId,
-            );
+            const result = await this.storage.applyRemoteRecords(prepared, deviceId);
             check();
             pulled += result.applied;
             skipped += result.skipped;
@@ -366,8 +338,7 @@ export class SyncClient<Prepared> {
         }
       }
     } finally {
-      for (const [signal, listener] of listeners)
-        signal.removeEventListener("abort", listener);
+      for (const [signal, listener] of listeners) signal.removeEventListener("abort", listener);
       controller.abort();
     }
   }
@@ -376,10 +347,7 @@ export class SyncClient<Prepared> {
     return this.pushPending(options, await this.bindScope());
   }
 
-  private async pushPending(
-    options: SyncOptions,
-    state: SyncClientState,
-  ): Promise<number> {
+  private async pushPending(options: SyncOptions, state: SyncClientState): Promise<number> {
     this.requireState(state);
     const pendingSnapshot = await this.storage.getPendingChanges();
     this.requireState(state);
@@ -402,10 +370,7 @@ export class SyncClient<Prepared> {
         response.results.map((result) => result.winner.hlc),
         this.stateStore,
       );
-      pushed += await this.storage.reconcilePushResults(
-        changes,
-        preparedWinners,
-      );
+      pushed += await this.storage.reconcilePushResults(changes, preparedWinners);
       this.requireState(state);
       options.observer?.pushed({ sent: changes, results: response.results });
     }
@@ -423,9 +388,7 @@ export class SyncClient<Prepared> {
     return { ...initial, scope };
   }
 
-  private async runSync(
-    observer: SyncPassObserver | undefined,
-  ): Promise<SyncRunResult> {
+  private async runSync(observer: SyncPassObserver | undefined): Promise<SyncRunResult> {
     const initial = await this.bindScope("allow-bound");
     const pullResult = await this.pullBound(observer, initial);
     // Other transports can require a fresh check. Keep the identity
@@ -494,14 +457,11 @@ function notePrimed(
   // A storage that cannot name its kept keys: note none of this page.
   if (result.keptLocal === undefined && result.skipped > 0) return;
   const kept = new Set(result.keptLocal);
-  for (const record of records)
-    if (!kept.has(record.key)) primed.set(record.key, record.serverSeq);
+  for (const record of records) if (!kept.has(record.key)) primed.set(record.key, record.serverSeq);
 }
 
 const pushEncoder = new TextEncoder();
-const PUSH_ENVELOPE_BYTES = pushEncoder.encode(
-  JSON.stringify({ changes: [] }),
-).byteLength;
+const PUSH_ENVELOPE_BYTES = pushEncoder.encode(JSON.stringify({ changes: [] })).byteLength;
 
 /**
  * The changes a push can send, and an error for each it never can. An
@@ -519,9 +479,7 @@ function partitionPushChanges(changes: readonly SyncPushChange[]): {
       const validation = syncPushChangeSchema.safeParse(change);
       if (!validation.success) {
         const issues = validation.error.issues.map((issue) => issue.message);
-        throw new SyncRecordError(
-          `Cannot synchronize record ${change.key}: ${issues.join("; ")}`,
-        );
+        throw new SyncRecordError(`Cannot synchronize record ${change.key}: ${issues.join("; ")}`);
       }
       const changeBytes = pushEncoder.encode(JSON.stringify(change)).byteLength;
       if (PUSH_ENVELOPE_BYTES + changeBytes > MAX_SYNC_PUSH_BODY_BYTES) {
@@ -531,9 +489,7 @@ function partitionPushChanges(changes: readonly SyncPushChange[]): {
       }
       sendable.push(change);
     } catch (error) {
-      unsendable.push(
-        error instanceof Error ? error : new Error(String(error)),
-      );
+      unsendable.push(error instanceof Error ? error : new Error(String(error)));
     }
   }
   return { sendable, unsendable };

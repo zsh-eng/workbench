@@ -28,17 +28,12 @@ interface DecodedCoverImage {
 }
 
 /** Create the fixed maximum-480 px WebP and its compact 4 by 3 BlurHash. */
-export async function createBookCover(
-  sourceBlob: Blob,
-): Promise<CreatedBookCover> {
+export async function createBookCover(sourceBlob: Blob): Promise<CreatedBookCover> {
   const image = await decodeCoverImage(sourceBlob);
 
   try {
     const width = Math.min(image.width, BOOK_COVER_MAX_WIDTH);
-    const height = Math.max(
-      1,
-      Math.round((image.height / image.width) * width),
-    );
+    const height = Math.max(1, Math.round((image.height / image.width) * width));
     const coverCanvas = drawResizedImage(image, width, height);
     const blurHash = createBlurHash(image);
     const blob = await encodeWebp(coverCanvas);
@@ -97,14 +92,8 @@ async function encodeWebp(canvas: HTMLCanvasElement): Promise<Blob> {
   const nativeBlob = await encodeNativeWebp(canvas);
   if (nativeBlob?.type === "image/webp") return nativeBlob;
 
-  const imageData = getCanvasContext(canvas).getImageData(
-    0,
-    0,
-    canvas.width,
-    canvas.height,
-  );
-  const { default: encodeWebpWithWasm } =
-    await import("@jsquash/webp/encode.js");
+  const imageData = getCanvasContext(canvas).getImageData(0, 0, canvas.width, canvas.height);
+  const { default: encodeWebpWithWasm } = await import("@jsquash/webp/encode.js");
   const buffer = await encodeWebpWithWasm(imageData, {
     quality: BOOK_COVER_WEBP_QUALITY * 100,
     method: 6,
@@ -112,9 +101,7 @@ async function encodeWebp(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Blob([buffer], { type: "image/webp" });
 }
 
-async function encodeNativeWebp(
-  canvas: HTMLCanvasElement,
-): Promise<Blob | null> {
+async function encodeNativeWebp(canvas: HTMLCanvasElement): Promise<Blob | null> {
   if (typeof canvas.toBlob !== "function") return null;
 
   return new Promise<Blob | null>((resolve) => {

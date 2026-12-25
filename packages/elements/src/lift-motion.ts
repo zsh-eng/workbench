@@ -33,8 +33,7 @@ export function halt<Property extends string>(
 ): Record<Property, string> {
   const style = getComputedStyle(element);
   const at = {} as Record<Property, string>;
-  for (const property of properties)
-    at[property] = style.getPropertyValue(property);
+  for (const property of properties) at[property] = style.getPropertyValue(property);
   for (const animation of element.getAnimations()) animation.cancel();
   return at;
 }
@@ -56,19 +55,13 @@ export function retarget(
  * Resolves when the animations end, or a little after they should have: a
  * page that draws no frames never ends an animation.
  */
-export function settled(
-  animations: Animation[],
-  duration: number,
-): Promise<void> {
+export function settled(animations: Animation[], duration: number): Promise<void> {
   return new Promise((resolve) => {
     const timer = window.setTimeout(resolve, duration + 100);
     const done = () => {
       window.clearTimeout(timer);
       resolve();
     };
-    Promise.all(animations.map((animation) => animation.finished)).then(
-      done,
-      done,
-    );
+    Promise.all(animations.map((animation) => animation.finished)).then(done, done);
   });
 }

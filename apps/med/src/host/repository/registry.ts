@@ -469,7 +469,11 @@ export class RepositoryRegistry {
   async close() {
     this.closed = true;
     await this.pending;
-    await Promise.allSettled([...this.entries.values()].map((entry) => entry.search?.close()).filter(p=>p!==undefined));
+    await Promise.allSettled(
+      [...this.entries.values()]
+        .map((entry) => entry.search?.close())
+        .filter((p) => p !== undefined),
+    );
     this.entries.clear();
   }
 }

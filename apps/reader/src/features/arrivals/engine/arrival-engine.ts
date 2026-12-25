@@ -1,11 +1,6 @@
 import { compile } from "@/features/living-covers/engine/renderer";
 import { fetchSceneFile } from "@/features/living-covers/scene-registry";
-import {
-  coverKnown,
-  shownFraction,
-  STAGE_SPANS,
-  type ArrivalProgress,
-} from "../arrival-progress";
+import { coverKnown, shownFraction, STAGE_SPANS, type ArrivalProgress } from "../arrival-progress";
 import { ARRIVAL_FRAGMENT, ARRIVAL_VERTEX } from "./arrival-shaders";
 
 /**
@@ -227,11 +222,7 @@ class ArrivalEngine {
       gl.bindVertexArray(this.quad);
       const buffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(
-        gl.ARRAY_BUFFER,
-        new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-        gl.STATIC_DRAW,
-      );
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
       const location = gl.getAttribLocation(this.program.program, "aPos");
       gl.enableVertexAttribArray(location);
       gl.vertexAttribPointer(location, 2, gl.FLOAT, false, 0, 0);
@@ -293,9 +284,10 @@ class ArrivalEngine {
       this.states.set(options.key, state);
     }
     const bitmap = this.canvas instanceof OffscreenCanvas;
-    const target = options.canvas.getContext(
-      bitmap ? "bitmaprenderer" : "2d",
-    ) as ImageBitmapRenderingContext | CanvasRenderingContext2D | null;
+    const target = options.canvas.getContext(bitmap ? "bitmaprenderer" : "2d") as
+      | ImageBitmapRenderingContext
+      | CanvasRenderingContext2D
+      | null;
     const view: View = {
       options,
       state,
@@ -307,9 +299,7 @@ class ArrivalEngine {
       visible: false,
       present: (source) => {
         if (target instanceof ImageBitmapRenderingContext) {
-          target.transferFromImageBitmap(
-            (source as OffscreenCanvas).transferToImageBitmap(),
-          );
+          target.transferFromImageBitmap((source as OffscreenCanvas).transferToImageBitmap());
         } else if (target) {
           target.clearRect(0, 0, options.canvas.width, options.canvas.height);
           target.drawImage(source as HTMLCanvasElement, 0, 0);
@@ -379,9 +369,7 @@ class ArrivalEngine {
     this.frameRequested = false;
     const start = performance.now();
     // A long frame (the import's own work) must not make the drawing jump.
-    const dt = this.lastFrame
-      ? Math.min((now - this.lastFrame) / 1000, 1 / 30)
-      : 1 / 60;
+    const dt = this.lastFrame ? Math.min((now - this.lastFrame) / 1000, 1 / 30) : 1 / 60;
     if (this.lastFrame) push(stats.frameGaps, now - this.lastFrame);
     stats.frames++;
     let moving = false;
@@ -391,8 +379,7 @@ class ArrivalEngine {
       if (views) views.push(view);
       else books.set(view.state, [view]);
     }
-    for (const [state, views] of books)
-      if (this.step(state, views, dt, now)) moving = true;
+    for (const [state, views] of books) if (this.step(state, views, dt, now)) moving = true;
     const spent = performance.now() - start;
     push(stats.frameMs, spent);
     if (stats.frameMs.length >= 30) {
@@ -411,18 +398,11 @@ class ArrivalEngine {
    * Advance one book, then draw each of its views that is on screen. True
    * while it moves.
    */
-  private step(
-    state: ArrivalState,
-    views: View[],
-    dt: number,
-    now: number,
-  ): boolean {
+  private step(state: ArrivalState, views: View[], dt: number, now: number): boolean {
     const input = views[0]!.options.read();
     state.lastUsed = now;
     this.loadTextures(state, input);
-    const moving = state.rested
-      ? false
-      : this.advance(state, views, input, dt, now);
+    const moving = state.rested ? false : this.advance(state, views, input, dt, now);
     this.drawViews(state, views);
     if (state.rested)
       for (const view of views) {
@@ -463,10 +443,7 @@ class ArrivalEngine {
     }
     // The cover cannot develop before the import has found it.
     const ceiling = coverKnown(stage) ? 1 : COVER_START;
-    const goal = Math.min(
-      ceiling,
-      shownFraction(input.progress, (now - input.changedAt) / 1000),
-    );
+    const goal = Math.min(ceiling, shownFraction(input.progress, (now - input.changedAt) / 1000));
     // Paper shows nothing of the steps before the cover, so they need no
     // pace; from the cover on, the drawing keeps one.
     if (goal >= COVER_START && state.shown < COVER_START) {
@@ -474,27 +451,19 @@ class ArrivalEngine {
       state.velocity = 0;
     }
     const pace = (1 - COVER_START) / REVEAL_SECONDS;
-    state.paced = Math.max(
-      state.paced,
-      Math.min(goal, state.paced + pace * dt),
-    );
+    state.paced = Math.max(state.paced, Math.min(goal, state.paced + pace * dt));
     const omega = (2 * Math.PI) / SPRING_RESPONSE;
     state.velocity +=
-      (omega * omega * (state.paced - state.shown) -
-        2 * omega * state.velocity) *
-      dt;
+      (omega * omega * (state.paced - state.shown) - 2 * omega * state.velocity) * dt;
     state.shown = Math.min(1, state.shown + state.velocity * dt);
-    const resting =
-      Math.abs(state.paced - state.shown) < 0.002 &&
-      Math.abs(state.velocity) < 0.01;
+    const resting = Math.abs(state.paced - state.shown) < 0.002 && Math.abs(state.velocity) < 0.01;
     if (ready && state.paced >= 1 && resting) {
       state.shown = 1;
       state.rested = true;
       return false;
     }
     // A working step creeps on; a queued, failed or duplicate one waits.
-    const working =
-      stage === "saving" || stage === "reading" || stage === "preparing";
+    const working = stage === "saving" || stage === "reading" || stage === "preparing";
     return !resting || state.paced < goal || working || ready;
   }
 
@@ -557,31 +526,19 @@ class ArrivalEngine {
         gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
         color ? gl.BROWSER_DEFAULT_WEBGL : gl.NONE,
       );
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        bitmap,
-      );
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(
-        gl.TEXTURE_2D,
-        gl.TEXTURE_MIN_FILTER,
-        gl.LINEAR_MIPMAP_LINEAR,
-      );
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       slot.width = bitmap.width;
       slot.height = bitmap.height;
       slot.texture = texture;
       bitmap.close();
       // Draw the views of this book again now that the image is in.
       for (const view of this.views)
-        if (view.state.cover === slot || view.state.relief === slot)
-          view.drawn = -1;
+        if (view.state.cover === slot || view.state.relief === slot) view.drawn = -1;
       this.requestFrame();
     } catch {
       slot.failed = true;
@@ -626,10 +583,7 @@ class ArrivalEngine {
     gl.uniform2f(program.uniform("uSize"), view.width, view.height);
     const reveal = Math.max(0, (state.shown - COVER_START) / (1 - COVER_START));
     gl.uniform1f(program.uniform("uReveal"), reveal);
-    gl.uniform1f(
-      program.uniform("uBefore"),
-      Math.min(1, state.shown / COVER_START),
-    );
+    gl.uniform1f(program.uniform("uBefore"), Math.min(1, state.shown / COVER_START));
     gl.uniform3fv(program.uniform("uPaper"), view.paper);
     gl.uniform1f(program.uniform("uSeed"), state.seed);
     gl.uniform1i(program.uniform("uDirection"), DIRECTIONS[options.direction]);
@@ -640,8 +594,7 @@ class ArrivalEngine {
     view.drawn = state.shown;
     // The canvas holds a whole frame: paper, or the cover with its image.
     // The arrival sheet's flight waits for this before it lets go.
-    if (cover || state.shown < COVER_START)
-      options.canvas.dataset.arrivalPainted = "";
+    if (cover || state.shown < COVER_START) options.canvas.dataset.arrivalPainted = "";
     stats.draws++;
   }
 }
@@ -685,9 +638,7 @@ function readPaper(slot: HTMLElement): [number, number, number] {
 
 export function prefersReducedMotion(): boolean {
   reducedMotionQuery ??=
-    typeof window === "undefined"
-      ? null
-      : window.matchMedia("(prefers-reduced-motion: reduce)");
+    typeof window === "undefined" ? null : window.matchMedia("(prefers-reduced-motion: reduce)");
   return reducedMotionQuery?.matches ?? false;
 }
 

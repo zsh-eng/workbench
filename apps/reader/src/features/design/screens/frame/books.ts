@@ -165,13 +165,7 @@ export function chapterText(chapter: SampleText["chapters"][number]) {
  */
 export const ARRIVING: Record<string, readonly string[]> = {
   "library:arrived": ["frankenstein"],
-  "library:adding": [
-    "pride",
-    "time-machine",
-    "frankenstein",
-    "innocence",
-    "expectations",
-  ],
+  "library:adding": ["pride", "time-machine", "frankenstein", "innocence", "expectations"],
   "arrival:arrive": ["walden"],
 };
 
@@ -211,9 +205,7 @@ export function sampleEpub(
 
 /** A PDF's first bytes, named as an EPUB: the "Not a book" arrival. */
 export function notABook(): File {
-  return new File(
-    [strToU8("%PDF-1.4\n% Reader Design page: not a book\n%%EOF\n")],
-    "notes.epub",
-    { type: "application/epub+zip" },
-  );
+  return new File([strToU8("%PDF-1.4\n% Reader Design page: not a book\n%%EOF\n")], "notes.epub", {
+    type: "application/epub+zip",
+  });
 }

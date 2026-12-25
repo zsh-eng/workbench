@@ -8,12 +8,7 @@
  */
 import type { ActivityClock, ActivityStorage, TrackedJobSource } from "./types";
 
-export type AppUpdateStatus =
-  | "idle"
-  | "downloading"
-  | "ready"
-  | "applying"
-  | "failed";
+export type AppUpdateStatus = "idle" | "downloading" | "ready" | "applying" | "failed";
 
 export interface AppUpdateProgress {
   /** Files of the new version stored since the download started. */
@@ -124,8 +119,7 @@ const APPLY_TIMEOUT_MS = 10_000;
 const defaultClock: ActivityClock = {
   now: () => Date.now(),
   setTimeout: (callback, ms) => setTimeout(callback, ms),
-  clearTimeout: (handle) =>
-    clearTimeout(handle as ReturnType<typeof setTimeout>),
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
 /** Workbox's cache key: the URL, with the revision as a query parameter. */
@@ -238,10 +232,7 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
       });
     }
     if (worker.state === "installing")
-      pollTimer = clock.setTimeout(
-        () => void pollProgress(worker, baseline),
-        POLL_MS,
-      );
+      pollTimer = clock.setTimeout(() => void pollProgress(worker, baseline), POLL_MS);
   }
 
   let manifest: Promise<readonly PrecacheEntry[]> | null = null;
@@ -253,8 +244,7 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
       throw error;
     });
     if (entries.length === 0) return null;
-    const cacheName =
-      options.cacheName?.(scope) ?? `workbox-precache-v2-${scope}`;
+    const cacheName = options.cacheName?.(scope) ?? `workbox-precache-v2-${scope}`;
     const cache = await options.caches.open(cacheName);
     const stored = new Set((await cache.keys()).map((request) => request.url));
     let done = 0;
@@ -354,10 +344,7 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
 
   options.container.addEventListener("controllerchange", onControllerChange);
   cleanups.push(() =>
-    options.container.removeEventListener(
-      "controllerchange",
-      onControllerChange,
-    ),
+    options.container.removeEventListener("controllerchange", onControllerChange),
   );
 
   void options
@@ -367,9 +354,7 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
       registration = found;
       const onUpdateFound = () => follow(found.installing);
       found.addEventListener("updatefound", onUpdateFound);
-      cleanups.push(() =>
-        found.removeEventListener("updatefound", onUpdateFound),
-      );
+      cleanups.push(() => found.removeEventListener("updatefound", onUpdateFound));
       if (found.waiting && options.container.controller !== null) becomeReady();
       else follow(found.installing);
       scheduleChecks();

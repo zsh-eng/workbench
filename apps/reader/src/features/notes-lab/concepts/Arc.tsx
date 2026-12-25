@@ -3,19 +3,9 @@ import { ArrowUp, PenLine, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HIGHLIGHT_COLORS } from "@/lib/highlight-constants";
 import { cn } from "@/lib/utils";
-import {
-  FauxKeyboard,
-  KEYBOARD_HEIGHT,
-  useLabScreen,
-  useSampleSelection,
-} from "../frames";
+import { FauxKeyboard, KEYBOARD_HEIGHT, useLabScreen, useSampleSelection } from "../frames";
 import { NotebookPanel, type JournalOrder } from "../JournalList";
-import {
-  CURRENT_CHAPTER,
-  CURRENT_PAGE,
-  PARAGRAPHS,
-  seedNotes,
-} from "../lab-content";
+import { CURRENT_CHAPTER, CURRENT_PAGE, PARAGRAPHS, seedNotes } from "../lab-content";
 import {
   colorVar,
   EASE,
@@ -100,8 +90,7 @@ export function Arc() {
     .filter((note) => note.range && note.range.end > note.range.start)
     .map((note) => ({ id: note.id, ...note.range!, color: note.color }));
   const pending = menu?.selection ?? composer?.selection;
-  if (pending)
-    marks.push({ id: "pending", color: "pending", ...pending.range });
+  if (pending) marks.push({ id: "pending", color: "pending", ...pending.range });
 
   function local(clientX: number, clientY: number) {
     const root = screen.current!;
@@ -113,12 +102,7 @@ export function Arc() {
     };
   }
 
-  function openMenu(
-    selection: LabSelection,
-    x: number,
-    y: number,
-    sticky: boolean,
-  ) {
+  function openMenu(selection: LabSelection, x: number, y: number, sticky: boolean) {
     const width = screen.current?.offsetWidth ?? 390;
     setMenu({
       selection,
@@ -149,9 +133,7 @@ export function Arc() {
     let distance = Infinity;
     ITEMS.forEach((item, index) => {
       const angle = angleOf(index, menu.flip);
-      const delta = Math.abs(
-        Math.atan2(Math.sin(pointer - angle), Math.cos(pointer - angle)),
-      );
+      const delta = Math.abs(Math.atan2(Math.sin(pointer - angle), Math.cos(pointer - angle)));
       if (delta < distance) {
         distance = delta;
         best = item;
@@ -249,12 +231,7 @@ export function Arc() {
           const active = gesture.current;
           if (!active || active.id !== event.pointerId) return;
           if (!menu) {
-            if (
-              Math.hypot(
-                event.clientX - active.startX,
-                event.clientY - active.startY,
-              ) > 8
-            )
+            if (Math.hypot(event.clientX - active.startX, event.clientY - active.startY) > 8)
               cancelPress();
             return;
           }
@@ -278,25 +255,13 @@ export function Arc() {
       >
         <ReaderSurface>
           {(pageStyle) => (
-            <LabPage
-              paragraphs={PARAGRAPHS}
-              marks={marks}
-              style={pageStyle}
-              selectable={false}
-            />
+            <LabPage paragraphs={PARAGRAPHS} marks={marks} style={pageStyle} selectable={false} />
           )}
         </ReaderSurface>
       </div>
 
-      <div
-        className="absolute right-2 z-20"
-        style={{ top: "calc(var(--safe-top) - 2px)" }}
-      >
-        <NotebookButton
-          count={notes.length}
-          bump={bump}
-          onClick={() => setNotebook(true)}
-        />
+      <div className="absolute right-2 z-20" style={{ top: "calc(var(--safe-top) - 2px)" }}>
+        <NotebookButton count={notes.length} bump={bump} onClick={() => setNotebook(true)} />
       </div>
 
       {/* Hold progress under the finger. */}
@@ -350,10 +315,7 @@ export function Arc() {
               animate={{ scale: chosen ? 0 : 1 }}
               transition={SPRING_SNAP}
             />
-            <svg
-              aria-hidden
-              className="absolute inset-0 size-full overflow-visible"
-            >
+            <svg aria-hidden className="absolute inset-0 size-full overflow-visible">
               <motion.path
                 d={describeArc(menu.x, menu.y, RADIUS, menu.flip)}
                 fill="none"
@@ -396,16 +358,13 @@ export function Arc() {
                 >
                   <button
                     type="button"
-                    aria-label={
-                      item === "note" ? "Write a note" : `Highlight ${item}`
-                    }
+                    aria-label={item === "note" ? "Write a note" : `Highlight ${item}`}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={() => commit(item)}
                     className={cn(
                       "flex size-[38px] items-center justify-center rounded-full transition-shadow duration-150",
                       item === "note" && "bg-primary text-primary-foreground",
-                      isHot &&
-                        "shadow-[0_0_0_3px_var(--background),0_0_0_5px_var(--foreground)]",
+                      isHot && "shadow-[0_0_0_3px_var(--background),0_0_0_5px_var(--foreground)]",
                     )}
                     style={
                       item === "note"

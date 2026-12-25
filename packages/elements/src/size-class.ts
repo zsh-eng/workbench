@@ -30,10 +30,7 @@ const TOUCH_QUERY = "(any-pointer: coarse)";
 
 export type WidthClass = "compact" | "medium" | "expanded";
 
-type Queries = Record<
-  "compact" | "expanded" | "short" | "touch",
-  MediaQueryList
->;
+type Queries = Record<"compact" | "expanded" | "short" | "touch", MediaQueryList>;
 let queries: Queries | undefined;
 let madeWith: typeof matchMedia | undefined;
 /** The lists, made once, and again if the page replaces `matchMedia`. */
@@ -72,9 +69,7 @@ export type DeviceClass = "phone" | "tablet" | "desktop";
  */
 export function deviceClass(): DeviceClass {
   if (!media().touch.matches) return "desktop";
-  return Math.min(screen.width, screen.height) >= TABLET_SHORTEST_SIDE
-    ? "tablet"
-    : "phone";
+  return Math.min(screen.width, screen.height) >= TABLET_SHORTEST_SIDE ? "tablet" : "phone";
 }
 
 /**

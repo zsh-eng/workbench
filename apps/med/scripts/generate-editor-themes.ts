@@ -108,7 +108,10 @@ function parse(value: string | undefined): Rgba | undefined {
   }
   if (!value || !/^#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i.test(value)) return undefined;
   let hex = value.slice(1);
-  if (hex.length <= 4) hex = Array.from(hex).map((digit) => digit + digit).join("");
+  if (hex.length <= 4)
+    hex = Array.from(hex)
+      .map((digit) => digit + digit)
+      .join("");
   const channel = (index: number) => parseInt(hex.slice(index, index + 2), 16);
   return [channel(0), channel(2), channel(4), hex.length === 8 ? channel(6) / 255 : 1];
 }

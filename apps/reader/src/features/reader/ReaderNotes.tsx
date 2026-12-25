@@ -8,10 +8,7 @@ import type { Highlight } from "@/types/highlight";
 import type { HighlightColor } from "@/lib/highlight-constants";
 import { NotebookFilters, type NotebookKindFilter } from "./NotebookFilters";
 import { useReaderNotes } from "./hooks/use-reader-notes";
-import {
-  useNotebookDeletion,
-  type NotebookEntryRef,
-} from "./hooks/use-notebook-deletion";
+import { useNotebookDeletion, type NotebookEntryRef } from "./hooks/use-notebook-deletion";
 import { deleteHighlight, restoreHighlight } from "@/data/highlights";
 import { highlightKeys } from "@/hooks/use-highlights-query";
 import { useQueryClient } from "@tanstack/react-query";
@@ -32,10 +29,7 @@ import {
   notebookHighlights,
   type IslandNoticeState,
 } from "./NotesIsland";
-import type {
-  ReaderSessionState,
-  ReaderSessionResources,
-} from "./hooks/use-reader-session";
+import type { ReaderSessionState, ReaderSessionResources } from "./hooks/use-reader-session";
 import type { ChapterEntry } from "./types";
 import {
   DropdownMenu,
@@ -77,8 +71,7 @@ interface Location {
   chapter: string;
 }
 /** Book-scoped notebook UI; durable capture is owned by useReaderNotes. */
-const plural = (count: number, word: string) =>
-  `${count} ${word}${count === 1 ? "" : "s"}`;
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** "2 notes, 1 highlight": what a notebook holds, in words. */
 function holdings(entries: readonly { kind: string }[]): string {
@@ -261,8 +254,7 @@ export function ReaderNotes({
   const { deleteEntry, restoredEntries } = useNotebookDeletion({
     remove: removeEntry,
     restore: restoreEntry,
-    shortcutEnabled:
-      (desktop ? open && notebook : notebook) && !notes.editingId,
+    shortcutEnabled: (desktop ? open && notebook : notebook) && !notes.editingId,
   });
   const composerDraft = desktop ? notes.composeDraft : notes.draft;
   const inlineEditing = desktop && Boolean(notes.editingId);
@@ -270,14 +262,10 @@ export function ReaderNotes({
   const hasDraftText = draft.trim().length > 0;
   const target = composerDraft?.target;
   const editedNote = useMemo(
-    () =>
-      notes.editingId
-        ? notes.notes.find((note) => note.id === notes.editingId)
-        : undefined,
+    () => (notes.editingId ? notes.notes.find((note) => note.id === notes.editingId) : undefined),
     [notes.notes, notes.editingId],
   );
-  const editQuote =
-    !desktop && editedNote?.kind === "note" ? editedNote.quote : undefined;
+  const editQuote = !desktop && editedNote?.kind === "note" ? editedNote.quote : undefined;
   const quote = editQuote
     ? { selectedText: editQuote.text, color: editQuote.color }
     : target?.kind === "highlight"
@@ -322,8 +310,7 @@ export function ReaderNotes({
           : notice
             ? "notice"
             : "none";
-  const islandDock =
-    islandState === "tools" ? (mobileAnnotation?.dock ?? "bottom") : "bottom";
+  const islandDock = islandState === "tools" ? (mobileAnnotation?.dock ?? "bottom") : "bottom";
   // Keep reading chrome suppressed through exit, including quick dismiss/reopen.
   useLayoutEffect(() => {
     if (desktop) onMobileComposerPresenceChange(false);
@@ -335,27 +322,16 @@ export function ReaderNotes({
   );
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(
-      () => setNotice(null),
-      notice.undo ? UNDO_SECONDS * 1000 : 1550,
-    );
+    const timer = setTimeout(() => setNotice(null), notice.undo ? UNDO_SECONDS * 1000 : 1550);
     return () => clearTimeout(timer);
   }, [notice]);
   const resolver = useMemo(
-    () =>
-      createNoteLocationResolver(
-        chapters,
-        chapterAccess,
-        pagination.paginationConfig,
-      ),
+    () => createNoteLocationResolver(chapters, chapterAccess, pagination.paginationConfig),
     [chapters, chapterAccess, pagination.paginationConfig],
   );
   const resolved = useMemo(
     () =>
-      (!pagination.spread || pagination.status === "idle"
-        ? []
-        : notes.notes
-      ).map((note) => ({
+      (!pagination.spread || pagination.status === "idle" ? [] : notes.notes).map((note) => ({
         note,
         anchor: resolver.resolve(note.anchor),
       })),
@@ -368,13 +344,12 @@ export function ReaderNotes({
   );
   const resolvedHighlights = useMemo(
     () =>
-      (!pagination.spread || pagination.status === "idle"
-        ? []
-        : unnotedHighlights
-      ).map((highlight) => ({
-        highlight,
-        anchor: resolver.resolve(highlightNoteTarget(highlight, true).anchor),
-      })),
+      (!pagination.spread || pagination.status === "idle" ? [] : unnotedHighlights).map(
+        (highlight) => ({
+          highlight,
+          anchor: resolver.resolve(highlightNoteTarget(highlight, true).anchor),
+        }),
+      ),
     [unnotedHighlights, resolver, pagination.status, pagination.spread],
   );
   useEffect(() => {
@@ -389,9 +364,7 @@ export function ReaderNotes({
   useEffect(() => {
     if (!resolved.length) return;
     locateAnchors(
-      resolved.flatMap(({ note, anchor }) =>
-        anchor ? [{ id: note.id, anchor }] : [],
-      ),
+      resolved.flatMap(({ note, anchor }) => (anchor ? [{ id: note.id, anchor }] : [])),
     );
   }, [resolved, locateAnchors]);
   // Margin notes sit beside their passages. Measure after the new spread is
@@ -407,9 +380,7 @@ export function ReaderNotes({
     if (marginAsideRef.current) marginAsideRef.current.style.translate = "";
     // oxlint-disable-next-line react/set-state-in-effect -- Position notes after reading their anchors from the mounted page.
     setMarginTops(
-      Object.fromEntries(
-        resolved.map(({ note, anchor }) => [note.id, noteMarginTop(anchor)]),
-      ),
+      Object.fromEntries(resolved.map(({ note, anchor }) => [note.id, noteMarginTop(anchor)])),
     );
   }, [resolved]);
   // In scroll mode the notes move with the text between measurements.
@@ -431,8 +402,7 @@ export function ReaderNotes({
       capture: true,
       passive: true,
     });
-    return () =>
-      document.removeEventListener("scroll", onScroll, { capture: true });
+    return () => document.removeEventListener("scroll", onScroll, { capture: true });
   }, [marginFollow]);
   const handledTarget = useRef<NoteTarget | null>(null);
   useEffect(() => {
@@ -460,9 +430,8 @@ export function ReaderNotes({
               ? (pagination.anchorPages[note.id] ?? 0)
               : 0,
           chapter:
-            chapters.find(
-              (chapter) => chapter.spineItemId === note.anchor.spineItemId,
-            )?.title ?? "Unknown chapter",
+            chapters.find((chapter) => chapter.spineItemId === note.anchor.spineItemId)?.title ??
+            "Unknown chapter",
         },
         chapterIndex: chapters.findIndex(
           (chapter) => chapter.spineItemId === note.anchor.spineItemId,
@@ -482,23 +451,14 @@ export function ReaderNotes({
                 // A highlight's colour can change after the note was written.
                 color:
                   (note.highlightId &&
-                    highlights.find(
-                      (highlight) => highlight.id === note.highlightId,
-                    )?.color) ||
+                    highlights.find((highlight) => highlight.id === note.highlightId)?.color) ||
                   note.quote.color,
               }
             : undefined,
         highlight: undefined as Highlight | undefined,
         top: marginTops[note.id] ?? MARGIN_NOTE_FALLBACK_TOP,
       })),
-    [
-      resolved,
-      pagination.anchorPages,
-      pagination.status,
-      chapters,
-      highlights,
-      marginTops,
-    ],
+    [resolved, pagination.anchorPages, pagination.status, chapters, highlights, marginTops],
   );
   // The notebook gathers notes and the highlights that have no note.
   const notebookEntries = useMemo(() => {
@@ -510,14 +470,10 @@ export function ReaderNotes({
         kind: "highlight" as const,
         text: "",
         location: {
-          page:
-            anchor && pagination.status !== "recalculating"
-              ? (pages[highlight.id] ?? 0)
-              : 0,
+          page: anchor && pagination.status !== "recalculating" ? (pages[highlight.id] ?? 0) : 0,
           chapter:
-            chapters.find(
-              (chapter) => chapter.spineItemId === highlight.spineItemId,
-            )?.title ?? "Unknown chapter",
+            chapters.find((chapter) => chapter.spineItemId === highlight.spineItemId)?.title ??
+            "Unknown chapter",
         },
         chapterIndex: chapters.findIndex(
           (chapter) => chapter.spineItemId === highlight.spineItemId,
@@ -535,25 +491,14 @@ export function ReaderNotes({
         top: 0,
       })),
     ].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
-  }, [
-    entries,
-    resolvedHighlights,
-    pagination.highlightAnchorPages,
-    pagination.status,
-    chapters,
-  ]);
+  }, [entries, resolvedHighlights, pagination.highlightAnchorPages, pagination.status, chapters]);
   const filtering = kindFilter !== "all" || colorFilter.length > 0;
   // While filters are set, the phone notebook keeps the tallest list height it
   // has had, so the filter controls stay under the finger.
   const [filterHeight, setFilterHeight] = useState<number | null>(null);
   const holdListHeight = useCallback((active: boolean) => {
     setFilterHeight((height) =>
-      active
-        ? Math.max(
-            height ?? 0,
-            list.current?.getBoundingClientRect().height ?? 0,
-          )
-        : null,
+      active ? Math.max(height ?? 0, list.current?.getBoundingClientRect().height ?? 0) : null,
     );
   }, []);
   const changeKindFilter = useCallback(
@@ -578,17 +523,14 @@ export function ReaderNotes({
             (kindFilter === "highlights"
               ? entry.kind === "highlight"
               : entry.kind !== "highlight")) &&
-          (!colorFilter.length ||
-            colorFilter.includes(entry.quote?.color as HighlightColor)),
+          (!colorFilter.length || colorFilter.includes(entry.quote?.color as HighlightColor)),
       ),
     [notebookEntries, kindFilter, colorFilter],
   );
 
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   // Content width inside the island's 1 px border, 10 px from each edge.
-  const [islandWidth, setIslandWidth] = useState(() =>
-    Math.min(window.innerWidth - 22, 520),
-  );
+  const [islandWidth, setIslandWidth] = useState(() => Math.min(window.innerWidth - 22, 520));
   useEffect(() => {
     if (desktop) return;
     const update = () => setIslandWidth(Math.min(window.innerWidth - 22, 520));
@@ -609,13 +551,7 @@ export function ReaderNotes({
     // oxlint-disable-next-line react/set-state-in-effect -- Yield the sheet to the active annotation after the reader changes mode.
     setNotice(null);
     if (composing) onActiveChange(false);
-  }, [
-    desktop,
-    annotationIdentity,
-    composing,
-    onActiveChange,
-    onReturnToReading,
-  ]);
+  }, [desktop, annotationIdentity, composing, onActiveChange, onReturnToReading]);
   const composer = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const sidebarInput = useRef<HTMLTextAreaElement>(null);
@@ -633,9 +569,7 @@ export function ReaderNotes({
    * body, which scrolls them once the sheet is at full height. */
   const scrollerOf = useCallback(
     (container: HTMLElement) =>
-      (embeddedNotebook &&
-        container.closest<HTMLElement>("[data-detent-body]")) ||
-      container,
+      (embeddedNotebook && container.closest<HTMLElement>("[data-detent-body]")) || container,
     [embeddedNotebook],
   );
 
@@ -664,14 +598,10 @@ export function ReaderNotes({
     const container = list.current;
     if (!retained || !container) return;
     const scroller = scrollerOf(container);
-    const row = container.querySelector<HTMLElement>(
-      `[data-note-id="${retained.id}"]`,
-    );
+    const row = container.querySelector<HTMLElement>(`[data-note-id="${retained.id}"]`);
     if (row)
       scroller.scrollTop +=
-        row.getBoundingClientRect().top -
-        scroller.getBoundingClientRect().top -
-        retained.offset;
+        row.getBoundingClientRect().top - scroller.getBoundingClientRect().top - retained.offset;
     retainedEntry.current = null;
   }, [order, scrollerOf]);
 
@@ -687,14 +617,9 @@ export function ReaderNotes({
     const viewport = window.visualViewport;
     if (!tracksKeyboard || !element || !viewport) return;
     const update = () => {
-      const inset = Math.max(
-        0,
-        window.innerHeight - viewport.height - viewport.offsetTop,
-      );
+      const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
       element.style.bottom = `${inset}px`;
-      setKeyboardOpen(
-        viewport.scale === 1 && window.innerHeight - viewport.height > 100,
-      );
+      setKeyboardOpen(viewport.scale === 1 && window.innerHeight - viewport.height > 100);
     };
     update();
     viewport.addEventListener("resize", update);
@@ -728,30 +653,14 @@ export function ReaderNotes({
     }
     const write = opensToWrite.current;
     opensToWrite.current = false;
-    if (write || deviceClass() === "desktop")
-      sidebarInput.current?.focus({ preventScroll: true });
+    if (write || deviceClass() === "desktop") sidebarInput.current?.focus({ preventScroll: true });
   }, [desktop, open, notebook]);
 
   const pauseEdit = notes.pauseEdit;
   useEffect(() => {
-    if (
-      !desktop ||
-      (open && notebook) ||
-      !notes.editingId ||
-      notes.saving ||
-      notes.error
-    )
-      return;
+    if (!desktop || (open && notebook) || !notes.editingId || notes.saving || notes.error) return;
     void pauseEdit().catch(() => {});
-  }, [
-    desktop,
-    open,
-    notebook,
-    notes.editingId,
-    notes.saving,
-    notes.error,
-    pauseEdit,
-  ]);
+  }, [desktop, open, notebook, notes.editingId, notes.saving, notes.error, pauseEdit]);
 
   const flush = notes.flush;
   const close = useCallback(() => {
@@ -772,22 +681,23 @@ export function ReaderNotes({
     keyboard: jotDock === "system" ? "system" : "auto",
   });
   // Without an on-screen keyboard the entries stay in view under the field.
-  const dockEntriesShown =
-    dock.mode === "panel" || (dock.mode === "keyboard" && dock.bare);
+  const dockEntriesShown = dock.mode === "panel" || (dock.mode === "keyboard" && dock.bare);
   // The entries are drawn when they are first shown, so Jot opens at once.
   const [dockEntriesDrawn, setDockEntriesDrawn] = useState(false);
   if (dockEntriesShown && !dockEntriesDrawn) setDockEntriesDrawn(true);
   if (!dock.present && dockEntriesDrawn) setDockEntriesDrawn(false);
   /** The entries took the keyboard's place at some point of this visit. */
   const dockPanelVisited = useRef(false);
-  useLayoutEffect(()=>{if (dock.mode === "panel") dockPanelVisited.current = true;
-  else if (!dock.present) dockPanelVisited.current = false;},[dock.mode,dock.present]);
+  useLayoutEffect(() => {
+    if (dock.mode === "panel") dockPanelVisited.current = true;
+    else if (!dock.present) dockPanelVisited.current = false;
+  }, [dock.mode, dock.present]);
   // The chrome stays away until the dock has gone, as it does for the
   // island, which may have a notice to show after it.
   const dockPresent = dock.present;
   const islandShown = useRef(false);
   useLayoutEffect(() => {
-  islandShown.current = islandState !== "none";
+    islandShown.current = islandState !== "none";
   });
   useLayoutEffect(() => {
     if (!docked) return;
@@ -885,9 +795,7 @@ export function ReaderNotes({
       // Called once the note is back: the Undo pill turns into a check.
       return () =>
         setNotice((current) =>
-          current?.key === key
-            ? { key: key + 1, label: "Note restored" }
-            : current,
+          current?.key === key ? { key: key + 1, label: "Note restored" } : current,
         );
     });
   }
@@ -909,14 +817,7 @@ export function ReaderNotes({
       if (!embeddedNotebook) onActiveChange(true);
       (notebook ? sidebarInput : input).current?.focus();
     },
-    [
-      editNote,
-      notebook,
-      onActiveChange,
-      desktop,
-      embeddedNotebook,
-      mobileAnnotation,
-    ],
+    [editNote, notebook, onActiveChange, desktop, embeddedNotebook, mobileAnnotation],
   );
 
   // By time, a sheet lists the newest first, under its field at the top;
@@ -925,8 +826,7 @@ export function ReaderNotes({
     // The phone stream builds its own rows. Only the sidebar and keyboard
     // dock need the full list of cards below.
     if (!desktop && !dockEntriesDrawn) return [];
-    if (order === "time")
-      return embedded ? [...shownEntries].reverse() : shownEntries;
+    if (order === "time") return embedded ? [...shownEntries].reverse() : shownEntries;
     return [...shownEntries].sort(
       (a, b) =>
         a.chapterIndex - b.chapterIndex ||
@@ -948,10 +848,7 @@ export function ReaderNotes({
     },
     [order],
   );
-  const entryById = useMemo(
-    () => new Map(entries.map((entry) => [entry.id, entry])),
-    [entries],
-  );
+  const entryById = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries]);
   const captureCurrentTarget = useCallback(
     () => resolver.capture(pagination.spread),
     [resolver, pagination.spread],
@@ -972,8 +869,7 @@ export function ReaderNotes({
     if (!listOpen || !container) return;
     const opened = !previous.notebook;
     const added = entries.find(
-      (entry) =>
-        !previous.ids.has(entry.id) && !restoredEntries.current.has(entry.id),
+      (entry) => !previous.ids.has(entry.id) && !restoredEntries.current.has(entry.id),
     );
     if (!opened && !added) return;
     const scroller = scrollerOf(container);
@@ -1004,16 +900,12 @@ export function ReaderNotes({
         return;
       }
       const chapter =
-        orderedEntries.find(
-          (entry) => entry.chapterIndex >= currentChapterIndex,
-        )?.chapterIndex ?? orderedEntries.at(-1)?.chapterIndex;
-      const heading = container.querySelector<HTMLElement>(
-        `[data-notebook-group="${chapter}"]`,
-      );
+        orderedEntries.find((entry) => entry.chapterIndex >= currentChapterIndex)?.chapterIndex ??
+        orderedEntries.at(-1)?.chapterIndex;
+      const heading = container.querySelector<HTMLElement>(`[data-notebook-group="${chapter}"]`);
       // The first chapter opens at the top, so a pull down moves the sheet.
       const first = container.querySelector("[data-notebook-group]");
-      scroller.scrollTop =
-        heading && heading !== first ? offset(heading) - padding : 0;
+      scroller.scrollTop = heading && heading !== first ? offset(heading) - padding : 0;
     };
     place();
     // A sheet's body is placed again once it has its height and its bar's
@@ -1031,9 +923,7 @@ export function ReaderNotes({
     embedded,
   ]);
   const marginEntries = entries.filter(
-    (entry) =>
-      entry.location.page >= location.page &&
-      entry.location.page <= margin.location.page,
+    (entry) => entry.location.page >= location.page && entry.location.page <= margin.location.page,
   );
   // One margin geometry for the editor, saved comments, and the count. It
   // stays in the page margin and never covers the text column.
@@ -1061,9 +951,7 @@ export function ReaderNotes({
         aria-label={editingInComposer ? "Save changes" : "Save note"}
         aria-hidden={!hasDraftText}
         tabIndex={hasDraftText ? 0 : -1}
-        disabled={
-          !notes.ready || notes.saving || !hasDraftText || inlineEditing
-        }
+        disabled={!notes.ready || notes.saving || !hasDraftText || inlineEditing}
         onPointerDown={(event) => event.preventDefault()}
         // A tap on iOS is also a mouse press, and that press would take
         // the field's focus, and the keyboard, before the click.
@@ -1077,9 +965,7 @@ export function ReaderNotes({
     const quoteRow = quote && (
       <div
         className={
-          island
-            ? "mx-2.5 mt-1.5 mb-1 flex items-start gap-2"
-            : "mx-3 mt-1 flex items-center gap-2"
+          island ? "mx-2.5 mt-1.5 mb-1 flex items-start gap-2" : "mx-3 mt-1 flex items-center gap-2"
         }
         data-testid="note-quote"
       >
@@ -1192,10 +1078,7 @@ export function ReaderNotes({
         <>
           <div className="min-w-0 flex-1">
             {error}
-            <div
-              data-note-input-surface
-              className="keyboard-dock-glass min-w-0 rounded-[20px] p-1"
-            >
+            <div data-note-input-surface className="keyboard-dock-glass min-w-0 rounded-[20px] p-1">
               {editingInComposer && (
                 <div
                   data-note-edit-strip
@@ -1234,15 +1117,9 @@ export function ReaderNotes({
           <button
             type="button"
             aria-label={
-              hasDraftText
-                ? editingInComposer
-                  ? "Save changes"
-                  : "Save note"
-                : "Close note field"
+              hasDraftText ? (editingInComposer ? "Save changes" : "Save note") : "Close note field"
             }
-            disabled={
-              hasDraftText && (!notes.ready || notes.saving || inlineEditing)
-            }
+            disabled={hasDraftText && (!notes.ready || notes.saving || inlineEditing)}
             // A tap on iOS is also a mouse press, and that press would take
             // the field's focus, and the keyboard, before the click.
             onPointerDown={(event) => event.preventDefault()}
@@ -1288,11 +1165,7 @@ export function ReaderNotes({
         <div
           data-note-compose-row
           inert={inlineEditing}
-          className={
-            desktop
-              ? `flex items-end ${inlineEditing ? "opacity-45" : ""}`
-              : undefined
-          }
+          className={desktop ? `flex items-end ${inlineEditing ? "opacity-45" : ""}` : undefined}
         >
           <div
             data-note-input-surface
@@ -1304,9 +1177,7 @@ export function ReaderNotes({
           >
             {quoteRow}
             {/* The phone sheet keeps an internal send slot. Desktop reserves space outside the field. */}
-            <div
-              className={`relative flex items-end gap-1 ${desktop ? "px-3" : "pr-10 pl-2"}`}
-            >
+            <div className={`relative flex items-end gap-1 ${desktop ? "px-3" : "pr-10 pl-2"}`}>
               {field}
               {!desktop && sendButton}
             </div>
@@ -1330,16 +1201,12 @@ export function ReaderNotes({
         // In a detent sheet the entries flow in the sheet, which scrolls
         // them once it is at full height.
         className={
-          embedded && !dockPanel
-            ? "flex flex-col"
-            : "flex min-h-0 flex-1 flex-col overflow-hidden"
+          embedded && !dockPanel ? "flex flex-col" : "flex min-h-0 flex-1 flex-col overflow-hidden"
         }
       >
         {/* A sheet has no title row, and its filters and entries show what
             it holds: there the line is for a screen reader. */}
-        <header
-          className={embedded ? "sr-only" : "flex items-center gap-3 px-4 py-2"}
-        >
+        <header className={embedded ? "sr-only" : "flex items-center gap-3 px-4 py-2"}>
           <h2 className="flex flex-1 items-center gap-2 text-sm font-medium">
             <span className={embedded ? "sr-only" : undefined}>Notebook</span>{" "}
             <span className="font-numeric text-[13px] font-normal text-muted-foreground tabular-nums">
@@ -1352,11 +1219,7 @@ export function ReaderNotes({
           </h2>
           {/* In a sheet the order waits in the sheet's bar, by the field. */}
           {!embedded && (
-            <NotebookOrderMenu
-              order={order}
-              onChange={changeOrder}
-              className="size-8"
-            />
+            <NotebookOrderMenu order={order} onChange={changeOrder} className="size-8" />
           )}
         </header>
         {/* A sheet pins them in its bar, under the field. */}
@@ -1382,10 +1245,7 @@ export function ReaderNotes({
             dockPanel
               ? undefined
               : {
-                  minHeight:
-                    !desktop && filterHeight
-                      ? filterHeight
-                      : "min(9rem, 24dvh)",
+                  minHeight: !desktop && filterHeight ? filterHeight : "min(9rem, 24dvh)",
                 }
           }
         >
@@ -1414,14 +1274,13 @@ export function ReaderNotes({
               transition={{ ...MOTION.enter, delay: reduceMotion ? 0 : 0.16 }}
               className="absolute inset-x-4 top-4 px-4 py-10 text-center font-serif text-lg text-muted-foreground"
             >
-              Write your first note {embedded ? "above" : "below"}. Your
-              thoughts and saved quotes will appear here.
+              Write your first note {embedded ? "above" : "below"}. Your thoughts and saved quotes
+              will appear here.
             </motion.p>
           )}
           <AnimatePresence key={order} initial={false}>
             {orderedEntries.flatMap((entry, index) => [
-              ...(index === 0 ||
-              groupLabel(orderedEntries[index - 1]) !== groupLabel(entry)
+              ...(index === 0 || groupLabel(orderedEntries[index - 1]) !== groupLabel(entry)
                 ? [
                     <motion.div
                       key={`heading:${order}:${order === "chapter" ? entry.chapterIndex : new Date(entry.createdAt).toDateString()}`}
@@ -1446,9 +1305,7 @@ export function ReaderNotes({
                         duration: reduceMotion ? 0 : 0.18,
                         ease: MOTION.enter.ease,
                       }}
-                      data-notebook-group={
-                        order === "chapter" ? entry.chapterIndex : undefined
-                      }
+                      data-notebook-group={order === "chapter" ? entry.chapterIndex : undefined}
                       className="overflow-hidden"
                     >
                       <h3 className="mb-2 px-1 text-xs font-medium text-muted-foreground">
@@ -1493,17 +1350,13 @@ export function ReaderNotes({
                     canEdit={false}
                     editing={false}
                     onEdit={() => {}}
-                    onDelete={() =>
-                      deleteEntry({ kind: "highlight", id: entry.id })
-                    }
+                    onDelete={() => deleteEntry({ kind: "highlight", id: entry.id })}
                   >
                     <HighlightBody
                       text={entry.highlight.selectedText}
                       color={entry.highlight.color}
                       location={`${order === "time" ? `${entry.location.chapter} · ` : ""}${
-                        entry.location.page
-                          ? `p. ${entry.location.page}`
-                          : "Location unavailable"
+                        entry.location.page ? `p. ${entry.location.page}` : "Location unavailable"
                       }`}
                       createdAt={entry.createdAt}
                       onSelect={() => {
@@ -1541,10 +1394,8 @@ export function ReaderNotes({
                       (() => {
                         const parent = entryById.get(entry.replyToNoteId);
                         const deleted = !parent;
-                        const preview =
-                          parent?.text ?? entry.replyPreview ?? "";
-                        const replyPage =
-                          parent?.location.page || entry.replyToPage || null;
+                        const preview = parent?.text ?? entry.replyPreview ?? "";
+                        const replyPage = parent?.location.page || entry.replyToPage || null;
                         return (
                           <button
                             type="button"
@@ -1552,10 +1403,9 @@ export function ReaderNotes({
                             onClick={(event) => {
                               event.stopPropagation();
                               if (deleted) return;
-                              const row =
-                                list.current?.querySelector<HTMLElement>(
-                                  `[data-note-id="${CSS.escape(entry.replyToNoteId!)}"]`,
-                                );
+                              const row = list.current?.querySelector<HTMLElement>(
+                                `[data-note-id="${CSS.escape(entry.replyToNoteId!)}"]`,
+                              );
                               row?.scrollIntoView({
                                 block: "center",
                                 behavior: reduceMotion ? "auto" : "smooth",
@@ -1563,9 +1413,7 @@ export function ReaderNotes({
                             }}
                             className={cn(
                               "mb-2 flex w-full items-center gap-2 rounded-lg bg-foreground/[0.045] px-2.5 py-1.5 text-left text-xs",
-                              deleted
-                                ? "cursor-default opacity-75"
-                                : "hover:bg-foreground/[0.08]",
+                              deleted ? "cursor-default opacity-75" : "hover:bg-foreground/[0.08]",
                             )}
                           >
                             <span
@@ -1583,9 +1431,7 @@ export function ReaderNotes({
                                       : "Note"}
                                 </span>
                               </span>
-                              <span className="block truncate text-foreground/80">
-                                {preview}
-                              </span>
+                              <span className="block truncate text-foreground/80">{preview}</span>
                             </span>
                           </button>
                         );
@@ -1598,8 +1444,7 @@ export function ReaderNotes({
                               value: notes.draft?.content ?? "",
                               saving: notes.saving,
                               onChange: (value) => {
-                                if (notes.draft)
-                                  notes.change(value, notes.draft.target);
+                                if (notes.draft) notes.change(value, notes.draft.target);
                               },
                               onSave: notes.send,
                               onCancel: () => {
@@ -1618,9 +1463,7 @@ export function ReaderNotes({
                             close();
                           }}
                         >
-                          {order === "time"
-                            ? `${entry.location.chapter} · `
-                            : ""}
+                          {order === "time" ? `${entry.location.chapter} · ` : ""}
                           {entry.location.page
                             ? `p. ${entry.location.page}`
                             : "Location unavailable"}
@@ -1720,9 +1563,7 @@ export function ReaderNotes({
           bar={
             // Telegram's measures: 8 px from the edges and from the tray
             // below, 6 px between the field and its button.
-            <div className="flex items-end gap-1.5 p-2">
-              {renderNoteInput("dock")}
-            </div>
+            <div className="flex items-end gap-1.5 p-2">{renderNoteInput("dock")}</div>
           }
           panel={
             // The Notebook's sheet has the entries while it is open.
@@ -1756,10 +1597,7 @@ export function ReaderNotes({
               ? (marginEntries[0]?.top ?? commentPosition.top)
               : Math.max(
                   80,
-                  Math.min(
-                    marginEntries[0]?.top ?? commentPosition.top,
-                    window.innerHeight - 220,
-                  ),
+                  Math.min(marginEntries[0]?.top ?? commentPosition.top, window.innerHeight - 220),
                 ),
           }}
         >
@@ -1801,11 +1639,7 @@ export function ReaderNotes({
                 </button>
               )}
           {desktop && open && marginRail && (
-            <div
-              ref={composer}
-              data-note-composer
-              className={marginEntries.length ? "mt-2" : ""}
-            >
+            <div ref={composer} data-note-composer className={marginEntries.length ? "mt-2" : ""}>
               {renderNoteInput("margin")}
             </div>
           )}
@@ -1850,27 +1684,15 @@ export function ReaderNotes({
                   islandDock === "top"
                     ? { paddingTop: "max(env(safe-area-inset-top), 14px)" }
                     : {
-                        paddingBottom: keyboardOpen
-                          ? 8
-                          : "max(env(safe-area-inset-bottom), 14px)",
+                        paddingBottom: keyboardOpen ? 8 : "max(env(safe-area-inset-bottom), 14px)",
                       }
                 }
               >
                 <IslandSurface
                   layerKey={islandState}
                   // A deleted note dissolves into its Undo.
-                  exit={
-                    islandState === "notice" && notice?.undo
-                      ? "dissolve"
-                      : "fade"
-                  }
-                  radius={
-                    islandState === "tools"
-                      ? 26
-                      : islandState === "notice"
-                        ? 22
-                        : 24
-                  }
+                  exit={islandState === "notice" && notice?.undo ? "dissolve" : "fade"}
+                  radius={islandState === "tools" ? 26 : islandState === "notice" ? 22 : 24}
                 >
                   {islandState === "tools" && mobileAnnotation && (
                     <IslandTools
@@ -1880,32 +1702,24 @@ export function ReaderNotes({
                       onNote={() => void noteOnPassage()}
                     />
                   )}
-                  {islandState === "note" &&
-                    annotationNote &&
-                    mobileAnnotation && (
-                      <IslandNote
-                        width={islandWidth}
-                        text={annotationNote.content}
-                        meta={noteMeta(
-                          entries.find(
-                            (entry) => entry.id === annotationNote.id,
-                          )?.location.page ?? 0,
-                          annotationNote.createdAt,
-                        )}
-                        copyText={mobileAnnotation.copyText}
-                        onEdit={() => void startEdit(annotationNote.id)}
-                        onDelete={() => deleteFromIsland(annotationNote.id)}
-                        onShowTools={() => setToolsRequested(true)}
-                        onClose={() => mobileAnnotation?.close()}
-                      />
-                    )}
+                  {islandState === "note" && annotationNote && mobileAnnotation && (
+                    <IslandNote
+                      width={islandWidth}
+                      text={annotationNote.content}
+                      meta={noteMeta(
+                        entries.find((entry) => entry.id === annotationNote.id)?.location.page ?? 0,
+                        annotationNote.createdAt,
+                      )}
+                      copyText={mobileAnnotation.copyText}
+                      onEdit={() => void startEdit(annotationNote.id)}
+                      onDelete={() => deleteFromIsland(annotationNote.id)}
+                      onShowTools={() => setToolsRequested(true)}
+                      onClose={() => mobileAnnotation?.close()}
+                    />
+                  )}
                   {islandState === "compose" && renderNoteInput("island")}
                   {islandState === "notice" && notice && (
-                    <IslandNotice
-                      key={notice.key}
-                      notice={notice}
-                      onUndo={() => notice.undo?.()}
-                    />
+                    <IslandNotice key={notice.key} notice={notice} onUndo={() => notice.undo?.()} />
                   )}
                 </IslandSurface>
               </div>

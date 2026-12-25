@@ -1,9 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  downloadFiles,
-  encodeFrameHeader,
-  FILE_BATCH_TYPE,
-} from "../src/index";
+import { downloadFiles, encodeFrameHeader, FILE_BATCH_TYPE } from "../src/index";
 
 const id = (n: number) => `xxh64:${n.toString(16).padStart(16, "0")}`;
 const bytesOf = (n: number) => new TextEncoder().encode(`file ${n}`);

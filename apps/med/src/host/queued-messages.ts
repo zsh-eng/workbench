@@ -136,7 +136,7 @@ export function createQueuedMessages(options: {
     /** Waits until no delivery to the session runs, as when its runner's
      * last change has had its effect. */
     async settled(reviewId: string, sessionId: string) {
-      for (let running; (running = watched.get(key(reviewId, sessionId))?.running()); )
+      for (let running; (running = watched.get(key(reviewId, sessionId))?.running());)
         await running;
     },
     stop() {

@@ -36,9 +36,7 @@ type StoredFiles = Map<string, { body: Buffer; contentType: string }>;
 async function routeFiles(context: BrowserContext, stored: StoredFiles) {
   await context.route("**/api/files/*", async (route) => {
     const request = route.request();
-    const id = decodeURIComponent(
-      new URL(request.url()).pathname.split("/").at(-1)!,
-    );
+    const id = decodeURIComponent(new URL(request.url()).pathname.split("/").at(-1)!);
     if (request.method() === "PUT") {
       const body = request.postDataBuffer()!;
       const contentType = request.headers()["content-type"]!;
@@ -54,8 +52,7 @@ async function routeFiles(context: BrowserContext, stored: StoredFiles) {
       return;
     }
     const file = stored.get(id);
-    if (!file)
-      return route.fulfill({ status: 404, json: { error: "No file" } });
+    if (!file) return route.fulfill({ status: 404, json: { error: "No file" } });
     await route.fulfill({ body: file.body, contentType: file.contentType });
   });
 }
@@ -63,9 +60,7 @@ async function routeFiles(context: BrowserContext, stored: StoredFiles) {
 /** Opens Contents in the desktop Reader tools and waits for its entries. */
 async function openContents(page: Page) {
   await page.mouse.move(200, 10);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   const tools = page.getByRole("complementary", {
     name: "Reader tools",
     exact: true,
@@ -100,9 +95,9 @@ test("a book with a huge table of contents imports, syncs, and opens whole on an
     buffer: Buffer.from(epub.bytes),
   });
   await landArrival(page, await waitForArrival(page));
-  await expect(
-    page.getByRole("heading", { name: shape.title, exact: true }),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: shape.title, exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
   const bookId = await page.evaluate(async () => {
     const { syncV2Db } = await import("/src/lib/sync-v2/db.ts");
     return (await syncV2Db.books.toArray())[0]!.id as string;
@@ -111,13 +106,9 @@ test("a book with a huge table of contents imports, syncs, and opens whole on an
   const menu = await openAccountMenu(page);
   await menu.getByRole("menuitem", { name: /^Sync now:/ }).click();
   const key = JSON.stringify(["books", bookId]);
-  await expect
-    .poll(() => remote.pushed.some((change) => change.key === key))
-    .toBe(true);
+  await expect.poll(() => remote.pushed.some((change) => change.key === key)).toBe(true);
   const pushedBook = remote.pushed.find((change) => change.key === key)!;
-  expect(Buffer.byteLength(pushedBook.value)).toBeLessThanOrEqual(
-    MAX_SYNC_VALUE_BYTES,
-  );
+  expect(Buffer.byteLength(pushedBook.value)).toBeLessThanOrEqual(MAX_SYNC_VALUE_BYTES);
   await expect.poll(() => stored.size).toBe(2); // The EPUB and its cover.
 
   await page.goto(`/reader/${bookId}`);
@@ -137,9 +128,7 @@ test("a book with a huge table of contents imports, syncs, and opens whole on an
     await otherPage.goto("/");
     const otherMenu = await openAccountMenu(otherPage);
     await otherMenu.getByRole("menuitem", { name: /^Sync now:/ }).click();
-    await expect(
-      otherPage.getByRole("heading", { name: shape.title, exact: true }),
-    ).toBeVisible();
+    await expect(otherPage.getByRole("heading", { name: shape.title, exact: true })).toBeVisible();
 
     await otherPage.goto(`/reader/${bookId}`);
     await waitForReaderReady(otherPage);

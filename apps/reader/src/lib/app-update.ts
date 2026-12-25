@@ -15,9 +15,7 @@ export const AWAY_FOR_CHECK_MS = 15 * 60_000;
 export const LAUNCH_MS = 5_000;
 
 export function isReadingPath(pathname: string): boolean {
-  return (
-    pathname.startsWith("/reader/") || pathname.startsWith("/debug/reader/")
-  );
+  return pathname.startsWith("/reader/") || pathname.startsWith("/debug/reader/");
 }
 
 export interface UpdateMomentContext {
@@ -33,8 +31,7 @@ export interface UpdateMomentContext {
  * started away from a book. Everything else waits for `updateMoment`.
  */
 export function updatePolicy(context: UpdateMomentContext): "now" | "wait" {
-  if (context.pageAgeMs < LAUNCH_MS && !isReadingPath(context.pathname))
-    return "now";
+  if (context.pageAgeMs < LAUNCH_MS && !isReadingPath(context.pathname)) return "now";
   return "wait";
 }
 
@@ -56,11 +53,7 @@ export function updateMoment(
     // Another tab switched: this page runs old code on the new files, so
     // the first moment away from a book reloads it.
     if (update.takenOver) return "apply";
-    if (
-      event.type === "visible" &&
-      event.awayMs >= AWAY_FOR_UPDATE_MS &&
-      !context.busy
-    )
+    if (event.type === "visible" && event.awayMs >= AWAY_FOR_UPDATE_MS && !context.busy)
       return "apply";
   }
   if (
@@ -96,8 +89,7 @@ let instance: AppUpdate | null = null;
 const startListeners = new Set<() => void>();
 
 function shouldRegister(): boolean {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator))
-    return false;
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
   // Sync Lab clients and isolated design frames never register a worker.
   if (getLabRuntime()) return false;
   return !window.location.pathname.startsWith("/design/frame/");
@@ -106,9 +98,7 @@ function shouldRegister(): boolean {
 /** Waits for the page to finish loading, as Workbox's registration does. */
 function afterLoad(): Promise<void> {
   if (document.readyState === "complete") return Promise.resolve();
-  return new Promise((resolve) =>
-    window.addEventListener("load", () => resolve(), { once: true }),
-  );
+  return new Promise((resolve) => window.addEventListener("load", () => resolve(), { once: true }));
 }
 
 /**
@@ -116,9 +106,7 @@ function afterLoad(): Promise<void> {
  * worker waits after it installs; `updatePolicy` and `updateMoment` decide
  * when it takes over.
  */
-export function startAppUpdate(options: {
-  onOfflineReady?: () => void;
-}): AppUpdate | null {
+export function startAppUpdate(options: { onOfflineReady?: () => void }): AppUpdate | null {
   if (instance) return instance;
   if (!shouldRegister()) return null;
   const container = navigator.serviceWorker;
@@ -126,10 +114,10 @@ export function startAppUpdate(options: {
     container,
     async register() {
       await afterLoad();
-      return container.register(
-        import.meta.env.DEV ? "/dev-sw.js?dev-sw" : "/sw.js",
-        { scope: "/", type: "classic" },
-      );
+      return container.register(import.meta.env.DEV ? "/dev-sw.js?dev-sw" : "/sw.js", {
+        scope: "/",
+        type: "classic",
+      });
     },
     policy: () => updatePolicy(updateContext()),
     readManifest: async () => {

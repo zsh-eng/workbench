@@ -25,8 +25,7 @@ export interface ArcticSessionValue {
 }
 
 const toSwift = (ms: number) => (ms - SWIFT_EPOCH_MS) / 1000;
-const fromSwift = (seconds: number) =>
-  Math.round(seconds * 1000 + SWIFT_EPOCH_MS);
+const fromSwift = (seconds: number) => Math.round(seconds * 1000 + SWIFT_EPOCH_MS);
 
 /**
  * The phone's bytes for a session: its five keys in sorted order, so both
@@ -49,10 +48,7 @@ export function encodeArcticSession(session: ActivitySession): string | null {
  * A phone or web record as a session, or null when it cannot be read. The
  * phone's format has no device and no end; `id` stands in for a missing one.
  */
-export function decodeArcticSession(
-  value: string,
-  id: string,
-): ActivitySession<null> | null {
+export function decodeArcticSession(value: string, id: string): ActivitySession<null> | null {
   let record: Partial<Record<keyof ArcticSessionValue, unknown>>;
   try {
     record = JSON.parse(value);
@@ -78,9 +74,7 @@ export function decodeArcticSession(
     device: null,
     startedAt: fromSwift(startedAt),
     lastActiveAt: fromSwift(
-      typeof updatedAt === "number" && Number.isFinite(updatedAt)
-        ? updatedAt
-        : startedAt,
+      typeof updatedAt === "number" && Number.isFinite(updatedAt) ? updatedAt : startedAt,
     ),
     endedAt: null,
     activeMs: Math.round(seconds * 1000),

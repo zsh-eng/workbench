@@ -13,9 +13,7 @@ export async function coverPng(url: string): Promise<Uint8Array<ArrayBuffer>> {
   canvas.width = 400;
   canvas.height = Math.round((400 * image.naturalHeight) / image.naturalWidth);
   canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise<Blob | null>((resolve) =>
-    canvas.toBlob(resolve, "image/png"),
-  );
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   return new Uint8Array(await blob!.arrayBuffer());
 }
 

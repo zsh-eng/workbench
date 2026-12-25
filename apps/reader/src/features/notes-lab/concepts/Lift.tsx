@@ -4,12 +4,7 @@ import { HIGHLIGHT_COLORS } from "@/lib/highlight-constants";
 import { cn } from "@/lib/utils";
 import { FauxKeyboard, useLabScreen, useSampleSelection } from "../frames";
 import { NotebookPanel, splitQuote, type JournalOrder } from "../JournalList";
-import {
-  CURRENT_CHAPTER,
-  CURRENT_PAGE,
-  PARAGRAPHS,
-  seedNotes,
-} from "../lab-content";
+import { CURRENT_CHAPTER, CURRENT_PAGE, PARAGRAPHS, seedNotes } from "../lab-content";
 import {
   colorVar,
   EASE,
@@ -23,14 +18,7 @@ import {
   type LocalRect,
 } from "../lab-model";
 import { LabPage, type PageMark } from "../LabPage";
-import {
-  Kbd,
-  LabToast,
-  NotebookButton,
-  ReaderSurface,
-  SelectionPill,
-  Swatch,
-} from "../lab-ui";
+import { Kbd, LabToast, NotebookButton, ReaderSurface, SelectionPill, Swatch } from "../lab-ui";
 
 interface LiftState {
   selection: LabSelection;
@@ -63,11 +51,7 @@ export function Lift() {
   const inFlight = useRef(false);
   // Reduced motion keeps the focus change but drops travel: no lift, no flight.
   const reduced = useReducedMotionConfig();
-  const geometry = useMarkGeometry(
-    screen,
-    selection ? "pending" : null,
-    selection,
-  );
+  const geometry = useMarkGeometry(screen, selection ? "pending" : null, selection);
   useSampleSelection((sample) => {
     if (lift) return;
     setNotebook(false);
@@ -77,10 +61,8 @@ export function Lift() {
   const marks: PageMark[] = notes
     .filter((note) => note.range && note.range.end > note.range.start)
     .map((note) => ({ id: note.id, ...note.range!, color: note.color }));
-  if (selection)
-    marks.push({ id: "pending", color: "pending", ...selection.range });
-  if (lift)
-    marks.push({ id: "lifted", color: "pending", ...lift.selection.range });
+  if (selection) marks.push({ id: "pending", color: "pending", ...selection.range });
+  if (lift) marks.push({ id: "lifted", color: "pending", ...lift.selection.range });
 
   function highlight(color: LabColor) {
     if (!selection) return;
@@ -110,29 +92,12 @@ export function Lift() {
   }
 
   function save() {
-    if (
-      !lift ||
-      !text.trim() ||
-      !card.current ||
-      !button.current ||
-      !screen.current
-    )
-      return;
-    const cardRect = toLocal(
-      card.current.getBoundingClientRect(),
-      screen.current,
-    );
-    const buttonRect = toLocal(
-      button.current.getBoundingClientRect(),
-      screen.current,
-    );
+    if (!lift || !text.trim() || !card.current || !button.current || !screen.current) return;
+    const cardRect = toLocal(card.current.getBoundingClientRect(), screen.current);
+    const buttonRect = toLocal(button.current.getBoundingClientRect(), screen.current);
     setFlight({
-      x:
-        buttonRect.x + buttonRect.width / 2 - (cardRect.x + cardRect.width / 2),
-      y:
-        buttonRect.y +
-        buttonRect.height / 2 -
-        (cardRect.y + cardRect.height / 2),
+      x: buttonRect.x + buttonRect.width / 2 - (cardRect.x + cardRect.width / 2),
+      y: buttonRect.y + buttonRect.height / 2 - (cardRect.y + cardRect.height / 2),
     });
     inFlight.current = true;
     if (reduced) {
@@ -159,8 +124,7 @@ export function Lift() {
   }
 
   const open = lift?.phase === "open";
-  const ghostRect =
-    lift?.phase === "return" || !target || !open ? lift?.origin : target;
+  const ghostRect = lift?.phase === "return" || !target || !open ? lift?.origin : target;
 
   function putBack() {
     if (!lift) return;
@@ -201,8 +165,7 @@ export function Lift() {
         transition={{ duration: 0.5, ease: EASE }}
         onPointerDown={(event) => {
           if ((event.target as HTMLElement).closest("[role=toolbar]")) return;
-          if (selection && !(event.target as HTMLElement).closest("mark"))
-            setSelection(null);
+          if (selection && !(event.target as HTMLElement).closest("mark")) setSelection(null);
         }}
       >
         <ReaderSurface topRight={notebookButton}>
@@ -221,10 +184,7 @@ export function Lift() {
         </ReaderSurface>
       </motion.div>
       {phone && (
-        <div
-          className="absolute right-2 z-20"
-          style={{ top: "calc(var(--safe-top) - 2px)" }}
-        >
+        <div className="absolute right-2 z-20" style={{ top: "calc(var(--safe-top) - 2px)" }}>
           {notebookButton}
         </div>
       )}
@@ -241,11 +201,7 @@ export function Lift() {
 
       <AnimatePresence>
         {selection && geometry && !lift && (
-          <SelectionPill
-            anchor={geometry.box}
-            onColor={highlight}
-            onNote={startLift}
-          />
+          <SelectionPill anchor={geometry.box} onColor={highlight} onNote={startLift} />
         )}
       </AnimatePresence>
 
@@ -466,10 +422,7 @@ function LiftCard({
         className="mt-3 block w-full resize-none bg-transparent px-1 text-[16px] leading-[1.5] text-foreground outline-none placeholder:text-muted-foreground"
       />
       <div className="mt-2 flex items-center gap-2">
-        {[
-          ...HIGHLIGHT_COLORS.map(({ name }) => name),
-          "invisible" as const,
-        ].map((value) => (
+        {[...HIGHLIGHT_COLORS.map(({ name }) => name), "invisible" as const].map((value) => (
           <Swatch
             key={value}
             color={value}

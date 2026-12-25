@@ -1,11 +1,7 @@
 import { registerLabDrain } from "@/features/sync-lab/runtime";
 import { updateCurrentDeviceReadingSession } from "@/lib/db";
 import type { ResolvedSpread, SpreadIntent } from "@/lib/pagination-v2";
-import {
-  READER_GAP_MS,
-  toReaderSession,
-  type ReaderPosition,
-} from "@workbench/activity-time";
+import { READER_GAP_MS, toReaderSession, type ReaderPosition } from "@workbench/activity-time";
 import { useActivityTracker } from "@workbench/activity-time/react";
 import { deviceClass } from "@workbench/elements/size-class";
 import { useEffect, useState } from "react";
@@ -28,19 +24,11 @@ export function shouldTrackReadingSessionIntent(intent: SpreadIntent): boolean {
 }
 
 /** Page turns, jumps and history moves are the reader's own actions. */
-export function shouldRecordReadingSessionActivity(
-  intent: SpreadIntent,
-): boolean {
-  return (
-    intent.kind === "linear" ||
-    intent.kind === "jump" ||
-    intent.kind === "history"
-  );
+export function shouldRecordReadingSessionActivity(intent: SpreadIntent): boolean {
+  return intent.kind === "linear" || intent.kind === "jump" || intent.kind === "history";
 }
 
-export function readerSessionPosition(
-  location: ReaderLocation,
-): ReaderPosition {
+export function readerSessionPosition(location: ReaderLocation): ReaderPosition {
   return {
     spineIndex: location.chapterIndex,
     progress: toChapterProgressPercent(location),
@@ -76,9 +64,7 @@ export function useReaderReadingSession({
     app: "reader",
     gapMs: readerSessionGapMs,
     persist: async (session) => {
-      await updateCurrentDeviceReadingSession(
-        toReaderSession(session, readerInstanceId),
-      );
+      await updateCurrentDeviceReadingSession(toReaderSession(session, readerInstanceId));
     },
     onError: (error) => {
       console.error("Failed to save reading session:", error);
@@ -94,17 +80,10 @@ export function useReaderReadingSession({
 
   useEffect(() => {
     const location = scrollLocation ?? readerLocationFromSpread(spread);
-    if (
-      !bookId ||
-      !location ||
-      !shouldTrackReadingSessionIntent(location.intent)
-    ) {
+    if (!bookId || !location || !shouldTrackReadingSessionIntent(location.intent)) {
       return;
     }
-    tracker.begin(
-      { kind: "book", id: bookId },
-      { position: readerSessionPosition(location) },
-    );
+    tracker.begin({ kind: "book", id: bookId }, { position: readerSessionPosition(location) });
     if (shouldRecordReadingSessionActivity(location.intent)) tracker.input();
   }, [bookId, spread, scrollLocation, tracker]);
 

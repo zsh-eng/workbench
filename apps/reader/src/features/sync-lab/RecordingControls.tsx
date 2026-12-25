@@ -18,10 +18,7 @@ export function RecordingControls({
   onRecordingChange: (recording: boolean) => void;
   load: (plan: PlaybackPlan, play: boolean) => void;
 }) {
-  const view = useSyncExternalStore(
-    controller.subscribe,
-    controller.getSnapshot,
-  );
+  const view = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [recorder] = useState(() => new LabRecorder(controller));
   const [recordings, setRecordings] = useState<LabRecording[]>([]);
   const [name, setName] = useState("My sync sequence");
@@ -29,9 +26,7 @@ export function RecordingControls({
   useEffect(() => () => recorder.dispose(), [recorder]);
   const ready =
     view.clients.length > 0 &&
-    view.clients.every(
-      (client) => client.endpoint && !client.busy && !client.autoSync,
-    );
+    view.clients.every((client) => client.endpoint && !client.busy && !client.autoSync);
   return (
     <section className="lab-panel">
       <header className="lab-panel-heading">

@@ -45,16 +45,9 @@ const sentenceSegmenter =
     ? new Intl.Segmenter(undefined, { granularity: "sentence" })
     : null;
 
-const collapse = (text: string) =>
-  text
-    .replace(/[­​]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+const collapse = (text: string) => text.replace(/[­​]/g, "").replace(/\s+/g, " ").trim();
 
-function blockAt(
-  blocks: readonly TextBlockRange[],
-  offset: number,
-): TextBlockRange | null {
+function blockAt(blocks: readonly TextBlockRange[], offset: number): TextBlockRange | null {
   let low = 0;
   let high = blocks.length - 1;
   let found: TextBlockRange | null = null;
@@ -69,10 +62,7 @@ function blockAt(
 }
 
 /** Sentence spans of one block, trimmed, in canonical offsets. */
-function sentencesOf(
-  fullText: string,
-  block: TextBlockRange,
-): { start: number; end: number }[] {
+function sentencesOf(fullText: string, block: TextBlockRange): { start: number; end: number }[] {
   // Source line wraps are spaces to a reader; a sentence segmenter would
   // break at each one. Replacing them keeps every offset in place.
   const text = fullText.slice(block.start, block.end).replace(/\s/g, " ");
@@ -172,11 +162,7 @@ export function findPageBreakContinuation({
   );
   if (!sentence) return null;
   const blockStart = firstNonSpace(fullText, block.start, block.end);
-  const start = capBackward(
-    fullText,
-    Math.max(sentence.start, blockStart),
-    previous,
-  );
+  const start = capBackward(fullText, Math.max(sentence.start, blockStart), previous);
   const beyond = fullText.slice(start, previous);
   return {
     edge,

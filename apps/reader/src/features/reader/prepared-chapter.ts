@@ -5,10 +5,7 @@ import {
   type PreparedBlock,
 } from "@/lib/pagination-v2";
 
-const preparedCache = new WeakMap<
-  Block[],
-  { key: string; prepared: PreparedBlock[] }
->();
+const preparedCache = new WeakMap<Block[], { key: string; prepared: PreparedBlock[] }>();
 
 /**
  * A chapter's blocks prepared for a font setup, kept while the chapter's

@@ -1,12 +1,6 @@
 import { getBookFile } from "@/lib/db";
-import {
-  cleanupResourceUrls,
-  getDeferredEpubImagePath,
-} from "@/lib/epub-resource-utils";
-import {
-  endReaderTraceSpan,
-  startReaderTraceSpan,
-} from "@/lib/reader-performance-trace";
+import { cleanupResourceUrls, getDeferredEpubImagePath } from "@/lib/epub-resource-utils";
+import { endReaderTraceSpan, startReaderTraceSpan } from "@/lib/reader-performance-trace";
 import {
   createContext,
   useCallback,
@@ -23,9 +17,7 @@ interface DeferredEpubImageStore {
   loadUrl: (resourcePath: string) => Promise<string | null>;
 }
 
-const DeferredEpubImageContext = createContext<DeferredEpubImageStore | null>(
-  null,
-);
+const DeferredEpubImageContext = createContext<DeferredEpubImageStore | null>(null);
 
 interface DeferredEpubImageProviderProps {
   bookId?: string;
@@ -45,9 +37,7 @@ export function DeferredEpubImageProvider({
   children,
 }: DeferredEpubImageProviderProps) {
   const objectUrlsRef = useRef<Map<string, string>>(new Map());
-  const pendingLoadsRef = useRef<Map<string, Promise<string | null>>>(
-    new Map(),
-  );
+  const pendingLoadsRef = useRef<Map<string, Promise<string | null>>>(new Map());
   const disposedRef = useRef(false);
 
   const getUrl = useCallback((resourcePath: string): string | null => {
@@ -67,19 +57,13 @@ export function DeferredEpubImageProvider({
       }
 
       const loadPromise = (async () => {
-        const resourceLoadSpan = startReaderTraceSpan(
-          "epub-image-resource-load",
-          "assets",
-          { resourcePath },
-        );
-        const fileReadSpan = startReaderTraceSpan(
-          "epub-image-file-read",
-          "storage",
-          {
-            resourcePath,
-            source: loadResource ? "custom-loader" : "indexed-db",
-          },
-        );
+        const resourceLoadSpan = startReaderTraceSpan("epub-image-resource-load", "assets", {
+          resourcePath,
+        });
+        const fileReadSpan = startReaderTraceSpan("epub-image-file-read", "storage", {
+          resourcePath,
+          source: loadResource ? "custom-loader" : "indexed-db",
+        });
         let resourceBlob: Blob | null = null;
 
         try {
@@ -120,11 +104,9 @@ export function DeferredEpubImageProvider({
           return existingUrl;
         }
 
-        const objectUrlSpan = startReaderTraceSpan(
-          "epub-image-object-url-create",
-          "assets",
-          { resourcePath },
-        );
+        const objectUrlSpan = startReaderTraceSpan("epub-image-object-url-create", "assets", {
+          resourcePath,
+        });
         const objectUrl = URL.createObjectURL(resourceBlob);
         endReaderTraceSpan(objectUrlSpan, { sizeBytes: resourceBlob.size });
         if (disposedRef.current) {
@@ -182,9 +164,7 @@ export function DeferredEpubImageProvider({
   );
 
   return (
-    <DeferredEpubImageContext.Provider value={store}>
-      {children}
-    </DeferredEpubImageContext.Provider>
+    <DeferredEpubImageContext.Provider value={store}>{children}</DeferredEpubImageContext.Provider>
   );
 }
 
@@ -198,13 +178,10 @@ export function useDeferredEpubImage(src: string) {
   } | null>(null);
 
   if (resourcePath && !deferredStore) {
-    throw new Error(
-      "Deferred EPUB images must be rendered within DeferredEpubImageProvider.",
-    );
+    throw new Error("Deferred EPUB images must be rendered within DeferredEpubImageProvider.");
   }
 
-  const cachedSrc =
-    resourcePath && deferredStore ? deferredStore.getUrl(resourcePath) : null;
+  const cachedSrc = resourcePath && deferredStore ? deferredStore.getUrl(resourcePath) : null;
   const resourceLoadSettled = loadedSrc?.resourcePath === resourcePath;
   const resolvedSrc = resourcePath
     ? (cachedSrc ?? (resourceLoadSettled ? loadedSrc.src : null))

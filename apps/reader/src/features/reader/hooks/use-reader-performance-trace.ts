@@ -16,9 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReaderSessionStatus } from "./use-reader-session";
 
 /** Starts a fallback trace for direct reader URLs and browser restores. */
-export function useReaderPerformanceTraceRoute(
-  bookId: string | undefined,
-): void {
+export function useReaderPerformanceTraceRoute(bookId: string | undefined): void {
   const recordingActive = useReaderTraceRecordingActive();
   const deferredInterruptRef = useRef<number | null>(null);
 
@@ -172,10 +170,7 @@ export function useReaderPerformanceTraceLifecycle(options: {
     if (!bookId || status !== "ready") return;
 
     markReaderTraceOnce("first-spread-dom-committed", "reveal");
-    const frameSpan = startReaderTraceSpan(
-      "first-spread-commit-to-painted-frame",
-      "reveal",
-    );
+    const frameSpan = startReaderTraceSpan("first-spread-commit-to-painted-frame", "reveal");
     let secondFrameId: number | null = null;
     const firstFrameId = requestAnimationFrame(() => {
       secondFrameId = requestAnimationFrame(() => {
@@ -237,8 +232,7 @@ export function DisplayReadyCommitProbe({
       startPerformanceMs: renderStartedAtMs,
       endPerformanceMs: committedAtMs,
       details: {
-        durationMs:
-          Math.round((committedAtMs - renderStartedAtMs) * 10) / 10,
+        durationMs: Math.round((committedAtMs - renderStartedAtMs) * 10) / 10,
         paginationStatus: initialStatus.paginationStatus,
         readerStatus: initialStatus.readerStatus,
       },

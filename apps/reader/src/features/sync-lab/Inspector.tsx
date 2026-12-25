@@ -44,10 +44,7 @@ export function RecordInspector({ view }: { view: LabView }) {
   const selectedServer = serverRows.find(({ row }) => row.id === id);
   const serverRow = selectedServer?.row;
   return (
-    <section
-      className="lab-panel lab-record-panel"
-      aria-label="Record inspector"
-    >
+    <section className="lab-panel lab-record-panel" aria-label="Record inspector">
       <header className="lab-panel-heading">
         <select
           aria-label="Record table"
@@ -89,27 +86,19 @@ export function RecordInspector({ view }: { view: LabView }) {
             <header>
               <strong>Server</strong>
               <span>
-                {selectedServer
-                  ? `sequence ${selectedServer.record.serverSeq}`
-                  : "Absent"}
+                {selectedServer ? `sequence ${selectedServer.record.serverSeq}` : "Absent"}
               </span>
             </header>
             {selectedServer && (
               <p className="lab-hint">
-                HLC {selectedServer.record.hlc.wallTimeMs}:
-                {selectedServer.record.hlc.counter}
+                HLC {selectedServer.record.hlc.wallTimeMs}:{selectedServer.record.hlc.counter}
               </p>
             )}
-            <pre>
-              {serverRow ? JSON.stringify(serverRow, null, 2) : "Absent"}
-            </pre>
+            <pre>{serverRow ? JSON.stringify(serverRow, null, 2) : "Absent"}</pre>
           </div>
           {view.clients.map((client) => {
-            const row = client.inspection?.rows[table]?.find(
-              (row) => row.id === id,
-            );
-            const matches =
-              !!row && !!serverRow && canonical(row) === canonical(serverRow);
+            const row = client.inspection?.rows[table]?.find((row) => row.id === id);
+            const matches = !!row && !!serverRow && canonical(row) === canonical(serverRow);
             return (
               <div className="lab-record-value" key={client.id}>
                 <header>
@@ -133,13 +122,7 @@ export function RecordInspector({ view }: { view: LabView }) {
     </section>
   );
 }
-export function FileInspector({
-  view,
-  bookId,
-}: {
-  view: LabView;
-  bookId: string;
-}) {
+export function FileInspector({ view, bookId }: { view: LabView; bookId: string }) {
   const record = view.server.records.find((record) => {
     const [table, id] = decodeSyncKey(record.key);
     return table === "books" && id === bookId;
@@ -150,9 +133,7 @@ export function FileInspector({
   return (
     <section className="lab-panel lab-file-panel">
       <header className="lab-panel-heading">
-        <span className="lab-pill">
-          {view.server.files.length} server files
-        </span>
+        <span className="lab-pill">{view.server.files.length} server files</span>
       </header>
       <div className="lab-file-grid">
         <div>
@@ -178,13 +159,7 @@ export function FileInspector({
     </section>
   );
 }
-export function EventTimeline({
-  view,
-  clear,
-}: {
-  view: LabView;
-  clear: () => void;
-}) {
+export function EventTimeline({ view, clear }: { view: LabView; clear: () => void }) {
   const [filter, setFilter] = useState("");
   const [clientId, setClientId] = useState("all");
   const names = new Map(view.clients.map((client) => [client.id, client.name]));
@@ -265,21 +240,15 @@ const EventRow = memo(function EventRow({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>
-        <time>
-          {new Date(event.time).toLocaleTimeString("en-GB", { hour12: false })}
-        </time>
+        <time>{new Date(event.time).toLocaleTimeString("en-GB", { hour12: false })}</time>
         <span className="lab-event-client">{clientName}</span>
-        <span className={event.kind.includes("error") ? "lab-error" : ""}>
-          {event.summary}
-        </span>
+        <span className={event.kind.includes("error") ? "lab-error" : ""}>{event.summary}</span>
         <span className="lab-event-kind">{event.kind}</span>
       </summary>
       {open && (
         <>
           {event.key && <code>{event.key}</code>}
-          {event.detail !== undefined && (
-            <pre>{JSON.stringify(event.detail, null, 2)}</pre>
-          )}
+          {event.detail !== undefined && <pre>{JSON.stringify(event.detail, null, 2)}</pre>}
         </>
       )}
     </details>

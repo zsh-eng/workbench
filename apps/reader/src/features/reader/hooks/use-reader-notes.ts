@@ -49,18 +49,11 @@ export function useReaderNotes(bookId: string) {
       .catch(() => {})
       .then(async () => {
         if (!snapshot.editId) await beginNoteDraft(bookId, snapshot.target);
-        await saveNoteDraft(
-          snapshot.editId ?? id,
-          snapshot.content,
-          snapshot.target,
-        );
+        await saveNoteDraft(snapshot.editId ?? id, snapshot.content, snapshot.target);
       });
     writing.current = work;
     void work.catch(() => {
-      if (mounted.current)
-        setError(
-          "Couldn’t save the draft. Try again before leaving this book.",
-        );
+      if (mounted.current) setError("Couldn’t save the draft. Try again before leaving this book.");
     });
     return work;
   }, [bookId, id]);
@@ -71,7 +64,7 @@ export function useReaderNotes(bookId: string) {
   );
   const flushRef = useRef(flush);
   useLayoutEffect(() => {
-  flushRef.current = flush;
+    flushRef.current = flush;
   });
   useEffect(() => {
     mounted.current = true;
@@ -87,10 +80,7 @@ export function useReaderNotes(bookId: string) {
         setReady(true);
       })
       .catch(() => {
-        if (active)
-          setError(
-            "Couldn’t restore the draft. Reopen this book to try again.",
-          );
+        if (active) setError("Couldn’t restore the draft. Reopen this book to try again.");
       });
     const flushOnHide = () => {
       if (document.visibilityState === "hidden" && !submitting.current)
@@ -107,9 +97,7 @@ export function useReaderNotes(bookId: string) {
 
   function change(content: string, target: NoteTarget) {
     if (!ready || submitting.current) return;
-    const value = current.current?.editId
-      ? { ...current.current, content }
-      : { content, target };
+    const value = current.current?.editId ? { ...current.current, content } : { content, target };
     current.current = value;
     setDraft(value);
     setError("");
@@ -150,9 +138,7 @@ export function useReaderNotes(bookId: string) {
         return true;
       } catch {
         if (mounted.current)
-          setError(
-            "Couldn’t open this note for editing. Your draft is still here.",
-          );
+          setError("Couldn’t open this note for editing. Your draft is still here.");
         return false;
       } finally {
         submitting.current = false;
@@ -235,8 +221,7 @@ export function useReaderNotes(bookId: string) {
   }
 
   async function send(onSaved?: (noteId: string) => void) {
-    if (!ready || submitting.current || !current.current?.content.trim())
-      return false;
+    if (!ready || submitting.current || !current.current?.content.trim()) return false;
     submitting.current = true;
     setSaving(true);
     setError("");

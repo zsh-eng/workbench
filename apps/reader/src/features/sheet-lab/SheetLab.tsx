@@ -1,7 +1,4 @@
-import {
-  DetentSheet,
-  useDetentSheetActions,
-} from "@/components/ui/detent-sheet";
+import { DetentSheet, useDetentSheetActions } from "@/components/ui/detent-sheet";
 import { Switch } from "@/components/ui/switch";
 import { MEDIUM_DETENT } from "@/features/reader/ReaderDetentSheets";
 import { MOTION } from "@/lib/motion";
@@ -17,7 +14,8 @@ import {
   createContext,
   useContext,
   useEffect,
-  useLayoutEffect, useRef,
+  useLayoutEffect,
+  useRef,
   useState,
   type MouseEvent,
   type ReactNode,
@@ -46,8 +44,7 @@ const SCENARIOS: { id: ScenarioId; title: string; description: string }[] = [
   {
     id: "fixed",
     title: "Fixed detent",
-    description:
-      "Rests at medium while its content grows and shrinks: the top edge holds.",
+    description: "Rests at medium while its content grows and shrinks: the top edge holds.",
   },
   {
     id: "rows",
@@ -58,14 +55,12 @@ const SCENARIOS: { id: ScenarioId; title: string; description: string }[] = [
   {
     id: "long",
     title: "Long list",
-    description:
-      "At medium a swipe moves the sheet; at full height the list scrolls.",
+    description: "At medium a swipe moves the sheet; at full height the list scrolls.",
   },
   {
     id: "nested",
     title: "Nested scrollers",
-    description:
-      "A sideways row and a box that scrolls on its own, inside a sheet with detents.",
+    description: "A sideways row and a box that scrolls on its own, inside a sheet with detents.",
   },
   {
     id: "keyboard",
@@ -76,8 +71,7 @@ const SCENARIOS: { id: ScenarioId; title: string; description: string }[] = [
   {
     id: "moving",
     title: "Changes mid-move",
-    description:
-      "A new detent, or new content, while the sheet is still moving.",
+    description: "A new detent, or new content, while the sheet is still moving.",
   },
   {
     id: "flick",
@@ -146,12 +140,7 @@ function Pill({
   disabled?: boolean;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      className={PILL}
-    >
+    <button type="button" onClick={onClick} disabled={disabled} className={PILL}>
       {children}
     </button>
   );
@@ -197,8 +186,8 @@ function Sections({ ids }: { ids: number[] }) {
           className="flow-root overflow-hidden"
         >
           <div className="mx-4 mb-2 rounded-2xl bg-secondary px-4 py-3 text-[14px] leading-6">
-            Section {id}. Words that take a few lines, so the sheet has
-            something to fit: the quick brown fox jumps over the lazy dog.
+            Section {id}. Words that take a few lines, so the sheet has something to fit: the quick
+            brown fox jumps over the lazy dog.
           </div>
         </motion.section>
       ))}
@@ -208,9 +197,7 @@ function Sections({ ids }: { ids: number[] }) {
 
 function useSections(initial: number) {
   const next = useRef(initial + 1);
-  const [ids, setIds] = useState(() =>
-    Array.from({ length: initial }, (_, index) => index + 1),
-  );
+  const [ids, setIds] = useState(() => Array.from({ length: initial }, (_, index) => index + 1));
   return {
     ids,
     add: () => setIds((current) => [...current, next.current++]),
@@ -265,23 +252,18 @@ const ROW_TEXT = [
 ];
 
 function RowsScenario() {
-  const [rows, setRows] = useState(() =>
-    ROW_TEXT.map((text, index) => ({ id: index + 1, text })),
+  const [rows, setRows] = useState(() => ROW_TEXT.map((text, index) => ({ id: index + 1, text })));
+  const [removed, setRemoved] = useState<{ row: { id: number; text: string }; index: number }[][]>(
+    [],
   );
-  const [removed, setRemoved] = useState<
-    { row: { id: number; text: string }; index: number }[][]
-  >([]);
   const rowMotion = useRowMotion();
   const restored = useRef(new Set<number>());
   const current = useRef(rows);
   useLayoutEffect(() => {
-  current.current = rows;
+    current.current = rows;
   });
   const timers = useRef<number[]>([]);
-  useEffect(
-    () => () => timers.current.forEach((timer) => window.clearTimeout(timer)),
-    [],
-  );
+  useEffect(() => () => timers.current.forEach((timer) => window.clearTimeout(timer)), []);
   // Each removal has its own Undo, as in the Notebook.
   const removeFirst = () => {
     const [row, ...rest] = current.current;
@@ -383,10 +365,7 @@ function NestedScenario() {
         <DetentPills />
       </Controls>
       <div data-detent-scroll="" className="min-h-0 flex-1 overflow-y-auto">
-        <div
-          data-lab-sideways=""
-          className="mb-3 flex snap-x gap-2 overflow-x-auto px-4 pb-1"
-        >
+        <div data-lab-sideways="" className="mb-3 flex snap-x gap-2 overflow-x-auto px-4 pb-1">
           {Array.from({ length: 12 }, (_, index) => (
             <div
               key={index}
@@ -483,8 +462,8 @@ function FlickScenario({ onClose }: { onClose: () => void }) {
         <Pill onClick={onClose}>Close</Pill>
       </Controls>
       <p className="px-4 pb-3 text-[14px] text-muted-foreground">
-        Throw the sheet down. A quick flick closes it from either height; a slow
-        drag that ends above halfway returns it.
+        Throw the sheet down. A quick flick closes it from either height; a slow drag that ends
+        above halfway returns it.
       </p>
       <div data-detent-scroll="" className="min-h-0 flex-1 overflow-y-auto">
         <Rows count={16} />
@@ -500,10 +479,9 @@ function ShapeScenario() {
         <DetentPills small />
       </Controls>
       <p className="px-4 pb-3 text-[14px] leading-6 text-muted-foreground">
-        Below full height the sheet floats 8 px in from the sides and the
-        bottom, its bottom corners following the screen's. Between medium and
-        full height it widens to meet the edges. The readout above shows the
-        inset and the corner.
+        Below full height the sheet floats 8 px in from the sides and the bottom, its bottom corners
+        following the screen's. Between medium and full height it widens to meet the edges. The
+        readout above shows the inset and the corner.
       </p>
       <div data-detent-scroll="" className="min-h-0 flex-1 overflow-y-auto">
         <Rows count={12} />
@@ -525,14 +503,8 @@ function windowReadout() {
     screen: `${screen.width}×${screen.height}`,
     density: String(Math.round(devicePixelRatio * 1000) / 1000),
     widthClass: widthClass(),
-    heightClass: isCompactHeight()
-      ? "compact"
-      : innerHeight >= 900
-        ? "expanded"
-        : "medium",
-    device: { phone: "phone", tablet: "tablet", desktop: "no touch" }[
-      deviceClass()
-    ],
+    heightClass: isCompactHeight() ? "compact" : innerHeight >= 900 ? "expanded" : "medium",
+    device: { phone: "phone", tablet: "tablet", desktop: "no touch" }[deviceClass()],
     sheets: tabletSheets() ? "form" : "phone",
   };
 }
@@ -617,25 +589,18 @@ function Readout() {
       const shape = overlay.dataset.sheetShape ?? "";
       const style = getComputedStyle(overlay);
       const float = parseFloat(style.getPropertyValue("--detent-sheet-float"));
-      const largest = parseFloat(
-        style.getPropertyValue("--detent-sheet-inset"),
-      );
-      const inset =
-        (Number.isFinite(largest) ? largest : 8) *
-        (Number.isFinite(float) ? float : 1);
+      const largest = parseFloat(style.getPropertyValue("--detent-sheet-inset"));
+      const inset = (Number.isFinite(largest) ? largest : 8) * (Number.isFinite(float) ? float : 1);
       // "phone", or an iPad's "form" layout, centred or on the bottom edge.
       const layout = `${overlay.dataset.sheetLayout ?? "phone"}${overlay.dataset.position === "center" ? " centred" : ""}`;
-      const corner = parseFloat(
-        style.getPropertyValue("--detent-sheet-corner"),
-      );
+      const corner = parseFloat(style.getPropertyValue("--detent-sheet-corner"));
       const detent = overlay.dataset.detent ?? "between";
       const atRest = detent.startsWith("detent") || detent === "full";
       if (part === "touch" && !atRest) {
         performance.mark("kit:drag:start", { startTime: touchAt });
         part = "drag";
       } else if (atRest && part !== "touch") {
-        if (part === "open" || part === "drag")
-          performance.mark(`kit:${part}:end`);
+        if (part === "open" || part === "drag") performance.mark(`kit:${part}:end`);
         part = "rest";
       }
       const text = [
@@ -721,9 +686,7 @@ export function SheetLab() {
   const [upper, setUpper] = useState(false);
   const [reduce, setReduce] = useState(params.get("reduce") === "1");
   useForcedReducedMotion(reduce);
-  const [systemReduce] = useState(
-    () => matchMedia("(prefers-reduced-motion: reduce)").matches,
-  );
+  const [systemReduce] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
 
   const show = (id: ScenarioId | null) => {
     setOpen(id);
@@ -758,9 +721,8 @@ export function SheetLab() {
               <h1 className="text-2xl font-bold tracking-tight">Sheet Lab</h1>
             </header>
             <p className="mb-5 text-sm text-muted-foreground">
-              Each case opens a sheet with its own controls. The bar at the top
-              reads the sheet: its top edge, where it rests, its height state,
-              its shape and the keyboard.
+              Each case opens a sheet with its own controls. The bar at the top reads the sheet: its
+              top edge, where it rests, its height state, its shape and the keyboard.
             </p>
             <label className="mb-6 flex items-center justify-between gap-4 rounded-2xl border border-border px-4 py-3">
               <span>
@@ -769,11 +731,7 @@ export function SheetLab() {
                   Every move is instant, after the same waits.
                 </span>
               </span>
-              <Switch
-                aria-label="Reduce motion"
-                checked={reduce}
-                onCheckedChange={setReduce}
-              />
+              <Switch aria-label="Reduce motion" checked={reduce} onCheckedChange={setReduce} />
             </label>
             <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
               {SCENARIOS.map((scenario) => (
@@ -784,9 +742,7 @@ export function SheetLab() {
                     onClick={() => show(scenario.id)}
                     className="block w-full px-4 py-3.5 text-left outline-none transition-colors hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.05]"
                   >
-                    <span className="block text-sm font-medium">
-                      {scenario.title}
-                    </span>
+                    <span className="block text-sm font-medium">{scenario.title}</span>
                     <span className="mt-0.5 block text-xs text-muted-foreground">
                       {scenario.description}
                     </span>
@@ -825,10 +781,7 @@ export function SheetLab() {
               <Pill onClick={() => setUpper(true)}>Open a sheet over this</Pill>
               <DetentPills />
             </Controls>
-            <div
-              data-detent-scroll=""
-              className="min-h-0 flex-1 overflow-y-auto"
-            >
+            <div data-detent-scroll="" className="min-h-0 flex-1 overflow-y-auto">
               <Rows count={16} label="Lower row" />
             </div>
           </DetentSheet>
@@ -844,10 +797,7 @@ export function SheetLab() {
             <Controls>
               <DetentPills />
             </Controls>
-            <div
-              data-detent-scroll=""
-              className="min-h-0 flex-1 overflow-y-auto"
-            >
+            <div data-detent-scroll="" className="min-h-0 flex-1 overflow-y-auto">
               <Rows count={16} label="Upper row" />
             </div>
           </DetentSheet>

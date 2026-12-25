@@ -16,16 +16,9 @@ export function ReadingStatusChangeMessage({
 }) {
   return (
     <>
-      Changed{" "}
-      {previousStatus ? (
-        <strong>{READING_STATUS_LABELS[previousStatus]}</strong>
-      ) : (
-        "status"
-      )}{" "}
+      Changed {previousStatus ? <strong>{READING_STATUS_LABELS[previousStatus]}</strong> : "status"}{" "}
       to <strong>{READING_STATUS_LABELS[status]}</strong>.
-      {bookId && status === "finished" && (
-        <RatingStars bookId={bookId} compact />
-      )}
+      {bookId && status === "finished" && <RatingStars bookId={bookId} compact />}
     </>
   );
 }

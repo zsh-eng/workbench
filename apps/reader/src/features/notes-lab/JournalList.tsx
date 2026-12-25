@@ -71,9 +71,7 @@ function groupNotes(notes: LabNote[], order: JournalOrder): Group[] {
 
 /** Strips one leading quotation mark so it can hang in the margin. */
 export function splitQuote(quote: string) {
-  return quote.startsWith("“")
-    ? { mark: "“", body: quote.slice(1) }
-    : { mark: "“", body: quote };
+  return quote.startsWith("“") ? { mark: "“", body: quote.slice(1) } : { mark: "“", body: quote };
 }
 
 /** A quote set like marked print: a low highlighter stroke under the words. */
@@ -251,9 +249,7 @@ function JournalEntry({
         <span className="font-numeric tabular-nums">p. {note.page}</span>
         <span aria-hidden>·</span>
         <span className="truncate">
-          {showChapter
-            ? chapterOf(note.chapter).title
-            : relativeDay(note.createdAt)}
+          {showChapter ? chapterOf(note.chapter).title : relativeDay(note.createdAt)}
         </span>
         <span className="ml-auto flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100">
           {onOpen && (
@@ -345,9 +341,7 @@ export function NotebookPanel({
                 ? "inset-x-0 bottom-0 h-[78%] rounded-t-[30px]"
                 : "top-3 right-3 bottom-3 w-[400px] origin-top-right rounded-[28px]",
             )}
-            initial={
-              phone ? { y: "100%" } : { opacity: 0, scale: 0.6, x: 20, y: -20 }
-            }
+            initial={phone ? { y: "100%" } : { opacity: 0, scale: 0.6, x: 20, y: -20 }}
             animate={phone ? { y: 0 } : { opacity: 1, scale: 1, x: 0, y: 0 }}
             exit={
               phone
@@ -360,13 +354,9 @@ export function NotebookPanel({
                     transition: { duration: 0.18 },
                   }
             }
-            transition={
-              phone ? { duration: 0.46, ease: EASE_SHEET } : SPRING_SOFT
-            }
+            transition={phone ? { duration: 0.46, ease: EASE_SHEET } : SPRING_SOFT}
           >
-            {phone && (
-              <span className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />
-            )}
+            {phone && <span className="mx-auto mt-2 h-1 w-9 shrink-0 rounded-full bg-border" />}
             <header className="flex items-center gap-2 px-5 pt-3 pb-1">
               <h2 className="flex flex-1 items-baseline gap-2 text-[15px] font-semibold">
                 Notebook
@@ -390,9 +380,7 @@ export function NotebookPanel({
                         className="absolute inset-0 rounded-full bg-background shadow-sm"
                       />
                     )}
-                    <span className="relative">
-                      {value === "book" ? "In order" : "Recent"}
-                    </span>
+                    <span className="relative">{value === "book" ? "In order" : "Recent"}</span>
                   </button>
                 ))}
               </div>

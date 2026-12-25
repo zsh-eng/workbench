@@ -81,9 +81,7 @@ export function coalesceQueuedCommands(
   return result;
 }
 
-export function getCommandPriority(
-  command: PaginationCommand,
-): PaginationJobPriority {
+export function getCommandPriority(command: PaginationCommand): PaginationJobPriority {
   if (
     NAVIGATION_COMMANDS.has(command.type) ||
     command.type === "updateSpreadConfig" ||

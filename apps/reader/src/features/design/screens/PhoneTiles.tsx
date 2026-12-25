@@ -92,12 +92,7 @@ function RunOffTile({
       className="flex max-h-[620px] flex-col gap-9 px-6 pt-6 md:px-7 md:pt-7 xl:max-h-none"
     >
       <TileHead label={label}>
-        <Switch
-          label={label}
-          value={state.id}
-          options={states}
-          onChange={choose}
-        />
+        <Switch label={label} value={state.id} options={states} onChange={choose} />
       </TileHead>
       <div className="flex min-h-0 items-start">
         <StageScreen frame={frame} state={state} title={title} />

@@ -3,11 +3,7 @@
  */
 
 import { describe, test, expect, beforeEach } from "vite-plus/test";
-import {
-  getTextOffset,
-  findRangeByTextOffset,
-  verifyRangeText,
-} from "../src/offsets";
+import { getTextOffset, findRangeByTextOffset, verifyRangeText } from "../src/offsets";
 
 /**
  * Helper to create a DOM container from HTML string
@@ -142,16 +138,8 @@ describe("round-trip: getTextOffset <-> findRangeByTextOffset", () => {
     expect(originalRange.toString()).toBe("world");
 
     // Get offsets from the range
-    const start = getTextOffset(
-      container,
-      originalRange.startContainer,
-      originalRange.startOffset,
-    );
-    const end = getTextOffset(
-      container,
-      originalRange.endContainer,
-      originalRange.endOffset,
-    );
+    const start = getTextOffset(container, originalRange.startContainer, originalRange.startOffset);
+    const end = getTextOffset(container, originalRange.endContainer, originalRange.endOffset);
 
     expect(start).toBe(6);
     expect(end).toBe(11);
@@ -174,20 +162,12 @@ describe("round-trip: getTextOffset <-> findRangeByTextOffset", () => {
     const searchText = "paragraph with nest";
     const startIdx = text.indexOf(searchText);
 
-    const range = findRangeByTextOffset(
-      container,
-      startIdx,
-      startIdx + searchText.length,
-    )!;
+    const range = findRangeByTextOffset(container, startIdx, startIdx + searchText.length)!;
 
     expect(range.toString()).toBe(searchText);
 
     // Round-trip
-    const start = getTextOffset(
-      container,
-      range.startContainer,
-      range.startOffset,
-    );
+    const start = getTextOffset(container, range.startContainer, range.startOffset);
     const end = getTextOffset(container, range.endContainer, range.endOffset);
     const restored = findRangeByTextOffset(container, start, end)!;
 

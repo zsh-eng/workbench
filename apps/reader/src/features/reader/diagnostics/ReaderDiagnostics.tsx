@@ -20,10 +20,7 @@ import {
   loadBaseChapterContent,
   type ReaderDecoratedChapterArtifact,
 } from "../data/chapter-content-pipeline";
-import {
-  buildPaginationConfig,
-  buildSpreadConfig,
-} from "../hooks/use-reader-core";
+import { buildPaginationConfig, buildSpreadConfig } from "../hooks/use-reader-core";
 import { usePagination } from "@/lib/pagination-v2";
 import type {
   PaginationDiagnostics,
@@ -109,15 +106,10 @@ interface ReaderDiagnosticsHarness {
     chapterCount: number;
   }>;
   waitForReady: (options?: { timeoutMs?: number }) => Promise<void>;
-  goToPage: (
-    page: number,
-    options?: { timeoutMs?: number },
-  ) => Promise<ReaderPageDebugDump>;
+  goToPage: (page: number, options?: { timeoutMs?: number }) => Promise<ReaderPageDebugDump>;
   dumpCurrentPage: () => ReaderPageDebugDump;
   validateCurrentPage: () => ReaderPageDebugValidationResult;
-  scanPages: (
-    options?: ReaderDiagnosticScanOptions,
-  ) => Promise<ReaderDiagnosticScanResult>;
+  scanPages: (options?: ReaderDiagnosticScanOptions) => Promise<ReaderDiagnosticScanResult>;
   scanChapter: (
     options: { chapterIndex: number } & ReaderDiagnosticScanOptions,
   ) => Promise<ReaderDiagnosticScanResult>;
@@ -140,15 +132,11 @@ const DIAGNOSTIC_JUMP_INTENT: SpreadIntent = {
   source: "scrubber",
 };
 
-function getReaderDiagnosticProfileSettings(
-  profile: ReaderDiagnosticProfile,
-): ReaderSettings {
+function getReaderDiagnosticProfileSettings(profile: ReaderDiagnosticProfile): ReaderSettings {
   return profile.settings;
 }
 
-async function resolveEpubBytes(
-  bytes: DiagnosticEpubBytes,
-): Promise<Uint8Array> {
+async function resolveEpubBytes(bytes: DiagnosticEpubBytes): Promise<Uint8Array> {
   if (bytes instanceof Uint8Array) return bytes;
   if (bytes instanceof ArrayBuffer) return new Uint8Array(bytes);
   if (bytes instanceof Blob) return new Uint8Array(await bytes.arrayBuffer());
@@ -169,9 +157,7 @@ async function buildDiagnosticReaderSource(
   const sourceFileId = await computeFileId(file);
   const { book, files } = await parseEPUB(file, { sourceFileId });
   const chapterEntries = buildChapterEntries(book);
-  const filesByPath = new Map(
-    files.map((bookFile) => [bookFile.path, bookFile]),
-  );
+  const filesByPath = new Map(files.map((bookFile) => [bookFile.path, bookFile]));
   const artifactsByChapter = new Map<number, ReaderDecoratedChapterArtifact>();
   const chapterBuildTimings: DiagnosticChapterBuildTiming[] = [];
   const tablesMode = getReaderTablesMode();
@@ -179,9 +165,7 @@ async function buildDiagnosticReaderSource(
   for (const chapter of chapterEntries) {
     const chapterFile = filesByPath.get(chapter.href);
     if (!chapterFile) {
-      throw new Error(
-        `Missing chapter file for href "${chapter.href}" (chapter ${chapter.index})`,
-      );
+      throw new Error(`Missing chapter file for href "${chapter.href}" (chapter ${chapter.index})`);
     }
 
     const sourceText = await chapterFile.content.text();
@@ -239,13 +223,8 @@ function getTimeoutMessage(label: string, timeoutMs: number) {
 }
 
 export function ReaderDiagnostics() {
-  const [profile] = useState(() =>
-    resolveReaderDiagnosticProfile(window.location.search),
-  );
-  const readerLayout = useMemo(
-    () => resolveReaderDiagnosticLayout(profile),
-    [profile],
-  );
+  const [profile] = useState(() => resolveReaderDiagnosticProfile(window.location.search));
+  const readerLayout = useMemo(() => resolveReaderDiagnosticLayout(profile), [profile]);
   const settings = getReaderDiagnosticProfileSettings(profile);
   const paginationConfig = useMemo(
     () =>
@@ -281,10 +260,10 @@ export function ReaderDiagnostics() {
   const waitListenersRef = useRef<Set<() => void>>(new Set());
 
   useLayoutEffect(() => {
-  sourceStateRef.current = sourceState;
+    sourceStateRef.current = sourceState;
   });
   useLayoutEffect(() => {
-  paginationRef.current = pagination;
+    paginationRef.current = pagination;
   });
 
   const notifyWaiters = useCallback(() => {
@@ -319,11 +298,7 @@ export function ReaderDiagnostics() {
   }, [addPaginationChapter, initPagination, sourceState]);
 
   const waitForCondition = useCallback(
-    async (
-      label: string,
-      condition: () => boolean,
-      timeoutMs = 15_000,
-    ): Promise<void> => {
+    async (label: string, condition: () => boolean, timeoutMs = 15_000): Promise<void> => {
       if (condition()) return;
 
       await new Promise<void>((resolve, reject) => {
@@ -378,8 +353,7 @@ export function ReaderDiagnostics() {
         stageContentElement: stageContentRef.current,
       }),
       chapterEntries: source.chapterEntries,
-      getBlocks: (chapterIndex) =>
-        source.artifactsByChapter.get(chapterIndex)?.blocks ?? null,
+      getBlocks: (chapterIndex) => source.artifactsByChapter.get(chapterIndex)?.blocks ?? null,
     });
   }, [paginationConfig, readerLayout, settings, spreadConfig]);
 
@@ -412,26 +386,18 @@ export function ReaderDiagnostics() {
     [captureDump, waitForCondition],
   );
 
-  const loadResource = useCallback(
-    async (resourcePath: string): Promise<Blob | null> => {
-      const currentSourceState = sourceStateRef.current;
-      if (currentSourceState.status !== "ready") return null;
-      return (
-        currentSourceState.source.filesByPath.get(resourcePath)?.content ?? null
-      );
-    },
-    [],
-  );
+  const loadResource = useCallback(async (resourcePath: string): Promise<Blob | null> => {
+    const currentSourceState = sourceStateRef.current;
+    if (currentSourceState.status !== "ready") return null;
+    return currentSourceState.source.filesByPath.get(resourcePath)?.content ?? null;
+  }, []);
 
   useEffect(() => {
     const harness: ReaderDiagnosticsHarness = {
       getState: () => {
         const currentSourceState = sourceStateRef.current;
         const currentPagination = paginationRef.current;
-        const source =
-          currentSourceState.status === "ready"
-            ? currentSourceState.source
-            : null;
+        const source = currentSourceState.status === "ready" ? currentSourceState.source : null;
 
         return {
           status: currentSourceState.status,
@@ -462,9 +428,7 @@ export function ReaderDiagnostics() {
           };
         } catch (error) {
           const message =
-            error instanceof Error
-              ? error.message
-              : "Failed to load in-memory diagnostic EPUB.";
+            error instanceof Error ? error.message : "Failed to load in-memory diagnostic EPUB.";
           setSourceState({ status: "error", error: message });
           throw new Error(message);
         }
@@ -530,12 +494,9 @@ export function ReaderDiagnostics() {
         }
 
         const chapterPageCount =
-          paginationRef.current.chapterPageCounts.get(options.chapterIndex) ??
-          0;
+          paginationRef.current.chapterPageCounts.get(options.chapterIndex) ?? 0;
         if (chapterPageCount <= 0) {
-          throw new Error(
-            `Chapter ${options.chapterIndex} has not been paginated.`,
-          );
+          throw new Error(`Chapter ${options.chapterIndex} has not been paginated.`);
         }
 
         return harness.scanPages({

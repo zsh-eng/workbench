@@ -11,14 +11,12 @@ const island = (page: Page) => page.locator(".ba-island-slot");
 
 /** Each button's and link's place in `area`, except the glyph's. */
 function places(area: Locator) {
-  return area
-    .locator("button:not([data-activity-glyph]), a")
-    .evaluateAll((elements) =>
-      elements.map((element) => {
-        const box = element.getBoundingClientRect();
-        return `${element.getAttribute("aria-label") ?? element.textContent}: ${box.x},${box.y} ${box.width}x${box.height}`;
-      }),
-    );
+  return area.locator("button:not([data-activity-glyph]), a").evaluateAll((elements) =>
+    elements.map((element) => {
+      const box = element.getBoundingClientRect();
+      return `${element.getAttribute("aria-label") ?? element.textContent}: ${box.x},${box.y} ${box.width}x${box.height}`;
+    }),
+  );
 }
 
 /**
@@ -30,9 +28,7 @@ async function restoreComesAndGoes(page: Page, area: Locator) {
   const synced = page.waitForResponse("**/api/sync/v2/pull*");
   await page.reload();
   await synced;
-  await expect(
-    area.getByRole("button", { name: "Sort and layout" }),
-  ).toBeVisible();
+  await expect(area.getByRole("button", { name: "Sort and layout" })).toBeVisible();
   const before = await places(area);
   let release = () => {};
   const released = new Promise<void>((resolve) => {
@@ -40,12 +36,8 @@ async function restoreComesAndGoes(page: Page, area: Locator) {
   });
   await startRestore(page, () => released);
   try {
-    await expect(page.locator(".ba-island")).toHaveText(
-      /^Restoring library\s*1 book$/,
-    );
-    await expect(island(page).getByRole("status")).toHaveText(
-      "Restoring your library…",
-    );
+    await expect(page.locator(".ba-island")).toHaveText(/^Restoring library\s*1 book$/);
+    await expect(island(page).getByRole("status")).toHaveText("Restoring your library…");
     expect(await places(area)).toEqual(before);
     release();
     await expect(island(page).getByRole("status")).toHaveText("Restored");
@@ -88,26 +80,19 @@ test.describe("a new device", () => {
     await startRestore(page, () => released);
     try {
       await expect(page.locator('[data-restore-frame="covers"]')).toBeVisible();
-      await expect(island(page).getByRole("status")).toHaveText(
-        "Restoring your library…",
-      );
+      await expect(island(page).getByRole("status")).toHaveText("Restoring your library…");
       await expect(page.locator(".ba-island")).toHaveText("Restoring library");
       await expect(empty).toHaveCount(0);
       release();
       // Nothing came: the Library is empty again, without the frame.
       await expect(empty).toBeVisible();
-      await expect(page.locator('[data-restore-frame="covers"]')).toHaveCount(
-        0,
-      );
+      await expect(page.locator('[data-restore-frame="covers"]')).toHaveCount(0);
     } finally {
       release();
     }
   });
 
-  test("its island waits for a connection while it is offline", async ({
-    page,
-    context,
-  }) => {
+  test("its island waits for a connection while it is offline", async ({ page, context }) => {
     const synced = page.waitForResponse("**/api/sync/v2/pull*");
     await page.goto("/");
     await synced;
@@ -117,13 +102,9 @@ test.describe("a new device", () => {
     });
     await startRestore(page, () => released);
     try {
-      await expect(island(page).getByRole("status")).toHaveText(
-        "Restoring your library…",
-      );
+      await expect(island(page).getByRole("status")).toHaveText("Restoring your library…");
       await context.setOffline(true);
-      await expect(page.locator(".ba-island")).toHaveText(
-        "Waiting for a connection",
-      );
+      await expect(page.locator(".ba-island")).toHaveText("Waiting for a connection");
       await expect(island(page).getByRole("status")).toHaveText(
         "Restoring your library… Waiting for a connection.",
       );
@@ -133,9 +114,7 @@ test.describe("a new device", () => {
     }
   });
 
-  test("a reload without a network keeps its frame and its island", async ({
-    page,
-  }) => {
+  test("a reload without a network keeps its frame and its island", async ({ page }) => {
     const synced = page.waitForResponse("**/api/sync/v2/pull*");
     await page.goto("/");
     await synced;
@@ -155,9 +134,7 @@ test.describe("a new device", () => {
       }),
     );
     await page.reload();
-    await expect(page.locator(".ba-island")).toHaveText(
-      "Waiting for a connection",
-    );
+    await expect(page.locator(".ba-island")).toHaveText("Waiting for a connection");
     await expect(island(page).getByRole("status")).toHaveText(
       "Restoring your library… Waiting for a connection.",
     );
@@ -227,8 +204,7 @@ function underIsland(page: Page) {
     const island = open.getBoundingClientRect();
     const rows = [
       document.querySelector("header"),
-      document.querySelector('[role="group"][aria-label="Show"]')
-        ?.parentElement,
+      document.querySelector('[role="group"][aria-label="Show"]')?.parentElement,
     ];
     const covered = rows
       .flatMap((row) => [...(row?.querySelectorAll("a, button, input") ?? [])])
@@ -242,24 +218,15 @@ function underIsland(page: Page) {
           box.bottom > island.top
         );
       })
-      .map(
-        (control) => control.getAttribute("aria-label") ?? control.textContent,
-      );
+      .map((control) => control.getAttribute("aria-label") ?? control.textContent);
     const centre = island.left + island.width / 2;
     const row = document
       .querySelector('[role="group"][aria-label="Show"]')!
       .getBoundingClientRect();
     return {
       covered,
-      offCentre: Math.round(
-        Math.abs(centre - document.documentElement.clientWidth / 2),
-      ),
-      top:
-        island.top === 8
-          ? "top"
-          : island.top >= row.bottom
-            ? "below"
-            : island.top,
+      offCentre: Math.round(Math.abs(centre - document.documentElement.clientWidth / 2)),
+      top: island.top === 8 ? "top" : island.top >= row.bottom ? "below" : island.top,
     };
   });
 }

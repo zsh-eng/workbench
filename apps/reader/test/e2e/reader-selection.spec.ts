@@ -18,15 +18,11 @@ async function selectAcrossTwoParagraphs(page: Page) {
   for (let turn = 0; turn < 12; turn++) {
     const selected = await page.evaluate((spreadSelector) => {
       const paragraphs = [
-        ...document.querySelectorAll<HTMLElement>(
-          `${spreadSelector} p[data-reader-block-id]`,
-        ),
+        ...document.querySelectorAll<HTMLElement>(`${spreadSelector} p[data-reader-block-id]`),
       ];
       const wraps = (p: Element | undefined) =>
         !!p && p.querySelectorAll(":scope > span").length >= 2;
-      const pair = paragraphs.findIndex(
-        (p, i) => wraps(p) && wraps(paragraphs[i + 1]),
-      );
+      const pair = paragraphs.findIndex((p, i) => wraps(p) && wraps(paragraphs[i + 1]));
       if (pair < 0) return null;
       const lineText = (line: Element) => {
         const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
@@ -35,12 +31,8 @@ async function selectAcrossTwoParagraphs(page: Page) {
             return walker.currentNode as Text;
         return null;
       };
-      const start = lineText(
-        paragraphs[pair].querySelectorAll(":scope > span")[1],
-      );
-      const end = lineText(
-        paragraphs[pair + 1].querySelectorAll(":scope > span")[1],
-      );
+      const start = lineText(paragraphs[pair].querySelectorAll(":scope > span")[1]);
+      const end = lineText(paragraphs[pair + 1].querySelectorAll(":scope > span")[1]);
       if (!start || !end) return null;
       const range = document.createRange();
       range.setStart(start, 0);
@@ -57,9 +49,7 @@ async function selectAcrossTwoParagraphs(page: Page) {
 
 async function openChapter(page: Page, name: RegExp) {
   await page.mouse.move(600, 20);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   await page.getByRole("button", { name }).click();
   await page
     .getByRole("navigation", { name: "Reader tools" })
@@ -76,10 +66,7 @@ function expectReadableCopy(text: string) {
   }
 }
 
-test("copies a selection as paragraphs, not as page lines", async ({
-  page,
-  localBook,
-}) => {
+test("copies a selection as paragraphs, not as page lines", async ({ page, localBook }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await openLocalBook(page, localBook.id);
   await nextSpread(page);
@@ -93,13 +80,9 @@ test("copies a selection as paragraphs, not as page lines", async ({
 
   // The highlight toolbar's Copy writes the same text.
   await page.evaluate(() => navigator.clipboard.writeText(""));
-  await page.evaluate(() =>
-    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })),
-  );
+  await page.evaluate(() => document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
   await page.getByRole("button", { name: /^Copy/ }).first().click();
-  await expect
-    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .not.toBe("");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).not.toBe("");
   expectReadableCopy(await page.evaluate(() => navigator.clipboard.readText()));
 });
 
@@ -115,17 +98,13 @@ test("Highlight takes a selection that keys grew after the toolbar opened, by cl
       ).getBookHighlights(bookId);
       // A highlight keeps the book's text, line ends in its source included.
       return highlights
-        .map(
-          ({ color, selectedText }) =>
-            `${color}: ${selectedText.replace(/\s+/g, " ")}`,
-        )
+        .map(({ color, selectedText }) => `${color}: ${selectedText.replace(/\s+/g, " ")}`)
         .sort();
     }, localBook.id);
   // Keys change a selection without the pointer release the Reader reads.
   const growSelection = async (keys: number) => {
     const before = await page.evaluate(() => getSelection()!.toString());
-    for (let key = 0; key < keys; key++)
-      await page.keyboard.press("Shift+ArrowRight");
+    for (let key = 0; key < keys; key++) await page.keyboard.press("Shift+ArrowRight");
     const grown = await page.evaluate(() => getSelection()!.toString());
     expect(grown.length).toBeGreaterThan(before.length);
     return grown.replace(/\s+/g, " ").trim();
@@ -186,24 +165,18 @@ test("two highlights that split a word meet flush without moving the text", asyn
       { spreadSelector: CURRENT_SPREAD, from, to },
     );
   const releasePointer = () =>
-    page.evaluate(() =>
-      document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })),
-    );
+    page.evaluate(() => document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
   const lineRight = () =>
     page.evaluate(
       (spreadSelector) =>
-        document
-          .querySelector(`${spreadSelector} [data-test-line]`)!
-          .getBoundingClientRect().right,
+        document.querySelector(`${spreadSelector} [data-test-line]`)!.getBoundingClientRect().right,
       CURRENT_SPREAD,
     );
 
   // The first line of the second paragraph has room for two highlights and
   // more text after them.
   await page.evaluate((spreadSelector) => {
-    const lines = document.querySelectorAll(
-      `${spreadSelector} p[data-reader-block-id] > span`,
-    );
+    const lines = document.querySelectorAll(`${spreadSelector} p[data-reader-block-id] > span`);
     const line = [...lines].find((candidate) =>
       candidate.textContent?.startsWith("So she was considering"),
     )!;
@@ -242,11 +215,7 @@ test("two highlights that split a word meet flush without moving the text", asyn
 function paragraphText(page: Page, blockId: string) {
   return page.evaluate(
     ({ spreadSelector, blockId }) =>
-      [
-        ...document.querySelectorAll(
-          `${spreadSelector} p[data-reader-block-id="${blockId}"]`,
-        ),
-      ]
+      [...document.querySelectorAll(`${spreadSelector} p[data-reader-block-id="${blockId}"]`)]
         .map((slice) => slice.textContent)
         .join("")
         .replace(/\s+/g, ""),
@@ -257,11 +226,7 @@ function paragraphText(page: Page, blockId: string) {
 function highlightedText(page: Page) {
   return page.evaluate(
     (spreadSelector) =>
-      [
-        ...document.querySelectorAll(
-          `${spreadSelector} mark[data-highlight-id]`,
-        ),
-      ]
+      [...document.querySelectorAll(`${spreadSelector} mark[data-highlight-id]`)]
         .map((mark) => mark.textContent)
         .join("")
         .replace(/\s+/g, ""),
@@ -285,16 +250,11 @@ test("a triple-click highlights the whole paragraph, across italics", async ({
   await line.click({ clickCount: 3, position: { x: 30, y: 8 } });
 
   await page.getByRole("button", { name: "Highlight with yellow" }).click();
-  await expect(
-    page.locator(`${CURRENT_SPREAD} mark[data-highlight-id]`).first(),
-  ).toBeVisible();
+  await expect(page.locator(`${CURRENT_SPREAD} mark[data-highlight-id]`).first()).toBeVisible();
   expect(await highlightedText(page)).toBe(await paragraphText(page, blockId));
 });
 
-test("a triple-click highlights a paragraph over the page break", async ({
-  page,
-  localBook,
-}) => {
+test("a triple-click highlights a paragraph over the page break", async ({ page, localBook }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await openLocalBook(page, localBook.id);
   await openChapter(page, /CHAPTER I\. Down the Rabbit-Hole/i);
@@ -302,16 +262,12 @@ test("a triple-click highlights a paragraph over the page break", async ({
   // Find a spread whose left page ends partway through a paragraph.
   const continuing = () =>
     page.evaluate((spreadSelector) => {
-      const pages = document.querySelectorAll(
-        `${spreadSelector} [data-reader-page-content]`,
-      );
+      const pages = document.querySelectorAll(`${spreadSelector} [data-reader-page-content]`);
       if (pages.length !== 2) return null;
       const left = pages[0]!.querySelector(":scope > p:last-child");
       const right = pages[1]!.querySelector(":scope > p:first-child");
       const id = left?.getAttribute("data-reader-block-id");
-      return id && id === right?.getAttribute("data-reader-block-id")
-        ? id
-        : null;
+      return id && id === right?.getAttribute("data-reader-block-id") ? id : null;
     }, CURRENT_SPREAD);
   let blockId = await continuing();
   for (let turn = 0; turn < 15 && !blockId; turn++) {
@@ -334,12 +290,8 @@ test("a triple-click highlights a paragraph over the page break", async ({
   await page.getByRole("button", { name: "Highlight with yellow" }).click();
 
   const pages = page.locator(`${CURRENT_SPREAD} [data-reader-page-content]`);
-  await expect(
-    pages.nth(0).locator("mark[data-highlight-id]").first(),
-  ).toBeVisible();
-  await expect(
-    pages.nth(1).locator("mark[data-highlight-id]").first(),
-  ).toBeVisible();
+  await expect(pages.nth(0).locator("mark[data-highlight-id]").first()).toBeVisible();
+  await expect(pages.nth(1).locator("mark[data-highlight-id]").first()).toBeVisible();
   expect(await highlightedText(page)).toBe(await paragraphText(page, blockId!));
 });
 
@@ -367,12 +319,8 @@ test("a double-click on either half of a word broken over two lines selects the 
         const box = range.getBoundingClientRect();
         return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       };
-      for (const line of document.querySelectorAll(
-        `${spreadSelector} [data-reader-hyphen]`,
-      )) {
-        const lines = [
-          ...line.parentElement!.querySelectorAll("[data-reader-line]"),
-        ];
+      for (const line of document.querySelectorAll(`${spreadSelector} [data-reader-hyphen]`)) {
+        const lines = [...line.parentElement!.querySelectorAll("[data-reader-line]")];
         const next = lines[lines.indexOf(line) + 1];
         const head = line.textContent!.match(/(\p{L}+)-$/u)?.[1];
         const tail = next?.textContent!.match(/^\p{L}+/u)?.[0];
@@ -403,15 +351,11 @@ test("a double-click on either half of a word broken over two lines selects the 
       .toBe(`${found!.head}-\n${found!.tail}`);
     // The book has no hyphen there, and a copy takes the word as it is.
     await page.keyboard.press("ControlOrMeta+c");
-    await expect
-      .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-      .toBe(found!.word);
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(found!.word);
   }
 
   await page.getByRole("button", { name: "Highlight with yellow" }).click();
-  await expect
-    .poll(() => highlightedText(page))
-    .toBe(`${found!.head}-${found!.tail}`);
+  await expect.poll(() => highlightedText(page)).toBe(`${found!.head}-${found!.tail}`);
 });
 
 test.describe("on a phone", () => {
@@ -429,8 +373,7 @@ test.describe("on a phone", () => {
     const paragraph = page
       .locator(`${CURRENT_SPREAD} p[data-reader-block-id]`)
       .filter({ hasText: "There was nothing so" });
-    for (let turn = 0; turn < 12 && !(await paragraph.count()); turn++)
-      await nextSpread(page);
+    for (let turn = 0; turn < 12 && !(await paragraph.count()); turn++) await nextSpread(page);
     await waitForReaderReady(page);
 
     // Playwright cannot drag the native handles, so set the selection they
@@ -451,11 +394,7 @@ test.describe("on a phone", () => {
       document.dispatchEvent(new TouchEvent("touchend", { bubbles: true })),
     );
     await page.getByRole("button", { name: "Highlight with yellow" }).tap();
-    await expect(
-      page.locator(`${CURRENT_SPREAD} mark[data-highlight-id]`).first(),
-    ).toBeVisible();
-    expect(await highlightedText(page)).toBe(
-      await paragraphText(page, blockId),
-    );
+    await expect(page.locator(`${CURRENT_SPREAD} mark[data-highlight-id]`).first()).toBeVisible();
+    expect(await highlightedText(page)).toBe(await paragraphText(page, blockId));
   });
 });

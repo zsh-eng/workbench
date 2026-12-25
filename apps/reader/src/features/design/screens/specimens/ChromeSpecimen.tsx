@@ -27,8 +27,7 @@ const SAVE_DELAY_MS = 700;
 
 function chapterOfPage(page: number) {
   let chapter = 0;
-  for (const [index, start] of CHAPTER_START_PAGES.entries())
-    if (page >= start) chapter = index;
+  for (const [index, start] of CHAPTER_START_PAGES.entries()) if (page >= start) chapter = index;
   return chapter;
 }
 
@@ -37,13 +36,7 @@ function chapterOfPage(page: number) {
  * the reading prompts. Tap the page to show or hide the chrome. Saving and
  * jumping act only on this frame.
  */
-export function ChromeSpecimen({
-  state,
-  nonce,
-}: {
-  state: string;
-  nonce: number;
-}) {
+export function ChromeSpecimen({ state, nonce }: { state: string; nonce: number }) {
   const isMobile = useIsMobile() ?? false;
   const [chromeVisible, setChromeVisible] = useState(true);
   const [page, setPage] = useState(17);
@@ -93,25 +86,19 @@ export function ChromeSpecimen({
       }}
     />
   );
-  const accessory = !dismissed &&
-    state !== "none" &&
-    state !== "handoff" &&
-    status && (
-      <ReaderChromeAccessory
-        kind="reading"
-        placement={isMobile ? "top" : "header"}
-        prompt={{
-          ...status,
-          isPending: pending,
-          error:
-            state === "error" && !pending
-              ? "Couldn’t update reading status. Try again."
-              : "",
-          onConfirm: () => setPending(true),
-          onDismiss: dismiss,
-        }}
-      />
-    );
+  const accessory = !dismissed && state !== "none" && state !== "handoff" && status && (
+    <ReaderChromeAccessory
+      kind="reading"
+      placement={isMobile ? "top" : "header"}
+      prompt={{
+        ...status,
+        isPending: pending,
+        error: state === "error" && !pending ? "Couldn’t update reading status. Try again." : "",
+        onConfirm: () => setPending(true),
+        onDismiss: dismiss,
+      }}
+    />
+  );
   const chapter = chapterOfPage(page);
 
   return (
@@ -140,9 +127,7 @@ export function ChromeSpecimen({
         onScrubPreview={() => {}}
         onScrubCommit={setPage}
         onGoToChapter={(index) => setPage(CHAPTER_START_PAGES[index])}
-        onPrevChapter={() =>
-          setPage(CHAPTER_START_PAGES[Math.max(0, chapter - 1)])
-        }
+        onPrevChapter={() => setPage(CHAPTER_START_PAGES[Math.max(0, chapter - 1)])}
         onOpenContents={() => {}}
         prompt={handoff}
         noteAccessory={

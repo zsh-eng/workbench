@@ -75,9 +75,7 @@ export function linesOf(
       });
     }
   }
-  const ordered = [...lines.values()].sort(
-    (a, b) => a.top - b.top || a.left - b.left,
-  );
+  const ordered = [...lines.values()].sort((a, b) => a.top - b.top || a.left - b.left);
   // Keyed by the highlight and its line, so a stroke keeps its shape when
   // the text moves.
   const count = new Map<string, number>();

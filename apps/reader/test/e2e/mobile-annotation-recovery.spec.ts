@@ -1,10 +1,4 @@
-import {
-  test,
-  expect,
-  openLocalBook,
-  nextSpread,
-  showNotesCapsule,
-} from "./helpers/fixtures";
+import { test, expect, openLocalBook, nextSpread, showNotesCapsule } from "./helpers/fixtures";
 
 test.use({
   viewport: { width: 390, height: 844 },
@@ -44,14 +38,9 @@ test("failed note save preserves the mobile draft and retry saves exactly once",
   await page.context().setOffline(true);
   await save.click();
   await expect(input).not.toBeVisible();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Saved to notebook" }),
-  ).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Saved to notebook" })).toBeVisible();
   await showNotesCapsule(page);
-  await expect(notebook).toHaveAttribute(
-    "aria-description",
-    "1 note in this book",
-  );
+  await expect(notebook).toHaveAttribute("aria-description", "1 note in this book");
   await page.getByRole("button", { name: "Jot a note" }).click();
   await expect(input).toHaveValue("");
   await expect(page.getByRole("alert")).toHaveCount(0);
@@ -60,8 +49,7 @@ test("failed note save preserves the mobile draft and retry saves exactly once",
     .poll(() =>
       page.evaluate(async () => {
         const { syncV2Db: db } = await import("/src/lib/sync-v2/db.ts");
-        return (await db.notes.toArray()).filter((note) => !note.isDeleted)
-          .length;
+        return (await db.notes.toArray()).filter((note) => !note.isDeleted).length;
       }),
     )
     .toBe(1);

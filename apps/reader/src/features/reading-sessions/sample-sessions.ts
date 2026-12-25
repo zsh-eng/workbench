@@ -62,22 +62,16 @@ export function buildSample(
       const date = new Date(today.getTime() - day * DAY_MS);
       const weekend = date.getDay() === 0 || date.getDay() === 6;
       // Weekday reading is mostly late evening, weekends in the morning.
-      const hour = weekend
-        ? 9 + next() * 3
-        : next() < 0.25
-          ? 8
-          : 21 + next() * 2;
+      const hour = weekend ? 9 + next() * 3 : next() < 0.25 ? 8 : 21 + next() * 2;
       const visits = next() < 0.2 ? 2 : 1;
       for (let visit = 0; visit < visits; visit++) {
-        const startedAt =
-          date.getTime() + (hour + visit * 3.5) * 60 * MINUTE_MS;
+        const startedAt = date.getTime() + (hour + visit * 3.5) * 60 * MINUTE_MS;
         if (startedAt > now) continue;
         const scale = weekend ? 2 : 1;
         // Some opens are only a glance.
         const glance = next() < 0.12;
         const activeMs = Math.round(
-          (glance ? next() * 0.3 : plan.minutes * scale * (0.5 + next())) *
-            MINUTE_MS,
+          (glance ? next() * 0.3 : plan.minutes * scale * (0.5 + next())) * MINUTE_MS,
         );
         const lastActiveAt = Math.min(now, startedAt + activeMs * 1.15);
         const startSpineIndex = spine;
@@ -103,16 +97,12 @@ export function buildSample(
     data: {
       books: library.map((sample) => sample.book),
       sessions,
-      finishes: READING_PLAN.filter(({ toDay }) => toDay > 1).map(
-        ({ id, toDay }) => ({
-          bookId: `elements-${id}`,
-          timestamp: today.getTime() - toDay * DAY_MS,
-        }),
-      ),
+      finishes: READING_PLAN.filter(({ toDay }) => toDay > 1).map(({ id, toDay }) => ({
+        bookId: `elements-${id}`,
+        timestamp: today.getTime() - toDay * DAY_MS,
+      })),
     },
-    coverUrls: new Map(
-      library.map((sample) => [sample.book.id, sample.coverUrl]),
-    ),
+    coverUrls: new Map(library.map((sample) => [sample.book.id, sample.coverUrl])),
   };
 }
 
@@ -126,14 +116,11 @@ export function buildSample(
  */
 export function useSessionsSource() {
   const query = useReadingSessionsQuery();
-  const [showSample] = useState(() =>
-    new URLSearchParams(window.location.search).has("sample"),
-  );
+  const [showSample] = useState(() => new URLSearchParams(window.location.search).has("sample"));
   const sample = useQuery({
     queryKey: ["readingSessionsSample"],
     queryFn: async () => {
-      const { SAMPLE_LIBRARY } =
-        await import("@/features/design/sample-library");
+      const { SAMPLE_LIBRARY } = await import("@/features/design/sample-library");
       return buildSample(SAMPLE_LIBRARY, Date.now());
     },
     enabled: showSample,

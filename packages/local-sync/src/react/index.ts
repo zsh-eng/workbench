@@ -4,17 +4,9 @@
  */
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { SyncController } from "../controller.js";
-import {
-  summarizeSyncHistory,
-  type SyncHistory,
-  type SyncHistoryOptions,
-} from "../history.js";
+import { summarizeSyncHistory, type SyncHistory, type SyncHistoryOptions } from "../history.js";
 import type { SyncJournal, SyncJournalSnapshot } from "../journal.js";
-import {
-  describeSyncStatus,
-  type SyncStatus,
-  type SyncSummary,
-} from "../status.js";
+import { describeSyncStatus, type SyncStatus, type SyncSummary } from "../status.js";
 
 type SyncStatusSource = Pick<SyncController, "subscribe" | "getSnapshot">;
 
@@ -45,12 +37,7 @@ export function useSyncStatus<T>(
  */
 export function useSyncSummary(controller: SyncStatusSource): SyncSummary {
   const status = useSyncStatus(controller);
-  const tick =
-    status.retryAt !== null
-      ? 1_000
-      : status.lastSyncedAt !== null
-        ? 30_000
-        : null;
+  const tick = status.retryAt !== null ? 1_000 : status.lastSyncedAt !== null ? 30_000 : null;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     // oxlint-disable-next-line react/set-state-in-effect -- Resample the wall clock when the external sync status changes.
@@ -68,14 +55,8 @@ type SyncJournalSource = Pick<SyncJournal, "subscribe" | "getSnapshot">;
  * The journal's entries. Mounting the first view reads the store again, so
  * it includes passes other tabs wrote.
  */
-export function useSyncJournal(
-  journal: SyncJournalSource,
-): SyncJournalSnapshot {
-  return useSyncExternalStore(
-    journal.subscribe,
-    journal.getSnapshot,
-    journal.getSnapshot,
-  );
+export function useSyncJournal(journal: SyncJournalSource): SyncJournalSnapshot {
+  return useSyncExternalStore(journal.subscribe, journal.getSnapshot, journal.getSnapshot);
 }
 
 /**

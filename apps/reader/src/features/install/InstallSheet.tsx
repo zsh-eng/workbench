@@ -5,11 +5,7 @@ import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
 import { Check } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
-import {
-  shareEntry,
-  type BrowserTraits,
-  type InstallPlatform,
-} from "./install-platform";
+import { shareEntry, type BrowserTraits, type InstallPlatform } from "./install-platform";
 import { installReason, safariSteps, type SafariStep } from "./install-steps";
 import { AppTile, SafariWalkthrough } from "./SafariWalkthrough";
 import { PageMenuGlyph, SafariChip } from "./safari-glyphs";
@@ -24,11 +20,7 @@ import { PageMenuGlyph, SafariChip } from "./safari-glyphs";
  * - `sentence`: the taps as one sentence with the controls inline; the
  *   smallest sheet.
  */
-export const INSTALL_SHEET_VARIANTS = [
-  "list",
-  "walkthrough",
-  "sentence",
-] as const;
+export const INSTALL_SHEET_VARIANTS = ["list", "walkthrough", "sentence"] as const;
 export type InstallSheetVariant = (typeof INSTALL_SHEET_VARIANTS)[number];
 
 export type InstallOutcome = "accepted" | "dismissed" | "unavailable";
@@ -56,11 +48,7 @@ export interface InstallSheetProps {
  * which the sheet shows as Safari draws them. The sheet stays open while
  * you use Safari's toolbar, so the steps stay in view between taps.
  */
-export function InstallSheet({
-  isOpen,
-  onOpenChange,
-  ...props
-}: InstallSheetProps) {
+export function InstallSheet({ isOpen, onOpenChange, ...props }: InstallSheetProps) {
   return (
     <DetentSheet isOpen={isOpen} onOpenChange={onOpenChange} title="Install">
       <InstallSheetBody {...props} onClose={() => onOpenChange(false)} />
@@ -111,8 +99,8 @@ function InstallSheetBody({
           )}
           {booksStayInSafari && (
             <p className="mt-4 rounded-2xl bg-secondary px-3.5 py-2.5 text-[13px] leading-snug text-secondary-foreground dark:bg-foreground/[0.07]">
-              The app keeps its own library. Sign in, here and in the app, to
-              bring the books you added in Safari.
+              The app keeps its own library. Sign in, here and in the app, to bring the books you
+              added in Safari.
             </p>
           )}
           <Button
@@ -139,9 +127,7 @@ function SafariSteps({
 }) {
   const steps = safariSteps(traits);
   if (variant === "walkthrough")
-    return (
-      <SafariWalkthrough steps={steps} entry={shareEntry(traits)} host={host} />
-    );
+    return <SafariWalkthrough steps={steps} entry={shareEntry(traits)} host={host} />;
   if (variant === "sentence") return <StepSentence steps={steps} />;
   return <StepList steps={steps} />;
 }
@@ -159,9 +145,7 @@ function StepList({ steps }: { steps: SafariStep[] }) {
             {index + 1}
           </span>
           <span className="flex w-12 shrink-0 justify-center">{step.chip}</span>
-          <span className="text-[14px] leading-snug [&_b]:font-medium">
-            {step.text}
-          </span>
+          <span className="text-[14px] leading-snug [&_b]:font-medium">{step.text}</span>
         </li>
       ))}
     </ol>
@@ -201,9 +185,7 @@ function StepSentence({ steps }: { steps: SafariStep[] }) {
 
 function InlineChip({ children }: { children: ReactNode }) {
   return (
-    <span className="mx-0.5 inline-flex translate-y-[-1px] scale-90 align-middle">
-      {children}
-    </span>
+    <span className="mx-0.5 inline-flex translate-y-[-1px] scale-90 align-middle">{children}</span>
   );
 }
 
@@ -274,8 +256,8 @@ function OpenInSafari({ host }: { host: string }) {
   return (
     <div className="mt-4">
       <p className="text-[14px] leading-snug">
-        Open <b className="font-medium">{host}</b> in Safari to install it.
-        Chrome and Edge can add it too: <b className="font-medium">Share</b> →{" "}
+        Open <b className="font-medium">{host}</b> in Safari to install it. Chrome and Edge can add
+        it too: <b className="font-medium">Share</b> →{" "}
         <b className="font-medium">Add to Home Screen</b>.
       </p>
       <Button

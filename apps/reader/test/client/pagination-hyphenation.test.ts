@@ -11,9 +11,7 @@ function marked(word: string, language: string): string {
   const points = getHyphenPoints(language)!(word);
   const graphemes = Array.from(word);
   return graphemes
-    .map((grapheme, index) =>
-      points.includes(index) ? `-${grapheme}` : grapheme,
-    )
+    .map((grapheme, index) => (points.includes(index) ? `-${grapheme}` : grapheme))
     .join("");
 }
 
@@ -52,9 +50,7 @@ describe("the book's language", () => {
 });
 
 describe("hyphen points", () => {
-  beforeAll(() =>
-    Promise.all([ensureHyphenPoints("en"), ensureHyphenPoints("de")]),
-  );
+  beforeAll(() => Promise.all([ensureHyphenPoints("en"), ensureHyphenPoints("de")]));
 
   it("are the patterns' breaks, two letters in and three from the end", () => {
     expect(marked("hyphenation", "en")).toBe("hy-phen-ation");

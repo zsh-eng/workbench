@@ -25,24 +25,14 @@ for (const remoteOnly of [false, true]) {
         const path = "/src/lib/sync-v2/db.ts";
         const { syncV2Db: db } = await import(path);
         const book = await db.books.get(bookId);
-        const entries = await db.bookFiles
-          .where("bookId")
-          .equals(bookId)
-          .toArray();
+        const entries = await db.bookFiles.where("bookId").equals(bookId).toArray();
         let spineItemId = "";
         let startOffset = 0;
         for (const item of book.spine) {
-          const href = book.manifest.find(
-            (entry: { id: string }) => entry.id === item.idref,
-          ).href;
-          const file = entries.find(
-            (entry: { path: string }) => entry.path === href,
-          );
+          const href = book.manifest.find((entry: { id: string }) => entry.id === item.idref).href;
+          const file = entries.find((entry: { path: string }) => entry.path === href);
           if (!file) continue;
-          const doc = new DOMParser().parseFromString(
-            await file.content.text(),
-            "text/html",
-          );
+          const doc = new DOMParser().parseFromString(await file.content.text(), "text/html");
           const offset = (doc.body.textContent ?? "").indexOf(quote);
           if (offset >= 0) {
             spineItemId = item.idref;
@@ -100,22 +90,15 @@ for (const remoteOnly of [false, true]) {
     await waitForReaderReady(page);
     await expect(
       page
-        .locator(
-          '[data-reader-spread-layer="current"] [data-highlight-id="opening-target"]',
-        )
+        .locator('[data-reader-spread-layer="current"] [data-highlight-id="opening-target"]')
         .first(),
     ).toBeVisible();
-    expect(
-      await page.evaluate(() => history.state.usr?.scrollToHighlight),
-    ).toBeUndefined();
+    expect(await page.evaluate(() => history.state.usr?.scrollToHighlight)).toBeUndefined();
     const localState = await page.evaluate(
       async ({ bookId, sourceFileId }) => {
         const path = "/src/lib/sync-v2/db.ts";
         const { syncV2Db: db } = await import(path);
-        const marker = await db.bookMaterializations
-          .where("bookId")
-          .equals(bookId)
-          .first();
+        const marker = await db.bookMaterializations.where("bookId").equals(bookId).first();
         return {
           hasBytes: !!(await db.files.get(sourceFileId)),
           sourceFileId: marker?.sourceFileId,

@@ -76,12 +76,9 @@ export function useSearchMarks({
     const source: SearchMarkSource = {
       getChapterText(chapterIndex) {
         const text = getCanonicalText(chapterIndex);
-        return text
-          ? { fullText: text.fullText, blockRanges: blockRanges(text) }
-          : null;
+        return text ? { fullText: text.fullText, blockRanges: blockRanges(text) } : null;
       },
-      matchesFor: (chapterIndex, blockId) =>
-        byBlock.get(`${chapterIndex}:${blockId}`) ?? [],
+      matchesFor: (chapterIndex, blockId) => byBlock.get(`${chapterIndex}:${blockId}`) ?? [],
     };
     paintSearchRanges(collectSearchRanges(root, source, activeId));
   }, [

@@ -66,6 +66,5 @@ it("retains observers while drawing updated pagination and cleans them up", () =
     expect(observer.disconnect).not.toHaveBeenCalled();
   }
   view.unmount();
-  for (const observer of observers)
-    expect(observer.disconnect).toHaveBeenCalledOnce();
+  for (const observer of observers) expect(observer.disconnect).toHaveBeenCalledOnce();
 });

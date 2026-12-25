@@ -1,19 +1,7 @@
 import { cn } from "@/lib/utils";
 import { PencilLine, Trash2, Palette, X } from "lucide-react";
-import {
-  AnimatePresence,
-  motion,
-  useIsPresent,
-  useReducedMotion,
-} from "motion/react";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { AnnotationColor } from "@/lib/highlight-constants";
 import type { Highlight } from "@/types/highlight";
 import type { Note } from "@/types/note";
@@ -38,17 +26,14 @@ import { ISLAND_SURFACE } from "./shared/island-surface";
  * note on a highlight already shows its passage. */
 export function notebookHighlights(notes: Note[], highlights: Highlight[]) {
   const noted = new Set(
-    notes.flatMap((note) =>
-      note.kind === "note" && note.highlightId ? [note.highlightId] : [],
-    ),
+    notes.flatMap((note) => (note.kind === "note" && note.highlightId ? [note.highlightId] : [])),
   );
   return highlights.filter(
     (highlight) => highlight.color !== "invisible" && !noted.has(highlight.id),
   );
 }
 
-const plural = (count: number, word: string) =>
-  `${count} ${count === 1 ? word : `${word}s`}`;
+const plural = (count: number, word: string) => `${count} ${count === 1 ? word : `${word}s`}`;
 
 /** Resting state, docked on the footer where Jot a note was. It reads the
  * book's notes itself, so a saved note does not render the Reader. Its count
@@ -142,9 +127,7 @@ export function IslandSurface({
 }) {
   const surface = useRef<HTMLDivElement>(null);
   const reduceMotion = useReducedMotion();
-  const [size, setSize] = useState<{ width: number; height: number } | null>(
-    null,
-  );
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [settled, setSettled] = useState(false);
   // The first layer measures itself before React attaches this surface's
   // ref, which comes after the children's layout effects. That size waits
@@ -160,14 +143,8 @@ export function IslandSurface({
     // bottom-anchored layer sits off centre and loses its top edge.
     const style = getComputedStyle(container);
     const next = {
-      width:
-        width +
-        parseFloat(style.borderLeftWidth) +
-        parseFloat(style.borderRightWidth),
-      height:
-        height +
-        parseFloat(style.borderTopWidth) +
-        parseFloat(style.borderBottomWidth),
+      width: width + parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth),
+      height: height + parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth),
     };
     // Motion applies even an instant size a frame later. Until then the
     // surface, whose layers are absolute, would paint as its bare border and
@@ -176,9 +153,7 @@ export function IslandSurface({
       container.style.width = `${next.width}px`;
       container.style.height = `${next.height}px`;
     }
-    setSize((size) =>
-      size?.width === next.width && size.height === next.height ? size : next,
-    );
+    setSize((size) => (size?.width === next.width && size.height === next.height ? size : next));
   }, []);
   useLayoutEffect(() => {
     const first = firstSize.current;
@@ -193,11 +168,7 @@ export function IslandSurface({
   return (
     <motion.div
       ref={surface}
-      className={cn(
-        "pointer-events-auto relative overflow-hidden",
-        ISLAND_SURFACE,
-        className,
-      )}
+      className={cn("pointer-events-auto relative overflow-hidden", ISLAND_SURFACE, className)}
       initial={false}
       animate={
         size
@@ -205,11 +176,7 @@ export function IslandSurface({
           : { borderRadius: radius }
       }
       // The island lands with a little give, as the Dynamic Island does.
-      transition={
-        !settled || reduceMotion
-          ? { duration: 0 }
-          : springTransition(SPRINGS.morph)
-      }
+      transition={!settled || reduceMotion ? { duration: 0 } : springTransition(SPRINGS.morph)}
     >
       <AnimatePresence initial={false} custom={reduceMotion ? "fade" : exit}>
         <IslandLayer key={layerKey} onSize={measure}>
@@ -389,11 +356,7 @@ export function IslandNote({
         </button>
         {/* Copy and the colours act on the passage, so they sit together.
             The bigger target keeps the footer's height. */}
-        <CopyPassageButton
-          text={copyText}
-          className="-my-0.5"
-          iconClassName="size-3.5"
-        />
+        <CopyPassageButton text={copyText} className="-my-0.5" iconClassName="size-3.5" />
         <button
           type="button"
           aria-label="Show highlight tools"
@@ -483,9 +446,7 @@ export function IslandNotice({
                 }
           }
           initial={reduceMotion ? false : { scale: 0.65, opacity: 0 }}
-          animate={
-            shown ? { scale: 1, opacity: 1 } : { scale: 0.65, opacity: 0 }
-          }
+          animate={shown ? { scale: 1, opacity: 1 } : { scale: 0.65, opacity: 0 }}
           transition={{
             duration: reduceMotion ? 0 : 0.22,
             ease: [0.22, 1, 0.36, 1],
@@ -503,11 +464,7 @@ export function IslandNotice({
             <motion.path
               d="M5 12.5 9.8 17.3 19 7.2"
               initial={reduceMotion ? false : { pathLength: 0, opacity: 0 }}
-              animate={
-                shown
-                  ? { pathLength: 1, opacity: 1 }
-                  : { pathLength: 0, opacity: 0 }
-              }
+              animate={shown ? { pathLength: 1, opacity: 1 } : { pathLength: 0, opacity: 0 }}
               transition={{
                 pathLength: {
                   duration: reduceMotion ? 0 : 0.24,

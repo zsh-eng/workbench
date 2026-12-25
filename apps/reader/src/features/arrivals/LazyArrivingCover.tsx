@@ -16,9 +16,7 @@ const loadCover = () =>
     LoadedCover = module.ArrivingCover;
     return module;
   });
-const LazyCover = lazy(() =>
-  loadCover().then((module) => ({ default: module.ArrivingCover })),
-);
+const LazyCover = lazy(() => loadCover().then((module) => ({ default: module.ArrivingCover })));
 
 let LoadedSheet: ComponentType<ArrivalSheetProps> | null = null;
 const loadSheet = () =>
@@ -26,9 +24,7 @@ const loadSheet = () =>
     LoadedSheet = module.ArrivalSheet;
     return module;
   });
-const LazySheet = lazy(() =>
-  loadSheet().then((module) => ({ default: module.ArrivalSheet })),
-);
+const LazySheet = lazy(() => loadSheet().then((module) => ({ default: module.ArrivalSheet })));
 
 /** Start loading the drawing, and its engine, before the first book needs it. */
 export function preloadArrivingCover() {
@@ -77,9 +73,7 @@ export function LazyArrivingCover(
   const Cover = cover ?? LoadedCover ?? LazyCover;
   if (cover === null) setCover(() => Cover);
   return (
-    <Suspense
-      fallback={<span className={cn("block bg-secondary", props.className)} />}
-    >
+    <Suspense fallback={<span className={cn("block bg-secondary", props.className)} />}>
       <Cover
         {...props}
         look={look}

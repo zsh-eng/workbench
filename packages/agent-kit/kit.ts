@@ -17,13 +17,7 @@ import {
   type ViewportSize,
 } from "@playwright/test";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { loadavg, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -92,14 +86,7 @@ const throttle = Number(options.throttle);
 if (command === "frames") {
   const { summarizeFrames } = await import("./frames");
   const out = output("png");
-  console.log(
-    await summarizeFrames(
-      readFileSync(target, "utf8"),
-      out,
-      chromium,
-      basename(target),
-    ),
-  );
+  console.log(await summarizeFrames(readFileSync(target, "utf8"), out, chromium, basename(target)));
   process.exit(0);
 }
 const sized = /^(\d+)x(\d+)$/.exec(options.size ?? "");
@@ -157,8 +144,7 @@ async function run() {
     reducedMotion: options["reduced-motion"] ? "reduce" : "no-preference",
     serviceWorkers: "block",
     ignoreHTTPSErrors: options.insecure,
-    recordVideo:
-      command === "clip" ? { dir: videoDir, size: viewport } : undefined,
+    recordVideo: command === "clip" ? { dir: videoDir, size: viewport } : undefined,
   } as const;
   // WebKit keeps no Blob in IndexedDB for a context without a profile, and
   // Reader keeps its books there. WebKit gets a new profile for each run.
@@ -220,9 +206,7 @@ async function run() {
 
   const cpu = throttle > 1 ? `, CPU ${throttle}x slower` : "";
   const size = `${viewport.width}×${viewport.height}${options.dark ? " dark" : ""}${engine === webkit ? " WebKit" : ""}`;
-  const tracing = options.trace
-    ? await startTrace(await context.newCDPSession(page))
-    : undefined;
+  const tracing = options.trace ? await startTrace(await context.newCDPSession(page)) : undefined;
   // Stops the trace once the steps end, before the page closes.
   const saveTrace = async () => {
     if (!tracing) return;
@@ -259,16 +243,14 @@ async function run() {
     for (let run = 0; run < warmup + Number(options.runs); run++) {
       const start = performance.now();
       const result = await steps.default(kit);
-      const ms =
-        typeof result === "number" ? result : performance.now() - start;
+      const ms = typeof result === "number" ? result : performance.now() - start;
       if (run >= warmup) samples.push(ms);
       await steps.reset?.(kit);
     }
     await saveTrace();
     const sorted = [...samples].sort((a, b) => a - b);
     const last = sorted.length - 1;
-    const median =
-      (sorted[Math.floor(last / 2)]! + sorted[Math.ceil(last / 2)]!) / 2;
+    const median = (sorted[Math.floor(last / 2)]! + sorted[Math.ceil(last / 2)]!) / 2;
     const p95 = sorted[Math.ceil(0.95 * sorted.length) - 1]!;
     const out = output("json");
     writeFileSync(out, JSON.stringify({ url, throttle, samples }));
@@ -281,9 +263,7 @@ async function run() {
     console.log(`samples ${out}`);
   }
   if (errors.length)
-    console.log(
-      `page errors: ${errors.length}; first: ${errors[0]!.slice(0, 200)}`,
-    );
+    console.log(`page errors: ${errors.length}; first: ${errors[0]!.slice(0, 200)}`);
   await (browser ?? context).close();
   if (profile) rmSync(profile, { recursive: true, force: true });
 }
@@ -318,9 +298,7 @@ async function startTrace(cdp: CDPSession) {
     },
   });
   return async () => {
-    const done = new Promise((resolve) =>
-      cdp.once("Tracing.tracingComplete", resolve),
-    );
+    const done = new Promise((resolve) => cdp.once("Tracing.tracingComplete", resolve));
     await cdp.send("Tracing.end");
     await done;
     return JSON.stringify({ traceEvents: events });
@@ -334,16 +312,13 @@ async function checkServer(origin: string) {
     signal: AbortSignal.timeout(5000),
   }).catch(() => undefined);
   if (!response) {
-    console.error(
-      `kit: nothing answers at ${origin}. Start it: E2E_PORT=<port> bun run e2e:serve`,
-    );
+    console.error(`kit: nothing answers at ${origin}. Start it: E2E_PORT=<port> bun run e2e:serve`);
     process.exit(1);
   }
   const marker = response.ok ? await response.json().catch(() => ({})) : {};
   if (!marker.root) return;
   let top = process.cwd();
-  while (!existsSync(join(top, ".git")) && dirname(top) !== top)
-    top = dirname(top);
+  while (!existsSync(join(top, ".git")) && dirname(top) !== top) top = dirname(top);
   if (!`${marker.root}/`.startsWith(`${top}/`)) {
     console.error(
       `kit: ${origin} runs from ${marker.root}, not this checkout (${top}). Use your own E2E_PORT.`,
@@ -364,21 +339,17 @@ async function load(file: string): Promise<KitModule> {
 
 /** Waits for the network to go quiet, fonts to load and two frames. */
 async function settle(page: Page) {
-  await page
-    .waitForLoadState("networkidle", { timeout: 10_000 })
-    .catch(() => {});
+  await page.waitForLoadState("networkidle", { timeout: 10_000 }).catch(() => {});
   if (options.wait) await page.locator(options.wait).first().waitFor();
   await page.evaluate(async () => {
     await document.fonts.ready;
-    for (let frame = 0; frame < 2; frame++)
-      await new Promise(requestAnimationFrame);
+    for (let frame = 0; frame < 2; frame++) await new Promise(requestAnimationFrame);
   });
 }
 
 function output(extension: string): string {
   const out = resolve(
-    options.out ??
-      join(tmpdir(), "agent-kit", `${command}-${Date.now()}.${extension}`),
+    options.out ?? join(tmpdir(), "agent-kit", `${command}-${Date.now()}.${extension}`),
   );
   mkdirSync(dirname(out), { recursive: true });
   return out;

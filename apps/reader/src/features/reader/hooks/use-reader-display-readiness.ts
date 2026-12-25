@@ -4,13 +4,7 @@ import {
   startReaderTraceSpan,
   type ReaderTraceSpanToken,
 } from "@/lib/reader-performance-trace";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 interface UseReaderDisplayReadinessOptions {
   bookId?: string;
@@ -70,26 +64,15 @@ export function useReaderDisplayReadiness({
 
     let cancelled = false;
     let frameId: number | null = null;
-    const displaySettleSpan = startReaderTraceSpan(
-      "display-assets-settle",
-      "reveal",
-    );
-    const documentFontsSpan = startReaderTraceSpan(
-      "document-fonts-ready",
-      "assets",
-    );
-    let visibleImagesSpan = stage.querySelector(
-      VISIBLE_PENDING_IMAGE_SELECTOR,
-    )
+    const displaySettleSpan = startReaderTraceSpan("display-assets-settle", "reveal");
+    const documentFontsSpan = startReaderTraceSpan("document-fonts-ready", "assets");
+    let visibleImagesSpan = stage.querySelector(VISIBLE_PENDING_IMAGE_SELECTOR)
       ? startReaderTraceSpan("visible-images-ready", "assets")
       : null;
 
     const markReadyIfSettled = () => {
       if (stage.querySelector(VISIBLE_PENDING_IMAGE_SELECTOR)) {
-        visibleImagesSpan ??= startReaderTraceSpan(
-          "visible-images-ready",
-          "assets",
-        );
+        visibleImagesSpan ??= startReaderTraceSpan("visible-images-ready", "assets");
         return;
       }
 

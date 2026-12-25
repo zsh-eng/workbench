@@ -22,8 +22,7 @@ export const DEFAULT_BACKUP_DIR = path.join(
  * Its own origin keeps the real-data IndexedDB apart from everyday dev. A
  * second copy, such as one from a worktree, sets READER_LOCAL_DATA_PORT.
  */
-export const LOCAL_DATA_PORT =
-  Number(process.env.READER_LOCAL_DATA_PORT) || 5177;
+export const LOCAL_DATA_PORT = Number(process.env.READER_LOCAL_DATA_PORT) || 5177;
 const NAMESPACE = "reader";
 const PULL_LIMIT = 500;
 const LOCAL_USER_ID = "local-reader";
@@ -53,9 +52,7 @@ interface BackupSnapshot {
   head: number;
 }
 
-export async function readBackupSnapshot(
-  backupDir: string,
-): Promise<BackupSnapshot> {
+export async function readBackupSnapshot(backupDir: string): Promise<BackupSnapshot> {
   const databasePath = path.join(backupDir, "mirror.sqlite");
   if (!existsSync(databasePath)) {
     throw new Error(
@@ -213,10 +210,7 @@ export function readerBackupApi(backupDir = DEFAULT_BACKUP_DIR): Plugin {
     if (route === "/sync/v2/pull" && method === "GET") {
       const cursor = Number(url.searchParams.get("cursor") ?? 0);
       const head = Number(url.searchParams.get("head") ?? snapshot.head);
-      const limit = Math.min(
-        Number(url.searchParams.get("limit") ?? PULL_LIMIT),
-        PULL_LIMIT,
-      );
+      const limit = Math.min(Number(url.searchParams.get("limit") ?? PULL_LIMIT), PULL_LIMIT);
       if (cursor > head || head > snapshot.head)
         return sendJson(res, 409, {
           error: "Cursor or head exceeds the current stream",
@@ -247,8 +241,7 @@ export function readerBackupApi(backupDir = DEFAULT_BACKUP_DIR): Plugin {
       const results = changes.map((change) => {
         const incoming = { ...change, deviceId, serverSeq: 0 };
         const current = snapshot.records.get(change.key);
-        if (!isNewer(incoming, current))
-          return { accepted: false, winner: current };
+        if (!isNewer(incoming, current)) return { accepted: false, winner: current };
         incoming.serverSeq = ++snapshot.head;
         snapshot.records.set(change.key, incoming);
         return { accepted: true, winner: incoming };
@@ -258,14 +251,12 @@ export function readerBackupApi(backupDir = DEFAULT_BACKUP_DIR): Plugin {
 
     if (route === "/files" && method === "GET") {
       return sendJson(res, 200, {
-        files: [...snapshot.files.values()].map(
-          ({ id, fileSize, mediaType, createdAt }) => ({
-            id,
-            fileSize,
-            mediaType,
-            createdAt,
-          }),
-        ),
+        files: [...snapshot.files.values()].map(({ id, fileSize, mediaType, createdAt }) => ({
+          id,
+          fileSize,
+          mediaType,
+          createdAt,
+        })),
       });
     }
 
@@ -278,9 +269,7 @@ export function readerBackupApi(backupDir = DEFAULT_BACKUP_DIR): Plugin {
         const uploaded: LocalFile = file ?? {
           id,
           fileSize: bytes.length,
-          mediaType: String(
-            req.headers["content-type"] ?? "application/octet-stream",
-          ),
+          mediaType: String(req.headers["content-type"] ?? "application/octet-stream"),
           createdAt: Date.now(),
           source: { kind: "upload", bytes },
         };

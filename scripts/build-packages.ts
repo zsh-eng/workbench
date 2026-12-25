@@ -9,14 +9,7 @@
  * time. `vp pack` cleans `dist`, so a build by hand removes the stamp too.
  */
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  utimesSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -35,10 +28,7 @@ function newest(path: string): number {
   const stat = statSync(path);
   if (!stat.isDirectory()) return stat.mtimeMs;
   // A directory's own time changes when a file in it is added or deleted.
-  return Math.max(
-    stat.mtimeMs,
-    ...readdirSync(path).map((entry) => newest(join(path, entry))),
-  );
+  return Math.max(stat.mtimeMs, ...readdirSync(path).map((entry) => newest(join(path, entry))));
 }
 
 function isFresh(directory: string): boolean {
@@ -49,9 +39,7 @@ function isFresh(directory: string): boolean {
 }
 
 for (const name of PACKAGES) {
-  const directory = fileURLToPath(
-    new URL(`../packages/${name}/`, import.meta.url),
-  );
+  const directory = fileURLToPath(new URL(`../packages/${name}/`, import.meta.url));
   if (!process.env.FORCE && isFresh(directory)) continue;
   const stamp = join(directory, STAMP);
   rmSync(stamp, { force: true });

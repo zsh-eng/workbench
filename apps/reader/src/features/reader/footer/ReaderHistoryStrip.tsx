@@ -117,8 +117,7 @@ export function ReaderHistoryStrip({
           onExpandedChange(false, false);
           return;
         }
-        const direction =
-          event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+        const direction = event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
         if (!direction) return;
         event.preventDefault();
         const next = cursor + direction;
@@ -129,16 +128,8 @@ export function ReaderHistoryStrip({
         }
       }}
     >
-      <div
-        className="history-strip-focus"
-        data-testid="history-strip-focus"
-        aria-hidden="true"
-      />
-      <div
-        className="history-strip-viewport"
-        inert={!expanded}
-        aria-hidden={!expanded}
-      >
+      <div className="history-strip-focus" data-testid="history-strip-focus" aria-hidden="true" />
+      <div className="history-strip-viewport" inert={!expanded} aria-hidden={!expanded}>
         <motion.div
           className="history-strip-track"
           data-testid="history-strip-track"
@@ -188,9 +179,7 @@ export function ReaderHistoryStrip({
                       )}
                     </span>
                   )}
-                  <span className="history-strip-number">
-                    {entry.page ?? "—"}
-                  </span>
+                  <span className="history-strip-number">{entry.page ?? "—"}</span>
                 </span>
               </button>
             );

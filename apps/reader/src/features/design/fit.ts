@@ -6,11 +6,7 @@ import { useLayoutEffect, useRef, useState } from "react";
  * measured, and again when it changes size, so a phone or a sheet keeps
  * its own layout at any tile's size.
  */
-export function useFitScale<T extends HTMLElement>(
-  width: number,
-  height: number,
-  most = 1,
-) {
+export function useFitScale<T extends HTMLElement>(width: number, height: number, most = 1) {
   const ref = useRef<T>(null);
   const [scale, setScale] = useState(0);
   useLayoutEffect(() => {

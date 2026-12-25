@@ -801,12 +801,10 @@ test.each([
       .querySelector("diffs-container")!
       .shadowRoot!.querySelector<HTMLElement>(`[data-line="${number}"]`)!;
   let scroller = row(1).parentElement!;
-  while (
-    !(
-      scroller.scrollWidth > scroller.clientWidth &&
-      /auto|scroll/.test(getComputedStyle(scroller).overflowX)
-    )
-  ) {
+  while (!(
+    scroller.scrollWidth > scroller.clientWidth &&
+    /auto|scroll/.test(getComputedStyle(scroller).overflowX)
+  )) {
     scroller = scroller.parentElement!;
   }
   expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth * 2);

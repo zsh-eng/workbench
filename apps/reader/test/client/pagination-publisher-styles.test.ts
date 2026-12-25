@@ -94,14 +94,12 @@ describe("pagination publisher book styling", () => {
   });
 
   it("resolves publisher percentage margins against the content width", () => {
-    const blocks = parseChapterHtml(
-      '<p>Intro.</p><p class="h1">Chapter One</p>',
-      {
-        publisherBookStylingEnabled: true,
-        bookStylesheets: [
-          {
-            basePath: "OEBPS/Styles/book.css",
-            cssText: `
+    const blocks = parseChapterHtml('<p>Intro.</p><p class="h1">Chapter One</p>', {
+      publisherBookStylingEnabled: true,
+      bookStylesheets: [
+        {
+          basePath: "OEBPS/Styles/book.css",
+          cssText: `
               p { margin: 0; }
               .h1 {
                 font-family: "Oswald-Light";
@@ -111,10 +109,9 @@ describe("pagination publisher book styling", () => {
                 text-align: center;
               }
             `,
-          },
-        ],
-      },
-    );
+        },
+      ],
+    });
     const heading = blocks[1];
     expect(heading?.type).toBe("text");
     if (!heading || heading.type !== "text") return;
@@ -130,9 +127,7 @@ describe("pagination publisher book styling", () => {
     });
     const { pages } = layoutPages(prepared, 400, 480, LAYOUT_THEME);
     const spacer = pages[0]?.slices.find((slice) => slice.type === "spacer");
-    const headingSlice = pages[0]?.slices
-      .filter((slice) => slice.type === "text")
-      .at(1);
+    const headingSlice = pages[0]?.slices.filter((slice) => slice.type === "text").at(1);
 
     expect(spacer?.type).toBe("spacer");
     if (spacer?.type !== "spacer") return;
@@ -179,18 +174,12 @@ describe("pagination publisher book styling", () => {
       fontScale: 1.3,
       textAlign: "center",
     });
-    expect(block.runs.map((run) => run.text)).toEqual([
-      "PROLOGUE ",
-      '\n"INCOMPARABLE" ARROGANCE',
-    ]);
+    expect(block.runs.map((run) => run.text)).toEqual(["PROLOGUE ", '\n"INCOMPARABLE" ARROGANCE']);
     expect(block.runs[1]?.publisherInlineStyle).toMatchObject({
       fontFamily: '"Oswald-Light", sans-serif',
       displayBlock: true,
     });
-    expect(block.runs[1]?.publisherInlineStyle?.fontScale).toBeCloseTo(
-      1.95,
-      5,
-    );
+    expect(block.runs[1]?.publisherInlineStyle?.fontScale).toBeCloseTo(1.95, 5);
 
     const prepared = prepareBlocks(blocks, FONT_CONFIG, {
       publisherBookStylingEnabled: true,
@@ -201,10 +190,7 @@ describe("pagination publisher book styling", () => {
 
     expect(heading.containsNewlines).toBe(true);
     expect(
-      heading.items.reduce(
-        (maxFontScale, item) => Math.max(maxFontScale, item.fontScale),
-        0,
-      ),
+      heading.items.reduce((maxFontScale, item) => Math.max(maxFontScale, item.fontScale), 0),
     ).toBeCloseTo(1.95, 5);
     expect(heading.items[0]?.font).toContain("21px");
     expect(heading.items[0]?.font).toContain("Oswald-Light");
@@ -212,9 +198,7 @@ describe("pagination publisher book styling", () => {
     expect(heading.items.at(-1)?.font).toContain("Oswald-Light");
 
     const { pages } = layoutPages(prepared, 360, 480, LAYOUT_THEME);
-    const headingSlice = pages[0]?.slices.find(
-      (slice) => slice.type === "text",
-    );
+    const headingSlice = pages[0]?.slices.find((slice) => slice.type === "text");
     expect(headingSlice?.type).toBe("text");
     if (headingSlice?.type !== "text") return;
     expect(headingSlice.lines).toHaveLength(2);
@@ -260,9 +244,7 @@ describe("pagination publisher book styling", () => {
     expect(firstPreparedQuote.items[0]?.font).not.toContain("Open Sans");
 
     const { pages } = layoutPages(prepared, 320, 480, LAYOUT_THEME);
-    const firstTextSlice = pages[0]?.slices.find(
-      (slice) => slice.type === "text",
-    );
+    const firstTextSlice = pages[0]?.slices.find((slice) => slice.type === "text");
 
     expect(firstTextSlice?.type).toBe("text");
     if (firstTextSlice?.type !== "text") return;

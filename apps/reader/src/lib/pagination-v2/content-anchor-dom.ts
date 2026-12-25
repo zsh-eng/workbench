@@ -8,17 +8,13 @@ export function serializeTextCursorOffset(offset: TextCursorOffset): string {
   return `${offset.itemIndex}:${offset.segmentIndex}:${offset.graphemeIndex}`;
 }
 
-export function parseTextCursorOffset(
-  value: string | null | undefined,
-): TextCursorOffset | null {
+export function parseTextCursorOffset(value: string | null | undefined): TextCursorOffset | null {
   if (!value) return null;
 
   const parts = value.split(":");
   if (parts.length !== 3) return null;
 
-  const [itemIndex, segmentIndex, graphemeIndex] = parts.map((part) =>
-    Number.parseInt(part, 10),
-  );
+  const [itemIndex, segmentIndex, graphemeIndex] = parts.map((part) => Number.parseInt(part, 10));
   if (
     !Number.isInteger(itemIndex) ||
     !Number.isInteger(segmentIndex) ||

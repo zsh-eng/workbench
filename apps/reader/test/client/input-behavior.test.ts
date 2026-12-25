@@ -15,9 +15,7 @@ type Snapshot = {
 class MockMediaQueryList implements MediaQueryList {
   media: string;
   matches: boolean;
-  onchange:
-    | ((this: MediaQueryList, event: MediaQueryListEvent) => void)
-    | null = null;
+  onchange: ((this: MediaQueryList, event: MediaQueryListEvent) => void) | null = null;
 
   private changeListeners = new Set<(event: MediaQueryListEvent) => void>();
 
@@ -26,25 +24,15 @@ class MockMediaQueryList implements MediaQueryList {
     this.matches = matches;
   }
 
-  addEventListener(
-    _type: string,
-    listener: EventListenerOrEventListenerObject,
-  ) {
+  addEventListener(_type: string, listener: EventListenerOrEventListenerObject) {
     if (typeof listener === "function") {
-      this.changeListeners.add(
-        listener as (event: MediaQueryListEvent) => void,
-      );
+      this.changeListeners.add(listener as (event: MediaQueryListEvent) => void);
     }
   }
 
-  removeEventListener(
-    _type: string,
-    listener: EventListenerOrEventListenerObject,
-  ) {
+  removeEventListener(_type: string, listener: EventListenerOrEventListenerObject) {
     if (typeof listener === "function") {
-      this.changeListeners.delete(
-        listener as (event: MediaQueryListEvent) => void,
-      );
+      this.changeListeners.delete(listener as (event: MediaQueryListEvent) => void);
     }
   }
 
@@ -134,11 +122,7 @@ function readSnapshot(container: HTMLElement): Snapshot {
 function renderProbe(root: Root) {
   function Probe() {
     const snapshot = useInputBehavior();
-    return createElement(
-      "pre",
-      { "data-testid": "snapshot" },
-      JSON.stringify(snapshot),
-    );
+    return createElement("pre", { "data-testid": "snapshot" }, JSON.stringify(snapshot));
   }
 
   act(() => {

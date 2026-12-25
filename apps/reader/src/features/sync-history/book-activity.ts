@@ -44,10 +44,7 @@ const startOfDay = (at: number) => new Date(at).setHours(0, 0, 0, 0);
  * you need to act on. Books with changes waiting come first, then the
  * newest.
  */
-export function bookActivity(
-  history: SyncHistory,
-  now = Date.now(),
-): BookActivity[] {
+export function bookActivity(history: SyncHistory, now = Date.now()): BookActivity[] {
   const books = new Map<string, BookActivity>();
   const add = (
     deviceId: string | null,
@@ -97,12 +94,9 @@ export function bookActivity(
   for (const group of history.groups)
     if (group.direction === "received" || group.direction === "sent")
       add(group.deviceId, group.to, group.items, false);
-  if (history.waiting)
-    add(null, history.waiting.since, history.waiting.items, true);
+  if (history.waiting) add(null, history.waiting.since, history.waiting.items, true);
   for (const book of books.values()) book.lines.sort((a, b) => b.at - a.at);
-  return [...books.values()].sort(
-    (a, b) => Number(b.waiting) - Number(a.waiting) || b.at - a.at,
-  );
+  return [...books.values()].sort((a, b) => Number(b.waiting) - Number(a.waiting) || b.at - a.at);
 }
 
 const article = (noun: string) => (/^[aeiou]/i.test(noun) ? "an" : "a");
@@ -134,10 +128,7 @@ export interface DevicePlace {
  * background, and with reading time and status, none of which move it;
  * and on an earlier day it was somewhere else, which is not kept.
  */
-export function placeMovedOn(
-  place: DevicePlace | undefined,
-  day: number,
-): DevicePlace | undefined {
+export function placeMovedOn(place: DevicePlace | undefined, day: number): DevicePlace | undefined {
   return place && startOfDay(place.movedAt) === day ? place : undefined;
 }
 
@@ -153,15 +144,9 @@ export function lineClauses(
   moved: DevicePlace | undefined,
 ): string[] {
   const book = changes.find((change) => change.kind === "book");
-  const others = changes.filter(
-    (change) => change.kind !== "book" && change.kind !== "progress",
-  );
+  const others = changes.filter((change) => change.kind !== "book" && change.kind !== "progress");
   const of = (verb: BookChange["verb"]) =>
-    list(
-      others
-        .filter((change) => change.verb === verb)
-        .map((change) => counted(change)),
-    );
+    list(others.filter((change) => change.verb === verb).map((change) => counted(change)));
   const added = of("added");
   const edited = of("changed");
   const removed = of("removed");
@@ -181,7 +166,7 @@ export function lineClauses(
         : `your place,\u00a0${Math.round(moved.progress * 100)}%`),
   ].filter((clause): clause is string => Boolean(clause));
   const alone = progressed && !book && others.length === 0;
-  return (
-    clauses.length ? clauses : [alone ? "opened" : "book details updated"]
-  ).map((clause) => clause.charAt(0).toUpperCase() + clause.slice(1));
+  return (clauses.length ? clauses : [alone ? "opened" : "book details updated"]).map(
+    (clause) => clause.charAt(0).toUpperCase() + clause.slice(1),
+  );
 }

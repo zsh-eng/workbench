@@ -1,9 +1,6 @@
 import { BlurHashCanvas } from "@/components/BlurHashCanvas";
 import { RatingMark } from "@/components/BookRating";
-import {
-  READING_STATUS_LABELS,
-  READING_STATUS_OPTIONS,
-} from "@/components/BookStatusSheet";
+import { READING_STATUS_LABELS, READING_STATUS_OPTIONS } from "@/components/BookStatusSheet";
 import {
   ReadingStatusChangeMessage,
   READING_STATUS_TOAST_ID,
@@ -69,8 +66,7 @@ export interface LibraryBookProps {
   onRemove: (bookId: string) => Promise<void>;
 }
 
-export const COVER_SHADOW =
-  "shadow-[0_1px_2px_rgb(0_0_0/0.1),0_10px_22px_-14px_rgb(0_0_0/0.4)]";
+export const COVER_SHADOW = "shadow-[0_1px_2px_rgb(0_0_0/0.1),0_10px_22px_-14px_rgb(0_0_0/0.4)]";
 
 /** Loads a cover once its book nears the screen. */
 export function useCoverRequest(
@@ -130,9 +126,7 @@ function StillBookCover({
   // one that is ready when the book first shows appears at once.
   const [arrivesLater] = useState(() => !coverUrl);
   if (coverUrl && living) {
-    const plain = (
-      <BookCover book={book} coverUrl={coverUrl} className={className} />
-    );
+    const plain = <BookCover book={book} coverUrl={coverUrl} className={className} />;
     return (
       <Suspense fallback={plain}>
         {/* The living cover draws its own shadow. */}
@@ -147,14 +141,9 @@ function StillBookCover({
   if (coverUrl) {
     const placeholder = arrivesLater ? book.cover?.blurHash : undefined;
     return (
-      <span
-        className={cn("relative block overflow-hidden bg-secondary", className)}
-      >
+      <span className={cn("relative block overflow-hidden bg-secondary", className)}>
         {placeholder && (
-          <BlurHashCanvas
-            blurHash={placeholder}
-            className="absolute inset-0 size-full"
-          />
+          <BlurHashCanvas blurHash={placeholder} className="absolute inset-0 size-full" />
         )}
         <img
           src={coverUrl}
@@ -203,13 +192,7 @@ function StillBookCover({
 }
 
 /** A thin line of reading progress. */
-export function Hairline({
-  value,
-  className,
-}: {
-  value: number;
-  className?: string;
-}) {
+export function Hairline({ value, className }: { value: number; className?: string }) {
   return (
     <span
       className={cn(
@@ -229,28 +212,19 @@ export function Hairline({
  * What a book's two menus do: the reading status, and the question before
  * a book is removed. One for each book, so both menus agree.
  */
-function useBookActions(
-  book: Book,
-  status: ReadingStatus | null,
-  onRate: () => void,
-) {
+function useBookActions(book: Book, status: ReadingStatus | null, onRate: () => void) {
   const { toast, dismiss } = useToast();
   const setStatus = useSetReadingStatus(book.id);
   const [removeOpen, setRemoveOpen] = useState(false);
   // The mutation owns the optimistic value until refreshed queries take over.
   // No status yet reads as "Want to read", as the filters and labels have it.
-  const displayStatus =
-    (setStatus.isPending ? setStatus.variables! : status) ?? "want-to-read";
+  const displayStatus = (setStatus.isPending ? setStatus.variables! : status) ?? "want-to-read";
 
   /** `lifted`: from the long press, whose toast starts with the tap. */
   const changeStatus = (next: ReadingStatus, lifted = false) => {
     if (next === displayStatus || setStatus.isPending) return;
     const message = (
-      <ReadingStatusChangeMessage
-        bookId={book.id}
-        previousStatus={displayStatus}
-        status={next}
-      />
+      <ReadingStatusChangeMessage bookId={book.id} previousStatus={displayStatus} status={next} />
     );
     const failed = "Couldn’t change reading status.";
     const feedback = {
@@ -261,8 +235,7 @@ function useBookActions(
     if (lifted)
       showLiftToast({
         ...feedback,
-        icon: READING_STATUS_OPTIONS.find((option) => option.value === next)
-          ?.icon,
+        icon: READING_STATUS_OPTIONS.find((option) => option.value === next)?.icon,
       });
     // The book can move off this shelf before the write resolves.
     void setStatus.mutateAsync(next).then(
@@ -270,8 +243,7 @@ function useBookActions(
         if (!lifted) toast(feedback);
       },
       () => {
-        if (lifted)
-          showLiftToast({ message: failed, icon: OctagonX, tone: "error" });
+        if (lifted) showLiftToast({ message: failed, icon: OctagonX, tone: "error" });
         else toast({ message: failed, variant: "destructive" });
       },
     );
@@ -334,15 +306,13 @@ function useBookLiftMenu(
     },
     ...(onDevice ? [] : [download]),
     { type: "separator" },
-    ...READING_STATUS_OPTIONS.map(
-      (option): LiftMenuItem => ({
-        label: option.label,
-        icon: option.icon,
-        checked: option.value === actions.displayStatus,
-        disabled: actions.pending,
-        onSelect: () => actions.changeStatus(option.value, true),
-      }),
-    ),
+    ...READING_STATUS_OPTIONS.map((option): LiftMenuItem => ({
+      label: option.label,
+      icon: option.icon,
+      checked: option.value === actions.displayStatus,
+      disabled: actions.pending,
+      onSelect: () => actions.changeStatus(option.value, true),
+    })),
     { type: "separator" },
     {
       label: book.rating ? "Edit rating…" : "Rate book…",
@@ -386,8 +356,7 @@ function BookActions({
   onRemove: (bookId: string) => Promise<void>;
   className?: string;
 }) {
-  const { displayStatus, pending, changeStatus, removeOpen, setRemoveOpen } =
-    actions;
+  const { displayStatus, pending, changeStatus, removeOpen, setRemoveOpen } = actions;
 
   return (
     <>
@@ -424,11 +393,7 @@ function BookActions({
             onValueChange={(value) => changeStatus(value as ReadingStatus)}
           >
             {READING_STATUS_OPTIONS.map((option) => (
-              <DropdownMenuRadioItem
-                key={option.value}
-                value={option.value}
-                disabled={pending}
-              >
+              <DropdownMenuRadioItem key={option.value} value={option.value} disabled={pending}>
                 {option.label}
               </DropdownMenuRadioItem>
             ))}
@@ -438,10 +403,7 @@ function BookActions({
             <Star />
             {book.rating ? "Edit rating…" : "Rate book…"}
           </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => setRemoveOpen(true)}
-          >
+          <DropdownMenuItem variant="destructive" onClick={() => setRemoveOpen(true)}>
             <Trash2 />
             Remove book…
           </DropdownMenuItem>
@@ -497,8 +459,7 @@ function BookLink({
         if (event.pointerType !== "touch") onPrefetch(book);
       }}
       onContextMenu={(event) => {
-        if (!onContextMenu || !window.matchMedia("(hover: hover)").matches)
-          return;
+        if (!onContextMenu || !window.matchMedia("(hover: hover)").matches) return;
         event.preventDefault();
         onContextMenu();
       }}
@@ -510,20 +471,12 @@ function BookLink({
 }
 
 /** The books you are reading, in one row that scrolls sideways. */
-export function ReadingShelf({
-  count,
-  children,
-}: {
-  count: number;
-  children: ReactNode;
-}) {
+export function ReadingShelf({ count, children }: { count: number; children: ReactNode }) {
   return (
     <section aria-label="Reading" className="mt-5 md:mt-8">
       <h2 className="text-[12px] text-muted-foreground">
         Reading
-        <span className="ml-1.5 font-numeric text-muted-foreground/60 tabular-nums">
-          {count}
-        </span>
+        <span className="ml-1.5 font-numeric text-muted-foreground/60 tabular-nums">{count}</span>
       </h2>
       <div className="-mx-4 mt-4 flex gap-4 overflow-x-auto px-4 pb-2 [scrollbar-width:none] md:mx-0 md:gap-12 md:px-0">
         {children}
@@ -712,25 +665,16 @@ export function BookRow({
         />
         <span className="min-w-0 truncate">
           <span className="font-serif text-[16px]">{book.title}</span>
-          <span className="text-[12.5px] text-muted-foreground">
-            {" "}
-            · {book.author}
-          </span>
+          <span className="text-[12.5px] text-muted-foreground"> · {book.author}</span>
         </span>
         <RatingMark rating={book.rating} />
       </BookLink>
-      <LibraryCoverActivity
-        bookId={book.id}
-        compact
-        className="top-[10px] left-0 h-9 w-6"
-      />
+      <LibraryCoverActivity bookId={book.id} compact className="top-[10px] left-0 h-9 w-6" />
       <span className="w-28 text-[12.5px] text-muted-foreground max-md:hidden">
         {READING_STATUS_LABELS[status ?? "want-to-read"]}
       </span>
       <span className="w-28 text-right text-[12.5px] text-muted-foreground max-md:hidden">
-        {lastRead
-          ? formatDistanceToNowStrict(lastRead, { addSuffix: true })
-          : ""}
+        {lastRead ? formatDistanceToNowStrict(lastRead, { addSuffix: true }) : ""}
       </span>
       <BookActions
         book={book}

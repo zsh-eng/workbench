@@ -35,11 +35,7 @@ import {
   createHighlightInteractionManager,
   type HighlightInteractionManager,
 } from "../interaction";
-import type {
-  SyncableHighlight,
-  UseHighlighterOptions,
-  UseHighlighterReturn,
-} from "./types";
+import type { SyncableHighlight, UseHighlighterOptions, UseHighlighterReturn } from "./types";
 
 export function useHighlighter<T extends SyncableHighlight>({
   containerRef,
@@ -119,9 +115,7 @@ export function useHighlighter<T extends SyncableHighlight>({
             Object.entries(newAttrs).forEach(([key, value]) => {
               // Handle data-* attributes via dataset
               if (key.startsWith("data-")) {
-                const dataKey = key
-                  .slice(5)
-                  .replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+                const dataKey = key.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
                 if (mark.dataset[dataKey] !== value) {
                   mark.dataset[dataKey] = value;
                 }

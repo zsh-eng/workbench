@@ -46,21 +46,19 @@ test("a long list renders near the view and returns to its place from a book", a
   expect((await blue.boundingBox())!.x).toBe(left);
   await blue.click();
 
-  await page.evaluate(() =>
-    window.scrollTo(0, document.documentElement.scrollHeight),
-  );
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(page.getByText("Passage 199.", { exact: false })).toBeVisible();
 
   // A passage partway down opens the book, and Back returns to it.
   await page.evaluate(() => window.scrollTo(0, 8000));
   const firstInView = () =>
     page.evaluate(() => {
-      const button = [
-        ...document.querySelectorAll<HTMLElement>('[aria-label^="Open at:"]'),
-      ].find((item) => {
-        const top = item.getBoundingClientRect().top;
-        return top >= 0 && top < innerHeight;
-      });
+      const button = [...document.querySelectorAll<HTMLElement>('[aria-label^="Open at:"]')].find(
+        (item) => {
+          const top = item.getBoundingClientRect().top;
+          return top >= 0 && top < innerHeight;
+        },
+      );
       return button
         ? {
             name: button.getAttribute("aria-label")!,
@@ -86,9 +84,7 @@ test("a long list renders near the view and returns to its place from a book", a
   await expect(page).toHaveURL("/highlights");
   const returned = page.getByRole("button", { name: before.name, exact: true });
   await expect(returned).toBeVisible();
-  expect(
-    Math.abs((await returned.boundingBox())!.y - before.top),
-  ).toBeLessThanOrEqual(2);
+  expect(Math.abs((await returned.boundingBox())!.y - before.top)).toBeLessThanOrEqual(2);
 });
 
 test("Highlights search with no match offers to show everything again", async ({
@@ -124,12 +120,8 @@ test("Highlights search with no match offers to show everything again", async ({
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const search = page.getByRole("searchbox");
   await search.fill("not present in this book");
-  await expect(
-    page.getByText("Nothing matches", { exact: false }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Show everything", exact: true })
-    .click();
+  await expect(page.getByText("Nothing matches", { exact: false })).toBeVisible();
+  await page.getByRole("button", { name: "Show everything", exact: true }).click();
   await expect(search).toHaveValue("");
   await expect(search).toBeFocused();
   await expect(highlight).toBeVisible();
@@ -137,9 +129,7 @@ test("Highlights search with no match offers to show everything again", async ({
   await expect(yellow).toHaveAttribute("aria-pressed", "false");
   // A filter's ink is a target 30 px wide and 36 px tall.
   const target = (await yellow.boundingBox())!;
-  expect([Math.round(target.width), Math.round(target.height)]).toEqual([
-    30, 36,
-  ]);
+  expect([Math.round(target.width), Math.round(target.height)]).toEqual([30, 36]);
 });
 
 test.describe("Mobile highlight durability", () => {
@@ -170,9 +160,7 @@ test.describe("Mobile highlight durability", () => {
         return (await import(path)).getBookHighlights(bookId);
       }, localBook.id);
     await expect
-      .poll(async () =>
-        (await savedHighlights()).map((h: { color: string }) => h.color),
-      )
+      .poll(async () => (await savedHighlights()).map((h: { color: string }) => h.color))
       .toEqual(["yellow"]);
     const passage = page
       .locator('[data-reader-spread-layer="current"] [data-highlight-id]')
@@ -192,16 +180,12 @@ test.describe("Mobile highlight durability", () => {
       bubbles: true,
     });
     await expect(remove).toBeVisible();
-    expect(
-      (await savedHighlights()).map((h: { color: string }) => h.color),
-    ).toEqual(["yellow"]);
+    expect((await savedHighlights()).map((h: { color: string }) => h.color)).toEqual(["yellow"]);
     const green = page.getByRole("button", { name: "Highlight with green" });
     await green.focus();
     await page.keyboard.press("Enter");
     await expect
-      .poll(async () =>
-        (await savedHighlights()).map((h: { color: string }) => h.color),
-      )
+      .poll(async () => (await savedHighlights()).map((h: { color: string }) => h.color))
       .toEqual(["green"]);
     await remove.focus();
     await page.keyboard.press("Space");
@@ -216,10 +200,7 @@ test.describe("Mobile highlight durability", () => {
  * Highlights "nothing so <i>very</i> remarkable" on a phone. The passage mixes
  * plain and italic text, so the highlight crosses two formatting changes.
  */
-async function highlightMixedFormatPassage(
-  page: Page,
-  bookId: string,
-): Promise<Locator> {
+async function highlightMixedFormatPassage(page: Page, bookId: string): Promise<Locator> {
   await openLocalBook(page, bookId);
   const current = page.locator('[data-reader-spread-layer="current"]');
   for (let index = 0; index < 12; index++) {
@@ -227,9 +208,7 @@ async function highlightMixedFormatPassage(
     await nextSpread(page);
   }
   await page.evaluate(() => {
-    const root = document.querySelector(
-      '[data-reader-spread-layer="current"]',
-    )!;
+    const root = document.querySelector('[data-reader-spread-layer="current"]')!;
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let start: Text | null = null;
     let end: Text | null = null;
@@ -244,19 +223,14 @@ async function highlightMixedFormatPassage(
     if (!start || !end) throw new Error("No mixed-format passage");
     const range = document.createRange();
     range.setStart(start, start.textContent!.indexOf("nothing"));
-    range.setEnd(
-      end,
-      end.textContent!.indexOf("remarkable") + "remarkable".length,
-    );
+    range.setEnd(end, end.textContent!.indexOf("remarkable") + "remarkable".length);
     window.getSelection()!.removeAllRanges();
     window.getSelection()!.addRange(range);
   });
   await expect
     .poll(() => page.evaluate(() => window.getSelection()?.toString()))
     .toMatch(/^nothing so\s+very\s+remarkable$/);
-  await page.evaluate(() =>
-    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })),
-  );
+  await page.evaluate(() => document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
   const yellow = page.getByRole("button", { name: "Highlight with yellow" });
   await yellow.tap();
   await expect(yellow).toBeHidden();
@@ -272,10 +246,7 @@ test.describe("Touch highlights", () => {
     isMobile: true,
   });
 
-  test("a swipe that starts on a highlight turns the page", async ({
-    page,
-    localBook,
-  }) => {
+  test("a swipe that starts on a highlight turns the page", async ({ page, localBook }) => {
     const marks = await highlightMixedFormatPassage(page, localBook.id);
     await waitForReaderReady(page);
     const before = await currentPages(page);
@@ -307,9 +278,7 @@ test.describe("Touch highlights", () => {
     await cdp.detach();
     await expect.poll(() => currentPages(page)).not.toEqual(before);
     // The swipe is not also a tap that opens the highlight.
-    await expect(
-      page.getByRole("button", { name: "Remove highlight" }),
-    ).toBeHidden();
+    await expect(page.getByRole("button", { name: "Remove highlight" })).toBeHidden();
   });
 });
 
@@ -330,9 +299,7 @@ test("A pen draws a highlight as strokes, and takes them away with it", async ({
   await expect(mark).toBeVisible();
   // The strokes stand in for the mark's own fill.
   await expect(strokes.first()).toBeVisible();
-  await expect(spread.locator('[data-marker-ready="highlight"]')).toHaveCount(
-    1,
-  );
+  await expect(spread.locator('[data-marker-ready="highlight"]')).toHaveCount(1);
   await expect(mark).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
   await page.mouse.click(5, 5);
@@ -348,18 +315,12 @@ test("A pen draws on a highlight the book opens at, and lifts one off", async ({
 }) => {
   // Each stroke's motion, as `[first clip, last clip, delay]`.
   await page.addInitScript(() => {
-    localStorage.setItem(
-      "reader-paper-v1",
-      JSON.stringify({ nib: "chisel", mark: "highlight" }),
-    );
+    localStorage.setItem("reader-paper-v1", JSON.stringify({ nib: "chisel", mark: "highlight" }));
     const moves: [string, string, number][] = [];
     (window as unknown as { penMoves: typeof moves }).penMoves = moves;
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (keyframes, options) {
-      if (
-        this.classList.contains("reader-marker-stroke") &&
-        Array.isArray(keyframes)
-      )
+      if (this.classList.contains("reader-marker-stroke") && Array.isArray(keyframes))
         moves.push([
           String(keyframes[0]?.clipPath),
           String(keyframes.at(-1)?.clipPath),
@@ -369,11 +330,7 @@ test("A pen draws on a highlight the book opens at, and lifts one off", async ({
     };
   });
   const moves = () =>
-    page.evaluate(
-      () =>
-        (window as unknown as { penMoves: [string, string, number][] })
-          .penMoves,
-    );
+    page.evaluate(() => (window as unknown as { penMoves: [string, string, number][] }).penMoves);
   const hidden = "inset(0 100% 0 0)";
   const shown = "inset(0 0 0 0)";
 
@@ -407,32 +364,22 @@ test("Without Debug, a pen chosen in Paper draws the page's highlights", async (
   page,
   localBook,
 }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem("reader-debug-enabled-v1", "false"),
-  );
+  await page.addInitScript(() => localStorage.setItem("reader-debug-enabled-v1", "false"));
   await openLocalBook(page, localBook.id);
   for (let turn = 0; turn < 6; turn++) await nextSpread(page);
   await selectPassage(page, { index: 1, length: 20 });
   await page.getByRole("button", { name: "Highlight with yellow" }).click();
   const spread = page.locator('[data-reader-spread-layer="current"]');
-  await expect(
-    spread.locator('mark[data-color="yellow"]').first(),
-  ).toBeVisible();
+  await expect(spread.locator('mark[data-color="yellow"]').first()).toBeVisible();
   await expect(spread.locator(".reader-marker-stroke")).toHaveCount(0);
 
   await page.mouse.click(5, 5);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Reading appearance", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
+  await page.getByRole("button", { name: "Reading appearance", exact: true }).click();
   const chisel = page.getByRole("button", { name: "Chisel nib" });
   await chisel.click();
   await expect(chisel).toHaveAttribute("aria-pressed", "true");
   await expect(spread.locator(".reader-marker-stroke").first()).toBeAttached();
   await page.getByRole("button", { name: "Underline", exact: true }).click();
-  await expect(spread.locator('[data-marker-ready="underline"]')).toHaveCount(
-    1,
-  );
+  await expect(spread.locator('[data-marker-ready="underline"]')).toHaveCount(1);
 });

@@ -100,9 +100,7 @@ export function springSheetScroller(
     // stays where it is.
     const marker = leaving ? null : resting.marker;
     const targetNow = () =>
-      marker?.isConnected
-        ? target + snapPosition(scroller, marker) - goal
-        : target;
+      marker?.isConnected ? target + snapPosition(scroller, marker) - goal : target;
     // Snapping would pull each frame's offset to a detent.
     scroller.style.scrollSnapType = "none";
     const distance = target - from;
@@ -282,11 +280,9 @@ export function holdRestOnResize(scroller: HTMLElement): () => void {
   const hold = () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      if (!rest?.isConnected || scroller.hasAttribute("data-sheet-spring"))
-        return;
+      if (!rest?.isConnected || scroller.hasAttribute("data-sheet-spring")) return;
       const position = snapPosition(scroller, rest);
-      if (Math.abs(position - scroller.scrollTop) >= 1)
-        scroller.scrollTop = position;
+      if (Math.abs(position - scroller.scrollTop) >= 1) scroller.scrollTop = position;
     });
   };
   scroller.addEventListener("scrollend", note);
@@ -383,10 +379,7 @@ export function trackSheetFull(
 const SHEET_LIST_SCROLLER =
   '[data-slot="scroll-area-viewport"], [data-detent-scroll], [data-detent-body]';
 
-export function holdContentAtTop(
-  scroller: HTMLElement,
-  body?: HTMLElement | null,
-): () => void {
+export function holdContentAtTop(scroller: HTMLElement, body?: HTMLElement | null): () => void {
   if (!("onscrollend" in window)) return () => {};
   const held = new Set<HTMLElement>();
   const set = (content: HTMLElement, hold: boolean) => {
@@ -400,9 +393,7 @@ export function holdContentAtTop(
     element !== scroller &&
     (element === body || element.matches(SHEET_LIST_SCROLLER));
   const contentOf = (event: Event) =>
-    event.target instanceof Element && isSheetList(event.target)
-      ? event.target
-      : null;
+    event.target instanceof Element && isSheetList(event.target) ? event.target : null;
   const sync = (content: HTMLElement) => {
     const range = content.scrollHeight - content.clientHeight;
     // Not a list that scrolls down the page: a row that scrolls sideways.
@@ -411,8 +402,7 @@ export function holdContentAtTop(
     // Keep short lists held through their whole range so a quick flick back to
     // top cannot cross the release zone before WebKit applies `none`.
     const bottomBounceZone = range > 160 ? Math.min(range * 0.2, 120) : 0;
-    if (bottomBounceZone > 0 && top > range - bottomBounceZone)
-      set(content, false);
+    if (bottomBounceZone > 0 && top > range - bottomBounceZone) set(content, false);
     else if (top > 0 || (top < 0 && touching)) set(content, true);
   };
   const onScroll = (event: Event) => {
@@ -442,8 +432,7 @@ export function holdContentAtTop(
     }
   };
   if (body && scroller.contains(body)) sync(body);
-  for (const list of scroller.querySelectorAll<HTMLElement>(SHEET_LIST_SCROLLER))
-    sync(list);
+  for (const list of scroller.querySelectorAll<HTMLElement>(SHEET_LIST_SCROLLER)) sync(list);
   // Scroll events do not bubble; they are caught on the way down.
   const options = { capture: true, passive: true };
   scroller.addEventListener("scroll", onScroll, options);
@@ -465,11 +454,7 @@ export function holdContentAtTop(
  * Moves a sheet that `springSheetScroller` drives to `top` on another
  * spring than its own, once: the keyboard's, when a field raises the sheet.
  */
-export function springSheetTo(
-  scroller: HTMLElement,
-  top: number,
-  spring: Spring,
-): void {
+export function springSheetTo(scroller: HTMLElement, top: number, spring: Spring): void {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
     scroller.scrollTo({ top, behavior: "instant" });
     return;
@@ -493,10 +478,7 @@ export type SheetSnap = {
  */
 export function sheetSnaps(scroller: HTMLElement): SheetSnap[] {
   const snaps: SheetSnap[] = [];
-  const markers = [
-    ...scroller.children,
-    ...scroller.querySelectorAll("[data-sheet-detent]"),
-  ];
+  const markers = [...scroller.children, ...scroller.querySelectorAll("[data-sheet-detent]")];
   for (const marker of markers) {
     if (!(marker instanceof HTMLElement)) continue;
     const align = marker.style.scrollSnapAlign.split(" ")[0];
@@ -511,10 +493,7 @@ export function sheetSnaps(scroller: HTMLElement): SheetSnap[] {
 }
 
 /** The scroll offset where `marker` holds the sheet, within the scroll range. */
-export function snapPosition(
-  scroller: HTMLElement,
-  marker: HTMLElement,
-): number {
+export function snapPosition(scroller: HTMLElement, marker: HTMLElement): number {
   const max = scroller.scrollHeight - scroller.clientHeight;
   const box = scroller.getBoundingClientRect();
   const rect = marker.getBoundingClientRect();
@@ -522,10 +501,7 @@ export function snapPosition(
   const align = marker.style.scrollSnapAlign.split(" ")[0];
   const position =
     align === "start"
-      ? rect.top -
-        box.top +
-        scroller.scrollTop -
-        (parseFloat(style.scrollMarginTop) || 0)
+      ? rect.top - box.top + scroller.scrollTop - (parseFloat(style.scrollMarginTop) || 0)
       : rect.bottom -
         box.top +
         scroller.scrollTop +

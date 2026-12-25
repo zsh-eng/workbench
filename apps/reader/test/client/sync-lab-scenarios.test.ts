@@ -1,9 +1,6 @@
 import { Blob as NodeBlob } from "node:buffer";
 import { SyncLabController } from "@/features/sync-lab/core/controller";
-import {
-  createLabScenario,
-  type ScenarioKind,
-} from "@/features/sync-lab/core/scenarios";
+import { createLabScenario, type ScenarioKind } from "@/features/sync-lab/core/scenarios";
 import { createDemoSeed } from "@/features/sync-lab/core/seed";
 import type { ClientInspection } from "@/features/sync-lab/types";
 import { readSyncClientState } from "@/lib/sync-v2/client-state";
@@ -45,10 +42,7 @@ async function attach(lab: SyncLabController, id: string) {
       return {
         rows: Object.fromEntries(
           await Promise.all(
-            SYNC_V2_SYNCED_TABLES.map(async (table) => [
-              table,
-              await raw.table(table).toArray(),
-            ]),
+            SYNC_V2_SYNCED_TABLES.map(async (table) => [table, await raw.table(table).toArray()]),
           ),
         ),
         outbox: await raw._sync_outbox.toArray(),
@@ -74,8 +68,7 @@ async function attach(lab: SyncLabController, id: string) {
         return;
       }
       const book = await app.books.get(command.bookId);
-      if (!book || book.isDeleted)
-        throw new Error("Select an available book first.");
+      if (!book || book.isDeleted) throw new Error("Select an available book first.");
       if (command.type === "download") {
         const blob = await config.fileRemote.get(book.sourceFileId);
         await raw.files.put({
@@ -124,9 +117,7 @@ async function attach(lab: SyncLabController, id: string) {
     },
     async snapshot() {
       return Object.fromEntries(
-        await Promise.all(
-          raw.tables.map(async (table) => [table.name, await table.toArray()]),
-        ),
+        await Promise.all(raw.tables.map(async (table) => [table.name, await table.toArray()])),
       );
     },
     async stop() {
@@ -164,9 +155,7 @@ async function setup(kind: ScenarioKind) {
   const plan = createLabScenario(lab, bookId, kind);
   const initial = ids.map((id) => endpoints.get(id)!);
   await plan.prepare();
-  expect(initial.every(({ app, raw }) => !app.isOpen() && !raw.isOpen())).toBe(
-    true,
-  );
+  expect(initial.every(({ app, raw }) => !app.isOpen() && !raw.isOpen())).toBe(true);
   await lab.refresh();
   return {
     lab,
@@ -185,10 +174,7 @@ describe("Sync Lab scenario recipes with real records and transport", () => {
       expect(lab.connect(ids[0]!).isOnline()).toBe(false);
       expect(await a()._sync_outbox.count()).toBe(1);
       expect(await b().notes.get(noteId)).toMatchObject({
-        content:
-          kind === "conflict"
-            ? "Written offline on Client B"
-            : "Initial shared note",
+        content: kind === "conflict" ? "Written offline on Client B" : "Initial shared note",
         isDeleted: false,
       });
       if (kind === "deletion")
@@ -204,10 +190,7 @@ describe("Sync Lab scenario recipes with real records and transport", () => {
         kind === "deletion"
           ? { isDeleted: true }
           : {
-              content:
-                kind === "conflict"
-                  ? "Written offline on Client B"
-                  : "Written on Client A",
+              content: kind === "conflict" ? "Written offline on Client B" : "Written on Client A",
               isDeleted: false,
             },
       );
@@ -225,9 +208,7 @@ describe("Sync Lab scenario recipes with real records and transport", () => {
       content: "Initial shared note",
     });
     const committed = lab.server.snapshot();
-    expect(
-      committed.records.map((row) => JSON.parse(row.value)),
-    ).toContainEqual(
+    expect(committed.records.map((row) => JSON.parse(row.value))).toContainEqual(
       expect.objectContaining({ id: noteId, content: "Written on Client A" }),
     );
     for (const step of plan.steps.slice(1)) await step.run();
@@ -254,16 +235,12 @@ describe("Sync Lab scenario recipes with real records and transport", () => {
     const { plan, a, b, ids } = await setup("handoff");
     expect(await a().files.count()).toBe(1);
     expect(await b().files.count()).toBe(0);
-    const original = await a().readingCheckpoints.get(
-      `resume:${ids[0]}:${bookId}`,
-    );
+    const original = await a().readingCheckpoints.get(`resume:${ids[0]}:${bookId}`);
     expect(original).toMatchObject({ scrollProgress: 15 });
     for (const step of plan.steps) await step.run();
-    expect(
-      await a().readingCheckpoints.get(`resume:${ids[0]}:${bookId}`),
-    ).toEqual(original);
-    expect(
-      await a().readingCheckpoints.get(`resume:${ids[1]}:${bookId}`),
-    ).toMatchObject({ scrollProgress: 65 });
+    expect(await a().readingCheckpoints.get(`resume:${ids[0]}:${bookId}`)).toEqual(original);
+    expect(await a().readingCheckpoints.get(`resume:${ids[1]}:${bookId}`)).toMatchObject({
+      scrollProgress: 65,
+    });
   });
 });

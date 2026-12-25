@@ -9,31 +9,13 @@ import { Popover } from "@base-ui/react/popover";
 import type { Job } from "@workbench/background-activity";
 import { useActivity } from "@workbench/background-activity/react";
 import { useLiveQuery } from "dexie-react-hooks";
-import {
-  createContext,
-  use,
-  useCallback,
-  useMemo,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { createContext, use, useCallback, useMemo, type ReactNode, type RefObject } from "react";
 import type { DevicePlace } from "./book-activity";
 import { BookActivityList } from "./BookActivityList";
 import { useSyncDeviceNames } from "./device-names";
 import { useReaderSyncHistory } from "./use-reader-sync-history";
 
-const NUMBER_WORDS = [
-  "no",
-  "one",
-  "two",
-  "three",
-  "four",
-  "five",
-  "six",
-  "seven",
-  "eight",
-  "nine",
-];
+const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 const books = (count: number) =>
   `${NUMBER_WORDS[count] ?? count.toLocaleString()} ${count === 1 ? "book" : "books"}`;
 
@@ -53,9 +35,7 @@ function useStatus(): { words: string | null; offline: boolean } {
   if (!snapshot.online) return { words: "Offline", offline: true };
   const active = snapshot.jobs.filter(underway);
   const adding = active.filter((job) => job.kind === "book-import").length;
-  const downloading = active.filter(
-    (job) => job.kind === "book-download",
-  ).length;
+  const downloading = active.filter((job) => job.kind === "book-download").length;
   return {
     offline: false,
     words: adding
@@ -132,10 +112,7 @@ function LiveHistoryProvider({ children }: { children: ReactNode }) {
   const history = useReaderSyncHistory();
   const names = useSyncDeviceNames();
   const placeOf = usePlaces(names.localId);
-  const live = useMemo(
-    () => ({ history, names, placeOf }),
-    [history, names, placeOf],
-  );
+  const live = useMemo(() => ({ history, names, placeOf }), [history, names, placeOf]);
   return <LiveHistoryContext value={live}>{children}</LiveHistoryContext>;
 }
 
@@ -173,10 +150,7 @@ export function ActivityHistory({
   const isMobile = useIsMobile();
   const { words } = useStatus();
   const status = words && (
-    <span
-      className="font-serif text-[15px] text-muted-foreground italic"
-      data-activity-status=""
-    >
+    <span className="font-serif text-[15px] text-muted-foreground italic" data-activity-status="">
       {words}
     </span>
   );
@@ -191,12 +165,7 @@ export function ActivityHistory({
   ) : (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Portal>
-        <Popover.Positioner
-          anchor={anchor}
-          align="end"
-          sideOffset={6}
-          className="z-50"
-        >
+        <Popover.Positioner anchor={anchor} align="end" sideOffset={6} className="z-50">
           <Popover.Popup
             finalFocus={anchor}
             className="max-h-[min(78vh,720px)] w-[380px] origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-2xl border bg-popover px-4 pt-5 pb-2 text-popover-foreground shadow-md transition-[opacity,transform] duration-150 ease-out outline-none data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0 motion-reduce:transition-none"

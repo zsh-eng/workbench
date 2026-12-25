@@ -29,10 +29,8 @@ export const encodeFrameHeader = (header: FrameHeader) =>
 
 /** The ids of a batch request, or null when the body is not one. */
 export function parseBatchRequest(body: unknown): string[] | null {
-  const ids =
-    body && typeof body === "object" && "ids" in body ? body.ids : undefined;
-  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_BATCH_IDS)
-    return null;
+  const ids = body && typeof body === "object" && "ids" in body ? body.ids : undefined;
+  if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_BATCH_IDS) return null;
   if (!ids.every((id) => typeof id === "string" && isFileId(id))) return null;
   return [...new Set(ids as string[])];
 }
@@ -77,8 +75,7 @@ export async function* readFileBatch(
       return true;
     } catch (error) {
       if (error instanceof FileBatchStreamError) throw error;
-      if (error instanceof DOMException && error.name === "AbortError")
-        throw error;
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
       throw new FileBatchStreamError("The download stopped", { cause: error });
     } finally {
       if (timer !== undefined) clearTimeout(timer);
@@ -106,10 +103,7 @@ export async function* readFileBatch(
         line.set(part, at);
         at += part.length;
       }
-      const header = JSON.parse(decoder.decode(line)) as Record<
-        string,
-        unknown
-      >;
+      const header = JSON.parse(decoder.decode(line)) as Record<string, unknown>;
       if (header.end === true) {
         if (offset < chunk.length || (await next()))
           throw new Error("Invalid file batch: data after its end");
@@ -188,9 +182,7 @@ export async function downloadFiles(options: DownloadFilesOptions) {
   const backoffMs = options.backoffMs ?? 500;
   // A fatal failure in one request stops the others.
   const halt = new AbortController();
-  const signal = options.signal
-    ? AbortSignal.any([options.signal, halt.signal])
-    : halt.signal;
+  const signal = options.signal ? AbortSignal.any([options.signal, halt.signal]) : halt.signal;
   const tries = new Map<string, number>();
   const queue: string[] = [];
   const workers = new Set<Promise<void>>();
@@ -223,9 +215,7 @@ export async function downloadFiles(options: DownloadFilesOptions) {
     }
     if (again.length === 0) return;
     const delay =
-      counts && backoffMs > 0
-        ? backoffMs * 2 ** (used - 1) * (0.75 + Math.random() / 4)
-        : 0;
+      counts && backoffMs > 0 ? backoffMs * 2 ** (used - 1) * (0.75 + Math.random() / 4) : 0;
     if (delay === 0) {
       queue.push(...again);
       launch();
@@ -245,8 +235,7 @@ export async function downloadFiles(options: DownloadFilesOptions) {
   /** Abort, a session or account that changed, or a full disk. */
   const fatal = (error: unknown) =>
     signal.aborted ||
-    (error instanceof FileBatchHttpError &&
-      [401, 403, 409].includes(error.status)) ||
+    (error instanceof FileBatchHttpError && [401, 403, 409].includes(error.status)) ||
     (error instanceof Error && error.name === "QuotaExceededError");
   async function keep(id: string, bytes: Uint8Array, type: string) {
     try {
@@ -279,8 +268,7 @@ export async function downloadFiles(options: DownloadFilesOptions) {
       for await (const item of readFileBatch(response.body)) {
         if (!open.delete(item.id)) continue;
         if ("bytes" in item) await keep(item.id, item.bytes, item.type);
-        else if (item.status === 404)
-          fail(item.id, new FileBatchHttpError(404));
+        else if (item.status === 404) fail(item.id, new FileBatchHttpError(404));
         else retry([item.id], new FileBatchHttpError(item.status));
       }
     } catch (error) {
@@ -308,8 +296,7 @@ export async function downloadFiles(options: DownloadFilesOptions) {
         void response.body?.cancel().catch(() => {});
         throw new FileBatchHttpError(response.status);
       }
-      const type =
-        response.headers.get("Content-Type") ?? "application/octet-stream";
+      const type = response.headers.get("Content-Type") ?? "application/octet-stream";
       const bytes = new Uint8Array(await response.arrayBuffer());
       await keep(id, bytes, type);
     } catch (error) {
@@ -327,10 +314,7 @@ export async function downloadFiles(options: DownloadFilesOptions) {
       // server reads at once anyway.
       const take = single
         ? 1
-        : Math.min(
-            MAX_BATCH_IDS,
-            Math.max(6, Math.ceil(queue.length / (parallel - busy))),
-          );
+        : Math.min(MAX_BATCH_IDS, Math.max(6, Math.ceil(queue.length / (parallel - busy))));
       const ids = queue.splice(0, take);
       busy++;
       try {
@@ -357,8 +341,7 @@ export async function downloadFiles(options: DownloadFilesOptions) {
     if (isFileId(id)) queue.push(id);
     else fail(id, new Error("Not a file ID"));
   launch();
-  while (workers.size > 0 || waits.size > 0)
-    await Promise.race([...workers, ...waits]);
+  while (workers.size > 0 || waits.size > 0) await Promise.race([...workers, ...waits]);
   if (failure) throw failure;
   signal.throwIfAborted();
   return { stored, failed };

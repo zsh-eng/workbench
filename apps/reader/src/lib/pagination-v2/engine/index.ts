@@ -17,12 +17,7 @@ import type {
 import { layoutChapterColumn } from "../shared/layout-column";
 import { layoutPages } from "../shared/layout-pages";
 import { prepareBlocks } from "../shared/prepare-blocks";
-import type {
-  Block,
-  Page,
-  PaginationChapterDiagnostics,
-  PreparedBlock,
-} from "../shared/types";
+import type { Block, Page, PaginationChapterDiagnostics, PreparedBlock } from "../shared/types";
 import { areFontConfigsEqual, sliceShowsBlock } from "../shared/types";
 import type {
   ContentAnchor,
@@ -80,9 +75,7 @@ export type PaginationEngineWork = Generator<void, void, void>;
 
 interface RelayoutPlan {
   order: number[];
-  relayoutChapter: (
-    chapterIndex: number,
-  ) => PaginationChapterDiagnostics | null;
+  relayoutChapter: (chapterIndex: number) => PaginationChapterDiagnostics | null;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -137,8 +130,7 @@ export class PaginationEngine {
   private blocksByChapter: (Block[] | null)[] = [];
   private preparedByChapter: (PreparedBlock[] | null)[] = [];
   private pagesByChapter: (Page[] | null)[] = [];
-  private chapterDiagnosticsByChapter: (PaginationChapterDiagnostics | null)[] =
-    [];
+  private chapterDiagnosticsByChapter: (PaginationChapterDiagnostics | null)[] = [];
   private receivedChapterCount = 0;
   private cachedChapterPageOffsets: number[] | null = null;
   private cachedTotalPages: number | null = null;
@@ -264,12 +256,7 @@ export class PaginationEngine {
         });
       case "goToTarget":
         return this.runOneStepWork(intent, () => {
-          this.goToTarget(
-            intent,
-            cmd.chapterIndex,
-            cmd.targetId,
-            cmd.targetKind,
-          );
+          this.goToTarget(intent, cmd.chapterIndex, cmd.targetId, cmd.targetKind);
         });
     }
   }
@@ -296,9 +283,7 @@ export class PaginationEngine {
         for (const [index, { id, offset }] of chapter.offsets.entries()) {
           if (index > 0 && index % LOCATE_OFFSETS_PER_STEP === 0) yield;
           const anchor = locate?.(offset) ?? null;
-          const resolved = anchor
-            ? resolveAnchorToPage(this.pagesByChapter, anchor)
-            : null;
+          const resolved = anchor ? resolveAnchorToPage(this.pagesByChapter, anchor) : null;
           locations[id] = anchor
             ? {
                 anchor,
@@ -325,10 +310,7 @@ export class PaginationEngine {
     });
   }
 
-  private *runOneStepWork(
-    intent: SpreadIntent,
-    run: () => void,
-  ): PaginationEngineWork {
+  private *runOneStepWork(intent: SpreadIntent, run: () => void): PaginationEngineWork {
     try {
       run();
     } catch (err) {
@@ -354,11 +336,7 @@ export class PaginationEngine {
     this.pendingJump = null;
 
     this.totalChapters = Math.max(1, totalChapters);
-    this.initialChapterIndex = clamp(
-      initialChapterIndex,
-      0,
-      this.totalChapters - 1,
-    );
+    this.initialChapterIndex = clamp(initialChapterIndex, 0, this.totalChapters - 1);
 
     this.blocksByChapter = Array.from<Block[] | null>({
       length: this.totalChapters,
@@ -369,10 +347,9 @@ export class PaginationEngine {
     this.pagesByChapter = Array.from<Page[] | null>({
       length: this.totalChapters,
     }).fill(null);
-    this.chapterDiagnosticsByChapter =
-      Array.from<PaginationChapterDiagnostics | null>({
-        length: this.totalChapters,
-      }).fill(null);
+    this.chapterDiagnosticsByChapter = Array.from<PaginationChapterDiagnostics | null>({
+      length: this.totalChapters,
+    }).fill(null);
 
     this.blocksByChapter[this.initialChapterIndex] = firstChapterBlocks;
     this.receivedChapterCount = 1;
@@ -396,8 +373,7 @@ export class PaginationEngine {
         ? initialAnchor
         : pickAnchorForPage(this.pagesByChapter, this.initialChapterIndex, 0);
     } else {
-      const initialChapterPages =
-        this.pagesByChapter[this.initialChapterIndex] ?? [];
+      const initialChapterPages = this.pagesByChapter[this.initialChapterIndex] ?? [];
       const initialPageIndex = resolveInitialChapterPageIndex(
         initialChapterPages.length,
         initialChapterProgress,
@@ -447,11 +423,7 @@ export class PaginationEngine {
     }
   }
 
-  addChapter(
-    intent: SpreadIntent,
-    chapterIndex: number,
-    blocks: Block[],
-  ): void {
+  addChapter(intent: SpreadIntent, chapterIndex: number, blocks: Block[]): void {
     if (chapterIndex < 0 || chapterIndex >= this.totalChapters) {
       this.emit({
         type: "error",
@@ -466,8 +438,7 @@ export class PaginationEngine {
     this.blocksByChapter[chapterIndex] = blocks;
     this.receivedChapterCount++;
     const diagnostics = this.prepareAndLayoutChapter(chapterIndex);
-    const jump =
-      this.pendingJump?.chapterIndex === chapterIndex ? this.pendingJump : null;
+    const jump = this.pendingJump?.chapterIndex === chapterIndex ? this.pendingJump : null;
     // The jump emits its own page, with its own intent.
     jump?.run();
     const spreadWindow = this.buildResolvedSpreadWindow(intent);
@@ -492,11 +463,7 @@ export class PaginationEngine {
       return;
     }
 
-    if (
-      !jump &&
-      spreadWindow &&
-      this.spreadContainsChapter(spreadWindow.current, chapterIndex)
-    ) {
+    if (!jump && spreadWindow && this.spreadContainsChapter(spreadWindow.current, chapterIndex)) {
       this.emit({
         type: "partialReady",
         intent,
@@ -529,10 +496,7 @@ export class PaginationEngine {
   ): PaginationEngineWork {
     yield* this.runDeferredRelayoutWork(intent, () => {
       if (chapterIndex < 0 || chapterIndex >= this.totalChapters) {
-        this.emitErrorMessage(
-          intent,
-          `updateChapter: index ${chapterIndex} out of bounds`,
-        );
+        this.emitErrorMessage(intent, `updateChapter: index ${chapterIndex} out of bounds`);
         return null;
       }
 
@@ -580,10 +544,7 @@ export class PaginationEngine {
       }
 
       const fontChanged =
-        !areFontConfigsEqual(
-          this.paginationConfig.fontConfig,
-          nextConfig.fontConfig,
-        ) ||
+        !areFontConfigsEqual(this.paginationConfig.fontConfig, nextConfig.fontConfig) ||
         (this.paginationConfig.publisherBookStylingEnabled ?? false) !==
           (nextConfig.publisherBookStylingEnabled ?? false);
       this.paginationConfig = nextConfig;
@@ -591,11 +552,7 @@ export class PaginationEngine {
       if (this.receivedChapters === 0) return null;
 
       if (fontChanged) {
-        for (
-          let chapterIndex = 0;
-          chapterIndex < this.totalChapters;
-          chapterIndex++
-        ) {
+        for (let chapterIndex = 0; chapterIndex < this.totalChapters; chapterIndex++) {
           if (!this.blocksByChapter[chapterIndex]) continue;
           this.preparedByChapter[chapterIndex] = null;
         }
@@ -612,13 +569,8 @@ export class PaginationEngine {
           }
 
           const stage2PrepareMs =
-            this.chapterDiagnosticsByChapter[chapterIndex]?.stage2PrepareMs ??
-            0;
-          return this.layoutPreparedChapter(
-            chapterIndex,
-            prepared,
-            stage2PrepareMs,
-          );
+            this.chapterDiagnosticsByChapter[chapterIndex]?.stage2PrepareMs ?? 0;
+          return this.layoutPreparedChapter(chapterIndex, prepared, stage2PrepareMs);
         },
       };
     });
@@ -641,10 +593,7 @@ export class PaginationEngine {
     }
   }
 
-  private *runRelayoutWork(
-    intent: SpreadIntent,
-    plan: RelayoutPlan,
-  ): PaginationEngineWork {
+  private *runRelayoutWork(intent: SpreadIntent, plan: RelayoutPlan): PaginationEngineWork {
     // Each yield is a scheduler-visible boundary. A single advance still owns
     // one chapter's synchronous prepare/layout work, matching the old step job.
     for (const chapterIndex of plan.order) {
@@ -660,10 +609,7 @@ export class PaginationEngine {
     this.emitReady(intent);
   }
 
-  updateSpreadConfig(
-    intent: SpreadIntent,
-    nextSpreadConfig: SpreadConfig,
-  ): void {
+  updateSpreadConfig(intent: SpreadIntent, nextSpreadConfig: SpreadConfig): void {
     if (this.areSpreadConfigsEqual(this.spreadConfig, nextSpreadConfig)) return;
     this.spreadConfig = nextSpreadConfig;
     this.preferredAnchorSlotIndex = null;
@@ -709,11 +655,7 @@ export class PaginationEngine {
     this.pendingJump = null;
     const pageIndex = Math.max(1, Math.floor(globalPage)) - 1;
 
-    for (
-      let chapterIndex = this.chapterPageOffsets.length - 1;
-      chapterIndex >= 0;
-      chapterIndex--
-    ) {
+    for (let chapterIndex = this.chapterPageOffsets.length - 1; chapterIndex >= 0; chapterIndex--) {
       const offset = this.chapterPageOffsets[chapterIndex];
       if (offset === undefined || pageIndex < offset) continue;
 
@@ -722,11 +664,7 @@ export class PaginationEngine {
       if (!pages || localIndex >= pages.length) continue;
 
       this.preferredAnchorSlotIndex = null;
-      this.anchor = pickAnchorForPage(
-        this.pagesByChapter,
-        chapterIndex,
-        localIndex,
-      );
+      this.anchor = pickAnchorForPage(this.pagesByChapter, chapterIndex, localIndex);
       this.emitPageContent(intent);
       return;
     }
@@ -735,18 +673,12 @@ export class PaginationEngine {
   }
 
   goToAnchor(intent: SpreadIntent, saved: ContentAnchor): void {
-    if (
-      this.waitForChapter(intent, saved.chapterIndex, () =>
-        this.goToAnchor(intent, saved),
-      )
-    )
+    if (this.waitForChapter(intent, saved.chapterIndex, () => this.goToAnchor(intent, saved)))
       return;
     const anchor = this.readAnchor(saved);
     const pages = this.pagesByChapter[anchor.chapterIndex];
     if (
-      !pages?.some((page) =>
-        page.slices.some((slice) => sliceShowsBlock(slice, anchor.blockId)),
-      )
+      !pages?.some((page) => page.slices.some((slice) => sliceShowsBlock(slice, anchor.blockId)))
     ) {
       this.emitPageUnavailable(intent);
       return;
@@ -757,11 +689,7 @@ export class PaginationEngine {
   }
 
   goToTextOffset(intent: SpreadIntent, cmd: GoToTextOffsetCommand): void {
-    if (
-      this.waitForChapter(intent, cmd.chapterIndex, () =>
-        this.goToTextOffset(intent, cmd),
-      )
-    )
+    if (this.waitForChapter(intent, cmd.chapterIndex, () => this.goToTextOffset(intent, cmd)))
       return;
     const chapterBlocks = this.blocksByChapter[cmd.chapterIndex];
     const preparedChapter = this.preparedByChapter[cmd.chapterIndex];
@@ -786,12 +714,7 @@ export class PaginationEngine {
 
   goToChapter(intent: SpreadIntent, chapterIndex: number): void {
     const chapter = Math.floor(chapterIndex);
-    if (
-      this.waitForChapter(intent, chapter, () =>
-        this.goToChapter(intent, chapter),
-      )
-    )
-      return;
+    if (this.waitForChapter(intent, chapter, () => this.goToChapter(intent, chapter))) return;
     if (chapter < 0 || chapter >= this.totalChapters) {
       this.emitChapterUnavailable(intent, chapter);
       return;
@@ -835,11 +758,7 @@ export class PaginationEngine {
     this.preferredAnchorSlotIndex = null;
     this.anchor =
       (targetKind === "highlight"
-        ? resolveHighlightToAnchor(
-            this.preparedByChapter[chapter] ?? [],
-            chapter,
-            targetId,
-          )
+        ? resolveHighlightToAnchor(this.preparedByChapter[chapter] ?? [], chapter, targetId)
         : resolveTargetToAnchor(this.preparedByChapter, chapter, targetId)) ??
       pickAnchorForPage(this.pagesByChapter, chapter, 0);
     this.emitPageContent(intent);
@@ -849,11 +768,7 @@ export class PaginationEngine {
    * A navigation replaces any jump still waiting. One into a chapter that
    * has not arrived waits for it (`addChapter` runs it) and returns true.
    */
-  private waitForChapter(
-    intent: SpreadIntent,
-    chapterIndex: number,
-    run: () => void,
-  ): boolean {
+  private waitForChapter(intent: SpreadIntent, chapterIndex: number, run: () => void): boolean {
     this.pendingJump = null;
     if (
       chapterIndex < 0 ||
@@ -932,29 +847,21 @@ export class PaginationEngine {
       this.blocksByChapter[anchor.chapterIndex] ?? null,
       this.preparedByChapter[anchor.chapterIndex] ?? null,
       (paragraph) => {
-        const [prepared] = prepareBlocks(
-          [paragraph],
-          this.paginationConfig.fontConfig,
-          {
-            publisherBookStylingEnabled:
-              this.paginationConfig.publisherBookStylingEnabled ?? false,
-          },
-        );
+        const [prepared] = prepareBlocks([paragraph], this.paginationConfig.fontConfig, {
+          publisherBookStylingEnabled: this.paginationConfig.publisherBookStylingEnabled ?? false,
+        });
         return prepared?.type === "text" ? prepared : null;
       },
     );
   }
 
-  private prepareAndLayoutChapter(
-    chapterIndex: number,
-  ): PaginationChapterDiagnostics | null {
+  private prepareAndLayoutChapter(chapterIndex: number): PaginationChapterDiagnostics | null {
     const blocks = this.blocksByChapter[chapterIndex];
     if (!blocks) return null;
 
     const stage2StartedAt = performance.now();
     const prepared = prepareBlocks(blocks, this.paginationConfig.fontConfig, {
-      publisherBookStylingEnabled:
-        this.paginationConfig.publisherBookStylingEnabled ?? false,
+      publisherBookStylingEnabled: this.paginationConfig.publisherBookStylingEnabled ?? false,
     });
     const stage2PrepareMs = performance.now() - stage2StartedAt;
     this.preparedByChapter[chapterIndex] = prepared;
@@ -968,12 +875,7 @@ export class PaginationEngine {
     stage2PrepareMs: number,
   ): PaginationChapterDiagnostics {
     const { viewport, layoutTheme } = this.paginationConfig;
-    const result = layoutPages(
-      prepared,
-      viewport.width,
-      viewport.height,
-      layoutTheme,
-    );
+    const result = layoutPages(prepared, viewport.width, viewport.height, layoutTheme);
     this.pagesByChapter[chapterIndex] = result.pages;
     this.invalidateLayoutCaches();
 
@@ -1003,12 +905,7 @@ export class PaginationEngine {
     if (!prepared || !pages) return;
 
     const { viewport, layoutTheme } = this.paginationConfig;
-    const column = layoutChapterColumn(
-      prepared,
-      pages,
-      viewport.width,
-      layoutTheme,
-    );
+    const column = layoutChapterColumn(prepared, pages, viewport.width, layoutTheme);
     this.emit({
       type: "chapterColumn",
       column: {
@@ -1081,9 +978,7 @@ export class PaginationEngine {
     });
   }
 
-  private buildResolvedSpreadWindow(
-    intent: SpreadIntent,
-  ): ResolvedSpreadWindow | null {
+  private buildResolvedSpreadWindow(intent: SpreadIntent): ResolvedSpreadWindow | null {
     return buildResolvedSpreadWindow(intent, this.buildResolvedSpreadState());
   }
 
@@ -1162,10 +1057,7 @@ export class PaginationEngine {
     this.emit({ type: "pageUnavailable", intent });
   }
 
-  private emitChapterUnavailable(
-    intent: SpreadIntent,
-    chapterIndex: number,
-  ): void {
+  private emitChapterUnavailable(intent: SpreadIntent, chapterIndex: number): void {
     const event: Omit<ChapterUnavailableEvent, "epoch"> = {
       type: "chapterUnavailable",
       intent,
@@ -1189,31 +1081,22 @@ export class PaginationEngine {
     return order;
   }
 
-  private spreadContainsChapter(
-    spread: ResolvedSpread,
-    chapterIndex: number,
-  ): boolean {
+  private spreadContainsChapter(spread: ResolvedSpread, chapterIndex: number): boolean {
     return spread.slots.some(
       (slot) => slot.kind === "page" && slot.page.chapterIndex === chapterIndex,
     );
   }
 
-  private arePaginationConfigsEqual(
-    a: PaginationConfig,
-    b: PaginationConfig,
-  ): boolean {
+  private arePaginationConfigsEqual(a: PaginationConfig, b: PaginationConfig): boolean {
     return (
       areFontConfigsEqual(a.fontConfig, b.fontConfig) &&
       a.layoutTheme.lineHeightFactor === b.layoutTheme.lineHeightFactor &&
-      a.layoutTheme.paragraphSpacingFactor ===
-        b.layoutTheme.paragraphSpacingFactor &&
+      a.layoutTheme.paragraphSpacingFactor === b.layoutTheme.paragraphSpacingFactor &&
       a.layoutTheme.textAlign === b.layoutTheme.textAlign &&
       a.layoutTheme.baseFontSizePx === b.layoutTheme.baseFontSizePx &&
       a.layoutTheme.language === b.layoutTheme.language &&
-      (a.layoutTheme.bookRhythm ?? false) ===
-        (b.layoutTheme.bookRhythm ?? false) &&
-      (a.publisherBookStylingEnabled ?? false) ===
-        (b.publisherBookStylingEnabled ?? false) &&
+      (a.layoutTheme.bookRhythm ?? false) === (b.layoutTheme.bookRhythm ?? false) &&
+      (a.publisherBookStylingEnabled ?? false) === (b.publisherBookStylingEnabled ?? false) &&
       a.viewport.width === b.viewport.width &&
       a.viewport.height === b.viewport.height
     );
@@ -1224,11 +1107,7 @@ export class PaginationEngine {
   }
 
   private hasPreparedForLoadedChapters(): boolean {
-    for (
-      let chapterIndex = 0;
-      chapterIndex < this.totalChapters;
-      chapterIndex++
-    ) {
+    for (let chapterIndex = 0; chapterIndex < this.totalChapters; chapterIndex++) {
       if (!this.blocksByChapter[chapterIndex]) continue;
       if (!this.preparedByChapter[chapterIndex]) return false;
     }
@@ -1252,9 +1131,7 @@ export class PaginationEngine {
     }
 
     const anchorSlot = spread.slots.find(
-      (
-        slot,
-      ): slot is Extract<(typeof spread.slots)[number], { kind: "page" }> =>
+      (slot): slot is Extract<(typeof spread.slots)[number], { kind: "page" }> =>
         slot.kind === "page" && slot.page.currentPage === anchorGlobalPage,
     );
     this.preferredAnchorSlotIndex = anchorSlot?.slotIndex ?? null;
@@ -1273,16 +1150,11 @@ export class PaginationEngine {
 
     const columns = this.spreadConfig.columns;
     const canonicalSlotIndex = (anchorGlobalPage - 1) % columns;
-    return (
-      (this.preferredAnchorSlotIndex - canonicalSlotIndex + columns) % columns
-    );
+    return (this.preferredAnchorSlotIndex - canonicalSlotIndex + columns) % columns;
   }
 
   private shouldPreserveAnchorSlot(): boolean {
-    return (
-      this.spreadConfig.columns === 2 &&
-      this.spreadConfig.chapterFlow === "continuous"
-    );
+    return this.spreadConfig.columns === 2 && this.spreadConfig.chapterFlow === "continuous";
   }
 
   private emitErrorMessage(intent: SpreadIntent, message: string): void {
@@ -1290,9 +1162,6 @@ export class PaginationEngine {
   }
 
   private emitException(intent: SpreadIntent, err: unknown): void {
-    this.emitErrorMessage(
-      intent,
-      err instanceof Error ? err.message : String(err),
-    );
+    this.emitErrorMessage(intent, err instanceof Error ? err.message : String(err));
   }
 }

@@ -98,10 +98,7 @@ function readInlineDeclarations(element: Element): Map<string, string> | null {
   return declarations.size > 0 ? declarations : null;
 }
 
-function mergeInlineDeclarations(
-  cascaded: CascadedStyle,
-  element: Element,
-): Map<string, string> {
+function mergeInlineDeclarations(cascaded: CascadedStyle, element: Element): Map<string, string> {
   const inlineDeclarations = readInlineDeclarations(element);
   if (!inlineDeclarations) return cascaded.declarations;
 
@@ -137,10 +134,7 @@ export function createBookPageBreakHintResolver(
   return {
     resolvePageBreakHints(element) {
       if (!doc.body.contains(element)) return undefined;
-      const declarations = mergeInlineDeclarations(
-        getCascadedStyle(element),
-        element,
-      );
+      const declarations = mergeInlineDeclarations(getCascadedStyle(element), element);
       return parsePageBreakHintsFromDeclarations(declarations);
     },
   };

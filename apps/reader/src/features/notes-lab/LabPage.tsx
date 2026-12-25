@@ -1,10 +1,4 @@
-import {
-  Fragment,
-  useRef,
-  type CSSProperties,
-  type ReactNode,
-  type Ref,
-} from "react";
+import { Fragment, useRef, type CSSProperties, type ReactNode, type Ref } from "react";
 import { cn } from "@/lib/utils";
 import {
   colorVar,
@@ -74,11 +68,7 @@ export function LabPage({
         if (typeof ref === "function") ref(element);
         else if (ref) ref.current = element;
       }}
-      className={cn(
-        "text-foreground",
-        selectable ? "select-text" : "select-none",
-        className,
-      )}
+      className={cn("text-foreground", selectable ? "select-text" : "select-none", className)}
       style={{ fontFamily: "Lora, serif", ...style }}
       onPointerUp={() => requestAnimationFrame(capture)}
       onKeyUp={(event) => {
@@ -95,10 +85,7 @@ export function LabPage({
                   text,
                   marks.filter((mark) => mark.paragraph === index),
                 ).map((segment, segmentIndex) => {
-                  if (!segment.mark)
-                    return (
-                      <Fragment key={segmentIndex}>{segment.text}</Fragment>
-                    );
+                  if (!segment.mark) return <Fragment key={segmentIndex}>{segment.text}</Fragment>;
                   const mark = segment.mark;
                   const fill =
                     mark.color === "invisible"

@@ -17,9 +17,7 @@ export function sqliteD1(sqlite: DatabaseSync) {
       return this;
     }
     async first<T>(): Promise<T | null> {
-      return (
-        (sqlite.prepare(this.sql).get(...this.values) as T | undefined) ?? null
-      );
+      return (sqlite.prepare(this.sql).get(...this.values) as T | undefined) ?? null;
     }
     async all<T>(): Promise<{ results: T[] }> {
       return { results: sqlite.prepare(this.sql).all(...this.values) as T[] };

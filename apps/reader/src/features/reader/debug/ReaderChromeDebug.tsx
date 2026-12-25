@@ -1,12 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowLeft,
-  Bookmark,
-  PanelLeft,
-  PanelRight,
-  RotateCcw,
-} from "lucide-react";
+import { ArrowLeft, Bookmark, PanelLeft, PanelRight, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/lib/toast";
 import { ReadingStatusChangeMessage } from "@/components/ReadingStatusChangeMessage";
@@ -21,8 +15,7 @@ import { ReaderDesktopToolbar } from "../ReaderDesktopToolbar";
 
 const fieldClass =
   "h-9 w-full min-w-0 rounded-xl border border-input bg-background px-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm";
-const iconClass =
-  "grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground";
+const iconClass = "grid size-9 shrink-0 place-items-center rounded-xl text-muted-foreground";
 const scenarios = {
   reading: { label: "Reading status", queue: ["reading"] },
   handoff: { label: "Sync handoff", queue: ["handoff"] },
@@ -50,12 +43,8 @@ export function ReaderChromeDebug() {
   const [bookTitle, setBookTitle] = useState("The Art of Paying Attention");
   const [deviceName, setDeviceName] = useState("MacBook Pro");
   const [targetPage, setTargetPage] = useState(84);
-  const [previousStatus, setPreviousStatus] = useState<
-    "none" | "want-to-read" | "dnf"
-  >("none");
-  const readingPrompt = getReaderStatusPrompt(
-    previousStatus === "none" ? null : previousStatus,
-  );
+  const [previousStatus, setPreviousStatus] = useState<"none" | "want-to-read" | "dnf">("none");
+  const readingPrompt = getReaderStatusPrompt(previousStatus === "none" ? null : previousStatus);
   const [page, setPage] = useState(42);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -109,18 +98,12 @@ export function ReaderChromeDebug() {
             >
               <ArrowLeft className="size-3.5" /> Settings
             </Link>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              Chrome accessories
-            </h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Chrome accessories</h1>
             <p className="mt-1.5 text-sm text-muted-foreground">
               A desktop preview. Choose a prompt, then act or dismiss it.
             </p>
           </div>
-          <Button
-            variant="secondary"
-            className="rounded-xl"
-            onClick={() => replay()}
-          >
+          <Button variant="secondary" className="rounded-xl" onClick={() => replay()}>
             <RotateCcw /> Replay prompt
           </Button>
         </header>
@@ -156,9 +139,7 @@ export function ReaderChromeDebug() {
               <select
                 className={fieldClass}
                 value={appearance}
-                onChange={(event) =>
-                  setAppearance(event.target.value as ChromePromptAppearance)
-                }
+                onChange={(event) => setAppearance(event.target.value as ChromePromptAppearance)}
               >
                 <option value="soft">Soft surface</option>
                 <option value="minimal">Minimal</option>
@@ -209,9 +190,7 @@ export function ReaderChromeDebug() {
                 max={240}
                 value={targetPage}
                 onChange={(event) =>
-                  setTargetPage(
-                    Math.max(1, Math.min(240, Number(event.target.value))),
-                  )
+                  setTargetPage(Math.max(1, Math.min(240, Number(event.target.value))))
                 }
               />
             </Field>
@@ -222,9 +201,7 @@ export function ReaderChromeDebug() {
               <select
                 className={fieldClass}
                 value={previousStatus}
-                onChange={(event) =>
-                  setPreviousStatus(event.target.value as typeof previousStatus)
-                }
+                onChange={(event) => setPreviousStatus(event.target.value as typeof previousStatus)}
               >
                 <option value="none">No status</option>
                 <option value="want-to-read">Want to read</option>
@@ -232,10 +209,7 @@ export function ReaderChromeDebug() {
               </select>
             </label>
             <div className="flex items-center gap-3">
-              <span
-                data-testid="chrome-preview-state"
-                className="text-muted-foreground"
-              >
+              <span data-testid="chrome-preview-state" className="text-muted-foreground">
                 {active
                   ? "Top chrome stays visible until you decide"
                   : "No pending prompts · normal chrome behavior"}
@@ -282,8 +256,7 @@ export function ReaderChromeDebug() {
               onPointerLeave={() => setHovered(false)}
               onFocus={() => setFocused(true)}
               onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget))
-                  setFocused(false);
+                if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
               }}
             >
               <ReaderDesktopToolbar
@@ -337,35 +310,29 @@ export function ReaderChromeDebug() {
                   <p className="mb-5 text-xs font-sans uppercase tracking-[0.16em] text-muted-foreground">
                     Chapter four
                   </p>
-                  <h2 className="mb-5 text-3xl font-medium">
-                    A little room for attention
-                  </h2>
+                  <h2 className="mb-5 text-3xl font-medium">A little room for attention</h2>
                   <p>
-                    Some books ask you to hurry. Others seem to slow the room
-                    around you. A sentence catches your eye, and for a moment
-                    the next page can wait.
+                    Some books ask you to hurry. Others seem to slow the room around you. A sentence
+                    catches your eye, and for a moment the next page can wait.
                   </p>
                   <p className="mt-5">
-                    Outside the window, the afternoon carries on. You turn back
-                    a few lines to find the thought that made you pause. This
-                    time, you read it differently.
+                    Outside the window, the afternoon carries on. You turn back a few lines to find
+                    the thought that made you pause. This time, you read it differently.
                   </p>
                 </div>
                 <div>
                   <p>
-                    The useful details are often the quiet ones. A mark left
-                    beside a paragraph. The place where you stopped last night.
-                    A thought you would like to keep before it disappears.
+                    The useful details are often the quiet ones. A mark left beside a paragraph. The
+                    place where you stopped last night. A thought you would like to keep before it
+                    disappears.
                   </p>
                   <p className="mt-5">
-                    They should be there when you need them, with enough space
-                    to make a choice. Once that choice is made, the page belongs
-                    to the book again.
+                    They should be there when you need them, with enough space to make a choice.
+                    Once that choice is made, the page belongs to the book again.
                   </p>
                   <p className="mt-5">
-                    You settle into the chair and continue. There is no need to
-                    remember the page number. There is only the next sentence,
-                    and the time to notice it.
+                    You settle into the chair and continue. There is no need to remember the page
+                    number. There is only the next sentence, and the time to notice it.
                   </p>
                 </div>
               </div>
@@ -408,16 +375,13 @@ export function ReaderChromeDebug() {
               ? `${pending.length} prompt${pending.length > 1 ? "s" : ""} remaining.`
               : "Move into the page to let the chrome hide."}
           </p>
-          <span
-            data-testid="chrome-preview-page"
-            className="shrink-0 tabular-nums"
-          >
+          <span data-testid="chrome-preview-page" className="shrink-0 tabular-nums">
             Preview page {page} / 240
           </span>
         </div>
         <p className="text-xs text-muted-foreground/80">
-          Preview only. These controls do not change a book, reading status,
-          sync position, or saved theme.
+          Preview only. These controls do not change a book, reading status, sync position, or saved
+          theme.
         </p>
       </div>
     </main>

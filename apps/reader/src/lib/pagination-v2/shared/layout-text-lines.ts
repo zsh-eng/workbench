@@ -41,10 +41,7 @@ type TextLineLayoutOptions = {
   hyphenPoints?: HyphenPoints | null;
 };
 
-function createOffset(
-  itemIndex: number,
-  cursor: LayoutCursor,
-): TextCursorOffset {
+function createOffset(itemIndex: number, cursor: LayoutCursor): TextCursorOffset {
   return {
     itemIndex,
     segmentIndex: cursor.segmentIndex,
@@ -111,9 +108,7 @@ function layoutTextLinesGreedy(
 ): PageLine[] {
   if (items.length === 0) return [];
 
-  const hasZeroWidthBreaks = items.some((item) =>
-    item.rawText.includes(ZERO_WIDTH_BREAK),
-  );
+  const hasZeroWidthBreaks = items.some((item) => item.rawText.includes(ZERO_WIDTH_BREAK));
   const wrapSafety = Math.max(
     NATIVE_INLINE_WRAP_SAFETY_PX,
     hasZeroWidthBreaks ? NATIVE_INLINE_ZERO_WIDTH_BREAK_SAFETY_PX : 0,
@@ -126,11 +121,7 @@ function layoutTextLinesGreedy(
   if (words.length === 1 && firstLineIndentPx === 0) {
     const group = words[0]!;
     if (group.item.chromeWidth === 0) {
-      const { lines: layoutLines } = layoutWithLines(
-        group.item.prepared,
-        layoutWidth,
-        1,
-      );
+      const { lines: layoutLines } = layoutWithLines(group.item.prepared, layoutWidth, 1);
       const lines: PageLine[] = [];
       for (const line of layoutLines) {
         if (!line.text) continue;
@@ -143,12 +134,7 @@ function layoutTextLinesGreedy(
         if (fragments.length === 0) continue;
         lines.push({
           fragments,
-          startOffset: groupCursorToItemOffset(
-            items,
-            group,
-            line.start,
-            "start",
-          ),
+          startOffset: groupCursorToItemOffset(items, group, line.start, "start"),
           endOffset: groupCursorToItemOffset(items, group, line.end, "end"),
           isLastInBlock: false,
         });
@@ -164,9 +150,7 @@ function layoutTextLinesGreedy(
   for (let i = 0; i < words.length; i++) {
     const item = words[i]!.item;
     breakBeforeGroup[i] = item.leadingGap > 0 || breakAfterPrevious;
-    breakAfterPrevious =
-      item.prepared.kinds[item.prepared.kinds.length - 1] ===
-      "zero-width-break";
+    breakAfterPrevious = item.prepared.kinds[item.prepared.kinds.length - 1] === "zero-width-break";
   }
 
   const lines: PageLine[] = [];
@@ -175,9 +159,7 @@ function layoutTextLinesGreedy(
   let isFirstLine = true;
 
   while (groupIndex < words.length) {
-    const indentPx = isFirstLine
-      ? Math.min(firstLineIndentPx, safeWidth - 1)
-      : 0;
+    const indentPx = isFirstLine ? Math.min(firstLineIndentPx, safeWidth - 1) : 0;
     const currentLayoutWidth = Math.max(1, layoutWidth - indentPx);
 
     let hasContent = false;
@@ -190,8 +172,7 @@ function layoutTextLinesGreedy(
     lineLoop: while (groupIndex < words.length) {
       const group = words[groupIndex]!;
       const { item } = group;
-      const atItemStart =
-        segCursor.segmentIndex === 0 && segCursor.graphemeIndex === 0;
+      const atItemStart = segCursor.segmentIndex === 0 && segCursor.graphemeIndex === 0;
 
       if (
         !atItemStart &&
@@ -212,11 +193,7 @@ function layoutTextLinesGreedy(
       // Whole-item fast path: no line stepping needed when the entire item fits.
       if (atItemStart && reservedWidth + item.fullWidth <= remainingWidth) {
         const wholeText = item.prepared.kinds.includes("soft-hyphen")
-          ? getPreparedTextBetween(
-              item.prepared,
-              LINE_START_CURSOR,
-              item.endCursor,
-            )
+          ? getPreparedTextBetween(item.prepared, LINE_START_CURSOR, item.endCursor)
           : item.fullText;
         if (wholeText) {
           fragments.push(
@@ -227,18 +204,8 @@ function layoutTextLinesGreedy(
               end: item.endCursor,
             }),
           );
-          startOffset ??= groupCursorToItemOffset(
-            items,
-            group,
-            LINE_START_CURSOR,
-            "start",
-          );
-          endOffset = groupCursorToItemOffset(
-            items,
-            group,
-            item.endCursor,
-            "end",
-          );
+          startOffset ??= groupCursorToItemOffset(items, group, LINE_START_CURSOR, "start");
+          endOffset = groupCursorToItemOffset(items, group, item.endCursor, "end");
         }
         hasContent = true;
         lineWidth += reservedWidth + item.fullWidth;
@@ -249,11 +216,7 @@ function layoutTextLinesGreedy(
       }
 
       const availableWidth = Math.max(1, remainingWidth - reservedWidth);
-      const range = layoutNextLineRange(
-        item.prepared,
-        segCursor,
-        availableWidth,
-      );
+      const range = layoutNextLineRange(item.prepared, segCursor, availableWidth);
       if (
         !range ||
         (segCursor.segmentIndex === range.end.segmentIndex &&
@@ -286,18 +249,8 @@ function layoutTextLinesGreedy(
             end: materialized.end,
           }),
         );
-        startOffset ??= groupCursorToItemOffset(
-          items,
-          group,
-          materialized.start,
-          "start",
-        );
-        endOffset = groupCursorToItemOffset(
-          items,
-          group,
-          materialized.end,
-          "end",
-        );
+        startOffset ??= groupCursorToItemOffset(items, group, materialized.start, "start");
+        endOffset = groupCursorToItemOffset(items, group, materialized.end, "end");
       }
 
       hasContent = true;
@@ -367,15 +320,11 @@ function segmentsSpellText(item: PreparedInlineItem): boolean {
  */
 function isPreparedAsNormalText(item: PreparedInlineItem): boolean {
   return !item.prepared.kinds.some(
-    (kind) =>
-      kind === "preserved-space" || kind === "tab" || kind === "hard-break",
+    (kind) => kind === "preserved-space" || kind === "tab" || kind === "hard-break",
   );
 }
 
-function canJoinWord(
-  previous: PreparedInlineItem,
-  next: PreparedInlineItem,
-): boolean {
+function canJoinWord(previous: PreparedInlineItem, next: PreparedInlineItem): boolean {
   return (
     next.leadingGap === 0 &&
     next.font === previous.font &&
@@ -403,8 +352,7 @@ function groupItemsIntoWords(items: PreparedInlineItem[]): ItemGroup[] {
     const item = items[itemIndex]!;
     const group = groups[groups.length - 1];
     const previousIndex = group?.itemIndices[group.itemIndices.length - 1];
-    const previous =
-      previousIndex === undefined ? undefined : items[previousIndex];
+    const previous = previousIndex === undefined ? undefined : items[previousIndex];
     if (group && previous && canJoinWord(previous, item)) {
       group.itemIndices.push(itemIndex);
     } else {
@@ -455,10 +403,7 @@ function groupItemsIntoWords(items: PreparedInlineItem[]): ItemGroup[] {
   });
 }
 
-function cursorToTextOffset(
-  prepared: PreparedTextWithSegments,
-  cursor: LayoutCursor,
-): number {
+function cursorToTextOffset(prepared: PreparedTextWithSegments, cursor: LayoutCursor): number {
   let offset = 0;
   for (let index = 0; index < cursor.segmentIndex; index++) {
     offset += prepared.segments[index]?.length ?? 0;
@@ -469,10 +414,7 @@ function cursorToTextOffset(
     : offset + graphemePrefixLength(segment, cursor.graphemeIndex);
 }
 
-function textOffsetToCursor(
-  item: PreparedInlineItem,
-  offset: number,
-): LayoutCursor {
+function textOffsetToCursor(item: PreparedInlineItem, offset: number): LayoutCursor {
   if (offset >= item.rawText.length) return item.endCursor;
 
   let segmentStart = 0;
@@ -508,9 +450,7 @@ function groupCursorToItemOffset(
   const offset = cursorToTextOffset(group.item.prepared, cursor);
   let member = 0;
   while (member < group.itemIndices.length - 1) {
-    const end =
-      group.textStarts[member]! +
-      items[group.itemIndices[member]!]!.rawText.length;
+    const end = group.textStarts[member]! + items[group.itemIndices[member]!]!.rawText.length;
     if (edge === "start" ? offset < end : offset <= end) break;
     member++;
   }
@@ -617,10 +557,7 @@ function splitGroupFragment(
     });
 }
 
-function layoutTextLinesPreWrap(
-  items: PreparedInlineItem[],
-  safeWidth: number,
-): PageLine[] {
+function layoutTextLinesPreWrap(items: PreparedInlineItem[], safeWidth: number): PageLine[] {
   const words = groupItemsIntoWords(items);
   const lines: PageLine[] = [];
 
@@ -654,18 +591,8 @@ function layoutTextLinesPreWrap(
       if (!textCursor && !itemHasForcedBreak(item)) {
         const fullWidth = leadingGap + item.fullWidth + item.chromeWidth;
         if (fullWidth <= remainingWidth) {
-          lineStartOffset ??= groupCursorToItemOffset(
-            items,
-            group,
-            LINE_START_CURSOR,
-            "start",
-          );
-          lineEndOffset = groupCursorToItemOffset(
-            items,
-            group,
-            item.endCursor,
-            "end",
-          );
+          lineStartOffset ??= groupCursorToItemOffset(items, group, LINE_START_CURSOR, "start");
+          lineEndOffset = groupCursorToItemOffset(items, group, item.endCursor, "end");
           fragments.push(
             ...splitGroupFragment(items, group, {
               text: item.fullText,
@@ -702,9 +629,7 @@ function layoutTextLinesPreWrap(
         fragments.length > 0 &&
         !textCursor &&
         (reservedWidth + line.width > remainingWidth ||
-          (item.leadingGap > 0 &&
-            line.end.segmentIndex === 0 &&
-            line.end.graphemeIndex > 0))
+          (item.leadingGap > 0 && line.end.segmentIndex === 0 && line.end.graphemeIndex > 0))
       ) {
         break lineLoop;
       }
@@ -822,20 +747,13 @@ interface LineBreak {
 
 type JustifyPass = (typeof JUSTIFY_PASSES)[number];
 
-function collectLineBreaks(
-  groups: ItemGroup[],
-  hyphenPoints: HyphenPoints | null,
-): LineBreak[] {
+function collectLineBreaks(groups: ItemGroup[], hyphenPoints: HyphenPoints | null): LineBreak[] {
   const breaks: LineBreak[] = [];
   let width = 0;
   let spaces = 0;
   let spaceWidth = 0;
 
-  const pushBreak = (
-    groupIndex: number,
-    cursor: LayoutCursor,
-    spaceAfter = 0,
-  ) => {
+  const pushBreak = (groupIndex: number, cursor: LayoutCursor, spaceAfter = 0) => {
     breaks.push({
       groupIndex,
       cursor,
@@ -916,11 +834,7 @@ function collectLineBreaks(
 
       width += segmentWidth;
 
-      if (
-        canBreak &&
-        kinds[segmentIndex + 1] === "text" &&
-        ENDS_IN_DASH.test(segment)
-      ) {
+      if (canBreak && kinds[segmentIndex + 1] === "text" && ENDS_IN_DASH.test(segment)) {
         pushBreak(groupIndex, next);
       }
     }
@@ -932,11 +846,7 @@ function collectLineBreaks(
 }
 
 /** How far a line's spaces move, as a share of how far they may: 1 is full. */
-function getSpaceRatio(
-  naturalWidth: number,
-  spaceWidth: number,
-  availableWidth: number,
-): number {
+function getSpaceRatio(naturalWidth: number, spaceWidth: number, availableWidth: number): number {
   const slack = availableWidth - naturalWidth;
   if (Math.abs(slack) < 0.01) return 0;
   if (spaceWidth <= 0) return slack > 0 ? Infinity : -Infinity;
@@ -1013,18 +923,12 @@ function chooseLineBreaks(
 
       const fitness = getFitnessClass(ratio);
       const state = to * FITNESS_CLASSES + fitness;
-      for (
-        let priorFitness = 0;
-        priorFitness < FITNESS_CLASSES;
-        priorFitness++
-      ) {
+      for (let priorFitness = 0; priorFitness < FITNESS_CLASSES; priorFitness++) {
         const priorState = from * FITNESS_CLASSES + priorFitness;
         const prior = demerits[priorState]!;
         if (prior === Infinity) continue;
         const total =
-          prior +
-          lineDemerits +
-          (Math.abs(fitness - priorFitness) > 1 ? FITNESS_JUMP_DEMERITS : 0);
+          prior + lineDemerits + (Math.abs(fitness - priorFitness) > 1 ? FITNESS_JUMP_DEMERITS : 0);
         if (total < demerits[state]!) {
           demerits[state] = total;
           previous[state] = priorState;
@@ -1058,18 +962,11 @@ function getPreparedTextBetween(
   end: LayoutCursor,
 ): string {
   let text = "";
-  for (
-    let segmentIndex = start.segmentIndex;
-    segmentIndex <= end.segmentIndex;
-    segmentIndex++
-  ) {
+  for (let segmentIndex = start.segmentIndex; segmentIndex <= end.segmentIndex; segmentIndex++) {
     const segment = prepared.segments[segmentIndex];
-    if (segment === undefined || prepared.kinds[segmentIndex] === "soft-hyphen")
-      continue;
+    if (segment === undefined || prepared.kinds[segmentIndex] === "soft-hyphen") continue;
     const from =
-      segmentIndex === start.segmentIndex
-        ? graphemePrefixLength(segment, start.graphemeIndex)
-        : 0;
+      segmentIndex === start.segmentIndex ? graphemePrefixLength(segment, start.graphemeIndex) : 0;
     const to =
       segmentIndex === end.segmentIndex
         ? graphemePrefixLength(segment, end.graphemeIndex)
@@ -1084,28 +981,17 @@ function getPreparedTextBetween(
  * of a word's letters; a line that starts or ends inside a word uses that
  * word's pieces as drawn, with their kerning.
  */
-function measureLineWidth(
-  groups: ItemGroup[],
-  start: LineBreak,
-  end: LineBreak,
-): number {
+function measureLineWidth(groups: ItemGroup[], start: LineBreak, end: LineBreak): number {
   let width = end.width + end.hyphenWidth - start.nextWidth;
   const sameSegment =
-    start.groupIndex === end.groupIndex &&
-    start.cursor.segmentIndex === end.cursor.segmentIndex;
+    start.groupIndex === end.groupIndex && start.cursor.segmentIndex === end.cursor.segmentIndex;
   if (sameSegment) return width;
 
   if (end.cursor.graphemeIndex > 0) {
     const { item } = groups[end.groupIndex]!;
     const segment = item.prepared.segments[end.cursor.segmentIndex]!;
-    const prefix = segment.slice(
-      0,
-      graphemePrefixLength(segment, end.cursor.graphemeIndex),
-    );
-    width +=
-      measureTextWidth(`${prefix}-`, item.font) -
-      end.prefixWidth -
-      end.hyphenWidth;
+    const prefix = segment.slice(0, graphemePrefixLength(segment, end.cursor.graphemeIndex));
+    width += measureTextWidth(`${prefix}-`, item.font) - end.prefixWidth - end.hyphenWidth;
   }
   if (start.cursor.graphemeIndex > 0) {
     const { item } = groups[start.groupIndex]!;
@@ -1131,16 +1017,10 @@ function buildJustifiedLine(
   let startOffset: TextCursorOffset | undefined;
   let endOffset: TextCursorOffset | undefined;
 
-  for (
-    let groupIndex = start.groupIndex;
-    groupIndex <= end.groupIndex;
-    groupIndex++
-  ) {
+  for (let groupIndex = start.groupIndex; groupIndex <= end.groupIndex; groupIndex++) {
     const group = groups[groupIndex]!;
-    const from =
-      groupIndex === start.groupIndex ? start.cursor : LINE_START_CURSOR;
-    const to =
-      groupIndex === end.groupIndex ? end.cursor : group.item.endCursor;
+    const from = groupIndex === start.groupIndex ? start.cursor : LINE_START_CURSOR;
+    const to = groupIndex === end.groupIndex ? end.cursor : group.item.endCursor;
     if (cursorsMatch(from, to)) continue;
 
     const text = getPreparedTextBetween(group.item.prepared, from, to);
@@ -1193,8 +1073,7 @@ function layoutTextLinesJustified(
     const group = groups[0]!;
     const { item } = group;
     if (
-      item.chromeWidth + item.fullWidth <=
-        firstLineWidth - JUSTIFY_EDGE_SLACK_PX &&
+      item.chromeWidth + item.fullWidth <= firstLineWidth - JUSTIFY_EDGE_SLACK_PX &&
       !item.prepared.kinds.includes("soft-hyphen")
     ) {
       const fragments = splitGroupFragment(items, group, {
@@ -1206,18 +1085,8 @@ function layoutTextLinesJustified(
       return [
         {
           fragments,
-          startOffset: groupCursorToItemOffset(
-            items,
-            group,
-            LINE_START_CURSOR,
-            "start",
-          ),
-          endOffset: groupCursorToItemOffset(
-            items,
-            group,
-            item.endCursor,
-            "end",
-          ),
+          startOffset: groupCursorToItemOffset(items, group, LINE_START_CURSOR, "start"),
+          endOffset: groupCursorToItemOffset(items, group, item.endCursor, "end"),
           isLastInBlock: false,
           ...(indentPx > 0 ? { indentPx } : {}),
         },
@@ -1257,9 +1126,6 @@ function layoutTextLinesJustified(
   return null;
 }
 
-export function layoutPreWrapLines(
-  items: PreparedInlineItem[],
-  maxWidth: number,
-): PageLine[] {
+export function layoutPreWrapLines(items: PreparedInlineItem[], maxWidth: number): PageLine[] {
   return layoutTextLinesPreWrap(items, Math.max(1, maxWidth));
 }

@@ -15,19 +15,9 @@ const STROKE = {
   strokeLinejoin: "round",
 } as const;
 
-function Glyph({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+function Glyph({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      className={cn("size-[18px] shrink-0", className)}
-    >
+    <svg viewBox="0 0 24 24" aria-hidden="true" className={cn("size-[18px] shrink-0", className)}>
       {children}
     </svg>
   );
@@ -100,10 +90,7 @@ export function TabsGlyph({ className }: { className?: string }) {
   return (
     <Glyph className={className}>
       <rect x="8" y="8" width="12" height="12" rx="3" {...STROKE} />
-      <path
-        d="M16 8V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h1"
-        {...STROKE}
-      />
+      <path d="M16 8V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v6a3 3 0 0 0 3 3h1" {...STROKE} />
     </Glyph>
   );
 }
@@ -147,8 +134,7 @@ export function SafariChip({
         // The bar runs on past the chip, so its right end fades out.
         shape === "bar" &&
           "h-7 w-12 justify-start gap-1 rounded-l-full border border-r-0 border-border bg-background pl-1.5 [mask-image:linear-gradient(to_right,black_55%,transparent)]",
-        shape === "round" &&
-          "size-7 rounded-full bg-secondary dark:bg-foreground/10",
+        shape === "round" && "size-7 rounded-full bg-secondary dark:bg-foreground/10",
         shape === "row" && "size-7",
         shape === "pill" &&
           "h-6 rounded-full bg-primary px-2.5 text-[11px] font-semibold text-primary-foreground",

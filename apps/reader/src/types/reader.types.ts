@@ -40,13 +40,7 @@ export interface ChapterInfo {
   hasPrevious: boolean;
 }
 
-export const THEME_CLASSES = [
-  "light",
-  "dark",
-  "night",
-  "flexoki-light",
-  "flexoki-dark",
-] as const;
+export const THEME_CLASSES = ["light", "dark", "night", "flexoki-light", "flexoki-dark"] as const;
 export type ReaderTheme = (typeof THEME_CLASSES)[number];
 
 /** The papers Light uses, and Match system by day. */
@@ -61,13 +55,7 @@ import type { FontFamily } from "@/lib/reading-fonts";
 
 export type { FontFamily };
 
-export const CONTENT_WIDTH_CLASSES = [
-  "compact",
-  "narrow",
-  "medium",
-  "wide",
-  "full",
-] as const;
+export const CONTENT_WIDTH_CLASSES = ["compact", "narrow", "medium", "wide", "full"] as const;
 export type ContentWidth = (typeof CONTENT_WIDTH_CLASSES)[number];
 
 export const READER_FONT_SIZE_MIN_PX = 8;
@@ -86,15 +74,11 @@ export const TEXT_ALIGN = {
 
 export type TextAlign = (typeof TEXT_ALIGN)[keyof typeof TEXT_ALIGN];
 
-export function isJustifiedTextAlign(
-  value: TextAlign,
-): value is "justify" | "justify-knuth-plass" {
+export function isJustifiedTextAlign(value: TextAlign): value is "justify" | "justify-knuth-plass" {
   return value === "justify" || value === "justify-knuth-plass";
 }
 
-export function toCssTextAlign(
-  value: TextAlign,
-): "left" | "center" | "right" | "justify" {
+export function toCssTextAlign(value: TextAlign): "left" | "center" | "right" | "justify" {
   return value === "justify-knuth-plass" ? "justify" : value;
 }
 

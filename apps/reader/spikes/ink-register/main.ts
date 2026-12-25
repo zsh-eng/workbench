@@ -66,10 +66,9 @@ const statusEl = document.getElementById("status") as HTMLDivElement;
 const copiesEl = document.getElementById("copies") as HTMLDivElement;
 
 function parseFont(font: string) {
-  const match =
-    /^(?:(italic|normal)\s+)?(\d{3}|normal|bold)\s+(\d+(?:\.\d+)?)px\s+(.+)$/.exec(
-      font.trim(),
-    );
+  const match = /^(?:(italic|normal)\s+)?(\d{3}|normal|bold)\s+(\d+(?:\.\d+)?)px\s+(.+)$/.exec(
+    font.trim(),
+  );
   if (!match) throw new Error(`Unexpected font: ${font}`);
   const [, style, weight, size, family] = match;
   return { style: style ?? "normal", weight, size: Number(size), family };
@@ -102,12 +101,8 @@ function buildPage(lines: PageLine[], textWidth: number, firstFont: string) {
     const content = line.fragments;
     const span = document.createElement("span");
     span.style.whiteSpace = "nowrap";
-    if (line.indentPx !== undefined)
-      span.style.marginLeft = `${line.indentPx}px`;
-    if (
-      line.wordSpacingPx !== undefined &&
-      Math.abs(line.wordSpacingPx) > 0.01
-    ) {
+    if (line.indentPx !== undefined) span.style.marginLeft = `${line.indentPx}px`;
+    if (line.wordSpacingPx !== undefined && Math.abs(line.wordSpacingPx) > 0.01) {
       span.style.wordSpacing = `${line.wordSpacingPx}px`;
     }
     // A zero-size inline-block sits with its bottom edge on the baseline.
@@ -162,18 +157,12 @@ type Glyphs = { text: string; font: string; x: number; y: number }[];
  * justified line the space width it solved for (the line's free width shared
  * between its spaces). The baseline uses the CSS half-leading model.
  */
-function engineGlyphs(
-  lines: PageLine[],
-  ctx: CanvasRenderingContext2D,
-  textWidth: number,
-): Glyphs {
+function engineGlyphs(lines: PageLine[], ctx: CanvasRenderingContext2D, textWidth: number): Glyphs {
   const out: Glyphs = [];
   lines.forEach((line, lineIndex) => {
     const content = line.fragments;
     const spaces = content.filter((fragment) => fragment.leadingGap > 0).length;
-    const wordWidth = content.reduce(
-      (sum, f) => sum + measureTextWidth(f.text, f.font), 0,
-    );
+    const wordWidth = content.reduce((sum, f) => sum + measureTextWidth(f.text, f.font), 0);
     let x = PAD + (line.indentPx ?? 0);
     for (const fragment of content) {
       ctx.font = fragment.font;
@@ -185,10 +174,7 @@ function engineGlyphs(
         descent = Math.round(descent);
       }
       const baseline =
-        PAD +
-        lineIndex * lineHeight +
-        (lineHeight - (ascent + descent)) / 2 +
-        ascent;
+        PAD + lineIndex * lineHeight + (lineHeight - (ascent + descent)) / 2 + ascent;
       if (fragment.leadingGap > 0) {
         x +=
           line.wordSpacingPx !== undefined && spaces > 0
@@ -196,8 +182,7 @@ function engineGlyphs(
             : measureCollapsedSpaceWidth(fragment.font);
       }
       out.push({ text: fragment.text, font: fragment.font, x, y: baseline });
-      x +=
-        measureTextWidth(fragment.text, fragment.font);
+      x += measureTextWidth(fragment.text, fragment.font);
     }
   });
   return out;
@@ -210,9 +195,7 @@ function domGlyphs(page: HTMLElement, origin: DOMRect): Glyphs {
     const probe = lineSpan.querySelector(".probe");
     if (!probe) continue;
     const baseline = probe.getBoundingClientRect().bottom - origin.top;
-    for (const child of Array.from(
-      lineSpan.querySelectorAll<HTMLElement>("[data-kind=text]"),
-    )) {
+    for (const child of Array.from(lineSpan.querySelectorAll<HTMLElement>("[data-kind=text]"))) {
       const node = child.firstChild;
       if (!node) continue;
       const range = document.createRange();
@@ -284,11 +267,7 @@ function makeRenderer(canvas: HTMLCanvasElement) {
   gl.useProgram(program);
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(
-    gl.ARRAY_BUFFER,
-    new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
-    gl.STATIC_DRAW,
-  );
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
   const aPos = gl.getAttribLocation(program, "aPos");
   gl.enableVertexAttribArray(aPos);
   gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
@@ -310,14 +289,7 @@ function makeRenderer(canvas: HTMLCanvasElement) {
   return (coverage: HTMLCanvasElement) => {
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.uniform2f(u("uSize"), coverage.width, coverage.height);
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      coverage,
-    );
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, coverage);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return gl;
   };
@@ -329,11 +301,7 @@ function median(values: number[]) {
 }
 
 /** Times coverage, upload and draw for a phone-sized page of ink. */
-function timeFullPage(
-  lines: PageLine[],
-  ctx2d: CanvasRenderingContext2D,
-  textWidth: number,
-) {
+function timeFullPage(lines: PageLine[], ctx2d: CanvasRenderingContext2D, textWidth: number) {
   const width = Math.round(innerWidth * dpr);
   const height = Math.round(innerHeight * dpr);
   const coverage = document.createElement("canvas");
@@ -411,14 +379,7 @@ async function main() {
   const height = lines.length * lineHeight + PAD * 2;
 
   const a = buildCopy("dom", lines, width, height, textWidth, firstFont);
-  const b = buildCopy(
-    control ? "dom" : "ink",
-    lines,
-    width,
-    height,
-    textWidth,
-    firstFont,
-  );
+  const b = buildCopy(control ? "dom" : "ink", lines, width, height, textWidth, firstFont);
   copiesEl.append(a.copy, b.copy);
   b.copy.style.marginTop = `${COPY_GAP - 12}px`;
 
@@ -439,12 +400,8 @@ async function main() {
     const fromEngine = engineGlyphs(lines, ctx2d, textWidth);
     const glyphs = xSource === "dom" ? fromDom : fromEngine;
     // Where the engine's own model puts each word, against where the DOM put it.
-    const dx = fromEngine.map((g, i) =>
-      Math.abs(g.x - (fromDom[i]?.x ?? Infinity)),
-    );
-    const dy = fromEngine.map((g, i) =>
-      Math.abs(g.y - (fromDom[i]?.y ?? Infinity)),
-    );
+    const dx = fromEngine.map((g, i) => Math.abs(g.x - (fromDom[i]?.x ?? Infinity)));
+    const dy = fromEngine.map((g, i) => Math.abs(g.y - (fromDom[i]?.y ?? Infinity)));
     drift = ` · engine vs DOM: |dx| max ${(Math.max(...dx) * dpr).toFixed(2)}, median ${(median(dx) * dpr).toFixed(2)}; |dy| max ${(Math.max(...dy) * dpr).toFixed(2)} device px`;
     const t0 = performance.now();
     drawCoverage(coverage, glyphs);

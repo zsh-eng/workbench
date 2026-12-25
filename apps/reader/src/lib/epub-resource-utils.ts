@@ -51,10 +51,7 @@ export function isExternalHref(href: string): boolean {
  * XHTML content must be parsed as XML to correctly handle self-closing tags.
  * @returns The MIME type to use with DOMParser
  */
-export function getMimeTypeForContent(
-  mediaType: string,
-  content: string,
-): DOMParserSupportedType {
+export function getMimeTypeForContent(mediaType: string, content: string): DOMParserSupportedType {
   const normalizedType = mediaType.toLowerCase();
 
   if (
@@ -144,14 +141,9 @@ export function resolvePath(basePath: string, relativePath: string): string {
   return resolvedParts.join("/");
 }
 
-export function normalizeInternalEpubHref(
-  basePath: string,
-  href: string,
-): string {
+export function normalizeInternalEpubHref(basePath: string, href: string): string {
   const { path, fragment } = splitHrefFragment(href);
-  const resolvedPath = path
-    ? resolvePath(basePath, path)
-    : (basePath.split(/[#?]/)[0] ?? basePath);
+  const resolvedPath = path ? resolvePath(basePath, path) : (basePath.split(/[#?]/)[0] ?? basePath);
   return fragment ? `${resolvedPath}#${fragment}` : resolvedPath;
 }
 
@@ -303,11 +295,7 @@ export async function processEmbeddedResources(
         element.setAttribute("src", objectUrl);
       } else if (xlinkHref) {
         // Set both namespaced and non-namespaced for compatibility
-        element.setAttributeNS(
-          "http://www.w3.org/1999/xlink",
-          "xlink:href",
-          objectUrl,
-        );
+        element.setAttributeNS("http://www.w3.org/1999/xlink", "xlink:href", objectUrl);
         element.setAttribute("xlink:href", objectUrl);
       } else if (href && (tagName === "link" || tagName === "image")) {
         element.setAttribute("href", objectUrl);

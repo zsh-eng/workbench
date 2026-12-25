@@ -69,7 +69,10 @@ async function drag(
 async function finger(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   let at: [number, number] = [0, 0];
-  const send = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", points: [number, number][]) =>
+  const send = (
+    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+    points: [number, number][],
+  ) =>
     cdp.send("Input.dispatchTouchEvent", {
       type,
       touchPoints: points.map(([x, y]) => ({ x, y })),
@@ -83,10 +86,7 @@ async function finger(page: Page) {
       const [fromX, fromY] = at;
       for (let step = 1; step <= steps; step++) {
         await page.waitForTimeout(stepMs);
-        at = [
-          fromX + ((x - fromX) * step) / steps,
-          fromY + ((y - fromY) * step) / steps,
-        ];
+        at = [fromX + ((x - fromX) * step) / steps, fromY + ((y - fromY) * step) / steps];
         await send("touchMove", [at]);
       }
     },
@@ -123,12 +123,8 @@ async function flick(page: Page, from: number, to: number, y = 520) {
 async function savedPlace(page: Page, bookId: string) {
   return page.evaluate(async (id) => {
     const modulePath = "/src/lib/db.ts";
-    const checkpoint = await (
-      await import(modulePath)
-    ).getCurrentDeviceReadingCheckpoint(id);
-    return checkpoint
-      ? `${checkpoint.currentSpineIndex}:${checkpoint.scrollProgress}`
-      : null;
+    const checkpoint = await (await import(modulePath)).getCurrentDeviceReadingCheckpoint(id);
+    return checkpoint ? `${checkpoint.currentSpineIndex}:${checkpoint.scrollProgress}` : null;
   }, bookId);
 }
 
@@ -156,10 +152,7 @@ test("a curl past the threshold turns the page, and a short one returns", async 
   await expect(page.locator(CURRENT_SPREAD)).toHaveCSS("clip-path", "none");
 });
 
-test("a curl turn saves the same place as a plain turn", async ({
-  page,
-  localBook,
-}) => {
+test("a curl turn saves the same place as a plain turn", async ({ page, localBook }) => {
   await openWithCurl(page, localBook.id);
   const start = await currentPages(page);
   const startPlace = await savedPlace(page, localBook.id);
@@ -202,10 +195,7 @@ test("a quick flick turns the page either way", async ({ page, localBook }) => {
   await expect.poll(() => currentPages(page)).toEqual(start);
 });
 
-test("a falling page can be caught and carried back", async ({
-  page,
-  localBook,
-}) => {
+test("a falling page can be caught and carried back", async ({ page, localBook }) => {
   await openWithCurl(page, localBook.id);
   // Past the cover, onto a page of text.
   await page.touchscreen.tap(360, 420);
@@ -236,10 +226,7 @@ test("a falling page can be caught and carried back", async ({
   expect(await savedPlace(page, localBook.id)).toBe(startPlace);
 });
 
-test("a page caught and carried on turns once and saves its place", async ({
-  page,
-  localBook,
-}) => {
+test("a page caught and carried on turns once and saves its place", async ({ page, localBook }) => {
   await openWithCurl(page, localBook.id);
   await page.touchscreen.tap(360, 420);
   await expect.poll(() => currentPages(page)).not.toEqual(["1"]);
@@ -281,12 +268,8 @@ async function selectPassage(page: Page) {
     }
     throw new Error("No sample passage");
   }, CURRENT_SPREAD);
-  await page.evaluate(() =>
-    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })),
-  );
-  await expect(
-    page.getByRole("group", { name: "Highlight colors" }),
-  ).toBeVisible();
+  await page.evaluate(() => document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
+  await expect(page.getByRole("group", { name: "Highlight colors" })).toBeVisible();
 }
 
 test("selection still works after a curl turn", async ({ page, localBook }) => {
@@ -315,15 +298,10 @@ test("selection still works after a curl turn", async ({ page, localBook }) => {
   // The touch let the selection go; select again and highlight it.
   await selectPassage(page);
   await page.getByRole("button", { name: "Highlight with yellow" }).click();
-  await expect(
-    page.locator(`${CURRENT_SPREAD} mark[data-highlight-id]`),
-  ).not.toHaveCount(0);
+  await expect(page.locator(`${CURRENT_SPREAD} mark[data-highlight-id]`)).not.toHaveCount(0);
 });
 
-test("the WebGL ink stands in for the text and keeps selection", async ({
-  page,
-  localBook,
-}) => {
+test("the WebGL ink stands in for the text and keeps selection", async ({ page, localBook }) => {
   await openWithCurl(page, localBook.id, "&paper=fine&ink=gl");
   for (let turn = 0; turn < 6; turn++) {
     await expect(page.locator(CURL)).toHaveCSS("visibility", "hidden");
@@ -334,15 +312,14 @@ test("the WebGL ink stands in for the text and keeps selection", async ({
   }
   const ink = page.locator(`${CURRENT_SPREAD} .reader-ink-canvas`);
   await expect(ink).toHaveAttribute("data-ready", "");
-  await expect(
-    page.locator(`${CURRENT_SPREAD} [data-reader-page-slice]`).first(),
-  ).toHaveCSS("-webkit-text-fill-color", "rgba(0, 0, 0, 0)");
+  await expect(page.locator(`${CURRENT_SPREAD} [data-reader-page-slice]`).first()).toHaveCSS(
+    "-webkit-text-fill-color",
+    "rgba(0, 0, 0, 0)",
+  );
 
   await selectPassage(page);
   await page.getByRole("button", { name: "Highlight with yellow" }).click();
-  await expect(
-    page.locator(`${CURRENT_SPREAD} mark[data-highlight-id]`),
-  ).not.toHaveCount(0);
+  await expect(page.locator(`${CURRENT_SPREAD} mark[data-highlight-id]`)).not.toHaveCount(0);
 
   // The next page gets its own ink.
   const before = await currentPages(page);
@@ -386,17 +363,12 @@ test("the slide loads none of the curls' code, which loads once chosen", async (
   expect(loaded.some((path) => path.includes("/PaperTurn."))).toBe(true);
 });
 
-test("Appearance turns the curl on for this device", async ({
-  page,
-  localBook,
-}) => {
+test("Appearance turns the curl on for this device", async ({ page, localBook }) => {
   await page.goto(`/reader/${localBook.id}`);
   await waitForReaderReady(page);
   await expect(page.locator(STAGE)).toHaveAttribute("data-page-turn", "slide");
   await page.touchscreen.tap(195, 420);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .tap();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).tap();
   const tools = await waitForSheet(page, "Reader tools");
   await tools.getByRole("button", { name: "Appearance", exact: true }).tap();
   const appearance = await waitForSheet(page, "Appearance");
@@ -440,17 +412,11 @@ async function liftLineLean(page: Page): Promise<number> {
     (x < 0.5 || x > box!.width - 0.5) && (y < 0.5 || y > box!.height - 0.5);
   const cut = points.filter((point) => !corner(point));
   expect(cut).toHaveLength(2);
-  const [[ax, ay], [bx, by]] = cut as [
-    readonly [number, number],
-    readonly [number, number],
-  ];
+  const [[ax, ay], [bx, by]] = cut as [readonly [number, number], readonly [number, number]];
   return (Math.atan2(Math.abs(bx - ax), Math.abs(by - ay)) * 180) / Math.PI;
 }
 
-test("a corner pulled across folds on a slant and turns one page", async ({
-  page,
-  localBook,
-}) => {
+test("a corner pulled across folds on a slant and turns one page", async ({ page, localBook }) => {
   await openWithCurl(page, localBook.id);
   await turnPages(page, 2);
   const start = await currentPages(page);
@@ -477,10 +443,7 @@ test("a corner pulled across folds on a slant and turns one page", async ({
   await expect.poll(() => savedPlace(page, localBook.id)).toBe(startPlace);
 });
 
-test("the middle of the edge rolls straight, and holds part way", async ({
-  page,
-  localBook,
-}) => {
+test("the middle of the edge rolls straight, and holds part way", async ({ page, localBook }) => {
   await openWithCurl(page, localBook.id);
   await turnPages(page, 2);
   const start = await currentPages(page);
@@ -503,10 +466,7 @@ test("the middle of the edge rolls straight, and holds part way", async ({
   expect(await currentPages(page)).toEqual(start);
 });
 
-test("a page comes back from anywhere, held until let go", async ({
-  page,
-  localBook,
-}) => {
+test("a page comes back from anywhere, held until let go", async ({ page, localBook }) => {
   await openWithCurl(page, localBook.id);
   const first = await currentPages(page);
   await turnPages(page, 1);
@@ -556,31 +516,25 @@ test("pigment stands in for a highlight's fill and keeps its tools", async ({
   await page.getByRole("button", { name: "Highlight with yellow" }).click();
   const marks = page.locator(`${CURRENT_SPREAD} mark[data-highlight-id]`);
   await expect(marks).not.toHaveCount(0);
-  await expect(
-    page.locator(`${CURRENT_SPREAD} .reader-marks-canvas`),
-  ).toHaveAttribute("data-ready", "");
+  await expect(page.locator(`${CURRENT_SPREAD} .reader-marks-canvas`)).toHaveAttribute(
+    "data-ready",
+    "",
+  );
   await expect(marks.first()).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
 
   // The mark still takes the tap that opens its tools.
   await page.evaluate(() => getSelection()?.removeAllRanges());
   await page.mouse.click(5, 5);
   await marks.first().tap();
-  await expect(
-    page.getByRole("button", { name: "Remove highlight" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Remove highlight" })).toBeVisible();
 });
 
-test("the book's fore-edge narrows as you read", async ({
-  page,
-  localBook,
-}) => {
+test("the book's fore-edge narrows as you read", async ({ page, localBook }) => {
   await openWithCurl(page, localBook.id);
   const edge = page.locator("[data-reader-book-fore-edge]");
   const width = () =>
     edge.evaluate((element) =>
-      Number.parseFloat(
-        (element as HTMLElement).style.getPropertyValue("--fore-edge"),
-      ),
+      Number.parseFloat((element as HTMLElement).style.getPropertyValue("--fore-edge")),
     );
   await turnPages(page, 1);
   const before = await width();
@@ -591,10 +545,7 @@ test("the book's fore-edge narrows as you read", async ({
   await expect(edge).toHaveCount(0);
 });
 
-test("the leaf's raster draws the words as heavy as the page", async ({
-  page,
-  localBook,
-}) => {
+test("the leaf's raster draws the words as heavy as the page", async ({ page, localBook }) => {
   // Without grain, the raster and the page differ only in how they draw
   // text, so their ink should agree. A raster drawn with other font
   // smoothing than the page's (macOS) carries about a fifth more.
@@ -610,10 +561,7 @@ test("the leaf's raster draws the words as heavy as the page", async ({
       const { rasterizePage } = await import(rasterPath);
       const { pageRasterOptions } = await import(curlPath);
       const layer = document.querySelector<HTMLElement>(spread)!;
-      const raster: HTMLCanvasElement = rasterizePage(
-        layer,
-        pageRasterOptions(layer, null),
-      );
+      const raster: HTMLCanvasElement = rasterizePage(layer, pageRasterOptions(layer, null));
       const ratio = window.devicePixelRatio;
       const image = new Image();
       image.src = `data:image/png;base64,${shot}`;
@@ -634,18 +582,10 @@ test("the leaf's raster draws the words as heavy as the page", async ({
           canvas.width,
           canvas.height,
         );
-        const { data } = context.getImageData(
-          0,
-          0,
-          canvas.width,
-          canvas.height,
-        );
+        const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
         let paper = 0;
         for (let index = 0; index < data.length; index += 4) {
-          paper = Math.max(
-            paper,
-            data[index]! + data[index + 1]! + data[index + 2]!,
-          );
+          paper = Math.max(paper, data[index]! + data[index + 1]! + data[index + 2]!);
         }
         let total = 0;
         for (let index = 0; index < data.length; index += 4) {

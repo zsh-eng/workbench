@@ -1,7 +1,4 @@
-import {
-  SegmentedToggleGroup,
-  SegmentedToggleGroupItem,
-} from "@/components/ui/segmented-controls";
+import { SegmentedToggleGroup, SegmentedToggleGroupItem } from "@/components/ui/segmented-controls";
 import { InkStrokes } from "@/components/InkStrokes";
 import type { HighlightColor } from "@/lib/highlight-constants";
 import { cn } from "@/lib/utils";
@@ -60,9 +57,7 @@ export function NotebookFilters({
         isChosen={(ink) => colors.includes(ink)}
         onChoose={(ink) =>
           onColorsChange(
-            colors.includes(ink)
-              ? colors.filter((color) => color !== ink)
-              : [...colors, ink],
+            colors.includes(ink) ? colors.filter((color) => color !== ink) : [...colors, ink],
           )
         }
         nameOf={(ink) => `${ink[0].toUpperCase()}${ink.slice(1)} highlights`}

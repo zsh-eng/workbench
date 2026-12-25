@@ -18,23 +18,19 @@ const CHAPTERS = [
   "Alice’s Evidence",
 ];
 
-export const SAMPLE_CHAPTER_ENTRIES: ChapterEntry[] = CHAPTERS.map(
-  (title, index) => ({
-    index,
-    spineItemId: `chapter-${index + 1}`,
-    href: `chapter-${index + 1}.xhtml`,
-    title: `Chapter ${index + 1}. ${title}`,
-  }),
-);
+export const SAMPLE_CHAPTER_ENTRIES: ChapterEntry[] = CHAPTERS.map((title, index) => ({
+  index,
+  spineItemId: `chapter-${index + 1}`,
+  href: `chapter-${index + 1}.xhtml`,
+  title: `Chapter ${index + 1}. ${title}`,
+}));
 
 export const SAMPLE_TOC: TOCItem[] = SAMPLE_CHAPTER_ENTRIES.map((entry) => ({
   label: entry.title,
   href: entry.href,
 }));
 
-export const SAMPLE_CHAPTER_START_PAGES = [
-  1, 14, 27, 38, 52, 66, 80, 94, 108, 119, 128, 139,
-];
+export const SAMPLE_CHAPTER_START_PAGES = [1, 14, 27, 38, 52, 66, 80, 94, 108, 119, 128, 139];
 export const SAMPLE_TOTAL_PAGES = 150;
 
 /** Highlights for the Notebook: the first sentence of each paragraph. */

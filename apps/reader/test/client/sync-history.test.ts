@@ -1,15 +1,7 @@
 import { createSample } from "./fixtures/sync-history-fixture";
-import {
-  holdRecentRows,
-  recentRows,
-  type RecentRow,
-} from "@/features/sync-history/history-rows";
+import { holdRecentRows, recentRows, type RecentRow } from "@/features/sync-history/history-rows";
 import { describeReaderRecord } from "@/features/sync-history/reader-describe";
-import {
-  encodeSyncKey,
-  summarizeSyncHistory,
-  type SyncJournalEntry,
-} from "@zsh-eng/local-sync";
+import { encodeSyncKey, summarizeSyncHistory, type SyncJournalEntry } from "@zsh-eng/local-sync";
 import { describe, expect, it } from "vite-plus/test";
 
 // Mid-afternoon, so the sample's "today" stays on one day.
@@ -40,9 +32,7 @@ function passFrom(deviceId: string, id: string, at: number): SyncJournalEntry {
     endedAt: at + minute,
     trigger: "interval",
     outcome: "synced",
-    received: [
-      { key: encodeSyncKey("highlights", id), deviceId, at, deleted: false },
-    ],
+    received: [{ key: encodeSyncKey("highlights", id), deviceId, at, deleted: false }],
     sent: [],
     counts: [],
   };
@@ -54,9 +44,7 @@ describe("Reader's words for sync history", () => {
     const iPhone = history.groups.find(
       (group) => group.direction === "received" && group.deviceId === "iphone",
     )!;
-    expect(
-      iPhone.items.map((item) => [item.kind, item.verb, item.count]),
-    ).toEqual([
+    expect(iPhone.items.map((item) => [item.kind, item.verb, item.count])).toEqual([
       ["highlight", "added", 3],
       ["bookmark", "added", 1],
       ["progress", "changed", 1],
@@ -151,17 +139,12 @@ describe("Recent while it is open", () => {
     const sample = createSample(NOW);
     const held = recentRows(historyOf(sample));
     const yesterday = NOW - 24 * 60 * minute;
-    const entries = [
-      ...sample.entries,
-      passFrom("mac", "persuasion-h7", yesterday),
-    ];
+    const entries = [...sample.entries, passFrom("mac", "persuasion-h7", yesterday)];
     const rows = holdRecentRows(held, recentRows(historyOf(sample, entries)));
     const late = rows.findIndex((row) => row.id.startsWith("received:mac:day:"));
     const before = rows[late - 1]!;
     const after = rows[late + 1]!;
-    expect(before.type === "group" && before.group.to).toBeGreaterThan(
-      yesterday,
-    );
+    expect(before.type === "group" && before.group.to).toBeGreaterThan(yesterday);
     expect(after.type === "group" && after.group.to).toBeLessThan(yesterday);
     expect(ids(rows).filter((id) => id !== rows[late]!.id)).toEqual(ids(held));
   });
@@ -169,14 +152,8 @@ describe("Recent while it is open", () => {
   it("by device, a device's next group keeps its row", () => {
     const sample = createSample(NOW);
     const held = recentRows(historyOf(sample), "devices");
-    const entries = [
-      ...sample.entries,
-      passFrom("ipad", "middlemarch-h9", NOW),
-    ];
-    const rows = holdRecentRows(
-      held,
-      recentRows(historyOf(sample, entries), "devices"),
-    );
+    const entries = [...sample.entries, passFrom("ipad", "middlemarch-h9", NOW)];
+    const rows = holdRecentRows(held, recentRows(historyOf(sample, entries), "devices"));
     expect(ids(rows)).toEqual(ids(held));
     const iPad = rows.find((row) => row.id === "device:ipad")!;
     expect(iPad.type === "group" && iPad.group.to).toBe(NOW);

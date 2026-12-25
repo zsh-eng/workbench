@@ -33,7 +33,9 @@ export function totalsByDay(sessions: StudioSession[]): Map<string, DayTotal> {
   return days;
 }
 
-export function highlightColorsByDay(highlights: StudioHighlight[]): Map<string, StudioHighlight["color"][]> {
+export function highlightColorsByDay(
+  highlights: StudioHighlight[],
+): Map<string, StudioHighlight["color"][]> {
   const days = new Map<string, StudioHighlight["color"][]>();
   for (const highlight of highlights) {
     const key = dayKey(highlight.createdAt);
@@ -76,7 +78,10 @@ export function timeByBook(sessions: StudioSession[], books: StudioBook[]): Book
 }
 
 /** Longest run of consecutive reading days, and the run that ends today. */
-export function streaks(days: Map<string, DayTotal>, today: Date): { longest: number; current: number } {
+export function streaks(
+  days: Map<string, DayTotal>,
+  today: Date,
+): { longest: number; current: number } {
   const keys = [...days.keys()]
     .map((key) => {
       const [year, month, day] = key.split("-").map(Number);
@@ -107,7 +112,9 @@ export function formatClock(minuteOfDay: number): string {
   const minute = Math.floor(minuteOfDay % 60);
   const suffix = hour < 12 ? "am" : "pm";
   const display = hour % 12 === 0 ? 12 : hour % 12;
-  return minute === 0 ? `${display} ${suffix}` : `${display}:${String(minute).padStart(2, "0")} ${suffix}`;
+  return minute === 0
+    ? `${display} ${suffix}`
+    : `${display}:${String(minute).padStart(2, "0")} ${suffix}`;
 }
 
 export function minuteOfDay(time: number): number {

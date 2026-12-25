@@ -89,8 +89,7 @@ export function springDisplacement(
     const damped = omega * Math.sqrt(1 - zeta * zeta);
     return (
       Math.exp(-zeta * omega * t) *
-      (Math.cos(damped * t) +
-        ((v0 + zeta * omega) / damped) * Math.sin(damped * t))
+      (Math.cos(damped * t) + ((v0 + zeta * omega) / damped) * Math.sin(damped * t))
     );
   }
   const root = Math.sqrt(zeta * zeta - 1);
@@ -108,17 +107,13 @@ export function springDisplacement(
 export function settleTime(
   spring: Spring,
   distance: number,
-  {
-    velocity = 0,
-    threshold = 0.5,
-  }: { velocity?: number; threshold?: number } = {},
+  { velocity = 0, threshold = 0.5 }: { velocity?: number; threshold?: number } = {},
 ): number {
   const limit = threshold / Math.max(Math.abs(distance), threshold);
   const step = 1 / 240;
   let settled = 0;
   for (let t = 0; t < 4; t += step) {
-    if (Math.abs(springDisplacement(spring, t, velocity)) > limit)
-      settled = t + step;
+    if (Math.abs(springDisplacement(spring, t, velocity)) > limit) settled = t + step;
   }
   return settled;
 }

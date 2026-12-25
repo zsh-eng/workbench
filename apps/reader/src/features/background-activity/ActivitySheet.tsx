@@ -1,26 +1,12 @@
 import { GROUP_LABEL_TYPE } from "@/components/type-voices";
 import { cn } from "@/lib/utils";
-import {
-  describeJob,
-  jobFraction,
-  type Job,
-} from "@workbench/background-activity";
+import { describeJob, jobFraction, type Job } from "@workbench/background-activity";
 import { useActivity, useNow } from "@workbench/background-activity/react";
 import { SPRINGS, springTransition } from "@workbench/elements/spring";
-import {
-  CircleAlert,
-  CircleFadingArrowUp,
-  CloudOff,
-  RefreshCw,
-  RotateCcw,
-  X,
-} from "lucide-react";
+import { CircleAlert, CircleFadingArrowUp, CloudOff, RefreshCw, RotateCcw, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
-import {
-  stageStart,
-  type ArrivalStage,
-} from "@/features/arrivals/arrival-progress";
+import { stageStart, type ArrivalStage } from "@/features/arrivals/arrival-progress";
 import { useActivityEnvironment, useUpdateState } from "./ActivityContext";
 import { DrawnCheck, ProgressRing } from "./marks";
 import {
@@ -50,11 +36,9 @@ export const SECTION_HEADING = `flex h-[30px] items-end pb-1 ${GROUP_LABEL_TYPE}
  * which keeps 4.5:1 there.
  */
 export const WARN_ICON = "text-[oklch(0.62_0.16_55)]";
-export const WARN_TEXT =
-  "text-[oklch(0.55_0.14_55)] dark:text-[oklch(0.62_0.16_55)]";
+export const WARN_TEXT = "text-[oklch(0.55_0.14_55)] dark:text-[oklch(0.62_0.16_55)]";
 
-const rowHeight = (row: SheetRow) =>
-  row.section === "app" ? APP_ROW_HEIGHT : ROW_HEIGHT;
+const rowHeight = (row: SheetRow) => (row.section === "app" ? APP_ROW_HEIGHT : ROW_HEIGHT);
 
 /**
  * Rows that join or leave: UITableView's insert and delete spring
@@ -91,8 +75,7 @@ export function useSheetRows(jobs: readonly Job[]) {
     rows = arrangeWhileOpen(held.rows, jobs, removed);
     setHeld({ jobs, removed, rows });
   }
-  const remove = (id: string) =>
-    setRemoved((current) => new Set(current).add(id));
+  const remove = (id: string) => setRemoved((current) => new Set(current).add(id));
   return { rows, remove };
 }
 
@@ -133,9 +116,7 @@ function Leading({ job }: { job: Job }) {
         className="block h-9 w-6 shrink-0 overflow-hidden rounded-[2px] bg-secondary shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_1px_2px_rgb(0_0_0/0.12)]"
         data-sheet-cover={bookIdOf(job) ?? job.id}
       >
-        {renderCover?.(job) ?? (
-          <span className="block size-full bg-secondary" />
-        )}
+        {renderCover?.(job) ?? <span className="block size-full bg-secondary" />}
       </span>
     );
   const Icon = job.kind === "app-update" ? CircleFadingArrowUp : RefreshCw;
@@ -147,13 +128,7 @@ function Leading({ job }: { job: Job }) {
 }
 
 /** The right of a row: its state, and what you can do about it. */
-function Trailing({
-  row,
-  onRemove,
-}: {
-  row: SheetRow;
-  onRemove: (id: string) => void;
-}) {
+function Trailing({ row, onRemove }: { row: SheetRow; onRemove: (id: string) => void }) {
   const { source, restart } = useActivityEnvironment();
   const update = useUpdateState();
   const { job, gone } = row;
@@ -181,19 +156,9 @@ function Trailing({
   }
   if (job.tracked) {
     if (job.state === "failed" || job.attention)
-      return (
-        <CircleAlert
-          className={cn("size-[18px]", WARN_ICON)}
-          strokeWidth={1.8}
-        />
-      );
+      return <CircleAlert className={cn("size-[18px]", WARN_ICON)} strokeWidth={1.8} />;
     if (job.state === "waiting")
-      return (
-        <CloudOff
-          className="size-[18px] text-muted-foreground"
-          strokeWidth={1.8}
-        />
-      );
+      return <CloudOff className="size-[18px] text-muted-foreground" strokeWidth={1.8} />;
     return <ProgressRing fraction={jobFraction(job)} size={18} />;
   }
   if (job.state === "failed")
@@ -279,9 +244,7 @@ function Row({
         <span
           className={cn(
             "block truncate text-foreground",
-            isBook(job)
-              ? "font-serif text-[16.5px] leading-tight"
-              : "text-[14px]",
+            isBook(job) ? "font-serif text-[16.5px] leading-tight" : "text-[14px]",
           )}
         >
           {renderTitle?.(job) ?? job.title}
@@ -361,19 +324,11 @@ export function ActivitySheetBody({
       {groups.length === 0 && empty}
       <AnimatePresence initial={false}>
         {groups.flatMap(({ section, rows }) => [
-          <Collapse
-            key={`section:${section}`}
-            height={HEADING_HEIGHT}
-            className="ba-sheet-heading"
-          >
+          <Collapse key={`section:${section}`} height={HEADING_HEIGHT} className="ba-sheet-heading">
             <h3 className={SECTION_HEADING}>{SECTION_TITLES[section]}</h3>
           </Collapse>,
           ...rows.map((row) => (
-            <Collapse
-              key={row.job.id}
-              height={rowHeight(row)}
-              className="ba-sheet-row"
-            >
+            <Collapse key={row.job.id} height={rowHeight(row)} className="ba-sheet-row">
               <Row row={row} now={now} onRemove={remove} />
             </Collapse>
           )),

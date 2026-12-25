@@ -10,7 +10,13 @@ export default defineConfig({
     ],
   },
   fmt: {
-    ignorePatterns: ["apps/spaced2/**", "apps/med/**", "apps/reader/worker-configuration.d.ts", "apps/reader/diagnostics/**", "**/dist/**"],
+    ignorePatterns: [
+      "apps/spaced2/**",
+      "apps/med/**",
+      "apps/reader/worker-configuration.d.ts",
+      "apps/reader/diagnostics/**",
+      "**/dist/**",
+    ],
   },
   lint: {
     options: { typeAware: true, typeCheck: true },
@@ -48,11 +54,6 @@ export default defineConfig({
     env: {
       browser: true,
     },
-    ignorePatterns: [
-      "apps/med/**",
-      "apps/spaced2/**",
-      "**/dist/**",
-      "apps/reader/diagnostics/**",
-    ],
+    ignorePatterns: ["apps/med/**", "apps/spaced2/**", "**/dist/**", "apps/reader/diagnostics/**"],
   },
 });

@@ -11,18 +11,10 @@ import { getOrCreateSyncClientState } from "@/lib/sync-v2/client-state";
 import { EPUBReaderSyncV2DB } from "@/lib/sync-v2/db";
 import { SyncV2Client } from "@/lib/sync-v2/sync";
 import { getChapterTitleFromSpine } from "@/lib/toc-utils";
-import {
-  decodeSyncValue,
-  MAX_SYNC_VALUE_BYTES,
-  syncPushBodySchema,
-} from "@zsh-eng/local-sync";
+import { decodeSyncValue, MAX_SYNC_VALUE_BYTES, syncPushBodySchema } from "@zsh-eng/local-sync";
 import { Blob as NodeBlob } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-  LARGE_TECHNICAL_BOOK,
-  largeEpub,
-  type LargeEpubShape,
-} from "../fixtures/large-epub";
+import { LARGE_TECHNICAL_BOOK, largeEpub, type LargeEpubShape } from "../fixtures/large-epub";
 
 // happy-dom cannot draw a cover; the import stores whatever this returns.
 vi.mock("@/lib/book-cover", async (importOriginal) => ({
@@ -42,17 +34,11 @@ function chosen(bytes: Uint8Array, name = "handbook.epub"): File {
 }
 
 function tocEntries(items: TOCItem[]): number {
-  return items.reduce(
-    (count, item) => count + 1 + tocEntries(item.children ?? []),
-    0,
-  );
+  return items.reduce((count, item) => count + 1 + tocEntries(item.children ?? []), 0);
 }
 
 function tocLabels(items: TOCItem[]): string[] {
-  return items.flatMap((item) => [
-    item.label,
-    ...tocLabels(item.children ?? []),
-  ]);
+  return items.flatMap((item) => [item.label, ...tocLabels(item.children ?? [])]);
 }
 
 const bytes = (value: string) => new TextEncoder().encode(value).byteLength;
@@ -76,12 +62,10 @@ describe("a book whose table of contents is larger than a synced record", () => 
 
   beforeEach(async () => {
     server = new MemorySyncServer();
-    vi.spyOn(FetchFileRemoteApi.prototype, "put").mockImplementation(
-      (id, blob, mediaType) => server.files.put(id, blob, mediaType),
+    vi.spyOn(FetchFileRemoteApi.prototype, "put").mockImplementation((id, blob, mediaType) =>
+      server.files.put(id, blob, mediaType),
     );
-    vi.spyOn(FetchFileRemoteApi.prototype, "get").mockImplementation((id) =>
-      server.files.get(id),
-    );
+    vi.spyOn(FetchFileRemoteApi.prototype, "get").mockImplementation((id) => server.files.get(id));
     await startDevice();
     files.resumeUploads();
   });
@@ -108,9 +92,7 @@ describe("a book whose table of contents is larger than a synced record", () => 
     expect(() => syncPushBodySchema.parse({ changes: outbox })).not.toThrow();
     const change = outbox.find((entry) => entry.key.includes(book.id))!;
     expect(bytes(change.value)).toBeLessThanOrEqual(MAX_SYNC_VALUE_BYTES);
-    await vi.waitFor(async () =>
-      expect(await db.fileUploadOperations.count()).toBe(0),
-    );
+    await vi.waitFor(async () => expect(await db.fileUploadOperations.count()).toBe(0));
     await sync();
     expect(await db._sync_outbox.count()).toBe(0);
 
@@ -197,9 +179,7 @@ describe("a book whose table of contents is larger than a synced record", () => 
       toc: parsed.book.toc,
       spine: parsed.book.spine,
     });
-    expect(tocEntries((await getBook(parsed.book.id))!.toc)).toBe(
-      epub.tocEntries,
-    );
+    expect(tocEntries((await getBook(parsed.book.id))!.toc)).toBe(epub.tocEntries);
     expect(await db._sync_outbox.count()).toBe(0);
   });
 
@@ -210,9 +190,7 @@ describe("a book whose table of contents is larger than a synced record", () => 
     });
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    const failure = await addBookFromFile(chosen(epub.bytes)).catch(
-      (error: unknown) => error,
-    );
+    const failure = await addBookFromFile(chosen(epub.bytes)).catch((error: unknown) => error);
 
     expect(failure).toBeInstanceOf(BookImportError);
     expect(failure).toMatchObject({ kind: "too-large" });

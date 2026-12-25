@@ -50,16 +50,14 @@ export class NoteService {
     const next: NoteState = {
       reviewId,
       revision: previous.state.revision + 1,
-      notes: previous.state.notes.map(
-        (note): Note => ({
-          ...note,
-          resolution: !identities.has(note.path)
-            ? "orphaned"
-            : identities.get(note.path) !== previous.identities.get(note.path)
-              ? "stale"
-              : (note.resolution ?? "active"),
-        }),
-      ),
+      notes: previous.state.notes.map((note): Note => ({
+        ...note,
+        resolution: !identities.has(note.path)
+          ? "orphaned"
+          : identities.get(note.path) !== previous.identities.get(note.path)
+            ? "stale"
+            : (note.resolution ?? "active"),
+      })),
     };
     this.scopes.set(scope, {
       repo,

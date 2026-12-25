@@ -11,10 +11,7 @@ import {
   type ReadingCheckpoint,
   type ReadingStatus,
 } from "@/lib/db";
-import {
-  compareBooksByDateAddedDesc,
-  compareBooksByLastReadDesc,
-} from "@/lib/library-sort";
+import { compareBooksByDateAddedDesc, compareBooksByLastReadDesc } from "@/lib/library-sort";
 import { useQuery } from "@tanstack/react-query";
 import { bookKeys } from "./use-book-loader";
 import { readingStatusKeys } from "./use-reading-status";
@@ -61,10 +58,7 @@ export function useBooksWithStatuses() {
         getLatestReadingCheckpoints(),
       ]);
       const lastReadByBook = new Map(
-        [...latestCheckpoints].map(([bookId, checkpoint]) => [
-          bookId,
-          checkpoint.lastRead,
-        ]),
+        [...latestCheckpoints].map(([bookId, checkpoint]) => [bookId, checkpoint.lastRead]),
       );
 
       // Categorize books by status

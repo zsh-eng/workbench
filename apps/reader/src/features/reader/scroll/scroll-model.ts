@@ -57,11 +57,7 @@ export function buildScrollRows(column: ChapterColumnLayout): ScrollRow[] {
       continue;
     }
 
-    for (
-      let start = 0;
-      start < slice.lines.length;
-      start += SCROLL_ROW_MAX_LINES
-    ) {
+    for (let start = 0; start < slice.lines.length; start += SCROLL_ROW_MAX_LINES) {
       const lines = slice.lines.slice(start, start + SCROLL_ROW_MAX_LINES);
       rows.push({
         key: `${keyPrefix}:${start}`,
@@ -76,10 +72,7 @@ export function buildScrollRows(column: ChapterColumnLayout): ScrollRow[] {
 }
 
 /** Index of the first row whose bottom is below `offset`; rows.length if none. */
-export function findFirstRowEndingAfter(
-  rows: readonly ScrollRow[],
-  offset: number,
-): number {
+export function findFirstRowEndingAfter(rows: readonly ScrollRow[], offset: number): number {
   let low = 0;
   let high = rows.length;
   while (low < high) {
@@ -92,10 +85,7 @@ export function findFirstRowEndingAfter(
 }
 
 /** Index of the last row whose top is above `offset`; -1 if none. */
-export function findLastRowStartingBefore(
-  rows: readonly ScrollRow[],
-  offset: number,
-): number {
+export function findLastRowStartingBefore(rows: readonly ScrollRow[], offset: number): number {
   let low = 0;
   let high = rows.length;
   while (low < high) {
@@ -107,10 +97,7 @@ export function findLastRowStartingBefore(
 }
 
 /** The page whose start is at or above `offset`. */
-export function findPageAtOffset(
-  pageStarts: readonly number[],
-  offset: number,
-): number {
+export function findPageAtOffset(pageStarts: readonly number[], offset: number): number {
   let low = 0;
   let high = pageStarts.length;
   while (low < high) {
@@ -196,11 +183,7 @@ export function findFirstFullyVisibleLine(
   viewTop: number,
 ): ScrollLine | null {
   const tolerance = 0.5;
-  for (
-    let index = findFirstRowEndingAfter(rows, viewTop);
-    index < rows.length;
-    index++
-  ) {
+  for (let index = findFirstRowEndingAfter(rows, viewTop); index < rows.length; index++) {
     const row = rows[index]!;
     const { slice } = row;
     if (slice.type === "spacer") continue;
@@ -270,11 +253,7 @@ export function findLineAtOrAfter(
   chapterIndex: number,
   offset: number,
 ): ScrollLine | null {
-  for (
-    let index = findFirstRowEndingAfter(rows, offset);
-    index < rows.length;
-    index++
-  ) {
+  for (let index = findFirstRowEndingAfter(rows, offset); index < rows.length; index++) {
     const row = rows[index]!;
     const { slice } = row;
     if (slice.type === "spacer") continue;
@@ -354,9 +333,7 @@ export interface LineTextPosition {
   textOffset: number;
 }
 
-function lineTextLength(
-  line: Extract<PageSlice, { type: "text" }>["lines"][number],
-): number {
+function lineTextLength(line: Extract<PageSlice, { type: "text" }>["lines"][number]): number {
   let length = line.addsHyphen ? -1 : 0;
   for (const fragment of line.fragments) length += fragment.text.length;
   return length;
@@ -376,9 +353,7 @@ export function findLineTextPosition(
   let held: TextPageSlice = target.slice as TextPageSlice;
   if (target.slice.type === "table") {
     const units = tableRowUnits(target.slice, target.y);
-    const unit =
-      units.find((candidate) => candidate.y + candidate.height > y) ??
-      units.at(-1);
+    const unit = units.find((candidate) => candidate.y + candidate.height > y) ?? units.at(-1);
     if (!unit?.cell) return { blockId: target.slice.blockId, textOffset: 0 };
     held = unit.cell;
   }
@@ -438,18 +413,12 @@ export function findTextPositionOffset(
  * The column offset of the line that holds an anchor. A text anchor inside
  * a line resolves to that line; a block anchor to the block's first row.
  */
-export function findAnchorOffset(
-  rows: readonly ScrollRow[],
-  anchor: ContentAnchor,
-): number | null {
+export function findAnchorOffset(rows: readonly ScrollRow[], anchor: ContentAnchor): number | null {
   let best: number | null = null;
   for (const row of rows) {
     const { slice } = row;
     if (!sliceShowsBlock(slice, anchor.blockId)) continue;
-    if (
-      anchor.type === "block" ||
-      (slice.type !== "text" && slice.type !== "table")
-    ) {
+    if (anchor.type === "block" || (slice.type !== "text" && slice.type !== "table")) {
       return row.y;
     }
     if (slice.type === "table" && slice.blockId === anchor.blockId) {
@@ -476,9 +445,7 @@ export function findAnchorOffset(
  * endpoints against spread slices, so a highlight made in the column gets the
  * same canonical offsets as one made on a page.
  */
-export function buildColumnSelectionSpread(
-  column: ChapterColumnLayout,
-): ResolvedSpread {
+export function buildColumnSelectionSpread(column: ChapterColumnLayout): ResolvedSpread {
   return {
     slots: [
       {
@@ -517,10 +484,7 @@ export interface SpreadSlotPlace {
  * on the left. Wider spreads follow the book's page order, which needs the
  * page's book page number (1-based).
  */
-export function spreadSlotFor(
-  columns: number,
-  bookPage: number | null,
-): SpreadSlotPlace | null {
+export function spreadSlotFor(columns: number, bookPage: number | null): SpreadSlotPlace | null {
   if (columns < 2) return null;
   if (columns === 2) return { index: 0, columns };
   if (bookPage === null) return null;
@@ -537,9 +501,7 @@ export function buildColumnViewSpread(
   topAnchor: ContentAnchor | null,
   pageIndex: number,
 ): ResolvedSpread {
-  let startIndex = column.slices.findIndex(
-    (entry) => entry.pageIndex === pageIndex,
-  );
+  let startIndex = column.slices.findIndex((entry) => entry.pageIndex === pageIndex);
   let firstSlice: PageSlice | null = null;
   if (topAnchor) {
     const index = column.slices.findIndex((entry) =>
@@ -550,9 +512,7 @@ export function buildColumnViewSpread(
       const slice = column.slices[index]!.slice;
       if (slice.type === "text" && topAnchor.type === "text") {
         const lineIndex = slice.lines.findIndex(
-          (line) =>
-            line.startOffset &&
-            compareCursor(line.startOffset, topAnchor.offset) >= 0,
+          (line) => line.startOffset && compareCursor(line.startOffset, topAnchor.offset) >= 0,
         );
         if (lineIndex > 0) {
           firstSlice = { ...slice, lines: slice.lines.slice(lineIndex) };
@@ -562,9 +522,7 @@ export function buildColumnViewSpread(
   }
   const content = column.slices
     .slice(Math.max(0, startIndex), Math.max(0, startIndex) + 24)
-    .map((entry, index) =>
-      index === 0 && firstSlice ? firstSlice : entry.slice,
-    );
+    .map((entry, index) => (index === 0 && firstSlice ? firstSlice : entry.slice));
   return {
     slots: [
       {

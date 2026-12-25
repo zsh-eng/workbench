@@ -48,9 +48,7 @@ function fakeServer() {
   let answer: (() => Promise<void>) | undefined;
   const run: SyncControllerOptions["run"] = ({ signal }) => {
     if (answer) return answer();
-    return new Promise<void>((resolve, reject) =>
-      attempts.push({ resolve, reject, signal }),
-    );
+    return new Promise<void>((resolve, reject) => attempts.push({ resolve, reject, signal }));
   };
   return {
     run,
@@ -150,8 +148,7 @@ describe("sync status", () => {
     expect(summary(restarted)).toMatchObject({
       kind: "offline",
       label: "Offline",
-      detail:
-        "2 changes are saved on this device. They sync when you are back online.",
+      detail: "2 changes are saved on this device. They sync when you are back online.",
     });
 
     network.set(true);
@@ -621,46 +618,38 @@ describe("failure classification", () => {
       "server",
       "failed",
     ]);
-    expect(
-      classifySyncFailure(new DOMException("Stopped", "AbortError")),
-    ).toBeNull();
+    expect(classifySyncFailure(new DOMException("Stopped", "AbortError"))).toBeNull();
   });
 });
 
 describe("connection and account transitions", () => {
-  it.each(["success", "failure"])(
-    "ignores late %s after switching account",
-    async (reply) => {
-      const server = fakeServer();
-      const persist = { storage: memoryStorage(), key: "status" };
-      const controller = createSyncController({
-        network: fakeNetwork(),
-        run: server.run,
-        persist,
-        user: ada,
+  it.each(["success", "failure"])("ignores late %s after switching account", async (reply) => {
+    const server = fakeServer();
+    const persist = { storage: memoryStorage(), key: "status" };
+    const controller = createSyncController({
+      network: fakeNetwork(),
+      run: server.run,
+      persist,
+      user: ada,
+    });
+    const first = controller.syncNow();
+    server.last().resolve();
+    await first;
+    controller.setPending(5);
+    const late = controller.syncNow();
+    controller.confirmSignedIn({ userId: "bob" });
+    expect(server.last().signal.aborted).toBe(true);
+    if (reply === "success") server.last().resolve();
+    else server.last().reject(new SyncHttpError(503));
+    expect(await late).toEqual({ outcome: "cancelled" });
+    for (const page of [controller, createSyncController({ run: server.run, persist })])
+      expect(page.getSnapshot()).toMatchObject({
+        auth: { user: { userId: "bob" } },
+        pending: 0,
+        lastSyncedAt: null,
+        failure: null,
       });
-      const first = controller.syncNow();
-      server.last().resolve();
-      await first;
-      controller.setPending(5);
-      const late = controller.syncNow();
-      controller.confirmSignedIn({ userId: "bob" });
-      expect(server.last().signal.aborted).toBe(true);
-      if (reply === "success") server.last().resolve();
-      else server.last().reject(new SyncHttpError(503));
-      expect(await late).toEqual({ outcome: "cancelled" });
-      for (const page of [
-        controller,
-        createSyncController({ run: server.run, persist }),
-      ])
-        expect(page.getSnapshot()).toMatchObject({
-          auth: { user: { userId: "bob" } },
-          pending: 0,
-          lastSyncedAt: null,
-          failure: null,
-        });
-    },
-  );
+  });
 
   it("cancels a pass on confirmed session loss and preserves the owner's pending count", async () => {
     const server = fakeServer();

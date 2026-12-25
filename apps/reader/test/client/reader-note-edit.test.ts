@@ -1,9 +1,6 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
-import {
-  createSyncV2ApplicationDb,
-  type EPUBReaderSyncV2DB,
-} from "@/lib/sync-v2/db";
+import { createSyncV2ApplicationDb, type EPUBReaderSyncV2DB } from "@/lib/sync-v2/db";
 import { resetIndexedDB } from "../setup/indexeddb";
 import { getOrCreateSyncClientState } from "@/lib/sync-v2/client-state";
 import type { Note, NoteTarget } from "@/types/note";
@@ -58,10 +55,7 @@ afterEach(async () => {
 });
 
 it("does not rewrite a deleted edit draft when the UI closes during submission", async () => {
-  const actual =
-    await vi.importActual<typeof import("@/data/note-drafts")>(
-      "@/data/note-drafts",
-    );
+  const actual = await vi.importActual<typeof import("@/data/note-drafts")>("@/data/note-drafts");
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;

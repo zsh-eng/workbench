@@ -28,19 +28,11 @@ export function getFontSizePx(font: string): number {
   return Number.isFinite(size) && size > 0 ? size : DEFAULT_FONT_SIZE_PX;
 }
 
-export function getNoteRefMetrics(
-  font: string,
-  textWidthPx: number,
-): NoteRefMetrics {
+export function getNoteRefMetrics(font: string, textWidthPx: number): NoteRefMetrics {
   const fontSizePx = getFontSizePx(font);
-  const horizontalPaddingPx = Math.round(
-    fontSizePx * NOTE_REF_PADDING_X_FACTOR,
-  );
+  const horizontalPaddingPx = Math.round(fontSizePx * NOTE_REF_PADDING_X_FACTOR);
   const minWidthPx = Math.round(fontSizePx * NOTE_REF_MIN_WIDTH_FACTOR);
-  const totalWidthPx = Math.max(
-    minWidthPx,
-    Math.round(textWidthPx + horizontalPaddingPx * 2),
-  );
+  const totalWidthPx = Math.max(minWidthPx, Math.round(textWidthPx + horizontalPaddingPx * 2));
 
   return {
     totalWidthPx,
@@ -56,16 +48,10 @@ export function getInlineChromeWidthPx(
 ): number {
   if (inlineRole !== "note-ref") return 0;
 
-  return Math.max(
-    0,
-    getNoteRefMetrics(font, textWidthPx).totalWidthPx - textWidthPx,
-  );
+  return Math.max(0, getNoteRefMetrics(font, textWidthPx).totalWidthPx - textWidthPx);
 }
 
-export function getInlineRaisePx(
-  inlineRole: InlineRole | undefined,
-  font: string,
-): number {
+export function getInlineRaisePx(inlineRole: InlineRole | undefined, font: string): number {
   const fontSizePx = getFontSizePx(font);
   if (inlineRole === "note-ref") {
     return Math.round(fontSizePx * NOTE_REF_RAISE_FACTOR);

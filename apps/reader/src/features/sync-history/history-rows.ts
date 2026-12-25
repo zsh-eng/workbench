@@ -1,8 +1,4 @@
-import type {
-  SyncHistory,
-  SyncHistoryGroup,
-  SyncLostEdit,
-} from "@zsh-eng/local-sync";
+import type { SyncHistory, SyncHistoryGroup, SyncLostEdit } from "@zsh-eng/local-sync";
 
 /**
  * How Recent lays out the history:
@@ -46,11 +42,13 @@ const lostRow = (lost: SyncLostEdit, part: number): RecentRow => ({
   gone: false,
 });
 
-const groupRow = (
-  group: SyncHistoryGroup,
-  part: number,
-  id = group.id,
-): RecentRow => ({ id, type: "group", group, part, gone: false });
+const groupRow = (group: SyncHistoryGroup, part: number, id = group.id): RecentRow => ({
+  id,
+  type: "group",
+  group,
+  part,
+  gone: false,
+});
 
 export function recentRows(
   history: SyncHistory,
@@ -83,24 +81,14 @@ export function recentRows(
     const sent = history.groups.find((group) => group.direction === "sent");
     const latest = [...history.lastFrom.values(), ...(sent ? [sent] : [])]
       .sort((a, b) => b.to - a.to)
-      .map((group) =>
-        groupRow(group, 2, `device:${group.deviceId ?? "this device"}`),
-      );
+      .map((group) => groupRow(group, 2, `device:${group.deviceId ?? "this device"}`));
     return [...lost, ...waiting, ...latest];
   }
-  return [
-    ...lost,
-    ...waiting,
-    ...history.groups.map((group) => groupRow(group, 2)),
-  ];
+  return [...lost, ...waiting, ...history.groups.map((group) => groupRow(group, 2))];
 }
 
 const timeOf = (row: RecentRow) =>
-  row.type === "group"
-    ? row.group.to
-    : row.type === "lost"
-      ? row.lost.at
-      : row.waiting.since;
+  row.type === "group" ? row.group.to : row.type === "lost" ? row.lost.at : row.waiting.since;
 
 /** The rows while the sheet stays open, from the held rows and the history now. */
 export function holdRecentRows(
@@ -128,9 +116,7 @@ export function holdRecentRows(
     if (present.has(row.id)) continue;
     changed = true;
     let at = rows.findIndex(
-      (other) =>
-        other.part > row.part ||
-        (other.part === row.part && timeOf(other) <= timeOf(row)),
+      (other) => other.part > row.part || (other.part === row.part && timeOf(other) <= timeOf(row)),
     );
     if (at === -1) at = rows.length;
     rows.splice(at, 0, row);

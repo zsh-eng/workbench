@@ -357,7 +357,10 @@ function readPanel(
     if (key === "threshold" && isPlainObject(field)) {
       if (typeof field.value !== "number") problem("A threshold has a value, a number.", at);
       else
-        keys.push(["threshold", `${field.value}${field.label ? ` ${scalarText(field.label)}` : ""}`]);
+        keys.push([
+          "threshold",
+          `${field.value}${field.label ? ` ${scalarText(field.label)}` : ""}`,
+        ]);
       continue;
     }
     const text = scalar(field);

@@ -1,10 +1,7 @@
 import { FooterPageIndicator } from "@/features/reader/footer/FooterPageIndicator";
 import { FooterScrubberCanvas } from "@/features/reader/footer/FooterScrubberCanvas";
 import { MarkerStrokes } from "@/features/reader/marker/MarkerStrokes";
-import type {
-  AnnotationColor,
-  HighlightColor,
-} from "@/lib/highlight-constants";
+import type { AnnotationColor, HighlightColor } from "@/lib/highlight-constants";
 import { preloadable, whenIdle } from "@/lib/prefetch";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
@@ -41,10 +38,7 @@ function markOf(id: string, words: string): LiveMark {
 
 /** The marks the page loads with, and after every reload. */
 const FIRST_MARKS: readonly LiveMark[] = [
-  markOf(
-    "first",
-    "The symbol of an ancient man’s thought becomes a modern man’s speech.",
-  ),
+  markOf("first", "The symbol of an ancient man’s thought becomes a modern man’s speech."),
   markOf(
     "second",
     "Books are the treasured wealth of the world and the fit inheritance of generations and nations.",
@@ -70,15 +64,9 @@ function wholeWords(start: number, end: number): [number, number] {
  */
 function rangeInside(element: HTMLElement, touch: boolean): Range | null {
   const selection = document.getSelection();
-  if (!selection || selection.isCollapsed || selection.rangeCount === 0)
-    return null;
+  if (!selection || selection.isCollapsed || selection.rangeCount === 0) return null;
   const range = selection.getRangeAt(0).cloneRange();
-  if (
-    touch
-      ? !range.intersectsNode(element)
-      : !element.contains(selection.anchorNode)
-  )
-    return null;
+  if (touch ? !range.intersectsNode(element) : !element.contains(selection.anchorNode)) return null;
   const bounds = document.createRange();
   bounds.selectNodeContents(element);
   if (range.compareBoundaryPoints(Range.START_TO_START, bounds) < 0)
@@ -94,9 +82,9 @@ function rangeInside(element: HTMLElement, touch: boolean): Range | null {
  * the newer stroke lies over the older: ink over ink, as on paper.
  */
 function runsOf(marks: readonly LiveMark[]) {
-  const cuts = [
-    ...new Set([0, PASSAGE.length, ...marks.flatMap((m) => [m.start, m.end])]),
-  ].sort((a, b) => a - b);
+  const cuts = [...new Set([0, PASSAGE.length, ...marks.flatMap((m) => [m.start, m.end])])].sort(
+    (a, b) => a - b,
+  );
   return cuts.slice(0, -1).map((start, index) => {
     const end = cuts[index + 1]!;
     const over = marks.filter((m) => m.start <= start && m.end >= end);
@@ -138,9 +126,9 @@ function wordsOf(element: HTMLElement, touch: boolean) {
 
 /** The box round all of a mark's runs. */
 function markBox(element: HTMLElement, id: string): DOMRect | null {
-  const boxes = [
-    ...element.querySelectorAll(`mark[data-highlight-id="${id}"]`),
-  ].map((run) => run.getBoundingClientRect());
+  const boxes = [...element.querySelectorAll(`mark[data-highlight-id="${id}"]`)].map((run) =>
+    run.getBoundingClientRect(),
+  );
   if (boxes.length === 0) return null;
   const left = Math.min(...boxes.map((box) => box.left));
   const top = Math.min(...boxes.map((box) => box.top));
@@ -150,8 +138,7 @@ function markBox(element: HTMLElement, id: string): DOMRect | null {
 }
 
 const inTools = (target: EventTarget | null) =>
-  target instanceof Element &&
-  target.closest("[data-selection-tools]") !== null;
+  target instanceof Element && target.closest("[data-selection-tools]") !== null;
 
 /** Focus in the tools, which are going, goes back to the mark that opened
  * them (if still present) or to the passage, so the next Tab starts there. */
@@ -159,9 +146,7 @@ function keepFocus(element: HTMLElement | null, markId?: string) {
   if (!inTools(document.activeElement)) return;
   const mark =
     markId && element
-      ? element.querySelector<HTMLElement>(
-          `mark[data-highlight-id="${markId}"][tabindex="0"]`,
-        )
+      ? element.querySelector<HTMLElement>(`mark[data-highlight-id="${markId}"][tabindex="0"]`)
       : null;
   (mark ?? element)?.focus({ preventScroll: true });
 }
@@ -223,10 +208,8 @@ function useLiveMarks(passage: RefObject<HTMLElement | null>) {
     const onPointerDown = (event: PointerEvent) => {
       window.clearTimeout(release);
       touched.current = event.pointerType !== "mouse";
-      pressedHere =
-        event.target instanceof Node && element.contains(event.target);
-      if (touched.current || inTools(event.target) || onMark(event.target))
-        return;
+      pressedHere = event.target instanceof Node && element.contains(event.target);
+      if (touched.current || inTools(event.target) || onMark(event.target)) return;
       setTools(null);
     };
     // The browser settles the selection after the release: a click inside a
@@ -248,8 +231,7 @@ function useLiveMarks(passage: RefObject<HTMLElement | null>) {
         shiftMoved = false;
       }
       if (event.key !== "Escape") return;
-      const markId =
-        shown.current?.kind === "mark" ? shown.current.id : undefined;
+      const markId = shown.current?.kind === "mark" ? shown.current.id : undefined;
       keepFocus(element, markId);
       setTools(null);
     };
@@ -270,13 +252,11 @@ function useLiveMarks(passage: RefObject<HTMLElement | null>) {
       const id = run?.dataset.highlightId;
       if (!id || !document.getSelection()?.isCollapsed) return;
       const box = markBox(element, id);
-      if (box)
-        setTools({ kind: "mark", id, place: placeOf(box, touched.current) });
+      if (box) setTools({ kind: "mark", id, place: placeOf(box, touched.current) });
     };
     // A tap away from a mark's tools puts them away.
     const onTap = (event: MouseEvent) => {
-      if (!touched.current || inTools(event.target) || onMark(event.target))
-        return;
+      if (!touched.current || inTools(event.target) || onMark(event.target)) return;
       setTools((current) => (current?.kind === "mark" ? null : current));
     };
     // The tools keep to their passage as the page scrolls.
@@ -287,9 +267,7 @@ function useLiveMarks(passage: RefObject<HTMLElement | null>) {
         current.kind === "mark"
           ? markBox(element, current.id)
           : (wordsOf(element, current.place.touch)?.rect ?? null);
-      const next = box
-        ? { ...current, place: placeOf(box, current.place.touch) }
-        : null;
+      const next = box ? { ...current, place: placeOf(box, current.place.touch) } : null;
       setTools((latest) => (latest === current ? next : latest));
     };
     document.addEventListener("pointerdown", onPointerDown);
@@ -317,17 +295,14 @@ function useLiveMarks(passage: RefObject<HTMLElement | null>) {
     if (!tools || ink === "invisible") return;
     if (tools.kind === "mark") {
       setMarks((current) =>
-        current.map((mark) =>
-          mark.id === tools.id ? { ...mark, colour: ink } : mark,
-        ),
+        current.map((mark) => (mark.id === tools.id ? { ...mark, colour: ink } : mark)),
       );
       return;
     }
     if (spent.current === tools) return;
     spent.current = tools;
     // The selection as it is now: a handle may have moved it since.
-    const words =
-      (passage.current && wordsOf(passage.current, tools.place.touch)) ?? tools;
+    const words = (passage.current && wordsOf(passage.current, tools.place.touch)) ?? tools;
     count.current += 1;
     const made: LiveMark = {
       id: `visit-${count.current}`,
@@ -359,9 +334,7 @@ function useLiveMarks(passage: RefObject<HTMLElement | null>) {
     setTools(null);
   };
   const currentColor =
-    tools?.kind === "mark"
-      ? marks.find((mark) => mark.id === tools.id)?.colour
-      : undefined;
+    tools?.kind === "mark" ? marks.find((mark) => mark.id === tools.id)?.colour : undefined;
 
   return {
     marks,
@@ -382,15 +355,10 @@ const preloadLiveTools = () => {
   // A failed load is tried again when the tools are first wanted.
   loadLiveTools().catch(() => {});
 };
-const LiveTools = lazy(() =>
-  loadLiveTools().then((module) => ({ default: module.LiveTools })),
-);
+const LiveTools = lazy(() => loadLiveTools().then((module) => ({ default: module.LiveTools })));
 
 /** Tools that cannot load leave the page as text, which still selects. */
-class ToolsLoadBoundary extends Component<
-  { children: ReactNode },
-  { failed: boolean }
-> {
+class ToolsLoadBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -449,23 +417,13 @@ export function LivePage({
             {(() => {
               const seen = new Set<string>();
               return runsOf(live.marks).map(({ start, end, mark }) => {
-                if (!mark)
-                  return (
-                    <span key={`text:${start}`}>
-                      {PASSAGE.slice(start, end)}
-                    </span>
-                  );
+                if (!mark) return <span key={`text:${start}`}>{PASSAGE.slice(start, end)}</span>;
                 const first = !seen.has(mark.id);
                 seen.add(mark.id);
-                const openHere =
-                  live.tools?.kind === "mark" && live.tools.id === mark.id;
+                const openHere = live.tools?.kind === "mark" && live.tools.id === mark.id;
                 // Keep marks out of Tab order while tools are open (except the
                 // active mark) so Tab moves straight into the ink tools.
-                const tabIndex = !first
-                  ? undefined
-                  : !live.tools || openHere
-                    ? 0
-                    : -1;
+                const tabIndex = !first ? undefined : !live.tools || openHere ? 0 : -1;
                 return (
                   <mark
                     key={`${mark.id}:${start}`}
@@ -479,8 +437,7 @@ export function LivePage({
                     onKeyDown={
                       first
                         ? (event) => {
-                            if (event.key !== "Enter" && event.key !== " ")
-                              return;
+                            if (event.key !== "Enter" && event.key !== " ") return;
                             event.preventDefault();
                             preloadLiveTools();
                             live.openMark(mark.id);
@@ -519,11 +476,7 @@ export function LivePage({
             onScrubCommit={() => {}}
             readOnly
           />
-          <FooterPageIndicator
-            currentPage={PAGE}
-            totalPages={PAGES}
-            testId="home-page-indicator"
-          />
+          <FooterPageIndicator currentPage={PAGE} totalPages={PAGES} testId="home-page-indicator" />
         </div>
       </section>
       <div
@@ -532,11 +485,7 @@ export function LivePage({
           captionClassName,
         )}
       >
-        {live.madeOne ? (
-          after
-        ) : (
-          <p>This page is live. Select some words to mark them.</p>
-        )}
+        {live.madeOne ? after : <p>This page is live. Select some words to mark them.</p>}
       </div>
     </>
   );

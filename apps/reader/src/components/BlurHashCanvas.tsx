@@ -5,13 +5,7 @@ const PLACEHOLDER_WIDTH = 32;
 const PLACEHOLDER_HEIGHT = 48;
 
 /** Decode a synchronized BlurHash into a small canvas scaled by CSS. */
-export function BlurHashCanvas({
-  blurHash,
-  className,
-}: {
-  blurHash: string;
-  className?: string;
-}) {
+export function BlurHashCanvas({ blurHash, className }: { blurHash: string; className?: string }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const isValid = isBlurhashValid(blurHash).result;
 
@@ -22,10 +16,7 @@ export function BlurHashCanvas({
     const context = canvas.getContext("2d");
     if (!context) return;
 
-    const imageData = context.createImageData(
-      PLACEHOLDER_WIDTH,
-      PLACEHOLDER_HEIGHT,
-    );
+    const imageData = context.createImageData(PLACEHOLDER_WIDTH, PLACEHOLDER_HEIGHT);
     imageData.data.set(decode(blurHash, PLACEHOLDER_WIDTH, PLACEHOLDER_HEIGHT));
     context.putImageData(imageData, 0, 0);
   }, [blurHash, isValid]);

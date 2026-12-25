@@ -1,24 +1,13 @@
-import {
-  test,
-  expect,
-  openLocalBook,
-  openReaderTools,
-  waitForSheet,
-} from "./helpers/fixtures";
+import { test, expect, openLocalBook, openReaderTools, waitForSheet } from "./helpers/fixtures";
 
 for (const mobile of [false, true]) {
   test.describe(mobile ? "mobile removal" : "desktop removal", () => {
     test.use({
-      viewport: mobile
-        ? { width: 390, height: 844 }
-        : { width: 1280, height: 850 },
+      viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 850 },
       isMobile: mobile,
       hasTouch: mobile,
     });
-    test("cancel preserves the book and confirm removes it", async ({
-      page,
-      localBook,
-    }) => {
+    test("cancel preserves the book and confirm removes it", async ({ page, localBook }) => {
       if (mobile) {
         await openLocalBook(page, localBook.id);
         await page.touchscreen.tap(195, 350);
@@ -28,14 +17,9 @@ for (const mobile of [false, true]) {
       }
       const openConfirmation = async () => {
         if (!mobile) {
-          await page
-            .getByRole("heading", { name: /Alice/ })
-            .click({ button: "right" });
+          await page.getByRole("heading", { name: /Alice/ }).click({ button: "right" });
           await page.getByRole("menuitem", { name: "Remove book…" }).click();
-        } else
-          await page
-            .getByRole("button", { name: "Remove book…", exact: true })
-            .click();
+        } else await page.getByRole("button", { name: "Remove book…", exact: true }).click();
       };
       await openConfirmation();
       const dialog = page.getByRole("dialog", {
@@ -43,9 +27,7 @@ for (const mobile of [false, true]) {
         exact: true,
       });
       await expect(dialog).toBeVisible();
-      await expect(
-        dialog.getByRole("button", { name: "Cancel", exact: true }),
-      ).toBeFocused();
+      await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await expect(dialog).not.toBeVisible();
       const exists = () =>
@@ -55,9 +37,7 @@ for (const mobile of [false, true]) {
         }, localBook.id);
       expect(await exists()).toBe(true);
       await openConfirmation();
-      await dialog
-        .getByRole("button", { name: "Remove book", exact: true })
-        .click();
+      await dialog.getByRole("button", { name: "Remove book", exact: true }).click();
       await expect.poll(exists).toBe(false);
       await expect(page).toHaveURL(/\/$/);
     });

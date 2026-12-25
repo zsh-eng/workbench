@@ -27,15 +27,9 @@ export const SPECIMENS: Record<SpecimenId, Specimen> = {
 export function DesignFrame() {
   const { frameId } = useParams();
   const specimen =
-    frameId && Object.hasOwn(SPECIMENS, frameId)
-      ? SPECIMENS[frameId as SpecimenId]
-      : undefined;
+    frameId && Object.hasOwn(SPECIMENS, frameId) ? SPECIMENS[frameId as SpecimenId] : undefined;
   const selection = useFrameSelection(specimen?.states[0]?.id ?? "");
   if (!specimen)
-    return (
-      <p className="p-6 text-sm text-muted-foreground">
-        No screen named “{frameId}”.
-      </p>
-    );
+    return <p className="p-6 text-sm text-muted-foreground">No screen named “{frameId}”.</p>;
   return <specimen.Component state={selection.state} nonce={selection.nonce} />;
 }

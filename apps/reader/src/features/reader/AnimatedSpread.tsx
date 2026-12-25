@@ -8,10 +8,7 @@ import { PageFurniture } from "./PageFurniture";
 import { PageSliceView } from "./PageSliceView";
 import type { PaperGrain } from "./paper/paper-grain";
 import type { HighlightMark } from "@zsh-eng/text-highlighter/pen";
-import type {
-  HighlightNib,
-  PaperInk as PaperInkPlace,
-} from "./paper/paper-preference";
+import type { HighlightNib, PaperInk as PaperInkPlace } from "./paper/paper-preference";
 import { MOTION } from "@/lib/motion";
 import { getPageContentKey } from "./spread-identity";
 
@@ -92,15 +89,9 @@ export const SpreadView = memo(function SpreadView({
     >
       {/* With the ink in the paper, both lie over the text, the tooth
           first (App.css). */}
-      {paper !== "off" && (
-        <div className="reader-paper-tooth" aria-hidden="true" />
-      )}
-      {paper !== "off" && (
-        <div className="reader-paper-grain" aria-hidden="true" />
-      )}
-      {paper === "rich" && (
-        <div className="reader-paper-vignette" aria-hidden="true" />
-      )}
+      {paper !== "off" && <div className="reader-paper-tooth" aria-hidden="true" />}
+      {paper !== "off" && <div className="reader-paper-grain" aria-hidden="true" />}
+      {paper === "rich" && <div className="reader-paper-vignette" aria-hidden="true" />}
       {paper !== "off" && nib !== "plain" && mark === "highlight" && (
         <Suspense fallback={null}>
           <PaperMarks grain={paper} content={spread} />
@@ -161,10 +152,7 @@ export const SpreadView = memo(function SpreadView({
                   : "relative h-full w-full overflow-x-visible overflow-y-clip"
               }
             >
-              <div
-                className="pointer-events-none absolute inset-0"
-                aria-hidden="true"
-              />
+              <div className="pointer-events-none absolute inset-0" aria-hidden="true" />
               <div
                 className="relative z-10 h-full w-full overflow-x-visible overflow-y-clip"
                 data-reader-page-content
@@ -221,8 +209,7 @@ export function AnimatedSpread({
   nib,
   mark,
 }: AnimatedSpreadProps) {
-  const rawDirection =
-    (usePresenceData() as NavDirection | undefined) ?? "instant";
+  const rawDirection = (usePresenceData() as NavDirection | undefined) ?? "instant";
   const isPresent = useIsPresent();
 
   // Freeze the direction the moment a component starts exiting so that rapid
@@ -241,10 +228,7 @@ export function AnimatedSpread({
 
   if (isPresent) {
     direction = rawDirection;
-    if (
-      !presenceSnapshot.isPresent ||
-      presenceSnapshot.direction !== rawDirection
-    ) {
+    if (!presenceSnapshot.isPresent || presenceSnapshot.direction !== rawDirection) {
       setPresenceSnapshot({ direction: rawDirection, isPresent });
     }
   } else if (presenceSnapshot.isPresent) {

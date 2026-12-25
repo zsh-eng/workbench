@@ -15,8 +15,7 @@ export const FOOTER_READY_DETAIL_DELAY = 0;
  */
 export function FooterScrubberLoading() {
   const reducedMotion = useReducedMotion();
-  if (reducedMotion)
-    return <div aria-hidden="true" className="h-14 border-t border-border/60" />;
+  if (reducedMotion) return <div aria-hidden="true" className="h-14 border-t border-border/60" />;
   return (
     <div aria-hidden="true" className="relative h-14 w-full overflow-hidden">
       <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-border/70 to-transparent" />
@@ -34,8 +33,7 @@ export function FooterScrubberLoading() {
             const distanceFromCenter = Math.abs(index - CENTER_INDEX);
             const isInnerBand = distanceFromCenter <= 1;
             const isMiddleBand = distanceFromCenter <= 3;
-            const direction =
-              index === CENTER_INDEX ? 0 : index < CENTER_INDEX ? -1 : 1;
+            const direction = index === CENTER_INDEX ? 0 : index < CENTER_INDEX ? -1 : 1;
             const xOffset = (index - CENTER_INDEX) * MARK_CENTER_SPACING;
             const xPeak =
               direction === 0
@@ -63,42 +61,14 @@ export function FooterScrubberLoading() {
                     height,
                     transformOrigin: "center top",
                     animationDelay: `${distanceFromCenter * 0.06}s`,
-                    "--mark-op-start": isInnerBand
-                      ? 0.35
-                      : isMiddleBand
-                        ? 0.24
-                        : 0.16,
-                    "--mark-op-peak": isInnerBand
-                      ? 0.72
-                      : isMiddleBand
-                        ? 0.5
-                        : 0.34,
-                    "--mark-op-end": isInnerBand
-                      ? 0.38
-                      : isMiddleBand
-                        ? 0.26
-                        : 0.18,
+                    "--mark-op-start": isInnerBand ? 0.35 : isMiddleBand ? 0.24 : 0.16,
+                    "--mark-op-peak": isInnerBand ? 0.72 : isMiddleBand ? 0.5 : 0.34,
+                    "--mark-op-end": isInnerBand ? 0.38 : isMiddleBand ? 0.26 : 0.18,
                     "--mark-x-peak": `${xPeak}px`,
-                    "--mark-y-peak": isInnerBand
-                      ? "-1.6px"
-                      : isMiddleBand
-                        ? "-1px"
-                        : "-0.55px",
-                    "--mark-sy-start": isInnerBand
-                      ? 0.92
-                      : isMiddleBand
-                        ? 0.95
-                        : 0.97,
-                    "--mark-sy-peak": isInnerBand
-                      ? 1.1
-                      : isMiddleBand
-                        ? 1.04
-                        : 1.02,
-                    "--mark-sy-end": isInnerBand
-                      ? 0.95
-                      : isMiddleBand
-                        ? 0.96
-                        : 0.98,
+                    "--mark-y-peak": isInnerBand ? "-1.6px" : isMiddleBand ? "-1px" : "-0.55px",
+                    "--mark-sy-start": isInnerBand ? 0.92 : isMiddleBand ? 0.95 : 0.97,
+                    "--mark-sy-peak": isInnerBand ? 1.1 : isMiddleBand ? 1.04 : 1.02,
+                    "--mark-sy-end": isInnerBand ? 0.95 : isMiddleBand ? 0.96 : 0.98,
                   } as CSSProperties
                 }
               />

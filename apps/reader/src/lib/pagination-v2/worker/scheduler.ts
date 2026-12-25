@@ -29,9 +29,7 @@ export class PaginationJobScheduler {
   private userJobs: ScheduledPaginationJob[] = [];
   private layoutJobs: ScheduledPaginationJob[] = [];
   private backgroundJobs: ScheduledPaginationJob[] = [];
-  private createEngineWork: (
-    command: PaginationCommand,
-  ) => PaginationEngineWork;
+  private createEngineWork: (command: PaginationCommand) => PaginationEngineWork;
   private wantedChapter: () => number | null;
 
   /**
@@ -122,11 +120,7 @@ export class PaginationJobScheduler {
   }
 
   private clearJobQueues(): void {
-    for (const job of [
-      ...this.userJobs,
-      ...this.layoutJobs,
-      ...this.backgroundJobs,
-    ]) {
+    for (const job of [...this.userJobs, ...this.layoutJobs, ...this.backgroundJobs]) {
       this.cancelJob(job);
     }
     this.userJobs = [];
@@ -151,9 +145,7 @@ export class PaginationJobScheduler {
     job.work.return(undefined);
   }
 
-  private queueForPriority(
-    priority: PaginationJobPriority,
-  ): ScheduledPaginationJob[] {
+  private queueForPriority(priority: PaginationJobPriority): ScheduledPaginationJob[] {
     switch (priority) {
       case "user":
         return this.userJobs;

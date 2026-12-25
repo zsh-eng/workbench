@@ -51,22 +51,11 @@ export function createHighlightFromRange(
   const fullText = containerElement.textContent || "";
 
   // Calculate offsets
-  const startOffset = getTextOffset(
-    containerElement,
-    range.startContainer,
-    range.startOffset,
-  );
-  const endOffset = getTextOffset(
-    containerElement,
-    range.endContainer,
-    range.endOffset,
-  );
+  const startOffset = getTextOffset(containerElement, range.startContainer, range.startOffset);
+  const endOffset = getTextOffset(containerElement, range.endContainer, range.endOffset);
 
   // Extract context
-  const textBefore = fullText.substring(
-    Math.max(0, startOffset - contextLength),
-    startOffset,
-  );
+  const textBefore = fullText.substring(Math.max(0, startOffset - contextLength), startOffset);
   const textAfter = fullText.substring(
     endOffset,
     Math.min(fullText.length, endOffset + contextLength),
@@ -88,9 +77,7 @@ export function createHighlightFromRange(
  * @param selection - The browser Selection object
  * @returns Position coordinates or null if selection is invalid
  */
-export function getSelectionPosition(
-  selection: Selection,
-): SelectionPosition | null {
+export function getSelectionPosition(selection: Selection): SelectionPosition | null {
   if (!selection.rangeCount) return null;
 
   const range = selection.getRangeAt(0);

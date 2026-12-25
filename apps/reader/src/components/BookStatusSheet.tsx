@@ -78,27 +78,18 @@ function BookStatusOptionButton({
       disabled={isUpdating}
       className={cn(
         "flex min-h-14 w-full items-center gap-3 rounded-[1.25rem] border bg-secondary/35 px-4 py-3 text-left outline-none transition-[background-color,border-color] focus-visible:ring-2 focus-visible:ring-ring/60",
-        isSelected
-          ? "border-foreground bg-secondary/65"
-          : "border-border/60 hover:bg-secondary/55",
+        isSelected ? "border-foreground bg-secondary/65" : "border-border/60 hover:bg-secondary/55",
         isUpdating && "cursor-wait opacity-70",
       )}
       onClick={onSelect}
       {...springPress}
     >
       <option.icon
-        className={cn(
-          "size-5 shrink-0",
-          isSelected ? "text-foreground" : "text-muted-foreground",
-        )}
+        className={cn("size-5 shrink-0", isSelected ? "text-foreground" : "text-muted-foreground")}
         aria-hidden="true"
       />
-      <span className="min-w-0 flex-1 text-[15px] font-medium text-foreground">
-        {option.label}
-      </span>
-      {isSelected && (
-        <Check className="size-5 shrink-0 text-foreground" aria-hidden="true" />
-      )}
+      <span className="min-w-0 flex-1 text-[15px] font-medium text-foreground">{option.label}</span>
+      {isSelected && <Check className="size-5 shrink-0 text-foreground" aria-hidden="true" />}
     </motion.button>
   );
 }
@@ -134,9 +125,7 @@ export function BookStatusSheet({
             <ChevronLeft className="size-4" />
           </Button>
 
-          <p className={cn("truncate text-center", SURFACE_TITLE_TYPE)}>
-            Reading status
-          </p>
+          <p className={cn("truncate text-center", SURFACE_TITLE_TYPE)}>Reading status</p>
 
           <div className="size-8" aria-hidden="true" />
         </div>
@@ -176,9 +165,7 @@ export function BookStatusPanel({
         <p className="break-words text-balance font-serif text-xl font-medium tracking-[-0.01em] text-foreground">
           {bookTitle}
         </p>
-        <p className="mt-1 break-words text-sm text-muted-foreground">
-          {bookAuthor}
-        </p>
+        <p className="mt-1 break-words text-sm text-muted-foreground">{bookAuthor}</p>
       </div>
     </>
   );
@@ -190,9 +177,7 @@ export function BookStatusPanel({
         paddingBottom: `calc(1rem + env(safe-area-inset-bottom))`,
       }}
     >
-      <div className="mb-5 flex min-w-0 items-center gap-4 px-2 py-1">
-        {bookSummary}
-      </div>
+      <div className="mb-5 flex min-w-0 items-center gap-4 px-2 py-1">{bookSummary}</div>
 
       <div className="flex flex-col gap-2">
         {READING_STATUS_OPTIONS.map((option) => {

@@ -76,8 +76,7 @@ export function fitSheetHeight({
    * as the sheet settled, and the sheet settled again, over and over.
    */
   const sizes = new WeakMap<Element, number>();
-  const sizeOf = (element: HTMLElement) =>
-    sizes.get(element) ?? element.offsetHeight;
+  const sizeOf = (element: HTMLElement) => sizes.get(element) ?? element.offsetHeight;
   let height = natural();
   let state: SheetFitState = "rest";
   let run: {
@@ -107,9 +106,7 @@ export function fitSheetHeight({
   /** The content's own height, without the space a held height frees. */
   function natural(): number {
     let slack = 0;
-    for (const element of content.querySelectorAll<HTMLElement>(
-      "[data-sheet-slack]",
-    ))
+    for (const element of content.querySelectorAll<HTMLElement>("[data-sheet-slack]"))
       slack += sizeOf(element);
     return sizeOf(content) - slack;
   }
@@ -133,11 +130,7 @@ export function fitSheetHeight({
 
   /** A finger, a mouse button or a scroll the person started is on the sheet. */
   function busy() {
-    return (
-      fingers > 0 ||
-      pointers.size > 0 ||
-      performance.now() - lastUserScroll < 120
-    );
+    return fingers > 0 || pointers.size > 0 || performance.now() - lastUserScroll < 120;
   }
 
   /** The partial detent the sheet rests on, if any. In full view, none. */
@@ -209,8 +202,7 @@ export function fitSheetHeight({
     if (run) {
       const t = Math.min((now - run.start) / 1000, run.seconds);
       const distance = run.to - run.from;
-      const at = (s: number) =>
-        run!.to - distance * springDisplacement(spring, s, run!.velocity);
+      const at = (s: number) => run!.to - distance * springDisplacement(spring, s, run!.velocity);
       from = at(t);
       speed = (at(t + 0.004) - at(t)) / 0.004;
       snap = run.snap;
@@ -242,16 +234,10 @@ export function fitSheetHeight({
         run = null;
         return;
       }
-      const t = Math.min(
-        (performance.now() - current.start) / 1000,
-        current.seconds,
-      );
+      const t = Math.min((performance.now() - current.start) / 1000, current.seconds);
       const done = t >= current.seconds;
       write(
-        done
-          ? current.to
-          : current.to -
-              distance * springDisplacement(spring, t, current.velocity),
+        done ? current.to : current.to - distance * springDisplacement(spring, t, current.velocity),
       );
       keepSnap(current.snap);
       if (!done) {
@@ -305,23 +291,18 @@ export function fitSheetHeight({
 
   const resize = new ResizeObserver((entries) => {
     for (const entry of entries)
-      sizes.set(
-        entry.target,
-        entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height,
-      );
+      sizes.set(entry.target, entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
     const next = natural();
     if (Math.abs(next - lastNatural) < 0.5) return;
     lastNatural = next;
     lastChange = performance.now();
     burst = state === "rest" && !run ? 1 : burst + 1;
     // Newly mounted slack elements report their own sizes too.
-    for (const element of content.querySelectorAll("[data-sheet-slack]"))
-      resize.observe(element);
+    for (const element of content.querySelectorAll("[data-sheet-slack]")) resize.observe(element);
     check();
   });
   resize.observe(content);
-  for (const element of content.querySelectorAll("[data-sheet-slack]"))
-    resize.observe(element);
+  for (const element of content.querySelectorAll("[data-sheet-slack]")) resize.observe(element);
 
   const onTouch = (event: TouchEvent) => {
     fingers = event.touches.length;
@@ -345,8 +326,7 @@ export function fitSheetHeight({
       ownScroll = false;
       return;
     }
-    if (!scroller.hasAttribute("data-sheet-spring"))
-      lastUserScroll = performance.now();
+    if (!scroller.hasAttribute("data-sheet-spring")) lastUserScroll = performance.now();
   };
   scroller.addEventListener("touchstart", onTouch, { passive: true });
   scroller.addEventListener("touchend", onTouch, { passive: true });
@@ -401,8 +381,7 @@ export function trackSheetShape(
   let frame = 0;
   const update = () => {
     frame = 0;
-    const surface =
-      sheet.querySelector<HTMLElement>("[data-sheet-content]") ?? sheet;
+    const surface = sheet.querySelector<HTMLElement>("[data-sheet-content]") ?? sheet;
     const max = parseFloat(getComputedStyle(sheet).maxHeight);
     const tall = Number.isFinite(max) && surface.offsetHeight >= max - 1;
     if (!tall) {
@@ -413,9 +392,7 @@ export function trackSheetShape(
     const full = snaps.find((snap) => snap.full);
     const detents = snaps.filter(
       (snap) =>
-        snap.marker.hasAttribute("data-sheet-detent") &&
-        full &&
-        snap.position < full.position - 1,
+        snap.marker.hasAttribute("data-sheet-detent") && full && snap.position < full.position - 1,
     );
     if (!full || !detents.length) {
       overlay.dataset.sheetShape = "attached";

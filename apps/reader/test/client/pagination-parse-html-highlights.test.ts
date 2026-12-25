@@ -1,7 +1,4 @@
-import {
-  parseChapterHtml,
-  parseChapterHtmlWithCanonicalText,
-} from "@/lib/pagination-v2";
+import { parseChapterHtml, parseChapterHtmlWithCanonicalText } from "@/lib/pagination-v2";
 import { describe, expect, it } from "vite-plus/test";
 
 describe("parseChapterHtml highlight extraction", () => {
@@ -28,9 +25,7 @@ describe("parseChapterHtml highlight extraction", () => {
   });
 
   it("preserves blockquote block tags", () => {
-    const blocks = parseChapterHtml(
-      "<blockquote>Quoted text for styling parity.</blockquote>",
-    );
+    const blocks = parseChapterHtml("<blockquote>Quoted text for styling parity.</blockquote>");
 
     expect(blocks).toHaveLength(1);
 
@@ -59,9 +54,7 @@ describe("parseChapterHtml highlight extraction", () => {
     expect(block.runs[0]).toMatchObject({ text: "Hello " });
     expect(block.runs[1]).toMatchObject({
       text: "world",
-      highlightMarks: [
-        { id: "h1", color: "yellow", isStart: true, isEnd: true },
-      ],
+      highlightMarks: [{ id: "h1", color: "yellow", isStart: true, isEnd: true }],
     });
     expect(block.runs[2]).toMatchObject({ text: "!" });
   });

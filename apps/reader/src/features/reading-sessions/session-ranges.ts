@@ -33,16 +33,10 @@ export function getMonthOptions(now: Date): RangeOption[] {
     };
   });
 
-  return [
-    { label: "Last 30 days", range: DEFAULT_READING_SESSION_RANGE },
-    ...calendarMonths,
-  ];
+  return [{ label: "Last 30 days", range: DEFAULT_READING_SESSION_RANGE }, ...calendarMonths];
 }
 
-export function getYearOptions(
-  firstRecordedAt: number | null,
-  now: Date,
-): RangeOption[] {
+export function getYearOptions(firstRecordedAt: number | null, now: Date): RangeOption[] {
   const currentYear = now.getFullYear();
   const earliestRecordedYear = new Date(firstRecordedAt ?? now).getFullYear();
   const oldestVisibleYear = Math.min(currentYear - 1, earliestRecordedYear);

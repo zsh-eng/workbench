@@ -21,9 +21,7 @@ const FIRST_PAGE = "Alice was beginning to get very tired";
 
 const origin = process.argv[2];
 if (!origin) {
-  console.error(
-    "Usage: bun run pwa-screenshots -- <origin of a running Reader>",
-  );
+  console.error("Usage: bun run pwa-screenshots -- <origin of a running Reader>");
   process.exit(1);
 }
 
@@ -51,18 +49,14 @@ async function newPage(browser: Browser, form: keyof typeof FORMS) {
 async function settle(page: Page) {
   await page.evaluate(async () => {
     await document.fonts.ready;
-    await Promise.all(
-      [...document.images].map((image) => image.decode().catch(() => {})),
-    );
+    await Promise.all([...document.images].map((image) => image.decode().catch(() => {})));
   });
   await page.waitForTimeout(500);
 }
 
 async function library(browser: Browser, form: keyof typeof FORMS) {
   const page = await newPage(browser, form);
-  await page.goto(
-    new URL("/design/frame/library?state=shelf&paper=light", origin).href,
-  );
+  await page.goto(new URL("/design/frame/library?state=shelf&paper=light", origin).href);
   await page.getByRole("heading", { name: "Reading" }).waitFor();
   await settle(page);
   await page.screenshot({
@@ -78,9 +72,7 @@ async function reader(browser: Browser, form: keyof typeof FORMS) {
   await page.goto(origin);
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
-    page
-      .getByRole("button", { name: "Choose EPUB files", exact: true })
-      .click(),
+    page.getByRole("button", { name: "Choose EPUB files", exact: true }).click(),
   ]);
   await chooser.setFiles(SAMPLE_EPUB);
   await page
@@ -93,9 +85,7 @@ async function reader(browser: Browser, form: keyof typeof FORMS) {
   // Past the title page and contents, to the first chapter's opening page.
   for (let turn = 0; turn < 40; turn++) {
     const text = await page
-      .locator(
-        '[data-reader-spread-layer="current"] [data-reader-current-page]',
-      )
+      .locator('[data-reader-spread-layer="current"] [data-reader-current-page]')
       .allInnerTexts();
     if (text.some((page) => page.includes(FIRST_PAGE))) break;
     await page.keyboard.press("ArrowRight");
@@ -106,9 +96,7 @@ async function reader(browser: Browser, form: keyof typeof FORMS) {
     await page.keyboard.press("ArrowRight");
     await page.waitForTimeout(400);
   }
-  await page
-    .getByRole("button", { name: "Dismiss reading status prompt" })
-    .click();
+  await page.getByRole("button", { name: "Dismiss reading status prompt" }).click();
   await page.mouse.move(0, 0);
   await page.waitForTimeout(1500);
   await settle(page);

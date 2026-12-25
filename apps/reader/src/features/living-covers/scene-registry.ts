@@ -1,10 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  DEFAULT_SCENE,
-  resolveScene,
-  type CoverScene,
-  type CoverSceneFile,
-} from "./scene";
+import { DEFAULT_SCENE, resolveScene, type CoverScene, type CoverSceneFile } from "./scene";
 
 /**
  * Where scenes come from:
@@ -96,8 +91,7 @@ interface LocalManifest {
 async function localEntries(): Promise<SceneEntry[]> {
   // Production has no local scenes; see docs/LIVING_COVERS.md for the plan.
   // The phone preview is a local build that asks for them.
-  if (!import.meta.env.DEV && !import.meta.env.VITE_LOCAL_LIVING_COVERS)
-    return [];
+  if (!import.meta.env.DEV && !import.meta.env.VITE_LOCAL_LIVING_COVERS) return [];
   try {
     const response = await fetchSceneFile(`${LOCAL_ROOT}manifest.json`);
     if (!response.headers.get("content-type")?.includes("json")) return [];
@@ -105,9 +99,7 @@ async function localEntries(): Promise<SceneEntry[]> {
     const entries = await Promise.all(
       manifest.scenes.map(async (item): Promise<SceneEntry | null> => {
         try {
-          const file = (await (
-            await fetchSceneFile(item.url)
-          ).json()) as CoverSceneFile;
+          const file = (await (await fetchSceneFile(item.url)).json()) as CoverSceneFile;
           const base = new URL(item.url, window.location.origin).toString();
           return {
             scene: resolveScene(item.id, file, base),
@@ -134,21 +126,14 @@ export function loadSceneRegistry(): Promise<SceneEntry[]> {
 }
 
 /** The hand-made scene for a cover, or the default sheen. */
-export async function sceneForCover(
-  coverFileId: string | null | undefined,
-): Promise<CoverScene> {
+export async function sceneForCover(coverFileId: string | null | undefined): Promise<CoverScene> {
   if (!coverFileId) return DEFAULT_SCENE;
   const entries = await loadSceneRegistry();
-  return (
-    entries.find((entry) => entry.scene.covers.includes(coverFileId))?.scene ??
-    DEFAULT_SCENE
-  );
+  return entries.find((entry) => entry.scene.covers.includes(coverFileId))?.scene ?? DEFAULT_SCENE;
 }
 
 /** The scene for a cover; `null` until the registry has loaded. */
-export function useCoverScene(
-  coverFileId: string | null | undefined,
-): CoverScene | null {
+export function useCoverScene(coverFileId: string | null | undefined): CoverScene | null {
   const [state, setState] = useState<{
     key: string | null | undefined;
     scene: CoverScene;

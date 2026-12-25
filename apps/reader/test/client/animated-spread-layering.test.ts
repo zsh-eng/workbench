@@ -32,10 +32,7 @@ const SPREAD_CONFIG: SpreadConfig = {
   chapterFlow: "continuous",
 };
 
-function makeSpread(
-  currentSpread: number,
-  intent: SpreadIntent,
-): ResolvedSpread {
+function makeSpread(currentSpread: number, intent: SpreadIntent): ResolvedSpread {
   return {
     slots: [
       {
@@ -62,8 +59,7 @@ function makeSpread(
 }
 
 function renderSpread(spread: ResolvedSpread, disableAnimations: boolean) {
-  const direction =
-    spread.intent.kind === "linear" ? spread.intent.direction : "instant";
+  const direction = spread.intent.kind === "linear" ? spread.intent.direction : "instant";
 
   return createElement(
     AnimatePresence,
@@ -84,9 +80,7 @@ function renderSpread(spread: ResolvedSpread, disableAnimations: boolean) {
 }
 
 function getAnimatedLayer(container: HTMLElement, page: number): HTMLElement {
-  const pageSlot = container.querySelector(
-    `[data-reader-current-page='${page}']`,
-  );
+  const pageSlot = container.querySelector(`[data-reader-current-page='${page}']`);
   const layer = pageSlot?.closest(".absolute");
   if (!(layer instanceof HTMLElement)) {
     throw new Error(`Missing animated layer for page ${page}`);
@@ -104,19 +98,12 @@ describe("AnimatedSpread swipe handoff layering", () => {
       root.render(renderSpread(makeSpread(2, { kind: "replace" }), true));
     });
     flushSync(() => {
-      root.render(
-        renderSpread(
-          makeSpread(1, { kind: "linear", direction: "backward" }),
-          true,
-        ),
-      );
+      root.render(renderSpread(makeSpread(1, { kind: "linear", direction: "backward" }), true));
     });
 
     const incomingA = getAnimatedLayer(container, 1);
     const retainedB = getAnimatedLayer(container, 2);
-    expect(Number(incomingA.style.zIndex)).toBeGreaterThan(
-      Number(retainedB.style.zIndex),
-    );
+    expect(Number(incomingA.style.zIndex)).toBeGreaterThan(Number(retainedB.style.zIndex));
 
     act(() => root.unmount());
     container.remove();
@@ -131,19 +118,12 @@ describe("AnimatedSpread swipe handoff layering", () => {
       root.render(renderSpread(makeSpread(2, { kind: "replace" }), false));
     });
     flushSync(() => {
-      root.render(
-        renderSpread(
-          makeSpread(1, { kind: "linear", direction: "backward" }),
-          false,
-        ),
-      );
+      root.render(renderSpread(makeSpread(1, { kind: "linear", direction: "backward" }), false));
     });
 
     const incomingA = getAnimatedLayer(container, 1);
     const outgoingB = getAnimatedLayer(container, 2);
-    expect(Number(incomingA.style.zIndex)).toBeGreaterThan(
-      Number(outgoingB.style.zIndex),
-    );
+    expect(Number(incomingA.style.zIndex)).toBeGreaterThan(Number(outgoingB.style.zIndex));
 
     act(() => root.unmount());
     container.remove();

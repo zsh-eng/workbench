@@ -24,10 +24,7 @@ export interface EpubVariant {
 export function epubVariant(variant: EpubVariant) {
   const entries = unzipSync(readFileSync(SAMPLE_EPUB_PATH));
   let opf = strFromU8(entries[OPF]!)
-    .replace(
-      /<dc:title>[^<]*<\/dc:title>/,
-      `<dc:title>${variant.title}</dc:title>`,
-    )
+    .replace(/<dc:title>[^<]*<\/dc:title>/, `<dc:title>${variant.title}</dc:title>`)
     .replace(
       /<dc:creator id="author_0">[^<]*<\/dc:creator>/,
       `<dc:creator id="author_0">${variant.author}</dc:creator>`,

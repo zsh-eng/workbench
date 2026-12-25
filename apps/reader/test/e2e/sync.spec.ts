@@ -10,11 +10,7 @@ import {
 // Seeded books already have local bytes; these checks only exercise record sync.
 test.use({ signedIn: true });
 
-test("should display committed remote book changes", async ({
-  page,
-  localBook,
-  remote,
-}) => {
+test("should display committed remote book changes", async ({ page, localBook, remote }) => {
   const book = await page.evaluate(async (id) => {
     const modulePath = "/src/lib/sync-v2/db.ts";
     return (await import(modulePath)).syncV2Db.books.get(id);

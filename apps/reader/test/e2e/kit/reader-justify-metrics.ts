@@ -99,12 +99,8 @@ export default async function justifyMetrics({ page }: { page: Page }) {
     await waitForReaderReady(page);
   }
 
-  const ratios = seen
-    .flatMap((lines) => lines.spaceRatios)
-    .sort((a, b) => a - b);
-  const errors = seen
-    .flatMap((lines) => lines.edgeErrors)
-    .sort((a, b) => a - b);
+  const ratios = seen.flatMap((lines) => lines.spaceRatios).sort((a, b) => a - b);
+  const errors = seen.flatMap((lines) => lines.edgeErrors).sort((a, b) => a - b);
   const ragged = seen.flatMap((lines) => lines.raggedLines);
   const lines = seen.reduce((total, page) => total + page.lines, 0);
   const hyphenLines = seen.reduce((total, page) => total + page.hyphenLines, 0);

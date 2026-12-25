@@ -6,12 +6,7 @@ import { RecordingControls } from "./RecordingControls";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, Plus, RotateCcw } from "lucide-react";
 import { SyncLabController } from "./core/controller";
-import {
-  captureLocalSeed,
-  createDemoSeed,
-  listSourceBooks,
-  type SourceBook,
-} from "./core/seed";
+import { captureLocalSeed, createDemoSeed, listSourceBooks, type SourceBook } from "./core/seed";
 import { ClientCard } from "./ClientCard";
 import { EventTimeline, FileInspector, RecordInspector } from "./Inspector";
 import type { ClientPreset } from "./types";
@@ -20,25 +15,18 @@ import "./sync-lab.css";
 /** Standalone debug workspace; app providers and pagination workers load only in app frames. */
 export default function SyncLab() {
   const [controller] = useState(() => new SyncLabController());
-  const view = useSyncExternalStore(
-    controller.subscribe,
-    controller.getSnapshot,
-  );
+  const view = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [player] = useState(() => new LabPlayback());
   const playback = useSyncExternalStore(player.subscribe, player.getSnapshot);
   const hasPlayback = playback.phase !== "idle";
-  const playbackBusy = ["preparing", "running", "pausing", "stopping"].includes(
-    playback.phase,
-  );
+  const playbackBusy = ["preparing", "running", "pausing", "stopping"].includes(playback.phase);
   const [sourceBooks, setSourceBooks] = useState<SourceBook[]>();
   const [preset, setPreset] = useState<ClientPreset>("metadata");
   const [bookId, setBookId] = useState("");
   const [error, setError] = useState("");
   const [recording, setRecording] = useState(false);
   const [working, setWorking] = useState(0);
-  const [panel, setPanel] = useState<"Records" | "Events" | "Files" | "Tools">(
-    "Records",
-  );
+  const [panel, setPanel] = useState<"Records" | "Events" | "Files" | "Tools">("Records");
   const upload = useRef<HTMLInputElement>(null);
   useEffect(() => {
     window.__syncLabHost = controller;
@@ -57,30 +45,22 @@ export default function SyncLab() {
     };
     return row.title && !row.isDeleted ? [row] : [];
   });
-  const selectedBook = books.some((book) => book.id === bookId)
-    ? bookId
-    : (books[0]?.id ?? "");
+  const selectedBook = books.some((book) => book.id === bookId) ? bookId : (books[0]?.id ?? "");
   const ready =
-    view.clients.length > 0 &&
-    view.clients.every((client) => client.endpoint && !client.busy);
+    view.clients.length > 0 && view.clients.every((client) => client.endpoint && !client.busy);
   const locked = working > 0 || view.busy;
   const run = (action: () => Promise<unknown>) => {
     setError("");
     setWorking((count) => count + 1);
     void action()
-      .catch((reason) =>
-        setError(reason instanceof Error ? reason.message : String(reason)),
-      )
+      .catch((reason) => setError(reason instanceof Error ? reason.message : String(reason)))
       .finally(() => setWorking((count) => count - 1));
   };
   const load = (plan: PlaybackPlan, play: boolean) => {
     void player.load(plan, play).catch((reason) => setError(String(reason)));
   };
   const start = async (source: "demo" | "local", selectedIds?: string[]) => {
-    const seed =
-      source === "demo"
-        ? await createDemoSeed()
-        : await captureLocalSeed(selectedIds);
+    const seed = source === "demo" ? await createDemoSeed() : await captureLocalSeed(selectedIds);
     if (!seed.rows.books?.length)
       throw new Error(
         "Your local library has no books. Import a book in the Library, or use the demo.",
@@ -117,11 +97,7 @@ export default function SyncLab() {
           <ArrowLeft size={14} />
         </a>
         <h1>Sync Lab</h1>
-        <div
-          className="lab-mode-switch"
-          role="group"
-          aria-label="Presentation mode"
-        >
+        <div className="lab-mode-switch" role="group" aria-label="Presentation mode">
           <button
             disabled={locked || recording || playbackBusy}
             aria-pressed={view.mode === "inspector"}
@@ -158,13 +134,7 @@ export default function SyncLab() {
           </button>
         </div>
       )}
-      <PlaybackControls
-        player={player}
-        view={playback}
-        locked={locked}
-        ready={ready}
-        run={run}
-      />
+      <PlaybackControls player={player} view={playback} locked={locked} ready={ready} run={run} />
       <div className="lab-workbench">
         <section className="lab-client-pane" aria-label="Clients">
           <div className="lab-client-toolbar">
@@ -185,9 +155,7 @@ export default function SyncLab() {
                 <select
                   aria-label="New client preset"
                   value={preset}
-                  onChange={(event) =>
-                    setPreset(event.target.value as ClientPreset)
-                  }
+                  onChange={(event) => setPreset(event.target.value as ClientPreset)}
                 >
                   <option value="empty">Empty</option>
                   <option value="metadata">Metadata only</option>
@@ -196,12 +164,7 @@ export default function SyncLab() {
                 </select>
                 <button
                   className="lab-button"
-                  disabled={
-                    locked ||
-                    recording ||
-                    hasPlayback ||
-                    view.clients.length >= 4
-                  }
+                  disabled={locked || recording || hasPlayback || view.clients.length >= 4}
                   onClick={() => run(() => controller.spawn(preset))}
                 >
                   <Plus size={13} />
@@ -233,9 +196,7 @@ export default function SyncLab() {
                     run(async () => {
                       const books = await listSourceBooks();
                       if (!books.length)
-                        throw new Error(
-                          "No local books. Import a book in Reader or use the demo.",
-                        );
+                        throw new Error("No local books. Import a book in Reader or use the demo.");
                       setSourceBooks(books);
                     })
                   }
@@ -255,10 +216,7 @@ export default function SyncLab() {
               </>
             )}
           </div>
-          <div
-            className={`lab-clients lab-clients-${view.mode}`}
-            inert={playbackBusy}
-          >
+          <div className={`lab-clients lab-clients-${view.mode}`} inert={playbackBusy}>
             {view.clients.map((client) => (
               <ClientCard
                 key={client.id}
@@ -280,11 +238,7 @@ export default function SyncLab() {
           </div>
         </section>
         <aside className="lab-inspector-dock" aria-label="Inspection tools">
-          <div
-            className="lab-dock-tabs"
-            role="tablist"
-            aria-label="Inspection panels"
-          >
+          <div className="lab-dock-tabs" role="tablist" aria-label="Inspection panels">
             {(["Records", "Events", "Files", "Tools"] as const).map((name) => (
               <button
                 key={name}
@@ -295,12 +249,7 @@ export default function SyncLab() {
                 aria-controls={`lab-panel-${name}`}
                 onClick={() => setPanel(name)}
                 onKeyDown={(event) => {
-                  const names = [
-                    "Records",
-                    "Events",
-                    "Files",
-                    "Tools",
-                  ] as const;
+                  const names = ["Records", "Events", "Files", "Tools"] as const;
                   const index = names.indexOf(name);
                   const next =
                     event.key === "ArrowRight"
@@ -338,10 +287,7 @@ export default function SyncLab() {
               aria-labelledby="lab-tab-Events"
               hidden={panel !== "Events"}
             >
-              <EventTimeline
-                view={view}
-                clear={() => controller.clearEvents()}
-              />
+              <EventTimeline view={view} clear={() => controller.clearEvents()} />
             </div>
             <div
               role="tabpanel"
@@ -360,13 +306,7 @@ export default function SyncLab() {
               <ScenarioControls
                 controller={controller}
                 bookId={selectedBook}
-                disabled={
-                  locked ||
-                  recording ||
-                  hasPlayback ||
-                  !ready ||
-                  view.clients.length < 2
-                }
+                disabled={locked || recording || hasPlayback || !ready || view.clients.length < 2}
                 load={load}
               />
               <RecordingControls

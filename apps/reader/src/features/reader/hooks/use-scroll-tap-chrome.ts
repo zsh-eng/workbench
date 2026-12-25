@@ -79,8 +79,7 @@ export function useScrollTapChrome({
       });
       if (!isTap) return;
       if (current.selection) {
-        if (dismissSelection(current.startX, current.startY))
-          event.preventDefault();
+        if (dismissSelection(current.startX, current.startY)) event.preventDefault();
         return;
       }
       if (hasActiveTextSelection()) return;

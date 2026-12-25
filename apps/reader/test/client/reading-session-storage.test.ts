@@ -26,13 +26,12 @@ it("saves the shared session as the Reader's row, retrying a failed write", asyn
     gapMs: READER_GAP_MS.tablet,
     now: () => now,
     createId: () => "retry-session",
-    persist: async (session) => {await persist(toReaderSession(session, "reader-1"));},
+    persist: async (session) => {
+      await persist(toReaderSession(session, "reader-1"));
+    },
     onError,
   });
-  tracker.begin(
-    { kind: "book", id: "book" },
-    { position: { spineIndex: 1, progress: 20 } },
-  );
+  tracker.begin({ kind: "book", id: "book" }, { position: { spineIndex: 1, progress: 20 } });
   await tracker.whenIdle();
   expect(onError).toHaveBeenCalledOnce();
 

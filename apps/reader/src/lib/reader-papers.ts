@@ -53,9 +53,7 @@ export function readPapers(saved: {
   const implied = papersForTheme(saved.theme);
   return {
     dayTheme: isDayPaper(saved.dayTheme) ? saved.dayTheme : implied.dayTheme,
-    nightTheme: isNightPaper(saved.nightTheme)
-      ? saved.nightTheme
-      : implied.nightTheme,
+    nightTheme: isNightPaper(saved.nightTheme) ? saved.nightTheme : implied.nightTheme,
   };
 }
 

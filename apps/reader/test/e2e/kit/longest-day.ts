@@ -20,19 +20,13 @@ export type LongestDayShape = (typeof LONGEST_DAY_SHAPES)[number];
 const LONGEST = 120;
 /** The other days, under half the longest; a 0 is a day without reading. */
 const OTHER_DAYS = [
-  26, 41, 0, 33, 52, 18, 45, 29, 0, 38, 57, 22, 35, 48, 15, 40, 31, 0, 50, 27,
-  44, 36, 20, 54, 0, 39, 25, 47, 33, 42,
+  26, 41, 0, 33, 52, 18, 45, 29, 0, 38, 57, 22, 35, 48, 15, 40, 31, 0, 50, 27, 44, 36, 20, 54, 0,
+  39, 25, 47, 33, 42,
 ];
 
 /** Minutes read on each of `days` days, oldest first. */
-export function longestDayMinutes(
-  shape: LongestDayShape,
-  days: number,
-): number[] {
-  const minutes = Array.from(
-    { length: days },
-    (_, day) => OTHER_DAYS[day % OTHER_DAYS.length],
-  );
+export function longestDayMinutes(shape: LongestDayShape, days: number): number[] {
+  const minutes = Array.from({ length: days }, (_, day) => OTHER_DAYS[day % OTHER_DAYS.length]);
   const set = (day: number, share: number) => {
     minutes[day] = Math.round(LONGEST * share);
   };
@@ -63,11 +57,7 @@ export function longestDayMinutes(
  * Stores a session at 8 pm on each day read, the last day being today, in a
  * page on the app's origin. Today's starts by now.
  */
-export async function seedLongestDay(
-  page: Page,
-  shape: LongestDayShape,
-  days: number,
-) {
+export async function seedLongestDay(page: Page, shape: LongestDayShape, days: number) {
   const now = Date.now();
   const rows = longestDayMinutes(shape, days).flatMap((minutes, index) => {
     if (!minutes) return [];
@@ -111,10 +101,7 @@ export async function seedLongestDay(
  * the period `KIT_PERIOD` (Week) stored. Open `/reading-sessions`, then
  * pick the period in `--steps`.
  */
-export default async function longestDay(kit: {
-  page: Page;
-  context: BrowserContext;
-}) {
+export default async function longestDay(kit: { page: Page; context: BrowserContext }) {
   await signedOut(kit);
   await kit.page.goto("/");
   await seedLongestDay(

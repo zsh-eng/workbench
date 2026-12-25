@@ -130,10 +130,7 @@ export function getBlockFontScale(tag: string): number {
   return headingScale(tag);
 }
 
-function getBlockLineHeightFactor(
-  tag: string,
-  theme: LayoutTheme,
-): number | null {
+function getBlockLineHeightFactor(tag: string, theme: LayoutTheme): number | null {
   const headingTypography = getHeadingTypography(tag);
   if (headingTypography) {
     return headingTypography.lineHeightFactor;
@@ -152,8 +149,7 @@ function getBlockLineHeightFactor(
 
 export function getLineHeight(tag: string, theme: LayoutTheme): number {
   const scale = getBlockFontScale(tag);
-  const lineHeightFactor =
-    getBlockLineHeightFactor(tag, theme) ?? theme.lineHeightFactor;
+  const lineHeightFactor = getBlockLineHeightFactor(tag, theme) ?? theme.lineHeightFactor;
 
   return Math.round(theme.baseFontSizePx * scale * lineHeightFactor);
 }
@@ -170,10 +166,7 @@ export function getBlockSpacing(
   }
 
   if (tag === "table") {
-    const tableSpacing = rhythmLinesToPixels(
-      theme.paragraphSpacingFactor,
-      theme,
-    );
+    const tableSpacing = rhythmLinesToPixels(theme.paragraphSpacingFactor, theme);
     return { above: tableSpacing, below: tableSpacing };
   }
 
@@ -247,10 +240,7 @@ export function getCollapsedBlockGap(
   }
 
   if (currentKind === "li") {
-    return Math.max(
-      previousMarginBelow,
-      rhythmLinesToPixels(theme.paragraphSpacingFactor, theme),
-    );
+    return Math.max(previousMarginBelow, rhythmLinesToPixels(theme.paragraphSpacingFactor, theme));
   }
 
   if (previousKind === "li") {
@@ -261,17 +251,11 @@ export function getCollapsedBlockGap(
     );
   }
 
-  return Math.max(
-    previousMarginBelow,
-    getBlockSpacing(currentKind, theme).above,
-  );
+  return Math.max(previousMarginBelow, getBlockSpacing(currentKind, theme).above);
 }
 
 export function getBlockInsetLeft(tag: string, theme: LayoutTheme): number {
   if (tag !== "blockquote") return 0;
 
-  return (
-    theme.baseFontSizePx * BLOCKQUOTE_PADDING_LEFT_EM +
-    BLOCKQUOTE_BORDER_LEFT_PX
-  );
+  return theme.baseFontSizePx * BLOCKQUOTE_PADDING_LEFT_EM + BLOCKQUOTE_BORDER_LEFT_PX;
 }

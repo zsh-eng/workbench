@@ -1,7 +1,4 @@
-import {
-  ReaderSettingsProvider,
-  useReaderSettings,
-} from "@/hooks/use-reader-settings";
+import { ReaderSettingsProvider, useReaderSettings } from "@/hooks/use-reader-settings";
 import { paperFor, papersForTheme, readPapers } from "@/lib/reader-papers";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
@@ -62,8 +59,7 @@ describe("papers saved before day and night", () => {
 });
 
 function Probe() {
-  const { settings, appearanceMode, setAppearanceMode, choosePaper } =
-    useReaderSettings();
+  const { settings, appearanceMode, setAppearanceMode, choosePaper } = useReaderSettings();
   return createElement(
     "div",
     null,
@@ -72,27 +68,11 @@ function Probe() {
       null,
       `${appearanceMode}:${settings.theme}:${settings.dayTheme}:${settings.nightTheme}`,
     ),
-    createElement(
-      "button",
-      { onClick: () => setAppearanceMode("light") },
-      "Light",
-    ),
-    createElement(
-      "button",
-      { onClick: () => setAppearanceMode("dark") },
-      "Dark",
-    ),
-    createElement(
-      "button",
-      { onClick: () => setAppearanceMode("system") },
-      "System",
-    ),
+    createElement("button", { onClick: () => setAppearanceMode("light") }, "Light"),
+    createElement("button", { onClick: () => setAppearanceMode("dark") }, "Dark"),
+    createElement("button", { onClick: () => setAppearanceMode("system") }, "System"),
     createElement("button", { onClick: () => choosePaper("night") }, "Night"),
-    createElement(
-      "button",
-      { onClick: () => choosePaper("flexoki-light") },
-      "Flexoki light",
-    ),
+    createElement("button", { onClick: () => choosePaper("flexoki-light") }, "Flexoki light"),
   );
 }
 
@@ -109,8 +89,7 @@ function deviceIsDark(dark: boolean) {
 }
 
 const shown = () => screen.getByRole("status").textContent;
-const click = (name: string) =>
-  fireEvent.click(screen.getByRole("button", { name }));
+const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
 describe("day and night papers", () => {
   it("carry a saved Night theme into System by day and by night", () => {

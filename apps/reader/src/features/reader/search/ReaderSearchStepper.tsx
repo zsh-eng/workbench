@@ -64,9 +64,7 @@ export function ReaderSearchStepper({
           onClick={onShowResults}
           className={cn(
             "min-w-0 px-2 font-numeric text-xs tabular-nums hover:bg-muted",
-            floating
-              ? "h-8 rounded-full"
-              : "h-7 rounded-[calc(var(--radius-xl)-3px)]",
+            floating ? "h-8 rounded-full" : "h-7 rounded-[calc(var(--radius-xl)-3px)]",
           )}
         >
           {index + 1} of {total.toLocaleString()}
@@ -90,10 +88,7 @@ export function ReaderSearchStepper({
           aria-label="Close search"
           title="Close search"
           onClick={onClose}
-          className={cn(
-            "text-muted-foreground hover:bg-muted hover:text-foreground",
-            buttonSize,
-          )}
+          className={cn("text-muted-foreground hover:bg-muted hover:text-foreground", buttonSize)}
         >
           <X className="size-3.5" />
         </Button>

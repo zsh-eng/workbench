@@ -157,11 +157,7 @@ void main() {
 }
 `;
 
-export function compile(
-  gl: WebGLRenderingContext,
-  type: number,
-  source: string,
-): WebGLShader {
+export function compile(gl: WebGLRenderingContext, type: number, source: string): WebGLShader {
   const shader = gl.createShader(type)!;
   gl.shaderSource(shader, source);
   gl.compileShader(shader);
@@ -171,11 +167,7 @@ export function compile(
   return shader;
 }
 
-export function link(
-  gl: WebGLRenderingContext,
-  vertex: string,
-  fragment: string,
-): WebGLProgram {
+export function link(gl: WebGLRenderingContext, vertex: string, fragment: string): WebGLProgram {
   const program = gl.createProgram()!;
   gl.attachShader(program, compile(gl, gl.VERTEX_SHADER, vertex));
   gl.attachShader(program, compile(gl, gl.FRAGMENT_SHADER, fragment));
@@ -209,13 +201,7 @@ const MESH_UNIFORMS = [
   "uDark",
   "uTexel",
 ] as const;
-const SHADOW_UNIFORMS = [
-  "uSize",
-  "uOrigin",
-  "uNormal",
-  "uRadius",
-  "uStrength",
-] as const;
+const SHADOW_UNIFORMS = ["uSize", "uOrigin", "uNormal", "uRadius", "uStrength"] as const;
 
 interface PageTexture {
   texture: WebGLTexture;
@@ -276,11 +262,7 @@ export class CurlRenderer {
     this.indexBuffer = gl.createBuffer()!;
     this.quadBuffer = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuffer);
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-      gl.STATIC_DRAW,
-    );
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
   }
 
   get isLost(): boolean {
@@ -296,10 +278,7 @@ export class CurlRenderer {
     if (canvas.height !== bufferHeight) canvas.height = bufferHeight;
     this.width = width;
     this.height = height;
-    const rows = Math.max(
-      8,
-      Math.round((MESH_COLUMNS * height) / Math.max(1, width)),
-    );
+    const rows = Math.max(8, Math.round((MESH_COLUMNS * height) / Math.max(1, width)));
     if (rows === this.gridRows) return;
     this.gridRows = rows;
     this.buildGrid(MESH_COLUMNS, rows);
@@ -322,14 +301,7 @@ export class CurlRenderer {
         const topLeft = row * (columns + 1) + column;
         const bottomLeft = topLeft + columns + 1;
         indices.set(
-          [
-            topLeft,
-            bottomLeft,
-            topLeft + 1,
-            topLeft + 1,
-            bottomLeft,
-            bottomLeft + 1,
-          ],
+          [topLeft, bottomLeft, topLeft + 1, topLeft + 1, bottomLeft, bottomLeft + 1],
           offset,
         );
         offset += 6;
@@ -427,10 +399,7 @@ export class CurlRenderer {
     gl.uniform2f(this.meshUniforms.uOrigin, fold.originX, fold.originY);
     gl.uniform2f(this.meshUniforms.uNormal, fold.normalX, fold.normalY);
     gl.uniform1f(this.meshUniforms.uRadius, fold.radius);
-    gl.uniform1f(
-      this.meshUniforms.uCamera,
-      Math.max(this.width, this.height) * 3,
-    );
+    gl.uniform1f(this.meshUniforms.uCamera, Math.max(this.width, this.height) * 3);
     gl.uniform3f(this.meshUniforms.uPaper, ...look.paper);
     gl.uniform1f(this.meshUniforms.uShowThrough, look.showThrough);
     gl.uniform1f(this.meshUniforms.uDark, look.dark ? 1 : 0);

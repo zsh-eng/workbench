@@ -4,10 +4,7 @@ import { type Book, type TOCItem } from "@/lib/db";
  * Recursively searches through TOC items to find an item matching the target href.
  * Compares both full paths and filenames to handle different href formats.
  */
-export function findTOCItemByHref(
-  items: TOCItem[],
-  targetHref: string,
-): TOCItem | null {
+export function findTOCItemByHref(items: TOCItem[], targetHref: string): TOCItem | null {
   for (const item of items) {
     // Check if this item matches (compare both full path and just filename)
     if (
@@ -69,27 +66,18 @@ function getChapterTitleFromHref(href: string): string {
  * Falls back to a filename-derived title when the TOC has no matching entry.
  */
 /** The contents' label for a spine item; none for a file it does not list. */
-export function getContentsLabelFromSpine(
-  book: Book,
-  spineIndex: number,
-): string | undefined {
+export function getContentsLabelFromSpine(book: Book, spineIndex: number): string | undefined {
   const spineItem = book.spine[spineIndex];
-  const manifestItem =
-    spineItem && book.manifest.find((item) => item.id === spineItem.idref);
+  const manifestItem = spineItem && book.manifest.find((item) => item.id === spineItem.idref);
   return manifestItem && findTOCItemByHref(book.toc, manifestItem.href)?.label;
 }
 
-export function getChapterTitleFromSpine(
-  book: Book,
-  spineIndex: number,
-): string {
+export function getChapterTitleFromSpine(book: Book, spineIndex: number): string {
   const spineItem = book.spine[spineIndex];
   if (!spineItem) return chapterNumberFallback(spineIndex);
 
   // Find the manifest item to get the href
-  const manifestItem = book.manifest.find(
-    (item) => item.id === spineItem.idref,
-  );
+  const manifestItem = book.manifest.find((item) => item.id === spineItem.idref);
   if (!manifestItem) return chapterNumberFallback(spineIndex);
 
   // Find the corresponding TOC item

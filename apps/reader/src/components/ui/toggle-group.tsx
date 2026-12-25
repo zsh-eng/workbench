@@ -6,9 +6,7 @@ import { type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 import { toggleVariants } from "@/components/ui/toggle";
 
-const ToggleGroupContext = React.createContext<
-  VariantProps<typeof toggleVariants>
->({
+const ToggleGroupContext = React.createContext<VariantProps<typeof toggleVariants>>({
   size: "default",
   variant: "default",
 });
@@ -33,10 +31,8 @@ function ToggleGroup({
     type?: "single" | "multiple";
   };
   const multiple = _type === "multiple";
-  const normalizedValue =
-    typeof value === "string" ? [value] : value;
-  const normalizedDefaultValue =
-    typeof defaultValue === "string" ? [defaultValue] : defaultValue;
+  const normalizedValue = typeof value === "string" ? [value] : value;
+  const normalizedDefaultValue = typeof defaultValue === "string" ? [defaultValue] : defaultValue;
 
   return (
     <ToggleGroupPrimitive

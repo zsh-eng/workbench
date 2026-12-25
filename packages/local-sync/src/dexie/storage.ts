@@ -16,9 +16,7 @@ export interface PreparedRemoteRecord {
 }
 
 /** Applies incoming data through a raw connection to avoid echoing remote writes. */
-export class DexieSyncStorage implements SyncStorage<
-  readonly PreparedRemoteRecord[]
-> {
+export class DexieSyncStorage implements SyncStorage<readonly PreparedRemoteRecord[]> {
   private readonly db: SyncDexieDatabase;
   private readonly tables: SyncTableMap;
   private readonly onEvent: (event: SyncEvent) => void;
@@ -38,21 +36,10 @@ export class DexieSyncStorage implements SyncStorage<
   prepareRemoteRecords(records: readonly SyncRecord[]): PreparedRemoteRecord[] {
     return prepareRemoteRecords(records, this.tables);
   }
-  applyRemoteRecords(
-    prepared: readonly PreparedRemoteRecord[],
-    localDeviceId: string,
-  ) {
-    return applyPreparedRemoteRecords(
-      this.db,
-      prepared,
-      localDeviceId,
-      this.onEvent,
-    );
+  applyRemoteRecords(prepared: readonly PreparedRemoteRecord[], localDeviceId: string) {
+    return applyPreparedRemoteRecords(this.db, prepared, localDeviceId, this.onEvent);
   }
-  reconcilePushResults(
-    sent: readonly SyncPushChange[],
-    prepared: readonly PreparedRemoteRecord[],
-  ) {
+  reconcilePushResults(sent: readonly SyncPushChange[], prepared: readonly PreparedRemoteRecord[]) {
     return reconcilePushResults(this.db, sent, prepared, this.onEvent);
   }
 }
@@ -104,10 +91,7 @@ async function applyPreparedRemoteRecords(
       const localChange = localChanges.get(record.source.key);
       if (
         localChange !== undefined &&
-        compareSyncVersions(
-          { hlc: localChange.hlc, deviceId: localDeviceId },
-          record.source,
-        ) > 0
+        compareSyncVersions({ hlc: localChange.hlc, deviceId: localDeviceId }, record.source) > 0
       ) {
         keptLocal.push(record.source.key);
         events.push({
@@ -151,18 +135,13 @@ async function reconcilePushResults(
   const events: SyncEvent[] = [];
 
   await db.transaction("rw", [db._sync_outbox, ...tables], async () => {
-    const currentChanges = await db._sync_outbox.bulkGet(
-      sentChanges.map((change) => change.key),
-    );
+    const currentChanges = await db._sync_outbox.bulkGet(sentChanges.map((change) => change.key));
     const resolvedKeys: string[] = [];
     const rowsByTable = new Map<string, Record<string, unknown>[]>();
 
     sentChanges.forEach((sentChange, index) => {
       const currentChange = currentChanges[index];
-      if (
-        currentChange === undefined ||
-        !sameSyncChange(currentChange, sentChange)
-      ) {
+      if (currentChange === undefined || !sameSyncChange(currentChange, sentChange)) {
         events.push({
           phase: "push",
           outcome: "edited-in-flight",
@@ -174,9 +153,7 @@ async function reconcilePushResults(
       const winner = preparedWinners[index]!;
       events.push({
         phase: "push",
-        outcome: winnerMatchesChange(winner.source, sentChange)
-          ? "acknowledged"
-          : "replaced",
+        outcome: winnerMatchesChange(winner.source, sentChange) ? "acknowledged" : "replaced",
         key: sentChange.key,
       });
       if (!winnerMatchesChange(winner.source, sentChange)) {
@@ -209,16 +186,12 @@ function prepareRemoteRecords(
     seenKeys.add(record.key);
 
     const [tableName, rowId] = decodeSyncKey(record.key);
-    const definition = Object.hasOwn(tables, tableName)
-      ? tables[tableName]
-      : undefined;
+    const definition = Object.hasOwn(tables, tableName) ? tables[tableName] : undefined;
     if (!definition) {
       throw new Error(`Sync response targets unknown table ${tableName}`);
     }
     if (record.schemaVersion !== definition.schemaVersion) {
-      throw new Error(
-        `Unsupported schema version ${record.schemaVersion} for ${record.key}`,
-      );
+      throw new Error(`Unsupported schema version ${record.schemaVersion} for ${record.key}`);
     }
 
     const value = (definition.decode ?? decodeSyncValue<unknown>)(record.value);
@@ -230,10 +203,7 @@ function prepareRemoteRecords(
     if (row.id !== rowId) {
       throw new Error(`Sync value ID does not match key ${record.key}`);
     }
-    if (
-      typeof record.isDeleted !== "boolean" ||
-      row.isDeleted !== record.isDeleted
-    ) {
+    if (typeof record.isDeleted !== "boolean" || row.isDeleted !== record.isDeleted) {
       throw new Error(`Sync deletion state does not match value ${record.key}`);
     }
 
@@ -241,10 +211,7 @@ function prepareRemoteRecords(
   });
 }
 
-function getDomainTables(
-  db: SyncDexieDatabase,
-  records: readonly PreparedRemoteRecord[],
-): Table[] {
+function getDomainTables(db: SyncDexieDatabase, records: readonly PreparedRemoteRecord[]): Table[] {
   return [...new Set(records.map((record) => record.tableName))].map(
     (tableName) => db.table(tableName) as Table,
   );
@@ -255,9 +222,7 @@ async function putRemoteRows(
   rowsByTable: ReadonlyMap<string, readonly Record<string, unknown>[]>,
 ): Promise<void> {
   for (const [tableName, rows] of rowsByTable) {
-    await (
-      db.table(tableName) as Table<Record<string, unknown>, string>
-    ).bulkPut([...rows]);
+    await (db.table(tableName) as Table<Record<string, unknown>, string>).bulkPut([...rows]);
   }
 }
 
@@ -272,9 +237,6 @@ function sameSyncChange(left: SyncPushChange, right: SyncPushChange): boolean {
   );
 }
 
-function winnerMatchesChange(
-  winner: SyncRecord,
-  change: SyncPushChange,
-): boolean {
+function winnerMatchesChange(winner: SyncRecord, change: SyncPushChange): boolean {
   return sameSyncChange(winner, change);
 }

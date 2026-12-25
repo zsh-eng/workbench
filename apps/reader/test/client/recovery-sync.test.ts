@@ -38,9 +38,7 @@ it("forwards confirmed session changes from auth while upload and sync transport
   const uploadIdentity = vi.spyOn(files, "setSessionIdentity");
   const resume = vi.spyOn(files, "resumeUploads").mockImplementation(() => {});
   vi.spyOn(files, "pauseUploads").mockImplementation(() => {});
-  const manualRetry = vi
-    .spyOn(files, "retryUploads")
-    .mockImplementation(() => {});
+  const manualRetry = vi.spyOn(files, "retryUploads").mockImplementation(() => {});
   const record = mountSync();
   const upload = renderHook(useFileUploads);
   auth.sessionId = "restored-offline";
@@ -64,11 +62,7 @@ function mountSync() {
   const client = new QueryClient();
   return renderHook(useSync, {
     wrapper: ({ children }: { children: ReactNode }) =>
-      createElement(
-        QueryClientProvider,
-        { client },
-        createElement(SyncProvider, {children}),
-      ),
+      createElement(QueryClientProvider, { client }, createElement(SyncProvider, { children })),
   });
 }
 it("rejects a manual offline race without changing the last completed timestamp", async () => {
@@ -82,9 +76,7 @@ it("rejects a manual offline race without changing the last completed timestamp"
   expect(completedAt).toEqual(expect.any(Number));
   setOnline(false);
   await act(async () => {
-    await expect(result.current.triggerSync()).rejects.toThrow(
-      "Connect to the internet to sync.",
-    );
+    await expect(result.current.triggerSync()).rejects.toThrow("Connect to the internet to sync.");
   });
   expect(syncService.getSnapshot()).toMatchObject({
     connection: "offline",
@@ -110,9 +102,7 @@ it("deletes a signed-in book locally when exchange is skipped offline", async ()
   });
   setOnline(false);
   await act(async () => {
-    await expect(
-      result.current.deleteBook("offline-book"),
-    ).resolves.toBeUndefined();
+    await expect(result.current.deleteBook("offline-book")).resolves.toBeUndefined();
   });
   expect(await getBook("offline-book")).toBeUndefined();
   expect(await db._sync_outbox.count()).toBeGreaterThan(0);

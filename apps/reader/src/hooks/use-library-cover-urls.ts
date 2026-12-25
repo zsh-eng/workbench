@@ -32,9 +32,7 @@ let loadingCovers = 0;
 
 function startQueuedCovers(): void {
   while (loadingCovers < COVER_LOADS_AT_ONCE && queuedCovers.length > 0) {
-    const index = queuedCovers.findIndex(
-      (cover) => cover.backgroundHolders === 0,
-    );
+    const index = queuedCovers.findIndex((cover) => cover.backgroundHolders === 0);
     const [next] = queuedCovers.splice(Math.max(index, 0), 1);
     loadingCovers += 1;
     next!.start();
@@ -208,9 +206,7 @@ interface UseLibraryCoverUrlsResult {
  * in quick succession, and each publication renders the whole page.
  */
 function useFrameBatchedCoverUrls(books: readonly Book[]) {
-  const [coverUrls, setCoverUrls] = useState<Map<string, string>>(() =>
-    getCachedCoverUrls(books),
-  );
+  const [coverUrls, setCoverUrls] = useState<Map<string, string>>(() => getCachedCoverUrls(books));
   const arrived = useRef(new Map<string, string>());
   const frame = useRef<number | null>(null);
   useEffect(
@@ -250,10 +246,7 @@ export function useLibraryCoverUrls(
 ): UseLibraryCoverUrlsResult {
   const loadRemainingInBackground = options.loadRemainingInBackground ?? false;
   const [initialCoverLimit] = useState(getInitialCoverLimit);
-  const initialBooks = useMemo(
-    () => books.slice(0, initialCoverLimit),
-    [books, initialCoverLimit],
-  );
+  const initialBooks = useMemo(() => books.slice(0, initialCoverLimit), [books, initialCoverLimit]);
   const initialKey = initialBooks
     .map((book) => `${book.id}:${getBookCoverFileId(book) ?? "none"}`)
     .join("|");
@@ -265,8 +258,7 @@ export function useLibraryCoverUrls(
       ? initialKey
       : "",
   );
-  const { coverUrls, setCoverUrls, addCoverUrl } =
-    useFrameBatchedCoverUrls(books);
+  const { coverUrls, setCoverUrls, addCoverUrl } = useFrameBatchedCoverUrls(books);
 
   useEffect(() => {
     let cancelled = false;
@@ -322,14 +314,7 @@ export function useLibraryCoverUrls(
       cancelled = true;
       releaseBackgroundCovers(holds);
     };
-  }, [
-    addCoverUrl,
-    books,
-    initialCoverLimit,
-    initialKey,
-    loadRemainingInBackground,
-    preparedKey,
-  ]);
+  }, [addCoverUrl, books, initialCoverLimit, initialKey, loadRemainingInBackground, preparedKey]);
 
   const requestCover = useCallback(
     (book: Book) => {

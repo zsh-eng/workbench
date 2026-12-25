@@ -32,19 +32,14 @@ test.describe("Reader with local EPUB data", () => {
       return db.readingCheckpoints.where("bookId").equals(bookId).first();
     }, localBook.id);
     expect(checkpoint).toMatchObject({ bookId: localBook.id });
-    expect(
-      checkpoint.currentSpineIndex > 0 || checkpoint.scrollProgress > 0,
-    ).toBe(true);
+    expect(checkpoint.currentSpineIndex > 0 || checkpoint.scrollProgress > 0).toBe(true);
     await page.getByRole("heading", { name: SAMPLE_BOOK_TITLE }).click();
     await waitForReaderReady(page);
     await expect.poll(() => currentPages(page)).toEqual(pagesBefore);
   });
 });
 
-test("scrubs after a resize and restores the committed spread", async ({
-  page,
-  localBook,
-}) => {
+test("scrubs after a resize and restores the committed spread", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
   await page.setViewportSize({ width: 1000, height: 780 });
   await waitForReaderReady(page);
@@ -54,15 +49,9 @@ test("scrubs after a resize and restores the committed spread", async ({
   const before = await currentPages(page);
   const bounds = await scrubber.boundingBox();
   if (!bounds) throw new Error("Scrubber has no visible bounds");
-  await page.mouse.move(
-    bounds.x + bounds.width / 2,
-    bounds.y + bounds.height / 2,
-  );
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
   await page.mouse.down();
-  await page.mouse.move(
-    bounds.x + bounds.width / 2 - 60,
-    bounds.y + bounds.height / 2,
-  );
+  await page.mouse.move(bounds.x + bounds.width / 2 - 60, bounds.y + bounds.height / 2);
   await page.mouse.up();
   await expect.poll(() => currentPages(page)).not.toEqual(before);
   // A fling previews pages until it settles. Wait for its durable commit.
@@ -73,10 +62,7 @@ test("scrubs after a resize and restores the committed spread", async ({
         const checkpoint = await (
           await import(modulePath)
         ).getCurrentDeviceReadingCheckpoint(bookId);
-        return (
-          !!checkpoint &&
-          (checkpoint.currentSpineIndex > 0 || checkpoint.scrollProgress > 0)
-        );
+        return !!checkpoint && (checkpoint.currentSpineIndex > 0 || checkpoint.scrollProgress > 0);
       }, localBook.id),
     )
     .toBe(true);
@@ -96,10 +82,7 @@ test.describe("Reader touch subscriptions", () => {
   });
 
   // Behind a home indicator, as on the phones the Reader is read on.
-  test("peeks at page count only while dragging upwards", async ({
-    page,
-    localBook,
-  }) => {
+  test("peeks at page count only while dragging upwards", async ({ page, localBook }) => {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("Emulation.setSafeAreaInsetsOverride", {
       insets: { top: 0, right: 0, bottom: 34, left: 0 },
@@ -115,9 +98,7 @@ test.describe("Reader touch subscriptions", () => {
     });
     await expect(footer).not.toBeInViewport();
     const content = page
-      .locator(
-        '[data-reader-spread-layer="current"] [data-reader-page-content]',
-      )
+      .locator('[data-reader-spread-layer="current"] [data-reader-page-content]')
       .first();
     await expect(content).toBeInViewport();
     await expect(peek).not.toBeInViewport();
@@ -131,12 +112,7 @@ test.describe("Reader touch subscriptions", () => {
         const checkpoint = await (
           await import(modulePath)
         ).getCurrentDeviceReadingCheckpoint(bookId);
-        return (
-          checkpoint && [
-            checkpoint.currentSpineIndex,
-            checkpoint.scrollProgress,
-          ]
-        );
+        return checkpoint && [checkpoint.currentSpineIndex, checkpoint.scrollProgress];
       }, localBook.id);
     await expect.poll(readPosition).toBeTruthy();
     const position = await readPosition();
@@ -153,9 +129,7 @@ test.describe("Reader touch subscriptions", () => {
         touchPoints: [{ x, y: y - distance }],
       });
     const exposedHeight = () =>
-      peek.evaluate(
-        (element) => window.innerHeight - element.getBoundingClientRect().top,
-      );
+      peek.evaluate((element) => window.innerHeight - element.getBoundingClientRect().top);
     await start();
     for (const distance of [12, 28, 18, 0, 22, 0, 30]) {
       await move(distance);
@@ -171,9 +145,7 @@ test.describe("Reader touch subscriptions", () => {
       }
       return positions;
     });
-    expect(
-      Math.max(...heldPositions) - Math.min(...heldPositions),
-    ).toBeLessThan(0.5);
+    expect(Math.max(...heldPositions) - Math.min(...heldPositions)).toBeLessThan(0.5);
     await move(180);
     await expect(peek).toBeInViewport({ ratio: 1 });
     await expect(peekIndicator).toBeInViewport();
@@ -305,31 +277,19 @@ test.describe("Reader touch subscriptions", () => {
     const beforeTap = await currentPages(page);
     let bounds = await current.boundingBox();
     if (!bounds) throw new Error("Reader has no visible spread");
-    await page.touchscreen.tap(
-      bounds.x + bounds.width * 0.9,
-      bounds.y + bounds.height * 0.5,
-    );
+    await page.touchscreen.tap(bounds.x + bounds.width * 0.9, bounds.y + bounds.height * 0.5);
     await expect.poll(() => currentPages(page)).not.toEqual(beforeTap);
     await waitForReaderReady(page);
     const beforeSwipe = await currentPages(page);
     bounds = await current.boundingBox();
     if (!bounds) throw new Error("Reader has no visible spread after tapping");
     const scrubber = page.locator("canvas.cursor-ew-resize");
-    await page.touchscreen.tap(
-      bounds.x + bounds.width * 0.5,
-      bounds.y + bounds.height * 0.5,
-    );
+    await page.touchscreen.tap(bounds.x + bounds.width * 0.5, bounds.y + bounds.height * 0.5);
     await expect(scrubber).toBeInViewport();
-    await page.touchscreen.tap(
-      bounds.x + bounds.width * 0.9,
-      bounds.y + bounds.height * 0.5,
-    );
+    await page.touchscreen.tap(bounds.x + bounds.width * 0.9, bounds.y + bounds.height * 0.5);
     await expect(scrubber).not.toBeInViewport();
     expect(await currentPages(page)).toEqual(beforeSwipe);
-    await page.touchscreen.tap(
-      bounds.x + bounds.width * 0.5,
-      bounds.y + bounds.height * 0.5,
-    );
+    await page.touchscreen.tap(bounds.x + bounds.width * 0.5, bounds.y + bounds.height * 0.5);
     await expect(scrubber).toBeInViewport();
     const cdp = await page.context().newCDPSession(page);
     const y = bounds.y + bounds.height * 0.5;

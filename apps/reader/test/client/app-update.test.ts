@@ -29,29 +29,19 @@ describe("an update that is ready", () => {
   });
 
   it("switches when you come back after two minutes away", () => {
-    expect(updateMoment(ready, away(AWAY_FOR_UPDATE_MS), library)).toBe(
-      "apply",
-    );
-    expect(updateMoment(ready, away(AWAY_FOR_UPDATE_MS - 1), library)).toBe(
-      null,
-    );
+    expect(updateMoment(ready, away(AWAY_FOR_UPDATE_MS), library)).toBe("apply");
+    expect(updateMoment(ready, away(AWAY_FOR_UPDATE_MS - 1), library)).toBe(null);
   });
 
   it("never switches on a book", () => {
     expect(updateMoment(ready, away(AWAY_FOR_CHECK_MS), reading)).toBeNull();
     expect(
-      updateMoment(
-        { status: "ready", takenOver: true },
-        { type: "route", from: "/" },
-        reading,
-      ),
+      updateMoment({ status: "ready", takenOver: true }, { type: "route", from: "/" }, reading),
     ).toBeNull();
   });
 
   it("holds while a download you asked for runs", () => {
-    expect(
-      updateMoment(ready, away(AWAY_FOR_UPDATE_MS), { ...library, busy: true }),
-    ).toBeNull();
+    expect(updateMoment(ready, away(AWAY_FOR_UPDATE_MS), { ...library, busy: true })).toBeNull();
   });
 
   it("reloads at the first moment away from a book after another tab switched", () => {
@@ -75,11 +65,7 @@ describe("an update that is ready", () => {
     expect(updateMoment(idle, away(AWAY_FOR_CHECK_MS), reading)).toBe("check");
     expect(updateMoment(idle, away(AWAY_FOR_CHECK_MS - 1), library)).toBeNull();
     expect(
-      updateMoment(
-        { status: "downloading", takenOver: false },
-        away(AWAY_FOR_CHECK_MS),
-        library,
-      ),
+      updateMoment({ status: "downloading", takenOver: false }, away(AWAY_FOR_CHECK_MS), library),
     ).toBeNull();
   });
 });

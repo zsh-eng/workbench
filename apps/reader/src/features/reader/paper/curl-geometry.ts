@@ -107,17 +107,13 @@ export function computeCurlFold(options: {
   const { width, height, progress, grabY, dragY, shape = SOFT_CURL } = options;
   const radius =
     width *
-    (shape.radiusStart +
-      (shape.radiusFull - shape.radiusStart) * smoothstep(0, 0.45, progress));
+    (shape.radiusStart + (shape.radiusFull - shape.radiusStart) * smoothstep(0, 0.45, progress));
 
   // A grab below the middle leads with the bottom corner, above it with the
   // top one. The lead swells in mid-turn and is gone by either end.
   const fromMiddle = height > 0 ? (grabY - height / 2) / (height / 2) : 0;
   const lead =
-    -Math.max(-1, Math.min(1, fromMiddle)) *
-    shape.lead *
-    width *
-    Math.sin(Math.PI * progress);
+    -Math.max(-1, Math.min(1, fromMiddle)) * shape.lead * width * Math.sin(Math.PI * progress);
 
   // Under the finger at first (slope 1), two widths at the end.
   const towardGrabX = progress * (1 + progress) * width;
@@ -176,7 +172,5 @@ export function flatPartPolygon(
     }
   }
   if (kept.length < 3) return "polygon(0px 0px, 0px 0px, 0px 0px)";
-  return `polygon(${kept
-    .map(([x, y]) => `${x.toFixed(2)}px ${y.toFixed(2)}px`)
-    .join(", ")})`;
+  return `polygon(${kept.map(([x, y]) => `${x.toFixed(2)}px ${y.toFixed(2)}px`).join(", ")})`;
 }

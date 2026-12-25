@@ -28,13 +28,7 @@ function setup() {
     { initialProps: { enabled: true, chromeVisible: false } },
   );
   act(() => hook.result.current.height.set(100));
-  function pointer(
-    type: string,
-    x = 150,
-    y = 200,
-    isPrimary = true,
-    target: HTMLElement = stage,
-  ) {
+  function pointer(type: string, x = 150, y = 200, isPrimary = true, target: HTMLElement = stage) {
     const event = new PointerEvent(type, {
       bubbles: true,
       cancelable: true,

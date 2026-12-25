@@ -49,9 +49,7 @@ describe("sync v2 database schema", () => {
     const migratedDb = new EPUBReaderSyncV2DB(DATABASE_NAME);
     await migratedDb.open();
 
-    expect(migratedDb.tables.map((table) => table.name)).not.toContain(
-      "readingProgress",
-    );
+    expect(migratedDb.tables.map((table) => table.name)).not.toContain("readingProgress");
     expect(await migratedDb.books.get("book-a")).toMatchObject({
       id: "book-a",
       title: "Book A",
@@ -104,9 +102,7 @@ describe("sync v2 database schema", () => {
     expect(book).not.toHaveProperty("fileHash");
     expect(book).not.toHaveProperty("coverContentHash");
     expect(book).not.toHaveProperty("isDownloaded");
-    expect(
-      await migratedDb.bookChapterSourceCache.get("book-files"),
-    ).toBeUndefined();
+    expect(await migratedDb.bookChapterSourceCache.get("book-files")).toBeUndefined();
     migratedDb.close();
   });
 
@@ -120,9 +116,7 @@ describe("sync v2 database schema", () => {
     const currentDb = new EPUBReaderSyncV2DB(DATABASE_NAME);
     await currentDb.open();
 
-    expect(currentDb.tables.map((table) => table.name)).toContain(
-      "bookMaterializations",
-    );
+    expect(currentDb.tables.map((table) => table.name)).toContain("bookMaterializations");
     expect(await currentDb.bookMaterializations.count()).toBe(0);
     currentDb.close();
   });
@@ -153,12 +147,8 @@ describe("sync v2 database schema", () => {
     const migratedDb = createSyncV2ApplicationDb(DATABASE_NAME);
     await migratedDb.open();
 
-    const change = await migratedDb._sync_outbox.get(
-      encodeSyncKey("books", "book-sync-migration"),
-    );
-    expect(
-      decodeSyncValue<Record<string, unknown>>(change!.value),
-    ).toMatchObject({
+    const change = await migratedDb._sync_outbox.get(encodeSyncKey("books", "book-sync-migration"));
+    expect(decodeSyncValue<Record<string, unknown>>(change!.value)).toMatchObject({
       sourceFileId: "xxh64:1111111111111111",
       cover: null,
     });
@@ -236,12 +226,8 @@ describe("sync v2 database schema", () => {
     const migratedDb = new EPUBReaderSyncV2DB(DATABASE_NAME);
     await migratedDb.open();
 
-    expect(migratedDb.tables.map((table) => table.name)).not.toContain(
-      "transferQueue",
-    );
-    expect(migratedDb.tables.map((table) => table.name)).toContain(
-      "fileUploadOperations",
-    );
+    expect(migratedDb.tables.map((table) => table.name)).not.toContain("transferQueue");
+    expect(migratedDb.tables.map((table) => table.name)).toContain("fileUploadOperations");
     expect(await migratedDb.files.toArray()).toMatchObject([
       {
         id: `xxh64:${remoteHash}`,

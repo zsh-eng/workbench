@@ -11,7 +11,9 @@ import { HostError } from "./runtime/errors";
 /** A Keychain item's name: words, dots, dashes, and spaces, as a service name. */
 export function keychainItem(text: string): string | null {
   const item = text.trim();
-  const control = Array.from(item).some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127);
+  const control = Array.from(item).some(
+    (char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127,
+  );
   return item && item.length <= 255 && !control ? item : null;
 }
 

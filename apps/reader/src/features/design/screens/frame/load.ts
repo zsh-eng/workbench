@@ -3,13 +3,7 @@ import type { LabAccount } from "@/features/sync-lab/runtime";
 import type { FrameData, ScreenId } from "../frames";
 import { accountFor, SIGNED_OUT } from "./account";
 import type { FrameStart } from "./boot";
-import {
-  sampleRows,
-  writeRows,
-  yourRows,
-  yourRowsFor,
-  type FrameBooks,
-} from "./seed";
+import { sampleRows, writeRows, yourRows, yourRowsFor, type FrameBooks } from "./seed";
 
 /** Your library, read once per frame, the first time a frame shows it. */
 let yours: Promise<FrameBooks> | null = null;
@@ -25,9 +19,7 @@ const EMPTY: FrameBooks = {
  */
 function yourAccount(): LabAccount {
   try {
-    const saved = JSON.parse(
-      localStorage.getItem(SYNC_STATUS_STORAGE_KEY) ?? "null",
-    ) as {
+    const saved = JSON.parse(localStorage.getItem(SYNC_STATUS_STORAGE_KEY) ?? "null") as {
       user?: { userId: string; name?: string; email?: string };
       expired?: boolean;
     } | null;
@@ -64,8 +56,7 @@ async function booksFor(
     }
     return sampleRows({ deviceId, screen, state });
   }
-  if (data === "empty" || (screen === "library" && state === "empty"))
-    return EMPTY;
+  if (data === "empty" || (screen === "library" && state === "empty")) return EMPTY;
   if (data === "yours") {
     yours ??= yourRows();
     return yourRowsFor(await yours, screen, state);
@@ -92,9 +83,7 @@ export async function loadFrameBooks(
   if (signal?.cancelled) return books;
   const sampleAccount = accountFor(screen, state);
   start.account.set(
-    data === "yours" && sampleAccount !== SIGNED_OUT
-      ? yourAccount()
-      : sampleAccount,
+    data === "yours" && sampleAccount !== SIGNED_OUT ? yourAccount() : sampleAccount,
   );
   return books;
 }

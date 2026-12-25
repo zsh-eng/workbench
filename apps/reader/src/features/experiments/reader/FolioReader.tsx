@@ -79,8 +79,7 @@ function computeGeometry(width: number, height: number): Geometry | null {
   const padX = Math.round(pageW * 0.115);
   const padTop = Math.round(lineHeight * 2.6);
   const padBottom = Math.round(lineHeight * 2.4);
-  const textH =
-    Math.floor((pageH - padTop - padBottom) / lineHeight) * lineHeight;
+  const textH = Math.floor((pageH - padTop - padBottom) / lineHeight) * lineHeight;
   return {
     single,
     pageW: Math.round(pageW),
@@ -120,10 +119,7 @@ function worldAngle(strip: number, progress: number, bendSign: number) {
 
 function relativeAngle(strip: number, progress: number, bendSign: number) {
   if (strip === 0) return worldAngle(0, progress, bendSign);
-  return (
-    extraCurl(strip, progress, bendSign) -
-    extraCurl(strip - 1, progress, bendSign)
-  );
+  return extraCurl(strip, progress, bendSign) - extraCurl(strip - 1, progress, bendSign);
 }
 
 function shadeAt(angle: number) {
@@ -166,7 +162,10 @@ function ChapterFlow({ g, page }: { g: Geometry; page: number }) {
           paddingBottom: g.lineHeight * 1.5,
         }}
       >
-        <p className="xp-smcp" style={{ fontSize: "0.82em", letterSpacing: "0.22em", textIndent: 0 }}>
+        <p
+          className="xp-smcp"
+          style={{ fontSize: "0.82em", letterSpacing: "0.22em", textIndent: 0 }}
+        >
           Chapter {WALDEN_CHAPTER.number}
         </p>
         <h4
@@ -271,11 +270,13 @@ function PageFace({
             className="mt-[1.4em] text-balance italic text-foreground/80"
             style={{ fontSize: g.fontSize * 1.02, lineHeight: 1.45, maxWidth: "19em" }}
           >
-            I do not propose to write an ode to dejection, but to brag as
-            lustily as chanticleer in the morning, standing on his roost, if
-            only to wake my neighbors up.
+            I do not propose to write an ode to dejection, but to brag as lustily as chanticleer in
+            the morning, standing on his roost, if only to wake my neighbors up.
           </p>
-          <p className="xp-smcp mt-[1.2em] text-muted-foreground" style={{ fontSize: g.fontSize * 0.74, letterSpacing: "0.2em" }}>
+          <p
+            className="xp-smcp mt-[1.2em] text-muted-foreground"
+            style={{ fontSize: g.fontSize * 0.74, letterSpacing: "0.2em" }}
+          >
             {WALDEN_CHAPTER.author}
           </p>
         </div>
@@ -293,7 +294,11 @@ function PageFace({
         </div>
       )}
 
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0" style={{ background: gutter }} />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0"
+        style={{ background: gutter }}
+      />
     </div>
   );
 }
@@ -506,7 +511,10 @@ function FolioBook({ g }: { g: Geometry }) {
 
   const readFraction = restCount <= 1 ? 0 : safeRest / (restCount - 1);
   const leftEdge = useSpring(2 + FORE_EDGE_MAX_PX * readFraction, { stiffness: 180, damping: 26 });
-  const rightEdge = useSpring(2 + FORE_EDGE_MAX_PX * (1 - readFraction), { stiffness: 180, damping: 26 });
+  const rightEdge = useSpring(2 + FORE_EDGE_MAX_PX * (1 - readFraction), {
+    stiffness: 180,
+    damping: 26,
+  });
   useEffect(() => {
     leftEdge.set(2 + FORE_EDGE_MAX_PX * readFraction);
     rightEdge.set(2 + FORE_EDGE_MAX_PX * (1 - readFraction));
@@ -610,7 +618,11 @@ function FolioBook({ g }: { g: Geometry }) {
     if (nearEdge && !current) {
       setTurn({ from: restRef.current, direction: 1, mode: "peel" });
       animationRef.current?.stop();
-      animationRef.current = animate(progress, PEEL_PROGRESS, { type: "spring", stiffness: 300, damping: 22 });
+      animationRef.current = animate(progress, PEEL_PROGRESS, {
+        type: "spring",
+        stiffness: 300,
+        damping: 22,
+      });
     } else if (!nearEdge && current?.mode === "peel") {
       releasePeel();
     }
@@ -655,7 +667,11 @@ function FolioBook({ g }: { g: Geometry }) {
       }
       animationRef.current?.stop();
       queueRef.current = [];
-      setTurn({ from: drag.side === 1 ? current : current - 1, direction: drag.side, mode: "drag" });
+      setTurn({
+        from: drag.side === 1 ? current : current - 1,
+        direction: drag.side,
+        mode: "drag",
+      });
     }
 
     // The outer edge follows the pointer: x = pageW * cos(PI * p).
@@ -682,8 +698,12 @@ function FolioBook({ g }: { g: Geometry }) {
     const flick = Math.abs(drag.velocity) > 0.35;
     const complete =
       drag.side === 1
-        ? flick ? drag.velocity < 0 : p > 0.42
-        : flick ? drag.velocity > 0 : p < 0.58;
+        ? flick
+          ? drag.velocity < 0
+          : p > 0.42
+        : flick
+          ? drag.velocity > 0
+          : p < 0.58;
     runTurn(current.from, drag.side, { startAt: p, complete, duration: 0.62 });
   }
 
@@ -698,11 +718,13 @@ function FolioBook({ g }: { g: Geometry }) {
   }
 
   const bookW = g.single ? g.pageW : g.pageW * 2;
-  const visibleFolios = (g.single ? [pageAt(safeRest)] : [pageAt(safeRest * 2), pageAt(safeRest * 2 + 1)])
-    .flatMap((page) => (page.kind === "text" ? [FIRST_FOLIO + page.flowIndex] : []));
+  const visibleFolios = (
+    g.single ? [pageAt(safeRest)] : [pageAt(safeRest * 2), pageAt(safeRest * 2 + 1)]
+  ).flatMap((page) => (page.kind === "text" ? [FIRST_FOLIO + page.flowIndex] : []));
   const textPagesLeft = Math.max(
     0,
-    flowPageCount - (visibleFolios.length ? visibleFolios[visibleFolios.length - 1] - FIRST_FOLIO + 1 : 0),
+    flowPageCount -
+      (visibleFolios.length ? visibleFolios[visibleFolios.length - 1] - FIRST_FOLIO + 1 : 0),
   );
 
   return (
@@ -753,7 +775,11 @@ function FolioBook({ g }: { g: Geometry }) {
           onPointerCancel={() => {
             dragRef.current = null;
             const current = turnRef.current;
-            if (current?.mode === "drag") runTurn(current.from, current.direction, { startAt: progress.get(), complete: false });
+            if (current?.mode === "drag")
+              runTurn(current.from, current.direction, {
+                startAt: progress.get(),
+                complete: false,
+              });
           }}
           onPointerLeave={releasePeel}
         >

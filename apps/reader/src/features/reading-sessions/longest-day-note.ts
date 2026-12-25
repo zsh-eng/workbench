@@ -88,8 +88,7 @@ interface Box {
 
 /** In the chart, and clear of every bar below it. */
 function fits(box: Box, layout: NoteLayout): boolean {
-  if (box.left < 0 || box.right > layout.width || box.top < -layout.band)
-    return false;
+  if (box.left < 0 || box.right > layout.width || box.top < -layout.band) return false;
   return layout.columns.every(
     (column) =>
       column.top === null ||

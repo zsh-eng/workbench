@@ -45,9 +45,7 @@ export const IPAD_READER_DIAGNOSTIC_PROFILE: ReaderDiagnosticProfile = {
  * `?profile=ipad` picks the iPad profile; anything else the phone.
  * `?justify=<language>` justifies the text and hyphenates it in that language.
  */
-export function resolveReaderDiagnosticProfile(
-  search: string,
-): ReaderDiagnosticProfile {
+export function resolveReaderDiagnosticProfile(search: string): ReaderDiagnosticProfile {
   const params = new URLSearchParams(search);
   const profile =
     params.get("profile") === "ipad"

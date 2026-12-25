@@ -33,15 +33,7 @@ import type {
   PublisherTextStyle,
 } from "./types";
 
-const JUSTIFY_DISABLED_TAGS = new Set([
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "pre",
-]);
+const JUSTIFY_DISABLED_TAGS = new Set(["h1", "h2", "h3", "h4", "h5", "h6", "pre"]);
 
 /** A book's paragraph indent, which replaces the gap between paragraphs. */
 const BOOK_PARAGRAPH_INDENT_EM = 1.2;
@@ -70,10 +62,7 @@ function resolveTextAlignForBlock(
     return publisherAlign;
   }
 
-  if (
-    tag === "figcaption" &&
-    (textAlign === "justify" || textAlign === "justify-knuth-plass")
-  ) {
+  if (tag === "figcaption" && (textAlign === "justify" || textAlign === "justify-knuth-plass")) {
     return "left";
   }
 
@@ -96,8 +85,7 @@ function getPublisherLengthPx(
   if (!length) return undefined;
   return Math.max(
     0,
-    (length.em ?? 0) * theme.baseFontSizePx +
-      (length.percent ?? 0) * containingBlockWidthPx,
+    (length.em ?? 0) * theme.baseFontSizePx + (length.percent ?? 0) * containingBlockWidthPx,
   );
 }
 
@@ -112,17 +100,11 @@ export function getResolvedBlockSpacing(
 
   return {
     above:
-      getPublisherLengthPx(
-        publisherStyle.margin?.before,
-        theme,
-        containingBlockWidthPx,
-      ) ?? fallback.above,
+      getPublisherLengthPx(publisherStyle.margin?.before, theme, containingBlockWidthPx) ??
+      fallback.above,
     below:
-      getPublisherLengthPx(
-        publisherStyle.margin?.after,
-        theme,
-        containingBlockWidthPx,
-      ) ?? fallback.below,
+      getPublisherLengthPx(publisherStyle.margin?.after, theme, containingBlockWidthPx) ??
+      fallback.below,
   };
 }
 
@@ -138,12 +120,7 @@ export function getResolvedCollapsedBlockGap(
 ): number {
   if (!previousKind) return 0;
   if (!currentBlock.publisherStyle) {
-    return getCollapsedBlockGap(
-      previousKind,
-      currentBlock.tag,
-      theme,
-      previousMarginBelow,
-    );
+    return getCollapsedBlockGap(previousKind, currentBlock.tag, theme, previousMarginBelow);
   }
 
   return Math.max(
@@ -152,10 +129,7 @@ export function getResolvedCollapsedBlockGap(
   );
 }
 
-function getResolvedLineHeight(
-  block: PreparedTextBlock,
-  theme: LayoutTheme,
-): number {
+function getResolvedLineHeight(block: PreparedTextBlock, theme: LayoutTheme): number {
   const publisherStyle = block.publisherStyle;
   if (!publisherStyle) return getLineHeight(block.tag, theme);
 
@@ -164,8 +138,7 @@ function getResolvedLineHeight(
     publisherStyle.fontScale ?? 1,
   );
   const lineHeightFactor =
-    publisherStyle.lineHeightFactor !== undefined &&
-    isPublisherDisplayRole(publisherStyle.role)
+    publisherStyle.lineHeightFactor !== undefined && isPublisherDisplayRole(publisherStyle.role)
       ? publisherStyle.lineHeightFactor
       : theme.lineHeightFactor;
 
@@ -193,18 +166,8 @@ function getResolvedTextInsets(
 
   return {
     drawnByCss: false,
-    left:
-      getPublisherLengthPx(
-        publisherStyle.margin?.left,
-        theme,
-        containingBlockWidthPx,
-      ) ?? 0,
-    right:
-      getPublisherLengthPx(
-        publisherStyle.margin?.right,
-        theme,
-        containingBlockWidthPx,
-      ) ?? 0,
+    left: getPublisherLengthPx(publisherStyle.margin?.left, theme, containingBlockWidthPx) ?? 0,
+    right: getPublisherLengthPx(publisherStyle.margin?.right, theme, containingBlockWidthPx) ?? 0,
   };
 }
 
@@ -222,11 +185,7 @@ function fitImageToBounds(
   const safeHeight = Math.max(1, maxHeight);
   const safeIntrinsicWidth = Math.max(1, width);
   const safeIntrinsicHeight = Math.max(1, height);
-  const scale = Math.min(
-    1,
-    safeWidth / safeIntrinsicWidth,
-    safeHeight / safeIntrinsicHeight,
-  );
+  const scale = Math.min(1, safeWidth / safeIntrinsicWidth, safeHeight / safeIntrinsicHeight);
 
   return {
     width: safeIntrinsicWidth * scale,
@@ -244,18 +203,12 @@ function createTextLayoutPlan(
   const insets = getResolvedTextInsets(textBlock, theme, safeWidth);
   const textLayoutWidth = Math.max(1, safeWidth - insets.left - insets.right);
   const bookIndentPx =
-    theme.bookRhythm &&
-    followsParagraph &&
-    textBlock.tag === "p" &&
-    !textBlock.publisherStyle
+    theme.bookRhythm && followsParagraph && textBlock.tag === "p" && !textBlock.publisherStyle
       ? BOOK_PARAGRAPH_INDENT_EM * theme.baseFontSizePx
       : 0;
   const firstLineIndentPx =
-    getPublisherLengthPx(
-      textBlock.publisherStyle?.textIndent,
-      theme,
-      textLayoutWidth,
-    ) ?? bookIndentPx;
+    getPublisherLengthPx(textBlock.publisherStyle?.textIndent, theme, textLayoutWidth) ??
+    bookIndentPx;
   const textAlign = resolveTextAlignForBlock(
     theme.textAlign,
     textBlock.tag,
@@ -292,10 +245,7 @@ function getFollowingMinimumHeight(
   getTablePlan: (table: PreparedTableBlock) => TablePlan,
   /** Height left on the page under the current block. */
   remainingAfterBlock: number,
-  getTextPlan?: (
-    textBlock: PreparedTextBlock,
-    followsParagraph: boolean,
-  ) => TextLayoutPlan,
+  getTextPlan?: (textBlock: PreparedTextBlock, followsParagraph: boolean) => TextLayoutPlan,
 ): number | null {
   if (!nextBlock || nextBlock.type === "page-break") return null;
   if (hasHardPageBreakBefore(nextBlock)) return null;
@@ -303,12 +253,7 @@ function getFollowingMinimumHeight(
   if (nextBlock.type === "text") {
     const nextPlan = getTextPlan
       ? getTextPlan(nextBlock, currentBlock.tag === "p")
-      : createTextLayoutPlan(
-          nextBlock,
-          theme,
-          safeWidth,
-          currentBlock.tag === "p",
-        );
+      : createTextLayoutPlan(nextBlock, theme, safeWidth, currentBlock.tag === "p");
     const lineCount = nextPlan.lines.length;
     if (lineCount === 0) return 0;
     const gap = getResolvedCollapsedBlockGap(
@@ -323,23 +268,13 @@ function getFollowingMinimumHeight(
     // orphan. A longer one needs room for two.
     const openingLines = lineCount <= 3 ? lineCount : 2;
     return (
-      getGapOnLineGrid(
-        safeHeight - remainingAfterBlock,
-        gap,
-        nextPlan.lineHeight,
-        theme,
-      ) +
+      getGapOnLineGrid(safeHeight - remainingAfterBlock, gap, nextPlan.lineHeight, theme) +
       openingLines * nextPlan.lineHeight
     );
   }
 
   if (nextBlock.type === "image") {
-    const gap = getCollapsedBlockGap(
-      currentBlock.tag,
-      "image",
-      theme,
-      currentSpacingBelow,
-    );
+    const gap = getCollapsedBlockGap(currentBlock.tag, "image", theme, currentSpacingBelow);
     const fittedImage = fitImageToBounds(
       nextBlock.intrinsicWidth,
       nextBlock.intrinsicHeight,
@@ -350,12 +285,7 @@ function getFollowingMinimumHeight(
   }
 
   if (nextBlock.type === "table") {
-    const gap = getCollapsedBlockGap(
-      currentBlock.tag,
-      "table",
-      theme,
-      currentSpacingBelow,
-    );
+    const gap = getCollapsedBlockGap(currentBlock.tag, "table", theme, currentSpacingBelow);
     // As the table itself will decide where it starts.
     return Math.min(
       safeHeight,
@@ -390,11 +320,7 @@ function getGapOnLineGrid(
   return top - usedHeight;
 }
 
-function getLinesWithoutWidowOrOrphan(
-  fit: number,
-  lineIndex: number,
-  lineCount: number,
-): number {
+function getLinesWithoutWidowOrOrphan(fit: number, lineIndex: number, lineCount: number): number {
   const remaining = lineCount - lineIndex;
   let count = Math.min(fit, remaining);
   if (remaining - count === 1) count -= 1;
@@ -530,8 +456,7 @@ export function layoutPages(
   while (lastContentIndex >= 0) {
     const block = preparedBlocks[lastContentIndex];
     const isContent =
-      block?.type !== "page-break" &&
-      !(block?.type === "spacer" && block.kind === "blank-line");
+      block?.type !== "page-break" && !(block?.type === "spacer" && block.kind === "blank-line");
     if (isContent) break;
     lastContentIndex--;
   }
@@ -575,8 +500,7 @@ export function layoutPages(
 
     if (block.type === "table") {
       const plan = getTablePlan(block);
-      blockIndex =
-        collectTableCells(block, preparedBlocks, blockIndex).nextIndex - 1;
+      blockIndex = collectTableCells(block, preparedBlocks, blockIndex).nextIndex - 1;
       if (plan.rows.length === 0) continue;
       for (const row of plan.rows)
         for (const cell of row.cells) totalLineCount += cell.lines.length;
@@ -584,12 +508,7 @@ export function layoutPages(
       let gap =
         current.slices.length === 0
           ? 0
-          : getCollapsedBlockGap(
-              previousBlockKind,
-              "table",
-              theme,
-              prevMarginBelow,
-            );
+          : getCollapsedBlockGap(previousBlockKind, "table", theme, prevMarginBelow);
       // As with images: when the table's start does not fit, it starts the
       // next page and the gap above it is dropped there.
       const startHeight = Math.min(
@@ -599,10 +518,7 @@ export function layoutPages(
           pageHeight: safeHeight,
         }),
       );
-      if (
-        current.slices.length > 0 &&
-        gap + startHeight > safeHeight - current.usedHeight
-      ) {
+      if (current.slices.length > 0 && gap + startHeight > safeHeight - current.usedHeight) {
         pushPage();
         gap = 0;
       }
@@ -623,12 +539,7 @@ export function layoutPages(
 
     if (block.type === "image") {
       const spacing = getBlockSpacing("image", theme);
-      const gap = getCollapsedBlockGap(
-        previousBlockKind,
-        "image",
-        theme,
-        prevMarginBelow,
-      );
+      const gap = getCollapsedBlockGap(previousBlockKind, "image", theme, prevMarginBelow);
       const fittedImage = fitImageToBounds(
         block.intrinsicWidth,
         block.intrinsicHeight,
@@ -684,8 +595,7 @@ export function layoutPages(
       textBlock,
       previousBlock?.type === "text" && previousBlock.tag === "p",
     );
-    const { lines, renderMode, lineHeight, spacing, insets, textAlign } =
-      textPlan;
+    const { lines, renderMode, lineHeight, spacing, insets, textAlign } = textPlan;
     totalLineCount += lines.length;
 
     if (lines.length === 0) {
@@ -723,12 +633,7 @@ export function layoutPages(
             getTablePlan,
             availableBeforeBlock - effectiveGap - blockHeight,
             (nextTextBlock, followsParagraph) => {
-              const plan = createTextLayoutPlan(
-                nextTextBlock,
-                theme,
-                safeWidth,
-                followsParagraph,
-              );
+              const plan = createTextLayoutPlan(nextTextBlock, theme, safeWidth, followsParagraph);
               lookaheadPlan = {
                 block: nextTextBlock,
                 followsParagraph,
@@ -802,18 +707,12 @@ export function layoutPages(
         type: "text",
         blockId: textBlock.id,
         tag: textBlock.tag,
-        ...(textBlock.publisherStyle
-          ? { publisherStyle: textBlock.publisherStyle }
-          : {}),
+        ...(textBlock.publisherStyle ? { publisherStyle: textBlock.publisherStyle } : {}),
         lineHeight,
         textAlign,
         renderMode,
-        ...(!insets.drawnByCss && insets.left > 0
-          ? { marginLeftPx: insets.left }
-          : {}),
-        ...(!insets.drawnByCss && insets.right > 0
-          ? { marginRightPx: insets.right }
-          : {}),
+        ...(!insets.drawnByCss && insets.left > 0 ? { marginLeftPx: insets.left } : {}),
+        ...(!insets.drawnByCss && insets.right > 0 ? { marginRightPx: insets.right } : {}),
         lines: sliceLines,
       });
       current.usedHeight += take * lineHeight;

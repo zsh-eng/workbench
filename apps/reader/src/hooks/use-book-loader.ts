@@ -48,10 +48,8 @@ function useBook(bookId: string | undefined) {
       if (!bookId) {
         throw new Error("No book ID provided");
       }
-      const book = await withReaderTraceSpan(
-        "book-metadata-read",
-        "storage",
-        () => getBook(bookId),
+      const book = await withReaderTraceSpan("book-metadata-read", "storage", () =>
+        getBook(bookId),
       );
       if (!book) {
         throw new Error("Book not found");

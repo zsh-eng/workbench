@@ -2,11 +2,7 @@
  * Hook for managing reading status for a single book
  */
 
-import {
-  getReadingStatus,
-  setReadingStatus,
-  type ReadingStatus,
-} from "@/lib/db";
+import { getReadingStatus, setReadingStatus, type ReadingStatus } from "@/lib/db";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { bookKeys } from "./use-book-loader";
 

@@ -7,19 +7,8 @@ import {
 } from "@/lib/reader-performance-trace";
 import { ensurePublisherFontsReadyFromBlocks } from "@/lib/pagination-v2/shared/publisher-fonts";
 import type { Highlight } from "@/types/highlight";
-import {
-  useQuery,
-  useQueryClient,
-  type NotifyOnChangeProps,
-} from "@tanstack/react-query";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useQuery, useQueryClient, type NotifyOnChangeProps } from "@tanstack/react-query";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   buildHighlightSignature,
   buildHighlightsBySpineItemId,
@@ -50,11 +39,9 @@ const MAX_RECORDED_CHAPTER_ARTIFACT_YIELDS = 12;
 
 function scheduleArtifactTaskProbe(initialChapterIndex: number): void {
   const scheduledAtMs = performance.now();
-  const probeSpan = startReaderTraceSpan(
-    "chapter-artifacts-event-loop-probe",
-    "processing",
-    { initialChapterIndex },
-  );
+  const probeSpan = startReaderTraceSpan("chapter-artifacts-event-loop-probe", "processing", {
+    initialChapterIndex,
+  });
   window.setTimeout(() => {
     endReaderTraceSpan(probeSpan, {
       taskDelayMs: Math.round((performance.now() - scheduledAtMs) * 10) / 10,
@@ -82,17 +69,10 @@ export function useReaderBodyCacheQuery(
   return useQuery(readerBodyCacheQueryOptions(options));
 }
 
-type NotifyOnChangePropsValue = Exclude<
-  NotifyOnChangeProps,
-  (...args: never[]) => unknown
->;
+type NotifyOnChangePropsValue = Exclude<NotifyOnChangeProps, (...args: never[]) => unknown>;
 
 const SETTLED_CHECKPOINT_PROPS: NotifyOnChangePropsValue = [];
-const INITIAL_CHECKPOINT_PROPS: NotifyOnChangePropsValue = [
-  "data",
-  "isSuccess",
-  "status",
-];
+const INITIAL_CHECKPOINT_PROPS: NotifyOnChangePropsValue = ["data", "isSuccess", "status"];
 
 export function useReaderCheckpointQuery(
   bookId: string | undefined,
@@ -118,11 +98,7 @@ export function useReaderCheckpointQuery(
   });
 
   useLayoutEffect(() => {
-    if (
-      freezeAfterSuccess &&
-      bookId &&
-      (query.status === "success" || query.status === "error")
-    ) {
+    if (freezeAfterSuccess && bookId && (query.status === "success" || query.status === "error")) {
       settledBookIdRef.current = bookId;
     } else {
       settledBookIdRef.current = null;
@@ -157,15 +133,9 @@ function areCheckpointsEqual(
 }
 
 function shareCheckpointsData(oldData: unknown, newData: unknown): unknown {
-  const oldCheckpoints = (oldData as ReaderCheckpointsData | undefined)
-    ?.checkpoints;
-  const newCheckpoints = (newData as ReaderCheckpointsData | undefined)
-    ?.checkpoints;
-  if (
-    oldCheckpoints &&
-    newCheckpoints &&
-    areCheckpointsEqual(oldCheckpoints, newCheckpoints)
-  ) {
+  const oldCheckpoints = (oldData as ReaderCheckpointsData | undefined)?.checkpoints;
+  const newCheckpoints = (newData as ReaderCheckpointsData | undefined)?.checkpoints;
+  if (oldCheckpoints && newCheckpoints && areCheckpointsEqual(oldCheckpoints, newCheckpoints)) {
     return oldData;
   }
   return newData;
@@ -211,9 +181,7 @@ export type ReaderChapterArtifactEvent =
       artifact: ReaderDecoratedChapterArtifact;
     };
 
-export type ReaderChapterArtifactSubscriber = (
-  event: ReaderChapterArtifactEvent,
-) => void;
+export type ReaderChapterArtifactSubscriber = (event: ReaderChapterArtifactEvent) => void;
 
 export interface ReaderChapterArtifactsLoader {
   getChapterBlocks: (chapterIndex: number) => ParsedChapterBlocks | null;
@@ -252,9 +220,7 @@ export function useReaderChapterArtifactsLoader(options: {
     matchPublisherBodyTextSize,
   } = options;
   const queryClient = useQueryClient();
-  const artifactsByChapterRef = useRef<
-    Map<number, ReaderDecoratedChapterArtifact>
-  >(new Map());
+  const artifactsByChapterRef = useRef<Map<number, ReaderDecoratedChapterArtifact>>(new Map());
   const signaturesByChapterRef = useRef<Map<number, string>>(new Map());
   const listenersRef = useRef<Set<ReaderChapterArtifactSubscriber>>(new Set());
   const backgroundLoadAllowedRef = useRef(false);
@@ -295,13 +261,7 @@ export function useReaderChapterArtifactsLoader(options: {
       activeBookIdRef.current = bookId;
     }
 
-    if (
-      !enabled ||
-      !bookId ||
-      !sourceFileId ||
-      !baseContentByChapter ||
-      !initialLocation
-    ) {
+    if (!enabled || !bookId || !sourceFileId || !baseContentByChapter || !initialLocation) {
       return;
     }
 
@@ -312,8 +272,7 @@ export function useReaderChapterArtifactsLoader(options: {
     const baseContent = baseContentByChapter.get(chapterIndex);
     if (!chapter || !baseContent) return;
 
-    const chapterHighlights =
-      highlightsBySpineItemId.get(chapter.spineItemId) ?? [];
+    const chapterHighlights = highlightsBySpineItemId.get(chapter.spineItemId) ?? [];
     const highlightSignature = buildHighlightSignature(chapterHighlights);
     const artifactSignature = getReaderChapterArtifactSignature({
       highlightSignature,
@@ -358,13 +317,7 @@ export function useReaderChapterArtifactsLoader(options: {
   ]);
 
   useEffect(() => {
-    if (
-      !enabled ||
-      !bookId ||
-      !sourceFileId ||
-      !baseContentByChapter ||
-      !initialLocation
-    ) {
+    if (!enabled || !bookId || !sourceFileId || !baseContentByChapter || !initialLocation) {
       return;
     }
 
@@ -381,16 +334,12 @@ export function useReaderChapterArtifactsLoader(options: {
         resolvedInitialLocation.chapterIndex,
       );
       const firstChapterIndex = chapterLoadOrder[0];
-      const allArtifactsSpan = startReaderTraceSpan(
-        "chapter-artifacts-load",
-        "processing",
-        { chapterCount: chapterLoadOrder.length },
-      );
-      const firstArtifactSpan = startReaderTraceSpan(
-        "initial-chapter-artifact",
-        "processing",
-        { chapterIndex: firstChapterIndex ?? 0 },
-      );
+      const allArtifactsSpan = startReaderTraceSpan("chapter-artifacts-load", "processing", {
+        chapterCount: chapterLoadOrder.length,
+      });
+      const firstArtifactSpan = startReaderTraceSpan("initial-chapter-artifact", "processing", {
+        chapterIndex: firstChapterIndex ?? 0,
+      });
       let firstArtifactEnded = false;
       let cachedArtifactCount = 0;
       let builtArtifactCount = 0;
@@ -401,28 +350,20 @@ export function useReaderChapterArtifactsLoader(options: {
       let totalTaskYieldWaitMs = 0;
       let revealGateWaitMs = 0;
 
-      const endFirstArtifact = (
-        details: Record<string, string | number | boolean>,
-      ) => {
+      const endFirstArtifact = (details: Record<string, string | number | boolean>) => {
         if (firstArtifactEnded) return;
         firstArtifactEnded = true;
         endReaderTraceSpan(firstArtifactSpan, details);
       };
 
       try {
-        for (
-          let loadIndex = 0;
-          loadIndex < chapterLoadOrder.length;
-          loadIndex += 1
-        ) {
+        for (let loadIndex = 0; loadIndex < chapterLoadOrder.length; loadIndex += 1) {
           const chapterIndex = chapterLoadOrder[loadIndex]!;
           if (loadIndex === 1) {
             const gateStartedAtMs = performance.now();
-            const gateSpan = startReaderTraceSpan(
-              "chapter-artifacts-reveal-gate",
-              "processing",
-              { afterChapterIndex: firstChapterIndex ?? 0 },
-            );
+            const gateSpan = startReaderTraceSpan("chapter-artifacts-reveal-gate", "processing", {
+              afterChapterIndex: firstChapterIndex ?? 0,
+            });
             await waitForBackgroundLoad();
             if (cancelled) return;
             revealGateWaitMs = performance.now() - gateStartedAtMs;
@@ -432,22 +373,16 @@ export function useReaderChapterArtifactsLoader(options: {
             taskSliceStartedAtMs = performance.now();
           } else if (
             loadIndex > 1 &&
-            performance.now() - taskSliceStartedAtMs >=
-              CHAPTER_ARTIFACT_TASK_BUDGET_MS
+            performance.now() - taskSliceStartedAtMs >= CHAPTER_ARTIFACT_TASK_BUDGET_MS
           ) {
             const taskSliceMs = performance.now() - taskSliceStartedAtMs;
             maxTaskSliceMs = Math.max(maxTaskSliceMs, taskSliceMs);
-            const shouldRecordYield =
-              recordedTaskYieldCount < MAX_RECORDED_CHAPTER_ARTIFACT_YIELDS;
+            const shouldRecordYield = recordedTaskYieldCount < MAX_RECORDED_CHAPTER_ARTIFACT_YIELDS;
             const yieldSpan = shouldRecordYield
-              ? startReaderTraceSpan(
-                  "chapter-artifacts-task-yield",
-                  "processing",
-                  {
-                    afterChapterIndex: chapterLoadOrder[loadIndex - 1]!,
-                    taskSliceMs: Math.round(taskSliceMs * 10) / 10,
-                  },
-                )
+              ? startReaderTraceSpan("chapter-artifacts-task-yield", "processing", {
+                  afterChapterIndex: chapterLoadOrder[loadIndex - 1]!,
+                  taskSliceMs: Math.round(taskSliceMs * 10) / 10,
+                })
               : null;
             const yieldStartedAtMs = performance.now();
             await yieldToMainThreadTask();
@@ -466,8 +401,7 @@ export function useReaderChapterArtifactsLoader(options: {
 
           const chapter = chapterEntries[chapterIndex]!;
           const baseContent = resolvedBaseContentByChapter.get(chapterIndex)!;
-          const chapterHighlights =
-            highlightsBySpineItemId.get(chapter.spineItemId) ?? [];
+          const chapterHighlights = highlightsBySpineItemId.get(chapter.spineItemId) ?? [];
           const highlightSignature = buildHighlightSignature(chapterHighlights);
           const artifactSignature = getReaderChapterArtifactSignature({
             highlightSignature,
@@ -476,10 +410,8 @@ export function useReaderChapterArtifactsLoader(options: {
             publisherBodyFontScale: baseContent.publisherBodyFontScale,
             tables: baseContent.tables,
           });
-          const previousSignature =
-            signaturesByChapterRef.current.get(chapterIndex);
-          const previousArtifact =
-            artifactsByChapterRef.current.get(chapterIndex);
+          const previousSignature = signaturesByChapterRef.current.get(chapterIndex);
+          const previousArtifact = artifactsByChapterRef.current.get(chapterIndex);
 
           if (previousArtifact && previousSignature === artifactSignature) {
             if (chapterIndex === firstChapterIndex) {
@@ -498,17 +430,14 @@ export function useReaderChapterArtifactsLoader(options: {
             matchPublisherBodyTextSize,
           });
           const cachedArtifact = queryClient.getQueryData(query.queryKey);
-          const artifact =
-            cachedArtifact ?? (await queryClient.ensureQueryData(query));
+          const artifact = cachedArtifact ?? (await queryClient.ensureQueryData(query));
           if (cancelled) return;
 
           if (cachedArtifact) cachedArtifactCount += 1;
           else builtArtifactCount += 1;
 
-          const currentSignature =
-            signaturesByChapterRef.current.get(chapterIndex);
-          const currentArtifact =
-            artifactsByChapterRef.current.get(chapterIndex);
+          const currentSignature = signaturesByChapterRef.current.get(chapterIndex);
+          const currentArtifact = artifactsByChapterRef.current.get(chapterIndex);
 
           if (currentArtifact && currentSignature === artifactSignature) {
             if (chapterIndex === firstChapterIndex) {
@@ -547,10 +476,7 @@ export function useReaderChapterArtifactsLoader(options: {
             notify({ kind: "updated", chapterIndex, artifact });
           }
         }
-        maxTaskSliceMs = Math.max(
-          maxTaskSliceMs,
-          performance.now() - taskSliceStartedAtMs,
-        );
+        maxTaskSliceMs = Math.max(maxTaskSliceMs, performance.now() - taskSliceStartedAtMs);
         endFirstArtifact({ cache: "not-loaded" });
         endReaderTraceSpan(allArtifactsSpan, {
           cachedArtifactCount,

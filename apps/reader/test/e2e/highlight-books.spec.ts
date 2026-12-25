@@ -12,25 +12,17 @@ test.beforeEach(async ({ page }) => {
   await page.reload();
   await page.getByRole("link", { name: "Highlights", exact: true }).tap();
   // Both headers contain Search while the Library fades out.
-  await expect(
-    page.getByRole("heading", { name: "Highlights", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Search", exact: true }),
-  ).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Highlights", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Search", exact: true })).toHaveCount(1);
 });
 
-test("the book cover stays below the pinned header when scrolling", async ({
-  page,
-}) => {
+test("the book cover stays below the pinned header when scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 400 });
   await page.locator("[data-book]").first().tap();
   const cover = page.getByRole("button", { name: "Open Walden", exact: true });
   await expect(cover).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 195));
-  await expect
-    .poll(() => page.evaluate(() => window.scrollY))
-    .toBeGreaterThan(165);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(165);
   const header = page
     .locator("header")
     .filter({ has: page.getByRole("button", { name: "Books", exact: true }) });
@@ -40,9 +32,7 @@ test("the book cover stays below the pinned header when scrolling", async ({
     .toBeGreaterThanOrEqual(box.y + box.height);
 });
 
-test("Books opens one notebook and returns to the selected row", async ({
-  page,
-}) => {
+test("Books opens one notebook and returns to the selected row", async ({ page }) => {
   const list = page.getByRole("list", {
     name: "Books with highlights and notes",
   });
@@ -53,9 +43,7 @@ test("Books opens one notebook and returns to the selected row", async ({
   await expect(rows.first()).toContainText("4 passages");
   await rows.first().tap();
   await expect(page).toHaveURL(/book=.+/);
-  await expect(
-    page.getByRole("button", { name: "Books", exact: true }),
-  ).toBeFocused();
+  await expect(page.getByRole("button", { name: "Books", exact: true })).toBeFocused();
   await expect(page.getByRole("button", { name: /^Open at:/ })).toHaveCount(4);
   await expect(page.getByText("Call me Ishmael.")).toHaveCount(0);
   await page.getByRole("button", { name: "Notes", exact: true }).tap();
@@ -64,9 +52,7 @@ test("Books opens one notebook and returns to the selected row", async ({
   await expect(rows).toHaveCount(3);
   await expect(rows.first()).toBeFocused();
   await rows.last().tap();
-  await expect(
-    page.getByRole("button", { name: "Open at: Call me Ishmael." }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open at: Call me Ishmael." })).toBeVisible();
   await page.goBack();
   await expect(rows.last()).toBeFocused();
 });

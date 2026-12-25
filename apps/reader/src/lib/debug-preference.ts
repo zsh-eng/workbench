@@ -39,8 +39,7 @@ export function subscribeDebugPreference(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
-    if (listeners.size === 0)
-      window.removeEventListener("storage", handleStorage);
+    if (listeners.size === 0) window.removeEventListener("storage", handleStorage);
   };
 }
 
@@ -54,9 +53,5 @@ export function setDebugEnabled(enabled: boolean): void {
 }
 
 export function useDebugEnabled(): boolean {
-  return useSyncExternalStore(
-    subscribeDebugPreference,
-    getDebugEnabled,
-    getDebugEnabled,
-  );
+  return useSyncExternalStore(subscribeDebugPreference, getDebugEnabled, getDebugEnabled);
 }

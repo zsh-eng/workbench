@@ -53,9 +53,7 @@ export function toneWash(tone: StudioTone): string {
 export function useIsDarkAppearance(): boolean {
   const { settings } = useReaderSettings();
   return (
-    settings.theme === "dark" ||
-    settings.theme === "night" ||
-    settings.theme === "flexoki-dark"
+    settings.theme === "dark" || settings.theme === "night" || settings.theme === "flexoki-dark"
   );
 }
 
@@ -87,8 +85,7 @@ export function StageSurface({
       {...props}
       className={cn(themeClass, "bg-background text-foreground", className)}
       style={{
-        colorScheme:
-          tone === "night" || (tone === "paper" && isDark) ? "dark" : undefined,
+        colorScheme: tone === "night" || (tone === "paper" && isDark) ? "dark" : undefined,
         ...props.style,
       }}
     >
@@ -103,10 +100,7 @@ export interface ElementSize {
 }
 
 /** Observes an element's content box. Returns zero until the first measure. */
-export function useElementSize<T extends HTMLElement>(): [
-  (node: T | null) => void,
-  ElementSize,
-] {
+export function useElementSize<T extends HTMLElement>(): [(node: T | null) => void, ElementSize] {
   const [size, setSize] = useState<ElementSize>({ width: 0, height: 0 });
   const observerRef = useRef<ResizeObserver | null>(null);
 
@@ -117,9 +111,7 @@ export function useElementSize<T extends HTMLElement>(): [
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       setSize((current) =>
-        current.width === width && current.height === height
-          ? current
-          : { width, height },
+        current.width === width && current.height === height ? current : { width, height },
       );
     });
     observer.observe(node);
@@ -167,10 +159,7 @@ export function TypographicCover({
         containerType: "inline-size",
       }}
     >
-      <span
-        aria-hidden="true"
-        className="absolute inset-y-0 left-0 w-[5%] bg-black/10"
-      />
+      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[5%] bg-black/10" />
       <span
         className="xp-serif block font-medium leading-[0.95] tracking-tight text-balance"
         style={{ fontSize: compact ? "7px" : "clamp(9px, 15cqi, 34px)" }}
@@ -178,10 +167,7 @@ export function TypographicCover({
         {book.title}
       </span>
       {!compact && (
-        <span
-          className="xp-smcp block opacity-75"
-          style={{ fontSize: "clamp(6px, 7.5cqi, 13px)" }}
-        >
+        <span className="xp-smcp block opacity-75" style={{ fontSize: "clamp(6px, 7.5cqi, 13px)" }}>
           {book.author}
         </span>
       )}

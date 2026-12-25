@@ -11,10 +11,7 @@ import { deferred, FakeClock, FakeNetwork } from "./helpers";
 
 function setup() {
   const clock = new FakeClock();
-  const runs = new Map<
-    string,
-    { context: JobContext; done: ReturnType<typeof deferred<void>> }
-  >();
+  const runs = new Map<string, { context: JobContext; done: ReturnType<typeof deferred<void>> }>();
   const manager = createActivityManager({
     kinds: {
       book: {
@@ -69,15 +66,11 @@ describe("what shows", () => {
   test("a failure stays until you retry or dismiss it, and needs you", async () => {
     const { clock, runs, manager, summary } = setup();
     manager.start("book", "emma", { id: "emma" });
-    runs
-      .get("emma")!
-      .done.reject(Object.assign(new Error("Unauthorized"), { status: 401 }));
+    runs.get("emma")!.done.reject(Object.assign(new Error("Unauthorized"), { status: 401 }));
     await clock.advance(60_000);
     expect(summary().shown.map((job) => job.state)).toEqual(["failed"]);
     expect(summary().attention).toBe(true);
-    expect(describeJob(summary().shown[0]!, clock.time)).toBe(
-      "Sign in to download",
-    );
+    expect(describeJob(summary().shown[0]!, clock.time)).toBe("Sign in to download");
     manager.dismiss("emma");
     expect(summary().shown).toHaveLength(0);
   });
@@ -90,18 +83,14 @@ describe("what shows", () => {
     runs.get("b")!.context.progress({ bytes: 0, totalBytes: 100 });
     await clock.advance(600);
     expect(summary().fraction).toBe(0.25);
-    expect(describeJob(manager.get("a")!, clock.time)).toBe(
-      "In progress · 50 of 100 B",
-    );
+    expect(describeJob(manager.get("a")!, clock.time)).toBe("In progress · 50 of 100 B");
     runs.get("a")!.context.progress({
       phase: "downloading",
       bytes: 2_100_000,
       totalBytes: 4_600_000,
     });
     await clock.advance(100);
-    expect(describeJob(manager.get("a")!, clock.time)).toBe(
-      "Downloading · 2.1 of 4.6 MB",
-    );
+    expect(describeJob(manager.get("a")!, clock.time)).toBe("Downloading · 2.1 of 4.6 MB");
   });
 });
 
@@ -176,26 +165,20 @@ describe("sync, as a tracked job", () => {
   });
 
   test("a restore on a new device shows, because you are waiting for it", () => {
-    expect(syncSource({ running: true, restoring: true }).read()).toMatchObject(
-      {
-        state: "running",
-        origin: "user",
-        title: "Restoring your library",
-      },
-    );
+    expect(syncSource({ running: true, restoring: true }).read()).toMatchObject({
+      state: "running",
+      origin: "user",
+      title: "Restoring your library",
+    });
   });
 
   test("changes held offline wait quietly; held by a sign-out they need you", () => {
-    expect(
-      syncSource({ connection: "offline", pending: 3 }).read(),
-    ).toMatchObject({
+    expect(syncSource({ connection: "offline", pending: 3 }).read()).toMatchObject({
       state: "waiting",
       waitingFor: "network",
       detail: "3 changes saved on this device",
     });
-    expect(
-      syncSource({ auth: { status: "expired" }, pending: 1 }).read(),
-    ).toMatchObject({
+    expect(syncSource({ auth: { status: "expired" }, pending: 1 }).read()).toMatchObject({
       state: "waiting",
       waitingFor: "sign-in",
       attention: true,

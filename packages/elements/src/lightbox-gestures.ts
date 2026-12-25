@@ -6,8 +6,7 @@ const midpoint = (a: Point, b: Point) => ({
   x: (a.x + b.x) / 2,
   y: (a.y + b.y) / 2,
 });
-const clamp = (n: number, limit: number) =>
-  Math.max(-limit, Math.min(limit, n));
+const clamp = (n: number, limit: number) => Math.max(-limit, Math.min(limit, n));
 export const MAX_ZOOM = 8;
 
 /** Coordinates are CSS pixels relative to the centre of the fitted image.
@@ -66,13 +65,7 @@ export function bindImageGestures(
     offset = { x: clamp(next.x, dx), y: clamp(next.y, dy) };
     image.style.transitionDuration = animated ? "" : "0s";
     image.style.transform =
-      "translate3d(" +
-      offset.x +
-      "px," +
-      offset.y +
-      "px,0) scale(" +
-      scale +
-      ")";
+      "translate3d(" + offset.x + "px," + offset.y + "px,0) scale(" + scale + ")";
   }
 
   // Keep the same point of the image under the fingers as they spread and move.
@@ -166,8 +159,7 @@ export function bindImageGestures(
   }
 
   function end(event: PointerEvent) {
-    if (!pointers.delete(event.pointerId) || pointers.size || motion.closing)
-      return;
+    if (!pointers.delete(event.pointerId) || pointers.size || motion.closing) return;
     const released = event.type === "pointerup";
     if (!released) dragged = true;
     if (!start || !axis) {
@@ -178,22 +170,14 @@ export function bindImageGestures(
     const finish = position(event);
     const delta = axis === "vertical" ? finish.y - start.y : finish.x - start.x;
     const speed = event.timeStamp - sample.at < 75 ? velocity : 0;
-    const flick =
-      Math.abs(delta) > 18 && Math.abs(speed) > 0.65 && delta * speed > 0;
+    const flick = Math.abs(delta) > 18 && Math.abs(speed) > 0.65 && delta * speed > 0;
     if (axis === "vertical") {
-      if (
-        released &&
-        (Math.abs(delta) > Math.min(116, box.height * 0.22) || flick)
-      )
+      if (released && (Math.abs(delta) > Math.min(116, box.height * 0.22) || flick))
         motion.close(image);
       else motion.restore(image);
     } else {
       const by = -Math.sign(delta);
-      if (
-        released &&
-        page?.canStep(by) &&
-        (Math.abs(delta) > box.width * 0.24 || flick)
-      )
+      if (released && page?.canStep(by) && (Math.abs(delta) > box.width * 0.24 || flick))
         step(by, speed);
       else motion.settleTrack(x, speed);
     }
@@ -219,11 +203,7 @@ export function bindImageGestures(
       if (event.detail === 1) zoom(scale > 1 ? 1 : 2.5, point);
       return;
     }
-    if (
-      lastTap &&
-      event.timeStamp - lastTap.at < 350 &&
-      distance(lastTap.point, point) < 32
-    ) {
+    if (lastTap && event.timeStamp - lastTap.at < 350 && distance(lastTap.point, point) < 32) {
       zoom(scale > 1 ? 1 : 2.5, point);
       lastTap = undefined;
     } else lastTap = { at: event.timeStamp, point };
@@ -232,11 +212,7 @@ export function bindImageGestures(
   function wheel(event: WheelEvent) {
     event.preventDefault();
     if (motion.closing) return;
-    if (
-      !event.ctrlKey &&
-      scale === 1 &&
-      Math.abs(event.deltaX) > Math.abs(event.deltaY)
-    ) {
+    if (!event.ctrlKey && scale === 1 && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
       const by = motion.wheelStep(event.deltaX, event.timeStamp);
       if (by) step(by);
       return;

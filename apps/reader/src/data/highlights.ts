@@ -1,26 +1,17 @@
 /** Highlight persistence, including timestamp normalization for stored rows. */
 import type { SyncV2Highlight as StoredHighlight } from "@/lib/sync-v2/db";
-import {
-  optionalTimestampMs,
-  toTimestampMs,
-  type TimestampInput,
-} from "@/lib/timestamps";
+import { optionalTimestampMs, toTimestampMs, type TimestampInput } from "@/lib/timestamps";
 import type { Highlight } from "@/types/highlight";
 import { db, isNotDeleted } from "./database";
 
 export type { Highlight };
 
-type LegacyStoredHighlight = Omit<
-  StoredHighlight,
-  "createdAt" | "updatedAt"
-> & {
+type LegacyStoredHighlight = Omit<StoredHighlight, "createdAt" | "updatedAt"> & {
   createdAt: TimestampInput;
   updatedAt?: TimestampInput;
 };
 
-function normalizeHighlightTimestamps(
-  highlight: StoredHighlight,
-): StoredHighlight {
+function normalizeHighlightTimestamps(highlight: StoredHighlight): StoredHighlight {
   const legacyHighlight = highlight as LegacyStoredHighlight;
   const updatedAt = optionalTimestampMs(legacyHighlight.updatedAt);
 
@@ -42,10 +33,7 @@ function liveHighlights(rows: StoredHighlight[]): Highlight[] {
 }
 
 export async function getBookHighlights(bookId: string): Promise<Highlight[]> {
-  const highlights = await db.highlights
-    .where("bookId")
-    .equals(bookId)
-    .toArray();
+  const highlights = await db.highlights.where("bookId").equals(bookId).toArray();
   return liveHighlights(highlights);
 }
 
@@ -75,10 +63,7 @@ export async function restoreHighlight(id: string): Promise<void> {
 /** Read and write in one transaction: a delete that lands between them,
  * here or through sync, would otherwise be undone by the edit.
  */
-export async function updateHighlight(
-  id: string,
-  changes: Partial<Highlight>,
-): Promise<void> {
+export async function updateHighlight(id: string, changes: Partial<Highlight>): Promise<void> {
   await db.transaction("rw", db.highlights, async () => {
     const highlight = await db.highlights.get(id);
     if (!highlight || isNotDeleted(highlight) === false) return;

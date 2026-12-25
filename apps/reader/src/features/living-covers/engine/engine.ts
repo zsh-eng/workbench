@@ -1,12 +1,7 @@
 import type { CoverScene } from "../scene";
 import { fetchSceneFile } from "../scene-registry";
 import { BookRenderer, type BookTextures, type FrameParams } from "./renderer";
-import {
-  readDragTilt,
-  readTilt,
-  setSimulatedTilt,
-  subscribeTilt,
-} from "./tilt";
+import { readDragTilt, readTilt, setSimulatedTilt, subscribeTilt } from "./tilt";
 
 /**
  * The living-cover engine.
@@ -70,9 +65,7 @@ const TURN = (18 * Math.PI) / 180;
 const STILL_TIME = 2.2;
 
 const reducedMotionQuery =
-  typeof window === "undefined"
-    ? null
-    : window.matchMedia("(prefers-reduced-motion: reduce)");
+  typeof window === "undefined" ? null : window.matchMedia("(prefers-reduced-motion: reduce)");
 
 function prefersReducedMotion() {
   return reducedMotionQuery?.matches ?? false;
@@ -115,9 +108,7 @@ function push(list: number[], value: number, limit: number) {
  * context later costs little. Scene maps keep their exact values.
  */
 async function loadImage(url: string, scene: boolean): Promise<TexImageSource> {
-  const blob = scene
-    ? await (await fetchSceneFile(url)).blob()
-    : await (await fetch(url)).blob();
+  const blob = scene ? await (await fetchSceneFile(url)).blob() : await (await fetch(url)).blob();
   if (typeof createImageBitmap === "function") {
     try {
       return await createImageBitmap(blob, {
@@ -212,9 +203,7 @@ class Engine {
     this.observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          const view = [...this.views].find(
-            (item) => item.options.slot === entry.target,
-          );
+          const view = [...this.views].find((item) => item.options.slot === entry.target);
           if (!view) continue;
           view.visible = entry.isIntersecting;
           if (view.visible) this.schedule(view);
@@ -244,10 +233,7 @@ class Engine {
       try {
         const probe = document.createElement("canvas");
         this.webglAvailable = Boolean(probe.getContext("webgl2"));
-        probe
-          .getContext("webgl2")
-          ?.getExtension("WEBGL_lose_context")
-          ?.loseContext();
+        probe.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
       } catch {
         this.webglAvailable = false;
       }
@@ -357,11 +343,8 @@ class Engine {
 
   private frame(now: number) {
     this.frameRequested = false;
-    const dt = this.lastFrame
-      ? Math.min((now - this.lastFrame) / 1000, 0.1)
-      : 1 / 60;
-    if (this.lastFrame && stats.animating)
-      push(stats.frameGaps, now - this.lastFrame, 240);
+    const dt = this.lastFrame ? Math.min((now - this.lastFrame) / 1000, 0.1) : 1 / 60;
+    if (this.lastFrame && stats.animating) push(stats.frameGaps, now - this.lastFrame, 240);
     this.lastFrame = now;
     stats.frames++;
 
@@ -372,8 +355,7 @@ class Engine {
     this.tilt.x += (target.x - this.tilt.x) * follow;
     this.tilt.y += (target.y - this.tilt.y) * follow;
     const settling =
-      Math.abs(target.x - this.tilt.x) > 0.001 ||
-      Math.abs(target.y - this.tilt.y) > 0.001;
+      Math.abs(target.x - this.tilt.x) > 0.001 || Math.abs(target.y - this.tilt.y) > 0.001;
 
     let alive = false;
     let uploaded = false;
@@ -409,8 +391,7 @@ class Engine {
       ]);
       // Still covers draw only on change. Life in a grid draws at half rate;
       // a hero book draws every frame.
-      const lifeFrame =
-        living && (view.options.mode === "hero" || stats.frames % 2 === 0);
+      const lifeFrame = living && (view.options.mode === "hero" || stats.frames % 2 === 0);
       if (key === view.lastKey && !lifeFrame) continue;
       view.lastKey = key;
       const start = performance.now();
@@ -424,11 +405,7 @@ class Engine {
     else this.lastFrame = 0;
   }
 
-  private params(
-    view: LivingView,
-    reduced: boolean,
-    seconds: number,
-  ): FrameParams | null {
+  private params(view: LivingView, reduced: boolean, seconds: number): FrameParams | null {
     const { slot, scene, mode, fit, pages, host } = view.options;
     const rect = slot.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return null;
@@ -456,8 +433,7 @@ class Engine {
       }
     }
 
-    const thickness =
-      rect.width * Math.max(0.035, Math.min(0.2, pages * 0.00034));
+    const thickness = rect.width * Math.max(0.035, Math.min(0.2, pages * 0.00034));
     const tilt = this.tilt;
     const turnX = -tilt.x * TURN;
     const turnY = tilt.y * TURN;

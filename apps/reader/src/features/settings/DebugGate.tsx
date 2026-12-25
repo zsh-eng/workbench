@@ -13,10 +13,7 @@ export function DebugGate({ children }: { children: ReactNode }) {
       <p className="mt-2 text-sm text-muted-foreground">
         Enable Debug mode in Settings to use diagnostic tools.
       </p>
-      <Link
-        to="/settings"
-        className="mt-4 inline-block text-sm underline underline-offset-4"
-      >
+      <Link to="/settings" className="mt-4 inline-block text-sm underline underline-offset-4">
         Open settings
       </Link>
     </div>

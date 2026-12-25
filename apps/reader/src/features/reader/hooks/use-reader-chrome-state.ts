@@ -6,12 +6,7 @@ const SIDEBAR_TAB_KEY = "epub-reader-sidebar-tab";
 type SidebarTab = "contents" | "search" | "settings" | "notes";
 
 function isSidebarTab(value: string | null): value is SidebarTab {
-  return (
-    value === "contents" ||
-    value === "search" ||
-    value === "settings" ||
-    value === "notes"
-  );
+  return value === "contents" || value === "search" || value === "settings" || value === "notes";
 }
 
 function readSidebarTab(): SidebarTab {
@@ -46,17 +41,13 @@ export interface UseReaderChromeStateResult {
  * the active peer sheet. Chrome visibility itself is owned by
  * ReaderController because hover and touch modes reveal it differently.
  */
-export function useReaderChromeState(
-  isMobile: boolean,
-): UseReaderChromeStateResult {
+export function useReaderChromeState(isMobile: boolean): UseReaderChromeStateResult {
   const [lastSidebarTab, setLastSidebarTab] = useState(readSidebarTab);
-  const [activeReaderSheet, setActiveReaderSheet] =
-    useState<ReaderSheetId | null>(null);
+  const [activeReaderSheet, setActiveReaderSheet] = useState<ReaderSheetId | null>(null);
 
   const openReaderSheet = useCallback(
     (sheet: ReaderSheetId) => {
-      const destination =
-        !isMobile && sheet === "tools" ? lastSidebarTab : sheet;
+      const destination = !isMobile && sheet === "tools" ? lastSidebarTab : sheet;
       setActiveReaderSheet(destination);
       if (isMobile || !isSidebarTab(destination)) return;
       setLastSidebarTab(destination);

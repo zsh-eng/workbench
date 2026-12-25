@@ -51,7 +51,7 @@ export default async function twoDevices({
     createdAt,
     isDeleted: false,
   });
-  const fromPhone = <Row extends {id:string}>(table: string, row: Row, at: number) =>
+  const fromPhone = <Row extends { id: string }>(table: string, row: Row, at: number) =>
     remote.enqueue({
       key: JSON.stringify([table, row.id]),
       value: JSON.stringify(row),
@@ -69,16 +69,8 @@ export default async function twoDevices({
       row: highlight("shared", "yellow", now - 60 * minute),
     },
   );
-  fromPhone(
-    "highlights",
-    highlight("phone-1", "green", now - 9 * minute),
-    now - 9 * minute,
-  );
-  fromPhone(
-    "highlights",
-    highlight("phone-2", "green", now - 6 * minute),
-    now - 6 * minute,
-  );
+  fromPhone("highlights", highlight("phone-1", "green", now - 9 * minute), now - 9 * minute);
+  fromPhone("highlights", highlight("phone-2", "green", now - 6 * minute), now - 6 * minute);
   fromPhone(
     "notes",
     {
@@ -99,11 +91,7 @@ export default async function twoDevices({
     },
     now - 5 * minute,
   );
-  fromPhone(
-    "highlights",
-    highlight("shared", "blue", now - 60 * minute),
-    now + minute,
-  );
+  fromPhone("highlights", highlight("shared", "blue", now - 60 * minute), now + minute);
   await page.evaluate(async () => {
     const { syncService } = await import("/src/lib/sync-service.ts");
     await syncService.syncAll();

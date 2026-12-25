@@ -6,13 +6,7 @@ import { useReaderSettings } from "@/hooks/use-reader-settings";
 import { ChapterImageStage } from "./ChapterLightbox";
 import { useDeviceClass } from "@workbench/elements/size-class";
 import { useToast } from "@/hooks/use-toast";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { isInteractiveTapTarget } from "./hooks/use-touch-spread-tap-nav";
 import { highlightNoteTarget } from "./note-locations";
@@ -35,10 +29,7 @@ import { NotesCapsule } from "./NotesIsland";
 import { usePaginatedReaderLayout } from "./hooks/use-paginated-reader-layout";
 import { PagesRow } from "./PagesRow";
 import { FullscreenRow } from "./FullscreenRow";
-import {
-  leaveReadingFullscreen,
-  resumeReadingFullscreen,
-} from "./reading-fullscreen";
+import { leaveReadingFullscreen, resumeReadingFullscreen } from "./reading-fullscreen";
 import { usePagesPreference } from "./pages-preference";
 import { useResumeFullscreenOnTap } from "./hooks/use-resume-fullscreen-on-tap";
 import { useReaderAnnotations } from "./hooks/use-reader-annotations";
@@ -75,8 +66,7 @@ export function Reader() {
   // `?font=` lays the book out in a reading font without saving it, for
   // checks and tests; Debug mode only.
   const fontParam = searchParams.get("font");
-  const previewFontFamily =
-    debugEnabled && isReadingFontId(fontParam) ? fontParam : null;
+  const previewFontFamily = debugEnabled && isReadingFontId(fontParam) ? fontParam : null;
   // Jot on a phone is the keyboard dock. Debug mode only: `?jot=island` is
   // the composer it replaced, and `?keyboard=system` is for a test, which
   // has no on-screen keyboard to wait for.
@@ -99,30 +89,23 @@ export function Reader() {
   const [noteDraftPresent, setNoteDraftPresent] = useState(false);
   const [commentPosition, setCommentPosition] = useState({ top: 112, page: 1 });
   const [noteQuote, setNoteQuote] = useState<NoteTarget | null>(null);
-  const [noteViewportHeight, setNoteViewportHeight] = useState<number | null>(
-    null,
-  );
+  const [noteViewportHeight, setNoteViewportHeight] = useState<number | null>(null);
   const handleNotesActive = useCallback((active: boolean) => {
     setNoteViewportHeight(active ? window.innerHeight : null);
   }, []);
 
-  const closeNotes = useCallback(
-    () => handleNotesActive(false),
-    [handleNotesActive],
-  );
+  const closeNotes = useCallback(() => handleNotesActive(false), [handleNotesActive]);
 
   // Full screen lasts while a book is open (reading-fullscreen.ts). Strict
   // Mode remounts the Reader in place, so leave it only off a book's route.
   useEffect(
     () => () => {
-      if (!window.location.pathname.startsWith("/reader/"))
-        leaveReadingFullscreen();
+      if (!window.location.pathname.startsWith("/reader/")) leaveReadingFullscreen();
     },
     [],
   );
 
-  const { state: chromeState, actions: chromeActions } =
-    useReaderChromeState(isMobile);
+  const { state: chromeState, actions: chromeActions } = useReaderChromeState(isMobile);
   // The iOS Simulator reports the Mac's mouse, so a phone there reads as a
   // hover device: `?input=touch` reads it as the phone it stands for.
   // Debug mode only.
@@ -135,8 +118,7 @@ export function Reader() {
 
   const stageSlotRef = useRef<HTMLDivElement>(null);
   const toolsTriggerRef = useRef<HTMLButtonElement>(null);
-  const [stageSlotElement, setStageSlotElement] =
-    useState<HTMLDivElement | null>(null);
+  const [stageSlotElement, setStageSlotElement] = useState<HTMLDivElement | null>(null);
   const stageContentRef = useRef<HTMLDivElement>(null);
 
   const handleStageSlotRef = useCallback((node: HTMLDivElement | null) => {
@@ -171,9 +153,7 @@ export function Reader() {
     isStageMeasured && stageSlotElement?.dataset.readerStageSlot === "content";
 
   // Scroll mode's place in the book; pages mode leaves it null.
-  const [scrollLocation, setScrollLocation] = useState<ReaderLocation | null>(
-    null,
-  );
+  const [scrollLocation, setScrollLocation] = useState<ReaderLocation | null>(null);
   const {
     resources: sessionResources,
     state: sessionState,
@@ -272,8 +252,7 @@ export function Reader() {
     chapterEntries: sessionState.chapters.entries,
     fontConfig: sessionState.pagination.paginationConfig.fontConfig,
     publisherBookStylingEnabled:
-      sessionState.pagination.paginationConfig.publisherBookStylingEnabled ??
-      false,
+      sessionState.pagination.paginationConfig.publisherBookStylingEnabled ?? false,
     chapterAccess: sessionResources.chapterAccess,
     highlights: sessionState.highlights,
     onCreateHighlight: sessionActions.createHighlight,
@@ -289,8 +268,7 @@ export function Reader() {
     chapterAccess: sessionResources.chapterAccess,
     fontConfig: sessionState.pagination.paginationConfig.fontConfig,
     publisherBookStylingEnabled:
-      sessionState.pagination.paginationConfig.publisherBookStylingEnabled ??
-      false,
+      sessionState.pagination.paginationConfig.publisherBookStylingEnabled ?? false,
     annotation: {
       kind: annotationState.kind,
       resolveSelectionRange,
@@ -412,12 +390,9 @@ export function Reader() {
   const book = sessionState.book;
   const currentChapterEntry =
     sessionState.chapters.entries[
-      sessionState.navigation.displayChapterIndex ??
-        sessionState.navigation.currentChapterIndex
-    ] ??
-    sessionState.chapters.entries[sessionState.navigation.currentChapterIndex];
-  const isReaderInteractionSuppressed =
-    chromeState.activeReaderSheet !== null || !displayReady;
+      sessionState.navigation.displayChapterIndex ?? sessionState.navigation.currentChapterIndex
+    ] ?? sessionState.chapters.entries[sessionState.navigation.currentChapterIndex];
+  const isReaderInteractionSuppressed = chromeState.activeReaderSheet !== null || !displayReady;
   // A highlight or note from a selection cut by a page break can also
   // cover the rest of its sentence.
   const highlightSelection = (color: AnnotationColor) => {
@@ -440,10 +415,8 @@ export function Reader() {
       noteComposerPresent ||
       chromeState.activeReaderSheet === "notes",
     );
-  const shouldPrepareSwipePages =
-    chromeInteractionMode === "touch" && displayReady;
-  const swipeNavigationEnabled =
-    shouldPrepareSwipePages && !isReaderInteractionSuppressed;
+  const shouldPrepareSwipePages = chromeInteractionMode === "touch" && displayReady;
+  const swipeNavigationEnabled = shouldPrepareSwipePages && !isReaderInteractionSuppressed;
   const handleCopyDebugDump = () =>
     copyReaderPageDebugDump(
       {
@@ -473,10 +446,7 @@ export function Reader() {
     // The Reader never scrolls as a whole: `overflow-clip`, unlike hidden,
     // makes no scroll container, so bringing a sliding header, a hidden
     // footer or a focused control into view can't shift the page.
-    <div
-      data-reader-root=""
-      className="relative h-dvh overflow-clip overscroll-none bg-background"
-    >
+    <div data-reader-root="" className="relative h-dvh overflow-clip overscroll-none bg-background">
       {displayReady && (
         <DisplayReadyCommitProbe
           key={bookId}
@@ -490,8 +460,7 @@ export function Reader() {
             if (!pageTurnerRef.current?.("next")) sessionActions.nextSpread();
           }}
           onPrevPage={() => {
-            if (!pageTurnerRef.current?.("previous"))
-              sessionActions.prevSpread();
+            if (!pageTurnerRef.current?.("previous")) sessionActions.prevSpread();
           }}
           canGoPrev={sessionState.navigation.canGoPrev}
           canGoNext={sessionState.navigation.canGoNext}
@@ -526,11 +495,7 @@ export function Reader() {
           }) => (
             <div
               className="relative h-dvh overflow-clip font-sans text-foreground"
-              style={
-                noteViewportHeight === null
-                  ? undefined
-                  : { height: noteViewportHeight }
-              }
+              style={noteViewportHeight === null ? undefined : { height: noteViewportHeight }}
             >
               <div className="pointer-events-none absolute inset-0">
                 <div className="absolute inset-x-0 top-0 h-40" />
@@ -610,8 +575,7 @@ export function Reader() {
                       showNumbers={sessionState.settings.showPageNumbers}
                       // Numbers settle once every chapter is counted.
                       numbersReady={
-                        sessionState.pagination.status === "ready" &&
-                        !selectAcross.hideFolio
+                        sessionState.pagination.status === "ready" && !selectAcross.hideFolio
                       }
                     >
                       <div
@@ -620,29 +584,19 @@ export function Reader() {
                           // Over the column for a scrubber preview or a jump.
                           zIndex: scrollMode.spreadAboveStage ? 4 : undefined,
                           // Reopening in scroll mode: no page flash first.
-                          visibility: scrollMode.hideSpreadStage
-                            ? "hidden"
-                            : undefined,
+                          visibility: scrollMode.hideSpreadStage ? "hidden" : undefined,
                         }}
                       >
                         <SpreadStage
                           spread={sessionState.pagination.spread}
-                          previousSpread={
-                            sessionState.pagination.spreadWindow?.previous
-                          }
-                          nextSpread={
-                            sessionState.pagination.spreadWindow?.next
-                          }
+                          previousSpread={sessionState.pagination.spreadWindow?.previous}
+                          nextSpread={sessionState.pagination.spreadWindow?.next}
                           spreadConfig={sessionState.pagination.spreadConfig}
                           columnSpacingPx={columnGapPx}
-                          paginationConfig={
-                            sessionState.pagination.paginationConfig
-                          }
+                          paginationConfig={sessionState.pagination.paginationConfig}
                           stageContentRef={stageContentRef}
                           onLinkActivate={sessionActions.openInternalHref}
-                          disableAnimations={
-                            !sessionState.settings.pageAnimationsEnabled
-                          }
+                          disableAnimations={!sessionState.settings.pageAnimationsEnabled}
                           renderAdjacentSpreads={shouldPrepareSwipePages}
                           swipeEnabled={swipeNavigationEnabled}
                           onSwipeStart={hideChrome}
@@ -674,15 +628,10 @@ export function Reader() {
                       {...scrollMode.stage}
                       nib={paper.nib}
                       mark={paper.mark}
-                      baseFontSize={
-                        sessionState.pagination.paginationConfig.fontConfig
-                          .baseSizePx
-                      }
+                      baseFontSize={sessionState.pagination.paginationConfig.fontConfig.baseSizePx}
                       bodyLineHeight={Math.round(
-                        sessionState.pagination.paginationConfig.layoutTheme
-                          .baseFontSizePx *
-                          sessionState.pagination.paginationConfig.layoutTheme
-                            .lineHeightFactor,
+                        sessionState.pagination.paginationConfig.layoutTheme.baseFontSizePx *
+                          sessionState.pagination.paginationConfig.layoutTheme.lineHeightFactor,
                       )}
                       paddingTopPx={stagePadding.paddingTop}
                       paddingLeftPx={stagePadding.paddingX}
@@ -695,9 +644,7 @@ export function Reader() {
                       onLinkActivate={sessionActions.openInternalHref}
                       // A phone's header and footer cover the stage's
                       // soft edges while they show.
-                      chromeVisible={
-                        isMobile && noteViewportHeight === null && chromeVisible
-                      }
+                      chromeVisible={isMobile && noteViewportHeight === null && chromeVisible}
                     />
                   )}
                 </ChapterImageStage>
@@ -724,9 +671,7 @@ export function Reader() {
                         search.next();
                         if (chromeInteractionMode === "touch") showChrome();
                       }}
-                      onShowResults={() =>
-                        chromeActions.openReaderSheet("search")
-                      }
+                      onShowResults={() => chromeActions.openReaderSheet("search")}
                       onClose={search.exit}
                     />
                   ) : (
@@ -742,10 +687,7 @@ export function Reader() {
                     )
                   ))
                 }
-                chromeVisible={
-                  noteViewportHeight === null &&
-                  (!displayReady || chromeVisible)
-                }
+                chromeVisible={noteViewportHeight === null && (!displayReady || chromeVisible)}
                 chromeSurfaceProps={chromeSurfaceProps}
                 bookTitle={book.title}
                 isMobile={isMobile}
@@ -760,16 +702,12 @@ export function Reader() {
                 bookId={book.id}
                 currentPage={sessionState.navigation.currentPage}
                 totalPages={sessionState.navigation.totalPages}
-                currentChapterIndex={
-                  sessionState.navigation.currentChapterIndex
-                }
+                currentChapterIndex={sessionState.navigation.currentChapterIndex}
                 currentChapterEndIndex={
                   sessionState.pagination.spread?.chapterIndexEnd ??
                   sessionState.navigation.currentChapterIndex
                 }
-                displayChapterIndex={
-                  sessionState.navigation.displayChapterIndex
-                }
+                displayChapterIndex={sessionState.navigation.displayChapterIndex}
                 chapterEntries={sessionState.chapters.entries}
                 chapterStartPages={sessionState.navigation.chapterStartPages}
                 available={
@@ -799,10 +737,7 @@ export function Reader() {
                   />
                 }
                 isMobile={isMobile}
-                chromeVisible={
-                  noteViewportHeight === null &&
-                  (!displayReady || chromeVisible)
-                }
+                chromeVisible={noteViewportHeight === null && (!displayReady || chromeVisible)}
                 chromeSurfaceProps={chromeSurfaceProps}
                 isContentsOpen={chromeState.activeReaderSheet === "contents"}
                 isContentsRequested={requestedSheet === "contents"}
@@ -818,16 +753,12 @@ export function Reader() {
                   )
                 }
                 totalPages={sessionState.navigation.totalPages}
-                currentChapterIndex={
-                  sessionState.navigation.currentChapterIndex
-                }
+                currentChapterIndex={sessionState.navigation.currentChapterIndex}
                 currentChapterEndIndex={
                   sessionState.pagination.spread?.chapterIndexEnd ??
                   sessionState.navigation.currentChapterIndex
                 }
-                displayChapterIndex={
-                  sessionState.navigation.displayChapterIndex
-                }
+                displayChapterIndex={sessionState.navigation.displayChapterIndex}
                 chapterEntries={sessionState.chapters.entries}
                 chapterStartPages={sessionState.navigation.chapterStartPages}
                 onScrubPreview={sessionActions.previewPage}
@@ -835,9 +766,7 @@ export function Reader() {
                 onGoToChapter={sessionActions.goToChapter}
                 onPrevChapter={sessionActions.goToPreviousChapter}
                 onOpenContents={() => requestSheet("contents")}
-                isLoading={
-                  !displayReady || sessionState.pagination.status !== "ready"
-                }
+                isLoading={!displayReady || sessionState.pagination.status !== "ready"}
                 hoverChrome={showHoverRails}
                 prompt={
                   handoffPrompt &&
@@ -858,15 +787,10 @@ export function Reader() {
                       bookId={book.id}
                       highlights={sessionState.highlights}
                       draft={noteDraftPresent}
-                      disabled={
-                        !displayReady ||
-                        sessionState.pagination.status !== "ready"
-                      }
+                      disabled={!displayReady || sessionState.pagination.status !== "ready"}
                       onJot={() => handleNotesActive(true)}
                       // The same Notebook as Reader tools → Notebook.
-                      onOpenNotebook={() =>
-                        chromeActions.openReaderSheet("notes")
-                      }
+                      onOpenNotebook={() => chromeActions.openReaderSheet("notes")}
                     />
                   )
                 }
@@ -881,8 +805,7 @@ export function Reader() {
                     bookId={bookId}
                     mobileAnnotation={
                       isMobile &&
-                      ((isCreatingHighlight && !scrollMode.handingOver) ||
-                        activeHighlightData)
+                      ((isCreatingHighlight && !scrollMode.handingOver) || activeHighlightData)
                         ? {
                             identity: annotationState,
                             dock: selectAcross.islandDock,
@@ -901,15 +824,11 @@ export function Reader() {
                                 onCreateColorSelect={(color) => {
                                   const highlight = highlightSelection(color);
                                   if (highlight && noteViewportHeight !== null)
-                                    setNoteQuote(
-                                      highlightNoteTarget(highlight, true),
-                                    );
+                                    setNoteQuote(highlightNoteTarget(highlight, true));
                                 }}
                                 onHighlightChange={(highlight) => {
                                   if (noteViewportHeight !== null)
-                                    setNoteQuote(
-                                      highlightNoteTarget(highlight, true),
-                                    );
+                                    setNoteQuote(highlightNoteTarget(highlight, true));
                                 }}
                                 onCreateClose={closeCreation}
                                 activeHighlight={activeHighlight}
@@ -917,13 +836,9 @@ export function Reader() {
                               />
                             ),
                             captureTarget: () => {
-                              const highlight =
-                                activeHighlightData ?? captureSelectionTarget();
+                              const highlight = activeHighlightData ?? captureSelectionTarget();
                               return highlight
-                                ? highlightNoteTarget(
-                                    highlight,
-                                    Boolean(activeHighlightData),
-                                  )
+                                ? highlightNoteTarget(highlight, Boolean(activeHighlightData))
                                 : null;
                             },
                             close: () => {
@@ -947,17 +862,10 @@ export function Reader() {
                         : sessionState.pagination
                     }
                     locateAnchors={sessionResources.locateAnchors}
-                    open={
-                      noteViewportHeight !== null ||
-                      chromeState.activeReaderSheet === "notes"
-                    }
-                    currentChapterIndex={
-                      sessionState.navigation.currentChapterIndex
-                    }
+                    open={noteViewportHeight !== null || chromeState.activeReaderSheet === "notes"}
+                    currentChapterIndex={sessionState.navigation.currentChapterIndex}
                     location={{
-                      page:
-                        scrollMode.visiblePages?.first ??
-                        sessionState.navigation.currentPage,
+                      page: scrollMode.visiblePages?.first ?? sessionState.navigation.currentPage,
                       chapter: currentChapterEntry?.title ?? "Current chapter",
                     }}
                     notebook={chromeState.activeReaderSheet === "notes"}
@@ -966,9 +874,7 @@ export function Reader() {
                       else if (chromeState.activeReaderSheet === "notes")
                         chromeActions.closeReaderSheet();
                     }}
-                    embeddedNotebook={
-                      isMobile && chromeState.activeReaderSheet === "notes"
-                    }
+                    embeddedNotebook={isMobile && chromeState.activeReaderSheet === "notes"}
                     jotDock={isMobile && jotDock}
                     desktop={!isMobile}
                     commentPosition={commentPosition}
@@ -984,9 +890,7 @@ export function Reader() {
                       width:
                         scrollMode.mode === "scroll"
                           ? stagePadding.paddingX +
-                            ((resolvedSpreadColumns - 1) *
-                              (stageViewport.width + columnGapPx)) /
-                              2
+                            ((resolvedSpreadColumns - 1) * (stageViewport.width + columnGapPx)) / 2
                           : stagePadding.paddingX,
                       enabled: !isMobile && !isReaderInteractionSuppressed,
                       // In scroll mode notes move with their passages.
@@ -996,9 +900,7 @@ export function Reader() {
                           scrollMode.visiblePages?.last ??
                           Math.min(
                             sessionState.navigation.totalPages,
-                            sessionState.navigation.currentPage +
-                              resolvedSpreadColumns -
-                              1,
+                            sessionState.navigation.currentPage + resolvedSpreadColumns - 1,
                           ),
                         chapter:
                           sessionState.chapters.entries[
@@ -1031,9 +933,7 @@ export function Reader() {
                         onUpdateSettings={sessionActions.updateSettings}
                         toc={book.toc}
                         chapterEntries={sessionState.chapters.entries}
-                        chapterStartPages={
-                          sessionState.navigation.chapterStartPages
-                        }
+                        chapterStartPages={sessionState.navigation.chapterStartPages}
                         currentChapterHref={currentChapterEntry?.href ?? ""}
                         onNavigateToHref={sessionActions.openTocHref}
                         notesPanel={notesPanel}
@@ -1051,9 +951,7 @@ export function Reader() {
                           />
                         }
                         onCopyDebugDump={
-                          debugEnabled
-                            ? () => void handleCopyDebugDump()
-                            : undefined
+                          debugEnabled ? () => void handleCopyDebugDump() : undefined
                         }
                         layoutControl={
                           <>
@@ -1067,8 +965,9 @@ export function Reader() {
                                 scrollMode.setMode(next);
                               }}
                             />
-                            {scrollMode.preferredMode === "pages" &&
-                              !isMobile && <PagesRow twoPages={twoPages} />}
+                            {scrollMode.preferredMode === "pages" && !isMobile && (
+                              <PagesRow twoPages={twoPages} />
+                            )}
                             <FullscreenRow />
                             {debugEnabled && <PaperRow />}
                             {debugEnabled && <TablesRow />}
@@ -1084,19 +983,13 @@ export function Reader() {
                       placement={isTablet ? "rail" : "floating"}
                       bookId={bookId}
                       highlights={sessionState.highlights}
-                      isCreatingHighlight={
-                        isCreatingHighlight && !scrollMode.handingOver
-                      }
+                      isCreatingHighlight={isCreatingHighlight && !scrollMode.handingOver}
                       creationPosition={creationPosition}
                       creationCopyText={readSelectionCopyText}
                       activeHighlightCopyText={activeHighlightCopyText}
                       onCreateColorSelect={highlightSelection}
                       onCreateClose={closeCreation}
-                      activeHighlight={
-                        annotationState.kind === "active"
-                          ? activeHighlight
-                          : null
-                      }
+                      activeHighlight={annotationState.kind === "active" ? activeHighlight : null}
                       onEditClose={clearActiveHighlight}
                       onCreateNoteSubmit={undefined}
                       onAddSelectionNote={() => {

@@ -4,12 +4,7 @@ import { activity, startBackgroundActivity } from "@/lib/background-activity";
 import { useFrameSelection } from "@workbench/elements/frames";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  SCREENS,
-  type FrameStage,
-  type FrameStageMessage,
-  type ScreenId,
-} from "../frames";
+import { SCREENS, type FrameStage, type FrameStageMessage, type ScreenId } from "../frames";
 import type { FrameStart } from "./boot";
 import { loadFrameBooks } from "./load";
 import { putInState, type FrameTools } from "./states";
@@ -56,22 +51,14 @@ export function FrameDriver({
       updateSettings({ fontSize: stage.size });
   }, [settings.fontSize, stage.size, updateSettings]);
 
-  return start.screen ? (
-    <ScreenDriver start={start} screen={start.screen} stage={stage} />
-  ) : null;
+  return start.screen ? <ScreenDriver start={start} screen={start.screen} stage={stage} /> : null;
 }
 
 /**
  * The screens whose states are their books, or start again with them. The
  * rest keep theirs: the Reader's open book stays open from state to state.
  */
-const RESEEDED: readonly ScreenId[] = [
-  "library",
-  "highlights",
-  "sessions",
-  "arrival",
-  "account",
-];
+const RESEEDED: readonly ScreenId[] = ["library", "highlights", "sessions", "arrival", "account"];
 
 /** A screen's states and books. A specimen takes its state itself. */
 function ScreenDriver({
@@ -108,10 +95,7 @@ function ScreenDriver({
     void (async () => {
       const { state, nonce } = selection;
       const previous = loaded.current;
-      if (
-        (previous.nonce !== nonce && RESEEDED.includes(screen)) ||
-        previous.data !== stage.data
-      ) {
+      if ((previous.nonce !== nonce && RESEEDED.includes(screen)) || previous.data !== stage.data) {
         loaded.current = { nonce, data: stage.data };
         activity.resume();
         const books = await loadFrameBooks(
@@ -127,10 +111,7 @@ function ScreenDriver({
         start.online.set(!(screen === "library" && state === "offline"));
         // Each state starts at the screen's own address.
         void navigate(
-          SCREENS[screen].route.replace(
-            ":book",
-            books.readerBookId ?? "elements-walden",
-          ),
+          SCREENS[screen].route.replace(":book", books.readerBookId ?? "elements-walden"),
           { replace: true },
         );
       }

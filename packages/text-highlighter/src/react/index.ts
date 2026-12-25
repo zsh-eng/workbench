@@ -10,9 +10,5 @@ export { useSelectionAction } from "./useSelectionAction";
 export { InkSwatches } from "./InkSwatches";
 
 // Types
-export type {
-  SyncableHighlight,
-  UseHighlighterOptions,
-  UseHighlighterReturn,
-} from "./types";
+export type { SyncableHighlight, UseHighlighterOptions, UseHighlighterReturn } from "./types";
 export type { InkSwatch, InkSwatchesProps } from "./InkSwatches";

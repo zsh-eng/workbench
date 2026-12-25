@@ -123,9 +123,7 @@ describe("wrapRangeWithHighlight", () => {
   });
 
   test("wraps only children selected by element boundaries", () => {
-    const container = createContainer(
-      "<p>Before <b>bold</b> middle <em>italic</em> after</p>",
-    );
+    const container = createContainer("<p>Before <b>bold</b> middle <em>italic</em> after</p>");
     const paragraph = container.querySelector("p")!;
     const range = document.createRange();
     range.setStart(paragraph, 1);
@@ -139,9 +137,7 @@ describe("wrapRangeWithHighlight", () => {
   });
 
   test("preserves partial endpoints across nested elements and blocks", () => {
-    const container = createContainer(
-      "<p>Before <b>bold</b> text</p><p><em>italic</em> after</p>",
-    );
+    const container = createContainer("<p>Before <b>bold</b> text</p><p><em>italic</em> after</p>");
     const range = document.createRange();
     range.setStart(container.querySelector("b")!.firstChild!, 2);
     range.setEnd(container.querySelector("em")!.firstChild!, 3);

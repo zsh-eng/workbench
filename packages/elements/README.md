@@ -87,11 +87,7 @@ bun build packages/elements/src/player.ts --format esm --minify --outfile assets
 Draw from the state and wire the controls by hand:
 
 ```js
-import {
-  createDemoPlayer,
-  demoOptionsFromUrl,
-  handleDemoKey,
-} from "./demo-player.js";
+import { createDemoPlayer, demoOptionsFromUrl, handleDemoKey } from "./demo-player.js";
 
 const player = createDemoPlayer({ duration: 2, ...demoOptionsFromUrl() });
 const render = () => {

@@ -42,13 +42,9 @@ function textOverflow(page: Page) {
     let lines = 0;
     let right = -Infinity;
     let bottom = -Infinity;
-    for (const column of document.querySelectorAll(
-      `${selector} [data-reader-page-content]`,
-    )) {
+    for (const column of document.querySelectorAll(`${selector} [data-reader-page-content]`)) {
       const page = column.getBoundingClientRect();
-      for (const block of column.querySelectorAll<HTMLElement>(
-        "p[data-reader-page-slice]",
-      )) {
+      for (const block of column.querySelectorAll<HTMLElement>("p[data-reader-page-slice]")) {
         const box = block.getBoundingClientRect();
         bottom = Math.max(bottom, box.bottom - page.bottom);
         for (const line of block.querySelectorAll(":scope > span")) {
@@ -69,10 +65,7 @@ function textOverflow(page: Page) {
             seen += node.length;
           }
           lines += 1;
-          right = Math.max(
-            right,
-            range.getBoundingClientRect().right - box.right,
-          );
+          right = Math.max(right, range.getBoundingClientRect().right - box.right);
         }
       }
     }
@@ -106,22 +99,15 @@ test("a sans font chosen in Appearance sets the book and stays chosen", async ({
   await page.touchscreen.tap(195, 422);
   const sheet = await openReaderTool(page, "Appearance", "Appearance");
   await sheet.getByRole("button", { name: "Atkinson", exact: true }).click();
-  await expect(
-    sheet.getByRole("button", { name: "Atkinson", pressed: true }),
-  ).toBeVisible();
-  await expect
-    .poll(() => pageFont(page))
-    .toContain("Atkinson Hyperlegible Next");
+  await expect(sheet.getByRole("button", { name: "Atkinson", pressed: true })).toBeVisible();
+  await expect.poll(() => pageFont(page)).toContain("Atkinson Hyperlegible Next");
 
   await page.reload();
   await waitForReaderReady(page);
   expect(await pageFont(page)).toContain("Atkinson Hyperlegible Next");
 });
 
-test("every sans font keeps justified pages inside their margins", async ({
-  page,
-  localBook,
-}) => {
+test("every sans font keeps justified pages inside their margins", async ({ page, localBook }) => {
   // Justified lines run to the edge, so text measured narrower than it is
   // drawn would cross it.
   await page.addInitScript(() => {

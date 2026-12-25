@@ -51,9 +51,7 @@ describe("sync v2 client state", () => {
       { wallTimeMs: 1_000, counter: 1 },
       { wallTimeMs: 1_000, counter: 2 },
     ]);
-    expect(nextSyncHlcBatch(1, localStorage, 900)).toEqual([
-      { wallTimeMs: 1_000, counter: 3 },
-    ]);
+    expect(nextSyncHlcBatch(1, localStorage, 900)).toEqual([{ wallTimeMs: 1_000, counter: 3 }]);
     expect(readSyncClientState()?.hlc).toEqual({
       wallTimeMs: 1_000,
       counter: 3,

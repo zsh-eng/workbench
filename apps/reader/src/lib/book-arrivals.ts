@@ -3,11 +3,7 @@ import {
   describeImportError,
   type BookImportError,
 } from "@/lib/book-import-errors";
-import {
-  addBookFromFile,
-  DuplicateBookError,
-  type BookImportStep,
-} from "@/lib/book-service";
+import { addBookFromFile, DuplicateBookError, type BookImportStep } from "@/lib/book-service";
 import type { Book } from "@/lib/db";
 import type { FileId } from "@/lib/files";
 import { JobError, type JobKind } from "@workbench/background-activity";
@@ -109,25 +105,23 @@ export class ArrivalRecords {
   /** Hold a place for each file, in order. The newest batch comes first. */
   start(names: readonly string[]): { batch: number; keys: string[] } {
     const batch = nextBatch++;
-    const added = names.map(
-      (fileName, order): ArrivalRecord => ({
-        key: `import:${batch}:${order}`,
-        batch,
-        order,
-        fileName,
-        sourceFileId: null,
-        title: null,
-        author: null,
-        cover: null,
-        chapters: null,
-        bookId: null,
-        existingBookId: null,
-        existingCover: null,
-        error: null,
-        settled: false,
-        presented: false,
-      }),
-    );
+    const added = names.map((fileName, order): ArrivalRecord => ({
+      key: `import:${batch}:${order}`,
+      batch,
+      order,
+      fileName,
+      sourceFileId: null,
+      title: null,
+      author: null,
+      cover: null,
+      chapters: null,
+      bookId: null,
+      existingBookId: null,
+      existingCover: null,
+      error: null,
+      settled: false,
+      presented: false,
+    }));
     for (const record of added) this.outcomes.set(record.key, deferred());
     this.publish([...added, ...this.records]);
     return { batch, keys: added.map((record) => record.key) };
@@ -225,8 +219,7 @@ export class ArrivalRecords {
     return new Promise((resolve) => {
       const check = () => {
         const open = this.records.some(
-          (record) =>
-            record.batch === batch && record.bookId !== null && !record.settled,
+          (record) => record.batch === batch && record.bookId !== null && !record.settled,
         );
         if (open) return;
         done();
@@ -244,8 +237,7 @@ export class ArrivalRecords {
 
   /** The drawing is at rest: the Library's own cover takes over. */
   settle(key: string) {
-    if (this.records.find((record) => record.key === key)?.settled !== false)
-      return;
+    if (this.records.find((record) => record.key === key)?.settled !== false) return;
     this.update(key, { settled: true });
   }
 
@@ -257,9 +249,7 @@ export class ArrivalRecords {
 
   private update(key: string, change: Partial<ArrivalRecord>) {
     this.publish(
-      this.records.map((record) =>
-        record.key === key ? { ...record, ...change } : record,
-      ),
+      this.records.map((record) => (record.key === key ? { ...record, ...change } : record)),
     );
   }
 
@@ -306,12 +296,7 @@ export function bookImportKind(
         const copy = describeImportError(failure);
         // A file that is not a readable book stays so: it offers no Retry.
         throw new JobError({
-          reason:
-            failure.kind === "storage"
-              ? "storage"
-              : copy.retry
-                ? "other"
-                : "rejected",
+          reason: failure.kind === "storage" ? "storage" : copy.retry ? "other" : "rejected",
           message: copy.title,
           retryable: false,
         });

@@ -56,14 +56,7 @@ void main() {
 }
 `;
 
-const UNIFORMS = [
-  "uInk",
-  "uGrain",
-  "uSize",
-  "uTile",
-  "uReach",
-  "uToothOffset",
-] as const;
+const UNIFORMS = ["uInk", "uGrain", "uSize", "uTile", "uReach", "uToothOffset"] as const;
 
 /** Where App.css puts the tooth, in CSS px, so it does not sit on the grain. */
 const TOOTH_OFFSET = [37, 91] as const;
@@ -71,10 +64,7 @@ const TOOTH_OFFSET = [37, 91] as const;
 class InkRenderer {
   private readonly gl: WebGLRenderingContext;
   private readonly program: WebGLProgram;
-  private readonly locations: Record<
-    (typeof UNIFORMS)[number],
-    WebGLUniformLocation | null
-  >;
+  private readonly locations: Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
   private readonly quad: WebGLBuffer;
   private readonly inkTexture: WebGLTexture;
   private readonly grainTexture: WebGLTexture;
@@ -86,11 +76,7 @@ class InkRenderer {
     this.locations = uniforms(gl, this.program, UNIFORMS);
     this.quad = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-      gl.STATIC_DRAW,
-    );
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     this.inkTexture = texture(gl);
     this.grainTexture = texture(gl);
   }
@@ -129,11 +115,7 @@ class InkRenderer {
     gl.uniform2f(at.uSize, ink.width, ink.height);
     gl.uniform1f(at.uTile, tile.width);
     gl.uniform1f(at.uReach, 0.55 * pixelRatio);
-    gl.uniform2f(
-      at.uToothOffset,
-      TOOTH_OFFSET[0] * pixelRatio,
-      TOOTH_OFFSET[1] * pixelRatio,
-    );
+    gl.uniform2f(at.uToothOffset, TOOTH_OFFSET[0] * pixelRatio, TOOTH_OFFSET[1] * pixelRatio);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);

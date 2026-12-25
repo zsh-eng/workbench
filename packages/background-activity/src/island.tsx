@@ -8,17 +8,8 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
-import {
-  ISLAND_CLEARANCE,
-  islandFold,
-  placeIsland,
-  type IslandObstacle,
-} from "./island-place";
-import {
-  RESTING_ISLAND,
-  islandStep,
-  type IslandContent,
-} from "./island-timing";
+import { ISLAND_CLEARANCE, islandFold, placeIsland, type IslandObstacle } from "./island-place";
+import { RESTING_ISLAND, islandStep, type IslandContent } from "./island-timing";
 
 export type { IslandContent } from "./island-timing";
 
@@ -50,22 +41,23 @@ export function ActivityIsland({
   className?: string;
   style?: CSSProperties;
 }) {
-  const [step, setStep] = useState(() =>
-    islandStep(RESTING_ISLAND, content, performance.now()),
-  );
+  const [step, setStep] = useState(() => islandStep(RESTING_ISLAND, content, performance.now()));
   const { phase, shown, wakeAt } = step;
   // Start the next delay at commit. An abandoned render must not advance it.
   useLayoutEffect(() => {
     const now = performance.now();
     // oxlint-disable-next-line react/set-state-in-effect -- Advance the animation clock only for committed content.
-    setStep(previous => islandStep(previous.clock, content, now));
+    setStep((previous) => islandStep(previous.clock, content, now));
   }, [content]);
   useEffect(() => {
     if (wakeAt === null) return;
-    const timer = setTimeout(() => {
-      const now = performance.now();
-      setStep(previous => islandStep(previous.clock, content, now));
-    }, Math.max(0, Math.ceil(wakeAt - performance.now()) + 1));
+    const timer = setTimeout(
+      () => {
+        const now = performance.now();
+        setStep((previous) => islandStep(previous.clock, content, now));
+      },
+      Math.max(0, Math.ceil(wakeAt - performance.now()) + 1),
+    );
     return () => clearTimeout(timer);
   }, [content, wakeAt, step]);
 
@@ -143,8 +135,7 @@ export function ActivityIsland({
   const open = phase === "open" && grown;
   // With reduced motion the island keeps its words' width and only fades.
   const still =
-    typeof matchMedia === "function" &&
-    matchMedia("(prefers-reduced-motion: reduce)").matches;
+    typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   const dot = place?.height ?? 36;
   const full = place?.width ?? dot;
   const width =
@@ -289,29 +280,21 @@ function measurePlace(
   mark: Ref<HTMLElement>,
   widest: { window: number; width: number },
 ): Place | null {
-  if (!layer.current || !pill.current || !words.current || !slot.current)
-    return null;
+  if (!layer.current || !pill.current || !words.current || !slot.current) return null;
   const frame = layer.current.getBoundingClientRect();
   const width = words.current.scrollWidth;
   const height = pill.current.offsetHeight;
   const centre = (frame.left + frame.right) / 2;
-  const column =
-    widest.window === window.innerWidth ? Math.max(width, widest.width) : width;
+  const column = widest.window === window.innerWidth ? Math.max(width, widest.width) : width;
   const left = centre - column / 2;
   const right = centre + column / 2;
   const scrolled = window.scrollY;
   const obstacles: IslandObstacle[] = [];
   for (const control of document.querySelectorAll<HTMLElement>(CONTROLS)) {
-    if (slot.current.contains(control) || control.contains(slot.current))
-      continue;
+    if (slot.current.contains(control) || control.contains(slot.current)) continue;
     const box = control.getBoundingClientRect();
-    if (box.width === 0 || box.height === 0 || box.top > window.innerHeight)
-      continue;
-    if (
-      box.right <= left - ISLAND_CLEARANCE ||
-      box.left >= right + ISLAND_CLEARANCE
-    )
-      continue;
+    if (box.width === 0 || box.height === 0 || box.top > window.innerHeight) continue;
+    if (box.right <= left - ISLAND_CLEARANCE || box.left >= right + ISLAND_CLEARANCE) continue;
     if (
       control.checkVisibility &&
       !control.checkVisibility({
@@ -328,8 +311,7 @@ function measurePlace(
       // Below a fixed or sticky bar, not on its edge: the page passes
       // under the bar there.
       const edge = stays.getBoundingClientRect();
-      const bottom =
-        edge.height <= 160 ? Math.max(edge.bottom, box.bottom) : box.bottom;
+      const bottom = edge.height <= 160 ? Math.max(edge.bottom, box.bottom) : box.bottom;
       obstacles.push({ ...sides(box), top: box.top, bottom, stays: true });
     } else
       obstacles.push({
@@ -380,13 +362,7 @@ const BAR_ROLES = new Set([
 ]);
 
 /** What passes over the island for a moment: toasts and dialogs. */
-const PASSING_ROLES = new Set([
-  "alert",
-  "status",
-  "log",
-  "dialog",
-  "alertdialog",
-]);
+const PASSING_ROLES = new Set(["alert", "status", "log", "dialog", "alertdialog"]);
 
 /**
  * Whether a control is in one of the app's bars (a header, a navigation, a
@@ -413,8 +389,7 @@ function whereItSits(control: Element): {
       (role !== null && PASSING_ROLES.has(role))
     )
       return { stays: null, bar: false, passing: true };
-    if (BARS.has(node.tagName) || (role !== null && BAR_ROLES.has(role)))
-      bar = true;
+    if (BARS.has(node.tagName) || (role !== null && BAR_ROLES.has(role))) bar = true;
     const { position } = getComputedStyle(node);
     if (!stays && (position === "fixed" || position === "sticky")) stays = node;
   }
@@ -436,13 +411,7 @@ function IslandMark({ content }: { content: IslandContent }) {
       >
         <svg viewBox="0 0 24 24">
           <circle className="ba-island-ring-track" cx="12" cy="12" r="9" />
-          <circle
-            className="ba-island-ring-fill"
-            cx="12"
-            cy="12"
-            r="9"
-            pathLength={1}
-          />
+          <circle className="ba-island-ring-fill" cx="12" cy="12" r="9" pathLength={1} />
         </svg>
       </span>
     );

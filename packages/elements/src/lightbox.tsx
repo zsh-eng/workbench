@@ -56,15 +56,11 @@ export function Lightbox({
   const image = useRef<HTMLImageElement>(null);
   const gestures = useRef<ReturnType<typeof bindImageGestures> | null>(null);
   const [zoom, setZoom] = useState(1);
-  const label = gallery
-    ? "Image " + (gallery.index + 1) + " of " + gallery.count
-    : alt || "Image";
+  const label = gallery ? "Image " + (gallery.index + 1) + " of " + gallery.count : alt || "Image";
   const index = gallery?.index ?? 0;
   const hasGallery = !!gallery;
   const canStep = (by: number) =>
-    !!gallery &&
-    !!by &&
-    (gallery.loop === true || (index + by >= 0 && index + by < gallery.count));
+    !!gallery && !!by && (gallery.loop === true || (index + by >= 0 && index + by < gallery.count));
   const actions = useRef({ onClose, gallery, origin, resolveOrigin, canStep });
   useLayoutEffect(() => {
     actions.current = { onClose, gallery, origin, resolveOrigin, canStep };
@@ -135,9 +131,7 @@ export function Lightbox({
           draggable={false}
         />
         {!url && active && (
-          <span role="status">
-            {loading ? "Loading image…" : "Image unavailable"}
-          </span>
+          <span role="status">{loading ? "Loading image…" : "Image unavailable"}</span>
         )}
       </div>
     );
@@ -159,12 +153,7 @@ export function Lightbox({
       }}
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (
-          !event.metaKey &&
-          !event.ctrlKey &&
-          !event.altKey &&
-          gestures.current?.key(event.key)
-        )
+        if (!event.metaKey && !event.ctrlKey && !event.altKey && gestures.current?.key(event.key))
           event.preventDefault();
       }}
     >
@@ -188,9 +177,22 @@ export function Lightbox({
         <div className="wb-lightbox-bottom">
           {caption && <div className="wb-lightbox-caption">{caption}</div>}
           <div className="wb-lightbox-controls">
-            {gallery &&
-              <Control name="Previous image" path="M15 5l-7 7 7 7" action={() => gestures.current?.step(-1)} disabled={!canStep(-1)} />}
-            {<Control name="Zoom out" path="M5 12h14" action={() => gestures.current?.key("-")} disabled={zoom <= 1} />}
+            {gallery && (
+              <Control
+                name="Previous image"
+                path="M15 5l-7 7 7 7"
+                action={() => gestures.current?.step(-1)}
+                disabled={!canStep(-1)}
+              />
+            )}
+            {
+              <Control
+                name="Zoom out"
+                path="M5 12h14"
+                action={() => gestures.current?.key("-")}
+                disabled={zoom <= 1}
+              />
+            }
             <button
               type="button"
               aria-label="Reset zoom"
@@ -199,9 +201,22 @@ export function Lightbox({
             >
               <output>{Math.round(zoom * 100)}%</output>
             </button>
-            {<Control name="Zoom in" path="M5 12h14M12 5v14" action={() => gestures.current?.key("+")} disabled={zoom >= MAX_ZOOM} />}
-            {gallery &&
-              <Control name="Next image" path="M9 5l7 7-7 7" action={() => gestures.current?.step(1)} disabled={!canStep(1)} />}
+            {
+              <Control
+                name="Zoom in"
+                path="M5 12h14M12 5v14"
+                action={() => gestures.current?.key("+")}
+                disabled={zoom >= MAX_ZOOM}
+              />
+            }
+            {gallery && (
+              <Control
+                name="Next image"
+                path="M9 5l7 7-7 7"
+                action={() => gestures.current?.step(1)}
+                disabled={!canStep(1)}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -212,9 +227,7 @@ export function Lightbox({
 
 /** Delegate to marked images so replacing a page on rotation keeps the viewer open. */
 export function useImageLightbox(
-  render: (selection: LightboxSelection) => ReactNode = (props) => (
-    <Lightbox {...props} />
-  ),
+  render: (selection: LightboxSelection) => ReactNode = (props) => <Lightbox {...props} />,
 ) {
   const [selected, select] = useState<Omit<LightboxSelection, "onClose">>();
   function open(event: MouseEvent | KeyboardEvent) {
@@ -241,33 +254,36 @@ export function useImageLightbox(
         if (event.key === "Enter" || event.key === " ") open(event);
       },
     },
-    viewer:
-      selected && render({ ...selected, onClose: () => select(undefined) }),
+    viewer: selected && render({ ...selected, onClose: () => select(undefined) }),
   };
 }
 
-function Control({name,path,action,disabled=false}:{name:string;path:string;action:()=>void;disabled?:boolean}){
-    return (
-      <button
-        type="button"
-        aria-label={name}
-        title={name}
-        onClick={action}
-        disabled={disabled}
+function Control({
+  name,
+  path,
+  action,
+  disabled = false,
+}: {
+  name: string;
+  path: string;
+  action: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button type="button" aria-label={name} title={name} onClick={action} disabled={disabled}>
+      <svg
+        viewBox="0 0 24 24"
+        width="21"
+        height="21"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="21"
-          height="21"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d={path} />
-        </svg>
-      </button>
-    );
-  }
+        <path d={path} />
+      </svg>
+    </button>
+  );
+}

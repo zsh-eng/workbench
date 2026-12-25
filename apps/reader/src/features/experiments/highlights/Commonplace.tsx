@@ -15,13 +15,7 @@ import {
   useReducedMotion,
 } from "motion/react";
 import { ArrowLeft, ArrowRight, Check, Copy, Shuffle, X } from "lucide-react";
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { StudioBook, StudioHighlight, StudioLibrary } from "../data/sample-library";
 import {
   EASE_OUT,
@@ -41,17 +35,44 @@ interface BookChapter {
   last: number;
 }
 
-const ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX"];
+const ROMAN = [
+  "I",
+  "II",
+  "III",
+  "IV",
+  "V",
+  "VI",
+  "VII",
+  "VIII",
+  "IX",
+  "X",
+  "XI",
+  "XII",
+  "XIII",
+  "XIV",
+  "XV",
+  "XVI",
+  "XVII",
+  "XVIII",
+  "XIX",
+  "XX",
+];
 const MONTH_YEAR = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
-const SHORT_DATE = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
+const SHORT_DATE = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
 
 function wordCount(text: string) {
   return text.trim().split(/\s+/).length;
 }
 
 function quoteSize(text: string): string {
-  if (wordCount(text) <= 3) return "text-[clamp(2.8rem,6vw,4.6rem)] italic leading-[0.95] tracking-[-0.02em]";
-  if (text.length <= 90) return "text-[clamp(1.6rem,2.6vw,2.15rem)] leading-[1.18] tracking-[-0.01em]";
+  if (wordCount(text) <= 3)
+    return "text-[clamp(2.8rem,6vw,4.6rem)] italic leading-[0.95] tracking-[-0.02em]";
+  if (text.length <= 90)
+    return "text-[clamp(1.6rem,2.6vw,2.15rem)] leading-[1.18] tracking-[-0.01em]";
   if (text.length <= 220) return "text-[clamp(1.35rem,2vw,1.7rem)] leading-[1.28]";
   return "text-[1.25rem] leading-[1.42]";
 }
@@ -79,7 +100,9 @@ function buildChapters(library: StudioLibrary): BookChapter[] {
       return [
         {
           book,
-          highlights: [...highlights].sort((a, b) => a.locator - b.locator || a.createdAt - b.createdAt),
+          highlights: [...highlights].sort(
+            (a, b) => a.locator - b.locator || a.createdAt - b.createdAt,
+          ),
           first: Math.min(...times),
           last: Math.max(...times),
         },
@@ -115,14 +138,20 @@ function Quote({
   return (
     <motion.figure
       id={`cp-${highlight.id}`}
-      initial={reducedMotion ? false : ({ "--reveal": "0%", y: 18, opacity: 0.001 } as Record<string, string | number>)}
+      initial={
+        reducedMotion
+          ? false
+          : ({ "--reveal": "0%", y: 18, opacity: 0.001 } as Record<string, string | number>)
+      }
       whileInView={{ "--reveal": "135%", y: 0, opacity: 1 } as Record<string, string | number>}
       viewport={{ root: scroller, once: true, amount: 0.25 }}
       transition={{ duration: 1.1, ease: EASE_OUT, delay: (index % 3) * 0.04 }}
       className="group relative grid grid-cols-[2.6rem_minmax(0,1fr)] gap-x-3 py-7 md:grid-cols-[3.4rem_minmax(0,1fr)] md:gap-x-4"
       style={{
-        maskImage: "linear-gradient(to bottom, #000 calc(var(--reveal, 135%) - 35%), transparent var(--reveal, 135%))",
-        WebkitMaskImage: "linear-gradient(to bottom, #000 calc(var(--reveal, 135%) - 35%), transparent var(--reveal, 135%))",
+        maskImage:
+          "linear-gradient(to bottom, #000 calc(var(--reveal, 135%) - 35%), transparent var(--reveal, 135%))",
+        WebkitMaskImage:
+          "linear-gradient(to bottom, #000 calc(var(--reveal, 135%) - 35%), transparent var(--reveal, 135%))",
       }}
     >
       <motion.span
@@ -130,7 +159,11 @@ function Quote({
         transition={SOFT_SPRING}
         aria-hidden="true"
         className={cn("xp-serif block text-right leading-none select-none", hidden && "opacity-0")}
-        style={{ color: inkColor(highlight.color), fontSize: display ? "4.4rem" : "3.6rem", marginTop: display ? "-0.05em" : "-0.08em" }}
+        style={{
+          color: inkColor(highlight.color),
+          fontSize: display ? "4.4rem" : "3.6rem",
+          marginTop: display ? "-0.05em" : "-0.08em",
+        }}
       >
         “
       </motion.span>
@@ -139,7 +172,9 @@ function Quote({
         onClick={onOpen}
         className="cursor-pointer text-left outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring"
       >
-        <blockquote className={cn("xp-serif text-pretty text-foreground", quoteSize(highlight.text))}>
+        <blockquote
+          className={cn("xp-serif text-pretty text-foreground", quoteSize(highlight.text))}
+        >
           <span
             className="xp-ink"
             style={{
@@ -162,7 +197,10 @@ function Quote({
           </span>
         </figcaption>
         {highlight.note && (
-          <p className="xp-serif mt-3 border-l-2 pl-3 text-base text-foreground/70 italic" style={{ borderColor: inkColor(highlight.color) }}>
+          <p
+            className="xp-serif mt-3 border-l-2 pl-3 text-base text-foreground/70 italic"
+            style={{ borderColor: inkColor(highlight.color) }}
+          >
             {highlight.note}
           </p>
         )}
@@ -213,9 +251,12 @@ function ChapterSection({
             {chapter.book.title}
           </h3>
           <p className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="xp-smcp text-sm tracking-[0.18em] text-foreground/75">{chapter.book.author}</span>
+            <span className="xp-smcp text-sm tracking-[0.18em] text-foreground/75">
+              {chapter.book.author}
+            </span>
             <span className="xp-serif text-base text-muted-foreground italic">
-              {chapter.highlights.length} {chapter.highlights.length === 1 ? "passage" : "passages"}, {keptBetween(chapter.first, chapter.last)}
+              {chapter.highlights.length} {chapter.highlights.length === 1 ? "passage" : "passages"}
+              , {keptBetween(chapter.first, chapter.last)}
             </span>
           </p>
         </div>
@@ -300,7 +341,9 @@ function Broadside({
             type="button"
             aria-label="Copy passage"
             onClick={() => {
-              void navigator.clipboard?.writeText(`“${highlight.text}” — ${book?.author ?? ""}, ${book?.title ?? ""}`);
+              void navigator.clipboard?.writeText(
+                `“${highlight.text}” — ${book?.author ?? ""}, ${book?.title ?? ""}`,
+              );
               setCopied(true);
               window.setTimeout(() => setCopied(false), 1400);
             }}
@@ -341,8 +384,13 @@ function Broadside({
             “
           </motion.span>
           <AnimatePresence mode="wait">
-            <motion.div key={highlight.id} exit={{ opacity: 0, y: -10, filter: "blur(6px)", transition: { duration: 0.2 } }}>
-              <blockquote className={cn("xp-serif relative text-balance", broadsideSize(highlight.text))}>
+            <motion.div
+              key={highlight.id}
+              exit={{ opacity: 0, y: -10, filter: "blur(6px)", transition: { duration: 0.2 } }}
+            >
+              <blockquote
+                className={cn("xp-serif relative text-balance", broadsideSize(highlight.text))}
+              >
                 {words.map((word, index) =>
                   /^\s+$/.test(word) ? (
                     word
@@ -352,7 +400,11 @@ function Broadside({
                       className="inline-block"
                       initial={{ opacity: 0, y: "0.35em", filter: "blur(8px)" }}
                       animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                      transition={{ duration: 0.7, ease: EASE_OUT, delay: 0.12 + Math.min(index, 80) * 0.012 }}
+                      transition={{
+                        duration: 0.7,
+                        ease: EASE_OUT,
+                        delay: 0.12 + Math.min(index, 80) * 0.012,
+                      }}
                     >
                       {word}
                     </motion.span>
@@ -368,7 +420,9 @@ function Broadside({
                 <span className="h-px w-12" style={{ background: inkColor(highlight.color) }} />
                 <p>
                   <span className="xp-serif text-xl italic">{book?.title}</span>
-                  <span className="xp-smcp ml-3 text-sm tracking-[0.18em] text-muted-foreground">{book?.author}</span>
+                  <span className="xp-smcp ml-3 text-sm tracking-[0.18em] text-muted-foreground">
+                    {book?.author}
+                  </span>
                 </p>
               </motion.div>
             </motion.div>
@@ -383,7 +437,10 @@ export function Commonplace({ library }: { library: StudioLibrary }) {
   const reducedMotion = useReducedMotion() ?? false;
   const chapters = useMemo(() => buildChapters(library), [library]);
   const ordered = useMemo(() => chapters.flatMap((chapter) => chapter.highlights), [chapters]);
-  const booksById = useMemo(() => new Map(library.books.map((book) => [book.id, book])), [library.books]);
+  const booksById = useMemo(
+    () => new Map(library.books.map((book) => [book.id, book])),
+    [library.books],
+  );
   const scrollerRef = useRef<HTMLDivElement>(null);
   const [activeBook, setActiveBook] = useState<string | null>(chapters[0]?.book.id ?? null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -396,7 +453,10 @@ export function Commonplace({ library }: { library: StudioLibrary }) {
     const element = document.getElementById(id);
     if (!scroller || !element) return;
     const target =
-      element.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - offset;
+      element.getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top +
+      scroller.scrollTop -
+      offset;
     if (reducedMotion) {
       scroller.scrollTop = target;
       return;
@@ -434,11 +494,25 @@ export function Commonplace({ library }: { library: StudioLibrary }) {
     <StageSurface tone="inherit" className="relative size-full">
       <LayoutGroup id="commonplace">
         <div ref={sizeRef} className="absolute inset-0">
-          <div ref={scrollerRef} className="xp-scroll-quiet absolute inset-0 overflow-y-auto overscroll-contain">
-            <div className={cn("mx-auto grid max-w-[1180px] gap-x-14 px-5 md:px-10", wide ? "grid-cols-[14rem_minmax(0,1fr)]" : "grid-cols-1")}>
+          <div
+            ref={scrollerRef}
+            className="xp-scroll-quiet absolute inset-0 overflow-y-auto overscroll-contain"
+          >
+            <div
+              className={cn(
+                "mx-auto grid max-w-[1180px] gap-x-14 px-5 md:px-10",
+                wide ? "grid-cols-[14rem_minmax(0,1fr)]" : "grid-cols-1",
+              )}
+            >
               {wide && (
-                <nav aria-label="Contents" className="sticky top-0 flex flex-col self-start pt-10 pb-6" style={{ height: size.height }}>
-                  <p className="xp-smcp mb-5 text-xs tracking-[0.24em] text-muted-foreground">Contents</p>
+                <nav
+                  aria-label="Contents"
+                  className="sticky top-0 flex flex-col self-start pt-10 pb-6"
+                  style={{ height: size.height }}
+                >
+                  <p className="xp-smcp mb-5 text-xs tracking-[0.24em] text-muted-foreground">
+                    Contents
+                  </p>
                   <ol className="xp-scroll-quiet min-h-0 flex-1 space-y-0.5 overflow-y-auto">
                     {chapters.map((chapter, index) => {
                       const active = chapter.book.id === activeBook;
@@ -449,7 +523,9 @@ export function Commonplace({ library }: { library: StudioLibrary }) {
                             onClick={() => scrollToElement(`cp-book-${chapter.book.id}`)}
                             className={cn(
                               "relative grid w-full cursor-pointer grid-cols-[1.6rem_minmax(0,1fr)_auto] items-baseline gap-x-1 rounded-lg py-1.5 pr-2 pl-2.5 text-left outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-ring",
-                              active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+                              active
+                                ? "text-foreground"
+                                : "text-muted-foreground hover:text-foreground",
                             )}
                           >
                             {active && (
@@ -459,9 +535,15 @@ export function Commonplace({ library }: { library: StudioLibrary }) {
                                 className="absolute inset-y-1.5 left-0 w-[2px] rounded-full bg-foreground"
                               />
                             )}
-                            <span className="xp-serif xp-onum text-sm italic opacity-70">{ROMAN[index] ?? index + 1}</span>
-                            <span className="xp-serif truncate text-[17px] leading-tight">{chapter.book.title}</span>
-                            <span className="xp-serif xp-onum text-sm opacity-60">{chapter.highlights.length}</span>
+                            <span className="xp-serif xp-onum text-sm italic opacity-70">
+                              {ROMAN[index] ?? index + 1}
+                            </span>
+                            <span className="xp-serif truncate text-[17px] leading-tight">
+                              {chapter.book.title}
+                            </span>
+                            <span className="xp-serif xp-onum text-sm opacity-60">
+                              {chapter.highlights.length}
+                            </span>
                           </button>
                         </li>
                       );

@@ -71,11 +71,7 @@ export function ReaderChromeAccessory(props: ReaderChromeAccessoryProps) {
       variant="ghost"
       size="sm"
       title={handoff ? detail : undefined}
-      aria-label={
-        props.kind === "handoff"
-          ? `${label} from ${props.prompt.source.words}`
-          : label
-      }
+      aria-label={props.kind === "handoff" ? `${label} from ${props.prompt.source.words}` : label}
       aria-describedby={
         props.kind === "reading"
           ? [tooltipId, error && errorId].filter(Boolean).join(" ")
@@ -83,26 +79,16 @@ export function ReaderChromeAccessory(props: ReaderChromeAccessoryProps) {
       }
       aria-busy={pending}
       disabled={pending}
-      onClick={
-        props.kind === "handoff" ? props.prompt.onJump : props.prompt.onConfirm
-      }
+      onClick={props.kind === "handoff" ? props.prompt.onJump : props.prompt.onConfirm}
       className={cn(
         "min-w-0 shrink-0 gap-2 text-xs hover:bg-muted",
-        floating
-          ? "h-8 rounded-full pr-2.5 pl-3"
-          : "h-7 rounded-[calc(var(--radius-xl)-3px)] px-2",
+        floating ? "h-8 rounded-full pr-2.5 pl-3" : "h-7 rounded-[calc(var(--radius-xl)-3px)] px-2",
       )}
     >
       {props.kind === "handoff" ? (
-        <DeviceGlyph
-          type={props.prompt.source.type}
-          className="size-3.5 text-muted-foreground"
-        />
+        <DeviceGlyph type={props.prompt.source.type} className="size-3.5 text-muted-foreground" />
       ) : (
-        <BookOpen
-          className="size-3.5 text-muted-foreground"
-          aria-hidden="true"
-        />
+        <BookOpen className="size-3.5 text-muted-foreground" aria-hidden="true" />
       )}
       <span className="whitespace-nowrap">{pending ? "Saving…" : label}</span>
       {direction && (
@@ -150,11 +136,7 @@ export function ReaderChromeAccessory(props: ReaderChromeAccessoryProps) {
                 >
                   {props.prompt.previousStatus ? (
                     <>
-                      Change from{" "}
-                      <strong>
-                        {statusLabels[props.prompt.previousStatus]}
-                      </strong>{" "}
-                      to{" "}
+                      Change from <strong>{statusLabels[props.prompt.previousStatus]}</strong> to{" "}
                       <strong>{statusLabels[props.prompt.targetStatus]}</strong>
                     </>
                   ) : (
@@ -173,15 +155,11 @@ export function ReaderChromeAccessory(props: ReaderChromeAccessoryProps) {
           variant="ghost"
           size="icon-sm"
           title="Dismiss"
-          aria-label={
-            handoff ? "Dismiss sync prompt" : "Dismiss reading status prompt"
-          }
+          aria-label={handoff ? "Dismiss sync prompt" : "Dismiss reading status prompt"}
           onClick={prompt.onDismiss}
           className={cn(
             "text-muted-foreground hover:bg-muted hover:text-foreground",
-            floating
-              ? "size-8 rounded-full"
-              : "size-7 rounded-[calc(var(--radius-xl)-3px)]",
+            floating ? "size-8 rounded-full" : "size-7 rounded-[calc(var(--radius-xl)-3px)]",
           )}
         >
           <X className="size-3.5" />

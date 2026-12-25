@@ -1,11 +1,6 @@
 import type { BrowserContext, Page } from "@playwright/test";
 import { epubVariant } from "../helpers/epub-variants";
-import {
-  chooseFirstBook,
-  expect,
-  landArrival,
-  waitForArrival,
-} from "../helpers/fixtures";
+import { chooseFirstBook, expect, landArrival, waitForArrival } from "../helpers/fixtures";
 import { DATABASE_MODULE } from "../helpers/global-setup";
 import signedOut from "./signed-out";
 
@@ -18,10 +13,7 @@ const REPEATS = 20;
  * through the real importer. Returns `{book}`, its id. For timing work that
  * grows with the length of a chapter.
  */
-export default async function longChapterBook(kit: {
-  page: Page;
-  context: BrowserContext;
-}) {
+export default async function longChapterBook(kit: { page: Page; context: BrowserContext }) {
   await signedOut(kit);
   const { page } = kit;
   await page.goto("/");
@@ -33,8 +25,7 @@ export default async function longChapterBook(kit: {
       [CHAPTER_ONE]: (xhtml) =>
         xhtml.replace(
           /(<\/h2>)([\s\S]*)(<\/div><\/body>)/,
-          (_, heading: string, text: string, end: string) =>
-            heading + text.repeat(REPEATS) + end,
+          (_, heading: string, text: string, end: string) => heading + text.repeat(REPEATS) + end,
         ),
     },
   });
@@ -44,9 +35,9 @@ export default async function longChapterBook(kit: {
   ]);
   await chooser.setFiles(file);
   await landArrival(page, await waitForArrival(page));
-  await expect(page.getByRole("heading", { name: "Long Chapter" })).toBeVisible(
-    { timeout: 30_000 },
-  );
+  await expect(page.getByRole("heading", { name: "Long Chapter" })).toBeVisible({
+    timeout: 30_000,
+  });
   const book = await page.evaluate(async (path) => {
     const { syncV2Db } = await import(path);
     return (await syncV2Db.table("books").toCollection().first()).id;

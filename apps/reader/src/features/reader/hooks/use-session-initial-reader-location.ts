@@ -47,9 +47,7 @@ export function useSessionInitialReaderLocation({
   const nextCapturedLocation = {
     bookId,
     totalChapters,
-    location:
-      requestedLocation ??
-      resolveInitialReaderLocation(checkpoint, totalChapters),
+    location: requestedLocation ?? resolveInitialReaderLocation(checkpoint, totalChapters),
   };
   // This immutable per-book capture lets a warm checkpoint feed pagination in
   // the same render. Later checkpoint refetches cannot restart the Reader.

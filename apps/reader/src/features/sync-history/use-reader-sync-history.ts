@@ -26,10 +26,7 @@ export function useReaderSyncHistory(): SyncHistory & { loaded: boolean } {
       })) ?? NO_PENDING,
     [outbox],
   );
-  const keys = useMemo(
-    () => keysIn(journal.entries, pending),
-    [journal.entries, pending],
-  );
+  const keys = useMemo(() => keysIn(journal.entries, pending), [journal.entries, pending]);
   const lookup = useLiveQuery(() => lookUpRecords(keys), [keys.join("\n")]);
   const describe = useMemo(() => describeReaderRecord(lookup), [lookup]);
   const history = useSyncHistory(syncJournal, { describe, pending });

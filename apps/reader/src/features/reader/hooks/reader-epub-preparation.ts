@@ -30,9 +30,7 @@ export function resolveReaderEpubPreparation({
   return {
     chapterContentBookId: canLoadChapterContent ? bookId : undefined,
     chapterContentBook: canLoadChapterContent ? book : null,
-    isBookLoading:
-      isBookLoading ||
-      (!!book && !epubProcessor.isReady && !epubProcessor.error),
+    isBookLoading: isBookLoading || (!!book && !epubProcessor.isReady && !epubProcessor.error),
     epubProcessError: epubProcessor.error,
   };
 }

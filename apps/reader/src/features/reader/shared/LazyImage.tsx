@@ -3,13 +3,7 @@ import {
   markReaderTrace,
   startReaderTraceSpan,
 } from "@/lib/reader-performance-trace";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useDeferredEpubImage } from "./DeferredEpubImageProvider";
 
 interface LazyImageProps {
@@ -70,13 +64,10 @@ export function LazyImage({ src, alt, width, height, style }: LazyImageProps) {
   }, [decodedImage?.src, height, resolvedSrc, resourcePath, src, width]);
 
   const imageReady =
-    !!resolvedSrc &&
-    decodedImage?.src === resolvedSrc &&
-    decodedImage.status === "ready";
+    !!resolvedSrc && decodedImage?.src === resolvedSrc && decodedImage.status === "ready";
   const imageSettled =
     !isLoading &&
-    (!resolvedSrc ||
-      (decodedImage?.src === resolvedSrc && decodedImage.status !== undefined));
+    (!resolvedSrc || (decodedImage?.src === resolvedSrc && decodedImage.status !== undefined));
 
   useLayoutEffect(() => {
     if (!imageReady || committedSrcRef.current === decodedImage.src) return;

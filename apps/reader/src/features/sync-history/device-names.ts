@@ -68,8 +68,7 @@ function deviceLabel(device: DeviceAgent): string {
   if (os.includes("ipados")) return "iPad";
   if (macOrIPad(device)) return "Mac or iPad";
   if (os.includes("mac")) return "Mac";
-  if (os.includes("android"))
-    return tablet ? "Android tablet" : "Android phone";
+  if (os.includes("android")) return tablet ? "Android tablet" : "Android phone";
   if (os.includes("windows")) return "Windows PC";
   if (os.includes("chrom")) return "Chromebook";
   if (os.includes("linux") || os.includes("ubuntu")) return "Linux computer";
@@ -77,9 +76,7 @@ function deviceLabel(device: DeviceAgent): string {
 }
 
 const deviceType = (value: unknown): DeviceType | null =>
-  value === "mobile" || value === "tablet" || value === "desktop"
-    ? value
-    : null;
+  value === "mobile" || value === "tablet" || value === "desktop" ? value : null;
 
 /**
  * Two devices with one name get their browsers: "iPhone (Chrome)". Two
@@ -90,9 +87,7 @@ function distinguish(
 ): Map<string, string> {
   const names = new Map<string, string>();
   for (const device of devices) {
-    const twins = devices.filter(
-      (other) => other.label && other.label === device.label,
-    );
+    const twins = devices.filter((other) => other.label && other.label === device.label);
     const browsers = new Set(twins.map((twin) => twin.browser));
     names.set(
       device.clientId,

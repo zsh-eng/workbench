@@ -13,9 +13,7 @@ export const READING_MODE_STORAGE_KEY = "reader-reading-mode-v1";
  */
 function readReadingMode(): ReadingMode {
   try {
-    return getRuntimeStorage().getItem(READING_MODE_STORAGE_KEY) === "scroll"
-      ? "scroll"
-      : "pages";
+    return getRuntimeStorage().getItem(READING_MODE_STORAGE_KEY) === "scroll" ? "scroll" : "pages";
   } catch {
     return "pages";
   }
@@ -32,8 +30,7 @@ function publish(next: ReadingMode): void {
 
 function subscribe(listener: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === READING_MODE_STORAGE_KEY || event.key === null)
-      publish(readReadingMode());
+    if (event.key === READING_MODE_STORAGE_KEY || event.key === null) publish(readReadingMode());
   };
   window.addEventListener("storage", onStorage);
   listeners.add(listener);
@@ -60,8 +57,7 @@ export function useReadingModePreference(): ReadingMode {
   );
 }
 
-const SCROLL_PLACE_STORAGE_KEY =
-  "reader-scroll-place-v1" + SHARED_STORAGE_SUFFIX;
+const SCROLL_PLACE_STORAGE_KEY = "reader-scroll-place-v1" + SHARED_STORAGE_SUFFIX;
 const MAX_SCROLL_PLACES = 30;
 
 type ScrollPlaces = Record<string, ContentAnchor>;
@@ -87,10 +83,7 @@ export function saveScrollPlace(bookId: string, anchor: ContentAnchor): void {
   places[bookId] = anchor;
   const kept = Object.entries(places).slice(-MAX_SCROLL_PLACES);
   try {
-    getRuntimeStorage().setItem(
-      SCROLL_PLACE_STORAGE_KEY,
-      JSON.stringify(Object.fromEntries(kept)),
-    );
+    getRuntimeStorage().setItem(SCROLL_PLACE_STORAGE_KEY, JSON.stringify(Object.fromEntries(kept)));
   } catch {
     // The place is a refinement; history still restores the page.
   }

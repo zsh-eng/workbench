@@ -8,12 +8,10 @@ export async function seedReadingVisits(page: Page) {
     const { syncV2Db: db } = await import(path);
     const library = "/src/features/design/sample-library.ts";
     const { SAMPLE_LIBRARY } = await import(library);
-    const books = SAMPLE_LIBRARY.slice(0, 3).map(
-      ({ book }: { book: { id: string } }) => ({
-        ...book,
-        isDeleted: false,
-      }),
-    );
+    const books = SAMPLE_LIBRARY.slice(0, 3).map(({ book }: { book: { id: string } }) => ({
+      ...book,
+      isDeleted: false,
+    }));
     const day = new Date();
     day.setHours(9, 0, 0, 0);
     const at = (daysAgo: number) => day.getTime() - daysAgo * 86_400_000;
@@ -55,10 +53,7 @@ export async function seedReadingVisits(page: Page) {
   }, DATABASE_MODULE);
 }
 
-export default async function readingVisits(kit: {
-  page: Page;
-  context: BrowserContext;
-}) {
+export default async function readingVisits(kit: { page: Page; context: BrowserContext }) {
   await signedOut(kit);
   await kit.page.goto("/");
   await seedReadingVisits(kit.page);

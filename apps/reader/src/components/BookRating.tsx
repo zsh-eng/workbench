@@ -48,8 +48,7 @@ function useRatingDrag(onRate: (score: BookRating) => void) {
 
   function start(e: PointerEvent<HTMLButtonElement>) {
     if (!e.isPrimary || e.button !== 0) return;
-    const { left, width } =
-      e.currentTarget.parentElement!.getBoundingClientRect();
+    const { left, width } = e.currentTarget.parentElement!.getBoundingClientRect();
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, left, width };
     skipClick.current = false;
@@ -65,9 +64,7 @@ function useRatingDrag(onRate: (score: BookRating) => void) {
       skipClick.current = true;
     }
     if (point.axis !== "x") return;
-    const index = Math.floor(
-      ((e.clientX - point.left) / point.width) * scores.length,
-    );
+    const index = Math.floor(((e.clientX - point.left) / point.width) * scores.length);
     const score = scores[Math.max(0, Math.min(scores.length - 1, index))]!;
     setPreview(score);
     return score;
@@ -109,13 +106,7 @@ function useRatingDrag(onRate: (score: BookRating) => void) {
 }
 
 /** The finish notification and the Library edit the same local book. */
-export function RatingStars({
-  bookId,
-  compact = false,
-}: {
-  bookId: string;
-  compact?: boolean;
-}) {
+export function RatingStars({ bookId, compact = false }: { bookId: string; compact?: boolean }) {
   const { data: stored } = useQuery({
     queryKey: [...bookKeys.detail(bookId), "rating"],
     queryFn: () => getBookRating(bookId),
@@ -123,8 +114,7 @@ export function RatingStars({
   });
   const save = useMutation({
     networkMode: "always",
-    mutationFn: (rating: BookRating | undefined) =>
-      setBookRating(bookId, rating),
+    mutationFn: (rating: BookRating | undefined) => setBookRating(bookId, rating),
   });
   const rating = save.isPending ? save.variables : stored;
   const drag = useRatingDrag((score) => {
@@ -136,10 +126,7 @@ export function RatingStars({
       <span
         role="group"
         aria-label="Your rating"
-        className={cn(
-          "flex touch-none select-none",
-          compact && "-mb-1.5 -ml-2 max-w-52",
-        )}
+        className={cn("flex touch-none select-none", compact && "-mb-1.5 -ml-2 max-w-52")}
       >
         {scores.map((score) => (
           <button
@@ -150,11 +137,7 @@ export function RatingStars({
             data-lit={score <= shown ? "" : undefined}
             data-preview={score === drag.preview ? "" : undefined}
             data-favourite={
-              !compact &&
-              score === 5 &&
-              save.isSuccess &&
-              save.variables === 5 &&
-              rating === 5
+              !compact && score === 5 && save.isSuccess && save.variables === 5 && rating === 5
                 ? ""
                 : undefined
             }
@@ -166,10 +149,7 @@ export function RatingStars({
           >
             <span
               aria-hidden
-              className={cn(
-                "rating-star",
-                compact ? "size-6" : "w-[82%] max-w-12",
-              )}
+              className={cn("rating-star", compact ? "size-6" : "w-[82%] max-w-12")}
             />
           </button>
         ))}

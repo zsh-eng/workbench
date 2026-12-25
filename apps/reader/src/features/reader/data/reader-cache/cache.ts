@@ -7,14 +7,8 @@ import {
   type BookFile,
 } from "@/lib/db";
 import type { FileId } from "@/lib/files";
-import {
-  endReaderTraceSpan,
-  startReaderTraceSpan,
-} from "@/lib/reader-performance-trace";
-import {
-  inferPublisherBodyFontScale,
-  type PublisherFontFace,
-} from "@/lib/pagination-v2";
+import { endReaderTraceSpan, startReaderTraceSpan } from "@/lib/reader-performance-trace";
+import { inferPublisherBodyFontScale, type PublisherFontFace } from "@/lib/pagination-v2";
 import type { Highlight } from "@/types/highlight";
 import type { ChapterEntry } from "../../types";
 import type { ReaderTablesMode } from "../chapter-tables";
@@ -28,10 +22,7 @@ import {
   type ReaderDecoratedChapterArtifact,
 } from "../chapter-content-pipeline";
 import { createChapterStylesheetLoader } from "../chapter-stylesheets";
-import {
-  createPublisherFontFaceLoader,
-  dedupePublisherFontFaces,
-} from "../publisher-font-faces";
+import { createPublisherFontFaceLoader, dedupePublisherFontFaces } from "../publisher-font-faces";
 
 /**
  * 7: each chapter's table cell count, whether it reads tables as grids, and
@@ -80,11 +71,7 @@ function buildBaseContentByChapter(
 ): Map<number, ReaderBaseChapterContent> {
   const baseContentByChapter = new Map<number, ReaderBaseChapterContent>();
 
-  for (
-    let chapterIndex = 0;
-    chapterIndex < chapterEntries.length;
-    chapterIndex++
-  ) {
+  for (let chapterIndex = 0; chapterIndex < chapterEntries.length; chapterIndex++) {
     const chapter = chapterEntries[chapterIndex]!;
     const baseContent = loadBaseChapterContent({
       chapterIndex,
@@ -125,8 +112,7 @@ async function buildChapterContentsFromFiles(
   }
 
   async function loadResource(path: string): Promise<Blob | null> {
-    const cachedFile =
-      allChapterFiles.get(path) ?? loadedResourceFiles.get(path);
+    const cachedFile = allChapterFiles.get(path) ?? loadedResourceFiles.get(path);
     if (cachedFile) return getTypedContent(cachedFile);
 
     const file = await getBookFile(bookId, path);
@@ -143,9 +129,7 @@ async function buildChapterContentsFromFiles(
   for (const chapter of chapterEntries) {
     const chapterFile = allChapterFiles.get(chapter.href);
     if (!chapterFile) {
-      throw new Error(
-        `Missing chapter file for href "${chapter.href}" (chapter ${chapter.index})`,
-      );
+      throw new Error(`Missing chapter file for href "${chapter.href}" (chapter ${chapter.index})`);
     }
 
     const chapterContent = await buildReaderChapterCachedContent({
@@ -166,9 +150,7 @@ async function buildChapterContentsFromFiles(
       bookStylesheets: chapterContent.bookStylesheets,
     };
     publisherFontFaces.push(...(chapterContent.publisherFontFaces ?? []));
-    publisherBodyScaleBlocks.push(
-      ...(chapterContent.publisherBodyScaleBlocks ?? []),
-    );
+    publisherBodyScaleBlocks.push(...(chapterContent.publisherBodyScaleBlocks ?? []));
     chapterContentsByPath.set(chapter.href, chapterContent);
   }
 
@@ -206,41 +188,28 @@ export async function loadReaderBodyCache(options: {
     matchPublisherBodyTextSize,
     tablesMode = "auto",
   } = options;
-  const includePublisherBodyScale =
-    publisherBookStylingEnabled && matchPublisherBodyTextSize;
+  const includePublisherBodyScale = publisherBookStylingEnabled && matchPublisherBodyTextSize;
   const startedAt = performance.now();
-  const bodyCacheSpan = startReaderTraceSpan(
-    "reader-body-cache-load",
-    "processing",
-    {
-      chapterCount: chapterEntries.length,
-      publisherBookStylingEnabled,
-    },
-  );
-  const cacheReadSpan = startReaderTraceSpan(
-    "reader-body-cache-read",
-    "storage",
-  );
+  const bodyCacheSpan = startReaderTraceSpan("reader-body-cache-load", "processing", {
+    chapterCount: chapterEntries.length,
+    publisherBookStylingEnabled,
+  });
+  const cacheReadSpan = startReaderTraceSpan("reader-body-cache-read", "storage");
   const cachedChapterSourceRow = await getBookChapterSourceCache(bookId);
 
   if (
     cachedChapterSourceRow &&
     cachedChapterSourceRow.cacheVersion === READER_BODY_CACHE_SCHEMA_VERSION &&
     cachedChapterSourceRow.sourceFileId === sourceFileId &&
-    (!publisherBookStylingEnabled ||
-      cachedChapterSourceRow.publisherResourcesLoaded === true) &&
-    (!includePublisherBodyScale ||
-      cachedChapterSourceRow.publisherBodyScaleLoaded === true)
+    (!publisherBookStylingEnabled || cachedChapterSourceRow.publisherResourcesLoaded === true) &&
+    (!includePublisherBodyScale || cachedChapterSourceRow.publisherBodyScaleLoaded === true)
   ) {
     endReaderTraceSpan(cacheReadSpan, { cacheHit: true });
     const chapterContentsByPath = readCachedChapterContents(
       cachedChapterSourceRow.chaptersByPath,
       chapterEntries,
     );
-    const hydrationSpan = startReaderTraceSpan(
-      "base-content-hydration",
-      "processing",
-    );
+    const hydrationSpan = startReaderTraceSpan("base-content-hydration", "processing");
     const baseContentByChapter = buildBaseContentByChapter(
       chapterEntries,
       chapterContentsByPath,
@@ -261,10 +230,7 @@ export async function loadReaderBodyCache(options: {
   }
 
   endReaderTraceSpan(cacheReadSpan, { cacheHit: false });
-  const chapterFilesReadSpan = startReaderTraceSpan(
-    "chapter-files-read",
-    "storage",
-  );
+  const chapterFilesReadSpan = startReaderTraceSpan("chapter-files-read", "storage");
   const allChapterFiles = await getBookFilesByPaths(
     bookId,
     chapterEntries.map((chapter) => chapter.href),
@@ -272,10 +238,7 @@ export async function loadReaderBodyCache(options: {
   endReaderTraceSpan(chapterFilesReadSpan, {
     fileCount: allChapterFiles.size,
   });
-  const sourceBuildSpan = startReaderTraceSpan(
-    "chapter-source-normalization",
-    "processing",
-  );
+  const sourceBuildSpan = startReaderTraceSpan("chapter-source-normalization", "processing");
   const builtChapterContents = await buildChapterContentsFromFiles(
     bookId,
     chapterEntries,
@@ -288,10 +251,7 @@ export async function loadReaderBodyCache(options: {
     publisherFontCount: builtChapterContents.publisherFontFaces.length,
   });
 
-  const cacheWriteSpan = startReaderTraceSpan(
-    "reader-body-cache-write",
-    "storage",
-  );
+  const cacheWriteSpan = startReaderTraceSpan("reader-body-cache-write", "storage");
   await putBookChapterSourceCache(
     bookId,
     sourceFileId,
@@ -304,10 +264,7 @@ export async function loadReaderBodyCache(options: {
   );
   endReaderTraceSpan(cacheWriteSpan, { chapterCount: chapterEntries.length });
 
-  const hydrationSpan = startReaderTraceSpan(
-    "base-content-hydration",
-    "processing",
-  );
+  const hydrationSpan = startReaderTraceSpan("base-content-hydration", "processing");
   const baseContentByChapter = buildBaseContentByChapter(
     chapterEntries,
     builtChapterContents.chapterContentsByPath,

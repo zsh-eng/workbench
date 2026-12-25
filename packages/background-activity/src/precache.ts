@@ -26,10 +26,7 @@ interface AppShell {
 }
 
 /** The page decides when a complete, waiting update can replace this one. */
-export function precacheApp(
-  entries: PrecacheEntry[],
-  { denylist, assets }: AppShell,
-) {
+export function precacheApp(entries: PrecacheEntry[], { denylist, assets }: AppShell) {
   const precache = new PrecacheController();
   precache.addToCacheList(entries);
   self.addEventListener("install", (event) => {
@@ -38,8 +35,7 @@ export function precacheApp(
   // Only the full list can safely remove obsolete entries on activation.
   self.addEventListener("activate", precache.activate);
   self.addEventListener("message", (event) => {
-    if (event.data?.type === "SKIP_WAITING")
-      event.waitUntil(self.skipWaiting());
+    if (event.data?.type === "SKIP_WAITING") event.waitUntil(self.skipWaiting());
   });
   clientsClaim();
   cleanupOutdatedCaches();

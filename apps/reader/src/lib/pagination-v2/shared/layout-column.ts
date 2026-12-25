@@ -1,7 +1,4 @@
-import {
-  hasHardPageBreakAfter,
-  hasHardPageBreakBefore,
-} from "./layout-page-break-hints";
+import { hasHardPageBreakAfter, hasHardPageBreakBefore } from "./layout-page-break-hints";
 import {
   getResolvedBlockSpacing,
   getResolvedCollapsedBlockGap,
@@ -57,18 +54,12 @@ export function layoutChapterColumn(
 
   // Page slices by block, in page order. Gap spacers carry the id of the
   // block that follows them; they are filtered out by type below.
-  const pageSlicesByBlock = new Map<
-    string,
-    { pageIndex: number; slice: PageSlice }[]
-  >();
+  const pageSlicesByBlock = new Map<string, { pageIndex: number; slice: PageSlice }[]>();
   for (const page of pages) {
     for (const slice of page.slices) {
       const entries = pageSlicesByBlock.get(slice.blockId);
       if (entries) entries.push({ pageIndex: page.index, slice });
-      else
-        pageSlicesByBlock.set(slice.blockId, [
-          { pageIndex: page.index, slice },
-        ]);
+      else pageSlicesByBlock.set(slice.blockId, [{ pageIndex: page.index, slice }]);
     }
   }
 
@@ -131,12 +122,7 @@ export function layoutChapterColumn(
       const image = placed.find((entry) => entry.slice.type === "image");
       if (!image || image.slice.type !== "image") continue;
       if (hasContent() && !pendingSectionBreak) {
-        y += getCollapsedBlockGap(
-          previousBlockKind,
-          "image",
-          theme,
-          prevMarginBelow,
-        );
+        y += getCollapsedBlockGap(previousBlockKind, "image", theme, prevMarginBelow);
       }
       place(image.pageIndex, image.slice, image.slice.height);
       finishBlock(block, "image", getBlockSpacing("image", theme).below);
@@ -149,12 +135,7 @@ export function layoutChapterColumn(
       const parts = placed.filter((entry) => entry.slice.type === "table");
       if (parts.length === 0) continue;
       if (hasContent() && !pendingSectionBreak) {
-        y += getCollapsedBlockGap(
-          previousBlockKind,
-          "table",
-          theme,
-          prevMarginBelow,
-        );
+        y += getCollapsedBlockGap(previousBlockKind, "table", theme, prevMarginBelow);
       }
       for (const { pageIndex, slice } of parts) {
         if (slice.type !== "table") continue;
@@ -196,11 +177,7 @@ export function layoutChapterColumn(
       if (slice.type !== "text") continue;
       place(pageIndex, slice, slice.lines.length * slice.lineHeight);
     }
-    finishBlock(
-      block,
-      block.tag,
-      getResolvedBlockSpacing(block, theme, safeWidth).below,
-    );
+    finishBlock(block, block.tag, getResolvedBlockSpacing(block, theme, safeWidth).below);
   }
 
   // A page can start with a gap spacer that did not fit on the page before.
@@ -212,8 +189,7 @@ export function layoutChapterColumn(
     for (const slice of page.slices) {
       const offset = offsetBySlice.get(slice);
       if (offset !== undefined) {
-        start =
-          offset - leadingSpacerHeight - (droppedHeaderBySlice.get(slice) ?? 0);
+        start = offset - leadingSpacerHeight - (droppedHeaderBySlice.get(slice) ?? 0);
         break;
       }
       if (slice.type === "spacer") leadingSpacerHeight += slice.height;

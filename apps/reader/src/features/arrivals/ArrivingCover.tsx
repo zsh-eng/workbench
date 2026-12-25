@@ -72,10 +72,7 @@ function subscribeReducedMotion(listener: () => void) {
 
 /** True when the shader engine has given up on this device for the visit. */
 function useEngineAvailable(): boolean {
-  return useSyncExternalStore(
-    (listener) => engine.subscribe(listener),
-    arrivalEngineSupported,
-  );
+  return useSyncExternalStore((listener) => engine.subscribe(listener), arrivalEngineSupported);
 }
 
 /**
@@ -96,10 +93,7 @@ export function arrivalPainted(cover: Element): boolean {
  * With reduced motion the paper simply gives way to the cover.
  */
 export function ArrivingCover(props: ArrivingCoverProps) {
-  const reduced = useSyncExternalStore(
-    subscribeReducedMotion,
-    prefersReducedMotion,
-  );
+  const reduced = useSyncExternalStore(subscribeReducedMotion, prefersReducedMotion);
   const engineAvailable = useEngineAvailable();
   const { arrival, className } = props;
   const hasImage = arrival.cover !== null;
@@ -139,7 +133,7 @@ function useHandover(props: ArrivingCoverProps, rested: boolean) {
   const handing = rested && plainReady;
   const settled = useRef(onSettled);
   useLayoutEffect(() => {
-  settled.current = onSettled;
+    settled.current = onSettled;
   });
   useEffect(() => {
     if (!handing) return;
@@ -163,13 +157,13 @@ function ShaderArrival(props: ArrivingCoverProps & { look: ArrivalDirection }) {
     watched: arrival.presented,
   });
   useLayoutEffect(() => {
-  input.current = {
-    progress: arrival.progress,
-    changedAt: arrival.changedAt,
-    cover: arrival.cover,
-    relief,
-    watched: arrival.presented,
-  };
+    input.current = {
+      progress: arrival.progress,
+      changedAt: arrival.changedAt,
+      cover: arrival.cover,
+      relief,
+      watched: arrival.presented,
+    };
   });
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
@@ -189,10 +183,7 @@ function ShaderArrival(props: ArrivingCoverProps & { look: ArrivalDirection }) {
     <>
       <span
         aria-hidden="true"
-        className={cn(
-          "absolute inset-0",
-          handing ? "opacity-100" : "opacity-0",
-        )}
+        className={cn("absolute inset-0", handing ? "opacity-100" : "opacity-0")}
       >
         {plain}
       </span>
@@ -232,10 +223,7 @@ function CalmArrival(props: ArrivingCoverProps) {
     <>
       <span
         aria-hidden="true"
-        className={cn(
-          "absolute inset-0",
-          handing ? "opacity-100" : "opacity-0",
-        )}
+        className={cn("absolute inset-0", handing ? "opacity-100" : "opacity-0")}
       >
         {plain}
       </span>
@@ -273,9 +261,7 @@ function StillArrival(props: ArrivingCoverProps) {
   const { arrival, plain } = props;
   const ready = arrival.progress.stage === "ready";
   const show =
-    arrival.cover === null
-      ? coverKnown(arrival.progress.stage)
-      : ready && props.plainReady;
+    arrival.cover === null ? coverKnown(arrival.progress.stage) : ready && props.plainReady;
   useHandover(props, show && ready);
   return (
     <span

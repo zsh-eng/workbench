@@ -2,10 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
-    />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Reader</title>
     <meta
       name="description"
@@ -13,11 +10,7 @@
     />
     <link rel="icon" href="/favicon.ico" />
     <link rel="icon" type="image/svg+xml" sizes="any" href="/icon-small.svg" />
-    <link
-      rel="apple-touch-icon"
-      href="/apple-touch-icon-180x180.png"
-      sizes="180x180"
-    />
+    <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" sizes="180x180" />
     <meta name="theme-color" content="#ffffff" />
     <!-- iOS 27 reads launch screens only with this, though every site added
          to the Home Screen opens as an app since iOS 26. Chrome asks for its
@@ -513,13 +506,7 @@
       (function () {
         const STORAGE_KEY = "epub-reader-settings";
         const APPEARANCE_STORAGE_KEY = "epub-reader-appearance";
-        const THEME_CLASSES = [
-          "light",
-          "dark",
-          "night",
-          "flexoki-light",
-          "flexoki-dark",
-        ];
+        const THEME_CLASSES = ["light", "dark", "night", "flexoki-light", "flexoki-dark"];
         const DEFAULT_THEME = "light";
         // Each theme's --background as #rrggbb (src/index.css): Chrome on
         // Android may not read oklch() or hsl() in theme-color. Reader's
@@ -544,20 +531,14 @@
           if (appearance === "system") {
             // The day and night papers (src/lib/reader-papers.ts), or the
             // pair an older build's single theme stood for.
-            const useDarkTheme = matchMedia(
-              "(prefers-color-scheme: dark)",
-            ).matches;
+            const useDarkTheme = matchMedia("(prefers-color-scheme: dark)").matches;
             const flexoki = theme.startsWith("flexoki");
-            const dayTheme = ["light", "flexoki-light"].includes(
-              settings?.dayTheme,
-            )
+            const dayTheme = ["light", "flexoki-light"].includes(settings?.dayTheme)
               ? settings.dayTheme
               : flexoki
                 ? "flexoki-light"
                 : "light";
-            const nightTheme = ["dark", "night", "flexoki-dark"].includes(
-              settings?.nightTheme,
-            )
+            const nightTheme = ["dark", "night", "flexoki-dark"].includes(settings?.nightTheme)
               ? settings.nightTheme
               : flexoki
                 ? "flexoki-dark"

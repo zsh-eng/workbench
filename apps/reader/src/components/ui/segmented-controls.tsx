@@ -17,8 +17,7 @@ interface SegmentedControlContextValue {
   reducedMotion: boolean;
 }
 
-const SegmentedToggleGroupContext =
-  React.createContext<SegmentedControlContextValue | null>(null);
+const SegmentedToggleGroupContext = React.createContext<SegmentedControlContextValue | null>(null);
 
 function SegmentedActivePill({ reducedMotion }: { reducedMotion: boolean }) {
   return (
@@ -49,24 +48,19 @@ export function SegmentedToggleGroup({
   className,
   ...props
 }: SegmentedToggleGroupProps) {
-  const [uncontrolledValue, setUncontrolledValue] =
-    React.useState(defaultValue);
+  const [uncontrolledValue, setUncontrolledValue] = React.useState(defaultValue);
   const reducedMotion = useReducedMotion() ?? false;
   const activeValue = value ?? uncontrolledValue;
   const layoutGroupId = React.useId();
 
   return (
     <LayoutGroup id={layoutGroupId}>
-      <SegmentedToggleGroupContext.Provider
-        value={{ activeValue, reducedMotion }}
-      >
+      <SegmentedToggleGroupContext.Provider value={{ activeValue, reducedMotion }}>
         <ToggleGroup
           type="single"
           value={activeValue}
           onValueChange={(nextValue) => {
-            const nextStringValue = Array.isArray(nextValue)
-              ? (nextValue[0] ?? "")
-              : nextValue;
+            const nextStringValue = Array.isArray(nextValue) ? (nextValue[0] ?? "") : nextValue;
             if (value === undefined) {
               setUncontrolledValue(nextStringValue);
             }
@@ -89,9 +83,7 @@ export function SegmentedToggleGroupItem({
   const context = React.useContext(SegmentedToggleGroupContext);
 
   if (!context) {
-    throw new Error(
-      "SegmentedToggleGroupItem must be used inside SegmentedToggleGroup.",
-    );
+    throw new Error("SegmentedToggleGroupItem must be used inside SegmentedToggleGroup.");
   }
 
   const isActive = context.activeValue === value;
@@ -100,9 +92,7 @@ export function SegmentedToggleGroupItem({
     <ToggleGroupItem
       render={
         <motion.button>
-          {isActive ? (
-            <SegmentedActivePill reducedMotion={context.reducedMotion} />
-          ) : null}
+          {isActive ? <SegmentedActivePill reducedMotion={context.reducedMotion} /> : null}
           <span
             className="relative z-10 inline-flex min-w-0"
             style={{

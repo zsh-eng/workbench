@@ -53,9 +53,7 @@ export function SelectionCue({
   const previous = continuation.edge === "start";
   const direction = previous ? -1 : 1;
   const Arrow = previous ? ArrowUp : ArrowDown;
-  const room = previous
-    ? cut.top
-    : document.documentElement.clientHeight - cut.bottom;
+  const room = previous ? cut.top : document.documentElement.clientHeight - cut.bottom;
   const inset = previous ? "safe-area-inset-top" : "safe-area-inset-bottom";
   const label = "Extend selection to page " + otherPageNumber;
   const gradient = previous ? "to left" : "to right";
@@ -97,8 +95,7 @@ export function SelectionCue({
         const p = press.current;
         if (!p || p.id !== e.pointerId) return;
         cancel();
-        if (!p.moved || direction * (e.clientY - p.originY) >= 26)
-          visit(p.selection);
+        if (!p.moved || direction * (e.clientY - p.originY) >= 26) visit(p.selection);
       }}
       onLostPointerCapture={(e) => {
         if (e.pointerId === press.current?.id) cancel();
@@ -111,9 +108,7 @@ export function SelectionCue({
       }}
       className="fixed z-30 touch-none bg-background text-[12px] font-semibold select-none"
       style={{
-        ...(previous
-          ? { bottom: `calc(100% - ${cut.top - 1}px)` }
-          : { top: cut.bottom + 1 }),
+        ...(previous ? { bottom: `calc(100% - ${cut.top - 1}px)` } : { top: cut.bottom + 1 }),
         left: page.left,
         width: page.right - page.left,
         // Keep the label clear of the notch and the selection itself.
@@ -144,10 +139,7 @@ export function SelectionCue({
             maskImage: `linear-gradient(${gradient},black 63%,transparent)`,
           }}
         >
-          <span
-            className="inline-block min-w-full"
-            style={{ float: previous ? "right" : "left" }}
-          >
+          <span className="inline-block min-w-full" style={{ float: previous ? "right" : "left" }}>
             {continuation.beyond}
           </span>
         </span>

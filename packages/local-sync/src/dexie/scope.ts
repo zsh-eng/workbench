@@ -8,9 +8,7 @@ import { syncScopeSchema, type SyncScope } from "../protocol.js";
  * localStorage must not authorize a new epoch to claim unsent records.
  * Use one guard per open database, shared by record and file clients.
  */
-export function createDexieScopeGuard(
-  table: Table<{ key: string; value: unknown }, string>,
-) {
+export function createDexieScopeGuard(table: Table<{ key: string; value: unknown }, string>) {
   const key = "syncScope";
   let binding: Promise<SyncScope> | undefined;
   function bind(scope: SyncScope) {

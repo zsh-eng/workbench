@@ -4,24 +4,24 @@ A monorepo for personal apps and shared local-first software.
 
 ## Apps and packages
 
-| Path                                                     | Purpose                                                                      |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| [apps/sync-server](apps/sync-server/README.md)           | Shared auth, namespaced sync, and file API at `https://api.zsheng.app`.      |
-| [apps/reader](apps/reader/README.md)                     | Web EPUB Reader (React, IndexedDB, Cloudflare static Worker).                |
-| [apps/spaced2](apps/spaced2/README.md)                   | Spaced flashcards, FSRS scheduling, local review and sync.                   |
-| [apps/arctic](apps/arctic/README.md)                     | Arctic native iOS/Mac article reader, share extension, and web app.          |
-| [apps/med](apps/med/README.md)                           | Local Git review host, file navigation, and agent threads.                   |
-| [apps/sync-backup](apps/sync-backup/README.md)           | `wb` CLI for local Workbench backup mirror and Arctic/Spaced CLI saves.      |
-| [apps/podcast-lab](apps/podcast-lab/README.md)           | Undertone local podcast library, transcription, and loopback player.         |
-| [apps/x-moodboard](apps/x-moodboard/README.md)           | Cuttings local moodboard for saved X bookmarks.                              |
-| [packages/local-sync](packages/local-sync/README.md)     | Shared sync protocol, engine, and Dexie/Hono adapters.                       |
-| [packages/text-highlighter](packages/text-highlighter/README.md) | DOM text selection, highlight restoration, and highlighter pen.        |
-| [packages/activity-time](packages/activity-time/README.md) | Shared reading/study time accounting rule and session format.              |
-| [packages/background-activity](packages/background-activity/README.md) | Background job queue and app-update coordination.                |
-| [packages/elements](packages/elements/README.md)         | Shared Elements demo player, frames, motion, and size classes.               |
-| [packages/file-batch](packages/file-batch/README.md)     | Streamed multi-file batch framing and download scheduler.                    |
-| [packages/arctic-links](packages/arctic-links/README.md) | Shared Arctic URL canonicalization and link-record helpers.                  |
-| [packages/agent-kit](packages/agent-kit/README.md)       | Reproducible screenshots, clips, and frame traces against warm dev servers.  |
+| Path                                                                   | Purpose                                                                     |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| [apps/sync-server](apps/sync-server/README.md)                         | Shared auth, namespaced sync, and file API at `https://api.zsheng.app`.     |
+| [apps/reader](apps/reader/README.md)                                   | Web EPUB Reader (React, IndexedDB, Cloudflare static Worker).               |
+| [apps/spaced2](apps/spaced2/README.md)                                 | Spaced flashcards, FSRS scheduling, local review and sync.                  |
+| [apps/arctic](apps/arctic/README.md)                                   | Arctic native iOS/Mac article reader, share extension, and web app.         |
+| [apps/med](apps/med/README.md)                                         | Local Git review host, file navigation, and agent threads.                  |
+| [apps/sync-backup](apps/sync-backup/README.md)                         | `wb` CLI for local Workbench backup mirror and Arctic/Spaced CLI saves.     |
+| [apps/podcast-lab](apps/podcast-lab/README.md)                         | Undertone local podcast library, transcription, and loopback player.        |
+| [apps/x-moodboard](apps/x-moodboard/README.md)                         | Cuttings local moodboard for saved X bookmarks.                             |
+| [packages/local-sync](packages/local-sync/README.md)                   | Shared sync protocol, engine, and Dexie/Hono adapters.                      |
+| [packages/text-highlighter](packages/text-highlighter/README.md)       | DOM text selection, highlight restoration, and highlighter pen.             |
+| [packages/activity-time](packages/activity-time/README.md)             | Shared reading/study time accounting rule and session format.               |
+| [packages/background-activity](packages/background-activity/README.md) | Background job queue and app-update coordination.                           |
+| [packages/elements](packages/elements/README.md)                       | Shared Elements demo player, frames, motion, and size classes.              |
+| [packages/file-batch](packages/file-batch/README.md)                   | Streamed multi-file batch framing and download scheduler.                   |
+| [packages/arctic-links](packages/arctic-links/README.md)               | Shared Arctic URL canonicalization and link-record helpers.                 |
+| [packages/agent-kit](packages/agent-kit/README.md)                     | Reproducible screenshots, clips, and frame traces against warm dev servers. |
 
 ## Start
 
@@ -51,24 +51,24 @@ For Arctic, open `apps/arctic/ArticleReader.xcodeproj` (iOS) or
 [apps/arctic/README.md](apps/arctic/README.md) and
 [apps/arctic/Mac/README.md](apps/arctic/Mac/README.md).
 
-| Command, from this directory          | Action                                                         |
-| ------------------------------------- | -------------------------------------------------------------- |
-| `bun run build`                       | Build shared libraries and the web Reader.                     |
-| `bun run test:client --run`           | Run Reader client tests.                                       |
+| Command, from this directory          | Action                                                                                   |
+| ------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `bun run build`                       | Build shared libraries and the web Reader.                                               |
+| `bun run test:client --run`           | Run Reader client tests.                                                                 |
 | `bun run test:workspace`              | Build shared packages and run the Reader, local-sync, and text-highlighter Vite+ suites. |
-| `bun run test:packages`               | Test shared packages.                                          |
-| `bun run test:e2e`                    | Run Reader browser tests.                                      |
-| `bun run test:sync-server`            | Run shared sync-server tests with local D1/R2.                 |
-| `bun run build:sync-server`           | Type-check and dry-run build sync-server.                      |
-| `bun run test:spaced2`                | Run Spaced tests.                                              |
-| `bun run build:spaced2`               | Type-check and build Spaced.                                   |
-| `bun run build:med`                   | Type-check and build Med’s browser UI and local host.          |
-| `bun run med /path/to/repository`     | Start Med; pass more repository paths to review them together. |
-| `bun run dev:med /path/to/repository` | Start Med’s development UI and local host.                     |
-| `bun run check:med`                   | Check Med’s formatting, lint, tests, and build.                |
-| `bun run build:arctic-web`            | Bundle Arctic's WebView extraction and annotation code.        |
-| `bun run test:arctic-web`             | Test Arctic's WebView code.                                    |
-| `bun run lint`                        | Check TypeScript and JavaScript sources.                       |
+| `bun run test:packages`               | Test shared packages.                                                                    |
+| `bun run test:e2e`                    | Run Reader browser tests.                                                                |
+| `bun run test:sync-server`            | Run shared sync-server tests with local D1/R2.                                           |
+| `bun run build:sync-server`           | Type-check and dry-run build sync-server.                                                |
+| `bun run test:spaced2`                | Run Spaced tests.                                                                        |
+| `bun run build:spaced2`               | Type-check and build Spaced.                                                             |
+| `bun run build:med`                   | Type-check and build Med’s browser UI and local host.                                    |
+| `bun run med /path/to/repository`     | Start Med; pass more repository paths to review them together.                           |
+| `bun run dev:med /path/to/repository` | Start Med’s development UI and local host.                                               |
+| `bun run check:med`                   | Check Med’s formatting, lint, tests, and build.                                          |
+| `bun run build:arctic-web`            | Bundle Arctic's WebView extraction and annotation code.                                  |
+| `bun run test:arctic-web`             | Test Arctic's WebView code.                                                              |
+| `bun run lint`                        | Check TypeScript and JavaScript sources.                                                 |
 
 ## Guides
 

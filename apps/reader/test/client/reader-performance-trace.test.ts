@@ -53,9 +53,7 @@ describe("reader performance trace storage", () => {
       ]),
     );
 
-    const persisted = JSON.parse(
-      localStorage.getItem(traceStore.READER_TRACE_STORAGE_KEY) ?? "[]",
-    );
+    const persisted = JSON.parse(localStorage.getItem(traceStore.READER_TRACE_STORAGE_KEY) ?? "[]");
     expect(persisted[0].status).toBe("completed");
   });
 
@@ -71,9 +69,10 @@ describe("reader performance trace storage", () => {
     const [restored] = restoredStore.getReaderTraceSnapshot().traces;
 
     expect(restored?.status).toBe("interrupted");
-    expect(
-      restored?.spans.find((span) => span.name === "pending-work"),
-    ).toMatchObject({ status: "error", details: { interrupted: true } });
+    expect(restored?.spans.find((span) => span.name === "pending-work")).toMatchObject({
+      status: "error",
+      details: { interrupted: true },
+    });
   });
 
   it("records completed Performance API spans at their original time", async () => {
@@ -91,9 +90,7 @@ describe("reader performance trace storage", () => {
     });
 
     const [recorded] = traceStore.getReaderTraceSnapshot().traces;
-    expect(
-      recorded?.spans.find((span) => span.name === "main-thread-long-task"),
-    ).toMatchObject({
+    expect(recorded?.spans.find((span) => span.name === "main-thread-long-task")).toMatchObject({
       startMs: 20,
       endMs: 90,
       details: { durationMs: 70 },
@@ -108,13 +105,9 @@ it("debug mode stops recording without deleting traces or the recording preferen
   const traces = await import("@/lib/reader-performance-trace");
   debug.setDebugEnabled(false);
   traces.setReaderTraceRecordingEnabled(true);
-  expect(
-    traces.beginReaderTrace({ bookId: "book-1", source: "test" }),
-  ).toBeNull();
+  expect(traces.beginReaderTrace({ bookId: "book-1", source: "test" })).toBeNull();
   debug.setDebugEnabled(true);
-  expect(
-    traces.beginReaderTrace({ bookId: "book-1", source: "test" }),
-  ).not.toBeNull();
+  expect(traces.beginReaderTrace({ bookId: "book-1", source: "test" })).not.toBeNull();
   const span = traces.startReaderTraceSpan("pending", "storage");
   debug.setDebugEnabled(false);
   expect(traces.getReaderTraceSnapshot()).toMatchObject({
@@ -127,8 +120,6 @@ it("debug mode stops recording without deleting traces or the recording preferen
   expect(JSON.stringify(traces.getReaderTraceSnapshot().traces)).toBe(saved);
   expect(localStorage.getItem(traces.READER_TRACE_RECORDING_KEY)).toBe("true");
   debug.setDebugEnabled(true);
-  expect(
-    traces.beginReaderTrace({ bookId: "book-2", source: "test" }),
-  ).not.toBeNull();
+  expect(traces.beginReaderTrace({ bookId: "book-2", source: "test" })).not.toBeNull();
   traces.completeReaderTrace("completed");
 });

@@ -30,8 +30,7 @@
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
-.sync-lab
-  :is(select, textarea, input:not([type="checkbox"]):not([type="range"])) {
+.sync-lab :is(select, textarea, input:not([type="checkbox"]):not([type="range"])) {
   min-width: 0;
   border: 1px solid var(--border);
   border-radius: 4px;

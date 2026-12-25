@@ -1,7 +1,4 @@
-import {
-  getOrCreateSyncClientState,
-  readSyncClientState,
-} from "@/lib/sync-v2/client-state";
+import { getOrCreateSyncClientState, readSyncClientState } from "@/lib/sync-v2/client-state";
 import {
   createSyncV2ApplicationDb,
   EPUBReaderSyncV2DB,
@@ -84,9 +81,7 @@ describe("sync v2 client", () => {
     expect(remote.pushRequests.length).toBeGreaterThan(1);
     expect(remote.pushRequests.flat()).toHaveLength(rows.length);
     expect(await db._sync_outbox.count()).toBe(0);
-    expect(await db.notes.toArray()).toEqual(
-      rows.sort((a, b) => a.id.localeCompare(b.id)),
-    );
+    expect(await db.notes.toArray()).toEqual(rows.sort((a, b) => a.id.localeCompare(b.id)));
   });
 
   it("keeps an oversized restored mutation in the outbox with a record-specific error, and sends the rest", async () => {
@@ -115,16 +110,12 @@ describe("sync v2 client", () => {
       updatedAt: 1000,
       isDeleted: false,
     });
-    await expect(client.push()).rejects.toThrow(
-      `Cannot synchronize record ${key}`,
-    );
+    await expect(client.push()).rejects.toThrow(`Cannot synchronize record ${key}`);
     expect(remote.pushRequests.flat().map((change) => change.key)).toEqual([
       encodeSyncKey("notes", "z-fine"),
     ]);
     expect(await db._sync_outbox.get(key)).toBeDefined();
-    expect(
-      await db._sync_outbox.get(encodeSyncKey("notes", "z-fine")),
-    ).toBeUndefined();
+    expect(await db._sync_outbox.get(encodeSyncKey("notes", "z-fine"))).toBeUndefined();
   });
 
   it("syncs notebook entries, resolves remote edits, and reconciles deletions without syncing drafts", async () => {
@@ -162,12 +153,7 @@ describe("sync v2 client", () => {
     const pending = (await db._sync_outbox.toArray())[0];
     remote.pullResponses.push({
       records: [
-        serverRecord(
-          { ...row, content: "Remote edit" },
-          2,
-          pending.hlc.wallTimeMs + 1,
-          "notes",
-        ),
+        serverRecord({ ...row, content: "Remote edit" }, 2, pending.hlc.wallTimeMs + 1, "notes"),
       ],
       cursor: 2,
       head: 2,
@@ -196,9 +182,7 @@ describe("sync v2 client", () => {
         hasMore: true,
       },
       {
-        records: [
-          serverRecord({ ...readingState("page-b"), isDeleted: true }, 2, 101),
-        ],
+        records: [serverRecord({ ...readingState("page-b"), isDeleted: true }, 2, 101)],
         cursor: 2,
         head: 2,
         hasMore: false,
@@ -315,9 +299,7 @@ describe("sync v2 client", () => {
 
   it("keeps a local row when its outbox HLC is newer", async () => {
     await db.readingState.add(readingState("local-wins"));
-    const localChange = await db._sync_outbox.get(
-      encodeSyncKey("readingState", "local-wins"),
-    );
+    const localChange = await db._sync_outbox.get(encodeSyncKey("readingState", "local-wins"));
     remote.pullResponses.push({
       records: [
         serverRecord(
@@ -339,9 +321,7 @@ describe("sync v2 client", () => {
 
   it("applies a newer remote row but leaves its stale outbox for push", async () => {
     await db.readingState.add(readingState("remote-wins"));
-    const localChange = await db._sync_outbox.get(
-      encodeSyncKey("readingState", "remote-wins"),
-    );
+    const localChange = await db._sync_outbox.get(encodeSyncKey("readingState", "remote-wins"));
     const winner = serverRecord(
       { ...readingState("remote-wins"), status: "finished" },
       1,
@@ -379,9 +359,7 @@ describe("sync v2 client", () => {
     const pushPromise = client.push();
     await requestStarted.promise;
     await db.readingState.update("concurrent", { status: "finished" });
-    const replacement = await db._sync_outbox.get(
-      encodeSyncKey("readingState", "concurrent"),
-    );
+    const replacement = await db._sync_outbox.get(encodeSyncKey("readingState", "concurrent"));
     const sent = remote.pushRequests[0]![0]!;
     releaseResponse.resolve({
       results: [
@@ -399,16 +377,12 @@ describe("sync v2 client", () => {
 
   it("pushes a large outbox in protocol-sized batches", async () => {
     await db.readingState.bulkPut(
-      Array.from({ length: 501 }, (_, index) =>
-        readingState(`batched-${index}`),
-      ),
+      Array.from({ length: 501 }, (_, index) => readingState(`batched-${index}`)),
     );
 
     await expect(client.push()).resolves.toBe(501);
 
-    expect(remote.pushRequests.map((changes) => changes.length)).toEqual([
-      500, 1,
-    ]);
+    expect(remote.pushRequests.map((changes) => changes.length)).toEqual([500, 1]);
     expect(await db._sync_outbox.count()).toBe(0);
   });
 
@@ -425,9 +399,7 @@ describe("sync v2 client", () => {
       hasMore: false,
     });
 
-    await expect(client.pull()).rejects.toThrow(
-      "Sync value ID does not match key",
-    );
+    await expect(client.pull()).rejects.toThrow("Sync value ID does not match key");
     expect(await db.readingState.count()).toBe(0);
     expect(readSyncClientState()).toMatchObject({
       pullCursor: 0,
@@ -463,14 +435,9 @@ class ScriptedRemote implements SyncV2Remote {
   pushRequests: SyncPushChange[][] = [];
   pullResponses: SyncPullResponse[] = [];
   pullImplementation?: (request: SyncPullBody) => Promise<SyncPullResponse>;
-  pushImplementation?: (
-    changes: readonly SyncPushChange[],
-  ) => Promise<SyncPushResponse>;
+  pushImplementation?: (changes: readonly SyncPushChange[]) => Promise<SyncPushResponse>;
 
-  async pull(
-    _deviceId: string,
-    request: SyncPullBody,
-  ): Promise<SyncPullResponse> {
+  async pull(_deviceId: string, request: SyncPullBody): Promise<SyncPullResponse> {
     this.pullRequests.push(request);
     if (this.pullImplementation) {
       return this.pullImplementation(request);
@@ -485,10 +452,7 @@ class ScriptedRemote implements SyncV2Remote {
     );
   }
 
-  async push(
-    deviceId: string,
-    changes: readonly SyncPushChange[],
-  ): Promise<SyncPushResponse> {
+  async push(deviceId: string, changes: readonly SyncPushChange[]): Promise<SyncPushResponse> {
     this.pushRequests.push([...changes]);
     if (this.pushImplementation) {
       return this.pushImplementation(changes);
@@ -530,11 +494,7 @@ function serverRecord<Row extends { id: string; isDeleted: boolean }>(
   };
 }
 
-function winnerFromChange(
-  change: SyncPushChange,
-  deviceId: string,
-  serverSeq: number,
-): SyncRecord {
+function winnerFromChange(change: SyncPushChange, deviceId: string, serverSeq: number): SyncRecord {
   return { ...change, deviceId, serverSeq };
 }
 

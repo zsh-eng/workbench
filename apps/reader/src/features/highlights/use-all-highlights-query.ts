@@ -4,12 +4,7 @@
  * Groups highlights by book and sorts by most recent activity.
  */
 
-import {
-  getAllBooks,
-  getAllHighlights,
-  type Book,
-  type Highlight,
-} from "@/lib/db";
+import { getAllBooks, getAllHighlights, type Book, type Highlight } from "@/lib/db";
 import { useQuery } from "@tanstack/react-query";
 
 export interface BookHighlightGroup {
@@ -28,10 +23,7 @@ export const allHighlightsKeys = {
 /**
  * Groups highlights by book and sorts by most recent activity
  */
-function groupHighlightsByBook(
-  highlights: Highlight[],
-  books: Book[],
-): BookHighlightGroup[] {
+function groupHighlightsByBook(highlights: Highlight[], books: Book[]): BookHighlightGroup[] {
   const bookMap = new Map<string, Book>();
   for (const book of books) {
     bookMap.set(book.id, book);
@@ -76,10 +68,7 @@ export function useAllHighlightsQuery() {
   return useQuery({
     queryKey: allHighlightsKeys.all,
     queryFn: async () => {
-      const [highlights, books] = await Promise.all([
-        getAllHighlights(),
-        getAllBooks(),
-      ]);
+      const [highlights, books] = await Promise.all([getAllHighlights(), getAllBooks()]);
       return groupHighlightsByBook(highlights, books);
     },
   });

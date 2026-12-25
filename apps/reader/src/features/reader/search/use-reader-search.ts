@@ -5,14 +5,7 @@ import type { TOCItem } from "@/lib/db";
 import type { ChapterCanonicalText } from "@/lib/pagination-v2";
 import type { TextOffsetLocation } from "@/lib/pagination-v2/protocol";
 import type { AnnotationColor, Highlight } from "@/types/highlight";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type {
   ReaderSessionChapterAccess,
   ReaderSessionResources,
@@ -25,12 +18,7 @@ import type {
   SearchWorkerRequest,
   SearchWorkerResponse,
 } from "./search-protocol";
-import {
-  foldQuery,
-  foldText,
-  type SearchSnippet,
-  type TextMatch,
-} from "./search-text";
+import { foldQuery, foldText, type SearchSnippet, type TextMatch } from "./search-text";
 
 /**
  * Enough to step through. A search starts at the reader, so a word on every
@@ -44,8 +32,7 @@ const RESULTS_PAGE = 30;
 /** Times a search worker is started for one book, counting the first. */
 const MAX_SEARCH_WORKER_STARTS = 3;
 const QUERY_KEY_PREFIX =
-  "epub-reader-search-query:" +
-  (SHARED_STORAGE_SUFFIX ? SHARED_STORAGE_SUFFIX + ":" : "");
+  "epub-reader-search-query:" + (SHARED_STORAGE_SUFFIX ? SHARED_STORAGE_SUFFIX + ":" : "");
 
 export interface ReaderSearchResult extends TextMatch {
   id: string;
@@ -168,10 +155,7 @@ function saveQuery(bookId: string, query: string) {
   }
 }
 
-function toWorkerChapter(
-  chapterIndex: number,
-  text: ChapterCanonicalText,
-): SearchWorkerChapter {
+function toWorkerChapter(chapterIndex: number, text: ChapterCanonicalText): SearchWorkerChapter {
   return {
     chapterIndex,
     fullText: text.fullText,
@@ -263,9 +247,7 @@ export function useReaderSearch({
   const readerStart = useRef<SearchStart | null>(null);
   useLayoutEffect(() => {
     readerStart.current =
-      readerOffset === null
-        ? null
-        : { chapterIndex: currentChapterIndex, offset: readerOffset };
+      readerOffset === null ? null : { chapterIndex: currentChapterIndex, offset: readerOffset };
   });
   /** The results the latest pages are for. */
   const placedResults = useRef<ReaderSearchResult[] | null>(null);
@@ -347,10 +329,7 @@ export function useReaderSearch({
     setTiming({ firstResultMs: search.firstResultMs, totalMs });
     setStatus("done");
     // Text that arrived while this search ran is searched again.
-    if (
-      response.missingChapters > 0 &&
-      sentTexts.current.size > search.chaptersWithText
-    )
+    if (response.missingChapters > 0 && sentTexts.current.size > search.chaptersWithText)
       setTextVersion((version) => version + 1);
   }, []);
 
@@ -393,8 +372,7 @@ export function useReaderSearch({
         setPending(false);
         setStatus("done");
       }
-      if (workerStarts < MAX_SEARCH_WORKER_STARTS - 1)
-        setWorkerStarts((starts) => starts + 1);
+      if (workerStarts < MAX_SEARCH_WORKER_STARTS - 1) setWorkerStarts((starts) => starts + 1);
     };
     workerRef.current = worker;
     sentTexts.current.clear();
@@ -420,18 +398,14 @@ export function useReaderSearch({
     post({ type: "setBook", bookKey: bookId, chapterCount: chapters.length });
     const unsent = chapters.flatMap((_, chapterIndex) => {
       const text = chapterAccess.getCanonicalText(chapterIndex);
-      return text && sentTexts.current.get(chapterIndex) !== text
-        ? [{ chapterIndex, text }]
-        : [];
+      return text && sentTexts.current.get(chapterIndex) !== text ? [{ chapterIndex, text }] : [];
     });
     const send = (batch: typeof unsent) => {
       const startedAt = performance.now();
-      const added: SearchWorkerChapter[] = batch.map(
-        ({ chapterIndex, text }) => {
-          sentTexts.current.set(chapterIndex, text);
-          return toWorkerChapter(chapterIndex, text);
-        },
-      );
+      const added: SearchWorkerChapter[] = batch.map(({ chapterIndex, text }) => {
+        sentTexts.current.set(chapterIndex, text);
+        return toWorkerChapter(chapterIndex, text);
+      });
       post({ type: "addChapters", bookKey: bookId, chapters: added });
       performance.measure("reader-search:send-text", {
         start: startedAt,
@@ -442,8 +416,7 @@ export function useReaderSearch({
     if (enabled) {
       send(unsent);
       // A search that ran before this text arrived runs again.
-      if (!running.current && searchedWithoutText.current)
-        setTextVersion((version) => version + 1);
+      if (!running.current && searchedWithoutText.current) setTextVersion((version) => version + 1);
       return;
     }
     // Before search opens, a chapter at a time while the page is idle:
@@ -509,8 +482,7 @@ export function useReaderSearch({
     (next: string, options?: { remember?: boolean }) => {
       pendingStep.current = null;
       setQueryState(next);
-      if (options?.remember !== false)
-        saveQuery(bookId, next.trim() ? next : "");
+      if (options?.remember !== false) saveQuery(bookId, next.trim() ? next : "");
     },
     [bookId],
   );
@@ -533,9 +505,7 @@ export function useReaderSearch({
   // Fragment targets and headings live in a chapter's blocks, which arrive
   // as each chapter is parsed, so the sections are placed again as they do.
   const parsedChapters = enabled
-    ? chapters.filter(
-        (chapter) => chapterAccess.getBlocks(chapter.index) !== null,
-      ).length
+    ? chapters.filter((chapter) => chapterAccess.getBlocks(chapter.index) !== null).length
     : 0;
   const sections = useMemo(
     () =>
@@ -553,9 +523,7 @@ export function useReaderSearch({
     const grouped: (ReaderSearchChapterGroup & { section: boolean })[] = [];
     results.forEach((result, index) => {
       const section = findSection(sections, result.chapterIndex, result.start);
-      const key = section
-        ? `section:${section.order}`
-        : `chapter:${result.chapterIndex}`;
+      const key = section ? `section:${section.order}` : `chapter:${result.chapterIndex}`;
       const last = grouped.at(-1);
       if (last?.key === key) {
         last.results.push(result);
@@ -613,9 +581,7 @@ export function useReaderSearch({
       locateTextOffsets(
         [...byChapter].flatMap(([chapterIndex, offsets]) => {
           const text = chapterAccess.getCanonicalText(chapterIndex);
-          return text
-            ? [{ chapterIndex, blockStarts: [...text.blockStarts], offsets }]
-            : [];
+          return text ? [{ chapterIndex, blockStarts: [...text.blockStarts], offsets }] : [];
         }),
         "search",
       );
@@ -643,8 +609,7 @@ export function useReaderSearch({
 
   const pages = useMemo(() => {
     const byId: Record<string, number | null> = {};
-    for (const result of results)
-      byId[result.id] = locations[result.id]?.page ?? null;
+    for (const result of results) byId[result.id] = locations[result.id]?.page ?? null;
     return byId;
   }, [locations, results]);
 
@@ -673,9 +638,7 @@ export function useReaderSearch({
   const notes = useBookNotesQuery(bookId).data;
   const annotations = useMemo(() => {
     if (!foldedQuery) return [];
-    const chapterOf = new Map(
-      chapters.map((chapter) => [chapter.spineItemId, chapter.index]),
-    );
+    const chapterOf = new Map(chapters.map((chapter) => [chapter.spineItemId, chapter.index]));
     const found: ReaderSearchAnnotation[] = [];
     for (const note of notes ?? []) {
       const chapterIndex = chapterOf.get(note.anchor.spineItemId);
@@ -713,9 +676,7 @@ export function useReaderSearch({
         color: highlight.color,
       });
     }
-    return found.sort(
-      (a, b) => a.chapterIndex - b.chapterIndex || a.offset - b.offset,
-    );
+    return found.sort((a, b) => a.chapterIndex - b.chapterIndex || a.offset - b.offset);
   }, [chapters, foldedQuery, highlights, notes]);
 
   // The active result is kept by id: matches from earlier chapters can
@@ -732,14 +693,8 @@ export function useReaderSearch({
       if (!result) return;
       pendingStep.current = null;
       setActiveId(result.id);
-      setShown((count) =>
-        Math.max(count, Math.ceil((index + 1) / RESULTS_PAGE) * RESULTS_PAGE),
-      );
-      goToTextOffset(
-        result.chapterIndex,
-        result.start,
-        previewOnly ? "search-preview" : "search",
-      );
+      setShown((count) => Math.max(count, Math.ceil((index + 1) / RESULTS_PAGE) * RESULTS_PAGE));
+      goToTextOffset(result.chapterIndex, result.start, previewOnly ? "search-preview" : "search");
     },
     [goToTextOffset, previewOnly, results],
   );
@@ -761,13 +716,11 @@ export function useReaderSearch({
    * out. Any other compares with where the reader's page begins.
    */
   const compareToReader = useCallback((result: ReaderSearchResult) => {
-    const { currentChapterIndex, currentPageInChapter, locations } =
-      position.current;
+    const { currentChapterIndex, currentPageInChapter, locations } = position.current;
     if (result.chapterIndex !== currentChapterIndex)
       return Math.sign(result.chapterIndex - currentChapterIndex);
     const page = locations[result.id]?.pageInChapter;
-    if (page && currentPageInChapter)
-      return Math.sign(page - currentPageInChapter);
+    if (page && currentPageInChapter) return Math.sign(page - currentPageInChapter);
     const reader = readerStart.current;
     if (reader?.chapterIndex !== result.chapterIndex) return 0;
     return result.start < reader.offset ? -1 : 1;
@@ -784,9 +737,7 @@ export function useReaderSearch({
       }
       pendingStep.current = null;
       if (direction === "next") {
-        const after = results.findIndex(
-          (result) => compareToReader(result) >= 0,
-        );
+        const after = results.findIndex((result) => compareToReader(result) >= 0);
         open(after < 0 ? 0 : after);
       } else {
         let before = results.length - 1;
@@ -798,8 +749,7 @@ export function useReaderSearch({
   );
   useEffect(() => {
     const direction = pendingStep.current;
-    if (direction && placedResults.current === results)
-      stepFromReader(direction);
+    if (direction && placedResults.current === results) stepFromReader(direction);
   }, [locations, results, stepFromReader]);
 
   const next = useCallback(() => {
@@ -817,11 +767,7 @@ export function useReaderSearch({
   const openAnnotation = useCallback(
     (annotation: ReaderSearchAnnotation) => {
       setActiveId(null);
-      goToTextOffset(
-        annotation.chapterIndex,
-        annotation.offset,
-        annotation.kind,
-      );
+      goToTextOffset(annotation.chapterIndex, annotation.offset, annotation.kind);
     },
     [goToTextOffset],
   );
@@ -830,10 +776,7 @@ export function useReaderSearch({
     pendingStep.current = null;
     setActiveId(null);
   }, []);
-  const showMore = useCallback(
-    () => setShown((count) => count + RESULTS_PAGE),
-    [],
-  );
+  const showMore = useCallback(() => setShown((count) => count + RESULTS_PAGE), []);
 
   const state = useMemo<ReaderSearchState>(
     () => ({
@@ -880,16 +823,6 @@ export function useReaderSearch({
       openAnnotation,
       exit,
     }),
-    [
-      cancel,
-      exit,
-      next,
-      open,
-      openAnnotation,
-      previous,
-      setQuery,
-      showMore,
-      state,
-    ],
+    [cancel, exit, next, open, openAnnotation, previous, setQuery, showMore, state],
   );
 }

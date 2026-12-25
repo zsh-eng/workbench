@@ -21,10 +21,7 @@ export function CopyFeedbackIcon({ copied, className }: CopyFeedbackIconProps) {
 
   return (
     <>
-      <span
-        className={cn("relative grid place-items-center", className)}
-        aria-hidden="true"
-      >
+      <span className={cn("relative grid place-items-center", className)} aria-hidden="true">
         <AnimatePresence initial={false} mode="sync">
           {copied ? (
             <motion.svg

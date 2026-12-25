@@ -1,11 +1,7 @@
 import { SURFACE_TITLE_TYPE } from "@/components/type-voices";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
-import {
-  useRef,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
-} from "react";
+import { useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 type BottomSheetSnapPoint = number | string;
 
@@ -69,9 +65,7 @@ export function BottomSheet({
       modal={modal}
       onOpenChange={(nextOpen, eventDetails) => {
         const isUpwardSwipeDismiss =
-          !nextOpen &&
-          eventDetails.reason === "swipe" &&
-          swipeDeltaYRef.current < 0;
+          !nextOpen && eventDetails.reason === "swipe" && swipeDeltaYRef.current < 0;
 
         if (isUpwardSwipeDismiss) {
           eventDetails.cancel();
@@ -123,9 +117,7 @@ export function BottomSheet({
               {header ?? (
                 <div className="grid grid-cols-[2rem_1fr_2rem] items-center gap-3">
                   <div className="size-8" aria-hidden="true" />
-                  <p className={cn("truncate text-center", SURFACE_TITLE_TYPE)}>
-                    {title}
-                  </p>
+                  <p className={cn("truncate text-center", SURFACE_TITLE_TYPE)}>{title}</p>
                   <div className="size-8" aria-hidden="true" />
                 </div>
               )}

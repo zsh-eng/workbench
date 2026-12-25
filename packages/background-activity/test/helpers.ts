@@ -1,8 +1,4 @@
-import type {
-  ActivityClock,
-  ActivityNetwork,
-  ActivityStorage,
-} from "../src/types";
+import type { ActivityClock, ActivityNetwork, ActivityStorage } from "../src/types";
 
 /** Timers that run only when the test moves time. */
 export class FakeClock implements ActivityClock {

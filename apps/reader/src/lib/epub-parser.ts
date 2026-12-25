@@ -1,11 +1,4 @@
-import type {
-  Book,
-  BookFile,
-  BookStructure,
-  ManifestItem,
-  SpineItem,
-  TOCItem,
-} from "@/lib/db";
+import type { Book, BookFile, BookStructure, ManifestItem, SpineItem, TOCItem } from "@/lib/db";
 import { BookImportError, type NotEpubFormat } from "@/lib/book-import-errors";
 import type { FileId } from "@/lib/files";
 import { unzip } from "fflate";
@@ -43,10 +36,7 @@ export interface ParseEPUBOptions {
  * throws a BookImportError that says why: not an EPUB, damaged,
  * DRM-protected, or missing its package or its reading order.
  */
-export async function parseEPUB(
-  file: Blob,
-  options: ParseEPUBOptions,
-): Promise<ParsedEPUB> {
+export async function parseEPUB(file: Blob, options: ParseEPUBOptions): Promise<ParsedEPUB> {
   const createBlob = createDerivedBlobFactory(file);
   const arrayBuffer = await file.arrayBuffer();
   const uint8Array = new Uint8Array(arrayBuffer);
@@ -58,12 +48,7 @@ export async function parseEPUB(
   const { manifest, spine, toc } = structure;
   const metadata = extractMetadata(opfDoc);
 
-  const { coverBlob } = await extractCoverInfo(
-    opfDoc,
-    manifest,
-    unzipped,
-    createBlob,
-  );
+  const { coverBlob } = await extractCoverInfo(opfDoc, manifest, unzipped, createBlob);
 
   // Generate unique ID
   const bookId = options.bookId ?? generateId();
@@ -72,8 +57,7 @@ export async function parseEPUB(
   const book: Book = {
     id: bookId,
     sourceFileId: options.sourceFileId,
-    title:
-      metadata.title || options.fileName?.replace(/\.epub$/i, "") || "Untitled",
+    title: metadata.title || options.fileName?.replace(/\.epub$/i, "") || "Untitled",
     author: metadata.author || "Unknown Author",
     cover: null,
     dateAdded: new Date().getTime(),
@@ -111,9 +95,7 @@ export async function parseEPUB(
   };
 }
 
-function createDerivedBlobFactory(
-  source: Blob,
-): (content: Uint8Array, mediaType: string) => Blob {
+function createDerivedBlobFactory(source: Blob): (content: Uint8Array, mediaType: string) => Blob {
   const BlobConstructor =
     typeof File !== "undefined" && source instanceof File
       ? Blob
@@ -130,20 +112,15 @@ function createDerivedBlobFactory(
  * ZIP that does not open is damaged; one without an EPUB's container or
  * mimetype is some other archive.
  */
-async function openArchive(
-  bytes: Uint8Array,
-): Promise<Record<string, Uint8Array>> {
-  if (!isZip(bytes))
-    throw new BookImportError({ kind: "not-epub", format: sniffFormat(bytes) });
+async function openArchive(bytes: Uint8Array): Promise<Record<string, Uint8Array>> {
+  if (!isZip(bytes)) throw new BookImportError({ kind: "not-epub", format: sniffFormat(bytes) });
   let entries: Record<string, Uint8Array>;
   try {
     entries = await unzipAsync(bytes);
   } catch (error) {
     throw new BookImportError({ kind: "damaged" }, error);
   }
-  const mimetype = entries.mimetype
-    ? new TextDecoder().decode(entries.mimetype).trim()
-    : null;
+  const mimetype = entries.mimetype ? new TextDecoder().decode(entries.mimetype).trim() : null;
   if (!entries["META-INF/container.xml"] && mimetype !== "application/epub+zip")
     throw new BookImportError({ kind: "not-epub", format: "zip" });
   return entries;
@@ -190,10 +167,7 @@ function isDrmProtected(entries: Record<string, Uint8Array>): boolean {
     return true;
   const encryption = entries["META-INF/encryption.xml"];
   if (!encryption) return false;
-  const doc = new DOMParser().parseFromString(
-    new TextDecoder().decode(encryption),
-    "text/xml",
-  );
+  const doc = new DOMParser().parseFromString(new TextDecoder().decode(encryption), "text/xml");
   return findElements(doc, "encryptionmethod").some(
     (method) => !FONT_OBFUSCATION.has(method.getAttribute("Algorithm") ?? ""),
   );
@@ -212,9 +186,7 @@ function unzipAsync(data: Uint8Array): Promise<Record<string, Uint8Array>> {
 }
 
 /** One entry of the archive by its path, from memory or from storage. */
-type ReadEntry = (
-  path: string,
-) => Uint8Array | undefined | Promise<Uint8Array | undefined>;
+type ReadEntry = (path: string) => Uint8Array | undefined | Promise<Uint8Array | undefined>;
 
 /**
  * The package document and the structure it declares: the manifest, the
@@ -244,9 +216,7 @@ async function readPackage(
  * The structure of an EPUB from a few of its entries, such as the expanded
  * files of a book: the container, the package, and the contents document.
  */
-export async function readBookStructure(
-  read: ReadEntry,
-): Promise<BookStructure> {
+export async function readBookStructure(read: ReadEntry): Promise<BookStructure> {
   return (await readPackage(read)).structure;
 }
 
@@ -262,10 +232,7 @@ async function findOPFPath(read: ReadEntry): Promise<string | null> {
   }
 
   const containerXml = new TextDecoder().decode(containerData);
-  const containerDoc = new DOMParser().parseFromString(
-    containerXml,
-    "text/xml",
-  );
+  const containerDoc = new DOMParser().parseFromString(containerXml, "text/xml");
 
   const rootfile = containerDoc.querySelector("rootfile");
   return rootfile?.getAttribute("full-path") || null;
@@ -324,10 +291,7 @@ function extractMetadata(opfDoc: Document): {
   return metadata;
 }
 
-function findFirstElement(
-  root: Document | Element,
-  localName: string,
-): Element | undefined {
+function findFirstElement(root: Document | Element, localName: string): Element | undefined {
   return findElements(root, localName)[0];
 }
 
@@ -398,9 +362,7 @@ async function extractTOC(
 ): Promise<TOCItem[]> {
   // Try EPUB3 NAV first
   const navItem = manifest.find(
-    (item) =>
-      item.properties?.includes("nav") ||
-      item.mediaType === "application/xhtml+xml",
+    (item) => item.properties?.includes("nav") || item.mediaType === "application/xhtml+xml",
   );
 
   if (navItem) {
@@ -427,9 +389,7 @@ async function extractTOC(
   }
 
   // Fallback to EPUB2 NCX
-  const ncxItem = manifest.find(
-    (item) => item.mediaType === "application/x-dtbncx+xml",
-  );
+  const ncxItem = manifest.find((item) => item.mediaType === "application/x-dtbncx+xml");
 
   if (ncxItem) {
     const ncxContent = await read(ncxItem.href);
@@ -487,8 +447,7 @@ function parseTOCFromNav(navElement: Element, basePath: string): TOCItem[] {
  */
 function parseTOCFromNCX(ncxDoc: Document, basePath: string): TOCItem[] {
   function parseNavPoint(navPoint: Element): TOCItem {
-    const label =
-      navPoint.querySelector("navLabel text")?.textContent?.trim() || "";
+    const label = navPoint.querySelector("navLabel text")?.textContent?.trim() || "";
     const href = resolveHref(
       navPoint.querySelector("content")?.getAttribute("src") || "",
       basePath,
@@ -537,9 +496,7 @@ async function extractCoverInfo(
   }
 
   // Method 2: Look for properties="cover-image" in manifest
-  const coverItem = manifest.find((item) =>
-    item.properties?.includes("cover-image"),
-  );
+  const coverItem = manifest.find((item) => item.properties?.includes("cover-image"));
   if (coverItem && files[coverItem.href]) {
     const coverData = files[coverItem.href];
     return {
@@ -549,12 +506,7 @@ async function extractCoverInfo(
   }
 
   // Method 3: Look for common cover file names
-  const commonCoverNames = [
-    "cover.jpg",
-    "cover.jpeg",
-    "cover.png",
-    "cover.gif",
-  ];
+  const commonCoverNames = ["cover.jpg", "cover.jpeg", "cover.png", "cover.gif"];
   for (const item of manifest) {
     const fileName = item.href.split("/").pop()?.toLowerCase() || "";
     if (commonCoverNames.includes(fileName) && files[item.href]) {
@@ -567,9 +519,7 @@ async function extractCoverInfo(
   }
 
   // Method 4: Find first image in manifest
-  const firstImage = manifest.find((item) =>
-    item.mediaType.startsWith("image/"),
-  );
+  const firstImage = manifest.find((item) => item.mediaType.startsWith("image/"));
   if (firstImage && files[firstImage.href]) {
     const coverData = files[firstImage.href];
     return {

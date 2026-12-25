@@ -29,15 +29,12 @@ export interface SmoothKeyboardHandle {
  * declarative `style={{ y }}` bindings while keeping zero Framer dependency
  * inside `@workbench/elements`.
  */
-export function useSmoothKeyboard(
-  options: SmoothKeyboardOptions,
-): SmoothKeyboardHandle {
+export function useSmoothKeyboard(options: SmoothKeyboardOptions): SmoothKeyboardHandle {
   const kbY = useMotionValue(0);
-  const { subscribe, animateTo, stop, setHeight, getHeight } =
-    useElementsSmoothKeyboard({
-      storageKeyPrefix: "reader:smooth-kb-height:",
-      ...options,
-    });
+  const { subscribe, animateTo, stop, setHeight, getHeight } = useElementsSmoothKeyboard({
+    storageKeyPrefix: "reader:smooth-kb-height:",
+    ...options,
+  });
 
   useEffect(() => {
     return subscribe((height) => {

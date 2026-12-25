@@ -67,9 +67,7 @@ for (const reduce of [false, true])
     const height = await recordSheetMotion(sheet);
 
     await sheet.getByRole("button", { name: "Remove 3 rows" }).click();
-    await expect
-      .poll(async () => (await rowIds(sheet)).length)
-      .toBe(before.length - 3);
+    await expect.poll(async () => (await rowIds(sheet)).length).toBe(before.length - 3);
     await waitForSheetToRest(sheet);
     const { tops } = await height();
     // Removing rows at full height keeps the sheet pinned cleanly.
@@ -83,14 +81,10 @@ for (const reduce of [false, true])
     await expect.poll(() => rowIds(sheet)).toEqual(before.slice(2));
     await waitForSheetToRest(sheet);
     await expect(readout(page)).toHaveAttribute("data-detent", "full");
-    await expect(
-      sheet.getByRole("textbox", { name: "Write a note" }),
-    ).toBeVisible();
+    await expect(sheet.getByRole("textbox", { name: "Write a note" })).toBeVisible();
   });
 
-test("A sheet at a fixed detent stays there while its content changes", async ({
-  page,
-}) => {
+test("A sheet at a fixed detent stays there while its content changes", async ({ page }) => {
   const sheet = await openScenario(page, "fixed", "Fixed detent");
   await expect(readout(page)).toHaveAttribute("data-detent", "detent 1");
   const top = await readout(page).getAttribute("data-top");
@@ -121,9 +115,7 @@ test("A field raises the sheet with the keyboard and returns it to its detent", 
   await expect(sheet).toBeVisible();
 });
 
-test("A sheet lands on the last detent asked for while it moves", async ({
-  page,
-}) => {
+test("A sheet lands on the last detent asked for while it moves", async ({ page }) => {
   const sheet = await openScenario(page, "moving", "Changes mid-move");
   await sheet.getByRole("button", { name: "Full, then medium" }).click();
   await waitForSheetToRest(sheet);
@@ -139,9 +131,7 @@ test("A sheet lands on the last detent asked for while it moves", async ({
   await expect(readout(page)).toHaveAttribute("data-detent", "full");
 });
 
-test("A sheet floats below full height and meets the edges at full height", async ({
-  page,
-}) => {
+test("A sheet floats below full height and meets the edges at full height", async ({ page }) => {
   const sheet = await openScenario(page, "shape", "Shape and safe areas");
   await expect(readout(page)).toHaveAttribute("data-shape", "float");
   const box = () =>
@@ -177,20 +167,14 @@ test("A list blocks native vertical scroll below full height and contains oversc
         overscroll: listStyle.overscrollBehaviorY,
       };
     });
-  await expect
-    .poll(state)
-    .toEqual({ full: false, touchAction: "pan-x", overscroll: "contain" });
+  await expect.poll(state).toEqual({ full: false, touchAction: "pan-x", overscroll: "contain" });
   await sheet.getByRole("button", { name: "Full height" }).click();
   await waitForSheetToRest(sheet);
-  await expect
-    .poll(state)
-    .toEqual({ full: true, touchAction: "auto", overscroll: "contain" });
+  await expect.poll(state).toEqual({ full: true, touchAction: "auto", overscroll: "contain" });
 
   await sheet.getByRole("button", { name: "Medium", exact: true }).click();
   await waitForSheetToRest(sheet);
-  await expect
-    .poll(state)
-    .toEqual({ full: false, touchAction: "pan-x", overscroll: "contain" });
+  await expect.poll(state).toEqual({ full: false, touchAction: "pan-x", overscroll: "contain" });
 });
 
 // A leaving sheet rests just below the screen. Its exit once took that for

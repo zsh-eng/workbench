@@ -152,9 +152,7 @@ export function buildSpreadProjection(
 
   if (spreads.length === 0) {
     const reason: SpreadGapReason = isFullyLoaded ? "end-of-book" : "unloaded";
-    spreads.push(
-      Array.from({ length: columns }, () => ({ kind: "gap", reason })),
-    );
+    spreads.push(Array.from({ length: columns }, () => ({ kind: "gap", reason })));
   }
 
   const spreadIndexByGlobalPage = new Map<number, number>();
@@ -188,28 +186,13 @@ export function buildResolvedSpreadWindow(
   const spreadIndex = projection.spreadIndexByGlobalPage.get(anchorGlobalPage);
   if (spreadIndex === undefined) return null;
 
-  const current = buildResolvedSpreadAtIndex(
-    intent,
-    state,
-    projection,
-    spreadIndex,
-  );
+  const current = buildResolvedSpreadAtIndex(intent, state, projection, spreadIndex);
   if (!current) return null;
 
   return {
-    previous: buildResolvedSpreadAtIndex(
-      intent,
-      state,
-      projection,
-      spreadIndex - 1,
-    ),
+    previous: buildResolvedSpreadAtIndex(intent, state, projection, spreadIndex - 1),
     current,
-    next: buildResolvedSpreadAtIndex(
-      intent,
-      state,
-      projection,
-      spreadIndex + 1,
-    ),
+    next: buildResolvedSpreadAtIndex(intent, state, projection, spreadIndex + 1),
   };
 }
 
@@ -231,11 +214,7 @@ function buildResolvedSpreadAtIndex(
       return {
         kind: "page" as const,
         slotIndex,
-        page: buildResolvedLeafPage(
-          state.pagesByChapter,
-          state.totalPages,
-          cell.leaf,
-        ),
+        page: buildResolvedLeafPage(state.pagesByChapter, state.totalPages, cell.leaf),
       };
     }
     if (cell.kind === "gap") {
@@ -253,8 +232,7 @@ function buildResolvedSpreadAtIndex(
   });
 
   const pageSlots = slots.filter(
-    (slot): slot is Extract<(typeof slots)[number], { kind: "page" }> =>
-      slot.kind === "page",
+    (slot): slot is Extract<(typeof slots)[number], { kind: "page" }> => slot.kind === "page",
   );
   const firstVisiblePage = pageSlots[0]?.page.currentPage;
   if (firstVisiblePage === undefined) return null;
@@ -288,10 +266,7 @@ export function resolveCurrentSpreadIndex(
 export function countTotalSpreads(
   state: Omit<SpreadComputationState, "anchor" | "totalPages">,
 ): number {
-  return Math.max(
-    1,
-    (state.projection ?? buildSpreadProjection(state)).spreadMap.length,
-  );
+  return Math.max(1, (state.projection ?? buildSpreadProjection(state)).spreadMap.length);
 }
 
 export function resolveAnchorForSpreadIndex(
@@ -307,8 +282,7 @@ export function resolveAnchorForSpreadIndex(
   if (!spread) return null;
 
   const firstPageCell = spread.find(
-    (cell): cell is Extract<SpreadMapCell, { kind: "page" }> =>
-      cell.kind === "page",
+    (cell): cell is Extract<SpreadMapCell, { kind: "page" }> => cell.kind === "page",
   );
   if (!firstPageCell) return null;
 

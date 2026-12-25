@@ -1,7 +1,4 @@
-import {
-  alignSlice,
-  collectSearchRanges,
-} from "@/features/reader/search/search-marks";
+import { alignSlice, collectSearchRanges } from "@/features/reader/search/search-marks";
 import { describe, expect, it } from "vite-plus/test";
 
 /** A text slice as the page draws it: lines joined by line breaks. */
@@ -40,11 +37,7 @@ describe("search marks", () => {
 
   it("skips the hyphen the page adds at a soft-hyphen break", () => {
     const blockText = "An extra­ordinary thing, and nothing else.";
-    const element = slice([
-      "An extra-",
-      "ordinary thing, and",
-      "nothing else.",
-    ]);
+    const element = slice(["An extra-", "ordinary thing, and", "nothing else."]);
     const aligned = alignSlice(element, blockText, 0, false)!;
     const start = blockText.indexOf("extra");
     const end = blockText.indexOf(" thing");
@@ -58,9 +51,7 @@ describe("search marks", () => {
     const element = slice(["One two three."]);
     const aligned = alignSlice(element, blockText, 10, true)!;
     expect(aligned.start).toBe(10 + blockText.lastIndexOf("One"));
-    expect(text(aligned.rangeFor(aligned.start, aligned.start + 3))).toBe(
-      "One",
-    );
+    expect(text(aligned.rangeFor(aligned.start, aligned.start + 3))).toBe("One");
     element.remove();
   });
 
@@ -94,9 +85,7 @@ describe("search marks", () => {
           chapterIndex === 3
             ? {
                 fullText,
-                blockRanges: new Map([
-                  ["text-1", { start: blockStart, end: fullText.length }],
-                ]),
+                blockRanges: new Map([["text-1", { start: blockStart, end: fullText.length }]]),
               }
             : null,
         matchesFor: (chapterIndex, blockId) =>

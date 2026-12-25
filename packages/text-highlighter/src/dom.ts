@@ -100,30 +100,23 @@ export function wrapRangeWithHighlight(
   const createdElements: HTMLElement[] = [];
 
   // Get all text nodes that intersect with the range
-  const textNodes: { node: Text; startOffset: number; endOffset: number }[] =
-    [];
+  const textNodes: { node: Text; startOffset: number; endOffset: number }[] = [];
 
-  const walker = doc.createTreeWalker(
-    range.commonAncestorContainer,
-    NodeFilter.SHOW_TEXT,
-    {
-      acceptNode: (node) => {
-        const nodeRange = doc.createRange();
-        nodeRange.selectNodeContents(node);
+  const walker = doc.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) => {
+      const nodeRange = doc.createRange();
+      nodeRange.selectNodeContents(node);
 
-        // Check if ranges intersect
-        const startsBeforeEnd =
-          range.compareBoundaryPoints(Range.START_TO_END, nodeRange) > 0;
-        const endsAfterStart =
-          range.compareBoundaryPoints(Range.END_TO_START, nodeRange) < 0;
+      // Check if ranges intersect
+      const startsBeforeEnd = range.compareBoundaryPoints(Range.START_TO_END, nodeRange) > 0;
+      const endsAfterStart = range.compareBoundaryPoints(Range.END_TO_START, nodeRange) < 0;
 
-        if (startsBeforeEnd && endsAfterStart) {
-          return NodeFilter.FILTER_ACCEPT;
-        }
-        return NodeFilter.FILTER_REJECT;
-      },
+      if (startsBeforeEnd && endsAfterStart) {
+        return NodeFilter.FILTER_ACCEPT;
+      }
+      return NodeFilter.FILTER_REJECT;
     },
-  );
+  });
 
   let textNode: Node | null;
   while ((textNode = walker.nextNode())) {
@@ -156,8 +149,7 @@ export function wrapRangeWithHighlight(
     const { node, startOffset, endOffset } = textNodes[i];
 
     // Skip whitespace-only highlights
-    const textToHighlight =
-      node.textContent?.substring(startOffset, endOffset) || "";
+    const textToHighlight = node.textContent?.substring(startOffset, endOffset) || "";
     if (textToHighlight.trim().length === 0) {
       continue;
     }
@@ -191,10 +183,7 @@ export function wrapRangeWithHighlight(
     }
   }
 
-  applySegmentBoundaryAttributes(
-    createdElements,
-    opts.segmentBoundaryAttributes,
-  );
+  applySegmentBoundaryAttributes(createdElements, opts.segmentBoundaryAttributes);
   return createdElements;
 }
 
@@ -212,11 +201,7 @@ export function applyHighlight(
   options: ApplyHighlightOptions = {},
 ): boolean {
   try {
-    const range = findRangeByTextOffset(
-      container,
-      highlight.startOffset,
-      highlight.endOffset,
-    );
+    const range = findRangeByTextOffset(container, highlight.startOffset, highlight.endOffset);
 
     if (!range) {
       return false;
@@ -280,10 +265,7 @@ export function applyHighlights(
  * @param container - The container element
  * @param selector - CSS selector for highlight elements (e.g., '[data-highlight-id="abc"]')
  */
-export function removeHighlight(
-  container: HTMLElement,
-  selector: string,
-): void {
+export function removeHighlight(container: HTMLElement, selector: string): void {
   try {
     const elements = container.querySelectorAll(selector);
 

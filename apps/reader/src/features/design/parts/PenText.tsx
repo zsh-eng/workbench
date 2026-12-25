@@ -8,12 +8,7 @@ import {
   type PenHand,
   type PenHighlight,
 } from "@zsh-eng/text-highlighter/pen";
-import {
-  useLayoutEffect,
-  useRef,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 
 /** A replay of the pen drawing its strokes on: each new `nonce` plays once. */
 export interface Replay {
@@ -27,9 +22,7 @@ const MARKS = "mark.epub-highlight[data-color]";
 /** The marks' highlights: one per id, across all its marks, as the Reader reads them. */
 function highlightsOf(page: HTMLElement): PenHighlight[] {
   const highlights = new Map<string, PenHighlight & { rects: DOMRect[] }>();
-  for (const [index, mark] of page
-    .querySelectorAll<HTMLElement>(MARKS)
-    .entries()) {
+  for (const [index, mark] of page.querySelectorAll<HTMLElement>(MARKS).entries()) {
     const id = mark.dataset.highlightId ?? `mark-${index}`;
     const style = getComputedStyle(mark);
     const colour = style.getPropertyValue("--highlight-fill").trim();
@@ -104,9 +97,7 @@ export function PenText({
       // A page not laid out, or scaled to nothing, has no lines to mark;
       // it keeps the marks' own fill.
       if (cancelled || page.getBoundingClientRect().width === 0) return;
-      const paper = getComputedStyle(page)
-        .getPropertyValue("--background")
-        .trim();
+      const paper = getComputedStyle(page).getPropertyValue("--background").trim();
       const options = { nib, mark, paper, hand: drawn };
       if (animate) {
         // The pen draws on only what is new since its last draw.
@@ -155,11 +146,7 @@ export function PenText({
       data-highlight-mark={mark === "highlight" ? undefined : mark}
     >
       {children}
-      <span
-        ref={layerRef}
-        className="text-pen-layer reader-marker-layer"
-        aria-hidden="true"
-      />
+      <span ref={layerRef} className="text-pen-layer reader-marker-layer" aria-hidden="true" />
     </Tag>
   );
 }

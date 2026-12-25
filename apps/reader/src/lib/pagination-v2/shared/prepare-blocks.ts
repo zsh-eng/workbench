@@ -4,10 +4,7 @@ import {
   type PreparedTextWithSegments,
 } from "@chenglou/pretext";
 import { clearMeasureCache, measureCollapsedSpaceWidth } from "./measure";
-import {
-  getInlineChromeWidthPx,
-  SUPERSCRIPT_FONT_SCALE,
-} from "./inline-presentation";
+import { getInlineChromeWidthPx, SUPERSCRIPT_FONT_SCALE } from "./inline-presentation";
 import { CODE_CHROME_PX, getBlockFontScale, isHeadingTag } from "./spacing";
 import type {
   Block,
@@ -71,9 +68,7 @@ function getPreparedText(
   return cached;
 }
 
-function isPublisherHeadingStyle(
-  publisherStyle: PublisherTextStyle | undefined,
-): boolean {
+function isPublisherHeadingStyle(publisherStyle: PublisherTextStyle | undefined): boolean {
   return publisherStyle?.role === "heading";
 }
 
@@ -85,19 +80,15 @@ function resolveFont(
   publisherStyle: PublisherTextStyle | undefined,
 ): ResolvedFont {
   const usePublisherStyle = options.publisherBookStylingEnabled === true;
-  const publisherInlineStyle = usePublisherStyle
-    ? run.publisherInlineStyle
-    : undefined;
+  const publisherInlineStyle = usePublisherStyle ? run.publisherInlineStyle : undefined;
   const scale =
     publisherInlineStyle?.fontScale ??
     (usePublisherStyle && publisherStyle?.fontScale
       ? publisherStyle.fontScale
       : getBlockFontScale(tag));
   const isHeading = isHeadingTag(tag);
-  const isPublisherHeading =
-    usePublisherStyle && isPublisherHeadingStyle(publisherStyle);
-  const publisherHeadingFamily =
-    publisherInlineStyle?.fontFamily ?? publisherStyle?.fontFamily;
+  const isPublisherHeading = usePublisherStyle && isPublisherHeadingStyle(publisherStyle);
+  const publisherHeadingFamily = publisherInlineStyle?.fontFamily ?? publisherStyle?.fontFamily;
 
   let family: string;
   let sizePx: number;
@@ -123,19 +114,12 @@ function resolveFont(
   if (run.isCode) {
     family = fonts.codeFamily;
     sizePx = Math.round(Math.max(11, fonts.baseSizePx * scale * 0.92));
-  } else if (
-    run.inlineRole === "superscript" ||
-    run.inlineRole === "note-ref"
-  ) {
+  } else if (run.inlineRole === "superscript" || run.inlineRole === "note-ref") {
     family = fonts.bodyFamily;
-    sizePx = Math.round(
-      Math.max(9, fonts.baseSizePx * scale * SUPERSCRIPT_FONT_SCALE),
-    );
+    sizePx = Math.round(Math.max(9, fonts.baseSizePx * scale * SUPERSCRIPT_FONT_SCALE));
   } else if (isHeading || isPublisherHeading) {
     family =
-      isPublisherHeading && publisherHeadingFamily
-        ? publisherHeadingFamily
-        : fonts.headingFamily;
+      isPublisherHeading && publisherHeadingFamily ? publisherHeadingFamily : fonts.headingFamily;
     sizePx = Math.round(fonts.baseSizePx * scale);
   } else {
     family = fonts.bodyFamily;
@@ -144,15 +128,14 @@ function resolveFont(
 
   const weight = run.bold
     ? 700
-    : publisherInlineStyle?.fontWeight ??
+    : (publisherInlineStyle?.fontWeight ??
       (usePublisherStyle && publisherStyle?.fontWeight
         ? publisherStyle.fontWeight
         : isHeading || isPublisherHeading || tag === "th"
           ? 600
-          : 400);
+          : 400));
   const publisherFontStyle =
-    publisherInlineStyle?.fontStyle ??
-    (usePublisherStyle ? publisherStyle?.fontStyle : undefined);
+    publisherInlineStyle?.fontStyle ?? (usePublisherStyle ? publisherStyle?.fontStyle : undefined);
   const style =
     run.inlineRole === "note-ref"
       ? ""
@@ -183,30 +166,16 @@ function prepareTextBlock(
     const sourceText = run.text.replace(/\u00a0/g, " ");
     const isHardBreak = !isPreformatted && run.hardBreak === true;
     const normalizedText =
-      isPreformatted || isHardBreak
-        ? sourceText
-        : sourceText.replace(/\s+/g, " ");
-    const hasLeadingWhitespace =
-      !isPreformatted && !isHardBreak && /^\s/.test(sourceText);
-    const hasTrailingWhitespace =
-      !isPreformatted && !isHardBreak && /\s$/.test(sourceText);
-    const preparedText =
-      isPreformatted || isHardBreak ? normalizedText : normalizedText.trim();
+      isPreformatted || isHardBreak ? sourceText : sourceText.replace(/\s+/g, " ");
+    const hasLeadingWhitespace = !isPreformatted && !isHardBreak && /^\s/.test(sourceText);
+    const hasTrailingWhitespace = !isPreformatted && !isHardBreak && /\s$/.test(sourceText);
+    const preparedText = isPreformatted || isHardBreak ? normalizedText : normalizedText.trim();
 
-    const resolvedFont = resolveFont(
-      run,
-      block.tag,
-      fonts,
-      options,
-      block.publisherStyle,
-    );
+    const resolvedFont = resolveFont(run, block.tag, fonts, options, block.publisherStyle);
     const font = resolvedFont.font;
     const whiteSpace = isPreformatted || isHardBreak ? "pre-wrap" : "normal";
-    const needsCollapsedSpaceWidth =
-      hasTrailingWhitespace || hasLeadingWhitespace || carryGap > 0;
-    const collapsedSpaceWidth = needsCollapsedSpaceWidth
-      ? measureCollapsedSpaceWidth(font)
-      : 0;
+    const needsCollapsedSpaceWidth = hasTrailingWhitespace || hasLeadingWhitespace || carryGap > 0;
+    const collapsedSpaceWidth = needsCollapsedSpaceWidth ? measureCollapsedSpaceWidth(font) : 0;
     pendingGap = hasTrailingWhitespace ? collapsedSpaceWidth : 0;
 
     if (isHardBreak) containsNewlines = true;
@@ -221,14 +190,10 @@ function prepareTextBlock(
       fontScale: resolvedFont.fontScale,
       ...(run.inlineRole ? { inlineRole: run.inlineRole } : {}),
       ...(run.link ? { link: { ...run.link } } : {}),
-      ...(run.targetIds && run.targetIds.length > 0
-        ? { targetIds: [...run.targetIds] }
-        : {}),
+      ...(run.targetIds && run.targetIds.length > 0 ? { targetIds: [...run.targetIds] } : {}),
       isCode: run.isCode,
       highlightMarks:
-        run.highlightMarks && run.highlightMarks.length > 0
-          ? [...run.highlightMarks]
-          : undefined,
+        run.highlightMarks && run.highlightMarks.length > 0 ? [...run.highlightMarks] : undefined,
       chromeWidth: run.isCode
         ? CODE_CHROME_PX
         : getInlineChromeWidthPx(run.inlineRole, font, cached.fullWidth),
@@ -237,15 +202,11 @@ function prepareTextBlock(
       fullText: cached.fullText,
       fullWidth: cached.fullWidth,
       endCursor: cached.endCursor,
-      leadingGap:
-        carryGap > 0 || hasLeadingWhitespace ? collapsedSpaceWidth : 0,
+      leadingGap: carryGap > 0 || hasLeadingWhitespace ? collapsedSpaceWidth : 0,
     });
   }
 
-  if (
-    items.length === 0 &&
-    (!block.targetIds || block.targetIds.length === 0)
-  ) {
+  if (items.length === 0 && (!block.targetIds || block.targetIds.length === 0)) {
     return null;
   }
 
@@ -253,12 +214,8 @@ function prepareTextBlock(
     type: "text",
     id: block.id,
     tag: block.tag,
-    ...(block.targetIds && block.targetIds.length > 0
-      ? { targetIds: [...block.targetIds] }
-      : {}),
-    ...(block.pageBreakHints
-      ? { pageBreakHints: { ...block.pageBreakHints } }
-      : {}),
+    ...(block.targetIds && block.targetIds.length > 0 ? { targetIds: [...block.targetIds] } : {}),
+    ...(block.pageBreakHints ? { pageBreakHints: { ...block.pageBreakHints } } : {}),
     ...(block.publisherStyle ? { publisherStyle: block.publisherStyle } : {}),
     items,
     containsNewlines,

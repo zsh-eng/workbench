@@ -1,7 +1,4 @@
-import {
-  SettingsGroup,
-  SettingsSection,
-} from "@/components/appearance/settings-layout";
+import { SettingsGroup, SettingsSection } from "@/components/appearance/settings-layout";
 import { GROUP_LABEL_TYPE } from "@/components/type-voices";
 import { useReaderSettings } from "@/hooks/use-reader-settings";
 import { getReadingFont } from "@/lib/reading-fonts";
@@ -144,9 +141,7 @@ function MarkChoices({
             onClick={() => setPaperPreference({ mark: mark.value })}
             className={cn(
               "rounded-xl border bg-background px-2 py-3 text-center text-[15px] text-foreground transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              chosen
-                ? "border-foreground/80"
-                : "border-border/60 hover:border-foreground/30",
+              chosen ? "border-foreground/80" : "border-border/60 hover:border-foreground/30",
             )}
           >
             <Drawn
@@ -185,10 +180,7 @@ export function HighlightStyleGroup({
   const paper = usePaperPreference();
   const { settings } = useReaderSettings();
   const face = getReadingFont(settings.fontFamily).stack;
-  const pigment =
-    paper.grain !== "off" &&
-    paper.nib !== "plain" &&
-    paper.mark === "highlight";
+  const pigment = paper.grain !== "off" && paper.nib !== "plain" && paper.mark === "highlight";
   return (
     <SettingsSection
       compact={compact}
@@ -205,9 +197,9 @@ export function HighlightStyleGroup({
             className="block rounded-xl border border-border/60 bg-background px-4 py-3 text-[17px] leading-[1.7] text-foreground"
             style={{ fontFamily: face }}
           >
-            “<Mark color="yellow">Curiouser and curiouser!</Mark>” cried Alice
-            (she was <Mark color="green">so much surprised</Mark>, that for the
-            moment she <Mark color="blue">quite forgot</Mark> how to speak{" "}
+            “<Mark color="yellow">Curiouser and curiouser!</Mark>” cried Alice (she was{" "}
+            <Mark color="green">so much surprised</Mark>, that for the moment she{" "}
+            <Mark color="blue">quite forgot</Mark> how to speak{" "}
             <Mark color="magenta">good English</Mark>).
           </Drawn>
           <h4 className={GROUP_LABEL_TYPE}>Nib</h4>
@@ -216,8 +208,7 @@ export function HighlightStyleGroup({
           <MarkChoices nib={paper.nib} value={paper.mark} face={face} />
           {pigment && (
             <p className="text-[12px] text-muted-foreground">
-              On paper with grain, a pen’s highlight is pigment in the sheet,
-              cut by a chisel.
+              On paper with grain, a pen’s highlight is pigment in the sheet, cut by a chisel.
             </p>
           )}
         </div>

@@ -24,8 +24,7 @@ import { promptToInstall } from "./install-prompt";
 export const CALM_MS = 4000;
 
 /** Anything the person is reading or answering: the offer waits for it. */
-const BUSY =
-  '[role="dialog"], [role="alertdialog"], [role="menu"], .lift-toast';
+const BUSY = '[role="dialog"], [role="alertdialog"], [role="menu"], .lift-toast';
 
 /**
  * Renders the install sheet and decides when it opens by itself. It never
@@ -106,8 +105,7 @@ export function InstallOfferHost() {
     wait();
     return () => {
       window.clearTimeout(timer);
-      for (const input of inputs)
-        window.removeEventListener(input, wait, { capture: true });
+      for (const input of inputs) window.removeEventListener(input, wait, { capture: true });
     };
   }, [armed]);
 
@@ -117,8 +115,7 @@ export function InstallOfferHost() {
       {onLibrary && (
         <LibraryBookCount
           onCount={(count) => {
-            if (bookCount.current === 0 && count > 0)
-              setRecord(recordFirstBook());
+            if (bookCount.current === 0 && count > 0) setRecord(recordFirstBook());
             bookCount.current = count;
             setHasBooks(count > 0);
           }}
@@ -136,9 +133,7 @@ export function InstallOfferHost() {
         host={window.location.host}
         onInstall={promptToInstall}
         booksStayInSafari={
-          platform === "ios-safari" &&
-          hasBooks &&
-          !(isAuthenticated || status === "expired")
+          platform === "ios-safari" && hasBooks && !(isAuthenticated || status === "expired")
         }
       />
     </>

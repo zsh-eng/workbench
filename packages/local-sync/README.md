@@ -72,18 +72,13 @@ import {
 import { installSync, DexieSyncStorage } from "@zsh-eng/local-sync/dexie";
 
 const tables = { tasks: { schemaVersion: 1 } };
-const stateStore = createSyncClientStateStore(
-  localStorage,
-  "tasks/account-123/sync",
-);
+const stateStore = createSyncClientStateStore(localStorage, "tasks/account-123/sync");
 getOrCreateSyncClientState(deviceId, stateStore);
 
 // Two connections to the same database. Install interception on local writes only.
 const applicationDb = new TaskDatabase("tasks/account-123");
 const rawDb = new TaskDatabase(applicationDb.name);
-installSync(applicationDb, tables, (count) =>
-  nextSyncHlcBatch(count, stateStore, Date.now()),
-);
+installSync(applicationDb, tables, (count) => nextSyncHlcBatch(count, stateStore, Date.now()));
 
 const sync = new SyncClient({
   storage: new DexieSyncStorage({ db: rawDb, tables }),
@@ -143,14 +138,14 @@ and account history. The app still owns its store names. See
 [Reader](../../apps/reader/src/lib/shared-api.ts) and
 [Spaced](../../apps/spaced2/src/lib/api.ts).
 
-| Current state | Event | Result |
-| --- | --- | --- |
-| Guest | Local edit | Save in guest storage. Never send it. |
-| Any | Verified account differs | Call `select(userId)`. Cancel the old work and reload under the new owner. |
-| Account | Confirmed session loss or sign-out | Call `select(null)`. Reopen guest. Retain the account outbox. |
-| Account | Offline or unreachable | Keep the current library open and queue edits. |
-| Account | Server epoch changed | Stop. Preserve the old data and require explicit recovery. |
-| Retired document | Late response | Ignore it. A new generation must start its own requests. |
+| Current state    | Event                              | Result                                                                     |
+| ---------------- | ---------------------------------- | -------------------------------------------------------------------------- |
+| Guest            | Local edit                         | Save in guest storage. Never send it.                                      |
+| Any              | Verified account differs           | Call `select(userId)`. Cancel the old work and reload under the new owner. |
+| Account          | Confirmed session loss or sign-out | Call `select(null)`. Reopen guest. Retain the account outbox.              |
+| Account          | Offline or unreachable             | Keep the current library open and queue edits.                             |
+| Account          | Server epoch changed               | Stop. Preserve the old data and require explicit recovery.                 |
+| Retired document | Late response                      | Ignore it. A new generation must start its own requests.                   |
 
 A false result from `select` means the caller must return immediately. Subscribe
 to the profile's abort signal to stop the controller. Pin record and file clients
@@ -164,11 +159,11 @@ origin, namespace, user and epoch under `syncScope`. Concurrent claims
 serialize in IndexedDB. Subsequent calls compare against that binding in
 memory. This also covers a file request that arrives before record sync.
 
-| Remaining local data | Recovery |
-| --- | --- |
-| Records and metadata, cursor missing | Check the pinned scope before binding. Start at zero. Keep pending edits. |
-| Cursor, no database | Rewind the cursor and include the device's own writes. Only server-accepted edits can return. |
-| Neither | Restore the authenticated account from the server. |
+| Remaining local data                 | Recovery                                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Records and metadata, cursor missing | Check the pinned scope before binding. Start at zero. Keep pending edits.                     |
+| Cursor, no database                  | Rewind the cursor and include the device's own writes. Only server-accepted edits can return. |
+| Neither                              | Restore the authenticated account from the server.                                            |
 
 The epoch check requires the previous scope in client state or database
 metadata. A legacy store that lost both before upgrade has no proof of its

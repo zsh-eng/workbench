@@ -54,9 +54,7 @@ export function keysIn(
  * Reads the rows behind `keys` (deleted rows stay as tombstones, so a
  * removed highlight still has its book) and the titles of their books.
  */
-export async function lookUpRecords(
-  keys: readonly string[],
-): Promise<ReaderLookup> {
+export async function lookUpRecords(keys: readonly string[]): Promise<ReaderLookup> {
   const ids = new Map<string, string[]>();
   for (const key of keys) {
     const decoded = decode(key);
@@ -82,17 +80,13 @@ export async function lookUpRecords(
       const id = wanted[index]!;
       // A checkpoint's id names its book: `resume:<device>:<book>`.
       const fallback =
-        table === "readingCheckpoints"
-          ? { bookId: id.split(":").at(-1) }
-          : undefined;
+        table === "readingCheckpoints" ? { bookId: id.split(":").at(-1) } : undefined;
       const known = row ? facts(row) : fallback;
       if (known) records.set(JSON.stringify([table, id]), known);
     });
   };
-  const number = (value: unknown) =>
-    typeof value === "number" ? value : undefined;
-  const text = (value: unknown) =>
-    typeof value === "string" ? value : undefined;
+  const number = (value: unknown) => (typeof value === "number" ? value : undefined);
+  const text = (value: unknown) => (typeof value === "string" ? value : undefined);
   await Promise.all([
     read("books", (row) => ({
       bookId: text(row.id),
@@ -112,11 +106,7 @@ export async function lookUpRecords(
     read("readingCheckpoints", (row) => ({ bookId: text(row.bookId) })),
   ]);
   const bookIds = [
-    ...new Set(
-      [...records.values()].flatMap((facts) =>
-        facts.bookId ? [facts.bookId] : [],
-      ),
-    ),
+    ...new Set([...records.values()].flatMap((facts) => (facts.bookId ? [facts.bookId] : []))),
   ];
   const books = await db.books.bulkGet(bookIds);
   const titles = new Map<string, string>();

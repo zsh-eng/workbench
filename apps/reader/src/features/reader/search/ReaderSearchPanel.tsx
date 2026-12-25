@@ -3,11 +3,7 @@ import { SheetBar } from "@/components/ui/detent-sheet";
 import { cn } from "@/lib/utils";
 import { Search, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type {
-  ReaderSearch,
-  ReaderSearchAnnotation,
-  ReaderSearchResult,
-} from "./use-reader-search";
+import type { ReaderSearch, ReaderSearchAnnotation, ReaderSearchResult } from "./use-reader-search";
 
 const DOT_COLORS: Record<string, string> = {
   yellow: "bg-yellow-secondary",
@@ -92,9 +88,7 @@ function ResultRow({
         <span className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
           <span className="text-[0.9rem] leading-snug text-foreground/80">
             {result.snippet.before}
-            <strong className="font-semibold text-foreground">
-              {result.snippet.match}
-            </strong>
+            <strong className="font-semibold text-foreground">{result.snippet.match}</strong>
             {result.snippet.after}
           </span>
           <span
@@ -118,18 +112,13 @@ function AnnotationRow({
 }) {
   return (
     <li>
-      <button
-        type="button"
-        onClick={() => onOpen(annotation)}
-        className={ROW_CLASS}
-      >
+      <button type="button" onClick={() => onOpen(annotation)} className={ROW_CLASS}>
         <span className="flex items-baseline gap-2.5">
           <span
             aria-hidden="true"
             className={cn(
               "size-2 shrink-0 translate-y-[-1px] rounded-full",
-              (annotation.color && DOT_COLORS[annotation.color]) ||
-                "bg-muted-foreground/50",
+              (annotation.color && DOT_COLORS[annotation.color]) || "bg-muted-foreground/50",
             )}
           />
           <span className="min-w-0 flex-1">
@@ -256,12 +245,9 @@ export function ReaderSearchPanel({
       return;
     }
     const list = listRef.current;
-    const row = list?.querySelector<HTMLElement>(
-      `[data-search-result="${state.activeIndex}"]`,
-    );
+    const row = list?.querySelector<HTMLElement>(`[data-search-result="${state.activeIndex}"]`);
     if (!list || !row) return;
-    const heading =
-      row.closest("section")?.querySelector("h3")?.offsetHeight ?? 0;
+    const heading = row.closest("section")?.querySelector("h3")?.offsetHeight ?? 0;
     const listBox = list.getBoundingClientRect();
     const rowBox = row.getBoundingClientRect();
     // Below a sheet's bar, which the list's padding keeps clear.
@@ -400,9 +386,7 @@ export function ReaderSearchPanel({
           <section aria-label="Your highlights and notes">
             <h3 className={GROUP_HEADING}>
               <span>Your highlights and notes</span>
-              <span className="font-numeric tabular-nums">
-                {state.annotations.length}
-              </span>
+              <span className="font-numeric tabular-nums">{state.annotations.length}</span>
             </h3>
             <ul className="px-1">
               {state.annotations.map((annotation) => (
@@ -425,26 +409,22 @@ export function ReaderSearchPanel({
               <section key={group.key} aria-label={group.title}>
                 <h3 className={GROUP_HEADING}>
                   <span className="min-w-0 truncate">{group.title}</span>
-                  <span className="shrink-0 font-numeric tabular-nums">
-                    {group.results.length}
-                  </span>
+                  <span className="shrink-0 font-numeric tabular-nums">{group.results.length}</span>
                 </h3>
                 <ul className="px-1">
-                  {group.results
-                    .slice(0, state.shown - group.firstIndex)
-                    .map((result, offset) => {
-                      const index = group.firstIndex + offset;
-                      return (
-                        <ResultRow
-                          key={result.id}
-                          result={result}
-                          index={index}
-                          page={state.pages[result.id]}
-                          active={state.activeIndex === index}
-                          onOpen={openResult}
-                        />
-                      );
-                    })}
+                  {group.results.slice(0, state.shown - group.firstIndex).map((result, offset) => {
+                    const index = group.firstIndex + offset;
+                    return (
+                      <ResultRow
+                        key={result.id}
+                        result={result}
+                        index={index}
+                        page={state.pages[result.id]}
+                        active={state.activeIndex === index}
+                        onOpen={openResult}
+                      />
+                    );
+                  })}
                 </ul>
               </section>
             ))}

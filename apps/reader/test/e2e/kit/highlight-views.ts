@@ -2,8 +2,7 @@ import type { Page } from "@playwright/test";
 
 /** Start in the Library with kit/highlight-books.ts. */
 export default async function highlightViews({ page }: { page: Page }) {
-  const button = (name: string) =>
-    page.getByRole("button", { name, exact: true });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
   const linger = () => page.waitForTimeout(900);
   await page.getByRole("link", { name: "Highlights", exact: true }).tap();
   const walden = page.locator("[data-book]").filter({ hasText: "Walden" });

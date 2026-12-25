@@ -1,17 +1,9 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
-import {
-  importSampleBook,
-  SAMPLE_BOOK_TITLE,
-  waitForReaderReady,
-} from "./helpers/fixtures";
+import { importSampleBook, SAMPLE_BOOK_TITLE, waitForReaderReady } from "./helpers/fixtures";
 
 // The lab's control is beside it (scripts/network-lab.ts).
 const control = `http://127.0.0.1:${Number(process.env.E2E_PORT ?? 5196) + 1}`;
-async function setFault(
-  request: APIRequestContext,
-  target: string,
-  mode = "hold",
-) {
+async function setFault(request: APIRequestContext, target: string, mode = "hold") {
   const response = await request.post(control, { data: { target, mode } });
   expect(response.ok()).toBe(true);
 }
@@ -34,9 +26,7 @@ for (const target of ["auth", "fonts", "files", "all", "offline"]) {
     await setFault(request, "all", "pass");
     await page.goto("/");
     await importSampleBook(page);
-    await page.evaluate(() =>
-      navigator.serviceWorker.ready.then(() => undefined),
-    );
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     await page.getByRole("heading", { name: SAMPLE_BOOK_TITLE }).click();
     await waitForReaderReady(page);
@@ -78,15 +68,11 @@ for (const target of ["auth", "fonts", "files", "all", "offline"]) {
     const fresh = await context.newPage();
     const started = Date.now();
     await fresh.goto("/", { waitUntil: "domcontentloaded" });
-    expect(await fresh.evaluate(() => navigator.onLine)).toBe(
-      target !== "offline",
-    );
-    expect(
-      await fresh.evaluate(() => !!navigator.serviceWorker.controller),
-    ).toBe(true);
-    await expect(
-      fresh.getByRole("heading", { name: SAMPLE_BOOK_TITLE }),
-    ).toBeVisible({ timeout: 3000 });
+    expect(await fresh.evaluate(() => navigator.onLine)).toBe(target !== "offline");
+    expect(await fresh.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+    await expect(fresh.getByRole("heading", { name: SAMPLE_BOOK_TITLE })).toBeVisible({
+      timeout: 3000,
+    });
     const libraryMs = Date.now() - started;
     // A signed-out device asks only for its session; it fetches no files, so
     // the files case checks only that a missing cover doesn't block opening.
@@ -102,9 +88,7 @@ for (const target of ["auth", "fonts", "files", "all", "offline"]) {
     if (target === "fonts" || target === "all") {
       const state = await (await request.get(control)).json();
       expect(
-        state.requests.filter((entry: { path: string }) =>
-          /\.woff2?$/.test(entry.path),
-        ),
+        state.requests.filter((entry: { path: string }) => /\.woff2?$/.test(entry.path)),
       ).toEqual([]);
     }
     await info.attach("startup-times", {

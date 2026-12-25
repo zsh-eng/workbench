@@ -78,12 +78,7 @@ async function main() {
   mkdirSync(out, { recursive: true });
 
   const source = findCover(dir);
-  const [sourceWidth, sourceHeight] = magick([
-    "identify",
-    "-format",
-    "%w %h",
-    `${source}[0]`,
-  ])
+  const [sourceWidth, sourceHeight] = magick(["identify", "-format", "%w %h", `${source}[0]`])
     .trim()
     .split(" ")
     .map(Number) as [number, number];
@@ -118,22 +113,12 @@ async function main() {
         ],
         { encoding: "utf8", cwd: work },
       );
-      if (result.status !== 0)
-        throw new Error(`rsvg-convert ${name}\n${result.stderr}`);
+      if (result.status !== 0) throw new Error(`rsvg-convert ${name}\n${result.stderr}`);
       return output;
     },
     fx(name, expression, input = cover) {
       const output = gray(name);
-      magick([
-        input,
-        "-colorspace",
-        "sRGB",
-        "-fx",
-        expression,
-        "-colorspace",
-        "Gray",
-        output,
-      ]);
+      magick([input, "-colorspace", "sRGB", "-fx", expression, "-colorspace", "Gray", output]);
       return output;
     },
     inflate(name, mask, radius, power = 0.5) {
@@ -176,15 +161,7 @@ async function main() {
     },
     levels(name, input, gain, bias) {
       const output = gray(name);
-      magick([
-        input,
-        "-colorspace",
-        "Gray",
-        "-function",
-        "Polynomial",
-        `${gain},${bias}`,
-        output,
-      ]);
+      magick([input, "-colorspace", "Gray", "-function", "Polynomial", `${gain},${bias}`, output]);
       return output;
     },
     write(maps) {
@@ -213,17 +190,11 @@ async function main() {
         ]);
         return `${name}.webp`;
       };
-      const scene = JSON.parse(
-        readFileSync(path.join(dir, "scene.json"), "utf8"),
-      );
+      const scene = JSON.parse(readFileSync(path.join(dir, "scene.json"), "utf8"));
       scene.maps = { depth: pack("depth", maps.depth) };
-      if (maps.materials)
-        scene.maps.materials = pack("materials", maps.materials);
+      if (maps.materials) scene.maps.materials = pack("materials", maps.materials);
       if (maps.life) scene.maps.life = pack("life", maps.life);
-      writeFileSync(
-        path.join(out, "scene.json"),
-        `${JSON.stringify(scene, null, 2)}\n`,
-      );
+      writeFileSync(path.join(out, "scene.json"), `${JSON.stringify(scene, null, 2)}\n`);
       // A bundled scene carries its cover, made as the app makes covers.
       if (out !== dir) {
         magick([
@@ -246,12 +217,7 @@ async function main() {
 }
 
 /** The cover with a pixel grid, for placing shapes by eye. */
-function writeGrid(
-  cover: string,
-  output: string,
-  width: number,
-  height: number,
-) {
+function writeGrid(cover: string, output: string, width: number, height: number) {
   const draw: string[] = [];
   for (let x = 0; x <= width; x += 20) {
     const strong = x % 100 === 0;
@@ -271,34 +237,14 @@ function writeGrid(
       `line 0,${y} ${width},${y}`,
     );
   }
-  const labels: string[] = [
-    "-stroke",
-    "none",
-    "-fill",
-    "yellow",
-    "-pointsize",
-    "11",
-  ];
+  const labels: string[] = ["-stroke", "none", "-fill", "yellow", "-pointsize", "11"];
   for (let x = 0; x <= width; x += 100)
     for (let y = 0; y <= height; y += 100)
       labels.push("-draw", `text ${x + 2},${y + 11} '${x},${y}'`);
-  magick([
-    cover,
-    "-resize",
-    "200%",
-    "-scale",
-    "50%",
-    ...draw,
-    ...labels,
-    output,
-  ]);
+  magick([cover, "-resize", "200%", "-scale", "50%", ...draw, ...labels, output]);
 }
 
-function writePreview(
-  kit: Kit,
-  out: string,
-  maps: Parameters<Kit["write"]>[0],
-) {
+function writePreview(kit: Kit, out: string, maps: Parameters<Kit["write"]>[0]) {
   const { work, cover, width, height } = kit;
   const tile = (name: string) => path.join(work, `preview-${name}.png`);
   const depth = path.join(out, "depth.webp");
@@ -385,17 +331,8 @@ function writePreview(
     ]);
   };
   if (maps.materials)
-    overlay("materials", path.join(out, "materials.webp"), [
-      "#ffb52e",
-      "#5ab4ff",
-      "#ff4d2e",
-    ]);
-  if (maps.life)
-    overlay("life", path.join(out, "life.webp"), [
-      "#2e8bff",
-      "#e8e8e8",
-      "#ff3d9a",
-    ]);
+    overlay("materials", path.join(out, "materials.webp"), ["#ffb52e", "#5ab4ff", "#ff4d2e"]);
+  if (maps.life) overlay("life", path.join(out, "life.webp"), ["#2e8bff", "#e8e8e8", "#ff3d9a"]);
   const tiles: [string, string][] = [
     ["Cover", cover],
     ["Depth (parallax)", tile("depth")],

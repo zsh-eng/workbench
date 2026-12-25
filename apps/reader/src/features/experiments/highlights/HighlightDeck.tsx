@@ -19,7 +19,12 @@ import {
 } from "motion/react";
 import { ArrowUp, RotateCcw, Star, X } from "lucide-react";
 import { useMemo, useState, type KeyboardEvent } from "react";
-import { mulberry32, type StudioBook, type StudioHighlight, type StudioLibrary } from "../data/sample-library";
+import {
+  mulberry32,
+  type StudioBook,
+  type StudioHighlight,
+  type StudioLibrary,
+} from "../data/sample-library";
 import {
   EASE_OUT,
   SNAPPY_SPRING,
@@ -104,7 +109,9 @@ function CardFace({
       </div>
 
       {side === "front" ? (
-        <blockquote className={cn("xp-serif my-auto pt-6 text-pretty", cardTextSize(highlight.text))}>
+        <blockquote
+          className={cn("xp-serif my-auto pt-6 text-pretty", cardTextSize(highlight.text))}
+        >
           {highlight.text}
         </blockquote>
       ) : (
@@ -133,17 +140,32 @@ function CardFace({
           <span className="xp-serif text-base italic">{book?.title}</span>
           <span className="xp-smcp ml-2 text-xs text-muted-foreground">{book?.author}</span>
         </p>
-        <span className="xp-serif xp-onum shrink-0 text-sm text-muted-foreground italic">p. {highlight.locator}</span>
+        <span className="xp-serif xp-onum shrink-0 text-sm text-muted-foreground italic">
+          p. {highlight.locator}
+        </span>
       </div>
     </div>
   );
 }
 
-function Stamp({ label, className, opacity, color }: { label: string; className: string; opacity: MotionValue<number>; color: string }) {
+function Stamp({
+  label,
+  className,
+  opacity,
+  color,
+}: {
+  label: string;
+  className: string;
+  opacity: MotionValue<number>;
+  color: string;
+}) {
   return (
     <motion.span
       aria-hidden="true"
-      className={cn("xp-smcp pointer-events-none absolute z-10 rounded-md border-[2.5px] px-3 py-1 text-lg font-semibold tracking-[0.2em]", className)}
+      className={cn(
+        "xp-smcp pointer-events-none absolute z-10 rounded-md border-[2.5px] px-3 py-1 text-lg font-semibold tracking-[0.2em]",
+        className,
+      )}
       style={{ opacity, color, borderColor: color }}
     >
       {label}
@@ -198,7 +220,17 @@ function TopCard({
   return (
     <motion.div
       className="absolute top-1/2 left-1/2 cursor-grab touch-none active:cursor-grabbing"
-      style={{ x, y, rotate, width: cardW, height: cardH, marginLeft: -cardW / 2, marginTop: -cardH / 2, zIndex: 20, perspective: 1600 }}
+      style={{
+        x,
+        y,
+        rotate,
+        width: cardW,
+        height: cardH,
+        marginLeft: -cardW / 2,
+        marginTop: -cardH / 2,
+        zIndex: 20,
+        perspective: 1600,
+      }}
       drag
       dragElastic={0.85}
       dragMomentum={false}
@@ -210,9 +242,24 @@ function TopCard({
       transition={SNAPPY_SPRING}
     >
       <Tape color={highlight.color} seed={getStableNumber(highlight.id)} />
-      <Stamp label="Keep" className="top-10 left-7 -rotate-12" opacity={keepOpacity} color={inkColor("green")} />
-      <Stamp label="Let go" className="top-10 right-7 rotate-12" opacity={releaseOpacity} color="var(--muted-foreground)" />
-      <Stamp label="Later" className="bottom-16 left-1/2 -translate-x-1/2" opacity={laterOpacity} color={inkColor("blue")} />
+      <Stamp
+        label="Keep"
+        className="top-10 left-7 -rotate-12"
+        opacity={keepOpacity}
+        color={inkColor("green")}
+      />
+      <Stamp
+        label="Let go"
+        className="top-10 right-7 rotate-12"
+        opacity={releaseOpacity}
+        color="var(--muted-foreground)"
+      />
+      <Stamp
+        label="Later"
+        className="bottom-16 left-1/2 -translate-x-1/2"
+        opacity={laterOpacity}
+        color={inkColor("blue")}
+      />
       <motion.div
         className="relative size-full"
         style={{ transformStyle: "preserve-3d" }}
@@ -229,13 +276,23 @@ function TopCard({
 export function HighlightDeck({ library }: { library: StudioLibrary }) {
   const reducedMotion = useReducedMotion() ?? false;
   const deck = useMemo(() => dailySelection(library.highlights), [library.highlights]);
-  const numbers = useMemo(() => new Map(deck.map((highlight, index) => [highlight.id, index + 1])), [deck]);
-  const booksById = useMemo(() => new Map(library.books.map((book) => [book.id, book])), [library.books]);
+  const numbers = useMemo(
+    () => new Map(deck.map((highlight, index) => [highlight.id, index + 1])),
+    [deck],
+  );
+  const booksById = useMemo(
+    () => new Map(library.books.map((book) => [book.id, book])),
+    [library.books],
+  );
   const [queue, setQueue] = useState<string[]>(() => deck.map((highlight) => highlight.id));
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
   const [today] = useState(Date.now);
   const [flipped, setFlipped] = useState(false);
-  const [exit, setExit] = useState<{ x: number; y: number; rotate: number }>({ x: 0, y: 0, rotate: 0 });
+  const [exit, setExit] = useState<{ x: number; y: number; rotate: number }>({
+    x: 0,
+    y: 0,
+    rotate: 0,
+  });
   const [tucking, setTucking] = useState<string | null>(null);
   const [sizeRef, size] = useElementSize<HTMLDivElement>();
   const cardW = Math.min(520, Math.max(260, size.width - 56));
@@ -308,10 +365,17 @@ export function HighlightDeck({ library }: { library: StudioLibrary }) {
           <div>
             <p className="xp-smcp text-xs tracking-[0.22em] text-muted-foreground">Today’s seven</p>
             <p className="xp-serif mt-1 text-2xl italic">
-              {new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(today)}
+              {new Intl.DateTimeFormat(undefined, {
+                weekday: "long",
+                day: "numeric",
+                month: "long",
+              }).format(today)}
             </p>
           </div>
-          <div className="flex items-center gap-1.5" aria-label={`${doneCount} of ${deck.length} sorted`}>
+          <div
+            className="flex items-center gap-1.5"
+            aria-label={`${doneCount} of ${deck.length} sorted`}
+          >
             {deck.map((highlight) => {
               const decision = decisions[highlight.id];
               return (
@@ -326,7 +390,12 @@ export function HighlightDeck({ library }: { library: StudioLibrary }) {
                         : decision === "release"
                           ? "var(--muted-foreground)"
                           : "var(--foreground)",
-                    opacity: decision && decision !== "later" ? 0.9 : queue[0] === highlight.id ? 0.8 : 0.18,
+                    opacity:
+                      decision && decision !== "later"
+                        ? 0.9
+                        : queue[0] === highlight.id
+                          ? 0.8
+                          : 0.18,
                   }}
                   transition={SNAPPY_SPRING}
                 />
@@ -363,7 +432,10 @@ export function HighlightDeck({ library }: { library: StudioLibrary }) {
                             y: target.y,
                             rotate: target.rotate,
                             opacity: 0,
-                            transition: { duration: reducedMotion ? 0 : 0.45, ease: [0.3, 0.6, 0.4, 1] },
+                            transition: {
+                              duration: reducedMotion ? 0 : 0.45,
+                              ease: [0.3, 0.6, 0.4, 1],
+                            },
                           }),
                         }}
                       >
@@ -385,18 +457,34 @@ export function HighlightDeck({ library }: { library: StudioLibrary }) {
                     <motion.div
                       key={id}
                       className="pointer-events-none absolute top-1/2 left-1/2"
-                      style={{ width: cardW, height: cardH, marginLeft: -cardW / 2, marginTop: -cardH / 2, zIndex: isTucking ? 30 : 10 - depth }}
+                      style={{
+                        width: cardW,
+                        height: cardH,
+                        marginLeft: -cardW / 2,
+                        marginTop: -cardH / 2,
+                        zIndex: isTucking ? 30 : 10 - depth,
+                      }}
                       initial={{ opacity: 0, y: depth * 12 + 30, scale: 1 - depth * 0.045 }}
                       animate={
                         isTucking
                           ? { y: -cardH * 0.9, rotate: -4, scale: 0.98, opacity: 1 }
-                          : { opacity: 1, y: depth * 12, scale: 1 - depth * 0.045, rotate: depth === 0 ? 0 : restingRotate }
+                          : {
+                              opacity: 1,
+                              y: depth * 12,
+                              scale: 1 - depth * 0.045,
+                              rotate: depth === 0 ? 0 : restingRotate,
+                            }
                       }
                       exit={{ opacity: 0 }}
                       transition={isTucking ? { duration: 0.26, ease: EASE_OUT } : SOFT_SPRING}
                     >
                       <Tape color={highlight.color} seed={seed} />
-                      <CardFace highlight={highlight} book={booksById.get(highlight.bookId)} number={numbers.get(id) ?? 0} side="front" />
+                      <CardFace
+                        highlight={highlight}
+                        book={booksById.get(highlight.bookId)}
+                        number={numbers.get(id) ?? 0}
+                        side="front"
+                      />
                     </motion.div>
                   );
                 })}

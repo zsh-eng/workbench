@@ -12,12 +12,8 @@ test("sync lab copies the current library without changing its database", async 
     return JSON.stringify(await syncV2SyncDb.books.toArray());
   });
   await page.goto("/debug/sync");
-  await page
-    .getByRole("button", { name: "Copy my library", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: "Copy 1 selected book", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Copy my library", exact: true }).click();
+  await page.getByRole("button", { name: "Copy 1 selected book", exact: true }).click();
   await expect(
     page
       .getByRole("article", { name: "Client A", exact: true })
@@ -36,9 +32,7 @@ test("sync lab copies the current library without changing its database", async 
     };
   });
   expect(after.books).toEqual(before);
-  expect(after.notes.some((note) => note.id.startsWith("lab-note:"))).toBe(
-    false,
-  );
+  expect(after.notes.some((note) => note.id.startsWith("lab-note:"))).toBe(false);
 });
 
 // The client suite runs the same scenario on fake-indexeddb. This runs it
@@ -49,9 +43,7 @@ test("sync lab upgrades a version 7 library to the current schema in this browse
 }) => {
   await page.goto("/debug/sync");
   await page.getByRole("tab", { name: "Tools", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Upgrade v7 → current", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Upgrade v7 → current", exact: true }).click();
   const report = page.locator(".lab-migration");
   await expect(report).toContainText("All migration checks passed");
   await expect(report).toContainText(

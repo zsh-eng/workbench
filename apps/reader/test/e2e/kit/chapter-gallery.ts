@@ -51,10 +51,7 @@ export async function galleryBook(page: Page) {
     title,
     author: "Field Notes",
     illustrations: Object.fromEntries(
-      plates.map((bytes, i) => [
-        "plate" + i + ".png",
-        Buffer.from(bytes, "base64"),
-      ]),
+      plates.map((bytes, i) => ["plate" + i + ".png", Buffer.from(bytes, "base64")]),
     ),
     documents: {
       "OEBPS/wrap0000.xhtml": () =>
@@ -62,14 +59,10 @@ export async function galleryBook(page: Page) {
     },
   });
 }
-export default async function prepare(kit: {
-  page: Page;
-  context: BrowserContext;
-}) {
+export default async function prepare(kit: { page: Page; context: BrowserContext }) {
   await signedOut(kit);
   const file = await galleryBook(kit.page);
-  if (process.env.KIT_EPUB_OUT)
-    await writeFile(process.env.KIT_EPUB_OUT, file.buffer);
+  if (process.env.KIT_EPUB_OUT) await writeFile(process.env.KIT_EPUB_OUT, file.buffer);
   const book = await importAndOpenEpub(kit.page, file, title);
   return { book };
 }

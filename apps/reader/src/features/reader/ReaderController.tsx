@@ -1,15 +1,9 @@
 import type { ChromeInteractionMode } from "@/features/reader/hooks/use-input-behavior";
 import { useCallback, useState, type ReactNode, type RefObject } from "react";
 import type { ReaderChromeRailProps, ReaderChromeSurfaceProps } from "./chrome";
-import {
-  CHROME_HIDE_DELAY_MS,
-  useHoverChromeBehavior,
-} from "./hooks/use-hover-chrome-behavior";
+import { CHROME_HIDE_DELAY_MS, useHoverChromeBehavior } from "./hooks/use-hover-chrome-behavior";
 import { useScrollTapChrome } from "./hooks/use-scroll-tap-chrome";
-import {
-  useTouchSpreadTapNav,
-  type TouchPullHandlers,
-} from "./hooks/use-touch-spread-tap-nav";
+import { useTouchSpreadTapNav, type TouchPullHandlers } from "./hooks/use-touch-spread-tap-nav";
 
 export { CHROME_HIDE_DELAY_MS };
 
@@ -87,9 +81,7 @@ export function ReaderController({
     visible: false,
   }));
   const chromeVisible =
-    chromeState.mode === chromeInteractionMode &&
-    chromeState.visible &&
-    !isChromeSuppressed;
+    chromeState.mode === chromeInteractionMode && chromeState.visible && !isChromeSuppressed;
 
   const showChrome = useCallback(() => {
     if (isChromeSuppressed) return;

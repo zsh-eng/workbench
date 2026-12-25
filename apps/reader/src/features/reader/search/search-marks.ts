@@ -54,10 +54,7 @@ export function alignSlice(
   const nodes: Text[] = [];
   const nodeStarts: number[] = [];
   let rendered = "";
-  const walker = slice.ownerDocument.createTreeWalker(
-    slice,
-    NodeFilter.SHOW_TEXT,
-  );
+  const walker = slice.ownerDocument.createTreeWalker(slice, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const node = walker.currentNode as Text;
     nodes.push(node);
@@ -146,13 +143,10 @@ export interface TextSliceElement {
  * page cuts, so a row that opens a page can continue a block, as the first
  * slice of a page does; a table cell continues one where its row does.
  */
-export function collectTextSliceElements(
-  slices: readonly HTMLElement[],
-): TextSliceElement[] {
+export function collectTextSliceElements(slices: readonly HTMLElement[]): TextSliceElement[] {
   const result: TextSliceElement[] = [];
   slices.forEach((slice, index) => {
-    const startsPage =
-      index === 0 || scrollRowPage(slice) !== scrollRowPage(slices[index - 1]!);
+    const startsPage = index === 0 || scrollRowPage(slice) !== scrollRowPage(slices[index - 1]!);
     const type = slice.dataset.readerSliceType;
     if (type === "text") {
       const blockId = slice.dataset.readerBlockId;
@@ -210,11 +204,7 @@ export function collectSearchRanges(
         "[data-reader-page-content] > [data-reader-page-slice], [data-scroll-row-index] > [data-reader-page-slice]",
       ),
     ];
-    for (const {
-      element: slice,
-      blockId,
-      startsPage,
-    } of collectTextSliceElements(slices)) {
+    for (const { element: slice, blockId, startsPage } of collectTextSliceElements(slices)) {
       const matches = source.matchesFor(chapterIndex, blockId);
       const block = text.blockRanges.get(blockId);
       if (!matches.length || !block) continue;
@@ -245,10 +235,8 @@ function scrollRowPage(slice: HTMLElement): string | undefined {
 export function paintSearchRanges(ranges: { all: Range[]; active: Range[] }) {
   if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
   const registry = CSS.highlights;
-  if (ranges.all.length)
-    registry.set(SEARCH_HIGHLIGHT, new Highlight(...ranges.all));
+  if (ranges.all.length) registry.set(SEARCH_HIGHLIGHT, new Highlight(...ranges.all));
   else registry.delete(SEARCH_HIGHLIGHT);
-  if (ranges.active.length)
-    registry.set(ACTIVE_SEARCH_HIGHLIGHT, new Highlight(...ranges.active));
+  if (ranges.active.length) registry.set(ACTIVE_SEARCH_HIGHLIGHT, new Highlight(...ranges.active));
   else registry.delete(ACTIVE_SEARCH_HIGHLIGHT);
 }

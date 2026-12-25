@@ -1,8 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import {
-  createSyncV2ApplicationDb,
-  EPUBReaderSyncV2DB,
-} from "@/lib/sync-v2/db";
+import { createSyncV2ApplicationDb, EPUBReaderSyncV2DB } from "@/lib/sync-v2/db";
 import { getOrCreateSyncClientState } from "@/lib/sync-v2/client-state";
 import { resetIndexedDB } from "../setup/indexeddb";
 import { encodeSyncKey, SyncValueTooLargeError } from "@zsh-eng/local-sync";
@@ -89,9 +86,7 @@ describe("durable notes and local drafts", () => {
     });
     expect(resumed).toMatchObject({ content: "  ", target });
     expect(await db._sync_outbox.count()).toBe(0);
-    await expect(submitNoteDraft(draft.id)).rejects.toThrow(
-      "must contain text",
-    );
+    await expect(submitNoteDraft(draft.id)).rejects.toThrow("must contain text");
     expect(await getNoteDraft(draft.id)).toBeDefined();
     expect(await db.notes.count()).toBe(0);
   });
@@ -122,9 +117,7 @@ describe("durable notes and local drafts", () => {
     if (second?.kind !== "note") throw new Error("Expected note");
     await beginNoteEdit(secondId);
     await deleteNote(secondId);
-    expect((await db.highlights.get(second.highlightId!))?.isDeleted).toBe(
-      false,
-    );
+    expect((await db.highlights.get(second.highlightId!))?.isDeleted).toBe(false);
     expect(await getNoteDraft(`edit:${secondId}`)).toBeUndefined();
   });
 
@@ -135,9 +128,7 @@ describe("durable notes and local drafts", () => {
       text: "quote",
     });
     await saveNoteDraft(draft.id, "x".repeat(65536));
-    await expect(submitNoteDraft(draft.id)).rejects.toThrow(
-      SyncValueTooLargeError,
-    );
+    await expect(submitNoteDraft(draft.id)).rejects.toThrow(SyncValueTooLargeError);
     expect(await db.highlights.count()).toBe(0);
     expect(await db.notes.count()).toBe(0);
     expect(await db._sync_outbox.count()).toBe(0);
@@ -198,13 +189,13 @@ describe("durable notes and local drafts", () => {
     expect(await getBookNotes("book")).toEqual([]);
     expect(await getNoteDraft(`edit:${id}`)).toBeUndefined();
     expect(await db.highlights.count()).toBe(1);
-    expect(await db._sync_outbox.get(encodeSyncKey("notes", id))).toMatchObject(
-      { isDeleted: true },
-    );
+    expect(await db._sync_outbox.get(encodeSyncKey("notes", id))).toMatchObject({
+      isDeleted: true,
+    });
     await restoreNote(id);
-    expect(await db._sync_outbox.get(encodeSyncKey("notes", id))).toMatchObject(
-      { isDeleted: false },
-    );
+    expect(await db._sync_outbox.get(encodeSyncKey("notes", id))).toMatchObject({
+      isDeleted: false,
+    });
     expect(await db.notes.get(id)).toMatchObject({
       ...before,
       isDeleted: false,

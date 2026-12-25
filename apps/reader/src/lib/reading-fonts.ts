@@ -84,9 +84,7 @@ export const READING_FONTS: readonly ReadingFont[] = [
     description: SYSTEM_FONT_MEASURES_EXACTLY
       ? "San Francisco, the face of Apple’s own apps"
       : "Source Sans here; San Francisco on Apple devices",
-    stack: SYSTEM_FONT_MEASURES_EXACTLY
-      ? "system-ui, sans-serif"
-      : `${SOURCE_SANS}, sans-serif`,
+    stack: SYSTEM_FONT_MEASURES_EXACTLY ? "system-ui, sans-serif" : `${SOURCE_SANS}, sans-serif`,
   },
   {
     id: "seravek",
@@ -108,9 +106,7 @@ export const READING_FONTS: readonly ReadingFont[] = [
   },
 ];
 
-const READING_FONTS_BY_ID = new Map(
-  READING_FONTS.map((font) => [font.id, font]),
-);
+const READING_FONTS_BY_ID = new Map(READING_FONTS.map((font) => [font.id, font]));
 
 export function isReadingFontId(value: unknown): value is FontFamily {
   return READING_FONTS_BY_ID.has(value as FontFamily);
@@ -124,10 +120,7 @@ export function getReadingFont(id: FontFamily): ReadingFont {
  * A saved font, or the nearest current one. Earlier builds offered Inter and
  * the generic families, which these replace.
  */
-export function toReadingFontId(
-  value: unknown,
-  fallback: FontFamily,
-): FontFamily {
+export function toReadingFontId(value: unknown, fallback: FontFamily): FontFamily {
   if (isReadingFontId(value)) return value;
   if (value === "inter" || value === "sans-serif") return "system";
   if (value === "serif") return "garamond";

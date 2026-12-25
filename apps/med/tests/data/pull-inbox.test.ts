@@ -93,7 +93,7 @@ test("a stack of yours is one row from its base, and waits on you when a layer d
   const stack = yours.find((row) => row.number === 420)!;
   expect(stack.title).toBe("Chips in the search bar");
   expect(stack.stack?.map((layer) => layer.number)).toEqual([421, 422]);
-  expect(yours.map((row) => row.number).sort((a,b)=>a-b)).toEqual([420, 9]);
+  expect(yours.map((row) => row.number).sort((a, b) => a - b)).toEqual([420, 9]);
 
   const failing = inboxRows(
     "you",

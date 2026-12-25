@@ -167,11 +167,7 @@ It cannot tell in these cases:
 ## API
 
 ```ts
-import {
-  createSyncController,
-  describeSyncStatus,
-  classifySyncFailure,
-} from "@zsh-eng/local-sync";
+import { createSyncController, describeSyncStatus, classifySyncFailure } from "@zsh-eng/local-sync";
 import { useSyncStatus, useSyncSummary } from "@zsh-eng/local-sync/react";
 
 const sync = createSyncController({

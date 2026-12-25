@@ -84,9 +84,7 @@ describe("findPageBreakContinuation", () => {
       "stood open before me.\n  A new paragraph begins here.",
     );
     expect(result.beyond).toBe("A new paragraph begins here.");
-    expect(result.end).toBe(
-      at(fullText, "begins here.") + "begins here.".length,
-    );
+    expect(result.end).toBe(at(fullText, "begins here.") + "begins here.".length);
   });
 
   it("offers nothing until at least one character on the last line is selected", () => {
@@ -162,9 +160,7 @@ describe("findPageBreakContinuation", () => {
         page: bounds,
         edge: "start",
       });
-    expect(before(at(fullText, "prosperous"))?.beyond).toBe(
-      "The merchant spoke softly.",
-    );
+    expect(before(at(fullText, "prosperous"))?.beyond).toBe("The merchant spoke softly.");
     expect(before(bounds.firstLineEnd)).toBeNull();
   });
 

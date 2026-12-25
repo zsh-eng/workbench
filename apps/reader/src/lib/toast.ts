@@ -1,8 +1,4 @@
-import {
-  dismissLiftToast,
-  showLiftToast,
-  type LiftToast,
-} from "@/components/ui/lift-toast";
+import { dismissLiftToast, showLiftToast, type LiftToast } from "@/components/ui/lift-toast";
 import { CircleCheck, OctagonX, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -45,10 +41,8 @@ function show(
 export const toast = Object.assign(
   (message: ReactNode, extras?: ToastExtras) => show(message, extras),
   {
-    success: (message: ReactNode, extras?: ToastExtras) =>
-      show(message, extras, CircleCheck),
-    error: (message: ReactNode, extras?: ToastExtras) =>
-      show(message, extras, OctagonX, "error"),
+    success: (message: ReactNode, extras?: ToastExtras) => show(message, extras, CircleCheck),
+    error: (message: ReactNode, extras?: ToastExtras) => show(message, extras, OctagonX, "error"),
     dismiss: dismissLiftToast,
   },
 );

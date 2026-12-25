@@ -37,11 +37,7 @@ async function coverFileId(page: Page): Promise<string> {
  * folder, drawn for the given cover file id. Its maps are the committed
  * public-domain Alice scene.
  */
-async function serveLocalScene(
-  page: Page,
-  fileId: string,
-  life: Record<string, unknown> = {},
-) {
+async function serveLocalScene(page: Page, fileId: string, life: Record<string, unknown> = {}) {
   await page.route("**/__living-covers/manifest.json", (route) =>
     route.fulfill({
       json: {
@@ -71,15 +67,10 @@ async function serveLocalScene(
 }
 
 function libraryCover(page: Page) {
-  return page
-    .getByRole("link", { name: /^Open Alice/ })
-    .locator("[data-living]");
+  return page.getByRole("link", { name: /^Open Alice/ }).locator("[data-living]");
 }
 
-test("a cover finds its hand-made scene by its file id", async ({
-  page,
-  localBook: _book,
-}) => {
+test("a cover finds its hand-made scene by its file id", async ({ page, localBook: _book }) => {
   const fileId = await coverFileId(page);
   await serveLocalScene(page, fileId);
   await turnOnLivingCovers(page);
@@ -90,10 +81,7 @@ test("a cover finds its hand-made scene by its file id", async ({
   await expect(cover.locator("canvas")).toHaveCount(1);
 });
 
-test("a cover without a scene shows the automatic sheen", async ({
-  page,
-  localBook: _book,
-}) => {
+test("a cover without a scene shows the automatic sheen", async ({ page, localBook: _book }) => {
   await turnOnLivingCovers(page);
   await page.reload();
   const cover = libraryCover(page);
@@ -154,30 +142,17 @@ test("turning living covers on asks for motion access in the same tap", async ({
   await expect(item).toHaveAttribute("aria-checked", "false");
   await item.click();
   await expect
-    .poll(() =>
-      page.evaluate(
-        () => (window as Window & { tiltAsks?: string[] }).tiltAsks,
-      ),
-    )
+    .poll(() => page.evaluate(() => (window as Window & { tiltAsks?: string[] }).tiltAsks))
     .toEqual([expect.stringMatching(/^(click|pointerup|mouseup)$/)]);
-  await expect(libraryCover(page)).toHaveAttribute(
-    "data-living",
-    "ready",
-    READY,
-  );
+  await expect(libraryCover(page)).toHaveAttribute("data-living", "ready", READY);
 });
 
-test("the Library opens a book from a living cover", async ({
-  page,
-  localBook,
-}) => {
+test("the Library opens a book from a living cover", async ({ page, localBook }) => {
   await turnOnLivingCovers(page);
   await page.reload();
   const cover = libraryCover(page);
   await expect(cover).toHaveAttribute("data-living", "ready", READY);
   await page.getByRole("link", { name: /^Open Alice/ }).click();
   await expect(page).toHaveURL(new RegExp(`/reader/${localBook.id}$`));
-  await expect(
-    page.locator("[data-reader-page-content]").first(),
-  ).toBeVisible();
+  await expect(page.locator("[data-reader-page-content]").first()).toBeVisible();
 });

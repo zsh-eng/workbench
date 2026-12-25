@@ -1,7 +1,4 @@
-import {
-  PageFurniture,
-  PageFurnitureProvider,
-} from "@/features/reader/PageFurniture";
+import { PageFurniture, PageFurnitureProvider } from "@/features/reader/PageFurniture";
 import type { Book } from "@/lib/db";
 import type { ResolvedSpread } from "@/lib/pagination-v2/types";
 import { cleanup, render } from "@testing-library/react";
@@ -46,9 +43,7 @@ function page(
 function spreadOf(...pages: (ReturnType<typeof page> | null)[]) {
   return {
     slots: pages.map((content, slotIndex) =>
-      content
-        ? { kind: "page", slotIndex, page: content }
-        : { kind: "gap", slotIndex },
+      content ? { kind: "page", slotIndex, page: content } : { kind: "gap", slotIndex },
     ),
   } as unknown as ResolvedSpread;
 }
@@ -77,20 +72,20 @@ function renderFurniture(
   });
   const { container } = render(
     provided
-      ? createElement(
-          PageFurnitureProvider,
-          { book: BOOK, isTablet, showTitles, showNumbers, numbersReady, children: furniture },
-        )
+      ? createElement(PageFurnitureProvider, {
+          book: BOOK,
+          isTablet,
+          showTitles,
+          showNumbers,
+          numbersReady,
+          children: furniture,
+        })
       : furniture,
   );
   const head = container.querySelector<HTMLElement>(".reader-running-heads");
   const foot = container.querySelector<HTMLElement>(".reader-folios");
   const textsOf = (row: Element | null, selector: string) =>
-    row
-      ? [...row.querySelectorAll(selector)].map(
-          (element) => element.textContent,
-        )
-      : null;
+    row ? [...row.querySelectorAll(selector)].map((element) => element.textContent) : null;
   return {
     container,
     head,
@@ -99,9 +94,7 @@ function renderFurniture(
     /** Each page's number on the title row, from its outer corner. */
     headNumbers: head
       ? [...head.children].map((cell, index) =>
-          index === 0
-            ? cell.firstElementChild!.textContent
-            : cell.lastElementChild!.textContent,
+          index === 0 ? cell.firstElementChild!.textContent : cell.lastElementChild!.textContent,
         )
       : null,
     footNumbers: textsOf(foot, "p"),
@@ -121,10 +114,9 @@ describe("a page's running title and number", () => {
   });
 
   it("on a tablet, number two pages at the outer corners on the titles' line", () => {
-    const { titles, headNumbers, foot } = renderFurniture(
-      spreadOf(page(12, 4), page(13, 5)),
-      { isTablet: true },
-    );
+    const { titles, headNumbers, foot } = renderFurniture(spreadOf(page(12, 4), page(13, 5)), {
+      isTablet: true,
+    });
     expect(titles).toEqual(["The Book", "One"]);
     expect(headNumbers).toEqual(["12", "13"]);
     expect(foot).toBeNull();
@@ -148,9 +140,7 @@ describe("a page's running title and number", () => {
     expect(foot!.style.fontSize).toBe("18px");
     expect(number.style.fontSize).toBe("");
     expect(number.style.letterSpacing).toBe("");
-    expect(number.style.fontVariantNumeric).toBe(
-      "oldstyle-nums proportional-nums",
-    );
+    expect(number.style.fontVariantNumeric).toBe("oldstyle-nums proportional-nums");
     expect(head!.className).toContain("text-foreground");
     // Half a line clear of the text: above its first line, below its last.
     expect(head!.style.top).toBe(`${56 - 13 - 26}px`);
@@ -158,9 +148,7 @@ describe("a page's running title and number", () => {
   });
 
   it("leave a chapter's opening without a title, which has its own", () => {
-    const { titles, footNumbers } = renderFurniture(
-      spreadOf(page(9, 1), page(10, 2)),
-    );
+    const { titles, footNumbers } = renderFurniture(spreadOf(page(9, 1), page(10, 2)));
     expect(titles).toEqual(["", "One"]);
     expect(footNumbers).toEqual(["9", "10"]);
   });
@@ -180,18 +168,15 @@ describe("a page's running title and number", () => {
   });
 
   it("leave the empty side of a spread empty", () => {
-    const { titles, footNumbers } = renderFurniture(
-      spreadOf(page(12, 4), null),
-    );
+    const { titles, footNumbers } = renderFurniture(spreadOf(page(12, 4), null));
     expect(titles).toEqual(["The Book", ""]);
     expect(footNumbers).toEqual(["12", ""]);
   });
 
   it("hide the numbers until the book's pages are counted", () => {
-    const { titles, footNumbers } = renderFurniture(
-      spreadOf(page(12, 4), page(13, 5)),
-      { numbersReady: false },
-    );
+    const { titles, footNumbers } = renderFurniture(spreadOf(page(12, 4), page(13, 5)), {
+      numbersReady: false,
+    });
     expect(titles).toEqual(["The Book", "One"]);
     expect(footNumbers).toEqual(["", ""]);
   });

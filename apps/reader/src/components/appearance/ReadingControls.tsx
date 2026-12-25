@@ -1,7 +1,4 @@
-import {
-  InkChoices,
-  SettingsRow,
-} from "@/components/appearance/settings-layout";
+import { InkChoices, SettingsRow } from "@/components/appearance/settings-layout";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -42,9 +39,7 @@ export function ReadingFontChoices({
       aria-label="Typeface"
       className={cn(
         "grid grid-cols-2",
-        compact
-          ? "-mx-2 gap-x-1.5 gap-y-0.5 py-2"
-          : "-mx-2.5 gap-x-3 gap-y-1 py-2.5",
+        compact ? "-mx-2 gap-x-1.5 gap-y-0.5 py-2" : "-mx-2.5 gap-x-3 gap-y-1 py-2.5",
       )}
     >
       {READING_FONTS.map((font) => {
@@ -70,9 +65,7 @@ export function ReadingFontChoices({
               )}
               style={{ fontFamily: font.stack }}
             >
-              <span className={cn(selected && "highlighter-underline")}>
-                {font.label}
-              </span>
+              <span className={cn(selected && "highlighter-underline")}>{font.label}</span>
             </span>
             {!compact && (
               <span className="max-w-full truncate text-xs text-muted-foreground">
@@ -140,9 +133,7 @@ export function LineSpacingRow({ settings, onUpdateSettings }: ControlProps) {
         label="Line spacing"
         value={settings.lineHeight.toString()}
         options={LINE_SPACINGS}
-        onChange={(value) =>
-          onUpdateSettings({ lineHeight: parseFloat(value) })
-        }
+        onChange={(value) => onUpdateSettings({ lineHeight: parseFloat(value) })}
       />
     </SettingsRow>
   );
@@ -169,12 +160,7 @@ function SwitchRow({
       htmlFor={id}
       className={disabled ? "opacity-50" : undefined}
     >
-      <Switch
-        id={id}
-        checked={checked}
-        onCheckedChange={onCheckedChange}
-        disabled={disabled}
-      />
+      <Switch id={id} checked={checked} onCheckedChange={onCheckedChange} disabled={disabled} />
     </SettingsRow>
   );
 }
@@ -187,11 +173,7 @@ export function JustifyRow({
   return (
     <SwitchRow
       label="Justify"
-      description={
-        compact
-          ? undefined
-          : "Even right edges, with hyphens where a word breaks."
-      }
+      description={compact ? undefined : "Even right edges, with hyphens where a word breaks."}
       checked={isJustifiedTextAlign(settings.textAlign)}
       onCheckedChange={(justify) =>
         onUpdateSettings({
@@ -213,28 +195,20 @@ export function PageSwitchRows({
       <SwitchRow
         label="Page numbers"
         checked={settings.showPageNumbers}
-        onCheckedChange={(showPageNumbers) =>
-          onUpdateSettings({ showPageNumbers })
-        }
+        onCheckedChange={(showPageNumbers) => onUpdateSettings({ showPageNumbers })}
       />
       <SwitchRow
         label="Titles on two pages"
         description={
-          compact
-            ? undefined
-            : "The book above the left page, the chapter above the right."
+          compact ? undefined : "The book above the left page, the chapter above the right."
         }
         checked={settings.showRunningTitles}
-        onCheckedChange={(showRunningTitles) =>
-          onUpdateSettings({ showRunningTitles })
-        }
+        onCheckedChange={(showRunningTitles) => onUpdateSettings({ showRunningTitles })}
       />
       <SwitchRow
         label="Page animations"
         checked={settings.pageAnimationsEnabled}
-        onCheckedChange={(pageAnimationsEnabled) =>
-          onUpdateSettings({ pageAnimationsEnabled })
-        }
+        onCheckedChange={(pageAnimationsEnabled) => onUpdateSettings({ pageAnimationsEnabled })}
       />
     </>
   );

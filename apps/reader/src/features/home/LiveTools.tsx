@@ -2,10 +2,7 @@ import { HighlightToolbar } from "@/features/reader/shared/HighlightToolbar";
 import { ISLAND_SURFACE } from "@/features/reader/shared/island-surface";
 import { MobileHighlightBar } from "@/features/reader/shared/MobileHighlightBar";
 import { useCompactWindow } from "@/hooks/use-compact-window";
-import type {
-  AnnotationColor,
-  HighlightColor,
-} from "@/lib/highlight-constants";
+import type { AnnotationColor, HighlightColor } from "@/lib/highlight-constants";
 import { MOTION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";

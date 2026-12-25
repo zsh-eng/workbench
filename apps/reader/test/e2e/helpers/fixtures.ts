@@ -1,10 +1,4 @@
-import {
-  test as base,
-  expect,
-  type Frame,
-  type Locator,
-  type Page,
-} from "@playwright/test";
+import { test as base, expect, type Frame, type Locator, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import {
   DATABASE_MODULE,
@@ -55,14 +49,8 @@ export const test = base.extend<{
         for (const [, rows] of tables) {
           for (const row of rows) {
             for (const [key, value] of Object.entries(row)) {
-              if (
-                value &&
-                typeof value === "object" &&
-                "blobDataUrl" in value
-              ) {
-                row[key] = await (
-                  await fetch(value.blobDataUrl as string)
-                ).blob();
+              if (value && typeof value === "object" && "blobDataUrl" in value) {
+                row[key] = await (await fetch(value.blobDataUrl as string)).blob();
               }
             }
           }
@@ -71,16 +59,13 @@ export const test = base.extend<{
           "rw",
           tables.map(([table]) => db.table(table)),
           async () => {
-            for (const [table, rows] of tables)
-              await db.table(table).bulkPut(rows);
+            for (const [table, rows] of tables) await db.table(table).bulkPut(rows);
           },
         );
       },
       { snapshot: preparedLibrary, modulePath: DATABASE_MODULE },
     );
-    await expect(
-      page.getByRole("heading", { name: SAMPLE_BOOK_TITLE }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: SAMPLE_BOOK_TITLE })).toBeVisible();
     await use({ id: preparedLibrary.books[0].id as string });
   },
 });
@@ -91,10 +76,7 @@ export { expect };
  * Makes the next sync this device's first, a restore, and starts it once
  * the sync that runs now has ended. Each of its pulls waits for `hold()`.
  */
-export async function startRestore(
-  page: Page,
-  hold: () => Promise<unknown>,
-): Promise<void> {
+export async function startRestore(page: Page, hold: () => Promise<unknown>): Promise<void> {
   let armed = false;
   await page.route("**/api/sync/v2/pull*", async (route) => {
     if (armed) await hold();
@@ -112,8 +94,7 @@ export async function startRestore(
       await import("/src/lib/sync-v2/client-state.ts");
     const { syncService } = await import("/src/lib/sync-service.ts");
     const { controller } = syncService;
-    if (controller.getSnapshot().running)
-      throw new Error("A sync began before the restore could");
+    if (controller.getSnapshot().running) throw new Error("A sync began before the restore could");
     writeSyncClientState({ ...readSyncClientState()!, bootstrapped: false });
     controller.requestSync();
   });
@@ -133,9 +114,7 @@ export async function openAccountMenu(page: Page) {
  * Library.
  */
 export function chooseFirstBook(page: Page): Locator {
-  return page
-    .getByRole("button", { name: /^(Open a book|Choose EPUB files)$/ })
-    .first();
+  return page.getByRole("button", { name: /^(Open a book|Choose EPUB files)$/ }).first();
 }
 
 export async function importSampleBook(page: Page): Promise<void> {
@@ -145,9 +124,9 @@ export async function importSampleBook(page: Page): Promise<void> {
   ]);
   await fileChooser.setFiles(SAMPLE_EPUB_PATH);
   await landArrival(page, await waitForArrival(page));
-  await expect(
-    page.getByRole("heading", { name: SAMPLE_BOOK_TITLE }),
-  ).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: SAMPLE_BOOK_TITLE })).toBeVisible({
+    timeout: 30_000,
+  });
 }
 
 /**
@@ -172,15 +151,13 @@ export async function waitForArrival(
       name: "In your library",
       exact: true,
     });
-    await expect(
-      notice.getByRole("button", { name: "Read now", exact: true }),
-    ).toBeEnabled({ timeout });
+    await expect(notice.getByRole("button", { name: "Read now", exact: true })).toBeEnabled({
+      timeout,
+    });
     return notice;
   }
   await expect(
-    page
-      .locator("[data-arrival-sheet]")
-      .getByRole("button", { name: "Read now", exact: true }),
+    page.locator("[data-arrival-sheet]").getByRole("button", { name: "Read now", exact: true }),
   ).toBeEnabled({ timeout });
   const sheet = await waitForSheet(page, "In your library", { timeout });
   await waitForSheetToRest(sheet);
@@ -188,11 +165,7 @@ export async function waitForArrival(
 }
 
 /** The book's title in the arrival sheet, a heading, or in the notice. */
-export function arrivalTitle(
-  page: Page,
-  arrival: Locator,
-  title: string | RegExp,
-): Locator {
+export function arrivalTitle(page: Page, arrival: Locator, title: string | RegExp): Locator {
   return arrivesInSheet(page)
     ? arrival.getByRole("heading", { name: title })
     : arrival.locator("[data-arrival-title]").filter({ hasText: title });
@@ -216,9 +189,7 @@ export async function landArrival(page: Page, arrival: Locator): Promise<void> {
 
 /** Wait for the current spread only, including removal of the outgoing animated spread. */
 export async function waitForReaderReady(page: Page | Frame): Promise<void> {
-  await expect(
-    page.locator(`${CURRENT_SPREAD} [data-reader-page-content]`).first(),
-  ).toBeVisible();
+  await expect(page.locator(`${CURRENT_SPREAD} [data-reader-page-content]`).first()).toBeVisible();
   await page.waitForFunction((selector) => {
     const spread = document.querySelector(selector);
     if (!spread || spread.children.length !== 1) return false;
@@ -239,9 +210,7 @@ export async function currentPages(page: Page): Promise<string[]> {
   return page
     .locator(`${CURRENT_SPREAD} [data-reader-current-page]`)
     .evaluateAll((elements) =>
-      elements.map(
-        (element) => element.getAttribute("data-reader-current-page")!,
-      ),
+      elements.map((element) => element.getAttribute("data-reader-current-page")!),
     );
 }
 
@@ -312,13 +281,11 @@ export async function waitForSheetToRest(sheet: Locator): Promise<void> {
           new Promise<boolean>((resolve) => {
             const surface = element.closest(".detent-sheet") ?? element;
             const fit = surface.querySelector<HTMLElement>("[data-sheet-fit]");
-            if (fit && fit.dataset.sheetFitState !== "rest")
-              return resolve(false);
+            if (fit && fit.dataset.sheetFitState !== "rest") return resolve(false);
             const top = surface.getBoundingClientRect().top;
             let frames = 0;
             const check = () => {
-              if (surface.getBoundingClientRect().top !== top)
-                return resolve(false);
+              if (surface.getBoundingClientRect().top !== top) return resolve(false);
               if (++frames === 3) return resolve(true);
               requestAnimationFrame(check);
             };
@@ -343,9 +310,7 @@ export interface SheetMotion {
  * Records from now on what a sheet's height does and where its top edge
  * is in every frame. Returns a function that reads the record.
  */
-export async function recordSheetMotion(
-  sheet: Locator,
-): Promise<() => Promise<SheetMotion>> {
+export async function recordSheetMotion(sheet: Locator): Promise<() => Promise<SheetMotion>> {
   await sheet.evaluate((element) => {
     const surface = element.closest<HTMLElement>(".detent-sheet") ?? element;
     const fit = surface.querySelector<HTMLElement>("[data-sheet-fit]");
@@ -367,18 +332,12 @@ export async function recordSheetMotion(
     requestAnimationFrame(sample);
   });
   return () =>
-    sheet
-      .page()
-      .evaluate(
-        () => (window as { __sheetMotion?: SheetMotion }).__sheetMotion!,
-      );
+    sheet.page().evaluate(() => (window as { __sheetMotion?: SheetMotion }).__sheetMotion!);
 }
 
 /** Opens Reader tools from the phone header once it shows, and waits for them. */
 export async function openReaderTools(page: Page): Promise<Locator> {
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   return waitForSheet(page, "Reader tools");
 }
 
@@ -392,9 +351,7 @@ export async function openReaderTool(
   sheet: string,
 ): Promise<Locator> {
   const tools = await openReaderTools(page);
-  await tools
-    .getByRole("button", { name: button, exact: typeof button === "string" })
-    .click();
+  await tools.getByRole("button", { name: button, exact: typeof button === "string" }).click();
   return waitForSheet(page, sheet);
 }
 
@@ -404,8 +361,7 @@ export async function openReaderTool(
  */
 export async function closeSheet(page: Page, sheet: Locator): Promise<void> {
   const top = await sheet.evaluate(
-    (element) =>
-      (element.closest(".detent-sheet") ?? element).getBoundingClientRect().top,
+    (element) => (element.closest(".detent-sheet") ?? element).getBoundingClientRect().top,
   );
   await page.touchscreen.tap(195, Math.max(8, top / 2));
   await expect(sheet).not.toBeVisible();
@@ -451,13 +407,9 @@ export async function selectPassage(
     },
     { index, length, spread: CURRENT_SPREAD },
   );
-  await expect
-    .poll(() => page.evaluate(() => getSelection()?.toString()))
-    .toBe(text);
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe(text);
   if (release)
-    await page.evaluate(() =>
-      document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })),
-    );
+    await page.evaluate(() => document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
   return text;
 }
 
@@ -479,13 +431,8 @@ export async function showNotesCapsule(page: Page): Promise<void> {
   // The chrome comes back once the keyboard dock has slid away.
   await expect(page.locator("[data-keyboard-dock-bar]")).toHaveCount(0);
   if (!(await capsule.isVisible())) {
-    const spread = (await page
-      .locator('[data-reader-spread-layer="current"]')
-      .boundingBox())!;
-    await page.touchscreen.tap(
-      spread.x + spread.width / 2,
-      spread.y + spread.height / 2,
-    );
+    const spread = (await page.locator('[data-reader-spread-layer="current"]').boundingBox())!;
+    await page.touchscreen.tap(spread.x + spread.width / 2, spread.y + spread.height / 2);
   }
   await expect(capsule).toBeVisible();
 }

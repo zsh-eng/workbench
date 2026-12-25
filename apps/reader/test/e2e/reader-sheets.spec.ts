@@ -51,9 +51,7 @@ async function swipe(page: Page, y: number, distance: number) {
   await cdp.detach();
 }
 
-test("Reader sheets rest on detents and stack over Reader tools", async ({
-  page,
-}) => {
+test("Reader sheets rest on detents and stack over Reader tools", async ({ page }) => {
   await page.goto(`${FRAME}?state=tools`);
   const tools = await waitForSheet(page, "Reader tools", { timeout: 30_000 });
   // Reader tools fit their content instead of a fixed height.
@@ -85,10 +83,7 @@ test("Reader sheets rest on detents and stack over Reader tools", async ({
   // The sheet fits its tab: the shorter Theme tab lowers its top edge, and
   // the page stays in view.
   const top = () =>
-    settings.evaluate(
-      (element) =>
-        element.closest(".detent-sheet")!.getBoundingClientRect().top,
-    );
+    settings.evaluate((element) => element.closest(".detent-sheet")!.getBoundingClientRect().top);
   const typeTop = await top();
   expect(typeTop).toBeGreaterThan(844 / 4);
   await settings.getByRole("tab", { name: "Paper" }).click();
@@ -103,33 +98,24 @@ test("Reader sheets rest on detents and stack over Reader tools", async ({
   const page17 = page.getByText("Curiouser and curiouser!", { exact: false });
   const before = await page17.evaluate((p) => getComputedStyle(p).fontFamily);
   await settings.getByRole("button", { name: /Garamond/i }).click();
-  await expect
-    .poll(() => page17.evaluate((p) => getComputedStyle(p).fontFamily))
-    .not.toBe(before);
+  await expect.poll(() => page17.evaluate((p) => getComputedStyle(p).fontFamily)).not.toBe(before);
 });
 
-test("A page tapped while Reader tools still opens takes taps", async ({
-  page,
-}) => {
+test("A page tapped while Reader tools still opens takes taps", async ({ page }) => {
   // Reader tools hide everything outside them once they have entered. A
   // page that opened before then stayed inert until React Aria's top layer
   // kept it visible.
   await page.goto(`${FRAME}?state=tools`);
   const tools = page.getByRole("dialog", { name: "Reader tools" });
   await expect(tools).toBeVisible({ timeout: 30_000 });
-  await tools
-    .getByRole("button", { name: /Reading status/ })
-    .dispatchEvent("click");
+  await tools.getByRole("button", { name: /Reading status/ }).dispatchEvent("click");
   const status = await waitForSheet(page, "Reading status");
   const finished = status.getByRole("button", { name: "Finished" });
   await finished.click();
   await expect(finished).toHaveAttribute("aria-pressed", "true");
 });
 
-test("A menu and a toast opened from the Notebook take taps", async ({
-  page,
-  localBook,
-}) => {
+test("A menu and a toast opened from the Notebook take taps", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
   await page.touchscreen.tap(195, 422);
   const notebook = await openReaderTool(page, "Notebook", "Notebook");
@@ -154,9 +140,7 @@ test("The Reader opens Contents as a detent sheet, even where an older build sto
 }) => {
   // Debug mode once had a switch back to the fixed-height sheets. A choice
   // it stored no longer counts.
-  await page.addInitScript(() =>
-    localStorage.setItem("reader-detent-sheets-v1", "false"),
-  );
+  await page.addInitScript(() => localStorage.setItem("reader-detent-sheets-v1", "false"));
   await openLocalBook(page, localBook.id);
   await page.touchscreen.tap(195, 422);
   const contents = await openReaderTool(page, /Contents/, "Contents");
@@ -173,10 +157,7 @@ test("The Reader opens Contents as a detent sheet, even where an older build sto
   await expect(chapter).toHaveAttribute("aria-current", "location");
 });
 
-test("Search rests at the medium detent and full height", async ({
-  page,
-  localBook,
-}) => {
+test("Search rests at the medium detent and full height", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
   await page.touchscreen.tap(195, 422);
   const sheet = await openReaderTool(page, /Search book/, "Search book");
@@ -189,10 +170,7 @@ test("Search rests at the medium detent and full height", async ({
   // A drag puts the keyboard away once the sheet has reached full height.
   await waitForSheetToRest(sheet);
   await field.fill("Dinah");
-  await expect(sheet.locator("[data-search-status]")).toHaveAttribute(
-    "data-search-status",
-    "done",
-  );
+  await expect(sheet.locator("[data-search-status]")).toHaveAttribute("data-search-status", "done");
 
   // Dragged down by its header, it rests at the medium detent and puts the
   // keyboard away.
@@ -229,9 +207,7 @@ test("Open notebook in the notes bubble opens the same full-screen Notebook as R
 }) => {
   const openFromBubble = async () => {
     await showNotesCapsule(page);
-    await page
-      .getByRole("button", { name: "Open notebook", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Open notebook", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Notebook", exact: true });
     await expect(dialog).toBeVisible();
     return dialog;
@@ -254,16 +230,12 @@ test("Open notebook in the notes bubble opens the same full-screen Notebook as R
   const input = notebook.getByRole("textbox", { name: "Write a note" });
   await input.fill("A note from the bubble");
   await input.press("Control+Enter");
-  await expect(
-    notebook.getByText("A note from the bubble", { exact: true }),
-  ).toBeVisible();
+  await expect(notebook.getByText("A note from the bubble", { exact: true })).toBeVisible();
 
   await page.reload();
   await waitForReaderReady(page);
   const reopened = await openFromBubble();
-  await expect(
-    reopened.getByText("A note from the bubble", { exact: true }),
-  ).toBeVisible();
+  await expect(reopened.getByText("A note from the bubble", { exact: true })).toBeVisible();
 });
 
 /** Counts the moves that a sheet's spring runs from here on. */
@@ -273,16 +245,14 @@ async function countSprings(page: Page) {
     counted.springs = 0;
     new MutationObserver((records) => {
       for (const record of records)
-        if ((record.target as Element).hasAttribute("data-sheet-spring"))
-          counted.springs!++;
+        if ((record.target as Element).hasAttribute("data-sheet-spring")) counted.springs!++;
     }).observe(document.body, {
       subtree: true,
       attributes: true,
       attributeFilter: ["data-sheet-spring"],
     });
   });
-  return () =>
-    page.evaluate(() => (window as Window & { springs?: number }).springs);
+  return () => page.evaluate(() => (window as Window & { springs?: number }).springs);
 }
 
 for (const reducedMotion of ["no-preference", "reduce"] as const)
@@ -344,19 +314,12 @@ test("In a 500 px window on an iPad, Reader tools and Contents are phone sheets"
   expect(box.width).toBeCloseTo(448, 0);
 });
 
-test("In a 678 px window on an iPad, Reader tools are a sidebar", async ({
-  page,
-  localBook,
-}) => {
+test("In a 678 px window on an iPad, Reader tools are a sidebar", async ({ page, localBook }) => {
   await page.setViewportSize({ width: 678, height: 1180 });
   await openLocalBook(page, localBook.id);
   await page.touchscreen.tap(339, 590);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   const sidebar = page.getByRole("complementary", { name: "Reader tools" });
-  await expect(
-    sidebar.getByRole("button", { name: "Contents", exact: true }),
-  ).toBeVisible();
+  await expect(sidebar.getByRole("button", { name: "Contents", exact: true })).toBeVisible();
   await expect(page.locator(".detent-sheet-overlay")).toHaveCount(0);
 });

@@ -64,10 +64,7 @@ export class LabRecorder {
   private readonly readyTimeoutMs: number;
   private readonly controller: RecordingController;
 
-  constructor(
-    controller: RecordingController,
-    options: { readyTimeoutMs?: number } = {},
-  ) {
+  constructor(controller: RecordingController, options: { readyTimeoutMs?: number } = {}) {
     this.controller = controller;
     this.readyTimeoutMs = options.readyTimeoutMs ?? 15_000;
     this.previousObserver = controller.onAction;
@@ -99,9 +96,7 @@ export class LabRecorder {
     this.running = true;
     try {
       this.baseline = await this.controller.checkpoint("Recording start");
-      await this.waitForClients(
-        this.baseline.clients.map((client) => client.id),
-      );
+      await this.waitForClients(this.baseline.clients.map((client) => client.id));
       this.name = name;
       this.steps = [];
       this.overflow = false;
@@ -112,15 +107,11 @@ export class LabRecorder {
   }
 
   stop(): LabRecording {
-    if (!this.recording || !this.baseline)
-      throw new Error("No recording is active");
+    if (!this.recording || !this.baseline) throw new Error("No recording is active");
     if (this.controller.getSnapshot().clients.some((client) => client.busy))
-      throw new Error(
-        "Wait for pending client actions before stopping the recording",
-      );
+      throw new Error("Wait for pending client actions before stopping the recording");
     this.recording = false;
-    if (this.overflow)
-      throw new Error("Recording exceeded 200 steps; start a shorter sequence");
+    if (this.overflow) throw new Error("Recording exceeded 200 steps; start a shorter sequence");
     return {
       version: 1,
       name: this.name,
@@ -159,8 +150,7 @@ export class LabRecorder {
           try {
             await this.execute(step.action);
           } catch (failure) {
-            error =
-              failure instanceof Error ? failure.message : String(failure);
+            error = failure instanceof Error ? failure.message : String(failure);
           }
           if (error !== step.expectedError)
             throw new Error(
@@ -215,11 +205,6 @@ export class LabRecorder {
     }
   }
   private waitForClients(ids: string[]): Promise<void> {
-    return waitForLabClients(
-      this.controller,
-      ids,
-      this.abort.signal,
-      this.readyTimeoutMs,
-    );
+    return waitForLabClients(this.controller, ids, this.abort.signal, this.readyTimeoutMs);
   }
 }

@@ -38,9 +38,7 @@ export const STREAM_CHAPTERS: readonly {
 ];
 
 const CHAPTER_BY_ID = new Map(STREAM_CHAPTERS.map((c) => [c.id, c]));
-const CHAPTER_INDEX_BY_ID = new Map(
-  STREAM_CHAPTERS.map((c, index) => [c.id, index]),
-);
+const CHAPTER_INDEX_BY_ID = new Map(STREAM_CHAPTERS.map((c, index) => [c.id, index]));
 
 export function streamChapterOf(id: string) {
   return CHAPTER_BY_ID.get(id) ?? STREAM_CHAPTERS[0]!;
@@ -127,9 +125,7 @@ export function seedDenseStreamNotes(): LabNote[] {
     );
     const chapter = STREAM_CHAPTERS[chapterIndex]!;
     const nextChapter = STREAM_CHAPTERS[chapterIndex + 1];
-    const span = nextChapter
-      ? Math.max(1, nextChapter.start - chapter.start)
-      : 12;
+    const span = nextChapter ? Math.max(1, nextChapter.start - chapter.start) : 12;
     const page = chapter.start + ((i * 3) % span);
 
     // ~10% standalone thoughts, ~20% highlights with attached notes, ~70% pure highlights

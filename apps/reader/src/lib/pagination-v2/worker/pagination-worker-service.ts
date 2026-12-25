@@ -7,10 +7,7 @@ import {
 } from "../protocol";
 
 export interface PaginationWorkerSessionHandlers {
-  onEvent: (
-    event: PaginationEvent,
-    mainHandlerEnteredAtEpochMs: number,
-  ) => void;
+  onEvent: (event: PaginationEvent, mainHandlerEnteredAtEpochMs: number) => void;
   onError: (event: ErrorEvent) => void;
 }
 
@@ -23,9 +20,7 @@ export interface PaginationWorkerSession {
 }
 
 export interface PaginationWorkerTransport {
-  onmessage:
-    | ((event: MessageEvent<PaginationWorkerEventMessage>) => void)
-    | null;
+  onmessage: ((event: MessageEvent<PaginationWorkerEventMessage>) => void) | null;
   onerror: ((event: ErrorEvent) => void) | null;
   postMessage: (message: PaginationWorkerMessage) => void;
   terminate: () => void;
@@ -67,9 +62,7 @@ export class PaginationWorkerService {
     worker.postMessage({ type: "loadFonts", fontFamilies: [...fontFamilies] });
   }
 
-  acquireSession(
-    handlers: PaginationWorkerSessionHandlers,
-  ): PaginationWorkerSession {
+  acquireSession(handlers: PaginationWorkerSessionHandlers): PaginationWorkerSession {
     const worker = this.ensureWorker();
     if (this.activeSession) {
       worker.postMessage({
@@ -87,10 +80,7 @@ export class PaginationWorkerService {
       workerFontsReadyAtAcquire: this.workerFontsReady,
       onWorkerFontsReady: (listener) => this.onWorkerFontsReady(listener),
       postCommand: (command) => {
-        if (
-          released ||
-          this.activeSession?.sessionGeneration !== sessionGeneration
-        ) {
+        if (released || this.activeSession?.sessionGeneration !== sessionGeneration) {
           return;
         }
         this.worker?.postMessage({
@@ -156,17 +146,11 @@ export class PaginationWorkerService {
     }
 
     const activeSession = this.activeSession;
-    if (
-      !activeSession ||
-      message.sessionGeneration !== activeSession.sessionGeneration
-    ) {
+    if (!activeSession || message.sessionGeneration !== activeSession.sessionGeneration) {
       return;
     }
 
-    activeSession.handlers.onEvent(
-      message.event,
-      performance.timeOrigin + performance.now(),
-    );
+    activeSession.handlers.onEvent(message.event, performance.timeOrigin + performance.now());
   }
 
   private handleError(event: ErrorEvent): void {

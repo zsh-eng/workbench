@@ -22,10 +22,7 @@ export function isPaperGrain(value: unknown): value is PaperGrain {
 /** Tooth: high-frequency noise, its alpha spread around a quarter. */
 const TOOTH = `<feTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='2' seed='11' stitchTiles='stitch' result='t'/><feColorMatrix in='t' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.4 0 0 0 -0.95' result='tooth'/>`;
 
-const TILES: Record<
-  Exclude<PaperGrain, "off">,
-  { size: number; filter: string }
-> = {
+const TILES: Record<Exclude<PaperGrain, "off">, { size: number; filter: string }> = {
   fine: { size: 200, filter: TOOTH },
   rich: {
     size: 360,
@@ -63,9 +60,7 @@ export function paperGrainTileSize(grain: Exclude<PaperGrain, "off">): number {
 }
 
 /** CSS custom properties that the page's grain layer reads. */
-export function paperGrainStyle(
-  grain: PaperGrain,
-): Record<string, string> | undefined {
+export function paperGrainStyle(grain: PaperGrain): Record<string, string> | undefined {
   if (grain === "off") return undefined;
   return {
     "--paper-grain": `url("${paperGrainDataUrl(grain)}")`,

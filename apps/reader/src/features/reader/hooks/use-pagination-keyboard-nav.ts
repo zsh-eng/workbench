@@ -7,9 +7,7 @@ interface UsePaginationKeyboardNavOptions {
   enabled?: boolean;
 }
 
-export function usePaginationKeyboardNav(
-  options: UsePaginationKeyboardNavOptions,
-) {
+export function usePaginationKeyboardNav(options: UsePaginationKeyboardNavOptions) {
   const { onNextSpread, onPrevSpread, enabled = true } = options;
 
   useHotkey("ArrowLeft", onPrevSpread, {

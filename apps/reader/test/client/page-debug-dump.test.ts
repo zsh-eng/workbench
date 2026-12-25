@@ -33,10 +33,7 @@ describe("createVisualLineGroups", () => {
   });
 
   it("separates ordinary line-height-spaced rects", () => {
-    const groups = createVisualLineGroups(
-      [rect(105, 127), rect(129, 151), rect(153, 175)],
-      24,
-    );
+    const groups = createVisualLineGroups([rect(105, 127), rect(129, 151), rect(153, 175)], 24);
 
     expect(groups.map((group) => group.top)).toEqual([105, 129, 153]);
   });

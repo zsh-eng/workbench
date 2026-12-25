@@ -4,11 +4,7 @@ import { readingSessionKeys } from "@/hooks/use-reading-sessions-query";
 import { getBookReadingSessions } from "@/lib/db";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
-import {
-  buildReadingHistory,
-  type HistoryMark,
-  type ReadingHistory,
-} from "./reading-history";
+import { buildReadingHistory, type HistoryMark, type ReadingHistory } from "./reading-history";
 
 /**
  * The open book's reading history, for Reader tools. It reads the book's

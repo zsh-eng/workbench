@@ -14,17 +14,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Menu } from "@base-ui/react/menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  openInstallSheet,
-  useInstallAvailability,
-} from "@/features/install/install-offer";
+import { openInstallSheet, useInstallAvailability } from "@/features/install/install-offer";
 import { getLabRuntime } from "@/features/sync-lab/runtime";
 import { useSyncStatus } from "@/features/sync-status/use-sync-status";
 import { useAuth } from "@/hooks/use-auth";
-import {
-  useReaderSettings,
-  type AppearanceMode,
-} from "@/hooks/use-reader-settings";
+import { useReaderSettings, type AppearanceMode } from "@/hooks/use-reader-settings";
 import { SyncUnavailableError, useSync } from "@/hooks/use-sync";
 import { useToast } from "@/hooks/use-toast";
 import { reloadToLatest } from "@/lib/app-update";
@@ -48,15 +42,7 @@ import {
   Settings,
   SquarePlus,
 } from "lucide-react";
-import {
-  Component,
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 /**
@@ -121,12 +107,7 @@ function getUserInitials(name: string | null | undefined): string {
 export function AccountMenu() {
   const navigate = useNavigate();
   const debugEnabled = useDebugEnabled();
-  const {
-    user,
-    status: authStatus,
-    isAuthenticated,
-    isLoading: isAuthLoading,
-  } = useAuth();
+  const { user, status: authStatus, isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const { appearanceMode, setAppearanceMode } = useReaderSettings();
   const { isSyncing, triggerSync } = useSync();
   const syncStatus = useSyncStatus();
@@ -162,9 +143,7 @@ export function AccountMenu() {
       console.error("Error syncing:", error);
       toast({
         message:
-          error instanceof SyncUnavailableError
-            ? error.message
-            : "Couldn’t sync your library.",
+          error instanceof SyncUnavailableError ? error.message : "Couldn’t sync your library.",
         variant: "destructive",
       });
     }
@@ -233,9 +212,7 @@ export function AccountMenu() {
         )}
         <DropdownMenuTrigger
           ref={trigger}
-          aria-label={
-            showSyncAttention ? `Account: ${syncStatus.label}` : "Account"
-          }
+          aria-label={showSyncAttention ? `Account: ${syncStatus.label}` : "Account"}
           title={showSyncAttention ? syncStatus.label : "Account"}
           className={cn(APP_HEADER_BUTTON, "relative")}
         >
@@ -247,10 +224,7 @@ export function AccountMenu() {
               </AvatarFallback>
             </Avatar>
           ) : (
-            <CircleUser
-              className="size-[18px] md:size-[24px]"
-              strokeWidth={1.6}
-            />
+            <CircleUser className="size-[18px] md:size-[24px]" strokeWidth={1.6} />
           )}
           {showSyncAttention && (
             <span
@@ -275,15 +249,12 @@ export function AccountMenu() {
           <DropdownMenuItem
             disabled={isSyncing || !syncStatus.online}
             aria-label={
-              syncStatus.action === "sign-in"
-                ? syncStatus.label
-                : `Sync now: ${syncStatus.label}`
+              syncStatus.action === "sign-in" ? syncStatus.label : `Sync now: ${syncStatus.label}`
             }
             title={syncStatus.detail}
             onClick={() => {
               if (syncStatus.action === "reload") reloadToLatest();
-              else if (syncStatus.action === "sign-in")
-                void handleGoogleSignIn();
+              else if (syncStatus.action === "sign-in") void handleGoogleSignIn();
               else void handleSync();
             }}
           >
@@ -336,9 +307,7 @@ export function AccountMenu() {
           </DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={appearanceMode}
-            onValueChange={(value) =>
-              setAppearanceMode(value as AppearanceMode)
-            }
+            onValueChange={(value) => setAppearanceMode(value as AppearanceMode)}
             className="grid grid-cols-3 gap-1 px-1 pt-1 pb-1.5"
           >
             {APPEARANCE_MODES.map((mode) => {
@@ -387,11 +356,7 @@ export function AccountMenu() {
       {activityShown && !activityFailed && (
         <ActivityLoadBoundary onError={handleActivityLoadError}>
           <Suspense fallback={null}>
-            <ActivityHistory
-              open={activityOpen}
-              onOpenChange={setActivityOpen}
-              anchor={trigger}
-            />
+            <ActivityHistory open={activityOpen} onOpenChange={setActivityOpen} anchor={trigger} />
           </Suspense>
         </ActivityLoadBoundary>
       )}

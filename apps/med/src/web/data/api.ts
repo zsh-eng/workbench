@@ -302,7 +302,9 @@ export function createApi(fetcher: typeof fetch, token: string) {
       const output = route.output as z.ZodType<z.output<C["output"]>>;
       if (route.method === "GET") {
         const query = new URLSearchParams();
-        for (const [key, value] of Object.entries(input as Record<string, string | number | boolean | undefined>))
+        for (const [key, value] of Object.entries(
+          input as Record<string, string | number | boolean | undefined>,
+        ))
           if (value !== undefined) query.set(key, String(value));
         return json(`${route.path}?${query}`, output, { signal });
       }

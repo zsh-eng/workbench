@@ -2,9 +2,7 @@ import { test, expect, openAccountMenu } from "./helpers/fixtures";
 
 test.use({ signedIn: true });
 
-test("automatic auth failure is visible and does not retry on reconnect", async ({
-  page,
-}) => {
+test("automatic auth failure is visible and does not retry on reconnect", async ({ page }) => {
   let requests = 0;
   await page.route("**/api/sync/v2/pull*", async (route) => {
     requests++;
@@ -32,14 +30,10 @@ test("automatic auth failure is visible and does not retry on reconnect", async 
     await syncService.drain();
   });
   expect(requests).toBe(1);
-  await expect(page.getByText("Library synced", { exact: true })).toHaveCount(
-    0,
-  );
+  await expect(page.getByText("Library synced", { exact: true })).toHaveCount(0);
 });
 
-test("record completion does not claim a pending file upload has completed", async ({
-  page,
-}) => {
+test("record completion does not claim a pending file upload has completed", async ({ page }) => {
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -83,9 +77,7 @@ test("record completion does not claim a pending file upload has completed", asy
         exact: true,
       }),
     ).toBeVisible();
-    await expect(page.getByText("Library synced", { exact: true })).toHaveCount(
-      0,
-    );
+    await expect(page.getByText("Library synced", { exact: true })).toHaveCount(0);
     release();
     await expect(
       menu.getByRole("menuitem", {
@@ -111,11 +103,7 @@ test("offline shows on the account button, and changes made offline sync when th
   remote,
 }) => {
   // The restored book is a local change; sync it first.
-  await (
-    await openAccountMenu(page)
-  )
-    .getByRole("menuitem", { name: /^Sync now:/ })
-    .click();
+  await (await openAccountMenu(page)).getByRole("menuitem", { name: /^Sync now:/ }).click();
   await expect(
     (await openAccountMenu(page)).getByRole("menuitem", {
       name: "Sync now: Synced just now",
@@ -125,25 +113,22 @@ test("offline shows on the account button, and changes made offline sync when th
 
   await context.setOffline(true);
   // A signed-in reader who goes offline is still signed in.
-  await expect(
-    page.getByRole("button", { name: "Account: Offline", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account: Offline", exact: true })).toBeVisible();
   await page.evaluate(async (id) => {
     const modulePath = "/src/lib/sync-v2/db.ts";
     const { syncV2Db: db } = await import(modulePath);
     await db.books.update(id, { title: "Renamed offline" });
   }, localBook.id);
   await openAccountMenu(page);
-  await expect(
-    page.getByRole("menuitem", { name: "Sync now: Offline" }),
-  ).toHaveAttribute("title", /1 change is saved on this device/);
+  await expect(page.getByRole("menuitem", { name: "Sync now: Offline" })).toHaveAttribute(
+    "title",
+    /1 change is saved on this device/,
+  );
   await page.keyboard.press("Escape");
 
   const pushed = remote.pushed.length;
   await context.setOffline(false);
-  await expect(
-    page.getByRole("button", { name: "Account", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
   await expect.poll(() => remote.pushed.length).toBeGreaterThan(pushed);
   expect(remote.pushed.at(-1)?.value).toContain("Renamed offline");
 });
@@ -202,9 +187,7 @@ test("back from the sign-in redirect, an ended session waits for the session che
     });
   });
   const menu = await openAccountMenu(page);
-  await menu
-    .getByRole("menuitem", { name: "Sign in again to sync", exact: true })
-    .click();
+  await menu.getByRole("menuitem", { name: "Sign in again to sync", exact: true }).click();
   await page.waitForURL(/\?signed-in$/);
   // The Library is open, and the account waits for the session check.
   await expect(page.getByText("Your library is empty")).toBeVisible();
@@ -212,8 +195,6 @@ test("back from the sign-in redirect, an ended session waits for the session che
   await expect(page.getByText(/Sign in/)).toHaveCount(0);
 
   answer();
-  await expect(
-    page.getByRole("button", { name: "Account", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Account", exact: true })).toBeVisible();
   await expect(signInAgain).toHaveCount(0);
 });

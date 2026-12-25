@@ -15,10 +15,7 @@ interface ToastOptions {
 
 /** App notifications use one message, with optional actions. */
 function toast({ message, variant, ...extras }: ToastOptions) {
-  return (variant === "destructive" ? notify.error : notify.success)(
-    message,
-    extras,
-  );
+  return (variant === "destructive" ? notify.error : notify.success)(message, extras);
 }
 
 function dismiss(id: string) {

@@ -1,11 +1,5 @@
 import { useTabletSheets } from "./size-class";
-import {
-  SPRINGS,
-  settleTime,
-  springCurve,
-  springDisplacement,
-  type Spring,
-} from "./spring";
+import { SPRINGS, settleTime, springCurve, springDisplacement, type Spring } from "./spring";
 import {
   createContext,
   useCallback,
@@ -22,8 +16,7 @@ import "./detent-sheet.css";
 
 export type DetentSheetSnapPoint = number | string;
 
-const join = (...names: (string | false | undefined)[]) =>
-  names.filter(Boolean).join(" ");
+const join = (...names: (string | false | undefined)[]) => names.filter(Boolean).join(" ");
 
 /**
  * UIKit's thrown release spring, measured from `UISheetPresentationController`
@@ -36,10 +29,8 @@ const DISMISS_VELOCITY_PX_S = 900;
 const PEEK_SHARE = 0.12;
 const TEXT_FIELD_SELECTOR =
   "input:not([type=button],[type=checkbox],[type=radio],[type=range],[type=submit],[type=reset],[type=file],[type=color]), textarea, [contenteditable]:not([contenteditable=false])";
-const SLIDER_SELECTOR =
-  'input[type="range"], [role="slider"], [data-slot="slider"]';
-const SCROLLER_SELECTOR =
-  '[data-detent-scroll], [data-slot="scroll-area-viewport"]';
+const SLIDER_SELECTOR = 'input[type="range"], [role="slider"], [data-slot="slider"]';
+const SCROLLER_SELECTOR = '[data-detent-scroll], [data-slot="scroll-area-viewport"]';
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -61,10 +52,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
-function findTouch(
-  touches: TouchList,
-  identifier: number | null,
-): Touch | null {
+function findTouch(touches: TouchList, identifier: number | null): Touch | null {
   if (identifier === null) return null;
   for (let i = 0; i < touches.length; i++) {
     const touch = touches[i];
@@ -92,19 +80,11 @@ function parseSnapHeight(
   }
   const dvhMatch = trimmed.match(/^([0-9.]+)\s*(?:dvh|svh|vh)$/i);
   if (dvhMatch) {
-    return clamp(
-      Math.round(viewportHeight * (parseFloat(dvhMatch[1]!) / 100)),
-      0,
-      panelHeight,
-    );
+    return clamp(Math.round(viewportHeight * (parseFloat(dvhMatch[1]!) / 100)), 0, panelHeight);
   }
   const pctMatch = trimmed.match(/^([0-9.]+)\s*%$/);
   if (pctMatch) {
-    return clamp(
-      Math.round(panelHeight * (parseFloat(pctMatch[1]!) / 100)),
-      0,
-      panelHeight,
-    );
+    return clamp(Math.round(panelHeight * (parseFloat(pctMatch[1]!) / 100)), 0, panelHeight);
   }
   const pxMatch = trimmed.match(/^([0-9.]+)\s*px$/i);
   if (pxMatch) {
@@ -113,21 +93,13 @@ function parseSnapHeight(
   return Math.min(panelHeight, Math.round(viewportHeight * 0.55));
 }
 
-function findVerticalScroller(
-  target: Element | null,
-  panel: HTMLElement,
-): HTMLElement | null {
+function findVerticalScroller(target: Element | null, panel: HTMLElement): HTMLElement | null {
   const inner = target?.closest<HTMLElement>(SCROLLER_SELECTOR);
   if (inner && panel.contains(inner)) {
     return inner.scrollHeight > inner.clientHeight + 1 ? inner : null;
   }
   const body = panel.querySelector<HTMLElement>("[data-detent-body]");
-  if (
-    body &&
-    target &&
-    body.contains(target) &&
-    body.scrollHeight > body.clientHeight + 1
-  ) {
+  if (body && target && body.contains(target) && body.scrollHeight > body.clientHeight + 1) {
     return body;
   }
   return null;
@@ -147,8 +119,7 @@ function measureBareBar(node: HTMLDivElement | null) {
     }
   const shell = node?.parentElement;
   if (!node || !shell) return;
-  const measure = () =>
-    shell.style.setProperty("--sheet-bar-space", `${node.offsetHeight}px`);
+  const measure = () => shell.style.setProperty("--sheet-bar-space", `${node.offsetHeight}px`);
   measure();
   const observer = new ResizeObserver(measure);
   observer.observe(node);
@@ -188,10 +159,7 @@ function activeLowerFor(upperId: string): StackEntry | null {
   return null;
 }
 
-function hasOtherActiveOwnerAbove(
-  lowerId: string,
-  excludingId: string,
-): boolean {
+function hasOtherActiveOwnerAbove(lowerId: string, excludingId: string): boolean {
   const lowerIndex = sheetStack.findIndex((entry) => entry.id === lowerId);
   if (lowerIndex < 0) return false;
   for (let i = lowerIndex + 1; i < sheetStack.length; i++) {
@@ -203,12 +171,7 @@ function hasOtherActiveOwnerAbove(
   return false;
 }
 
-function notifyLowerSheets(
-  upperId: string,
-  progress: number,
-  dim: number,
-  anim?: RecedeAnim,
-) {
+function notifyLowerSheets(upperId: string, progress: number, dim: number, anim?: RecedeAnim) {
   const lower = activeLowerFor(upperId);
   if (!lower) return;
   if (hasOtherActiveOwnerAbove(lower.id, upperId)) return;
@@ -232,20 +195,14 @@ function syncStackRoles() {
     entry.setStackState(isBase, isTopActive);
     const element = entry.element();
     if (!element) continue;
-    if (
-      previous &&
-      previous.compareDocumentPosition(element) &
-        Node.DOCUMENT_POSITION_PRECEDING
-    )
+    if (previous && previous.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING)
       document.body.appendChild(element);
     previous = element;
   }
 
   // Mark the app root inert while any modal sheet is active, keeping portaled
   // popups, menus, and toasts in `document.body` interactive.
-  const appRoot = document.getElementById("root") as
-    | (HTMLElement & { inert: boolean })
-    | null;
+  const appRoot = document.getElementById("root") as (HTMLElement & { inert: boolean }) | null;
   if (appRoot) appRoot.inert = activeEntries.length > 0;
 }
 
@@ -272,13 +229,7 @@ const SheetBarContext = createContext<SheetBarSlots | null>(null);
  * nothing. They mount with the page, so a field there can take focus as the
  * sheet opens.
  */
-export function SheetBar({
-  below,
-  children,
-}: {
-  below?: ReactNode;
-  children: ReactNode;
-}) {
+export function SheetBar({ below, children }: { below?: ReactNode; children: ReactNode }) {
   const slots = useContext(SheetBarContext);
   if (!slots) return null;
   return (
@@ -508,10 +459,7 @@ export function DetentSheet({
     const t = Math.min((performance.now() - anim.start) / 1000, anim.seconds);
     if (t >= anim.seconds) return anim.toY;
     const distance = anim.toY - anim.fromY;
-    return (
-      anim.toY -
-      distance * springDisplacement(anim.spring, t, anim.velocityNorm)
-    );
+    return anim.toY - distance * springDisplacement(anim.spring, t, anim.velocityNorm);
   }, []);
 
   /** Re-measures geometry off the drag hot path (mount, panel resize, touchstart). */
@@ -531,8 +479,7 @@ export function DetentSheet({
     } = propsRef.current;
     const tall = sheetHeight === "tall";
     const panelHeight =
-      panel?.offsetHeight ||
-      Math.round(viewportHeight * (tall || detentsEnabled ? 0.85 : 0.4));
+      panel?.offsetHeight || Math.round(viewportHeight * (tall || detentsEnabled ? 0.85 : 0.4));
     // Travel only the visible sheet height plus any Safari toolbar overhang so
     // short menus start and end at the screen edge on UIKit's curve. Centred
     // form sheets travel down past the bottom of the screen.
@@ -591,11 +538,7 @@ export function DetentSheet({
   const visualStateForY = useCallback(
     (y: number) => {
       const { mediumY, closedY, restYs } = geometryRef.current;
-      const {
-        dim: showDimProp,
-        hasDetents: detentsEnabled,
-        form: formLayout,
-      } = propsRef.current;
+      const { dim: showDimProp, hasDetents: detentsEnabled, form: formLayout } = propsRef.current;
       const showPageDim = showDimProp && isBaseSheetRef.current;
       const shouldDriveLower = Boolean(activeLowerFor(id));
 
@@ -631,9 +574,7 @@ export function DetentSheet({
       // Two-stage UIKit stacking: medium dims lower sheet (0->1 by mediumY),
       // full height scales/recedes lower sheet (0->1 above topPartialY).
       const enterProgress =
-        closedY > mediumY
-          ? clamp((closedY - y) / (closedY - mediumY), 0, 1)
-          : 1;
+        closedY > mediumY ? clamp((closedY - y) / (closedY - mediumY), 0, 1) : 1;
       return {
         float,
         backdrop,
@@ -651,8 +592,7 @@ export function DetentSheet({
       const formLayout = propsRef.current.form;
       const inset = formLayout ? 20 : 8;
       const corner = formLayout ? 38 : (47.33 - 8) * float;
-      const shape =
-        float >= 0.99 ? "float" : float <= 0.01 ? "attached" : "attach";
+      const shape = float >= 0.99 ? "float" : float <= 0.01 ? "attached" : "attach";
       root.style.setProperty("--detent-sheet-float", String(float));
       root.style.setProperty("--detent-sheet-inset", `${inset}px`);
       root.style.setProperty("--detent-sheet-corner", `${corner.toFixed(2)}px`);
@@ -693,8 +633,7 @@ export function DetentSheet({
     const t = Math.min((performance.now() - anim.start) / 1000, anim.seconds);
     const distance = anim.toY - anim.fromY;
     const at = (s: number) =>
-      anim.toY -
-      distance * springDisplacement(anim.spring, s, anim.velocityNorm);
+      anim.toY - distance * springDisplacement(anim.spring, s, anim.velocityNorm);
     const y = t >= anim.seconds ? anim.toY : at(t);
     const vy = t >= anim.seconds ? 0 : (at(t + 0.004) - at(t)) / 0.004;
     for (const wa of anim.waapi) wa.cancel();
@@ -732,9 +671,7 @@ export function DetentSheet({
       panel.style.minHeight = "";
       const next = measureGeometry();
       const target = restTargetRef.current;
-      applyImmediate(
-        target === "full" ? 0 : (next.detentYs[target] ?? next.mediumY),
-      );
+      applyImmediate(target === "full" ? 0 : (next.detentYs[target] ?? next.mediumY));
     },
     [applyImmediate, measureGeometry],
   );
@@ -793,8 +730,7 @@ export function DetentSheet({
 
       // Clamp normalized velocity so a fast flick landing within a few pixels of
       // a detent cannot amplify into an unrealistic overshoot.
-      const rawVelocityNorm =
-        Math.abs(distance) >= 16 ? startVelocity / distance : 0;
+      const rawVelocityNorm = Math.abs(distance) >= 16 ? startVelocity / distance : 0;
       const velocityNorm = clamp(rawVelocityNorm, -12, 12);
       const curve = springCurve(moveSpring, distance, {
         velocity: velocityNorm,
@@ -825,10 +761,7 @@ export function DetentSheet({
       if (Math.abs(target.float - fromFloat) > 0.001) {
         waapi.push(
           stage.animate(
-            [
-              { "--ns-float": fromFloat } as Keyframe,
-              { "--ns-float": target.float } as Keyframe,
-            ],
+            [{ "--ns-float": fromFloat } as Keyframe, { "--ns-float": target.float } as Keyframe],
             options,
           ),
         );
@@ -838,10 +771,7 @@ export function DetentSheet({
 
       if (backdrop && Math.abs(target.backdrop - fromBackdrop) > 0.001) {
         waapi.push(
-          backdrop.animate(
-            [{ opacity: fromBackdrop }, { opacity: target.backdrop }],
-            options,
-          ),
+          backdrop.animate([{ opacity: fromBackdrop }, { opacity: target.backdrop }], options),
         );
       } else if (backdrop) {
         backdrop.style.opacity = String(target.backdrop);
@@ -896,11 +826,7 @@ export function DetentSheet({
     // one; the page under every sheet stays inert until the last one closes.
     if (previous.closest("[inert]")) return;
     const active = document.activeElement;
-    if (
-      active === null ||
-      active === document.body ||
-      panelRef.current?.contains(active)
-    ) {
+    if (active === null || active === document.body || panelRef.current?.contains(active)) {
       previous.focus({ preventScroll: true });
     }
   }, []);
@@ -917,13 +843,10 @@ export function DetentSheet({
       if (isTextField(field) && panelRef.current?.contains(field)) field.blur();
       // Notify parent immediately on user-initiated dismiss so switching sheets
       // or tapping a lower sheet never collides with a stale delayed callback.
-      if (notifyParent && propsRef.current.isOpen)
-        propsRef.current.onOpenChange(false);
+      if (notifyParent && propsRef.current.isOpen) propsRef.current.onOpenChange(false);
       restoreFocusIfNeeded();
       const moveSpring =
-        Math.abs(velocityPxS) >= THROW_VELOCITY_PX_S
-          ? UIKIT_THROW_SPRING
-          : SPRINGS.sheet;
+        Math.abs(velocityPxS) >= THROW_VELOCITY_PX_S ? UIKIT_THROW_SPRING : SPRINGS.sheet;
       animateTo(closedY, {
         moveSpring,
         velocityPxS,
@@ -939,8 +862,7 @@ export function DetentSheet({
   const snapTo = useCallback(
     (target: "full" | number) => {
       const { fullY, detentYs, mediumY } = measureGeometry();
-      const y =
-        target === "full" ? fullY : (detentYs[target] ?? mediumY ?? fullY);
+      const y = target === "full" ? fullY : (detentYs[target] ?? mediumY ?? fullY);
       animateTo(y, { moveSpring: SPRINGS.sheet });
     },
     [animateTo, measureGeometry],
@@ -956,24 +878,16 @@ export function DetentSheet({
       setRecede(progress, dimAmount, anim) {
         const recedeEl = recedeRef.current;
         const dimEl = dimRef.current;
-        panelRef.current?.toggleAttribute(
-          "data-has-descendants",
-          dimAmount > 0.05,
-        );
+        panelRef.current?.toggleAttribute("data-has-descendants", dimAmount > 0.05);
         for (const wa of lowerAnimRef.current) wa.cancel();
         lowerAnimRef.current = [];
         const scale = (p: number) => 1 - 0.08 * p;
         const shift = (p: number) => -20 * p;
         const transformFor = (p: number) =>
-          p <= 0.001
-            ? "none"
-            : `translate3d(0, ${shift(p)}px, 0) scale(${scale(p)})`;
+          p <= 0.001 ? "none" : `translate3d(0, ${shift(p)}px, 0) scale(${scale(p)})`;
         if (anim && recedeEl && !reduceMotion()) {
           const wa = recedeEl.animate(
-            [
-              { transform: transformFor(anim.fromProgress) },
-              { transform: transformFor(progress) },
-            ],
+            [{ transform: transformFor(anim.fromProgress) }, { transform: transformFor(progress) }],
             {
               duration: anim.duration,
               easing: anim.easing,
@@ -986,14 +900,11 @@ export function DetentSheet({
             recedeEl.style.transform = transformFor(progress);
           };
           if (dimEl) {
-            const dimWa = dimEl.animate(
-              [{ opacity: anim.fromDim }, { opacity: dimAmount }],
-              {
-                duration: anim.duration,
-                easing: anim.easing,
-                fill: "forwards",
-              },
-            );
+            const dimWa = dimEl.animate([{ opacity: anim.fromDim }, { opacity: dimAmount }], {
+              duration: anim.duration,
+              easing: anim.easing,
+              fill: "forwards",
+            });
             lowerAnimRef.current.push(dimWa);
             dimWa.onfinish = () => {
               dimWa.cancel();
@@ -1009,9 +920,7 @@ export function DetentSheet({
       setStackState(isBase, isTopActive) {
         const prevBase = isBaseSheetRef.current;
         isBaseSheetRef.current = isBase;
-        const root = rootRef.current as
-          | (HTMLDivElement & { inert: boolean })
-          | null;
+        const root = rootRef.current as (HTMLDivElement & { inert: boolean }) | null;
         if (!root) return;
         root.toggleAttribute("data-stack-base", isBase);
         // Only the topmost active sheet receives keyboard/pointer focus.
@@ -1080,10 +989,7 @@ export function DetentSheet({
           // anchored above the screen edge on both grow and shrink.
           const curve = springCurve(SPRINGS.snappy, Math.abs(delta));
           const wa = panel.animate(
-            [
-              { height: `${prev.panelHeight}px` },
-              { height: `${next.panelHeight}px` },
-            ],
+            [{ height: `${prev.panelHeight}px` }, { height: `${next.panelHeight}px` }],
             { duration: curve.duration, easing: curve.easing },
           );
           heightAnimRef.current = wa;
@@ -1099,8 +1005,7 @@ export function DetentSheet({
         return;
       }
       const target = restTargetRef.current;
-      const restY =
-        target === "full" ? 0 : (next.detentYs[target] ?? next.mediumY);
+      const restY = target === "full" ? 0 : (next.detentYs[target] ?? next.mediumY);
       // Resting in full view (at full height, or at a detent its content is
       // shorter than), the sheet holds a height it grew to (holdHeightAt).
       if (restY <= 1) holdHeightAt(0);
@@ -1124,18 +1029,12 @@ export function DetentSheet({
     const syncKeyboard = () => {
       const root = rootRef.current;
       if (!root) return;
-      const inset = Math.max(
-        0,
-        Math.round(window.innerHeight - vv.height - vv.offsetTop),
-      );
+      const inset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
       root.style.setProperty("--sheet-scroll-padding-y", `${inset}px`);
       // Only write visual viewport height when a real keyboard shrinks it, so
       // tests setting `--visual-viewport-height` on the overlay are preserved.
       if (inset > 0) {
-        root.style.setProperty(
-          "--visual-viewport-height",
-          `${Math.round(vv.height)}px`,
-        );
+        root.style.setProperty("--visual-viewport-height", `${Math.round(vv.height)}px`);
       } else if (root.dataset.vvManaged === "1") {
         root.style.removeProperty("--visual-viewport-height");
         delete root.dataset.vvManaged;
@@ -1179,13 +1078,7 @@ export function DetentSheet({
     };
     root.addEventListener("detent-sheet-scrub", onScrub);
     return () => root.removeEventListener("detent-sheet-scrub", onScrub);
-  }, [
-    animateTo,
-    applyImmediate,
-    cancelRunningAnimations,
-    measureGeometry,
-    mounted,
-  ]);
+  }, [animateTo, applyImmediate, cancelRunningAnimations, measureGeometry, mounted]);
 
   // Enter when opening; exit when parent sets `isOpen` false.
   useLayoutEffect(() => {
@@ -1204,22 +1097,15 @@ export function DetentSheet({
       rootRef.current?.removeAttribute("data-closing");
       syncStackRoles();
       const { fullY, mediumY, closedY } = measureGeometry();
-      const autoFocusField = panelRef.current?.querySelector<HTMLElement>(
-        "[data-sheet-autofocus]",
-      );
+      const autoFocusField = panelRef.current?.querySelector<HTMLElement>("[data-sheet-autofocus]");
       const openAtFull =
-        !propsRef.current.hasDetents ||
-        propsRef.current.isCenteredForm ||
-        Boolean(autoFocusField);
+        !propsRef.current.hasDetents || propsRef.current.isCenteredForm || Boolean(autoFocusField);
       const restY = openAtFull ? fullY : mediumY;
       restTargetRef.current = openAtFull ? "full" : 0;
 
       if (!previouslyFocusedRef.current) {
         const active = document.activeElement;
-        if (
-          active instanceof HTMLElement &&
-          !panelRef.current?.contains(active)
-        ) {
+        if (active instanceof HTMLElement && !panelRef.current?.contains(active)) {
           previouslyFocusedRef.current = active;
         }
       }
@@ -1228,33 +1114,20 @@ export function DetentSheet({
       animateTo(restY, { moveSpring: SPRINGS.sheet, entering: true });
       if (autoFocusField) {
         autoFocusField.focus({ preventScroll: true });
-      } else if (
-        panelRef.current &&
-        !panelRef.current.contains(document.activeElement)
-      ) {
+      } else if (panelRef.current && !panelRef.current.contains(document.activeElement)) {
         panelRef.current.focus({ preventScroll: true });
       }
       return;
     }
     if (!closingRef.current) dismiss(0, false);
-  }, [
-    animateTo,
-    applyImmediate,
-    dismiss,
-    id,
-    isOpen,
-    measureGeometry,
-    mounted,
-  ]);
+  }, [animateTo, applyImmediate, dismiss, id, isOpen, measureGeometry, mounted]);
 
   // Escape closes the topmost active sheet (yielding to nested popups/menus)
   // and Tab wraps focus within the dialog.
   useEffect(() => {
     if (!mounted || !isOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      const topActive = [...sheetStack]
-        .reverse()
-        .find((entry) => !entry.closing);
+      const topActive = [...sheetStack].reverse().find((entry) => !entry.closing);
       if (topActive?.id !== id) return;
       const panel = panelRef.current;
       if (!panel) return;
@@ -1276,9 +1149,9 @@ export function DetentSheet({
       }
 
       if (event.key === "Tab") {
-        const focusables = [
-          ...panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-        ].filter((el) => el.offsetParent !== null);
+        const focusables = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)].filter(
+          (el) => el.offsetParent !== null,
+        );
         if (focusables.length === 0) {
           event.preventDefault();
           panel.focus({ preventScroll: true });
@@ -1341,10 +1214,7 @@ export function DetentSheet({
       return (latest.y - oldest.y) / dt;
     };
 
-    const startListMomentum = (
-      list: HTMLElement,
-      initialVelocityPxS: number,
-    ) => {
+    const startListMomentum = (list: HTMLElement, initialVelocityPxS: number) => {
       cancelAnimationFrame(momentumFrame.current);
       // velocity in px/ms, positive scrolls list further down.
       let v = initialVelocityPxS / 1000;
@@ -1369,8 +1239,7 @@ export function DetentSheet({
         list.scrollTop = next;
         expectedScrollTop = list.scrollTop;
         v *= Math.pow(0.92, dt / 16.67);
-        if (Math.abs(v) > 0.08)
-          momentumFrame.current = requestAnimationFrame(step);
+        if (Math.abs(v) > 0.08) momentumFrame.current = requestAnimationFrame(step);
       };
       momentumFrame.current = requestAnimationFrame(step);
     };
@@ -1382,18 +1251,13 @@ export function DetentSheet({
       const lowestRest = mediumY;
       const dismissThreshold = lowestRest + Math.min(180, panelHeight * 0.25);
 
-      if (
-        projectedY > dismissThreshold ||
-        (vy > DISMISS_VELOCITY_PX_S && y > lowestRest - 40)
-      ) {
+      if (projectedY > dismissThreshold || (vy > DISMISS_VELOCITY_PX_S && y > lowestRest - 40)) {
         dismiss(vy, true);
         return;
       }
 
       const targetY = restYs.reduce((best, detent) =>
-        Math.abs(detent - projectedY) < Math.abs(best - projectedY)
-          ? detent
-          : best,
+        Math.abs(detent - projectedY) < Math.abs(best - projectedY) ? detent : best,
       );
       const isThrow = Math.abs(vy) >= THROW_VELOCITY_PX_S;
       animateTo(targetY, {
@@ -1477,8 +1341,7 @@ export function DetentSheet({
       if (mode !== "sheet") return;
       if (event.cancelable) event.preventDefault();
 
-      const detentsActive =
-        propsRef.current.hasDetents && geometryRef.current.mediumY > 1;
+      const detentsActive = propsRef.current.hasDetents && geometryRef.current.mediumY > 1;
       if (activeList) {
         if (currentY.current <= 0.5 && activeList.scrollTop > 0) {
           const nextScroll = activeList.scrollTop - stepDy;
@@ -1592,14 +1455,7 @@ export function DetentSheet({
       panel.removeEventListener("touchcancel", onTouchEnd);
       overlay.removeEventListener("wheel", onWheel);
     };
-  }, [
-    animateTo,
-    applyImmediate,
-    cancelRunningAnimations,
-    dismiss,
-    measureGeometry,
-    mounted,
-  ]);
+  }, [animateTo, applyImmediate, cancelRunningAnimations, dismiss, measureGeometry, mounted]);
 
   if (!mounted) return null;
 
@@ -1609,12 +1465,7 @@ export function DetentSheet({
   };
 
   const backButton = onBack && (
-    <button
-      type="button"
-      onClick={onBack}
-      aria-label={backLabel}
-      className="detent-sheet-back"
-    >
+    <button type="button" onClick={onBack} aria-label={backLabel} className="detent-sheet-back">
       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
         <path
           d="m15 18-6-6 6-6"
@@ -1636,11 +1487,7 @@ export function DetentSheet({
       data-sheet-layout={form ? "form" : "phone"}
       data-position={isCenteredForm ? "center" : "bottom"}
     >
-      <div
-        ref={lvhProbeRef}
-        className="detent-sheet-lvh-probe"
-        aria-hidden="true"
-      />
+      <div ref={lvhProbeRef} className="detent-sheet-lvh-probe" aria-hidden="true" />
       {dim ? (
         <div
           ref={backdropRef}
@@ -1649,11 +1496,7 @@ export function DetentSheet({
           onClick={() => dismiss(0, true)}
         />
       ) : (
-        <div
-          className="detent-sheet-dismiss"
-          aria-hidden="true"
-          onClick={() => dismiss(0, true)}
-        />
+        <div className="detent-sheet-dismiss" aria-hidden="true" onClick={() => dismiss(0, true)} />
       )}
       <div ref={stageRef} className="detent-sheet-stage">
         <div
@@ -1663,25 +1506,15 @@ export function DetentSheet({
           aria-label={title}
           tabIndex={-1}
           data-tall={height === "tall" ? "" : undefined}
-          className={join(
-            "detent-sheet",
-            height === "tall" && "detent-sheet-tall",
-          )}
+          className={join("detent-sheet", height === "tall" && "detent-sheet-tall")}
           onFocus={(event) => {
-            if (
-              !hasDetents ||
-              isCenteredForm ||
-              !isTextField(event.target) ||
-              closingRef.current
-            ) {
+            if (!hasDetents || isCenteredForm || !isTextField(event.target) || closingRef.current) {
               return;
             }
             if (activeAnim.current && activeAnim.current.toY <= 1) return;
             const y = liveY();
             if (!activeAnim.current && y <= 1) return;
-            raisedFromRef.current = activeAnim.current
-              ? activeAnim.current.toY
-              : y;
+            raisedFromRef.current = activeAnim.current ? activeAnim.current.toY : y;
             animateTo(0, { moveSpring: SPRINGS.snappy });
           }}
           onBlur={(event) => {
@@ -1699,19 +1532,11 @@ export function DetentSheet({
           }}
         >
           <div ref={recedeRef} className="detent-sheet-recede">
-            <div
-              className={join(
-                "detent-sheet-content",
-                bare && "detent-sheet-bare",
-              )}
-            >
+            <div className={join("detent-sheet-content", bare && "detent-sheet-bare")}>
               {bare ? (
                 <div ref={measureBareBar} className="detent-sheet-bar">
                   <div className="detent-sheet-handle" aria-hidden="true" />
-                  <div
-                    ref={attachBarSlots}
-                    className="detent-sheet-bar-controls"
-                  >
+                  <div ref={attachBarSlots} className="detent-sheet-bar-controls">
                     {backButton}
                   </div>
                 </div>
@@ -1733,9 +1558,7 @@ export function DetentSheet({
                   ) : (
                     (backButton ?? <div />)
                   )}
-                  <h2 className={join("detent-sheet-title", titleClassName)}>
-                    {title}
-                  </h2>
+                  <h2 className={join("detent-sheet-title", titleClassName)}>{title}</h2>
                   <div />
                 </div>
               )}

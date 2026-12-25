@@ -5,10 +5,7 @@ import { LabStorage } from "./storage";
 import { MemorySyncServer, type MemoryServerSnapshot } from "./memory-server";
 import { ClientNetwork, type ClientNetworkState } from "./network";
 import { writeDatabaseSnapshot, type LabSeed } from "./seed";
-import {
-  createSyncClientState,
-  writeSyncClientState,
-} from "@/lib/sync-v2/client-state";
+import { createSyncClientState, writeSyncClientState } from "@/lib/sync-v2/client-state";
 import { encodeSyncKey, encodeSyncValue } from "@zsh-eng/local-sync";
 import type { LabRuntimeConfig } from "../runtime";
 import type {
@@ -121,13 +118,7 @@ export class SyncLabController implements LabHost {
     };
     this.listeners.forEach((listener) => listener());
   }
-  log(
-    client: string,
-    kind: string,
-    summary: string,
-    detail?: unknown,
-    key?: string,
-  ) {
+  log(client: string, kind: string, summary: string, detail?: unknown, key?: string) {
     this.events.push({
       id: ++this.counter,
       time: Date.now() + this.elapsedMs,
@@ -149,8 +140,7 @@ export class SyncLabController implements LabHost {
   }
   private requireClient(id: string) {
     const client = this.clients.find((item) => item.id === id);
-    if (!client)
-      throw new Error("This client is no longer part of the experiment.");
+    if (!client) throw new Error("This client is no longer part of the experiment.");
     return client;
   }
   connect(id: string): LabRuntimeConfig {
@@ -186,9 +176,7 @@ export class SyncLabController implements LabHost {
     if (this.pendingPositions.delete(id)) {
       const record = this.server
         .snapshot()
-        .records.find(
-          (row) => JSON.parse(row.key)[0] === "books" && !row.isDeleted,
-        );
+        .records.find((row) => JSON.parse(row.key)[0] === "books" && !row.isDeleted);
       if (record)
         void this.command(id, {
           type: "checkpoint",
@@ -198,13 +186,7 @@ export class SyncLabController implements LabHost {
     }
   }
   event(id: string, event: { phase: string; outcome: string; key: string }) {
-    this.log(
-      id,
-      event.phase,
-      event.outcome.replaceAll("-", " "),
-      event,
-      event.key,
-    );
+    this.log(id, event.phase, event.outcome.replaceAll("-", " "), event, event.key);
   }
   async refresh() {
     await Promise.all(
@@ -223,9 +205,7 @@ export class SyncLabController implements LabHost {
   }
   async setSeed(seed: LabSeed) {
     if (this.clients.length)
-      throw new Error(
-        "Discard the current clients before changing the source.",
-      );
+      throw new Error("Discard the current clients before changing the source.");
     this.seed = seed;
     this.server.restore({ records: [], files: [], nextSequence: 1 });
     let seq = 0;
@@ -243,19 +223,14 @@ export class SyncLabController implements LabHost {
         })),
       ),
     );
-    for (const file of seed.files)
-      await this.server.files.put(file.id, file.blob, file.mediaType);
+    for (const file of seed.files) await this.server.files.put(file.id, file.blob, file.mediaType);
     this.log(
       "Lab",
       "seed",
       `Captured ${seed.rows.books?.length ?? 0} books and ${seed.files.length} files`,
     );
   }
-  private makeClient(
-    id: string,
-    name: string,
-    preset: ClientPreset,
-  ): LabClient {
+  private makeClient(id: string, name: string, preset: ClientPreset): LabClient {
     return {
       id,
       name,
@@ -263,8 +238,7 @@ export class SyncLabController implements LabHost {
       databaseName: `sync-lab-${this.sessionId}-${id}`,
       storage: new LabStorage(),
       network: new ClientNetwork({
-        onEvent: (event) =>
-          this.log(id, event.phase, `${event.operation}: ${event.detail}`),
+        onEvent: (event) => this.log(id, event.phase, `${event.operation}: ${event.detail}`),
       }),
       autoSync: false,
       clockOffset: 0,
@@ -278,8 +252,7 @@ export class SyncLabController implements LabHost {
   }
   async spawn(preset: ClientPreset) {
     await this.lease;
-    if (this.clients.length >= 4)
-      throw new Error("This lab supports four clients at a time.");
+    if (this.clients.length >= 4) throw new Error("This lab supports four clients at a time.");
     const id = `lab-${crypto.randomUUID()}`;
     const client = this.makeClient(
       id,
@@ -303,8 +276,7 @@ export class SyncLabController implements LabHost {
         (latest, record) => {
           if (
             record.hlc.wallTimeMs > latest.wallTimeMs ||
-            (record.hlc.wallTimeMs === latest.wallTimeMs &&
-              record.hlc.counter > latest.counter)
+            (record.hlc.wallTimeMs === latest.wallTimeMs && record.hlc.counter > latest.counter)
           )
             return { ...record.hlc };
           return latest;
@@ -313,16 +285,14 @@ export class SyncLabController implements LabHost {
       );
     }
     if (preset === "downloaded" || preset === "position")
-      snapshot.files = this.server
-        .snapshot()
-        .files.map(({ metadata, blob }) => ({
-          id: metadata.id,
-          blob,
-          mediaType: metadata.mediaType,
-          size: metadata.fileSize,
-          storedAt: metadata.createdAt,
-          remotePresent: true,
-        }));
+      snapshot.files = this.server.snapshot().files.map(({ metadata, blob }) => ({
+        id: metadata.id,
+        blob,
+        mediaType: metadata.mediaType,
+        size: metadata.fileSize,
+        storedAt: metadata.createdAt,
+        remotePresent: true,
+      }));
     writeSyncClientState(state, client.storage);
     await writeDatabaseSnapshot(client.databaseName, snapshot);
     this.clients.push(client);
@@ -346,10 +316,7 @@ export class SyncLabController implements LabHost {
     } finally {
       client.busy = false;
       await this.refresh();
-      this.onAction?.(
-        { type: "command", id, command },
-        client.error || undefined,
-      );
+      this.onAction?.({ type: "command", id, command }, client.error || undefined);
     }
   }
   setOnline(id: string, online: boolean) {
@@ -368,8 +335,7 @@ export class SyncLabController implements LabHost {
     this.requireClient(id).reconnectAt = Date.now() + seconds * 1000;
     const timer = setTimeout(() => {
       this.timers.delete(id);
-      if (this.clients.some((client) => client.id === id))
-        this.setOnline(id, true);
+      if (this.clients.some((client) => client.id === id)) this.setOnline(id, true);
     }, seconds * 1000);
     this.timers.set(id, timer);
   }
@@ -389,10 +355,8 @@ export class SyncLabController implements LabHost {
     },
   ) {
     const client = this.requireClient(id);
-    if (options.latencyMs !== undefined)
-      client.network.configure({ latencyMs: options.latencyMs });
-    if (options.clockOffset !== undefined)
-      client.clockOffset = options.clockOffset;
+    if (options.latencyMs !== undefined) client.network.configure({ latencyMs: options.latencyMs });
+    if (options.clockOffset !== undefined) client.clockOffset = options.clockOffset;
     if (options.failure === "request") client.network.failNext();
     if (options.failure === "response") client.network.loseNextResponse();
     this.log(id, "control", "Network / clock controls changed", options);
@@ -439,14 +403,8 @@ export class SyncLabController implements LabHost {
     );
   }
   async checkpoint(name: string): Promise<LabSnapshot> {
-    if (
-      this.clients.some(
-        (client) => !client.endpoint || client.busy || client.autoSync,
-      )
-    )
-      throw new Error(
-        "Wait for clients to finish and pause automatic sync before saving.",
-      );
+    if (this.clients.some((client) => !client.endpoint || client.busy || client.autoSync))
+      throw new Error("Wait for clients to finish and pause automatic sync before saving.");
     this.busy = true;
     this.publish();
     try {
@@ -516,14 +474,9 @@ export class SyncLabController implements LabHost {
         client.clockOffset = saved.clockOffset;
         await writeDatabaseSnapshot(client.databaseName, saved.database);
         this.clients.push(client);
-        if (saved.reconnectAfterMs)
-          this.offlineFor(client.id, saved.reconnectAfterMs / 1000);
+        if (saved.reconnectAfterMs) this.offlineFor(client.id, saved.reconnectAfterMs / 1000);
       }
-      this.log(
-        "Lab",
-        "restore",
-        `Restored “${snapshot.name}”; fresh app processes`,
-      );
+      this.log("Lab", "restore", `Restored “${snapshot.name}”; fresh app processes`);
     } finally {
       this.busy = false;
       this.publish();

@@ -1,8 +1,6 @@
 import type { ReaderPageDebugDump } from "./page-debug-dump";
 
-type DebugDumpPageSlot = NonNullable<
-  ReaderPageDebugDump["environment"]
->["pageSlots"][number];
+type DebugDumpPageSlot = NonNullable<ReaderPageDebugDump["environment"]>["pageSlots"][number];
 
 export type ReaderPageDebugIssueSeverity = "error" | "warning";
 
@@ -43,16 +41,12 @@ const HEIGHT_TOLERANCE_PX = 1.5;
 
 function sumKnownNumbers(values: Array<number | null | undefined>): number {
   return values.reduce<number>(
-    (sum, value) =>
-      typeof value === "number" && Number.isFinite(value) ? sum + value : sum,
+    (sum, value) => (typeof value === "number" && Number.isFinite(value) ? sum + value : sum),
     0,
   );
 }
 
-function getPrimaryPageSlot(
-  dump: ReaderPageDebugDump,
-  pageSlots: DebugDumpPageSlot[],
-) {
+function getPrimaryPageSlot(dump: ReaderPageDebugDump, pageSlots: DebugDumpPageSlot[]) {
   return (
     pageSlots.find((pageSlot) => pageSlot.currentPage === dump.page.currentPage) ??
     pageSlots[0] ??
@@ -63,24 +57,17 @@ function getPrimaryPageSlot(
 function getPageSliceSummary(pageSlot: DebugDumpPageSlot | null) {
   const slices = pageSlot?.slices ?? [];
   const textSlices = slices.filter((slice) => slice.type === "text");
-  const visualLineValues = textSlices.map(
-    (slice) => slice.visualLines?.lineCount,
-  );
-  const visualTextLines =
-    visualLineValues.some((value) => typeof value === "number")
-      ? sumKnownNumbers(visualLineValues)
-      : null;
+  const visualLineValues = textSlices.map((slice) => slice.visualLines?.lineCount);
+  const visualTextLines = visualLineValues.some((value) => typeof value === "number")
+    ? sumKnownNumbers(visualLineValues)
+    : null;
   const overflowingTextSlices = textSlices.filter(
     (slice) => slice.metrics.overflowY > OVERFLOW_TOLERANCE_PX,
   );
 
   return {
-    expectedTextHeight: sumKnownNumbers(
-      textSlices.map((slice) => slice.expectedHeight),
-    ),
-    renderedTextHeight: sumKnownNumbers(
-      textSlices.map((slice) => slice.metrics.scrollHeight),
-    ),
+    expectedTextHeight: sumKnownNumbers(textSlices.map((slice) => slice.expectedHeight)),
+    renderedTextHeight: sumKnownNumbers(textSlices.map((slice) => slice.metrics.scrollHeight)),
     expectedTextLines: sumKnownNumbers(textSlices.map((slice) => slice.lineCount)),
     visualTextLines,
     overflowingTextSliceCount: overflowingTextSlices.length,
@@ -152,9 +139,7 @@ export function validateReaderPageDebugDump(
 ): ReaderPageDebugValidationResult {
   const environment = dump.environment;
   const pageSlots = environment?.pageSlots ?? [];
-  const primaryPageSlot = environment
-    ? getPrimaryPageSlot(dump, pageSlots)
-    : null;
+  const primaryPageSlot = environment ? getPrimaryPageSlot(dump, pageSlots) : null;
   const primaryPageContent = primaryPageSlot?.contentMetrics ?? null;
   const pageSliceSummary = getPageSliceSummary(primaryPageSlot);
   const issues: ReaderPageDebugIssue[] = [];
@@ -252,8 +237,7 @@ export function validateReaderPageDebugDump(
 
     if (
       primaryPageContent &&
-      slice.metrics.rect.bottom - primaryPageContent.rect.bottom >
-        HEIGHT_TOLERANCE_PX
+      slice.metrics.rect.bottom - primaryPageContent.rect.bottom > HEIGHT_TOLERANCE_PX
     ) {
       issues.push({
         code: "slice-crosses-page-bottom",
@@ -264,8 +248,7 @@ export function validateReaderPageDebugDump(
         sliceIndex: slice.sliceIndex,
         blockId: slice.blockId,
         details: {
-          bottomCrossing:
-            slice.metrics.rect.bottom - primaryPageContent.rect.bottom,
+          bottomCrossing: slice.metrics.rect.bottom - primaryPageContent.rect.bottom,
         },
       });
     }

@@ -28,18 +28,10 @@ export interface ReaderLocation {
   intent: SpreadIntent;
 }
 
-type ResolvedPageSlot = Extract<
-  ResolvedSpread["slots"][number],
-  { kind: "page" }
->;
+type ResolvedPageSlot = Extract<ResolvedSpread["slots"][number], { kind: "page" }>;
 
-export function getLeadingVisiblePage(
-  spread: ResolvedSpread | null,
-): ResolvedLeafPage | null {
-  return (
-    spread?.slots.find((slot): slot is ResolvedPageSlot => slot.kind === "page")
-      ?.page ?? null
-  );
+export function getLeadingVisiblePage(spread: ResolvedSpread | null): ResolvedLeafPage | null {
+  return spread?.slots.find((slot): slot is ResolvedPageSlot => slot.kind === "page")?.page ?? null;
 }
 
 export function readerLocationFromSpread(
@@ -62,7 +54,6 @@ export function readerLocationFromSpread(
 /** Chapter progress in percent, as the checkpoint and sessions store it. */
 export function toChapterProgressPercent(location: ReaderLocation): number {
   if (location.totalPagesInChapter <= 1) return 0;
-  const value =
-    (location.pageIndexInChapter / (location.totalPagesInChapter - 1)) * 100;
+  const value = (location.pageIndexInChapter / (location.totalPagesInChapter - 1)) * 100;
   return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
 }

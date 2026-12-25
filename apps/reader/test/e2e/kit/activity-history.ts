@@ -1,9 +1,5 @@
 import type { Page } from "@playwright/test";
-import {
-  openAccountMenu,
-  waitForSheet,
-  waitForSheetToRest,
-} from "../helpers/fixtures";
+import { openAccountMenu, waitForSheet, waitForSheetToRest } from "../helpers/fixtures";
 
 /** agent-kit `--steps`, with `two-devices.ts`: Account → Activity, at rest. */
 export default async function activityHistory({ page }: { page: Page }) {

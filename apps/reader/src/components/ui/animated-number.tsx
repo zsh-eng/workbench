@@ -1,10 +1,4 @@
-import {
-  AnimatePresence,
-  motion,
-  useReducedMotion,
-  useSpring,
-  useTransform,
-} from "motion/react";
+import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { useEffect } from "react";
 
 interface AnimatedNumberProps {
@@ -109,13 +103,7 @@ export function AnimatedNumber({
   className,
 }: AnimatedNumberProps) {
   if (variant === "pop") {
-    return (
-      <PopAnimatedNumber
-        value={value}
-        format={formatProp}
-        className={className}
-      />
-    );
+    return <PopAnimatedNumber value={value} format={formatProp} className={className} />;
   }
 
   return (

@@ -1,16 +1,7 @@
 import { liveQuery } from "dexie";
 import { getLabRuntime, subscribeRuntimeOnline, drainLabWork } from "./runtime";
-import type {
-  ClientCommand,
-  ClientInspection,
-  DatabaseSnapshot,
-  LabClientEndpoint,
-} from "./types";
-import {
-  syncV2Db as db,
-  syncV2SyncDb as raw,
-  SYNC_V2_SYNCED_TABLES,
-} from "@/lib/sync-v2/db";
+import type { ClientCommand, ClientInspection, DatabaseSnapshot, LabClientEndpoint } from "./types";
+import { syncV2Db as db, syncV2SyncDb as raw, SYNC_V2_SYNCED_TABLES } from "@/lib/sync-v2/db";
 import { SyncV2Client } from "@/lib/sync-v2/sync";
 import { readSyncClientState } from "@/lib/sync-v2/client-state";
 import { upsertCurrentDeviceReadingCheckpoint } from "@/data/reading-checkpoints";
@@ -60,23 +51,18 @@ export async function startLabClient(
     })();
     return quiescing;
   }
-  const subscription = liveQuery(() => db._sync_outbox.toArray()).subscribe(
-    (rows) => {
-      host.event(id, {
-        phase: "local",
-        outcome: `${rows.length} pending changes`,
-        key: "",
-      });
-    },
-  );
+  const subscription = liveQuery(() => db._sync_outbox.toArray()).subscribe((rows) => {
+    host.event(id, {
+      phase: "local",
+      outcome: `${rows.length} pending changes`,
+      key: "",
+    });
+  });
   const endpoint: LabClientEndpoint = {
     async inspect() {
       const rows = Object.fromEntries(
         await Promise.all(
-          SYNC_V2_SYNCED_TABLES.map(async (name) => [
-            name,
-            await raw.table(name).toArray(),
-          ]),
+          SYNC_V2_SYNCED_TABLES.map(async (name) => [name, await raw.table(name).toArray()]),
         ),
       );
       return {
@@ -86,15 +72,12 @@ export async function startLabClient(
           id: file.id,
           size: file.size,
         })),
-        materialized: (await raw.bookMaterializations.toArray()).map(
-          (item) => item.bookId,
-        ),
+        materialized: (await raw.bookMaterializations.toArray()).map((item) => item.bookId),
         state: readSyncClientState(runtime.storage),
       } as ClientInspection;
     },
     command(command) {
-      if (suspended)
-        return Promise.reject(new Error("This client is suspended."));
+      if (suspended) return Promise.reject(new Error("This client is suspended."));
       pendingCommands++;
       syncService.stopPeriodicSync();
       const run = active
@@ -104,8 +87,7 @@ export async function startLabClient(
         })
         .finally(() => {
           pendingCommands--;
-          if (!suspended && pendingCommands === 0)
-            syncService.startPeriodicSync();
+          if (!suspended && pendingCommands === 0) syncService.startPeriodicSync();
         });
       active = run.catch(() => {});
       return run;
@@ -114,12 +96,7 @@ export async function startLabClient(
       await quiesce();
       return raw.transaction("r", raw.tables, async () =>
         Object.fromEntries(
-          await Promise.all(
-            raw.tables.map(async (table) => [
-              table.name,
-              await table.toArray(),
-            ]),
-          ),
+          await Promise.all(raw.tables.map(async (table) => [table.name, await table.toArray()])),
         ),
       ) as Promise<DatabaseSnapshot>;
     },
@@ -150,8 +127,7 @@ export async function startLabClient(
       return;
     }
     const book = await db.books.get(command.bookId);
-    if (!book || book.isDeleted)
-      throw new Error("Select an available book first.");
+    if (!book || book.isDeleted) throw new Error("Select an available book first.");
     if (command.type === "download") {
       await files.get(book.sourceFileId);
       return;

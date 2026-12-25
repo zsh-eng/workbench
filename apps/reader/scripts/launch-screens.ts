@@ -18,13 +18,7 @@
  *   bun scripts/launch-screens.ts         writes public/launch/ (dev, build)
  *   bun scripts/launch-screens.ts --html  also rewrites index.html's links
  */
-import {
-  mkdirSync,
-  readFileSync,
-  readdirSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
@@ -172,11 +166,7 @@ export function cssColourToHex(value: string): string {
   if (/^#[0-9a-f]{6}$/i.test(value)) return value.toLowerCase();
   const match = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)$/.exec(value);
   if (!match) throw new Error(`Unsupported colour: ${value}`);
-  const [lightness, chroma, hue] = match.slice(1).map(Number) as [
-    number,
-    number,
-    number,
-  ];
+  const [lightness, chroma, hue] = match.slice(1).map(Number) as [number, number, number];
   const a = chroma * Math.cos((hue * Math.PI) / 180);
   const b = chroma * Math.sin((hue * Math.PI) / 180);
   const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
@@ -189,10 +179,7 @@ export function cssColourToHex(value: string): string {
   ];
   return `#${linear
     .map((channel) => {
-      const encoded =
-        channel <= 0.0031308
-          ? 12.92 * channel
-          : 1.055 * channel ** (1 / 2.4) - 0.055;
+      const encoded = channel <= 0.0031308 ? 12.92 * channel : 1.055 * channel ** (1 / 2.4) - 0.055;
       const byte = Math.round(Math.min(1, Math.max(0, encoded)) * 255);
       return byte.toString(16).padStart(2, "0");
     })
@@ -204,10 +191,8 @@ export function launchScreens(colours = pageColours()): LaunchScreen[] {
     (["light", "dark"] as const).flatMap((scheme) =>
       (["portrait", "landscape"] as const).map((orientation) => {
         const portrait = orientation === "portrait";
-        const pixelWidth =
-          (portrait ? device.width : device.height) * device.scale;
-        const pixelHeight =
-          (portrait ? device.height : device.width) * device.scale;
+        const pixelWidth = (portrait ? device.width : device.height) * device.scale;
+        const pixelHeight = (portrait ? device.height : device.width) * device.scale;
         return {
           device,
           scheme,
@@ -244,9 +229,7 @@ export function launchLinks(screens = launchScreens()): string {
 }
 
 /** The links in index.html as written, for the check and for `--html`. */
-export function indexLaunchLinks(
-  html = readFileSync(INDEX_HTML, "utf8"),
-): string | null {
+export function indexLaunchLinks(html = readFileSync(INDEX_HTML, "utf8")): string | null {
   const start = html.indexOf(START);
   const end = html.indexOf(END);
   if (start < 0 || end < 0) return null;
@@ -254,11 +237,7 @@ export function indexLaunchLinks(
 }
 
 /** A one-colour PNG: one bit a pixel, so a whole screen is a few hundred bytes. */
-export function solidPng(
-  width: number,
-  height: number,
-  colour: string,
-): Uint8Array {
+export function solidPng(width: number, height: number, colour: string): Uint8Array {
   const rowBytes = 1 + Math.ceil(width / 8);
   // Every row is filter 0 and palette entry 0.
   const pixels = deflateSync(new Uint8Array(rowBytes * height), { level: 9 });
@@ -302,9 +281,7 @@ function crc32(bytes: Uint8Array): number {
 }
 
 function concat(parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(
-    parts.reduce((total, part) => total + part.length, 0),
-  );
+  const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
   let offset = 0;
   for (const part of parts) {
     out.set(part, offset);
@@ -315,11 +292,8 @@ function concat(parts: Uint8Array[]): Uint8Array {
 
 function writeImages(screens: LaunchScreen[]): void {
   mkdirSync(LAUNCH_DIR, { recursive: true });
-  const wanted = new Set(
-    screens.map((screen) => screen.href.split("/").pop()!),
-  );
-  for (const file of readdirSync(LAUNCH_DIR))
-    if (!wanted.has(file)) rmSync(join(LAUNCH_DIR, file));
+  const wanted = new Set(screens.map((screen) => screen.href.split("/").pop()!));
+  for (const file of readdirSync(LAUNCH_DIR)) if (!wanted.has(file)) rmSync(join(LAUNCH_DIR, file));
   for (const screen of screens)
     writeFileSync(
       join(LAUNCH_DIR, screen.href.split("/").pop()!),
@@ -331,10 +305,7 @@ function writeHtml(screens: LaunchScreen[]): void {
   const html = readFileSync(INDEX_HTML, "utf8");
   const current = indexLaunchLinks(html);
   if (!current) throw new Error(`index.html needs ${START} and ${END}`);
-  writeFileSync(
-    INDEX_HTML,
-    html.replace(current, launchLinks(screens).trimStart()),
-  );
+  writeFileSync(INDEX_HTML, html.replace(current, launchLinks(screens).trimStart()));
 }
 
 if (import.meta.main) {

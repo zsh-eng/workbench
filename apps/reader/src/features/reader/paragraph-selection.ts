@@ -3,19 +3,11 @@ const TEXT_SLICE_SELECTOR =
   "p[data-reader-block-id], .reader-table-cell-text[data-reader-block-id]";
 
 function getSlices(page: Element): HTMLElement[] {
-  return [
-    ...page.querySelectorAll<HTMLElement>(":scope > [data-reader-page-slice]"),
-  ];
+  return [...page.querySelectorAll<HTMLElement>(":scope > [data-reader-page-slice]")];
 }
 
-function isSameParagraph(
-  slice: HTMLElement | undefined,
-  blockId: string,
-): slice is HTMLElement {
-  return (
-    !!slice?.matches(TEXT_SLICE_SELECTOR) &&
-    slice.dataset.readerBlockId === blockId
-  );
+function isSameParagraph(slice: HTMLElement | undefined, blockId: string): slice is HTMLElement {
+  return !!slice?.matches(TEXT_SLICE_SELECTOR) && slice.dataset.readerBlockId === blockId;
 }
 
 /**
@@ -30,29 +22,19 @@ export function findParagraphSlices(node: Node): HTMLElement[] {
   const blockId = slice?.dataset.readerBlockId;
   if (!slice || !spread || !blockId) return [];
 
-  const pages = [...spread.querySelectorAll("[data-reader-page-content]")].map(
-    getSlices,
-  );
+  const pages = [...spread.querySelectorAll("[data-reader-page-content]")].map(getSlices);
   const pageIndex = pages.findIndex((slices) => slices.includes(slice));
   if (pageIndex < 0) return [slice];
 
   const paragraph = [slice];
   for (let index = pageIndex; index > 0; index--) {
     const previous = pages[index - 1]!.at(-1);
-    if (
-      pages[index]![0] !== paragraph[0] ||
-      !isSameParagraph(previous, blockId)
-    )
-      break;
+    if (pages[index]![0] !== paragraph[0] || !isSameParagraph(previous, blockId)) break;
     paragraph.unshift(previous);
   }
   for (let index = pageIndex; index < pages.length - 1; index++) {
     const next = pages[index + 1]![0];
-    if (
-      pages[index]!.at(-1) !== paragraph.at(-1) ||
-      !isSameParagraph(next, blockId)
-    )
-      break;
+    if (pages[index]!.at(-1) !== paragraph.at(-1) || !isSameParagraph(next, blockId)) break;
     paragraph.push(next);
   }
   return paragraph;
@@ -107,12 +89,7 @@ function paragraphLines(node: Node): HTMLElement[] {
 }
 
 /** The line's text from its start to a point in it, or from the point on. */
-function lineText(
-  line: HTMLElement,
-  node: Node,
-  offset: number,
-  side: "before" | "after",
-): string {
+function lineText(line: HTMLElement, node: Node, offset: number, side: "before" | "after"): string {
   const range = document.createRange();
   if (side === "before") {
     range.setStart(line, 0);
@@ -125,19 +102,12 @@ function lineText(
 }
 
 /** The point `index` characters into the line's text. */
-function pointAt(
-  line: HTMLElement,
-  index: number,
-  bias: "start" | "end",
-): Point | null {
+function pointAt(line: HTMLElement, index: number, bias: "start" | "end"): Point | null {
   const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
   let passed = 0;
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const text = node as Text;
-    const reaches =
-      bias === "start"
-        ? index < passed + text.length
-        : index <= passed + text.length;
+    const reaches = bias === "start" ? index < passed + text.length : index <= passed + text.length;
     if (reaches) return [text, index - passed];
     passed += text.length;
   }
@@ -165,8 +135,7 @@ function endOfBrokenWord(point: Point): Point | null {
   if (!next || !line.hasAttribute("data-reader-hyphen")) return null;
   const rest = lineText(line, ...point, "after");
   const taken = lineText(line, ...point, "before").replace(/-$/, "");
-  if (!REST_OF_BROKEN_WORD.test(rest) || !IS_WORD_CHAR.test(taken.at(-1) ?? ""))
-    return null;
+  if (!REST_OF_BROKEN_WORD.test(rest) || !IS_WORD_CHAR.test(taken.at(-1) ?? "")) return null;
   const tail = next.textContent?.match(WORD_START)?.[0].length ?? 0;
   return tail > 0 ? pointAt(next, tail, "end") : null;
 }
@@ -187,11 +156,7 @@ function startOfBrokenWord(point: Point): Point | null {
   if (!previous?.hasAttribute("data-reader-hyphen")) return null;
   const lead = lineText(line, ...point, "before");
   const rest = lineText(line, ...point, "after");
-  if (
-    !START_OF_FINISHED_WORD.test(lead) ||
-    !IS_WORD_CHAR.test(rest.at(0) ?? "")
-  )
-    return null;
+  if (!START_OF_FINISHED_WORD.test(lead) || !IS_WORD_CHAR.test(rest.at(0) ?? "")) return null;
   const text = previous.textContent ?? "";
   const head = text.match(WORD_BEFORE_HYPHEN)?.[0].length ?? 0;
   return head > 0 ? pointAt(previous, text.length - head, "start") : null;
@@ -212,8 +177,7 @@ export function completeBrokenWords(selection: Selection): boolean {
   const start = from ?? [range.startContainer, range.startOffset];
   const end = to ?? [range.endContainer, range.endOffset];
   const backward =
-    selection.anchorNode === range.endContainer &&
-    selection.anchorOffset === range.endOffset;
+    selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset;
   if (backward) selection.setBaseAndExtent(...end, ...start);
   else selection.setBaseAndExtent(...start, ...end);
   return true;

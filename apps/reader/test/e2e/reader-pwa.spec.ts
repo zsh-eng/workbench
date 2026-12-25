@@ -75,9 +75,7 @@ test("cached production PWA opens in a fresh page offline and reconnects", async
               .getAll();
             request.onsuccess = () =>
               resolve(
-                request.result.some(
-                  (row) => row.currentSpineIndex > 0 || row.scrollProgress > 0,
-                ),
+                request.result.some((row) => row.currentSpineIndex > 0 || row.scrollProgress > 0),
               );
             request.onerror = () => reject(request.error);
           });
@@ -93,9 +91,7 @@ test("cached production PWA opens in a fresh page offline and reconnects", async
   await fresh.goto(url);
   await waitForReaderReady(fresh);
   expect(await fresh.evaluate(() => navigator.onLine)).toBe(false);
-  expect(await fresh.evaluate(() => !!navigator.serviceWorker.controller)).toBe(
-    true,
-  );
+  expect(await fresh.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
   await fresh.locator('[data-reader-chrome-rail="bottom"]').hover();
   await expect(fresh.locator("canvas.cursor-ew-resize")).toBeVisible();
   await nextSpread(fresh);
@@ -103,17 +99,11 @@ test("cached production PWA opens in a fresh page offline and reconnects", async
   await nextSpread(fresh);
 });
 
-test("production debug mode defaults off and keeps an explicit override", async ({
-  page,
-}) => {
-  await page.route("**/api/auth/get-session", (route) =>
-    route.fulfill({ json: null }),
-  );
+test("production debug mode defaults off and keeps an explicit override", async ({ page }) => {
+  await page.route("**/api/auth/get-session", (route) => route.fulfill({ json: null }));
   await openHighlights(page);
   let menu = await openAccountMenu(page);
-  await expect(
-    menu.getByRole("menuitem", { name: "Debug tools", exact: true }),
-  ).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: "Debug tools", exact: true })).toHaveCount(0);
   await menu.getByRole("menuitem", { name: "Settings", exact: true }).click();
   const toggle = page.getByRole("switch", { name: "Debug mode" });
   await expect(toggle).not.toBeChecked();
@@ -121,9 +111,7 @@ test("production debug mode defaults off and keeps an explicit override", async 
   // The static PWA test server serves the root document; enter Settings through navigation.
   await openHighlights(page);
   menu = await openAccountMenu(page);
-  await expect(
-    menu.getByRole("menuitem", { name: "Debug tools", exact: true }),
-  ).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Debug tools", exact: true })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Settings", exact: true }).click();
   await expect(toggle).toBeChecked();
 });
@@ -160,9 +148,7 @@ test("a fresh install opens the Library and a book offline, and keeps Debug page
   expect(
     await fresh.evaluate(() =>
       [...document.fonts].some(
-        (face) =>
-          face.family.replaceAll('"', "") === "Lora" &&
-          face.status === "loaded",
+        (face) => face.family.replaceAll('"', "") === "Lora" && face.status === "loaded",
       ),
     ),
   ).toBe(true);
@@ -171,9 +157,7 @@ test("a fresh install opens the Library and a book offline, and keeps Debug page
   await expect(fresh.getByRole("heading", { name: "Sheet Lab" })).toBeVisible();
   // A Debug page never visited cannot download offline, and says so.
   await fresh.goto("/debug/notes-lab");
-  await expect(
-    fresh.getByRole("heading", { name: "This page couldn’t open" }),
-  ).toBeVisible();
+  await expect(fresh.getByRole("heading", { name: "This page couldn’t open" })).toBeVisible();
   await context.unroute("**/*");
   await context.setOffline(false);
   await fresh.getByRole("button", { name: "Reload" }).click();
@@ -208,12 +192,10 @@ test("an install keeps its web manifest and icons offline, and lists them for th
   expect(
     await page.evaluate(async () => {
       const scope = (await navigator.serviceWorker.getRegistration())!.scope;
-      const entries = (await (
-        await fetch("/sw-precache.json", { cache: "no-store" })
-      ).json()) as { url: string }[];
-      const listed = new Set(
-        entries.map(({ url }) => new URL(url, scope).href),
-      );
+      const entries = (await (await fetch("/sw-precache.json", { cache: "no-store" })).json()) as {
+        url: string;
+      }[];
+      const listed = new Set(entries.map(({ url }) => new URL(url, scope).href));
       const cache = await caches.open(`workbox-precache-v2-${scope}`);
       return (await cache.keys())
         .map((request) => {
@@ -277,14 +259,10 @@ test.describe("on a phone", () => {
     const fresh = await context.newPage();
     await openHighlights(fresh);
     const menu = await openAccountMenu(fresh);
-    await expect(
-      menu.getByRole("menuitem", { name: "Debug tools", exact: true }),
-    ).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Debug tools", exact: true })).toHaveCount(0);
     await menu.getByRole("menuitem", { name: "Activity", exact: true }).click();
     const activity = await waitForSheet(fresh, "Activity");
-    await expect(activity.locator("[data-activity-status]")).toHaveText(
-      "Offline",
-    );
+    await expect(activity.locator("[data-activity-status]")).toHaveText("Offline");
     await expect(activity).toContainText(
       "Highlights, notes and your place in each book show here.",
     );
@@ -292,9 +270,7 @@ test.describe("on a phone", () => {
     await context.setOffline(false);
   });
 
-  test("once the Library has been idle, opening a book loads no code", async ({
-    page,
-  }) => {
+  test("once the Library has been idle, opening a book loads no code", async ({ page }) => {
     await install(page);
     await importSampleBook(page);
     // The Library loads the Reader's code once it has painted and is idle.
@@ -348,12 +324,8 @@ test.describe("on a phone", () => {
     await turnPastCover(fresh);
     await fresh.touchscreen.tap(195, 422);
     const appearance = await openReaderTool(fresh, "Appearance", "Appearance");
-    await appearance
-      .getByRole("button", { name: "Garamond", exact: true })
-      .click();
-    await expect(
-      appearance.getByRole("button", { name: "Garamond", pressed: true }),
-    ).toBeVisible();
+    await appearance.getByRole("button", { name: "Garamond", exact: true }).click();
+    await expect(appearance.getByRole("button", { name: "Garamond", pressed: true })).toBeVisible();
     await context.unroute("**/*");
     await context.setOffline(false);
   });

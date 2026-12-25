@@ -42,11 +42,7 @@ export function FullscreenRow() {
   if (!readingFullscreenSupported()) return null;
   return (
     <SettingsRow label="Full screen while reading" htmlFor={id}>
-      <Switch
-        id={id}
-        checked={on}
-        onCheckedChange={setReadingFullscreenPreference}
-      />
+      <Switch id={id} checked={on} onCheckedChange={setReadingFullscreenPreference} />
     </SettingsRow>
   );
 }

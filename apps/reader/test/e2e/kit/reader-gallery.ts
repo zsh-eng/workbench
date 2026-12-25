@@ -57,9 +57,7 @@ export default async function preview({ page }: { page: Page }) {
   await mark("carousel:end");
   await mark("dismiss:start");
   await drag(page, 38, 195);
-  await page
-    .locator("dialog.wb-lightbox")
-    .waitFor({ state: "detached", timeout: 2000 });
+  await page.locator("dialog.wb-lightbox").waitFor({ state: "detached", timeout: 2000 });
   await mark("dismiss:end");
   await page.waitForTimeout(780);
 }

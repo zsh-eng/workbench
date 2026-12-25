@@ -126,12 +126,7 @@ describe("reading session gap", () => {
   });
 
   it.each([
-    [
-      "a phone",
-      { touch: true, screen: PHONE, window: PHONE },
-      "compact",
-      180_000,
-    ],
+    ["a phone", { touch: true, screen: PHONE, window: PHONE }, "compact", 180_000],
     [
       "a phone on its side",
       {
@@ -142,12 +137,7 @@ describe("reading session gap", () => {
       "expanded",
       180_000,
     ],
-    [
-      "a tablet",
-      { touch: true, screen: IPAD, window: IPAD },
-      "medium",
-      300_000,
-    ],
+    ["a tablet", { touch: true, screen: IPAD, window: IPAD }, "medium", 300_000],
     [
       "an iPad window beside another app",
       { touch: true, screen: IPAD, window: { width: 500, height: 1180 } },
@@ -164,15 +154,12 @@ describe("reading session gap", () => {
       "expanded",
       300_000,
     ],
-  ] as const)(
-    "on %s follows the device, not the window",
-    (_device, device, windowClass, gapMs) => {
-      useDevice(device);
-      // The window's own class can say otherwise; the gap does not follow it.
-      expect(widthClass()).toBe(windowClass);
-      expect(readerSessionGapMs()).toBe(gapMs);
-    },
-  );
+  ] as const)("on %s follows the device, not the window", (_device, device, windowClass, gapMs) => {
+    useDevice(device);
+    // The window's own class can say otherwise; the gap does not follow it.
+    expect(widthClass()).toBe(windowClass);
+    expect(readerSessionGapMs()).toBe(gapMs);
+  });
 });
 
 describe("useReaderReadingSession", () => {

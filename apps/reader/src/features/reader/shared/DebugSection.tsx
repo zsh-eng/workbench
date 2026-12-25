@@ -1,8 +1,5 @@
 import { Button } from "@/components/ui/button";
-import type {
-  PaginationTracer,
-  PaginationTracerSnapshot,
-} from "@/lib/pagination-v2";
+import type { PaginationTracer, PaginationTracerSnapshot } from "@/lib/pagination-v2";
 import { ClipboardCopy, ClipboardPaste, RotateCcw } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import {
@@ -37,8 +34,7 @@ function formatSourceLoad(
   value: number | null | undefined,
   kind: DebugSectionProps["sourceLoadKind"],
 ): string {
-  const kindLabel =
-    kind === "cache-hit" ? "cache hit" : kind === "rebuilt" ? "rebuilt" : null;
+  const kindLabel = kind === "cache-hit" ? "cache hit" : kind === "rebuilt" ? "rebuilt" : null;
 
   if (!kindLabel) return formatMs(value);
   return `${formatMs(value)} (${kindLabel})`;
@@ -53,31 +49,17 @@ function KVRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-function usePaginationDebugSnapshot(
-  tracer: PaginationTracer,
-): PaginationTracerSnapshot {
-  return useSyncExternalStore(
-    tracer.subscribe,
-    tracer.getSnapshot,
-    tracer.getSnapshot,
-  );
+function usePaginationDebugSnapshot(tracer: PaginationTracer): PaginationTracerSnapshot {
+  return useSyncExternalStore(tracer.subscribe, tracer.getSnapshot, tracer.getSnapshot);
 }
 
-function DebugDumpSummary({
-  dump,
-}: {
-  dump: ReaderPageDebugDump;
-}) {
+function DebugDumpSummary({ dump }: { dump: ReaderPageDebugDump }) {
   return (
     <div className="rounded-md border border-border/60 bg-background/60 p-2">
-      <p className="truncate text-[11px] font-medium text-foreground">
-        {dump.book.title}
-      </p>
+      <p className="truncate text-[11px] font-medium text-foreground">{dump.book.title}</p>
       <p className="mt-1 font-mono text-[10px] text-muted-foreground">
-        Page {dump.page.currentPage} /{" "}
-        {Math.round(dump.layout.viewport.width)} x{" "}
-        {Math.round(dump.layout.viewport.height)} /{" "}
-        {dump.layoutInputs.length} chapter
+        Page {dump.page.currentPage} / {Math.round(dump.layout.viewport.width)} x{" "}
+        {Math.round(dump.layout.viewport.height)} / {dump.layoutInputs.length} chapter
         {dump.layoutInputs.length === 1 ? "" : "s"}
       </p>
     </div>
@@ -101,19 +83,14 @@ function formatDelta(value: number | null | undefined): string {
   return `${value > 0 ? "+" : ""}${formatPx(value)}`;
 }
 
-function formatLineStyle(
-  sample: ReaderPageDebugDumpVisualLineStyleSample,
-  styleCount: number,
-) {
+function formatLineStyle(sample: ReaderPageDebugDumpVisualLineStyleSample, styleCount: number) {
   const stylePrefix = sample.fontStyle === "normal" ? "" : `${sample.fontStyle} `;
   const extraCount = styleCount > 1 ? ` +${styleCount - 1}` : "";
 
   return `${sample.fontSize} ${stylePrefix}${sample.fontWeight} ${sample.fontFamily}${extraCount}`;
 }
 
-function formatInlineLineHeights(
-  summaries: ReaderPageDebugDumpInlineStyleSummary[],
-) {
+function formatInlineLineHeights(summaries: ReaderPageDebugDumpInlineStyleSummary[]) {
   if (summaries.length === 0) return "n/a";
 
   const lineHeights = new Map<string, number>();
@@ -131,9 +108,7 @@ function formatInlineLineHeights(
     .join(" / ");
 }
 
-function formatInlineStyleCount(
-  summaries: ReaderPageDebugDumpInlineStyleSummary[],
-) {
+function formatInlineStyleCount(summaries: ReaderPageDebugDumpInlineStyleSummary[]) {
   if (summaries.length === 0) return "n/a";
 
   const styleCount = summaries.length;
@@ -159,13 +134,7 @@ function formatComputedFont(
   return `${style.fontSize} ${style.fontWeight} ${style.fontFamily} / lh ${style.lineHeight}`;
 }
 
-function DebugTextSample({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function DebugTextSample({ label, value }: { label: string; value: string }) {
   return (
     <div className="space-y-0.5">
       <span className="text-muted-foreground">{label}</span>
@@ -176,53 +145,33 @@ function DebugTextSample({
   );
 }
 
-type DebugDumpPageSlot = NonNullable<
-  ReaderPageDebugDump["environment"]
->["pageSlots"][number];
+type DebugDumpPageSlot = NonNullable<ReaderPageDebugDump["environment"]>["pageSlots"][number];
 
 function sumKnownNumbers(values: Array<number | null | undefined>): number {
   return values.reduce<number>(
-    (sum, value) =>
-      typeof value === "number" && Number.isFinite(value) ? sum + value : sum,
+    (sum, value) => (typeof value === "number" && Number.isFinite(value) ? sum + value : sum),
     0,
   );
 }
 
-function getPrimaryPageSlot(
-  dump: ReaderPageDebugDump,
-  pageSlots: DebugDumpPageSlot[],
-) {
+function getPrimaryPageSlot(dump: ReaderPageDebugDump, pageSlots: DebugDumpPageSlot[]) {
   return (
-    pageSlots.find((pageSlot) => pageSlot.currentPage === dump.page.currentPage) ??
-    pageSlots[0]
+    pageSlots.find((pageSlot) => pageSlot.currentPage === dump.page.currentPage) ?? pageSlots[0]
   );
 }
 
 function getPageSliceSummary(pageSlot: DebugDumpPageSlot | undefined) {
   const slices = pageSlot?.slices ?? [];
   const textSlices = slices.filter((slice) => slice.type === "text");
-  const expectedSliceHeight = sumKnownNumbers(
-    slices.map((slice) => slice.expectedHeight),
-  );
-  const expectedTextHeight = sumKnownNumbers(
-    textSlices.map((slice) => slice.expectedHeight),
-  );
-  const renderedTextHeight = sumKnownNumbers(
-    textSlices.map((slice) => slice.metrics.scrollHeight),
-  );
-  const expectedTextLines = sumKnownNumbers(
-    textSlices.map((slice) => slice.lineCount),
-  );
-  const visualLineValues = textSlices.map(
-    (slice) => slice.visualLines?.lineCount,
-  );
-  const visualTextLines =
-    visualLineValues.some((value) => typeof value === "number")
-      ? sumKnownNumbers(visualLineValues)
-      : null;
-  const overflowingTextSlices = textSlices.filter(
-    (slice) => slice.metrics.overflowY > 0,
-  );
+  const expectedSliceHeight = sumKnownNumbers(slices.map((slice) => slice.expectedHeight));
+  const expectedTextHeight = sumKnownNumbers(textSlices.map((slice) => slice.expectedHeight));
+  const renderedTextHeight = sumKnownNumbers(textSlices.map((slice) => slice.metrics.scrollHeight));
+  const expectedTextLines = sumKnownNumbers(textSlices.map((slice) => slice.lineCount));
+  const visualLineValues = textSlices.map((slice) => slice.visualLines?.lineCount);
+  const visualTextLines = visualLineValues.some((value) => typeof value === "number")
+    ? sumKnownNumbers(visualLineValues)
+    : null;
+  const overflowingTextSlices = textSlices.filter((slice) => slice.metrics.overflowY > 0);
 
   return {
     totalSlices: slices.length,
@@ -259,33 +208,26 @@ function getSuspectSlice(
   pageSlot: DebugDumpPageSlot | undefined,
   pageContent: DebugDumpPageSlot["contentMetrics"] | undefined,
 ) {
-  return (pageSlot?.slices ?? [])
-    .map((slice) => ({
-      slice,
-      score: getSliceSuspectScore(slice, pageContent),
-    }))
-    .filter(({ score }) => score > 0)
-    .sort((a, b) => b.score - a.score)[0]?.slice ?? null;
+  return (
+    (pageSlot?.slices ?? [])
+      .map((slice) => ({
+        slice,
+        score: getSliceSuspectScore(slice, pageContent),
+      }))
+      .filter(({ score }) => score > 0)
+      .sort((a, b) => b.score - a.score)[0]?.slice ?? null
+  );
 }
 
-function VisualLineDiagnostic({
-  line,
-}: {
-  line: ReaderPageDebugDumpVisualLineDetail;
-}) {
+function VisualLineDiagnostic({ line }: { line: ReaderPageDebugDumpVisualLineDetail }) {
   const primaryStyle = line.styleSamples[0];
 
   return (
     <>
-      <KVRow
-        label="Worst Line"
-        value={`#${line.index + 1} ${line.issue}`}
-      />
+      <KVRow label="Worst Line" value={`#${line.index + 1} ${line.issue}`} />
       <KVRow
         label="Line Geometry"
-        value={`h ${formatPx(line.height)} / stride ${formatPx(
-          line.strideToNext,
-        )}`}
+        value={`h ${formatPx(line.height)} / stride ${formatPx(line.strideToNext)}`}
       />
       <KVRow
         label="Line Delta"
@@ -294,23 +236,14 @@ function VisualLineDiagnostic({
         )} / bottom ${formatDelta(line.bottomDelta)}`}
       />
       {primaryStyle ? (
-        <KVRow
-          label="Line Font"
-          value={formatLineStyle(primaryStyle, line.styleSamples.length)}
-        />
+        <KVRow label="Line Font" value={formatLineStyle(primaryStyle, line.styleSamples.length)} />
       ) : null}
-      {line.textSample ? (
-        <DebugTextSample label="Line Text" value={line.textSample} />
-      ) : null}
+      {line.textSample ? <DebugTextSample label="Line Text" value={line.textSample} /> : null}
     </>
   );
 }
 
-function DebugDumpEnvironmentSummary({
-  dump,
-}: {
-  dump: ReaderPageDebugDump;
-}) {
+function DebugDumpEnvironmentSummary({ dump }: { dump: ReaderPageDebugDump }) {
   const environment = dump.environment;
   if (!environment) return null;
 
@@ -354,10 +287,7 @@ function DebugDumpEnvironmentSummary({
             : "n/a"
         }
       />
-      <KVRow
-        label="Stage Overflow"
-        value={formatOverflow(environment.stageSlot?.overflowY)}
-      />
+      <KVRow label="Stage Overflow" value={formatOverflow(environment.stageSlot?.overflowY)} />
       <KVRow
         label="Stage Content"
         value={
@@ -366,10 +296,7 @@ function DebugDumpEnvironmentSummary({
             : "n/a"
         }
       />
-      <KVRow
-        label="Content Overflow"
-        value={formatOverflow(environment.stageContent?.overflowY)}
-      />
+      <KVRow label="Content Overflow" value={formatOverflow(environment.stageContent?.overflowY)} />
       <div className="my-1 border-t border-border/50" />
       <KVRow
         label="Page Slot"
@@ -379,10 +306,7 @@ function DebugDumpEnvironmentSummary({
             : "n/a"
         }
       />
-      <KVRow
-        label="Page Overflow"
-        value={formatOverflow(primaryPage?.metrics.overflowY)}
-      />
+      <KVRow label="Page Overflow" value={formatOverflow(primaryPage?.metrics.overflowY)} />
       <KVRow
         label="Page Content"
         value={
@@ -391,10 +315,7 @@ function DebugDumpEnvironmentSummary({
             : "n/a"
         }
       />
-      <KVRow
-        label="Content Overflow"
-        value={formatOverflow(primaryPageContent?.overflowY)}
-      />
+      <KVRow label="Content Overflow" value={formatOverflow(primaryPageContent?.overflowY)} />
       <KVRow
         label="Page Slices"
         value={`${pageSliceSummary.totalSlices} (${pageSliceSummary.textSliceCount} text)`}
@@ -426,17 +347,12 @@ function DebugDumpEnvironmentSummary({
       {suspectSlice ? (
         <>
           <div className="my-1 border-t border-border/50" />
-          <KVRow
-            label="Suspect Slice"
-            value={`${suspectSlice.sliceIndex} ${suspectSlice.type}`}
-          />
+          <KVRow label="Suspect Slice" value={`${suspectSlice.sliceIndex} ${suspectSlice.type}`} />
           <KVRow
             label="Slice Lines"
             value={
               suspectSlice.lineCount && suspectSlice.lineHeight
-                ? `${suspectSlice.lineCount} x ${formatPx(
-                    suspectSlice.lineHeight,
-                  )}`
+                ? `${suspectSlice.lineCount} x ${formatPx(suspectSlice.lineHeight)}`
                 : "n/a"
             }
           />
@@ -454,14 +370,8 @@ function DebugDumpEnvironmentSummary({
               suspectSlice.metrics.rect.height,
             )}`}
           />
-          <KVRow
-            label="Slice Overflow"
-            value={formatOverflow(suspectSlice.metrics.overflowY)}
-          />
-          <KVRow
-            label="Container Font"
-            value={formatComputedFont(suspectSlice.containerStyle)}
-          />
+          <KVRow label="Slice Overflow" value={formatOverflow(suspectSlice.metrics.overflowY)} />
+          <KVRow label="Container Font" value={formatComputedFont(suspectSlice.containerStyle)} />
           <KVRow
             label="Inline LH"
             value={formatInlineLineHeights(suspectSlice.inlineStyles ?? [])}
@@ -483,9 +393,7 @@ function DebugDumpEnvironmentSummary({
               />
               <KVRow
                 label="Probe Height"
-                value={`${formatPx(
-                  suspectSlice.lineProbe.expectedHeight,
-                )} / ${formatPx(
+                value={`${formatPx(suspectSlice.lineProbe.expectedHeight)} / ${formatPx(
                   suspectSlice.lineProbe.metrics.scrollHeight,
                 )}`}
               />
@@ -515,22 +423,13 @@ function DebugDumpControls({
   onClearLoadedDump,
 }: Pick<
   DebugSectionProps,
-  | "currentDump"
-  | "loadedDump"
-  | "onCopyCurrentDump"
-  | "onLoadDump"
-  | "onClearLoadedDump"
+  "currentDump" | "loadedDump" | "onCopyCurrentDump" | "onLoadDump" | "onClearLoadedDump"
 >) {
   const [error, setError] = useState<string | null>(null);
   const [isLoadingClipboard, setIsLoadingClipboard] = useState(false);
   const activeDump = loadedDump ?? currentDump;
 
-  if (
-    !currentDump &&
-    !loadedDump &&
-    !onCopyCurrentDump &&
-    !onLoadDump
-  ) {
+  if (!currentDump && !loadedDump && !onCopyCurrentDump && !onLoadDump) {
     return null;
   }
 
@@ -608,12 +507,9 @@ function DebugDumpControls({
                 </Button>
               ) : null}
             </div>
-            {error ? (
-              <p className="text-[11px] text-destructive">{error}</p>
-            ) : null}
+            {error ? <p className="text-[11px] text-destructive">{error}</p> : null}
           </div>
         ) : null}
-
       </div>
     </>
   );
@@ -640,10 +536,7 @@ export function DebugSection({
     <InspectorSection title="Debug & Diagnostics" defaultOpen={true}>
       <div className="space-y-0.5 rounded-lg bg-muted/50 p-3 font-mono text-[11px] leading-relaxed">
         <KVRow label="Status" value={paginationStatus} />
-        <KVRow
-          label="Chapters"
-          value={String(diagnostics?.chapterCount ?? "n/a")}
-        />
+        <KVRow label="Chapters" value={String(diagnostics?.chapterCount ?? "n/a")} />
         <KVRow label="Blocks" value={String(diagnostics?.blockCount ?? "n/a")} />
         <KVRow label="Lines" value={String(diagnostics?.lineCount ?? "n/a")} />
         <KVRow label="Pages" value={String(totalPages)} />
@@ -658,26 +551,14 @@ export function DebugSection({
           label="Source Load"
           value={formatSourceLoad(sourceLoadWallClockMs, sourceLoadKind)}
         />
-        <KVRow
-          label="First Visible"
-          value={formatMs(timings.timeToFirstVisibleMs)}
-        />
+        <KVRow label="First Visible" value={formatMs(timings.timeToFirstVisibleMs)} />
         <KVRow label="All Ready" value={formatMs(timings.timeToReadyMs)} />
 
         <div className="my-1.5 border-t border-border/50" />
 
-        <KVRow
-          label="Prepare Total"
-          value={formatMs(diagnostics?.stage2PrepareMs)}
-        />
-        <KVRow
-          label="Layout Total"
-          value={formatMs(diagnostics?.stage3LayoutMs)}
-        />
-        <KVRow
-          label="Pagination Total"
-          value={formatMs(diagnostics?.totalMs)}
-        />
+        <KVRow label="Prepare Total" value={formatMs(diagnostics?.stage2PrepareMs)} />
+        <KVRow label="Layout Total" value={formatMs(diagnostics?.stage3LayoutMs)} />
+        <KVRow label="Pagination Total" value={formatMs(diagnostics?.totalMs)} />
 
         <DebugDumpControls
           currentDump={currentDump}

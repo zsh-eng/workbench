@@ -1,11 +1,6 @@
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import {
-  expect,
-  SAMPLE_EPUB_PATH,
-  test,
-  waitForSheetToRest,
-} from "./helpers/fixtures";
+import { expect, SAMPLE_EPUB_PATH, test, waitForSheetToRest } from "./helpers/fixtures";
 import { touchAndHold } from "./helpers/library-books";
 import { seedHighlightBooks } from "./kit/highlight-books";
 
@@ -15,8 +10,7 @@ test.use({
   hasTouch: true,
 });
 
-const bookLink = (page: Page) =>
-  page.getByRole("link", { name: /^Open Alice/ }).first();
+const bookLink = (page: Page) => page.getByRole("link", { name: /^Open Alice/ }).first();
 const cover = (page: Page) => bookLink(page).locator("[data-lift-preview]");
 const menu = (page: Page) => page.getByRole("menu", { name: /^Actions for/ });
 const toast = (page: Page) => page.locator(".lift-toast");
@@ -36,10 +30,7 @@ test.describe("Library lift menu", () => {
       contextOptions: { screen: { width: 820, height: 1180 } },
     });
 
-    test("the rating tray stays compact and bottom-aligned", async ({
-      page,
-      localBook: _book,
-    }) => {
+    test("the rating tray stays compact and bottom-aligned", async ({ page, localBook: _book }) => {
       const actions = await openMenu(page);
       await actions.getByRole("menuitem", { name: "Rate book…" }).tap();
       const tray = page.getByRole("dialog", { name: "Your rating" });
@@ -56,11 +47,7 @@ test.describe("Library lift menu", () => {
     page,
     localBook,
   }) => {
-    await (
-      await openMenu(page)
-    )
-      .getByRole("menuitem", { name: "Rate book…" })
-      .tap();
+    await (await openMenu(page)).getByRole("menuitem", { name: "Rate book…" }).tap();
     const tray = page.getByRole("dialog", { name: "Your rating" });
     await expect(tray).toBeVisible();
     await waitForSheetToRest(tray);
@@ -99,15 +86,11 @@ test.describe("Library lift menu", () => {
     expect(await read()).toBeNull();
   });
 
-  test("a status tap over a second row of covers stays in the Library", async ({
-    page,
-  }) => {
+  test("a status tap over a second row of covers stays in the Library", async ({ page }) => {
     await page.goto("/");
     await seedHighlightBooks(page);
     await page.reload();
-    const target = page
-      .getByRole("link", { name: "Open Walden" })
-      .locator("[data-lift-preview]");
+    const target = page.getByRole("link", { name: "Open Walden" }).locator("[data-lift-preview]");
     await expect(target).toBeVisible();
     await touchAndHold(page, target);
     const finished = menu(page).getByRole("menuitemradio", {
@@ -120,9 +103,7 @@ test.describe("Library lift menu", () => {
     await expect(page).toHaveURL(/\/$/);
     await expect(target).toBeVisible();
     // A still-live finish toast for Walden must not cover another book's tray.
-    await expect(
-      toast(page).getByRole("button", { name: "4 stars" }),
-    ).toBeVisible();
+    await expect(toast(page).getByRole("button", { name: "4 stars" })).toBeVisible();
     const other = page.getByRole("link", { name: "Open Pride and Prejudice" });
     await touchAndHold(page, other.locator("[data-lift-preview]"));
     await expect(menu(page)).toBeVisible();
@@ -133,9 +114,7 @@ test.describe("Library lift menu", () => {
     await expect(tray.getByText("Pride and Prejudice")).toBeVisible();
     await tray.getByRole("button", { name: "4 stars" }).tap();
     await tray.getByRole("button", { name: "Close" }).tap();
-    await expect(
-      other.getByRole("img", { name: "Rated 4 out of 5" }),
-    ).toBeVisible();
+    await expect(other.getByRole("img", { name: "Rated 4 out of 5" })).toBeVisible();
   });
 
   test("rating a finished book works offline and survives a reload, edit and clear", async ({
@@ -154,28 +133,19 @@ test.describe("Library lift menu", () => {
       }, localBook.id);
     await read();
     await context.setOffline(true);
-    await (
-      await openMenu(page)
-    )
-      .getByRole("menuitemradio", { name: "Finished" })
-      .tap();
+    await (await openMenu(page)).getByRole("menuitemradio", { name: "Finished" }).tap();
     await toast(page).getByRole("button", { name: "4 stars" }).tap();
     await expect.poll(read).toEqual({ status: "finished", rating: 4 });
     await context.setOffline(false);
     await page.reload();
     await page.getByRole("button", { name: "Finished", exact: true }).tap();
-    await expect(
-      page.getByRole("img", { name: "Rated 4 out of 5" }).first(),
-    ).toBeVisible();
-    await (
-      await openMenu(page)
-    )
-      .getByRole("menuitem", { name: "Edit rating…" })
-      .tap();
+    await expect(page.getByRole("img", { name: "Rated 4 out of 5" }).first()).toBeVisible();
+    await (await openMenu(page)).getByRole("menuitem", { name: "Edit rating…" }).tap();
     const dialog = page.getByRole("dialog", { name: "Your rating" });
-    await expect(
-      dialog.getByRole("button", { name: "4 stars" }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(dialog.getByRole("button", { name: "4 stars" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await dialog.getByRole("button", { name: "5 stars" }).tap();
     await expect.poll(read).toEqual({ status: "finished", rating: 5 });
     await dialog.getByRole("button", { name: "Clear rating" }).tap();
@@ -191,20 +161,17 @@ test.describe("Library lift menu", () => {
   }) => {
     const opened = await openMenu(page);
     // The book is on this device, so the menu offers no download.
-    await expect(opened.getByRole("menuitem")).toHaveText([
-      "Open",
-      "Rate book…",
-      "Remove book…",
-    ]);
+    await expect(opened.getByRole("menuitem")).toHaveText(["Open", "Rate book…", "Remove book…"]);
     await expect(opened.getByRole("menuitemradio")).toHaveText([
       "Want to read",
       "Reading",
       "Finished",
       "Did not finish",
     ]);
-    await expect(
-      opened.getByRole("menuitemradio", { name: "Want to read" }),
-    ).toHaveAttribute("aria-checked", "true");
+    await expect(opened.getByRole("menuitemradio", { name: "Want to read" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
 
     // The copy is where the cover was; the cover waits under it.
     await expect(cover(page)).toBeHidden();
@@ -229,8 +196,7 @@ test.describe("Library lift menu", () => {
     const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
       client.send("Input.dispatchTouchEvent", {
         type,
-        touchPoints:
-          y === undefined ? [] : [{ x: box.x + box.width / 2, y, id: 1 }],
+        touchPoints: y === undefined ? [] : [{ x: box.x + box.width / 2, y, id: 1 }],
       });
     await touch("touchStart", box.y + 120);
     await touch("touchMove", box.y + 90);
@@ -250,23 +216,22 @@ test.describe("Library lift menu", () => {
     const opened = await openMenu(page);
     // Whether the menu is still there when the toast arrives.
     await page.evaluate(() => {
-      (window as unknown as { liftHandover: Promise<boolean> }).liftHandover =
-        new Promise((resolve) => {
+      (window as unknown as { liftHandover: Promise<boolean> }).liftHandover = new Promise(
+        (resolve) => {
           new MutationObserver((_, observer) => {
             if (!document.querySelector(".lift-toast")) return;
             observer.disconnect();
             resolve(document.querySelector("[data-lift-menu]") !== null);
           }).observe(document.body, { childList: true, subtree: true });
-        });
+        },
+      );
     });
     await opened.getByRole("menuitemradio", { name: "Finished" }).tap();
 
     await expect(toast(page)).toHaveText("Changed Want to read to Finished.");
     expect(
       await page.evaluate(
-        () =>
-          (window as unknown as { liftHandover: Promise<boolean> })
-            .liftHandover,
+        () => (window as unknown as { liftHandover: Promise<boolean> }).liftHandover,
       ),
     ).toBe(true);
     await expect(opened).toBeHidden();
@@ -275,10 +240,7 @@ test.describe("Library lift menu", () => {
     await expect(toast(page)).toBeHidden({ timeout: 9000 });
   });
 
-  test("a book that is only on the server offers its download", async ({
-    page,
-    localBook,
-  }) => {
+  test("a book that is only on the server offers its download", async ({ page, localBook }) => {
     const sourceFileId = await page.evaluate(async (bookId) => {
       const path = "/src/lib/sync-v2/db.ts";
       const { syncV2Db: db } = await import(path);
@@ -329,19 +291,16 @@ test.describe("Library lift menu", () => {
     await expect(opened).toBeHidden();
 
     const shelf = page.getByRole("region", { name: "Reading" });
-    await expect(
-      shelf.getByRole("link", { name: /^Open Alice/ }),
-    ).toBeVisible();
+    await expect(shelf.getByRole("link", { name: /^Open Alice/ })).toBeVisible();
 
     // The shelf's book has the same menu, with its new first row.
     await touchAndHold(page, shelf.locator("[data-lift-preview]"));
     await expect(menu(page)).toBeVisible();
-    await expect(menu(page).getByRole("menuitem").first()).toHaveText(
-      "Continue reading",
+    await expect(menu(page).getByRole("menuitem").first()).toHaveText("Continue reading");
+    await expect(menu(page).getByRole("menuitemradio", { name: "Reading" })).toHaveAttribute(
+      "aria-checked",
+      "true",
     );
-    await expect(
-      menu(page).getByRole("menuitemradio", { name: "Reading" }),
-    ).toHaveAttribute("aria-checked", "true");
     await page.keyboard.press("Escape");
     await expect(menu(page)).toBeHidden();
   });
@@ -354,9 +313,7 @@ test.describe("Library lift menu", () => {
     await expect(menu(page)).toBeVisible();
     await page.waitForTimeout(500);
     const start = (await cover(page).boundingBox())!;
-    const row = (await menu(page)
-      .getByRole("menuitemradio", { name: "Finished" })
-      .boundingBox())!;
+    const row = (await menu(page).getByRole("menuitemradio", { name: "Finished" }).boundingBox())!;
     const to = { x: row.x + row.width / 2, y: row.y + row.height / 2 };
     await finger({ x: start.x + start.width / 2, y: (start.y + to.y) / 2 });
     await finger(to);
@@ -383,10 +340,7 @@ test.describe("Library lift menu", () => {
     await expect(page).toHaveURL(/\/$/);
   });
 
-  test("Remove book… asks once the menu has gone", async ({
-    page,
-    localBook: _book,
-  }) => {
+  test("Remove book… asks once the menu has gone", async ({ page, localBook: _book }) => {
     const opened = await openMenu(page);
     await opened.getByRole("menuitem", { name: "Remove book…" }).tap();
     const dialog = page.getByRole("dialog", { name: "Remove book?" });
@@ -404,10 +358,7 @@ test.describe("Library lift menu", () => {
     await expect(page.locator("[data-lift-menu]")).toHaveCount(0);
   });
 
-  test("a second toast takes the first one's place", async ({
-    page,
-    localBook: _book,
-  }) => {
+  test("a second toast takes the first one's place", async ({ page, localBook: _book }) => {
     let opened = await openMenu(page);
     await opened.getByRole("menuitemradio", { name: "Finished" }).tap();
     await expect(toast(page)).toHaveText("Changed Want to read to Finished.");

@@ -38,8 +38,4 @@ export {
   encodeArcticSession,
   type ArcticSessionValue,
 } from "./formats/arctic";
-export {
-  fromSpacedReview,
-  SPACED_GAP_MS,
-  type SpacedReview,
-} from "./formats/spaced";
+export { fromSpacedReview, SPACED_GAP_MS, type SpacedReview } from "./formats/spaced";

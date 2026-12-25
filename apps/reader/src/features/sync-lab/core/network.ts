@@ -34,9 +34,7 @@ export class ClientNetwork {
     this.onEvent = options.onEvent ?? (() => {});
   }
 
-  configure(
-    options: Partial<Pick<ClientNetworkState, "online" | "latencyMs">>,
-  ): void {
+  configure(options: Partial<Pick<ClientNetworkState, "online" | "latencyMs">>): void {
     if (
       options.latencyMs !== undefined &&
       (!Number.isFinite(options.latencyMs) || options.latencyMs < 0)
@@ -60,10 +58,8 @@ export class ClientNetwork {
 
   syncRemote(remote: SyncV2Remote): SyncV2Remote {
     return {
-      pull: (deviceId, request) =>
-        this.run("pull", false, () => remote.pull(deviceId, request)),
-      push: (deviceId, changes) =>
-        this.run("push", true, () => remote.push(deviceId, changes)),
+      pull: (deviceId, request) => this.run("pull", false, () => remote.pull(deviceId, request)),
+      push: (deviceId, changes) => this.run("push", true, () => remote.push(deviceId, changes)),
     };
   }
   fileRemote(remote: FileRemoteApi): FileRemoteApi {
@@ -91,15 +87,11 @@ export class ClientNetwork {
       const loseResponse = mutation && this.state.loseNextResponse;
       if (loseResponse) this.state.loseNextResponse = false;
       if (this.state.latencyMs > 0)
-        await new Promise<void>((resolve) =>
-          setTimeout(resolve, this.state.latencyMs),
-        );
-      if (!this.state.online)
-        throw new Error("Client went offline before delivery");
+        await new Promise<void>((resolve) => setTimeout(resolve, this.state.latencyMs));
+      if (!this.state.online) throw new Error("Client went offline before delivery");
       const result = await request();
       if (loseResponse) throw new Error("Response lost after server commit");
-      if (!this.state.online)
-        throw new Error("Client went offline before receiving response");
+      if (!this.state.online) throw new Error("Client went offline before receiving response");
       this.onEvent({ operation, phase: "result", detail: "Response received" });
       return result;
     } catch (error) {

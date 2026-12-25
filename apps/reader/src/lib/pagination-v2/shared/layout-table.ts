@@ -89,9 +89,7 @@ export function collectTableCells(
   blocks: readonly { type: string; id: string }[],
   tableIndex: number,
 ): { cells: Map<string, PreparedTextBlock>; nextIndex: number } {
-  const ids = new Set(
-    table.rows.flatMap((row) => row.cells.map((cell) => cell.blockId)),
-  );
+  const ids = new Set(table.rows.flatMap((row) => row.cells.map((cell) => cell.blockId)));
   const cells = new Map<string, PreparedTextBlock>();
   let index = tableIndex + 1;
   while (index < blocks.length) {
@@ -148,8 +146,7 @@ export function placeTableCells(table: TableBlock): {
       };
       for (let r = rowIndex; r < rowIndex + spec.rowSpan; r++) {
         occupied[r] ??= [];
-        for (let c = column; c < column + spec.colSpan; c++)
-          occupied[r]![c] = true;
+        for (let c = column; c < column + spec.colSpan; c++) occupied[r]![c] = true;
       }
       const placed = { spec, column };
       column += spec.colSpan;
@@ -167,15 +164,13 @@ function placeCells(table: PreparedTableBlock): {
 } {
   const { rows, columnCount } = placeTableCells(table);
   const placed = rows.map((cells, row) =>
-    cells.map(
-      ({ spec, column }): PlacedCell => ({
-        spec,
-        row,
-        column,
-        lines: [],
-        tag: spec.header ? "th" : "td",
-      }),
-    ),
+    cells.map(({ spec, column }): PlacedCell => ({
+      spec,
+      row,
+      column,
+      lines: [],
+      tag: spec.header ? "th" : "td",
+    })),
   );
   return { placed, columnCount };
 }
@@ -184,11 +179,7 @@ function placeCells(table: PreparedTableBlock): {
  * Column widths in whole pixels, so every browser draws the column edges
  * where the worker put them. A table that fits fills the page.
  */
-function distributeWidths(
-  mins: number[],
-  maxes: number[],
-  pageWidth: number,
-): number[] {
+function distributeWidths(mins: number[], maxes: number[], pageWidth: number): number[] {
   const available = Math.floor(pageWidth);
   const sumMin = mins.reduce((a, b) => a + b, 0);
   const sumMax = maxes.reduce((a, b) => a + b, 0);
@@ -201,13 +192,10 @@ function distributeWidths(
         maxes.map((max) => (max / sumMax) * available)
       : // Give the spare width to the columns that wrap most.
         mins.map(
-          (min, index) =>
-            min +
-            ((available - sumMin) * (maxes[index]! - min)) / (sumMax - sumMin),
+          (min, index) => min + ((available - sumMin) * (maxes[index]! - min)) / (sumMax - sumMin),
         );
   const rounded = widths.map((width) => Math.floor(width));
-  rounded[rounded.length - 1]! +=
-    available - rounded.reduce((a, b) => a + b, 0);
+  rounded[rounded.length - 1]! += available - rounded.reduce((a, b) => a + b, 0);
   return rounded;
 }
 
@@ -223,10 +211,7 @@ export function planTable(
   const columns = Math.max(1, columnCount);
   const content = new Map(
     placed.flatMap((row) =>
-      row.map(
-        (cell) =>
-          [cell, cellContentWidths(cells.get(cell.spec.blockId))] as const,
-      ),
+      row.map((cell) => [cell, cellContentWidths(cells.get(cell.spec.blockId))] as const),
     ),
   );
 
@@ -268,8 +253,7 @@ export function planTable(
   // narrower padding that fits, instead of scrolling a few pixels sideways.
   // Capped and spanned columns shrink by less than the padding, so each
   // padding is tried rather than estimated.
-  const fits = (widths: number[]) =>
-    widths.reduce((a, b) => a + b, 0) <= Math.floor(pageWidth);
+  const fits = (widths: number[]) => widths.reduce((a, b) => a + b, 0) <= Math.floor(pageWidth);
   let paddingX = Math.round(theme.baseFontSizePx * CELL_PADDING_X_EM);
   let { mins, maxes } = columnContentWidths(paddingX);
   if (!fits(mins) && fits(columnContentWidths(MIN_CELL_PADDING_X_PX).mins)) {
@@ -303,13 +287,11 @@ export function planTable(
       cell.lines = prepared
         ? prepared.containsNewlines
           ? layoutPreWrapLines(prepared.items, textWidth)
-          : layoutTextLines(prepared.items, textWidth, { textAlign: "left" })
-              .lines
+          : layoutTextLines(prepared.items, textWidth, { textAlign: "left" }).lines
         : [];
       const last = cell.lines[cell.lines.length - 1];
       if (last) last.isLastInBlock = true;
-      if (cell.spec.rowSpan === 1)
-        maxLines = Math.max(maxLines, cell.lines.length);
+      if (cell.spec.rowSpan === 1) maxLines = Math.max(maxLines, cell.lines.length);
     }
     row.height = paddingY * 2 + maxLines * lineHeight;
   }
@@ -328,13 +310,11 @@ export function planTable(
   }
   for (let index = rows.length - 2; index >= 0; index--) {
     const row = rows[index]!;
-    if (row.groupEnd > index)
-      row.groupEnd = Math.max(row.groupEnd, rows[index + 1]!.groupEnd);
+    if (row.groupEnd > index) row.groupEnd = Math.max(row.groupEnd, rows[index + 1]!.groupEnd);
   }
 
   let headerRowCount = 0;
-  while (headerRowCount < rows.length && rows[headerRowCount]!.header)
-    headerRowCount += 1;
+  while (headerRowCount < rows.length && rows[headerRowCount]!.header) headerRowCount += 1;
   // A table that is all header has nothing to repeat it over.
   if (headerRowCount === rows.length) headerRowCount = 0;
 
@@ -355,15 +335,13 @@ export function planTable(
 function groupHeight(plan: TablePlan, first: number): number {
   const end = plan.rows[first]!.groupEnd;
   let height = 0;
-  for (let index = first; index <= end; index++)
-    height += plan.rows[index]!.height;
+  for (let index = first; index <= end; index++) height += plan.rows[index]!.height;
   return height;
 }
 
 function headerHeight(plan: TablePlan): number {
   let height = 0;
-  for (let index = 0; index < plan.headerRowCount; index++)
-    height += plan.rows[index]!.height;
+  for (let index = 0; index < plan.headerRowCount; index++) height += plan.rows[index]!.height;
   return height;
 }
 
@@ -402,11 +380,7 @@ export function getTableStartHeight(
   return header + firstBody;
 }
 
-function cellSlice(
-  plan: TablePlan,
-  cell: PlacedCell,
-  lines: PageLine[],
-): TextSlice {
+function cellSlice(plan: TablePlan, cell: PlacedCell, lines: PageLine[]): TextSlice {
   return {
     type: "text",
     blockId: cell.spec.blockId,
@@ -435,10 +409,7 @@ function sliceRow(
       plan,
       cell,
       options.lines
-        ? cell.lines.slice(
-            options.lines.from,
-            options.lines.from + options.lines.count,
-          )
+        ? cell.lines.slice(options.lines.from, options.lines.from + options.lines.count)
         : cell.lines,
     ),
     column: cell.column,
@@ -501,17 +472,13 @@ export function layoutTablePages(plan: TablePlan, page: TablePageCursor): void {
     partHasBody = false;
   };
 
-  const pushRow = (
-    row: PlannedRow,
-    options: Parameters<typeof sliceRow>[2],
-  ) => {
+  const pushRow = (row: PlannedRow, options: Parameters<typeof sliceRow>[2]) => {
     rows.push(sliceRow(plan, row, options));
     partHeight += options.height;
   };
 
   /** Whether a page break now moves anything: this page holds or will hold content. */
-  const canBreak = () =>
-    partHasBody || rows.some((row) => !row.repeated) || !page.isEmpty();
+  const canBreak = () => partHasBody || rows.some((row) => !row.repeated) || !page.isEmpty();
 
   const startContinuation = () => {
     flush();
@@ -578,9 +545,7 @@ export function layoutTablePages(plan: TablePlan, page: TablePageCursor): void {
       const lineCount = Math.max(1, ...row.cells.map((c) => c.lines.length));
       let from = 0;
       while (from < lineCount) {
-        const fit = Math.floor(
-          (available() - plan.paddingY * 2) / plan.lineHeight,
-        );
+        const fit = Math.floor((available() - plan.paddingY * 2) / plan.lineHeight);
         const left = lineCount - from;
         if (fit < Math.min(left, MIN_SPLIT_LINES) && canBreak()) {
           startContinuation();

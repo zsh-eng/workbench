@@ -47,9 +47,7 @@ export interface ReaderSessionRow {
   gapMs?: number;
 }
 
-export function fromReaderSession(
-  row: ReaderSessionRow,
-): ActivitySession<ReaderPosition> {
+export function fromReaderSession(row: ReaderSessionRow): ActivitySession<ReaderPosition> {
   return {
     v: ACTIVITY_SESSION_VERSION,
     id: row.id,

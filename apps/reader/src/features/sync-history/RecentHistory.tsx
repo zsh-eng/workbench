@@ -26,12 +26,7 @@ import {
 } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { Fragment, useState, type ReactNode } from "react";
-import {
-  holdRecentRows,
-  recentRows,
-  type RecentArrangement,
-  type RecentRow,
-} from "./history-rows";
+import { holdRecentRows, recentRows, type RecentArrangement, type RecentRow } from "./history-rows";
 
 /** Every row is this tall: a title and up to two lines, so words that change never move a row. */
 const ROW_HEIGHT = 72;
@@ -76,24 +71,18 @@ const Title = ({ children }: { children: ReactNode }) => (
  * "reading progress". `counted` gives the count alone ("52 books"), and
  * `plain` leaves out "changed", where the row already says it.
  */
-function bare(
-  item: SyncHistoryItem,
-  form: "phrase" | "counted" | "plain" = "phrase",
-): string {
+function bare(item: SyncHistoryItem, form: "phrase" | "counted" | "plain" = "phrase"): string {
   const noun = item.count === 1 ? item.one : item.other;
   const count = item.count.toLocaleString();
   if (item.mass)
-    return item.verb === "removed" && form !== "counted"
-      ? `${item.one} removed`
-      : item.one;
+    return item.verb === "removed" && form !== "counted" ? `${item.one} removed` : item.one;
   if (form === "counted" || (form === "plain" && item.verb === "changed"))
     return `${count} ${noun}`;
   if (item.kind === "book") return `${count} ${noun} ${item.verb}`;
   return `${count} ${item.verb === "added" ? "new" : item.verb} ${noun}`;
 }
 
-const upperFirst = (words: string) =>
-  words.charAt(0).toUpperCase() + words.slice(1);
+const upperFirst = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
 /** "a, b and c" */
 function list(parts: readonly string[]): string {
@@ -153,15 +142,11 @@ export function GroupItems({
   counted?: boolean;
   capital?: boolean;
 }) {
-  if (counted)
-    return <>{items.map((item) => bare(item, "counted")).join(" · ")}</>;
+  if (counted) return <>{items.map((item) => bare(item, "counted")).join(" · ")}</>;
   const first = items[0]?.containers[0];
   const shared =
     first &&
-    items.every(
-      (item) =>
-        item.containers.length === 1 && item.containers[0]!.id === first.id,
-    )
+    items.every((item) => item.containers.length === 1 && item.containers[0]!.id === first.id)
       ? first
       : null;
   if (!shared)
@@ -176,9 +161,7 @@ export function GroupItems({
       </>
     );
   const book = items.find((item) => item.kind === "book");
-  const rest = list(
-    items.filter((item) => item !== book).map((item) => bare(item)),
-  );
+  const rest = list(items.filter((item) => item !== book).map((item) => bare(item)));
   if (book)
     return (
       <>
@@ -227,8 +210,7 @@ function groupWords(group: SyncHistoryGroup, names: DeviceNamer): RowWords {
           <GroupItems items={group.items} />
           {group.keptLocal > 0 &&
             ` · ${group.keptLocal} kept your newer ${group.keptLocal === 1 ? "edit" : "edits"} here`}
-          {late &&
-            ` · arrived ${dayLabel(group.seenTo).toLowerCase()} ${time(group.seenTo)}`}
+          {late && ` · arrived ${dayLabel(group.seenTo).toLowerCase()} ${time(group.seenTo)}`}
         </>
       ),
     };
@@ -243,18 +225,15 @@ function groupWords(group: SyncHistoryGroup, names: DeviceNamer): RowWords {
   if (group.direction === "restored") {
     const devices = group.devices ?? [];
     const from =
-      devices.length === 1
-        ? names.name(devices[0]!.deviceId)
-        : `${devices.length} devices`;
+      devices.length === 1 ? names.name(devices[0]!.deviceId) : `${devices.length} devices`;
     return {
       icon: <CloudDownload className="size-[18px]" strokeWidth={1.7} />,
       title: "Restored your library",
       when,
       detail: (
         <>
-          {group.changes.toLocaleString()}{" "}
-          {group.changes === 1 ? "change" : "changes"} from {from} ·{" "}
-          <GroupItems items={group.items} counted capital={false} />
+          {group.changes.toLocaleString()} {group.changes === 1 ? "change" : "changes"} from {from}{" "}
+          · <GroupItems items={group.items} counted capital={false} />
         </>
       ),
     };
@@ -265,10 +244,7 @@ function groupWords(group: SyncHistoryGroup, names: DeviceNamer): RowWords {
       failure.kind === "network" ? (
         <CloudOff className="size-[18px]" strokeWidth={1.7} />
       ) : (
-        <CircleAlert
-          className={cn("size-[18px]", WARN_ICON)}
-          strokeWidth={1.8}
-        />
+        <CircleAlert className={cn("size-[18px]", WARN_ICON)} strokeWidth={1.8} />
       ),
     title: FAILURE_WORDS[failure.kind],
     when,
@@ -276,8 +252,7 @@ function groupWords(group: SyncHistoryGroup, names: DeviceNamer): RowWords {
       <>
         {failure.tries} {failure.tries === 1 ? "try" : "tries"}
         {failure.status !== undefined && ` · HTTP ${failure.status}`}
-        {failure.recoveredAt !== undefined &&
-          ` · synced again ${time(failure.recoveredAt)}`}
+        {failure.recoveredAt !== undefined && ` · synced again ${time(failure.recoveredAt)}`}
       </>
     ),
   };
@@ -289,17 +264,13 @@ function rowWords(row: RecentRow, names: DeviceNamer): RowWords {
     return {
       icon: <Clock className="size-[18px]" strokeWidth={1.7} />,
       title: row.gone ? "Sent" : "Waiting on this device",
-      when: row.gone
-        ? time(row.waiting.since)
-        : `since ${time(row.waiting.since)}`,
+      when: row.gone ? time(row.waiting.since) : `since ${time(row.waiting.since)}`,
       detail: <GroupItems items={row.waiting.items} />,
     };
   const { lost } = row;
   const winner = names.name(lost.winner.deviceId);
   return {
-    icon: (
-      <CircleAlert className={cn("size-[18px]", WARN_ICON)} strokeWidth={1.8} />
-    ),
+    icon: <CircleAlert className={cn("size-[18px]", WARN_ICON)} strokeWidth={1.8} />,
     title: "Lost to a newer edit",
     when: time(lost.at),
     warn: true,
@@ -334,9 +305,7 @@ function Row({ row, names }: { row: RecentRow; names: DeviceNamer }) {
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
-          <span className="min-w-0 flex-1 truncate text-[14px] text-foreground">
-            {words.title}
-          </span>
+          <span className="min-w-0 flex-1 truncate text-[14px] text-foreground">{words.title}</span>
           <span className="shrink-0 font-numeric text-[12px] text-muted-foreground tabular-nums">
             {words.when}
           </span>
@@ -358,8 +327,7 @@ function Row({ row, names }: { row: RecentRow; names: DeviceNamer }) {
 function dayOf(row: RecentRow, arrange: RecentArrangement): string | null {
   if (arrange === "devices") return null;
   if (row.type === "group") return dayLabel(row.group.to);
-  if (row.type === "lost" && arrange === "timeline")
-    return dayLabel(row.lost.at);
+  if (row.type === "lost" && arrange === "timeline") return dayLabel(row.lost.at);
   return null;
 }
 
@@ -402,27 +370,18 @@ export function RecentHistory({
           <AnimatePresence initial={false}>
             {rows.flatMap((row, index) => {
               const day = dayOf(row, arrange);
-              const previous =
-                index > 0 ? dayOf(rows[index - 1]!, arrange) : null;
+              const previous = index > 0 ? dayOf(rows[index - 1]!, arrange) : null;
               const parts = [];
               if (day && day !== previous)
                 parts.push(
-                  <Collapse
-                    key={`day:${row.id}`}
-                    height={DAY_HEIGHT}
-                    className="ba-sheet-heading"
-                  >
+                  <Collapse key={`day:${row.id}`} height={DAY_HEIGHT} className="ba-sheet-heading">
                     <h4 className="flex h-[26px] items-end pb-0.5 text-[12px] font-medium text-muted-foreground">
                       {day}
                     </h4>
                   </Collapse>,
                 );
               parts.push(
-                <Collapse
-                  key={row.id}
-                  height={ROW_HEIGHT}
-                  className="ba-sheet-row"
-                >
+                <Collapse key={row.id} height={ROW_HEIGHT} className="ba-sheet-row">
                   <Row row={row} names={names} />
                 </Collapse>,
               );
@@ -432,9 +391,8 @@ export function RecentHistory({
         </div>
       )}
       <p className="mt-3 text-[11.5px] leading-snug text-muted-foreground">
-        Times come from each device's clock and can be a few minutes off.
-        Several edits to one item show as one change, and other devices' changes
-        show once this device syncs.
+        Times come from each device's clock and can be a few minutes off. Several edits to one item
+        show as one change, and other devices' changes show once this device syncs.
       </p>
     </section>
   );

@@ -1,14 +1,6 @@
 import type { SVGProps } from "react";
 
-type Mark =
-  | "reader"
-  | "pointer"
-  | "book"
-  | "quotes"
-  | "time"
-  | "sun"
-  | "moon"
-  | "half";
+type Mark = "reader" | "pointer" | "book" | "quotes" | "time" | "sun" | "moon" | "half";
 
 /** Roman silhouettes for small controls, engraved details at display sizes.
  * Colour is a second ink, so the outline still works in monochrome. */
@@ -17,14 +9,9 @@ export function PrinterMark({
   selected = false,
   ...props
 }: SVGProps<SVGSVGElement> & { mark: Mark; selected?: boolean }) {
-  const accent = (ink: string) =>
-    selected ? `var(--${ink}-line)` : "currentColor";
+  const accent = (ink: string) => (selected ? `var(--${ink}-line)` : "currentColor");
   const viewBox =
-    mark === "reader"
-      ? "58 58 284 284"
-      : mark === "pointer"
-        ? "0 23 100 57"
-        : "0 0 100 100";
+    mark === "reader" ? "58 58 284 284" : mark === "pointer" ? "0 23 100 57" : "0 0 100 100";
   return (
     <svg aria-hidden="true" viewBox={viewBox} fill="currentColor" {...props}>
       {mark === "reader" && (
@@ -49,10 +36,7 @@ export function PrinterMark({
       {mark === "book" && (
         <>
           <path d="M4 25H10V74Q30 70 50 84Q70 70 90 74V25H96V82Q70 78 50 88Q30 78 4 82Z" />
-          <path
-            fill={accent("yellow")}
-            d="M15 15C30 13 41 18 47 25V77Q34 66 15 68Z"
-          />
+          <path fill={accent("yellow")} d="M15 15C30 13 41 18 47 25V77Q34 66 15 68Z" />
           <path d="M85 15C70 13 59 18 53 25V77Q66 66 85 68Z" />
         </>
       )}
@@ -71,10 +55,7 @@ export function PrinterMark({
             fillRule="evenodd"
             d="M17 7H83V13H17ZM17 87H83V93H17ZM24 17H76C76 33 68 40 55 50C68 60 76 67 76 83H24C24 67 32 60 45 50C32 40 24 33 24 17ZM30 22C32 34 40 40 50 47C60 40 68 34 70 22ZM30 78H70C68 65 59 60 50 53C41 60 32 65 30 78Z"
           />
-          <path
-            fill={accent("blue")}
-            d="M35 30H65L50 44ZM28 79Q42 73 50 64Q58 73 72 79Z"
-          />
+          <path fill={accent("blue")} d="M35 30H65L50 44ZM28 79Q42 73 50 64Q58 73 72 79Z" />
         </>
       )}
       {mark === "sun" && (
@@ -83,11 +64,7 @@ export function PrinterMark({
             <path
               key={i}
               transform={`rotate(${i * 22.5} 50 50)`}
-              d={
-                i % 2
-                  ? "M48 20 49 11H51L52 20Z"
-                  : "M46 19Q49 11 49 3H51Q51 11 54 19Z"
-              }
+              d={i % 2 ? "M48 20 49 11H51L52 20Z" : "M46 19Q49 11 49 3H51Q51 11 54 19Z"}
             />
           ))}
           <circle cx="50" cy="50" r="24" fill={accent("yellow")} />

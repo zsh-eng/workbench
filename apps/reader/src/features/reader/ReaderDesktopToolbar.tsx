@@ -30,9 +30,7 @@ export function ReaderDesktopToolbar({
           title={bookTitle}
           className={cn(
             "min-w-0 truncate px-4 font-serif text-[16px] text-muted-foreground italic",
-            accessory
-              ? "text-left @min-[1024px]/desktop-chrome:text-center"
-              : "text-center",
+            accessory ? "text-left @min-[1024px]/desktop-chrome:text-center" : "text-center",
           )}
         >
           {bookTitle}

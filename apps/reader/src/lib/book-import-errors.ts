@@ -60,9 +60,7 @@ function technicalMessage(failure: BookImportFailure, cause: unknown) {
 function plainMessage(error: Error): string {
   const issues = (error as { issues?: unknown }).issues;
   if (!Array.isArray(issues)) return error.message;
-  return issues
-    .map((issue: { message?: unknown }) => String(issue.message))
-    .join("; ");
+  return issues.map((issue: { message?: unknown }) => String(issue.message)).join("; ");
 }
 
 /**
@@ -110,8 +108,7 @@ const NOT_EPUB: Record<NotEpubFormat, string> = {
   kindle: "It’s a Kindle book (MOBI or AZW) renamed to .epub.",
   zip: "It’s a ZIP archive, but not an EPUB.",
   name: "Its name doesn’t end in .epub.",
-  unknown:
-    "Its name ends in .epub, but it’s another kind of file, such as a PDF, MOBI or AZW.",
+  unknown: "Its name ends in .epub, but it’s another kind of file, such as a PDF, MOBI or AZW.",
 };
 
 export function describeImportError(error: BookImportError): ImportErrorCopy {
@@ -176,10 +173,7 @@ export function describeImportError(error: BookImportError): ImportErrorCopy {
 }
 
 /** The technical account behind Copy details. */
-export function importErrorDetails(
-  error: BookImportError,
-  fileName: string,
-): string {
+export function importErrorDetails(error: BookImportError, fileName: string): string {
   const cause = error.cause;
   const trace =
     cause instanceof Error
@@ -188,7 +182,9 @@ export function importErrorDetails(
         : cause.stack?.includes(cause.message)
           ? cause.stack
           : `${cause.name}: ${cause.message}\n${cause.stack ?? ""}`
-      : typeof cause === "string" ? cause : error.message;
+      : typeof cause === "string"
+        ? cause
+        : error.message;
   return [
     `File: ${fileName}`,
     `Problem: ${error.message}`,

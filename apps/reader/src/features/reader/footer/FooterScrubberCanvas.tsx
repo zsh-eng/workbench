@@ -1,11 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef } from "react";
 
 interface FooterScrubberCanvasProps {
   currentPage: number;
@@ -85,11 +78,7 @@ interface CanvasColors {
 function toCanvasColor(value: string, fallback: string): string {
   const trimmed = value.trim();
   if (!trimmed) return fallback;
-  if (
-    /^(#|rgb\(|rgba\(|hsl\(|hsla\(|oklch\(|oklab\(|lch\(|lab\(|color\()/i.test(
-      trimmed,
-    )
-  ) {
+  if (/^(#|rgb\(|rgba\(|hsl\(|hsla\(|oklch\(|oklab\(|lch\(|lab\(|color\()/i.test(trimmed)) {
     return trimmed;
   }
   // Support raw HSL channel tokens like "0 0% 5%".
@@ -99,17 +88,10 @@ function toCanvasColor(value: string, fallback: string): string {
 function resolveColors(el: HTMLElement): CanvasColors {
   const style = getComputedStyle(el);
   return {
-    fg: toCanvasColor(
-      style.getPropertyValue("--foreground"),
-      "oklch(0.145 0 0)",
-    ),
-    mutedFg: toCanvasColor(
-      style.getPropertyValue("--muted-foreground"),
-      "oklch(0.556 0 0)",
-    ),
+    fg: toCanvasColor(style.getPropertyValue("--foreground"), "oklch(0.145 0 0)"),
+    mutedFg: toCanvasColor(style.getPropertyValue("--muted-foreground"), "oklch(0.556 0 0)"),
     uiFont:
-      style.getPropertyValue("--font-sans").trim() ||
-      '"DM Sans", "Inter", system-ui, sans-serif',
+      style.getPropertyValue("--font-sans").trim() || '"DM Sans", "Inter", system-ui, sans-serif',
   };
 }
 
@@ -168,8 +150,7 @@ function drawCanvas(
 
     // Edge fade
     const distFromEdge = Math.min(x, W - x);
-    const edgeAlpha =
-      distFromEdge >= FADE_ZONE ? 1 : smoothstep(0, FADE_ZONE, distFromEdge);
+    const edgeAlpha = distFromEdge >= FADE_ZONE ? 1 : smoothstep(0, FADE_ZONE, distFromEdge);
     if (edgeAlpha <= 0) continue;
 
     // Tick type
@@ -228,12 +209,7 @@ function drawCanvas(
     }
   }
 
-  const strokeBatch = (
-    coords: number[],
-    alpha: number,
-    strokeStyle: string,
-    lineWidth: number,
-  ) => {
+  const strokeBatch = (coords: number[], alpha: number, strokeStyle: string, lineWidth: number) => {
     if (coords.length === 0) return;
     ctx.globalAlpha = alpha;
     ctx.strokeStyle = strokeStyle;
@@ -316,11 +292,7 @@ export function FooterScrubberCanvas({
     const canvas = canvasRef.current;
     if (!canvas) return;
     if (!colorsRef.current) colorsRef.current = resolveColors(canvas);
-    if (
-      !sizeRef.current ||
-      sizeRef.current.width === 0 ||
-      sizeRef.current.height === 0
-    ) {
+    if (!sizeRef.current || sizeRef.current.width === 0 || sizeRef.current.height === 0) {
       sizeRef.current = {
         width: canvas.offsetWidth,
         height: canvas.offsetHeight,
@@ -366,10 +338,7 @@ export function FooterScrubberCanvas({
         Math.min(totalPages, displayPageRef.current + velocity * dt),
       );
       redraw();
-      if (
-        Math.abs(target - displayPageRef.current) > 0.005 ||
-        Math.abs(velocity) > 0.05
-      ) {
+      if (Math.abs(target - displayPageRef.current) > 0.005 || Math.abs(velocity) > 0.05) {
         rafRef.current = requestAnimationFrame(tick);
       } else {
         displayPageRef.current = target;
@@ -433,8 +402,7 @@ export function FooterScrubberCanvas({
 
   function startMomentum(initialVelocity: number) {
     let vel =
-      Math.sign(initialVelocity) *
-      Math.min(Math.abs(initialVelocity), MOMENTUM_MAX_VELOCITY);
+      Math.sign(initialVelocity) * Math.min(Math.abs(initialVelocity), MOMENTUM_MAX_VELOCITY);
     let lastTime: number | null = null;
 
     isMomentumRef.current = true;
@@ -470,11 +438,8 @@ export function FooterScrubberCanvas({
       // Because we stop exactly at the integer we just crossed, no snap is needed —
       // the playhead is already on a tick. This is the user's natural deceleration
       // rather than a pre-computed target with an adjusted velocity.
-      const firstTickAhead =
-        vel > 0 ? Math.floor(prevPage) + 1 : Math.ceil(prevPage) - 1;
-      const crossedTick = (
-        vel > 0 ? rawNext >= firstTickAhead : rawNext <= firstTickAhead
-      )
+      const firstTickAhead = vel > 0 ? Math.floor(prevPage) + 1 : Math.ceil(prevPage) - 1;
+      const crossedTick = (vel > 0 ? rawNext >= firstTickAhead : rawNext <= firstTickAhead)
         ? firstTickAhead
         : null;
 
@@ -519,15 +484,10 @@ export function FooterScrubberCanvas({
     // Track history for velocity; keep only the last 80ms
     dragHistoryRef.current.push({ x: e.clientX, t: now });
     const cutoff = now - 80;
-    dragHistoryRef.current = dragHistoryRef.current.filter(
-      (h) => h.t >= cutoff,
-    );
+    dragHistoryRef.current = dragHistoryRef.current.filter((h) => h.t >= cutoff);
 
     const dx = e.clientX - dragStartXRef.current;
-    const page = Math.max(
-      1,
-      Math.min(totalPages, dragStartPageRef.current - dx / TICK_SPACING),
-    );
+    const page = Math.max(1, Math.min(totalPages, dragStartPageRef.current - dx / TICK_SPACING));
     displayPageRef.current = page;
     redraw();
     emitPreviewIfChanged(page);
@@ -579,42 +539,40 @@ export function FooterScrubberCanvas({
 
   return (
     <div className="relative rounded-lg focus-within:outline-2 focus-within:outline-ring">
-    <canvas
-      aria-hidden="true"
-      ref={canvasRef}
-      className={
-        readOnly ? "block w-full" : "block w-full cursor-ew-resize touch-none"
-      }
-      style={{ height: 56 }}
-      onPointerDown={readOnly ? undefined : handlePointerDown}
-      onPointerMove={readOnly ? undefined : handlePointerMove}
-      onPointerUp={readOnly ? undefined : handlePointerUp}
-      onPointerCancel={readOnly ? undefined : handlePointerCancel}
-    />
-    {!readOnly && (
-      <input
-        type="range"
-        className="sr-only"
-        aria-label="Reading page"
-        aria-valuetext={`Page ${currentPage} of ${totalPages}`}
-        step={pageStep}
-        min={1}
-        max={Math.max(1, totalPages)}
-        value={currentPage}
-        onKeyDown={(event) => event.stopPropagation()}
-        onChange={(event) => {
-          // Keyboard and assistive input interrupt any pointer momentum.
-          cancelAnimationFrame(rafRef.current);
-          cancelAnimationFrame(momentumRafRef.current);
-          isMomentumRef.current = false;
-          isDraggingRef.current = false;
-          const page = Number(event.target.value);
-          displayPageRef.current = page;
-          redraw();
-          onScrubCommit(page);
-        }}
+      <canvas
+        aria-hidden="true"
+        ref={canvasRef}
+        className={readOnly ? "block w-full" : "block w-full cursor-ew-resize touch-none"}
+        style={{ height: 56 }}
+        onPointerDown={readOnly ? undefined : handlePointerDown}
+        onPointerMove={readOnly ? undefined : handlePointerMove}
+        onPointerUp={readOnly ? undefined : handlePointerUp}
+        onPointerCancel={readOnly ? undefined : handlePointerCancel}
       />
-    )}
+      {!readOnly && (
+        <input
+          type="range"
+          className="sr-only"
+          aria-label="Reading page"
+          aria-valuetext={`Page ${currentPage} of ${totalPages}`}
+          step={pageStep}
+          min={1}
+          max={Math.max(1, totalPages)}
+          value={currentPage}
+          onKeyDown={(event) => event.stopPropagation()}
+          onChange={(event) => {
+            // Keyboard and assistive input interrupt any pointer momentum.
+            cancelAnimationFrame(rafRef.current);
+            cancelAnimationFrame(momentumRafRef.current);
+            isMomentumRef.current = false;
+            isDraggingRef.current = false;
+            const page = Number(event.target.value);
+            displayPageRef.current = page;
+            redraw();
+            onScrubCommit(page);
+          }}
+        />
+      )}
     </div>
   );
 }

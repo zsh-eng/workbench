@@ -1,9 +1,6 @@
 import App from "@/App";
 import { MemorySyncServer } from "@/features/sync-lab/core/memory-server";
-import {
-  createSyncClientState,
-  writeSyncClientState,
-} from "@/lib/sync-v2/client-state";
+import { createSyncClientState, writeSyncClientState } from "@/lib/sync-v2/client-state";
 import { syncV2Db, syncV2SyncDb } from "@/lib/sync-v2/db";
 import { SCREENS, type FrameStage } from "../frames";
 import type { FrameStart } from "./boot";
@@ -49,10 +46,7 @@ export async function startFrame({
   });
 
   // This frame's library has been here all along: no restore to show.
-  writeSyncClientState(
-    { ...createSyncClientState(start.deviceId), bootstrapped: true },
-    storage,
-  );
+  writeSyncClientState({ ...createSyncClientState(start.deviceId), bootstrapped: true }, storage);
 
   const books = start.screen
     ? await loadFrameBooks(start, start.screen, start.state, start.data)
@@ -61,10 +55,7 @@ export async function startFrame({
   // Where the app opens: the screen's own address, or the specimen's.
   const route = !start.screen
     ? location.pathname + location.search
-    : SCREENS[start.screen].route.replace(
-        ":book",
-        books?.readerBookId ?? "elements-walden",
-      );
+    : SCREENS[start.screen].route.replace(":book", books?.readerBookId ?? "elements-walden");
   storage.setItem("sync-lab-location", route);
 
   return (

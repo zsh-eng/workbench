@@ -11,24 +11,16 @@ const workerOptions = [
 // SHARED_EXTRA_ORIGINS (comma-separated) adds app origins that the API
 // trusts, such as a production preview of an app.
 const apiPort = process.env.SHARED_API_PORT ?? "8792";
-const extraOrigins = (process.env.SHARED_EXTRA_ORIGINS ?? "")
-  .split(",")
-  .filter(Boolean);
+const extraOrigins = (process.env.SHARED_EXTRA_ORIGINS ?? "").split(",").filter(Boolean);
 const apps = [
   ["reader", "5175"],
   ["spaced2", "5180"],
   ["arctic/Browser", "5186"],
 ]
-  .filter(
-    ([app]) =>
-      !process.env.SHARED_APPS ||
-      process.env.SHARED_APPS.split(",").includes(app!),
-  )
+  .filter(([app]) => !process.env.SHARED_APPS || process.env.SHARED_APPS.split(",").includes(app!))
   .map(([app, port]) => [app!, process.env.SHARED_APP_PORT ?? port!]);
 const moved =
-  !!process.env.SHARED_API_PORT ||
-  !!process.env.SHARED_APP_PORT ||
-  extraOrigins.length > 0
+  !!process.env.SHARED_API_PORT || !!process.env.SHARED_APP_PORT || extraOrigins.length > 0
     ? [
         "--var",
         `BASE_URL:http://localhost:${apiPort}`,

@@ -8,8 +8,7 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 const server = vi.hoisted(() => {
   const state = {
     requests: 0,
-    answer: (): Promise<Response> =>
-      Promise.reject(new TypeError("Failed to fetch")),
+    answer: (): Promise<Response> => Promise.reject(new TypeError("Failed to fetch")),
   };
   globalThis.fetch = (() => {
     state.requests++;

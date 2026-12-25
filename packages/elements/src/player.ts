@@ -93,14 +93,10 @@ const MOSTLY_VISIBLE = 0.6;
 const MAX_FRAME_SECONDS = 0.05;
 const EPSILON = 1e-3;
 
-const clamp = (value: number, min: number, max: number) =>
-  Math.min(max, Math.max(min, value));
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 function prefersReducedMotion() {
-  return (
-    typeof matchMedia === "function" &&
-    matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 export function createDemoPlayer(options: DemoPlayerOptions = {}): DemoPlayer {
@@ -111,11 +107,8 @@ export function createDemoPlayer(options: DemoPlayerOptions = {}): DemoPlayer {
   const beats = [...(options.beats ?? [])].sort((a, b) => a.at - b.at);
   const reduced = prefersReducedMotion();
   const autoplay =
-    (options.autoplay ?? "visible") === "visible" &&
-    options.initialTime === undefined &&
-    !reduced;
-  const restingTime =
-    reduced && (options.reducedMotion ?? "end") === "end" ? end : start;
+    (options.autoplay ?? "visible") === "visible" && options.initialTime === undefined && !reduced;
+  const restingTime = reduced && (options.reducedMotion ?? "end") === "end" ? end : start;
 
   let time = clamp(options.initialTime ?? restingTime, start, end);
   let playing = false;
@@ -325,8 +318,7 @@ export function driveAnimations(
         continue;
       }
       animation.pause();
-      if ("time" in animation && typeof animation.time === "number")
-        animation.time = seconds;
+      if ("time" in animation && typeof animation.time === "number") animation.time = seconds;
       else animation.currentTime = seconds * 1000;
     }
   };
@@ -348,10 +340,7 @@ function detached(animation: Scrubbable) {
 /** Keyboard rules for a focused stage or scrubber. Returns true if handled. */
 export function handleDemoKey(
   player: DemoPlayer,
-  event: Pick<
-    KeyboardEvent,
-    "key" | "shiftKey" | "altKey" | "metaKey" | "ctrlKey"
-  >,
+  event: Pick<KeyboardEvent, "key" | "shiftKey" | "altKey" | "metaKey" | "ctrlKey">,
 ): boolean {
   if (event.altKey || event.metaKey || event.ctrlKey) return false;
   const { kind, start, end } = player.getState();

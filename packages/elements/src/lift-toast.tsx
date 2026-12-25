@@ -103,21 +103,13 @@ function subscribe(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
-const live = (key: number) =>
-  toasts.find((toast) => toast.key === key && !toast.leaving);
+const live = (key: number) => toasts.find((toast) => toast.key === key && !toast.leaving);
 
 /** Sends toasts on their way. An Undo offer still open ends here. */
-function leave(
-  which: (toast: Shown) => boolean,
-  how: "dismissed" | "replaced",
-) {
+function leave(which: (toast: Shown) => boolean, how: "dismissed" | "replaced") {
   const going = toasts.filter((toast) => !toast.leaving && which(toast));
   if (going.length === 0) return;
-  set(
-    toasts.map((toast) =>
-      going.includes(toast) ? { ...toast, leaving: how } : toast,
-    ),
-  );
+  set(toasts.map((toast) => (going.includes(toast) ? { ...toast, leaving: how } : toast)));
   for (const toast of going) toast.options.undo?.onEnd?.();
 }
 
@@ -151,9 +143,7 @@ export function showLiftToast(options: LiftToastOptions): LiftToast {
     // The whole toast is new, not a patch: what the last one had goes.
     set(
       toasts.map((toast) =>
-        toast === same
-          ? { ...toast, options, revision: toast.revision + 1 }
-          : toast,
+        toast === same ? { ...toast, options, revision: toast.revision + 1 } : toast,
       ),
     );
   } else {
@@ -214,10 +204,7 @@ function LiftToastView({ toast }: { toast: Shown }) {
       );
     } else {
       moves.push(
-        element.animate(
-          { opacity: [0, 1] },
-          { duration: 300, easing: EASE_IN_OUT, fill: "both" },
-        ),
+        element.animate({ opacity: [0, 1] }, { duration: 300, easing: EASE_IN_OUT, fill: "both" }),
       );
       // The pill's edge moves 4% of half its width.
       if (!reduced)
@@ -238,10 +225,7 @@ function LiftToastView({ toast }: { toast: Shown }) {
   const timed = !toast.leaving && !undo;
   useEffect(() => {
     if (!timed) return;
-    const timer = window.setTimeout(
-      () => leave((it) => it.key === key, "dismissed"),
-      duration,
-    );
+    const timer = window.setTimeout(() => leave((it) => it.key === key, "dismissed"), duration);
     return () => window.clearTimeout(timer);
   }, [key, revision, timed, duration]);
 
@@ -255,19 +239,14 @@ function LiftToastView({ toast }: { toast: Shown }) {
     const fade = replaced
       ? { duration: 300, easing: EASE_IN_OUT }
       : { duration: 250, easing: EASE_OUT };
-    const fading = element.animate(
-      { opacity: [from.opacity, "0"] },
-      { ...fade, fill: "both" },
-    );
+    const fading = element.animate({ opacity: [from.opacity, "0"] }, { ...fade, fill: "both" });
     if (!prefersReducedMotion())
       element.animate(
         {
           transform: [from.transform, replaced ? "scale(0.1)" : "scale(0.96)"],
         },
         {
-          ...(replaced
-            ? fade
-            : springTiming(SPRINGS.snappy, element.offsetWidth * 0.02)),
+          ...(replaced ? fade : springTiming(SPRINGS.snappy, element.offsetWidth * 0.02)),
           fill: "both",
         },
       );
@@ -286,8 +265,7 @@ function LiftToastView({ toast }: { toast: Shown }) {
     event.stopPropagation();
     if (toast.leaving) return;
     run();
-    if (closes && live(key)?.revision === revision)
-      leave((it) => it.key === key, "dismissed");
+    if (closes && live(key)?.revision === revision) leave((it) => it.key === key, "dismissed");
   };
   const button = undo
     ? {

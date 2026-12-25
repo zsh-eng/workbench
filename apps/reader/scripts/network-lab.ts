@@ -75,14 +75,12 @@ Bun.serve({
 
       // Deliberately signed out: this tool isolates startup, not real server sync.
       if (url.pathname === "/api/auth/get-session") return Response.json(null);
-      if (url.pathname.startsWith("/api/"))
-        return new Response("Not found", { status: 404 });
+      if (url.pathname.startsWith("/api/")) return new Response("Not found", { status: 404 });
       const filename = path.resolve(
         root,
         `.${decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname)}`,
       );
-      if (!filename.startsWith(`${root}/`))
-        return new Response("Not found", { status: 404 });
+      if (!filename.startsWith(`${root}/`)) return new Response("Not found", { status: 404 });
       let file = Bun.file(filename);
       if (!(await file.exists())) {
         if (!request.headers.get("accept")?.includes("text/html"))
@@ -103,22 +101,18 @@ Bun.serve({
   async fetch(request) {
     if (request.method === "POST") {
       // Only CLI/test clients may change rules; browsers cannot post cross-origin.
-      if (request.headers.has("origin"))
-        return new Response("Use curl", { status: 403 });
-      const next = await request.json().catch(() => null) as Rule | null;
+      if (request.headers.has("origin")) return new Response("Use curl", { status: 403 });
+      const next = (await request.json().catch(() => null)) as Rule | null;
       if (
         !next ||
         !Object.hasOwn(targets, next.target) ||
         !["pass", "hold", "delay", "fail"].includes(next.mode) ||
         (next.mode === "delay" &&
-          (!Number.isFinite(next.delayMs) ||
-            next.delayMs < 0 ||
-            next.delayMs > 120_000))
+          (!Number.isFinite(next.delayMs) || next.delayMs < 0 || next.delayMs > 120_000))
       ) {
-        return new Response(
-          "Expected target, mode, and delayMs (0–120000 for delay)",
-          { status: 400 },
-        );
+        return new Response("Expected target, mode, and delayMs (0–120000 for delay)", {
+          status: 400,
+        });
       }
       rule = {
         target: next.target,
@@ -131,6 +125,4 @@ Bun.serve({
     return Response.json({ rule, held: held.size, requests });
   },
 });
-console.log(
-  `Network lab: http://127.0.0.1:${port}; control/log: http://127.0.0.1:${port + 1}`,
-);
+console.log(`Network lab: http://127.0.0.1:${port}; control/log: http://127.0.0.1:${port + 1}`);

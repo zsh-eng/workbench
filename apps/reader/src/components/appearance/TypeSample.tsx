@@ -1,9 +1,6 @@
 import { getReadingFont } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
-import {
-  isJustifiedTextAlign,
-  type ReaderSettings,
-} from "@/types/reader.types";
+import { isJustifiedTextAlign, type ReaderSettings } from "@/types/reader.types";
 
 /** Alice's Adventures in Wonderland, chapter I (Lewis Carroll, 1865). */
 const SAMPLE_TITLE = "Down the Rabbit-Hole";

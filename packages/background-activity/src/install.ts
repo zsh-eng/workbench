@@ -24,7 +24,5 @@ export async function install(
       }
     }
   }
-  await Promise.all(
-    Array.from({ length: Math.min(entries.length, concurrency) }, run),
-  );
+  await Promise.all(Array.from({ length: Math.min(entries.length, concurrency) }, run));
 }

@@ -201,41 +201,30 @@ export async function pushSyncV2(
     return { results: [] };
   }
 
-  const { APPLY_SYNC_V2_BATCH_SQL, READ_SYNC_V2_BATCH_WINNERS_SQL } =
-    syncQueries(namespace !== undefined);
+  const { APPLY_SYNC_V2_BATCH_SQL, READ_SYNC_V2_BATCH_WINNERS_SQL } = syncQueries(
+    namespace !== undefined,
+  );
   const scope = namespace === undefined ? [userId] : [userId, namespace];
   const encodedChanges = JSON.stringify(changes);
-  const [acceptedResult, winnersResult] =
-    await database.batch<StoredSyncV2Record>([
-      database
-        .prepare(APPLY_SYNC_V2_BATCH_SQL)
-        .bind(...scope, deviceId, encodedChanges),
-      database
-        .prepare(READ_SYNC_V2_BATCH_WINNERS_SQL)
-        .bind(encodedChanges, ...scope),
-    ]);
+  const [acceptedResult, winnersResult] = await database.batch<StoredSyncV2Record>([
+    database.prepare(APPLY_SYNC_V2_BATCH_SQL).bind(...scope, deviceId, encodedChanges),
+    database.prepare(READ_SYNC_V2_BATCH_WINNERS_SQL).bind(encodedChanges, ...scope),
+  ]);
 
   if (acceptedResult === undefined || winnersResult === undefined) {
     throw new Error("D1 returned an incomplete sync push result");
   }
 
-  const acceptedKeys = new Set(
-    acceptedResult.results.map((record) => record.key),
-  );
+  const acceptedKeys = new Set(acceptedResult.results.map((record) => record.key));
   const winnersByKey = new Map(
-    winnersResult.results.map((record) => [
-      record.key,
-      decodeStoredSyncV2Record(record),
-    ]),
+    winnersResult.results.map((record) => [record.key, decodeStoredSyncV2Record(record)]),
   );
 
   return {
     results: changes.map((change) => {
       const winner = winnersByKey.get(change.key);
       if (winner === undefined) {
-        throw new Error(
-          `D1 did not return a winner for sync key ${change.key}`,
-        );
+        throw new Error(`D1 did not return a winner for sync key ${change.key}`);
       }
 
       return {
@@ -296,9 +285,7 @@ export async function pullSyncV2(
   const selected = result.results.filter(
     (row, index) =>
       index < limit &&
-      (!boundedBytes ||
-        index === 0 ||
-        row.cumulative_bytes! <= SYNC_STREAM_PAGE_BYTES),
+      (!boundedBytes || index === 0 || row.cumulative_bytes! <= SYNC_STREAM_PAGE_BYTES),
   );
   const hasMore = result.results.length > selected.length;
   const records = selected.map(decodeStoredSyncV2Record);

@@ -1,9 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import {
-  createSyncClientState,
-  openBrowserSyncProfile,
-  SyncScopeError,
-} from "@zsh-eng/local-sync";
+import { createSyncClientState, openBrowserSyncProfile, SyncScopeError } from "@zsh-eng/local-sync";
 
 const origin = "https://api.test";
 const scope = { origin, namespace: "reader", userId: "alice", epoch: "one" };
@@ -45,10 +41,7 @@ function device() {
 
 it("keeps a bound legacy library with its owner through sign-out, cursor loss and an A-B-A switch", () => {
   const { values, open } = device();
-  values.set(
-    "state",
-    JSON.stringify({ ...createSyncClientState("device"), scope }),
-  );
+  values.set("state", JSON.stringify({ ...createSyncClientState("device"), scope }));
   values.set("status", JSON.stringify({ user: { userId: "alice" } }));
   const alice = open(),
     sleeping = open();
@@ -73,11 +66,7 @@ it("keeps a bound legacy library with its owner through sign-out, cursor loss an
 });
 
 it("keeps unowned work local, and isolates a legacy library with conflicting ownership evidence", () => {
-  for (const status of [
-    null,
-    JSON.stringify({ user: { userId: "alice" } }),
-    "corrupt",
-  ]) {
+  for (const status of [null, JSON.stringify({ user: { userId: "alice" } }), "corrupt"]) {
     const { values, open } = device();
     values.set("state", JSON.stringify(createSyncClientState("device")));
     if (status) values.set("status", status);
@@ -103,10 +92,7 @@ it("starts as guest on expired legacy credentials and preserves the owner's data
   const { values, open } = device();
   const state = JSON.stringify({ ...createSyncClientState("device"), scope });
   values.set("state", state);
-  values.set(
-    "status",
-    JSON.stringify({ user: { userId: "alice" }, expired: true }),
-  );
+  values.set("status", JSON.stringify({ user: { userId: "alice" }, expired: true }));
   const guest = open();
   expect(guest.userId).toBeNull();
   expect(guest.usesLegacyStorage).toBe(false);

@@ -6,13 +6,7 @@ import { MonitorSmartphone } from "lucide-react";
  * A phone, a tablet or a laptop, drawn small enough to sit in a line of
  * text. A device Reader can't place (a Mac or an iPad) gets both.
  */
-export function DeviceGlyph({
-  type,
-  className,
-}: {
-  type: DeviceType | null;
-  className?: string;
-}) {
+export function DeviceGlyph({ type, className }: { type: DeviceType | null; className?: string }) {
   if (type === null)
     return (
       <MonitorSmartphone

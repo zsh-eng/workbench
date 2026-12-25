@@ -136,7 +136,7 @@ test("concurrent comments and clear reject stale requests without losing accepte
       mutation: { type: "add", note: { path: "same.ts", side: "new", line: 1, text } },
     });
   const competing = await Promise.all([add("First"), add("Second")]);
-  expect(competing.map((response) => response.status).sort((a,b)=>a-b)).toEqual([200, 409]);
+  expect(competing.map((response) => response.status).sort((a, b) => a - b)).toEqual([200, 409]);
   const accepted = await (await api(path)).json();
   expect(accepted.notes).toHaveLength(1);
   await add("Newer comment", 1);

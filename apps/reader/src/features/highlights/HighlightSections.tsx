@@ -107,14 +107,8 @@ function textStyle(element: HTMLElement): TextStyle {
   return {
     font: `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`,
     size,
-    lineHeight:
-      style.lineHeight === "normal"
-        ? size * 1.2
-        : Number.parseFloat(style.lineHeight),
-    letterSpacing:
-      style.letterSpacing === "normal"
-        ? 0
-        : Number.parseFloat(style.letterSpacing),
+    lineHeight: style.lineHeight === "normal" ? size * 1.2 : Number.parseFloat(style.lineHeight),
+    letterSpacing: style.letterSpacing === "normal" ? 0 : Number.parseFloat(style.letterSpacing),
     width: element.clientWidth,
   };
 }
@@ -134,10 +128,7 @@ function readMetrics(list: HTMLElement, probe: HTMLElement): Metrics | null {
     note: noteStyle,
     gap,
     base:
-      entry.getBoundingClientRect().height -
-      passageStyle.lineHeight -
-      noteStyle.lineHeight -
-      gap,
+      entry.getBoundingClientRect().height - passageStyle.lineHeight - noteStyle.lineHeight - gap,
   };
 }
 
@@ -156,10 +147,7 @@ const roughLines = (text: string, style: TextStyle) => {
   const perLine = Math.max(1, Math.floor(style.width / (style.size * 0.47)));
   return text
     .split("\n")
-    .reduce(
-      (count, line) => count + Math.max(1, Math.ceil(line.length / perLine)),
-      0,
-    );
+    .reduce((count, line) => count + Math.max(1, Math.ceil(line.length / perLine)), 0);
 };
 
 function entryHeight(
@@ -168,20 +156,15 @@ function entryHeight(
   count: (text: string, style: TextStyle) => number,
 ) {
   let height = metrics.base;
-  if (entry.passage)
-    height +=
-      count(entry.passage, metrics.passage) * metrics.passage.lineHeight;
+  if (entry.passage) height += count(entry.passage, metrics.passage) * metrics.passage.lineHeight;
   if (entry.note)
     height +=
-      count(entry.note, metrics.note) * metrics.note.lineHeight +
-      (entry.passage ? metrics.gap : 0);
+      count(entry.note, metrics.note) * metrics.note.lineHeight + (entry.passage ? metrics.gap : 0);
   return height;
 }
 
 const sameText = (known: Sized | undefined, entry: ListEntry) =>
-  known !== undefined &&
-  known.passage === entry.passage &&
-  known.note === entry.note;
+  known !== undefined && known.passage === entry.passage && known.note === entry.note;
 
 /** A section's head: the space above its entries, with the aside on a phone. */
 function measureSection(element: HTMLElement) {
@@ -191,9 +174,7 @@ function measureSection(element: HTMLElement) {
   const box = element.getBoundingClientRect();
   const columnBox = column.getBoundingClientRect();
   const asideBox = aside.getBoundingClientRect();
-  const beside =
-    asideBox.right <= columnBox.left + 0.5 ||
-    asideBox.left >= columnBox.right - 0.5;
+  const beside = asideBox.right <= columnBox.left + 0.5 || asideBox.left >= columnBox.right - 0.5;
   return {
     head: columnBox.top - box.top,
     aside: beside ? asideBox.height : 0,
@@ -221,9 +202,7 @@ function keepRow(model: Model, key: string, height: number) {
   if (row?.type !== "entry" || !height) return false;
   const item = model.sections[row.section]!.entries[row.entry]!;
   memory.measured.set(key, { height, passage: item.passage, note: item.note });
-  return (
-    Math.abs(height - (model.offsets[at! + 1]! - model.offsets[at!]!)) > 0.01
-  );
+  return Math.abs(height - (model.offsets[at! + 1]! - model.offsets[at!]!)) > 0.01;
 }
 
 /** Keeps a rendered section's head and aside; true when the model had others. */
@@ -240,8 +219,8 @@ function keepSection(model: Model, element: HTMLElement) {
   memory.typical.set(`${model.kind}:head:${order}`, sizes.head);
   memory.typical.set(`${model.kind}:aside`, sizes.aside);
   return (
-    Math.abs(sizes.head - (model.offsets[head + 1]! - model.offsets[head]!)) >
-      0.01 || Math.abs(sizes.aside - model.asides[at]!) > 0.01
+    Math.abs(sizes.head - (model.offsets[head + 1]! - model.offsets[head]!)) > 0.01 ||
+    Math.abs(sizes.aside - model.asides[at]!) > 0.01
   );
 }
 
@@ -321,9 +300,7 @@ export function HighlightSections<S extends ListSection>({
         entries = 0;
         height =
           memory.measured.get(row.key)?.height ??
-          memory.typical.get(
-            `${kind}:head:${row.section === 0 ? "first" : "next"}`,
-          ) ??
+          memory.typical.get(`${kind}:head:${row.section === 0 ? "first" : "next"}`) ??
           0;
       } else if (row.type === "entry") {
         const item = section.entries[row.entry]!;
@@ -366,8 +343,7 @@ export function HighlightSections<S extends ListSection>({
   useEffect(() => {
     if (!metrics || !model.rough) return;
     const run = (deadline?: IdleDeadline) => {
-      const until =
-        performance.now() + Math.min(8, deadline?.timeRemaining() ?? 8);
+      const until = performance.now() + Math.min(8, deadline?.timeRemaining() ?? 8);
       let done = 0;
       for (const row of rows) {
         if (row.type !== "entry") continue;
@@ -425,9 +401,7 @@ export function HighlightSections<S extends ListSection>({
   // The first row that starts in view, and how far the view is below its
   // top: negative when the view starts above it.
   const anchor = useRef<{ key: string; delta: number } | null>(null);
-  const list = useRef<{ restore(): void; place(sync: boolean): void } | null>(
-    null,
-  );
+  const list = useRef<{ restore(): void; place(sync: boolean): void } | null>(null);
 
   // Rows on screen report later changes, as when a cover or a font loads.
   const observer = useRef<ResizeObserver | null>(null);
@@ -438,9 +412,7 @@ export function HighlightSections<S extends ListSection>({
       const element = change.target as HTMLElement;
       const key = element.dataset.row;
       if (key) {
-        const height =
-          change.borderBoxSize[0]?.blockSize ??
-          element.getBoundingClientRect().height;
+        const height = change.borderBoxSize[0]?.blockSize ?? element.getBoundingClientRect().height;
         if (keepRow(model, key, height)) changed = true;
       } else {
         const section = element.closest<HTMLElement>("[data-section]");
@@ -474,8 +446,7 @@ export function HighlightSections<S extends ListSection>({
       if (aside) observer.current.observe(aside);
       return () => {
         if (aside) observer.current?.unobserve(aside);
-        if (onScreen.sections.get(key) === element)
-          onScreen.sections.delete(key);
+        if (onScreen.sections.get(key) === element) onScreen.sections.delete(key);
       };
     },
     [onResize, onScreen],
@@ -490,11 +461,7 @@ export function HighlightSections<S extends ListSection>({
     if (!list || !probeElement) return;
     const next = readMetrics(list, probeElement);
     if (!next) return;
-    if (
-      force ||
-      !memory.metrics ||
-      JSON.stringify(memory.metrics) !== JSON.stringify(next)
-    ) {
+    if (force || !memory.metrics || JSON.stringify(memory.metrics) !== JSON.stringify(next)) {
       // Heights were for the old width or fonts. Rows on screen measure again
       // before the next paint.
       memory.measured.clear();
@@ -536,11 +503,7 @@ export function HighlightSections<S extends ListSection>({
       if (!rows.length || !latest.current.metrics) return;
       let at = indexAt(offsets, y);
       // As in the browser's own anchoring, the first row that starts in view.
-      if (
-        offsets[at]! < y &&
-        at + 1 < rows.length &&
-        offsets[at + 1]! < y + window.innerHeight
-      )
+      if (offsets[at]! < y && at + 1 < rows.length && offsets[at + 1]! < y + window.innerHeight)
         at++;
       anchor.current = { key: rows[at]!.key, delta: y - offsets[at]! };
     };
@@ -553,8 +516,7 @@ export function HighlightSections<S extends ListSection>({
       const saved = anchor.current;
       const { offsets, index } = latest.current.model;
       const at = saved ? index.get(saved.key) : undefined;
-      if (Math.abs(window.scrollY - recorded) > 1 || !saved || at === undefined)
-        return record();
+      if (Math.abs(window.scrollY - recorded) > 1 || !saved || at === undefined) return record();
       const target = listTop() + offsets[at]! + saved.delta;
       if (Math.abs(window.scrollY - target) > 1)
         window.scrollTo({ top: target, behavior: "instant" });
@@ -579,7 +541,8 @@ export function HighlightSections<S extends ListSection>({
         range.end <= indexAt(offsets, y + height + 2 * OVERSCAN) + 1;
       if (!total || (fresh && covered(LEAD) && lean)) return;
       const next = {
-        y, height,
+        y,
+        height,
         start: indexAt(offsets, y - OVERSCAN),
         end: Math.min(total, indexAt(offsets, y + height + OVERSCAN) + 1),
         rows,
@@ -608,8 +571,7 @@ export function HighlightSections<S extends ListSection>({
     if (!metrics) return;
     let changed = false;
     for (const [key, element] of onScreen.rows)
-      if (keepRow(model, key, element.getBoundingClientRect().height))
-        changed = true;
+      if (keepRow(model, key, element.getBoundingClientRect().height)) changed = true;
     for (const element of onScreen.sections.values())
       if (keepSection(model, element)) changed = true;
     if (changed) {
@@ -642,18 +604,11 @@ export function HighlightSections<S extends ListSection>({
         aria-labelledby={heading(section)}
         className={cn(
           "relative",
-          at === 0
-            ? "pt-6 md:pt-10"
-            : divided
-              ? "pt-10 md:pt-14"
-              : "pt-8 md:pt-12",
+          at === 0 ? "pt-6 md:pt-10" : divided ? "pt-10 md:pt-14" : "pt-8 md:pt-12",
         )}
       >
         {at > 0 && divided && (
-          <div
-            aria-hidden="true"
-            className="mb-8 border-t border-border/60 md:mb-12"
-          />
+          <div aria-hidden="true" className="mb-8 border-t border-border/60 md:mb-12" />
         )}
         <div className={SECTION_GRID}>
           <div data-aside="" className="md:sticky md:top-8 md:self-start">
@@ -676,9 +631,7 @@ export function HighlightSections<S extends ListSection>({
     );
   }
   const above = firstSection < 0 ? 0 : offsets[bounds[firstSection]!.head]!;
-  const below =
-    offsets[count]! -
-    (lastSection < 0 ? 0 : offsets[bounds[lastSection]!.tail + 1]!);
+  const below = offsets[count]! - (lastSection < 0 ? 0 : offsets[bounds[lastSection]!.tail + 1]!);
 
   return (
     // The list is at least a screen tall, so that a filter which leaves few

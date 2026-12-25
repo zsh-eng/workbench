@@ -1,9 +1,4 @@
-import type {
-  PageFragment,
-  PageSlice,
-  TableSlice,
-  TextSlice,
-} from "@/lib/pagination-v2";
+import type { PageFragment, PageSlice, TableSlice, TextSlice } from "@/lib/pagination-v2";
 import {
   CONTENT_ANCHOR_BLOCK_ID_ATTR,
   CONTENT_ANCHOR_END_ATTR,
@@ -59,9 +54,7 @@ const NO_FLUSH_EDGES: FlushHighlightEdges = {
  * when two highlights split a word. Neither side gets a rounded cap there, so
  * the colours meet flush.
  */
-function getFlushHighlightEdges(
-  fragments: PageFragment[],
-): FlushHighlightEdges[] | null {
+function getFlushHighlightEdges(fragments: PageFragment[]): FlushHighlightEdges[] | null {
   if (fragments.length <= 1) return null;
   let edges: FlushHighlightEdges[] | null = null;
   for (let index = 0; index < fragments.length - 1; index++) {
@@ -94,7 +87,7 @@ function renderFragmentSequence(
   const nodes: ReactNode[] = [];
   const flushEdges = getFlushHighlightEdges(fragments);
 
-  for (let index = 0; index < fragments.length; ) {
+  for (let index = 0; index < fragments.length;) {
     const fragment = fragments[index];
     if (!fragment) break;
 
@@ -102,12 +95,7 @@ function renderFragmentSequence(
       const style = getStyle(fragment, index);
       if (fragment.leadingGap > 0) {
         nodes.push(
-          renderLeadingGap(
-            fragment,
-            fragments[index - 1],
-            `${keyPrefix}-gap-${index}`,
-            style,
-          ),
+          renderLeadingGap(fragment, fragments[index - 1], `${keyPrefix}-gap-${index}`, style),
         );
       }
       nodes.push(
@@ -144,12 +132,7 @@ function renderFragmentSequence(
       const style = getStyle(fragment, index);
       if (fragment.leadingGap > 0) {
         nodes.push(
-          renderLeadingGap(
-            fragment,
-            fragments[index - 1],
-            `${keyPrefix}-gap-${index}`,
-            style,
-          ),
+          renderLeadingGap(fragment, fragments[index - 1], `${keyPrefix}-gap-${index}`, style),
         );
       }
       nodes.push(
@@ -165,10 +148,7 @@ function renderFragmentSequence(
     }
 
     nodes.push(
-      <span
-        key={`${keyPrefix}-cluster-${index}`}
-        className="reader-inline-link-cluster"
-      >
+      <span key={`${keyPrefix}-cluster-${index}`} className="reader-inline-link-cluster">
         {group.flatMap((groupFragment, groupOffset) => {
           const fragIndex = index + groupOffset;
           const style = getStyle(groupFragment, fragIndex);
@@ -205,10 +185,7 @@ function wrapInHighlightMarks(
   if (!marks || marks.length === 0) return text;
 
   return marks.reduceRight<ReactNode>(
-    (
-      content: ReactNode,
-      mark: NonNullable<PageFragment["highlightMarks"]>[number],
-    ) => {
+    (content: ReactNode, mark: NonNullable<PageFragment["highlightMarks"]>[number]) => {
       return (
         <mark
           className="epub-highlight"
@@ -243,9 +220,7 @@ function getGapHighlightMarks(
 ): NonNullable<PageFragment["highlightMarks"]> {
   if (!fragment.highlightMarks || !previousFragment?.highlightMarks) return [];
 
-  const previousIds = new Set(
-    previousFragment.highlightMarks.map((mark) => mark.id),
-  );
+  const previousIds = new Set(previousFragment.highlightMarks.map((mark) => mark.id));
   return fragment.highlightMarks
     .filter((mark) => previousIds.has(mark.id))
     .map((mark) => ({
@@ -258,16 +233,12 @@ function getFragmentAnchorData(fragment: PageFragment) {
   return {
     ...(fragment.anchorStart
       ? {
-          [CONTENT_ANCHOR_START_ATTR]: serializeTextCursorOffset(
-            fragment.anchorStart,
-          ),
+          [CONTENT_ANCHOR_START_ATTR]: serializeTextCursorOffset(fragment.anchorStart),
         }
       : {}),
     ...(fragment.anchorEnd
       ? {
-          [CONTENT_ANCHOR_END_ATTR]: serializeTextCursorOffset(
-            fragment.anchorEnd,
-          ),
+          [CONTENT_ANCHOR_END_ATTR]: serializeTextCursorOffset(fragment.anchorEnd),
         }
       : {}),
   };
@@ -346,7 +317,8 @@ function getInlineFragmentClassName(fragment: PageFragment): string | undefined 
   let className = "";
   if (isLink) className = "reader-inline-link";
   if (isCode) className = className ? `${className} reader-inline-code` : "reader-inline-code";
-  if (isSup) className = className ? `${className} reader-inline-superscript` : "reader-inline-superscript";
+  if (isSup)
+    className = className ? `${className} reader-inline-superscript` : "reader-inline-superscript";
   if (isNoteRef) className = className ? `${className} reader-note-ref` : "reader-note-ref";
   return className;
 }
@@ -361,10 +333,7 @@ function renderLeadingGap(
 
   return (
     <span key={key} style={style}>
-      {wrapInHighlightMarks(
-        " ",
-        getGapHighlightMarks(fragment, previousFragment),
-      )}
+      {wrapInHighlightMarks(" ", getGapHighlightMarks(fragment, previousFragment))}
     </span>
   );
 }
@@ -376,22 +345,13 @@ function renderInlineFragment(
   flushEdges?: FlushHighlightEdges,
 ) {
   const className = getInlineFragmentClassName(fragment);
-  const content = wrapInHighlightMarks(
-    fragment.text,
-    fragment.highlightMarks,
-    flushEdges,
-  );
+  const content = wrapInHighlightMarks(fragment.text, fragment.highlightMarks, flushEdges);
   const anchorData = getFragmentAnchorData(fragment);
   const isSuperscript = fragment.inlineRole === "superscript";
   const isNoteRef = fragment.inlineRole === "note-ref";
-  const raisePx = isSuperscript
-    ? getInlineRaisePx(fragment.inlineRole, fragment.font)
-    : 0;
+  const raisePx = isSuperscript ? getInlineRaisePx(fragment.inlineRole, fragment.font) : 0;
   const noteRefMetrics = isNoteRef
-    ? getNoteRefMetrics(
-        fragment.font,
-        measureTextWidth(fragment.text, fragment.font),
-      )
+    ? getNoteRefMetrics(fragment.font, measureTextWidth(fragment.text, fragment.font))
     : null;
 
   if (fragment.link) {
@@ -440,19 +400,13 @@ function renderInlineFragment(
     : style;
 
   return (
-    <span
-      key={key}
-      style={spanStyle}
-      className={className}
-      {...anchorData}
-    >
+    <span key={key} style={spanStyle} className={className} {...anchorData}>
       {content}
     </span>
   );
 }
 
-const getFragmentStyle = (fragment: PageFragment) =>
-  getFragmentTypographyStyle(fragment.font);
+const getFragmentStyle = (fragment: PageFragment) => getFragmentTypographyStyle(fragment.font);
 
 /**
  * A text slice's lines: each a `nowrap` span, so the page keeps the worker's
@@ -469,8 +423,7 @@ function renderSliceLines(slice: TextSlice, key: string): ReactNode {
           data-reader-line=""
           data-reader-hyphen={line.addsHyphen ? "" : undefined}
           style={{
-            marginLeft:
-              line.indentPx !== undefined ? `${line.indentPx}px` : undefined,
+            marginLeft: line.indentPx !== undefined ? `${line.indentPx}px` : undefined,
             whiteSpace: "nowrap",
             ...(isJustified
               ? {
@@ -481,11 +434,7 @@ function renderSliceLines(slice: TextSlice, key: string): ReactNode {
               : {}),
           }}
         >
-          {renderFragmentSequence(
-            line.fragments,
-            `${key}-line-${lineIndex}`,
-            getFragmentStyle,
-          )}
+          {renderFragmentSequence(line.fragments, `${key}-line-${lineIndex}`, getFragmentStyle)}
         </span>
         {!isJustified && lineIndex < slice.lines.length - 1 ? <br /> : null}
       </Fragment>
@@ -515,8 +464,7 @@ function scrollTableByKey(event: KeyboardEvent<HTMLDivElement>) {
   const canScroll =
     event.key === "ArrowLeft"
       ? scrollLeft > 0
-      : event.key === "ArrowRight" &&
-        scrollLeft + clientWidth < scrollWidth - 1;
+      : event.key === "ArrowRight" && scrollLeft + clientWidth < scrollWidth - 1;
   if (canScroll) event.stopPropagation();
 }
 
@@ -570,9 +518,7 @@ function TableSliceView({
               data-reader-line-count={text.lines.length}
               data-reader-line-height={text.lineHeight}
               className="reader-table-cell-text"
-              {...(row.repeated
-                ? {}
-                : { [CONTENT_ANCHOR_BLOCK_ID_ATTR]: cell.slice.blockId })}
+              {...(row.repeated ? {} : { [CONTENT_ANCHOR_BLOCK_ID_ATTR]: cell.slice.blockId })}
               style={{
                 ...getSliceBaseTypographyStyle(text, baseFontSize),
                 lineHeight: `${text.lineHeight}px`,
@@ -619,14 +565,10 @@ function TableSliceView({
           ))}
         </colgroup>
         {headCount > 0 ? (
-          <thead>
-            {slice.rows.slice(0, headCount).map((row) => renderRow(row, true))}
-          </thead>
+          <thead>{slice.rows.slice(0, headCount).map((row) => renderRow(row, true))}</thead>
         ) : null}
         {headCount < slice.rows.length ? (
-          <tbody>
-            {slice.rows.slice(headCount).map((row) => renderRow(row, false))}
-          </tbody>
+          <tbody>{slice.rows.slice(headCount).map((row) => renderRow(row, false))}</tbody>
         ) : null}
       </table>
     </div>
@@ -676,21 +618,14 @@ export const PageSliceView = memo(function PageSliceView({
   }
 
   if (slice.type === "table") {
-    return (
-      <TableSliceView
-        slice={slice}
-        sliceIndex={sliceIndex}
-        baseFontSize={baseFontSize}
-      />
-    );
+    return <TableSliceView slice={slice} sliceIndex={sliceIndex} baseFontSize={baseFontSize} />;
   }
 
   const textAlign =
     slice.renderMode === "manual-justify"
       ? "left"
       : HEADING_TAGS.has(slice.tag) &&
-          (slice.textAlign === "justify" ||
-            slice.textAlign === "justify-knuth-plass")
+          (slice.textAlign === "justify" || slice.textAlign === "justify-knuth-plass")
         ? "left"
         : toCssTextAlign(slice.textAlign);
 
@@ -703,8 +638,7 @@ export const PageSliceView = memo(function PageSliceView({
       data-reader-line-height={slice.lineHeight}
       data-reader-expected-height={slice.lines.length * slice.lineHeight}
       className={cn("m-0 box-border text-foreground", {
-        "reader-blockquote":
-          slice.tag === "blockquote" && !slice.publisherStyle,
+        "reader-blockquote": slice.tag === "blockquote" && !slice.publisherStyle,
         "reader-figcaption": slice.tag === "figcaption",
       })}
       {...{ [CONTENT_ANCHOR_BLOCK_ID_ATTR]: slice.blockId }}
@@ -722,14 +656,8 @@ export const PageSliceView = memo(function PageSliceView({
         lineHeight: `${slice.lineHeight}px`,
         height: `${slice.lines.length * slice.lineHeight}px`,
         textAlign,
-        marginLeft:
-          slice.marginLeftPx !== undefined
-            ? `${slice.marginLeftPx}px`
-            : undefined,
-        marginRight:
-          slice.marginRightPx !== undefined
-            ? `${slice.marginRightPx}px`
-            : undefined,
+        marginLeft: slice.marginLeftPx !== undefined ? `${slice.marginLeftPx}px` : undefined,
+        marginRight: slice.marginRightPx !== undefined ? `${slice.marginRightPx}px` : undefined,
       }}
     >
       {renderSliceLines(slice, key)}

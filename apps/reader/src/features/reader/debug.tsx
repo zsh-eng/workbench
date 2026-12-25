@@ -33,14 +33,10 @@ export function ReaderDebug() {
   const { toast } = useToast();
 
   const [isPanelOpen, setIsPanelOpen] = useState(true);
-  const [paragraphSpacingFactor, setParagraphSpacingFactor] = useState(
-    DEFAULT_PARAGRAPH_SPACING,
-  );
+  const [paragraphSpacingFactor, setParagraphSpacingFactor] = useState(DEFAULT_PARAGRAPH_SPACING);
   const [spreadColumns, setSpreadColumns] = useState<1 | 2 | 3>(1);
   const [columnSpacingPx, setColumnSpacingPx] = useState(16);
-  const [loadedDump, setLoadedDump] = useState<ReaderPageDebugDump | null>(
-    null,
-  );
+  const [loadedDump, setLoadedDump] = useState<ReaderPageDebugDump | null>(null);
   const [measuredPreviewEnvironment, setMeasuredPreviewEnvironment] = useState<{
     key: string;
     environment: ReaderPageDebugDumpEnvironment;
@@ -49,8 +45,10 @@ export function ReaderDebug() {
   const stageContentRef = useRef<HTMLDivElement>(null);
   const { createHighlight } = useReaderHighlightActions(bookId);
 
-  const { viewport, setViewport, viewportAutoMode, setViewportAutoMode } =
-    useReaderViewport({ isMobile, isPanelOpen });
+  const { viewport, setViewport, viewportAutoMode, setViewportAutoMode } = useReaderViewport({
+    isMobile,
+    isPanelOpen,
+  });
 
   const {
     book,
@@ -181,8 +179,7 @@ export function ReaderDebug() {
     chapterEntries,
     chapterAccess,
     fontConfig: paginationConfig.fontConfig,
-    publisherBookStylingEnabled:
-      paginationConfig.publisherBookStylingEnabled ?? false,
+    publisherBookStylingEnabled: paginationConfig.publisherBookStylingEnabled ?? false,
     highlights: bookHighlights,
     onCreateHighlight: createHighlight,
   });
@@ -250,9 +247,7 @@ export function ReaderDebug() {
       }
 
       try {
-        await navigator.clipboard.writeText(
-          serializeReaderPageDebugDump(activeDebugDump),
-        );
+        await navigator.clipboard.writeText(serializeReaderPageDebugDump(activeDebugDump));
 
         toast({
           message: "Copied debug dump.",
@@ -274,8 +269,7 @@ export function ReaderDebug() {
   };
   const previewSpread = loadedDump?.renderedSpread ?? pagination.spread;
   const previewSpreadConfig = loadedDump?.spreadConfig ?? spreadConfig;
-  const previewPaginationConfig =
-    loadedDump?.paginationConfig ?? paginationConfig;
+  const previewPaginationConfig = loadedDump?.paginationConfig ?? paginationConfig;
   const previewLayout = loadedDump?.layout ?? {
     viewport,
     spreadColumns,
@@ -296,9 +290,7 @@ export function ReaderDebug() {
           >
             <ArrowLeft className="size-4" />
           </button>
-          <p className="flex-1 truncate text-center text-sm font-medium italic">
-            {book.title}
-          </p>
+          <p className="flex-1 truncate text-center text-sm font-medium italic">{book.title}</p>
           <button
             onClick={() => setIsPanelOpen((open) => !open)}
             className={cn(
@@ -329,8 +321,7 @@ export function ReaderDebug() {
               style={{
                 width: `${
                   previewLayout.viewport.width * previewSpreadConfig.columns +
-                  previewLayout.columnGapPx *
-                    (previewSpreadConfig.columns - 1) +
+                  previewLayout.columnGapPx * (previewSpreadConfig.columns - 1) +
                   previewLayout.paddingLeftPx +
                   previewLayout.paddingRightPx
                 }px`,
@@ -388,9 +379,7 @@ export function ReaderDebug() {
           creationCopyText={readSelectionCopyText}
           onCreateColorSelect={selectColor}
           onCreateClose={closeCreation}
-          activeHighlight={
-            annotationState.kind === "active" ? activeHighlight : null
-          }
+          activeHighlight={annotationState.kind === "active" ? activeHighlight : null}
           onEditClose={clearActiveHighlight}
           onCreateNoteSubmit={undefined}
         />

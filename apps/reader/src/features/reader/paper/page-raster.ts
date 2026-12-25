@@ -122,9 +122,7 @@ function tintedGrainPattern(
   const tile = tintedGrainTile(grain, pixelRatio);
   if (!tile) return null;
   const pattern = context.createPattern(tile, "repeat");
-  pattern?.setTransform(
-    new DOMMatrix().translate(offset[0], offset[1]).scale(1 / pixelRatio),
-  );
+  pattern?.setTransform(new DOMMatrix().translate(offset[0], offset[1]).scale(1 / pixelRatio));
   return pattern;
 }
 
@@ -139,10 +137,7 @@ function drawImageElement(
   const rect = image.getBoundingClientRect();
   let { left, top, width, height } = rect;
   if (style.objectFit === "contain") {
-    const scale = Math.min(
-      width / image.naturalWidth,
-      height / image.naturalHeight,
-    );
+    const scale = Math.min(width / image.naturalWidth, height / image.naturalHeight);
     const drawnWidth = image.naturalWidth * scale;
     const drawnHeight = image.naturalHeight * scale;
     left += (width - drawnWidth) / 2;
@@ -178,24 +173,13 @@ function drawBoxShadow(
   radii: [number, number, number, number],
 ): void {
   if (shadow === "none" || shadow.includes("inset")) return;
-  const colour = /^(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|#\w+)/.exec(
-    shadow.trim(),
-  )?.[0];
+  const colour = /^(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\)|#\w+)/.exec(shadow.trim())?.[0];
   if (!colour) return;
-  const [offsetX = 0, offsetY = 0] = shadow
-    .slice(colour.length)
-    .trim()
-    .split(/\s+/)
-    .map(px);
+  const [offsetX = 0, offsetY = 0] = shadow.slice(colour.length).trim().split(/\s+/).map(px);
   context.fillStyle = colour;
   roundedRect(
     context,
-    new DOMRect(
-      rect.left + offsetX,
-      rect.top + offsetY,
-      rect.width,
-      rect.height,
-    ),
+    new DOMRect(rect.left + offsetX, rect.top + offsetY, rect.width, rect.height),
     originX,
     originY,
     radii,
@@ -219,27 +203,15 @@ function drawBorders(
       px(style.borderBottomWidth),
     ],
     ["Left", 0, 0, px(style.borderLeftWidth), rect.height],
-    [
-      "Right",
-      rect.width - px(style.borderRightWidth),
-      0,
-      px(style.borderRightWidth),
-      rect.height,
-    ],
+    ["Right", rect.width - px(style.borderRightWidth), 0, px(style.borderRightWidth), rect.height],
   ] as const;
   for (const [side, x, y, width, height] of sides) {
     if (width <= 0 || height <= 0) continue;
-    if (style.getPropertyValue(`border-${side.toLowerCase()}-style`) === "none")
-      continue;
+    if (style.getPropertyValue(`border-${side.toLowerCase()}-style`) === "none") continue;
     const colour = style.getPropertyValue(`border-${side.toLowerCase()}-color`);
     if (isTransparent(colour)) continue;
     context.fillStyle = colour;
-    context.fillRect(
-      rect.left - originX + x,
-      rect.top - originY + y,
-      width,
-      height,
-    );
+    context.fillRect(rect.left - originX + x, rect.top - originY + y, width, height);
   }
 }
 
@@ -248,10 +220,7 @@ function drawBorders(
  * relative to the layer's box, so a layer moved off screen still paints
  * where its page sits.
  */
-export function rasterizePage(
-  layer: HTMLElement,
-  options: PageRasterOptions,
-): HTMLCanvasElement {
+export function rasterizePage(layer: HTMLElement, options: PageRasterOptions): HTMLCanvasElement {
   const { pixelRatio } = options;
   const origin = layer.getBoundingClientRect();
   const width = layer.offsetWidth;
@@ -293,9 +262,7 @@ function paintPage(
   const { pixelRatio, inkOnly = false } = options;
   context.scale(pixelRatio, pixelRatio);
   const inked = inkOnly ? null : layer.querySelector<HTMLCanvasElement>(INKED);
-  const marked = inkOnly
-    ? null
-    : layer.querySelector<HTMLCanvasElement>(MARKED);
+  const marked = inkOnly ? null : layer.querySelector<HTMLCanvasElement>(MARKED);
 
   // The page's own paper: the layer or the spread inside it.
   const paperElements = new Set<Element>();
@@ -340,16 +307,8 @@ function paintPage(
     const box = marked.getBoundingClientRect();
     context.save();
     context.globalCompositeOperation =
-      getComputedStyle(marked).mixBlendMode === "screen"
-        ? "screen"
-        : "multiply";
-    context.drawImage(
-      marked,
-      box.left - origin.left,
-      box.top - origin.top,
-      box.width,
-      box.height,
-    );
+      getComputedStyle(marked).mixBlendMode === "screen" ? "screen" : "multiply";
+    context.drawImage(marked, box.left - origin.left, box.top - origin.top, box.width, box.height);
     context.restore();
   }
 
@@ -365,25 +324,16 @@ function paintPage(
       const sample = context.measureText("Hg");
       entry = {
         ascent: sample.fontBoundingBoxAscent ?? sample.actualBoundingBoxAscent,
-        descent:
-          sample.fontBoundingBoxDescent ?? sample.actualBoundingBoxDescent,
+        descent: sample.fontBoundingBoxDescent ?? sample.actualBoundingBoxDescent,
       };
       metrics.set(font, entry);
     }
     return entry;
   };
 
-  const drawRun = (
-    text: string,
-    rect: DOMRect,
-    font: FontMetrics,
-    style: CSSStyleDeclaration,
-  ) => {
+  const drawRun = (text: string, rect: DOMRect, font: FontMetrics, style: CSSStyleDeclaration) => {
     const baseline =
-      rect.top -
-      origin.top +
-      (rect.height - (font.ascent + font.descent)) / 2 +
-      font.ascent;
+      rect.top - origin.top + (rect.height - (font.ascent + font.descent)) / 2 + font.ascent;
     context.fillText(text, rect.left - origin.left, baseline);
     if (inkOnly || !style.textDecorationLine.includes("underline")) return;
     const thickness = Math.max(1, px(style.textDecorationThickness) || 1);
@@ -392,12 +342,7 @@ function paintPage(
     if (isTransparent(colour)) return;
     const fill = context.fillStyle;
     context.fillStyle = colour;
-    context.fillRect(
-      rect.left - origin.left,
-      baseline + offset,
-      rect.width,
-      thickness,
-    );
+    context.fillRect(rect.left - origin.left, baseline + offset, rect.width, thickness);
     context.fillStyle = fill;
   };
 
@@ -417,13 +362,11 @@ function paintPage(
     context.font = font;
     context.fillStyle = style.color;
     if (supportsLetterSpacing) {
-      context.letterSpacing =
-        style.letterSpacing === "normal" ? "0px" : style.letterSpacing;
+      context.letterSpacing = style.letterSpacing === "normal" ? "0px" : style.letterSpacing;
     }
     range.selectNodeContents(node);
     const rects = range.getClientRects();
-    const spaced =
-      px(style.wordSpacing) !== 0 || style.textAlignLast === "justify";
+    const spaced = px(style.wordSpacing) !== 0 || style.textAlignLast === "justify";
     if (rects.length === 1 && !spaced) {
       drawRun(text, rects[0]!, fontMetrics, style);
       return;
@@ -438,18 +381,14 @@ function paintPage(
     }
   };
 
-  const walker = document.createTreeWalker(
-    layer,
-    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
-    {
-      acceptNode(node) {
-        if (node instanceof Element && node.matches(SKIPPED)) {
-          return NodeFilter.FILTER_REJECT;
-        }
-        return NodeFilter.FILTER_ACCEPT;
-      },
+  const walker = document.createTreeWalker(layer, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (node instanceof Element && node.matches(SKIPPED)) {
+        return NodeFilter.FILTER_REJECT;
+      }
+      return NodeFilter.FILTER_ACCEPT;
     },
-  );
+  });
 
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (node instanceof Text) {
@@ -491,15 +430,7 @@ function paintPage(
     ];
     for (const rect of node.getClientRects()) {
       if (rect.width === 0 || rect.height === 0) continue;
-      if (hasShadow)
-        drawBoxShadow(
-          context,
-          style.boxShadow,
-          rect,
-          origin.left,
-          origin.top,
-          radii,
-        );
+      if (hasShadow) drawBoxShadow(context, style.boxShadow, rect, origin.left, origin.top, radii);
       if (hasBackground) {
         context.fillStyle = background;
         roundedRect(context, rect, origin.left, origin.top, radii);
@@ -511,13 +442,7 @@ function paintPage(
 
   if (inked) {
     const box = inked.getBoundingClientRect();
-    context.drawImage(
-      inked,
-      box.left - origin.left,
-      box.top - origin.top,
-      box.width,
-      box.height,
-    );
+    context.drawImage(inked, box.left - origin.left, box.top - origin.top, box.width, box.height);
   }
   if (options.grain && inkInPaper && !inkOnly) {
     const grain = tintedGrainPattern(context, options.grain, pixelRatio);
@@ -554,11 +479,6 @@ export function cssColourToRgb(colour: string): [number, number, number] {
   context.fillStyle = "#fff";
   context.fillStyle = colour;
   context.fillRect(0, 0, 1, 1);
-  const [red = 255, green = 255, blue = 255] = context.getImageData(
-    0,
-    0,
-    1,
-    1,
-  ).data;
+  const [red = 255, green = 255, blue = 255] = context.getImageData(0, 0, 1, 1).data;
   return [red / 255, green / 255, blue / 255];
 }

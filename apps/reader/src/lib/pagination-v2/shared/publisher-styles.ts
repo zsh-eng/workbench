@@ -26,10 +26,7 @@ interface InheritedPublisherStyle {
 }
 
 export interface PublisherStyleResolver {
-  resolveTextStyle: (
-    element: Element,
-    tag: BlockTag,
-  ) => PublisherTextStyle | undefined;
+  resolveTextStyle: (element: Element, tag: BlockTag) => PublisherTextStyle | undefined;
   resolveInlineStyle: (element: Element) => PublisherInlineStyle | undefined;
 }
 
@@ -42,9 +39,7 @@ function parseNumberPrefix(value: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-function parseLengthToParts(
-  value: string | undefined,
-): PublisherLength | undefined {
+function parseLengthToParts(value: string | undefined): PublisherLength | undefined {
   const clean = cleanCssValue(value);
   if (!clean) return undefined;
   if (clean === "0") return { em: 0 };
@@ -86,10 +81,7 @@ function combineLengthParts(
   };
 }
 
-function parseFontScale(
-  value: string | undefined,
-  currentScale: number,
-): number | undefined {
+function parseFontScale(value: string | undefined, currentScale: number): number | undefined {
   const clean = cleanCssValue(value)?.toLowerCase();
   if (!clean) return undefined;
 
@@ -117,10 +109,7 @@ function parseFontScale(
   return undefined;
 }
 
-function parseLineHeightFactor(
-  value: string | undefined,
-  fontScale: number,
-): number | undefined {
+function parseLineHeightFactor(value: string | undefined, fontScale: number): number | undefined {
   const clean = cleanCssValue(value)?.toLowerCase();
   if (!clean || clean === "normal") return undefined;
 
@@ -150,9 +139,7 @@ function parseFontWeight(value: string | undefined): number | undefined {
   return Math.max(100, Math.min(900, numeric));
 }
 
-function parseFontStyle(
-  value: string | undefined,
-): PublisherTextStyle["fontStyle"] | undefined {
+function parseFontStyle(value: string | undefined): PublisherTextStyle["fontStyle"] | undefined {
   const clean = cleanCssValue(value)?.toLowerCase();
   if (!clean) return undefined;
   if (clean.startsWith("italic")) return "italic";
@@ -168,9 +155,7 @@ function parseDisplayBlock(value: string | undefined): boolean | undefined {
   return undefined;
 }
 
-function parseTextAlign(
-  value: string | undefined,
-): PublisherTextStyle["textAlign"] | undefined {
+function parseTextAlign(value: string | undefined): PublisherTextStyle["textAlign"] | undefined {
   const clean = cleanCssValue(value)?.toLowerCase();
   switch (clean) {
     case "left":
@@ -265,9 +250,7 @@ function resolveRole(element: Element, tag: BlockTag): PublisherBlockRole {
     return "comment";
   }
   if (hasClassFragment(element, /(note|footnote|endnote)/)) return "note";
-  if (
-    hasClassFragment(element, /(frontmatter|backmatter|copyright|dedication)/)
-  ) {
+  if (hasClassFragment(element, /(frontmatter|backmatter|copyright|dedication)/)) {
     return "frontBack";
   }
   return "body";
@@ -278,10 +261,7 @@ function applyInheritedDeclarations(
   declarations: Map<string, string>,
 ): InheritedPublisherStyle {
   const next = { ...inherited };
-  const fontScale = parseFontScale(
-    declarations.get("font-size"),
-    inherited.fontScale,
-  );
+  const fontScale = parseFontScale(declarations.get("font-size"), inherited.fontScale);
   if (fontScale !== undefined) next.fontScale = fontScale;
 
   const fontFamily = cleanCssValue(declarations.get("font-family"));
@@ -293,10 +273,7 @@ function applyInheritedDeclarations(
   const fontStyle = parseFontStyle(declarations.get("font-style"));
   if (fontStyle) next.fontStyle = fontStyle;
 
-  const lineHeightFactor = parseLineHeightFactor(
-    declarations.get("line-height"),
-    next.fontScale,
-  );
+  const lineHeightFactor = parseLineHeightFactor(declarations.get("line-height"), next.fontScale);
   if (lineHeightFactor !== undefined) {
     next.lineHeightFactor = lineHeightFactor;
   }
@@ -323,34 +300,18 @@ function getAncestorInsetCached(
   const cached = ancestorInsetCache.get(parent);
   if (cached) return cached;
 
-  const parentAncestors = getAncestorInsetCached(
-    parent,
-    getCascadedStyle,
-    ancestorInsetCache,
-  );
+  const parentAncestors = getAncestorInsetCached(parent, getCascadedStyle, ancestorInsetCache);
   const role = resolveRole(parent, parent.tagName.toLowerCase() as BlockTag);
   let result = parentAncestors;
   if (role !== "body" && role !== "list") {
     const declarations = getCascadedStyle(parent).declarations;
-    const leftMargin = parseLengthToParts(
-      getMarginDeclaration(declarations, "left"),
-    );
-    const leftPadding = parseLengthToParts(
-      getPaddingDeclaration(declarations, "left"),
-    );
-    const rightMargin = parseLengthToParts(
-      getMarginDeclaration(declarations, "right"),
-    );
-    const rightPadding = parseLengthToParts(
-      getPaddingDeclaration(declarations, "right"),
-    );
+    const leftMargin = parseLengthToParts(getMarginDeclaration(declarations, "left"));
+    const leftPadding = parseLengthToParts(getPaddingDeclaration(declarations, "left"));
+    const rightMargin = parseLengthToParts(getMarginDeclaration(declarations, "right"));
+    const rightPadding = parseLengthToParts(getPaddingDeclaration(declarations, "right"));
     result = {
       left: combineLengthParts(leftMargin, leftPadding, parentAncestors.left),
-      right: combineLengthParts(
-        rightMargin,
-        rightPadding,
-        parentAncestors.right,
-      ),
+      right: combineLengthParts(rightMargin, rightPadding, parentAncestors.right),
     };
   }
   ancestorInsetCache.set(parent, result);
@@ -366,18 +327,13 @@ function normalizePublisherStyle(style: PublisherTextStyle): PublisherTextStyle 
 
   return {
     ...style,
-    ...(style.fontFamily
-      ? { fontFamily: style.fontFamily.replace(/\s+/g, " ").trim() }
-      : {}),
+    ...(style.fontFamily ? { fontFamily: style.fontFamily.replace(/\s+/g, " ").trim() } : {}),
     ...(style.fontScale !== undefined
       ? { fontScale: Math.max(0.55, Math.min(4, style.fontScale)) }
       : {}),
     ...(style.lineHeightFactor !== undefined
       ? {
-          lineHeightFactor: Math.max(
-            0.85,
-            Math.min(2.4, style.lineHeightFactor),
-          ),
+          lineHeightFactor: Math.max(0.85, Math.min(2.4, style.lineHeightFactor)),
         }
       : {}),
     ...(textIndent ? { textIndent } : {}),
@@ -396,10 +352,7 @@ function normalizePublisherLength(
     normalized.em = Math.max(0, Math.min(limits.maxEm, length.em));
   }
   if (length.percent !== undefined) {
-    normalized.percent = Math.max(
-      0,
-      Math.min(limits.maxPercent, length.percent),
-    );
+    normalized.percent = Math.max(0, Math.min(limits.maxPercent, length.percent));
   }
 
   if (normalized.em === undefined && normalized.percent === undefined) {
@@ -408,9 +361,7 @@ function normalizePublisherLength(
   return normalized;
 }
 
-function normalizePublisherBox(
-  box: PublisherBox | undefined,
-): PublisherBox | undefined {
+function normalizePublisherBox(box: PublisherBox | undefined): PublisherBox | undefined {
   if (!box) return undefined;
 
   const before = normalizePublisherLength(box.before, {
@@ -439,23 +390,17 @@ function normalizePublisherBox(
   };
 }
 
-function normalizePublisherInlineStyle(
-  style: PublisherInlineStyle,
-): PublisherInlineStyle {
+function normalizePublisherInlineStyle(style: PublisherInlineStyle): PublisherInlineStyle {
   return {
     ...(style.fontFamily
       ? {
-          fontFamily: stripCssQuotes(style.fontFamily)
-            .replace(/\s+/g, " ")
-            .trim(),
+          fontFamily: stripCssQuotes(style.fontFamily).replace(/\s+/g, " ").trim(),
         }
       : {}),
     ...(style.fontScale !== undefined
       ? { fontScale: Math.max(0.55, Math.min(4, style.fontScale)) }
       : {}),
-    ...(style.fontWeight !== undefined
-      ? { fontWeight: style.fontWeight }
-      : {}),
+    ...(style.fontWeight !== undefined ? { fontWeight: style.fontWeight } : {}),
     ...(style.fontStyle ? { fontStyle: style.fontStyle } : {}),
     ...(style.displayBlock ? { displayBlock: true } : {}),
   };
@@ -528,44 +473,22 @@ export function createPublisherStyleResolver(
       const { inherited, targetDeclarations } = resolved;
 
       const role = resolveRole(element, tag);
-      const targetMarginLeft = parseLengthToParts(
-        getMarginDeclaration(targetDeclarations, "left"),
-      );
+      const targetMarginLeft = parseLengthToParts(getMarginDeclaration(targetDeclarations, "left"));
       const targetMarginRight = parseLengthToParts(
         getMarginDeclaration(targetDeclarations, "right"),
       );
-      const ancestorInset = getAncestorInsetCached(
-        element,
-        getCascadedStyle,
-        ancestorInsetCache,
-      );
-      const marginLeft = combineLengthParts(
-        targetMarginLeft,
-        ancestorInset.left,
-      );
-      const marginRight = combineLengthParts(
-        targetMarginRight,
-        ancestorInset.right,
-      );
-      const textIndent = parseLengthToParts(
-        targetDeclarations.get("text-indent"),
-      );
-      const marginBefore = parseLengthToParts(
-        getMarginDeclaration(targetDeclarations, "top"),
-      );
-      const marginAfter = parseLengthToParts(
-        getMarginDeclaration(targetDeclarations, "bottom"),
-      );
+      const ancestorInset = getAncestorInsetCached(element, getCascadedStyle, ancestorInsetCache);
+      const marginLeft = combineLengthParts(targetMarginLeft, ancestorInset.left);
+      const marginRight = combineLengthParts(targetMarginRight, ancestorInset.right);
+      const textIndent = parseLengthToParts(targetDeclarations.get("text-indent"));
+      const marginBefore = parseLengthToParts(getMarginDeclaration(targetDeclarations, "top"));
+      const marginAfter = parseLengthToParts(getMarginDeclaration(targetDeclarations, "bottom"));
 
       return normalizePublisherStyle({
         role,
-        ...(inherited.fontFamily
-          ? { fontFamily: stripCssQuotes(inherited.fontFamily) }
-          : {}),
+        ...(inherited.fontFamily ? { fontFamily: stripCssQuotes(inherited.fontFamily) } : {}),
         fontScale: inherited.fontScale,
-        ...(inherited.fontWeight !== undefined
-          ? { fontWeight: inherited.fontWeight }
-          : {}),
+        ...(inherited.fontWeight !== undefined ? { fontWeight: inherited.fontWeight } : {}),
         ...(inherited.fontStyle ? { fontStyle: inherited.fontStyle } : {}),
         ...(inherited.lineHeightFactor !== undefined
           ? { lineHeightFactor: inherited.lineHeightFactor }
@@ -592,13 +515,9 @@ export function createPublisherStyleResolver(
       return normalizePublisherInlineStyle({
         ...(inherited.fontFamily ? { fontFamily: inherited.fontFamily } : {}),
         fontScale: inherited.fontScale,
-        ...(inherited.fontWeight !== undefined
-          ? { fontWeight: inherited.fontWeight }
-          : {}),
+        ...(inherited.fontWeight !== undefined ? { fontWeight: inherited.fontWeight } : {}),
         ...(inherited.fontStyle ? { fontStyle: inherited.fontStyle } : {}),
-        ...(parseDisplayBlock(targetDeclarations.get("display"))
-          ? { displayBlock: true }
-          : {}),
+        ...(parseDisplayBlock(targetDeclarations.get("display")) ? { displayBlock: true } : {}),
       });
     },
   };

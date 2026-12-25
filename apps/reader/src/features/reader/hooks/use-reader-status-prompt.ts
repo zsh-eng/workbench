@@ -72,9 +72,7 @@ export function useReaderStatusPrompt({
 }: UseReaderStatusPromptOptions): ReaderStatusAction | undefined {
   const navigate = useNavigate();
   const { status, isLoading, setStatusAsync } = useReadingStatus(bookId);
-  const [dismissedPrompts, setDismissedPrompts] = useState<Set<string>>(
-    () => new Set(),
-  );
+  const [dismissedPrompts, setDismissedPrompts] = useState<Set<string>>(() => new Set());
   const [operation, setOperation] = useState({
     key: "",
     pending: false,
@@ -85,8 +83,7 @@ export function useReaderStatusPrompt({
   // Starting and finishing are separate decisions within this Reader visit.
   const key = `${bookId}:${prompt.targetStatus}`;
   if (dismissedPrompts.has(key)) return;
-  const dismiss = () =>
-    setDismissedPrompts((previous) => new Set(previous).add(key));
+  const dismiss = () => setDismissedPrompts((previous) => new Set(previous).add(key));
 
   const isPending = operation.key === key && operation.pending;
   return {

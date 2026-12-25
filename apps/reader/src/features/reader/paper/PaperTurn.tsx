@@ -156,9 +156,7 @@ export function PaperTurn({
 
   return (
     <>
-      {showBook && (
-        <BookBlock readPages={readPages} unreadPages={unreadPages} />
-      )}
+      {showBook && <BookBlock readPages={readPages} unreadPages={unreadPages} />}
       {/* One canvas per kind of curl: each owns its WebGL context. */}
       <canvas
         key={kind}

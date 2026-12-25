@@ -1,7 +1,4 @@
-import {
-  precacheApp,
-  type PrecacheEntry,
-} from "@workbench/background-activity/precache";
+import { precacheApp, type PrecacheEntry } from "@workbench/background-activity/precache";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
 import { ExpirationPlugin } from "workbox-expiration";
 import { registerRoute } from "workbox-routing";

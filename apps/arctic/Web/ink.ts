@@ -20,12 +20,9 @@ const FLAT = "pre, table";
 export function inkable(range: Range): boolean {
   const common = range.commonAncestorContainer;
   const element =
-    common.nodeType === Node.ELEMENT_NODE
-      ? (common as Element)
-      : common.parentElement;
+    common.nodeType === Node.ELEMENT_NODE ? (common as Element) : common.parentElement;
   if (!element || element.closest(FLAT)) return false;
-  for (const block of element.querySelectorAll(FLAT))
-    if (range.intersectsNode(block)) return false;
+  for (const block of element.querySelectorAll(FLAT)) if (range.intersectsNode(block)) return false;
   return true;
 }
 

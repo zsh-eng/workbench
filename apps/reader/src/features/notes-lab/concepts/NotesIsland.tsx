@@ -1,21 +1,11 @@
 import { AnimatePresence, motion, useReducedMotionConfig } from "motion/react";
-import {
-  ArrowUp,
-  BookOpen,
-  NotebookText,
-  PenLine,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ArrowUp, BookOpen, NotebookText, PenLine, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatedNumber } from "@/components/ui/animated-number";
 import { ReaderFooter } from "@/features/reader/footer";
 import { ReaderHeader } from "@/features/reader/ReaderHeader";
 import type { ChapterEntry } from "@/features/reader/types";
-import {
-  HIGHLIGHT_COLORS,
-  type HighlightColor,
-} from "@/lib/highlight-constants";
+import { HIGHLIGHT_COLORS, type HighlightColor } from "@/lib/highlight-constants";
 import {
   FauxKeyboard,
   KEYBOARD_HEIGHT,
@@ -90,9 +80,7 @@ const CHAPTER_ENTRIES: ChapterEntry[] = CHAPTERS.map((chapter, index) => ({
   title: `Chapter ${chapter.numeral}. ${chapter.title}`,
 }));
 const CHAPTER_STARTS = CHAPTERS.map((chapter) => chapter.start);
-const CHAPTER_INDEX = CHAPTERS.findIndex(
-  (chapter) => chapter.id === CURRENT_CHAPTER,
-);
+const CHAPTER_INDEX = CHAPTERS.findIndex((chapter) => chapter.id === CURRENT_CHAPTER);
 
 interface Draft {
   text: string;
@@ -158,10 +146,7 @@ export function NotesIsland() {
 
   useEffect(() => {
     if (!notice) return;
-    const timer = setTimeout(
-      () => setNotice(null),
-      notice.kind === "undo" ? 5000 : 1300,
-    );
+    const timer = setTimeout(() => setNotice(null), notice.kind === "undo" ? 5000 : 1300);
     return () => clearTimeout(timer);
   }, [notice]);
 
@@ -178,9 +163,7 @@ export function NotesIsland() {
 
   // The capsule rests just above the footer, whatever the footer's height.
   useEffect(() => {
-    const footer = screen.current?.querySelector<HTMLElement>(
-      "[data-reader-footer]",
-    );
+    const footer = screen.current?.querySelector<HTMLElement>("[data-reader-footer]");
     if (!chrome || !footer) return;
     const update = () => setFooterHeight(footer.offsetHeight);
     update();
@@ -189,9 +172,7 @@ export function NotesIsland() {
     return () => observer.disconnect();
   }, [chrome, screen]);
 
-  const focused = focusId
-    ? notes.find((note) => note.id === focusId)
-    : undefined;
+  const focused = focusId ? notes.find((note) => note.id === focusId) : undefined;
   const state: IslandState = notebook
     ? "notebook"
     : composing
@@ -221,8 +202,7 @@ export function NotesIsland() {
       color: note.color,
       tone: focusId === note.id ? "focus" : undefined,
     }));
-  if (selection)
-    marks.push({ id: "pending", color: "pending", ...selection.range });
+  if (selection) marks.push({ id: "pending", color: "pending", ...selection.range });
   else if (draft?.selection && !draft.editing)
     marks.push({ id: "draft", color: draft.color, ...draft.selection.range });
 
@@ -234,8 +214,7 @@ export function NotesIsland() {
 
   function tapPage(event: React.MouseEvent) {
     if (window.getSelection()?.toString()) return;
-    if ((event.target as HTMLElement).closest("button,mark,[data-lab-ignore]"))
-      return;
+    if ((event.target as HTMLElement).closest("button,mark,[data-lab-ignore]")) return;
     if (composing) {
       // Collapsing keeps a new note's draft; an unsaved edit is discarded.
       if (draft?.editing) setDraft(null);
@@ -297,9 +276,7 @@ export function NotesIsland() {
       setDraft({
         text: focused.text,
         selection:
-          focused.range && focused.quote
-            ? { range: focused.range, text: focused.quote }
-            : null,
+          focused.range && focused.quote ? { range: focused.range, text: focused.quote } : null,
         color: focused.color,
         editing: focused.id,
       });
@@ -307,8 +284,7 @@ export function NotesIsland() {
       // A new passage attaches to an unfinished thought instead of replacing it.
       setDraft((current) => ({
         text: current?.editing ? "" : (current?.text ?? ""),
-        selection:
-          selection ?? (current?.editing ? null : (current?.selection ?? null)),
+        selection: selection ?? (current?.editing ? null : (current?.selection ?? null)),
         color: selection ? "invisible" : (current?.color ?? "invisible"),
         editing: null,
       }));
@@ -323,8 +299,7 @@ export function NotesIsland() {
 
   function send() {
     if (!draft?.text.trim()) return;
-    if (draft.editing)
-      update(draft.editing, { text: draft.text.trim(), color: draft.color });
+    if (draft.editing) update(draft.editing, { text: draft.text.trim(), color: draft.color });
     else {
       const end = PARAGRAPHS[0].length;
       add({
@@ -369,9 +344,7 @@ export function NotesIsland() {
 
   function jumpTo(id: string) {
     const container = list.current;
-    const element = container?.querySelector<HTMLElement>(
-      `[data-journal-id="${CSS.escape(id)}"]`,
-    );
+    const element = container?.querySelector<HTMLElement>(`[data-journal-id="${CSS.escape(id)}"]`);
     if (!container || !element) return;
     setActiveEntry(id);
     container.scrollTo({ top: element.offsetTop - 48, behavior: "smooth" });
@@ -381,8 +354,7 @@ export function NotesIsland() {
   // stays right-aligned where Jot a note was. Everything about the page is
   // centred at the bottom and changes shape in place. Moving between the two
   // is a handoff, never a flight across the screen.
-  const placement =
-    state === "hidden" ? "none" : state === "rest" ? "dock" : "bottom";
+  const placement = state === "hidden" ? "none" : state === "rest" ? "dock" : "bottom";
   const bottomOffset =
     state === "compose"
       ? keyboard
@@ -413,11 +385,7 @@ export function NotesIsland() {
         >
           <NotebookText className="size-4" />
         </motion.span>
-        <AnimatedNumber
-          value={notes.length}
-          variant="pop"
-          className="font-numeric tabular-nums"
-        />
+        <AnimatedNumber value={notes.length} variant="pop" className="font-numeric tabular-nums" />
       </button>
       <span className="h-4 w-px bg-border" />
       <button
@@ -462,12 +430,7 @@ export function NotesIsland() {
               afterMark={(id) => {
                 const note = notes.find((entry) => entry.id === id);
                 if (!note?.text) return null;
-                return (
-                  <NoteDot
-                    active={focusId === id}
-                    onClick={() => tapNote(id)}
-                  />
-                );
+                return <NoteDot active={focusId === id} onClick={() => tapNote(id)} />;
               }}
             />
           )}
@@ -511,16 +474,12 @@ export function NotesIsland() {
             animate={{
               y: 0,
               opacity: 1,
-              transition: reduced
-                ? { duration: 0 }
-                : { y: CHROME_ENTER, opacity: CHROME_FADE_IN },
+              transition: reduced ? { duration: 0 } : { y: CHROME_ENTER, opacity: CHROME_FADE_IN },
             }}
             exit={{
               y: footerHeight,
               opacity: 0,
-              transition: reduced
-                ? { duration: 0 }
-                : { y: CHROME_EXIT, opacity: CHROME_FADE_OUT },
+              transition: reduced ? { duration: 0 } : { y: CHROME_EXIT, opacity: CHROME_FADE_OUT },
             }}
           >
             {restCapsule}
@@ -538,12 +497,7 @@ export function NotesIsland() {
             style={{ bottom: bottomOffset }}
             initial={{
               opacity: 0,
-              y:
-                state === "compose" && keyboard
-                  ? keyboard
-                  : state === "notebook"
-                    ? 48
-                    : 16,
+              y: state === "compose" && keyboard ? keyboard : state === "notebook" ? 48 : 16,
             }}
             animate={{ opacity: 1, y: 0, bottom: bottomOffset }}
             exit={{
@@ -557,10 +511,7 @@ export function NotesIsland() {
                 : {
                     opacity: { duration: 0.2, ease: EASE },
                     y: state === "compose" ? riseWithKeyboard : SPRING_CALM,
-                    bottom:
-                      keyboard || state === "compose"
-                        ? riseWithKeyboard
-                        : SPRING_CALM,
+                    bottom: keyboard || state === "compose" ? riseWithKeyboard : SPRING_CALM,
                   }
             }
           >
@@ -587,11 +538,7 @@ export function NotesIsland() {
                         color={name}
                         size={28}
                         selected={focused?.color === name}
-                        label={
-                          focused?.color === name
-                            ? "Remove highlight"
-                            : `Highlight ${name}`
-                        }
+                        label={focused?.color === name ? "Remove highlight" : `Highlight ${name}`}
                         onSelect={() => chooseColor(name)}
                       />
                     </motion.span>
@@ -625,9 +572,7 @@ export function NotesIsland() {
                   draft={draft}
                   onChange={(text) => setDraft({ ...draft, text })}
                   onColor={(color) => setDraft({ ...draft, color })}
-                  onRemoveQuote={() =>
-                    setDraft({ ...draft, selection: null, color: "invisible" })
-                  }
+                  onRemoveQuote={() => setDraft({ ...draft, selection: null, color: "invisible" })}
                   onSend={send}
                   onCancel={() => {
                     if (draft.editing) setDraft(null);
@@ -803,13 +748,7 @@ function ReaderChrome({ visible, bare }: { visible: boolean; bare: boolean }) {
  * A plain inline span with an absolute child adds no line-break opportunity,
  * so punctuation after the passage stays on its line.
  */
-function NoteDot({
-  active,
-  onClick,
-}: {
-  active: boolean;
-  onClick: () => void;
-}) {
+function NoteDot({ active, onClick }: { active: boolean; onClick: () => void }) {
   return (
     <span data-lab-ignore className="relative select-none">
       <button
@@ -852,9 +791,7 @@ function NotePeek({
             className="mt-0.5 w-[3px] self-stretch rounded-full"
             style={{
               background:
-                note.color === "invisible"
-                  ? "var(--muted-foreground)"
-                  : colorVar(note.color),
+                note.color === "invisible" ? "var(--muted-foreground)" : colorVar(note.color),
             }}
           />
           <p
@@ -865,9 +802,7 @@ function NotePeek({
           </p>
         </div>
       )}
-      <p className="text-[15px] leading-relaxed whitespace-pre-wrap text-foreground">
-        {note.text}
-      </p>
+      <p className="text-[15px] leading-relaxed whitespace-pre-wrap text-foreground">{note.text}</p>
       <footer className="mt-2 -mr-2 flex items-center gap-1 text-[11px] text-muted-foreground">
         <span>
           p. {note.page} · {relativeDay(note.createdAt)}
@@ -902,13 +837,7 @@ function NotePeek({
   );
 }
 
-function NoticeLayer({
-  notice,
-  onUndo,
-}: {
-  notice: Notice;
-  onUndo: () => void;
-}) {
+function NoticeLayer({ notice, onUndo }: { notice: Notice; onUndo: () => void }) {
   return (
     <div className="flex h-11 items-center gap-2.5 pr-1.5 pl-2 text-[13px] font-medium whitespace-nowrap">
       <span
@@ -925,11 +854,7 @@ function NoticeLayer({
         ) : notice.kind === "undo" ? (
           <Trash2 className="size-3.5 text-muted-foreground" />
         ) : (
-          <svg
-            viewBox="0 0 16 16"
-            className="size-3.5 fill-none stroke-current"
-            strokeWidth={2.2}
-          >
+          <svg viewBox="0 0 16 16" className="size-3.5 fill-none stroke-current" strokeWidth={2.2}>
             <motion.path
               d="M3.5 8.5 6.5 11.5 12.5 4.5"
               strokeLinecap="round"
@@ -1008,9 +933,7 @@ function Composer({
             className="mt-0.5 w-[3px] self-stretch rounded-full"
             style={{
               background:
-                draft.color === "invisible"
-                  ? "var(--muted-foreground)"
-                  : colorVar(draft.color),
+                draft.color === "invisible" ? "var(--muted-foreground)" : colorVar(draft.color),
             }}
           />
           <p
@@ -1066,10 +989,7 @@ function Composer({
       </div>
       {draft.selection && (
         <div className="flex items-center gap-2 px-3 pt-1 pb-1.5">
-          {[
-            ...HIGHLIGHT_COLORS.map(({ name }) => name),
-            "invisible" as const,
-          ].map((color) => (
+          {[...HIGHLIGHT_COLORS.map(({ name }) => name), "invisible" as const].map((color) => (
             <Swatch
               key={color}
               color={color}

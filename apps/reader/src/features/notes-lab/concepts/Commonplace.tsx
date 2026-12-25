@@ -24,13 +24,7 @@ import {
   useEntriesInView,
   type NoteFilter,
 } from "../NotebookTools";
-import {
-  BOOK,
-  CHAPTERS,
-  CURRENT_PAGE,
-  PARAGRAPHS,
-  seedNotes,
-} from "../lab-content";
+import { BOOK, CHAPTERS, CURRENT_PAGE, PARAGRAPHS, seedNotes } from "../lab-content";
 import {
   EASE,
   EASE_SHEET,
@@ -65,9 +59,7 @@ export function Commonplace() {
 
   function jump(id: string) {
     const container = list.current;
-    const element = container?.querySelector<HTMLElement>(
-      `[data-journal-id="${CSS.escape(id)}"]`,
-    );
+    const element = container?.querySelector<HTMLElement>(`[data-journal-id="${CSS.escape(id)}"]`);
     if (!container || !element) return;
     setActive(id);
     container.scrollTo({ top: element.offsetTop - 64, behavior: "smooth" });
@@ -95,9 +87,7 @@ export function Commonplace() {
 
   const content = (
     <>
-      <div
-        className={cn("shrink-0", phone ? "px-5" : journal ? "px-10" : "px-5")}
-      >
+      <div className={cn("shrink-0", phone ? "px-5" : journal ? "px-10" : "px-5")}>
         <Ribbon notes={shown} inView={inView} active={active} onJump={jump} />
         <div className="mt-3 flex items-center gap-1.5">
           <FilterChips value={filter} onChange={setFilter} />
@@ -124,18 +114,11 @@ export function Commonplace() {
               setExpanded((current) => (current === id ? null : id));
             }}
             onOpen={(note) =>
-              toast.show(
-                note.page === CURRENT_PAGE
-                  ? "Back to page 16"
-                  : `Opens page ${note.page}`,
-              )
+              toast.show(note.page === CURRENT_PAGE ? "Back to page 16" : `Opens page ${note.page}`)
             }
             onDelete={deleteNote}
             renderExpanded={(note) => (
-              <Context
-                note={note}
-                onCopy={() => toast.show("Copied with citation")}
-              />
+              <Context note={note} onCopy={() => toast.show("Copied with citation")} />
             )}
           />
           <AnimatePresence>
@@ -160,9 +143,7 @@ export function Commonplace() {
     return (
       <div className="absolute inset-0">
         <ReaderSurface>
-          {(pageStyle) => (
-            <LabPage paragraphs={PARAGRAPHS} marks={marks} style={pageStyle} />
-          )}
+          {(pageStyle) => <LabPage paragraphs={PARAGRAPHS} marks={marks} style={pageStyle} />}
         </ReaderSurface>
         <motion.div
           className="absolute inset-0 z-30 bg-foreground/15"
@@ -184,10 +165,7 @@ export function Commonplace() {
               <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted-foreground">
                 {BOOK.title}
               </p>
-              <h2
-                className="mt-0.5 text-[24px] leading-none"
-                style={{ fontFamily: "Lora, serif" }}
-              >
+              <h2 className="mt-0.5 text-[24px] leading-none" style={{ fontFamily: "Lora, serif" }}>
                 Commonplace
               </h2>
             </div>
@@ -212,9 +190,7 @@ export function Commonplace() {
         transition={{ duration: 0.4, ease: EASE }}
       >
         <ReaderSurface>
-          {(pageStyle) => (
-            <LabPage paragraphs={PARAGRAPHS} marks={marks} style={pageStyle} />
-          )}
+          {(pageStyle) => <LabPage paragraphs={PARAGRAPHS} marks={marks} style={pageStyle} />}
         </ReaderSurface>
       </motion.div>
       <motion.section
@@ -248,18 +224,11 @@ export function Commonplace() {
             onClick={() => setJournal((value) => !value)}
             className="flex size-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground"
           >
-            {journal ? (
-              <Minimize2 className="size-4" />
-            ) : (
-              <Maximize2 className="size-4" />
-            )}
+            {journal ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
           </button>
         </nav>
         <header
-          className={cn(
-            "flex items-end justify-between pb-3",
-            journal ? "px-10 pt-2" : "px-5",
-          )}
+          className={cn("flex items-end justify-between pb-3", journal ? "px-10 pt-2" : "px-5")}
         >
           <div>
             <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted-foreground">
@@ -295,11 +264,7 @@ function Context({ note, onCopy }: { note: LabNote; onCopy: () => void }) {
           className="text-[13px] leading-relaxed text-muted-foreground"
           style={{ fontFamily: "Lora, serif" }}
         >
-          …
-          {paragraph.slice(
-            Math.max(0, note.range.start - 120),
-            note.range.start,
-          )}
+          …{paragraph.slice(Math.max(0, note.range.start - 120), note.range.start)}
           <span className="text-foreground">
             {paragraph.slice(note.range.start, note.range.end)}
           </span>

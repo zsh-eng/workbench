@@ -13,8 +13,6 @@ self.addEventListener("install", (event) => {
   }
   // Original Reader implementation. With one slot this is stock Workbox.
   const lanes = Array.from({ length: limit }, () => new PrecacheController());
-  entries.forEach((entry, index) =>
-    lanes[index % limit].addToCacheList([entry]),
-  );
+  entries.forEach((entry, index) => lanes[index % limit].addToCacheList([entry]));
   for (const lane of lanes) void lane.install(event);
 });

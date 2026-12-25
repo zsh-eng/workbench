@@ -5,17 +5,12 @@ import type { Element, ElementContent, Root, RootContent } from "hast";
 // (words.ts), and this takes each one out.
 
 export const isHtml = (node: RootContent): node is Element =>
-  node.type === "element" &&
-  node.tagName === "template" &&
-  "dataHtml" in node.properties;
+  node.type === "element" && node.tagName === "template" && "dataHtml" in node.properties;
 export const htmlOf = (node: Element) =>
-  node.children
-    .map((child) => (child.type === "text" ? child.value : ""))
-    .join("");
+  node.children.map((child) => (child.type === "text" ? child.value : "")).join("");
 
 // A comment, also one that never ends, or a tag, whose values can hold `>`.
-const COMMENT_OR_TAG =
-  /(<!--[\s\S]*?(?:-->|$)|<[a-z/](?:[^>"']|"[^"]*"|'[^']*')*>)/i;
+const COMMENT_OR_TAG = /(<!--[\s\S]*?(?:-->|$)|<[a-z/](?:[^>"']|"[^"]*"|'[^']*')*>)/i;
 
 const attribute = (tag: string, name: string) =>
   new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i")
@@ -60,9 +55,7 @@ export function rawHtml(tree: Root, images: boolean) {
     const paragraphs =
       node.type === "root" ||
       node.tagName !== "li" ||
-      node.children.some(
-        (child) => child.type === "element" && child.tagName === "p",
-      );
+      node.children.some((child) => child.type === "element" && child.tagName === "p");
     node.children = node.children.flatMap((child): RootContent[] => {
       if (child.type !== "element") return [child];
       if (!isHtml(child)) {

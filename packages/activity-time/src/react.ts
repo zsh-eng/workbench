@@ -3,9 +3,7 @@ import { connectTracker } from "./dom";
 import type { Subject } from "./session";
 import { ActivityTracker, type ActivityTrackerOptions } from "./tracker";
 
-export interface UseActivityTrackerOptions<
-  P,
-> extends ActivityTrackerOptions<P> {
+export interface UseActivityTrackerOptions<P> extends ActivityTrackerOptions<P> {
   /** Whether losing window focus pauses. Defaults to true. */
   pauseOnBlur?: boolean;
 }
@@ -29,16 +27,12 @@ export function useActivityTracker<P = null>(
     () =>
       new ActivityTracker<P>({
         ...options,
-        persist: (session, context) =>
-          latest.current.persist?.(session, context),
+        persist: (session, context) => latest.current.persist?.(session, context),
         onError: (error) => latest.current.onError?.(error),
       }),
   );
   const pauseOnBlur = options.pauseOnBlur ?? true;
-  useEffect(
-    () => connectTracker(tracker, { pauseOnBlur }),
-    [tracker, pauseOnBlur],
-  );
+  useEffect(() => connectTracker(tracker, { pauseOnBlur }), [tracker, pauseOnBlur]);
   useEffect(
     () => () => {
       tracker.end();

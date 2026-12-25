@@ -86,7 +86,7 @@ it("keeps failed restores available and prevents duplicate Undo during a pending
 });
 
 it("gathers quick deletions into one toast, whose Undo restores them all in place", async () => {
-  const restore = vi.fn(async (_entry: {id:string}) => {});
+  const restore = vi.fn(async (_entry: { id: string }) => {});
   const { result } = renderHook(() =>
     useNotebookDeletion({
       remove: async () => true,
@@ -106,18 +106,14 @@ it("gathers quick deletions into one toast, whose Undo restores them all in plac
     shownToast().undo!.onUndo();
   });
   await vi.waitFor(() => expect(restore).toHaveBeenCalledTimes(3));
-  expect(restore.mock.calls.map(([entry]) => entry.id)).toEqual([
-    "c",
-    "b",
-    "a",
-  ]);
+  expect(restore.mock.calls.map(([entry]) => entry.id)).toEqual(["c", "b", "a"]);
   expect(mocks.showLiftToast).toHaveBeenCalledOnce();
   expect(shownToast()).toMatchObject({ message: "Restored", undo: undefined });
   expect(pressUndo().defaultPrevented).toBe(false);
 });
 
 it("takes back one deletion at a time from the keyboard, and the toast counts down", async () => {
-  const restore = vi.fn(async (_entry: {id:string}) => {});
+  const restore = vi.fn(async (_entry: { id: string }) => {});
   const { result } = renderHook(() =>
     useNotebookDeletion({
       remove: async () => true,
@@ -154,9 +150,7 @@ it("does not add a failed deletion to the undo history", async () => {
     }),
   );
   await act(async () => {
-    expect(await result.current.deleteEntry({ kind: "note", id: "note" })).toBe(
-      false,
-    );
+    expect(await result.current.deleteEntry({ kind: "note", id: "note" })).toBe(false);
   });
   expect(pressUndo().defaultPrevented).toBe(false);
   expect(restore).not.toHaveBeenCalled();

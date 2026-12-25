@@ -36,10 +36,7 @@ export function SettingsSection({
       className={cn("min-w-0", className)}
     >
       {compact ? (
-        <h3
-          id={titleId}
-          className="pb-1 text-[13px] font-medium text-muted-foreground"
-        >
+        <h3 id={titleId} className="pb-1 text-[13px] font-medium text-muted-foreground">
           {title}
         </h3>
       ) : (
@@ -79,8 +76,7 @@ export function SettingsGroup({
     <div
       className={cn(
         "divide-y divide-foreground/[0.07]",
-        !compact &&
-          "rounded-2xl border border-foreground/[0.07] bg-foreground/[0.035] px-4",
+        !compact && "rounded-2xl border border-foreground/[0.07] bg-foreground/[0.035] px-4",
         className,
       )}
     >
@@ -106,26 +102,18 @@ export function SettingsRow({
 }) {
   return (
     <div
-      className={cn(
-        "flex min-h-[3.25rem] items-center justify-between gap-4 py-2.5",
-        className,
-      )}
+      className={cn("flex min-h-[3.25rem] items-center justify-between gap-4 py-2.5", className)}
     >
       <div className="min-w-0">
         {htmlFor ? (
-          <label
-            htmlFor={htmlFor}
-            className="cursor-pointer text-sm font-medium text-foreground"
-          >
+          <label htmlFor={htmlFor} className="cursor-pointer text-sm font-medium text-foreground">
             {label}
           </label>
         ) : (
           <div className="text-sm font-medium text-foreground">{label}</div>
         )}
         {description && (
-          <p className="mt-0.5 text-[13px] leading-[18px] text-muted-foreground">
-            {description}
-          </p>
+          <p className="mt-0.5 text-[13px] leading-[18px] text-muted-foreground">{description}</p>
         )}
       </div>
       {children && <div className="flex shrink-0 items-center">{children}</div>}
@@ -140,10 +128,7 @@ export function SettingsRow({
 export function SteadyLabel({ children }: { children: ReactNode }) {
   return (
     <span className="inline-grid">
-      <span
-        aria-hidden="true"
-        className="invisible col-start-1 row-start-1 font-medium"
-      >
+      <span aria-hidden="true" className="invisible col-start-1 row-start-1 font-medium">
         {children}
       </span>
       <span className="col-start-1 row-start-1">{children}</span>

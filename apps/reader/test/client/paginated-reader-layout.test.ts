@@ -96,12 +96,8 @@ describe("resolvePaginatedReaderLayout", () => {
   it("bases the default's vertical padding on hover rail heights instead of chrome height", () => {
     const layout = getDefaultPaginatedReaderLayout();
 
-    expect(layout.stagePadding.paddingTop).toBeGreaterThan(
-      layout.topRailHeight,
-    );
-    expect(layout.stagePadding.paddingBottom).toBeGreaterThan(
-      layout.bottomRailHeight,
-    );
+    expect(layout.stagePadding.paddingTop).toBeGreaterThan(layout.topRailHeight);
+    expect(layout.stagePadding.paddingBottom).toBeGreaterThan(layout.bottomRailHeight);
     expect(layout.stagePadding.paddingTop - layout.topRailHeight).toBe(
       layout.stagePadding.paddingBottom - layout.bottomRailHeight,
     );
@@ -163,12 +159,8 @@ describe("resolvePaginatedReaderLayout", () => {
 
     expect(wideStage.resolvedSpreadColumns).toBe(2);
     expect(ultraWideStage.resolvedSpreadColumns).toBe(2);
-    expect(ultraWideStage.stageViewport.width).toBe(
-      wideStage.stageViewport.width,
-    );
-    expect(ultraWideStage.stagePadding.paddingX).toBeGreaterThan(
-      wideStage.stagePadding.paddingX,
-    );
+    expect(ultraWideStage.stageViewport.width).toBe(wideStage.stageViewport.width);
+    expect(ultraWideStage.stagePadding.paddingX).toBeGreaterThan(wideStage.stagePadding.paddingX);
   });
 
   // The OPPO Pad Mini as an installed app: its screen less the status bar.

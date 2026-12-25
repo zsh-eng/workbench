@@ -7,20 +7,12 @@ type SyncedTable = (typeof SYNC_V2_SYNCED_TABLES)[number];
 /** Query prefixes that read each domain table, including combined views. */
 const TABLE_QUERY_KEYS = {
   books: [["books"], ["highlights", "all"], ["readingSessions"]],
-  readingCheckpoints: [
-    ["readingCheckpoint"],
-    ["readingCheckpoints"],
-    ["books", "list"],
-  ],
+  readingCheckpoints: [["readingCheckpoint"], ["readingCheckpoints"], ["books", "list"]],
   readingSessions: [["readingSessions"]],
   highlights: [["highlights"]],
   // The current Reader settings use localStorage, not this legacy sync table.
   readingSettings: [],
-  readingState: [
-    ["readingStatus"],
-    ["books", "list"],
-    ["readingSessions", "overview"],
-  ],
+  readingState: [["readingStatus"], ["books", "list"], ["readingSessions", "overview"]],
   notes: [["notes"]],
 } satisfies Record<SyncedTable, readonly QueryKey[]>;
 
@@ -37,21 +29,14 @@ export function subscribeToQueryInvalidation(
   const onStorageMutated = (parts: ObservabilitySet) => {
     // Dexie documents each part as idb://database/table/index.
     const changedParts = Object.keys(parts);
-    const queryPrefixes = Object.entries(TABLE_QUERY_KEYS).flatMap(
-      ([table, keys]) =>
-        changedParts.some((part) =>
-          part.startsWith(`idb://${databaseName}/${table}/`),
-        )
-          ? keys
-          : [],
+    const queryPrefixes = Object.entries(TABLE_QUERY_KEYS).flatMap(([table, keys]) =>
+      changedParts.some((part) => part.startsWith(`idb://${databaseName}/${table}/`)) ? keys : [],
     );
     if (queryPrefixes.length === 0) return;
 
     void queryClient.invalidateQueries({
       predicate: ({ queryKey }) =>
-        queryPrefixes.some((prefix) =>
-          prefix.every((part, index) => queryKey[index] === part),
-        ),
+        queryPrefixes.some((prefix) => prefix.every((part, index) => queryKey[index] === part)),
     });
   };
 

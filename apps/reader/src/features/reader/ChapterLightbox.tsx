@@ -1,24 +1,13 @@
 import { useState, type ComponentPropsWithRef } from "react";
-import {
-  Lightbox,
-  useImageLightbox,
-  type LightboxSelection,
-} from "@workbench/elements/lightbox";
+import { Lightbox, useImageLightbox, type LightboxSelection } from "@workbench/elements/lightbox";
 import type { ReaderSessionChapterAccess } from "./hooks/use-reader-session";
 import { useDeferredEpubImage } from "./shared/DeferredEpubImageProvider";
 
-function chapterImages(
-  origin: HTMLImageElement,
-  chapters: ReaderSessionChapterAccess,
-) {
-  const chapter = origin.closest<HTMLElement>("[data-reader-chapter-index]")
-    ?.dataset.readerChapterIndex;
-  const block = origin.closest<HTMLElement>("[data-reader-block-id]")?.dataset
-    .readerBlockId;
-  const images =
-    chapters
-      .getBlocks(Number(chapter))
-      ?.filter((item) => item.type === "image") ?? [];
+function chapterImages(origin: HTMLImageElement, chapters: ReaderSessionChapterAccess) {
+  const chapter = origin.closest<HTMLElement>("[data-reader-chapter-index]")?.dataset
+    .readerChapterIndex;
+  const block = origin.closest<HTMLElement>("[data-reader-block-id]")?.dataset.readerBlockId;
+  const images = chapters.getBlocks(Number(chapter))?.filter((item) => item.type === "image") ?? [];
   return {
     chapter,
     images,
@@ -35,9 +24,7 @@ function ChapterLightbox({
   selection: LightboxSelection;
   chapters: ReaderSessionChapterAccess;
 }) {
-  const [{ chapter, images, start }] = useState(() =>
-    chapterImages(selection.origin, chapters),
-  );
+  const [{ chapter, images, start }] = useState(() => chapterImages(selection.origin, chapters));
   const [index, setIndex] = useState(start);
   const current = images[index];
   const { resolvedSrc, isLoading } = useDeferredEpubImage(current?.src ?? "");
@@ -50,21 +37,10 @@ function ChapterLightbox({
     const block = images[at];
     if (!block || !chapter) return;
     const selector = `[data-reader-chapter-index="${CSS.escape(chapter)}"] [data-reader-block-id="${CSS.escape(block.id)}"] img[data-lightbox]`;
-    return Array.from(
-      document.querySelectorAll<HTMLImageElement>(selector),
-    ).find((node) => {
-      if (
-        node.closest("[inert]") ||
-        getComputedStyle(node).visibility === "hidden"
-      )
-        return false;
+    return Array.from(document.querySelectorAll<HTMLImageElement>(selector)).find((node) => {
+      if (node.closest("[inert]") || getComputedStyle(node).visibility === "hidden") return false;
       const box = node.getBoundingClientRect();
-      return (
-        box.bottom > 0 &&
-        box.top < innerHeight &&
-        box.right > 0 &&
-        box.left < innerWidth
-      );
+      return box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth;
     });
   }
 
@@ -74,9 +50,7 @@ function ChapterLightbox({
       src={index === start ? selection.src : resolvedSrc}
       loading={isLoading}
       alt={current?.alt || selection.alt}
-      resolveOrigin={() =>
-        findOrigin(index) ?? findOrigin(start) ?? selection.origin
-      }
+      resolveOrigin={() => findOrigin(index) ?? findOrigin(start) ?? selection.origin}
       gallery={
         start >= 0 && images.length > 1
           ? {

@@ -11,10 +11,7 @@ test.use({ isMobile: true, hasTouch: true });
 // timeline, so a page fade started on it would wait for real time to catch up.
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() =>
-    localStorage.setItem(
-      "epub-reader-settings",
-      JSON.stringify({ pageAnimationsEnabled: false }),
-    ),
+    localStorage.setItem("epub-reader-settings", JSON.stringify({ pageAnimationsEnabled: false })),
   );
 });
 

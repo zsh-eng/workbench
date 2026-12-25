@@ -1,7 +1,4 @@
-import {
-  EpubImportProvider,
-  useEpubImport,
-} from "@/features/library/use-epub-import";
+import { EpubImportProvider, useEpubImport } from "@/features/library/use-epub-import";
 import { BookImportError } from "@/lib/book-import-errors";
 import { DuplicateBookError } from "@/lib/book-service";
 import type { Book } from "@/lib/db";
@@ -72,9 +69,7 @@ vi.mock("@/features/arrivals/ArrivalNotice", () => ({
   ArrivalNoticeKeeper: () => null,
 }));
 vi.mock("@/features/library/ImportOutcomes", async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import("@/features/library/ImportOutcomes")
-  >()),
+  ...(await importOriginal<typeof import("@/features/library/ImportOutcomes")>()),
   ImportProblems: ({
     isOpen,
     outcomes,
@@ -111,18 +106,12 @@ function setup({ compact = true }: { compact?: boolean } = {}) {
       createElement(
         QueryClientProvider,
         { client },
-        createElement(
-          EpubImportProvider,
-          null,
-          children,
-          createElement(NoticePlace),
-        ),
+        createElement(EpubImportProvider, null, children, createElement(NoticePlace)),
       ),
   });
 }
 const files = [new File(["epub"], "one.epub"), new File(["epub"], "two.epub")];
-const duplicate = () =>
-  new DuplicateBookError("Duplicate", { id: "existing" } as Book);
+const duplicate = () => new DuplicateBookError("Duplicate", { id: "existing" } as Book);
 const lastToast = () => mocks.toast.mock.lastCall![0];
 const click = (action: { onClick: (event: Event) => void }) => {
   const event = new MouseEvent("click", { cancelable: true });
@@ -155,10 +144,7 @@ it("one file arrives in the sheet, which says how it went: no toast", async () =
   expect(screen.getByRole("dialog").textContent).toBe("arrival:one.epub");
   expect(screen.queryByRole("region")).toBeNull();
   // Its place in the grid waits for the sheet from the first frame.
-  expect(mocks.present).toHaveBeenCalledExactlyOnceWith(
-    "arrival:one.epub",
-    true,
-  );
+  expect(mocks.present).toHaveBeenCalledExactlyOnceWith("arrival:one.epub", true);
   expect(mocks.toast).not.toHaveBeenCalled();
   expect(result.current.isProcessing).toBe(false);
 });
@@ -167,9 +153,7 @@ it("on a wide window one file lands in its place and a notice says how it went",
   mocks.add.mockResolvedValue({ id: "new-book" } as Book);
   const { result } = setup({ compact: false });
   await act(() => result.current.importFiles(files.slice(0, 1)));
-  expect(screen.getByRole("region", { name: "Arrival" }).textContent).toBe(
-    "arrival:one.epub",
-  );
+  expect(screen.getByRole("region", { name: "Arrival" }).textContent).toBe("arrival:one.epub");
   expect(screen.queryByRole("dialog")).toBeNull();
   // The place draws the book itself: nothing holds it for a sheet.
   expect(mocks.present).not.toHaveBeenCalled();
@@ -184,9 +168,7 @@ it("on a wide window one file lands in its place and a notice says how it went",
 it("a file that is not an EPUB, chosen with one that is, is part of a batch", async () => {
   mocks.add.mockResolvedValueOnce({ id: "new-book" } as Book);
   const { result } = setup();
-  await act(() =>
-    result.current.importFiles([files[0]!, new File(["x"], "notes.txt")]),
-  );
+  await act(() => result.current.importFiles([files[0]!, new File(["x"], "notes.txt")]));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(lastToast()).toMatchObject({
     message: "1 added, 1 couldn’t be added.",
@@ -217,9 +199,7 @@ it("sums up a mixed batch and shows why each file was not added", async () => {
   expect(mocks.navigate).toHaveBeenCalledExactlyOnceWith("/");
 
   click(notification.action);
-  expect(
-    screen.getAllByRole("listitem").map((item) => item.textContent),
-  ).toEqual([
+  expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
     "two.epub: duplicate",
     "bought.epub: failed",
     "notes.txt: failed",
@@ -227,9 +207,7 @@ it("sums up a mixed batch and shows why each file was not added", async () => {
 });
 
 it("offers the one newly imported book when nothing failed", async () => {
-  mocks.add
-    .mockResolvedValueOnce({ id: "new-book" } as Book)
-    .mockRejectedValueOnce(duplicate());
+  mocks.add.mockResolvedValueOnce({ id: "new-book" } as Book).mockRejectedValueOnce(duplicate());
   const { result } = setup();
   await act(() => result.current.importFiles(files));
   const notification = lastToast();

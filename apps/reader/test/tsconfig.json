@@ -1,27 +1,15 @@
 {
   "extends": "../tsconfig.app.json",
   "compilerOptions": {
-    "types": [
-      "node",
-      "vite/client",
-      "vite-plugin-pwa/react"
-    ],
-    "erasableSyntaxOnly": false, "noUnusedLocals": false,
+    "types": ["node", "vite/client", "vite-plugin-pwa/react"],
+    "erasableSyntaxOnly": false,
+    "noUnusedLocals": false,
     "noUnusedParameters": false,
     "paths": {
-      "@/*": [
-        "../src/*"
-      ],
-      "@server/*": [
-        "../server/*"
-      ],
-      "/src/*": [
-        "../src/*"
-      ]
+      "@/*": ["../src/*"],
+      "@server/*": ["../server/*"],
+      "/src/*": ["../src/*"]
     }
   },
-  "include": [
-    "./**/*.ts",
-    "../src/**/*.ts"
-  ]
+  "include": ["./**/*.ts", "../src/**/*.ts"]
 }

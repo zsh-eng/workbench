@@ -30,9 +30,7 @@ export async function addNote(note: Note): Promise<string> {
   validateNoteAnchor(note.anchor);
   const row = {
     ...note,
-    ...(note.kind === "note"
-      ? { content: validateNoteContent(note.content) }
-      : {}),
+    ...(note.kind === "note" ? { content: validateNoteContent(note.content) } : {}),
     isDeleted: false,
   };
   return db.notes.add(row);
@@ -58,16 +56,14 @@ export async function createNote(
     if (target.kind === "page" && target.replyTo) {
       note.replyToNoteId = target.replyTo.noteId;
       note.replyPreview = target.replyTo.preview;
-      if (target.replyTo.page !== undefined)
-        note.replyToPage = target.replyTo.page;
+      if (target.replyTo.page !== undefined) note.replyToPage = target.replyTo.page;
     }
     if (target.kind === "highlight") {
       note.highlightId = target.highlightId;
       note.quote = { ...target.quote };
     }
     if (target.kind === "selection") {
-      if (!target.text.trim())
-        throw new Error("A selected range must contain text");
+      if (!target.text.trim()) throw new Error("A selected range must contain text");
       const highlight: Highlight = {
         id: crypto.randomUUID(),
         bookId,
@@ -85,10 +81,7 @@ export async function createNote(
   });
 }
 
-export async function createBookmark(
-  bookId: string,
-  anchor: NoteAnchor,
-): Promise<string> {
+export async function createBookmark(bookId: string, anchor: NoteAnchor): Promise<string> {
   const now = Date.now();
   return addNote({
     id: crypto.randomUUID(),
@@ -110,12 +103,8 @@ export async function getBookNotes(bookId: string): Promise<Note[]> {
   return ordered(await db.notes.where("bookId").equals(bookId).toArray());
 }
 
-export async function getNotesByHighlight(
-  highlightId: string,
-): Promise<Note[]> {
-  return ordered(
-    await db.notes.where("highlightId").equals(highlightId).toArray(),
-  );
+export async function getNotesByHighlight(highlightId: string): Promise<Note[]> {
+  return ordered(await db.notes.where("highlightId").equals(highlightId).toArray());
 }
 
 export async function getAllNotes(): Promise<Note[]> {
@@ -127,8 +116,7 @@ export async function updateNote(id: string, content: string): Promise<void> {
   await db.transaction("rw", db.notes, async () => {
     const note = await db.notes.get(id);
     if (!note || !isNotDeleted(note)) throw new Error("Note no longer exists");
-    if (note.kind !== "note")
-      throw new Error("Bookmarks do not contain note text");
+    if (note.kind !== "note") throw new Error("Bookmarks do not contain note text");
     await db.notes.put({ ...note, content: text, updatedAt: Date.now() });
   });
 }

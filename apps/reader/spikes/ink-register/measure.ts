@@ -100,9 +100,7 @@ function findMarkers(img: Image): Box[] {
 
 /** Ink darkness, 0 on paper and 1 on solid ink, for a region. */
 function luminance(img: Image, i: number) {
-  return (
-    0.2126 * img.data[i] + 0.7152 * img.data[i + 1] + 0.0722 * img.data[i + 2]
-  );
+  return 0.2126 * img.data[i] + 0.7152 * img.data[i + 1] + 0.0722 * img.data[i + 2];
 }
 
 /** Paper and solid-ink levels of a region: its median and its darkest 0.5%. */
@@ -127,20 +125,13 @@ function darkness(img: Image, region: Box, paper: number, ink: number) {
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = ((region.y0 + y) * img.width + region.x0 + x) * 4;
-      out[y * w + x] = Math.min(
-        1,
-        Math.max(0, (paper - lum(i)) / (paper - ink)),
-      );
+      out[y * w + x] = Math.min(1, Math.max(0, (paper - lum(i)) / (paper - ink)));
     }
   }
   return { w, h, d: out };
 }
 
-function bands(
-  profile: Float32Array | number[],
-  minGap: number,
-  threshold: number,
-) {
+function bands(profile: Float32Array | number[], minGap: number, threshold: number) {
   const runs: [number, number][] = [];
   let start = -1;
   let gap = 0;
@@ -179,8 +170,7 @@ type WordResult = {
 async function analyse(page: Page, file: string, scale: number) {
   const img = await readPng(page, file);
   const markers = findMarkers(img);
-  if (markers.length < 4)
-    throw new Error(`${file}: found ${markers.length} markers`);
+  if (markers.length < 4) throw new Error(`${file}: found ${markers.length} markers`);
   const [a0, a1, b0, b1] = markers;
   const regionA = { x0: a0.x0, y0: a0.y0, x1: a1.x1 + 1, y1: a1.y1 + 1 };
   const offsetX = b0.x0 - a0.x0;
@@ -229,16 +219,8 @@ async function analyse(page: Page, file: string, scale: number) {
           const v = ssd(sx, sy);
           if (v < best.v) best = { sx, sy, v };
         }
-      const fx = parabola(
-        ssd(best.sx - 1, best.sy),
-        best.v,
-        ssd(best.sx + 1, best.sy),
-      );
-      const fy = parabola(
-        ssd(best.sx, best.sy - 1),
-        best.v,
-        ssd(best.sx, best.sy + 1),
-      );
+      const fx = parabola(ssd(best.sx - 1, best.sy), best.v, ssd(best.sx + 1, best.sy));
+      const fy = parabola(ssd(best.sx, best.sy - 1), best.v, ssd(best.sx, best.sy + 1));
       let massA = 0;
       let massB = 0;
       let absDiff = 0;
@@ -267,11 +249,7 @@ async function analyse(page: Page, file: string, scale: number) {
 function summarise(name: string, result: Awaited<ReturnType<typeof analyse>>) {
   const q = (values: number[], p: number) => {
     const sorted = [...values].sort((x, y) => x - y);
-    return (
-      sorted[
-        Math.min(sorted.length - 1, Math.floor(p * (sorted.length - 1)))
-      ] ?? 0
-    );
+    return sorted[Math.min(sorted.length - 1, Math.floor(p * (sorted.length - 1)))] ?? 0;
   };
   const dx = result.words.map((w) => w.dx);
   const dy = result.words.map((w) => w.dy);
@@ -309,10 +287,7 @@ async function capture(page: Page, outDir: string, baseUrl: string) {
     await page.goto(`${baseUrl}?${variant}`);
     await page.waitForSelector("body[data-ready]");
     const status = await page.textContent("#status");
-    const file = path.join(
-      outDir,
-      `chromium-${variant.replace(/[&=]/g, "_")}.png`,
-    );
+    const file = path.join(outDir, `chromium-${variant.replace(/[&=]/g, "_")}.png`);
     await page.screenshot({ path: file });
     console.log(`${variant}\n  ${status?.replace(/\n/g, "\n  ")}`);
     files.push(file);
@@ -335,22 +310,12 @@ try {
     );
     await page.goto("about:blank");
     for (const file of files)
-      console.log(
-        JSON.stringify(
-          summarise(path.basename(file), await analyse(page, file, 3)),
-        ),
-      );
+      console.log(JSON.stringify(summarise(path.basename(file), await analyse(page, file, 3))));
   } else if (command === "analyse") {
     for (const file of args)
-      console.log(
-        JSON.stringify(
-          summarise(path.basename(file), await analyse(page, file, 3)),
-        ),
-      );
+      console.log(JSON.stringify(summarise(path.basename(file), await analyse(page, file, 3))));
   } else {
-    console.log(
-      "Usage: measure.ts capture <outDir> [baseUrl] | analyse <png>...",
-    );
+    console.log("Usage: measure.ts capture <outDir> [baseUrl] | analyse <png>...");
   }
 } finally {
   await browser.close();

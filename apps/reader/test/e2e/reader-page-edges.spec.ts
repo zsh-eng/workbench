@@ -2,18 +2,11 @@ import { expect, nextSpread, openLocalBook, test } from "./helpers/fixtures";
 
 const CURRENT_SPREAD = '[data-reader-spread-layer="current"]';
 
-test("keeps blockquote lines inside the text column", async ({
-  page,
-  localBook,
-}) => {
+test("keeps blockquote lines inside the text column", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
   await page.mouse.move(600, 20);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: /THE FULL PROJECT GUTENBERG LICENSE/i })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
+  await page.getByRole("button", { name: /THE FULL PROJECT GUTENBERG LICENSE/i }).click();
   await page
     .getByRole("navigation", { name: "Reader tools" })
     .getByRole("button", { name: "Close reader tools", exact: true })
@@ -27,14 +20,10 @@ test("keeps blockquote lines inside the text column", async ({
   await expect(quote.first()).toBeVisible();
 
   const overflow = await page.evaluate((spreadSelector) => {
-    const quotes = document.querySelectorAll<HTMLElement>(
-      `${spreadSelector} p.reader-blockquote`,
-    );
+    const quotes = document.querySelectorAll<HTMLElement>(`${spreadSelector} p.reader-blockquote`);
     const results: { text: string; overflowPx: number }[] = [];
     for (const quote of quotes) {
-      const column = quote
-        .closest("[data-reader-page-content]")!
-        .getBoundingClientRect();
+      const column = quote.closest("[data-reader-page-content]")!.getBoundingClientRect();
       for (const line of quote.querySelectorAll(":scope > span")) {
         const range = document.createRange();
         range.selectNodeContents(line);

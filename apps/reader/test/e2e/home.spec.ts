@@ -10,8 +10,7 @@ import {
 
 const HOME = { name: "A reader for the books you own.", level: 1 } as const;
 const PAGE = 'section[aria-label^="A page of Walden"]';
-const FIRST =
-  "The symbol of an ancient man’s thought becomes a modern man’s speech.";
+const FIRST = "The symbol of an ancient man’s thought becomes a modern man’s speech.";
 
 /** The words' first and last boxes in the live page, in viewport px. */
 async function boxesOf(page: Page, words: string) {
@@ -81,45 +80,32 @@ test("a new visitor meets the home page at the Library's address, with two marks
   // Reader's pen draws them; the marks' own fill is clear.
   await expect(page.locator(`${PAGE} [data-marker-ready]`)).toHaveCount(1);
   for (const id of ["first", "second"])
-    expect(
-      await page.locator(`${PAGE} [data-pen-id="${id}"]`).count(),
-    ).toBeGreaterThan(1);
+    expect(await page.locator(`${PAGE} [data-pen-id="${id}"]`).count()).toBeGreaterThan(1);
   await expect(page.getByText("This page is live.")).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
   // The Library's keys (type to search, /, Cmd-F) are not the home page's:
   // the browser's own find and keys stay the visitor's.
   expect(
     await page.evaluate(() =>
-      [
-        { key: "f", metaKey: true },
-        { key: "f", ctrlKey: true },
-        { key: "/" },
-        { key: "w" },
-      ].map((init) =>
-        document.body.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            ...init,
-            bubbles: true,
-            cancelable: true,
-          }),
-        ),
+      [{ key: "f", metaKey: true }, { key: "f", ctrlKey: true }, { key: "/" }, { key: "w" }].map(
+        (init) =>
+          document.body.dispatchEvent(
+            new KeyboardEvent("keydown", {
+              ...init,
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
       ),
     ),
   ).toEqual([true, true, true, true]);
 });
 
-test("a visitor with a book meets the Library", async ({
-  page,
-  localBook: _localBook,
-}) => {
+test("a visitor with a book meets the Library", async ({ page, localBook: _localBook }) => {
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: SAMPLE_BOOK_TITLE }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: SAMPLE_BOOK_TITLE })).toBeVisible();
   await expect(page.getByRole("heading", HOME)).toHaveCount(0);
 });
 
@@ -140,16 +126,13 @@ test.describe("signed in", () => {
       const seen = { home: false };
       (window as { homeSeen?: typeof seen }).homeSeen = seen;
       new MutationObserver(() => {
-        if (document.querySelector("h1")?.textContent?.startsWith("A reader"))
-          seen.home = true;
+        if (document.querySelector("h1")?.textContent?.startsWith("A reader")) seen.home = true;
       }).observe(document, { childList: true, subtree: true });
     });
     await page.reload();
     await expect(choose).toBeVisible();
     expect(
-      await page.evaluate(
-        () => (window as { homeSeen?: { home: boolean } }).homeSeen?.home,
-      ),
+      await page.evaluate(() => (window as { homeSeen?: { home: boolean } }).homeSeen?.home),
     ).toBe(false);
   });
 });
@@ -170,9 +153,7 @@ test("a selection is marked in the ink chosen in the reader's tools; a mark open
   await dragAcross(page, "Grecian literature, as to her marb");
   await expect(tools).toBeVisible();
   // Each ink is a target 36 px square.
-  const ink = (await tools
-    .getByRole("button", { name: "Highlight with green" })
-    .boundingBox())!;
+  const ink = (await tools.getByRole("button", { name: "Highlight with green" }).boundingBox())!;
   expect([Math.round(ink.width), Math.round(ink.height)]).toEqual([36, 36]);
   // The tools keep to the passage as the page scrolls.
   const before = (await tools.boundingBox())!;
@@ -182,9 +163,7 @@ test("a selection is marked in the ink chosen in the reader's tools; a mark open
     return window.scrollY - from;
   });
   expect(scrolled).toBeGreaterThan(0);
-  await expect
-    .poll(async () => (await tools.boundingBox())!.y)
-    .toBeCloseTo(before.y - scrolled, 0);
+  await expect.poll(async () => (await tools.boundingBox())!.y).toBeCloseTo(before.y - scrolled, 0);
   const made = page.locator(`${PAGE} mark[data-highlight-id="visit-1"]`);
   await expect(made).toHaveCount(0);
   // A second press as the tools go makes no second mark.
@@ -194,9 +173,7 @@ test("a selection is marked in the ink chosen in the reader's tools; a mark open
   await expect(page.locator(`${PAGE} [data-pen-id="visit-1"]`)).toHaveCount(1);
   await expect(tools).toHaveCount(0);
   await expect(page.locator(`${PAGE} mark[data-highlight-id]`)).toHaveCount(3);
-  expect(
-    await page.evaluate(() => document.getSelection()?.isCollapsed ?? true),
-  ).toBe(true);
+  expect(await page.evaluate(() => document.getSelection()?.isCollapsed ?? true)).toBe(true);
   // After the first mark, the line under the page is the way in.
   await expect(page.getByText("Your own books keep them.")).toBeVisible();
   await expect(page.getByText(CAPTION, { exact: true })).toHaveCount(0);
@@ -216,12 +193,8 @@ test("a selection is marked in the ink chosen in the reader's tools; a mark open
   const { from } = await boxesOf(page, "serene and celestial");
   await page.mouse.click(from.x + 12, from.y);
   await expect(tools).toHaveCount(0);
-  expect(
-    await page.evaluate(() => document.getSelection()?.isCollapsed ?? true),
-  ).toBe(true);
-  await expect(
-    page.locator(`${PAGE} mark[data-highlight-id="visit-2"]`),
-  ).toHaveCount(0);
+  expect(await page.evaluate(() => document.getSelection()?.isCollapsed ?? true)).toBe(true);
+  await expect(page.locator(`${PAGE} mark[data-highlight-id="visit-2"]`)).toHaveCount(0);
 
   // Over the first mark, the new ink shows where it was laid: one mark in
   // two runs.
@@ -230,12 +203,9 @@ test("a selection is marked in the ink chosen in the reader's tools; a mark open
   await expect(tools).toHaveCount(0);
   const over = page.locator(`${PAGE} mark[data-highlight-id="visit-2"]`);
   await expect(over).toHaveText(["modern man’s speech.", " Two thousand"]);
-  for (const run of await over.all())
-    await expect(run).toHaveAttribute("data-color", "blue");
+  for (const run of await over.all()) await expect(run).toHaveAttribute("data-color", "blue");
   const first = page.locator(`${PAGE} mark[data-highlight-id="first"]`);
-  await expect(first).toHaveText(
-    "The symbol of an ancient man’s thought becomes a ",
-  );
+  await expect(first).toHaveText("The symbol of an ancient man’s thought becomes a ");
 
   // A mark opens the tools with its ink: another ink changes it, the same
   // ink again removes it.
@@ -261,10 +231,7 @@ test("a selection is marked in the ink chosen in the reader's tools; a mark open
   // A drag that starts above the page opens no tools, and its selection
   // stays the visitor's.
   const { to } = await boxesOf(page, "modern man’s speech.");
-  const head = (await page
-    .locator(PAGE)
-    .getByText("Walden", { exact: true })
-    .boundingBox())!;
+  const head = (await page.locator(PAGE).getByText("Walden", { exact: true }).boundingBox())!;
   await page.mouse.move(head.x + 2, head.y + head.height / 2);
   await page.mouse.down();
   await page.mouse.move(to.x, to.y, { steps: 12 });
@@ -272,14 +239,12 @@ test("a selection is marked in the ink chosen in the reader's tools; a mark open
   // A short wait: tools, once wanted, would load and show in this time.
   await page.waitForTimeout(500);
   await expect(tools).toHaveCount(0);
-  expect(
-    await page.evaluate(() => document.getSelection()?.toString() ?? ""),
-  ).toContain("modern man");
+  expect(await page.evaluate(() => document.getSelection()?.toString() ?? "")).toContain(
+    "modern man",
+  );
 });
 
-test("a selection made longer with the keyboard is marked from the keyboard", async ({
-  page,
-}) => {
+test("a selection made longer with the keyboard is marked from the keyboard", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", HOME)).toBeVisible();
   await dragAcross(page, "the oldest");
@@ -312,9 +277,7 @@ test("a selection made longer with the keyboard is marked from the keyboard", as
   const yellow = tools.getByRole("button", { name: "Highlight with yellow" });
   await expect(yellow).toBeFocused();
   // The focus ring shows.
-  expect(
-    await yellow.evaluate((button) => getComputedStyle(button).outlineStyle),
-  ).toBe("solid");
+  expect(await yellow.evaluate((button) => getComputedStyle(button).outlineStyle)).toBe("solid");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   const made = page.locator(`${PAGE} mark[data-highlight-id="visit-1"]`);
@@ -342,9 +305,7 @@ test("an existing mark opens its tools from the keyboard, changes ink, and can b
 
   // Tab jumps straight to the ink tools (skipping the second mark).
   await page.keyboard.press("Tab");
-  await expect(
-    tools.getByRole("button", { name: "Delete highlight" }),
-  ).toBeFocused();
+  await expect(tools.getByRole("button", { name: "Delete highlight" })).toBeFocused();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(first).toHaveAttribute("data-color", "green");
@@ -360,9 +321,7 @@ test("an existing mark opens its tools from the keyboard, changes ink, and can b
   await expect(tools).toBeVisible();
   await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
-  await expect(
-    tools.getByRole("button", { name: "Delete highlight" }),
-  ).toBeFocused();
+  await expect(tools.getByRole("button", { name: "Delete highlight" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(first).toHaveCount(0);
   await expect(tools).toHaveCount(0);
@@ -380,11 +339,9 @@ test("with reduced motion, a new mark is there at once", async ({ page }) => {
     .click();
   const stroke = page.locator(`${PAGE} [data-pen-id="visit-1"]`);
   await expect(stroke).toHaveCount(1);
-  expect(
-    await stroke.evaluate(
-      (element) => element.getAnimations({ subtree: true }).length,
-    ),
-  ).toBe(0);
+  expect(await stroke.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(
+    0,
+  );
 });
 
 /** Selects the words as a finger does: a press and hold, then the handles.
@@ -426,9 +383,10 @@ test.describe("on a touch tablet", () => {
     // Not beside the passage, where the system's menu and handles are.
     const box = (await tools.boundingBox())!;
     expect(box.y + box.height).toBeGreaterThan(768 - 80);
-    await expect(
-      tools.getByRole("button", { name: "Highlight with blue" }),
-    ).toHaveCSS("width", "40px");
+    await expect(tools.getByRole("button", { name: "Highlight with blue" })).toHaveCSS(
+      "width",
+      "40px",
+    );
     await tools.getByRole("button", { name: "Highlight with blue" }).tap();
     const made = page.locator(`${PAGE} mark[data-highlight-id="visit-1"]`);
     await expect(made).toHaveText("shelves of every cottage");
@@ -449,9 +407,7 @@ test.describe("on a phone", () => {
     await page.goto("/");
     await expect(page.getByRole("heading", HOME)).toBeVisible();
     expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= window.innerWidth,
-      ),
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
     await expect(page.getByText(CAPTION, { exact: true })).toBeVisible();
     const tools = page.getByRole("group", TOOLS);
@@ -502,9 +458,7 @@ test.describe("on a phone", () => {
   });
 });
 
-test("Open a book chooses an EPUB, and the book arrives in the Library", async ({
-  page,
-}) => {
+test("Open a book chooses an EPUB, and the book arrives in the Library", async ({ page }) => {
   await page.goto("/");
   const [chooser] = await Promise.all([
     page.waitForEvent("filechooser"),
@@ -512,9 +466,7 @@ test("Open a book chooses an EPUB, and the book arrives in the Library", async (
   ]);
   await chooser.setFiles(SAMPLE_EPUB_PATH);
   await landArrival(page, await waitForArrival(page));
-  await expect(
-    page.getByRole("heading", { name: SAMPLE_BOOK_TITLE }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: SAMPLE_BOOK_TITLE })).toBeVisible();
   await expect(page.getByRole("heading", HOME)).toHaveCount(0);
 });
 

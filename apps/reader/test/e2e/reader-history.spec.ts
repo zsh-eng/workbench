@@ -50,21 +50,14 @@ test.describe("on a phone", () => {
     await expect(card).toBeVisible();
   });
 
-  test("a book not read yet has no History card", async ({
-    page,
-    localBook,
-  }) => {
+  test("a book not read yet has no History card", async ({ page, localBook }) => {
     await page.goto(`/reader/${localBook.id}`);
     await waitForReaderReady(page);
     await turnPastCover(page);
     await page.touchscreen.tap(195, 422);
     const tools = await openReaderTools(page);
-    await expect(
-      tools.getByRole("button", { name: "Contents", exact: true }),
-    ).toBeVisible();
-    await expect(
-      tools.getByRole("button", { name: "History", exact: true }),
-    ).toHaveCount(0);
+    await expect(tools.getByRole("button", { name: "Contents", exact: true })).toBeVisible();
+    await expect(tools.getByRole("button", { name: "History", exact: true })).toHaveCount(0);
   });
 });
 
@@ -100,32 +93,23 @@ test("a mark during a brief open stays in History without adding time in Highlig
   await book.getByRole("button", { name: "Open book" }).click();
   await waitForReaderReady(page);
   await page.mouse.move(200, 10);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   const tools = page.getByRole("complementary", {
     name: "Reader tools",
     exact: true,
   });
   await tools.getByRole("button", { name: "History", exact: true }).click();
-  const day = tools
-    .locator("[data-history-day]")
-    .filter({ hasText: "Yesterday" });
+  const day = tools.locator("[data-history-day]").filter({ hasText: "Yesterday" });
   await expect(day.getByRole("img", { name: "1 mark" })).toBeVisible();
   await expect(day).toContainText("0 min");
 });
 
-test("on a wider window, History is a panel of the tools sidebar", async ({
-  page,
-  localBook,
-}) => {
+test("on a wider window, History is a panel of the tools sidebar", async ({ page, localBook }) => {
   await seedReadingHistory(page, localBook.id);
   await page.goto(`/reader/${localBook.id}`);
   await waitForReaderReady(page);
   await page.mouse.move(200, 10);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   const tools = page.getByRole("complementary", {
     name: "Reader tools",
     exact: true,

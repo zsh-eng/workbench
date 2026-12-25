@@ -1,11 +1,5 @@
 import type { HighlightColor } from "@/lib/highlight-constants";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 /**
  * Notes Lab model. Everything here is in-memory prototype state: nothing is
@@ -72,8 +66,7 @@ export const SPRING_SNAP = {
 } as const;
 
 export function colorVar(color: LabColor | "pending") {
-  if (color === "pending")
-    return "color-mix(in srgb, var(--blue-secondary) 55%, transparent)";
+  if (color === "pending") return "color-mix(in srgb, var(--blue-secondary) 55%, transparent)";
   if (color === "invisible") return "var(--muted-foreground)";
   return `var(--${color}-secondary)`;
 }
@@ -93,9 +86,7 @@ export function useLabNotes(seed: () => LabNote[]) {
     return id;
   }, []);
   const update = useCallback((id: string, patch: Partial<LabNote>) => {
-    setNotes((current) =>
-      current.map((note) => (note.id === id ? { ...note, ...patch } : note)),
-    );
+    setNotes((current) => current.map((note) => (note.id === id ? { ...note, ...patch } : note)));
   }, []);
   const remove = useCallback(
     (id: string) => {
@@ -139,7 +130,9 @@ export function useLabToast(duration = 5000) {
     [duration],
   );
   useEffect(
-    () => () => { if(timer.current)clearTimeout(timer.current); },
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
     [],
   );
   return { toast, show, dismiss };
@@ -172,13 +165,8 @@ export interface MarkGeometry {
 }
 
 /** Measures every line fragment of one mark, including split segments. */
-export function measureMark(
-  container: HTMLElement,
-  id: string,
-): MarkGeometry | null {
-  const lines = [
-    ...container.querySelectorAll(`[data-mark-id="${CSS.escape(id)}"]`),
-  ]
+export function measureMark(container: HTMLElement, id: string): MarkGeometry | null {
+  const lines = [...container.querySelectorAll(`[data-mark-id="${CSS.escape(id)}"]`)]
     .flatMap((element) => [...element.getClientRects()])
     .filter((rect) => rect.width > 0)
     .map((rect) => toLocal(rect, container));
@@ -262,20 +250,15 @@ const WORD = /[\p{L}\p{N}’'-]/u;
 
 /** Expands a raw range to whole words and trims surrounding space. */
 export function snapToWords(text: string, start: number, end: number) {
-  while (start > 0 && WORD.test(text[start - 1]) && WORD.test(text[start]))
-    start -= 1;
-  while (end < text.length && WORD.test(text[end - 1]) && WORD.test(text[end]))
-    end += 1;
+  while (start > 0 && WORD.test(text[start - 1]) && WORD.test(text[start])) start -= 1;
+  while (end < text.length && WORD.test(text[end - 1]) && WORD.test(text[end])) end += 1;
   while (start < end && /\s/.test(text[start])) start += 1;
   while (end > start && /\s/.test(text[end - 1])) end -= 1;
   return { start, end };
 }
 
 /** Converts the current DOM selection inside root into one paragraph range. */
-export function selectionToRange(
-  root: HTMLElement,
-  paragraphs: string[],
-): LabSelection | null {
+export function selectionToRange(root: HTMLElement, paragraphs: string[]): LabSelection | null {
   const selection = window.getSelection();
   if (!selection || selection.isCollapsed || !selection.rangeCount) return null;
   const range = selection.getRangeAt(0);
@@ -285,11 +268,7 @@ export function selectionToRange(
   const index = Number(startParagraph.dataset.paragraph);
   const text = paragraphs[index];
   const endParagraph = paragraphOf(range.endContainer);
-  const rawStart = offsetWithin(
-    startParagraph,
-    range.startContainer,
-    range.startOffset,
-  );
+  const rawStart = offsetWithin(startParagraph, range.startContainer, range.startOffset);
   // A selection that runs into the next paragraph ends at this one's end.
   const rawEnd =
     endParagraph === startParagraph
@@ -317,16 +296,9 @@ export function sentenceAt(text: string, offset: number) {
 }
 
 /** Resolves a screen point to the sentence under it. */
-export function sentenceAtPoint(
-  x: number,
-  y: number,
-  paragraphs: string[],
-): LabSelection | null {
+export function sentenceAtPoint(x: number, y: number, paragraphs: string[]): LabSelection | null {
   const doc = document as Document & {
-    caretPositionFromPoint?: (
-      x: number,
-      y: number,
-    ) => { offsetNode: Node; offset: number } | null;
+    caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
   };
   let node: Node | null = null;
   let offset = 0;
@@ -343,10 +315,7 @@ export function sentenceAtPoint(
   if (!paragraph || !node) return null;
   const index = Number(paragraph.dataset.paragraph);
   const text = paragraphs[index];
-  const { start, end } = sentenceAt(
-    text,
-    offsetWithin(paragraph, node, offset),
-  );
+  const { start, end } = sentenceAt(text, offsetWithin(paragraph, node, offset));
   if (end - start < 2) return null;
   return {
     range: { paragraph: index, start, end },
@@ -354,19 +323,14 @@ export function sentenceAtPoint(
   };
 }
 
-export function rangeOf(
-  paragraphs: string[],
-  paragraph: number,
-  quote: string,
-) {
+export function rangeOf(paragraphs: string[], paragraph: number, quote: string) {
   const start = paragraphs[paragraph].indexOf(quote);
   return { paragraph, start, end: start + quote.length };
 }
 
 export function relativeDay(timestamp: number) {
   const days = Math.floor(
-    (new Date().setHours(0, 0, 0, 0) -
-      new Date(timestamp).setHours(0, 0, 0, 0)) /
+    (new Date().setHours(0, 0, 0, 0) - new Date(timestamp).setHours(0, 0, 0, 0)) /
       (24 * 60 * 60 * 1000),
   );
   if (days <= 0) return "Today";

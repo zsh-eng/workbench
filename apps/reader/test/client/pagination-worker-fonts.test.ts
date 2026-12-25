@@ -4,10 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const originalFontFace = globalThis.FontFace;
 const originalGlobalFonts = (globalThis as { fonts?: FontFaceSet }).fonts;
-const originalDocumentFontsDescriptor = Object.getOwnPropertyDescriptor(
-  document,
-  "fonts",
-);
+const originalDocumentFontsDescriptor = Object.getOwnPropertyDescriptor(document, "fonts");
 
 afterEach(() => {
   Object.defineProperty(globalThis, "FontFace", {
@@ -37,10 +34,7 @@ describe("Pagination worker font parser", () => {
       }
     `;
 
-    const rules = parseFontFaceRules(
-      cssText,
-      "https://example.com/assets/font.css",
-    );
+    const rules = parseFontFaceRules(cssText, "https://example.com/assets/font.css");
 
     expect(rules).toHaveLength(1);
     expect(rules[0]?.family).toBe("JetBrains Mono");

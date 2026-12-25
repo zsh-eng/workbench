@@ -47,13 +47,7 @@ export type ToastProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
  * hidden page. The component uses no hooks, so an app with another copy of
  * React can render it.
  */
-export function Toast({
-  message,
-  undo,
-  done,
-  className,
-  ...props
-}: ToastProps) {
+export function Toast({ message, undo, done, className, ...props }: ToastProps) {
   "use no memo";
   return (
     <div
@@ -66,19 +60,10 @@ export function Toast({
       {done ? (
         <DoneMark />
       ) : (
-        undo && (
-          <UndoCountdown
-            key={undo.round ?? 0}
-            seconds={undo.seconds}
-            onDone={undo.onDone}
-          />
-        )
+        undo && <UndoCountdown key={undo.round ?? 0} seconds={undo.seconds} onDone={undo.onDone} />
       )}
       {/* New words come in as a new line; the toast around them stays. */}
-      <span
-        key={typeof message === "string" ? message : undefined}
-        className="wb-toast-message"
-      >
+      <span key={typeof message === "string" ? message : undefined} className="wb-toast-message">
         {message}
       </span>
       {undo && (
@@ -141,13 +126,7 @@ export function UndoCountdown({
     >
       <svg viewBox="0 0 24 24">
         <circle className="wb-countdown-track" cx="12" cy="12" r="10.5" />
-        <circle
-          className="wb-countdown-ring"
-          cx="12"
-          cy="12"
-          r="10.5"
-          pathLength={1}
-        />
+        <circle className="wb-countdown-ring" cx="12" cy="12" r="10.5" pathLength={1} />
       </svg>
       <span
         className="wb-countdown-digit"
@@ -157,9 +136,7 @@ export function UndoCountdown({
           // number comes from the time elapsed, not from a count of events.
           // React wrote the first number, and it leaves the text alone while
           // `seconds` stays the same.
-          event.currentTarget.textContent = String(
-            seconds - Math.round(event.elapsedTime),
-          );
+          event.currentTarget.textContent = String(seconds - Math.round(event.elapsedTime));
         }}
       >
         {seconds}

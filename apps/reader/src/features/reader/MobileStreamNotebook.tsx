@@ -157,16 +157,8 @@ function daySectionKey(timestamp: number): string {
 function dayGroupLabel(timestamp: number): string {
   const date = new Date(timestamp);
   const now = new Date();
-  const startOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  ).getTime();
-  const startOfDate = new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate(),
-  ).getTime();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startOfDate = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const diffDays = Math.round((startOfToday - startOfDate) / 86_400_000);
   if (diffDays <= 0) return "Today";
   if (diffDays === 1) return "Yesterday";
@@ -200,8 +192,7 @@ function estimateRowHeight(row: StreamRow): number {
   }
   const quoteLines = Math.max(
     1,
-    Math.ceil(quote.selectedText.length / 42) +
-      (quote.selectedText.split("\n").length - 1),
+    Math.ceil(quote.selectedText.length / 42) + (quote.selectedText.split("\n").length - 1),
   );
   const noteLines = text ? Math.max(1, Math.ceil(text.length / 44)) : 0;
   return 56 + quoteLines * 22 + (noteLines ? 12 + noteLines * 21 : 0) + 8;
@@ -281,16 +272,10 @@ export function MobileStreamNotebook({
   const [typing, setTyping] = useState(false);
   const typingRef = useRef(typing);
   typingRef.current = typing;
-  const [editedIds, setEditedIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
+  const [editedIds, setEditedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [justSentId, setJustSentId] = useState<string | null>(null);
-  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const [restoredIds, setRestoredIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
+  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [restoredIds, setRestoredIds] = useState<ReadonlySet<string>>(() => new Set());
   const [focusedNoteId, setFocusedNoteId] = useState<string | null>(null);
   const [reflowing, setReflowing] = useState(false);
   const [composerHeight, setComposerHeight] = useState(72);
@@ -343,11 +328,7 @@ export function MobileStreamNotebook({
 
   const computeDockLift = useCallback(
     (keyboardHeight: number) =>
-      computeKeyboardDockLift(
-        keyboardHeight,
-        FALLBACK_KEYBOARD_HEIGHT,
-        safeBottomPx,
-      ),
+      computeKeyboardDockLift(keyboardHeight, FALLBACK_KEYBOARD_HEIGHT, safeBottomPx),
     [safeBottomPx],
   );
 
@@ -359,10 +340,7 @@ export function MobileStreamNotebook({
     getKeyboardHeight: () => kbYRef.current,
     onScrollTopAdjusted: (delta) => {
       if (preResizeScrollTopRef.current !== null) {
-        preResizeScrollTopRef.current = Math.max(
-          0,
-          preResizeScrollTopRef.current + delta,
-        );
+        preResizeScrollTopRef.current = Math.max(0, preResizeScrollTopRef.current + delta);
       }
     },
     onDismissStart: () => {
@@ -430,11 +408,7 @@ export function MobileStreamNotebook({
   const width = viewportWidth || 390;
   const notebookX = useTransform(progress, (value) => (1 - value) * width);
   const scrimOpacity = useTransform(progress, (value) => value * 0.14);
-  const edgeShadowOpacity = useTransform(
-    progress,
-    [0, 0.08, 0.94, 1],
-    [0, 1, 1, 0],
-  );
+  const edgeShadowOpacity = useTransform(progress, [0, 0.08, 0.94, 1], [0, 1, 1, 0]);
 
   const animateProgress = useCallback(
     (targetProgress: number, onComplete?: () => void) => {
@@ -506,10 +480,7 @@ export function MobileStreamNotebook({
   );
 
   // O(1) lookup for live parent edits, deleted-parent fallback, and edit banner.
-  const entryById = useMemo(
-    () => new Map(entries.map((entry) => [entry.id, entry])),
-    [entries],
-  );
+  const entryById = useMemo(() => new Map(entries.map((entry) => [entry.id, entry])), [entries]);
   const entryByIdRef = useRef(entryById);
   entryByIdRef.current = entryById;
 
@@ -555,9 +526,7 @@ export function MobileStreamNotebook({
           a.id.localeCompare(b.id),
       );
     }
-    return [...filtered].sort(
-      (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
-    );
+    return [...filtered].sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
   }, [entries, kind, inkFilter, order]);
 
   // Flat stream rows of inline section headers + entries
@@ -567,15 +536,10 @@ export function MobileStreamNotebook({
     let label = "";
     for (const entry of visibleEntries) {
       const sectionKey =
-        order === "chapter"
-          ? `ch:${entry.chapterIndex}`
-          : daySectionKey(entry.createdAt);
+        order === "chapter" ? `ch:${entry.chapterIndex}` : daySectionKey(entry.createdAt);
       if (sectionKey !== currentSection) {
         currentSection = sectionKey;
-        label =
-          order === "chapter"
-            ? entry.location.chapter
-            : dayGroupLabel(entry.createdAt);
+        label = order === "chapter" ? entry.location.chapter : dayGroupLabel(entry.createdAt);
         out.push({
           kind: "header",
           key: `hdr:${order}:${sectionKey}:${out.length}`,
@@ -635,8 +599,7 @@ export function MobileStreamNotebook({
       }
       const activeRow = list[activeItem.index];
       if (!activeRow) return null;
-      const label =
-        activeRow.kind === "header" ? activeRow.label : activeRow.sectionLabel;
+      const label = activeRow.kind === "header" ? activeRow.label : activeRow.sectionLabel;
       let inlineHeaderVisible = false;
       let nextHeaderY: number | null = null;
       for (const item of vItems) {
@@ -798,16 +761,12 @@ export function MobileStreamNotebook({
     const el = scroller.current;
     if (!el) return;
 
-    const cardEl = el.querySelector<HTMLElement>(
-      `[data-stream-entry="${CSS.escape(justSentId)}"]`,
-    );
+    const cardEl = el.querySelector<HTMLElement>(`[data-stream-entry="${CSS.escape(justSentId)}"]`);
     if (!cardEl) {
       // Wait for React Query to commit the newly created row (or virtualizer to mount it).
       if (
         useVirtualRef.current &&
-        rowsRef.current.some(
-          (r) => r.kind === "entry" && r.entry.id === justSentId,
-        )
+        rowsRef.current.some((r) => r.kind === "entry" && r.entry.id === justSentId)
       ) {
         animatedSentIdRef.current = justSentId;
         const origin = sendOriginRef.current;
@@ -939,16 +898,7 @@ export function MobileStreamNotebook({
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [
-    open,
-    contextMenu,
-    menuOpen,
-    editingId,
-    hasReplyTarget,
-    cancelEditing,
-    cancelReply,
-    onClose,
-  ]);
+  }, [open, contextMenu, menuOpen, editingId, hasReplyTarget, cancelEditing, cancelReply, onClose]);
 
   const handleSend = useCallback(async () => {
     const trimmed = draftRef.current.trim();
@@ -958,9 +908,7 @@ export function MobileStreamNotebook({
       capturePreResizeScroll();
       const el = scroller.current;
       const wasNearBottom =
-        Boolean(el) &&
-        order === "time" &&
-        el!.scrollHeight - el!.scrollTop - el!.clientHeight < 48;
+        Boolean(el) && order === "time" && el!.scrollHeight - el!.scrollTop - el!.clientHeight < 48;
       const saved = await onSend((savedId) => {
         setEditedIds((prev) => new Set(prev).add(savedId));
         setRestoredIds(new Set([savedId]));
@@ -978,10 +926,8 @@ export function MobileStreamNotebook({
       return;
     }
 
-    const isHighlightReply =
-      target?.kind === "highlight" || target?.kind === "selection";
-    const highlightColor =
-      target?.kind === "highlight" ? target.quote.color : undefined;
+    const isHighlightReply = target?.kind === "highlight" || target?.kind === "selection";
+    const highlightColor = target?.kind === "highlight" ? target.quote.color : undefined;
     const pillRect = composerPillRef.current?.getBoundingClientRect();
     sendOriginRef.current = pillRect
       ? {
@@ -1023,10 +969,7 @@ export function MobileStreamNotebook({
 
     if (order !== "time") setOrder("time");
     if (kindRef.current === "highlights" && !isHighlightReply) setKind("all");
-    if (
-      inkFilterRef.current &&
-      (!isHighlightReply || highlightColor !== inkFilterRef.current)
-    ) {
+    if (inkFilterRef.current && (!isHighlightReply || highlightColor !== inkFilterRef.current)) {
       setInkFilter(null);
     }
   }, [
@@ -1072,14 +1015,7 @@ export function MobileStreamNotebook({
         input.setSelectionRange(end, end);
       });
     },
-    [
-      editingId,
-      onCancelEdit,
-      capturePreResizeScroll,
-      onDraftChange,
-      openKeyboard,
-      onStartEdit,
-    ],
+    [editingId, onCancelEdit, capturePreResizeScroll, onDraftChange, openKeyboard, onStartEdit],
   );
 
   const handleStartReply = useCallback(
@@ -1093,10 +1029,7 @@ export function MobileStreamNotebook({
 
       capturePreResizeScroll();
       if (entry.highlight) {
-        onDraftChange(
-          composeDraftRef.current,
-          highlightNoteTarget(entry.highlight, true),
-        );
+        onDraftChange(composeDraftRef.current, highlightNoteTarget(entry.highlight, true));
         return;
       }
       if (entry.quote && entry.highlightId && entry.anchor) {
@@ -1111,8 +1044,7 @@ export function MobileStreamNotebook({
       const base = captureCurrentTarget();
       const anchor = base?.anchor ?? entry.anchor;
       if (!anchor) return;
-      const previewSource =
-        entry.text.trim() || entry.quote?.selectedText || "";
+      const previewSource = entry.text.trim() || entry.quote?.selectedText || "";
       onDraftChange(composeDraftRef.current, {
         kind: "page",
         anchor,
@@ -1134,9 +1066,7 @@ export function MobileStreamNotebook({
   );
 
   const handleCopy = useCallback((entry: StreamNotebookEntry) => {
-    const content = [entry.quote?.selectedText, entry.text]
-      .filter(Boolean)
-      .join("\n\n");
+    const content = [entry.quote?.selectedText, entry.text].filter(Boolean).join("\n\n");
     if (content && typeof navigator !== "undefined" && navigator.clipboard) {
       void navigator.clipboard.writeText(content).catch(() => {});
     }
@@ -1181,10 +1111,7 @@ export function MobileStreamNotebook({
       }
 
       setDeletingIds((prev) => new Set(prev).add(entry.id));
-      window.setTimeout(
-        () => void commitDelete(),
-        useVirtualRef.current ? 155 : 265,
-      );
+      window.setTimeout(() => void commitDelete(), useVirtualRef.current ? 155 : 265);
     },
     [target, cancelReply, deletingIds, triggerReflow, onDelete, reduced],
   );
@@ -1198,8 +1125,7 @@ export function MobileStreamNotebook({
       const parentEntry = entryByIdRef.current.get(targetId);
       const clearKind = kindRef.current === "highlights";
       const clearInk =
-        inkFilterRef.current !== null &&
-        parentEntry?.quote?.color !== inkFilterRef.current;
+        inkFilterRef.current !== null && parentEntry?.quote?.color !== inkFilterRef.current;
       if (clearKind) setKind("all");
       if (clearInk) setInkFilter(null);
 
@@ -1223,12 +1149,10 @@ export function MobileStreamNotebook({
           if (cardEl) {
             const scrollerRect = el.getBoundingClientRect();
             const cardRect = cardEl.getBoundingClientRect();
-            const scale =
-              el.offsetHeight > 0 ? scrollerRect.height / el.offsetHeight : 1;
+            const scale = el.offsetHeight > 0 ? scrollerRect.height / el.offsetHeight : 1;
             const relTop = (cardRect.top - scrollerRect.top) / scale;
             const cardH = cardRect.height / scale;
-            const centeredTop =
-              el.scrollTop + relTop - (el.clientHeight - cardH) / 2;
+            const centeredTop = el.scrollTop + relTop - (el.clientHeight - cardH) / 2;
             el.scrollTo({
               top: Math.max(0, centeredTop),
               behavior: reduced ? "instant" : "smooth",
@@ -1256,8 +1180,7 @@ export function MobileStreamNotebook({
   const handleJump = useCallback(
     (entry: StreamNotebookEntry) => {
       setContextMenu(null);
-      const recentlyDismissed =
-        performance.now() - pinnedScroll.getLastDismissAt() < 320;
+      const recentlyDismissed = performance.now() - pinnedScroll.getLastDismissAt() < 320;
       if (typing || kbYRef.current > 2 || recentlyDismissed) {
         if (typing) closeKeyboard();
         return;
@@ -1303,8 +1226,7 @@ export function MobileStreamNotebook({
     stopAnimation: stopKeyboardAnim,
     onScrubStart: () => handleKeyboardStart(0),
     onDismiss: closeKeyboard,
-    onSnapBack: (targetHeight, velocity) =>
-      animateKeyboardTo(targetHeight, velocity),
+    onSnapBack: (targetHeight, velocity) => animateKeyboardTo(targetHeight, velocity),
   });
 
   const handleDesktopContextMenu = useCallback(
@@ -1321,15 +1243,10 @@ export function MobileStreamNotebook({
     [],
   );
 
-  const handleScrollToBottomClick = useCallback(
-    () => scrollToBottom(true),
-    [scrollToBottom],
-  );
+  const handleScrollToBottomClick = useCallback(() => scrollToBottom(true), [scrollToBottom]);
 
   const activeFilterCount =
-    (order === "chapter" ? 1 : 0) +
-    (kind !== "all" ? 1 : 0) +
-    (inkFilter ? 1 : 0);
+    (order === "chapter" ? 1 : 0) + (kind !== "all" ? 1 : 0) + (inkFilter ? 1 : 0);
 
   const subtitle = useMemo(() => {
     const countLabel = `${visibleEntries.length} ${visibleEntries.length === 1 ? "entry" : "entries"}`;
@@ -1354,29 +1271,21 @@ export function MobileStreamNotebook({
       const accent = editingEntry?.quote
         ? inkColorVar(editingEntry.quote.color)
         : "var(--foreground)";
-      const pageSuffix = editingEntry?.location.page
-        ? ` · p. ${editingEntry.location.page}`
-        : "";
+      const pageSuffix = editingEntry?.location.page ? ` · p. ${editingEntry.location.page}` : "";
       return {
         key: `edit:${editingId}`,
         isEdit: true,
         accent,
         heading: `Editing note${pageSuffix}`,
-        preview:
-          editingEntry?.text.trim() ||
-          editingEntry?.quote?.selectedText ||
-          draft.trim(),
+        preview: editingEntry?.text.trim() || editingEntry?.quote?.selectedText || draft.trim(),
         serif: false,
       };
     }
     if (target?.kind === "highlight") {
       const matching = entries.find(
-        (e) =>
-          e.id === target.highlightId || e.highlightId === target.highlightId,
+        (e) => e.id === target.highlightId || e.highlightId === target.highlightId,
       );
-      const pageSuffix = matching?.location.page
-        ? ` · p. ${matching.location.page}`
-        : "";
+      const pageSuffix = matching?.location.page ? ` · p. ${matching.location.page}` : "";
       return {
         key: `reply:hl:${target.highlightId}`,
         isEdit: false,
@@ -1480,8 +1389,7 @@ export function MobileStreamNotebook({
             }}
             className="flex-1 touch-pan-y overflow-y-auto overscroll-contain px-3.5 [overflow-anchor:none]"
             style={{
-              paddingTop:
-                "calc(env(safe-area-inset-top, 0px) + 64px + var(--kb-top-comp, 0px))",
+              paddingTop: "calc(env(safe-area-inset-top, 0px) + 64px + var(--kb-top-comp, 0px))",
               paddingBottom: `calc(${effectiveComposerHeight + 18}px + var(--kb-bottom-comp, 0px))`,
             }}
           >
@@ -1492,8 +1400,7 @@ export function MobileStreamNotebook({
               {entries.length === 0 ? (
                 <div className="flex flex-1 flex-col items-center justify-center px-6 py-20 text-center">
                   <p className="font-serif text-[17px] leading-relaxed text-muted-foreground">
-                    Write your first note below. Your thoughts and saved quotes
-                    will appear here.
+                    Write your first note below. Your thoughts and saved quotes will appear here.
                   </p>
                 </div>
               ) : rows.length === 0 ? (
@@ -1524,12 +1431,7 @@ export function MobileStreamNotebook({
                         data-notebook-group={row.chapterIndex}
                         className="pointer-events-none flex select-none justify-center pb-2 pt-2.5"
                       >
-                        <span
-                          className={cn(
-                            INLINE_PILL_CLASS,
-                            "max-w-[82%] truncate",
-                          )}
-                        >
+                        <span className={cn(INLINE_PILL_CLASS, "max-w-[82%] truncate")}>
                           {row.label}
                         </span>
                       </div>
@@ -1542,15 +1444,11 @@ export function MobileStreamNotebook({
                         const replyTargetText = entry.replyToNoteId
                           ? (parent?.text ?? entry.replyPreview ?? "")
                           : null;
-                        const replyTargetDeleted = Boolean(
-                          entry.replyToNoteId && !parent,
-                        );
-                        const replyTargetPage =
-                          parent?.location.page || entry.replyToPage || null;
+                        const replyTargetDeleted = Boolean(entry.replyToNoteId && !parent);
+                        const replyTargetPage = parent?.location.page || entry.replyToPage || null;
                         const isEdited =
                           entry.kind === "note" &&
-                          (editedIds.has(entry.id) ||
-                            entry.updatedAt > entry.createdAt + 1000);
+                          (editedIds.has(entry.id) || entry.updatedAt > entry.createdAt + 1000);
                         return (
                           <ProductionStreamEntry
                             key={row.key}
@@ -1581,10 +1479,7 @@ export function MobileStreamNotebook({
                   )}
                 </div>
               ) : (
-                <div
-                  className="relative w-full"
-                  style={{ height: `${totalVirtualHeight}px` }}
-                >
+                <div className="relative w-full" style={{ height: `${totalVirtualHeight}px` }}>
                   {virtualItems.map((virtualItem) => {
                     const row = rows[virtualItem.index]!;
                     return (
@@ -1611,12 +1506,7 @@ export function MobileStreamNotebook({
                             data-notebook-group={row.chapterIndex}
                             className="pointer-events-none flex select-none justify-center pb-2 pt-2.5"
                           >
-                            <span
-                              className={cn(
-                                INLINE_PILL_CLASS,
-                                "max-w-[82%] truncate",
-                              )}
-                            >
+                            <span className={cn(INLINE_PILL_CLASS, "max-w-[82%] truncate")}>
                               {row.label}
                             </span>
                           </div>
@@ -1629,17 +1519,12 @@ export function MobileStreamNotebook({
                             const replyTargetText = entry.replyToNoteId
                               ? (parent?.text ?? entry.replyPreview ?? "")
                               : null;
-                            const replyTargetDeleted = Boolean(
-                              entry.replyToNoteId && !parent,
-                            );
+                            const replyTargetDeleted = Boolean(entry.replyToNoteId && !parent);
                             const replyTargetPage =
-                              parent?.location.page ||
-                              entry.replyToPage ||
-                              null;
+                              parent?.location.page || entry.replyToPage || null;
                             const isEdited =
                               entry.kind === "note" &&
-                              (editedIds.has(entry.id) ||
-                                entry.updatedAt > entry.createdAt + 1000);
+                              (editedIds.has(entry.id) || entry.updatedAt > entry.createdAt + 1000);
                             return (
                               <ProductionStreamEntry
                                 entry={entry}
@@ -1881,9 +1766,7 @@ export function MobileStreamNotebook({
                       dimOthers={Boolean(inkFilter)}
                       isChosen={(ink) => inkFilter === ink}
                       onChoose={(picked) =>
-                        setInkFilter((current) =>
-                          current === picked ? null : picked,
-                        )
+                        setInkFilter((current) => (current === picked ? null : picked))
                       }
                       nameOf={(ink, chosen) =>
                         chosen ? `Clear ${ink} filter` : `Filter by ${ink}`
@@ -1958,9 +1841,7 @@ export function MobileStreamNotebook({
                   className="pointer-events-none absolute inset-x-3 bottom-[calc(100%+2px)]"
                 >
                   <div
-                    style={
-                      { "--reply-ink": bannerInfo.accent } as CSSProperties
-                    }
+                    style={{ "--reply-ink": bannerInfo.accent } as CSSProperties}
                     className={cn(
                       "pointer-events-auto mx-auto flex max-w-[460px] items-center gap-2 rounded-[16px] py-2 pl-3 pr-2",
                       GLASS_SURFACE,
@@ -1986,9 +1867,7 @@ export function MobileStreamNotebook({
                     </div>
                     <button
                       type="button"
-                      aria-label={
-                        bannerInfo.isEdit ? "Cancel editing" : "Cancel reply"
-                      }
+                      aria-label={bannerInfo.isEdit ? "Cancel editing" : "Cancel reply"}
                       disabled={saving}
                       onPointerDown={(event) => {
                         event.preventDefault();
@@ -2091,9 +1970,7 @@ export function MobileStreamNotebook({
                         },
                       }}
                       whileTap={
-                        canSubmit
-                          ? { scale: 0.86, transition: { duration: 0.08 } }
-                          : undefined
+                        canSubmit ? { scale: 0.86, transition: { duration: 0.08 } } : undefined
                       }
                       onPointerDown={(event) => {
                         event.preventDefault();
@@ -2195,8 +2072,7 @@ export function MobileStreamNotebook({
                   GLASS_POPOVER,
                 )}
               >
-                {(contextMenu.entry.highlight ||
-                  contextMenu.entry.location.page > 0) && (
+                {(contextMenu.entry.highlight || contextMenu.entry.location.page > 0) && (
                   <button
                     type="button"
                     role="menuitem"
@@ -2219,9 +2095,7 @@ export function MobileStreamNotebook({
                     className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[13.5px] font-medium text-foreground transition-colors hover:bg-foreground/[0.06]"
                   >
                     <Pencil className="size-4 text-muted-foreground" />
-                    <span>
-                      {contextMenu.entry.highlight ? "Add note" : "Edit"}
-                    </span>
+                    <span>{contextMenu.entry.highlight ? "Add note" : "Edit"}</span>
                   </button>
                 )}
                 <button
@@ -2359,11 +2233,7 @@ const ProductionStreamEntry = memo(function ProductionStreamEntry({
   onReply: (entry: StreamNotebookEntry) => Promise<void>;
   onCopy: (entry: StreamNotebookEntry) => void;
   onDelete: (entry: StreamNotebookEntry) => void;
-  onDesktopContextMenu: (
-    entry: StreamNotebookEntry,
-    clientX: number,
-    clientY: number,
-  ) => void;
+  onDesktopContextMenu: (entry: StreamNotebookEntry, clientX: number, clientY: number) => void;
 }) {
   const isStandaloneThought = !entry.quote;
   const ink = inkColorVar(entry.quote?.color);
@@ -2389,9 +2259,7 @@ const ProductionStreamEntry = memo(function ProductionStreamEntry({
       const list: LiftMenuItem[] = [];
       if (canJump) {
         list.push({
-          label: hasPage
-            ? `Go to p. ${entry.location.page}`
-            : "Go to highlight",
+          label: hasPage ? `Go to p. ${entry.location.page}` : "Go to highlight",
           icon: BookOpen,
           when: "leaving",
           onSelect: () => onJump(entry),
@@ -2510,12 +2378,7 @@ const ProductionStreamEntry = memo(function ProductionStreamEntry({
       : `${isEdited ? "edited · " : ""}${time}`;
 
   return (
-    <div
-      ref={rowWrapRef}
-      data-entry-row
-      data-note-id={entry.id}
-      className="pb-2"
-    >
+    <div ref={rowWrapRef} data-entry-row data-note-id={entry.id} className="pb-2">
       <div
         ref={liftRef}
         {...swipeHandlers}
@@ -2641,9 +2504,7 @@ const ProductionStreamEntry = memo(function ProductionStreamEntry({
                       }}
                       className="inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground active:scale-95"
                     >
-                      <span>
-                        {hasPage ? `p. ${entry.location.page}` : "Go"}
-                      </span>
+                      <span>{hasPage ? `p. ${entry.location.page}` : "Go"}</span>
                       <ArrowUpRight className="size-3 opacity-75" />
                     </button>
                   )}

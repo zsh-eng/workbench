@@ -95,13 +95,7 @@ function server() {
   return {
     remote,
     /** Another device's edit, already on the server. */
-    write(
-      deviceId: string,
-      id: string,
-      title: string,
-      at: number,
-      isDeleted = false,
-    ) {
+    write(deviceId: string, id: string, title: string, at: number, isDeleted = false) {
       store(
         {
           key: key(id),
@@ -194,9 +188,7 @@ describe("sync journal", () => {
       sent: [{ key: key("mine"), at: 7_000, deleted: false }],
     });
     expect((entries[0] as SyncJournalPass).sent[0]!.lost).toBeUndefined();
-    const stored = JSON.stringify(
-      await laptop.raw.table("_sync_journal").toArray(),
-    );
+    const stored = JSON.stringify(await laptop.raw.table("_sync_journal").toArray());
     expect(stored).not.toContain("secret title");
     expect(stored).not.toContain("From the phone");
   });
@@ -234,22 +226,17 @@ describe("sync journal", () => {
       deleted: false,
       keptLocal: true,
     });
-    const history = summarizeSyncHistory(
-      passes(await entriesOf(laptop.journal)),
-      {
-        now: 30_000,
-        dayOf: () => 0,
-      },
-    );
+    const history = summarizeSyncHistory(passes(await entriesOf(laptop.journal)), {
+      now: 30_000,
+      dayOf: () => 0,
+    });
     expect(history.lost).toEqual([
       expect.objectContaining({
         key: key("shared"),
         winner: { deviceId: "phone", at: 20_000, deleted: false },
       }),
     ]);
-    expect(
-      history.groups.find((group) => group.direction === "received")?.keptLocal,
-    ).toBe(1);
+    expect(history.groups.find((group) => group.direction === "received")?.keptLocal).toBe(1);
 
     // The server takes the next edit, but its answer is lost. The retry
     // sends the same version again; that is kept, not lost.
@@ -259,9 +246,7 @@ describe("sync journal", () => {
     expect((await laptop.controller.syncNow()).outcome).toBe("failed");
     await laptop.controller.syncNow();
     const last = passes(await entriesOf(laptop.journal)).at(-1)!;
-    expect(last.sent).toEqual([
-      { key: key("late"), at: 40_000, deleted: false },
-    ]);
+    expect(last.sent).toEqual([{ key: key("late"), at: 40_000, deleted: false }]);
   });
 
   it("does not call a removal lost when a newer removal replaced it", async () => {
@@ -277,23 +262,14 @@ describe("sync journal", () => {
     await laptop.controller.syncNow();
 
     const entries = passes(await entriesOf(laptop.journal));
-    expect(entries.at(-1)!.sent).toEqual([
-      { key: key("gone"), at: 10_000, deleted: true },
-    ]);
-    expect(
-      summarizeSyncHistory(entries, { now: 30_000, dayOf: () => 0 }).lost,
-    ).toEqual([]);
+    expect(entries.at(-1)!.sent).toEqual([{ key: key("gone"), at: 10_000, deleted: true }]);
+    expect(summarizeSyncHistory(entries, { now: 30_000, dayOf: () => 0 }).lost).toEqual([]);
   });
 
   it("keeps a restore as counts per table and device, not keys", async () => {
     const cloud = server();
     for (let index = 0; index < 30; index += 1)
-      cloud.write(
-        index % 3 ? "phone" : "tablet",
-        `task-${index}`,
-        "x",
-        1_000 + index,
-      );
+      cloud.write(index % 3 ? "phone" : "tablet", `task-${index}`, "x", 1_000 + index);
     const laptop = device("laptop", cloud.remote);
     await laptop.controller.syncNow();
     const [entry] = passes(await entriesOf(laptop.journal));
@@ -339,8 +315,7 @@ describe("sync journal", () => {
       journal,
     });
     controllers.push(controller);
-    for (clock = 1_000; clock <= 4_000; clock += 1_000)
-      await controller.syncNow();
+    for (clock = 1_000; clock <= 4_000; clock += 1_000) await controller.syncNow();
     failing = false;
     clock = 9_000;
     await controller.syncNow();
@@ -490,9 +465,7 @@ describe("sync journal", () => {
     const entries = store.entries();
     expect(entries.filter((entry) => entry.type === "day")).toHaveLength(1);
     const history = summarizeSyncHistory(entries, { now: clock });
-    expect(history.groups.map((group) => group.direction)).toContain(
-      "restored",
-    );
+    expect(history.groups.map((group) => group.direction)).toContain("restored");
   });
 
   it("drops entries after 30 days and rolls the oldest passes into day counts beyond the caps, keeping lost edits", async () => {
@@ -544,9 +517,9 @@ describe("sync journal", () => {
     await journal.refresh();
 
     const entries = store.entries();
-    expect(
-      entries.map((entry) => entry.type === "pass" && entry.sent[0]!.key),
-    ).not.toContain(key("ancient"));
+    expect(entries.map((entry) => entry.type === "pass" && entry.sent[0]!.key)).not.toContain(
+      key("ancient"),
+    );
     expect(passes(entries).map((entry) => entry.sent[0]!.key)).toEqual([
       key("recent-1"),
       key("recent-2"),
@@ -578,8 +551,7 @@ describe("sync history", () => {
   const minute = 60_000;
   const day = 24 * 60 * minute;
   const today = 100 * day;
-  const at = (hours: number, minutes = 0) =>
-    today + hours * 60 * minute + minutes * minute;
+  const at = (hours: number, minutes = 0) => today + hours * 60 * minute + minutes * minute;
   const books: Record<string, string> = {
     a: "Systems Performance",
     b: "Middlemarch",
@@ -678,30 +650,19 @@ describe("sync history", () => {
       group.items.map(phraseSyncItem),
     ]);
     expect(words).toEqual([
+      ["received", "phone", false, ["1 note in Middlemarch", "reading progress in Middlemarch"]],
       [
         "received",
         "phone",
         false,
-        ["1 note in Middlemarch", "reading progress in Middlemarch"],
-      ],
-      [
-        "received",
-        "phone",
-        false,
-        [
-          "2 highlights in Systems Performance",
-          "reading progress in Systems Performance",
-        ],
+        ["2 highlights in Systems Performance", "reading progress in Systems Performance"],
       ],
       ["received", "tablet", false, ["1 highlight in Middlemarch"]],
       [
         "received",
         "phone",
         true,
-        [
-          "2 highlights in Systems Performance",
-          "1 note in Systems Performance",
-        ],
+        ["2 highlights in Systems Performance", "1 note in Systems Performance"],
       ],
     ]);
     const yesterday = history.groups.at(-1)!;
@@ -737,9 +698,7 @@ describe("sync history", () => {
       describe,
       dayOf: (time) => Math.floor(time / day) * day,
     });
-    const restored = history.groups.filter(
-      (group) => group.direction === "restored",
-    );
+    const restored = history.groups.filter((group) => group.direction === "restored");
     expect(restored).toHaveLength(1);
     expect(restored[0]).toMatchObject({
       changes: 3,

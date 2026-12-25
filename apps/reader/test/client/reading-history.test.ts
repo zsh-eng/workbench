@@ -8,8 +8,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 const MINUTE = 60_000;
-const at = (day: number, hour: number) =>
-  new Date(2026, 10, day, hour).getTime();
+const at = (day: number, hour: number) => new Date(2026, 10, day, hour).getTime();
 
 function session(
   id: string,
@@ -52,9 +51,7 @@ describe("a book's reading history", () => {
     });
     expect(history.startedAt).toBe(at(10, 8));
     expect(history.activeMs).toBe(35 * MINUTE);
-    expect(history.days.map((day) => new Date(day.day).getDate())).toEqual([
-      12, 10,
-    ]);
+    expect(history.days.map((day) => new Date(day.day).getDate())).toEqual([12, 10]);
     const [later, first] = history.days;
     expect(first).toMatchObject({ fromChapter: 0, toChapter: 0, fromPage: 1 });
     expect(first.toPage).toBe(10);
@@ -79,17 +76,11 @@ describe("a book's reading history", () => {
         session("c", at(12, 8), 10, [1, 80], [2, 10]),
       ],
     });
-    expect(history.days.map((day) => day.wentBack)).toEqual([
-      false,
-      true,
-      false,
-    ]);
+    expect(history.days.map((day) => day.wentBack)).toEqual([false, true, false]);
   });
 
   it("lists qualifying visits under a minute even without marks", () => {
-    const marks: HistoryMark[] = [
-      { id: "h", at: at(14, 9), kind: "highlight", color: "yellow" },
-    ];
+    const marks: HistoryMark[] = [{ id: "h", at: at(14, 9), kind: "highlight", color: "yellow" }];
     const history = buildReadingHistory({
       ...book,
       marks,
@@ -103,9 +94,7 @@ describe("a book's reading history", () => {
         { ...session("c", at(14, 9), 0, [0, 50], [0, 55]), activeMs: 30_000 },
       ],
     });
-    expect(history.days.map((day) => new Date(day.day).getDate())).toEqual([
-      14, 13, 10,
-    ]);
+    expect(history.days.map((day) => new Date(day.day).getDate())).toEqual([14, 13, 10]);
     expect(history.days[0].marks).toEqual(marks);
     expect(history.activeMs).toBe(10 * MINUTE + 50_000);
     expect(history.visits.map((visit) => visit.id)).toEqual(["a", "b", "c"]);

@@ -1,13 +1,6 @@
 import { copyText } from "@/lib/clipboard";
 import { cn } from "@/lib/utils";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import "./design.css";
 
 /**
@@ -23,10 +16,7 @@ export function useTune() {
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
-    if (open)
-      panelRef.current
-        ?.querySelector<HTMLElement>("button, input, [tabindex]")
-        ?.focus();
+    if (open) panelRef.current?.querySelector<HTMLElement>("button, input, [tabindex]")?.focus();
     else tuneRef.current?.focus();
   }, [open]);
 
@@ -91,11 +81,7 @@ export function TuneActions({
       >
         Reset to Reader’s
       </button>
-      <button
-        type="button"
-        onClick={onDone}
-        className={cn(ACTION, "font-medium text-foreground")}
-      >
+      <button type="button" onClick={onDone} className={cn(ACTION, "font-medium text-foreground")}>
         Done
       </button>
     </div>
@@ -153,13 +139,7 @@ export function RulerSetting({
 }
 
 /** A row of a tune panel: its name at the left, a choice at the right. */
-export function TuneRow({
-  name,
-  children,
-}: {
-  name: string;
-  children: ReactNode;
-}) {
+export function TuneRow({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div className="flex min-h-6 items-center justify-between gap-4">
       <span className="text-sm font-medium text-foreground">{name}</span>

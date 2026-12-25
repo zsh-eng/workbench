@@ -25,11 +25,7 @@ import {
   type PublisherFontFaceLoader,
 } from "./publisher-font-faces";
 import type { ChapterEntry } from "../types";
-import {
-  chapterTablesAsGrid,
-  countTableCells,
-  type ReaderTablesMode,
-} from "./chapter-tables";
+import { chapterTablesAsGrid, countTableCells, type ReaderTablesMode } from "./chapter-tables";
 
 export type ParsedChapterBlocks = ReturnType<typeof parseChapterHtml>;
 
@@ -84,28 +80,20 @@ export function buildChapterEntries(book: Book | null): ChapterEntry[] {
   for (let index = 0; index < book.spine.length; index++) {
     const spineItem = book.spine[index];
     if (!spineItem) {
-      console.warn(
-        "[Reader] Missing spine item while building chapter entries",
-        {
-          bookId: book.id,
-          spineIndex: index,
-        },
-      );
+      console.warn("[Reader] Missing spine item while building chapter entries", {
+        bookId: book.id,
+        spineIndex: index,
+      });
       continue;
     }
 
-    const manifestItem = book.manifest.find(
-      (item) => item.id === spineItem.idref,
-    );
+    const manifestItem = book.manifest.find((item) => item.id === spineItem.idref);
     if (!manifestItem?.href) {
-      console.warn(
-        "[Reader] Missing manifest href for spine item while building chapter entries",
-        {
-          bookId: book.id,
-          spineIndex: index,
-          spineItemId: spineItem.idref,
-        },
-      );
+      console.warn("[Reader] Missing manifest href for spine item while building chapter entries", {
+        bookId: book.id,
+        spineIndex: index,
+        spineItemId: spineItem.idref,
+      });
       continue;
     }
 
@@ -124,10 +112,7 @@ export function resolveInitialReaderLocation(
   checkpoint: ReadingCheckpoint | undefined,
   totalChapters: number,
 ): ReaderInitialLocation {
-  const chapterIndex = Math.max(
-    0,
-    Math.min(checkpoint?.currentSpineIndex ?? 0, totalChapters - 1),
-  );
+  const chapterIndex = Math.max(0, Math.min(checkpoint?.currentSpineIndex ?? 0, totalChapters - 1));
 
   return {
     chapterIndex,
@@ -142,10 +127,7 @@ export function buildReaderChapterLoadOrder(
 ): number[] {
   if (totalChapters <= 0) return [];
 
-  const center = Math.max(
-    0,
-    Math.min(Math.floor(initialChapterIndex), totalChapters - 1),
-  );
+  const center = Math.max(0, Math.min(Math.floor(initialChapterIndex), totalChapters - 1));
   const order = [center];
 
   for (let delta = 1; order.length < totalChapters; delta++) {
@@ -197,8 +179,7 @@ export async function buildReaderChapterCachedContent(options: {
   // Book Page Break Hints are structural, so linked and embedded CSS is loaded
   // even when Publisher Book Styling is off. Font-face loading remains gated by
   // `includePublisherResources`.
-  const stylesheetLoader =
-    chapterStylesheetLoader ?? createChapterStylesheetLoader(loadResource);
+  const stylesheetLoader = chapterStylesheetLoader ?? createChapterStylesheetLoader(loadResource);
   const bookStylesheets = await loadChapterStylesheets({
     chapterDoc,
     chapter,
@@ -229,10 +210,8 @@ export async function buildReaderChapterCachedContent(options: {
     };
   }
 
-  const fontFaceLoader =
-    publisherFontFaceLoader ?? createPublisherFontFaceLoader(loadResource);
-  const publisherFontFaces =
-    await fontFaceLoader.loadFontFaces(bookStylesheets);
+  const fontFaceLoader = publisherFontFaceLoader ?? createPublisherFontFaceLoader(loadResource);
+  const publisherFontFaces = await fontFaceLoader.loadFontFaces(bookStylesheets);
 
   return {
     bodyHtml,
@@ -241,9 +220,7 @@ export async function buildReaderChapterCachedContent(options: {
     canonicalText: parsedChapter.canonicalText,
     bookStylesheets,
     publisherFontFaces,
-    ...(collectPublisherBodyScaleBlocks
-      ? { publisherBodyScaleBlocks: parsedChapter.blocks }
-      : {}),
+    ...(collectPublisherBodyScaleBlocks ? { publisherBodyScaleBlocks: parsedChapter.blocks } : {}),
   };
 }
 
@@ -336,8 +313,5 @@ export function didDecoratedChapterBlocksChange(
   previousArtifact: ReaderDecoratedChapterArtifact,
   nextArtifact: ReaderDecoratedChapterArtifact,
 ): boolean {
-  return (
-    previousArtifact.source.highlightedHtml !==
-    nextArtifact.source.highlightedHtml
-  );
+  return previousArtifact.source.highlightedHtml !== nextArtifact.source.highlightedHtml;
 }

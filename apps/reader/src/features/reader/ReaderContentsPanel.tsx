@@ -50,10 +50,7 @@ function hrefPathsMatch(a: string, b: string): boolean {
   return a === b || a.endsWith(b) || b.endsWith(a);
 }
 
-function resolveTocHref(
-  itemHref: string,
-  chapterEntries: ChapterEntry[],
-): ResolvedTocHref {
+function resolveTocHref(itemHref: string, chapterEntries: ChapterEntry[]): ResolvedTocHref {
   const { path: tocPathWithSlashes, fragment } = splitHrefFragment(itemHref);
   const tocPath = tocPathWithSlashes.replace(/^\/+/, "");
   let suffixMatch: ChapterEntry | null = null;
@@ -94,9 +91,7 @@ function resolveTocHref(
 }
 
 function formatPageRange(items: FlattenedTocItem[]): string | null {
-  const pages = items
-    .map((item) => item.page)
-    .filter((page): page is number => page !== null);
+  const pages = items.map((item) => item.page).filter((page): page is number => page !== null);
 
   if (pages.length === 0) {
     return null;
@@ -221,14 +216,9 @@ function resolveCurrentTocItem(
 
   return (
     items.find(
-      (item) =>
-        hrefPathsMatch(item.path, currentPath) &&
-        !item.hasFragment &&
-        item.depth === 0,
+      (item) => hrefPathsMatch(item.path, currentPath) && !item.hasFragment && item.depth === 0,
     ) ??
-    items.find(
-      (item) => hrefPathsMatch(item.path, currentPath) && !item.hasFragment,
-    ) ??
+    items.find((item) => hrefPathsMatch(item.path, currentPath) && !item.hasFragment) ??
     items.find((item) => hrefPathsMatch(item.path, currentPath)) ??
     null
   );
@@ -268,9 +258,7 @@ function SectionHeading({
           isCurrent && "text-foreground",
         )}
       >
-        <span className={cn(isCurrent && "highlighter-underline")}>
-          {heading.label}
-        </span>
+        <span className={cn(isCurrent && "highlighter-underline")}>{heading.label}</span>
       </h4>
 
       {section.pageRange && (
@@ -340,9 +328,7 @@ function ChapterRow({
               isCurrent && "font-medium",
             )}
           >
-            <span className={cn(isCurrent && "highlighter-underline")}>
-              {item.label}
-            </span>
+            <span className={cn(isCurrent && "highlighter-underline")}>{item.label}</span>
           </span>
         </div>
 
@@ -418,8 +404,7 @@ export function ReaderContentsPanel({
             <div className="w-full min-w-0 max-w-full space-y-6 overflow-x-hidden pb-1">
               {contentsModel.sections.map((section, index) => {
                 const followsGroupedSection =
-                  !section.heading &&
-                  Boolean(contentsModel.sections[index - 1]?.heading);
+                  !section.heading && Boolean(contentsModel.sections[index - 1]?.heading);
 
                 return (
                   <section

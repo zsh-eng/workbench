@@ -110,8 +110,7 @@ export class LabPlayback {
     else this.clear();
   }
   restart() {
-    if (this.active || !this.plan || this.view.phase === "running")
-      return Promise.resolve();
+    if (this.active || !this.plan || this.view.phase === "running") return Promise.resolve();
     return this.load(this.plan);
   }
   dispose() {
@@ -131,13 +130,7 @@ export class LabPlayback {
     });
   }
   private async advance(single: boolean) {
-    if (
-      this.disposed ||
-      !this.plan ||
-      this.active ||
-      this.view.phase !== "running"
-    )
-      return;
+    if (this.disposed || !this.plan || this.active || this.view.phase !== "running") return;
     const plan = this.plan;
     const step = plan.steps[this.view.completed];
     if (!step) {
@@ -159,14 +152,12 @@ export class LabPlayback {
         this.finish();
         return;
       }
-      const paused =
-        single || step.pauseAfter || this.getSnapshot().phase === "pausing";
+      const paused = single || step.pauseAfter || this.getSnapshot().phase === "pausing";
       this.update({
         phase: paused ? "paused" : "running",
         current: plan.steps[completed]!.label,
       });
-      if (!paused)
-        this.timer = setTimeout(() => void this.advance(false), this.delayMs);
+      if (!paused) this.timer = setTimeout(() => void this.advance(false), this.delayMs);
     } catch (error) {
       if (this.getSnapshot().phase === "stopping") this.clear();
       else

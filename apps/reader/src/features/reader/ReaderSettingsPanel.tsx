@@ -69,9 +69,7 @@ export function ReaderSettingsPanel({
   return (
     <Tabs
       value={activeTab}
-      onValueChange={(value) =>
-        onActiveTabChange(value as ReaderSettingsPanelTab)
-      }
+      onValueChange={(value) => onActiveTabChange(value as ReaderSettingsPanelTab)}
       className={cn(
         "mt-1 flex h-[30rem] min-h-0 w-full max-w-full flex-col gap-0 overflow-x-hidden",
         className,
@@ -80,9 +78,7 @@ export function ReaderSettingsPanel({
       <TabsList className="mx-auto mb-2 grid h-auto w-full max-w-[18rem] shrink-0 grid-cols-3 rounded-none bg-transparent p-0">
         {TABS.map((tab) => (
           <TabsTrigger key={tab.value} value={tab.value} className={TAB}>
-            <span
-              className={cn(activeTab === tab.value && "highlighter-underline")}
-            >
+            <span className={cn(activeTab === tab.value && "highlighter-underline")}>
               <SteadyLabel>{tab.label}</SteadyLabel>
             </span>
           </TabsTrigger>
@@ -111,10 +107,7 @@ export function ReaderSettingsPanel({
             onUpdateSettings={onUpdateSettings}
             layoutControl={layoutControl}
           />
-          <BookStylesGroup
-            settings={settings}
-            onUpdateSettings={onUpdateSettings}
-          />
+          <BookStylesGroup settings={settings} onUpdateSettings={onUpdateSettings} />
         </TabsContent>
         <TabsContent value="theme" className="mt-0 space-y-5">
           <PaperGroup />
@@ -153,15 +146,8 @@ function TypeGroup({ settings, onUpdateSettings }: GroupProps) {
           onChange={(fontFamily) => onUpdateSettings({ fontFamily })}
         />
         <TextSizeRow settings={settings} onUpdateSettings={onUpdateSettings} />
-        <LineSpacingRow
-          settings={settings}
-          onUpdateSettings={onUpdateSettings}
-        />
-        <JustifyRow
-          compact
-          settings={settings}
-          onUpdateSettings={onUpdateSettings}
-        />
+        <LineSpacingRow settings={settings} onUpdateSettings={onUpdateSettings} />
+        <JustifyRow compact settings={settings} onUpdateSettings={onUpdateSettings} />
       </SettingsGroup>
     </SettingsSection>
   );
@@ -176,11 +162,7 @@ function PageGroup({
     <SettingsSection compact title="Page">
       <SettingsGroup compact>
         {layoutControl}
-        <PageSwitchRows
-          compact
-          settings={settings}
-          onUpdateSettings={onUpdateSettings}
-        />
+        <PageSwitchRows compact settings={settings} onUpdateSettings={onUpdateSettings} />
       </SettingsGroup>
     </SettingsSection>
   );
@@ -190,11 +172,7 @@ function BookStylesGroup({ settings, onUpdateSettings }: GroupProps) {
   return (
     <SettingsSection compact title="The book's own styles">
       <SettingsGroup compact>
-        <BookStylesRows
-          compact
-          settings={settings}
-          onUpdateSettings={onUpdateSettings}
-        />
+        <BookStylesRows compact settings={settings} onUpdateSettings={onUpdateSettings} />
       </SettingsGroup>
     </SettingsSection>
   );
@@ -213,10 +191,7 @@ export function ReaderSettingsList({
 }: ReaderSettingsListProps) {
   return (
     <div
-      className={cn(
-        "flex h-full min-h-0 w-full max-w-full flex-col overflow-x-hidden",
-        className,
-      )}
+      className={cn("flex h-full min-h-0 w-full max-w-full flex-col overflow-x-hidden", className)}
     >
       <div className="relative z-10 shrink-0 px-3 pt-1">
         <TypeSample settings={settings} variant="panel" className="h-52" />
@@ -239,10 +214,7 @@ export function ReaderSettingsList({
             onUpdateSettings={onUpdateSettings}
             layoutControl={layoutControl}
           />
-          <BookStylesGroup
-            settings={settings}
-            onUpdateSettings={onUpdateSettings}
-          />
+          <BookStylesGroup settings={settings} onUpdateSettings={onUpdateSettings} />
         </div>
       </ScrollArea>
     </div>

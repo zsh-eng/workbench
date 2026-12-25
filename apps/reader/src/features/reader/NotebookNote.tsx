@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type PointerEvent,
-} from "react";
+import { useEffect, useRef, useState, type ReactNode, type PointerEvent } from "react";
 import {
   animate,
   cubicBezier,
@@ -51,10 +45,7 @@ export function NotebookNote({
   const present = useIsPresent();
   const cardOpacity = useMotionValue(1);
   const distance = useMotionValue(0);
-  const transform = useTransform(
-    distance,
-    (value) => `translateX(${-value}px)`,
-  );
+  const transform = useTransform(distance, (value) => `translateX(${-value}px)`);
   const magnitude = useTransform(distance, Math.abs);
   const progress = useTransform(magnitude, [0, THRESHOLD], [0, 1]);
   const opacity = useTransform(magnitude, [4, 48], [0, 1]);
@@ -126,18 +117,12 @@ export function NotebookNote({
     if (event.currentTarget.hasPointerCapture(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
     setArmed(false);
-    if (
-      !cancelled &&
-      active.dragging &&
-      active.armed &&
-      active.direction === -1
-    ) {
+    if (!cancelled && active.dragging && active.armed && active.direction === -1) {
       void requestDelete();
       return;
     }
     if (reduceMotion) distance.set(0);
-    else
-      void animate(distance, 0, { type: "spring", duration: 0.5, bounce: 0.2 });
+    else void animate(distance, 0, { type: "spring", duration: 0.5, bounce: 0.2 });
     if (!cancelled && active.dragging && active.armed) {
       if (active.direction === 1) onEdit();
     }
@@ -203,18 +188,8 @@ export function NotebookNote({
           className={`relative rounded-2xl bg-secondary px-4 py-3 group-data-[popup-open]:ring-1 group-data-[popup-open]:ring-ring ${editing ? "ring-1 ring-ring" : ""}`}
           onPointerDown={(event) => {
             suppressClick.current = false;
-            if (
-              disabled ||
-              !event.isPrimary ||
-              event.button !== 0 ||
-              gesture.current
-            )
-              return;
-            if (
-              (event.target as HTMLElement).closest(
-                "button,a,textarea,input,[role=menuitem]",
-              )
-            )
+            if (disabled || !event.isPrimary || event.button !== 0 || gesture.current) return;
+            if ((event.target as HTMLElement).closest("button,a,textarea,input,[role=menuitem]"))
               return;
             if (window.getSelection()?.toString()) return;
             distance.stop();
@@ -259,9 +234,7 @@ export function NotebookNote({
             const travel = Math.max(0, dx * active.direction);
             distance.set(
               active.direction *
-                (travel > THRESHOLD
-                  ? THRESHOLD + (travel - THRESHOLD) * 0.2
-                  : travel),
+                (travel > THRESHOLD ? THRESHOLD + (travel - THRESHOLD) * 0.2 : travel),
             );
             const nextArmed = travel >= THRESHOLD;
             if (nextArmed !== active.armed) {
@@ -302,10 +275,7 @@ export function NotebookNote({
             Edit note
           </ContextMenuItem>
         )}
-        <ContextMenuItem
-          disabled={disabled}
-          onClick={() => void copyEntryText(text)}
-        >
+        <ContextMenuItem disabled={disabled} onClick={() => void copyEntryText(text)}>
           <Copy size={14} />
           Copy text
         </ContextMenuItem>

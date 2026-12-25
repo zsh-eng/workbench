@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect, useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import {
   endReaderTraceSpan,
   markReaderTrace,
@@ -87,19 +81,14 @@ function getWorkerTraceDetails(
   roundTripStartedAtMs: number | null,
   mainHandlerEnteredAtEpochMs: number,
 ): Record<string, number | string> {
-  if (
-    (event.type !== "partialReady" && event.type !== "ready") ||
-    !event.workerTiming
-  ) {
+  if ((event.type !== "partialReady" && event.type !== "ready") || !event.workerTiming) {
     return {};
   }
 
   const activeMs = roundTraceMilliseconds(event.workerTiming.activeMs);
   const elapsedMs = roundTraceMilliseconds(event.workerTiming.elapsedMs);
   const roundTripMs =
-    roundTripStartedAtMs === null
-      ? elapsedMs
-      : performance.now() - roundTripStartedAtMs;
+    roundTripStartedAtMs === null ? elapsedMs : performance.now() - roundTripStartedAtMs;
   const responseDeliveryMs = Math.max(
     0,
     mainHandlerEnteredAtEpochMs - event.workerTiming.postedAtEpochMs,
@@ -125,16 +114,9 @@ function getWorkerTraceDetails(
  * chapters an event reports, so a trace separates them from waiting.
  */
 function getWorkerStageDetails(
-  diagnostics:
-    | PaginationChapterDiagnostics
-    | PaginationChapterDiagnostics[]
-    | null,
+  diagnostics: PaginationChapterDiagnostics | PaginationChapterDiagnostics[] | null,
 ): Record<string, number> {
-  const chapters = Array.isArray(diagnostics)
-    ? diagnostics
-    : diagnostics
-      ? [diagnostics]
-      : [];
+  const chapters = Array.isArray(diagnostics) ? diagnostics : diagnostics ? [diagnostics] : [];
   if (chapters.length === 0) return {};
   let prepareMs = 0;
   let layoutMs = 0;
@@ -155,16 +137,10 @@ function getWorkerStageDetails(
 const EMPTY_ANCHOR_PAGES: Record<string, number | null> = {};
 
 export interface UsePaginationResult {
-  locateAnchors: (
-    anchors: { id: string; anchor: ContentAnchor }[],
-    scope?: string,
-  ) => void;
+  locateAnchors: (anchors: { id: string; anchor: ContentAnchor }[], scope?: string) => void;
   anchorPagesByScope: Record<string, Record<string, number | null>>;
   /** Places canonical text offsets; results land in `textOffsetsByScope`. */
-  locateTextOffsets: (
-    chapters: LocateTextOffsetsCommand["chapters"],
-    scope: string,
-  ) => void;
+  locateTextOffsets: (chapters: LocateTextOffsetsCommand["chapters"], scope: string) => void;
   textOffsetsByScope: Record<string, Record<string, TextOffsetLocation | null>>;
   anchorPages: Record<string, number | null>;
   /** Available once this hook owns a worker session; changes on reacquisition. */
@@ -182,14 +158,8 @@ export interface UsePaginationResult {
   nextSpread: () => void;
   prevSpread: () => void;
   goToPage: (page: number, options: { intent: SpreadIntent }) => void;
-  goToAnchor: (
-    anchor: ContentAnchor,
-    options: { intent: SpreadIntent },
-  ) => void;
-  goToChapter: (
-    chapterIndex: number,
-    options: { intent: SpreadIntent },
-  ) => void;
+  goToAnchor: (anchor: ContentAnchor, options: { intent: SpreadIntent }) => void;
+  goToChapter: (chapterIndex: number, options: { intent: SpreadIntent }) => void;
   goToTarget: (
     chapterIndex: number,
     targetId: string,
@@ -233,9 +203,7 @@ export interface UsePaginationOptions {
 /** Times a crashed layout worker is started again for one book. */
 const MAX_WORKER_RESTARTS = 2;
 
-export function usePagination(
-  options: UsePaginationOptions,
-): UsePaginationResult {
+export function usePagination(options: UsePaginationOptions): UsePaginationResult {
   const [anchorPagesByScope, setAnchorPagesByScope] = useState<
     Record<string, Record<string, number | null>>
   >({});
@@ -244,23 +212,13 @@ export function usePagination(
   >({});
   const anchorRequest = useRef(0);
   const latestAnchorRequests = useRef(new Map<string, number>());
-  const {
-    paginationConfig,
-    spreadConfig = DEFAULT_SPREAD_CONFIG,
-    sessionKey,
-  } = options;
+  const { paginationConfig, spreadConfig = DEFAULT_SPREAD_CONFIG, sessionKey } = options;
 
-  const [spreadWindow, setSpreadWindow] = useState<ResolvedSpreadWindow | null>(
-    null,
-  );
+  const [spreadWindow, setSpreadWindow] = useState<ResolvedSpreadWindow | null>(null);
   const spread = spreadWindow?.current ?? null;
   const [status, setStatus] = useState<PaginationStatus>("idle");
-  const [chapterPageCounts, setChapterPageCounts] = useState<
-    Map<number, number>
-  >(new Map());
-  const [scrollColumn, setScrollColumn] = useState<ChapterColumnLayout | null>(
-    null,
-  );
+  const [chapterPageCounts, setChapterPageCounts] = useState<Map<number, number>>(new Map());
+  const [scrollColumn, setScrollColumn] = useState<ChapterColumnLayout | null>(null);
 
   const workerSessionKeyRef = useRef(sessionKey);
   const workerSessionRef = useRef<PaginationWorkerSession | null>(null);
@@ -286,12 +244,12 @@ export function usePagination(
   // latest value without capturing it as a closure dependency.
   const paginationConfigRef = useRef<PaginationConfig>(paginationConfig);
   useLayoutEffect(() => {
-  paginationConfigRef.current = paginationConfig;
+    paginationConfigRef.current = paginationConfig;
   });
 
   const spreadConfigRef = useRef<SpreadConfig>(spreadConfig);
   useLayoutEffect(() => {
-  spreadConfigRef.current = spreadConfig;
+    spreadConfigRef.current = spreadConfig;
   });
 
   // Keep config refs so the config update effects can detect changes.
@@ -304,10 +262,7 @@ export function usePagination(
 
   const recordChapterPageCount = useCallback(
     (diagnostics: PaginationChapterDiagnostics | null | undefined) => {
-      addPendingChapterPageCount(
-        pendingChapterPageCountsRef.current,
-        diagnostics,
-      );
+      addPendingChapterPageCount(pendingChapterPageCountsRef.current, diagnostics);
     },
     [],
   );
@@ -324,9 +279,7 @@ export function usePagination(
       const nextChapterCounts = new Map(pendingCounts);
       pendingCounts.clear();
 
-      setChapterPageCounts((prev) =>
-        mergeChapterPageCounts(prev, nextChapterCounts),
-      );
+      setChapterPageCounts((prev) => mergeChapterPageCounts(prev, nextChapterCounts));
     },
     [recordChapterPageCount],
   );
@@ -341,21 +294,14 @@ export function usePagination(
   // Worker lifecycle
   // -------------------------------------------------------------------------
 
-  const handleEvent = (
-    event: PaginationEvent,
-    mainHandlerEnteredAtEpochMs: number,
-  ) => {
+  const handleEvent = (event: PaginationEvent, mainHandlerEnteredAtEpochMs: number) => {
     // A route change can commit before the previous worker session is released.
     if (workerSessionKeyRef.current !== sessionKey) return;
     // Discard events from previous layout epochs.
     if ("epoch" in event && event.epoch < currentEpochRef.current) return;
     if ("epoch" in event) currentEpochRef.current = event.epoch;
 
-    if (
-      event.type === "partialReady" ||
-      event.type === "ready" ||
-      event.type === "pageContent"
-    ) {
+    if (event.type === "partialReady" || event.type === "ready" || event.type === "pageContent") {
       options.onLocationResolved?.(event.anchor, event.intent);
     }
 
@@ -368,10 +314,7 @@ export function usePagination(
           }));
         return;
       case "textOffsetsLocated":
-        if (
-          event.requestId ===
-          latestAnchorRequests.current.get(`text:${event.scope}`)
-        )
+        if (event.requestId === latestAnchorRequests.current.get(`text:${event.scope}`))
           setTextOffsetsByScope((previous) => ({
             ...previous,
             [event.scope]: event.locations,
@@ -388,23 +331,16 @@ export function usePagination(
         }
         endReaderTraceSpan(publisherFontsSpanRef.current, {
           blocksPagination: true,
-          includes:
-            "reading font and publisher font readiness, and trace delivery",
+          includes: "reading font and publisher font readiness, and trace delivery",
         });
         publisherFontsSpanRef.current = null;
         break;
 
       case "partialReady": {
         if (firstSpreadSpanRef.current) {
-          markReaderTrace(
-            "pagination-partial-ready-handler-entered",
-            "processing",
-            {
-              mainHandlerEnteredAt: new Date(
-                mainHandlerEnteredAtEpochMs,
-              ).toISOString(),
-            },
-          );
+          markReaderTrace("pagination-partial-ready-handler-entered", "processing", {
+            mainHandlerEnteredAt: new Date(mainHandlerEnteredAtEpochMs).toISOString(),
+          });
         }
         const partialWorkerDetails = getWorkerTraceDetails(
           event,
@@ -434,15 +370,10 @@ export function usePagination(
       }
 
       case "ready": {
-        const isComplete = isCompletePaginationReadyEvent(
-          event,
-          expectedChapterCountRef.current,
-        );
+        const isComplete = isCompletePaginationReadyEvent(event, expectedChapterCountRef.current);
         if (isComplete && allChaptersSpanRef.current) {
           markReaderTrace("pagination-ready-handler-entered", "processing", {
-            mainHandlerEnteredAt: new Date(
-              mainHandlerEnteredAtEpochMs,
-            ).toISOString(),
+            mainHandlerEnteredAt: new Date(mainHandlerEnteredAtEpochMs).toISOString(),
           });
         }
         const firstWorkerDetails = getWorkerTraceDetails(
@@ -456,9 +387,7 @@ export function usePagination(
           mainHandlerEnteredAtEpochMs,
         );
         currentEpochRef.current = event.epoch;
-        tracer.recordChapterDiagnosticsList(
-          event.chapterDiagnostics,
-        );
+        tracer.recordChapterDiagnosticsList(event.chapterDiagnostics);
         setSpreadWindow({
           previous: event.previousSpread,
           current: event.spread,
@@ -511,18 +440,10 @@ export function usePagination(
         break;
 
       case "error":
-        endReaderTraceSpan(
-          firstSpreadSpanRef.current,
-          { error: event.message },
-          "error",
-        );
+        endReaderTraceSpan(firstSpreadSpanRef.current, { error: event.message }, "error");
         firstSpreadSpanRef.current = null;
         firstSpreadRoundTripStartedAtRef.current = null;
-        endReaderTraceSpan(
-          allChaptersSpanRef.current,
-          { error: event.message },
-          "error",
-        );
+        endReaderTraceSpan(allChaptersSpanRef.current, { error: event.message }, "error");
         allChaptersSpanRef.current = null;
         allChaptersRoundTripStartedAtRef.current = null;
         console.error("[pagination worker]", event.message);
@@ -556,9 +477,7 @@ export function usePagination(
         workerStartupSpanRef.current = null;
         console.error("[pagination worker error]", event);
         const restarts =
-          workerRestartsRef.current.sessionKey === sessionKey
-            ? workerRestartsRef.current.count
-            : 0;
+          workerRestartsRef.current.sessionKey === sessionKey ? workerRestartsRef.current.count : 0;
         if (restarts < MAX_WORKER_RESTARTS) {
           workerRestartsRef.current = { sessionKey, count: restarts + 1 };
           setWorkerStart((start) => start + 1);
@@ -569,16 +488,12 @@ export function usePagination(
     });
     workerSessionKeyRef.current = sessionKey;
     workerSessionRef.current = session;
-    setGeneration({key: sessionKey, value: session.sessionGeneration});
-    workerStartupSpanRef.current = startReaderTraceSpan(
-      "pagination-worker-fonts",
-      "assets",
-      {
-        readinessBarrier: !session.workerFontsReadyAtAcquire,
-        workerLifetime: "app",
-        workerWarmAtAcquire: session.workerFontsReadyAtAcquire,
-      },
-    );
+    setGeneration({ key: sessionKey, value: session.sessionGeneration });
+    workerStartupSpanRef.current = startReaderTraceSpan("pagination-worker-fonts", "assets", {
+      readinessBarrier: !session.workerFontsReadyAtAcquire,
+      workerLifetime: "app",
+      workerWarmAtAcquire: session.workerFontsReadyAtAcquire,
+    });
     const unsubscribeFromWorkerFonts = session.onWorkerFontsReady(() => {
       endReaderTraceSpan(workerStartupSpanRef.current, {
         blocksPagination: !session.workerFontsReadyAtAcquire,
@@ -664,22 +579,14 @@ export function usePagination(
       const roundTripStartedAtMs = performance.now();
       firstSpreadRoundTripStartedAtRef.current = roundTripStartedAtMs;
       allChaptersRoundTripStartedAtRef.current = roundTripStartedAtMs;
-      firstSpreadSpanRef.current ??= startReaderTraceSpan(
-        "pagination-first-spread",
-        "pagination",
-        {
-          initialChapterIndex: opts.initialChapterIndex,
-          executionContext: "worker-round-trip-wall",
-        },
-      );
-      allChaptersSpanRef.current ??= startReaderTraceSpan(
-        "pagination-all-chapters",
-        "pagination",
-        {
-          totalChapters: opts.totalChapters,
-          executionContext: "worker-pipeline",
-        },
-      );
+      firstSpreadSpanRef.current ??= startReaderTraceSpan("pagination-first-spread", "pagination", {
+        initialChapterIndex: opts.initialChapterIndex,
+        executionContext: "worker-round-trip-wall",
+      });
+      allChaptersSpanRef.current ??= startReaderTraceSpan("pagination-all-chapters", "pagination", {
+        totalChapters: opts.totalChapters,
+        executionContext: "worker-pipeline",
+      });
       publisherFontsSpanRef.current ??= startReaderTraceSpan(
         "pagination-publisher-fonts",
         "assets",
@@ -776,10 +683,7 @@ export function usePagination(
   );
 
   const goToTextOffset = useCallback(
-    (
-      target: Omit<GoToTextOffsetCommand, "type" | "intent">,
-      options: { intent: SpreadIntent },
-    ) => {
+    (target: Omit<GoToTextOffsetCommand, "type" | "intent">, options: { intent: SpreadIntent }) => {
       postCommand({
         type: "goToTextOffset",
         ...target,
@@ -826,8 +730,7 @@ export function usePagination(
   );
 
   return {
-    sessionGeneration:
-      generation && generation.key === sessionKey ? generation.value : null,
+    sessionGeneration: generation && generation.key === sessionKey ? generation.value : null,
     spread,
     spreadWindow,
     status,

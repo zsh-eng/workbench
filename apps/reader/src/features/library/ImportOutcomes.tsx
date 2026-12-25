@@ -29,16 +29,13 @@ export function importSummary({
   duplicates: number;
   failed: number;
 }): string {
-  if (!duplicates && !failed)
-    return `Added ${added} book${added === 1 ? "" : "s"}.`;
+  if (!duplicates && !failed) return `Added ${added} book${added === 1 ? "" : "s"}.`;
   if (!added && !failed)
     return duplicates === 1
       ? "This book is already in your library."
       : `These ${duplicates} books are already in your library.`;
   if (!added && !duplicates)
-    return failed === 1
-      ? "This file couldn’t be added."
-      : `${failed} files couldn’t be added.`;
+    return failed === 1 ? "This file couldn’t be added." : `${failed} files couldn’t be added.`;
   const parts = [
     added && `${added} added`,
     duplicates && `${duplicates} already in your library`,
@@ -98,9 +95,7 @@ function OutcomeRow({ outcome }: { outcome: ImportOutcome }) {
   return (
     <li className="min-w-0 py-3" data-import-outcome={outcome.status}>
       <p className="truncate text-[14px] text-foreground">{outcome.fileName}</p>
-      <p className="mt-0.5 text-[13px] font-medium text-foreground">
-        {copy.title}
-      </p>
+      <p className="mt-0.5 text-[13px] font-medium text-foreground">{copy.title}</p>
       <p className="mt-0.5 text-[13px] leading-snug text-muted-foreground">
         {copy.what} {copy.next}
       </p>
@@ -132,8 +127,7 @@ export function ImportProblems({
 }) {
   const compact = useCompactWindow();
   const count = outcomes.length;
-  const title =
-    count === 1 ? "1 file wasn’t added" : `${count} files weren’t added`;
+  const title = count === 1 ? "1 file wasn’t added" : `${count} files weren’t added`;
   const rows = outcomes.map((outcome, index) => (
     <OutcomeRow key={`${index}:${outcome.fileName}`} outcome={outcome} />
   ));

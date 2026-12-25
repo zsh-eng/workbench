@@ -413,7 +413,7 @@ test("HTTP saves preserve text and permissions, reject stale writers, and serial
       call("write", { source, path, expectedIdentity: result.identity, text }),
     ),
   );
-  expect(attempts.map((response) => response.status).sort((a,b)=>a-b)).toEqual([200, 409]);
+  expect(attempts.map((response) => response.status).sort((a, b) => a - b)).toEqual([200, 409]);
   const current = await (await call("read", { source, path })).json();
   await writeFile(join(repo, path), "agent edit");
   expect(

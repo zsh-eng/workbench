@@ -55,10 +55,7 @@ function paragraph(id: string, words: number): Block {
   };
 }
 
-function layoutChapter(
-  blocks: Block[],
-  width = PAGE_WIDTH,
-): ChapterColumnLayout {
+function layoutChapter(blocks: Block[], width = PAGE_WIDTH): ChapterColumnLayout {
   const prepared = prepareBlocks(blocks, FONT_CONFIG);
   const { pages } = layoutPages(prepared, width, PAGE_HEIGHT, LAYOUT_THEME);
   const column = layoutChapterColumn(prepared, pages, width, LAYOUT_THEME);
@@ -84,59 +81,35 @@ const BLOCKS: Block[] = [
     type: "text",
     id: "h",
     tag: "h2",
-    runs: [
-      { kind: "text", text: "One", bold: false, italic: false, isCode: false },
-    ],
+    runs: [{ kind: "text", text: "One", bold: false, italic: false, isCode: false }],
   },
-  ...Array.from({ length: 24 }, (_, i) =>
-    paragraph(`p${i}`, 30 + (i % 5) * 17),
-  ),
+  ...Array.from({ length: 24 }, (_, i) => paragraph(`p${i}`, 30 + (i % 5) * 17)),
 ];
 
 describe("layoutChapterColumn", () => {
   it("keeps every page's slices at their page offsets", () => {
     const prepared = prepareBlocks(BLOCKS, FONT_CONFIG);
-    const { pages } = layoutPages(
-      prepared,
-      PAGE_WIDTH,
-      PAGE_HEIGHT,
-      LAYOUT_THEME,
-    );
-    const column = layoutChapterColumn(
-      prepared,
-      pages,
-      PAGE_WIDTH,
-      LAYOUT_THEME,
-    );
+    const { pages } = layoutPages(prepared, PAGE_WIDTH, PAGE_HEIGHT, LAYOUT_THEME);
+    const column = layoutChapterColumn(prepared, pages, PAGE_WIDTH, LAYOUT_THEME);
     expect(pages.length).toBeGreaterThan(3);
     expect(column.pageStarts).toHaveLength(pages.length);
 
-    const offsetBySlice = new Map(
-      column.slices.map((entry) => [entry.slice, entry]),
-    );
+    const offsetBySlice = new Map(column.slices.map((entry) => [entry.slice, entry]));
     for (const page of pages) {
       let pageOffset = 0;
       for (const slice of page.slices) {
         const placed = offsetBySlice.get(slice);
         if (placed) {
           expect(placed.pageIndex).toBe(page.index);
-          expect(placed.y - column.pageStarts[page.index]!).toBeCloseTo(
-            pageOffset,
-            3,
-          );
+          expect(placed.y - column.pageStarts[page.index]!).toBeCloseTo(pageOffset, 3);
         }
-        pageOffset +=
-          slice.type === "text"
-            ? slice.lines.length * slice.lineHeight
-            : slice.height;
+        pageOffset += slice.type === "text" ? slice.lines.length * slice.lineHeight : slice.height;
       }
     }
 
     // Every line of the pages is in the column, in order.
     const pageLines = pages.flatMap((page) =>
-      page.slices.flatMap((slice) =>
-        slice.type === "text" ? slice.lines.map(lineText) : [],
-      ),
+      page.slices.flatMap((slice) => (slice.type === "text" ? slice.lines.map(lineText) : [])),
     );
     const columnLines = column.slices.flatMap(({ slice }) =>
       slice.type === "text" ? slice.lines.map(lineText) : [],
@@ -229,9 +202,7 @@ describe("line text positions", () => {
   // A highlight splits a run, which renumbers every cursor offset after it.
   const plain = buildScrollRows(layoutChapter([block([words])]));
   const split = buildScrollRows(
-    layoutChapter([
-      block([words.slice(0, 301), words.slice(301, 420), words.slice(420)]),
-    ]),
+    layoutChapter([block([words.slice(0, 301), words.slice(301, 420), words.slice(420)])]),
   );
 
   function lineAt(rows: ReturnType<typeof buildScrollRows>, y: number) {

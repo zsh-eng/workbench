@@ -135,8 +135,7 @@ export function MarkerStrokes({
       attributeFilter: ["class"],
     });
     const marks = new MutationObserver((records) => {
-      if (records.some((record) => (record.target as Element).matches(MARKS)))
-        redraw();
+      if (records.some((record) => (record.target as Element).matches(MARKS))) redraw();
     });
     marks.observe(page, {
       subtree: true,
@@ -168,18 +167,12 @@ export function MarkerStrokes({
   useLayoutEffect(() => {
     const page = layerRef.current?.parentElement;
     if (!page) return;
-    page.style.setProperty("isolation","isolate");
+    page.style.setProperty("isolation", "isolate");
     return () => {
       page.style.removeProperty("isolation");
       delete page.dataset.markerReady;
     };
   }, []);
 
-  return (
-    <div
-      ref={layerRef}
-      className="text-pen-layer reader-marker-layer"
-      aria-hidden="true"
-    />
-  );
+  return <div ref={layerRef} className="text-pen-layer reader-marker-layer" aria-hidden="true" />;
 }

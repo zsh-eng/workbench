@@ -64,18 +64,11 @@ export function DesktopNotebookNote({
         className={`group relative mb-2 block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${dimmed ? "opacity-45" : ""}`}
         onDoubleClick={(event) => {
           if (disabled || editing || !canEdit) return;
-          if ((event.target as HTMLElement).closest("button,a,textarea,input"))
-            return;
+          if ((event.target as HTMLElement).closest("button,a,textarea,input")) return;
           onEdit();
         }}
         onKeyDown={(event) => {
-          if (
-            event.target !== event.currentTarget ||
-            disabled ||
-            editing ||
-            !canEdit
-          )
-            return;
+          if (event.target !== event.currentTarget || disabled || editing || !canEdit) return;
           if (event.key !== "Enter" && event.key !== "F2") return;
           event.preventDefault();
           onEdit();
@@ -163,8 +156,7 @@ export function NotebookNoteBody({
     // control receive the click and keep focus when the write completes.
     const saveOutside = (event: PointerEvent) => {
       if (event.button !== 0 || event.ctrlKey || edit.saving) return;
-      if (body.current?.closest("article")?.contains(event.target as Node))
-        return;
+      if (body.current?.closest("article")?.contains(event.target as Node)) return;
       restoreFocus.current = false;
       void edit.onSave();
     };
@@ -213,9 +205,7 @@ export function NotebookNoteBody({
         </div>
         {edit && (
           <div className="absolute inset-0 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
-            <span role="status">
-              {edit.saving ? "Saving…" : "Editing note"}
-            </span>
+            <span role="status">{edit.saving ? "Saving…" : "Editing note"}</span>
             <div className="flex items-center gap-1">
               <button
                 type="button"

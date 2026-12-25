@@ -233,9 +233,7 @@ export function ReaderFooter({
                           key="loading"
                           className="absolute inset-0"
                           initial={
-                            animateLoadingTransition
-                              ? { opacity: 0, filter: "blur(6px)" }
-                              : false
+                            animateLoadingTransition ? { opacity: 0, filter: "blur(6px)" } : false
                           }
                           animate={{ opacity: 1 }}
                           exit={{ opacity: 0, filter: "blur(6px)" }}
@@ -286,15 +284,9 @@ export function ReaderFooter({
                           }
                         >
                           <motion.div
-                            initial={
-                              animateReadyTransition ? { opacity: 0.72 } : false
-                            }
+                            initial={animateReadyTransition ? { opacity: 0.72 } : false}
                             animate={{ opacity: 1 }}
-                            transition={
-                              animateReadyTransition
-                                ? { duration: 0.18 }
-                                : undefined
-                            }
+                            transition={animateReadyTransition ? { duration: 0.18 } : undefined}
                           >
                             <FooterScrubberCanvas
                               pageStep={pageStep}

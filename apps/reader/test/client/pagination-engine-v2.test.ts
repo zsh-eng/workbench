@@ -211,8 +211,7 @@ function pageSlots(spread: ResolvedSpread) {
 
 function gapSlots(spread: ResolvedSpread) {
   return spread.slots.filter(
-    (slot): slot is Extract<(typeof spread.slots)[number], { kind: "gap" }> =>
-      slot.kind === "gap",
+    (slot): slot is Extract<(typeof spread.slots)[number], { kind: "gap" }> => slot.kind === "gap",
   );
 }
 
@@ -228,10 +227,7 @@ function runWork(work: PaginationEngineWork): void {
   while (!work.next().done) {}
 }
 
-function runCommand(
-  engine: PaginationEngine,
-  command: PaginationCommand,
-): void {
+function runCommand(engine: PaginationEngine, command: PaginationCommand): void {
   runWork(engine.createWork(command));
 }
 
@@ -259,18 +255,13 @@ function createEngine(options?: {
     spreadConfig,
     initialChapterIndex,
     initialAnchor: options?.initialAnchor,
-    firstChapterBlocks:
-      options?.blocks ?? makeSpacerBlocks(initialChapterIndex),
+    firstChapterBlocks: options?.blocks ?? makeSpacerBlocks(initialChapterIndex),
   });
 
   return { engine, events };
 }
 
-function addChapter(
-  engine: PaginationEngine,
-  chapterIndex: number,
-  blocks?: Block[],
-): void {
+function addChapter(engine: PaginationEngine, chapterIndex: number, blocks?: Block[]): void {
   runCommand(engine, {
     type: "addChapter",
     chapterIndex,
@@ -278,16 +269,11 @@ function addChapter(
   });
 }
 
-function lastEvent(
-  events: EnginePaginationEvent[],
-): EnginePaginationEvent | undefined {
+function lastEvent(events: EnginePaginationEvent[]): EnginePaginationEvent | undefined {
   return events[events.length - 1];
 }
 
-function countEvents(
-  events: EnginePaginationEvent[],
-  type: EnginePaginationEvent["type"],
-) {
+function countEvents(events: EnginePaginationEvent[], type: EnginePaginationEvent["type"]) {
   return events.filter((e) => e.type === type).length;
 }
 
@@ -304,15 +290,13 @@ function getChapterOrder(events: EnginePaginationEvent[]): number[] {
 
 function getReadyEvent(events: EnginePaginationEvent[]) {
   return events.find(
-    (e): e is Extract<EnginePaginationEvent, { type: "ready" }> =>
-      e.type === "ready",
+    (e): e is Extract<EnginePaginationEvent, { type: "ready" }> => e.type === "ready",
   );
 }
 
 function getPageContentEvent(events: EnginePaginationEvent[]) {
   return events.find(
-    (e): e is Extract<EnginePaginationEvent, { type: "pageContent" }> =>
-      e.type === "pageContent",
+    (e): e is Extract<EnginePaginationEvent, { type: "pageContent" }> => e.type === "pageContent",
   );
 }
 
@@ -322,10 +306,7 @@ function getLastEventOfType<T extends EnginePaginationEvent["type"]>(
 ) {
   return [...events]
     .reverse()
-    .find(
-      (event): event is Extract<EnginePaginationEvent, { type: T }> =>
-        event.type === type,
-    );
+    .find((event): event is Extract<EnginePaginationEvent, { type: T }> => event.type === type);
 }
 
 // ---------------------------------------------------------------------------
@@ -375,8 +356,7 @@ describe("init + addChapter lifecycle", () => {
 
     addChapter(engine, 1);
     const progress = events.find(
-      (e): e is Extract<EnginePaginationEvent, { type: "progress" }> =>
-        e.type === "progress",
+      (e): e is Extract<EnginePaginationEvent, { type: "progress" }> => e.type === "progress",
     );
 
     expect(progress).toBeDefined();
@@ -384,9 +364,7 @@ describe("init + addChapter lifecycle", () => {
     expect(progress!.currentPage).toBeGreaterThanOrEqual(1);
     expect(progress!.totalPages).toBeGreaterThanOrEqual(progress!.currentPage);
     expect(progress!.currentSpread).toBeGreaterThanOrEqual(1);
-    expect(progress!.totalSpreads).toBeGreaterThanOrEqual(
-      progress!.currentSpread,
-    );
+    expect(progress!.totalSpreads).toBeGreaterThanOrEqual(progress!.currentSpread);
   });
 
   it("emits partialReady when a loaded chapter fills the visible spread", () => {
@@ -524,7 +502,7 @@ describe("updateChapter lifecycle", () => {
 
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("error");
-    expect(events[0]).toMatchObject({intent: REPLACE_INTENT});
+    expect(events[0]).toMatchObject({ intent: REPLACE_INTENT });
     if (events[0]?.type === "error") {
       expect(events[0].message).toContain("has not been loaded");
     }
@@ -542,7 +520,7 @@ describe("updateChapter lifecycle", () => {
 
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("error");
-    expect(events[0]).toMatchObject({intent: REPLACE_INTENT});
+    expect(events[0]).toMatchObject({ intent: REPLACE_INTENT });
     if (events[0]?.type === "error") {
       expect(events[0].message).toContain("out of bounds");
     }
@@ -595,9 +573,7 @@ describe("navigation", () => {
     });
 
     const pageContent = getPageContentEvent(events)!;
-    expect(pageContent.spread.currentSpread).toBe(
-      pageContent.spread.totalSpreads,
-    );
+    expect(pageContent.spread.currentSpread).toBe(pageContent.spread.totalSpreads);
     expect(pageContent.previousSpread).not.toBeNull();
     expect(pageContent.nextSpread).toBeNull();
   });
@@ -639,9 +615,9 @@ describe("navigation", () => {
     });
 
     const rightAnchoredStart = getPageContentEvent(forward.events)!;
-    expect(
-      pageSlots(rightAnchoredStart.spread).map((slot) => slot.page.currentPage),
-    ).toEqual([1, 2]);
+    expect(pageSlots(rightAnchoredStart.spread).map((slot) => slot.page.currentPage)).toEqual([
+      1, 2,
+    ]);
     expect(pageSlots(rightAnchoredStart.spread).at(-1)?.slotIndex).toBe(1);
 
     forward.events.length = 0;
@@ -651,9 +627,7 @@ describe("navigation", () => {
     });
 
     const next = getPageContentEvent(forward.events)!;
-    expect
-      .soft(pageSlots(next.spread).map((slot) => slot.page.currentPage))
-      .toEqual([3, 4]);
+    expect.soft(pageSlots(next.spread).map((slot) => slot.page.currentPage)).toEqual([3, 4]);
 
     const backward = createEngine({
       blocks: makeFixedPageBlocks(0, 8),
@@ -668,9 +642,7 @@ describe("navigation", () => {
     });
 
     const leftTargetStart = getPageContentEvent(backward.events)!;
-    expect(
-      pageSlots(leftTargetStart.spread).map((slot) => slot.page.currentPage),
-    ).toEqual([5, 6]);
+    expect(pageSlots(leftTargetStart.spread).map((slot) => slot.page.currentPage)).toEqual([5, 6]);
     expect(pageSlots(leftTargetStart.spread).at(-1)?.slotIndex).toBe(1);
 
     backward.events.length = 0;
@@ -680,9 +652,7 @@ describe("navigation", () => {
     });
 
     const prev = getPageContentEvent(backward.events)!;
-    expect
-      .soft(pageSlots(prev.spread).map((slot) => slot.page.currentPage))
-      .toEqual([3, 4]);
+    expect.soft(pageSlots(prev.spread).map((slot) => slot.page.currentPage)).toEqual([3, 4]);
   });
 
   it("prevSpread from the first spread emits pageUnavailable", () => {
@@ -695,7 +665,7 @@ describe("navigation", () => {
     });
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("pageUnavailable");
-    expect(events[0]).toMatchObject({intent: BACKWARD_LINEAR_INTENT});
+    expect(events[0]).toMatchObject({ intent: BACKWARD_LINEAR_INTENT });
   });
 
   it("goToPage remains leaf-based and emits containing spread", () => {
@@ -732,7 +702,7 @@ describe("navigation", () => {
     });
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("pageUnavailable");
-    expect(events[0]).toMatchObject({intent: SCRUBBER_JUMP_INTENT});
+    expect(events[0]).toMatchObject({ intent: SCRUBBER_JUMP_INTENT });
   });
 
   it("goToChapter jumps to the chapter's first leaf page in a spread", () => {
@@ -766,7 +736,7 @@ describe("navigation", () => {
     });
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("chapterUnavailable");
-    expect(events[0]).toMatchObject({intent: CHAPTER_JUMP_INTENT});
+    expect(events[0]).toMatchObject({ intent: CHAPTER_JUMP_INTENT });
     if (events[0]?.type === "chapterUnavailable") {
       expect(events[0].chapterIndex).toBe(2);
     }
@@ -861,7 +831,7 @@ describe("navigation", () => {
 
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("chapterUnavailable");
-    expect(events[0]).toMatchObject({intent: INTERNAL_LINK_JUMP_INTENT});
+    expect(events[0]).toMatchObject({ intent: INTERNAL_LINK_JUMP_INTENT });
     if (events[0]?.type === "chapterUnavailable") {
       expect(events[0].chapterIndex).toBe(1);
     }
@@ -987,9 +957,7 @@ describe("spread projection", () => {
     expect(ready.spread.currentPage).toBe(1);
     expect(ready.spread.totalPages).toBeGreaterThan(0);
     expect(ready.spread.currentSpread).toBe(1);
-    expect(ready.spread.totalSpreads).toBe(
-      Math.ceil(ready.spread.totalPages / 3),
-    );
+    expect(ready.spread.totalSpreads).toBe(Math.ceil(ready.spread.totalPages / 3));
   });
 
   it("updateSpreadConfig re-emits immediately without relayout", () => {
@@ -1008,7 +976,7 @@ describe("spread projection", () => {
 
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("pageContent");
-    expect(events[0]).toMatchObject({intent: REPLACE_INTENT});
+    expect(events[0]).toMatchObject({ intent: REPLACE_INTENT });
 
     const pageContent = getPageContentEvent(events)!;
     expect(pageContent.spread.intent).toEqual(REPLACE_INTENT);
@@ -1157,8 +1125,7 @@ describe("anchor preservation across relayout", () => {
     });
 
     const readyEvents = events.filter(
-      (e): e is Extract<EnginePaginationEvent, { type: "ready" }> =>
-        e.type === "ready",
+      (e): e is Extract<EnginePaginationEvent, { type: "ready" }> => e.type === "ready",
     );
     expect(readyEvents.length).toBeGreaterThanOrEqual(1);
     expect(readyEvents.at(-1)!.intent).toEqual(REPLACE_INTENT);
@@ -1210,11 +1177,7 @@ describe("middle-out relayout order", () => {
     expect(countEvents(events, "partialReady")).toBe(1);
     expect(countEvents(events, "ready")).toBe(1);
     for (const event of events) {
-      if (
-        event.type !== "partialReady" &&
-        event.type !== "progress" &&
-        event.type !== "ready"
-      ) {
+      if (event.type !== "partialReady" && event.type !== "progress" && event.type !== "ready") {
         continue;
       }
       expect(event.intent).toEqual(REPLACE_INTENT);
@@ -1438,18 +1401,14 @@ describe("highlight opening location", () => {
     expect(first?.spread.chapterIndexStart).toBe(1);
     expect(
       first?.spread.slots.flatMap((slot) =>
-        slot.kind === "page"
-          ? slot.page.content.map((slice) => slice.blockId)
-          : [],
+        slot.kind === "page" ? slot.page.content.map((slice) => slice.blockId) : [],
       ),
     ).toContain("highlight-block");
     expect(first?.spread.currentPage).toBeGreaterThan(1);
     addChapter(engine, 0);
     expect(
       getReadyEvent(events)?.spread.slots.flatMap((slot) =>
-        slot.kind === "page"
-          ? slot.page.content.map((slice) => slice.blockId)
-          : [],
+        slot.kind === "page" ? slot.page.content.map((slice) => slice.blockId) : [],
       ),
     ).toContain("highlight-block");
     runCommand(engine, {
@@ -1470,9 +1429,7 @@ describe("highlight opening location", () => {
     expect(jumped.spread.intent).toEqual({ kind: "jump", source: "highlight" });
     expect(
       jumped.spread.slots.flatMap((slot) =>
-        slot.kind === "page"
-          ? slot.page.content.map((slice) => slice.blockId)
-          : [],
+        slot.kind === "page" ? slot.page.content.map((slice) => slice.blockId) : [],
       ),
     ).toContain("highlight-block");
   });
@@ -1517,8 +1474,7 @@ describe("content anchor return navigation", () => {
       intent: SCRUBBER_JUMP_INTENT,
     });
     const arrival = lastEvent(events);
-    if (arrival?.type !== "pageContent")
-      throw new Error("Expected page content");
+    if (arrival?.type !== "pageContent") throw new Error("Expected page content");
     expect(arrival.anchor.type).toBe("text");
     const anchor = arrival.anchor;
     runCommand(engine, {
@@ -1539,8 +1495,7 @@ describe("content anchor return navigation", () => {
       intent: { kind: "history", targetIndex: 1 },
     });
     const returned = lastEvent(events);
-    if (returned?.type !== "pageContent")
-      throw new Error("Expected returned content");
+    if (returned?.type !== "pageContent") throw new Error("Expected returned content");
     expect(returned.anchor).toEqual(anchor);
     expect(returned.spread.currentPage).not.toBe(arrival.spread.currentPage);
     expect(

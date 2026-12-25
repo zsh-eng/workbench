@@ -186,29 +186,19 @@ function edge(
 type Command = ["M" | "L", Vertex] | ["Q", Vertex, Vertex];
 
 /** Quadratic curves through the edge's midpoints, from inside `min`–`max`. */
-function smooth(
-  vertices: Vertex[],
-  min: number,
-  max: number,
-  end: Vertex,
-): Command[] {
+function smooth(vertices: Vertex[], min: number, max: number, end: Vertex): Command[] {
   const inside = vertices.filter((vertex) => vertex.x > min && vertex.x < max);
   if (!inside.length) return [["L", end]];
   return inside.map((vertex, index) => {
     const next = inside[index + 1];
-    const to = next
-      ? { x: (vertex.x + next.x) / 2, y: (vertex.y + next.y) / 2 }
-      : end;
+    const to = next ? { x: (vertex.x + next.x) / 2, y: (vertex.y + next.y) / 2 } : end;
     return ["Q", vertex, to];
   });
 }
 
 /** The point `distance` from `from` toward `to`, at most halfway. */
 function toward(from: Vertex, to: Vertex, distance: number): Vertex {
-  const t = Math.min(
-    0.5,
-    distance / (Math.hypot(to.x - from.x, to.y - from.y) || 1),
-  );
+  const t = Math.min(0.5, distance / (Math.hypot(to.x - from.x, to.y - from.y) || 1));
   return { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
 }
 
@@ -287,9 +277,7 @@ export function strokeShape(
   const pressure = hand.pressure * (band ? BAND_PRESSURE : 1);
   const swell = jitter(501) * pressure;
   const taper = jitter(502) * pressure * TAPER;
-  const height =
-    (band ? core + BAND_PAD_PX * 2 : line.height + hand.verticalPad * 2) +
-    swell;
+  const height = (band ? core + BAND_PAD_PX * 2 : line.height + hand.verticalPad * 2) + swell;
   // An underline's core sits on the foot of the letters' box, its wet edge
   // just below it. However the hand presses, the stroke keeps its centre.
   const top =
@@ -301,17 +289,13 @@ export function strokeShape(
   // Each end is cut at its own slant.
   const slant = (salt: number) =>
     nib === "chisel"
-      ? ((hand.chiselAngle + jitter(salt) * hand.chiselJitter) / 90) *
-        height *
-        0.9
+      ? ((hand.chiselAngle + jitter(salt) * hand.chiselJitter) / 90) * height * 0.9
       : 0;
   const startSlant = slant(601);
   const endSlant = slant(602);
   // The slant takes some of each end, so the ends reach a little further.
-  const before =
-    hand.overshoot + jitter(0) * hand.overshootJitter + startSlant / 2;
-  const after =
-    hand.overshoot + jitter(11) * hand.overshootJitter + endSlant / 2;
+  const before = hand.overshoot + jitter(0) * hand.overshootJitter + startSlant / 2;
+  const after = hand.overshoot + jitter(11) * hand.overshootJitter + endSlant / 2;
   const left = line.left - before;
   const width = Math.max(1, line.width + before + after);
   const wave = band ? hand.edgeWave * BAND_WAVE_SHARE : hand.edgeWave;
@@ -324,11 +308,7 @@ export function strokeShape(
     },
     Math.max(
       0,
-      Math.min(
-        cornerRadius(nib, height),
-        (width - startSlant - endSlant) / 2,
-        height / 2,
-      ),
+      Math.min(cornerRadius(nib, height), (width - startSlant - endSlant) / 2, height / 2),
     ),
     edge(left, width, taper / 2, -taper / 2, seed + 200, wave),
     edge(left, width, height - taper / 2, height + taper / 2, seed + 300, wave),
@@ -344,9 +324,7 @@ export function strokeShape(
       y: height / 2 + dx * sin + dy * cos,
     };
   };
-  const turned = commands.map(
-    ([command, ...points]) => [command, ...points.map(turn)] as Command,
-  );
+  const turned = commands.map(([command, ...points]) => [command, ...points.map(turn)] as Command);
   // A curve stays inside its points, so a box round the points holds it.
   const points = turned.flatMap(([, ...points]) => points);
   const minX = Math.min(0, ...points.map((point) => point.x));
@@ -355,10 +333,7 @@ export function strokeShape(
   const maxY = Math.max(height, ...points.map((point) => point.y));
   const placed = turned.map(
     ([command, ...points]) =>
-      [
-        command,
-        ...points.map(({ x, y }) => ({ x: x - minX, y: y - minY })),
-      ] as Command,
+      [command, ...points.map(({ x, y }) => ({ x: x - minX, y: y - minY }))] as Command,
   );
 
   const end = 1 + 0.7 * POOL_BUILDUP;

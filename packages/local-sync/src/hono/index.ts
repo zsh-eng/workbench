@@ -11,12 +11,7 @@ import {
   syncPushBodySchema as syncV2PushBodySchema,
   syncPullQuerySchema as syncV2PullQuerySchema,
 } from "../protocol.js";
-import {
-  pushSyncV2,
-  readSyncV2Head,
-  pullSyncV2,
-  type SyncD1Database,
-} from "./d1.js";
+import { pushSyncV2, readSyncV2Head, pullSyncV2, type SyncD1Database } from "./d1.js";
 export {
   SYNC_D1_SCHEMA_SQL,
   NAMESPACED_SYNC_D1_SCHEMA_SQL,
@@ -38,9 +33,7 @@ export interface SyncHonoOptions<E extends Env> {
 }
 
 /** Mount at the application's sync prefix. Auth and database ownership stay with the host. */
-export function createSyncHonoRoutes<E extends Env>(
-  options: SyncHonoOptions<E>,
-) {
+export function createSyncHonoRoutes<E extends Env>(options: SyncHonoOptions<E>) {
   return new Hono<E>()
     .post(
       "/push",
@@ -49,10 +42,7 @@ export function createSyncHonoRoutes<E extends Env>(
         maxSize: MAX_SYNC_PUSH_BODY_BYTES,
         onError: (c) => c.json({ error: "Request body too large" }, 413),
       }),
-      zValidator<typeof syncV2PushBodySchema, "json", E, "/push">(
-        "json",
-        syncV2PushBodySchema,
-      ),
+      zValidator<typeof syncV2PushBodySchema, "json", E, "/push">("json", syncV2PushBodySchema),
       async (c: Context<E, "/push", { out: { json: SyncPushBody } }>) => {
         const identity = options.getIdentity(c);
         const deviceIdResult = syncDeviceIdSchema.safeParse(identity.deviceId);
@@ -61,17 +51,9 @@ export function createSyncHonoRoutes<E extends Env>(
         }
 
         const { changes } = c.req.valid("json");
-        const latestAllowedWallTime =
-          (options.now ?? Date.now)() + MAX_SYNC_FUTURE_CLOCK_SKEW_MS;
-        if (
-          changes.some(
-            (change) => change.hlc.wallTimeMs > latestAllowedWallTime,
-          )
-        ) {
-          return c.json(
-            { error: "HLC wall time is too far in the future" },
-            400,
-          );
+        const latestAllowedWallTime = (options.now ?? Date.now)() + MAX_SYNC_FUTURE_CLOCK_SKEW_MS;
+        if (changes.some((change) => change.hlc.wallTimeMs > latestAllowedWallTime)) {
+          return c.json({ error: "HLC wall time is too far in the future" }, 400);
         }
 
         return c.json(
@@ -92,25 +74,16 @@ export function createSyncHonoRoutes<E extends Env>(
         "query",
         syncV2PullQuerySchema,
       ),
-      async (
-        c: Context<E, "/pull-stream", { out: { query: SyncPrefixPullBody } }>,
-      ) => {
+      async (c: Context<E, "/pull-stream", { out: { query: SyncPrefixPullBody } }>) => {
         const identity = options.getIdentity(c);
         const device = syncDeviceIdSchema.safeParse(identity.deviceId);
         if (!device.success) return c.json({ error: "Invalid device ID" }, 400);
         const database = options.getDatabase(c);
         const query = c.req.valid("query");
-        const currentHead = await readSyncV2Head(
-          database,
-          identity.userId,
-          identity.namespace,
-        );
+        const currentHead = await readSyncV2Head(database, identity.userId, identity.namespace);
         const head = query.head ?? currentHead;
         if (query.cursor > currentHead || head > currentHead)
-          return c.json(
-            { error: "Cursor or head exceeds the current stream" },
-            400,
-          );
+          return c.json({ error: "Cursor or head exceeds the current stream" }, 400);
         const signal = c.req.raw.signal;
         async function* pages() {
           let cursor = query.cursor;
@@ -131,18 +104,11 @@ export function createSyncHonoRoutes<E extends Env>(
             cursor = page.cursor;
           }
         }
-        const acceptsGzip = (c.req.header("Accept-Encoding") ?? "")
-          .split(",")
-          .some((part) => {
-            const [name, ...parameters] = part.trim().toLowerCase().split(";");
-            const quality = parameters
-              .map((p) => p.trim())
-              .find((p) => p.startsWith("q="));
-            return (
-              name === "gzip" &&
-              (quality === undefined || Number(quality.slice(2)) > 0)
-            );
-          });
+        const acceptsGzip = (c.req.header("Accept-Encoding") ?? "").split(",").some((part) => {
+          const [name, ...parameters] = part.trim().toLowerCase().split(";");
+          const quality = parameters.map((p) => p.trim()).find((p) => p.startsWith("q="));
+          return name === "gzip" && (quality === undefined || Number(quality.slice(2)) > 0);
+        });
         const stream = createSyncPullStream(pages());
         const init: ResponseInit & { encodeBody: "manual" } = {
           encodeBody: "manual",
@@ -156,9 +122,7 @@ export function createSyncHonoRoutes<E extends Env>(
         };
         // Workers must not compress our already-compressed bytes a second time.
         return new Response(
-          acceptsGzip
-            ? stream.pipeThrough(new CompressionStream("gzip"))
-            : stream,
+          acceptsGzip ? stream.pipeThrough(new CompressionStream("gzip")) : stream,
           init,
         );
       },
@@ -166,13 +130,8 @@ export function createSyncHonoRoutes<E extends Env>(
     .get(
       "/pull",
       options.requireAuth,
-      zValidator<typeof syncV2PullQuerySchema, "query", E, "/pull">(
-        "query",
-        syncV2PullQuerySchema,
-      ),
-      async (
-        c: Context<E, "/pull", { out: { query: SyncPrefixPullBody } }>,
-      ) => {
+      zValidator<typeof syncV2PullQuerySchema, "query", E, "/pull">("query", syncV2PullQuerySchema),
+      async (c: Context<E, "/pull", { out: { query: SyncPrefixPullBody } }>) => {
         c.header("Cache-Control", "no-store");
         const identity = options.getIdentity(c);
         const deviceIdResult = syncDeviceIdSchema.safeParse(identity.deviceId);
@@ -188,10 +147,7 @@ export function createSyncHonoRoutes<E extends Env>(
         );
         const head = body.head ?? currentHead;
         if (body.cursor > currentHead || head > currentHead) {
-          return c.json(
-            { error: "Cursor or head exceeds the current stream" },
-            400,
-          );
+          return c.json({ error: "Cursor or head exceeds the current stream" }, 400);
         }
 
         return c.json(

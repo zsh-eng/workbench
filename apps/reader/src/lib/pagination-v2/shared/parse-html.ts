@@ -57,10 +57,7 @@ import {
   applyContainerPageBreakHints,
   attachPageBreakHintsToBlock,
 } from "./block-page-break-hints";
-import {
-  createPublisherStyleResolver,
-  type PublisherStyleResolver,
-} from "./publisher-styles";
+import { createPublisherStyleResolver, type PublisherStyleResolver } from "./publisher-styles";
 import { normalizePublisherBodyFontScale } from "./publisher-body-scale";
 import { removePublisherPageMargin } from "./publisher-page-margin";
 import type {
@@ -116,12 +113,7 @@ const CONTAINER_TAGS = new Set<string>([
   "hgroup",
 ]);
 
-const IGNORE_TAGS = new Set<string>([
-  "script",
-  "style",
-  "noscript",
-  "template",
-]);
+const IGNORE_TAGS = new Set<string>(["script", "style", "noscript", "template"]);
 
 interface InlineContext {
   bold: boolean;
@@ -145,10 +137,7 @@ const DEFAULT_CONTEXT: InlineContext = {
   highlightMarks: [],
 };
 
-function marksMatch(
-  a: HighlightMark[] | undefined,
-  b: HighlightMark[] | undefined,
-) {
+function marksMatch(a: HighlightMark[] | undefined, b: HighlightMark[] | undefined) {
   if (!a || a.length === 0) return !b || b.length === 0;
   if (!b || b.length !== a.length) return false;
 
@@ -173,10 +162,7 @@ function linksMatch(a: LinkRef | undefined, b: LinkRef | undefined): boolean {
   return a?.href === b?.href;
 }
 
-function targetIdsMatch(
-  a: string[] | undefined,
-  b: string[] | undefined,
-): boolean {
+function targetIdsMatch(a: string[] | undefined, b: string[] | undefined): boolean {
   if (!a || a.length === 0) return !b || b.length === 0;
   if (!b || b.length !== a.length) return false;
 
@@ -206,10 +192,7 @@ function runsMatch(a: InlineRun, b: InlineRun): boolean {
     a.bold === b.bold &&
     a.italic === b.italic &&
     a.isCode === b.isCode &&
-    publisherInlineStylesMatch(
-      a.publisherInlineStyle,
-      b.publisherInlineStyle,
-    ) &&
+    publisherInlineStylesMatch(a.publisherInlineStyle, b.publisherInlineStyle) &&
     a.inlineRole === b.inlineRole &&
     linksMatch(a.link, b.link) &&
     targetIdsMatch(a.targetIds, b.targetIds) &&
@@ -227,11 +210,7 @@ function appendTextRun(runs: InlineRun[], run: InlineRun): void {
   runs.push(run);
 }
 
-function createTextRun(
-  text: string,
-  ctx: InlineContext,
-  targetIds: string[] = [],
-): InlineRun {
+function createTextRun(text: string, ctx: InlineContext, targetIds: string[] = []): InlineRun {
   return {
     kind: "text",
     text,
@@ -239,14 +218,11 @@ function createTextRun(
     bold: ctx.bold,
     italic: ctx.italic,
     isCode: ctx.isCode,
-    ...(ctx.publisherInlineStyle
-      ? { publisherInlineStyle: ctx.publisherInlineStyle }
-      : {}),
+    ...(ctx.publisherInlineStyle ? { publisherInlineStyle: ctx.publisherInlineStyle } : {}),
     ...(ctx.inlineRole ? { inlineRole: ctx.inlineRole } : {}),
     ...(ctx.link ? { link: { ...ctx.link } } : {}),
     ...(targetIds.length > 0 ? { targetIds: [...targetIds] } : {}),
-    highlightMarks:
-      ctx.highlightMarks.length > 0 ? [...ctx.highlightMarks] : undefined,
+    highlightMarks: ctx.highlightMarks.length > 0 ? [...ctx.highlightMarks] : undefined,
   };
 }
 
@@ -255,10 +231,8 @@ function readHighlightMark(element: Element): HighlightMark | null {
   if (!id) return null;
 
   const color = element.getAttribute("data-color")?.trim() || undefined;
-  const isStart =
-    element.getAttribute(EPUB_HIGHLIGHT_START_ATTRIBUTE)?.trim() === "true";
-  const isEnd =
-    element.getAttribute(EPUB_HIGHLIGHT_END_ATTRIBUTE)?.trim() === "true";
+  const isStart = element.getAttribute(EPUB_HIGHLIGHT_START_ATTRIBUTE)?.trim() === "true";
+  const isEnd = element.getAttribute(EPUB_HIGHLIGHT_END_ATTRIBUTE)?.trim() === "true";
   return {
     id,
     ...(color ? { color } : {}),
@@ -316,10 +290,7 @@ function attachTargetsToRun(run: InlineRun, targetIds: string[]): void {
   run.targetIds = mergeTargetIds(run.targetIds ?? [], targetIds);
 }
 
-function attachTargetsToLastRun(
-  runs: InlineRun[],
-  targetIds: string[],
-): boolean {
+function attachTargetsToLastRun(runs: InlineRun[], targetIds: string[]): boolean {
   const last = runs[runs.length - 1];
   if (!last) return false;
   attachTargetsToRun(last, targetIds);
@@ -387,10 +358,7 @@ function extractInlineNodes(
     pendingDisplayBlockBreak = hasResultContent && result.breakAfter === true;
   }
 
-  if (
-    trailingTargets.length > 0 &&
-    attachTargetsToLastRun(runs, trailingTargets)
-  ) {
+  if (trailingTargets.length > 0 && attachTargetsToLastRun(runs, trailingTargets)) {
     trailingTargets = [];
   }
 
@@ -456,9 +424,7 @@ function extractInlineNode(
 
   const highlightMark = readHighlightMark(node);
   if (highlightMark) {
-    const activeMark = next.highlightMarks.find(
-      (mark) => mark.id === highlightMark.id,
-    );
+    const activeMark = next.highlightMarks.find((mark) => mark.id === highlightMark.id);
     if (!activeMark) {
       next.highlightMarks.push(highlightMark);
     } else {
@@ -480,16 +446,11 @@ function extractInlineNode(
     next.link = readLinkHref(node);
   }
   if (tag === "sup") {
-    next.inlineRole =
-      next.link && !isExternalHref(next.link.href) ? "note-ref" : "superscript";
+    next.inlineRole = next.link && !isExternalHref(next.link.href) ? "note-ref" : "superscript";
   }
   if (tag === "code" || tag === "kbd" || tag === "samp") next.isCode = true;
 
-  const result = extractInlineNodes(
-    Array.from(node.childNodes),
-    next,
-    targetIds,
-  );
+  const result = extractInlineNodes(Array.from(node.childNodes), next, targetIds);
   if (!publisherInlineStyle?.displayBlock) return result;
 
   return {
@@ -545,10 +506,8 @@ function createImageBlock(
   const src = getImageSource(element, tag);
   if (!src) return null;
 
-  const intrinsicWidth =
-    parseNumeric(element.getAttribute("width")) ?? DEFAULT_INTRINSIC_WIDTH;
-  const intrinsicHeight =
-    parseNumeric(element.getAttribute("height")) ?? DEFAULT_INTRINSIC_HEIGHT;
+  const intrinsicWidth = parseNumeric(element.getAttribute("width")) ?? DEFAULT_INTRINSIC_WIDTH;
+  const intrinsicHeight = parseNumeric(element.getAttribute("height")) ?? DEFAULT_INTRINSIC_HEIGHT;
 
   return {
     type: "image",
@@ -573,10 +532,7 @@ function createPublisherInlineStylePolicy(
   publisherStyle: PublisherTextStyle | undefined,
   publisherStyleResolver: PublisherStyleResolver | null,
 ): InlineStylePolicy | undefined {
-  if (
-    !publisherStyleResolver ||
-    !shouldPreservePublisherInlineStyles(publisherStyle)
-  ) {
+  if (!publisherStyleResolver || !shouldPreservePublisherInlineStyles(publisherStyle)) {
     return undefined;
   }
 
@@ -594,8 +550,7 @@ function createTextBlock(
   bookPageBreakHintResolver: BookPageBreakHintResolver | null = null,
 ): TextBlock | null {
   const publisherStyle = publisherStyleResolver?.resolveTextStyle(element, tag);
-  const pageBreakHints =
-    bookPageBreakHintResolver?.resolvePageBreakHints(element);
+  const pageBreakHints = bookPageBreakHintResolver?.resolvePageBreakHints(element);
   const inlineStylePolicy = createPublisherInlineStylePolicy(
     publisherStyle,
     publisherStyleResolver,
@@ -607,9 +562,7 @@ function createTextBlock(
   const hasRenderableText = result.runs.some(
     (run) => run.hardBreak === true || run.text.trim().length > 0,
   );
-  const hasRunTargets = result.runs.some(
-    (run) => (run.targetIds?.length ?? 0) > 0,
-  );
+  const hasRunTargets = result.runs.some((run) => (run.targetIds?.length ?? 0) > 0);
   if (!hasRenderableText && !hasRunTargets && targetIds.length === 0) {
     return null;
   }
@@ -626,9 +579,7 @@ function createTextBlock(
 }
 
 function hasVisibleInlineText(block: TextBlock): boolean {
-  return block.runs.some(
-    (run) => run.hardBreak === true || run.text.trim().length > 0,
-  );
+  return block.runs.some((run) => run.hardBreak === true || run.text.trim().length > 0);
 }
 
 function createEmptyTargetBlock(id: string, targetIds: string[]): TextBlock {
@@ -691,12 +642,9 @@ function extractCellRuns(cell: Element): InlineExtractionResult {
 
   for (const node of Array.from(cell.childNodes)) {
     const isParagraph =
-      node instanceof Element &&
-      CELL_PARAGRAPH_TAGS.has(node.tagName.toLowerCase());
+      node instanceof Element && CELL_PARAGRAPH_TAGS.has(node.tagName.toLowerCase());
     const result = extractInlineNode(node, DEFAULT_CONTEXT, trailingTargets);
-    const visible = result.runs.some(
-      (run) => run.hardBreak === true || run.text.trim().length > 0,
-    );
+    const visible = result.runs.some((run) => run.hardBreak === true || run.text.trim().length > 0);
     if (
       visible &&
       (breakPending || (isParagraph && runs.some(isVisibleRun))) &&
@@ -710,10 +658,7 @@ function extractCellRuns(cell: Element): InlineExtractionResult {
     if (isParagraph && visible) breakPending = true;
   }
 
-  if (
-    trailingTargets.length > 0 &&
-    attachTargetsToLastRun(runs, trailingTargets)
-  ) {
+  if (trailingTargets.length > 0 && attachTargetsToLastRun(runs, trailingTargets)) {
     trailingTargets = [];
   }
   return { runs, trailingTargets };
@@ -763,10 +708,7 @@ function attachTargetsToBlock(block: Block, targetIds: string[]): void {
   block.targetIds = mergeTargetIds(block.targetIds ?? [], targetIds);
 }
 
-function attachTargetsToLastBlock(
-  blocks: Block[],
-  targetIds: string[],
-): boolean {
+function attachTargetsToLastBlock(blocks: Block[], targetIds: string[]): boolean {
   const last = blocks[blocks.length - 1];
   if (!last) return false;
   attachTargetsToBlock(last, targetIds);
@@ -778,8 +720,7 @@ function attachTargetsToLastBlock(
  * leaves out comments and processing instructions.
  */
 function getNodeTextLength(node: Node): number {
-  return node.nodeType === Node.COMMENT_NODE ||
-    node.nodeType === Node.PROCESSING_INSTRUCTION_NODE
+  return node.nodeType === Node.COMMENT_NODE || node.nodeType === Node.PROCESSING_INSTRUCTION_NODE
     ? 0
     : (node.textContent?.length ?? 0);
 }
@@ -803,18 +744,13 @@ function tableCellStarts(table: Element): number[] {
       offset += getNodeTextLength(node);
       return;
     }
-    for (const child of Array.from(node.childNodes))
-      visit(child, inRow || tag === "tr");
+    for (const child of Array.from(node.childNodes)) visit(child, inRow || tag === "tr");
   };
   for (const child of Array.from(table.childNodes)) visit(child, false);
   return starts;
 }
 
-function recordBlockStart(
-  context: ParseChapterContext,
-  blockId: string,
-  offset: number,
-): void {
+function recordBlockStart(context: ParseChapterContext, blockId: string, offset: number): void {
   context.blockStarts?.set(blockId, offset);
 }
 
@@ -830,9 +766,7 @@ export interface ParseChapterHtmlOptions extends PublisherStyleOptions {
  * and `vertical-align`, on the cell, else its row or row group. Left, top
  * and anything else read as the default; publisher class rules do not count.
  */
-function readCellAlignment(
-  cell: Element,
-): Pick<TableCellSpec, "align" | "valign"> {
+function readCellAlignment(cell: Element): Pick<TableCellSpec, "align" | "valign"> {
   let align = "";
   let valign = "";
   for (
@@ -841,12 +775,8 @@ function readCellAlignment(
     element = element.parentElement
   ) {
     const style = element instanceof HTMLElement ? element.style : null;
-    align ||= (style?.textAlign || element.getAttribute("align") || "")
-      .trim()
-      .toLowerCase();
-    valign ||= (style?.verticalAlign || element.getAttribute("valign") || "")
-      .trim()
-      .toLowerCase();
+    align ||= (style?.textAlign || element.getAttribute("align") || "").trim().toLowerCase();
+    valign ||= (style?.verticalAlign || element.getAttribute("valign") || "").trim().toLowerCase();
   }
   return {
     ...(align === "center" || align === "right" ? { align } : {}),
@@ -872,9 +802,7 @@ function readSpan(element: Element, name: "colspan" | "rowspan"): number {
 }
 
 function hasBlockChildren(element: Element): boolean {
-  return Array.from(element.children).some((child) =>
-    BLOCK_TAGS.has(child.tagName.toLowerCase()),
-  );
+  return Array.from(element.children).some((child) => BLOCK_TAGS.has(child.tagName.toLowerCase()));
 }
 
 function attachPublisherFontFaces(
@@ -883,9 +811,7 @@ function attachPublisherFontFaces(
 ): void {
   if (!publisherFontFaces || publisherFontFaces.length === 0) return;
 
-  const firstTextBlock = blocks.find(
-    (block): block is TextBlock => block.type === "text",
-  );
+  const firstTextBlock = blocks.find((block): block is TextBlock => block.type === "text");
   if (!firstTextBlock) return;
   firstTextBlock.publisherFontFaces = publisherFontFaces;
 }
@@ -895,8 +821,7 @@ function keepCaptionsWithTables(blocks: Block[]): void {
   blocks.forEach((block, index) => {
     const caption = blocks[index - 1];
     if (block.type !== "table" || caption?.type !== "text") return;
-    if (caption.tag !== "figcaption" || caption.pageBreakHints?.breakAfter)
-      return;
+    if (caption.tag !== "figcaption" || caption.pageBreakHints?.breakAfter) return;
     caption.pageBreakHints = { ...caption.pageBreakHints, breakAfter: "avoid" };
   });
 }
@@ -940,7 +865,7 @@ function parseChapterHtmlInternal(
     const blocks: Block[] = [];
     let remainingTargets = [...pendingTargets];
 
-    for (let i = 0; i < nodes.length; ) {
+    for (let i = 0; i < nodes.length;) {
       const child = nodes[i]!;
       if (isLooseText(child)) {
         const start = i;
@@ -954,8 +879,7 @@ function parseChapterHtmlInternal(
         if (!visible) continue;
 
         const paragraph = document.createElement("p");
-        for (let j = start; j < i; j++)
-          paragraph.appendChild(nodes[j]!.cloneNode(true));
+        for (let j = start; j < i; j++) paragraph.appendChild(nodes[j]!.cloneNode(true));
         const block = createTextBlock(
           paragraph,
           "p",
@@ -977,10 +901,7 @@ function parseChapterHtmlInternal(
       remainingTargets = result.remainingTargets;
     }
 
-    if (
-      remainingTargets.length > 0 &&
-      attachTargetsToLastBlock(blocks, remainingTargets)
-    ) {
+    if (remainingTargets.length > 0 && attachTargetsToLastBlock(blocks, remainingTargets)) {
       remainingTargets = [];
     }
 
@@ -1001,13 +922,9 @@ function parseChapterHtmlInternal(
     }
 
     const targetIds = mergeTargetIds(pendingTargets, readTargetIds(node));
-    const pageBreakHints =
-      context.bookPageBreakHintResolver?.resolvePageBreakHints(node);
+    const pageBreakHints = context.bookPageBreakHintResolver?.resolvePageBreakHints(node);
     const walkChildBlocks = (): WalkResult => {
-      const childrenResult = walkChildren(
-        Array.from(node.childNodes),
-        targetIds,
-      );
+      const childrenResult = walkChildren(Array.from(node.childNodes), targetIds);
       if (childrenResult.blocks.length > 0) {
         applyContainerPageBreakHints(childrenResult.blocks, pageBreakHints);
       }
@@ -1046,11 +963,7 @@ function parseChapterHtmlInternal(
     }
 
     if (BLOCK_TAGS.has(tag)) {
-      if (
-        context.publisherStyleResolver &&
-        tag === "blockquote" &&
-        hasBlockChildren(node)
-      ) {
+      if (context.publisherStyleResolver && tag === "blockquote" && hasBlockChildren(node)) {
         const childrenResult = walkChildBlocks();
         if (childrenResult.blocks.length > 0) {
           return childrenResult;
@@ -1112,11 +1025,7 @@ function parseChapterHtmlInternal(
     }
 
     if (tag === "table") {
-      const block = createTableParagraph(
-        node,
-        `text-${context.counter.value++}`,
-        targetIds,
-      );
+      const block = createTableParagraph(node, `text-${context.counter.value++}`, targetIds);
       if (block) {
         attachPageBreakHintsToBlock(block, pageBreakHints);
         recordBlockStart(context, block.id, blockStart);
@@ -1145,11 +1054,7 @@ function parseChapterHtmlInternal(
   }
 
   /** A table as one paragraph of its text, which keeps where its cells start. */
-  function createTableParagraph(
-    table: Element,
-    id: string,
-    targetIds: string[],
-  ): TextBlock | null {
+  function createTableParagraph(table: Element, id: string, targetIds: string[]): TextBlock | null {
     const p = document.createElement("p");
     p.textContent = table.textContent;
     const block = createTextBlock(
@@ -1237,10 +1142,7 @@ function parseChapterHtmlInternal(
         };
         currentRow.cells.push(cell);
         const result = extractCellRuns(node);
-        const cellTargets = mergeTargetIds(
-          readTargetIds(node),
-          result.trailingTargets,
-        );
+        const cellTargets = mergeTargetIds(readTargetIds(node), result.trailingTargets);
         const runs = result.runs.filter((run) => run.text.length > 0);
         if (runs.some(isVisibleRun) || cellTargets.length > 0) {
           // No page break hints: the table breaks between its rows.
@@ -1297,9 +1199,7 @@ function parseChapterHtmlInternal(
   if (result.remainingTargets.length > 0) {
     const blockId = `text-${context.counter.value++}`;
     recordBlockStart(context, blockId, context.currentCanonicalOffset);
-    result.blocks.push(
-      createEmptyTargetBlock(blockId, result.remainingTargets),
-    );
+    result.blocks.push(createEmptyTargetBlock(blockId, result.remainingTargets));
   }
   if (options.publisherBookStylingEnabled) {
     attachPublisherFontFaces(result.blocks, options.publisherFontFaces);
@@ -1311,10 +1211,7 @@ function parseChapterHtmlInternal(
     options.publisherBookStylingEnabled &&
     options.matchPublisherBodyTextSize &&
     options.publisherBodyFontScale
-      ? normalizePublisherBodyFontScale(
-          styledBlocks,
-          options.publisherBodyFontScale,
-        )
+      ? normalizePublisherBodyFontScale(styledBlocks, options.publisherBodyFontScale)
       : styledBlocks;
 
   return {
@@ -1336,9 +1233,6 @@ export function parseChapterHtmlWithCanonicalText(
   return parseChapterHtmlInternal(html, options);
 }
 
-export function parseChapterHtml(
-  html: string,
-  options: ParseChapterHtmlOptions = {},
-): Block[] {
+export function parseChapterHtml(html: string, options: ParseChapterHtmlOptions = {}): Block[] {
   return parseChapterHtmlInternal(html, options).blocks;
 }

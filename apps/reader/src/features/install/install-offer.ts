@@ -57,10 +57,7 @@ function writeOfferRecord(
 /** Counts a visit when the page opens or comes back after a long time away. */
 export function recordVisit(now = Date.now()): InstallOfferRecord {
   return writeOfferRecord((record) => ({
-    visits:
-      now - record.lastSeenAt >= VISIT_GAP_MS
-        ? record.visits + 1
-        : record.visits,
+    visits: now - record.lastSeenAt >= VISIT_GAP_MS ? record.visits + 1 : record.visits,
     lastSeenAt: now,
   }));
 }
@@ -90,10 +87,7 @@ export function offerDue(record: InstallOfferRecord): boolean {
 }
 
 /** Platforms where the sheet opens by itself: installing takes a few taps. */
-export function offersByItself(
-  platform: InstallPlatform,
-  canPrompt: boolean,
-): boolean {
+export function offersByItself(platform: InstallPlatform, canPrompt: boolean): boolean {
   return platform === "ios-safari" || (platform === "chromium" && canPrompt);
 }
 

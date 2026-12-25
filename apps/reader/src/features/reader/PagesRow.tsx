@@ -1,13 +1,6 @@
-import {
-  InkChoices,
-  SettingsRow,
-} from "@/components/appearance/settings-layout";
+import { InkChoices, SettingsRow } from "@/components/appearance/settings-layout";
 import type { TwoPagesFit } from "./hooks/use-paginated-reader-layout";
-import {
-  setPagesPreference,
-  usePagesPreference,
-  type PagesPreference,
-} from "./pages-preference";
+import { setPagesPreference, usePagesPreference, type PagesPreference } from "./pages-preference";
 
 const OPTIONS: { value: PagesPreference; label: string }[] = [
   { value: "auto", label: "Auto" },
@@ -35,18 +28,11 @@ export function PagesRow({
 }) {
   const value = usePagesPreference();
   const fallback =
-    value === "two" && twoPages && twoPages !== "fits"
-      ? FALLBACK_REASON[twoPages]
-      : undefined;
+    value === "two" && twoPages && twoPages !== "fits" ? FALLBACK_REASON[twoPages] : undefined;
   return (
     <div data-pages-row={value}>
       <SettingsRow label="Pages" description={fallback ?? description}>
-        <InkChoices
-          label="Pages"
-          value={value}
-          options={OPTIONS}
-          onChange={setPagesPreference}
-        />
+        <InkChoices label="Pages" value={value} options={OPTIONS} onChange={setPagesPreference} />
       </SettingsRow>
     </div>
   );

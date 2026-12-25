@@ -1,9 +1,6 @@
 import { parseChapterHtml } from "@/lib/pagination-v2/shared/parse-html";
 import type { Highlight } from "@/types/highlight";
-import {
-  EPUB_HIGHLIGHT_END_ATTRIBUTE,
-  EPUB_HIGHLIGHT_START_ATTRIBUTE,
-} from "@/types/reader.types";
+import { EPUB_HIGHLIGHT_END_ATTRIBUTE, EPUB_HIGHLIGHT_START_ATTRIBUTE } from "@/types/reader.types";
 import {
   applyHighlightsToChapterHtml,
   buildHighlightSignature,
@@ -36,17 +33,13 @@ function makeHighlight(
 describe("Reader highlight virtualization", () => {
   it("applies virtual marks with id, color, and boundary attributes", () => {
     const html = "<p>Hello world</p>";
-    const highlights: Highlight[] = [
-      makeHighlight("h1", "spine-1", 0, 5, "Hello", "yellow"),
-    ];
+    const highlights: Highlight[] = [makeHighlight("h1", "spine-1", 0, 5, "Hello", "yellow")];
 
     const highlightedHtml = applyHighlightsToChapterHtml(html, highlights);
 
     expect(highlightedHtml).toContain('data-highlight-id="h1"');
     expect(highlightedHtml).toContain('data-color="yellow"');
-    expect(highlightedHtml).toContain(
-      `${EPUB_HIGHLIGHT_START_ATTRIBUTE}="true"`,
-    );
+    expect(highlightedHtml).toContain(`${EPUB_HIGHLIGHT_START_ATTRIBUTE}="true"`);
     expect(highlightedHtml).toContain(`${EPUB_HIGHLIGHT_END_ATTRIBUTE}="true"`);
   });
 
@@ -61,16 +54,13 @@ describe("Reader highlight virtualization", () => {
     const blocks = parseChapterHtml(highlightedHtml);
 
     const textBlock = blocks.find(
-      (block): block is Extract<(typeof blocks)[number], { type: "text" }> =>
-        block.type === "text",
+      (block): block is Extract<(typeof blocks)[number], { type: "text" }> => block.type === "text",
     );
 
     expect(textBlock).toBeDefined();
 
     const runStacks =
-      textBlock?.runs.map(
-        (run) => run.highlightMarks?.map((m) => m.id) ?? [],
-      ) ?? [];
+      textBlock?.runs.map((run) => run.highlightMarks?.map((m) => m.id) ?? []) ?? [];
 
     expect(runStacks.some((stack) => stack.includes("h1"))).toBe(true);
     expect(runStacks.some((stack) => stack.includes("h2"))).toBe(true);

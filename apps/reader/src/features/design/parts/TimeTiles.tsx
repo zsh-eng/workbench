@@ -31,10 +31,7 @@ function bezierPath([x1, y1, x2, y2]: readonly number[]) {
 /** A spring drawn from the points the sheet plays, evenly in time. */
 function pointsPath(points: readonly number[]) {
   return points
-    .map(
-      (progress, index) =>
-        `${index ? "L" : "M"}${at(index / (points.length - 1), progress)}`,
-    )
+    .map((progress, index) => `${index ? "L" : "M"}${at(index / (points.length - 1), progress)}`)
     .join("");
 }
 
@@ -87,12 +84,7 @@ export function MotionTile() {
               aria-label={`${curve.name}: ${curve.detail}, ${curve.time}`}
               className="block w-full overflow-visible"
             >
-              <path
-                d="M4 4V106H136"
-                fill="none"
-                stroke="var(--border)"
-                strokeWidth="1"
-              />
+              <path d="M4 4V106H136" fill="none" stroke="var(--border)" strokeWidth="1" />
               <path
                 d={`M${at(0, 0)}L${at(1, 1)}`}
                 fill="none"
@@ -198,10 +190,7 @@ export function NumbersTile() {
         />
       </TileHead>
       <dl className="mt-3">
-        <Total
-          label="Reading time"
-          value={formatReadingDuration(overview.totalActiveMs)}
-        />
+        <Total label="Reading time" value={formatReadingDuration(overview.totalActiveMs)} />
       </dl>
       <TimeChart buckets={overview.timeBuckets} days={scale !== "year"} />
     </Tile>

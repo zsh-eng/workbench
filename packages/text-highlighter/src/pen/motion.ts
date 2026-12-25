@@ -47,17 +47,13 @@ export const PEN_MOTION = {
 
 type MotionProfile = typeof PEN_MOTION.drawOn | typeof PEN_MOTION.liftOff;
 
-const bezier = (easing: readonly number[]) =>
-  `cubic-bezier(${easing.join(", ")})`;
+const bezier = (easing: readonly number[]) => `cubic-bezier(${easing.join(", ")})`;
 
 const SHOWN = "inset(0 0 0 0)";
 const HIDDEN = "inset(0 100% 0 0)";
 
 export function prefersReducedMotion(): boolean {
-  return (
-    typeof matchMedia === "function" &&
-    matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
 /**
@@ -98,10 +94,7 @@ export function scheduleStrokes(
 
   return durations.map((duration, i) => {
     const t = totalSpan > 0 ? positions[i]! / totalSpan : 0;
-    const easedT =
-      t === 0
-        ? 0
-        : (1 - warp) * t + warp * Math.pow(t, PEN_MOTION.cascadePower);
+    const easedT = t === 0 ? 0 : (1 - warp) * t + warp * Math.pow(t, PEN_MOTION.cascadePower);
     return {
       delay: start + targetSpread * easedT,
       duration,
@@ -126,9 +119,7 @@ function run(
     const { element } = strokes[i]!;
     if (typeof element.animate !== "function") continue;
     const { delay, duration } = schedule[i]!;
-    animations.push(
-      element.animate(keyframes, { ...options, duration, delay }),
-    );
+    animations.push(element.animate(keyframes, { ...options, duration, delay }));
   }
   return animations;
 }
@@ -138,10 +129,7 @@ function run(
  * rhythmic cascading stagger for longer multi-line passages. Give them in
  * reading order. Until `delay` ms have passed they are hidden.
  */
-export function drawOn(
-  strokes: readonly MovingStroke[],
-  delay = 0,
-): Animation[] {
+export function drawOn(strokes: readonly MovingStroke[], delay = 0): Animation[] {
   return run(
     strokes,
     "drawOn",
@@ -169,7 +157,5 @@ export async function liftOff(strokes: readonly MovingStroke[]): Promise<void> {
     ],
     { easing: bezier(PEN_MOTION.liftOff.easing), fill: "forwards" },
   );
-  await Promise.all(
-    animations.map((animation) => animation.finished.catch(() => undefined)),
-  );
+  await Promise.all(animations.map((animation) => animation.finished.catch(() => undefined)));
 }

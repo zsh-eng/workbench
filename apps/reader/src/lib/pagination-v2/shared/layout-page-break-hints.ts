@@ -1,8 +1,6 @@
 import type { BookPageBreakHints, PreparedBlock } from "./types";
 
-function getBlockPageBreakHints(
-  block: PreparedBlock,
-): BookPageBreakHints | undefined {
+function getBlockPageBreakHints(block: PreparedBlock): BookPageBreakHints | undefined {
   return block.type === "page-break" ? undefined : block.pageBreakHints;
 }
 

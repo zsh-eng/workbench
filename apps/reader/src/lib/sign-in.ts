@@ -17,8 +17,7 @@ export async function signInWithGoogle(): Promise<void> {
     disableRedirect: true,
   });
   const url = data && "url" in data ? data.url : undefined;
-  if (error || !url)
-    throw new Error(error?.message || "Google sign-in failed");
+  if (error || !url) throw new Error(error?.message || "Google sign-in failed");
   syncService.controller.beginSignIn();
   window.location.assign(url);
 }

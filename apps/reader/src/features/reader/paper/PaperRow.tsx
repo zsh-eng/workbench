@@ -1,7 +1,4 @@
-import {
-  InkChoices,
-  SettingsRow,
-} from "@/components/appearance/settings-layout";
+import { InkChoices, SettingsRow } from "@/components/appearance/settings-layout";
 import { Switch } from "@/components/ui/switch";
 import { useId } from "react";
 import type { PaperGrain } from "./paper-grain";
@@ -46,10 +43,7 @@ function Toggle({
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-4 py-3">
-      <label
-        htmlFor={id}
-        className="cursor-pointer text-sm font-medium text-foreground"
-      >
+      <label htmlFor={id} className="cursor-pointer text-sm font-medium text-foreground">
         {label}
       </label>
       <Switch id={id} checked={checked} onCheckedChange={onChange} />
@@ -66,8 +60,7 @@ function Toggle({
  */
 export function PaperRow() {
   const paper = usePaperPreference();
-  const update = (change: Partial<PaperPreference>) =>
-    setPaperPreference(change);
+  const update = (change: Partial<PaperPreference>) => setPaperPreference(change);
   return (
     <div className="pb-3" data-paper-row={paper.pageTurn}>
       <SettingsRow

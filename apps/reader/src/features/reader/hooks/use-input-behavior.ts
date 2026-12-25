@@ -22,18 +22,11 @@ export const INPUT_BEHAVIOR_MEDIA_QUERIES = {
   pointerCoarse: "(pointer: coarse)",
 } as const;
 
-export function resolveInputBehaviorSnapshot(
-  snapshot: MediaQuerySnapshot,
-): InputBehaviorSnapshot {
-  const { canHover, hasFinePointer, primaryNoHover, hasCoarsePointer } =
-    snapshot;
+export function resolveInputBehaviorSnapshot(snapshot: MediaQuerySnapshot): InputBehaviorSnapshot {
+  const { canHover, hasFinePointer, primaryNoHover, hasCoarsePointer } = snapshot;
 
   const chromeInteractionMode: ChromeInteractionMode =
-    canHover && hasFinePointer
-      ? "hover"
-      : primaryNoHover && hasCoarsePointer
-        ? "touch"
-        : "hover";
+    canHover && hasFinePointer ? "hover" : primaryNoHover && hasCoarsePointer ? "touch" : "hover";
 
   return {
     chromeInteractionMode,
@@ -51,30 +44,19 @@ function getDefaultSnapshot(): InputBehaviorSnapshot {
 }
 
 function readInputBehaviorSnapshot(): InputBehaviorSnapshot {
-  if (
-    typeof window === "undefined" ||
-    typeof window.matchMedia !== "function"
-  ) {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return getDefaultSnapshot();
   }
 
   return resolveInputBehaviorSnapshot({
     canHover: window.matchMedia(INPUT_BEHAVIOR_MEDIA_QUERIES.anyHover).matches,
-    hasFinePointer: window.matchMedia(
-      INPUT_BEHAVIOR_MEDIA_QUERIES.anyFinePointer,
-    ).matches,
-    primaryNoHover: window.matchMedia(INPUT_BEHAVIOR_MEDIA_QUERIES.hoverNone)
-      .matches,
-    hasCoarsePointer: window.matchMedia(
-      INPUT_BEHAVIOR_MEDIA_QUERIES.pointerCoarse,
-    ).matches,
+    hasFinePointer: window.matchMedia(INPUT_BEHAVIOR_MEDIA_QUERIES.anyFinePointer).matches,
+    primaryNoHover: window.matchMedia(INPUT_BEHAVIOR_MEDIA_QUERIES.hoverNone).matches,
+    hasCoarsePointer: window.matchMedia(INPUT_BEHAVIOR_MEDIA_QUERIES.pointerCoarse).matches,
   });
 }
 
-function addMediaQueryListener(
-  mediaQueryList: MediaQueryList,
-  listener: () => void,
-) {
+function addMediaQueryListener(mediaQueryList: MediaQueryList, listener: () => void) {
   if (typeof mediaQueryList.addEventListener === "function") {
     mediaQueryList.addEventListener("change", listener);
     return () => mediaQueryList.removeEventListener("change", listener);
@@ -86,20 +68,15 @@ function addMediaQueryListener(
 }
 
 export function useInputBehavior(): InputBehaviorSnapshot {
-  const [snapshot, setSnapshot] = useState<InputBehaviorSnapshot>(
-    readInputBehaviorSnapshot,
-  );
+  const [snapshot, setSnapshot] = useState<InputBehaviorSnapshot>(readInputBehaviorSnapshot);
 
   useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      typeof window.matchMedia !== "function"
-    ) {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
       return;
     }
 
-    const mediaQueryLists = Object.values(INPUT_BEHAVIOR_MEDIA_QUERIES).map(
-      (query) => window.matchMedia(query),
+    const mediaQueryLists = Object.values(INPUT_BEHAVIOR_MEDIA_QUERIES).map((query) =>
+      window.matchMedia(query),
     );
     const handleChange = () => {
       setSnapshot(readInputBehaviorSnapshot());

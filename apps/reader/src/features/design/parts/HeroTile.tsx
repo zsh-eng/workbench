@@ -25,21 +25,13 @@ export function DrawnWord({ children }: { children: ReactNode }) {
       const box = word.getBoundingClientRect();
       // The band lies under the lower half of the letters, as a marker
       // drawn along the line of a heading does.
-      const rect = new DOMRect(
-        box.left,
-        box.top + box.height * 0.44,
-        box.width,
-        box.height * 0.43,
-      );
-      pen.draw(
-        [{ id: "elements", colour: "var(--highlighter-band)", rects: [rect] }],
-        {
-          nib: "chisel",
-          mark: "highlight",
-          paper: getComputedStyle(word).getPropertyValue("--secondary").trim(),
-          animate: false,
-        },
-      );
+      const rect = new DOMRect(box.left, box.top + box.height * 0.44, box.width, box.height * 0.43);
+      pen.draw([{ id: "elements", colour: "var(--highlighter-band)", rects: [rect] }], {
+        nib: "chisel",
+        mark: "highlight",
+        paper: getComputedStyle(word).getPropertyValue("--secondary").trim(),
+        animate: false,
+      });
     };
     if (document.fonts.status === "loaded") draw();
     else void document.fonts.ready.then(draw);
@@ -84,9 +76,7 @@ export function HeroTile() {
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-[9px]">
           <PenMark mark="icon" strokeWidth={6} className="w-[46px]" />
-          <span className="font-serif text-[25px] leading-none tracking-[-0.01em]">
-            Reader
-          </span>
+          <span className="font-serif text-[25px] leading-none tracking-[-0.01em]">Reader</span>
         </div>
         <p className="text-right text-[10.5px] leading-3.5 tracking-[0.14em] text-muted-foreground uppercase max-sm:hidden">
           The parts, on sample data
@@ -97,14 +87,10 @@ export function HeroTile() {
       </h1>
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
         <p className="max-w-[520px] text-[16px] leading-[1.45] text-muted-foreground">
-          The book is printed. The reader marks it. What Reader provides is
-          ruled; what a person marks is drawn by hand.
+          The book is printed. The reader marks it. What Reader provides is ruled; what a person
+          marks is drawn by hand.
         </p>
-        <PenMark
-          mark="word"
-          strokeWidth={3}
-          className="w-[132px] shrink-0 self-end"
-        />
+        <PenMark mark="word" strokeWidth={3} className="w-[132px] shrink-0 self-end" />
       </div>
     </Tile>
   );

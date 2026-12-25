@@ -2,14 +2,13 @@ import { isCompletePaginationReadyEvent } from "@/lib/pagination-v2/use-paginati
 import type { PaginationEvent } from "@/lib/pagination-v2/protocol";
 import { describe, expect, it } from "vite-plus/test";
 
-function readyEvent(chapterCount: number): Extract<
-  PaginationEvent,
-  { type: "ready" }
-> {
+function readyEvent(chapterCount: number): Extract<PaginationEvent, { type: "ready" }> {
   return {
     type: "ready",
     epoch: 1,
-    anchor:{type:"block", chapterIndex:0,blockId:"first"}, previousSpread:null, nextSpread:null,
+    anchor: { type: "block", chapterIndex: 0, blockId: "first" },
+    previousSpread: null,
+    nextSpread: null,
     intent: { kind: "replace" },
     spread: {
       intent: { kind: "replace" },

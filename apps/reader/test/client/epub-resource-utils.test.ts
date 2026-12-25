@@ -8,26 +8,17 @@ import { describe, expect, it } from "vite-plus/test";
 
 describe("getMimeTypeForContent", () => {
   it("uses XHTML parsing for XHTML media type", () => {
-    const mimeType = getMimeTypeForContent(
-      "application/xhtml+xml",
-      "<html><body></body></html>",
-    );
+    const mimeType = getMimeTypeForContent("application/xhtml+xml", "<html><body></body></html>");
     expect(mimeType).toBe("application/xhtml+xml");
   });
 
   it("falls back to XHTML parsing when content starts with XML declaration", () => {
-    const mimeType = getMimeTypeForContent(
-      "text/plain",
-      '<?xml version="1.0"?><html></html>',
-    );
+    const mimeType = getMimeTypeForContent("text/plain", '<?xml version="1.0"?><html></html>');
     expect(mimeType).toBe("application/xhtml+xml");
   });
 
   it("uses HTML parsing for regular HTML content", () => {
-    const mimeType = getMimeTypeForContent(
-      "text/html",
-      "<html><body></body></html>",
-    );
+    const mimeType = getMimeTypeForContent("text/html", "<html><body></body></html>");
     expect(mimeType).toBe("text/html");
   });
 });
@@ -96,9 +87,7 @@ describe("processEmbeddedResources", () => {
 
     const link = document.querySelector("a");
     expect(link?.getAttribute(EPUB_LINK.linkAttribute)).toBe("true");
-    expect(link?.getAttribute(EPUB_LINK.hrefAttribute)).toBe(
-      "OEBPS/Text/Chapter2.xhtml#sec-1",
-    );
+    expect(link?.getAttribute(EPUB_LINK.hrefAttribute)).toBe("OEBPS/Text/Chapter2.xhtml#sec-1");
     expect(link?.getAttribute("href")).toBe("OEBPS/Text/Chapter2.xhtml#sec-1");
   });
 
@@ -114,9 +103,7 @@ describe("processEmbeddedResources", () => {
 
     const link = document.querySelector("a");
     expect(link?.getAttribute(EPUB_LINK.linkAttribute)).toBe("true");
-    expect(link?.getAttribute(EPUB_LINK.hrefAttribute)).toBe(
-      "OEBPS/Text/Chapter1.xhtml#note-1",
-    );
+    expect(link?.getAttribute(EPUB_LINK.hrefAttribute)).toBe("OEBPS/Text/Chapter1.xhtml#note-1");
     expect(link?.getAttribute("href")).toBe("OEBPS/Text/Chapter1.xhtml#note-1");
   });
 
@@ -139,9 +126,7 @@ describe("processEmbeddedResources", () => {
     const svgImage = document.querySelector("image");
     const expectedDeferredPath = "OEBPS/Images/cover.jpg";
 
-    expect(svgImage?.getAttribute(DEFERRED_EPUB_IMAGE_ATTR)).toBe(
-      expectedDeferredPath,
-    );
+    expect(svgImage?.getAttribute(DEFERRED_EPUB_IMAGE_ATTR)).toBe(expectedDeferredPath);
     expect(svgImage?.getAttribute("xlink:href")).toBeNull();
     expect(svgImage?.getAttribute("href")).toBeNull();
   });
@@ -162,9 +147,7 @@ describe("processEmbeddedResources", () => {
 
     const img = document.querySelector("img");
 
-    expect(img?.getAttribute(DEFERRED_EPUB_IMAGE_ATTR)).toBe(
-      "OEBPS/Images/inline.jpg",
-    );
+    expect(img?.getAttribute(DEFERRED_EPUB_IMAGE_ATTR)).toBe("OEBPS/Images/inline.jpg");
     expect(img?.getAttribute("src")).toBeNull();
   });
 });

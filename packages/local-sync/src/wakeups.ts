@@ -1,9 +1,6 @@
 import type { SyncClientState } from "./protocol.js";
 
-export type SyncWakeups = (
-  userId: string,
-  wake: () => void,
-) => (() => void) | undefined;
+export type SyncWakeups = (userId: string, wake: () => void) => (() => void) | undefined;
 
 /** One visible tab per library owns the socket. Polling stays independent. */
 export function browserSyncWakeups(
@@ -12,8 +9,7 @@ export function browserSyncWakeups(
   read: () => SyncClientState | null,
 ): SyncWakeups {
   return (userId, wake) => {
-    if (typeof WebSocket === "undefined" || !globalThis.navigator?.locks)
-      return;
+    if (typeof WebSocket === "undefined" || !globalThis.navigator?.locks) return;
     const state = read();
     const scope = state?.scope;
     if (
@@ -24,10 +20,7 @@ export function browserSyncWakeups(
       scope.namespace !== namespace
     )
       return;
-    const url = new URL(
-      "/api/apps/" + encodeURIComponent(namespace) + "/events",
-      origin,
-    );
+    const url = new URL("/api/apps/" + encodeURIComponent(namespace) + "/events", origin);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     url.searchParams.set("epoch", scope.epoch);
     url.searchParams.set("device", state.deviceId);
@@ -67,8 +60,7 @@ export function browserSyncWakeups(
             };
             ws.onclose = () => {
               if (signal.aborted) return;
-              if (openedAt !== undefined && Date.now() - openedAt >= 30000)
-                delay = 1000;
+              if (openedAt !== undefined && Date.now() - openedAt >= 30000) delay = 1000;
               retry = setTimeout(connect, delay * (0.5 + Math.random() * 0.5));
               delay = Math.min(60000, delay * 2);
             };

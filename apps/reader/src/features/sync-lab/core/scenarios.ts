@@ -16,8 +16,7 @@ export const LAB_SCENARIOS = [
   {
     id: "lost-response",
     name: "Lost write response",
-    result:
-      "The server commits the write. Retrying clears the outbox without a duplicate.",
+    result: "The server commits the write. Retrying clears the outbox without a duplicate.",
   },
   {
     id: "deletion",
@@ -27,14 +26,12 @@ export const LAB_SCENARIOS = [
   {
     id: "handoff",
     name: "Newer reading position",
-    result:
-      "Open Reader A after setup. Playback offers B’s newer position without moving A.",
+    result: "Open Reader A after setup. Playback offers B’s newer position without moving A.",
   },
   {
     id: "clock-skew",
     name: "Clock ahead",
-    result:
-      "A future timestamp is rejected. The pending write succeeds after clocks catch up.",
+    result: "A future timestamp is rejected. The pending write succeeds after clocks catch up.",
   },
 ] as const;
 export type ScenarioKind = (typeof LAB_SCENARIOS)[number]["id"];
@@ -46,17 +43,12 @@ export function createLabScenario(
   kind: ScenarioKind,
 ): PlaybackPlan {
   const [a, b] = controller.getSnapshot().clients;
-  if (!a || !b || !bookId)
-    throw new Error("Start two clients and select a book.");
+  if (!a || !b || !bookId) throw new Error("Start two clients and select a book.");
   const recipe = LAB_SCENARIOS.find((item) => item.id === kind)!;
   const noteId = `lab-note:${bookId}`;
   let baseline: LabSnapshot | undefined;
   const steps: PlaybackStep[] = [];
-  const add = (
-    label: string,
-    run: () => void | Promise<void>,
-    pauseAfter = false,
-  ) => {
+  const add = (label: string, run: () => void | Promise<void>, pauseAfter = false) => {
     steps.push({
       label,
       run: async () => {
@@ -66,19 +58,15 @@ export function createLabScenario(
       pauseAfter,
     });
   };
-  const command = (id: string, type: "push" | "pull" | "sync") =>
-    controller.command(id, { type });
+  const command = (id: string, type: "push" | "pull" | "sync") => controller.command(id, { type });
   const note = (id: string, content: string) =>
     controller.command(id, { type: "note", bookId, content });
   const inspectNote = () =>
     controller
       .getSnapshot()
       .clients.filter((client) => client.id === a.id || client.id === b.id)
-      .map((client) =>
-        client.inspection?.rows.notes?.find((row) => row.id === noteId),
-      );
-  const expected =
-    kind === "conflict" ? "Written offline on Client B" : "Written on Client A";
+      .map((client) => client.inspection?.rows.notes?.find((row) => row.id === noteId));
+  const expected = kind === "conflict" ? "Written offline on Client B" : "Written on Client A";
   const checkNote = () => {
     const rows = inspectNote();
     if (
@@ -86,9 +74,7 @@ export function createLabScenario(
       rows.some(
         (row) =>
           !row ||
-          (kind === "deletion"
-            ? !row.isDeleted
-            : row.isDeleted || row.content !== expected),
+          (kind === "deletion" ? !row.isDeleted : row.isDeleted || row.content !== expected),
       )
     )
       throw new Error(
@@ -109,19 +95,11 @@ export function createLabScenario(
       controller.command(b.id, { type: "checkpoint", bookId, progress: 65 }),
     );
     add("B → Server · Push position", () => command(b.id, "push"));
-    add(
-      "Server → A · Pull newer position; inspect Reader",
-      () => command(a.id, "pull"),
-      true,
-    );
+    add("Server → A · Pull newer position; inspect Reader", () => command(a.id, "pull"), true);
     add("Verify A received B’s position", () => {
-      const rows = controller
-        .getSnapshot()
-        .clients.find((client) => client.id === a.id)?.inspection
+      const rows = controller.getSnapshot().clients.find((client) => client.id === a.id)?.inspection
         ?.rows.readingCheckpoints;
-      if (
-        !rows?.some((row) => row.deviceId === b.id && row.scrollProgress === 65)
-      )
+      if (!rows?.some((row) => row.deviceId === b.id && row.scrollProgress === 65))
         throw new Error("A has not received B’s reading position.");
     });
   } else {
@@ -132,10 +110,7 @@ export function createLabScenario(
           try {
             await command(a.id, "push");
           } catch (error) {
-            if (
-              error instanceof Error &&
-              error.message === "Response lost after server commit"
-            )
+            if (error instanceof Error && error.message === "Response lost after server commit")
               return;
             throw error;
           }
@@ -150,8 +125,7 @@ export function createLabScenario(
           try {
             await command(a.id, "push");
           } catch (error) {
-            if (error instanceof Error && error.message.includes("future"))
-              return;
+            if (error instanceof Error && error.message.includes("future")) return;
             throw error;
           }
           throw new Error("Expected a future-clock rejection.");
@@ -201,24 +175,17 @@ export function createLabScenario(
         await note(a.id, "Initial shared note");
         await command(a.id, "push");
         await command(b.id, "pull");
-        if (kind === "clock-skew")
-          controller.configure(a.id, { clockOffset: 360_000 });
-        if (
-          kind === "offline-edit" ||
-          kind === "conflict" ||
-          kind === "deletion"
-        )
+        if (kind === "clock-skew") controller.configure(a.id, { clockOffset: 360_000 });
+        if (kind === "offline-edit" || kind === "conflict" || kind === "deletion")
           controller.setOnline(a.id, false);
-        if (kind === "deletion")
-          await controller.command(a.id, { type: "delete-note", bookId });
+        if (kind === "deletion") await controller.command(a.id, { type: "delete-note", bookId });
         else await note(a.id, "Written on Client A");
         if (kind === "conflict") {
           controller.setOnline(b.id, false);
           controller.advanceClock(1000);
           await note(b.id, expected);
         }
-        if (kind === "lost-response")
-          controller.configure(a.id, { failure: "response" });
+        if (kind === "lost-response") controller.configure(a.id, { failure: "response" });
       }
       baseline = await controller.checkpoint(`${recipe.name} · start`);
       await waitForLabClients(controller, [a.id, b.id]);
@@ -228,9 +195,7 @@ export function createLabScenario(
       controller.log(
         "Lab",
         "scenario",
-        kind === "handoff"
-          ? "handoff: newer position received"
-          : `${kind}: both clients agree`,
+        kind === "handoff" ? "handoff: newer position received" : `${kind}: both clients agree`,
       );
     },
   };

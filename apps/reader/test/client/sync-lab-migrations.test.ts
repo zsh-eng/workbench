@@ -46,9 +46,7 @@ describe("Sync Lab historical database migrations", () => {
       "_sync_outbox",
     ]) {
       expect(report.before.counts[table], table).toBe(1);
-      expect(report.after.rows[table], table).toEqual(
-        report.before.rows[table],
-      );
+      expect(report.after.rows[table], table).toEqual(report.before.rows[table]);
     }
     expect(report.after.counts._sync_journal).toBe(0);
     expect(await Dexie.exists(report.databaseName)).toBe(false);

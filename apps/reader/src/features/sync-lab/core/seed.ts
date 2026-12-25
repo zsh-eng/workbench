@@ -30,12 +30,8 @@ export async function listSourceBooks(): Promise<SourceBook[]> {
   try {
     await source.open();
     if (source.verno !== SYNC_V2_DATABASE_VERSION)
-      throw new Error(
-        "Open Reader to update the local library before capturing it in Sync Lab.",
-      );
-    return (
-      await source.table<SourceBook & { isDeleted: boolean }>("books").toArray()
-    )
+      throw new Error("Open Reader to update the local library before capturing it in Sync Lab.");
+    return (await source.table<SourceBook & { isDeleted: boolean }>("books").toArray())
       .filter((book) => !book.isDeleted)
       .map(({ id, title, author }) => ({ id, title, author }));
   } finally {
@@ -44,18 +40,14 @@ export async function listSourceBooks(): Promise<SourceBook[]> {
 }
 
 /** One read transaction captures domain data and available bytes; no network fetches. */
-export async function captureLocalSeed(
-  bookIds?: readonly string[],
-): Promise<LabSeed> {
+export async function captureLocalSeed(bookIds?: readonly string[]): Promise<LabSeed> {
   if (!(await Dexie.exists(SYNC_V2_DATABASE_NAME)))
     return { name: "Local library", rows: {}, files: [] };
   const source = new Dexie(SYNC_V2_DATABASE_NAME);
   try {
     await source.open();
     if (source.verno !== SYNC_V2_DATABASE_VERSION) {
-      throw new Error(
-        "Open Reader to update the local library before capturing it in Sync Lab.",
-      );
+      throw new Error("Open Reader to update the local library before capturing it in Sync Lab.");
     }
     return await source.transaction("r", source.tables, async () => {
       const books = (
@@ -67,27 +59,20 @@ export async function captureLocalSeed(
             }
           >("books")
           .toArray()
-      ).filter(
-        (book) => !book.isDeleted && (!bookIds || bookIds.includes(book.id)),
-      );
+      ).filter((book) => !book.isDeleted && (!bookIds || bookIds.includes(book.id)));
       const ids = new Set(books.map((book) => book.id));
       const rows: Record<string, DomainRow[]> = {};
       for (const name of SYNC_V2_SYNCED_TABLES) {
         rows[name] = (await source.table(name).toArray()).filter((row) =>
-          name === "books"
-            ? ids.has(row.id)
-            : !row.bookId || ids.has(row.bookId),
+          name === "books" ? ids.has(row.id) : !row.bookId || ids.has(row.bookId),
         );
       }
       const fileIds = new Set(
-        books.flatMap((book) => [
-          book.sourceFileId,
-          ...(book.cover ? [book.cover.fileId] : []),
-        ]),
+        books.flatMap((book) => [book.sourceFileId, ...(book.cover ? [book.cover.fileId] : [])]),
       );
-      const files = (
-        await source.table<LocalFile>("files").bulkGet([...fileIds])
-      ).filter((file): file is LocalFile => file !== undefined);
+      const files = (await source.table<LocalFile>("files").bulkGet([...fileIds])).filter(
+        (file): file is LocalFile => file !== undefined,
+      );
       return { name: "Local library snapshot", rows, files };
     });
   } finally {
@@ -139,8 +124,7 @@ export async function writeDatabaseSnapshot(
   name: string,
   snapshot: DatabaseSnapshot,
 ): Promise<void> {
-  if (!name.startsWith("sync-lab-"))
-    throw new Error("Only lab databases can be restored.");
+  if (!name.startsWith("sync-lab-")) throw new Error("Only lab databases can be restored.");
   const db = new EPUBReaderSyncV2DB(name);
   try {
     await db.open();

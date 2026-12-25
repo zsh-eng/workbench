@@ -1,10 +1,6 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./helpers/fixtures";
-import {
-  LONGEST_DAY_SHAPES,
-  seedLongestDay,
-  type LongestDayShape,
-} from "./kit/longest-day";
+import { LONGEST_DAY_SHAPES, seedLongestDay, type LongestDayShape } from "./kit/longest-day";
 
 // Sessions → the chart's "Your longest day" note: the hand points at the
 // longest bar from beside it, or from above where bars as tall stand on
@@ -20,11 +16,7 @@ const PERIODS = [
   { name: "Month", days: 30 },
 ];
 /** Shapes with no room beside the longest bar. */
-const ABOVE = new Set<LongestDayShape>([
-  "both-sides",
-  "first-blocked",
-  "last-blocked",
-]);
+const ABOVE = new Set<LongestDayShape>(["both-sides", "first-blocked", "last-blocked"]);
 
 interface Box {
   left: number;
@@ -35,10 +27,7 @@ interface Box {
 
 async function openPeriod(page: Page, period: string) {
   await page.goto("/reading-sessions");
-  await page
-    .getByRole("group", { name: "Period" })
-    .getByRole("button", { name: period })
-    .click();
+  await page.getByRole("group", { name: "Period" }).getByRole("button", { name: period }).click();
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -49,9 +38,7 @@ function measureChart(page: Page) {
       const { left, top, right, bottom } = element.getBoundingClientRect();
       return { left, top, right, bottom };
     };
-    const chart = document.querySelector(
-      '[aria-label="Reading time by period"]',
-    )!;
+    const chart = document.querySelector('[aria-label="Reading time by period"]')!;
     const bars = Array.from(chart.querySelectorAll('[role="img"]'), (bar) => ({
       ...box(bar),
       longest: bar.getAttribute("aria-label")!.endsWith(", your longest day"),
@@ -59,18 +46,14 @@ function measureChart(page: Page) {
     const hand = chart.querySelector("[data-longest-day-note] svg");
     if (!hand) return { chart: box(chart), bars, note: null };
     const words = hand.nextElementSibling as HTMLElement;
-    const stroke = Number(
-      hand.querySelector("g")!.getAttribute("stroke-width"),
-    );
+    const stroke = Number(hand.querySelector("g")!.getAttribute("stroke-width"));
     const ink: { x: number; y: number; radius: number }[] = [];
     for (const path of hand.querySelectorAll("path")) {
       const matrix = path.getScreenCTM()!;
       const radius = (stroke / 2) * Math.hypot(matrix.a, matrix.b);
       const length = path.getTotalLength();
       for (let step = 0; step <= 300; step++) {
-        const point = path
-          .getPointAtLength((length * step) / 300)
-          .matrixTransform(matrix);
+        const point = path.getPointAtLength((length * step) / 300).matrixTransform(matrix);
         ink.push({ x: point.x, y: point.y, radius });
       }
     }
@@ -122,9 +105,7 @@ for (const size of SIZES)
           await page.goto("/");
           await seedLongestDay(page, shape, period.days);
           await openPeriod(page, period.name);
-          await expect(
-            page.locator("[data-longest-day-note] svg"),
-          ).toBeVisible();
+          await expect(page.locator("[data-longest-day-note] svg")).toBeVisible();
 
           const { chart, bars, note } = await measureChart(page);
           expect(note).not.toBeNull();
@@ -139,37 +120,21 @@ for (const size of SIZES)
             top: Math.min(...ink.map((point) => point.y - point.radius)),
             bottom: Math.max(...ink.map((point) => point.y + point.radius)),
           };
-          expect(inside(inkBox, chart), "the hand stays in the chart").toBe(
-            true,
-          );
-          expect(inside(words, chart), "the words stay in the chart").toBe(
-            true,
-          );
+          expect(inside(inkBox, chart), "the hand stays in the chart").toBe(true);
+          expect(inside(words, chart), "the words stay in the chart").toBe(true);
           for (const bar of bars) {
-            expect(intersects(inkBox, bar), "the hand covers a bar").toBe(
-              false,
-            );
+            expect(intersects(inkBox, bar), "the hand covers a bar").toBe(false);
             expect(intersects(words, bar), "the words cover a bar").toBe(false);
           }
 
           // The fingertip is the ink nearest the longest bar.
           const tip = ink
             .map((point) => {
-              const dx = Math.max(
-                longest.left - point.x,
-                0,
-                point.x - longest.right,
-              );
-              const dy = Math.max(
-                longest.top - point.y,
-                0,
-                point.y - longest.bottom,
-              );
+              const dx = Math.max(longest.left - point.x, 0, point.x - longest.right);
+              const dy = Math.max(longest.top - point.y, 0, point.y - longest.bottom);
               return { ...point, gap: Math.hypot(dx, dy) - point.radius };
             })
-            .reduce((nearest, point) =>
-              point.gap < nearest.gap ? point : nearest,
-            );
+            .reduce((nearest, point) => (point.gap < nearest.gap ? point : nearest));
           expect(tip.gap).toBeGreaterThanOrEqual(2);
           expect(tip.gap).toBeLessThanOrEqual(6);
           if (ABOVE.has(shape)) {
@@ -191,9 +156,7 @@ for (const size of SIZES)
         });
   });
 
-test("Year and All are months, so no bar is named the longest day", async ({
-  page,
-}) => {
+test("Year and All are months, so no bar is named the longest day", async ({ page }) => {
   await page.goto("/");
   await seedLongestDay(page, "alone", 30);
   for (const period of ["Year", "All"]) {

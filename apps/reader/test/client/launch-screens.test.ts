@@ -1,16 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  LAUNCH_DEVICES,
-  launchScreens,
-  solidPng,
-} from "../../scripts/launch-screens";
+import { LAUNCH_DEVICES, launchScreens, solidPng } from "../../scripts/launch-screens";
 
-const html = readFileSync(
-  join(import.meta.dirname, "../../index.html"),
-  "utf8",
-);
+const html = readFileSync(join(import.meta.dirname, "../../index.html"), "utf8");
 const links = [
   ...new DOMParser()
     .parseFromString(html, "text/html")
@@ -38,17 +31,11 @@ describe("launch screens", () => {
   });
 
   it("makes each linked image at its screen's size in the Library's page colour", () => {
-    const screens = new Map(
-      launchScreens().map((screen) => [screen.href, screen]),
-    );
+    const screens = new Map(launchScreens().map((screen) => [screen.href, screen]));
     const colours = { light: "#ffffff", dark: "#0a0a0a" };
     for (const { href } of links) {
       const screen = screens.get(href)!;
-      const png = solidPng(
-        screen.pixelWidth,
-        screen.pixelHeight,
-        screen.colour,
-      );
+      const png = solidPng(screen.pixelWidth, screen.pixelHeight, screen.colour);
       const view = new DataView(png.buffer);
       // IHDR's width and height, then PLTE's one colour.
       expect([view.getUint32(16), view.getUint32(20)]).toEqual([

@@ -160,10 +160,7 @@ export function resolveAnchorToPage(
         }
 
         if (compareOffsets(endOffset, anchorOffset) <= 0) {
-          if (
-            !nearestPrecedingEnd ||
-            compareOffsets(endOffset, nearestPrecedingEnd) > 0
-          ) {
+          if (!nearestPrecedingEnd || compareOffsets(endOffset, nearestPrecedingEnd) > 0) {
             nearestPrecedingEnd = endOffset;
             nearestPrecedingPage = i;
           }
@@ -220,8 +217,7 @@ export function readTableAnchor(
   if (!block) {
     const part = TABLE_PART_ID.exec(anchor.blockId);
     const paragraph = part ? byId.get(part[1]!) : undefined;
-    if (!part || paragraph?.type !== "text" || !paragraph.tableCellStarts)
-      return anchor;
+    if (!part || paragraph?.type !== "text" || !paragraph.tableCellStarts) return anchor;
     // A caption starts the table's text.
     const start = part[2] ? paragraph.tableCellStarts[Number(part[2])] : 0;
     const preparedParagraph = findPreparedTextBlock(prepared, paragraph.id);
@@ -229,13 +225,10 @@ export function readTableAnchor(
       start !== undefined && preparedParagraph
         ? blockOffsetToCursor(paragraph, preparedParagraph, start)
         : null;
-    return offset
-      ? { type: "text", chapterIndex, blockId: paragraph.id, offset }
-      : anchor;
+    return offset ? { type: "text", chapterIndex, blockId: paragraph.id, offset } : anchor;
   }
 
-  if (block.type !== "table" || anchor.type !== "text" || !block.paragraph)
-    return anchor;
+  if (block.type !== "table" || anchor.type !== "text" || !block.paragraph) return anchor;
   const { paragraph } = block;
   const tableStart: ContentAnchor = {
     type: "block",
@@ -256,9 +249,7 @@ export function readTableAnchor(
     const cursor = preparedCell
       ? blockOffsetToCursor(cell, preparedCell, offset - starts[n]!)
       : null;
-    return cursor
-      ? { type: "text", chapterIndex, blockId: cell.id, offset: cursor }
-      : tableStart;
+    return cursor ? { type: "text", chapterIndex, blockId: cell.id, offset: cursor } : tableStart;
   }
   return tableStart;
 }
@@ -351,11 +342,7 @@ export function resolveTargetToAnchor(
     }
 
     if (block.type === "text") {
-      const textItemTargetAnchor = resolveTextItemTargetAnchor(
-        chapterIndex,
-        block,
-        targetId,
-      );
+      const textItemTargetAnchor = resolveTextItemTargetAnchor(chapterIndex, block, targetId);
       if (textItemTargetAnchor) return textItemTargetAnchor;
     }
   }

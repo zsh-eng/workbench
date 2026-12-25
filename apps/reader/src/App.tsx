@@ -46,14 +46,8 @@ function ReaderRoute() {
 }
 
 // Debug pages stay out of the bundle that every visit loads.
-const DebugTools = lazyPage(
-  () => import("@/features/settings/DebugTools"),
-  "DebugTools",
-);
-const ReaderDebug = lazyPage(
-  () => import("@/features/reader/debug"),
-  "ReaderDebug",
-);
+const DebugTools = lazyPage(() => import("@/features/settings/DebugTools"), "DebugTools");
+const ReaderDebug = lazyPage(() => import("@/features/reader/debug"), "ReaderDebug");
 const ReaderJumpHistoryDebug = lazyPage(
   () => import("@/features/reader/debug/ReaderJumpHistoryDebug"),
   "ReaderJumpHistoryDebug",
@@ -70,28 +64,16 @@ const ReaderChromeDebug = lazyPage(
   () => import("@/features/reader/debug/ReaderChromeDebug"),
   "ReaderChromeDebug",
 );
-const SheetLab = lazyPage(
-  () => import("@/features/sheet-lab/SheetLab"),
-  "SheetLab",
-);
-const NotesLab = lazyPage(
-  () => import("@/features/notes-lab/NotesLab"),
-  "NotesLab",
-);
-const Experiments = lazyPage(
-  () => import("@/features/experiments/Experiments"),
-  "Experiments",
-);
+const SheetLab = lazyPage(() => import("@/features/sheet-lab/SheetLab"), "SheetLab");
+const NotesLab = lazyPage(() => import("@/features/notes-lab/NotesLab"), "NotesLab");
+const Experiments = lazyPage(() => import("@/features/experiments/Experiments"), "Experiments");
 // The Design pages are public, and stay out of every other page's bundle.
 const Design = lazy(() =>
   import("@/features/design/Design").then((module) => ({
     default: module.Design,
   })),
 );
-const DesignFrame = lazyPage(
-  () => import("@/features/design/screens/DesignFrame"),
-  "DesignFrame",
-);
+const DesignFrame = lazyPage(() => import("@/features/design/screens/DesignFrame"), "DesignFrame");
 
 /** A public page, loaded on demand. */
 function PublicPage({ children }: { children: ReactNode }) {
@@ -121,9 +103,7 @@ registerLabDrain(
         unsubscribeQueries();
         resolve();
       };
-      const unsubscribeMutations = queryClient
-        .getMutationCache()
-        .subscribe(check);
+      const unsubscribeMutations = queryClient.getMutationCache().subscribe(check);
       const unsubscribeQueries = queryClient.getQueryCache().subscribe(check);
       check();
     }),
@@ -154,9 +134,7 @@ function DebugPage({
       <PageLoadBoundary>
         <Suspense
           fallback={
-            loading ? (
-              <div className="p-8 text-sm text-muted-foreground">{loading}</div>
-            ) : null
+            loading ? <div className="p-8 text-sm text-muted-foreground">{loading}</div> : null
           }
         >
           {children}
@@ -197,10 +175,7 @@ function App({ children }: { children?: ReactNode }) {
                           </DebugPage>
                         }
                       />
-                      <Route
-                        path="/reading-sessions"
-                        element={<ReadingSessions />}
-                      />
+                      <Route path="/reading-sessions" element={<ReadingSessions />} />
                       <Route
                         path="/reader-traces"
                         element={
@@ -209,10 +184,7 @@ function App({ children }: { children?: ReactNode }) {
                           </DebugPage>
                         }
                       />
-                      <Route
-                        path="/sessions"
-                        element={<Navigate to="/devices" replace />}
-                      />
+                      <Route path="/sessions" element={<Navigate to="/devices" replace />} />
                     </Route>
                     <Route
                       path="/debug/jump-history"
@@ -278,10 +250,7 @@ function App({ children }: { children?: ReactNode }) {
                         </PublicPage>
                       }
                     />
-                    <Route
-                      path="/debug/elements"
-                      element={<Navigate to="/design" replace />}
-                    />
+                    <Route path="/debug/elements" element={<Navigate to="/design" replace />} />
                     <Route
                       path="/debug/sheet-lab"
                       element={
@@ -304,10 +273,9 @@ function App({ children }: { children?: ReactNode }) {
                   {/* A Design frame's driver (features/design/screens/frame). */}
                   {children}
                   {/* Frames show one screen; offline notices are noise there. */}
-                  {!getLabRuntime() &&
-                    !location.pathname.startsWith("/design/frame/") && (
-                      <BackgroundActivityHost />
-                    )}
+                  {!getLabRuntime() && !location.pathname.startsWith("/design/frame/") && (
+                    <BackgroundActivityHost />
+                  )}
                   {hostsInstallOffer() && <InstallOfferHost />}
                 </EpubImportProvider>
               </AppRouter>

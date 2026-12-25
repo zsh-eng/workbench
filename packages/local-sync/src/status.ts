@@ -2,12 +2,7 @@
  * Client sync state on three independent axes (connection, account, sync
  * activity) and the words to show for it. See docs/SYNC_STATES.md.
  */
-import {
-  SyncHttpError,
-  SyncNetworkError,
-  SyncRecordError,
-  SyncScopeError,
-} from "./errors.js";
+import { SyncHttpError, SyncNetworkError, SyncRecordError, SyncScopeError } from "./errors.js";
 
 /**
  * `offline`: the device says it has no network. `unreachable`: the device
@@ -73,9 +68,7 @@ export interface SyncStatus {
 
 /** Failures that stop automatic sync until the user or the server changes something. */
 export function isSyncBlocked(failure: SyncFailure | null): boolean {
-  return (
-    failure?.kind === "upgrade-required" || failure?.kind === "account-changed"
-  );
+  return failure?.kind === "upgrade-required" || failure?.kind === "account-changed";
 }
 
 /**
@@ -86,19 +79,12 @@ export function isSyncBlocked(failure: SyncFailure | null): boolean {
  */
 export function classifySyncFailure(error: unknown): SyncFailure | null {
   if (isNamed(error, "AbortError")) return null;
-  if (
-    error instanceof SyncNetworkError ||
-    isNamed(error, "TimeoutError") ||
-    isFetchFailure(error)
-  )
+  if (error instanceof SyncNetworkError || isNamed(error, "TimeoutError") || isFetchFailure(error))
     return { kind: "network", message: messageOf(error) };
-  if (error instanceof SyncScopeError)
-    return { kind: "account-changed", message: error.message };
-  if (error instanceof SyncRecordError)
-    return { kind: "rejected", message: error.message };
+  if (error instanceof SyncScopeError) return { kind: "account-changed", message: error.message };
+  if (error instanceof SyncRecordError) return { kind: "rejected", message: error.message };
   const status = httpStatus(error);
-  if (status === undefined)
-    return { kind: "failed", message: messageOf(error) };
+  if (status === undefined) return { kind: "failed", message: messageOf(error) };
   const retryAfterMs = retryAfter(error);
   if (status === 401) return { kind: "unauthorized" };
   if (status === 409)
@@ -107,8 +93,7 @@ export function classifySyncFailure(error: unknown): SyncFailure | null {
       message: "The server's copy of this account changed.",
     };
   if (status === 410) return { kind: "upgrade-required" };
-  if (status === 503 && retryAfterMs !== undefined)
-    return { kind: "maintenance", retryAfterMs };
+  if (status === 503 && retryAfterMs !== undefined) return { kind: "maintenance", retryAfterMs };
   if (status === 408 || status === 429 || status >= 500)
     return retryAfterMs === undefined
       ? { kind: "server", status }
@@ -117,11 +102,7 @@ export function classifySyncFailure(error: unknown): SyncFailure | null {
 }
 
 function isNamed(error: unknown, name: string): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    (error as { name?: unknown }).name === name
-  );
+  return typeof error === "object" && error !== null && (error as { name?: unknown }).name === name;
 }
 
 /** Browsers reject fetch with a TypeError and these messages; other TypeErrors are bugs. */
@@ -137,18 +118,13 @@ function isFetchFailure(error: unknown): boolean {
 function httpStatus(error: unknown): number | undefined {
   if (error instanceof SyncHttpError) return error.status;
   const status = (error as { status?: unknown } | null)?.status;
-  return typeof status === "number" && status >= 400 && status <= 599
-    ? status
-    : undefined;
+  return typeof status === "number" && status >= 400 && status <= 599 ? status : undefined;
 }
 
 /** Retry-After as delay seconds or an HTTP date. */
 function retryAfter(error: unknown): number | undefined {
   const response = (error as { response?: unknown } | null)?.response;
-  const value =
-    response instanceof Response
-      ? response.headers.get("Retry-After")
-      : undefined;
+  const value = response instanceof Response ? response.headers.get("Retry-After") : undefined;
   if (!value) return undefined;
   const seconds = Number(value);
   if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
@@ -198,15 +174,10 @@ export const SYNC_ATTENTION_FAILURES = 2;
  * (offline, blocked), then what the user must do (sign in), then work in
  * progress, then failures that retry by themselves, then the quiet states.
  */
-export function describeSyncStatus(
-  status: SyncStatus,
-  now: number,
-): SyncSummary {
+export function describeSyncStatus(status: SyncStatus, now: number): SyncSummary {
   const saved = savedHere(status.pending);
   const retry =
-    status.retryAt === null
-      ? ""
-      : ` Retrying in ${formatSyncDelay(status.retryAt - now)}.`;
+    status.retryAt === null ? "" : ` Retrying in ${formatSyncDelay(status.retryAt - now)}.`;
   const repeated = status.failures >= SYNC_ATTENTION_FAILURES;
   const summary = (
     kind: SyncSummaryKind,
@@ -247,12 +218,10 @@ export function describeSyncStatus(
       { attention: true },
     );
   if (status.auth.status === "expired")
-    return summary(
-      "expired",
-      "Sign in again to sync",
-      `Your session ended. ${saved}`,
-      { attention: true, action: "sign-in" },
-    );
+    return summary("expired", "Sign in again to sync", `Your session ended. ${saved}`, {
+      attention: true,
+      action: "sign-in",
+    });
   if (status.running)
     return status.restoring
       ? summary("restoring", "Restoring…", "Downloading your data.", {
@@ -265,34 +234,24 @@ export function describeSyncStatus(
           { busy: true },
         );
   if (status.auth.status === "signed-out")
-    return summary(
-      "signed-out",
-      "Sign in to sync",
-      "Changes are saved on this device only.",
-      { action: "sign-in" },
-    );
+    return summary("signed-out", "Sign in to sync", "Changes are saved on this device only.", {
+      action: "sign-in",
+    });
   switch (status.failure?.kind) {
     case "network":
-      return summary(
-        "unreachable",
-        "Couldn't reach the server",
-        `${retry} ${saved}`,
-        { attention: repeated, action: "retry" },
-      );
+      return summary("unreachable", "Couldn't reach the server", `${retry} ${saved}`, {
+        attention: repeated,
+        action: "retry",
+      });
     case "maintenance":
-      return summary(
-        "maintenance",
-        "Sync paused for maintenance",
-        `${retry} ${saved}`,
-        { attention: true },
-      );
+      return summary("maintenance", "Sync paused for maintenance", `${retry} ${saved}`, {
+        attention: true,
+      });
     case "rejected":
-      return summary(
-        "rejected",
-        "Some changes didn't sync",
-        `${status.failure.message}.${retry}`,
-        { attention: true, action: "retry" },
-      );
+      return summary("rejected", "Some changes didn't sync", `${status.failure.message}.${retry}`, {
+        attention: true,
+        action: "retry",
+      });
     case "server":
     case "failed":
       return summary("failed", "Sync failed", `${retry} ${saved}`, {

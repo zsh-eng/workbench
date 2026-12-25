@@ -1,7 +1,4 @@
-import {
-  getLabAccountSource,
-  getLabRuntime,
-} from "@/features/sync-lab/runtime";
+import { getLabAccountSource, getLabRuntime } from "@/features/sync-lab/runtime";
 import { useSyncExternalStore } from "react";
 import { authClient, useSession } from "@/lib/auth-client";
 import { syncProfile } from "@/lib/shared-api";

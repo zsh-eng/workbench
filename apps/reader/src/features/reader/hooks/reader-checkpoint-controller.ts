@@ -59,19 +59,11 @@ export function shouldTrackCheckpointIntent(intent: SpreadIntent): boolean {
   return intent.kind !== "preview";
 }
 
-export function shouldFlushCheckpointImmediately(
-  intent: SpreadIntent,
-): boolean {
-  return (
-    intent.kind === "jump" ||
-    intent.kind === "linear" ||
-    intent.kind === "history"
-  );
+export function shouldFlushCheckpointImmediately(intent: SpreadIntent): boolean {
+  return intent.kind === "jump" || intent.kind === "linear" || intent.kind === "history";
 }
 
-export function getReaderCheckpointSnapshotKey(
-  snapshot: ReaderCheckpointSnapshot,
-): string {
+export function getReaderCheckpointSnapshotKey(snapshot: ReaderCheckpointSnapshot): string {
   return JSON.stringify([
     snapshot.bookId,
     snapshot.currentSpineIndex,

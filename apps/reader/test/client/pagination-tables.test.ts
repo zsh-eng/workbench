@@ -65,16 +65,12 @@ function parse(html: string, tables: boolean) {
 }
 
 function tableSlices(pages: Page[]): TableSlice[] {
-  return pages.flatMap((page) =>
-    page.slices.filter((slice) => slice.type === "table"),
-  );
+  return pages.flatMap((page) => page.slices.filter((slice) => slice.type === "table"));
 }
 
 function cellText(block: Block | undefined): string {
   if (block?.type !== "text") return "";
-  return block.runs
-    .map((run) => (run.kind === "text" ? run.text : ""))
-    .join("");
+  return block.runs.map((run) => (run.kind === "text" ? run.text : "")).join("");
 }
 
 describe("parsing tables", () => {
@@ -105,17 +101,14 @@ describe("parsing tables", () => {
     expect(table.rows[1]!.cells.map((cell) => cell.blockId)).toHaveLength(3);
 
     const cells = blocks.filter(
-      (block) =>
-        block.type === "text" && (block.tag === "td" || block.tag === "th"),
+      (block) => block.type === "text" && (block.tag === "td" || block.tag === "th"),
     );
     expect(cells).toHaveLength(31 * 3);
     for (const cell of cells) {
       const start = canonicalText.blockStarts.get(cell.id);
       expect(start).toBeTypeOf("number");
       const text = cellText(cell);
-      expect(canonicalText.fullText.slice(start!, start! + text.length)).toBe(
-        text,
-      );
+      expect(canonicalText.fullText.slice(start!, start! + text.length)).toBe(text);
     }
     // The caption keeps with the table, and names it.
     const caption = blocks[blocks.indexOf(table) - 1];
@@ -135,9 +128,7 @@ describe("parsing tables", () => {
       "<body><table><tr><td>A</td></tr><!-- row two --><tr><!-- cell --><td>Bravo</td></tr></table></body>",
       false,
     ).blocks[0];
-    expect(paragraph?.type === "text" && paragraph.tableCellStarts).toEqual([
-      0, 1,
-    ]);
+    expect(paragraph?.type === "text" && paragraph.tableCellStarts).toEqual([0, 1]);
   });
 
   it("reads simple cell alignment, and a figure's caption as the name", () => {
@@ -168,14 +159,11 @@ describe("parsing tables", () => {
     ]);
 
     const [slice] = tableSlices(
-      layoutPages(prepareBlocks(blocks, FONT_CONFIG), 360, 400, LAYOUT_THEME)
-        .pages,
+      layoutPages(prepareBlocks(blocks, FONT_CONFIG), 360, 400, LAYOUT_THEME).pages,
     );
     expect(slice?.label).toBe("Table 2 Widths");
     expect(
-      slice?.rows.map((row) =>
-        row.cells.map((cell) => [cell.slice.textAlign, cell.valign]),
-      ),
+      slice?.rows.map((row) => row.cells.map((cell) => [cell.slice.textAlign, cell.valign])),
     ).toEqual([
       [
         ["right", undefined],
@@ -211,11 +199,7 @@ describe("laying out tables", () => {
       const used = page.slices.reduce(
         (sum, slice) =>
           sum +
-          (slice.type === "table"
-            ? slice.height
-            : slice.type === "spacer"
-              ? slice.height
-              : 0),
+          (slice.type === "table" ? slice.height : slice.type === "spacer" ? slice.height : 0),
         0,
       );
       expect(used).toBeLessThanOrEqual(400);
@@ -227,19 +211,14 @@ describe("laying out tables", () => {
       expect(slice.overflows).toBe(false);
       expect(slice.width).toBeLessThanOrEqual(360);
       expect(slice.columnWidths.reduce((a, b) => a + b, 0)).toBe(slice.width);
-      expect(slice.height).toBe(
-        slice.rows.reduce((sum, row) => sum + row.height, 0),
-      );
+      expect(slice.height).toBe(slice.rows.reduce((sum, row) => sum + row.height, 0));
     }
   });
 
   it("anchors a continuation page to its own cells, and finds it again", () => {
     const pageIndex = pages.findIndex(
       (page, index) =>
-        index > 0 &&
-        page.slices.some(
-          (slice) => slice.type === "table" && slice.rows[0]!.repeated,
-        ),
+        index > 0 && page.slices.some((slice) => slice.type === "table" && slice.rows[0]!.repeated),
     );
     expect(pageIndex).toBeGreaterThan(0);
     const anchor = pickAnchorForPage([pages], 0, pageIndex);
@@ -250,9 +229,7 @@ describe("laying out tables", () => {
     });
     // The repeated header's cells are not anchors on this page.
     const header = textSlicesOf(pages[pageIndex]!.slices).filter((slice) =>
-      cellText(blocks.find((block) => block.id === slice.blockId)).match(
-        /^(Name|Latency|Notes)$/,
-      ),
+      cellText(blocks.find((block) => block.id === slice.blockId)).match(/^(Name|Latency|Notes)$/),
     );
     expect(header).toEqual([]);
   });
@@ -273,11 +250,7 @@ describe("laying out tables", () => {
             ? [
                 {
                   pageIndex,
-                  rows: slice.rows.map((row) => [
-                    row.index,
-                    row.repeated,
-                    row.continued,
-                  ]),
+                  rows: slice.rows.map((row) => [row.index, row.repeated, row.continued]),
                 },
               ]
             : [],
@@ -321,8 +294,7 @@ describe("laying out tables", () => {
         for (const cell of row.cells) {
           if (cell.rowSpan > 1) continue;
           expect(row.height).toBeGreaterThanOrEqual(
-            slice.cellPaddingY * 2 +
-              cell.slice.lines.length * cell.slice.lineHeight,
+            slice.cellPaddingY * 2 + cell.slice.lines.length * cell.slice.lineHeight,
           );
         }
       }
@@ -376,9 +348,7 @@ describe("laying out tables", () => {
             if (text.startsWith("n")) expect(cell.lines).toHaveLength(1);
           }
       }
-      expect(
-        slices.some((slice) => !slice.overflows && slice.cellPaddingX < 7),
-      ).toBe(true);
+      expect(slices.some((slice) => !slice.overflows && slice.cellPaddingX < 7)).toBe(true);
       expect(slices.at(-1)!.overflows).toBe(true);
     }
   });
@@ -389,12 +359,7 @@ describe("laying out tables", () => {
       (_, index) => `<td>unbreakable_identifier_${index}</td>`,
     ).join("")}</tr></table>`;
     const parsed = parse(`<body>${wide}</body>`, true);
-    const result = layoutPages(
-      prepareBlocks(parsed.blocks, FONT_CONFIG),
-      360,
-      400,
-      LAYOUT_THEME,
-    );
+    const result = layoutPages(prepareBlocks(parsed.blocks, FONT_CONFIG), 360, 400, LAYOUT_THEME);
     const [slice] = tableSlices(result.pages);
     expect(slice?.overflows).toBe(true);
     expect(slice!.width).toBeGreaterThan(360);
@@ -406,7 +371,13 @@ describe("tables in scroll mode", () => {
   const prepared = prepareBlocks(blocks, FONT_CONFIG);
   const { pages } = layoutPages(prepared, 360, 400, LAYOUT_THEME);
   const column = layoutChapterColumn(prepared, pages, 360, LAYOUT_THEME);
-  const rows = buildScrollRows({...column, chapterIndex:0,width:360,pageHeight:400,pageAnchors:[]});
+  const rows = buildScrollRows({
+    ...column,
+    chapterIndex: 0,
+    width: 360,
+    pageHeight: 400,
+    pageAnchors: [],
+  });
   const parts = rows.filter((row) => row.slice.type === "table");
 
   it("places each part where its page puts it", () => {
@@ -428,9 +399,7 @@ describe("tables in scroll mode", () => {
     // On the page, a continuation's rows sit under the header; in the
     // column the page starts where that header would be.
     const repeatedHeight = (pageIndex: number) =>
-      pages[pageIndex]!.slices.flatMap((slice) =>
-        slice.type === "table" ? slice.rows : [],
-      )
+      pages[pageIndex]!.slices.flatMap((slice) => (slice.type === "table" ? slice.rows : []))
         .filter((row) => row.repeated)
         .reduce((sum, row) => sum + row.height, 0);
     const continued = parts.filter((part) => repeatedHeight(part.pageIndex));
@@ -496,12 +465,7 @@ describe("highlights and selections in cells", () => {
       },
       highlights: [highlight],
     });
-    const { pages } = layoutPages(
-      prepareBlocks(blocks, FONT_CONFIG),
-      360,
-      400,
-      LAYOUT_THEME,
-    );
+    const { pages } = layoutPages(prepareBlocks(blocks, FONT_CONFIG), 360, 400, LAYOUT_THEME);
     const marked = tableSlices(pages)
       .flatMap((slice) => textSlicesOf([slice]))
       .flatMap((slice) => slice.lines)
@@ -551,9 +515,7 @@ describe("copying from a table", () => {
       "Name\tLatency\tNotes\nprobe 0\t0 ms\tqueue depth 0\nprobe 1\t3 ms\tqueue depth 1",
     );
     // From partway along a row to partway along a later one.
-    expect(copy(CHAPTER, "0 ms", "probe 1")).toBe(
-      "0 ms\tqueue depth 0\nprobe 1",
-    );
+    expect(copy(CHAPTER, "0 ms", "probe 1")).toBe("0 ms\tqueue depth 0\nprobe 1");
   });
 
   it("keeps columns in line past spanned and empty cells", () => {
@@ -561,15 +523,11 @@ describe("copying from a table", () => {
       "<body><table><tr><th colspan='2'>Pair</th><th>One</th></tr>" +
       "<tr><td rowspan='2'>Tall</td><td>a</td><td></td></tr>" +
       "<tr><td>b</td><td>line<br/>two</td></tr></table></body>";
-    expect(copy(html, "Pair", "two")).toBe(
-      "Pair\t\tOne\nTall\ta\t\n\tb\tline two",
-    );
+    expect(copy(html, "Pair", "two")).toBe("Pair\t\tOne\nTall\ta\t\n\tb\tline two");
   });
 
   it("copies text in one cell, and the text around a table, as paragraphs", () => {
-    expect(copy(CHAPTER, "queue depth 3", "queue depth 3")).toBe(
-      "queue depth 3",
-    );
+    expect(copy(CHAPTER, "queue depth 3", "queue depth 3")).toBe("queue depth 3");
     expect(copy(CHAPTER, "Before", "Latency")).toBe(
       "Before the table.\n\nTable 1 Sample latencies\n\nName\tLatency",
     );
@@ -606,8 +564,7 @@ describe("a reading place across Grid and Paragraph", () => {
         anchor,
         blocks,
         prepared,
-        (paragraph) =>
-          prepareBlocks([paragraph], FONT_CONFIG)[0] as PreparedTextBlock,
+        (paragraph) => prepareBlocks([paragraph], FONT_CONFIG)[0] as PreparedTextBlock,
       );
     return { blocks, canonicalText, pages, pageOf, offsetOf, translate };
   };

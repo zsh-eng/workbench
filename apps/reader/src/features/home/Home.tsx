@@ -1,10 +1,7 @@
 import { useAppShellReady } from "@/components/AppShell";
 import { HandUnderline } from "@/components/HandUnderline";
 import { PrinterMark } from "@/components/PrinterMark";
-import {
-  openInstallSheet,
-  useInstallAvailability,
-} from "@/features/install/install-offer";
+import { openInstallSheet, useInstallAvailability } from "@/features/install/install-offer";
 import { useToast } from "@/hooks/use-toast";
 import { signInWithGoogle } from "@/lib/sign-in";
 import { cn } from "@/lib/utils";
@@ -103,12 +100,7 @@ export function Home({
     }
   };
   const signInLink = (
-    <button
-      type="button"
-      onClick={signIn}
-      disabled={signingIn}
-      className={TEXT_LINK}
-    >
+    <button type="button" onClick={signIn} disabled={signingIn} className={TEXT_LINK}>
       Sign in
     </button>
   );
@@ -131,12 +123,11 @@ export function Home({
             A reader for the books you own.
           </h1>
           <p className="max-w-[470px] text-[17px] leading-normal text-muted-foreground xl:text-[19px]">
-            Open an EPUB and read it at once, with no account and no wait. Your
-            library works offline.
+            Open an EPUB and read it at once, with no account and no wait. Your library works
+            offline.
             <span className="max-md:hidden">
               {" "}
-              Your highlights, your notes and your place follow you across
-              devices.
+              Your highlights, your notes and your place follow you across devices.
             </span>
           </p>
           <div className="flex flex-col gap-2.5 pt-1.5">
@@ -184,9 +175,7 @@ export function Home({
             <h2 className="font-serif text-[28px] leading-[1.1] font-normal xl:text-[32px]">
               {title}
             </h2>
-            <p className="text-[15.5px] leading-normal text-muted-foreground">
-              {text}
-            </p>
+            <p className="text-[15.5px] leading-normal text-muted-foreground">{text}</p>
           </li>
         ))}
       </ul>
@@ -198,11 +187,7 @@ export function Home({
             Design
           </Link>
           {install.available && (
-            <button
-              type="button"
-              onClick={() => openInstallSheet("menu")}
-              className={TEXT_LINK}
-            >
+            <button type="button" onClick={() => openInstallSheet("menu")} className={TEXT_LINK}>
               Install Reader
             </button>
           )}

@@ -40,12 +40,7 @@ const EMPTY_PROGRESS: JobProgress = {
 };
 
 /** States in which the job still has work to do. */
-const ACTIVE: ReadonlySet<JobState> = new Set([
-  "queued",
-  "waiting",
-  "running",
-  "retrying",
-]);
+const ACTIVE: ReadonlySet<JobState> = new Set(["queued", "waiting", "running", "retrying"]);
 
 /** Throw from a job to give its failure exactly. */
 export class JobError extends Error {
@@ -88,11 +83,7 @@ export interface ActivityManager<K extends JobKinds = JobKinds> {
    * Start a job, or join the job that has its id. A failed job with the id
    * starts again; a done or cancelled one is replaced. Returns the id.
    */
-  start<N extends keyof K & string>(
-    kind: N,
-    input: InputOf<K[N]>,
-    options?: StartOptions,
-  ): string;
+  start<N extends keyof K & string>(kind: N, input: InputOf<K[N]>, options?: StartOptions): string;
   /** Stop it now. It does not start again by itself. */
   cancel(id: string): void;
   /** Start a failed job again, or skip a retry's wait. */
@@ -146,15 +137,13 @@ interface SavedJob {
 const browserClock: ActivityClock = {
   now: () => Date.now(),
   setTimeout: (callback, ms) => setTimeout(callback, ms),
-  clearTimeout: (handle) =>
-    clearTimeout(handle as ReturnType<typeof setTimeout>),
+  clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
 /** `navigator.onLine` and its events. Without a window, always online. */
 export function browserNetwork(): ActivityNetwork {
   return {
-    isOnline: () =>
-      typeof navigator === "undefined" || navigator.onLine !== false,
+    isOnline: () => typeof navigator === "undefined" || navigator.onLine !== false,
     subscribe(listener) {
       if (typeof window === "undefined") return () => {};
       const online = () => listener(true);
@@ -254,8 +243,7 @@ export function createActivityManager<K extends JobKinds>(
     }
     queued.sort(
       (a, b) =>
-        Number(b.job.origin === "user") - Number(a.job.origin === "user") ||
-        a.order - b.order,
+        Number(b.job.origin === "user") - Number(a.job.origin === "user") || a.order - b.order,
     );
     const offline = !network.isOnline();
     for (const entry of queued) {
@@ -323,13 +311,8 @@ export function createActivityManager<K extends JobKinds>(
   }
 
   /** An attempt ended. A late end of an interrupted attempt changes nothing. */
-  function settle(
-    entry: Entry,
-    epoch: number,
-    outcome: { error: unknown } | null,
-  ) {
-    if (disposed || entry.epoch !== epoch || entry.job.state !== "running")
-      return;
+  function settle(entry: Entry, epoch: number, outcome: { error: unknown } | null) {
+    if (disposed || entry.epoch !== epoch || entry.job.state !== "running") return;
     entry.controller = null;
     flushProgress(entry);
     const now = clock.now();
@@ -359,10 +342,7 @@ export function createActivityManager<K extends JobKinds>(
           retryAt,
           changedAt: now,
         });
-        entry.timer = clock.setTimeout(
-          () => retryTimerFires(entry, epoch),
-          retryAt - now,
-        );
+        entry.timer = clock.setTimeout(() => retryTimerFires(entry, epoch), retryAt - now);
       } else {
         set(entry, {
           state: "failed",
@@ -381,8 +361,7 @@ export function createActivityManager<K extends JobKinds>(
 
   function retryTimerFires(entry: Entry, epoch: number) {
     entry.timer = null;
-    if (disposed || entry.epoch !== epoch || entry.job.state !== "retrying")
-      return;
+    if (disposed || entry.epoch !== epoch || entry.job.state !== "retrying") return;
     requeue(entry);
     pump();
     commit();
@@ -449,10 +428,7 @@ export function createActivityManager<K extends JobKinds>(
 
   function scheduleProgress() {
     if (progressTimer !== null) return;
-    const wait = Math.max(
-      0,
-      lastProgressAt + PROGRESS_INTERVAL_MS - clock.now(),
-    );
+    const wait = Math.max(0, lastProgressAt + PROGRESS_INTERVAL_MS - clock.now());
     progressTimer = clock.setTimeout(() => {
       progressTimer = null;
       lastProgressAt = clock.now();
@@ -476,10 +452,7 @@ export function createActivityManager<K extends JobKinds>(
     for (const entry of entries.values()) {
       if (entry.source || !needsNetwork(entry)) continue;
       const state = entry.job.state;
-      if (
-        !next &&
-        (state === "running" || state === "queued" || state === "retrying")
-      ) {
+      if (!next && (state === "running" || state === "queued" || state === "retrying")) {
         // Offline is reliable: stop now rather than wait for the request to fail.
         if (state === "running") flushProgress(entry);
         interrupt(entry);
@@ -540,11 +513,7 @@ export function createActivityManager<K extends JobKinds>(
     const { storage, key } = options.persist;
     try {
       if (jobs.length === 0) storage.removeItem(key);
-      else
-        storage.setItem(
-          key,
-          JSON.stringify({ version: STORAGE_VERSION, jobs }),
-        );
+      else storage.setItem(key, JSON.stringify({ version: STORAGE_VERSION, jobs }));
     } catch {
       // Full or blocked storage: the jobs still run in this page.
     }
@@ -555,11 +524,8 @@ export function createActivityManager<K extends JobKinds>(
     if (!options.persist) return;
     let saved: SavedJob[] = [];
     try {
-      const value = JSON.parse(
-        options.persist.storage.getItem(options.persist.key) ?? "null",
-      );
-      if (value?.version === STORAGE_VERSION && Array.isArray(value.jobs))
-        saved = value.jobs;
+      const value = JSON.parse(options.persist.storage.getItem(options.persist.key) ?? "null");
+      if (value?.version === STORAGE_VERSION && Array.isArray(value.jobs)) saved = value.jobs;
     } catch {
       return;
     }
@@ -570,8 +536,7 @@ export function createActivityManager<K extends JobKinds>(
       // Started here before the saved jobs were claimed: this one is newer.
       if (entries.has(item.id)) continue;
       const offline = (kind.needsNetwork ?? true) && !online;
-      const state: JobState =
-        item.state === "failed" ? "failed" : offline ? "waiting" : "queued";
+      const state: JobState = item.state === "failed" ? "failed" : offline ? "waiting" : "queued";
       entries.set(item.id, {
         job: {
           id: item.id,
@@ -605,17 +570,12 @@ export function createActivityManager<K extends JobKinds>(
     }
   }
 
-  function start(
-    kindName: string,
-    input: unknown,
-    startOptions: StartOptions = {},
-  ): string {
+  function start(kindName: string, input: unknown, startOptions: StartOptions = {}): string {
     const kind = kinds[kindName];
     if (!kind) throw new Error(`Unknown job kind: ${kindName}`);
     const id = startOptions.id ?? `${kindName}:${JSON.stringify(input)}`;
     const existing = entries.get(id);
-    if (existing?.source)
-      throw new Error(`Job ${id} is tracked; it cannot be started`);
+    if (existing?.source) throw new Error(`Job ${id} is tracked; it cannot be started`);
     if (existing && ACTIVE.has(existing.job.state)) {
       // You asked for work the app had started: now it is yours, and it shows.
       if (startOptions.origin === "user") set(existing, { origin: "user" });
@@ -729,8 +689,7 @@ export function createActivityManager<K extends JobKinds>(
     // work you wait for: a restore that ends within half a second never
     // shows, even after a routine pass or a wait for a sign-in.
     const began =
-      entry.job.kind !== view.kind ||
-      (origin === "user" && entry.job.origin !== "user");
+      entry.job.kind !== view.kind || (origin === "user" && entry.job.origin !== "user");
     set(entry, {
       createdAt: began ? now : entry.job.createdAt,
       kind: view.kind,
@@ -880,20 +839,14 @@ export function classifyJobError(error: unknown): JobFailure {
       ? (error as { status: unknown }).status
       : undefined;
   if (typeof status === "number") {
-    if (status === 401 || status === 403)
-      return { reason: "auth", message, retryable: false };
+    if (status === 401 || status === 403) return { reason: "auth", message, retryable: false };
     if (status === 408 || status === 429 || status >= 500)
       return { reason: "server", message, retryable: true };
     return { reason: "rejected", message, retryable: false };
   }
   const name = error instanceof Error ? error.name : "";
-  if (name === "QuotaExceededError")
-    return { reason: "storage", message, retryable: false };
-  if (
-    error instanceof TypeError ||
-    name === "TimeoutError" ||
-    name === "AbortError"
-  )
+  if (name === "QuotaExceededError") return { reason: "storage", message, retryable: false };
+  if (error instanceof TypeError || name === "TimeoutError" || name === "AbortError")
     return { reason: "network", message, retryable: true };
   return { reason: "other", message, retryable: true };
 }

@@ -1,12 +1,6 @@
-import {
-  BookStatusPanel,
-  READING_STATUS_LABELS,
-} from "@/components/BookStatusSheet";
+import { BookStatusPanel, READING_STATUS_LABELS } from "@/components/BookStatusSheet";
 import { SheetBar } from "@/components/ui/detent-sheet";
-import {
-  NotebookFilters,
-  type NotebookKindFilter,
-} from "@/features/reader/NotebookFilters";
+import { NotebookFilters, type NotebookKindFilter } from "@/features/reader/NotebookFilters";
 import { NotebookNote } from "@/features/reader/NotebookNote";
 import { ReaderContentsPanel } from "@/features/reader/ReaderContentsPanel";
 import { ReaderControlMenu } from "@/features/reader/ReaderControlMenu";
@@ -97,38 +91,29 @@ const STACK_MS = 900;
  * sample book. Each choice opens Reader tools, then the page, as a reader
  * would. Settings change the sample page; nothing is saved.
  */
-export function SheetsSpecimen({
-  state,
-  nonce,
-}: {
-  state: string;
-  nonce: number;
-}) {
+export function SheetsSpecimen({ state, nonce }: { state: string; nonce: number }) {
   const [active, setActive] = useState<ReaderSheetId | null>(null);
   const [settings, setSettings] = useState(SAMPLE_SETTINGS);
-  const [settingsTab, setSettingsTab] =
-    useState<ReaderSettingsPanelTab>("type");
+  const [settingsTab, setSettingsTab] = useState<ReaderSettingsPanelTab>("type");
   const [status, setStatus] = useState<ReadingStatus | null>("reading");
-  const [chapterHref, setChapterHref] = useState(
-    SAMPLE_CHAPTER_ENTRIES[1].href,
-  );
+  const [chapterHref, setChapterHref] = useState(SAMPLE_CHAPTER_ENTRIES[1].href);
 
-  const [run, setRun] = useState({nonce,state});
-  if (nonce !== run.nonce || state !== run.state) {setRun({nonce,state});setActive(null);}
+  const [run, setRun] = useState({ nonce, state });
+  if (nonce !== run.nonce || state !== run.state) {
+    setRun({ nonce, state });
+    setActive(null);
+  }
   useEffect(() => {
     const page = state as ReaderSheetId;
     const timers = [window.setTimeout(() => setActive("tools"), CLOSE_MS)];
     if (page !== "tools")
-      timers.push(
-        window.setTimeout(() => setActive(page), CLOSE_MS + STACK_MS),
-      );
+      timers.push(window.setTimeout(() => setActive(page), CLOSE_MS + STACK_MS));
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [state, nonce]);
 
   useDrivenSheet(active);
 
-  const update = (next: Partial<ReaderSettings>) =>
-    setSettings((value) => ({ ...value, ...next }));
+  const update = (next: Partial<ReaderSettings>) => setSettings((value) => ({ ...value, ...next }));
 
   const renderPage = (page: ReaderSheetId) => {
     switch (page) {
@@ -137,10 +122,7 @@ export function SheetsSpecimen({
           <ReaderControlMenu
             book={SAMPLE_BOOK}
             status={status}
-            chapterTitle={
-              SAMPLE_CHAPTER_ENTRIES.find((entry) => entry.href === chapterHref)
-                ?.title
-            }
+            chapterTitle={SAMPLE_CHAPTER_ENTRIES.find((entry) => entry.href === chapterHref)?.title}
             pages={{ current: 27, total: 98 }}
             chapterStartPages={SAMPLE_CHAPTER_START_PAGES}
             fontFamily={settings.fontFamily}
@@ -240,12 +222,8 @@ function useDrivenSheet(page: ReaderSheetId | null) {
     const overlay = overlays[overlays.length - 1];
     if (!page || !overlay) return;
     const progress =
-      time === null
-        ? null
-        : Math.min(1, Math.max(0, time / SHEET_TIMELINE.duration));
-    overlay.dispatchEvent(
-      new CustomEvent("detent-sheet-scrub", { detail: { progress } }),
-    );
+      time === null ? null : Math.min(1, Math.max(0, time / SHEET_TIMELINE.duration));
+    overlay.dispatchEvent(new CustomEvent("detent-sheet-scrub", { detail: { progress } }));
   }, [page, time]);
 }
 
@@ -287,29 +265,25 @@ function SampleNotebook() {
         </button>
       </SheetBar>
       <div className="flex flex-col gap-3 px-4 pt-2">
-        {[...SAMPLE_HIGHLIGHTS, ...SAMPLE_HIGHLIGHTS].map(
-          (highlight, index) => (
-            <NotebookNote
-              key={`${highlight.id}-${index}`}
-              kind="highlight"
-              text={highlight.text}
-              canEdit={false}
-              disabled={false}
-              editing={false}
-              onEdit={() => {}}
-              onDelete={async () => false}
-            >
-              <div className="rounded-[1.25rem] border border-border/60 bg-secondary/25 px-4 py-3">
-                <p className="font-serif text-[15px] leading-relaxed text-foreground">
-                  {highlight.text}
-                </p>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {highlight.chapter}
-                </p>
-              </div>
-            </NotebookNote>
-          ),
-        )}
+        {[...SAMPLE_HIGHLIGHTS, ...SAMPLE_HIGHLIGHTS].map((highlight, index) => (
+          <NotebookNote
+            key={`${highlight.id}-${index}`}
+            kind="highlight"
+            text={highlight.text}
+            canEdit={false}
+            disabled={false}
+            editing={false}
+            onEdit={() => {}}
+            onDelete={async () => false}
+          >
+            <div className="rounded-[1.25rem] border border-border/60 bg-secondary/25 px-4 py-3">
+              <p className="font-serif text-[15px] leading-relaxed text-foreground">
+                {highlight.text}
+              </p>
+              <p className="mt-2 text-xs text-muted-foreground">{highlight.chapter}</p>
+            </div>
+          </NotebookNote>
+        ))}
       </div>
     </div>
   );

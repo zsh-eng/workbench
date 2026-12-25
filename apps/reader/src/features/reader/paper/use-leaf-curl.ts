@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  type RefObject,
-} from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from "react";
 import type { LeafView } from "../hooks/use-leaf-turn";
 import { flatPartPolygon } from "./curl-geometry";
 import { leafGeometry, LeafRenderer, type LeafLook } from "./leaf-renderer";
@@ -14,11 +8,7 @@ import {
   tintedGrainTile,
   type PageRasterGrain,
 } from "./page-raster";
-import {
-  loadPaperGrainImage,
-  paperGrainTileSize,
-  type PaperGrain,
-} from "./paper-grain";
+import { loadPaperGrainImage, paperGrainTileSize, type PaperGrain } from "./paper-grain";
 import {
   DARK_THEMES,
   pageRasterOptions,
@@ -83,12 +73,8 @@ export function useLeafCurl(options: UseLeafCurlOptions): void {
     const theme = themeName();
     const cacheKey = `${theme}|${showThrough}|${grainRef.current ? grain : "off"}`;
     if (lookRef.current?.key === cacheKey) return lookRef.current.look;
-    const background = getComputedStyle(
-      layer.firstElementChild ?? layer,
-    ).backgroundColor;
-    const text = layer.querySelector<HTMLElement>(
-      '[data-reader-slice-type="text"]',
-    );
+    const background = getComputedStyle(layer.firstElementChild ?? layer).backgroundColor;
+    const text = layer.querySelector<HTMLElement>('[data-reader-slice-type="text"]');
     const next: LeafLook = {
       paper: cssColourToRgb(background),
       ink: cssColourToRgb(getComputedStyle(text ?? layer).color),
@@ -116,34 +102,30 @@ export function useLeafCurl(options: UseLeafCurlOptions): void {
   );
 
   /** Makes sure the renderer holds this layer's raster; returns its key. */
-  const ensureRaster = useEffectEvent(
-    (layer: HTMLElement, contentKey: string): string | null => {
-      const renderer = rendererRef.current;
-      if (!renderer) return null;
-      const key = rasterKey(layer, contentKey, grain);
-      if (renderer.hasPage(key)) {
-        renderer.touchPage(key);
-        return key;
-      }
-      renderer.setPage(key, rasterizePage(layer, rasterOptions(layer)));
+  const ensureRaster = useEffectEvent((layer: HTMLElement, contentKey: string): string | null => {
+    const renderer = rendererRef.current;
+    if (!renderer) return null;
+    const key = rasterKey(layer, contentKey, grain);
+    if (renderer.hasPage(key)) {
+      renderer.touchPage(key);
       return key;
-    },
-  );
+    }
+    renderer.setPage(key, rasterizePage(layer, rasterOptions(layer)));
+    return key;
+  });
 
-  const show = useEffectEvent(
-    (state: { previous: string; current: string; canvas: boolean }) => {
-      const previous = layers.previous.current;
-      const current = layers.current.current;
-      if (previous) {
-        previous.style.setProperty("z-index",state.previous ? "2" : "0");
-        previous.style.setProperty("clip-path",state.previous === "all" ? "" : state.previous);
-      }
-      if (current) current.style.setProperty("clip-path",state.current);
-      const canvas = canvasRef.current;
-      if (canvas) canvas.style.setProperty("visibility",state.canvas ? "visible" : "hidden");
-      if (!state.canvas) rendererRef.current?.clear();
-    },
-  );
+  const show = useEffectEvent((state: { previous: string; current: string; canvas: boolean }) => {
+    const previous = layers.previous.current;
+    const current = layers.current.current;
+    if (previous) {
+      previous.style.setProperty("z-index", state.previous ? "2" : "0");
+      previous.style.setProperty("clip-path", state.previous === "all" ? "" : state.previous);
+    }
+    if (current) current.style.setProperty("clip-path", state.current);
+    const canvas = canvasRef.current;
+    if (canvas) canvas.style.setProperty("visibility", state.canvas ? "visible" : "hidden");
+    if (!state.canvas) rendererRef.current?.clear();
+  });
 
   const present = useEffectEvent((view: LeafView | null) => {
     if (!view) return show({ previous: "", current: "", canvas: false });
@@ -156,10 +138,7 @@ export function useLeafCurl(options: UseLeafCurlOptions): void {
       return show({ previous: "all", current: "", canvas: false });
     }
     const renderer = rendererRef.current;
-    const turning =
-      view.page === "current"
-        ? layers.current.current
-        : layers.previous.current;
+    const turning = view.page === "current" ? layers.current.current : layers.previous.current;
     const contentKey = view.page === "current" ? keys.current : keys.previous;
     if (!renderer || !turning || !contentKey) {
       return show({ previous: "", current: "", canvas: false });
@@ -226,9 +205,7 @@ export function useLeafCurl(options: UseLeafCurlOptions): void {
     let cancelled = false;
     void loadPaperGrainImage(grain).then((image) => {
       if (cancelled) return;
-      grainRef.current = image
-        ? { image, tile: paperGrainTileSize(grain), colour: "" }
-        : null;
+      grainRef.current = image ? { image, tile: paperGrainTileSize(grain), colour: "" } : null;
       lookRef.current = null;
     });
     return () => {

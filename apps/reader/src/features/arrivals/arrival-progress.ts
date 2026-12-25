@@ -57,10 +57,7 @@ export function stageStart(stage: ArrivalStage): number {
  * step's span, so the drawing never reaches the end of a step before the
  * step really ends.
  */
-export function shownFraction(
-  progress: ArrivalProgress,
-  secondsInStep: number,
-): number {
+export function shownFraction(progress: ArrivalProgress, secondsInStep: number): number {
   if (progress.stage === "ready") return 1;
   if (!isWorking(progress.stage)) return progress.fraction;
   const end = STAGE_SPANS[progress.stage][1];
@@ -79,14 +76,7 @@ export function coverKnown(stage: ArrivalStage): boolean {
  * `progress.phase` ("saving", "reading", "preparing") and may report bytes.
  */
 export interface ImportJobLike {
-  state:
-    | "queued"
-    | "waiting"
-    | "running"
-    | "retrying"
-    | "failed"
-    | "done"
-    | "cancelled";
+  state: "queued" | "waiting" | "running" | "retrying" | "failed" | "done" | "cancelled";
   progress: {
     phase: string | null;
     bytes: number;
@@ -102,13 +92,10 @@ export interface ImportJobLike {
  */
 export function arrivalFromJob(job: ImportJobLike): ArrivalProgress {
   if (job.state === "done") return { stage: "ready", fraction: 1 };
-  if (job.state === "failed" || job.state === "cancelled")
-    return { stage: "failed", fraction: 0 };
-  if (job.state !== "running" && job.state !== "retrying")
-    return { stage: "queued", fraction: 0 };
+  if (job.state === "failed" || job.state === "cancelled") return { stage: "failed", fraction: 0 };
+  if (job.state !== "running" && job.state !== "retrying") return { stage: "queued", fraction: 0 };
   const phase = job.progress.phase;
-  const stage: WorkingStage =
-    phase === "reading" || phase === "preparing" ? phase : "saving";
+  const stage: WorkingStage = phase === "reading" || phase === "preparing" ? phase : "saving";
   const [start, end] = STAGE_SPANS[stage];
   const { bytes, totalBytes, done, total } = job.progress;
   const within = totalBytes ? bytes / totalBytes : total ? done / total : 0;

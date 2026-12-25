@@ -97,9 +97,7 @@ export function useHistoryScrub({
   } | null>(null);
   const shown =
     selected?.index ??
-    (landing?.from === cursor && entries[landing.index]
-      ? landing.index
-      : cursor);
+    (landing?.from === cursor && entries[landing.index] ? landing.index : cursor);
   const activeSlot = entries[shown].slot;
 
   const track = useMotionValue(-activeSlot * ENTRY_PITCH_REM);
@@ -109,8 +107,7 @@ export function useHistoryScrub({
   const moveTrack = (target: number, transition: Slide | null) => {
     rest.current = target;
     motion.current?.stop();
-    if (transition?.duration)
-      motion.current = animate(track, target, transition);
+    if (transition?.duration) motion.current = animate(track, target, transition);
     else track.set(target);
   };
   useLayoutEffect(() => {
@@ -141,13 +138,11 @@ export function useHistoryScrub({
   const end = (commit: boolean) => {
     const current = press.current;
     press.current = null;
-    if (escape.current)
-      window.removeEventListener("keydown", escape.current, true);
+    if (escape.current) window.removeEventListener("keydown", escape.current, true);
     escape.current = null;
     if (!current?.scrubbing) return;
     endedAt.current = performance.now();
-    const { entries, onSelect, onExpandedChange, onRestore, reduceMotion } =
-      latest.current;
+    const { entries, onSelect, onExpandedChange, onRestore, reduceMotion } = latest.current;
     const target = commit ? current.selected : current.origin;
     if (target !== current.origin) {
       setLanding({ index: target, from: current.origin });
@@ -157,10 +152,7 @@ export function useHistoryScrub({
       if (current.quiet) onExpandedChange(false, false);
     }
     setSelected(null);
-    moveTrack(
-      -entries[target].slot * ENTRY_PITCH_REM,
-      reduceMotion ? null : SETTLE,
-    );
+    moveTrack(-entries[target].slot * ENTRY_PITCH_REM, reduceMotion ? null : SETTLE);
   };
   useLayoutEffect(() => {
     latest.current = {
@@ -178,8 +170,7 @@ export function useHistoryScrub({
     () => () => {
       if (press.current?.previewing) latest.current.onRestore?.();
       press.current = null;
-      if (escape.current)
-        window.removeEventListener("keydown", escape.current, true);
+      if (escape.current) window.removeEventListener("keydown", escape.current, true);
     },
     [],
   );
@@ -189,8 +180,7 @@ export function useHistoryScrub({
     // Follow from here, so the slop does not jump the trail.
     current.startX = clientX;
     current.pitchPx =
-      ENTRY_PITCH_REM *
-      (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+      ENTRY_PITCH_REM * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
     motion.current?.stop();
     root.current?.setPointerCapture(current.pointerId);
     escape.current = (event) => {
@@ -207,12 +197,8 @@ export function useHistoryScrub({
 
   const follow = (current: Press, clientX: number) => {
     const { entries, onPreview, onRestore } = latest.current;
-    const position =
-      current.origin - (clientX - current.startX) / current.pitchPx;
-    track.set(
-      -(entries[0].slot + detent(position, entries.length - 1)) *
-        ENTRY_PITCH_REM,
-    );
+    const position = current.origin - (clientX - current.startX) / current.pitchPx;
+    track.set(-(entries[0].slot + detent(position, entries.length - 1)) * ENTRY_PITCH_REM);
     const next = nearestVisit(entries, position);
     if (next === null || next === current.selected) return;
     current.selected = next;
@@ -285,8 +271,7 @@ export function useHistoryScrub({
     shown,
     activeSlot,
     /** Where letting go stays put, while a scrub has moved off it. */
-    origin:
-      selected && selected.index !== selected.origin ? selected.origin : null,
+    origin: selected && selected.index !== selected.origin ? selected.origin : null,
     scrubbing: selected !== null,
     trackTransform,
   };
@@ -299,9 +284,7 @@ function detent(position: number, last: number): number {
   if (position > last) return last + overscroll(position - last);
   const nearest = Math.round(position);
   const offset = position - nearest;
-  return (
-    nearest + Math.sign(offset) * 0.5 * Math.pow(2 * Math.abs(offset), 1.6)
-  );
+  return nearest + Math.sign(offset) * 0.5 * Math.pow(2 * Math.abs(offset), 1.6);
 }
 
 /** Past either end the trail gives a little, then stops. */
@@ -311,10 +294,7 @@ function overscroll(distance: number): number {
 
 /** The visit nearest a position that the layout can place. */
 function nearestVisit(entries: Visit[], position: number): number | null {
-  const target = Math.max(
-    0,
-    Math.min(entries.length - 1, Math.round(position)),
-  );
+  const target = Math.max(0, Math.min(entries.length - 1, Math.round(position)));
   for (let step = 0; step < entries.length; step++) {
     for (const index of [target - step, target + step]) {
       if (entries[index] && entries[index].page !== null) return index;

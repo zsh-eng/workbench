@@ -58,14 +58,11 @@ interface Stroke {
   look: string;
 }
 
-const inReadingOrder = (a: Stroke, b: Stroke) =>
-  a.top - b.top || a.left - b.left;
+const inReadingOrder = (a: Stroke, b: Stroke) => a.top - b.top || a.left - b.left;
 
 /** A hand as a key: two hands with the same values draw the same strokes. */
 function handKeyOf(hand: Readonly<PenHand>): string {
-  return (Object.keys(DEFAULT_HAND) as (keyof PenHand)[])
-    .map((name) => hand[name])
-    .join(",");
+  return (Object.keys(DEFAULT_HAND) as (keyof PenHand)[]).map((name) => hand[name]).join(",");
 }
 
 /**
@@ -82,10 +79,7 @@ function handKeyOf(hand: Readonly<PenHand>): string {
  */
 export function createPen(
   layer: HTMLElement,
-  {
-    strokeClass = "text-pen-stroke",
-    inkClass = "text-pen-ink",
-  }: PenOptions = {},
+  { strokeClass = "text-pen-stroke", inkClass = "text-pen-ink" }: PenOptions = {},
 ): Pen {
   const strokes = new Map<string, Stroke>();
   const lifting = new Set<HTMLElement>();
@@ -199,14 +193,11 @@ export function createPen(
   }
 
   function retrace(id: string, delay = 0) {
-    const mine = [...strokes.values()]
-      .filter((drawn) => drawn.id === id)
-      .sort(inReadingOrder);
+    const mine = [...strokes.values()].filter((drawn) => drawn.id === id).sort(inReadingOrder);
     if (destroyed || !mine.length) return false;
     if (prefersReducedMotion()) return true;
     for (const { element } of mine)
-      for (const animation of element.getAnimations?.() ?? [])
-        animation.cancel();
+      for (const animation of element.getAnimations?.() ?? []) animation.cancel();
     drawOn(mine, delay);
     return true;
   }

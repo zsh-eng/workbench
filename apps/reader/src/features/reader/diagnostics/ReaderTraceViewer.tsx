@@ -105,10 +105,7 @@ function formatMilliseconds(value: number): string {
   return `${(value / 1_000).toFixed(value < 10_000 ? 2 : 1)} s`;
 }
 
-function formatTraceDetail(
-  key: string,
-  value: string | number | boolean | null,
-): string {
+function formatTraceDetail(key: string, value: string | number | boolean | null): string {
   if (typeof value === "number" && key.endsWith("Ms")) {
     return formatMilliseconds(value);
   }
@@ -126,22 +123,16 @@ function getTraceDuration(trace: ReaderPerformanceTrace): number {
 
 function getFirstSpreadFrameMs(trace: ReaderPerformanceTrace): number | null {
   return (
-    trace.spans.find((span) => span.name === "first-spread-frame-painted")
-      ?.startMs ??
-    trace.spans.find((span) => span.name === "first-reader-frame-painted")
-      ?.startMs ??
+    trace.spans.find((span) => span.name === "first-spread-frame-painted")?.startMs ??
+    trace.spans.find((span) => span.name === "first-reader-frame-painted")?.startMs ??
     null
   );
 }
 
-function getSettledContentPaintMs(
-  trace: ReaderPerformanceTrace,
-): number | null {
+function getSettledContentPaintMs(trace: ReaderPerformanceTrace): number | null {
   return (
-    trace.spans.find((span) => span.name === "reader-settled-frame-painted")
-      ?.startMs ??
-    trace.spans.find((span) => span.name === "first-reader-frame-painted")
-      ?.startMs ??
+    trace.spans.find((span) => span.name === "reader-settled-frame-painted")?.startMs ??
+    trace.spans.find((span) => span.name === "first-reader-frame-painted")?.startMs ??
     null
   );
 }
@@ -157,9 +148,8 @@ function getSpanTime(
 }
 
 function getChapterSource(trace: ReaderPerformanceTrace): string {
-  const bodyCacheLoadKind = trace.spans.find(
-    (span) => span.name === "reader-body-cache-load",
-  )?.details.loadKind;
+  const bodyCacheLoadKind = trace.spans.find((span) => span.name === "reader-body-cache-load")
+    ?.details.loadKind;
 
   if (bodyCacheLoadKind === "cache-hit") return "Cache hit";
   if (bodyCacheLoadKind === "rebuilt") return "Rebuilt";
@@ -175,9 +165,7 @@ function formatTraceDetailsForClipboard(trace: ReaderPerformanceTrace): string {
   const formatOptionalTime = (value: number | null) =>
     value === null ? "not recorded" : formatMilliseconds(value);
   const formatInterval = (start: number | null, end: number | null) =>
-    start === null || end === null
-      ? "not recorded"
-      : formatMilliseconds(Math.max(0, end - start));
+    start === null || end === null ? "not recorded" : formatMilliseconds(Math.max(0, end - start));
   const metadata = Object.entries(trace.metadata)
     .map(([key, value]) => `- ${key}: ${String(value)}`)
     .join("\n");
@@ -252,17 +240,12 @@ function formatCpuThrottle(trace: ReaderPerformanceTrace): string {
 
 function getTimelineGuides(trace: ReaderPerformanceTrace): TimelineGuide[] {
   return TIMELINE_GUIDE_DEFINITIONS.flatMap((definition) => {
-    const span = trace.spans.find(
-      (candidate) => candidate.name === definition.spanName,
-    );
+    const span = trace.spans.find((candidate) => candidate.name === definition.spanName);
     if (!span) return [];
 
     return [
       {
-        atMs:
-          definition.edge === "end"
-            ? (span.endMs ?? span.startMs)
-            : span.startMs,
+        atMs: definition.edge === "end" ? (span.endMs ?? span.startMs) : span.startMs,
         color: definition.color,
         label: definition.label,
         span,
@@ -302,8 +285,7 @@ function SpanTooltip({ hovered }: { hovered: HoveredSpan }): React.ReactNode {
     >
       <p className="text-xs font-semibold">{span.name}</p>
       <p className="mt-0.5 text-xs text-muted-foreground">
-        {formatMilliseconds(span.startMs)} →{" "}
-        {formatMilliseconds(span.endMs ?? span.startMs)} ·{" "}
+        {formatMilliseconds(span.startMs)} → {formatMilliseconds(span.endMs ?? span.startMs)} ·{" "}
         {formatMilliseconds(durationMs)}
       </p>
       {Object.keys(span.details).length > 0 && (
@@ -311,9 +293,7 @@ function SpanTooltip({ hovered }: { hovered: HoveredSpan }): React.ReactNode {
           {Object.entries(span.details).map(([key, value]) => (
             <div key={key} className="contents">
               <dt className="text-muted-foreground">{key}</dt>
-              <dd className="truncate text-right">
-                {formatTraceDetail(key, value)}
-              </dd>
+              <dd className="truncate text-right">{formatTraceDetail(key, value)}</dd>
             </div>
           ))}
         </dl>
@@ -338,9 +318,7 @@ function TimelineLane({
   const positionedSpans = packSpans(spans);
   const trackCount = Math.max(
     1,
-    ...positionedSpans
-      .filter(({ span }) => span.kind === "span")
-      .map(({ track }) => track + 1),
+    ...positionedSpans.filter(({ span }) => span.kind === "span").map(({ track }) => track + 1),
   );
   const laneHeight = Math.max(32, trackCount * 22 + 8);
 
@@ -357,13 +335,10 @@ function TimelineLane({
           const left = (span.startMs / durationMs) * 100;
           const endMs = span.endMs ?? durationMs;
           const width = Math.max(
-            span.kind === "mark"
-              ? 0
-              : ((endMs - span.startMs) / durationMs) * 100,
+            span.kind === "mark" ? 0 : ((endMs - span.startMs) / durationMs) * 100,
             span.kind === "mark" ? 0 : 0.25,
           );
-          const matchesSearch =
-            !searchTerm || span.name.toLowerCase().includes(searchTerm);
+          const matchesSearch = !searchTerm || span.name.toLowerCase().includes(searchTerm);
 
           if (span.kind === "mark") {
             return (
@@ -461,10 +436,7 @@ function TraceTimeline({
               {[0, 25, 50, 75, 100].map((percent) => (
                 <span
                   key={percent}
-                  className={cn(
-                    "px-1",
-                    percent === 100 ? "text-right" : "text-left",
-                  )}
+                  className={cn("px-1", percent === 100 ? "text-right" : "text-left")}
                 >
                   {formatMilliseconds((durationMs * percent) / 100)}
                 </span>
@@ -545,11 +517,7 @@ function TraceTimeline({
   );
 }
 
-function TraceMetadata({
-  trace,
-}: {
-  trace: ReaderPerformanceTrace;
-}): React.ReactNode {
+function TraceMetadata({ trace }: { trace: ReaderPerformanceTrace }): React.ReactNode {
   const firstSpreadFrameMs = getFirstSpreadFrameMs(trace);
   const settledContentPaintMs = getSettledContentPaintMs(trace);
   const durationMs = getTraceDuration(trace);
@@ -559,30 +527,22 @@ function TraceMetadata({
       <div className="rounded-xl border border-border bg-card p-4">
         <p className="text-xs text-muted-foreground">First spread frame</p>
         <p className="mt-1 text-xl font-semibold tabular-nums">
-          {firstSpreadFrameMs === null
-            ? "Pending"
-            : formatMilliseconds(firstSpreadFrameMs)}
+          {firstSpreadFrameMs === null ? "Pending" : formatMilliseconds(firstSpreadFrameMs)}
         </p>
       </div>
       <div className="rounded-xl border border-border bg-card p-4">
         <p className="text-xs text-muted-foreground">Visible content settled</p>
         <p className="mt-1 text-xl font-semibold tabular-nums">
-          {settledContentPaintMs === null
-            ? "Pending"
-            : formatMilliseconds(settledContentPaintMs)}
+          {settledContentPaintMs === null ? "Pending" : formatMilliseconds(settledContentPaintMs)}
         </p>
       </div>
       <div className="rounded-xl border border-border bg-card p-4">
         <p className="text-xs text-muted-foreground">Full pagination trace</p>
-        <p className="mt-1 text-xl font-semibold tabular-nums">
-          {formatMilliseconds(durationMs)}
-        </p>
+        <p className="mt-1 text-xl font-semibold tabular-nums">{formatMilliseconds(durationMs)}</p>
       </div>
       <div className="rounded-xl border border-border bg-card p-4">
         <p className="text-xs text-muted-foreground">CPU throttle scope</p>
-        <p className="mt-1 text-xl font-semibold tabular-nums">
-          {formatCpuThrottle(trace)}
-        </p>
+        <p className="mt-1 text-xl font-semibold tabular-nums">{formatCpuThrottle(trace)}</p>
       </div>
       <div className="rounded-xl border border-border bg-card p-4">
         <p className="text-xs text-muted-foreground">Publisher styles</p>
@@ -598,11 +558,7 @@ function TraceMetadata({
   );
 }
 
-function TraceReadinessBreakdown({
-  trace,
-}: {
-  trace: ReaderPerformanceTrace;
-}): React.ReactNode {
+function TraceReadinessBreakdown({ trace }: { trace: ReaderPerformanceTrace }): React.ReactNode {
   const firstSpreadFrameMs = getFirstSpreadFrameMs(trace);
   const assetsSettledMs = getSpanTime(trace, "display-assets-settle", "end");
   const displayReadyMs = getSpanTime(trace, "reader-display-ready");
@@ -639,8 +595,8 @@ function TraceReadinessBreakdown({
       <div>
         <p className="text-sm font-medium">First spread to settled content</p>
         <p className="mt-1 text-xs text-muted-foreground">
-          The first spread can contain an image placeholder. Settled content
-          confirms that visible assets and the ready-state paint have completed.
+          The first spread can contain an image placeholder. Settled content confirms that visible
+          assets and the ready-state paint have completed.
         </p>
       </div>
       <div className="mt-4 grid gap-3 md:grid-cols-3">
@@ -649,14 +605,10 @@ function TraceReadinessBreakdown({
             <div className="flex items-baseline justify-between gap-3">
               <p className="text-xs font-medium">{step.label}</p>
               <p className="text-sm font-semibold tabular-nums">
-                {step.durationMs === null
-                  ? "Pending"
-                  : `+${formatMilliseconds(step.durationMs)}`}
+                {step.durationMs === null ? "Pending" : `+${formatMilliseconds(step.durationMs)}`}
               </p>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {step.description}
-            </p>
+            <p className="mt-1 text-xs text-muted-foreground">{step.description}</p>
           </div>
         ))}
       </div>
@@ -666,14 +618,10 @@ function TraceReadinessBreakdown({
 
 /** Copy feedback belongs to one trace; changing selection starts fresh. */
 function CopyTraceButton({ trace }: { trace: ReaderPerformanceTrace }) {
-  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">(
-    "idle",
-  );
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const handleCopyTrace = async () => {
     try {
-      await navigator.clipboard.writeText(
-        formatTraceDetailsForClipboard(trace),
-      );
+      await navigator.clipboard.writeText(formatTraceDetailsForClipboard(trace));
       setCopyStatus("copied");
     } catch {
       setCopyStatus("error");
@@ -693,11 +641,7 @@ function CopyTraceButton({ trace }: { trace: ReaderPerformanceTrace }) {
       ) : (
         <ClipboardCopy className="size-4" />
       )}
-      {copyStatus === "copied"
-        ? "Copied"
-        : copyStatus === "error"
-          ? "Copy failed"
-          : "Copy trace"}
+      {copyStatus === "copied" ? "Copied" : copyStatus === "error" ? "Copy failed" : "Copy trace"}
     </Button>
   );
 }
@@ -710,9 +654,7 @@ export function ReaderTraceViewer(): React.ReactNode {
   const [search, setSearch] = useState("");
   const selectedTrace = useMemo(
     () =>
-      snapshot.traces.find((trace) => trace.id === selectedTraceId) ??
-      snapshot.traces[0] ??
-      null,
+      snapshot.traces.find((trace) => trace.id === selectedTraceId) ?? snapshot.traces[0] ?? null,
     [selectedTraceId, snapshot.traces],
   );
   const searchTerm = search.trim().toLowerCase();
@@ -731,12 +673,10 @@ export function ReaderTraceViewer(): React.ReactNode {
               <Activity className="size-4" aria-hidden="true" />
               Reader diagnostics
             </div>
-            <h1 className="mt-2 text-3xl font-semibold tracking-tight">
-              Loading traces
-            </h1>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight">Loading traces</h1>
             <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              Measure tap-to-first-paint and the background work which completes
-              full-book pagination. Traces stay in this browser.
+              Measure tap-to-first-paint and the background work which completes full-book
+              pagination. Traces stay in this browser.
             </p>
           </div>
 
@@ -749,11 +689,7 @@ export function ReaderTraceViewer(): React.ReactNode {
                 aria-label="Record reader traces"
               />
             </label>
-            <Button
-              variant="outline"
-              onClick={handleClear}
-              disabled={snapshot.traces.length === 0}
-            >
+            <Button variant="outline" onClick={handleClear} disabled={snapshot.traces.length === 0}>
               <Trash2 className="size-4" />
               Clear
             </Button>
@@ -783,8 +719,7 @@ export function ReaderTraceViewer(): React.ReactNode {
                       onClick={() => setSelectedTraceId(trace.id)}
                       className={cn(
                         "min-w-64 rounded-xl border border-border bg-card p-3 text-left outline-none transition-colors hover:bg-secondary/45 focus-visible:ring-2 focus-visible:ring-ring xl:min-w-0",
-                        selectedTrace?.id === trace.id &&
-                          "border-foreground/25 bg-secondary/60",
+                        selectedTrace?.id === trace.id && "border-foreground/25 bg-secondary/60",
                       )}
                     >
                       <span className="block truncate text-sm font-medium">
@@ -819,15 +754,12 @@ export function ReaderTraceViewer(): React.ReactNode {
                       {selectedTrace.bookTitle ?? selectedTrace.bookId}
                     </p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {selectedTrace.source} · {selectedTrace.status} ·{" "}
-                      {selectedTrace.spans.length} events
+                      {selectedTrace.source} · {selectedTrace.status} · {selectedTrace.spans.length}{" "}
+                      events
                     </p>
                   </div>
                   <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                    <CopyTraceButton
-                      key={selectedTrace.id}
-                      trace={selectedTrace}
-                    />
+                    <CopyTraceButton key={selectedTrace.id} trace={selectedTrace} />
                     <div className="relative w-full sm:w-64">
                       <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                       <Input
@@ -845,20 +777,14 @@ export function ReaderTraceViewer(): React.ReactNode {
                 <TraceTimeline trace={selectedTrace} searchTerm={searchTerm} />
 
                 <details className="rounded-xl border border-border bg-card p-4 text-sm">
-                  <summary className="cursor-pointer font-medium">
-                    Run metadata
-                  </summary>
+                  <summary className="cursor-pointer font-medium">Run metadata</summary>
                   <dl className="mt-3 grid gap-x-6 gap-y-2 sm:grid-cols-2">
-                    {Object.entries(selectedTrace.metadata).map(
-                      ([key, value]) => (
-                        <div key={key} className="flex justify-between gap-4">
-                          <dt className="text-muted-foreground">{key}</dt>
-                          <dd className="truncate text-right">
-                            {String(value)}
-                          </dd>
-                        </div>
-                      ),
-                    )}
+                    {Object.entries(selectedTrace.metadata).map(([key, value]) => (
+                      <div key={key} className="flex justify-between gap-4">
+                        <dt className="text-muted-foreground">{key}</dt>
+                        <dd className="truncate text-right">{String(value)}</dd>
+                      </div>
+                    ))}
                   </dl>
                 </details>
               </section>

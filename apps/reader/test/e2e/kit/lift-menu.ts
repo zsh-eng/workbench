@@ -17,19 +17,11 @@ export default async function liftMenu({ page }: { page: Page }) {
   if (theme)
     await page.evaluate((theme) => {
       const root = document.documentElement;
-      root.classList.remove(
-        "light",
-        "dark",
-        "night",
-        "flexoki-light",
-        "flexoki-dark",
-      );
+      root.classList.remove("light", "dark", "night", "flexoki-light", "flexoki-dark");
       root.classList.add(theme);
     }, theme);
   if (list) {
-    await page
-      .getByRole("button", { name: "Sort and layout", exact: true })
-      .tap();
+    await page.getByRole("button", { name: "Sort and layout", exact: true }).tap();
     await page.getByRole("menuitemradio", { name: "List", exact: true }).tap();
     await page.keyboard.press("Escape");
   }
@@ -37,9 +29,7 @@ export default async function liftMenu({ page }: { page: Page }) {
   const added = page.getByText(/^Added \d+ books\.$/);
   await added.waitFor({ timeout: 8000 }).catch(() => {});
   await added.waitFor({ state: "hidden" });
-  const link = page
-    .getByRole("link", { name: `Open ${title}`, exact: true })
-    .first();
+  const link = page.getByRole("link", { name: `Open ${title}`, exact: true }).first();
   await link.scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
   // A cover lifts by itself; a row of the list lifts whole.
@@ -53,10 +43,7 @@ export default async function liftMenu({ page }: { page: Page }) {
     if (then) {
       // A second action, while the first one's toast is still up.
       await page.getByRole("menu").waitFor({ state: "hidden" });
-      await touchAndHold(
-        page,
-        list ? link : link.locator("[data-lift-preview]"),
-      );
+      await touchAndHold(page, list ? link : link.locator("[data-lift-preview]"));
       await page.getByRole("menu").waitFor();
       await page.waitForTimeout(600);
       await page.getByRole("menu").getByText(then, { exact: true }).tap();

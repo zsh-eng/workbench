@@ -14,9 +14,7 @@ export function SourcePicker({
   onCapture: (ids: string[]) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [selected, setSelected] = useState(
-    () => new Set(books.slice(0, 1).map((book) => book.id)),
-  );
+  const [selected, setSelected] = useState(() => new Set(books.slice(0, 1).map((book) => book.id)));
   const [search, setSearch] = useState("");
   useEffect(() => {
     dialog.current?.showModal();
@@ -44,9 +42,7 @@ export function SourcePicker({
       <div className="lab-source-options">
         {books
           .filter((book) =>
-            `${book.title} ${book.author}`
-              .toLowerCase()
-              .includes(search.toLowerCase()),
+            `${book.title} ${book.author}`.toLowerCase().includes(search.toLowerCase()),
           )
           .map((book) => (
             <label key={book.id}>

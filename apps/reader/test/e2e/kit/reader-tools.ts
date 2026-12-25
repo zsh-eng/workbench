@@ -23,9 +23,7 @@ export default async function openReaderTools({ page }: { page: Page }) {
       await new Promise(requestAnimationFrame);
       const now = performance.now();
       const top = document
-        .querySelector(
-          ".detent-sheet-overlay:not([data-entering]) .detent-sheet",
-        )
+        .querySelector(".detent-sheet-overlay:not([data-entering]) .detent-sheet")
         ?.getBoundingClientRect().top;
       if (top === undefined || top >= innerHeight || top !== last) moved = now;
       else if (now - moved > 50) return moved - start;

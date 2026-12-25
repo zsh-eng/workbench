@@ -119,8 +119,7 @@
 
 /* A closing sheet releases pointer events immediately so taps reach the page
    or lower sheet without waiting for the close animation (MOTION.md). */
-.detent-sheet-overlay[data-closing]
-  :is(.detent-sheet-backdrop, .detent-sheet-dismiss) {
+.detent-sheet-overlay[data-closing] :is(.detent-sheet-backdrop, .detent-sheet-dismiss) {
   pointer-events: none;
 }
 
@@ -140,24 +139,20 @@
   --ns-float: 1;
   --ns-clip-x: calc(var(--ns-inset) * var(--ns-float));
   --ns-clip-bottom: calc(var(--ns-inset) * var(--ns-float));
-  --ns-bottom-corner: calc(
-    (var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float)
-  );
+  --ns-bottom-corner: calc((var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float));
   clip-path: inset(
     0px var(--ns-clip-x) var(--ns-clip-bottom) var(--ns-clip-x) round 0px 0px
       var(--ns-bottom-corner) var(--ns-bottom-corner)
   );
 }
 
-.detent-sheet-overlay[data-sheet-layout="form"][data-position="bottom"]
-  .detent-sheet-stage {
+.detent-sheet-overlay[data-sheet-layout="form"][data-position="bottom"] .detent-sheet-stage {
   --ns-bottom-corner: var(--ns-radius);
 }
 
 /* Centred iPad form sheet: centres inside the visual viewport above any
    keyboard, keeping at least 32 px from its top and bottom edges. */
-.detent-sheet-overlay[data-sheet-layout="form"][data-position="center"]
-  .detent-sheet-stage {
+.detent-sheet-overlay[data-sheet-layout="form"][data-position="center"] .detent-sheet-stage {
   height: var(--visual-viewport-height, 100dvh);
   align-items: center;
   padding: 32px var(--ns-inset);
@@ -182,8 +177,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.detent-sheet-overlay[data-sheet-layout="form"][data-position="center"]
-  .detent-sheet {
+.detent-sheet-overlay[data-sheet-layout="form"][data-position="center"] .detent-sheet {
   max-height: calc(var(--visual-viewport-height, 100dvh) - 64px);
 }
 
@@ -194,8 +188,7 @@
 
 /* Fitting sheets (and detent sheets whose content is shorter than the detent)
    rest inset above the bottom edge. */
-.detent-sheet-overlay[data-position="bottom"]
-  .detent-sheet:not([data-clipped]) {
+.detent-sheet-overlay[data-position="bottom"] .detent-sheet:not([data-clipped]) {
   margin-bottom: calc(var(--ns-inset) * var(--ns-float));
 }
 
@@ -244,22 +237,13 @@
   position: absolute;
   z-index: -1;
   inset: 0 calc(var(--ns-inset) * (var(--ns-float) - 1)) 0;
-  border: 1px solid
-    color-mix(
-      in srgb,
-      var(--detent-sheet-border, var(--border)) 70%,
-      transparent
-    );
+  border: 1px solid color-mix(in srgb, var(--detent-sheet-border, var(--border)) 70%, transparent);
   border-radius: var(--ns-radius) var(--ns-radius)
     calc((var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float))
     calc((var(--ns-display-radius) - var(--ns-inset)) * var(--ns-float));
   background: var(--detent-sheet-background, var(--background));
   box-shadow: 0 -24px 60px
-    color-mix(
-      in srgb,
-      var(--detent-sheet-foreground, var(--foreground)) 8%,
-      transparent
-    );
+    color-mix(in srgb, var(--detent-sheet-foreground, var(--foreground)) 8%, transparent);
   pointer-events: none;
 }
 
@@ -267,11 +251,7 @@
   inset: 0;
   border-radius: var(--ns-radius);
   box-shadow: 0 16px 60px
-    color-mix(
-      in srgb,
-      var(--detent-sheet-foreground, var(--foreground)) 14%,
-      transparent
-    );
+    color-mix(in srgb, var(--detent-sheet-foreground, var(--foreground)) 14%, transparent);
 }
 
 .detent-sheet[data-clipped] .detent-sheet-recede::before {
@@ -309,11 +289,7 @@
   height: 0.25rem;
   margin: 0.75rem auto 0.5rem;
   border-radius: 999px;
-  background: color-mix(
-    in srgb,
-    var(--detent-sheet-border, var(--border)) 80%,
-    transparent
-  );
+  background: color-mix(in srgb, var(--detent-sheet-border, var(--border)) 80%, transparent);
   transition: opacity 150ms;
   touch-action: none;
 }
@@ -393,23 +369,17 @@
   padding: 0;
 }
 
-.detent-sheet-bar:has(.detent-sheet-bar-slot:empty)
-  .detent-sheet-bar-controls
-  > button {
+.detent-sheet-bar:has(.detent-sheet-bar-slot:empty) .detent-sheet-bar-controls > button {
   width: 2rem;
   height: 2rem;
 }
 
-.detent-sheet-bar:has(.detent-sheet-bar-slot:empty):not(
-    :has(.detent-sheet-bar-controls > button)
-  ) {
+.detent-sheet-bar:has(.detent-sheet-bar-slot:empty):not(:has(.detent-sheet-bar-controls > button)) {
   height: 1.25rem;
 }
 
 .detent-sheet-bare
-  .detent-sheet-body:not(
-    :has([data-slot="scroll-area-viewport"], [data-detent-scroll])
-  ),
+  .detent-sheet-body:not(:has([data-slot="scroll-area-viewport"], [data-detent-scroll])),
 .detent-sheet-bare
   .detent-sheet-body
   :is([data-slot="scroll-area-viewport"], [data-detent-scroll]) {
@@ -468,9 +438,7 @@
 
 /* Pad scrollable lists above the phone's on-screen keyboard. */
 .detent-sheet-body [data-detent-scroll] {
-  padding-bottom: calc(
-    1rem + max(env(safe-area-inset-bottom), var(--sheet-scroll-padding-y, 0px))
-  );
+  padding-bottom: calc(1rem + max(env(safe-area-inset-bottom), var(--sheet-scroll-padding-y, 0px)));
 }
 
 /* Hidden 100lvh probe used only on mount/resize to measure Safari toolbar gap. */
@@ -499,18 +467,9 @@
   width: 32px;
   height: 32px;
   padding: 0;
-  border: 1px solid
-    color-mix(
-      in srgb,
-      var(--detent-sheet-border, var(--border)) 60%,
-      transparent
-    );
+  border: 1px solid color-mix(in srgb, var(--detent-sheet-border, var(--border)) 60%, transparent);
   border-radius: 50%;
-  background: color-mix(
-    in srgb,
-    var(--detent-sheet-foreground, var(--foreground)) 4%,
-    transparent
-  );
+  background: color-mix(in srgb, var(--detent-sheet-foreground, var(--foreground)) 4%, transparent);
   color: var(--detent-sheet-foreground, var(--foreground));
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;

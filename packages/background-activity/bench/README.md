@@ -67,16 +67,16 @@ changed an estimated 7 of 71 (834,173 bytes) based on the previous deployment's
 hashed paths, the HTML change and the current worker. The Spaced comparison
 uses the reconstructed set of unchanged files.
 
-| App and engine | Delay / shared bandwidth | Prior installer | Queue of 16 |
-| --- | --- | ---: | ---: |
-| Reader Chromium | 20 ms / 50 Mbps | 456 | 393 |
-| Reader Chromium | 120 ms / 5 Mbps | 2743 | 2288 |
-| Reader WebKit | 20 ms / 50 Mbps | 433 | 140 |
-| Reader WebKit | 120 ms / 5 Mbps | 2500 | 939 |
-| Spaced Chromium | 20 ms / 50 Mbps | 243 | 107 |
-| Spaced Chromium | 120 ms / 5 Mbps | 1418 | 699 |
-| Spaced WebKit | 20 ms / 50 Mbps | 260 | 90 |
-| Spaced WebKit | 120 ms / 5 Mbps | 1445 | 639 |
+| App and engine  | Delay / shared bandwidth | Prior installer | Queue of 16 |
+| --------------- | ------------------------ | --------------: | ----------: |
+| Reader Chromium | 20 ms / 50 Mbps          |             456 |         393 |
+| Reader Chromium | 120 ms / 5 Mbps          |            2743 |        2288 |
+| Reader WebKit   | 20 ms / 50 Mbps          |             433 |         140 |
+| Reader WebKit   | 120 ms / 5 Mbps          |            2500 |         939 |
+| Spaced Chromium | 20 ms / 50 Mbps          |             243 |         107 |
+| Spaced Chromium | 120 ms / 5 Mbps          |            1418 |         699 |
+| Spaced WebKit   | 20 ms / 50 Mbps          |             260 |          90 |
+| Spaced WebKit   | 120 ms / 5 Mbps          |            1445 |         639 |
 
 Reader previously used four fixed lists. Spaced used one. On the slower
 Reader profile, WebKit took 1,171 ms at 8 slots, 939 at 16, 933 at 24 and

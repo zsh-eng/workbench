@@ -39,9 +39,7 @@ interface UseReaderChapterContentResult {
   sourceLoadWallClockMs: number | null;
   sourceLoadKind: ReaderBodyCacheLoadKind | null;
   getChapterBlocks: (chapterIndex: number) => ParsedChapterBlocks | null;
-  getChapterCanonicalText: (
-    chapterIndex: number,
-  ) => ChapterCanonicalText | null;
+  getChapterCanonicalText: (chapterIndex: number) => ChapterCanonicalText | null;
   subscribe: (listener: ReaderChapterArtifactSubscriber) => () => void;
   resumeBackgroundLoad: () => void;
   /**
@@ -68,9 +66,7 @@ export function useReaderChapterContent({
   const sourceFileId = book?.sourceFileId;
 
   const targetChapterIndex = target
-    ? chapterEntries.findIndex(
-        (entry) => entry.spineItemId === target.spineItemId,
-      )
+    ? chapterEntries.findIndex((entry) => entry.spineItemId === target.spineItemId)
     : -1;
   const checkpointQuery = useReaderCheckpointQuery(bookId, {
     freezeAfterSuccess: true,
@@ -120,8 +116,7 @@ export function useReaderChapterContent({
 
   const getChapterCanonicalText = useCallback(
     (chapterIndex: number): ChapterCanonicalText | null =>
-      bodyCacheQuery.data?.baseContentByChapter.get(chapterIndex)
-        ?.canonicalText ?? null,
+      bodyCacheQuery.data?.baseContentByChapter.get(chapterIndex)?.canonicalText ?? null,
     [bodyCacheQuery.data],
   );
 

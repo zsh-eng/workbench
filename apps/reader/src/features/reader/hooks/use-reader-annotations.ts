@@ -20,14 +20,7 @@ import {
   type HighlightInteractionManager,
 } from "@zsh-eng/text-highlighter";
 import { useSelectionAction } from "@zsh-eng/text-highlighter/react";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { ChapterEntry } from "../types";
 import {
   READER_TOUCH_TAP_HANDLED_EVENT,
@@ -47,9 +40,7 @@ interface PendingHighlightDraft {
   /** The selection's top centre, and its foot for tools that open below. */
   position: { x: number; y: number; bottom: number; touch?: boolean };
   spineItemId: string;
-  highlight: NonNullable<
-    ReturnType<typeof resolveContentAnchorRangeToHighlight>
-  >;
+  highlight: NonNullable<ReturnType<typeof resolveContentAnchorRangeToHighlight>>;
   /** The passage as copied: page spacing and paragraph breaks, not source whitespace. */
   copyText: string;
 }
@@ -192,21 +183,12 @@ function resolvePendingHighlightDraft(options: {
   chapterAccess: ReaderSessionChapterAccess;
   preparedByChapter: (PreparedBlock[] | null)[];
 }): PendingHighlightDraft | null {
-  const {
-    range,
-    spread,
-    stageContentRef,
-    chapterEntries,
-    chapterAccess,
-    preparedByChapter,
-  } = options;
+  const { range, spread, stageContentRef, chapterEntries, chapterAccess, preparedByChapter } =
+    options;
 
   const container = stageContentRef.current;
   if (!container) return null;
-  if (
-    !container.contains(range.startContainer) ||
-    !container.contains(range.endContainer)
-  )
+  if (!container.contains(range.startContainer) || !container.contains(range.endContainer))
     return null;
   if (!range.toString().trim()) return null;
 
@@ -236,9 +218,7 @@ function resolvePendingHighlightDraft(options: {
   if (startAnchor.chapterIndex !== endAnchor.chapterIndex) return null;
 
   const chapterBlocks = chapterAccess.getBlocks(startAnchor.chapterIndex);
-  const chapterCanonicalText = chapterAccess.getCanonicalText(
-    startAnchor.chapterIndex,
-  );
+  const chapterCanonicalText = chapterAccess.getCanonicalText(startAnchor.chapterIndex);
   const preparedChapter = preparedByChapter[startAnchor.chapterIndex];
   if (!chapterBlocks || !chapterCanonicalText || !preparedChapter) return null;
 
@@ -340,30 +320,20 @@ export function useReaderAnnotations({
   );
 
   const visibleHighlights = useMemo(
-    () =>
-      highlights.filter((highlight) =>
-        visibleSpineItemIds.has(highlight.spineItemId),
-      ),
+    () => highlights.filter((highlight) => visibleSpineItemIds.has(highlight.spineItemId)),
     [highlights, visibleSpineItemIds],
   );
 
   const activeHighlightData = useMemo(() => {
     if (!activeHighlight) return null;
 
-    return (
-      highlights.find((highlight) => highlight.id === activeHighlight.id) ??
-      null
-    );
+    return highlights.find((highlight) => highlight.id === activeHighlight.id) ?? null;
   }, [activeHighlight, highlights]);
 
   const activeHighlightCopyText = useMemo(
     () =>
       activeHighlightData
-        ? resolveHighlightCopyText(
-            activeHighlightData,
-            chapterEntries,
-            chapterAccess,
-          )
+        ? resolveHighlightCopyText(activeHighlightData, chapterEntries, chapterAccess)
         : "",
     [activeHighlightData, chapterAccess, chapterEntries],
   );
@@ -416,10 +386,7 @@ export function useReaderAnnotations({
       onHighlightClick: (id, position) => {
         clearDomSelection();
         setState((previousState) => {
-          if (
-            previousState.kind === "active" &&
-            previousState.highlight.id === id
-          ) {
+          if (previousState.kind === "active" && previousState.highlight.id === id) {
             return { kind: "idle" };
           }
 
@@ -438,9 +405,7 @@ export function useReaderAnnotations({
   }, [spread, stageContentRef]);
 
   useEffect(() => {
-    highlightManagerRef.current?.setActiveHighlight(
-      activeHighlight?.id ?? null,
-    );
+    highlightManagerRef.current?.setActiveHighlight(activeHighlight?.id ?? null);
   }, [activeHighlight, spread]);
 
   useEffect(() => {
@@ -472,18 +437,13 @@ export function useReaderAnnotations({
 
     let timeoutId = 0;
     let paragraphTimeoutId = 0;
-    const isTouchDevice =
-      "ontouchstart" in window || navigator.maxTouchPoints > 0;
+    const isTouchDevice = "ontouchstart" in window || navigator.maxTouchPoints > 0;
     const delay = isTouchDevice ? 300 : 100;
 
     const handlePointerUp = (event: Event) => {
       // Composer interactions must not replace the captured passage with the
       // textarea selection after the keyboard takes focus.
-      if (
-        event.target instanceof Element &&
-        event.target.closest("[data-note-composer]")
-      )
-        return;
+      if (event.target instanceof Element && event.target.closest("[data-note-composer]")) return;
       // A triple-click means the paragraph. Selecting it fires selectionchange,
       // so its timer must not be the one selectionchange cancels.
       const container = stageContentRef.current;
@@ -527,8 +487,7 @@ export function useReaderAnnotations({
     };
 
     const handleTouchTapHandled = () => {
-      suppressSelectionUntilRef.current =
-        Date.now() + TOUCH_TAP_SELECTION_SUPPRESSION_MS;
+      suppressSelectionUntilRef.current = Date.now() + TOUCH_TAP_SELECTION_SUPPRESSION_MS;
       clearDomSelection();
     };
 
@@ -549,10 +508,7 @@ export function useReaderAnnotations({
     document.addEventListener("touchend", handlePointerUp);
     document.addEventListener("touchcancel", handleTouchCancel);
     document.addEventListener("selectionchange", handleSelectionChange);
-    document.addEventListener(
-      READER_TOUCH_TAP_HANDLED_EVENT,
-      handleTouchTapHandled,
-    );
+    document.addEventListener(READER_TOUCH_TAP_HANDLED_EVENT, handleTouchTapHandled);
 
     return () => {
       document.removeEventListener("copy", handleCopy);
@@ -563,10 +519,7 @@ export function useReaderAnnotations({
       document.removeEventListener("touchend", handlePointerUp);
       document.removeEventListener("touchcancel", handleTouchCancel);
       document.removeEventListener("selectionchange", handleSelectionChange);
-      document.removeEventListener(
-        READER_TOUCH_TAP_HANDLED_EVENT,
-        handleTouchTapHandled,
-      );
+      document.removeEventListener(READER_TOUCH_TAP_HANDLED_EVENT, handleTouchTapHandled);
       if (timeoutId) {
         clearTimeout(timeoutId);
       }
@@ -575,10 +528,7 @@ export function useReaderAnnotations({
   }, [resolveSelectionDraft, stageContentRef]);
 
   /** The selection for an action: the press's reading, else the page's now. */
-  const takeSelectionDraft = useSelectionAction(
-    "[data-selection-tools]",
-    resolveSelectionDraft,
-  );
+  const takeSelectionDraft = useSelectionAction("[data-selection-tools]", resolveSelectionDraft);
 
   // Clear a selection when the pages it was made on go away.
   const visiblePagesKey = spread ? getSpreadContentKey(spread) : "";
@@ -591,7 +541,6 @@ export function useReaderAnnotations({
   }, [visiblePagesKey]);
 
   if (state.kind === "active") {
-
     const isHighlightStillVisible = visibleHighlights.some(
       (highlight) => highlight.id === state.highlight.id,
     );
@@ -641,9 +590,7 @@ export function useReaderAnnotations({
   const resolveSelectionRange = useCallback(
     (selection: Selection) => {
       const draft = resolveSelectionDraft(
-        selection.rangeCount && !selection.isCollapsed
-          ? selection.getRangeAt(0)
-          : null,
+        selection.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : null,
       );
       return draft
         ? {

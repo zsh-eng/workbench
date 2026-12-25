@@ -1,10 +1,5 @@
 import type { Page } from "@playwright/test";
-import {
-  currentPages,
-  expect,
-  openReaderTool,
-  waitForReaderReady,
-} from "../helpers/fixtures";
+import { currentPages, expect, openReaderTool, waitForReaderReady } from "../helpers/fixtures";
 import { pressColour } from "./selection-press";
 
 export { reset } from "./selection-press";
@@ -16,11 +11,7 @@ export { reset } from "./selection-press";
  * chapter up to the passage costs most there.
  */
 export default async function pressAtChapterEnd({ page }: { page: Page }) {
-  if (
-    !(await page
-      .getByRole("button", { name: "Highlight with yellow" })
-      .isVisible())
-  ) {
+  if (!(await page.getByRole("button", { name: "Highlight with yellow" }).isVisible())) {
     await waitForReaderReady(page);
     await page.touchscreen.tap(195, 422);
     const contents = await openReaderTool(page, /Contents/, "Contents");
@@ -30,10 +21,7 @@ export default async function pressAtChapterEnd({ page }: { page: Page }) {
       .first()
       .click();
     // Contents, then Reader tools under it.
-    for (const sheet of [
-      contents,
-      page.getByRole("dialog", { name: "Reader tools" }),
-    ]) {
+    for (const sheet of [contents, page.getByRole("dialog", { name: "Reader tools" })]) {
       await page.keyboard.press("Escape");
       await expect(sheet).not.toBeVisible();
     }

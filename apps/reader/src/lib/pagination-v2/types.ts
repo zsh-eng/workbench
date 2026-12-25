@@ -1,19 +1,10 @@
 import type { ColumnSlice } from "./shared/layout-column";
-import type {
-  FontConfig,
-  LayoutTheme,
-  PageSlice,
-  TextCursorOffset,
-} from "./shared/types";
+import type { FontConfig, LayoutTheme, PageSlice, TextCursorOffset } from "./shared/types";
 
 export type { ColumnSlice } from "./shared/layout-column";
 
 // Re-export types that are unchanged from pagination v1
-export {
-  areFontConfigsEqual,
-  sliceShowsBlock,
-  textSlicesOf,
-} from "./shared/types";
+export { areFontConfigsEqual, sliceShowsBlock, textSlicesOf } from "./shared/types";
 export type {
   Block,
   BlockTag,
@@ -189,12 +180,7 @@ export interface ResolvedSpreadWindow {
 }
 
 /** `failed`: the layout worker crashed and did not come back. */
-export type PaginationStatus =
-  | "idle"
-  | "partial"
-  | "recalculating"
-  | "ready"
-  | "failed";
+export type PaginationStatus = "idle" | "partial" | "recalculating" | "ready" | "failed";
 
 /**
  * One chapter laid out as a single scroll column (prototype, Debug mode).

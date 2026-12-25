@@ -29,15 +29,9 @@ export function openBrowserSyncProfile(options: {
   const legacyKey = key + ":legacy";
   let legacy = storage.getItem(legacyKey);
   if (legacy === null) {
-    const state = createSyncClientStateStore(
-      storage,
-      options.legacyStateKey,
-    ).read();
+    const state = createSyncClientStateStore(storage, options.legacyStateKey).read();
     const scope = state?.scope;
-    if (
-      scope &&
-      (scope.origin !== origin || scope.namespace !== options.namespace)
-    )
+    if (scope && (scope.origin !== origin || scope.namespace !== options.namespace))
       throw new SyncScopeError("Incorrect legacy library scope");
     const saved = storage.getItem(options.legacyStatusKey);
     let remembered: unknown;
@@ -49,20 +43,14 @@ export function openBrowserSyncProfile(options: {
     } catch {
       remembered = true; // Unreadable ownership evidence. Leave the old store alone.
     }
-    const guest =
-      state && !state.bootstrapped && !state.pullCursor && !remembered;
+    const guest = state && !state.bootstrapped && !state.pullCursor && !remembered;
     legacy = scope ? "user:" + scope.userId : guest ? "guest" : "none";
     // An expired status remembers ownership, not a current session. The
     // scope still selects the old database after a verified sign-in. Drop
     // only the status cache so it cannot pause that account's first pass.
     if (scope && expired) storage.removeItem(options.legacyStatusKey);
     storage.setItem(legacyKey, legacy);
-    if (
-      !expired &&
-      scope &&
-      scope.userId === remembered &&
-      storage.getItem(key) === null
-    )
+    if (!expired && scope && scope.userId === remembered && storage.getItem(key) === null)
       storage.setItem(
         key,
         JSON.stringify({
@@ -125,8 +113,7 @@ export function openBrowserSyncProfile(options: {
     requireUserId() {
       check();
       lifetime.signal.throwIfAborted();
-      if (userId === null)
-        throw new SyncScopeError("Guest data stays on this device");
+      if (userId === null) throw new SyncScopeError("Guest data stays on this device");
       return userId;
     },
   };

@@ -10,13 +10,7 @@ import type { Job } from "@workbench/background-activity";
  */
 export type SheetSection = "now" | "waiting" | "failed" | "done" | "app";
 
-export const SECTION_ORDER: readonly SheetSection[] = [
-  "now",
-  "waiting",
-  "failed",
-  "done",
-  "app",
-];
+export const SECTION_ORDER: readonly SheetSection[] = ["now", "waiting", "failed", "done", "app"];
 
 export const SECTION_TITLES: Record<SheetSection, string> = {
   now: "Now",
@@ -44,11 +38,7 @@ export interface SheetRow {
  * restore on a new device, which you wait for.
  */
 export function listsInSheet(job: Job): boolean {
-  return !(
-    job.kind === "sync" &&
-    job.state === "running" &&
-    job.origin === "app"
-  );
+  return !(job.kind === "sync" && job.state === "running" && job.origin === "app");
 }
 
 export function sectionOf(job: Job): SheetSection {
@@ -63,9 +53,7 @@ const byStart = (a: Job, b: Job) => a.createdAt - b.createdAt;
 
 /** The rows as the sheet opens: by section, each in the order work began. */
 export function arrangeOnOpen(jobs: readonly Job[]): SheetRow[] {
-  const listed = jobs
-    .filter((job) => listsInSheet(job) && job.state !== "cancelled")
-    .sort(byStart);
+  const listed = jobs.filter((job) => listsInSheet(job) && job.state !== "cancelled").sort(byStart);
   return SECTION_ORDER.flatMap((section) =>
     listed
       .filter((job) => sectionOf(job) === section)

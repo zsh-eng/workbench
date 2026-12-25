@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "bun:test";
 import { Window } from "happy-dom";
-import {
-  ActivityTracker,
-  type ActivitySession,
-  type ActivityTrackerOptions,
-} from "../src";
+import { ActivityTracker, type ActivitySession, type ActivityTrackerOptions } from "../src";
 import { connectTracker } from "../src/dom";
 
 /** The page clock, the timers and the session store of one test. */
@@ -186,9 +182,7 @@ it("ends the session when the page unloads, and resumes one restored from the ca
   wait(5_000);
   tab.pagehide(false);
   expect(tracker.session).toBeNull();
-  expect(await stored(tracker)).toMatchObject([
-    { activeMs: 25_000, endedAt: 3_625_000 },
-  ]);
+  expect(await stored(tracker)).toMatchObject([{ activeMs: 25_000, endedAt: 3_625_000 }]);
 });
 
 it("pauses when the window loses focus; input to the unfocused window counts", () => {
@@ -269,10 +263,7 @@ it("keeps one session per tab, and counts only the tab the person uses", async (
   b.end();
   await Promise.all([a.whenIdle(), b.whenIdle()]);
   const sessions = [...saved.values()];
-  expect(sessions.map((session) => session.id).sort()).toEqual([
-    "session-1",
-    "session-2",
-  ]);
+  expect(sessions.map((session) => session.id).sort()).toEqual(["session-1", "session-2"]);
   // The first tab counts once it has focus again; the second until hidden.
   expect(sessions.map((session) => session.activeMs)).toEqual([30_000, 60_000]);
 });

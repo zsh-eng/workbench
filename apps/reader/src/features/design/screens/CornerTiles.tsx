@@ -88,9 +88,7 @@ export function AccountTile() {
               </span>
               <span className="flex min-w-0 flex-col gap-px">
                 <span className="text-[13px] font-medium">{entry.name}</span>
-                <span className="text-[11.5px] text-muted-foreground">
-                  {entry.note}
-                </span>
+                <span className="text-[11.5px] text-muted-foreground">{entry.note}</span>
               </span>
             </li>
           ))}

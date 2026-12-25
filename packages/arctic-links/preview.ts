@@ -38,11 +38,13 @@ export const MAX_DESCRIPTION_CHARACTERS = 500;
  * without control characters, at most 500 characters.
  */
 export function linkDescription(text: string) {
-  return Array.from(text
+  return Array.from(
+    text
       .replace(/\p{Surrogate}/gu, "")
       .replace(/\p{Cc}/gu, " ")
       .replace(/\s+/g, " ")
-      .trim())
+      .trim(),
+  )
     .slice(0, MAX_DESCRIPTION_CHARACTERS)
     .join("")
     .trim();
@@ -62,9 +64,7 @@ export function previewURL(value: string, pageURL: string) {
   }
   if (url.protocol !== "https:" && url.protocol !== "http:") return undefined;
   const canonical = canonicalURL(url.href);
-  return canonical && canonical.length <= MAX_PREVIEW_URL_LENGTH
-    ? canonical
-    : undefined;
+  return canonical && canonical.length <= MAX_PREVIEW_URL_LENGTH ? canonical : undefined;
 }
 
 /**
@@ -72,16 +72,12 @@ export function previewURL(value: string, pageURL: string) {
  * browser is untrue, and it costs pages: a site that compares that claim
  * with the connection answers with a browser check.
  */
-export const ARCTIC_USER_AGENT =
-  "ArcticReader/1.0 (+https://arctic.zsheng.app)";
+export const ARCTIC_USER_AGENT = "ArcticReader/1.0 (+https://arctic.zsheng.app)";
 
 const CHALLENGE_WORDS =
   "just a moment|access denied|attention required|checking your browser|verify you are human";
 /** A bot check's whole title: `Just a moment...`, `Attention Required! | Cloudflare`. */
-const CHALLENGE_TITLE = new RegExp(
-  `^(${CHALLENGE_WORDS})[\\s.!…]*(\\|.*)?$`,
-  "i",
-);
+const CHALLENGE_TITLE = new RegExp(`^(${CHALLENGE_WORDS})[\\s.!…]*(\\|.*)?$`, "i");
 // A challenge or sign-in page names itself, not the article.
 const NOT_A_TITLE = new RegExp(`^(${CHALLENGE_WORDS}|sign in|log in)`, "i");
 /** Words that only a bot check's own page opens with. */
@@ -110,8 +106,7 @@ const pageText = (html: string) =>
  */
 export function isChallengePage(html: string) {
   return (
-    (CHALLENGE_TITLE.test((scanHead(html).title ?? "").trim()) ||
-      CHALLENGE_MARKUP.test(html)) &&
+    (CHALLENGE_TITLE.test((scanHead(html).title ?? "").trim()) || CHALLENGE_MARKUP.test(html)) &&
     pageText(html).length < CHALLENGE_TEXT_LENGTH
   );
 }
@@ -119,10 +114,7 @@ export function isChallengePage(html: string) {
 /** Whether extracted text is a bot check's page: its words, and little else. */
 export function isChallengeText(text: string) {
   const trimmed = text.trim();
-  return (
-    trimmed.length < CHALLENGE_TEXT_LENGTH &&
-    CHALLENGE_TEXT.test(trimmed.slice(0, 200))
-  );
+  return trimmed.length < CHALLENGE_TEXT_LENGTH && CHALLENGE_TEXT.test(trimmed.slice(0, 200));
 }
 
 const X_HOSTS = new Set([
@@ -147,9 +139,7 @@ function xPage(pageURL: string) {
 
 /** Whether X sent a link to its sign-in page, as it does for `/i/article/<id>`. */
 export function isXSignIn(pageURL: string) {
-  return /^\/(i\/jf\/onboarding|i\/flow\/login|login)(\/|$)/.test(
-    xPage(pageURL)?.pathname ?? "",
-  );
+  return /^\/(i\/jf\/onboarding|i\/flow\/login|login)(\/|$)/.test(xPage(pageURL)?.pathname ?? "");
 }
 
 /**
@@ -158,23 +148,17 @@ export function isXSignIn(pageURL: string) {
  */
 export function fxTwitterEndpoint(pageURL: string) {
   const url = xPage(pageURL);
-  const match =
-    /^\/(?!i\/)([A-Za-z0-9_]{1,15})\/(?:status|article)\/(\d{1,25})\/?$/.exec(
-      url?.pathname ?? "",
-    );
-  return match
-    ? `https://api.fxtwitter.com/${match[1]}/status/${match[2]}`
-    : undefined;
+  const match = /^\/(?!i\/)([A-Za-z0-9_]{1,15})\/(?:status|article)\/(\d{1,25})\/?$/.exec(
+    url?.pathname ?? "",
+  );
+  return match ? `https://api.fxtwitter.com/${match[1]}/status/${match[2]}` : undefined;
 }
 
 /**
  * Reads an X post or Article preview from a bounded FxTwitter JSON payload.
  * Never uses the author's profile avatar as the cover image.
  */
-export function readFxTwitterPreview(
-  payload: unknown,
-  pageURL: string,
-): LinkPreview | undefined {
+export function readFxTwitterPreview(payload: unknown, pageURL: string): LinkPreview | undefined {
   if (!payload || typeof payload !== "object") return undefined;
   const body = payload as {
     code?: unknown;
@@ -207,8 +191,7 @@ export function readFxTwitterPreview(
   const rawDescription =
     typeof article?.preview_text === "string" && article.preview_text.trim()
       ? article.preview_text
-      : typeof tweet.text === "string" &&
-          !/^https?:\/\/\S+$/.test(tweet.text.trim())
+      : typeof tweet.text === "string" && !/^https?:\/\/\S+$/.test(tweet.text.trim())
         ? tweet.text
         : "";
   const subtitle = linkDescription(rawDescription);
@@ -220,18 +203,13 @@ export function readFxTwitterPreview(
       : typeof tweet.media?.photos?.[0]?.url === "string"
         ? tweet.media.photos[0].url
         : undefined;
-  const imageURL = coverCandidate
-    ? previewURL(coverCandidate, pageURL)
-    : undefined;
-  if (imageURL && !isProfileImageURL(imageURL, pageURL))
-    preview.imageURL = imageURL;
+  const imageURL = coverCandidate ? previewURL(coverCandidate, pageURL) : undefined;
+  if (imageURL && !isProfileImageURL(imageURL, pageURL)) preview.imageURL = imageURL;
 
   const faviconURL = previewURL("https://x.com/favicon.ico", pageURL);
   if (faviconURL) preview.faviconURL = faviconURL;
 
-  return preview.title || preview.subtitle || preview.imageURL
-    ? preview
-    : undefined;
+  return preview.title || preview.subtitle || preview.imageURL ? preview : undefined;
 }
 
 /**
@@ -242,11 +220,8 @@ export function readFxTwitterPreview(
 export function xArticleURL(html: string, pageURL: string) {
   const url = xPage(pageURL);
   // `/i/status/<id>` names no user, and `/i/article/<id>` asks for a sign-in.
-  const post = /^\/(?!i\/)([A-Za-z0-9_]{1,15})\/status\/(\d{1,25})\/?$/.exec(
-    url?.pathname ?? "",
-  );
-  if (!post || !X_ARTICLE_TITLE.test(pageTitle(scanHead(html))))
-    return undefined;
+  const post = /^\/(?!i\/)([A-Za-z0-9_]{1,15})\/status\/(\d{1,25})\/?$/.exec(url?.pathname ?? "");
+  if (!post || !X_ARTICLE_TITLE.test(pageTitle(scanHead(html)))) return undefined;
   return `https://x.com/${post[1]}/article/${post[2]}`;
 }
 
@@ -266,10 +241,7 @@ const headMeta = (head: ReturnType<typeof scanHead>) => (names: string[]) => {
 
 /** The page's title: og:title, twitter:title, then <title>. */
 const pageTitle = (head: ReturnType<typeof scanHead>) =>
-  linkTitle(
-    headMeta(head)(["og:title", "twitter:title"]) ||
-      decodeEntities(head.title ?? ""),
-  );
+  linkTitle(headMeta(head)(["og:title", "twitter:title"]) || decodeEntities(head.title ?? ""));
 
 /**
  * The preview of a page: its title, description, image and icon, from the
@@ -287,24 +259,17 @@ export function readPreview(html: string, pageURL: string): LinkPreview {
   if (xTitle) title = xTitle;
   const isXShellTitle = onX && /^(?:X|X - The Everything App)$/i.test(title);
   if (title && !NOT_A_TITLE.test(title) && !isXShellTitle) preview.title = title;
-  const subtitle = linkDescription(
-    meta(["og:description", "description", "twitter:description"]),
-  );
+  const subtitle = linkDescription(meta(["og:description", "description", "twitter:description"]));
   // The post of an X Article has only the Article's title to describe it.
   if (subtitle && subtitle !== xTitle) preview.subtitle = subtitle;
   const image = meta(["og:image", "twitter:image"]);
   const imageURL = image ? previewURL(image, pageURL) : undefined;
-  if (imageURL && !isProfileImageURL(imageURL, pageURL))
-    preview.imageURL = imageURL;
+  if (imageURL && !isProfileImageURL(imageURL, pageURL)) preview.imageURL = imageURL;
   let faviconURL: string | undefined;
   for (const link of head.links) {
     const roles = (link.get("rel") ?? "").toLowerCase().split(/\s+/);
     const href = decodeEntities(link.get("href") ?? "");
-    if (
-      !href ||
-      !(roles.includes("icon") || roles.includes("apple-touch-icon"))
-    )
-      continue;
+    if (!href || !(roles.includes("icon") || roles.includes("apple-touch-icon"))) continue;
     faviconURL = previewURL(href, pageURL);
     if (faviconURL) break;
   }
@@ -314,19 +279,14 @@ export function readPreview(html: string, pageURL: string): LinkPreview {
 }
 
 const empty = (value: unknown) =>
-  value === undefined ||
-  value === null ||
-  (typeof value === "string" && value.trim() === "");
+  value === undefined || value === null || (typeof value === "string" && value.trim() === "");
 
 /**
  * The preview fields that an article record lacks (absent, null or blank)
  * and the preview has. Fields the record has, such as the phone's own, are
  * never in it. Undefined when there is nothing to fill.
  */
-export function previewPatch(
-  article: Readonly<Record<string, unknown>>,
-  preview: LinkPreview,
-) {
+export function previewPatch(article: Readonly<Record<string, unknown>>, preview: LinkPreview) {
   const patch: Partial<Record<PreviewField, string>> = {};
   for (const field of PREVIEW_FIELDS)
     if (empty(article[field]) && preview[field]) patch[field] = preview[field];
@@ -345,8 +305,7 @@ export function withPreview(value: string, preview: LinkPreview) {
   } catch {
     return undefined;
   }
-  if (!article || typeof article !== "object" || Array.isArray(article))
-    return undefined;
+  if (!article || typeof article !== "object" || Array.isArray(article)) return undefined;
   const patch = previewPatch(article as Record<string, unknown>, preview);
   return patch && encodeSorted({ ...article, ...patch });
 }
@@ -354,9 +313,7 @@ export function withPreview(value: string, preview: LinkPreview) {
 /** Why a preview field's value is not one this code writes, or undefined. */
 export function previewFieldProblem(field: PreviewField, value: unknown) {
   if (field === "subtitle")
-    return typeof value === "string" &&
-      value &&
-      linkDescription(value) === value
+    return typeof value === "string" && value && linkDescription(value) === value
       ? undefined
       : `subtitle must be one line of well-formed text of at most ${MAX_DESCRIPTION_CHARACTERS} characters`;
   return typeof value === "string" &&
@@ -374,29 +331,16 @@ export function cleanPreview(value: unknown): LinkPreview {
   if (typeof input.title === "string" && linkTitle(input.title) === input.title)
     preview.title = input.title || undefined;
   for (const field of PREVIEW_FIELDS)
-    if (!previewFieldProblem(field, input[field]))
-      preview[field] = input[field] as string;
+    if (!previewFieldProblem(field, input[field])) preview[field] = input[field] as string;
   return preview;
 }
 
 // ——— A head of HTML, as far as a preview needs it ———
 
 /** Elements whose text is not markup: a "<meta" inside a script is not a tag. */
-const RAW_TEXT = [
-  "script",
-  "style",
-  "title",
-  "textarea",
-  "xmp",
-  "iframe",
-  "noembed",
-  "noframes",
-];
+const RAW_TEXT = ["script", "style", "title", "textarea", "xmp", "iframe", "noembed", "noframes"];
 const RAW_END = new Map(
-  RAW_TEXT.map((name) => [
-    name,
-    new RegExp(`</${name}[\\t\\n\\f\\r />]`, "gi"),
-  ]),
+  RAW_TEXT.map((name) => [name, new RegExp(`</${name}[\\t\\n\\f\\r />]`, "gi")]),
 );
 const TAG_NAME = /[A-Za-z][^\t\n\f\r />]*/y;
 const ATTRIBUTE =
@@ -451,8 +395,7 @@ function scanHead(html: string) {
       position = ATTRIBUTE.lastIndex;
       const key = match[1]!.toLowerCase();
       // The first of two equal attributes counts, as in a browser.
-      if (!attributes.has(key))
-        attributes.set(key, match[2] ?? match[3] ?? match[4] ?? "");
+      if (!attributes.has(key)) attributes.set(key, match[2] ?? match[3] ?? match[4] ?? "");
     }
     const end = html.indexOf(">", position);
     at = end < 0 ? html.length : end + 1;
@@ -531,13 +474,11 @@ const NAMED = (): Record<string, string> => ({
 let named: Record<string, string> | undefined;
 
 // Windows-1252 for C1 references, as browsers read &#146; and the like.
-const WINDOWS_1252 =
-  "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ";
+const WINDOWS_1252 = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ";
 
 function codePoint(code: number) {
   if (code >= 0x80 && code <= 0x9f) return WINDOWS_1252[code - 0x80]!;
-  if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff))
-    return "�";
+  if (code === 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return "�";
   return String.fromCodePoint(code);
 }
 
@@ -557,8 +498,7 @@ export function decodeEntities(text: string) {
       if (hex) return codePoint(parseInt(hex, 16));
       if (semicolon) return Object.hasOwn(names, name) ? names[name]! : whole;
       const after = all.charAt(offset + whole.length);
-      return ["amp", "lt", "gt", "quot"].includes(name) &&
-        !/[=A-Za-z0-9]/.test(after)
+      return ["amp", "lt", "gt", "quot"].includes(name) && !/[=A-Za-z0-9]/.test(after)
         ? names[name]!
         : whole;
     },

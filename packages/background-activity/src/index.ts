@@ -21,11 +21,7 @@ export {
   type ActivitySummary,
   type SummaryOptions,
 } from "./summary";
-export {
-  syncAsJob,
-  type SyncStatusLike,
-  type SyncStatusSourceLike,
-} from "./sync";
+export { syncAsJob, type SyncStatusLike, type SyncStatusSourceLike } from "./sync";
 export {
   ISLAND_CONFIRM_MS,
   ISLAND_FOLD_MS,

@@ -22,14 +22,9 @@ export async function copyText(text: string): Promise<boolean> {
 function copyWithCommand(text: string): boolean {
   const selection = window.getSelection();
   const ranges = selection
-    ? Array.from({ length: selection.rangeCount }, (_, index) =>
-        selection.getRangeAt(index),
-      )
+    ? Array.from({ length: selection.rangeCount }, (_, index) => selection.getRangeAt(index))
     : [];
-  const focused =
-    document.activeElement instanceof HTMLElement
-      ? document.activeElement
-      : null;
+  const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   const field = document.createElement("textarea");
   field.value = text;
   // Read-only keeps the keyboard closed; 16px stops iOS zooming to it; a

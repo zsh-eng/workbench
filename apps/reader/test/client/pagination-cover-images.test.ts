@@ -45,24 +45,15 @@ function runWork(work: PaginationEngineWork): void {
   }
 }
 
-function runCommand(
-  engine: PaginationEngine,
-  command: PaginationCommand,
-): void {
+function runCommand(engine: PaginationEngine, command: PaginationCommand): void {
   runWork(engine.createWork(command));
 }
 
-function collectRenderedImageSlices(
-  events: EnginePaginationEvent[],
-): PageSlice[] {
+function collectRenderedImageSlices(events: EnginePaginationEvent[]): PageSlice[] {
   const slices: PageSlice[] = [];
 
   for (const event of events) {
-    if (
-      event.type === "partialReady" ||
-      event.type === "ready" ||
-      event.type === "pageContent"
-    ) {
+    if (event.type === "partialReady" || event.type === "ready" || event.type === "pageContent") {
       for (const slot of event.spread.slots) {
         if (slot.kind !== "page") continue;
         for (const slice of slot.page.content) {

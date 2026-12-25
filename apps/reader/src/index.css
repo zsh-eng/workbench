@@ -66,11 +66,7 @@
      read at its size. The band is mixed toward the ink's line, as an
      underline is in the book (--highlight-band, App.css): lighter than the
      fill. */
-  --highlighter-band: color-mix(
-    in oklab,
-    var(--yellow-secondary) 55%,
-    var(--yellow-line)
-  );
+  --highlighter-band: color-mix(in oklab, var(--yellow-secondary) 55%, var(--yellow-line));
 }
 
 /* The paper's own selection, not the browser's: a soft blue under words
@@ -150,11 +146,7 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: color-mix(
-    in srgb,
-    var(--foreground) 65%,
-    var(--background)
-  );
+  --muted-foreground: color-mix(in srgb, var(--foreground) 65%, var(--background));
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
@@ -310,11 +302,7 @@
     -webkit-mask-image: linear-gradient(
       to bottom,
       transparent 0,
-      black
-        min(
-          var(--scroll-area-fade-size),
-          var(--scroll-area-overflow-y-start, 0px)
-        ),
+      black min(var(--scroll-area-fade-size), var(--scroll-area-overflow-y-start, 0px)),
       black
         calc(
           100% -
@@ -328,11 +316,7 @@
     mask-image: linear-gradient(
       to bottom,
       transparent 0,
-      black
-        min(
-          var(--scroll-area-fade-size),
-          var(--scroll-area-overflow-y-start, 0px)
-        ),
+      black min(var(--scroll-area-fade-size), var(--scroll-area-overflow-y-start, 0px)),
       black
         calc(
           100% -
@@ -360,11 +344,7 @@
   --secondary: hsl(51 33% 92%);
   --secondary-foreground: hsl(0 3% 6%);
   --muted: hsl(51 33% 92%);
-  --muted-foreground: color-mix(
-    in srgb,
-    var(--foreground) 65%,
-    var(--background)
-  );
+  --muted-foreground: color-mix(in srgb, var(--foreground) 65%, var(--background));
   --accent: hsl(51 33% 92%);
   --accent-foreground: hsl(0 3% 6%);
   --destructive: hsl(3 62% 42%);
@@ -552,27 +532,15 @@
 .dark,
 .night,
 .flexoki-dark {
-  --ba-island-surface: color-mix(
-    in oklab,
-    var(--secondary),
-    var(--foreground) 12%
-  );
+  --ba-island-surface: color-mix(in oklab, var(--secondary), var(--foreground) 12%);
   --ba-island-text: var(--foreground);
   --ba-island-edge: color-mix(in oklab, var(--foreground) 16%, transparent);
 }
 .night {
-  --ba-island-surface: color-mix(
-    in oklab,
-    var(--secondary),
-    var(--foreground) 28%
-  );
+  --ba-island-surface: color-mix(in oklab, var(--secondary), var(--foreground) 28%);
   --ba-island-detail: color-mix(in oklab, currentColor 80%, transparent);
 }
 .flexoki-dark {
-  --ba-island-surface: color-mix(
-    in oklab,
-    var(--secondary),
-    var(--foreground) 20%
-  );
+  --ba-island-surface: color-mix(in oklab, var(--secondary), var(--foreground) 20%);
   --ba-island-detail: color-mix(in oklab, currentColor 80%, transparent);
 }

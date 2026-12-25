@@ -9,8 +9,7 @@ let round = 0;
 export default async function syncPage({ page }: { page: Page }) {
   if (!round) {
     const dir = process.env.SYNC_COMPARE_DIR;
-    if (!dir)
-      throw new Error("Set SYNC_COMPARE_DIR to the two browser bundles");
+    if (!dir) throw new Error("Set SYNC_COMPARE_DIR to the two browser bundles");
     for (const version of ["before", "after"])
       await page.route("**/timing-" + version + ".js", (route) =>
         route.fulfill({
@@ -67,10 +66,7 @@ export default async function syncPage({ page }: { page: Page }) {
       const start = performance.now();
       const { applied } = await storage.applyRemoteRecords(prepared, "timing");
       const elapsed = performance.now() - start;
-      if (
-        applied !== records.length - Number(pending) ||
-        (await db.notes.count()) !== applied
-      )
+      if (applied !== records.length - Number(pending) || (await db.notes.count()) !== applied)
         throw new Error("Incomplete timing fixture");
       return elapsed;
     },

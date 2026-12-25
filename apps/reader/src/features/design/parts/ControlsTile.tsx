@@ -2,25 +2,13 @@ import { PlaceNav } from "@/components/AppNavigation";
 import { HandUnderline } from "@/components/HandUnderline";
 import { InkStrokes } from "@/components/InkStrokes";
 import { PenMark } from "@/components/PenMark";
-import {
-  LineSpacingRow,
-  TextSizeRow,
-} from "@/components/appearance/ReadingControls";
+import { LineSpacingRow, TextSizeRow } from "@/components/appearance/ReadingControls";
 import { InkChoices } from "@/components/appearance/settings-layout";
 import { Switch as Toggle } from "@/components/ui/switch";
-import {
-  LIBRARY_FILTERS,
-  type LibraryFilter,
-} from "@/features/library/library-view";
+import { LIBRARY_FILTERS, type LibraryFilter } from "@/features/library/library-view";
 import type { HighlightColor } from "@/lib/highlight-constants";
 import type { ReaderSettings } from "@/types/reader.types";
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-} from "react";
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Switch, Tile, TileHead } from "../bento";
 import { FORCED_STATE_CLASS, twinStateRules } from "./force-state";
 import { SAMPLE_SETTINGS } from "./sample";
@@ -36,9 +24,7 @@ const TARGETS: ((row: Element) => Element | null | undefined)[] = [
   (row) => row.querySelector('[aria-label="Want to read"]'),
   (row) => row.querySelector('[aria-label="Green highlights"]'),
   (row) =>
-    [...row.querySelectorAll("button")].find((button) =>
-      button.textContent?.includes("Increase"),
-    ),
+    [...row.querySelectorAll("button")].find((button) => button.textContent?.includes("Increase")),
   (row) => row.querySelector('[aria-label="1.8"]'),
   (row) => row.querySelector("[data-open-a-book]"),
   (row) => row.querySelector('[data-slot="switch"]'),
@@ -75,8 +61,8 @@ export function ControlsTile() {
     if (!rows || state === "rest") return;
     twinStateRules();
     const name = FORCED_STATE_CLASS[state];
-    const targets = TARGETS.map((target) => target(rows)).filter(
-      (target): target is Element => Boolean(target),
+    const targets = TARGETS.map((target) => target(rows)).filter((target): target is Element =>
+      Boolean(target),
     );
     for (const target of targets) target.classList.add(name);
     return () => {
@@ -84,8 +70,7 @@ export function ControlsTile() {
     };
   });
 
-  const update = (next: Partial<ReaderSettings>) =>
-    setSettings((last) => ({ ...last, ...next }));
+  const update = (next: Partial<ReaderSettings>) => setSettings((last) => ({ ...last, ...next }));
 
   return (
     <Tile
@@ -129,14 +114,10 @@ export function ControlsTile() {
             isChosen={(ink) => inks.includes(ink)}
             onChoose={(ink) =>
               setInks((last) =>
-                last.includes(ink)
-                  ? last.filter((chosen) => chosen !== ink)
-                  : [...last, ink],
+                last.includes(ink) ? last.filter((chosen) => chosen !== ink) : [...last, ink],
               )
             }
-            nameOf={(ink) =>
-              `${ink[0]!.toUpperCase()}${ink.slice(1)} highlights`
-            }
+            nameOf={(ink) => `${ink[0]!.toUpperCase()}${ink.slice(1)} highlights`}
           />
         </Row>
         <Row>
@@ -151,11 +132,7 @@ export function ControlsTile() {
         </Row>
         <Row>
           <div className="flex items-center gap-3">
-            <PenMark
-              mark="manicule"
-              strokeWidth={6.5}
-              className="w-[46px] shrink-0"
-            />
+            <PenMark mark="manicule" strokeWidth={6.5} className="w-[46px] shrink-0" />
             <button
               type="button"
               data-open-a-book=""
@@ -164,11 +141,7 @@ export function ControlsTile() {
               <HandUnderline seed="open-a-book">Open a book</HandUnderline>
             </button>
           </div>
-          <Toggle
-            aria-label="Justify"
-            checked={justify}
-            onCheckedChange={setJustify}
-          />
+          <Toggle aria-label="Justify" checked={justify} onCheckedChange={setJustify} />
         </Row>
       </div>
     </Tile>

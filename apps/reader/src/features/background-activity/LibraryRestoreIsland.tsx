@@ -5,8 +5,7 @@ import { ActivityIsland } from "@workbench/background-activity/island";
 import { useSyncStatus } from "@zsh-eng/local-sync/react";
 import { useState, type ReactNode } from "react";
 
-const books = (count: number) =>
-  `${count.toLocaleString()} ${count === 1 ? "book" : "books"}`;
+const books = (count: number) => `${count.toLocaleString()} ${count === 1 ? "book" : "books"}`;
 
 /**
  * Whether this device's restore has not reached its end: a pull that
@@ -35,26 +34,16 @@ export function useRestoreUnfinished(): boolean {
  * a connection or a sign-in, says "Restored" once a pull has reached the
  * end, and folds away, into the activity glyph when it is near.
  */
-export function LibraryRestoreIsland({
-  count,
-  children,
-}: {
-  count: number;
-  children: ReactNode;
-}) {
+export function LibraryRestoreIsland({ count, children }: { count: number; children: ReactNode }) {
   const { controller } = syncService;
   const unfinished = useRestoreUnfinished();
   const connection = useSyncStatus(controller, (sync) => sync.connection);
   const auth = useSyncStatus(controller, (sync) => sync.auth.status);
-  const failure = useSyncStatus(
-    controller,
-    (sync) => sync.failure?.kind ?? null,
-  );
+  const failure = useSyncStatus(controller, (sync) => sync.failure?.kind ?? null);
   const [seen, setSeen] = useState(false);
   if (unfinished && !seen) setSeen(true);
   // "Restored" only once a pull has reached the end, not after a sign-out.
-  const ended =
-    seen && !unfinished && !!readSyncClientState()?.bootstrapped;
+  const ended = seen && !unfinished && !!readSyncClientState()?.bootstrapped;
   const { content, status } = restoreIsland(
     {
       connection,

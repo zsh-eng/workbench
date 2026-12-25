@@ -39,9 +39,7 @@ describe("sync v2 mutation middleware", () => {
     await db.readingState.add(readingState("state-a"));
 
     const initialRow = await db.readingState.get("state-a");
-    const initialChange = await db._sync_outbox.get(
-      encodeSyncKey("readingState", "state-a"),
-    );
+    const initialChange = await db._sync_outbox.get(encodeSyncKey("readingState", "state-a"));
     expect(initialRow?.isDeleted).toBe(false);
     expect(initialChange).toMatchObject({
       schemaVersion: 1,
@@ -56,25 +54,16 @@ describe("sync v2 mutation middleware", () => {
     expect(await db._sync_outbox.count()).toBe(1);
     expect(updatedRow?.status).toBe("finished");
     expect(decodeSyncValue(updatedChange!.value)).toEqual(updatedRow);
-    expect(compareHlc(updatedChange!.hlc, initialChange!.hlc)).toBeGreaterThan(
-      0,
-    );
+    expect(compareHlc(updatedChange!.hlc, initialChange!.hlc)).toBeGreaterThan(0);
   });
 
   it("captures bulk and existing multi-table transaction writes", async () => {
-    await db.readingState.bulkPut([
-      readingState("bulk-a"),
-      readingState("bulk-b"),
-    ]);
+    await db.readingState.bulkPut([readingState("bulk-a"), readingState("bulk-b")]);
 
-    await db.transaction(
-      "rw",
-      [db.readingState, db.readingSettings],
-      async () => {
-        await db.readingState.put(readingState("transaction-state"));
-        await db.readingSettings.put(readingSettings("settings-a"));
-      },
-    );
+    await db.transaction("rw", [db.readingState, db.readingSettings], async () => {
+      await db.readingState.put(readingState("transaction-state"));
+      await db.readingSettings.put(readingSettings("settings-a"));
+    });
 
     const keys = (await db._sync_outbox.toArray()).map((change) => change.key);
     expect(new Set(keys)).toEqual(
@@ -105,9 +94,7 @@ describe("sync v2 mutation middleware", () => {
     const validBook = book("book-files", "1111111111111111");
     await db.books.add(validBook);
 
-    const change = await db._sync_outbox.get(
-      encodeSyncKey("books", validBook.id),
-    );
+    const change = await db._sync_outbox.get(encodeSyncKey("books", validBook.id));
     expect(decodeSyncValue(change!.value)).toEqual(validBook);
     expect(new TextEncoder().encode(change!.value).byteLength).toBeLessThan(
       MAX_SYNC_VALUE_BYTES / 8,
@@ -132,10 +119,7 @@ describe("sync v2 mutation middleware", () => {
   });
 
   it("converts bulk deletes into retained soft-deleted rows", async () => {
-    await db.readingState.bulkPut([
-      readingState("delete-a"),
-      readingState("delete-b"),
-    ]);
+    await db.readingState.bulkPut([readingState("delete-a"), readingState("delete-b")]);
     await db._sync_outbox.clear();
 
     await db.readingState.bulkDelete(["delete-a", "delete-b", "missing"]);
@@ -147,51 +131,33 @@ describe("sync v2 mutation middleware", () => {
     const changes = await db._sync_outbox.toArray();
     expect(changes).toHaveLength(2);
     expect(changes.every((change) => change.isDeleted)).toBe(true);
-    expect(
-      changes.map((change) =>
-        decodeSyncValue<SyncV2ReadingState>(change.value),
-      ),
-    ).toEqual(rows);
+    expect(changes.map((change) => decodeSyncValue<SyncV2ReadingState>(change.value))).toEqual(
+      rows,
+    );
   });
 
   it("converts clear into soft deletes", async () => {
-    await db.readingState.bulkPut([
-      readingState("clear-a"),
-      readingState("clear-b"),
-    ]);
+    await db.readingState.bulkPut([readingState("clear-a"), readingState("clear-b")]);
     await db._sync_outbox.clear();
 
     await db.readingState.clear();
 
-    expect(
-      (await db.readingState.toArray()).every((row) => row.isDeleted),
-    ).toBe(true);
+    expect((await db.readingState.toArray()).every((row) => row.isDeleted)).toBe(true);
     expect(await db._sync_outbox.count()).toBe(2);
   });
 
   it("keeps cascading multi-table deletes in one transaction", async () => {
-    await db.readingState.bulkPut([
-      readingState("cascade-a"),
-      readingState("cascade-b"),
-    ]);
+    await db.readingState.bulkPut([readingState("cascade-a"), readingState("cascade-b")]);
     await db.readingSettings.put(readingSettings("cascade-settings"));
     await db._sync_outbox.clear();
 
-    await db.transaction(
-      "rw",
-      [db.readingState, db.readingSettings],
-      async () => {
-        await db.readingState.where("bookId").equals("book-a").delete();
-        await db.readingSettings.delete("cascade-settings");
-      },
-    );
+    await db.transaction("rw", [db.readingState, db.readingSettings], async () => {
+      await db.readingState.where("bookId").equals("book-a").delete();
+      await db.readingSettings.delete("cascade-settings");
+    });
 
-    expect(
-      (await db.readingState.toArray()).every((row) => row.isDeleted),
-    ).toBe(true);
-    expect(
-      (await db.readingSettings.toArray()).every((row) => row.isDeleted),
-    ).toBe(true);
+    expect((await db.readingState.toArray()).every((row) => row.isDeleted)).toBe(true);
+    expect((await db.readingSettings.toArray()).every((row) => row.isDeleted)).toBe(true);
     expect(await db._sync_outbox.count()).toBe(3);
   });
 
@@ -213,9 +179,7 @@ describe("sync v2 mutation middleware", () => {
       status: "x".repeat(64 * 1_024 + 1),
     } as unknown as SyncV2ReadingState;
 
-    await expect(db.readingState.add(oversized)).rejects.toThrow(
-      SyncValueTooLargeError,
-    );
+    await expect(db.readingState.add(oversized)).rejects.toThrow(SyncValueTooLargeError);
     expect(await db.readingState.count()).toBe(0);
     expect(await db._sync_outbox.count()).toBe(0);
   });

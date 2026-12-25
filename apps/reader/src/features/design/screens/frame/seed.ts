@@ -1,7 +1,4 @@
-import {
-  SAMPLE_LIBRARY,
-  type SampleBook,
-} from "@/features/design/sample-library";
+import { SAMPLE_LIBRARY, type SampleBook } from "@/features/design/sample-library";
 import { createReadingCheckpointId } from "@/data/reading-checkpoints";
 import { buildSample } from "@/features/reading-sessions/sample-sessions";
 import { parseEPUB } from "@/lib/epub-parser";
@@ -17,13 +14,7 @@ import {
 import type { ReadingStatus } from "@/types/reading-state";
 import Dexie from "dexie";
 import { coverPng } from "./arrivals";
-import {
-  ARRIVING,
-  chapterId,
-  chapterText,
-  SAMPLE_TEXTS,
-  sampleEpub,
-} from "./books";
+import { ARRIVING, chapterId, chapterText, SAMPLE_TEXTS, sampleEpub } from "./books";
 
 /**
  * A frame's books. Sample and Empty write only to the frame's own database
@@ -142,8 +133,7 @@ async function file(blob: Blob): Promise<LocalFile> {
 }
 
 const textOf = (id: string) => SAMPLE_TEXTS.find((text) => text.id === id)!;
-const shortId = (sample: SampleBook) =>
-  sample.book.id.replace(/^elements-/, "");
+const shortId = (sample: SampleBook) => sample.book.id.replace(/^elements-/, "");
 
 /** Each sample book's row and files. Built once per frame: hashing is the cost. */
 let sampleBooks: Promise<{ books: Row[]; files: LocalFile[] }> | null = null;
@@ -192,8 +182,7 @@ export async function sampleRows(options: {
   const { deviceId, screen, state } = options;
   const now = Date.now();
   const { books, files } = await buildSampleBooks(now);
-  const entryOf = (bookId: unknown) =>
-    SAMPLE_LIBRARY.find((entry) => entry.book.id === bookId)!;
+  const entryOf = (bookId: unknown) => SAMPLE_LIBRARY.find((entry) => entry.book.id === bookId)!;
   // One book alone; and the books that arrive come later, as files.
   const arriving = new Set(ARRIVING[`${screen}:${state}`] ?? []);
   const shown = books.filter((book) => {
@@ -345,16 +334,11 @@ export async function yourRows(): Promise<FrameBooks> {
     return await source.transaction("r", source.tables, async () => {
       const tables: Record<string, Row[]> = {};
       for (const name of SYNC_V2_SYNCED_TABLES)
-        tables[name] = (await source.table<Row>(name).toArray()).filter(
-          (row) => !row.isDeleted,
-        );
+        tables[name] = (await source.table<Row>(name).toArray()).filter((row) => !row.isDeleted);
       const latest = new Map<string, number>();
       for (const checkpoint of tables.readingCheckpoints ?? []) {
         const bookId = checkpoint.bookId as string;
-        latest.set(
-          bookId,
-          Math.max(latest.get(bookId) ?? 0, checkpoint.lastRead as number),
-        );
+        latest.set(bookId, Math.max(latest.get(bookId) ?? 0, checkpoint.lastRead as number));
       }
       const status = new Map<string, { status: unknown; at: number }>();
       for (const entry of tables.readingState ?? []) {
@@ -368,25 +352,19 @@ export async function yourRows(): Promise<FrameBooks> {
       const books = tables.books ?? [];
       const reading = books
         .filter((book) => status.get(book.id as string)?.status === "reading")
-        .sort(
-          (a, b) =>
-            (latest.get(b.id as string) ?? 0) -
-            (latest.get(a.id as string) ?? 0),
-        );
+        .sort((a, b) => (latest.get(b.id as string) ?? 0) - (latest.get(a.id as string) ?? 0));
       const covers = books.flatMap((book) => {
         const cover = book.cover as { fileId: string } | null;
         return cover ? [cover.fileId] : [];
       });
-      const files = (
-        await source.table<LocalFile>("files").bulkGet(covers)
-      ).filter((entry): entry is LocalFile => entry !== undefined);
+      const files = (await source.table<LocalFile>("files").bulkGet(covers)).filter(
+        (entry): entry is LocalFile => entry !== undefined,
+      );
       let budget = YOURS_FILE_BUDGET;
       // The Reader opens the latest of these whose file is here.
       let opens: string | null = null;
       for (const book of reading.slice(0, 4)) {
-        const epub = await source
-          .table<LocalFile>("files")
-          .get(book.sourceFileId as string);
+        const epub = await source.table<LocalFile>("files").get(book.sourceFileId as string);
         if (!epub || epub.size > budget) continue;
         budget -= epub.size;
         files.push(epub);
@@ -406,11 +384,7 @@ export async function yourRows(): Promise<FrameBooks> {
  * Only the Reader opens a book, so only its frames take the books' files;
  * the others take the covers.
  */
-export function yourRowsFor(
-  yours: FrameBooks,
-  screen: string,
-  state: string,
-): FrameBooks {
+export function yourRowsFor(yours: FrameBooks, screen: string, state: string): FrameBooks {
   if (screen === "reader") return yours;
   const covers = new Set(
     (yours.rows.tables.books ?? []).flatMap((book) => {
@@ -428,13 +402,10 @@ export function yourRowsFor(
     const id = yours.readerBookId ?? (tables.books?.[0]?.id as string);
     const mine = (row: Row) => row.id === id || row.bookId === id;
     return only(
-      Object.fromEntries(
-        Object.entries(tables).map(([name, list]) => [name, list.filter(mine)]),
-      ),
+      Object.fromEntries(Object.entries(tables).map(([name, list]) => [name, list.filter(mine)])),
     );
   }
-  if (screen === "highlights" && state === "empty")
-    return only({ highlights: [], notes: [] });
+  if (screen === "highlights" && state === "empty") return only({ highlights: [], notes: [] });
   if (screen === "sessions" && state === "empty")
     return only({ readingSessions: [], readingState: [] });
   if (screen === "sessions" && state === "first-week") {
@@ -462,14 +433,11 @@ export async function writeRows(rows: Rows): Promise<void> {
     throw new Error("A Design frame writes only to its own database.");
   // The records and their files. What the app derives from a book, such as
   // its expanded chapters, it rebuilds when it needs to.
-  const tables = [...SYNC_V2_SYNCED_TABLES, "files"].map((name) =>
-    db.table(name),
-  );
+  const tables = [...SYNC_V2_SYNCED_TABLES, "files"].map((name) => db.table(name));
   await db.transaction("rw", tables, async () => {
     for (const table of tables) {
       await table.clear();
-      const list =
-        table.name === "files" ? rows.files : rows.tables[table.name];
+      const list = table.name === "files" ? rows.files : rows.tables[table.name];
       if (list?.length) await table.bulkPut(list);
     }
   });

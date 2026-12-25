@@ -1,12 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { PenLine, Plus, Trash2 } from "lucide-react";
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { HIGHLIGHT_COLORS } from "@/lib/highlight-constants";
 import { cn } from "@/lib/utils";
 import { useLabScreen, useSampleSelection } from "../frames";
@@ -34,18 +28,9 @@ import {
   type LabSelection,
 } from "../lab-model";
 import { LabPage, type PageMark } from "../LabPage";
-import {
-  DESKTOP_PAGE,
-  Kbd,
-  LabToast,
-  ReaderSurface,
-  SelectionPill,
-  Swatch,
-} from "../lab-ui";
+import { DESKTOP_PAGE, Kbd, LabToast, ReaderSurface, SelectionPill, Swatch } from "../lab-ui";
 
-type Focus =
-  | { kind: "new"; selection: LabSelection }
-  | { kind: "existing"; id: string };
+type Focus = { kind: "new"; selection: LabSelection } | { kind: "existing"; id: string };
 
 type MarginMode = "wide" | "narrow";
 
@@ -82,9 +67,7 @@ export function Marginalia() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [hover, setHover] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);
-  const [ghost, setGhost] = useState<{ paragraph: number; y: number } | null>(
-    null,
-  );
+  const [ghost, setGhost] = useState<{ paragraph: number; y: number } | null>(null);
   const [anchors, setAnchors] = useState<Record<string, Anchor>>({});
   const [heights, setHeights] = useState<Record<string, number>>({});
   const from = mode === "wide" ? 2 : 0;
@@ -97,13 +80,10 @@ export function Marginalia() {
     mode === "wide" ? LATE_SAMPLE_SELECTION : undefined,
   );
 
-  const pageNotes = notes.filter(
-    (note) => note.range && note.range.paragraph >= from,
-  );
+  const pageNotes = notes.filter((note) => note.range && note.range.paragraph >= from);
   const visible = pageNotes.filter(
     (note) =>
-      anchors[note.id] &&
-      (note.text || drafts[note.id] !== undefined || editing === note.id),
+      anchors[note.id] && (note.text || drafts[note.id] !== undefined || editing === note.id),
   );
   const active = editing ?? pinned ?? hover;
 
@@ -121,9 +101,7 @@ export function Marginalia() {
   const focusId = focus?.kind === "new" ? "pending" : (focus?.id ?? null);
   const geometry = useMarkGeometry(screen, focusId, focus);
   const focusedNote =
-    focus?.kind === "existing"
-      ? notes.find((note) => note.id === focus.id)
-      : undefined;
+    focus?.kind === "existing" ? notes.find((note) => note.id === focus.id) : undefined;
 
   // Measure every passage after layout. Passages on the hidden overflow page
   // have no anchor, so their notes leave the margin as a real page turn would.
@@ -138,12 +116,9 @@ export function Marginalia() {
     for (const note of pageNotes) {
       const range = note.range!;
       let line: { x: number; y: number; height: number } | null = null;
-      if (range.end > range.start)
-        line = measureMark(root, note.id)?.first ?? null;
+      if (range.end > range.start) line = measureMark(root, note.id)?.first ?? null;
       else {
-        const paragraph = root.querySelector(
-          `[data-paragraph="${range.paragraph}"]`,
-        );
+        const paragraph = root.querySelector(`[data-paragraph="${range.paragraph}"]`);
         const rect = paragraph?.getClientRects()[0];
         if (rect) line = toLocal(rect, root);
       }
@@ -156,9 +131,7 @@ export function Marginalia() {
         side: line.x < 640 ? "left" : "right",
       };
     }
-    setAnchors((current) =>
-      JSON.stringify(current) === JSON.stringify(next) ? current : next,
-    );
+    setAnchors((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
   });
   useEffect(() => {
     const root = screen.current;
@@ -240,8 +213,7 @@ export function Marginalia() {
         text: "",
         range: focus.selection.range,
       });
-    else if (focusedNote?.color === color && !focusedNote.text)
-      remove(focus.id);
+    else if (focusedNote?.color === color && !focusedNote.text) remove(focus.id);
     else update(focus.id, { color });
     setFocus(null);
   }
@@ -296,14 +268,11 @@ export function Marginalia() {
     const root = screen.current;
     if (!root) return;
     let best: { paragraph: number; y: number } | null = null;
-    for (const element of root.querySelectorAll<HTMLElement>(
-      "[data-paragraph]",
-    )) {
+    for (const element of root.querySelectorAll<HTMLElement>("[data-paragraph]")) {
       const rect = element.getClientRects()[0];
       if (!rect) continue;
       const top = toLocal(rect, root).y;
-      if (top <= y + 6)
-        best = { paragraph: Number(element.dataset.paragraph), y: top };
+      if (top <= y + 6) best = { paragraph: Number(element.dataset.paragraph), y: top };
     }
     setGhost(best);
   }
@@ -313,8 +282,7 @@ export function Marginalia() {
     [...visible]
       .sort(
         (a, b) =>
-          Number(anchors[a.id].side === "right") -
-            Number(anchors[b.id].side === "right") ||
+          Number(anchors[a.id].side === "right") - Number(anchors[b.id].side === "right") ||
           anchors[a.id].y - anchors[b.id].y,
       )
       .findIndex((note) => note.id === id) + 1;
@@ -324,12 +292,7 @@ export function Marginalia() {
       className="absolute inset-0"
       onPointerDown={(event) => {
         const target = event.target as HTMLElement;
-        if (
-          target.closest(
-            "[data-sidenote],[role=toolbar],mark,button,[data-margin-hit]",
-          )
-        )
-          return;
+        if (target.closest("[data-sidenote],[role=toolbar],mark,button,[data-margin-hit]")) return;
         setFocus(null);
         setPinned(null);
         finishEditing();
@@ -344,9 +307,7 @@ export function Marginalia() {
       >
         <ReaderSurface
           layout={mode === "wide" ? "single" : "spread"}
-          pageStyle={
-            mode === "wide" ? { fontSize: 16.5, lineHeight: 1.6 } : undefined
-          }
+          pageStyle={mode === "wide" ? { fontSize: 16.5, lineHeight: 1.6 } : undefined}
           topRight={<MarginToggle mode={mode} onChange={setMode} />}
         >
           {(pageStyle) => (
@@ -362,9 +323,7 @@ export function Marginalia() {
               }}
               onMarkClick={clickMark}
               onMarkHover={(id) =>
-                setHover(
-                  id && notes.find((note) => note.id === id)?.text ? id : null,
-                )
+                setHover(id && notes.find((note) => note.id === id)?.text ? id : null)
               }
             />
           )}
@@ -386,11 +345,8 @@ export function Marginalia() {
             onPointerMove={(event) => {
               const root = screen.current;
               if (!root) return;
-              const scale =
-                root.getBoundingClientRect().width / root.offsetWidth;
-              ghostAt(
-                (event.clientY - root.getBoundingClientRect().top) / scale,
-              );
+              const scale = root.getBoundingClientRect().width / root.offsetWidth;
+              ghostAt((event.clientY - root.getBoundingClientRect().top) / scale);
             }}
             onPointerLeave={() => setGhost(null)}
             onClick={() => ghost && composeOnParagraph(ghost.paragraph)}
@@ -422,9 +378,7 @@ export function Marginalia() {
               const y = positions[note.id];
               if (!anchor || y === undefined) return null;
               const accent =
-                note.color === "invisible"
-                  ? "var(--muted-foreground)"
-                  : colorVar(note.color);
+                note.color === "invisible" ? "var(--muted-foreground)" : colorVar(note.color);
               const sx = PAGE_RIGHT + 14;
               const ex = MARGIN_X - 4;
               const ey = y + 20;
@@ -464,8 +418,7 @@ export function Marginalia() {
           if (mode === "narrow") {
             const anchor = anchors[note.id];
             const open = active === note.id;
-            const left =
-              anchor.side === "left" ? SPREAD_LEFT - 34 : SPREAD_RIGHT + 14;
+            const left = anchor.side === "left" ? SPREAD_LEFT - 34 : SPREAD_RIGHT + 14;
             return (
               <NarrowDot
                 key={note.id}
@@ -476,9 +429,7 @@ export function Marginalia() {
                 open={open}
                 onEnter={() => setHover(note.id)}
                 onLeave={() => setHover(null)}
-                onClick={() =>
-                  setPinned((current) => (current === note.id ? null : note.id))
-                }
+                onClick={() => setPinned((current) => (current === note.id ? null : note.id))}
               >
                 <SideNote
                   note={note}
@@ -490,9 +441,7 @@ export function Marginalia() {
                   onEnter={() => setHover(note.id)}
                   onLeave={() => setHover(null)}
                   onEdit={() => edit(note.id)}
-                  onDraft={(value) =>
-                    setDrafts((current) => ({ ...current, [note.id]: value }))
-                  }
+                  onDraft={(value) => setDrafts((current) => ({ ...current, [note.id]: value }))}
                   onColor={(color) => update(note.id, { color })}
                   onSave={() => save(note.id)}
                   onCancel={finishEditing}
@@ -527,9 +476,7 @@ export function Marginalia() {
                 onEnter={() => setHover(note.id)}
                 onLeave={() => setHover(null)}
                 onEdit={() => edit(note.id)}
-                onDraft={(value) =>
-                  setDrafts((current) => ({ ...current, [note.id]: value }))
-                }
+                onDraft={(value) => setDrafts((current) => ({ ...current, [note.id]: value }))}
                 onColor={(color) => update(note.id, { color })}
                 onSave={() => save(note.id)}
                 onCancel={finishEditing}
@@ -570,24 +517,15 @@ function layoutMargin(
   if (fixed >= 0) {
     top[fixed] = Math.max(PAGE_TOP - 10, sorted[fixed].anchor);
     for (let index = fixed - 1; index >= 0; index--)
-      top[index] = Math.min(
-        sorted[index].anchor,
-        top[index + 1] - sorted[index].height - GAP,
-      );
+      top[index] = Math.min(sorted[index].anchor, top[index + 1] - sorted[index].height - GAP);
     for (let index = fixed + 1; index < sorted.length; index++)
-      top[index] = Math.max(
-        sorted[index].anchor,
-        top[index - 1] + sorted[index - 1].height + GAP,
-      );
+      top[index] = Math.max(sorted[index].anchor, top[index - 1] + sorted[index - 1].height + GAP);
   } else {
     sorted.forEach((item, index) => {
       top[index] =
         index === 0
           ? Math.max(PAGE_TOP - 10, item.anchor)
-          : Math.max(
-              item.anchor,
-              top[index - 1] + sorted[index - 1].height + GAP,
-            );
+          : Math.max(item.anchor, top[index - 1] + sorted[index - 1].height + GAP);
     });
   }
   return Object.fromEntries(sorted.map((item, index) => [item.id, top[index]]));
@@ -782,10 +720,7 @@ function SideNote({
           >
             <div className="flex items-center gap-1.5 pt-2.5">
               {note.quote &&
-                [
-                  ...HIGHLIGHT_COLORS.map(({ name }) => name),
-                  "invisible" as const,
-                ].map((color) => (
+                [...HIGHLIGHT_COLORS.map(({ name }) => name), "invisible" as const].map((color) => (
                   <Swatch
                     key={color}
                     color={color}

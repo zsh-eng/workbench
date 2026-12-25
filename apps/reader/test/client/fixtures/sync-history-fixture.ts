@@ -15,10 +15,7 @@ import { SAMPLE_BOOKS } from "./sample-books";
 import type { DeviceType } from "@/types/session";
 import type { ReaderLookup } from "@/features/sync-history/reader-describe";
 import type { DeviceNamer } from "@/features/sync-history/RecentHistory";
-import {
-  deviceHere,
-  type DevicePillNamer,
-} from "@/features/sync-history/device-pill";
+import { deviceHere, type DevicePillNamer } from "@/features/sync-history/device-pill";
 
 const minute = 60_000;
 const hour = 60 * minute;
@@ -70,36 +67,26 @@ export function createSample(now = Date.now()) {
   // What Reader's describer would read from the rows behind each key.
   const records = new Map<
     string,
-    ReaderLookup["records"] extends ReadonlyMap<string, infer Facts>
-      ? Facts
-      : never
+    ReaderLookup["records"] extends ReadonlyMap<string, infer Facts> ? Facts : never
   >();
-  const item = (
-    table: Table,
-    id: string,
-    bookId: string,
-    createdAt: number,
-    bookmark = false,
-  ) => {
+  const item = (table: Table, id: string, bookId: string, createdAt: number, bookmark = false) => {
     const key = encodeSyncKey(table, id);
     records.set(key, { bookId, createdAt, ...(bookmark ? { bookmark } : {}) });
     return key;
   };
-  const from = (
-    deviceId: string,
-    key: string,
-    at: number,
-  ): SyncJournalReceived => ({ key, deviceId, at, deleted: false });
+  const from = (deviceId: string, key: string, at: number): SyncJournalReceived => ({
+    key,
+    deviceId,
+    at,
+    deleted: false,
+  });
   const sent = (key: string, at: number): SyncJournalSent => ({
     key,
     at,
     deleted: false,
   });
   let seq = 0;
-  const pass = (
-    startedAt: number,
-    parts: Partial<SyncJournalPass> = {},
-  ): SyncJournalPass => ({
+  const pass = (startedAt: number, parts: Partial<SyncJournalPass> = {}): SyncJournalPass => ({
     type: "pass",
     id: `${startedAt.toString(36).padStart(9, "0")}-${(seq++).toString(36).padStart(4, "0")}-sample`,
     startedAt,
@@ -111,11 +98,7 @@ export function createSample(now = Date.now()) {
     counts: [],
     ...parts,
   });
-  const count = (
-    deviceId: string,
-    table: string,
-    changes: number,
-  ): SyncJournalCount => ({
+  const count = (deviceId: string, table: string, changes: number): SyncJournalCount => ({
     direction: "received",
     deviceId,
     table,
@@ -164,14 +147,8 @@ export function createSample(now = Date.now()) {
     pass(yesterday - 30 * minute, {
       trigger: "change",
       sent: [
-        sent(
-          item("notes", "emma-n1", "emma", yesterday - 33 * minute),
-          yesterday - 33 * minute,
-        ),
-        sent(
-          item("notes", "emma-n2", "emma", yesterday - 31 * minute),
-          yesterday - 31 * minute,
-        ),
+        sent(item("notes", "emma-n1", "emma", yesterday - 33 * minute), yesterday - 33 * minute),
+        sent(item("notes", "emma-n2", "emma", yesterday - 31 * minute), yesterday - 31 * minute),
       ],
     }),
     pass(now - 3 * hour, {
@@ -184,11 +161,7 @@ export function createSample(now = Date.now()) {
     }),
     pass(now - 95 * minute, {
       received: [
-        from(
-          "mac",
-          item("books", "dracula", "dracula", now - 99 * minute),
-          now - 99 * minute,
-        ),
+        from("mac", item("books", "dracula", "dracula", now - 99 * minute), now - 99 * minute),
         from(
           "mac",
           item("readingState", "dracula", "dracula", now - 99 * minute),
@@ -200,19 +173,12 @@ export function createSample(now = Date.now()) {
       trigger: "change",
       sent: [
         {
-          ...sent(
-            item("highlights", "emma-h3", "emma", restoredAt),
-            now - 42 * minute,
-          ),
+          ...sent(item("highlights", "emma-h3", "emma", restoredAt), now - 42 * minute),
           lost: { deviceId: "iphone", at: now - 38 * minute, deleted: false },
         },
       ],
       received: [
-        from(
-          "iphone",
-          item("highlights", "emma-h3", "emma", restoredAt),
-          now - 38 * minute,
-        ),
+        from("iphone", item("highlights", "emma-h3", "emma", restoredAt), now - 38 * minute),
       ],
     }),
     pass(now - 2 * minute, {
@@ -243,12 +209,7 @@ export function createSample(now = Date.now()) {
     }),
     pass(now - 20 * minute, {
       trigger: "change",
-      sent: [
-        sent(
-          item("readingState", "emma", "emma", restoredAt),
-          now - 21 * minute,
-        ),
-      ],
+      sent: [sent(item("readingState", "emma", "emma", restoredAt), now - 21 * minute)],
     }),
   ];
   const pending: SyncPendingChange[] = [
@@ -265,12 +226,7 @@ export function createSample(now = Date.now()) {
   let nextSeq = 1;
   /** The iPhone sends one more highlight in _Persuasion_, as a pass would bring it. */
   function iPhoneSyncs(at = Date.now()) {
-    const key = item(
-      "highlights",
-      `persuasion-live${nextSeq}`,
-      "persuasion",
-      at,
-    );
+    const key = item("highlights", `persuasion-live${nextSeq}`, "persuasion", at);
     const record: SyncRecord = {
       key,
       value: "{}",

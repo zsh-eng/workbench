@@ -41,11 +41,7 @@ export function NotebookCountIcon({ count }: { count: number }) {
         strokeLinejoin="round"
       >
         {Array.from(characters).map((digit, index) => (
-          <path
-            key={index}
-            d={digits[digit]}
-            transform={`translate(${index * 5.5} 0)`}
-          />
+          <path key={index} d={digits[digit]} transform={`translate(${index * 5.5} 0)`} />
         ))}
       </g>
     </svg>

@@ -41,16 +41,10 @@ function bucketFontScale(scale: number): number {
 }
 
 function clampPublisherFontScale(scale: number): number {
-  return Math.max(
-    MIN_PUBLISHER_SCALE,
-    Math.min(MAX_PUBLISHER_SCALE, scale),
-  );
+  return Math.max(MIN_PUBLISHER_SCALE, Math.min(MAX_PUBLISHER_SCALE, scale));
 }
 
-function normalizeScale(
-  scale: number | undefined,
-  bodyFontScale: number,
-): number | undefined {
+function normalizeScale(scale: number | undefined, bodyFontScale: number): number | undefined {
   if (scale === undefined) return undefined;
   return clampPublisherFontScale(scale / bodyFontScale);
 }
@@ -97,9 +91,7 @@ function getNormalizableBodyScale(scale: number | undefined): number | null {
  * paragraphs. The result is intentionally conservative: it only returns a
  * scale when one bucket clearly dominates the text by character weight.
  */
-export function inferPublisherBodyFontScale(
-  blocks: readonly Block[],
-): number | undefined {
+export function inferPublisherBodyFontScale(blocks: readonly Block[]): number | undefined {
   const buckets = new Map<number, BodyScaleBucket>();
   let totalChars = 0;
 
@@ -147,10 +139,7 @@ export function normalizePublisherBodyFontScale(
 
     return {
       ...block,
-      publisherStyle: normalizePublisherStyle(
-        block.publisherStyle,
-        normalizableScale,
-      ),
+      publisherStyle: normalizePublisherStyle(block.publisherStyle, normalizableScale),
       runs: block.runs.map((run) => ({
         ...run,
         publisherInlineStyle: normalizePublisherInlineStyle(

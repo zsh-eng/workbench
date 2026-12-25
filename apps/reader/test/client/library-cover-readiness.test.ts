@@ -1,9 +1,6 @@
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-import {
-  evictLibraryCoverUrl,
-  useLibraryCoverUrls,
-} from "@/hooks/use-library-cover-urls";
+import { evictLibraryCoverUrl, useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
 import type { Book } from "@/lib/db";
 import type { FileId } from "@/lib/files";
 
@@ -54,9 +51,7 @@ it("reveals local books while a missing cover is pending, then publishes the dec
   await waitFor(() => expect(result.current.initialCoversReady).toBe(true));
   expect(result.current.coverUrls.has("book")).toBe(false);
   download.resolve(new Blob(["cover"]));
-  await waitFor(() =>
-    expect(result.current.coverUrls.get("book")).toBe("blob:cover"),
-  );
+  await waitFor(() => expect(result.current.coverUrls.get("book")).toBe("blob:cover"));
   expect(result.current.initialCoversReady).toBe(true);
 });
 

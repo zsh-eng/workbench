@@ -24,10 +24,7 @@ const ROW_GAP_PX = 24;
  * One scale for a row of device frames, so that the row fits its container.
  * "actual" shows device pixels and lets the row scroll.
  */
-export function useDeviceRowScale(
-  devices: readonly DeviceId[],
-  zoom: "fit" | "actual",
-) {
+export function useDeviceRowScale(devices: readonly DeviceId[], zoom: "fit" | "actual") {
   const row = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   useLayoutEffect(() => {
@@ -44,9 +41,7 @@ export function useDeviceRowScale(
   // size, so they come off the width first.
   const fixed = ROW_GAP_PX * (devices.length - 1) + devices.length * 2;
   const scale =
-    zoom === "actual" || width === 0
-      ? 1
-      : Math.min(1, Math.max(0, width - fixed) / natural);
+    zoom === "actual" || width === 0 ? 1 : Math.min(1, Math.max(0, width - fixed) / natural);
   return { row, scale, gap: ROW_GAP_PX };
 }
 
@@ -79,10 +74,7 @@ export interface FrameReadyMessage {
 }
 
 /** True for a ready message from `frame`. Use it on the page side. */
-export function isFrameReady(
-  event: MessageEvent,
-  frame: HTMLIFrameElement | null,
-) {
+export function isFrameReady(event: MessageEvent, frame: HTMLIFrameElement | null) {
   return (
     event.origin === location.origin &&
     !!frame &&

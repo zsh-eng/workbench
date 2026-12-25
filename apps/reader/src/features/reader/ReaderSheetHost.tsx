@@ -6,10 +6,7 @@ import type { Book, TOCItem } from "@/lib/db";
 import type { ReaderSettings } from "@/types/reader.types";
 import { ReaderContentsPanel } from "./ReaderContentsPanel";
 import { ReaderBookActionsSheet } from "./ReaderBookActionsSheet";
-import {
-  ReaderSettingsPanel,
-  type ReaderSettingsPanelTab,
-} from "./ReaderSettingsPanel";
+import { ReaderSettingsPanel, type ReaderSettingsPanelTab } from "./ReaderSettingsPanel";
 import { ReaderDetentSheets } from "./ReaderDetentSheets";
 import { ReaderControlMenu } from "./ReaderControlMenu";
 import { ReaderToolsSidebar } from "./ReaderToolsSidebar";
@@ -70,13 +67,9 @@ export function ReaderSheetHost({
   pages,
   toolsTriggerRef,
 }: ReaderSheetHostProps) {
-  const [settingsTab, setSettingsTab] =
-    useState<ReaderSettingsPanelTab>("type");
+  const [settingsTab, setSettingsTab] = useState<ReaderSettingsPanelTab>("type");
   const { status } = useReadingStatus(book.id);
-  const chapterTitles = useMemo(
-    () => chapterEntries.map((entry) => entry.title),
-    [chapterEntries],
-  );
+  const chapterTitles = useMemo(() => chapterEntries.map((entry) => entry.title), [chapterEntries]);
   // Read when the tools open, or the History panel on a wider window.
   const history = useBookReadingHistory({
     bookId: book.id,
@@ -117,10 +110,7 @@ export function ReaderSheetHost({
         <ReaderControlMenu
           book={book}
           status={status}
-          chapterTitle={
-            chapterEntries.find((entry) => entry.href === currentChapterHref)
-              ?.title
-          }
+          chapterTitle={chapterEntries.find((entry) => entry.href === currentChapterHref)?.title}
           pages={pages}
           chapterStartPages={chapterStartPages}
           fontFamily={settings.fontFamily}

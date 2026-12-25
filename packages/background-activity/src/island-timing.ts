@@ -81,8 +81,7 @@ export function islandStep(
   const confirm = content?.mark === "done" ? ISLAND_CONFIRM_MS : 0;
   const until = Math.max(endedAt + confirm, openedAt + ISLAND_STAY_MS);
   const next = { since: null, openedAt, endedAt, last };
-  if (now < until)
-    return { clock: next, phase: "open", shown: last, wakeAt: until };
+  if (now < until) return { clock: next, phase: "open", shown: last, wakeAt: until };
   if (now < until + ISLAND_FOLD_MS)
     return {
       clock: next,

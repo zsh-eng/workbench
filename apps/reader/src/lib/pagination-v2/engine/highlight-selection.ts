@@ -34,10 +34,7 @@ function isTextBlock(block: Block): block is TextBlock {
 
 function getSegmentGraphemes(text: string): string[] {
   if (!graphemeSegmenter) return Array.from(text);
-  return Array.from(
-    graphemeSegmenter.segment(text),
-    (segment) => segment.segment,
-  );
+  return Array.from(graphemeSegmenter.segment(text), (segment) => segment.segment);
 }
 
 function getPersistedRunText(blockTag: TextBlock["tag"], run: TextRun): string {
@@ -73,8 +70,7 @@ function normalizeRunText(
     isPreformatted || isHardBreak
       ? run.text.replace(/\u00a0/g, " ")
       : sourceText.replace(/\s+/g, " ");
-  const preparedText =
-    isPreformatted || isHardBreak ? normalizedText : normalizedText.trim();
+  const preparedText = isPreformatted || isHardBreak ? normalizedText : normalizedText.trim();
 
   return {
     sourceText,
@@ -84,25 +80,14 @@ function normalizeRunText(
   };
 }
 
-function getPreparedBoundaryIndex(
-  item: PreparedTextItem,
-  cursor: TextCursorOffset,
-): number | null {
-  if (
-    cursor.itemIndex < 0 ||
-    cursor.segmentIndex < 0 ||
-    cursor.graphemeIndex < 0
-  ) {
+function getPreparedBoundaryIndex(item: PreparedTextItem, cursor: TextCursorOffset): number | null {
+  if (cursor.itemIndex < 0 || cursor.segmentIndex < 0 || cursor.graphemeIndex < 0) {
     return null;
   }
 
   let boundaryIndex = 0;
 
-  for (
-    let segmentIndex = 0;
-    segmentIndex < item.prepared.segments.length;
-    segmentIndex++
-  ) {
+  for (let segmentIndex = 0; segmentIndex < item.prepared.segments.length; segmentIndex++) {
     const segment = item.prepared.segments[segmentIndex];
     if (segment === undefined) continue;
 
@@ -167,26 +152,17 @@ function resolvePreparedBoundaryToSourceOffset(options: {
   isPreformatted: boolean;
   isHardBreak: boolean;
 }): number {
-  const {
-    sourceText,
-    preparedText,
-    normalizedBoundaryIndex,
-    isPreformatted,
-    isHardBreak,
-  } = options;
+  const { sourceText, preparedText, normalizedBoundaryIndex, isPreformatted, isHardBreak } =
+    options;
 
-  const clampedBoundary = Math.max(
-    0,
-    Math.min(normalizedBoundaryIndex, preparedText.length),
-  );
+  const clampedBoundary = Math.max(0, Math.min(normalizedBoundaryIndex, preparedText.length));
 
   if (isPreformatted || isHardBreak) {
     return Math.min(clampedBoundary, sourceText.length);
   }
 
   const boundaries = buildCollapsedBoundaryMap(sourceText);
-  const mappedBoundary =
-    boundaries[Math.min(clampedBoundary, boundaries.length - 1)];
+  const mappedBoundary = boundaries[Math.min(clampedBoundary, boundaries.length - 1)];
 
   return mappedBoundary ?? 0;
 }
@@ -207,8 +183,10 @@ export function resolveAnchorToBlockOffset(
   let preparedItemIndex = 0;
 
   for (const run of block.runs) {
-    const { sourceText, preparedText, isPreformatted, isHardBreak } =
-      normalizeRunText(block.tag, run);
+    const { sourceText, preparedText, isPreformatted, isHardBreak } = normalizeRunText(
+      block.tag,
+      run,
+    );
 
     if (!preparedText) {
       blockOffset += getPersistedRunText(block.tag, run).length;
@@ -242,8 +220,7 @@ export function resolveTextAnchorToCanonicalOffset(options: {
   preparedChapter: PreparedBlock[];
   chapterCanonicalText: ChapterCanonicalText;
 }): number | null {
-  const { anchor, chapterBlocks, preparedChapter, chapterCanonicalText } =
-    options;
+  const { anchor, chapterBlocks, preparedChapter, chapterCanonicalText } = options;
 
   if (anchor.type !== "text") return null;
 
@@ -253,11 +230,7 @@ export function resolveTextAnchorToCanonicalOffset(options: {
     const preparedBlock = findPreparedTextBlock(preparedChapter, block.id);
     if (!preparedBlock) return null;
 
-    const blockOffset = resolveAnchorToBlockOffset(
-      block,
-      preparedBlock,
-      anchor.offset,
-    );
+    const blockOffset = resolveAnchorToBlockOffset(block, preparedBlock, anchor.offset);
     if (blockOffset === null) return null;
 
     const blockStart = chapterCanonicalText.blockStarts.get(block.id);
@@ -322,14 +295,8 @@ export function resolveContentAnchorRangeToHighlight(options: {
     startOffset: rangeStart,
     endOffset: rangeEnd,
     selectedText,
-    textBefore: fullText.substring(
-      Math.max(0, rangeStart - contextLength),
-      rangeStart,
-    ),
-    textAfter: fullText.substring(
-      rangeEnd,
-      Math.min(fullText.length, rangeEnd + contextLength),
-    ),
+    textBefore: fullText.substring(Math.max(0, rangeStart - contextLength), rangeStart),
+    textAfter: fullText.substring(rangeEnd, Math.min(fullText.length, rangeEnd + contextLength)),
   };
 }
 
@@ -351,8 +318,7 @@ export function resolveCanonicalRangeText(options: {
   startOffset: number;
   endOffset: number;
 }): string {
-  const { chapterBlocks, chapterCanonicalText, startOffset, endOffset } =
-    options;
+  const { chapterBlocks, chapterCanonicalText, startOffset, endOffset } = options;
   const { fullText, blockStarts } = chapterCanonicalText;
   const paragraphs: { blockId: string; text: string }[] = [];
 
@@ -373,12 +339,8 @@ export function resolveCanonicalRangeText(options: {
         const from = Math.max(runStart, startOffset);
         const to = Math.min(runEnd, endOffset);
         if (from < to) {
-          const text = fullText
-            .slice(from, to)
-            .replace(INVISIBLE_CHARACTERS, "");
-          lines[lines.length - 1] += isPreformatted
-            ? text
-            : text.replace(/\s+/g, " ");
+          const text = fullText.slice(from, to).replace(INVISIBLE_CHARACTERS, "");
+          lines[lines.length - 1] += isPreformatted ? text : text.replace(/\s+/g, " ");
         }
       }
       runStart = runEnd;
@@ -395,14 +357,10 @@ export function resolveCanonicalRangeText(options: {
 
   const cells = tableCellPlaces(chapterBlocks);
   const pieces: string[] = [];
-  for (let index = 0; index < paragraphs.length; ) {
+  for (let index = 0; index < paragraphs.length;) {
     const table = cells.get(paragraphs[index]!.blockId)?.table;
     let end = index + 1;
-    while (
-      table &&
-      end < paragraphs.length &&
-      cells.get(paragraphs[end]!.blockId)?.table === table
-    )
+    while (table && end < paragraphs.length && cells.get(paragraphs[end]!.blockId)?.table === table)
       end += 1;
     pieces.push(
       table && end - index > 1
@@ -460,20 +418,16 @@ function tableRunText(
   const rows: string[] = [];
   for (let row = first.row; row <= last.row; row++) {
     const from = row === first.row ? first.column : 0;
-    const to =
-      row === last.row ? last.column + last.colSpan - 1 : columnCount - 1;
+    const to = row === last.row ? last.column + last.colSpan - 1 : columnCount - 1;
     const line: string[] = [];
-    for (let column = from; column <= to; column++)
-      line.push(fields.get(`${row}:${column}`) ?? "");
+    for (let column = from; column <= to; column++) line.push(fields.get(`${row}:${column}`) ?? "");
     rows.push(line.join("\t"));
   }
   return rows.join("\n");
 }
 
 /** Resolve persisted chapter text coordinates without depending on page layout. */
-function getTextCursorBoundaries(
-  prepared: PreparedTextBlock,
-): TextCursorOffset[] {
+function getTextCursorBoundaries(prepared: PreparedTextBlock): TextCursorOffset[] {
   const boundaries: TextCursorOffset[] = [];
   prepared.items.forEach((item, itemIndex) => {
     item.prepared.segments.forEach((segment, segmentIndex) => {
@@ -497,11 +451,7 @@ function blockOffsetToTextCursor(
   let result: TextCursorOffset | undefined;
   while (low <= high) {
     const middle = Math.floor((low + high) / 2);
-    const position = resolveAnchorToBlockOffset(
-      block,
-      prepared,
-      boundaries[middle]!,
-    );
+    const position = resolveAnchorToBlockOffset(block, prepared, boundaries[middle]!);
     if (position === null) return null;
     if (position <= blockOffset) {
       result = boundaries[middle];
@@ -518,12 +468,7 @@ export function blockOffsetToCursor(
   blockOffset: number,
 ): TextCursorOffset | null {
   return (
-    blockOffsetToTextCursor(
-      block,
-      prepared,
-      getTextCursorBoundaries(prepared),
-      blockOffset,
-    ) ?? null
+    blockOffsetToTextCursor(block, prepared, getTextCursorBoundaries(prepared), blockOffset) ?? null
   );
 }
 
@@ -534,13 +479,7 @@ export function canonicalOffsetToContentAnchor(options: {
   preparedChapter: PreparedBlock[];
   chapterCanonicalText: ChapterCanonicalText;
 }): ContentAnchor | null {
-  const {
-    chapterIndex,
-    offset,
-    chapterBlocks,
-    preparedChapter,
-    chapterCanonicalText,
-  } = options;
+  const { chapterIndex, offset, chapterBlocks, preparedChapter, chapterCanonicalText } = options;
   const candidates = chapterBlocks.filter(
     (block) =>
       block.type === "text" &&
@@ -556,9 +495,7 @@ export function canonicalOffsetToContentAnchor(options: {
     getTextCursorBoundaries(prepared),
     offset - chapterCanonicalText.blockStarts.get(block.id)!,
   );
-  return cursor
-    ? { type: "text", chapterIndex, blockId: block.id, offset: cursor }
-    : null;
+  return cursor ? { type: "text", chapterIndex, blockId: block.id, offset: cursor } : null;
 }
 
 /**
@@ -575,14 +512,10 @@ export function createCanonicalOffsetLocator(options: {
   // Canonical text runs in document order, so the starts already ascend.
   const textBlocks = chapterBlocks.flatMap((block) => {
     const start = blockStarts.get(block.id);
-    return block.type === "text" && start !== undefined
-      ? [{ block, start }]
-      : [];
+    return block.type === "text" && start !== undefined ? [{ block, start }] : [];
   });
   const preparedById = new Map(
-    preparedChapter.flatMap((block) =>
-      block.type === "text" ? [[block.id, block] as const] : [],
-    ),
+    preparedChapter.flatMap((block) => (block.type === "text" ? [[block.id, block] as const] : [])),
   );
   const boundariesById = new Map<string, TextCursorOffset[]>();
   return (offset) => {
@@ -604,14 +537,7 @@ export function createCanonicalOffsetLocator(options: {
       boundaries = getTextCursorBoundaries(prepared);
       boundariesById.set(found.block.id, boundaries);
     }
-    const cursor = blockOffsetToTextCursor(
-      found.block,
-      prepared,
-      boundaries,
-      offset - found.start,
-    );
-    return cursor
-      ? { type: "text", chapterIndex, blockId: found.block.id, offset: cursor }
-      : null;
+    const cursor = blockOffsetToTextCursor(found.block, prepared, boundaries, offset - found.start);
+    return cursor ? { type: "text", chapterIndex, blockId: found.block.id, offset: cursor } : null;
   };
 }

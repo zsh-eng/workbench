@@ -37,7 +37,10 @@ function createSiglum(title: string, used: Set<string>): string {
     .filter((word) => word && !SIGLUM_STOPWORDS.has(word.toLowerCase()));
   const base =
     words.length > 1
-      ? words.slice(0, 2).map((word) => word[0].toUpperCase()).join("")
+      ? words
+          .slice(0, 2)
+          .map((word) => word[0].toUpperCase())
+          .join("")
       : (words[0] ?? "B").slice(0, 2).replace(/^./, (letter) => letter.toUpperCase());
   let siglum = base;
   let suffix = 2;
@@ -50,7 +53,10 @@ function createSiglum(title: string, used: Set<string>): string {
 }
 
 function getSpineIndex(book: Book, spineItemId: string): number {
-  return Math.max(0, book.spine.findIndex((item) => item.idref === spineItemId));
+  return Math.max(
+    0,
+    book.spine.findIndex((item) => item.idref === spineItemId),
+  );
 }
 
 function getBookFraction(book: Book | undefined, spineIndex: number, progress: number): number {
@@ -84,7 +90,8 @@ function buildLibraryStudio(
   const latestSession = new Map<string, StudioSession>();
   for (const session of sessions) {
     const current = latestSession.get(session.bookId);
-    if (!current || session.startedAt > current.startedAt) latestSession.set(session.bookId, session);
+    if (!current || session.startedAt > current.startedAt)
+      latestSession.set(session.bookId, session);
   }
 
   const usedSigla = new Set<string>();
@@ -161,7 +168,13 @@ export function useStudioLibrary(): StudioLibraryState {
 
   const libraryStudio = useMemo(
     () =>
-      buildLibraryStudio(bookRows, highlightsQuery.data, sessionsQuery.data, statusesQuery.data, coverUrls),
+      buildLibraryStudio(
+        bookRows,
+        highlightsQuery.data,
+        sessionsQuery.data,
+        statusesQuery.data,
+        coverUrls,
+      ),
     [bookRows, coverUrls, highlightsQuery.data, sessionsQuery.data, statusesQuery.data],
   );
 
@@ -169,8 +182,7 @@ export function useStudioLibrary(): StudioLibraryState {
   const hasSessions = libraryStudio.sessions.length >= MIN_LIBRARY_ITEMS;
   const hasBooks = libraryStudio.books.length >= MIN_LIBRARY_ITEMS;
   const canUseLibrary = hasHighlights || hasSessions || hasBooks;
-  const source: StudioSource =
-    canUseLibrary ? (requestedSource ?? "library") : "sample";
+  const source: StudioSource = canUseLibrary ? (requestedSource ?? "library") : "sample";
 
   // A library with highlights but no sessions (or the reverse) borrows only
   // the missing half from the sample, so every prototype has material.

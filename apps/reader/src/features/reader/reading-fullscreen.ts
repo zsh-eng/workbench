@@ -1,9 +1,5 @@
 import { getRuntimeStorage } from "@/features/sync-lab/runtime";
-import {
-  currentTraits,
-  isInstalled,
-  isIos,
-} from "@/features/install/install-platform";
+import { currentTraits, isInstalled, isIos } from "@/features/install/install-platform";
 import { useSyncExternalStore } from "react";
 
 export const FULLSCREEN_STORAGE_KEY = "reader-fullscreen-v1";
@@ -100,8 +96,7 @@ function handleFullscreenChange(): void {
 function handleVisibilityChange(): void {
   if (!document.hidden) return;
   if (fullscreen) hiddenInFullscreen = true;
-  else if (performance.now() - leftAt < EXIT_THEN_HIDDEN_MS)
-    leftOnPurpose = false;
+  else if (performance.now() - leftAt < EXIT_THEN_HIDDEN_MS) leftOnPurpose = false;
 }
 
 document.addEventListener("fullscreenchange", handleFullscreenChange);
@@ -123,11 +118,8 @@ export function useFullscreenCanEnter(): boolean {
  * (the browser needs a user gesture). A refusal leaves the bars in place.
  */
 export function enterReadingFullscreen(): void {
-  if (!saved || document.fullscreenElement || !readingFullscreenSupported())
-    return;
-  document.documentElement
-    .requestFullscreen({ navigationUI: "hide" })
-    .catch(() => {});
+  if (!saved || document.fullscreenElement || !readingFullscreenSupported()) return;
+  document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
 }
 
 /**

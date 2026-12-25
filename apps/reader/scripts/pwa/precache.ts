@@ -29,9 +29,7 @@ export interface ReaderPrecacheOptions {
  */
 export function readerPrecache(options: ReaderPrecacheOptions): {
   plugin: Plugin;
-  manifestTransform: (
-    entries: ManifestEntry[],
-  ) => Promise<{ manifest: ManifestEntry[] }>;
+  manifestTransform: (entries: ManifestEntry[]) => Promise<{ manifest: ManifestEntry[] }>;
 } {
   const onDemand = new Set<string>();
 
@@ -41,9 +39,7 @@ export function readerPrecache(options: ReaderPrecacheOptions): {
       apply: "build",
       generateBundle(_options, bundle) {
         if (this.environment.name !== "client") return;
-        const chunks = Object.values(bundle).filter(
-          (item) => item.type === "chunk",
-        );
+        const chunks = Object.values(bundle).filter((item) => item.type === "chunk");
         onDemand.clear();
         for (const file of onDemandFiles(
           chunks,
@@ -56,8 +52,7 @@ export function readerPrecache(options: ReaderPrecacheOptions): {
     async manifestTransform(entries) {
       const manifest = entries.filter((entry) => {
         if (onDemand.has(entry.url)) return false;
-        if (entry.url.endsWith(".woff2"))
-          return options.precacheFonts.test(entry.url);
+        if (entry.url.endsWith(".woff2")) return options.precacheFonts.test(entry.url);
         if (entry.url.startsWith("assets/hyphen-patterns-"))
           return options.precacheHyphenation.test(entry.url);
         return true;
@@ -87,8 +82,7 @@ function onDemandFiles(
   dynamicImportsOf: (moduleId: string) => readonly string[],
   onDemandPages: readonly RegExp[],
 ): string[] {
-  const isPage = (moduleId: string) =>
-    onDemandPages.some((pattern) => pattern.test(moduleId));
+  const isPage = (moduleId: string) => onDemandPages.some((pattern) => pattern.test(moduleId));
   const byName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
   // What a dynamic import of a module loads: the chunk that holds the module
   // and the facade chunk that re-exports it, if there is one.
@@ -113,8 +107,7 @@ function onDemandFiles(
       queue.push(...chunk.imports);
       for (const moduleId of chunk.moduleIds)
         for (const target of dynamicImportsOf(moduleId))
-          if (intoPages || !isPage(target))
-            queue.push(...(loads.get(target) ?? []));
+          if (intoPages || !isPage(target)) queue.push(...(loads.get(target) ?? []));
     }
     return seen;
   }
@@ -134,15 +127,11 @@ function onDemandFiles(
     for (const file of chunkFiles(byName.get(fileName))) appFiles.add(file);
   const files = new Set(only);
   for (const fileName of only)
-    for (const file of chunkFiles(byName.get(fileName)))
-      if (!appFiles.has(file)) files.add(file);
+    for (const file of chunkFiles(byName.get(fileName))) if (!appFiles.has(file)) files.add(file);
   return [...files];
 }
 
 function chunkFiles(chunk: BundleChunk | undefined): string[] {
   if (!chunk?.viteMetadata) return [];
-  return [
-    ...chunk.viteMetadata.importedCss,
-    ...chunk.viteMetadata.importedAssets,
-  ];
+  return [...chunk.viteMetadata.importedCss, ...chunk.viteMetadata.importedAssets];
 }

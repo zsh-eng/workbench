@@ -1,10 +1,4 @@
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type RefObject,
-} from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import type { TOCItem } from "@/lib/db";
@@ -26,12 +20,7 @@ import { ReaderSettingsList } from "./ReaderSettingsPanel";
 import type { ChapterEntry, ReaderSheetId } from "./types";
 import { MOTION_MS } from "@/lib/motion";
 
-type ReaderSidebarPanel =
-  | "contents"
-  | "search"
-  | "settings"
-  | "notes"
-  | "history";
+type ReaderSidebarPanel = "contents" | "search" | "settings" | "notes" | "history";
 
 interface ReaderToolsSidebarProps {
   activeSheet: ReaderSheetId | null;
@@ -69,9 +58,7 @@ const SIDEBAR_TOOLS: {
   { id: "history", label: "History", icon: History },
 ];
 
-function resolveActivePanel(
-  activeSheet: ReaderSheetId | null,
-): ReaderSidebarPanel {
+function resolveActivePanel(activeSheet: ReaderSheetId | null): ReaderSidebarPanel {
   if (activeSheet === "notes") return "notes";
   if (activeSheet === "history") return "history";
   if (activeSheet === "search") return "search";
@@ -105,11 +92,8 @@ export function ReaderToolsSidebar({
   triggerRef,
 }: ReaderToolsSidebarProps) {
   // Closing changes visibility, not the content shown during the exit.
-  const [retainedPanel, setRetainedPanel] = useState(() =>
-    resolveActivePanel(activeSheet),
-  );
-  const activePanel =
-    activeSheet === null ? retainedPanel : resolveActivePanel(activeSheet);
+  const [retainedPanel, setRetainedPanel] = useState(() => resolveActivePanel(activeSheet));
+  const activePanel = activeSheet === null ? retainedPanel : resolveActivePanel(activeSheet);
   if (activePanel !== retainedPanel) setRetainedPanel(activePanel);
   const isOpen = activeSheet !== null;
   const [panel, setPanel] = useState<HTMLDivElement | null>(null);
@@ -182,8 +166,7 @@ export function ReaderToolsSidebar({
       aria-hidden={!isOpen}
       inert={!isOpen ? true : undefined}
       onKeyDownCapture={(event) => {
-        returnFocusToTrigger.current =
-          event.key === "Escape" && !event.nativeEvent.isComposing;
+        returnFocusToTrigger.current = event.key === "Escape" && !event.nativeEvent.isComposing;
       }}
       onPointerDownCapture={() => {
         returnFocusToTrigger.current = false;
@@ -225,8 +208,7 @@ export function ReaderToolsSidebar({
             aria-label="Reader tools"
             className="relative z-10 flex min-h-14 shrink-0 items-start gap-1.5 pl-3 pr-(--sidebar-panel-content-inset) pb-2"
             style={{
-              paddingTop:
-                "max(env(safe-area-inset-top), var(--sidebar-panel-content-inset))",
+              paddingTop: "max(env(safe-area-inset-top), var(--sidebar-panel-content-inset))",
             }}
           >
             {SIDEBAR_TOOLS.map((tool) => {
@@ -308,9 +290,7 @@ export function ReaderToolsSidebar({
             )}
 
             {activePanel === "search" && (
-              <div className="flex h-full min-h-0 flex-col pt-1">
-                {searchPanel}
-              </div>
+              <div className="flex h-full min-h-0 flex-col pt-1">{searchPanel}</div>
             )}
 
             {activePanel === "settings" && (

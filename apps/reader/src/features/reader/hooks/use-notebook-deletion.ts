@@ -23,8 +23,7 @@ type Batch = {
 export function describeDeletion(entries: NotebookEntryRef[]): string {
   const notes = entries.filter((entry) => entry.kind === "note").length;
   const highlights = entries.length - notes;
-  const count = (n: number, word: string) =>
-    `${n} ${n === 1 ? word : `${word}s`}`;
+  const count = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
   if (entries.length === 1) return notes ? "Note deleted" : "Highlight deleted";
   if (!highlights) return `${count(notes, "note")} deleted`;
   if (!notes) return `${count(highlights, "highlight")} deleted`;
@@ -97,10 +96,7 @@ export function useNotebookDeletion({
     [restore],
   );
   const deleteEntry = useCallback(
-    async (
-      entry: NotebookEntryRef,
-      notify?: (undo: () => void) => () => void,
-    ) => {
+    async (entry: NotebookEntryRef, notify?: (undo: () => void) => () => void) => {
       if (!(await remove(entry))) return false;
       const joining = notify ? null : open.current;
       if (joining?.toast?.offering) {
@@ -147,8 +143,7 @@ export function useNotebookDeletion({
       requireReset: true,
       meta: {
         name: "Undo notebook deletion",
-        description:
-          "Restore the last deleted note or highlight while the notebook is open",
+        description: "Restore the last deleted note or highlight while the notebook is open",
       },
     },
   );

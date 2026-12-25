@@ -1,18 +1,11 @@
-import {
-  ArrivalProvider,
-  type Arrival,
-} from "@/features/arrivals/arrival-store";
+import { ArrivalProvider, type Arrival } from "@/features/arrivals/arrival-store";
 import {
   ArrivalTile,
   useArrivalGrid,
   usePendingArrivalCount,
 } from "@/features/arrivals/ArrivalTile";
 import { ArrivingCover } from "@/features/arrivals/ArrivingCover";
-import {
-  ArrivalRecords,
-  BOOK_IMPORT_KIND,
-  bookImportKind,
-} from "@/lib/book-arrivals";
+import { ArrivalRecords, BOOK_IMPORT_KIND, bookImportKind } from "@/lib/book-arrivals";
 import { BookImportError } from "@/lib/book-import-errors";
 import { DuplicateBookError, type AddBookOptions } from "@/lib/book-service";
 import type { Book } from "@/lib/db";
@@ -46,10 +39,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  * in `duplicates` are already in the library; files in `failures` run out of
  * storage on their first try.
  */
-function fakeImport({
-  duplicates = [] as string[],
-  failures = [] as string[],
-} = {}) {
+function fakeImport({ duplicates = [] as string[], failures = [] as string[] } = {}) {
   const steps = new Map<string, string[]>();
   const tries = new Map<string, number>();
   let running = 0;
@@ -59,8 +49,7 @@ function fakeImport({
     const sourceFileId = `file-${name}` as FileId;
     const tried = (tries.get(name) ?? 0) + 1;
     tries.set(name, tried);
-    const log = (step: string) =>
-      steps.set(name, [...(steps.get(name) ?? []), step]);
+    const log = (step: string) => steps.set(name, [...(steps.get(name) ?? []), step]);
     running += 1;
     mostAtOnce = Math.max(mostAtOnce, running);
     try {
@@ -68,13 +57,11 @@ function fakeImport({
       options.onStep?.({ stage: "saving" });
       // Later files are quicker, so order cannot come from timing.
       await wait(12 - name.length);
-      if (duplicates.includes(name))
-        throw new DuplicateBookError("Already here", book(name, 0));
+      if (duplicates.includes(name)) throw new DuplicateBookError("Already here", book(name, 0));
       log("reading");
       options.onStep?.({ stage: "reading", sourceFileId });
       await wait(2);
-      if (failures.includes(name) && tried === 1)
-        throw new BookImportError({ kind: "storage" });
+      if (failures.includes(name) && tried === 1) throw new BookImportError({ kind: "storage" });
       log("preparing");
       options.onStep?.({
         stage: "preparing",
@@ -130,9 +117,7 @@ describe("a batch of arriving books", () => {
 
     const books = await Promise.all(outcomes);
 
-    expect(
-      books.toSorted(compareBooksByDateAddedDesc).map((b) => b.title),
-    ).toEqual(names);
+    expect(books.toSorted(compareBooksByDateAddedDesc).map((b) => b.title)).toEqual(names);
     expect(records.getSnapshot().map((record) => record.title)).toEqual(names);
     expect(records.getSnapshot().every((record) => record.bookId)).toBe(true);
     for (const name of names)
@@ -143,10 +128,7 @@ describe("a batch of arriving books", () => {
 
   it("keeps a duplicate and a failure in their places, and Try again adds the book", async () => {
     const fake = fakeImport({ duplicates: ["dup"], failures: ["bad"] });
-    const { records, manager, keys, outcomes } = importBatch(
-      ["first", "dup", "bad", "last"],
-      fake,
-    );
+    const { records, manager, keys, outcomes } = importBatch(["first", "dup", "bad", "last"], fake);
 
     const results = await Promise.allSettled(outcomes);
 
@@ -166,9 +148,7 @@ describe("a batch of arriving books", () => {
     expect(bad?.bookId).toBeNull();
 
     manager.retry(keys[2]!);
-    await vi.waitFor(() =>
-      expect(records.getSnapshot()[2]?.bookId).toBe("book-bad"),
-    );
+    await vi.waitFor(() => expect(records.getSnapshot()[2]?.bookId).toBe("book-bad"));
     expect(records.getSnapshot()[2]?.error).toBeNull();
     manager.dispose();
   });
@@ -178,16 +158,13 @@ describe("the covers grid while books arrive", () => {
   function provider(records: ArrivalRecords) {
     const manager = createActivityManager({ kinds: {} });
     return ({ children }: { children: ReactNode }) =>
-      createElement(
-        ArrivalProvider,
-        {
-          records,
-          source: manager,
-          look: "light",
-          reliefFor: () => null,
-          children,
-        },
-      );
+      createElement(ArrivalProvider, {
+        records,
+        source: manager,
+        look: "light",
+        reliefFor: () => null,
+        children,
+      });
   }
 
   function grid(records: ArrivalRecords, shown: Book[], hold = true) {
@@ -208,12 +185,7 @@ describe("the covers grid while books arrive", () => {
 
     const { result } = grid(records, [second, older]);
 
-    expect(describeItems(result.current)).toEqual([
-      keys[0],
-      "two",
-      keys[2],
-      "older",
-    ]);
+    expect(describeItems(result.current)).toEqual([keys[0], "two", keys[2], "older"]);
   });
 
   it("shows only the books where a place would not stay", async () => {
@@ -247,11 +219,7 @@ describe("the covers grid while books arrive", () => {
     const { keys } = records.start(["one.epub"]);
     records.present(keys[0]!, true);
     const view = render(
-      createElement(
-        "ul",
-        null,
-        createElement(ArrivalTile, { arrivalKey: keys[0]! }),
-      ),
+      createElement("ul", null, createElement(ArrivalTile, { arrivalKey: keys[0]! })),
       { wrapper: provider(records) },
     );
     const place = () => view.container.querySelector("[data-arrival-place]");
@@ -271,9 +239,7 @@ describe("the covers grid while books arrive", () => {
       records.present(keys[0]!, true);
       records.end(batch);
       vi.advanceTimersByTime(5_000);
-      expect(records.getSnapshot().map((record) => record.key)).toEqual([
-        keys[0],
-      ]);
+      expect(records.getSnapshot().map((record) => record.key)).toEqual([keys[0]]);
 
       records.present(keys[0]!, false);
       vi.advanceTimersByTime(5_000);

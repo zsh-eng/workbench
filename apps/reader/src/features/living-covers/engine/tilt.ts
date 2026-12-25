@@ -43,8 +43,7 @@ let neutral: { beta: number; gamma: number } | null = null;
 let started = false;
 
 function initialPermission(): TiltPermission {
-  if (typeof window === "undefined" || !("DeviceOrientationEvent" in window))
-    return "unsupported";
+  if (typeof window === "undefined" || !("DeviceOrientationEvent" in window)) return "unsupported";
   const event = DeviceOrientationEvent as OrientationEventWithPermission;
   if (typeof event.requestPermission !== "function") return "granted";
   return "prompt";

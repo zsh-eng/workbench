@@ -28,9 +28,7 @@ export function useBookHighlightsQuery(bookId: string | undefined) {
     networkMode: "always", // Reader artifact preparation depends on this local read.
     queryKey: highlightKeys.book(bookId ?? ""),
     queryFn: () =>
-      withReaderTraceSpan("highlights-read", "storage", () =>
-        getBookHighlights(bookId!),
-      ),
+      withReaderTraceSpan("highlights-read", "storage", () => getBookHighlights(bookId!)),
     enabled: !!bookId,
     staleTime: Infinity,
     gcTime: HIGHLIGHTS_QUERY_GC_TIME_MS,
@@ -51,12 +49,8 @@ export function useAddHighlightMutation(bookId: string | undefined) {
     onMutate: async (newHighlight) => {
       // Keep an outgoing refetch from overwriting the optimistic update.
       await queryClient.cancelQueries({ queryKey });
-      const previousHighlights =
-        queryClient.getQueryData<Highlight[]>(queryKey);
-      queryClient.setQueryData<Highlight[]>(queryKey, (old = []) => [
-        ...old,
-        newHighlight,
-      ]);
+      const previousHighlights = queryClient.getQueryData<Highlight[]>(queryKey);
+      queryClient.setQueryData<Highlight[]>(queryKey, (old = []) => [...old, newHighlight]);
       return { previousHighlights };
     },
     onError: (err, _newHighlight, context) => {
@@ -103,13 +97,7 @@ export function useUpdateHighlightMutation(bookId: string | undefined) {
 
   return useMutation({
     networkMode: "always", // Commit local data and the sync outbox while offline.
-    mutationFn: async ({
-      id,
-      changes,
-    }: {
-      id: string;
-      changes: Partial<Highlight>;
-    }) => {
+    mutationFn: async ({ id, changes }: { id: string; changes: Partial<Highlight> }) => {
       await updateHighlightInDb(id, changes);
       return { id, changes };
     },

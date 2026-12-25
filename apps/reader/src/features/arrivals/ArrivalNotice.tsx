@@ -5,13 +5,7 @@ import { useFileUrl } from "@/hooks/use-file-url";
 import { describeImportError } from "@/lib/book-import-errors";
 import { MOTION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import {
-  BookOpen,
-  FolderOpen,
-  RotateCw,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { BookOpen, FolderOpen, RotateCw, X, type LucideIcon } from "lucide-react";
 import { motion, useIsPresent } from "motion/react";
 import {
   useEffect,
@@ -106,11 +100,9 @@ export function ArrivalNotice({
 
   if (!arrival) return null;
   const stage = arrival.progress.stage;
-  const bookId =
-    stage === "duplicate" ? arrival.existingBookId : arrival.bookId;
+  const bookId = stage === "duplicate" ? arrival.existingBookId : arrival.bookId;
   const title = arrival.title ?? arrival.fileName.replace(/\.epub$/i, "");
-  const failure =
-    stage === "failed" ? describeImportError(arrivalError(arrival)) : null;
+  const failure = stage === "failed" ? describeImportError(arrivalError(arrival)) : null;
   const headline = arrivalHeadline(arrival);
 
   const close = (byKeyboard: boolean) => {
@@ -144,17 +136,11 @@ export function ArrivalNotice({
 
   const action = failure ? (
     failure.retry ? (
-      <NoticeAction
-        icon={RotateCw}
-        onClick={(event) => retry(event.detail === 0)}
-      >
+      <NoticeAction icon={RotateCw} onClick={(event) => retry(event.detail === 0)}>
         Try again
       </NoticeAction>
     ) : onChooseFile ? (
-      <NoticeAction
-        icon={FolderOpen}
-        onClick={(event) => chooseFile(event.detail === 0)}
-      >
+      <NoticeAction icon={FolderOpen} onClick={(event) => chooseFile(event.detail === 0)}>
         Choose another file
       </NoticeAction>
     ) : null
@@ -199,12 +185,7 @@ export function ArrivalNotice({
         <NoticeWords arrival={arrival} title={title} headline={headline} />
         <div className="flex shrink-0 items-center gap-0.5">
           {action}
-          {action && (
-            <span
-              className="h-3.5 w-px shrink-0 bg-border"
-              aria-hidden="true"
-            />
-          )}
+          {action && <span className="h-3.5 w-px shrink-0 bg-border" aria-hidden="true" />}
           <Button
             ref={closeRef}
             variant="ghost"
@@ -226,9 +207,7 @@ export function ArrivalNotice({
             className="text-[12px] leading-snug text-pretty text-muted-foreground"
             data-arrival-detail=""
           >
-            {failure.title === headline
-              ? failure.next
-              : `${failure.what} ${failure.next}`}
+            {failure.title === headline ? failure.next : `${failure.what} ${failure.next}`}
           </p>
           {arrivalError(arrival).kind === "unexpected" && (
             <CopyDetailsButton
@@ -296,9 +275,7 @@ function NoticeWords({
 }) {
   const slowStep = useSlowStep(arrival);
   const failure =
-    arrival.progress.stage === "failed"
-      ? describeImportError(arrivalError(arrival))
-      : null;
+    arrival.progress.stage === "failed" ? describeImportError(arrivalError(arrival)) : null;
   // An unexpected failure is titled as the headline is; its line says
   // what happened instead.
   const line = failure
@@ -308,9 +285,7 @@ function NoticeWords({
     : (slowStep ?? arrival.author ?? " ");
   return (
     <div className="min-w-0 flex-1">
-      <p className="truncate text-[12px] leading-4 text-muted-foreground">
-        {headline}
-      </p>
+      <p className="truncate text-[12px] leading-4 text-muted-foreground">{headline}</p>
       <p
         data-arrival-title=""
         className={cn(
@@ -340,9 +315,7 @@ function NoticeCover({ arrival }: { arrival: Arrival }) {
   const stage = arrival.progress.stage;
   const duplicate = stage === "duplicate";
   // A file that failed is no book yet: paper, as its place in the grid.
-  const own = useCoverUrl(
-    duplicate || stage === "failed" ? null : arrival.cover,
-  );
+  const own = useCoverUrl(duplicate || stage === "failed" ? null : arrival.cover);
   const { url: existing } = useFileUrl(arrival.existingCover ?? undefined, {
     skip: !duplicate || !arrival.existingCover,
   });
@@ -357,12 +330,7 @@ function NoticeCover({ arrival }: { arrival: Arrival }) {
       )}
     >
       {url ? (
-        <img
-          src={url}
-          alt=""
-          draggable={false}
-          className="size-full object-cover select-none"
-        />
+        <img src={url} alt="" draggable={false} className="size-full object-cover select-none" />
       ) : arrival.title !== null && stage !== "failed" ? (
         // The title set in type, as the Library draws a small cover.
         <span className="line-clamp-5 p-1 font-serif text-[6px] leading-[0.95] font-medium tracking-tight text-secondary-foreground">

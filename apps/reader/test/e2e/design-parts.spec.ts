@@ -35,36 +35,25 @@ test.use({
 /** The clip paths of the pen's strokes in a part of the page, in order. */
 function clipsOf(part: Locator) {
   return part.evaluate((root) =>
-    [...root.querySelectorAll<HTMLElement>(".reader-marker-ink")].map(
-      (ink) => ink.style.clipPath,
-    ),
+    [...root.querySelectorAll<HTMLElement>(".reader-marker-ink")].map((ink) => ink.style.clipPath),
   );
 }
 
 test("Parts opens signed out and shows each of its tiles", async ({ page }) => {
   await page.goto("/design");
   await expect(page).toHaveTitle("Parts · Reader design");
-  await expect(
-    page.getByRole("heading", { name: "Elements", level: 1 }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Elements", level: 1 })).toBeVisible();
   for (const name of TILES)
-    await expect(
-      page.getByRole("region", { name, exact: true }),
-      name,
-    ).toBeVisible();
+    await expect(page.getByRole("region", { name, exact: true }), name).toBeVisible();
 });
 
 test("/debug/elements opens Design", async ({ page }) => {
   await page.goto("/debug/elements");
   await expect(page).toHaveURL(/\/design$/);
-  await expect(
-    page.getByRole("heading", { name: "Elements", level: 1 }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Elements", level: 1 })).toBeVisible();
 });
 
-test("the pen's switch changes its specimens, and Tune changes its hand", async ({
-  page,
-}) => {
+test("the pen's switch changes its specimens, and Tune changes its hand", async ({ page }) => {
   await page.goto("/design");
   const pen = page.getByRole("region", { name: "The pen", exact: true });
   const specimens = pen.locator("[data-pen-view]");
@@ -96,9 +85,7 @@ test("the pen's switch changes its specimens, and Tune changes its hand", async 
   const tune = page.getByRole("region", { name: "Tune the pen" });
   await expect(tune).toBeVisible();
   await expect(tune.getByRole("button", { name: "Copy values" })).toBeFocused();
-  await expect
-    .poll(async () => (await clipsOf(tune)).length)
-    .toBeGreaterThan(0);
+  await expect.poll(async () => (await clipsOf(tune)).length).toBeGreaterThan(0);
   const readers = await clipsOf(tune);
 
   // A ruler is a range input: arrows step it, End takes it to its last.
@@ -130,22 +117,16 @@ test("the pen's switch changes its specimens, and Tune changes its hand", async 
   await expect(tuneButton).toBeFocused();
 });
 
-test("the phone's page keeps its marks when Parts opens again", async ({
-  page,
-}) => {
+test("the phone's page keeps its marks when Parts opens again", async ({ page }) => {
   await page.goto("/design");
   const phone = page.getByRole("group", { name: "Reader, on a phone" });
-  await expect
-    .poll(async () => (await clipsOf(phone)).length)
-    .toBeGreaterThan(0);
+  await expect.poll(async () => (await clipsOf(phone)).length).toBeGreaterThan(0);
   // Back on Parts without a reload, the fonts are ready when it mounts.
   const pages = page.getByRole("navigation", { name: "Design pages" });
   await pages.getByRole("link", { name: "Screens" }).click();
   await expect(page).toHaveURL(/\/design\/screens$/);
   await pages.getByRole("link", { name: "Parts" }).click();
-  await expect
-    .poll(async () => (await clipsOf(phone)).length)
-    .toBeGreaterThan(0);
+  await expect.poll(async () => (await clipsOf(phone)).length).toBeGreaterThan(0);
 });
 
 test("with reduced motion, the pen draws its marks still", async ({ page }) => {
@@ -154,17 +135,11 @@ test("with reduced motion, the pen draws its marks still", async ({ page }) => {
   const pen = page.getByRole("region", { name: "The pen", exact: true });
   await pen.getByRole("button", { name: "Tune" }).click();
   const tune = page.getByRole("region", { name: "Tune the pen" });
-  await expect
-    .poll(async () => (await clipsOf(tune)).length)
-    .toBeGreaterThan(0);
-  expect(
-    await tune.evaluate((root) => root.getAnimations({ subtree: true }).length),
-  ).toBe(0);
+  await expect.poll(async () => (await clipsOf(tune)).length).toBeGreaterThan(0);
+  expect(await tune.evaluate((root) => root.getAnimations({ subtree: true }).length)).toBe(0);
 });
 
-test("Controls show the app's own hover and focus without a pointer", async ({
-  page,
-}) => {
+test("Controls show the app's own hover and focus without a pointer", async ({ page }) => {
   await page.goto("/design");
   const tile = page.getByRole("region", { name: "Controls", exact: true });
   const states = tile.getByRole("group", { name: "Show controls" });
@@ -189,18 +164,14 @@ test("Controls show the app's own hover and focus without a pointer", async ({
   await expect.poll(() => ringOf(1)).toBe("none");
 });
 
-test("Parts takes the board's 12 columns wide and one column on a phone", async ({
-  page,
-}) => {
+test("Parts takes the board's 12 columns wide and one column on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/design");
   const hero = page.getByRole("region", { name: "Elements", exact: true });
   await expect(hero).toBeVisible();
   const columns = () =>
     hero.evaluate(
-      (tile) =>
-        getComputedStyle(tile.parentElement!).gridTemplateColumns.split(" ")
-          .length,
+      (tile) => getComputedStyle(tile.parentElement!).gridTemplateColumns.split(" ").length,
     );
   expect(await columns()).toBe(12);
 
@@ -208,14 +179,10 @@ test("Parts takes the board's 12 columns wide and one column on a phone", async 
   await expect.poll(columns).toBe(1);
   // Nothing scrolls sideways, and the head and the pen come first.
   expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth - window.innerWidth,
-    ),
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
   ).toBeLessThanOrEqual(0);
   const order = await hero.evaluate((tile) =>
-    [...tile.parentElement!.children]
-      .slice(0, 3)
-      .map((child) => child.getAttribute("aria-label")),
+    [...tile.parentElement!.children].slice(0, 3).map((child) => child.getAttribute("aria-label")),
   );
   expect(order).toEqual(["Elements", "The pen", "The app, live"]);
 });

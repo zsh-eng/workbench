@@ -49,10 +49,7 @@ function textBlock(
   };
 }
 
-function findTextPage(
-  pages: ReturnType<typeof layoutPages>["pages"],
-  id: string,
-) {
+function findTextPage(pages: ReturnType<typeof layoutPages>["pages"], id: string) {
   return pages.findIndex((page) =>
     page.slices.some((slice) => slice.type === "text" && slice.blockId === id),
   );
@@ -66,10 +63,9 @@ describe("Book Page Break Hints", () => {
         cssText: "h2 { page-break-before: always; break-before: always; }",
       },
     ];
-    const blocks = parseChapterHtml(
-      "<p>Intro.</p><h2>Chapter One</h2><p>Body.</p>",
-      { bookStylesheets: stylesheets },
-    );
+    const blocks = parseChapterHtml("<p>Intro.</p><h2>Chapter One</h2><p>Body.</p>", {
+      bookStylesheets: stylesheets,
+    });
 
     const prepared = prepareBlocks(blocks, FONT_CONFIG);
     const { pages } = layoutPages(prepared, 320, 480, LAYOUT_THEME);
@@ -85,10 +81,9 @@ describe("Book Page Break Hints", () => {
         cssText: ".chapter { break-after: page; page-break-after: always; }",
       },
     ];
-    const blocks = parseChapterHtml(
-      '<p class="chapter">Chapter opener.</p><p>Next page.</p>',
-      { bookStylesheets: stylesheets },
-    );
+    const blocks = parseChapterHtml('<p class="chapter">Chapter opener.</p><p>Next page.</p>', {
+      bookStylesheets: stylesheets,
+    });
 
     const prepared = prepareBlocks(blocks, FONT_CONFIG);
     const { pages } = layoutPages(prepared, 320, 480, LAYOUT_THEME);
@@ -135,9 +130,7 @@ describe("Book Page Break Hints", () => {
     expect(findTextPage(pages, "intro-2")).toBe(0);
     expect(findTextPage(pages, "keep")).toBe(1);
     expect(
-      pages[0]?.slices.some(
-        (slice) => slice.type === "text" && slice.blockId === "keep",
-      ),
+      pages[0]?.slices.some((slice) => slice.type === "text" && slice.blockId === "keep"),
     ).toBe(false);
   });
 

@@ -15,13 +15,7 @@ import {
   type ChipShape,
 } from "./safari-glyphs";
 
-export type SafariStepId =
-  | "page-menu"
-  | "more"
-  | "share"
-  | "view-more"
-  | "add-to-home"
-  | "add";
+export type SafariStepId = "page-menu" | "more" | "share" | "view-more" | "add-to-home" | "add";
 
 export interface SafariStep {
   id: SafariStepId;
@@ -41,9 +35,7 @@ function chip(shape: ChipShape, glyph: ReactNode) {
 const ADDRESS_BAR_CHIP = (
   <SafariChip shape="bar">
     <PageMenuGlyph className="size-4" />
-    <span className="text-[9px] whitespace-nowrap text-muted-foreground">
-      reader
-    </span>
+    <span className="text-[9px] whitespace-nowrap text-muted-foreground">reader</span>
   </SafariChip>
 );
 
@@ -141,10 +133,7 @@ export function safariSteps(traits: BrowserTraits): SafariStep[] {
 }
 
 /** One line on why: the words follow the device. */
-export function installReason(
-  platform: InstallPlatform,
-  traits: BrowserTraits,
-): string {
+export function installReason(platform: InstallPlatform, traits: BrowserTraits): string {
   if (platform === "ios-safari" || platform === "ios-other")
     return "Full screen, your library offline, and one tap from your Home Screen.";
   if (/Android/.test(traits.userAgent))

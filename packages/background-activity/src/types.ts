@@ -41,13 +41,7 @@ export interface JobProgress {
   phase: string | null;
 }
 
-export type JobFailureReason =
-  | "network"
-  | "auth"
-  | "storage"
-  | "server"
-  | "rejected"
-  | "other";
+export type JobFailureReason = "network" | "auth" | "storage" | "server" | "rejected" | "other";
 
 export interface JobFailure {
   reason: JobFailureReason;

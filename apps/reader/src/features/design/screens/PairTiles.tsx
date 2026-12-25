@@ -20,12 +20,7 @@ export function ReaderTile() {
   const [state, choose] = useFrameState("page");
   const { frame } = useStage();
   return (
-    <Tile
-      place={[5, 8, 4, 7]}
-      label="The Reader"
-      wide
-      className="flex flex-col gap-7 p-6 md:p-7"
-    >
+    <Tile place={[5, 8, 4, 7]} label="The Reader" wide className="flex flex-col gap-7 p-6 md:p-7">
       <TileHead label="The Reader">
         <Switch
           label="Reader"
@@ -56,9 +51,9 @@ export function ReaderTile() {
             One page, on each device and each paper
           </p>
           <p className="text-sm leading-[1.45] text-muted-foreground">
-            The window and the phone open the same book at the same page. The
-            phone takes the other paper of the pair, so each mark shows by day
-            and by night. Both follow the stage’s text size.
+            The window and the phone open the same book at the same page. The phone takes the other
+            paper of the pair, so each mark shows by day and by night. Both follow the stage’s text
+            size.
           </p>
         </div>
       </div>

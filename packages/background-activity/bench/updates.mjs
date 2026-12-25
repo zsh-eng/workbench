@@ -34,9 +34,7 @@ const bundle = execFileSync(
   { encoding: "utf8" },
 );
 function script(entries, mode, limit) {
-  return gzipSync(
-    "self.trial=" + JSON.stringify({ entries, mode, limit }) + ";\n" + bundle,
-  );
+  return gzipSync("self.trial=" + JSON.stringify({ entries, mode, limit }) + ";\n" + bundle);
 }
 // Installing just the common files warms the cache, including real response
 // bodies. Each sample starts in a fresh context with no HTTP cache hits.
@@ -92,9 +90,7 @@ server.on("request", (req, res) => {
   // A fixed delay per request and one shared bandwidth budget. Schedule
   // whole compressed responses in request order, not a full TCP model.
   const start = performance.now();
-  available =
-    Math.max(start + profile.delay, available) +
-    body.length / (125 * profile.mbps);
+  available = Math.max(start + profile.delay, available) + body.length / (125 * profile.mbps);
   const request = { path, start, bytes: body.length, http: req.httpVersion };
   requests.push(request);
   setTimeout(() => {
@@ -149,8 +145,7 @@ async function measure(browser, mode, limit) {
     const ms = await phase(
       "Update",
       page.evaluate(async () => {
-        if (!navigator.serviceWorker.controller)
-          throw Error("No active worker");
+        if (!navigator.serviceWorker.controller) throw Error("No active worker");
         const reg = await navigator.serviceWorker.ready;
         const begin = performance.now();
         await reg.update();
@@ -169,10 +164,7 @@ async function measure(browser, mode, limit) {
     const files = requests.filter((r) => r.path !== "/sw.js");
     assert.deepEqual(files.map((r) => r.path).sort(), expected);
     const peak = Math.max(
-      ...files.map(
-        (r) =>
-          files.filter((q) => q.start <= r.start && q.end > r.start).length,
-      ),
+      ...files.map((r) => files.filter((q) => q.start <= r.start && q.end > r.start).length),
     );
     assert(peak <= limit);
     const zero = requests[0].start;
@@ -222,8 +214,7 @@ try {
     );
     try {
       for (profile of profiles) {
-        for (const [mode, limit] of variants)
-          await measure(browser, mode, limit);
+        for (const [mode, limit] of variants) await measure(browser, mode, limit);
         variants.reverse();
       }
     } finally {

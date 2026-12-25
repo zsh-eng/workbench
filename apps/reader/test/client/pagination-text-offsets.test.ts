@@ -1,23 +1,12 @@
-import {
-  PaginationEngine,
-  type EnginePaginationEvent,
-} from "@/lib/pagination-v2/engine";
-import {
-  layoutPages,
-  parseChapterHtmlWithCanonicalText,
-  prepareBlocks,
-} from "@/lib/pagination-v2";
+import { PaginationEngine, type EnginePaginationEvent } from "@/lib/pagination-v2/engine";
+import { layoutPages, parseChapterHtmlWithCanonicalText, prepareBlocks } from "@/lib/pagination-v2";
 import {
   canonicalOffsetToContentAnchor,
   createCanonicalOffsetLocator,
 } from "@/lib/pagination-v2/engine/highlight-selection";
 import type { PaginationCommand } from "@/lib/pagination-v2/protocol";
 import { ensureHyphenPoints } from "@/lib/pagination-v2/shared/hyphenation";
-import type {
-  PaginationConfig,
-  ResolvedSpread,
-  SpreadIntent,
-} from "@/lib/pagination-v2/types";
+import type { PaginationConfig, ResolvedSpread, SpreadIntent } from "@/lib/pagination-v2/types";
 import { describe, expect, it } from "vite-plus/test";
 
 const CONFIG: PaginationConfig = {
@@ -65,8 +54,7 @@ function shownText(spread: ResolvedSpread) {
 
 function lastSpread(events: EnginePaginationEvent[]) {
   const event = events.findLast(
-    (candidate) =>
-      candidate.type === "pageContent" || candidate.type === "ready",
+    (candidate) => candidate.type === "pageContent" || candidate.type === "ready",
   );
   return event && "spread" in event ? event.spread : null;
 }
@@ -101,16 +89,10 @@ describe("canonical text offsets", () => {
         type: "locateTextOffsets",
         scope: "search",
         requestId,
-        chapters: [
-          { chapterIndex: 0, blockStarts, offsets: [{ id: "café", offset }] },
-        ],
+        chapters: [{ chapterIndex: 0, blockStarts, offsets: [{ id: "café", offset }] }],
       });
-      const located = events.find(
-        (event) => event.type === "textOffsetsLocated",
-      );
-      return located?.type === "textOffsetsLocated"
-        ? located.locations["café"]
-        : undefined;
+      const located = events.find((event) => event.type === "textOffsetsLocated");
+      return located?.type === "textOffsetsLocated" ? located.locations["café"] : undefined;
     };
 
     const before = open();
@@ -119,8 +101,7 @@ describe("canonical text offsets", () => {
     expect(shownText(before)).toContain("café");
     expect(locate(1)?.page).toBe(before.currentPage);
     expect(locate(1)?.pageInChapter).toBe(
-      before.slots.find((slot) => slot.kind === "page")?.page
-        .currentPageInChapter,
+      before.slots.find((slot) => slot.kind === "page")?.page.currentPageInChapter,
     );
 
     run(engine, {
@@ -161,9 +142,7 @@ describe("canonical text offsets", () => {
     run(engine, { type: "addChapter", chapterIndex: 1, blocks });
     const jump = events.find((event) => event.type === "pageContent");
     expect(jump?.intent).toEqual(SEARCH);
-    expect(jump && "spread" in jump && shownText(jump.spread)).toContain(
-      "café",
-    );
+    expect(jump && "spread" in jump && shownText(jump.spread)).toContain("café");
   });
 
   it("keeps a reading place inside a word that a hyphen breaks across pages", async () => {
@@ -188,13 +167,10 @@ describe("canonical text offsets", () => {
     );
     const firstLine = (page: (typeof pages)[number]) => {
       const [slice] = page.slices;
-      return slice?.type === "text"
-        ? { blockId: slice.blockId, line: slice.lines[0]! }
-        : null;
+      return slice?.type === "text" ? { blockId: slice.blockId, line: slice.lines[0]! } : null;
     };
     const page = pages.find(
-      (candidate) =>
-        (firstLine(candidate)?.line.startOffset?.graphemeIndex ?? 0) > 0,
+      (candidate) => (firstLine(candidate)?.line.startOffset?.graphemeIndex ?? 0) > 0,
     );
     const start = page && firstLine(page);
     if (!start) throw new Error("Expected a page that starts inside a word");
@@ -217,9 +193,7 @@ describe("canonical text offsets", () => {
       firstChapterBlocks: chapter.blocks,
     });
     const shown = lastSpread(events)!;
-    expect(shownText(shown).startsWith(start.line.fragments[0]!.text)).toBe(
-      true,
-    );
+    expect(shownText(shown).startsWith(start.line.fragments[0]!.text)).toBe(true);
 
     // The same place holds when the reader turns Justify off and back on.
     run(engine, { type: "updatePaginationConfig", paginationConfig: CONFIG });
@@ -242,11 +216,7 @@ describe("canonical text offsets", () => {
       preparedChapter,
       blockStarts: chapter.canonicalText.blockStarts,
     });
-    for (
-      let offset = 0;
-      offset <= chapter.canonicalText.fullText.length;
-      offset++
-    )
+    for (let offset = 0; offset <= chapter.canonicalText.fullText.length; offset++)
       expect(locate(offset)).toEqual(
         canonicalOffsetToContentAnchor({
           chapterIndex: 2,

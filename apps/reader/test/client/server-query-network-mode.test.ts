@@ -1,9 +1,5 @@
 import { useSessions } from "@/features/devices/use-sessions";
-import {
-  QueryClient,
-  QueryClientProvider,
-  onlineManager,
-} from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vite-plus/test";

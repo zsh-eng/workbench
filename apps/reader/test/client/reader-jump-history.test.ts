@@ -20,9 +20,7 @@ function visit(
 ) {
   history.record(
     anchor(name),
-    kind === "normal"
-      ? { kind: "linear", direction: "forward" }
-      : { kind: "jump", source: kind },
+    kind === "normal" ? { kind: "linear", direction: "forward" } : { kind: "jump", source: kind },
   );
 }
 function initial() {
@@ -30,10 +28,7 @@ function initial() {
   history.record(anchor("A"), { kind: "restore" });
   return history;
 }
-function travel(
-  history: ReaderJumpHistoryController,
-  direction: "back" | "forward",
-) {
+function travel(history: ReaderJumpHistoryController, direction: "back" | "forward") {
   const target = history.getReturnTarget(direction);
   if (target) history.record(target.anchor, target.intent);
 }
@@ -160,9 +155,7 @@ describe("Reader jump history", () => {
       { kind: "restore" },
       { kind: "preview", source: "scrubber" },
     ];
-    intents.forEach((intent) =>
-      history.record(anchor("different-layout"), intent),
-    );
+    intents.forEach((intent) => history.record(anchor("different-layout"), intent));
     visit(history, "A", "highlight");
     expect(history.getSnapshot()).toBe(before);
   });
@@ -193,8 +186,7 @@ describe("Reader jump history", () => {
 
   it("bounds the trail and clamps Back and Forward at its ends", () => {
     const history = initial();
-    for (let i = 0; i < READER_HISTORY_LIMIT + 5; i++)
-      visit(history, String(i), "internal-link");
+    for (let i = 0; i < READER_HISTORY_LIMIT + 5; i++) visit(history, String(i), "internal-link");
     expect(names(history)).toHaveLength(READER_HISTORY_LIMIT);
     expect(names(history)[0]).toBe("5");
     for (let i = 0; i < 100; i++) travel(history, "back");
@@ -222,11 +214,7 @@ describe("Reader jump history", () => {
   it("returns to a line from scroll mode as that line, and to a page as a page", () => {
     const history = initial();
     visit(history, "S", "search");
-    history.record(
-      anchor("Line"),
-      { kind: "linear", direction: "forward" },
-      true,
-    );
+    history.record(anchor("Line"), { kind: "linear", direction: "forward" }, true);
     visit(history, "T", "search");
     expect(history.getReturnTarget("back")?.intent).toEqual({
       kind: "history",

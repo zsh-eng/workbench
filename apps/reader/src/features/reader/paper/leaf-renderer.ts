@@ -424,12 +424,7 @@ const LEAF_UNIFORMS = [
   "uStrength",
   "uFill",
 ] as const;
-const EDGE_UNIFORMS = [
-  ...SWEEP_UNIFORMS,
-  "uThickness",
-  "uBevel",
-  "uEdge",
-] as const;
+const EDGE_UNIFORMS = [...SWEEP_UNIFORMS, "uThickness", "uBevel", "uEdge"] as const;
 const SHADE_UNIFORMS = [
   "uSize",
   "uShade",
@@ -482,9 +477,7 @@ function wrap(angle: number): number {
 }
 
 function sinc(value: number): number {
-  return Math.abs(value) < 1e-6
-    ? 1 - (value * value) / 6
-    : Math.sin(value) / value;
+  return Math.abs(value) < 1e-6 ? 1 - (value * value) / 6 : Math.sin(value) / value;
 }
 
 /**
@@ -502,18 +495,11 @@ function sinc(value: number): number {
  * cross-section. A cone scales its section about the apex, which keeps
  * those angles, so the same shade serves every ruling.
  */
-export function leafGeometry(
-  pose: LeafPose,
-  pageWidth: number,
-  height: number,
-): LeafGeometry {
+export function leafGeometry(pose: LeafPose, pageWidth: number, height: number): LeafGeometry {
   const { leaf, frame } = pose;
   const scale = frame.length / LEAF_WIDTH;
   const segment = frame.length / LEAF_NODES;
-  const first = Math.min(
-    LEAF_NODES,
-    Math.round(leaf.liftLine() / LEAF_SEGMENT),
-  );
+  const first = Math.min(LEAF_NODES, Math.round(leaf.liftLine() / LEAF_SEGMENT));
   const lift = first * segment;
   const nodes = new Float32Array(NODE_COUNT * 3);
   const rulings = new Float32Array(NODE_COUNT * 3);
@@ -547,23 +533,15 @@ export function leafGeometry(
     heading = direction;
     const cosBend = Math.cos(bend);
     const sinBend = Math.sin(bend);
-    const bentTangent = tangent.map(
-      (value, axis) => value * cosBend + normal[axis]! * sinBend,
-    );
-    normal = normal.map(
-      (value, axis) => value * cosBend - tangent[axis]! * sinBend,
-    );
+    const bentTangent = tangent.map((value, axis) => value * cosBend + normal[axis]! * sinBend);
+    normal = normal.map((value, axis) => value * cosBend - tangent[axis]! * sinBend);
     tangent = bentTangent;
     facets[index] = normal;
     for (let axis = 0; axis < 3; axis++) {
       point[axis]! += tangent[axis]! * ahead + ruling[axis]! * aside;
     }
-    const nextRuling = ruling.map(
-      (value, axis) => value * cosTurn - tangent[axis]! * sinTurn,
-    );
-    tangent = tangent.map(
-      (value, axis) => value * cosTurn + ruling[axis]! * sinTurn,
-    );
+    const nextRuling = ruling.map((value, axis) => value * cosTurn - tangent[axis]! * sinTurn);
+    tangent = tangent.map((value, axis) => value * cosTurn + ruling[axis]! * sinTurn);
     ruling = nextRuling;
     nodes.set(point, (index + 1) * 3);
     rulings.set(ruling, (index + 1) * 3);
@@ -581,24 +559,18 @@ export function leafGeometry(
   }
 
   const shadeFrom = -0.1 * frame.length;
-  const shadeTo =
-    Math.max(frame.length, pageReach(frame, pageWidth, height)) +
-    0.15 * frame.length;
+  const shadeTo = Math.max(frame.length, pageReach(frame, pageWidth, height)) + 0.15 * frame.length;
   const shade = new Uint8Array(SHADE_SAMPLES * 4);
   const keyAcross = KEY[0] * liftFlat.tx + KEY[1] * liftFlat.ty;
   const keyAngle = Math.atan2(keyAcross, KEY[2]);
   const stripX = (index: number) => leaf.x[index]! * scale;
   const stripZ = (index: number) => leaf.z[index]! * scale;
   for (let sample = 0; sample < SHADE_SAMPLES; sample++) {
-    const at =
-      shadeFrom + ((shadeTo - shadeFrom) * (sample + 0.5)) / SHADE_SAMPLES;
+    const at = shadeFrom + ((shadeTo - shadeFrom) * (sample + 0.5)) / SHADE_SAMPLES;
     let low = Infinity;
     let high = -Infinity;
     for (let index = first; index <= LEAF_NODES; index++) {
-      const angle = Math.atan2(
-        stripX(index) - at,
-        Math.max(0.5, stripZ(index)),
-      );
+      const angle = Math.atan2(stripX(index) - at, Math.max(0.5, stripZ(index)));
       low = Math.min(low, angle);
       high = Math.max(high, angle);
     }
@@ -628,8 +600,7 @@ export function leafGeometry(
       const t = (sample - before) / (after - before);
       for (const channel of [0, 1]) {
         shade[sample * 4 + channel] = Math.round(
-          shade[before * 4 + channel]! * (1 - t) +
-            shade[after * 4 + channel]! * t,
+          shade[before * 4 + channel]! * (1 - t) + shade[after * 4 + channel]! * t,
         );
       }
     }
@@ -721,23 +692,9 @@ export class LeafRenderer {
     this.edgeIndexBuffer = gl.createBuffer()!;
     this.quadBuffer = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuffer);
-    gl.bufferData(
-      gl.ARRAY_BUFFER,
-      new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]),
-      gl.STATIC_DRAW,
-    );
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
     this.shadeTexture = this.texture();
-    gl.texImage2D(
-      gl.TEXTURE_2D,
-      0,
-      gl.RGBA,
-      SHADE_SAMPLES,
-      1,
-      0,
-      gl.RGBA,
-      gl.UNSIGNED_BYTE,
-      null,
-    );
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SHADE_SAMPLES, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     this.grainTexture = this.texture();
   }
 
@@ -761,10 +718,7 @@ export class LeafRenderer {
     if (canvas.height !== bufferHeight) canvas.height = bufferHeight;
     this.width = width;
     this.height = height;
-    const rows = Math.max(
-      8,
-      Math.round((COLUMNS * height) / Math.max(1, width)),
-    );
+    const rows = Math.max(8, Math.round((COLUMNS * height) / Math.max(1, width)));
     if (rows === this.gridRows) return;
     this.gridRows = rows;
     this.buildGrid(COLUMNS, rows);
@@ -788,14 +742,7 @@ export class LeafRenderer {
         const topLeft = row * (columns + 1) + column;
         const bottomLeft = topLeft + columns + 1;
         indices.set(
-          [
-            topLeft,
-            bottomLeft,
-            topLeft + 1,
-            topLeft + 1,
-            bottomLeft,
-            bottomLeft + 1,
-          ],
+          [topLeft, bottomLeft, topLeft + 1, topLeft + 1, bottomLeft, bottomLeft + 1],
           offset,
         );
         offset += 6;
@@ -829,24 +776,13 @@ export class LeafRenderer {
       }
       for (let index = 0; index < samples.length - 1; index++) {
         const front = start + index * 2;
-        indices.push(
-          front,
-          front + 1,
-          front + 2,
-          front + 2,
-          front + 1,
-          front + 3,
-        );
+        indices.push(front, front + 1, front + 2, front + 2, front + 1, front + 3);
       }
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.edgeBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.edgeIndexBuffer);
-    gl.bufferData(
-      gl.ELEMENT_ARRAY_BUFFER,
-      new Uint16Array(indices),
-      gl.STATIC_DRAW,
-    );
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
     this.edgeIndexCount = indices.length;
   }
 
@@ -901,10 +837,7 @@ export class LeafRenderer {
   }
 
   /** The frame and fan, for the leaf and its edges alike. */
-  private setSweep(
-    at: Locations<(typeof SWEEP_UNIFORMS)[number]>,
-    geometry: LeafGeometry,
-  ): void {
+  private setSweep(at: Locations<(typeof SWEEP_UNIFORMS)[number]>, geometry: LeafGeometry): void {
     const { gl } = this;
     const { frame } = geometry;
     gl.uniform2f(at.uSize, this.width, this.height);

@@ -50,10 +50,7 @@ const entryIds = (dialog: Locator) =>
     .locator("[data-note-id]")
     .evaluateAll((rows) => rows.map((row) => row.getAttribute("data-note-id")));
 
-test("Saved quotes and reply previews use upright text", async ({
-  page,
-  localBook,
-}) => {
+test("Saved quotes and reply previews use upright text", async ({ page, localBook }) => {
   await addHighlights(page, localBook.id, 1);
   const notebook = await openNotebook(page, localBook.id);
   const passage = "Passage 0. Words kept from the page.";
@@ -80,9 +77,7 @@ test("Entries deleted in quick succession join one Undo toast, and Undo restores
 
   // Delete the last two entries via the entry action menu.
   for (const id of before.slice(-2)) {
-    await notebook
-      .locator(`[data-note-id="${id}"] article`)
-      .click({ button: "right" });
+    await notebook.locator(`[data-note-id="${id}"] article`).click({ button: "right" });
     await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
     await expect(notebook.locator(`[data-note-id="${id}"]`)).toHaveCount(0);
   }
@@ -101,9 +96,7 @@ test("Stream Notebook supports note-to-note replies, jump to parent, and Back bu
 
   const input = notebook.getByRole("textbox", { name: "Write a note" });
   await input.fill("Parent thought in stream");
-  await notebook
-    .getByRole("button", { name: "Save note", exact: true })
-    .click();
+  await notebook.getByRole("button", { name: "Save note", exact: true }).click();
   const parentRow = notebook
     .locator("[data-note-id]")
     .filter({ hasText: "Parent thought in stream" });
@@ -117,17 +110,13 @@ test("Stream Notebook supports note-to-note replies, jump to parent, and Back bu
     "Parent thought in stream",
   );
   await input.fill("Follow-up on parent thought");
-  await notebook
-    .getByRole("button", { name: "Save note", exact: true })
-    .click();
+  await notebook.getByRole("button", { name: "Save note", exact: true }).click();
 
   const replyJump = notebook.locator(`[data-reply-jump="${parentId}"]`);
   await expect(replyJump).toBeVisible();
   await expect(replyJump).toContainText("Parent thought in stream");
   await replyJump.click();
-  await expect(
-    notebook.locator(`[data-note-id="${parentId}"] article`),
-  ).toHaveClass(/ring-2/);
+  await expect(notebook.locator(`[data-note-id="${parentId}"] article`)).toHaveClass(/ring-2/);
 
   // Back button closes the pushed Stream Notebook cleanly.
   await notebook.getByRole("button", { name: "Back to book" }).click();

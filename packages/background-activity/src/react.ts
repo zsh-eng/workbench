@@ -2,18 +2,8 @@
  * React hooks over an activity manager, or anything with its
  * `subscribe`/`getSnapshot`. They work with React 18 and 19.
  */
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
-import {
-  summarizeActivity,
-  type ActivitySummary,
-  type SummaryOptions,
-} from "./summary";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { summarizeActivity, type ActivitySummary, type SummaryOptions } from "./summary";
 import type { ActivitySnapshot, Job } from "./types";
 
 export type ActivitySource = {
@@ -43,10 +33,7 @@ export function useActivity<T>(
 }
 
 /** One job by id; re-renders only when that job changes. */
-export function useJob(
-  source: ActivitySource,
-  id: string | null,
-): Job | undefined {
+export function useJob(source: ActivitySource, id: string | null): Job | undefined {
   return useActivity(source, (snapshot) =>
     id === null ? undefined : snapshot.jobs.find((job) => job.id === id),
   );
@@ -56,18 +43,12 @@ export function useJob(
  * The jobs that match, as one array that keeps its identity while the
  * matching jobs do. `match` should not change between renders.
  */
-export function useJobs(
-  source: ActivitySource,
-  match: (job: Job) => boolean,
-): readonly Job[] {
+export function useJobs(source: ActivitySource, match: (job: Job) => boolean): readonly Job[] {
   const cache = useRef<readonly Job[]>([]);
   return useActivity(source, (snapshot) => {
     const next = snapshot.jobs.filter(match);
     const previous = cache.current;
-    if (
-      next.length === previous.length &&
-      next.every((job, index) => job === previous[index])
-    )
+    if (next.length === previous.length && next.every((job, index) => job === previous[index]))
       return previous;
     cache.current = next;
     return next;

@@ -35,14 +35,12 @@ const GROUPS: { title: string; tools: DebugTool[] }[] = [
     tools: [
       {
         title: "Design",
-        description:
-          "Reader’s parts and screens: the real components on sample data.",
+        description: "Reader’s parts and screens: the real components on sample data.",
         to: "/design",
       },
       {
         title: "Design experiments",
-        description:
-          "Interactive studies for marginalia, spreads, highlights, and reading habits.",
+        description: "Interactive studies for marginalia, spreads, highlights, and reading habits.",
         to: "/debug/experiments",
       },
       {
@@ -73,8 +71,7 @@ const GROUPS: { title: string; tools: DebugTool[] }[] = [
       },
       {
         title: "Sync Lab",
-        description:
-          "Spawn isolated clients, inspect sync, and test offline changes.",
+        description: "Spawn isolated clients, inspect sync, and test offline changes.",
         to: "/debug/sync",
         reload: true,
       },
@@ -94,28 +91,20 @@ export function DebugTools() {
         <header className="mb-8">
           <div className="grid grid-cols-[2rem_1fr_2rem] items-center gap-3 md:block">
             <BackToLibrary />
-            <h1
-              className={cn(
-                "text-center text-foreground md:text-left",
-                APP_TITLE_TYPE,
-              )}
-            >
+            <h1 className={cn("text-center text-foreground md:text-left", APP_TITLE_TYPE)}>
               Debug tools
             </h1>
             <div className="size-8 md:hidden" aria-hidden="true" />
           </div>
           <p className="mt-1 text-center text-sm text-muted-foreground md:text-left">
-            Diagnostics and design studies. Turn Debug mode off in Settings to
-            hide them.
+            Diagnostics and design studies. Turn Debug mode off in Settings to hide them.
           </p>
         </header>
         {GROUPS.map((group) => {
           const tools = group.tools.filter((tool) => !(tool.reload && inLab));
           return (
             <section key={group.title} className="mb-8">
-              <h2 className={cn("mb-2 ml-1", GROUP_LABEL_TYPE)}>
-                {group.title}
-              </h2>
+              <h2 className={cn("mb-2 ml-1", GROUP_LABEL_TYPE)}>{group.title}</h2>
               <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border">
                 {tools.map((tool) => {
                   const body = (

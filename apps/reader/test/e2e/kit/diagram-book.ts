@@ -61,10 +61,7 @@ export async function diagramBook(page: Page) {
   });
 }
 
-export default async function prepare(kit: {
-  page: Page;
-  context: BrowserContext;
-}) {
+export default async function prepare(kit: { page: Page; context: BrowserContext }) {
   await signedOut(kit);
   const file = await diagramBook(kit.page);
   const book = await importAndOpenEpub(kit.page, file, "A replicated write");

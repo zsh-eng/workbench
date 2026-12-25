@@ -1,8 +1,5 @@
 export { PaginationTracer } from "./diagnostics/tracer";
-export type {
-  PaginationRunTimings,
-  PaginationTracerSnapshot,
-} from "./diagnostics/tracer";
+export type { PaginationRunTimings, PaginationTracerSnapshot } from "./diagnostics/tracer";
 export {
   resolveCanonicalRangeText,
   resolveContentAnchorRangeToHighlight,
@@ -11,18 +8,9 @@ export type { ResolvedHighlightSelection } from "./engine/highlight-selection";
 export { resolveDomEndpointToContentAnchor } from "./engine/selection-anchors";
 export type { PaginationCommand, PaginationEvent } from "./protocol";
 export { layoutPages } from "./shared/layout-pages";
-export {
-  layoutPreWrapLines,
-  layoutTextLines,
-} from "./shared/layout-text-lines";
-export {
-  measureCollapsedSpaceWidth,
-  measureSingleLineWidth,
-} from "./shared/measure";
-export {
-  parseChapterHtml,
-  parseChapterHtmlWithCanonicalText,
-} from "./shared/parse-html";
+export { layoutPreWrapLines, layoutTextLines } from "./shared/layout-text-lines";
+export { measureCollapsedSpaceWidth, measureSingleLineWidth } from "./shared/measure";
+export { parseChapterHtml, parseChapterHtmlWithCanonicalText } from "./shared/parse-html";
 export { clearPrepareCache, prepareBlocks } from "./shared/prepare-blocks";
 export {
   inferPublisherBodyFontScale,
@@ -90,7 +78,4 @@ export type {
   TextSlice,
 } from "./types";
 export { usePagination } from "./use-pagination";
-export type {
-  UsePaginationOptions,
-  UsePaginationResult,
-} from "./use-pagination";
+export type { UsePaginationOptions, UsePaginationResult } from "./use-pagination";

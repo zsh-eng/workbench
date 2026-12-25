@@ -18,12 +18,7 @@ interface CopyReaderPageDebugDumpOptions extends Omit<
 
 /** Copies the debug dump of the page in view, for Debug mode. */
 export async function copyReaderPageDebugDump(
-  {
-    spread,
-    stageSlotElement,
-    stageContentElement,
-    ...options
-  }: CopyReaderPageDebugDumpOptions,
+  { spread, stageSlotElement, stageContentElement, ...options }: CopyReaderPageDebugDumpOptions,
   toast: ReturnType<typeof useToast>["toast"],
 ): Promise<void> {
   if (!spread) {

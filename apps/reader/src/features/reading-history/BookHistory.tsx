@@ -17,10 +17,7 @@ import {
  * "The Pool of Tears". A title that is only its number stays.
  */
 export function chapterName(title: string) {
-  const name = title.replace(
-    /^\s*(?:chapter|part|book)\s+(?:\d+|[ivxlcdm]+)\s*[.:–—-]?\s*/i,
-    "",
-  );
+  const name = title.replace(/^\s*(?:chapter|part|book)\s+(?:\d+|[ivxlcdm]+)\s*[.:–—-]?\s*/i, "");
   return name || title;
 }
 
@@ -40,9 +37,7 @@ function dateOf(day: number, now: number) {
   if (ago === 1) return "Yesterday";
   return format(
     day,
-    new Date(day).getFullYear() === new Date(now).getFullYear()
-      ? "EEE d MMM"
-      : "EEE d MMM yyyy",
+    new Date(day).getFullYear() === new Date(now).getFullYear() ? "EEE d MMM" : "EEE d MMM yyyy",
   );
 }
 
@@ -102,9 +97,7 @@ function DayRow({
         )}
       />
       <span className="min-w-0">
-        <span className="block text-[14px] leading-snug">
-          {dateOf(day.day, history.now)}
-        </span>
+        <span className="block text-[14px] leading-snug">{dateOf(day.day, history.now)}</span>
         <span className={cn(SMALL, "mt-0.5 block leading-snug")}>
           {chaptersOf(history, day)}
           {pages ? (
@@ -138,9 +131,7 @@ function PauseRow({ days }: { days: number }) {
         className="absolute top-[-3px] bottom-[-5px] left-[3px] border-l border-dotted border-foreground/30"
       />
       <span />
-      <span className="text-[12px] text-muted-foreground/80">
-        {days} days away
-      </span>
+      <span className="text-[12px] text-muted-foreground/80">{days} days away</span>
     </li>
   );
 }
@@ -163,9 +154,8 @@ export function BookHistory({ history }: { history: ReadingHistory }) {
   if (!history.days.length)
     return (
       <p className="px-5 pt-1 pb-[calc(1.5rem+env(safe-area-inset-bottom))] text-[13px] leading-relaxed text-pretty text-muted-foreground">
-        <span className="text-foreground">No reading yet.</span> Each day you
-        read this book will be listed here, with its chapters, its pages and its
-        time.
+        <span className="text-foreground">No reading yet.</span> Each day you read this book will be
+        listed here, with its chapters, its pages and its time.
       </p>
     );
 
@@ -176,15 +166,11 @@ export function BookHistory({ history }: { history: ReadingHistory }) {
   // "Started today", but "Started Fri 13 Nov".
   const startedOn = dateOf(historyMidnight(history.startedAt), history.now);
   const started =
-    startedOn === "Today" || startedOn === "Yesterday"
-      ? startedOn.toLowerCase()
-      : startedOn;
+    startedOn === "Today" || startedOn === "Yesterday" ? startedOn.toLowerCase() : startedOn;
   const dayRows = (days: readonly HistoryDay[]) =>
     days.map((day) => {
       const older = history.days[history.days.indexOf(day) + 1];
-      const pause = older
-        ? Math.round((day.day - older.day) / HISTORY_DAY) - 1
-        : 0;
+      const pause = older ? Math.round((day.day - older.day) / HISTORY_DAY) - 1 : 0;
       return (
         <Fragment key={day.day}>
           <DayRow history={history} day={day} newest={day === newest} />
@@ -196,14 +182,9 @@ export function BookHistory({ history }: { history: ReadingHistory }) {
   return (
     <div className="px-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
       <p className="pt-1 text-[13px] leading-relaxed text-pretty text-muted-foreground">
-        <span className="text-foreground">
-          {formatReadingDuration(history.activeMs)}
-        </span>{" "}
+        <span className="text-foreground">{formatReadingDuration(history.activeMs)}</span>{" "}
         {timedDays ? `over ${plural(timedDays, "day")}` : "recorded"}
-        {left !== null &&
-          left >= 60_000 &&
-          `. About ${formatReadingDuration(left)} left`}
-        .
+        {left !== null && left >= 60_000 && `. About ${formatReadingDuration(left)} left`}.
       </p>
       <ol className="mt-4">
         {entries.map((entry) => {
@@ -214,10 +195,7 @@ export function BookHistory({ history }: { history: ReadingHistory }) {
           return (
             <Fragment key={month.month}>
               <li data-history-month="" className="relative pb-4">
-                <span
-                  aria-hidden="true"
-                  className={cn(LINE, shown ? "top-[5px]" : "top-[25px]")}
-                />
+                <span aria-hidden="true" className={cn(LINE, shown ? "top-[5px]" : "top-[25px]")} />
                 <button
                   type="button"
                   aria-expanded={shown}
@@ -245,9 +223,7 @@ export function BookHistory({ history }: { history: ReadingHistory }) {
                     <span className="flex items-center gap-0.5 text-[14px] leading-snug">
                       {format(
                         month.month,
-                        new Date(month.month).getFullYear() === thisYear
-                          ? "MMMM"
-                          : "MMMM yyyy",
+                        new Date(month.month).getFullYear() === thisYear ? "MMMM" : "MMMM yyyy",
                       )}
                       <ChevronRight
                         aria-hidden="true"
@@ -258,19 +234,12 @@ export function BookHistory({ history }: { history: ReadingHistory }) {
                         )}
                       />
                     </span>
-                    <span
-                      className={cn(
-                        SMALL,
-                        "mt-0.5 block leading-snug tabular-nums",
-                      )}
-                    >
+                    <span className={cn(SMALL, "mt-0.5 block leading-snug tabular-nums")}>
                       {plural(month.days.length, "day")}
                       {pages && `, ${pages}`}
                     </span>
                   </span>
-                  <span
-                    className={cn(SMALL, "pt-px font-numeric tabular-nums")}
-                  >
+                  <span className={cn(SMALL, "pt-px font-numeric tabular-nums")}>
                     {formatReadingDuration(month.activeMs)}
                   </span>
                 </button>

@@ -38,10 +38,7 @@ function samePlace(
   );
 }
 
-export function createReadingCheckpointId(
-  bookId: string,
-  deviceId: string,
-): string {
+export function createReadingCheckpointId(bookId: string, deviceId: string): string {
   return `resume:${deviceId}:${bookId}`;
 }
 
@@ -58,9 +55,7 @@ export async function getReadingCheckpointForDevice(
   bookId: string,
   deviceId: string,
 ): Promise<ReadingCheckpoint | undefined> {
-  const checkpoint = await db.readingCheckpoints.get(
-    createReadingCheckpointId(bookId, deviceId),
-  );
+  const checkpoint = await db.readingCheckpoints.get(createReadingCheckpointId(bookId, deviceId));
   return checkpoint && isNotDeleted(checkpoint) ? checkpoint : undefined;
 }
 
@@ -70,12 +65,10 @@ export async function getCurrentDeviceReadingCheckpoint(
   return getReadingCheckpointForDevice(bookId, getOrCreateDeviceId());
 }
 
-export async function getReadingCheckpointsForBook(
-  bookId: string,
-): Promise<ReadingCheckpoint[]> {
-  return (
-    await db.readingCheckpoints.where("bookId").equals(bookId).toArray()
-  ).filter(isNotDeleted);
+export async function getReadingCheckpointsForBook(bookId: string): Promise<ReadingCheckpoint[]> {
+  return (await db.readingCheckpoints.where("bookId").equals(bookId).toArray()).filter(
+    isNotDeleted,
+  );
 }
 
 /**
@@ -85,13 +78,9 @@ export async function getReadingCheckpointsForBook(
  * periodic flushes, and tab hide), so a book read on another device still
  * sorts by its most recent activity.
  */
-export async function getLatestReadingCheckpoints(): Promise<
-  Map<string, ReadingCheckpoint>
-> {
+export async function getLatestReadingCheckpoints(): Promise<Map<string, ReadingCheckpoint>> {
   // One read of the table, not a cursor (see `getAllBooks`).
-  const checkpoints = (await db.readingCheckpoints.toArray()).filter(
-    isNotDeleted,
-  );
+  const checkpoints = (await db.readingCheckpoints.toArray()).filter(isNotDeleted);
 
   const latestByBook = new Map<string, ReadingCheckpoint>();
   for (const checkpoint of checkpoints) {
@@ -107,9 +96,7 @@ export async function upsertReadingCheckpoint(
   checkpoint: Omit<ReadingCheckpoint, "id" | "movedAt">,
 ): Promise<string> {
   const id = createReadingCheckpointId(checkpoint.bookId, checkpoint.deviceId);
-  const scrollProgress = normalizeCheckpointScrollProgress(
-    checkpoint.scrollProgress,
-  );
+  const scrollProgress = normalizeCheckpointScrollProgress(checkpoint.scrollProgress);
   await db.transaction("rw", db.readingCheckpoints, async () => {
     const saved = await db.readingCheckpoints.get(id);
     const stayed =
@@ -117,9 +104,7 @@ export async function upsertReadingCheckpoint(
       isNotDeleted(saved) &&
       samePlace(saved, { ...checkpoint, scrollProgress });
     // A place saved before `movedAt` moved at its last save, or before.
-    const movedAt = stayed
-      ? (saved.movedAt ?? saved.lastRead)
-      : checkpoint.lastRead;
+    const movedAt = stayed ? (saved.movedAt ?? saved.lastRead) : checkpoint.lastRead;
     await db.readingCheckpoints.put({
       ...checkpoint,
       id,

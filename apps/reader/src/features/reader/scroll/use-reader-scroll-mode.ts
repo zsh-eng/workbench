@@ -5,14 +5,7 @@ import type {
   ResolvedSpreadWindow,
   SpreadIntent,
 } from "@/lib/pagination-v2";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { sameReaderAnchor } from "../jump-history";
 import { getSpreadContentKey } from "../spread-identity";
 import { getLeadingVisiblePage, type ReaderLocation } from "../reader-location";
@@ -153,19 +146,14 @@ const CLOSE_SWAP_WAIT_MS = 1_500;
 type SpreadPage = NonNullable<ReturnType<typeof getLeadingVisiblePage>>;
 
 function spreadPages(spread: ResolvedSpread | null): SpreadPage[] {
-  return (spread?.slots ?? []).flatMap((slot) =>
-    slot.kind === "page" ? [slot.page] : [],
-  );
+  return (spread?.slots ?? []).flatMap((slot) => (slot.kind === "page" ? [slot.page] : []));
 }
 
 /**
  * Page jumps carry the page's own anchor, a line from its middle; the column
  * opens such a jump at the page's top. Any other anchor is an exact place.
  */
-function resolveStart(
-  start: ScrollStageStart,
-  column: ChapterColumnLayout,
-): ScrollStageStart {
+function resolveStart(start: ScrollStageStart, column: ChapterColumnLayout): ScrollStageStart {
   if (start.kind !== "anchor" || start.exact) return start;
   const pageIndex = column.pageAnchors.findIndex((anchor) =>
     sameReaderAnchor(anchor, start.anchor),
@@ -183,10 +171,7 @@ function targetPage(
 ): SpreadPage | null {
   const pages = spreadPages(spread);
   return (
-    (anchor &&
-      pages.find((page) => page.chapterIndex === anchor.chapterIndex)) ||
-    pages[0] ||
-    null
+    (anchor && pages.find((page) => page.chapterIndex === anchor.chapterIndex)) || pages[0] || null
   );
 }
 
@@ -236,8 +221,7 @@ export function useReaderScrollMode({
   const generationRef = useRef(0);
   const lastSettledRef = useRef<ScrollPosition | null>(null);
   const windowing = useMemo(
-    () =>
-      new URLSearchParams(window.location.search).get("scrollWindow") !== "off",
+    () => new URLSearchParams(window.location.search).get("scrollWindow") !== "off",
     [],
   );
 
@@ -265,14 +249,11 @@ export function useReaderScrollMode({
   }, [setScrollChapter, subscribedChapter]);
 
   const stageColumn =
-    (phase.kind === "on" ||
-      phase.kind === "closing" ||
-      phase.kind === "pulling") &&
+    (phase.kind === "on" || phase.kind === "closing" || phase.kind === "pulling") &&
     column?.chapterIndex === phase.chapterIndex
       ? column
       : null;
-  const mode: ReadingMode =
-    phase.kind === "off" || phase.kind === "closing" ? "pages" : "scroll";
+  const mode: ReadingMode = phase.kind === "off" || phase.kind === "closing" ? "pages" : "scroll";
 
   const open = useCallback(
     (options: {
@@ -295,9 +276,7 @@ export function useReaderScrollMode({
         enter: options.enter ?? "keep-page",
         restoring: options.restoring ?? false,
         handoff: options.handoff ?? null,
-        excursion: options.excursion
-          ? { originPageIndex: page.currentPageInChapter - 1 }
-          : null,
+        excursion: options.excursion ? { originPageIndex: page.currentPageInChapter - 1 } : null,
       });
       return true;
     },
@@ -305,11 +284,7 @@ export function useReaderScrollMode({
   );
 
   const close = useCallback(
-    (options: {
-      velocityX?: number;
-      pageIndex?: number;
-      undoPull?: boolean;
-    }) => {
+    (options: { velocityX?: number; pageIndex?: number; undoPull?: boolean }) => {
       if (phase.kind !== "on" || !phase.entered || !stageColumn) return;
       const handle = handleRef.current;
       if (!handle) return;
@@ -318,8 +293,7 @@ export function useReaderScrollMode({
       const { pageIndex, finished } = handle.snapToPage({
         ...options,
         returningSelection: !!phase.excursion,
-        slot: (index) =>
-          spreadSlotFor(columns, firstPage === null ? null : firstPage + index),
+        slot: (index) => spreadSlotFor(columns, firstPage === null ? null : firstPage + index),
       });
       const anchor = stageColumn.pageAnchors[pageIndex];
       // The pages own the place again: the engine's move to the snapped page
@@ -347,27 +321,15 @@ export function useReaderScrollMode({
       });
       void finished.then(() =>
         setPhase((current) =>
-          current.kind === "closing"
-            ? { ...current, animationDone: true }
-            : current,
+          current.kind === "closing" ? { ...current, animationDone: true } : current,
         ),
       );
     },
-    [
-      chapterStartPages,
-      goToAnchor,
-      onLocationChange,
-      phase,
-      spread,
-      stageColumn,
-    ],
+    [chapterStartPages, goToAnchor, onLocationChange, phase, spread, stageColumn],
   );
 
   const setMode = useCallback(
-    (
-      next: ReadingMode,
-      options: { velocityX?: number; undoPull?: boolean } = {},
-    ) => {
+    (next: ReadingMode, options: { velocityX?: number; undoPull?: boolean } = {}) => {
       // Without Scroll as a layout, only a visit's column returns to pages.
       if (!layoutEnabled && next === "scroll") return;
       if (layoutEnabled) setReadingModePreference(next);
@@ -421,16 +383,7 @@ export function useReaderScrollMode({
       enter: "fade-all",
       restoring: true,
     });
-  }, [
-    bookId,
-    layoutEnabled,
-    open,
-    phase.kind,
-    preferredMode,
-    ready,
-    spread,
-    spreadWindow,
-  ]);
+  }, [bookId, layoutEnabled, open, phase.kind, preferredMode, ready, spread, spreadWindow]);
 
   // The column arrived: show the stage.
   useEffect(() => {
@@ -494,9 +447,7 @@ export function useReaderScrollMode({
     }
     const timer = window.setTimeout(() => {
       setPhase((current) =>
-        current.kind === "closing" &&
-        current.generation === phase.generation &&
-        !current.swapping
+        current.kind === "closing" && current.generation === phase.generation && !current.swapping
           ? { ...current, swapping: true }
           : current,
       );
@@ -514,9 +465,7 @@ export function useReaderScrollMode({
       frame = requestAnimationFrame(() => {
         if (fade) {
           setPhase((current) =>
-            current.kind === "closing"
-              ? { ...current, leaving: true }
-              : current,
+            current.kind === "closing" ? { ...current, leaving: true } : current,
           );
           return;
         }
@@ -624,19 +573,13 @@ export function useReaderScrollMode({
         (!previous?.topAnchor ||
           !next.topAnchor ||
           !sameReaderAnchor(previous.topAnchor, next.topAnchor));
-      const direction =
-        previous && previous.pageIndex > next.pageIndex
-          ? "backward"
-          : "forward";
+      const direction = previous && previous.pageIndex > next.pageIndex ? "backward" : "forward";
       // A visit returns to pages, so it leaves no place to reopen at.
       if (moved && bookId && next.topAnchor && !phase.excursion) {
         saveScrollPlace(bookId, next.topAnchor);
       }
       onLocationChange(
-        toLocation(
-          next,
-          moved ? { kind: "linear", direction } : { kind: "replace" },
-        ),
+        toLocation(next, moved ? { kind: "linear", direction } : { kind: "replace" }),
       );
     },
     [bookId, onLocationChange, phase, toLocation],
@@ -644,16 +587,12 @@ export function useReaderScrollMode({
 
   const onEntered = useCallback(() => {
     setPhase((current) =>
-      current.kind === "on"
-        ? { ...current, entered: true, restoring: false }
-        : current,
+      current.kind === "on" ? { ...current, entered: true, restoring: false } : current,
     );
   }, []);
 
   const finishSelection = useCallback(() => {
-    setPhase((current) =>
-      current.kind === "on" ? { ...current, handoff: null } : current,
-    );
+    setPhase((current) => (current.kind === "on" ? { ...current, handoff: null } : current));
     onSelectionHandedOver?.();
   }, [onSelectionHandedOver]);
 
@@ -692,8 +631,7 @@ export function useReaderScrollMode({
     };
     document.addEventListener("selectionchange", onSelectionChange);
     onSelectionChange();
-    return () =>
-      document.removeEventListener("selectionchange", onSelectionChange);
+    return () => document.removeEventListener("selectionchange", onSelectionChange);
   }, [excursion]);
 
   /**
@@ -747,9 +685,7 @@ export function useReaderScrollMode({
         handle.setPullOffset(offset);
         void handle.finishPull(commit).then(() => {
           if (!commit) {
-            setPhase((current) =>
-              current.kind === "pulling" ? { kind: "off" } : current,
-            );
+            setPhase((current) => (current.kind === "pulling" ? { kind: "off" } : current));
             return;
           }
           setReadingModePreference("scroll");
@@ -794,9 +730,7 @@ export function useReaderScrollMode({
     return {
       index: nextIndex,
       title: entry.title,
-      readingTime: text
-        ? formatMinutes(countChapterWords(text) / READING_WORDS_PER_MINUTE)
-        : null,
+      readingTime: text ? formatMinutes(countChapterWords(text) / READING_WORDS_PER_MINUTE) : null,
     };
   }, [chapterAccess, chapterEntries, stageColumn]);
 
@@ -804,20 +738,13 @@ export function useReaderScrollMode({
   // it even while the paged spread is still mounted underneath.
   const selectable = phase.kind === "on";
   const selectionSpread = useMemo(
-    () =>
-      stageColumn && selectable
-        ? buildColumnSelectionSpread(stageColumn)
-        : null,
+    () => (stageColumn && selectable ? buildColumnSelectionSpread(stageColumn) : null),
     [selectable, stageColumn],
   );
   const viewSpread = useMemo(
     () =>
       stageColumn && selectable && position
-        ? buildColumnViewSpread(
-            stageColumn,
-            position.topAnchor,
-            position.firstVisiblePage,
-          )
+        ? buildColumnViewSpread(stageColumn, position.topAnchor, position.firstVisiblePage)
         : null,
     [position, selectable, stageColumn],
   );
@@ -842,8 +769,7 @@ export function useReaderScrollMode({
             ((1 - position.progress) * chapterWords) / READING_WORDS_PER_MINUTE,
           )} left`;
 
-  const stageVisible =
-    phase.kind === "on" || phase.kind === "closing" || phase.kind === "pulling";
+  const stageVisible = phase.kind === "on" || phase.kind === "closing" || phase.kind === "pulling";
   const stageStart: ScrollStageStart | null =
     phase.kind === "on"
       ? phase.start
@@ -851,18 +777,11 @@ export function useReaderScrollMode({
         ? { kind: "page", pageIndex: phase.pageIndex }
         : null;
   const stageEnter: ScrollStageEnter =
-    phase.kind === "on"
-      ? phase.enter
-      : phase.kind === "pulling"
-        ? "pull"
-        : "keep-page";
+    phase.kind === "on" ? phase.enter : phase.kind === "pulling" ? "pull" : "keep-page";
   const previewing =
     phase.kind === "on" &&
     spread?.intent.kind === "preview" &&
-    !(
-      phase.entrySpread &&
-      getSpreadContentKey(spread) === getSpreadContentKey(phase.entrySpread)
-    );
+    !(phase.entrySpread && getSpreadContentKey(spread) === getSpreadContentKey(phase.entrySpread));
   const stageGeneration =
     phase.kind === "on" || phase.kind === "closing" || phase.kind === "pulling"
       ? phase.generation
@@ -870,8 +789,7 @@ export function useReaderScrollMode({
 
   return {
     mode,
-    pulledToScroll:
-      phase.kind === "on" && phase.enter === "pull" && phase.entered,
+    pulledToScroll: phase.kind === "on" && phase.enter === "pull" && phase.entered,
     /** The saved layout choice, for the settings switch. */
     preferredMode: layoutEnabled ? preferredMode : ("pages" as const),
     setMode,
@@ -885,17 +803,13 @@ export function useReaderScrollMode({
       phase.kind === "off" ||
       phase.kind === "opening" ||
       phase.kind === "pulling" ||
-      (phase.kind === "on" &&
-        (!phase.entered || previewing || phase.pending !== null)) ||
+      (phase.kind === "on" && (!phase.entered || previewing || phase.pending !== null)) ||
       (phase.kind === "closing" && phase.swapping),
     /** The spread draws above the column: a scrubber preview or a jump. */
     spreadAboveStage:
-      phase.kind === "on" &&
-      phase.entered &&
-      (previewing || phase.pending !== null),
+      phase.kind === "on" && phase.entered && (previewing || phase.pending !== null),
     /** Reopening in scroll mode hides the page until the column shows. */
-    hideSpreadStage:
-      (phase.kind === "opening" || phase.kind === "on") && phase.restoring,
+    hideSpreadStage: (phase.kind === "opening" || phase.kind === "on") && phase.restoring,
     /** Gestures follow the visible stage; a pull stays with the pages. */
     scrollGestures: phase.kind === "on" || phase.kind === "closing",
     stage:
@@ -931,22 +845,17 @@ export function useReaderScrollMode({
             onEntered,
             onPageChange,
             onPositionSettled,
-            onSwipeToPages: (velocityX: number) =>
-              setMode("pages", { velocityX }),
+            onSwipeToPages: (velocityX: number) => setMode("pages", { velocityX }),
             leaving: phase.kind === "closing" && phase.leaving,
           }
         : null,
     /** Remounts the stage for each chapter and each entry into scroll. */
-    stageKey: stageColumn
-      ? `${stageColumn.chapterIndex}:${stageGeneration}`
-      : "none",
+    stageKey: stageColumn ? `${stageColumn.chapterIndex}:${stageGeneration}` : "none",
     selectionSpread,
     /** What the view shows, for capturing a note's page target. */
     viewSpread,
     visiblePages,
-    annotationContainerRef: selectionSpread
-      ? scrollContentRef
-      : stageContentRef,
+    annotationContainerRef: selectionSpread ? scrollContentRef : stageContentRef,
     /** Changes when the scroll view mounts other rows. */
     renderedRows,
     progressLabel,
@@ -960,8 +869,7 @@ export function useReaderScrollMode({
     selectionVisit: "excursion" in phase && !!phase.excursion,
     handingOver: "handoff" in phase && !!phase.handoff,
     /** The selection has settled and the column can return to pages. */
-    canEndExcursion:
-      !!excursion && phase.kind === "on" && phase.entered && !phase.handoff,
+    canEndExcursion: !!excursion && phase.kind === "on" && phase.entered && !phase.handoff,
     endExcursion,
   };
 }

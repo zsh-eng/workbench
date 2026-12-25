@@ -6,34 +6,19 @@ import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
-function ContextMenu({
-  ...props
-}: ContextMenuPrimitive.Root.Props) {
+function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
 }
 
-function ContextMenuTrigger({
-  ...props
-}: ContextMenuPrimitive.Trigger.Props) {
-  return (
-    <ContextMenuPrimitive.Trigger
-      data-slot="context-menu-trigger"
-      {...props}
-    />
-  );
+function ContextMenuTrigger({ ...props }: ContextMenuPrimitive.Trigger.Props) {
+  return <ContextMenuPrimitive.Trigger data-slot="context-menu-trigger" {...props} />;
 }
 
-function ContextMenuGroup({
-  ...props
-}: React.ComponentProps<typeof ContextMenuPrimitive.Group>) {
-  return (
-    <ContextMenuPrimitive.Group data-slot="context-menu-group" {...props} />
-  );
+function ContextMenuGroup({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Group>) {
+  return <ContextMenuPrimitive.Group data-slot="context-menu-group" {...props} />;
 }
 
-function ContextMenuPortal({
-  ...props
-}: React.ComponentProps<typeof ContextMenuPrimitive.Portal>) {
+function ContextMenuPortal({ ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Portal>) {
   return (
     <ContextMenuPrimitive.Portal
       data-slot="context-menu-portal"
@@ -44,21 +29,14 @@ function ContextMenuPortal({
   );
 }
 
-function ContextMenuSub({
-  ...props
-}: ContextMenuPrimitive.SubmenuRoot.Props) {
+function ContextMenuSub({ ...props }: ContextMenuPrimitive.SubmenuRoot.Props) {
   return <ContextMenuPrimitive.SubmenuRoot data-slot="context-menu-sub" {...props} />;
 }
 
 function ContextMenuRadioGroup({
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.RadioGroup>) {
-  return (
-    <ContextMenuPrimitive.RadioGroup
-      data-slot="context-menu-radio-group"
-      {...props}
-    />
-  );
+  return <ContextMenuPrimitive.RadioGroup data-slot="context-menu-radio-group" {...props} />;
 }
 
 function ContextMenuSubTrigger({
@@ -85,39 +63,33 @@ function ContextMenuSubTrigger({
   );
 }
 
-function ContextMenuSubContent({
-  className,
-  ...props
-}: ContextMenuPrimitive.Popup.Props) {
+function ContextMenuSubContent({ className, ...props }: ContextMenuPrimitive.Popup.Props) {
   return (
     <ContextMenuPrimitive.Positioner>
-    <ContextMenuPrimitive.Popup
-      data-slot="context-menu-sub-content"
-      className={cn(
-        "bg-popover text-popover-foreground transition-[opacity,transform,filter] duration-150 ease-out data-[ending-style]:opacity-0 data-[ending-style]:[transform:scale(0.98)] data-[ending-style]:blur-[4px] motion-reduce:transition-none z-50 min-w-[8rem] origin-(--transform-origin) overflow-hidden rounded-[calc(var(--radius-sm)+5px)] border p-1 shadow-lg",
-        className,
-      )}
-      {...props}
-    />
-    </ContextMenuPrimitive.Positioner>
-  );
-}
-
-function ContextMenuContent({
-  className,
-  ...props
-}: ContextMenuPrimitive.Popup.Props) {
-  return (
-    <ContextMenuPortal>
-      <ContextMenuPrimitive.Positioner className="z-50">
       <ContextMenuPrimitive.Popup
-        data-slot="context-menu-content"
+        data-slot="context-menu-sub-content"
         className={cn(
-          "bg-popover text-popover-foreground transition-[opacity,transform,filter] duration-150 ease-out data-[ending-style]:opacity-0 data-[ending-style]:[transform:scale(0.98)] data-[ending-style]:blur-[4px] motion-reduce:transition-none z-50 max-h-(--available-height) min-w-[8rem] origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-[calc(var(--radius-sm)+5px)] border p-1 shadow-md",
+          "bg-popover text-popover-foreground transition-[opacity,transform,filter] duration-150 ease-out data-[ending-style]:opacity-0 data-[ending-style]:[transform:scale(0.98)] data-[ending-style]:blur-[4px] motion-reduce:transition-none z-50 min-w-[8rem] origin-(--transform-origin) overflow-hidden rounded-[calc(var(--radius-sm)+5px)] border p-1 shadow-lg",
           className,
         )}
         {...props}
       />
+    </ContextMenuPrimitive.Positioner>
+  );
+}
+
+function ContextMenuContent({ className, ...props }: ContextMenuPrimitive.Popup.Props) {
+  return (
+    <ContextMenuPortal>
+      <ContextMenuPrimitive.Positioner className="z-50">
+        <ContextMenuPrimitive.Popup
+          data-slot="context-menu-content"
+          className={cn(
+            "bg-popover text-popover-foreground transition-[opacity,transform,filter] duration-150 ease-out data-[ending-style]:opacity-0 data-[ending-style]:[transform:scale(0.98)] data-[ending-style]:blur-[4px] motion-reduce:transition-none z-50 max-h-(--available-height) min-w-[8rem] origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-[calc(var(--radius-sm)+5px)] border p-1 shadow-md",
+            className,
+          )}
+          {...props}
+        />
       </ContextMenuPrimitive.Positioner>
     </ContextMenuPortal>
   );
@@ -207,10 +179,7 @@ function ContextMenuLabel({
     <ContextMenuPrimitive.GroupLabel
       data-slot="context-menu-label"
       data-inset={inset}
-      className={cn(
-        "text-foreground px-2 py-1.5 text-sm font-medium data-[inset]:pl-8",
-        className,
-      )}
+      className={cn("text-foreground px-2 py-1.5 text-sm font-medium data-[inset]:pl-8", className)}
       {...props}
     />
   );
@@ -229,17 +198,11 @@ function ContextMenuSeparator({
   );
 }
 
-function ContextMenuShortcut({
-  className,
-  ...props
-}: React.ComponentProps<"span">) {
+function ContextMenuShortcut({ className, ...props }: React.ComponentProps<"span">) {
   return (
     <span
       data-slot="context-menu-shortcut"
-      className={cn(
-        "text-muted-foreground ml-auto text-xs tracking-widest",
-        className,
-      )}
+      className={cn("text-muted-foreground ml-auto text-xs tracking-widest", className)}
       {...props}
     />
   );

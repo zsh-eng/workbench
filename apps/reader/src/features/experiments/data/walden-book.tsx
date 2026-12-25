@@ -8,15 +8,14 @@
  * pages that exist.
  */
 import { cn } from "@/lib/utils";
-import {
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { StudioInk } from "./sample-library";
-import { MOBY_DICK_CHAPTER, SELF_RELIANCE_CHAPTER, WALDEN_CHAPTER, type SampleChapter } from "./sample-texts";
+import {
+  MOBY_DICK_CHAPTER,
+  SELF_RELIANCE_CHAPTER,
+  WALDEN_CHAPTER,
+  type SampleChapter,
+} from "./sample-texts";
 import { inkWash, useElementSize } from "../primitives";
 
 export interface EdgeChapter {
@@ -74,7 +73,10 @@ export function roman(value: number): string {
   return result;
 }
 
-function outline(entries: readonly (readonly [string, number])[], numerals: "roman" | "arabic"): EdgeChapter[] {
+function outline(
+  entries: readonly (readonly [string, number])[],
+  numerals: "roman" | "arabic",
+): EdgeChapter[] {
   return entries.map(([title, page], index) => ({
     index,
     numeral: numerals === "roman" ? roman(index + 1) : String(index + 1),
@@ -130,29 +132,152 @@ export const WALDEN: BookModel = {
     "roman",
   ),
   highlights: seedHighlights("w", [
-    { chapter: 0, page: 8, color: "magenta", daysAgo: 410, text: "The mass of men lead lives of quiet desperation." },
-    { chapter: 0, page: 12, color: "yellow", daysAgo: 409, text: "Most of the luxuries, and many of the so-called comforts of life, are not only not indispensable, but positive hindrances to the elevation of mankind." },
-    { chapter: 0, page: 23, color: "green", daysAgo: 404, text: "I say, beware of all enterprises that require new clothes, and not rather a new wearer of clothes.", note: "Still true of software." },
-    { chapter: 1, color: "yellow", daysAgo: 2, text: "Renew thyself completely each day; do it again, and again, and forever again.", note: "Tching-thang’s bathing tub. Pin it above the desk." },
+    {
+      chapter: 0,
+      page: 8,
+      color: "magenta",
+      daysAgo: 410,
+      text: "The mass of men lead lives of quiet desperation.",
+    },
+    {
+      chapter: 0,
+      page: 12,
+      color: "yellow",
+      daysAgo: 409,
+      text: "Most of the luxuries, and many of the so-called comforts of life, are not only not indispensable, but positive hindrances to the elevation of mankind.",
+    },
+    {
+      chapter: 0,
+      page: 23,
+      color: "green",
+      daysAgo: 404,
+      text: "I say, beware of all enterprises that require new clothes, and not rather a new wearer of clothes.",
+      note: "Still true of software.",
+    },
+    {
+      chapter: 1,
+      color: "yellow",
+      daysAgo: 2,
+      text: "Renew thyself completely each day; do it again, and again, and forever again.",
+      note: "Tching-thang’s bathing tub. Pin it above the desk.",
+    },
     { chapter: 1, color: "green", daysAgo: 2, text: "To be awake is to be alive." },
-    { chapter: 1, color: "yellow", daysAgo: 2, text: "To affect the quality of the day, that is the highest of arts.", note: "The whole book in one line." },
-    { chapter: 1, color: "blue", daysAgo: 1, text: "I went to the woods because I wished to live deliberately,", note: "Everyone quotes this sentence. The rest of the paragraph is better." },
+    {
+      chapter: 1,
+      color: "yellow",
+      daysAgo: 2,
+      text: "To affect the quality of the day, that is the highest of arts.",
+      note: "The whole book in one line.",
+    },
+    {
+      chapter: 1,
+      color: "blue",
+      daysAgo: 1,
+      text: "I went to the woods because I wished to live deliberately,",
+      note: "Everyone quotes this sentence. The rest of the paragraph is better.",
+    },
     { chapter: 1, color: "magenta", daysAgo: 1, text: "Our life is frittered away by detail." },
     { chapter: 1, color: "green", daysAgo: 1, text: "Simplicity, simplicity, simplicity!" },
-    { chapter: 1, color: "blue", daysAgo: 0, text: "Time is but the stream I go a-fishing in.", note: "Compare Heraclitus, and the river you cannot step in twice." },
-    { chapter: 1, color: "magenta", daysAgo: 0, text: "The intellect is a cleaver; it discerns and rifts its way into the secret of things." },
-    { chapter: 2, page: 101, color: "blue", daysAgo: 380, text: "How many a man has dated a new era in his life from the reading of a book." },
-    { chapter: 2, page: 103, color: "yellow", daysAgo: 380, text: "A written word is the choicest of relics." },
-    { chapter: 3, page: 111, color: "blue", daysAgo: 372, text: "I love a broad margin to my life.", note: "The best argument for slow mornings." },
-    { chapter: 4, page: 135, color: "magenta", daysAgo: 366, text: "I never found the companion that was so companionable as solitude." },
-    { chapter: 5, page: 140, color: "green", daysAgo: 360, text: "I had three chairs in my house; one for solitude, two for friendship, three for society." },
-    { chapter: 8, page: 186, color: "blue", daysAgo: 341, text: "A lake is the landscape’s most beautiful and expressive feature. It is earth’s eye; looking into which the beholder measures the depth of his own nature." },
-    { chapter: 10, page: 209, color: "yellow", daysAgo: 333, text: "Every man is the builder of a temple, called his body, to the god he worships, after a style purely his own." },
-    { chapter: 15, page: 269, color: "green", daysAgo: 312, text: "Heaven is under our feet as well as over our heads." },
-    { chapter: 16, page: 298, color: "green", daysAgo: 305, text: "We need the tonic of wildness.", note: "Read in March. Went for a walk straight after." },
-    { chapter: 17, page: 323, color: "yellow", daysAgo: 300, text: "If one advances confidently in the direction of his dreams, and endeavors to live the life which he has imagined, he will meet with a success unexpected in common hours." },
-    { chapter: 17, page: 326, color: "magenta", daysAgo: 300, text: "If a man does not keep pace with his companions, perhaps it is because he hears a different drummer." },
-    { chapter: 17, page: 333, color: "yellow", daysAgo: 299, text: "The sun is but a morning star.", note: "The last line. Read it last." },
+    {
+      chapter: 1,
+      color: "blue",
+      daysAgo: 0,
+      text: "Time is but the stream I go a-fishing in.",
+      note: "Compare Heraclitus, and the river you cannot step in twice.",
+    },
+    {
+      chapter: 1,
+      color: "magenta",
+      daysAgo: 0,
+      text: "The intellect is a cleaver; it discerns and rifts its way into the secret of things.",
+    },
+    {
+      chapter: 2,
+      page: 101,
+      color: "blue",
+      daysAgo: 380,
+      text: "How many a man has dated a new era in his life from the reading of a book.",
+    },
+    {
+      chapter: 2,
+      page: 103,
+      color: "yellow",
+      daysAgo: 380,
+      text: "A written word is the choicest of relics.",
+    },
+    {
+      chapter: 3,
+      page: 111,
+      color: "blue",
+      daysAgo: 372,
+      text: "I love a broad margin to my life.",
+      note: "The best argument for slow mornings.",
+    },
+    {
+      chapter: 4,
+      page: 135,
+      color: "magenta",
+      daysAgo: 366,
+      text: "I never found the companion that was so companionable as solitude.",
+    },
+    {
+      chapter: 5,
+      page: 140,
+      color: "green",
+      daysAgo: 360,
+      text: "I had three chairs in my house; one for solitude, two for friendship, three for society.",
+    },
+    {
+      chapter: 8,
+      page: 186,
+      color: "blue",
+      daysAgo: 341,
+      text: "A lake is the landscape’s most beautiful and expressive feature. It is earth’s eye; looking into which the beholder measures the depth of his own nature.",
+    },
+    {
+      chapter: 10,
+      page: 209,
+      color: "yellow",
+      daysAgo: 333,
+      text: "Every man is the builder of a temple, called his body, to the god he worships, after a style purely his own.",
+    },
+    {
+      chapter: 15,
+      page: 269,
+      color: "green",
+      daysAgo: 312,
+      text: "Heaven is under our feet as well as over our heads.",
+    },
+    {
+      chapter: 16,
+      page: 298,
+      color: "green",
+      daysAgo: 305,
+      text: "We need the tonic of wildness.",
+      note: "Read in March. Went for a walk straight after.",
+    },
+    {
+      chapter: 17,
+      page: 323,
+      color: "yellow",
+      daysAgo: 300,
+      text: "If one advances confidently in the direction of his dreams, and endeavors to live the life which he has imagined, he will meet with a success unexpected in common hours.",
+    },
+    {
+      chapter: 17,
+      page: 326,
+      color: "magenta",
+      daysAgo: 300,
+      text: "If a man does not keep pace with his companions, perhaps it is because he hears a different drummer.",
+    },
+    {
+      chapter: 17,
+      page: 333,
+      color: "yellow",
+      daysAgo: 299,
+      text: "The sun is but a morning star.",
+      note: "The last line. Read it last.",
+    },
   ]),
 };
 
@@ -191,11 +316,33 @@ export const MOBY_DICK: BookModel = {
     "arabic",
   ),
   highlights: seedHighlights("m", [
-    { chapter: 0, color: "yellow", daysAgo: 50, text: "It is a way I have of driving off the spleen and regulating the circulation." },
-    { chapter: 0, color: "green", daysAgo: 49, text: "whenever it is a damp, drizzly November in my soul;", note: "The best description of a bad week." },
+    {
+      chapter: 0,
+      color: "yellow",
+      daysAgo: 50,
+      text: "It is a way I have of driving off the spleen and regulating the circulation.",
+    },
+    {
+      chapter: 0,
+      color: "green",
+      daysAgo: 49,
+      text: "whenever it is a damp, drizzly November in my soul;",
+      note: "The best description of a bad week.",
+    },
     { chapter: 0, color: "blue", daysAgo: 48, text: "meditation and water are wedded for ever." },
-    { chapter: 0, color: "magenta", daysAgo: 47, text: "It is the image of the ungraspable phantom of life; and this is the key to it all." },
-    { chapter: 2, page: 24, color: "yellow", daysAgo: 44, text: "Better sleep with a sober cannibal than a drunken Christian." },
+    {
+      chapter: 0,
+      color: "magenta",
+      daysAgo: 47,
+      text: "It is the image of the ungraspable phantom of life; and this is the key to it all.",
+    },
+    {
+      chapter: 2,
+      page: 24,
+      color: "yellow",
+      daysAgo: 44,
+      text: "Better sleep with a sober cannibal than a drunken Christian.",
+    },
   ]),
 };
 
@@ -226,10 +373,26 @@ export const ESSAYS: BookModel = {
     "roman",
   ),
   highlights: seedHighlights("e", [
-    { chapter: 1, color: "green", daysAgo: 13, text: "To believe your own thought, to believe that what is true for you in your private heart is true for all men,—that is genius." },
+    {
+      chapter: 1,
+      color: "green",
+      daysAgo: 13,
+      text: "To believe your own thought, to believe that what is true for you in your private heart is true for all men,—that is genius.",
+    },
     { chapter: 1, color: "magenta", daysAgo: 13, text: "imitation is suicide" },
-    { chapter: 1, color: "yellow", daysAgo: 12, text: "Trust thyself: every heart vibrates to that iron string.", note: "Pinned on the fridge." },
-    { chapter: 1, color: "blue", daysAgo: 12, text: "A foolish consistency is the hobgoblin of little minds," },
+    {
+      chapter: 1,
+      color: "yellow",
+      daysAgo: 12,
+      text: "Trust thyself: every heart vibrates to that iron string.",
+      note: "Pinned on the fridge.",
+    },
+    {
+      chapter: 1,
+      color: "blue",
+      daysAgo: 12,
+      text: "A foolish consistency is the hobgoblin of little minds,",
+    },
     { chapter: 1, color: "green", daysAgo: 11, text: "To be great is to be misunderstood." },
   ]),
 };
@@ -271,7 +434,9 @@ export function initialLayout(book: BookModel = WALDEN): BookLayout {
         .filter((highlight) => highlight.page === null)
         .map((highlight, index) => [highlight.id, book.textStart + Math.floor(index / 2)]),
     ),
-    paragraphPages: book.text.paragraphs.map((_, index) => book.textStart + Math.floor(index / 1.4)),
+    paragraphPages: book.text.paragraphs.map(
+      (_, index) => book.textStart + Math.floor(index / 1.4),
+    ),
   };
 }
 
@@ -286,20 +451,30 @@ export function sameLayout(a: BookLayout, b: BookLayout): boolean {
   );
 }
 
-export function pageOfHighlight(highlight: EdgeHighlight, layout: BookLayout, book: BookModel = WALDEN): number {
+export function pageOfHighlight(
+  highlight: EdgeHighlight,
+  layout: BookLayout,
+  book: BookModel = WALDEN,
+): number {
   return highlight.page ?? layout.highlightPages[highlight.id] ?? book.textStart;
 }
 
 /** Pages that have something to show, in order. */
 export function availablePages(layout: BookLayout, book: BookModel = WALDEN): number[] {
   const pages = new Set<number>();
-  for (const chapter of book.chapters) if (chapter.index !== book.textChapter) pages.add(chapter.page);
+  for (const chapter of book.chapters)
+    if (chapter.index !== book.textChapter) pages.add(chapter.page);
   for (let index = 0; index < layout.textPages; index += 1) pages.add(book.textStart + index);
   for (const highlight of book.highlights) if (highlight.page !== null) pages.add(highlight.page);
   return [...pages].sort((a, b) => a - b);
 }
 
-export function stepPage(page: number, direction: 1 | -1, layout: BookLayout, book: BookModel = WALDEN): number {
+export function stepPage(
+  page: number,
+  direction: 1 | -1,
+  layout: BookLayout,
+  book: BookModel = WALDEN,
+): number {
   const pages = availablePages(layout, book);
   if (direction > 0) return pages.find((candidate) => candidate > page) ?? page;
   return [...pages].reverse().find((candidate) => candidate < page) ?? page;
@@ -314,7 +489,12 @@ export function clampTextPage(page: number, layout: BookLayout, book: BookModel 
 }
 
 /** Keeps the same place in the sample chapter when its text reflows. */
-export function remapTextPage(page: number, previous: BookLayout, next: BookLayout, book: BookModel = WALDEN): number {
+export function remapTextPage(
+  page: number,
+  previous: BookLayout,
+  next: BookLayout,
+  book: BookModel = WALDEN,
+): number {
   if (chapterOfPage(page, book) !== book.textChapter) return page;
   const column = page - book.textStart;
   if (previous.textPages <= 1) return book.textStart + Math.min(column, next.textPages - 1);

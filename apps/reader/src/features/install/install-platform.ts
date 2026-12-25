@@ -27,23 +27,15 @@ export interface BrowserTraits {
 const IOS_NOT_SAFARI =
   /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|YaBrowser|DuckDuckGo|GSA\/|FBAN|FBAV|Instagram|Line\/|Twitter|LinkedInApp|Snapchat|Pinterest|MicroMessenger|WhatsApp/;
 
-export function installPlatform({
-  userAgent,
-  maxTouchPoints,
-}: BrowserTraits): InstallPlatform {
+export function installPlatform({ userAgent, maxTouchPoints }: BrowserTraits): InstallPlatform {
   if (isIos({ userAgent, maxTouchPoints })) {
     // In-app browsers leave out Safari's Version token.
     const safari = /Version\/[\d.]+.*Safari\//.test(userAgent);
-    return safari && !IOS_NOT_SAFARI.test(userAgent)
-      ? "ios-safari"
-      : "ios-other";
+    return safari && !IOS_NOT_SAFARI.test(userAgent) ? "ios-safari" : "ios-other";
   }
   if (/Firefox\//.test(userAgent)) return "other";
   if (/Chrome\/|Chromium\/|Edg\//.test(userAgent)) return "chromium";
-  if (
-    /Macintosh/.test(userAgent) &&
-    /Version\/[\d.]+.*Safari\//.test(userAgent)
-  )
+  if (/Macintosh/.test(userAgent) && /Version\/[\d.]+.*Safari\//.test(userAgent))
     return "mac-safari";
   return "other";
 }
@@ -56,10 +48,7 @@ export function isIos({ userAgent, maxTouchPoints }: BrowserTraits): boolean {
 
 /** iPad Safari keeps Share in its toolbar; iPhone Safari hides it in a menu. */
 export function isIpad({ userAgent, maxTouchPoints }: BrowserTraits): boolean {
-  return (
-    /iPad/.test(userAgent) ||
-    (/Macintosh/.test(userAgent) && maxTouchPoints > 1)
-  );
+  return /iPad/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1);
 }
 
 /**

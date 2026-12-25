@@ -14,23 +14,15 @@ export function selectLastLine(page: Page, through?: string) {
   return selectEdge(page, "end", through);
 }
 
-export async function selectEdge(
-  page: Page,
-  edge: "start" | "end",
-  through?: string,
-) {
+export async function selectEdge(page: Page, edge: "start" | "end", through?: string) {
   const text = await page
-    .locator(
-      '[data-reader-spread-layer="current"] p[data-reader-block-id] > span',
-    )
+    .locator('[data-reader-spread-layer="current"] p[data-reader-block-id] > span')
     .nth(edge === "start" ? 0 : -1)
     .evaluate((line, through) => {
       const range = document.createRange();
       range.selectNodeContents(line);
       if (through) {
-        const node = document
-          .createTreeWalker(line, NodeFilter.SHOW_TEXT)
-          .nextNode();
+        const node = document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode();
         if (!node?.textContent?.startsWith(through))
           throw new Error(
             `Expected the last line to start with ${through}, got ${line.textContent}`,
@@ -42,12 +34,8 @@ export async function selectEdge(
       selection.addRange(range);
       return selection.toString();
     }, through);
-  await expect
-    .poll(() => page.evaluate(() => getSelection()?.toString()))
-    .toBe(text);
-  await page.evaluate(() =>
-    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })),
-  );
+  await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe(text);
+  await page.evaluate(() => document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
   await expect(page.locator(`[data-selection-edge=${edge}]`)).toBeVisible();
   return text;
 }
@@ -90,10 +78,7 @@ export default async function compare({ page }: { page: Page }) {
     await page.waitForTimeout(900);
     await selectEdge(page, "start");
   } else {
-    await selectLastLine(
-      page,
-      process.env.KIT_ACTION === "partial" ? "“Oh dear!" : undefined,
-    );
+    await selectLastLine(page, process.env.KIT_ACTION === "partial" ? "“Oh dear!" : undefined);
   }
   const tab = page.getByRole("button", { name: /^Extend selection/ });
   await expect(tab).toBeVisible();
@@ -105,10 +90,7 @@ export default async function compare({ page }: { page: Page }) {
         ring.style.cssText = `position:fixed;pointer-events:none;z-index:9999;left:${clientX - 19}px;top:${clientY - 19}px;width:38px;height:38px;border-radius:50%;background:#3896ee44;border:2px solid #3896ee`;
         document.body.append(ring);
         ring.animate(
-          [
-            { transform: "scale(.55)" },
-            { transform: "scale(1.25)", opacity: 0 },
-          ],
+          [{ transform: "scale(.55)" }, { transform: "scale(1.25)", opacity: 0 }],
           500,
         ).onfinish = () => ring.remove();
       });
@@ -120,9 +102,7 @@ export default async function compare({ page }: { page: Page }) {
     return;
   }
   await tab.tap();
-  await expect(
-    page.locator('[data-reader-scroll-stage="settled"]'),
-  ).toBeVisible();
+  await expect(page.locator('[data-reader-scroll-stage="settled"]')).toBeVisible();
   await page.waitForTimeout(1000);
   await page.getByRole("button", { name: "Highlight with yellow" }).tap();
   await page.waitForTimeout(1300);

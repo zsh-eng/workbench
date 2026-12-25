@@ -16,13 +16,7 @@ import {
   LEAF_WIDTH,
 } from "../paper/leaf-physics";
 import type { LeafGrip } from "../paper/paper-preference";
-import {
-  gripFrame,
-  holdAngle,
-  rollFrame,
-  toSection,
-  type SheetFrame,
-} from "../paper/sheet-frame";
+import { gripFrame, holdAngle, rollFrame, toSection, type SheetFrame } from "../paper/sheet-frame";
 import {
   rubberBandSwipeOffset,
   SWIPE_DIRECTION_LOCK_PX,
@@ -239,13 +233,7 @@ function hasActiveTextSelection(): boolean {
  * new touch waits for the promotion before it picks up the next leaf.
  */
 export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
-  const {
-    containerRef,
-    enabled,
-    currentSpreadId,
-    previousSpreadId,
-    nextSpreadId,
-  } = options;
+  const { containerRef, enabled, currentSpreadId, previousSpreadId, nextSpreadId } = options;
   const [phase, setPhaseState] = useState<LeafPhase>("idle");
   const phaseRef = useRef<LeafPhase>("idle");
   const turnRef = useRef<Turn | null>(null);
@@ -255,9 +243,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
   const frameRef = useRef(0);
   const lastTickRef = useRef(0);
   const sizeRef = useRef({ width: 0, height: 0 });
-  const turnPageRef = useRef<
-    (direction: SwipeDirection, holdY?: number) => boolean
-  >(() => false);
+  const turnPageRef = useRef<(direction: SwipeDirection, holdY?: number) => boolean>(() => false);
 
   const setPhase = useCallback((next: LeafPhase) => {
     phaseRef.current = next;
@@ -272,16 +258,12 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
     grip: options.grip,
     foreEdge: options.foreEdge,
   }));
-  const present = useEffectEvent((view: LeafView | null) =>
-    options.present(view),
-  );
+  const present = useEffectEvent((view: LeafView | null) => options.present(view));
   const notifyStart = useEffectEvent(() => options.onSwipeStart?.());
   const notifyRelease = useEffectEvent((turns: boolean, speed: number) =>
     options.onRelease?.(turns, speed),
   );
-  const notifyMove = useEffectEvent((travel: number) =>
-    options.onMove?.(travel),
-  );
+  const notifyMove = useEffectEvent((travel: number) => options.onMove?.(travel));
   const notifySettled = useEffectEvent(() => options.onSettled?.());
   const navigate = useEffectEvent((direction: SwipeDirection) => {
     if (direction === "next") options.onNext();
@@ -368,10 +350,8 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
           ? HILL_FORWARD
           : HILL_BACKWARD;
     // A flicked page is thrown until it stands past upright.
-    const thrown =
-      turn.fling !== 0 && (toLeft ? angle < Math.PI / 2 : angle > Math.PI / 2);
-    leaf.tilt =
-      (thrown ? FLING_LEAN : LEAN) * Math.tanh((angle - hill) / HILL_WIDTH);
+    const thrown = turn.fling !== 0 && (toLeft ? angle < Math.PI / 2 : angle > Math.PI / 2);
+    leaf.tilt = (thrown ? FLING_LEAN : LEAN) * Math.tanh((angle - hill) / HILL_WIDTH);
   };
 
   /**
@@ -380,23 +360,13 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
    * back, the hand holds the fore-edge.
    */
   const beginTurn = useEffectEvent(
-    (
-      direction: SwipeDirection,
-      gripX: number,
-      gripY: number,
-      corner: -1 | 0 | 1,
-    ): Turn => {
+    (direction: SwipeDirection, gripX: number, gripY: number, corner: -1 | 0 | 1): Turn => {
       const { width } = pageSize();
       const grip = settings().grip;
       const held = grip === "anywhere" && direction === "next";
-      const x = held
-        ? Math.max(NEAREST_GRIP * width, Math.min(width, gripX))
-        : width;
+      const x = held ? Math.max(NEAREST_GRIP * width, Math.min(width, gripX)) : width;
       const node = held
-        ? Math.max(
-            2,
-            Math.min(LEAF_NODES, Math.round((x / width) * LEAF_NODES)),
-          )
+        ? Math.max(2, Math.min(LEAF_NODES, Math.round((x / width) * LEAF_NODES)))
         : LEAF_NODES;
       const turn: Turn = {
         leaf: new Leaf(direction === "next" ? "right" : "left"),
@@ -441,9 +411,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
     if (turn.grip !== "edge") return;
     const lean = Math.max(-1, Math.min(1, -rise / 240));
     turn.wanted =
-      turn.corner === 0
-        ? lean * MIDDLE_TILT
-        : turn.corner * CORNER_TILT + lean * MIDDLE_TILT;
+      turn.corner === 0 ? lean * MIDDLE_TILT : turn.corner * CORNER_TILT + lean * MIDDLE_TILT;
   });
 
   /**
@@ -453,11 +421,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
    * held is the last to lie down: a thumb drawing the foot of the page up
    * and over lays the head down first.
    */
-  const carryBack = (
-    turn: Turn,
-    pull: NonNullable<Turn["pull"]>,
-    elapsed: number,
-  ) => {
+  const carryBack = (turn: Turn, pull: NonNullable<Turn["pull"]>, elapsed: number) => {
     const { width, height } = pageSize();
     let travelX = Math.max(0, pull.travelX);
     if (!turn.canTurn) travelX = rubberBandSwipeOffset(travelX, width);
@@ -468,14 +432,9 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
       width,
       height,
     );
-    turn.angle +=
-      (turn.wanted - turn.angle) * (1 - Math.exp(-elapsed / FOLD_FOLLOW));
+    turn.angle += (turn.wanted - turn.angle) * (1 - Math.exp(-elapsed / FOLD_FOLLOW));
     const frame = frameOf(turn);
-    const [arc] = toSection(
-      frame,
-      turn.handX + travelX,
-      turn.gripY + pull.travelY,
-    );
+    const [arc] = toSection(frame, turn.handX + travelX, turn.gripY + pull.travelY);
     const radius = HAND_ROLL * LEAF_WIDTH;
     const crease = Math.min(
       LEAF_WIDTH,
@@ -508,8 +467,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
       width,
       height,
     );
-    turn.angle +=
-      (turn.wanted - turn.angle) * (1 - Math.exp(-elapsed / FOLD_FOLLOW));
+    turn.angle += (turn.wanted - turn.angle) * (1 - Math.exp(-elapsed / FOLD_FOLLOW));
     const frame = frameOf(turn);
     const toStrip = LEAF_WIDTH / frame.length;
     const [arc] = toSection(frame, targetX, targetY);
@@ -538,12 +496,9 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
     const spin = (-FLICK_SPIN * speed) / width;
     const over = turn.page === "current" ? spin > 0 : spin < 0;
     if (turn.canTurn || !over) leaf.spin(spin);
-    turn.fling =
-      Math.abs(speed) < FLICK_SPEED ? 0 : over && turn.canTurn ? 1 : -1;
+    turn.fling = Math.abs(speed) < FLICK_SPEED ? 0 : over && turn.canTurn ? 1 : -1;
     const lands = leaf.predict((copy) => lean(turn, copy));
-    const turns =
-      turn.canTurn &&
-      (turn.page === "current" ? lands === "left" : lands === "right");
+    const turns = turn.canTurn && (turn.page === "current" ? lands === "left" : lands === "right");
     notifyRelease(turns, speed);
     setPhase("settling");
     ensureLoop();
@@ -566,8 +521,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
       startQueued();
       return;
     }
-    const direction: SwipeDirection =
-      turn.page === "current" ? "next" : "previous";
+    const direction: SwipeDirection = turn.page === "current" ? "next" : "previous";
     present({ kind: direction === "next" ? "turned" : "laid" });
     pendingRef.current = direction;
     setPhase("awaiting-navigation");
@@ -659,8 +613,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
       const samples = gesture.samples;
       const last = samples[samples.length - 1];
       if (!last) return 0;
-      const first =
-        samples.find((sample) => last.t - sample.t <= 80) ?? samples[0]!;
+      const first = samples.find((sample) => last.t - sample.t <= 80) ?? samples[0]!;
       const seconds = (last.t - first.t) / 1000;
       if (seconds <= 0.004 || lift.timeStamp - last.t > 60) return 0;
       return (last.x - first.x) / seconds;
@@ -669,11 +622,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
     /** Grabs the moving leaf where the finger meets it. */
     const catchLeaf = (turn: Turn, event: PointerEvent, rect: DOMRect) => {
       const frame = frameOf(turn);
-      const [arc] = toSection(
-        frame,
-        event.clientX - rect.left,
-        event.clientY - rect.top,
-      );
+      const [arc] = toSection(frame, event.clientX - rect.left, event.clientY - rect.top);
       const along = arc * (LEAF_WIDTH / frame.length);
       const { leaf } = turn;
       let node = LEAF_NODES;
@@ -727,8 +676,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
       // to go forward to from there.
       if (
         event.clientX - rect.left <= SYSTEM_NAVIGATION_EDGE_PX ||
-        (rect.right - event.clientX <= SYSTEM_NAVIGATION_EDGE_PX &&
-          browserGoesForward())
+        (rect.right - event.clientX <= SYSTEM_NAVIGATION_EDGE_PX && browserGoesForward())
       ) {
         return;
       }
@@ -760,11 +708,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
       );
     };
 
-    const lockFresh = (
-      gesture: Gesture,
-      deltaX: number,
-      event: PointerEvent,
-    ) => {
+    const lockFresh = (gesture: Gesture, deltaX: number, event: PointerEvent) => {
       gesture.axis = "locked";
       gesture.direction = deltaX < 0 ? "next" : "previous";
       const rect = container.getBoundingClientRect();
@@ -801,10 +745,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
         if (!turn) return;
         const metres = LEAF_WIDTH / pageSize().width;
         const reach = gesture.nodeReach;
-        const x = Math.max(
-          -reach,
-          Math.min(reach, gesture.nodeX + deltaX * metres),
-        );
+        const x = Math.max(-reach, Math.min(reach, gesture.nodeX + deltaX * metres));
         turn.leaf.holdAt(gesture.node, x, Math.sqrt(reach * reach - x * x));
         return;
       }
@@ -819,9 +760,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
           return;
         }
         const steepest =
-          settings().grip === "anywhere" && atCorner(gesture) && deltaX < 0
-            ? CORNER_PULL_SLOPE
-            : 1;
+          settings().grip === "anywhere" && atCorner(gesture) && deltaX < 0 ? CORNER_PULL_SLOPE : 1;
         if (
           Math.abs(deltaY) >= steepest * Math.abs(deltaX) ||
           Date.now() - gesture.startedAt > MAX_TOUCH_TAP_DURATION_MS ||
@@ -843,12 +782,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
       if (reversed) {
         gesture.direction = gesture.direction === "next" ? "previous" : "next";
         const rect = container.getBoundingClientRect();
-        turn = beginTurn(
-          gesture.direction,
-          gesture.startX - rect.left,
-          turn.gripY,
-          0,
-        );
+        turn = beginTurn(gesture.direction, gesture.startX - rect.left, turn.gripY, 0);
       }
       if (turn.grip === "anywhere") {
         turn.pull = {
@@ -877,10 +811,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
         Math.abs(event.clientX - gesture.startX) < SWIPE_DIRECTION_LOCK_PX;
       if (
         !tapped ||
-        getHorizontalTapZone(
-          event.clientX,
-          container.getBoundingClientRect(),
-        ) !== "center"
+        getHorizontalTapZone(event.clientX, container.getBoundingClientRect()) !== "center"
       ) {
         event.preventDefault();
       }
@@ -905,26 +836,17 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
       if (busy !== "idle") {
         // A page already falling the same way: hurry it, then push again.
         const turn = turnRef.current;
-        const same =
-          turn &&
-          turn.canTurn &&
-          (turn.page === "current") === (direction === "next");
+        const same = turn && turn.canTurn && (turn.page === "current") === (direction === "next");
         if (!same) return true;
         queuedRef.current = direction;
         finish(turn, "turned");
         return true;
       }
-      const target =
-        direction === "next" ? adjacent().next : adjacent().previous;
+      const target = direction === "next" ? adjacent().next : adjacent().previous;
       if (target === null) return false;
       const rect = measure();
       // A tap pushes the fore-edge, as a hand would.
-      const turn = beginTurn(
-        direction,
-        rect.width,
-        holdY ?? rect.height * 0.6,
-        0,
-      );
+      const turn = beginTurn(direction, rect.width, holdY ?? rect.height * 0.6, 0);
       turn.gripX = pageSize().width;
       turn.node = LEAF_NODES;
       turn.push = { direction, startedAt: performance.now() };
@@ -953,8 +875,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
   useEffect(() => stopLoop, [stopLoop]);
 
   const turn = useCallback(
-    (direction: SwipeDirection, holdY?: number) =>
-      turnPageRef.current(direction, holdY),
+    (direction: SwipeDirection, holdY?: number) => turnPageRef.current(direction, holdY),
     [],
   );
 

@@ -1,24 +1,16 @@
 import { readFile } from "node:fs/promises";
-import {
-  expect,
-  test,
-  SAMPLE_EPUB_PATH,
-  waitForSheet,
-} from "./helpers/fixtures";
+import { expect, test, SAMPLE_EPUB_PATH, waitForSheet } from "./helpers/fixtures";
 
 // Offline downloads: a book that is only on the server downloads from the
 // Library, on its cover, with the glyph and its sheet.
 test.use({ viewport: { width: 390, height: 844 } });
 
-test("a book downloads for offline on its cover", async ({
-  page,
-  localBook,
-}) => {
+test("a book downloads for offline on its cover", async ({ page, localBook }) => {
   const sourceFileId = await page.evaluate(async (bookId) => {
     const { syncV2Db: db } = await import("/src/lib/sync-v2/db.ts");
     const book = await db.books.get(bookId);
     if (!book) throw new Error("Missing fixture book");
-      await db.files.delete(book.sourceFileId);
+    await db.files.delete(book.sourceFileId);
     await db.bookFiles.where("bookId").equals(bookId).delete();
     await db.bookMaterializations.where("bookId").equals(bookId).delete();
     return book.sourceFileId;
@@ -38,9 +30,7 @@ test("a book downloads for offline on its cover", async ({
 
   await page.goto("/");
   await page.getByRole("button", { name: "Sort and layout" }).click();
-  await page
-    .getByRole("menuitem", { name: "Download all for offline" })
-    .click();
+  await page.getByRole("menuitem", { name: "Download all for offline" }).click();
 
   const cover = page.locator(`[data-cover-activity]`).first();
   await expect(cover).toHaveAttribute("data-cover-activity", "running");
@@ -51,9 +41,7 @@ test("a book downloads for offline on its cover", async ({
   const sheet = await waitForSheet(page, "Activity");
   await expect(sheet.getByText("Now")).toBeVisible();
   // The row carries the book's cover: the shelf is behind the sheet.
-  await expect(
-    sheet.locator(`[data-sheet-cover="${localBook.id}"]`),
-  ).toBeVisible();
+  await expect(sheet.locator(`[data-sheet-cover="${localBook.id}"]`)).toBeVisible();
   await expect(sheet.getByRole("button", { name: /^Cancel / })).toBeVisible();
   // Signed out, sync says so under This app, in words that are all there.
   const syncLine = sheet
@@ -63,8 +51,7 @@ test("a book downloads for offline on its cover", async ({
   expect(
     await syncLine.evaluate(
       (element) =>
-        element.scrollHeight <= element.clientHeight &&
-        element.scrollWidth <= element.clientWidth,
+        element.scrollHeight <= element.clientHeight && element.scrollWidth <= element.clientWidth,
     ),
   ).toBe(true);
   await page.keyboard.press("Escape");
@@ -95,9 +82,7 @@ test("a book downloads for offline on its cover", async ({
 
   // Everything is here now: the menu says so instead of downloading again.
   await page.getByRole("button", { name: "Sort and layout" }).click();
-  await page
-    .getByRole("menuitem", { name: "Download all for offline" })
-    .click();
+  await page.getByRole("menuitem", { name: "Download all for offline" }).click();
   await expect(page.getByText("Your book is on this device.")).toBeVisible();
   expect(requests).toBe(1);
 });

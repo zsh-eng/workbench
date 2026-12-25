@@ -41,10 +41,7 @@ import {
   type ScrollRow,
   type SpreadSlotPlace,
 } from "./scroll-model";
-import {
-  createColumnTextPoints,
-  type ChapterTextSource,
-} from "./column-text-points";
+import { createColumnTextPoints, type ChapterTextSource } from "./column-text-points";
 import { restoreSelection, type SelectionLocators } from "./selection-transfer";
 
 /** Rows rendered beyond each edge of the view. */
@@ -188,10 +185,7 @@ interface ScrollStageProps extends HighlightPreference {
    * The view came to rest. "user" means the reader scrolled there; "program"
    * covers opening, jumps and relayouts, which are not reading moves.
    */
-  onPositionSettled: (
-    position: ScrollPosition,
-    cause: "user" | "program",
-  ) => void;
+  onPositionSettled: (position: ScrollPosition, cause: "user" | "program") => void;
   onScrollDirection: (direction: "up" | "down") => void;
   onEntered: () => void;
   /** A sideways swipe asks to return to pages. */
@@ -234,11 +228,7 @@ function unionRange(a: RowRange, b: RowRange | null): RowRange {
   return { start: Math.min(a.start, b.start), end: Math.max(a.end, b.end) };
 }
 
-function rowRangeForPages(
-  rows: readonly ScrollRow[],
-  first: number,
-  last = first,
-) {
+function rowRangeForPages(rows: readonly ScrollRow[], first: number, last = first) {
   let start = -1;
   let end = -1;
   for (let index = 0; index < rows.length; index++) {
@@ -251,8 +241,7 @@ function rowRangeForPages(
 }
 
 function rowIndexOf(node: Node | null): number | null {
-  const element =
-    node instanceof Element ? node : (node?.parentElement ?? null);
+  const element = node instanceof Element ? node : (node?.parentElement ?? null);
   const row = element?.closest("[data-scroll-row-index]");
   if (!row) return null;
   return Number(row.getAttribute("data-scroll-row-index"));
@@ -302,11 +291,7 @@ const ScrollRowView = memo(function ScrollRowView({
         height: row.height,
       }}
     >
-      <PageSliceView
-        slice={row.slice}
-        sliceIndex={index}
-        baseFontSize={baseFontSize}
-      />
+      <PageSliceView slice={row.slice} sliceIndex={index} baseFontSize={baseFontSize} />
     </div>
   );
 });
@@ -333,8 +318,7 @@ function ProgressiveEdgeBlur({
   height: string;
 }) {
   const fadeOnly = useMemo(
-    () =>
-      new URLSearchParams(window.location.search).get("scrollEdge") === "fade",
+    () => new URLSearchParams(window.location.search).get("scrollEdge") === "fade",
     [],
   );
   const towards = edge === "bottom" ? "to bottom" : "to top";
@@ -446,8 +430,7 @@ export function ScrollStage({
     const slot = root?.parentElement;
     if (!root || !slot) return;
     const measure = () => {
-      const inset =
-        slot.getBoundingClientRect().top - root.getBoundingClientRect().top;
+      const inset = slot.getBoundingClientRect().top - root.getBoundingClientRect().top;
       setInsetTop(Math.max(0, Math.round(inset)));
     };
     measure();
@@ -491,8 +474,7 @@ export function ScrollStage({
 
   const startPageIndex =
     start.kind === "anchor"
-      ? (rows.find((row) => row.slice.blockId === start.anchor.blockId)
-          ?.pageIndex ?? 0)
+      ? (rows.find((row) => row.slice.blockId === start.anchor.blockId)?.pageIndex ?? 0)
       : start.pageIndex;
   const resolveStartScrollTop = (): number => {
     if (start.kind === "page") return column.pageStarts[start.pageIndex] ?? 0;
@@ -502,22 +484,15 @@ export function ScrollStage({
   };
   // Pull starts at the page; the offset moves into scrollTop on commit.
   const initialScrollTop =
-    enter === "pull"
-      ? (column.pageStarts[startPageIndex] ?? 0)
-      : resolveStartScrollTop();
+    enter === "pull" ? (column.pageStarts[startPageIndex] ?? 0) : resolveStartScrollTop();
 
-  const stageHeightEstimate =
-    paddingTopPx + column.pageHeight + SCROLL_EDGE_BLUR_PX + 48;
+  const stageHeightEstimate = paddingTopPx + column.pageHeight + SCROLL_EDGE_BLUR_PX + 48;
   const lastPageStart = column.pageStarts[column.pageStarts.length - 1] ?? 0;
   // The last line, and the end card, scroll clear of the blur and the home
   // indicator. The last page can also reach the top of the reading area.
   const bottomClearance = SCROLL_EDGE_BLUR_PX + 48;
   const contentHeight = Math.max(
-    paddingTopPx +
-      column.height +
-      END_CARD_GAP_PX +
-      END_CARD_HEIGHT_PX +
-      bottomClearance,
+    paddingTopPx + column.height + END_CARD_GAP_PX + END_CARD_HEIGHT_PX + bottomClearance,
     lastPageStart + stageHeightEstimate,
   );
 
@@ -543,10 +518,7 @@ export function ScrollStage({
   );
   const rangeRef = useRef(range);
   // A single pen follows the mounted rows, including strokes across a break.
-  const penContent = useMemo(
-    () => ({ rows, range, paddingTopPx }),
-    [rows, range, paddingTopPx],
-  );
+  const penContent = useMemo(() => ({ rows, range, paddingTopPx }), [rows, range, paddingTopPx]);
 
   const notifyRowsChange = useEffectEvent(onRowsChange);
   useLayoutEffect(() => {
@@ -561,20 +533,9 @@ export function ScrollStage({
 
   // The reading area starts below the top padding. Its top, in column
   // offsets, equals scrollTop because rows sit at paddingTop + y.
-  const readPosition = (
-    scrollTop: number,
-    viewportHeight: number,
-  ): ScrollPosition => {
-    const readingLine = readingLineOffset(
-      scrollTop,
-      paddingTopPx,
-      viewportHeight,
-    );
-    const topLine = findFirstFullyVisibleLine(
-      rows,
-      column.chapterIndex,
-      scrollTop,
-    );
+  const readPosition = (scrollTop: number, viewportHeight: number): ScrollPosition => {
+    const readingLine = readingLineOffset(scrollTop, paddingTopPx, viewportHeight);
+    const topLine = findFirstFullyVisibleLine(rows, column.chapterIndex, scrollTop);
     const reading = findLineAtOrAfter(rows, column.chapterIndex, readingLine);
     const scrollable = Math.max(1, column.height - column.pageHeight);
     const viewTop = scrollTop - paddingTopPx;
@@ -584,10 +545,7 @@ export function ScrollStage({
       readingAnchor: reading?.anchor ?? null,
       progress: Math.min(1, Math.max(0, scrollTop / scrollable)),
       firstVisiblePage: findPageAtOffset(column.pageStarts, viewTop),
-      lastVisiblePage: findPageAtOffset(
-        column.pageStarts,
-        viewTop + viewportHeight,
-      ),
+      lastVisiblePage: findPageAtOffset(column.pageStarts, viewTop + viewportHeight),
     };
   };
 
@@ -598,10 +556,7 @@ export function ScrollStage({
       ? {
           y: line.y,
           fromReadingLine:
-            paddingTopPx +
-            line.y -
-            scrollTop -
-            viewportHeight * READING_LINE_FRACTION,
+            paddingTopPx + line.y - scrollTop - viewportHeight * READING_LINE_FRACTION,
         }
       : null;
   };
@@ -609,16 +564,11 @@ export function ScrollStage({
   const pullLanding = useRef<number | null>(null);
   // Set by scrolls the reader makes; a settle after one is a reading move.
   const userScrolledRef = useRef(false);
-  const reportPositionNow = useEffectEvent(
-    (cause: "user" | "program" = "program") => {
-      const scroller = scrollerRef.current;
-      if (!scroller) return;
-      onPositionSettled(
-        readPosition(scroller.scrollTop, scroller.clientHeight),
-        cause,
-      );
-    },
-  );
+  const reportPositionNow = useEffectEvent((cause: "user" | "program" = "program") => {
+    const scroller = scrollerRef.current;
+    if (!scroller) return;
+    onPositionSettled(readPosition(scroller.scrollTop, scroller.clientHeight), cause);
+  });
 
   // Keeps the reading line in place when a relayout republishes the column,
   // for example after a highlight, a font change or a rotation.
@@ -631,16 +581,13 @@ export function ScrollStage({
     if (previousRows === rows || !scroller || phase.kind === "snapping") {
       return;
     }
-    const position = readingLine
-      ? findLineTextPosition(previousRows, readingLine.y)
-      : null;
+    const position = readingLine ? findLineTextPosition(previousRows, readingLine.y) : null;
     const offset = position ? findTextPositionOffset(rows, position) : null;
     if (readingLine && offset !== null) {
       const nextTop =
         paddingTopPx +
         offset -
-        (scroller.clientHeight * READING_LINE_FRACTION +
-          readingLine.fromReadingLine);
+        (scroller.clientHeight * READING_LINE_FRACTION + readingLine.fromReadingLine);
       if (Math.abs(nextTop - scroller.scrollTop) >= 0.5) {
         setScrollTop(scroller, nextTop);
       }
@@ -656,11 +603,7 @@ export function ScrollStage({
     // A selection can span both facing pages before it crosses the break.
     // Keep both neighbours mounted until the native selection pins its rows.
     if (initialSelection) {
-      pinnedRangeRef.current = rowRangeForPages(
-        rows,
-        startPageIndex - 1,
-        startPageIndex + 1,
-      );
+      pinnedRangeRef.current = rowRangeForPages(rows, startPageIndex - 1, startPageIndex + 1);
     }
     setScrollTop(scroller, initialScrollTop);
     commitRange(computeTargetRange(initialScrollTop, scroller.clientHeight));
@@ -730,9 +673,7 @@ export function ScrollStage({
     ticks.style.opacity = "0";
   });
 
-  const deferredRangeRef = useRef<{ frame: number; timer: number } | null>(
-    null,
-  );
+  const deferredRangeRef = useRef<{ frame: number; timer: number } | null>(null);
   const scheduleDeferredRange = useEffectEvent(() => {
     if (deferredRangeRef.current) return;
     const pending = { frame: 0, timer: 0 };
@@ -742,9 +683,7 @@ export function ScrollStage({
         deferredRangeRef.current = null;
         const scroller = scrollerRef.current;
         if (!scroller) return;
-        commitRange(
-          computeTargetRange(scroller.scrollTop, scroller.clientHeight),
-        );
+        commitRange(computeTargetRange(scroller.scrollTop, scroller.clientHeight));
       }, 0);
     });
   });
@@ -756,13 +695,9 @@ export function ScrollStage({
     if (windowing) {
       const scrollerTop = scrollTop - paddingTopPx;
       const first = findFirstRowEndingAfter(rows, scrollerTop);
-      const last = findLastRowStartingBefore(
-        rows,
-        scrollerTop + viewportHeight,
-      );
+      const last = findLastRowStartingBefore(rows, scrollerTop + viewportHeight);
       const current = rangeRef.current;
-      const aheadBelow =
-        current.end >= rows.length ? Infinity : current.end - 1 - last;
+      const aheadBelow = current.end >= rows.length ? Infinity : current.end - 1 - last;
       const aheadAbove = current.start <= 0 ? Infinity : first - current.start;
       const ahead = Math.min(aheadAbove, aheadBelow);
       if (ahead < URGENT_MOVE_ROWS) {
@@ -904,8 +839,7 @@ export function ScrollStage({
         if (Math.hypot(dx, dy) < SWIPE_LOCK_PX) return;
         const selection = window.getSelection();
         press.axis =
-          Math.abs(dx) > Math.abs(dy) * 1.6 &&
-          !(selection && !selection.isCollapsed)
+          Math.abs(dx) > Math.abs(dy) * 1.6 && !(selection && !selection.isCollapsed)
             ? "horizontal"
             : "none";
       }
@@ -923,8 +857,7 @@ export function ScrollStage({
       if (current.axis !== "horizontal") return;
       const dx = event.clientX - current.x;
       const exit =
-        Math.abs(dx) >= SWIPE_EXIT_DISTANCE_PX ||
-        Math.abs(current.velocity) >= SWIPE_EXIT_VELOCITY;
+        Math.abs(dx) >= SWIPE_EXIT_DISTANCE_PX || Math.abs(current.velocity) >= SWIPE_EXIT_VELOCITY;
       if (exit) {
         swipeToPages(current.velocity * 1000 * 0.45);
         return;
@@ -1026,8 +959,7 @@ export function ScrollStage({
   useEffect(() => {
     const onSelectionChange = () => syncSelectionRange();
     document.addEventListener("selectionchange", onSelectionChange);
-    return () =>
-      document.removeEventListener("selectionchange", onSelectionChange);
+    return () => document.removeEventListener("selectionchange", onSelectionChange);
   }, []);
 
   const scrollToTop = (top: number) => {
@@ -1066,12 +998,7 @@ export function ScrollStage({
     const end = points.end(extension.end);
     if (selection && start && end) {
       const [anchor, focus] = reveal === "start" ? [end, start] : [start, end];
-      selection.setBaseAndExtent(
-        anchor.node,
-        anchor.offset,
-        focus.node,
-        focus.offset,
-      );
+      selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
     } else {
       restoreSelection(content, handoff.locators);
     }
@@ -1087,8 +1014,7 @@ export function ScrollStage({
         probe.setStart(last.node, last.offset);
         probe.setEnd(last.node, last.offset);
         const rect =
-          probe.getClientRects()[0] ??
-          (last.node.parentElement ?? content).getBoundingClientRect();
+          probe.getClientRects()[0] ?? (last.node.parentElement ?? content).getBoundingClientRect();
         const y = rect.top - viewTop;
         const delta =
           reveal === "end"
@@ -1100,10 +1026,7 @@ export function ScrollStage({
       return (reveal === "end" ? 1 : -1) * bodyLineHeight * 4;
     })();
     const from = scroller.scrollTop;
-    const to = Math.max(
-      0,
-      Math.min(scroller.scrollHeight - scroller.clientHeight, from + target),
-    );
+    const to = Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, from + target));
 
     const done = () => {
       rememberReadingLine(scroller.scrollTop, scroller.clientHeight);
@@ -1142,8 +1065,7 @@ export function ScrollStage({
     const box = root.getBoundingClientRect();
     const inner = box.width - paddingLeftPx - paddingRightPx;
     const gap = (inner - slot.columns * column.width) / (slot.columns - 1);
-    const pageLeft =
-      box.left + paddingLeftPx + slot.index * (column.width + Math.max(0, gap));
+    const pageLeft = box.left + paddingLeftPx + slot.index * (column.width + Math.max(0, gap));
     const columnLeft = content.getBoundingClientRect().left - swipeX.get();
     return pageLeft - columnLeft;
   };
@@ -1163,22 +1085,15 @@ export function ScrollStage({
       // A long pull can carry the reading line onto the next page. The
       // toast undoes that motion only until the reader scrolls or reflows.
       const requestedPage =
-        options.undoPull &&
-        start.kind === "page" &&
-        pullLanding.current === scrollTop
+        options.undoPull && start.kind === "page" && pullLanding.current === scrollTop
           ? start.pageIndex
           : options.pageIndex;
       const pageIndex =
-        requestedPage !== undefined &&
-        column.pageStarts[requestedPage] !== undefined
+        requestedPage !== undefined && column.pageStarts[requestedPage] !== undefined
           ? requestedPage
           : resolveSnapPage({
               column,
-              readingLine: readingLineOffset(
-                scrollTop,
-                paddingTopPx,
-                scroller.clientHeight,
-              ),
+              readingLine: readingLineOffset(scrollTop, paddingTopPx, scroller.clientHeight),
             });
       const pageStart = column.pageStarts[pageIndex] ?? 0;
       pinnedRangeRef.current = rowRangeForPages(rows, pageIndex);
@@ -1233,9 +1148,7 @@ export function ScrollStage({
           pullOffset.set(0);
           return Promise.resolve();
         }
-        return animate(pullOffset, 0, SWIPE_SETTLE_SPRING).then(
-          () => undefined,
-        );
+        return animate(pullOffset, 0, SWIPE_SETTLE_SPRING).then(() => undefined);
       }
       // The text stays where it is: the pull distance moves into scrollTop.
       const top = scroller.scrollTop + pullOffset.get();
@@ -1277,8 +1190,7 @@ export function ScrollStage({
   const visiblePage = snapping ? phase.pageIndex : startPageIndex;
   const visibleStart = column.pageStarts[visiblePage] ?? 0;
   const visibleEnd =
-    column.pageStarts[visiblePage + (!snapping && enter === "pull" ? 2 : 1)] ??
-    column.height;
+    column.pageStarts[visiblePage + (!snapping && enter === "pull" ? 2 : 1)] ?? column.height;
   const fadeAll = !snapping && enter === "fade-all";
   const chromeOpacity = phase.kind === "settled" ? 1 : 0;
   const fadeMs = phase.kind === "snapping" ? FADE_OUT_MS : FADE_IN_MS;
@@ -1294,9 +1206,7 @@ export function ScrollStage({
       style={{
         top: "calc(-1 * env(safe-area-inset-top))",
         // The stage runs under the home indicator; the slot stops above it.
-        bottom: pulling
-          ? 0
-          : "calc(-1 * max(env(safe-area-inset-bottom), 0.625rem))",
+        bottom: pulling ? 0 : "calc(-1 * max(env(safe-area-inset-bottom), 0.625rem))",
         visibility: phase.kind === "mounting" ? "hidden" : "visible",
         opacity: leaving ? 0 : 1,
         transition: leaving ? `opacity ${FADE_OUT_MS}ms ease-out` : undefined,
@@ -1306,9 +1216,7 @@ export function ScrollStage({
       <div
         ref={scrollerRef}
         data-reader-scroll-stage={phase.kind}
-        data-reader-snap-page={
-          phase.kind === "snapping" ? phase.pageIndex : undefined
-        }
+        data-reader-snap-page={phase.kind === "snapping" ? phase.pageIndex : undefined}
         onClick={handleClick}
         className="absolute inset-0 overflow-x-hidden overflow-y-auto bg-background"
         style={{
@@ -1316,9 +1224,7 @@ export function ScrollStage({
           overscrollBehavior: "contain",
           touchAction: "pan-y pinch-zoom",
           overflowY: pulling ? "hidden" : undefined,
-          clipPath: pulling
-            ? `inset(0px 0px calc(100% - ${pullClipBottom}px) 0px)`
-            : undefined,
+          clipPath: pulling ? `inset(0px 0px calc(100% - ${pullClipBottom}px) 0px)` : undefined,
           opacity: pulling && !pullReady ? 0 : 1,
         }}
       >
@@ -1418,16 +1324,11 @@ export function ScrollStage({
                   onClick={onOpenNextChapter}
                   className="flex w-full flex-col items-start rounded-[1.25rem] border border-border/60 bg-secondary/35 px-4 py-3.5 text-left transition-[background-color,scale] duration-150 active:scale-[0.98] hover:bg-secondary/55"
                 >
-                  <span className="text-[12.5px] text-muted-foreground">
-                    End of chapter
-                  </span>
+                  <span className="text-[12.5px] text-muted-foreground">End of chapter</span>
                   <span className="mt-1.5 line-clamp-2 text-[15px] leading-snug text-foreground">
                     Next: {nextChapter.title}
                     {nextChapter.readingTime && (
-                      <span className="text-muted-foreground">
-                        {" "}
-                        · {nextChapter.readingTime}
-                      </span>
+                      <span className="text-muted-foreground"> · {nextChapter.readingTime}</span>
                     )}
                   </span>
                 </button>
@@ -1458,20 +1359,12 @@ export function ScrollStage({
         />
       )}
 
-      {pulling && (
-        <PullPill offset={pullOffset} thresholdPx={pullThresholdPx} />
-      )}
+      {pulling && <PullPill offset={pullOffset} thresholdPx={pullThresholdPx} />}
     </div>
   );
 }
 
-function PullPill({
-  offset,
-  thresholdPx,
-}: {
-  offset: MotionValue<number>;
-  thresholdPx: number;
-}) {
+function PullPill({ offset, thresholdPx }: { offset: MotionValue<number>; thresholdPx: number }) {
   const [armed, setArmed] = useState(false);
   const opacity = useTransform(offset, [8, 36], [0, 1]);
   const y = useTransform(offset, [0, thresholdPx], [10, 0]);

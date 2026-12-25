@@ -52,9 +52,7 @@ function HeroTile() {
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-[9px]">
           <PenMark mark="icon" strokeWidth={6} className="w-[46px]" />
-          <span className="font-serif text-[25px] leading-none tracking-[-0.01em]">
-            Reader
-          </span>
+          <span className="font-serif text-[25px] leading-none tracking-[-0.01em]">Reader</span>
         </div>
         <p className="text-right text-[10.5px] leading-3.5 tracking-[0.14em] text-muted-foreground uppercase max-sm:hidden">
           The app, in frames, on sample data
@@ -65,18 +63,14 @@ function HeroTile() {
       </h1>
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between sm:gap-8">
         <p className="max-w-[520px] text-[16px] leading-[1.45] text-muted-foreground">
-          Each frame runs the app itself, on books made for this page. Set the
-          device, the paper and the data on the stage, and the frames follow.
+          Each frame runs the app itself, on books made for this page. Set the device, the paper and
+          the data on the stage, and the frames follow.
         </p>
         <p className="flex shrink-0 items-center gap-3 self-end">
           <span className="font-serif text-[19px] leading-[1.1] whitespace-nowrap italic">
             Set the stage
           </span>
-          <PenMark
-            mark="manicule"
-            strokeWidth={5.5}
-            className="w-[58px] max-xl:rotate-90"
-          />
+          <PenMark mark="manicule" strokeWidth={5.5} className="w-[58px] max-xl:rotate-90" />
         </p>
       </div>
     </Tile>

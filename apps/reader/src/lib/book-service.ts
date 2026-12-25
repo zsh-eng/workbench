@@ -1,8 +1,4 @@
-import {
-  asBookImportError,
-  BookImportError,
-  DuplicateBookError,
-} from "@/lib/book-import-errors";
+import { asBookImportError, BookImportError, DuplicateBookError } from "@/lib/book-import-errors";
 import { prepareBook, prepareNewBook } from "@/lib/book-preparation";
 import type { Book } from "@/lib/db";
 import { getBookBySourceFileId } from "@/lib/db";
@@ -43,10 +39,7 @@ export interface AddBookOptions {
  * Throws DuplicateBookError if the source file already exists in the
  * library, and BookImportError, with its kind, for every other failure.
  */
-export async function addBookFromFile(
-  file: File,
-  options: AddBookOptions = {},
-): Promise<Book> {
+export async function addBookFromFile(file: File, options: AddBookOptions = {}): Promise<Book> {
   try {
     if (!file.name.toLowerCase().endsWith(".epub"))
       throw new BookImportError({ kind: "not-epub", format: "name" });
@@ -71,8 +64,7 @@ export async function addBookFromFile(
       sourceFileId: source.id,
       fileName: file.name,
     });
-    if (options.dateAdded !== undefined)
-      parsedEpub.book.dateAdded = options.dateAdded;
+    if (options.dateAdded !== undefined) parsedEpub.book.dateAdded = options.dateAdded;
 
     options.onStep?.({
       stage: "preparing",
@@ -87,8 +79,7 @@ export async function addBookFromFile(
   } catch (error) {
     if (error instanceof DuplicateBookError) throw error;
     const failure = asBookImportError(error);
-    if (failure.kind === "unexpected")
-      console.error("Error adding book:", error);
+    if (failure.kind === "unexpected") console.error("Error adding book:", error);
     throw failure;
   }
 }

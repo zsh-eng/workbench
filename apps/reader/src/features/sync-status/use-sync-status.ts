@@ -1,9 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import {
-  useSyncStatus as useControllerStatus,
-  useSyncSummary,
-} from "@zsh-eng/local-sync/react";
+import { useSyncStatus as useControllerStatus, useSyncSummary } from "@zsh-eng/local-sync/react";
 import { db } from "@/lib/db";
 import { files } from "@/lib/files";
 import { syncService } from "@/lib/sync-service";
@@ -27,14 +24,10 @@ export function useSyncStatus() {
     const operations = await db.fileUploadOperations.toArray();
     return {
       waiting: operations.length,
-      failed: operations.filter((item) => item.lastFailure.kind !== "none")
-        .length,
+      failed: operations.filter((item) => item.lastFailure.kind !== "none").length,
     };
   }, []);
-  const active =
-    summary.busy ||
-    transfer.uploading !== null ||
-    transfer.downloading.length > 0;
+  const active = summary.busy || transfer.uploading !== null || transfer.downloading.length > 0;
   // Small background exchanges should not flash a spinner in the navigation.
   const [busyVisible, setBusyVisible] = useState(false);
   useEffect(() => {

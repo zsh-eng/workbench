@@ -48,8 +48,7 @@ export function RemoveBookDialog({
         <DialogHeader>
           <DialogTitle>Remove book?</DialogTitle>
           <DialogDescription className="text-pretty break-words">
-            Remove “{bookTitle}” and its reading data from your library? This
-            cannot be undone.
+            Remove “{bookTitle}” and its reading data from your library? This cannot be undone.
           </DialogDescription>
         </DialogHeader>
         {error && (

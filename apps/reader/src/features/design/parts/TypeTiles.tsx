@@ -70,8 +70,7 @@ const VOICES = [
   { role: "A group’s label", className: GROUP_LABEL_TYPE, text: "Reading" },
   {
     role: "The running foot",
-    className:
-      "font-numeric text-[10px] font-medium tracking-[0.14em] uppercase tabular-nums",
+    className: "font-numeric text-[10px] font-medium tracking-[0.14em] uppercase tabular-nums",
     text: "p. 74 of 268",
   },
 ] as const;
@@ -100,18 +99,12 @@ function Voice({
   }, []);
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-6 border-t border-border py-3">
-      <span
-        ref={ref}
-        className={cn("min-w-0 truncate", className)}
-        style={style}
-      >
+      <span ref={ref} className={cn("min-w-0 truncate", className)} style={style}>
         {text}
       </span>
       <span className="text-right text-[12.5px] text-muted-foreground">
         {role}
-        <span className="block font-numeric text-[11px] tabular-nums">
-          {size}
-        </span>
+        <span className="block font-numeric text-[11px] tabular-nums">{size}</span>
       </span>
     </li>
   );
@@ -152,11 +145,7 @@ export function TypeTile() {
             Aa
           </span>
           <ul className="relative mt-auto w-full md:ml-auto md:w-[330px] [&>li:first-child]:border-t-0">
-            <Face
-              className="font-serif"
-              name="EB Garamond"
-              role="Titles, names, numbers"
-            />
+            <Face className="font-serif" name="EB Garamond" role="Titles, names, numbers" />
             <Face
               className="font-sans font-medium"
               name="DM Sans"
@@ -287,12 +276,7 @@ export function MarksTile() {
           {MARKS.map((entry) => (
             // Marks and names each in a row; a longer role runs on below.
             <li key={entry.mark} className="flex flex-col gap-3.5">
-              <span
-                className={cn(
-                  "flex items-end",
-                  tune.open ? "h-[76px]" : "h-[88px]",
-                )}
-              >
+              <span className={cn("flex items-end", tune.open ? "h-[76px]" : "h-[88px]")}>
                 <PenMark
                   mark={entry.mark}
                   strokeWidth={entry.weight * weight}
@@ -301,12 +285,8 @@ export function MarksTile() {
                 />
               </span>
               <span className="flex flex-col gap-px">
-                <span className="font-serif text-[19px] leading-[1.2]">
-                  {entry.name}
-                </span>
-                <span className="text-[12.5px] text-muted-foreground">
-                  {entry.role}
-                </span>
+                <span className="font-serif text-[19px] leading-[1.2]">{entry.name}</span>
+                <span className="text-[12.5px] text-muted-foreground">{entry.role}</span>
               </span>
             </li>
           ))}

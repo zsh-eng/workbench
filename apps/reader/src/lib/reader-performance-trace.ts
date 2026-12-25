@@ -3,8 +3,7 @@ import { getDebugEnabled, subscribeDebugPreference } from "./debug-preference";
 import { useSyncExternalStore } from "react";
 
 export const READER_TRACE_STORAGE_KEY = "reader-performance-traces-v1";
-export const READER_TRACE_RECORDING_KEY =
-  "reader-performance-tracing-enabled-v1";
+export const READER_TRACE_RECORDING_KEY = "reader-performance-tracing-enabled-v1";
 
 const READER_TRACE_SCHEMA_VERSION = 1;
 const MAX_STORED_TRACES = 30;
@@ -124,10 +123,7 @@ function readStoredTraces(): ReaderPerformanceTrace[] {
             status: "interrupted" as const,
             durationMs:
               trace.durationMs ??
-              Math.max(
-                0,
-                ...trace.spans.map((span) => span.endMs ?? span.startMs),
-              ),
+              Math.max(0, ...trace.spans.map((span) => span.endMs ?? span.startMs)),
             spans: trace.spans.map((span) =>
               span.status === "running"
                 ? {
@@ -209,9 +205,7 @@ function updateTrace(
 
 function getActiveTrace(): ReaderPerformanceTrace | null {
   if (!activeRuntime) return null;
-  return (
-    snapshot.traces.find((trace) => trace.id === activeRuntime?.traceId) ?? null
-  );
+  return snapshot.traces.find((trace) => trace.id === activeRuntime?.traceId) ?? null;
 }
 
 export function subscribeReaderTraces(listener: () => void): () => void {
@@ -282,9 +276,7 @@ export function beginReaderTrace(options: {
       ...(runtimeContext?.workerCpuThrottleRate
         ? { workerCpuThrottleRate: runtimeContext.workerCpuThrottleRate }
         : {}),
-      ...(runtimeContext?.runLabel
-        ? { runLabel: runtimeContext.runLabel }
-        : {}),
+      ...(runtimeContext?.runLabel ? { runLabel: runtimeContext.runLabel } : {}),
     },
     spans: [],
   };
@@ -311,10 +303,7 @@ export function ensureReaderTrace(options: {
   });
 }
 
-export function updateReaderTraceMetadata(
-  details: ReaderTraceDetails,
-  bookTitle?: string,
-): void {
+export function updateReaderTraceMetadata(details: ReaderTraceDetails, bookTitle?: string): void {
   if (!activeRuntime) return;
   updateTrace(activeRuntime.traceId, (trace) => ({
     ...trace,
@@ -339,9 +328,7 @@ export function startReaderTraceSpan(
         metadata: {
           ...trace.metadata,
           droppedSpans:
-            typeof trace.metadata.droppedSpans === "number"
-              ? trace.metadata.droppedSpans + 1
-              : 1,
+            typeof trace.metadata.droppedSpans === "number" ? trace.metadata.droppedSpans + 1 : 1,
         },
       };
     }
@@ -401,14 +388,8 @@ export function recordReaderTraceSpan(options: {
   if (options.endPerformanceMs < activeRuntime.startedAtMs) return;
 
   const traceId = activeRuntime.traceId;
-  const startMs = Math.max(
-    0,
-    options.startPerformanceMs - activeRuntime.startedAtMs,
-  );
-  const endMs = Math.max(
-    startMs,
-    options.endPerformanceMs - activeRuntime.startedAtMs,
-  );
+  const startMs = Math.max(0, options.startPerformanceMs - activeRuntime.startedAtMs);
+  const endMs = Math.max(startMs, options.endPerformanceMs - activeRuntime.startedAtMs);
   updateTrace(traceId, (trace) => {
     if (trace.spans.length >= MAX_SPANS_PER_TRACE) return trace;
     return {
@@ -465,11 +446,7 @@ export function markReaderTraceOnce(
   details: ReaderTraceDetails = {},
 ): void {
   const activeTrace = getActiveTrace();
-  if (
-    activeTrace?.spans.some(
-      (span) => span.kind === "mark" && span.name === name,
-    )
-  ) {
+  if (activeTrace?.spans.some((span) => span.kind === "mark" && span.name === name)) {
     return;
   }
 
@@ -493,8 +470,7 @@ export function completeReaderTrace(
         ? {
             ...span,
             endMs: durationMs,
-            status:
-              status === "completed" ? ("ok" as const) : ("error" as const),
+            status: status === "completed" ? ("ok" as const) : ("error" as const),
           }
         : span,
     ),
@@ -543,11 +519,7 @@ function getRecordingActive(): boolean {
 }
 
 export function useReaderTraceRecordingActive(): boolean {
-  return useSyncExternalStore(
-    subscribeReaderTraces,
-    getRecordingActive,
-    getRecordingActive,
-  );
+  return useSyncExternalStore(subscribeReaderTraces, getRecordingActive, getRecordingActive);
 }
 
 const unsubscribeDebug = subscribeDebugPreference(() => {

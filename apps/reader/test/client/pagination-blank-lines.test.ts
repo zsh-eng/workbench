@@ -34,9 +34,7 @@ function layout(html: string, pageHeight: number, theme = THEME): Page[] {
 function spacerHeights(pages: Page[]): number[] {
   return pages.flatMap((page) =>
     page.slices.flatMap((slice) =>
-      slice.type === "spacer" && slice.blockId.startsWith("spacer-")
-        ? [slice.height]
-        : [],
+      slice.type === "spacer" && slice.blockId.startsWith("spacer-") ? [slice.height] : [],
     ),
   );
 }
@@ -70,16 +68,11 @@ describe("blank lines", () => {
     const lineHeight = 24; // 16 px × 1.5
 
     expect(spacerHeights(layout(html, 800))).toEqual([lineHeight * 2.2]);
-    expect(
-      spacerHeights(layout(html, 800, { ...THEME, bookRhythm: true })),
-    ).toEqual([lineHeight]);
+    expect(spacerHeights(layout(html, 800, { ...THEME, bookRhythm: true }))).toEqual([lineHeight]);
   });
 
   it("are dropped at the edges of a chapter", () => {
-    const pages = layout(
-      "<p>&nbsp;</p><h2>Title</h2><p>One.</p><p>&nbsp;</p><p>&nbsp;</p>",
-      120,
-    );
+    const pages = layout("<p>&nbsp;</p><h2>Title</h2><p>One.</p><p>&nbsp;</p><p>&nbsp;</p>", 120);
 
     expect(pages).toHaveLength(1);
     expect(pages[0]?.slices[0]).toMatchObject({ type: "text" });
@@ -89,10 +82,7 @@ describe("blank lines", () => {
   it("turn the page when they do not fit at its foot", () => {
     // Two lines and a gap fill 76.8 px of 120; the 52.8 px blank line does not
     // fit, so the next passage starts the next page without it.
-    const pages = layout(
-      "<p>One.</p><p>Two.</p><p>&nbsp;</p><p>Three.</p>",
-      120,
-    );
+    const pages = layout("<p>One.</p><p>Two.</p><p>&nbsp;</p><p>Three.</p>", 120);
 
     expect(pages).toHaveLength(2);
     expect(spacerHeights(pages)).toEqual([]);

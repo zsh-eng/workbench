@@ -57,7 +57,11 @@ function toolMeta(
     case "write":
       return { title: `Write ${shown ?? ""}`.trim(), kind: "edit", locations };
     case "grep":
-      return { title: `Search ${scalarText(args.pattern ?? "")}`.trim(), kind: "search", locations };
+      return {
+        title: `Search ${scalarText(args.pattern ?? "")}`.trim(),
+        kind: "search",
+        locations,
+      };
     case "find":
       return { title: `Find ${scalarText(args.pattern ?? "")}`.trim(), kind: "search", locations };
     case "ls":

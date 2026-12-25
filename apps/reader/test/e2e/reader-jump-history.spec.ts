@@ -45,17 +45,13 @@ test("records committed scrub and normal visits across reload and offline reflow
   expect(await history(page, localBook.id)).toEqual(before);
   await page.mouse.up();
   await expect
-    .poll(async () =>
-      (await history(page, localBook.id)).entries.map((entry) => entry.kind),
-    )
+    .poll(async () => (await history(page, localBook.id)).entries.map((entry) => entry.kind))
     .toEqual(["normal", "scrubber"]);
   await page.mouse.move(500, 300);
   await nextSpread(page);
   await nextSpread(page);
   await expect
-    .poll(async () =>
-      (await history(page, localBook.id)).entries.map((entry) => entry.kind),
-    )
+    .poll(async () => (await history(page, localBook.id)).entries.map((entry) => entry.kind))
     .toEqual(["normal", "scrubber", "normal"]);
   const saved = await history(page, localBook.id);
   const pages = await currentPages(page);
@@ -70,9 +66,7 @@ test("records committed scrub and normal visits across reload and offline reflow
   const blockId = saved.entries[saved.cursor].anchor.blockId;
   await expect(
     page
-      .locator(
-        `[data-reader-spread-layer="current"] [data-reader-block-id="${blockId}"]`,
-      )
+      .locator(`[data-reader-spread-layer="current"] [data-reader-block-id="${blockId}"]`)
       .first(),
   ).toBeVisible();
 });
@@ -83,25 +77,13 @@ test("coalesces contents jumps and adds a separate normal navigation visit", asy
 }) => {
   await openLocalBook(page, localBook.id);
   await page.mouse.move(600, 20);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
-  await page
-    .getByRole("button", { name: /CHAPTER II\. The Pool of Tears/i })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
+  await page.getByRole("button", { name: /CHAPTER II\. The Pool of Tears/i }).click();
+  await expect.poll(async () => (await history(page, localBook.id)).entries.length).toBe(2);
+  const previousChapter = (await history(page, localBook.id)).entries.at(-1)!.anchor.chapterIndex;
+  await page.getByRole("button", { name: /CHAPTER III\. A Caucus-Race/i }).click();
   await expect
-    .poll(async () => (await history(page, localBook.id)).entries.length)
-    .toBe(2);
-  const previousChapter = (await history(page, localBook.id)).entries.at(-1)!
-    .anchor.chapterIndex;
-  await page
-    .getByRole("button", { name: /CHAPTER III\. A Caucus-Race/i })
-    .click();
-  await expect
-    .poll(
-      async () =>
-        (await history(page, localBook.id)).entries.at(-1)?.anchor.chapterIndex,
-    )
+    .poll(async () => (await history(page, localBook.id)).entries.at(-1)?.anchor.chapterIndex)
     .not.toBe(previousChapter);
   expect((await history(page, localBook.id)).entries).toHaveLength(2);
   await page
@@ -110,9 +92,11 @@ test("coalesces contents jumps and adds a separate normal navigation visit", asy
     .click();
   await nextSpread(page);
   await nextSpread(page);
-  expect(
-    (await history(page, localBook.id)).entries.map((entry) => entry.kind),
-  ).toEqual(["normal", "toc", "normal"]);
+  expect((await history(page, localBook.id)).entries.map((entry) => entry.kind)).toEqual([
+    "normal",
+    "toc",
+    "normal",
+  ]);
 });
 
 // The phone is the primary device; on desktop the strip only differs in how
@@ -142,14 +126,10 @@ test.describe("history footer", () => {
       .getByRole("button", { name: "Next chapter", exact: true })
       .click();
     await expect(strip).toHaveAttribute("data-mode", "history");
-    await expect
-      .poll(async () => (await history(page, localBook.id)).cursor)
-      .toBe(1);
+    await expect.poll(async () => (await history(page, localBook.id)).cursor).toBe(1);
     const currentVisit = strip.locator('[aria-current="location"]');
     await expect(currentVisit).toBeEnabled();
-    const destination = (await currentVisit
-      .locator(".history-strip-number")
-      .textContent())!;
+    const destination = (await currentVisit.locator(".history-strip-number").textContent())!;
     expect(await currentPages(page)).toContain(destination);
     const trail = await history(page, localBook.id);
     const earlier = strip.getByRole("button", {
@@ -158,9 +138,7 @@ test.describe("history footer", () => {
     });
     await expect(earlier).toBeEnabled();
     await earlier.click();
-    await expect
-      .poll(async () => (await history(page, localBook.id)).cursor)
-      .toBe(0);
+    await expect.poll(async () => (await history(page, localBook.id)).cursor).toBe(0);
     await expect.poll(async () => (await currentPages(page))[0]).toBe(start);
     await strip
       .getByRole("button", {
@@ -168,9 +146,7 @@ test.describe("history footer", () => {
         exact: true,
       })
       .click();
-    await expect
-      .poll(async () => (await currentPages(page))[0])
-      .toBe(destination);
+    await expect.poll(async () => (await currentPages(page))[0]).toBe(destination);
     expect((await history(page, localBook.id)).entries).toEqual(trail.entries);
     // Arrow keys in the strip traverse history, rather than turning a page.
     await strip
@@ -179,9 +155,7 @@ test.describe("history footer", () => {
         exact: true,
       })
       .press("ArrowLeft");
-    await expect
-      .poll(async () => (await history(page, localBook.id)).cursor)
-      .toBe(0);
+    await expect.poll(async () => (await history(page, localBook.id)).cursor).toBe(0);
     await page.reload();
     await waitForReaderReady(page);
     await reveal();
@@ -194,9 +168,7 @@ test.describe("history footer", () => {
         exact: true,
       })
       .click();
-    await expect
-      .poll(async () => (await history(page, localBook.id)).cursor)
-      .toBe(1);
+    await expect.poll(async () => (await history(page, localBook.id)).cursor).toBe(1);
     // Move focus out of history before normal reader keyboard navigation.
     await page
       .locator('[data-reader-spread-layer="current"]')
@@ -204,9 +176,7 @@ test.describe("history footer", () => {
       .click({ position: { x: 100, y: 100 } });
     await nextSpread(page);
     await expect
-      .poll(
-        async () => (await history(page, localBook.id)).entries.at(-1)?.kind,
-      )
+      .poll(async () => (await history(page, localBook.id)).entries.at(-1)?.kind)
       .toBe("normal");
     if (!(await strip.count())) await reveal();
     await expect(strip).toHaveAttribute("data-mode", "quiet");
@@ -224,9 +194,7 @@ test.describe("history footer", () => {
     const start = (await currentPages(page))[0];
     await page.touchscreen.tap(195, 350);
     await openReaderTool(page, /Search book/, "Search book");
-    await page
-      .getByRole("searchbox", { name: "Search this book" })
-      .fill("Dinah");
+    await page.getByRole("searchbox", { name: "Search this book" }).fill("Dinah");
     await page.locator('[data-search-status="done"]').waitFor();
     await page.locator("[data-search-result]").nth(6).tap();
     const stepper = page.getByTestId("search-stepper");
@@ -253,15 +221,14 @@ test.describe("history footer", () => {
     await expect(stepper).toContainText("8 of");
     await expect(back).toBeInViewport();
     await expect(earlier).toBeEnabled();
-    expect(
-      (await history(page, localBook.id)).entries.map((entry) => entry.kind),
-    ).toEqual(["normal", "search"]);
+    expect((await history(page, localBook.id)).entries.map((entry) => entry.kind)).toEqual([
+      "normal",
+      "search",
+    ]);
 
     await earlier.tap();
     await expect.poll(async () => (await currentPages(page))[0]).toBe(start);
-    await expect
-      .poll(async () => (await history(page, localBook.id)).cursor)
-      .toBe(0);
+    await expect.poll(async () => (await history(page, localBook.id)).cursor).toBe(0);
   });
 
   test("a drag along the strip scrubs the trail, previewing each visit until it lets go", async ({
@@ -274,12 +241,7 @@ test.describe("history footer", () => {
         const checkpoint = await (
           await import(modulePath)
         ).getCurrentDeviceReadingCheckpoint(bookId);
-        return (
-          checkpoint && [
-            checkpoint.currentSpineIndex,
-            checkpoint.scrollProgress,
-          ]
-        );
+        return checkpoint && [checkpoint.currentSpineIndex, checkpoint.scrollProgress];
       }, localBook.id);
     const strip = page.getByTestId("history-strip");
     const reveal = async () => {
@@ -297,17 +259,13 @@ test.describe("history footer", () => {
       .locator("[data-reader-footer]")
       .getByRole("button", { name: "Next chapter", exact: true })
       .click();
-    await expect
-      .poll(async () => (await currentPages(page))[0])
-      .not.toBe(start);
+    await expect.poll(async () => (await currentPages(page))[0]).not.toBe(start);
     const chapter = (await currentPages(page))[0];
     await page.touchscreen.tap(195, 350);
     await expect(strip).toHaveCount(0);
     await nextSpread(page);
     const here = (await currentPages(page))[0];
-    await expect
-      .poll(async () => (await history(page, localBook.id)).entries.length)
-      .toBe(3);
+    await expect.poll(async () => (await history(page, localBook.id)).entries.length).toBe(3);
     const trail = await history(page, localBook.id);
     await expect.poll(readPosition).not.toEqual(startPosition);
     const herePosition = await readPosition();
@@ -322,9 +280,7 @@ test.describe("history footer", () => {
           (element) =>
             new Promise<boolean>((resolve) => {
               const top = element.getBoundingClientRect().top;
-              requestAnimationFrame(() =>
-                resolve(element.getBoundingClientRect().top === top),
-              );
+              requestAnimationFrame(() => resolve(element.getBoundingClientRect().top === top));
             }),
         ),
       )
@@ -382,15 +338,10 @@ test.describe("history footer", () => {
     await dragTo(from + 2 * pitch + 10);
     await lift("touchEnd");
     await expect.poll(async () => (await currentPages(page))[0]).toBe(start);
-    await expect
-      .poll(async () => (await history(page, localBook.id)).cursor)
-      .toBe(0);
+    await expect.poll(async () => (await history(page, localBook.id)).cursor).toBe(0);
     expect((await history(page, localBook.id)).entries).toEqual(trail.entries);
     await expect.poll(readPosition).toEqual(startPosition);
-    await expect(strip.locator("[data-selected]")).toHaveAttribute(
-      "aria-current",
-      "location",
-    );
+    await expect(strip.locator("[data-selected]")).toHaveAttribute("aria-current", "location");
 
     // A tap still hops.
     const later = strip.getByRole("button", {
@@ -398,13 +349,8 @@ test.describe("history footer", () => {
       exact: true,
     });
     const target = (await later.boundingBox())!;
-    await page.touchscreen.tap(
-      target.x + target.width / 2,
-      target.y + target.height / 2,
-    );
+    await page.touchscreen.tap(target.x + target.width / 2, target.y + target.height / 2);
     await expect.poll(async () => (await currentPages(page))[0]).toBe(chapter);
-    await expect
-      .poll(async () => (await history(page, localBook.id)).cursor)
-      .toBe(1);
+    await expect.poll(async () => (await history(page, localBook.id)).cursor).toBe(1);
   });
 });

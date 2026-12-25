@@ -85,13 +85,8 @@ export function canonicalURL(input: string): string | null {
 
 /** The article's record id: SHA-256 of the canonical URL, in lowercase hex. */
 export async function articleId(canonical: string) {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(canonical),
-  );
-  return [...new Uint8Array(digest)]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(canonical));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 /**
@@ -166,10 +161,12 @@ export const MAX_TITLE_LENGTH = 1000;
  * most 300 characters, so a cut never splits a character.
  */
 export function linkTitle(text: string) {
-  return Array.from(text
+  return Array.from(
+    text
       .replace(/\p{Surrogate}/gu, "")
       .replace(/\s+/g, " ")
-      .trim())
+      .trim(),
+  )
     .slice(0, 300)
     .join("")
     .trim();

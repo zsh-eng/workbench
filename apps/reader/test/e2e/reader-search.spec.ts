@@ -26,10 +26,7 @@ function results(page: Page) {
 
 async function search(page: Page, query: string) {
   await searchField(page).fill(query);
-  await expect(page.locator("[data-search-status]")).toHaveAttribute(
-    "data-search-status",
-    "done",
-  );
+  await expect(page.locator("[data-search-status]")).toHaveAttribute("data-search-status", "done");
 }
 
 /** The text of the marked matches on the current spread, spaces removed. */
@@ -38,9 +35,7 @@ function marks(page: Page, name: "reader-search" | "reader-search-active") {
     ({ name, selector }) => {
       const spread = document.querySelector(selector)!;
       return [...(CSS.highlights.get(name) ?? [])]
-        .filter((range) =>
-          spread.contains((range as Range).commonAncestorContainer),
-        )
+        .filter((range) => spread.contains((range as Range).commonAncestorContainer))
         .map((range) => range.toString().replace(/\s+/g, ""));
     },
     { name, selector: CURRENT_SPREAD },
@@ -51,23 +46,15 @@ function shownChapters(page: Page) {
   return page
     .locator(`${CURRENT_SPREAD} [data-reader-chapter-index]`)
     .evaluateAll((pages) =>
-      pages.map((element) =>
-        Number(element.getAttribute("data-reader-chapter-index")),
-      ),
+      pages.map((element) => Number(element.getAttribute("data-reader-chapter-index"))),
     );
 }
 
 function checkpoint(page: Page, bookId: string) {
   return page.evaluate(async (bookId) => {
     const { syncV2Db: db } = await import("/src/lib/sync-v2/db.ts");
-    const row = await db
-      .table("readingCheckpoints")
-      .where("bookId")
-      .equals(bookId)
-      .first();
-    return row
-      ? { spine: row.currentSpineIndex, progress: row.scrollProgress }
-      : null;
+    const row = await db.table("readingCheckpoints").where("bookId").equals(bookId).first();
+    return row ? { spine: row.currentSpineIndex, progress: row.scrollProgress } : null;
   }, bookId);
 }
 
@@ -83,10 +70,7 @@ function historyKinds(page: Page, bookId: string) {
   );
 }
 
-test("search leaves the page alone until a result is chosen", async ({
-  page,
-  localBook,
-}) => {
+test("search leaves the page alone until a result is chosen", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
   await nextSpread(page);
   const start = await currentPages(page);
@@ -116,9 +100,7 @@ test("search leaves the page alone until a result is chosen", async ({
   expect(await checkpoint(page, localBook.id)).toEqual(saved);
 
   await results(page).first().click();
-  await expect
-    .poll(() => marks(page, "reader-search-active"))
-    .toEqual(["milesI’vefallen"]);
+  await expect.poll(() => marks(page, "reader-search-active")).toEqual(["milesI’vefallen"]);
   await expect.poll(() => historyKinds(page, localBook.id)).toContain("search");
   await expect.poll(() => checkpoint(page, localBook.id)).not.toEqual(saved);
 
@@ -134,18 +116,14 @@ test("search leaves the page alone until a result is chosen", async ({
   // The match starts in roman type and ends in italics.
   const styles = await page.evaluate(() =>
     [...(CSS.highlights.get("reader-search-active") ?? [])].flatMap((range) => [
-      getComputedStyle((range as Range).startContainer.parentElement!)
-        .fontStyle,
+      getComputedStyle((range as Range).startContainer.parentElement!).fontStyle,
       getComputedStyle((range as Range).endContainer.parentElement!).fontStyle,
     ]),
   );
   expect(styles).toEqual(["normal", "italic"]);
 });
 
-test("results follow each keystroke without the list going blank", async ({
-  page,
-  localBook,
-}) => {
+test("results follow each keystroke without the list going blank", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
   await page.keyboard.press(FIND_SHORTCUT);
   await search(page, "Din");
@@ -161,17 +139,13 @@ test("results follow each keystroke without the list going blank", async ({
     }).observe(panel, { childList: true, subtree: true });
   });
   await searchField(page).pressSequentially("ah", { delay: 40 });
-  await expect(page.locator("[data-search-status]")).toHaveAttribute(
-    "data-search-status",
-    "done",
-  );
+  await expect(page.locator("[data-search-status]")).toHaveAttribute("data-search-status", "done");
   for (const match of await results(page).locator("strong").allTextContents())
     expect(match.toLowerCase()).toBe("dinah");
   expect(
     await page.evaluate(
       () =>
-        (window as unknown as { searchListCounts: { emptied: number } })
-          .searchListCounts.emptied,
+        (window as unknown as { searchListCounts: { emptied: number } }).searchListCounts.emptied,
     ),
   ).toBe(0);
 });
@@ -185,9 +159,7 @@ test("next and previous step across chapters", async ({ page, localBook }) => {
   const last = (await firstChapter.count()) - 1;
   await firstChapter.nth(last).click();
   await waitForReaderReady(page);
-  await expect
-    .poll(() => marks(page, "reader-search-active"))
-    .toEqual(["Dinah"]);
+  await expect.poll(() => marks(page, "reader-search-active")).toEqual(["Dinah"]);
   const before = await shownChapters(page);
 
   // Enter in the field steps forward, into the next chapter.
@@ -198,27 +170,20 @@ test("next and previous step across chapters", async ({ page, localBook }) => {
   await expect
     .poll(async () => Math.max(...(await shownChapters(page))))
     .toBeGreaterThan(Math.max(...before));
-  await expect
-    .poll(() => marks(page, "reader-search-active"))
-    .toEqual(["Dinah"]);
+  await expect.poll(() => marks(page, "reader-search-active")).toEqual(["Dinah"]);
   const stepper = page.getByTestId("search-stepper");
   await expect(stepper).toContainText(`${last + 2} of`);
 
   // The header steps back, and Command-Shift-G steps forward again.
   await stepper.getByRole("button", { name: "Previous result" }).click();
   await expect.poll(() => shownChapters(page)).toEqual(before);
-  await expect
-    .poll(() => marks(page, "reader-search-active"))
-    .toEqual(["Dinah"]);
+  await expect.poll(() => marks(page, "reader-search-active")).toEqual(["Dinah"]);
   await expect(stepper).toContainText(`${last + 1} of`);
   await page.keyboard.press("Control+g");
   await expect(stepper).toContainText(`${last + 2} of`);
 });
 
-test("a step from the page starts where the reader is", async ({
-  page,
-  localBook,
-}) => {
+test("a step from the page starts where the reader is", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
   for (let spread = 0; spread < 4; spread++) await nextSpread(page);
   const start = await currentPages(page);
@@ -234,16 +199,11 @@ test("a step from the page starts where the reader is", async ({
   expect(await shownChapters(page)).toEqual(chapter);
   expect(await currentPages(page)).toEqual(start);
   await expect
-    .poll(async () =>
-      (await marks(page, "reader-search-active")).map((m) => m.toLowerCase()),
-    )
+    .poll(async () => (await marks(page, "reader-search-active")).map((m) => m.toLowerCase()))
     .toEqual(["the"]);
 });
 
-test("a step as the book opens starts where the reader is", async ({
-  page,
-  localBook,
-}) => {
+test("a step as the book opens starts where the reader is", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
   for (let spread = 0; spread < 4; spread++) await nextSpread(page);
   const start = await currentPages(page);
@@ -261,10 +221,7 @@ test("a step as the book opens starts where the reader is", async ({
   await expect.poll(() => currentPages(page), settled).toEqual(start);
 });
 
-test("a result opens the right page after the type changes", async ({
-  page,
-  localBook,
-}) => {
+test("a result opens the right page after the type changes", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
   await page.keyboard.press(FIND_SHORTCUT);
   await search(page, "Dinah");
@@ -285,9 +242,7 @@ test("a result opens the right page after the type changes", async ({
   await expect
     .poll(async () => (await currentPages(page)).includes((await pageNumber())!))
     .toBe(true);
-  await expect
-    .poll(() => marks(page, "reader-search-active"))
-    .toEqual(["Dinah"]);
+  await expect.poll(() => marks(page, "reader-search-active")).toEqual(["Dinah"]);
 });
 
 test.describe("on a phone", () => {
@@ -297,10 +252,7 @@ test.describe("on a phone", () => {
     hasTouch: true,
   });
 
-  test("search opens from Reader tools and steps from the page", async ({
-    page,
-    localBook,
-  }) => {
+  test("search opens from Reader tools and steps from the page", async ({ page, localBook }) => {
     await openLocalBook(page, localBook.id);
     await page.touchscreen.tap(195, 350);
     const sheet = await openReaderTool(page, /Search book/, "Search book");
@@ -317,9 +269,7 @@ test.describe("on a phone", () => {
     const back = page.getByRole("button", { name: "Back to library" });
     await expect(back).toBeInViewport();
     await waitForReaderReady(page);
-    await expect
-      .poll(() => marks(page, "reader-search-active"))
-      .toEqual(["Dinah"]);
+    await expect.poll(() => marks(page, "reader-search-active")).toEqual(["Dinah"]);
 
     // Stepping from the page brings the chrome back.
     await page.touchscreen.tap(195, 350);
@@ -327,9 +277,7 @@ test.describe("on a phone", () => {
     await stepper.getByRole("button", { name: "Next result" }).tap();
     await expect(stepper).toContainText("8 of");
     await expect(back).toBeInViewport();
-    await expect
-      .poll(() => marks(page, "reader-search-active"))
-      .toEqual(["Dinah"]);
+    await expect.poll(() => marks(page, "reader-search-active")).toEqual(["Dinah"]);
 
     // The count brings the results back, with this book's query.
     await stepper.getByRole("button", { name: /Show all results/ }).tap();
@@ -346,9 +294,7 @@ test.describe("on a phone", () => {
     await page.reload();
     await waitForReaderReady(page);
     await page.touchscreen.tap(195, 350);
-    await page
-      .getByRole("button", { name: "Open reader tools", exact: true })
-      .tap();
+    await page.getByRole("button", { name: "Open reader tools", exact: true }).tap();
     const reopened = await waitForSheet(page, "Reader tools");
     await reopened.getByRole("button", { name: /Search book/ }).tap();
     await expect(searchField(page)).toHaveValue("Dinah");

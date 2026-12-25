@@ -25,15 +25,11 @@ test("opening Jot clears the reading status toast from the composer", async ({
   await openLocalBook(page, localBook.id);
   await turnPastCover(page);
   await page.getByRole("button", { name: "Mark as reading" }).tap();
-  const status = page
-    .locator(".lift-toast")
-    .filter({ hasText: "Changed status to Reading." });
+  const status = page.locator(".lift-toast").filter({ hasText: "Changed status to Reading." });
   await expect(status).toBeVisible();
   await showNotesCapsule(page);
   await page.getByRole("button", { name: "Jot a note" }).tap();
-  await expect(
-    page.getByRole("textbox", { name: "Write a note" }),
-  ).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Write a note" })).toBeFocused();
   await expect(status).toHaveCount(0, { timeout: 1000 });
 });
 
@@ -42,19 +38,14 @@ test("captures thoughts over a stable book and browses both notebook orders", as
   localBook,
 }) => {
   await openLocalBook(page, localBook.id);
-  await page
-    .getByRole("button", { name: "Mark as reading", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Mark as reading", exact: true }).click();
   for (let pageIndex = 0; pageIndex < 8; pageIndex++) await nextSpread(page);
   await waitForReaderReady(page);
   const spread = page.locator('[data-reader-spread-layer="current"]');
   const bounds = await spread.boundingBox();
   if (!bounds) throw new Error("No reading spread");
   if (!(await page.getByRole("button", { name: "Jot a note" }).isVisible())) {
-    await page.touchscreen.tap(
-      bounds.x + bounds.width / 2,
-      bounds.y + bounds.height / 2,
-    );
+    await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
   }
   await page.getByRole("button", { name: "Jot a note" }).click();
   const before = await currentPages(page);
@@ -85,9 +76,7 @@ test("captures thoughts over a stable book and browses both notebook orders", as
   await expect
     .poll(() =>
       bar.evaluate(
-        (element) =>
-          element.getBoundingClientRect().bottom -
-          window.visualViewport!.height,
+        (element) => element.getBoundingClientRect().bottom - window.visualViewport!.height,
       ),
     )
     .toBe(0);
@@ -103,19 +92,14 @@ test("captures thoughts over a stable book and browses both notebook orders", as
   await page.context().setOffline(true);
   await page.getByRole("button", { name: "Save note", exact: true }).click();
   await expect(input).not.toBeVisible();
-  await expect(
-    page.getByRole("status").filter({ hasText: "Saved to notebook" }),
-  ).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "Saved to notebook" })).toBeVisible();
   await page.context().setOffline(false);
   expect(await currentPages(page)).toEqual(before);
   // Saving returns to plain reading; the chrome comes back with a tap.
   await showNotesCapsule(page);
   await page.getByRole("button", { name: "Jot a note" }).click();
   await input.fill("Return to this idea later.");
-  await page.touchscreen.tap(
-    bounds.x + bounds.width * 0.9,
-    bounds.y + bounds.height * 0.3,
-  );
+  await page.touchscreen.tap(bounds.x + bounds.width * 0.9, bounds.y + bounds.height * 0.3);
   await expect(input).not.toBeVisible();
   expect(await currentPages(page)).toEqual(before);
   // Chrome remains visible after leaving note capture; the capsule offers the draft.
@@ -127,24 +111,16 @@ test("captures thoughts over a stable book and browses both notebook orders", as
   await page.getByRole("button", { name: "Open notebook" }).click();
   const sheet = page.getByRole("dialog", { name: "Notebook", exact: true });
   await expect(sheet).toBeVisible();
-  await expect(sheet.locator("[data-toggle-menu-title]")).toContainText(
-    "2 entries",
-  );
+  await expect(sheet.locator("[data-toggle-menu-title]")).toContainText("2 entries");
   await sheet.getByRole("button", { name: "Sort and filter notebook" }).click();
   await sheet.locator('[data-order-option="chapter"]').click();
   await sheet.getByRole("button", { name: "Sort and filter notebook" }).click();
-  await expect(
-    page.getByText("Return to this idea later.", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    sheet.getByRole("textbox", { name: "Write a note" }),
-  ).toBeVisible();
+  await expect(page.getByText("Return to this idea later.", { exact: true })).toBeVisible();
+  await expect(sheet.getByRole("textbox", { name: "Write a note" })).toBeVisible();
   await expect(input).toHaveCount(1);
   await input.fill("A thought from the notebook.");
   await sheet.getByRole("button", { name: "Save note", exact: true }).click();
-  await expect(
-    sheet.getByText("A thought from the notebook.", { exact: true }),
-  ).toBeVisible();
+  await expect(sheet.getByText("A thought from the notebook.", { exact: true })).toBeVisible();
   await expect(input).toHaveValue("");
   await input.fill("Keep this draft.");
   await sheet.getByRole("button", { name: "Back to book" }).click();
@@ -152,9 +128,7 @@ test("captures thoughts over a stable book and browses both notebook orders", as
   // Closing the notebook returns to reading; the draft waits in the capsule.
   await expect(input).toHaveCount(0);
   await showNotesCapsule(page);
-  await expect(
-    page.getByRole("button", { name: "Continue draft" }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue draft" })).toBeVisible();
   await expect
     .poll(() =>
       page.evaluate(async (path) => {
@@ -165,9 +139,7 @@ test("captures thoughts over a stable book and browses both notebook orders", as
     .toBe("Keep this draft.");
   await page.reload();
   await waitForReaderReady(page);
-  const reloadedSpread = await page
-    .locator('[data-reader-spread-layer="current"]')
-    .boundingBox();
+  const reloadedSpread = await page.locator('[data-reader-spread-layer="current"]').boundingBox();
   await page.touchscreen.tap(
     reloadedSpread!.x + reloadedSpread!.width / 2,
     reloadedSpread!.y + reloadedSpread!.height / 2,
@@ -178,16 +150,15 @@ test("captures thoughts over a stable book and browses both notebook orders", as
   const tools = await openReaderTools(page);
   await tools.getByRole("button", { name: "Notebook", exact: true }).click();
   await waitForSheet(page, "Notebook");
-  await expect(
-    page.getByRole("region", { name: "Book notebook" }),
-  ).toContainText("A thought from the notebook.");
+  await expect(page.getByRole("region", { name: "Book notebook" })).toContainText(
+    "A thought from the notebook.",
+  );
   await expect
     .poll(() =>
       page.evaluate(async (path) => {
         const { syncV2Db: db } = await import(path);
-        return (await db.notes.toArray()).filter(
-          (note: { isDeleted: boolean }) => !note.isDeleted,
-        ).length;
+        return (await db.notes.toArray()).filter((note: { isDeleted: boolean }) => !note.isDeleted)
+          .length;
       }, "/src/lib/sync-v2/db.ts"),
     )
     .toBe(3);
@@ -207,30 +178,20 @@ test("captures thoughts over a stable book and browses both notebook orders", as
     const notes = await db.notes.orderBy("createdAt").toArray();
     return notes[0].anchor.textAfter.trim().replace(/\s+/g, " ");
   }, "/src/lib/sync-v2/db.ts");
-  await expect(
-    page.locator('[data-reader-spread-layer="current"]'),
-  ).toContainText(expectedPassage);
+  await expect(page.locator('[data-reader-spread-layer="current"]')).toContainText(expectedPassage);
 });
 
 /** Selects a short passage on the current spread and asks for a note on it.
  * "line" starts inside the first long line of the spread. "page-start" starts
  * at the first character of the spread's first page. "lower" starts in the
  * lower half of the window. Returns the passage's viewport top. */
-async function openSelectionNote(
-  page: Page,
-  start: "line" | "page-start" | "lower" = "line",
-) {
+async function openSelectionNote(page: Page, start: "line" | "page-start" | "lower" = "line") {
   const selected = await page.evaluate((start) => {
-    const spread = document.querySelector(
-      '[data-reader-spread-layer="current"]',
-    )!;
+    const spread = document.querySelector('[data-reader-spread-layer="current"]')!;
     const root =
-      start === "page-start"
-        ? spread.querySelector("[data-reader-page-content]")!
-        : spread;
+      start === "page-start" ? spread.querySelector("[data-reader-page-content]")! : spread;
     const usable = (node: Node) => {
-      if (!node.parentElement!.closest("[data-reader-page-content]"))
-        return false;
+      if (!node.parentElement!.closest("[data-reader-page-content]")) return false;
       const length = node.textContent?.trim().length ?? 0;
       if (start === "line") return length >= 30;
       if (start === "page-start") return length > 0;
@@ -266,18 +227,10 @@ async function openSelectionNote(
     return { text, top: range.getClientRects()[0].top };
   }, start);
   await expect
-    .poll(() =>
-      page.evaluate(() =>
-        window.getSelection()?.toString().replace(/\s+/g, " "),
-      ),
-    )
+    .poll(() => page.evaluate(() => window.getSelection()?.toString().replace(/\s+/g, " ")))
     .toBe(selected.text);
-  await page.evaluate(() =>
-    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })),
-  );
-  await expect(
-    page.getByRole("button", { name: "Note on highlight" }),
-  ).toHaveCount(1);
+  await page.evaluate(() => document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
+  await expect(page.getByRole("button", { name: "Note on highlight" })).toHaveCount(1);
   await page.getByRole("button", { name: "Note on highlight" }).click();
   return selected.top;
 }
@@ -313,15 +266,10 @@ test.describe("Desktop margin notes", () => {
     hasTouch: false,
     isMobile: false,
   });
-  test("remembers the sidebar tab after close and reload", async ({
-    page,
-    localBook,
-  }) => {
+  test("remembers the sidebar tab after close and reload", async ({ page, localBook }) => {
     await openLocalBook(page, localBook.id);
     await page.mouse.move(600, 20);
-    await page
-      .getByRole("button", { name: "Open reader tools", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
     const tools = page.getByRole("complementary", {
       name: "Reader tools",
       exact: true,
@@ -329,9 +277,7 @@ test.describe("Desktop margin notes", () => {
     await tools.getByRole("button", { name: "Notebook", exact: true }).click();
     const noteInput = tools.getByRole("textbox", { name: "Write a note" });
     await expect(noteInput).toBeFocused();
-    const headerTrigger = page.locator(
-      'button[aria-label="Open reader tools"]',
-    );
+    const headerTrigger = page.locator('button[aria-label="Open reader tools"]');
     const closeTrigger = tools
       .getByRole("button", { name: "Close reader tools", exact: true })
       .last();
@@ -345,31 +291,26 @@ test.describe("Desktop margin notes", () => {
     });
     await expect(heading).toBeVisible();
     await noteInput.fill("Keep this desktop draft.");
-    await tools
-      .getByRole("button", { name: "Close reader tools", exact: true })
-      .last()
-      .click();
+    await tools.getByRole("button", { name: "Close reader tools", exact: true }).last().click();
     const closingSidebar = page.locator('aside[aria-label="Reader tools"]');
     await expect(closingSidebar).toHaveAttribute("aria-hidden", "true");
     await expect(headerTrigger).toHaveAttribute("aria-pressed", "false");
 
     await page.mouse.move(600, 20);
-    await page
-      .getByRole("button", { name: "Open reader tools", exact: true })
-      .click();
-    await expect(
-      tools.getByRole("button", { name: "Notebook", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
+    await expect(tools.getByRole("button", { name: "Notebook", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expect(noteInput).toBeFocused();
     await page.reload();
     await waitForReaderReady(page);
     await page.mouse.move(600, 20);
-    await page
-      .getByRole("button", { name: "Open reader tools", exact: true })
-      .click();
-    await expect(
-      tools.getByRole("button", { name: "Notebook", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
+    await expect(tools.getByRole("button", { name: "Notebook", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     await expect(noteInput).toBeFocused();
     await expect(noteInput).toHaveValue("Keep this desktop draft.");
     // Match the emulated browser platform, which can differ from the test host.
@@ -385,10 +326,7 @@ test.describe("Desktop margin notes", () => {
     await expect(closeTrigger).toHaveAttribute("aria-pressed", "true");
     await expect(headerTrigger).toHaveAttribute("aria-pressed", "true");
   });
-  test("captures a margin note without resizing the book", async ({
-    page,
-    localBook,
-  }) => {
+  test("captures a margin note without resizing the book", async ({ page, localBook }) => {
     // The rail needs a page margin wider than 1800 px windows have.
     await page.setViewportSize({ width: 2048, height: 1000 });
     await openLocalBook(page, localBook.id);
@@ -397,41 +335,29 @@ test.describe("Desktop margin notes", () => {
     for (let index = 0; index < 8; index++) await nextSpread(page);
     const anchorPages = await currentPages(page);
     await page.keyboard.press("n");
-    await expect(
-      page.getByRole("textbox", { name: "Write a note" }),
-    ).not.toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Write a note" })).not.toBeVisible();
     await openSelectionNote(page);
     const panel = page.locator("[data-note-composer]");
     await expect(panel).toBeVisible();
-    await expect(
-      page.getByRole("region", { name: "Book notebook" }),
-    ).toHaveCount(0);
-    await page
-      .getByRole("textbox", { name: "Write a note" })
-      .fill("A thought from the margin");
+    await expect(page.getByRole("region", { name: "Book notebook" })).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Write a note" }).fill("A thought from the margin");
     await expectClearOfText(panel);
     await page.getByRole("button", { name: "Save note", exact: true }).click();
-    await expect(
-      page.getByRole("textbox", { name: "Write a note" }),
-    ).not.toBeVisible();
-    await expect(
-      page.getByRole("complementary", { name: "Page margin notes" }),
-    ).toContainText("A thought from the margin");
+    await expect(page.getByRole("textbox", { name: "Write a note" })).not.toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Page margin notes" })).toContainText(
+      "A thought from the margin",
+    );
     const savedNote = page.locator("[data-margin-note]");
     await expect(savedNote).toBeVisible();
     const savedBounds = (await savedNote.boundingBox())!;
     await expectClearOfText(savedNote);
     await openSelectionNote(page);
     await expect(savedNote).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Open notebook", exact: true }),
-    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Open notebook", exact: true })).toHaveCount(0);
     expect((await panel.boundingBox())!.y).toBeGreaterThanOrEqual(
       savedBounds.y + savedBounds.height,
     );
-    await page
-      .getByRole("textbox", { name: "Write a note" })
-      .fill("A second thought");
+    await page.getByRole("textbox", { name: "Write a note" }).fill("A second thought");
     await page.getByRole("button", { name: "Save note", exact: true }).click();
     await expect(savedNote).toHaveCount(2);
 
@@ -441,9 +367,7 @@ test.describe("Desktop margin notes", () => {
     const notebookPages = await currentPages(page);
     // A margin note sits beside its passage, not at the top of the margin.
     const passageTop = await openSelectionNote(page, "lower");
-    await page
-      .getByRole("textbox", { name: "Write a note" })
-      .fill("A thought lower on the page");
+    await page.getByRole("textbox", { name: "Write a note" }).fill("A thought lower on the page");
     await page.getByRole("button", { name: "Save note", exact: true }).click();
     const lowerNote = page
       .locator("[data-margin-note]")
@@ -455,23 +379,20 @@ test.describe("Desktop margin notes", () => {
     ).not.toHaveCount(0);
     await waitForReaderReady(page);
     await expect
-      .poll(async () =>
-        Math.abs((await lowerNote.boundingBox())!.y - passageTop),
-      )
+      .poll(async () => Math.abs((await lowerNote.boundingBox())!.y - passageTop))
       .toBeLessThan(2);
     await expectClearOfText(lowerNote);
     await page.mouse.move(600, 20);
-    await page
-      .getByRole("button", { name: "Open reader tools", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
     const tools = page.getByRole("complementary", {
       name: "Reader tools",
       exact: true,
     });
     await tools.getByRole("button", { name: "Notebook", exact: true }).click();
-    await expect(
-      tools.getByRole("button", { name: "Notebook", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(tools.getByRole("button", { name: "Notebook", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     const notebook = tools.getByRole("region", { name: "Book notebook" });
     await tools
       .getByRole("textbox", { name: "Write a note" })
@@ -480,27 +401,20 @@ test.describe("Desktop margin notes", () => {
     const sidebarNote = notebook
       .locator("article")
       .filter({ hasText: "Written directly in the notebook" });
-    await expect(
-      sidebarNote.getByRole("button", { name: /p\./ }),
-    ).toContainText(`p. ${notebookPages[0]}`);
+    await expect(sidebarNote.getByRole("button", { name: /p\./ })).toContainText(
+      `p. ${notebookPages[0]}`,
+    );
 
     await expect(notebook).toContainText("A thought from the margin");
-    await expect(
-      tools.getByRole("button", { name: "Open notebook", exact: true }),
-    ).toHaveCount(0);
+    await expect(tools.getByRole("button", { name: "Open notebook", exact: true })).toHaveCount(0);
     await tools.getByRole("button", { name: "Contents", exact: true }).click();
     await expect(notebook).not.toBeVisible();
     await tools.getByRole("button", { name: "Notebook", exact: true }).click();
     await expect(notebook).toContainText("A thought from the margin");
-    await expect(
-      tools.getByRole("button", { name: "Open notebook", exact: true }),
-    ).toHaveCount(0);
+    await expect(tools.getByRole("button", { name: "Open notebook", exact: true })).toHaveCount(0);
     expect(await stage.boundingBox()).toEqual(before);
   });
-  test("keeps a note on the page where its passage starts", async ({
-    page,
-    localBook,
-  }) => {
+  test("keeps a note on the page where its passage starts", async ({ page, localBook }) => {
     await page.setViewportSize({ width: 2048, height: 1000 });
     await openLocalBook(page, localBook.id);
     // Find a spread whose first page opens inside a paragraph from the page
@@ -509,9 +423,7 @@ test.describe("Desktop margin notes", () => {
       page.evaluate(
         () =>
           document
-            .querySelector(
-              '[data-reader-spread-layer="current"] [data-reader-page-content]',
-            )
+            .querySelector('[data-reader-spread-layer="current"] [data-reader-page-content]')
             ?.querySelector("[data-content-anchor-start]")
             ?.getAttribute("data-content-anchor-start") ?? "0:0:0",
       );
@@ -536,9 +448,7 @@ test.describe("Desktop margin notes", () => {
     expect(await currentPages(page)).toEqual(pages);
 
     await page.mouse.move(600, 20);
-    await page
-      .getByRole("button", { name: "Open reader tools", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
     const tools = page.getByRole("complementary", {
       name: "Reader tools",
       exact: true,
@@ -561,29 +471,25 @@ test.describe("Desktop margin notes", () => {
     await openLocalBook(page, localBook.id);
     for (let index = 0; index < 8; index++) await nextSpread(page);
     await openSelectionNote(page);
-    await expect(
-      page.getByRole("textbox", { name: "Write a note" }),
-    ).toBeFocused();
+    await expect(page.getByRole("textbox", { name: "Write a note" })).toBeFocused();
     // No margin composer may cover the text; this margin has room for none.
     const composers = page.locator("[data-note-composer]");
-    for (const composer of await composers.all())
-      await expectClearOfText(composer);
+    for (const composer of await composers.all()) await expectClearOfText(composer);
     await expect(composers).toHaveCount(0);
     const sidebar = page.locator('aside[aria-label="Reader tools"]');
     await expect(sidebar).toHaveAttribute("aria-hidden", "false");
-    await expect(
-      sidebar.getByRole("button", { name: "Notebook", exact: true }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await expect(sidebar.getByRole("button", { name: "Notebook", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     const input = sidebar.getByRole("textbox", { name: "Write a note" });
     await expect(input).toBeFocused();
     await expect(sidebar.getByTestId("note-quote")).toBeVisible();
     await input.fill("A thought kept in the notebook");
-    await sidebar
-      .getByRole("button", { name: "Save note", exact: true })
-      .click();
-    await expect(
-      sidebar.getByRole("region", { name: "Book notebook" }),
-    ).toContainText("A thought kept in the notebook");
+    await sidebar.getByRole("button", { name: "Save note", exact: true }).click();
+    await expect(sidebar.getByRole("region", { name: "Book notebook" })).toContainText(
+      "A thought kept in the notebook",
+    );
     await input.press("Escape");
     await expect(sidebar).toHaveAttribute("aria-hidden", "true");
 
@@ -593,17 +499,11 @@ test.describe("Desktop margin notes", () => {
     await count.click();
     await expect(sidebar).toHaveAttribute("aria-hidden", "false");
     await expect(input).toBeFocused();
-    await sidebar
-      .getByRole("button", { name: "Close reader tools", exact: true })
-      .last()
-      .click();
+    await sidebar.getByRole("button", { name: "Close reader tools", exact: true }).last().click();
     await expect(sidebar).toHaveAttribute("aria-hidden", "true");
     // Closing returns to reading; the notebook must not open again.
     await page.evaluate(
-      () =>
-        new Promise((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(resolve)),
-        ),
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
     await expect(sidebar).toHaveAttribute("aria-hidden", "true");
     await expect(count).toBeVisible();
@@ -622,9 +522,7 @@ test.describe("Highlight note capture", () => {
     localBook,
   }) => {
     await openLocalBook(page, localBook.id);
-    await page
-      .getByRole("button", { name: "Mark as reading", exact: true })
-      .click();
+    await page.getByRole("button", { name: "Mark as reading", exact: true }).click();
     for (let index = 0; index < 8; index++) await nextSpread(page);
     await page.evaluate(() => {
       const root = document.querySelector(
@@ -632,8 +530,7 @@ test.describe("Highlight note capture", () => {
       )!;
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       let node = walker.nextNode();
-      while (node && (node.textContent?.trim().length ?? 0) < 30)
-        node = walker.nextNode();
+      while (node && (node.textContent?.trim().length ?? 0) < 30) node = walker.nextNode();
       if (!node) throw new Error("No passage to select");
       const range = document.createRange();
       range.setStart(node, 0);
@@ -652,60 +549,48 @@ test.describe("Highlight note capture", () => {
       .poll(() =>
         page.evaluate(() => {
           const selection = window.getSelection();
-          return selection?.rangeCount
-            ? selection.getRangeAt(0).toString().length
-            : 0;
+          return selection?.rangeCount ? selection.getRangeAt(0).toString().length : 0;
         }),
       )
       .toBe(300);
-    await page.evaluate(() =>
-      document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })),
-    );
+    await page.evaluate(() => document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true })));
     await page.getByRole("button", { name: "Highlight with yellow" }).click();
     const highlight = page
       .locator('[data-reader-spread-layer="current"] [data-highlight-id]')
       .first();
     await highlight.click();
-    await expect(
-      page.getByRole("button", { name: "Note on highlight" }),
-    ).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Note on highlight" })).toHaveCount(1);
     await page.getByRole("button", { name: "Note on highlight" }).click();
     // A 110 px page margin has no room for a composer beside the text, so
     // the note opens in the notebook.
     const quote = page.getByTestId("note-quote");
     await expect(quote).toBeVisible();
     await expect(page.locator("[data-note-composer]")).toHaveCount(0);
-    await expect(
-      page.getByRole("textbox", { name: "Write a note" }),
-    ).toBeFocused();
+    await expect(page.getByRole("textbox", { name: "Write a note" })).toBeFocused();
     const quotedText = await quote.locator("span").textContent();
     await page
       .getByRole("textbox", { name: "Write a note" })
       .fill("This passage is worth revisiting.");
     await page.getByRole("button", { name: "Remove quote" }).click();
     await expect(quote).not.toBeVisible();
-    await expect(
-      page.getByRole("textbox", { name: "Write a note" }),
-    ).toHaveValue("This passage is worth revisiting.");
+    await expect(page.getByRole("textbox", { name: "Write a note" })).toHaveValue(
+      "This passage is worth revisiting.",
+    );
     // Escape returns to reading and keeps the draft for the next passage.
     await page.getByRole("textbox", { name: "Write a note" }).press("Escape");
     await highlight.click();
-    await expect(
-      page.getByRole("button", { name: "Note on highlight" }),
-    ).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Note on highlight" })).toHaveCount(1);
     await page.getByRole("button", { name: "Note on highlight" }).click();
     await expect(quote).toBeVisible();
-    await expect(
-      page.getByRole("textbox", { name: "Write a note" }),
-    ).toHaveValue("This passage is worth revisiting.");
+    await expect(page.getByRole("textbox", { name: "Write a note" })).toHaveValue(
+      "This passage is worth revisiting.",
+    );
 
     await page.getByRole("button", { name: "Save note", exact: true }).click();
     await expect(quote).not.toBeVisible();
     await page.getByRole("textbox", { name: "Write a note" }).press("Escape");
     await highlight.click();
-    await expect(
-      page.getByRole("button", { name: "Note on highlight" }),
-    ).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Note on highlight" })).toHaveCount(1);
     await page.getByRole("button", { name: "Note on highlight" }).click();
     await expect(quote).toBeVisible();
     // The saved note's quote. The highlight's own entry may still be leaving
@@ -716,11 +601,9 @@ test.describe("Highlight note capture", () => {
     const fullQuote = savedNote.locator("blockquote");
     await expect(fullQuote).toHaveText(quotedText!);
     // The saved note's quote wraps inside the notebook instead of overflowing.
-    expect(
-      await fullQuote.evaluate(
-        (element) => element.scrollWidth <= element.clientWidth,
-      ),
-    ).toBe(true);
+    expect(await fullQuote.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+      true,
+    );
     await savedNote.click({ button: "right" });
     await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
     const editor = page.getByRole("textbox", {
@@ -731,22 +614,16 @@ test.describe("Highlight note capture", () => {
     await expect(fullQuote).toHaveText(quotedText!);
     // The pending composer quote stays separate from the note being edited.
     await expect(page.getByTestId("note-quote")).toContainText(quotedText!);
+    await expect(page.locator("[data-note-input-surface] textarea")).toHaveValue("");
     await expect(
-      page.locator("[data-note-input-surface] textarea"),
-    ).toHaveValue("");
-    await expect(
-      fullQuote
-        .locator("..")
-        .getByRole("textbox", { name: "Edit note", exact: true }),
+      fullQuote.locator("..").getByRole("textbox", { name: "Edit note", exact: true }),
     ).toBeFocused();
     await editor.fill("A revised reading of this passage.");
     await editor.press("Control+Enter");
-    await expect(
-      page.getByRole("textbox", { name: "Write a note" }),
-    ).toHaveValue("");
-    await expect(
-      page.getByRole("region", { name: "Book notebook" }),
-    ).toContainText("A revised reading of this passage.");
+    await expect(page.getByRole("textbox", { name: "Write a note" })).toHaveValue("");
+    await expect(page.getByRole("region", { name: "Book notebook" })).toContainText(
+      "A revised reading of this passage.",
+    );
     await expect(fullQuote).toHaveText(quotedText!);
   });
 });
@@ -756,19 +633,14 @@ test("edits in the Stream Notebook without losing the compose draft or changing 
   localBook,
 }) => {
   await openLocalBook(page, localBook.id);
-  await page
-    .getByRole("button", { name: "Mark as reading", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Mark as reading", exact: true }).click();
   for (let i = 0; i < 8; i++) await nextSpread(page);
   await waitForReaderReady(page);
   const spread = page.locator('[data-reader-spread-layer="current"]');
   const bounds = (await spread.boundingBox())!;
   const trigger = page.getByRole("button", { name: "Jot a note" });
   if (!(await trigger.isVisible()))
-    await page.touchscreen.tap(
-      bounds.x + bounds.width / 2,
-      bounds.y + bounds.height / 2,
-    );
+    await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
   await trigger.click();
   const compose = page.getByRole("textbox", { name: "Write a note" });
   await compose.fill("The original thought.");
@@ -780,9 +652,7 @@ test("edits in the Stream Notebook without losing the compose draft or changing 
   const readNotes = () =>
     page.evaluate(async (path) => {
       const { syncV2Db: db } = await import(path);
-      return (await db.notes.toArray()).filter(
-        (note: { isDeleted?: boolean }) => !note.isDeleted,
-      );
+      return (await db.notes.toArray()).filter((note: { isDeleted?: boolean }) => !note.isDeleted);
     }, "/src/lib/sync-v2/db.ts");
   const original = (await readNotes())[0];
   await compose.fill("Keep my next thought.");
@@ -799,13 +669,9 @@ test("edits in the Stream Notebook without losing the compose draft or changing 
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const editor = page.getByRole("textbox", { name: "Edit note", exact: true });
   await expect(editor).toHaveValue("The original thought.");
-  await expect(dialog.locator('[data-edit-banner="true"]')).toContainText(
-    "Editing note",
-  );
+  await expect(dialog.locator('[data-edit-banner="true"]')).toContainText("Editing note");
   await editor.fill("   ");
-  await expect(
-    page.locator('button[aria-label="Save changes"]'),
-  ).toBeDisabled();
+  await expect(page.locator('button[aria-label="Save changes"]')).toBeDisabled();
   await editor.fill("The revised thought.");
   await page.getByRole("button", { name: "Save changes" }).click();
   await expect(compose).toHaveValue("Keep my next thought.");
@@ -859,9 +725,7 @@ test("edits in the Stream Notebook without losing the compose draft or changing 
     .toBe("Resume this edit.");
   await page.reload();
   await waitForReaderReady(page);
-  await expect(
-    page.locator("[data-notes-capsule] button:disabled"),
-  ).toHaveCount(0);
+  await expect(page.locator("[data-notes-capsule] button:disabled")).toHaveCount(0);
   await showNotesCapsule(page);
   await page.getByRole("button", { name: "Continue draft" }).click();
   await expect(compose).toHaveValue("Keep my next thought.");
@@ -880,9 +744,7 @@ test("edits in the Stream Notebook without losing the compose draft or changing 
     { path: "/src/data/notes.ts", id: original.id },
   );
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "changed on another device",
-  );
+  await expect(page.getByRole("alert")).toContainText("changed on another device");
   await expect(editor).toHaveValue("Resume this edit.");
   expect((await readNotes())[0].content).toBe("Changed elsewhere.");
   await page.getByRole("button", { name: "Cancel editing" }).click();
@@ -894,23 +756,17 @@ test("keeps the mobile draft and its full height between the island and the note
   localBook,
 }) => {
   await openLocalBook(page, localBook.id);
-  await page
-    .getByRole("button", { name: "Mark as reading", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Mark as reading", exact: true }).click();
   for (let i = 0; i < 8; i++) await nextSpread(page);
   await waitForReaderReady(page);
   const spread = page.locator('[data-reader-spread-layer="current"]');
   const trigger = page.getByRole("button", { name: "Jot a note" });
   if (!(await trigger.isVisible())) {
     const bounds = (await spread.boundingBox())!;
-    await page.touchscreen.tap(
-      bounds.x + bounds.width / 2,
-      bounds.y + bounds.height / 2,
-    );
+    await page.touchscreen.tap(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
   }
   await trigger.click();
-  const text =
-    "First line of my thought.\nThe next part is here.\nA third line to remember.";
+  const text = "First line of my thought.\nThe next part is here.\nA third line to remember.";
   const input = page.getByRole("textbox", { name: "Write a note" });
   await input.fill(text);
   await input.press("Escape");
@@ -921,9 +777,7 @@ test("keeps the mobile draft and its full height between the island and the note
   const sheetInput = sheet.getByRole("textbox", { name: "Write a note" });
   /** The field grows to show every line instead of scrolling inside. */
   const showsEveryLine = () =>
-    sheetInput.evaluate(
-      (element) => element.scrollHeight <= element.clientHeight + 1,
-    );
+    sheetInput.evaluate((element) => element.scrollHeight <= element.clientHeight + 1);
   await expect(sheetInput).toHaveValue(text);
   await expect.poll(showsEveryLine).toBe(true);
   const threeLines = (await sheetInput.boundingBox())!.height;
@@ -943,9 +797,7 @@ test("keeps the mobile draft and its full height between the island and the note
   await page.getByRole("button", { name: "Open notebook" }).click();
   await expect(sheet).toBeVisible();
   await expect(sheetInput).toHaveValue("Now a shorter thought.");
-  await expect
-    .poll(async () => (await sheetInput.boundingBox())!.height)
-    .toBeLessThan(threeLines);
+  await expect.poll(async () => (await sheetInput.boundingBox())!.height).toBeLessThan(threeLines);
 });
 
 test("deletes and restores a note via menu and Undo while keeping the compose draft", async ({
@@ -953,20 +805,13 @@ test("deletes and restores a note via menu and Undo while keeping the compose dr
   localBook,
 }) => {
   await openLocalBook(page, localBook.id);
-  await page
-    .getByRole("button", { name: "Mark as reading", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Mark as reading", exact: true }).click();
   for (let i = 0; i < 8; i++) await nextSpread(page);
   await waitForReaderReady(page);
   const trigger = page.getByRole("button", { name: "Jot a note" });
   if (!(await trigger.isVisible())) {
-    const rect = (await page
-      .locator('[data-reader-spread-layer="current"]')
-      .boundingBox())!;
-    await page.touchscreen.tap(
-      rect.x + rect.width / 2,
-      rect.y + rect.height / 2,
-    );
+    const rect = (await page.locator('[data-reader-spread-layer="current"]').boundingBox())!;
+    await page.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
   }
   await trigger.click();
   const compose = page.getByRole("textbox", { name: "Write a note" });
@@ -1010,9 +855,7 @@ test("deletes and restores a note via menu and Undo while keeping the compose dr
   await page.emulateMedia({ reducedMotion: "reduce" });
   await row.locator("article").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  await page
-    .getByRole("textbox", { name: "Edit note", exact: true })
-    .fill("An unfinished edit.");
+  await page.getByRole("textbox", { name: "Edit note", exact: true }).fill("An unfinished edit.");
   await row.locator("article").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   await expect(row).toHaveCount(0);
@@ -1021,9 +864,7 @@ test("deletes and restores a note via menu and Undo while keeping the compose dr
     .poll(() =>
       page.evaluate(async (path) => {
         const { syncV2Db: db } = await import(path);
-        return (await db.noteDrafts.toArray()).map(
-          (draft: { purpose: string }) => draft.purpose,
-        );
+        return (await db.noteDrafts.toArray()).map((draft: { purpose: string }) => draft.purpose);
       }, "/src/lib/sync-v2/db.ts"),
     )
     .toEqual(["create"]);

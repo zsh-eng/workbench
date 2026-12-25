@@ -1,10 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import {
-  createSyncHonoRoutes,
-  SYNC_D1_SCHEMA_SQL,
-} from "@zsh-eng/local-sync/hono";
+import { createSyncHonoRoutes, SYNC_D1_SCHEMA_SQL } from "@zsh-eng/local-sync/hono";
 import { sqliteD1 } from "./sqlite-d1";
 import {
   syncTablePrefix,
@@ -45,11 +42,7 @@ function app() {
   );
   return Object.assign(routes, { sqlite, statements });
 }
-function change(
-  key: string,
-  counter: number,
-  isDeleted = false,
-): SyncPushChange {
+function change(key: string, counter: number, isDeleted = false): SyncPushChange {
   return {
     key,
     value: `opaque value ${counter}`,
@@ -84,15 +77,9 @@ describe("standalone Hono/D1 adapter", () => {
       accepted: false,
       winner: initial.results[0]!.winner,
     });
-    expect((await push([change("key", 1)])).results[0]?.winner.value).toBe(
-      "opaque value 2",
-    );
-    expect(
-      (await push([change("key", 3, true)])).results[0]?.winner.isDeleted,
-    ).toBe(true);
-    expect((await push([change("key", 0)], "b")).results[0]?.winner.value).toBe(
-      "opaque value 0",
-    );
+    expect((await push([change("key", 1)])).results[0]?.winner.value).toBe("opaque value 2");
+    expect((await push([change("key", 3, true)])).results[0]?.winner.isDeleted).toBe(true);
+    expect((await push([change("key", 0)], "b")).results[0]?.winner.value).toBe("opaque value 0");
   });
 
   it("paginates a fixed head and advances across omitted own-device records", async () => {
@@ -139,18 +126,13 @@ describe("standalone Hono/D1 adapter", () => {
 
   it("rejects unauthenticated, invalid-device and future-clock writes", async () => {
     const api = app();
-    const send = (
-      requestHeaders: Record<string, string>,
-      changes: SyncPushChange[],
-    ) =>
+    const send = (requestHeaders: Record<string, string>, changes: SyncPushChange[]) =>
       api.request("/bridge/push", {
         method: "POST",
         headers: requestHeaders,
         body: JSON.stringify({ changes }),
       });
-    expect(
-      (await send({ "Content-Type": "application/json" }, [])).status,
-    ).toBe(401);
+    expect((await send({ "Content-Type": "application/json" }, [])).status).toBe(401);
     expect((await send(headers("a", "bad device"), [])).status).toBe(400);
     expect(
       (
@@ -171,10 +153,9 @@ describe("standalone Hono/D1 adapter", () => {
 describe("streaming Hono/D1 pull", () => {
   it("enforces auth and bounded windows, retaining the head across requests", async () => {
     const api = app();
-    expect(
-      (await api.request("/bridge/pull-stream?cursor=0&excludeOwnDevice=false"))
-        .status,
-    ).toBe(401);
+    expect((await api.request("/bridge/pull-stream?cursor=0&excludeOwnDevice=false")).status).toBe(
+      401,
+    );
     const headers = {
       "Test-Account": "owner",
       "Test-Device": "writer",
@@ -208,14 +189,10 @@ describe("streaming Hono/D1 pull", () => {
     const second = await read(first[31].cursor, first[0].head);
     expect(second).toHaveLength(9);
     expect(second[7].hasMore).toBe(false);
-    const other = await api.request(
-      "/bridge/pull-stream?cursor=0&excludeOwnDevice=false",
-      { headers: { ...headers, "Test-Account": "other" } },
-    );
-    expect(
-      (await other.text()).split("\n").map((s) => s && JSON.parse(s))[0]
-        .records,
-    ).toEqual([]);
+    const other = await api.request("/bridge/pull-stream?cursor=0&excludeOwnDevice=false", {
+      headers: { ...headers, "Test-Account": "other" },
+    });
+    expect((await other.text()).split("\n").map((s) => s && JSON.parse(s))[0].records).toEqual([]);
   });
   it("bounds page bytes in SQL and serves negotiated gzip without losing records", async () => {
     const api = app();
@@ -239,10 +216,9 @@ describe("streaming Hono/D1 pull", () => {
         ).status,
       ).toBe(200);
     }
-    const result = await api.request(
-      "/bridge/pull-stream?cursor=0&excludeOwnDevice=false",
-      { headers: { ...headers, "Accept-Encoding": "gzip" } },
-    );
+    const result = await api.request("/bridge/pull-stream?cursor=0&excludeOwnDevice=false", {
+      headers: { ...headers, "Accept-Encoding": "gzip" },
+    });
     expect(result.headers.get("Content-Encoding")).toBe("gzip");
     const text = await new Response(
       result.body!.pipeThrough(new DecompressionStream("gzip")),
@@ -256,10 +232,9 @@ describe("streaming Hono/D1 pull", () => {
     expect(pages).toHaveLength(3);
     expect(pages.flatMap((p) => p.records)).toHaveLength(24);
     expect(pages.every((p) => p.records.length <= 8)).toBe(true);
-    const raw = await api.request(
-      "/bridge/pull-stream?cursor=0&excludeOwnDevice=false",
-      { headers: { ...headers, "Accept-Encoding": "gzip;q=0" } },
-    );
+    const raw = await api.request("/bridge/pull-stream?cursor=0&excludeOwnDevice=false", {
+      headers: { ...headers, "Accept-Encoding": "gzip;q=0" },
+    });
     expect(raw.headers.get("Content-Encoding")).toBeNull();
     await raw.body?.cancel();
   });
@@ -316,13 +291,9 @@ describe("key-prefix pull", () => {
     const [first] = await read("pull");
     expect(first!.records.map((r) => r.key)).toEqual([keys[1], keys[3]]);
     expect(first).toMatchObject({ cursor: 4, hasMore: true });
-    expect(
-      (await read("pull-stream", "b")).flatMap((page) => page.records),
-    ).toHaveLength(1);
+    expect((await read("pull-stream", "b")).flatMap((page) => page.records)).toHaveLength(1);
 
-    const page = api.statements.findLast(({ sql }) =>
-      sql.includes("json_each(?) AS range"),
-    )!;
+    const page = api.statements.findLast(({ sql }) => sql.includes("json_each(?) AS range"))!;
     const plan = api.sqlite
       .prepare(`EXPLAIN QUERY PLAN ${page.sql}`)
       .all(...page.values)
@@ -333,31 +304,22 @@ describe("key-prefix pull", () => {
         /^SEARCH candidate USING INDEX sync_records_user_key_unique \(user_id=\? AND key>\? AND key<\?\)$/,
       ),
     );
-    expect(plan).toContainEqual(
-      "SEARCH sync_records USING INTEGER PRIMARY KEY (rowid=?)",
-    );
-    expect(
-      plan.some((step) => /^SCAN (candidate|sync_records)( |$)/.test(step)),
-    ).toBe(false);
+    expect(plan).toContainEqual("SEARCH sync_records USING INTEGER PRIMARY KEY (rowid=?)");
+    expect(plan.some((step) => /^SCAN (candidate|sync_records)( |$)/.test(step))).toBe(false);
   });
 
   it("refuses prefixes it cannot read as key ranges", async () => {
     const api = app();
     const status = async (query: string) =>
       (
-        await api.request(
-          `/bridge/pull-stream?cursor=0&excludeOwnDevice=false&${query}`,
-          { headers: headers() },
-        )
+        await api.request(`/bridge/pull-stream?cursor=0&excludeOwnDevice=false&${query}`, {
+          headers: headers(),
+        })
       ).status;
     expect(await status("prefix=")).toBe(400);
     expect(await status(`prefix=${encodeURIComponent("bücher/")}`)).toBe(400);
     expect(await status(`prefix=${"a".repeat(257)}`)).toBe(400);
-    expect(
-      await status(
-        Array.from({ length: 9 }, (_, n) => `prefix=t${n}`).join("&"),
-      ),
-    ).toBe(400);
+    expect(await status(Array.from({ length: 9 }, (_, n) => `prefix=t${n}`).join("&"))).toBe(400);
     expect(await status("prefix=t1&prefix=t2")).toBe(200);
   });
 });

@@ -86,10 +86,7 @@ const MANIFEST = [
   { url: "assets/old.css", revision: null, size: 40_000 },
 ];
 
-async function setup(
-  policy: "now" | "wait",
-  overrides: Partial<AppUpdateOptions> = {},
-) {
+async function setup(policy: "now" | "wait", overrides: Partial<AppUpdateOptions> = {}) {
   const registration = new FakeRegistration();
   const container = new FakeContainer();
   const caches = new FakeCaches();
@@ -161,8 +158,7 @@ describe("an update", () => {
   });
 
   test("a switch that does not happen is ready again, and a later apply tries again", async () => {
-    const { update, registration, container, clock, storage, reloads } =
-      await setup("wait");
+    const { update, registration, container, clock, storage, reloads } = await setup("wait");
     registration.found();
     registration.installed();
     update.apply();

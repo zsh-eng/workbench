@@ -38,9 +38,7 @@ const report = precacheReport();
 
 // https://vite.dev/config/
 export default defineConfig(({ command, mode }) => ({
-  cacheDir: process.env.VITE_SHARED_API_URL
-    ? "node_modules/.vite-shared"
-    : undefined,
+  cacheDir: process.env.VITE_SHARED_API_URL ? "node_modules/.vite-shared" : undefined,
   optimizeDeps: {
     exclude: ["@jsquash/webp"],
     // The PWA plugin imports this from a virtual module, which the startup

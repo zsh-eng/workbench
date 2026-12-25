@@ -5,10 +5,7 @@ import type { SVGProps } from "react";
  * so it sits with the bar's other icons. Size it with a class, as a Lucide
  * icon.
  */
-export function AddBookIcon({
-  strokeWidth = 1.6,
-  ...props
-}: SVGProps<SVGSVGElement>) {
+export function AddBookIcon({ strokeWidth = 1.6, ...props }: SVGProps<SVGSVGElement>) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"

@@ -1,7 +1,4 @@
-import {
-  CHROME_HIDE_DELAY_MS,
-  ReaderController,
-} from "@/features/reader/ReaderController";
+import { CHROME_HIDE_DELAY_MS, ReaderController } from "@/features/reader/ReaderController";
 import type { ChromeInteractionMode } from "@/features/reader/hooks/use-input-behavior";
 import { act, createElement, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -35,54 +32,50 @@ function ControllerHarness({
       containerRef,
       topRailHeight: 60,
       bottomRailHeight: 72,
-    children: ({
-      chromeVisible,
-      showHoverRails,
-      topRailProps,
-      bottomRailProps,
-      chromeSurfaceProps,
-    }) =>
-      createElement(
-        "div",
-        null,
-        createElement(
-          "output",
-          { "data-testid": "chrome-visible" },
-          String(chromeVisible),
-        ),
-        createElement("div", { ref: containerRef, "data-testid": "stage" }),
-        showHoverRails
-          ? createElement("div", {
-              ...topRailProps,
-              "data-testid": "top-rail",
-            })
-          : null,
-        showHoverRails
-          ? createElement("div", {
-              ...bottomRailProps,
-              "data-testid": "bottom-rail",
-            })
-          : null,
+      children: ({
+        chromeVisible,
+        showHoverRails,
+        topRailProps,
+        bottomRailProps,
+        chromeSurfaceProps,
+      }) =>
         createElement(
           "div",
-          {
-            ...chromeSurfaceProps,
-            "data-testid": "header",
-          },
-          createElement("button", { "data-testid": "header-control" }, "header"),
-          createElement("button", { "data-testid": "header-next" }, "next"),
+          null,
+          createElement("output", { "data-testid": "chrome-visible" }, String(chromeVisible)),
+          createElement("div", { ref: containerRef, "data-testid": "stage" }),
+          showHoverRails
+            ? createElement("div", {
+                ...topRailProps,
+                "data-testid": "top-rail",
+              })
+            : null,
+          showHoverRails
+            ? createElement("div", {
+                ...bottomRailProps,
+                "data-testid": "bottom-rail",
+              })
+            : null,
+          createElement(
+            "div",
+            {
+              ...chromeSurfaceProps,
+              "data-testid": "header",
+            },
+            createElement("button", { "data-testid": "header-control" }, "header"),
+            createElement("button", { "data-testid": "header-next" }, "next"),
+          ),
+          createElement(
+            "button",
+            {
+              ...chromeSurfaceProps,
+              "data-testid": "footer",
+              tabIndex: 0,
+              type: "button",
+            },
+            "footer",
+          ),
         ),
-        createElement(
-          "button",
-          {
-            ...chromeSurfaceProps,
-            "data-testid": "footer",
-            tabIndex: 0,
-            type: "button",
-          },
-          "footer",
-        ),
-      ),
     },
   );
 }
@@ -142,10 +135,7 @@ function renderHarness(root: Root, props: HarnessProps) {
   });
 }
 
-function dispatchPointerTransition(
-  element: HTMLElement,
-  type: "pointerover" | "pointerout",
-) {
+function dispatchPointerTransition(element: HTMLElement, type: "pointerover" | "pointerout") {
   const PointerEventCtor = window.PointerEvent ?? window.MouseEvent;
 
   act(() => {
@@ -308,9 +298,7 @@ describe("ReaderController", () => {
     renderHarness(harness.root, { chromeInteractionMode: "touch" });
 
     expect(isChromeVisible(harness.container)).toBe(false);
-    expect(
-      harness.container.querySelector("[data-testid='top-rail']"),
-    ).toBeNull();
+    expect(harness.container.querySelector("[data-testid='top-rail']")).toBeNull();
 
     renderHarness(harness.root, { chromeInteractionMode: "hover" });
     expect(isChromeVisible(harness.container)).toBe(false);
@@ -318,9 +306,7 @@ describe("ReaderController", () => {
 
     renderHarness(harness.root, { chromeInteractionMode: "touch" });
     expect(isChromeVisible(harness.container)).toBe(false);
-    expect(
-      harness.container.querySelector("[data-testid='top-rail']"),
-    ).toBeNull();
+    expect(harness.container.querySelector("[data-testid='top-rail']")).toBeNull();
 
     harness.cleanup();
   });

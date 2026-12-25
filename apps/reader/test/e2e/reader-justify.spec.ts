@@ -39,9 +39,7 @@ function readLines(page: Page) {
 const spreadText = (page: Page) =>
   page
     .locator(CURRENT_SPREAD)
-    .evaluate((element) =>
-      (element.textContent ?? "").replace(/\s+/g, " ").trim(),
-    );
+    .evaluate((element) => (element.textContent ?? "").replace(/\s+/g, " ").trim());
 
 /** Turns to the first spread with a line that ends in a hyphen it added. */
 async function turnToHyphenatedWord(page: Page) {
@@ -50,8 +48,7 @@ async function turnToHyphenatedWord(page: Page) {
     const lines = await readLines(page);
     const index = lines.findIndex(
       ({ text }, line) =>
-        /\p{Ll}{2}-$/u.test(text) &&
-        /^\p{Ll}{3}/u.test(lines[line + 1]?.text ?? ""),
+        /\p{Ll}{2}-$/u.test(text) && /^\p{Ll}{3}/u.test(lines[line + 1]?.text ?? ""),
     );
     if (index >= 0) {
       const before = lines[index]!.text.split(" ").at(-1)!.slice(0, -1);
@@ -86,9 +83,7 @@ async function selectAcrossLines(
         return last as Text;
       };
       const firstText = (line: Element) =>
-        document
-          .createTreeWalker(line, NodeFilter.SHOW_TEXT)
-          .nextNode() as Text;
+        document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode() as Text;
       const start = lastText(lines[lineIndex]!);
       const end = firstText(lines[lineIndex + 1]!);
       const range = document.createRange();
@@ -125,10 +120,7 @@ test("a tablet justifies and hyphenates, and every line ends on the margin", asy
   expect(hyphens).toBeGreaterThan(0);
 });
 
-test("a hyphenated word stays one word to copy, search and reopen", async ({
-  page,
-  localBook,
-}) => {
+test("a hyphenated word stays one word to copy, search and reopen", async ({ page, localBook }) => {
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await openLocalBook(page, localBook.id);
   const { index, word, head, tail } = await turnToHyphenatedWord(page);
@@ -160,9 +152,7 @@ test("a hyphenated word stays one word to copy, search and reopen", async ({
       page.evaluate((selector) => {
         const spread = document.querySelector(selector)!;
         return [...(CSS.highlights.get("reader-search") ?? [])]
-          .filter((range) =>
-            spread.contains((range as Range).commonAncestorContainer),
-          )
+          .filter((range) => spread.contains((range as Range).commonAncestorContainer))
           .map((range) => range.toString().replace(/[\s-]/g, ""));
       }, CURRENT_SPREAD),
     )
@@ -176,9 +166,7 @@ test("Justify in Appearance sets the text left and back, at the same place", asy
 }) => {
   await openLocalBook(page, localBook.id);
   for (let turn = 0; turn < 8; turn++) await nextSpread(page);
-  await expect
-    .poll(async () => (await readLines(page)).some((l) => l.justified))
-    .toBe(true);
+  await expect.poll(async () => (await readLines(page)).some((l) => l.justified)).toBe(true);
   const before = await spreadText(page);
 
   const sidebar = page.locator('aside[aria-label="Reader tools"]');
@@ -191,22 +179,16 @@ test("Justify in Appearance sets the text left and back, at the same place", asy
   await expect(tools).toBeInViewport();
   await tools.tap();
   await expect(sidebar).toHaveAttribute("aria-hidden", "false");
-  await sidebar
-    .getByRole("button", { name: "Reading appearance", exact: true })
-    .tap();
+  await sidebar.getByRole("button", { name: "Reading appearance", exact: true }).tap();
   const justify = sidebar.getByRole("switch", { name: "Justify", exact: true });
   await expect(justify).toBeChecked();
 
   await justify.tap();
   await expect(justify).not.toBeChecked();
-  await expect
-    .poll(async () => (await readLines(page)).some((l) => l.justified))
-    .toBe(false);
+  await expect.poll(async () => (await readLines(page)).some((l) => l.justified)).toBe(false);
   await waitForReaderReady(page);
   const left = await spreadText(page);
-  expect(
-    left.includes(before.slice(0, 30)) || before.includes(left.slice(0, 30)),
-  ).toBe(true);
+  expect(left.includes(before.slice(0, 30)) || before.includes(left.slice(0, 30))).toBe(true);
 
   await page.reload();
   await waitForReaderReady(page);

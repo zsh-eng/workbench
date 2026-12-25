@@ -117,11 +117,9 @@ export async function addNamedBooks(
     const transfer = new DataTransfer();
     for (const { name, base64 } of files)
       transfer.items.add(
-        new File(
-          [Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))],
-          name,
-          { type: "application/epub+zip" },
-        ),
+        new File([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], name, {
+          type: "application/epub+zip",
+        }),
       );
     return transfer;
   }, files);
@@ -131,9 +129,9 @@ export async function addNamedBooks(
     .dispatchEvent("drop", { dataTransfer });
   await dataTransfer.dispose();
   for (const book of books)
-    await expect(
-      page.getByRole("heading", { name: book.title, exact: true }),
-    ).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("heading", { name: book.title, exact: true })).toBeVisible({
+      timeout: 60_000,
+    });
 }
 
 /**
@@ -158,7 +156,10 @@ export async function touchAndHold(
   await send("touchStart", point);
   await page.waitForTimeout(hold);
   const move = async (to?: { x: number; y: number }) => {
-    if (to) {await send("touchMove", to);return;}
+    if (to) {
+      await send("touchMove", to);
+      return;
+    }
     await send("touchEnd");
     await client.detach();
   };

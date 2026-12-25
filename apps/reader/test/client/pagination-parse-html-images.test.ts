@@ -29,9 +29,7 @@ describe("parseChapterHtml image extraction", () => {
       throw new Error("Expected a figcaption text block");
     }
 
-    expect(captionBlock.runs.map((run) => run.text).join("")).toContain(
-      "Figure 29.",
-    );
+    expect(captionBlock.runs.map((run) => run.text).join("")).toContain("Figure 29.");
   });
 
   it("keeps cover images nested inside heading tags", () => {
@@ -121,9 +119,7 @@ describe("parseChapterHtml image extraction", () => {
 });
 
 it("keeps decorative image alt text distinct from missing descriptions", () => {
-  const blocks = parseChapterHtml(
-    '<img src="decoration.jpg" alt=""><img src="unknown.jpg">',
-  );
+  const blocks = parseChapterHtml('<img src="decoration.jpg" alt=""><img src="unknown.jpg">');
   expect(blocks[0]).toMatchObject({ type: "image", alt: "" });
   expect(blocks[1]).toMatchObject({ type: "image", alt: undefined });
 });

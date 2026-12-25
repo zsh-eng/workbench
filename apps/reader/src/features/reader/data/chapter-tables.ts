@@ -17,10 +17,7 @@ export type ReaderTablesMode = "auto" | "grid" | "flat";
 export const GRID_TABLE_CELL_LIMIT = 1500;
 
 /** Whether a chapter with `cellCount` table cells reads them as grids. */
-export function chapterTablesAsGrid(
-  cellCount: number,
-  mode: ReaderTablesMode,
-): boolean {
+export function chapterTablesAsGrid(cellCount: number, mode: ReaderTablesMode): boolean {
   if (cellCount === 0) return false;
   if (mode === "auto") return cellCount <= GRID_TABLE_CELL_LIMIT;
   return mode === "grid";

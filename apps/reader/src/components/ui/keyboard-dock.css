@@ -9,17 +9,7 @@
 
 .keyboard-dock {
   /* The keyboard's own rise, measured: no ease-in, and 95% there in 175 ms. */
-  --dock-rise: linear(
-    0,
-    0.29 8%,
-    0.5 16%,
-    0.645 24%,
-    0.75 32%,
-    0.865 46%,
-    0.93 60%,
-    0.975 80%,
-    1
-  );
+  --dock-rise: linear(0, 0.29 8%, 0.5 16%, 0.645 24%, 0.75 32%, 0.865 46%, 0.93 60%, 0.975 80%, 1);
   position: fixed;
   inset-inline: 0;
   bottom: 0;

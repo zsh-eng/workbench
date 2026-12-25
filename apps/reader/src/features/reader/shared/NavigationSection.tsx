@@ -59,8 +59,7 @@ export function NavigationSection({
     [onGoToChapterIndex],
   );
 
-  const percentage =
-    totalPages > 0 ? Math.round((currentPage / totalPages) * 100) : 0;
+  const percentage = totalPages > 0 ? Math.round((currentPage / totalPages) * 100) : 0;
 
   return (
     <InspectorSection title="Navigation & Position">
@@ -116,22 +115,14 @@ export function NavigationSection({
             }}
             className="h-8 flex-1 rounded-lg"
           />
-          <Button
-            variant="secondary"
-            size="sm"
-            className="rounded-lg"
-            onClick={handleJump}
-          >
+          <Button variant="secondary" size="sm" className="rounded-lg" onClick={handleJump}>
             Go
           </Button>
         </div>
 
         {/* Chapter dropdown */}
         {chapterEntries.length > 0 && (
-          <Select
-            value={String(currentChapterIndex)}
-            onValueChange={handleChapterSelect}
-          >
+          <Select value={String(currentChapterIndex)} onValueChange={handleChapterSelect}>
             <SelectTrigger className="w-full h-8 text-xs">
               <SelectValue />
             </SelectTrigger>

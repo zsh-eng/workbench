@@ -22,10 +22,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: path.resolve(
-      repositoryRoot,
-      "diagnostics/highlights-performance/site",
-    ),
+    outDir: path.resolve(repositoryRoot, "diagnostics/highlights-performance/site"),
     emptyOutDir: true,
   },
 });

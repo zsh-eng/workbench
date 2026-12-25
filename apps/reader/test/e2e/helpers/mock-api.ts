@@ -64,9 +64,7 @@ export async function mockApi(context: BrowserContext, signedIn = false) {
     }
     if (path === "/api/sync/v2/pull") {
       const cursor = Number(url.searchParams.get("cursor"));
-      const head = url.searchParams.has("head")
-        ? Number(url.searchParams.get("head"))
-        : seq;
+      const head = url.searchParams.has("head") ? Number(url.searchParams.get("head")) : seq;
       await route.fulfill({
         json: {
           records: records.filter(
@@ -95,9 +93,7 @@ export async function mockApi(context: BrowserContext, signedIn = false) {
       pushed.push(...changes);
       await route.fulfill({
         json: {
-          results: changes.map((change) =>
-            store(change, request.headers()["x-device-id"]!),
-          ),
+          results: changes.map((change) => store(change, request.headers()["x-device-id"]!)),
         },
       });
       return;

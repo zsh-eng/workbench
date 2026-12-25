@@ -1,9 +1,5 @@
 import type { Page } from "@playwright/test";
-import {
-  openAccountMenu,
-  waitForSheet,
-  waitForSheetToRest,
-} from "../helpers/fixtures";
+import { openAccountMenu, waitForSheet, waitForSheetToRest } from "../helpers/fixtures";
 
 /**
  * agent-kit `--steps` for a clip, with `two-devices.ts`: the account menu,

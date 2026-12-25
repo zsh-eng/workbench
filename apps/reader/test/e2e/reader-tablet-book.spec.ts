@@ -23,15 +23,13 @@ const CURRENT_SPREAD = '[data-reader-spread-layer="current"]';
 
 /** The text on the pages, without their running heads and folios. */
 const spreadText = (page: Page) =>
-  page
-    .locator(`${CURRENT_SPREAD} [data-reader-page-content]`)
-    .evaluateAll((pages) =>
-      pages
-        .map((element) => element.textContent ?? "")
-        .join(" ")
-        .replace(/\s+/g, " ")
-        .trim(),
-    );
+  page.locator(`${CURRENT_SPREAD} [data-reader-page-content]`).evaluateAll((pages) =>
+    pages
+      .map((element) => element.textContent ?? "")
+      .join(" ")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
 
 /**
  * The reader keeps their place: the new view starts inside the old one, or
@@ -40,8 +38,7 @@ const spreadText = (page: Page) =>
 async function expectPlaceKept(page: Page, before: string) {
   await waitForReaderReady(page);
   const after = await spreadText(page);
-  const kept =
-    before.includes(after.slice(0, 40)) || after.includes(before.slice(0, 40));
+  const kept = before.includes(after.slice(0, 40)) || after.includes(before.slice(0, 40));
   expect(kept, `${before.slice(0, 80)} → ${after.slice(0, 80)}`).toBe(true);
 }
 
@@ -62,11 +59,8 @@ async function openLayout(page: Page) {
   await expect(sidebar).toHaveAttribute("aria-hidden", "false");
   const row = sidebar.locator("[data-pages-row]");
   if (!(await row.isVisible()))
-    await sidebar
-      .getByRole("button", { name: "Reading appearance", exact: true })
-      .tap();
-  if (!(await row.isVisible()))
-    await sidebar.getByRole("tab", { name: "Page", exact: true }).tap();
+    await sidebar.getByRole("button", { name: "Reading appearance", exact: true }).tap();
+  if (!(await row.isVisible())) await sidebar.getByRole("tab", { name: "Page", exact: true }).tap();
   await expect(row).toBeVisible();
   return sidebar;
 }
@@ -86,9 +80,7 @@ test("A spread's titles and numbers share a line above the text, turn with it an
   for (let turn = 0; turn < 6; turn++) await nextSpread(page);
   await expect.poll(() => currentPages(page)).toHaveLength(2);
   // The prompt keeps the header up on a book with no status.
-  await page
-    .getByRole("button", { name: "Mark as reading", exact: true })
-    .tap();
+  await page.getByRole("button", { name: "Mark as reading", exact: true }).tap();
   const header = page.locator("[data-reader-header][data-reader-bar-shown]");
   await expect(page.getByTestId("chrome-accessory")).toHaveCount(0);
 
@@ -104,9 +96,7 @@ test("A spread's titles and numbers share a line above the text, turn with it an
   // A tablet's numbers sit at the outer corners of the titles' line.
   await expect
     .poll(async () =>
-      (await heads.locator("[data-reader-folio]").allTextContents()).map(
-        (text) => text.trim(),
-      ),
+      (await heads.locator("[data-reader-folio]").allTextContents()).map((text) => text.trim()),
     )
     .toEqual(await currentPages(page));
   await expect(page.locator(`${CURRENT_SPREAD} .reader-folios`)).toHaveCount(0);
@@ -115,14 +105,10 @@ test("A spread's titles and numbers share a line above the text, turn with it an
   const boxes = await page
     .locator(`${CURRENT_SPREAD} [data-reader-page-slot="0"]`)
     .evaluate((slot) => {
-      const lines = [
-        ...slot.querySelectorAll("p[data-reader-page-slice] > span"),
-      ];
+      const lines = [...slot.querySelectorAll("p[data-reader-page-slice] > span")];
       const spread = slot.closest("[data-reader-spread-layer]")!;
       const title = spread.querySelector(".reader-running-heads p")!;
-      const number = spread.querySelector(
-        ".reader-running-heads [data-reader-folio]",
-      )!;
+      const number = spread.querySelector(".reader-running-heads [data-reader-folio]")!;
       return {
         top: lines[0]!.getBoundingClientRect().top,
         title: title.getBoundingClientRect().bottom,
@@ -147,10 +133,7 @@ test("A spread's titles and numbers share a line above the text, turn with it an
   await expect(heads).toHaveCSS("opacity", "1");
 });
 
-test("A spread's baselines match across its two pages", async ({
-  page,
-  localBook,
-}) => {
+test("A spread's baselines match across its two pages", async ({ page, localBook }) => {
   await openLocalBook(page, localBook.id);
   let compared = 0;
   for (let turn = 0; turn < 20; turn++) {
@@ -161,13 +144,9 @@ test("A spread's baselines match across its two pages", async ({
         pages.map((content) => {
           const top = content.getBoundingClientRect().top;
           const body = [
-            ...content.querySelectorAll<HTMLElement>(
-              "p[data-reader-page-slice]",
-            ),
+            ...content.querySelectorAll<HTMLElement>("p[data-reader-page-slice]"),
           ].filter(
-            (block) =>
-              getComputedStyle(block).fontSize ===
-              getComputedStyle(content).fontSize,
+            (block) => getComputedStyle(block).fontSize === getComputedStyle(content).fontSize,
           );
           return body.map((block) => ({
             top: block.getBoundingClientRect().top - top,
@@ -225,14 +204,11 @@ test("A landscape tablet reads two pages and keeps its place through Pages and a
       }),
     );
   expect(firstLineTops).toHaveLength(2);
-  for (const top of firstLineTops)
-    expect(top).toBeGreaterThanOrEqual(headerBottom);
+  for (const top of firstLineTops) expect(top).toBeGreaterThanOrEqual(headerBottom);
 
   let before = await spreadText(page);
   // A browser tab cannot hide the system bars: no Full screen switch.
-  await expect(
-    (await openLayout(page)).getByText("Full screen while reading"),
-  ).toHaveCount(0);
+  await expect((await openLayout(page)).getByText("Full screen while reading")).toHaveCount(0);
   await choosePages(page, "One");
   await expect.poll(() => currentPages(page)).toHaveLength(1);
   await expectPlaceKept(page, before);
@@ -253,9 +229,7 @@ test("A landscape tablet reads two pages and keeps its place through Pages and a
   await page.setViewportSize({ width: 1008, height: 640 });
   await expect.poll(() => currentPages(page)).toHaveLength(2);
   await expectPlaceKept(page, before);
-  await expect
-    .poll(() => page.evaluate(() => localStorage.getItem("reader-pages-v1")))
-    .toBe("two");
+  await expect.poll(() => page.evaluate(() => localStorage.getItem("reader-pages-v1"))).toBe("two");
 });
 
 test("A long-pressed passage opens a pill of big colour circles at the right edge, which holds still while its handles move it", async ({
@@ -298,11 +272,7 @@ test("A long-pressed passage opens a pill of big colour circles at the right edg
           requestAnimationFrame(() =>
             requestAnimationFrame(() => {
               const second = box();
-              resolve(
-                second.every((value, index) => value === first[index])
-                  ? second
-                  : null,
-              );
+              resolve(second.every((value, index) => value === first[index]) ? second : null);
             }),
           );
         }),
@@ -321,17 +291,13 @@ test("A long-pressed passage opens a pill of big colour circles at the right edg
     const range = selection.getRangeAt(0);
     const line = range.getBoundingClientRect();
     // Each line is its own run of text: end a few letters into the next.
-    const walker = document.createTreeWalker(
-      document.querySelector(spread)!,
-      NodeFilter.SHOW_TEXT,
-    );
+    const walker = document.createTreeWalker(document.querySelector(spread)!, NodeFilter.SHOW_TEXT);
     walker.currentNode = range.endContainer;
     const probe = document.createRange();
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       probe.selectNodeContents(node);
       const box = probe.getBoundingClientRect();
-      if (box.top < line.bottom || (node.textContent?.length ?? 0) < 4)
-        continue;
+      if (box.top < line.bottom || (node.textContent?.length ?? 0) < 4) continue;
       range.setEnd(node, 3);
       break;
     }
@@ -346,14 +312,12 @@ test("A long-pressed passage opens a pill of big colour circles at the right edg
   await yellow.tap();
   await expect
     .poll(() =>
-      page
-        .locator(`${CURRENT_SPREAD} mark[data-highlight-id]`)
-        .evaluateAll((marks) =>
-          marks
-            .map((mark) => mark.textContent)
-            .join("")
-            .replace(/\s+/g, " "),
-        ),
+      page.locator(`${CURRENT_SPREAD} mark[data-highlight-id]`).evaluateAll((marks) =>
+        marks
+          .map((mark) => mark.textContent)
+          .join("")
+          .replace(/\s+/g, " "),
+      ),
     )
     .toBe(grown.replace(/\s+/g, " "));
   await expect(tools).toHaveCount(0);
@@ -362,24 +326,19 @@ test("A long-pressed passage opens a pill of big colour circles at the right edg
   // now the one that takes it away.
   await page.locator(`${CURRENT_SPREAD} mark[data-highlight-id]`).first().tap();
   await expect(tools).toHaveAttribute("data-placement", "rail");
-  await expect(
-    tools.getByRole("button", { name: "Delete highlight" }),
-  ).toBeVisible();
+  await expect(tools.getByRole("button", { name: "Delete highlight" })).toBeVisible();
   await expect.poll(settled).toEqual(before);
 });
 
 test.describe("Full screen while reading, installed on Android", () => {
-  const isFullscreen = (page: Page) =>
-    page.evaluate(() => document.fullscreenElement !== null);
+  const isFullscreen = (page: Page) => page.evaluate(() => document.fullscreenElement !== null);
 
   test.beforeEach(async ({ page }) => {
     // Chromium has no display-mode emulation: the page sees an installed app.
     await page.addInitScript(() => {
       const matchMedia = window.matchMedia.bind(window);
       window.matchMedia = (query: string) =>
-        matchMedia(
-          query.replace("(display-mode: standalone)", "(min-width: 0px)"),
-        );
+        matchMedia(query.replace("(display-mode: standalone)", "(min-width: 0px)"));
     });
   });
 
@@ -477,10 +436,7 @@ test.describe("Full screen while reading, installed on Android", () => {
     });
   }
 
-  test("A swipe goes back to full screen when its page lands", async ({
-    page,
-    localBook,
-  }) => {
+  test("A swipe goes back to full screen when its page lands", async ({ page, localBook }) => {
     await openBookInFullscreen(page, localBook.id);
     await leaveTheApp(page, false);
     const before = await currentPages(page);
@@ -530,10 +486,7 @@ test.describe("Full screen while reading, installed on Android", () => {
     await expect(enter).toHaveCount(0);
   });
 
-  test("A refused request opens the book with the bars", async ({
-    page,
-    localBook,
-  }) => {
+  test("A refused request opens the book with the bars", async ({ page, localBook }) => {
     await page.addInitScript(() => {
       Element.prototype.requestFullscreen = () =>
         Promise.reject(new TypeError("Permissions check failed"));
@@ -587,16 +540,11 @@ test("The Notebook opens to read, and Note on a passage writes above the keyboar
 
   // Opened from the tools, the Notebook is for reading: no keyboard.
   await page.touchscreen.tap(320, 500);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .tap();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).tap();
   await tools.getByRole("button", { name: "Notebook", exact: true }).tap();
   await expect(compose).toBeVisible();
   await expect(compose).not.toBeFocused();
-  await tools
-    .getByRole("navigation")
-    .getByRole("button", { name: "Close reader tools" })
-    .tap();
+  await tools.getByRole("navigation").getByRole("button", { name: "Close reader tools" }).tap();
 
   // Note on a passage opens the Notebook to write.
   await page.evaluate(() => {
@@ -605,9 +553,7 @@ test("The Notebook opens to read, and Note on a passage writes above the keyboar
     document.dispatchEvent(new PointerEvent("pointercancel", init));
   });
   await selectPassage(page, { index: 1, length: 12, release: false });
-  await page
-    .getByRole("button", { name: "Note on highlight", exact: true })
-    .tap();
+  await page.getByRole("button", { name: "Note on highlight", exact: true }).tap();
   await expect(compose).toBeFocused();
 
   // The keyboard covers the window's lower third; the field rises above it.

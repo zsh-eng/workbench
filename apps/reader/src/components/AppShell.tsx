@@ -22,9 +22,7 @@ function getRouteTransitionKey(pathname: string): string {
   return pathname;
 }
 
-const AppShellReadinessContext = createContext<
-  ((ready: boolean) => void) | null
->(null);
+const AppShellReadinessContext = createContext<((ready: boolean) => void) | null>(null);
 
 export function useAppShellReady(ready: boolean): void {
   const reportReady = useContext(AppShellReadinessContext);
@@ -56,8 +54,7 @@ export function AppShell() {
   // shell and the Library readiness gate are both open. This preserves the
   // atomic reveal while allowing the finished surface to fade in once.
   const routeContentReady =
-    location.pathname !== "/" ||
-    (hasRevealed && readyLocationKey === location.key);
+    location.pathname !== "/" || (hasRevealed && readyLocationKey === location.key);
 
   const handleRouteReady = useCallback(
     (ready: boolean) => {
@@ -79,8 +76,7 @@ export function AppShell() {
   useEffect(() => {
     const remember = () => {
       const { pathname } = window.location;
-      if (!pathname.startsWith("/reader/"))
-        scrollByPath.current.set(pathname, window.scrollY);
+      if (!pathname.startsWith("/reader/")) scrollByPath.current.set(pathname, window.scrollY);
     };
     window.addEventListener("scroll", remember, { passive: true });
     return () => window.removeEventListener("scroll", remember);
@@ -88,8 +84,7 @@ export function AppShell() {
 
   // The returning screen has its full height only once it reports ready.
   useLayoutEffect(() => {
-    if (isReaderRoute || !routeContentReady || !returningFromReader.current)
-      return;
+    if (isReaderRoute || !routeContentReady || !returningFromReader.current) return;
     window.scrollTo(0, scrollByPath.current.get(location.pathname) ?? 0);
     returningFromReader.current = false;
   }, [isReaderRoute, location.pathname, routeContentReady]);
@@ -134,8 +129,7 @@ export function AppShell() {
       body.style.top = previousBodyStyles.top;
       body.style.width = previousBodyStyles.width;
       documentElement.style.overflow = previousDocumentStyles.overflow;
-      documentElement.style.overscrollBehavior =
-        previousDocumentStyles.overscrollBehavior;
+      documentElement.style.overscrollBehavior = previousDocumentStyles.overscrollBehavior;
       returningFromReader.current = true;
     };
   }, [isReaderRoute]);
@@ -143,10 +137,7 @@ export function AppShell() {
   return (
     <AppShellReadinessContext.Provider value={handleRouteReady}>
       <div
-        className={cn(
-          "flex min-h-svh w-full bg-background",
-          !hasRevealed && "invisible",
-        )}
+        className={cn("flex min-h-svh w-full bg-background", !hasRevealed && "invisible")}
         aria-hidden={!hasRevealed}
       >
         <a

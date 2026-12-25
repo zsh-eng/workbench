@@ -27,14 +27,7 @@ export interface InteractionOptions {
  * and a pen that hovers over an iPad (Apple Pencil) reports its movement as
  * `pointermove` (`onPointerMove` takes only a pen's).
  */
-const INPUTS = [
-  "pointerdown",
-  "mousemove",
-  "touchstart",
-  "touchmove",
-  "keydown",
-  "wheel",
-] as const;
+const INPUTS = ["pointerdown", "mousemove", "touchstart", "touchmove", "keydown", "wheel"] as const;
 
 const LISTEN = { capture: true, passive: true } as const;
 

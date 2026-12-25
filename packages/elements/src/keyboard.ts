@@ -2,7 +2,8 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useLayoutEffect, useRef,
+  useLayoutEffect,
+  useRef,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
@@ -12,9 +13,7 @@ function isTextField(element: Element | null): boolean {
   return (
     element instanceof HTMLTextAreaElement ||
     (element instanceof HTMLInputElement &&
-      !["button", "checkbox", "radio", "range", "submit"].includes(
-        element.type,
-      )) ||
+      !["button", "checkbox", "radio", "range", "submit"].includes(element.type)) ||
     (element instanceof HTMLElement && element.isContentEditable)
   );
 }
@@ -44,10 +43,7 @@ function readCachedKeyboardHeight(storageKeyPrefix: string): number | null {
   return null;
 }
 
-function writeCachedKeyboardHeight(
-  storageKeyPrefix: string,
-  height: number,
-): void {
+function writeCachedKeyboardHeight(storageKeyPrefix: string, height: number): void {
   if (height < 120 || height > 600) return;
   const key = `${storageKeyPrefix}${orientationKey()}`;
   memoryHeightCache.set(key, height);
@@ -74,9 +70,7 @@ export function computeKeyboardDockLift(
   if (keyboardHeight <= 0) return 0;
   const safeOverlap = Math.max(0, safeBottomPx - keyboardGap);
   const ratio =
-    referenceHeight > 0
-      ? Math.min(keyboardHeight, referenceHeight) / referenceHeight
-      : 1;
+    referenceHeight > 0 ? Math.min(keyboardHeight, referenceHeight) / referenceHeight : 1;
   return Math.max(0, keyboardHeight - ratio * safeOverlap);
 }
 
@@ -155,7 +149,7 @@ export function useSmoothKeyboard({
   const rapidIdleTimerRef = useRef<number>(0);
   const callbacksRef = useRef({ onTransitionStart, onTransitionEnd });
   useLayoutEffect(() => {
-  callbacksRef.current = { onTransitionStart, onTransitionEnd };
+    callbacksRef.current = { onTransitionStart, onTransitionEnd };
   });
 
   const emitHeight = useCallback((next: number, vel = 0) => {
@@ -185,8 +179,7 @@ export function useSmoothKeyboard({
       // restart an already-closing spring when Safari's delayed resize arrives.
       const alreadyAtOrAnimatingTo =
         clamped === prevTarget &&
-        (Boolean(animRef.current) ||
-          Math.abs(heightRef.current - clamped) <= 0.5);
+        (Boolean(animRef.current) || Math.abs(heightRef.current - clamped) <= 0.5);
       if (alreadyAtOrAnimatingTo) {
         if (!animRef.current || clamped === 0) return;
       } else {
@@ -229,10 +222,7 @@ export function useSmoothKeyboard({
 
   const getHeight = useCallback(() => heightRef.current, []);
   const getVelocity = useCallback(() => velocityRef.current, []);
-  const setHeight = useCallback(
-    (next: number) => emitHeight(Math.max(0, next), 0),
-    [emitHeight],
-  );
+  const setHeight = useCallback((next: number) => emitHeight(Math.max(0, next), 0), [emitHeight]);
 
   // Cancel any running spring on unmount (including `simulated: true` mode).
   useEffect(() => stop, [stop]);
@@ -248,30 +238,21 @@ export function useSmoothKeyboard({
       if (Math.abs(viewport.scale - 1) > 0.01) return;
 
       const activeInside =
-        container.contains(document.activeElement) &&
-        isTextField(document.activeElement);
+        container.contains(document.activeElement) && isTextField(document.activeElement);
 
-      const hadSafariPan =
-        resetWindowScroll && viewport.offsetTop > 0 && activeInside;
+      const hadSafariPan = resetWindowScroll && viewport.offsetTop > 0 && activeInside;
       if (hadSafariPan) {
         window.scrollTo(0, 0);
       }
 
-      const layoutHeight =
-        document.documentElement.clientHeight || window.innerHeight;
-      const rawKeyboardHeight = Math.max(
-        0,
-        Math.round(layoutHeight - viewport.height),
-      );
+      const layoutHeight = document.documentElement.clientHeight || window.innerHeight;
+      const rawKeyboardHeight = Math.max(0, Math.round(layoutHeight - viewport.height));
       // When we just reset Safari's transient layout pan (`window.scrollTo(0, 0)`),
       // `viewport.offsetTop` is still stale on this tick — use `rawKeyboardHeight`
       // so height never dips downward and bounces back.
       const effectiveInset = hadSafariPan
         ? rawKeyboardHeight
-        : Math.max(
-            0,
-            Math.round(layoutHeight - viewport.height - viewport.offsetTop),
-          );
+        : Math.max(0, Math.round(layoutHeight - viewport.height - viewport.offsetTop));
 
       if (rawKeyboardHeight >= 120) {
         writeCachedKeyboardHeight(storageKeyPrefix, rawKeyboardHeight);
@@ -289,12 +270,7 @@ export function useSmoothKeyboard({
         lastResizeTimeRef.current = now;
         lastResizeValueRef.current = effectiveInset;
 
-        if (
-          dt > 0 &&
-          dt < 40 &&
-          Math.abs(effectiveInset - prevInset) > 0 &&
-          effectiveInset > 0
-        ) {
+        if (dt > 0 && dt < 40 && Math.abs(effectiveInset - prevInset) > 0 && effectiveInset > 0) {
           rapidStreakRef.current += 1;
         } else {
           rapidStreakRef.current = 0;
@@ -329,12 +305,8 @@ export function useSmoothKeyboard({
       cancelAnimationFrame(focusOutFrame);
       if (!isTextField(event.target as Element | null)) return;
       const cached = readCachedKeyboardHeight(storageKeyPrefix);
-      const layoutHeight =
-        document.documentElement.clientHeight || window.innerHeight;
-      const live = Math.max(
-        0,
-        Math.round(layoutHeight - viewport.height - viewport.offsetTop),
-      );
+      const layoutHeight = document.documentElement.clientHeight || window.innerHeight;
+      const live = Math.max(0, Math.round(layoutHeight - viewport.height - viewport.offsetTop));
       const predicted = live > 0 ? live : (cached ?? 0);
       if (predicted > 0) {
         animateTo(predicted, undefined, false);
@@ -352,8 +324,7 @@ export function useSmoothKeyboard({
       cancelAnimationFrame(focusOutFrame);
       focusOutFrame = requestAnimationFrame(() => {
         const stillTyping =
-          container.contains(document.activeElement) &&
-          isTextField(document.activeElement);
+          container.contains(document.activeElement) && isTextField(document.activeElement);
         if (!stillTyping) {
           animateTo(0, undefined, false);
         }
@@ -366,17 +337,10 @@ export function useSmoothKeyboard({
     container.addEventListener("focusout", handleFocusOut);
 
     // Sync immediately if the container mounted with an already-focused field.
-    if (
-      container.contains(document.activeElement) &&
-      isTextField(document.activeElement)
-    ) {
+    if (container.contains(document.activeElement) && isTextField(document.activeElement)) {
       const cached = readCachedKeyboardHeight(storageKeyPrefix);
-      const layoutHeight =
-        document.documentElement.clientHeight || window.innerHeight;
-      const live = Math.max(
-        0,
-        Math.round(layoutHeight - viewport.height - viewport.offsetTop),
-      );
+      const layoutHeight = document.documentElement.clientHeight || window.innerHeight;
+      const live = Math.max(0, Math.round(layoutHeight - viewport.height - viewport.offsetTop));
       const initial = live > 0 ? live : (cached ?? 0);
       if (initial > 0) {
         animateTo(initial, undefined, false);
@@ -394,15 +358,7 @@ export function useSmoothKeyboard({
       container.removeEventListener("focusin", handleFocusIn);
       container.removeEventListener("focusout", handleFocusOut);
     };
-  }, [
-    simulated,
-    container,
-    storageKeyPrefix,
-    resetWindowScroll,
-    animateTo,
-    stop,
-    emitHeight,
-  ]);
+  }, [simulated, container, storageKeyPrefix, resetWindowScroll, animateTo, stop, emitHeight]);
 
   return useMemo(
     () => ({ getHeight, getVelocity, setHeight, subscribe, animateTo, stop }),
@@ -481,13 +437,13 @@ export function useKeyboardPinnedScroll({
     onDismissEnd,
   });
   useLayoutEffect(() => {
-  callbacksRef.current = {
-    computeDockLift,
-    getKeyboardHeight,
-    onScrollTopAdjusted,
-    onDismissStart,
-    onDismissEnd,
-  };
+    callbacksRef.current = {
+      computeDockLift,
+      getKeyboardHeight,
+      onScrollTopAdjusted,
+      onDismissStart,
+      onDismissEnd,
+    };
   });
 
   const applyTrackY = useCallback(
@@ -590,10 +546,7 @@ export function useKeyboardPinnedScroll({
           const removed = topCompRef.current - nextTopComp;
           topCompRef.current = nextTopComp;
           el.style.setProperty("--kb-top-comp", `${nextTopComp}px`);
-          closeExcessRef.current = Math.max(
-            0,
-            liftNow - Math.max(0, liftNow - removed),
-          );
+          closeExcessRef.current = Math.max(0, liftNow - Math.max(0, liftNow - removed));
         } else {
           closeExcessRef.current = 0;
         }
@@ -609,8 +562,7 @@ export function useKeyboardPinnedScroll({
       closingInProgressRef.current = false;
       if (settledHeight > 0) {
         if (el && topCompRef.current > 0) {
-          const settledLift =
-            callbacksRef.current.computeDockLift(settledHeight);
+          const settledLift = callbacksRef.current.computeDockLift(settledHeight);
           topCompRef.current = 0;
           bottomCompRef.current = settledLift;
           closeExcessRef.current = 0;
@@ -793,20 +745,10 @@ export function useInteractiveKeyboardDismiss({
         }
       }
 
-      const nextKb = Math.max(
-        0,
-        Math.min(keyboardHeight, state.startKbY - (dy - 10)),
-      );
+      const nextKb = Math.max(0, Math.min(keyboardHeight, state.startKbY - (dy - 10)));
       setHeight(nextKb);
     },
-    [
-      nativeKeyboard,
-      keyboardHeight,
-      stopAnimation,
-      onScrubStart,
-      onDismiss,
-      setHeight,
-    ],
+    [nativeKeyboard, keyboardHeight, stopAnimation, onScrubStart, onDismiss, setHeight],
   );
 
   const finishDrag = useCallback(
@@ -816,8 +758,7 @@ export function useInteractiveKeyboardDismiss({
       dragRef.current = null;
       if (!state.scrubbing) return;
       const current = getHeight();
-      const shouldClose =
-        current < keyboardHeight * 0.72 || state.velocityY > 420;
+      const shouldClose = current < keyboardHeight * 0.72 || state.velocityY > 420;
       if (shouldClose) {
         onDismiss(-state.velocityY);
       } else {

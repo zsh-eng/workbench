@@ -21,9 +21,7 @@ export async function setReadingStatus(
   return db.readingState.add({ ...entry, isDeleted: false });
 }
 
-export async function getReadingStatus(
-  bookId: string,
-): Promise<ReadingState["status"] | null> {
+export async function getReadingStatus(bookId: string): Promise<ReadingState["status"] | null> {
   const latest = await db.readingState
     .where("[bookId+timestamp]")
     .between([bookId, Dexie.minKey], [bookId, Dexie.maxKey])
@@ -34,9 +32,7 @@ export async function getReadingStatus(
   return latest?.status ?? null;
 }
 
-export async function getAllReadingStatuses(): Promise<
-  Map<string, ReadingState["status"]>
-> {
+export async function getAllReadingStatuses(): Promise<Map<string, ReadingState["status"]>> {
   // Get all reading state entries, grouped by bookId, return latest per book
   // One read of the table, not a cursor (see `getAllBooks`).
   const allEntries = (await db.readingState.toArray()).filter(isNotDeleted);
@@ -58,9 +54,7 @@ export async function getAllReadingStatuses(): Promise<
   return result;
 }
 
-export async function getReadingHistory(
-  bookId: string,
-): Promise<ReadingState[]> {
+export async function getReadingHistory(bookId: string): Promise<ReadingState[]> {
   return (
     await db.readingState
       .where("[bookId+timestamp]")

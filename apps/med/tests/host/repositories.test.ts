@@ -215,25 +215,25 @@ test("rejects a registered path replaced with another Git repository", async () 
 test("search services start on demand, dispatch by repository, and share bounded retention", async () => {
   const started: string[] = [];
   const closed: string[] = [];
-  vi.spyOn(ZoektSearchService.prototype, "start").mockImplementation(
-    async function (this: ZoektSearchService) {
-      started.push((this as unknown as { repo: string }).repo);
-    },
-  );
-  vi.spyOn(ZoektSearchService.prototype, "close").mockImplementation(
-    async function (this: ZoektSearchService) {
-      closed.push((this as unknown as { repo: string }).repo);
-    },
-  );
-  vi.spyOn(ZoektSearchService.prototype, "status").mockImplementation(
-    function (this: ZoektSearchService) {
-      return {
-        state: "unavailable",
-        branches: [],
-        message: (this as unknown as { repo: string }).repo,
-      };
-    },
-  );
+  vi.spyOn(ZoektSearchService.prototype, "start").mockImplementation(async function (
+    this: ZoektSearchService,
+  ) {
+    started.push((this as unknown as { repo: string }).repo);
+  });
+  vi.spyOn(ZoektSearchService.prototype, "close").mockImplementation(async function (
+    this: ZoektSearchService,
+  ) {
+    closed.push((this as unknown as { repo: string }).repo);
+  });
+  vi.spyOn(ZoektSearchService.prototype, "status").mockImplementation(function (
+    this: ZoektSearchService,
+  ) {
+    return {
+      state: "unavailable",
+      branches: [],
+      message: (this as unknown as { repo: string }).repo,
+    };
+  });
   const { repo, clone, linked, parent } = await fixture();
   const more: string[] = [];
   for (let index = 0; index < 3; index++) {
@@ -320,14 +320,16 @@ test("removal cancels an in-flight review response and prevents its notes from b
   const blocked = new Promise<void>((done) => {
     release = done;
   });
-  vi.spyOn(ReviewService.prototype, "load").mockImplementation(
-    async function (this: InstanceType<typeof ReviewService>, input, signal) {
-      const review = await original.call(this, input, signal);
-      entered(review.id);
-      await blocked;
-      return review;
-    },
-  );
+  vi.spyOn(ReviewService.prototype, "load").mockImplementation(async function (
+    this: InstanceType<typeof ReviewService>,
+    input,
+    signal,
+  ) {
+    const review = await original.call(this, input, signal);
+    entered(review.id);
+    await blocked;
+    return review;
+  });
   const pending = request("/api/review", { repo, comparison: { kind: "commit", commit: "HEAD" } });
   const reviewId = await ready;
   expect(
@@ -451,16 +453,16 @@ test.each(["refresh", "register"])(
   async (recovery) => {
     const started: string[] = [];
     const closed: string[] = [];
-    vi.spyOn(ZoektSearchService.prototype, "start").mockImplementation(
-      async function (this: ZoektSearchService) {
-        started.push((this as unknown as { repo: string }).repo);
-      },
-    );
-    vi.spyOn(ZoektSearchService.prototype, "close").mockImplementation(
-      async function (this: ZoektSearchService) {
-        closed.push((this as unknown as { repo: string }).repo);
-      },
-    );
+    vi.spyOn(ZoektSearchService.prototype, "start").mockImplementation(async function (
+      this: ZoektSearchService,
+    ) {
+      started.push((this as unknown as { repo: string }).repo);
+    });
+    vi.spyOn(ZoektSearchService.prototype, "close").mockImplementation(async function (
+      this: ZoektSearchService,
+    ) {
+      closed.push((this as unknown as { repo: string }).repo);
+    });
     const { repo, linked } = await fixture();
     const { request, catalogue } = await launch(linked);
     const original = (await catalogue())[0]!;

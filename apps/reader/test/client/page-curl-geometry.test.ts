@@ -26,9 +26,7 @@ function landing(curl: CurlFold, x: number, y: number): [number, number] {
   if (depth <= 0) return [x, y];
   const halfTurn = Math.PI * curl.radius;
   const travel =
-    depth < halfTurn
-      ? depth - curl.radius * Math.sin(depth / curl.radius)
-      : 2 * depth - halfTurn;
+    depth < halfTurn ? depth - curl.radius * Math.sin(depth / curl.radius) : 2 * depth - halfTurn;
   return [x - curl.normalX * travel, y - curl.normalY * travel];
 }
 
@@ -69,9 +67,7 @@ describe("page curl geometry", () => {
 
   it("lifts the corner nearest a low grab first", () => {
     const curl = fold(0.3, HEIGHT * 0.9);
-    expect(creaseDistance(curl, WIDTH, HEIGHT)).toBeGreaterThan(
-      creaseDistance(curl, WIDTH, 0),
-    );
+    expect(creaseDistance(curl, WIDTH, HEIGHT)).toBeGreaterThan(creaseDistance(curl, WIDTH, 0));
   });
 
   it("keeps the same shape when the turning page is promoted mid-turn", () => {

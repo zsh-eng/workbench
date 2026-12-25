@@ -18,9 +18,7 @@ interface LegacyBookFileReferences {
   isDownloaded?: number;
 }
 
-export function getBookCoverFileId(
-  book: Pick<BookFileReferences, "cover">,
-): FileId | undefined {
+export function getBookCoverFileId(book: Pick<BookFileReferences, "cover">): FileId | undefined {
   return book.cover?.fileId;
 }
 
@@ -47,12 +45,7 @@ export function normalizeBookFileReferences(
     throw new Error("Book is missing its source file reference");
   }
 
-  const {
-    fileHash,
-    coverContentHash,
-    isDownloaded: _isDownloaded,
-    ...book
-  } = legacy;
+  const { fileHash, coverContentHash, isDownloaded: _isDownloaded, ...book } = legacy;
   return {
     ...book,
     sourceFileId: fileIdFromContentHash(fileHash),
@@ -120,9 +113,5 @@ function inspectBookValue(value: unknown, path: string): void {
 }
 
 function looksLikeBase64(value: string): boolean {
-  return (
-    value.length >= 128 &&
-    value.length % 4 === 0 &&
-    /^[A-Za-z0-9+/]+={0,2}$/.test(value)
-  );
+  return value.length >= 128 && value.length % 4 === 0 && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
 }

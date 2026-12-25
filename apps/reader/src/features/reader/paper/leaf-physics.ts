@@ -78,8 +78,7 @@ export class Leaf {
 
   constructor(side: LeafSide) {
     for (let index = 0; index <= LEAF_NODES; index++) {
-      this.mass[index] =
-        DENSITY * LEAF_SEGMENT * (index === LEAF_NODES ? 0.5 : 1);
+      this.mass[index] = DENSITY * LEAF_SEGMENT * (index === LEAF_NODES ? 0.5 : 1);
     }
     this.lay(side);
   }
@@ -168,9 +167,7 @@ export class Leaf {
         hold.node,
         hold.fromX + (hold.toX - hold.fromX) * t,
         hold.fromZ + (hold.toZ - hold.fromZ) * t,
-        Number.isNaN(hold.toAngle)
-          ? NaN
-          : hold.fromAngle + (hold.toAngle - hold.fromAngle) * t,
+        Number.isNaN(hold.toAngle) ? NaN : hold.fromAngle + (hold.toAngle - hold.fromAngle) * t,
       );
     }
     if (hold) {
@@ -181,10 +178,7 @@ export class Leaf {
   }
 
   private direction(node: number): number {
-    return Math.atan2(
-      this.z[node]! - this.z[node - 1]!,
-      this.x[node]! - this.x[node - 1]!,
-    );
+    return Math.atan2(this.z[node]! - this.z[node - 1]!, this.x[node]! - this.x[node - 1]!);
   }
 
   private forces(): void {
@@ -232,19 +226,13 @@ export class Leaf {
       tx /= length;
       tz /= length;
       const across = -vx[index]! * tz + vz[index]! * tx;
-      const force =
-        -air * Math.abs(across) * across * (index === LEAF_NODES ? 0.5 : 1);
+      const force = -air * Math.abs(across) * across * (index === LEAF_NODES ? 0.5 : 1);
       fx[index]! -= force * tz;
       fz[index]! += force * tx;
     }
   }
 
-  private step(
-    heldNode: number,
-    holdX: number,
-    holdZ: number,
-    holdAngle: number,
-  ): void {
+  private step(heldNode: number, holdX: number, holdZ: number, holdAngle: number): void {
     const { x, z, vx, vz, px, pz, fx, fz, mass } = this;
     this.forces();
     const keep = Math.exp(-DAMPING * STEP);
@@ -412,10 +400,7 @@ export function sampleLeaf(
   }
   const index = Math.floor(f);
   const t = f - index;
-  return [
-    x[index]! + (x[index + 1]! - x[index]!) * t,
-    z[index]! + (z[index + 1]! - z[index]!) * t,
-  ];
+  return [x[index]! + (x[index + 1]! - x[index]!) * t, z[index]! + (z[index + 1]! - z[index]!) * t];
 }
 
 /**
@@ -434,11 +419,7 @@ export function carriedEdge(
   if (past <= 0) return [arc, 0, 0];
   if (past < Math.PI * radius) {
     const turned = past / radius;
-    return [
-      crease + radius * Math.sin(turned),
-      radius * (1 - Math.cos(turned)),
-      turned,
-    ];
+    return [crease + radius * Math.sin(turned), radius * (1 - Math.cos(turned)), turned];
   }
   const over = past - Math.PI * radius;
   const settle = Math.exp(-over / (2 * radius));
@@ -450,11 +431,7 @@ export function carriedEdge(
 }
 
 /** The crease that carries the point `arc` from the spine to `x`, from above. */
-export function creaseUnder(
-  x: number,
-  radius: number,
-  arc = LEAF_WIDTH,
-): number {
+export function creaseUnder(x: number, radius: number, arc = LEAF_WIDTH): number {
   let low = -2 * LEAF_WIDTH;
   let high = arc;
   for (let step = 0; step < 40; step++) {

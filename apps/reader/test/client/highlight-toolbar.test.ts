@@ -1,11 +1,5 @@
 import { HighlightToolbar } from "@/features/reader/shared/HighlightToolbar";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -56,12 +50,8 @@ describe("HighlightToolbar", () => {
     expect(onColorSelect).toHaveBeenCalledOnce();
     expect(onColorSelect).toHaveBeenCalledWith("yellow");
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Copy highlighted text" }),
-    );
-    await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith("A selected passage"),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Copy highlighted text" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("A selected passage"));
   });
 });
 
@@ -74,17 +64,13 @@ it.each(["denied", "unavailable"])(
       update: () => {},
       dismiss: () => {},
     });
-    const consoleError = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value:
         condition === "denied"
           ? {
-              writeText: vi
-                .fn()
-                .mockRejectedValue(new Error("Permission denied")),
+              writeText: vi.fn().mockRejectedValue(new Error("Permission denied")),
             }
           : undefined,
     });
@@ -96,9 +82,7 @@ it.each(["denied", "unavailable"])(
         textToCopy: () => "A selected passage",
       }),
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Copy highlighted text" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Copy highlighted text" }));
     await waitFor(() =>
       expect(failed).toHaveBeenCalledWith("Couldn’t copy highlight.", {
         id: "copy-failed",

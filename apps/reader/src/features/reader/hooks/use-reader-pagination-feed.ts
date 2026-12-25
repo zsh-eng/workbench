@@ -1,9 +1,6 @@
 import { usePagination } from "@/lib/pagination-v2";
 import { useLayoutEffect, useRef } from "react";
-import type {
-  ParsedChapterBlocks,
-  ReaderInitialLocation,
-} from "../data/chapter-content-pipeline";
+import type { ParsedChapterBlocks, ReaderInitialLocation } from "../data/chapter-content-pipeline";
 import type { ReaderChapterArtifactSubscriber } from "../data/reader-cache/hooks";
 import type { ChapterEntry } from "../types";
 

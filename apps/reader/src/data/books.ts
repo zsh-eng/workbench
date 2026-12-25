@@ -63,10 +63,7 @@ export async function getBookRating(id: string) {
 }
 
 /** Rate the current synced row, without copying local EPUB data or reviving a removed book. */
-export async function setBookRating(
-  id: string,
-  rating: BookRating | undefined,
-) {
+export async function setBookRating(id: string, rating: BookRating | undefined) {
   await db.transaction("rw", db.books, async () => {
     const book = await db.books.get(id);
     if (!book || book.isDeleted) throw new Error("Book no longer available");
@@ -78,13 +75,8 @@ export async function setBookRating(
 }
 
 export async function getBook(id: string): Promise<Book | undefined> {
-  const [book, structure] = await Promise.all([
-    db.books.get(id),
-    db.bookStructures.get(id),
-  ]);
-  return book && isNotDeleted(book)
-    ? withBookStructure(book, structure)
-    : undefined;
+  const [book, structure] = await Promise.all([db.books.get(id), db.bookStructures.get(id)]);
+  return book && isNotDeleted(book) ? withBookStructure(book, structure) : undefined;
 }
 
 /**
@@ -94,13 +86,8 @@ export async function getBook(id: string): Promise<Book | undefined> {
  * restore changes them page after page.
  */
 export async function getAllBooks(): Promise<Book[]> {
-  const [books, structures] = await Promise.all([
-    db.books.toArray(),
-    db.bookStructures.toArray(),
-  ]);
-  const structureByBook = new Map(
-    structures.map((structure) => [structure.bookId, structure]),
-  );
+  const [books, structures] = await Promise.all([db.books.toArray(), db.bookStructures.toArray()]);
+  const structureByBook = new Map(structures.map((structure) => [structure.bookId, structure]));
   return books
     .filter(isNotDeleted)
     .map((book) => withBookStructure(book, structureByBook.get(book.id)));
@@ -157,9 +144,7 @@ function shortenedMetadata(metadata: Book["metadata"]): Book["metadata"] {
   return Object.fromEntries(
     Object.entries(metadata).map(([key, value]) => [
       key,
-      typeof value === "string"
-        ? value.slice(0, MAX_SHORTENED_METADATA_LENGTH)
-        : value,
+      typeof value === "string" ? value.slice(0, MAX_SHORTENED_METADATA_LENGTH) : value,
     ]),
   );
 }
@@ -183,17 +168,12 @@ function tocWithin(toc: TOCItem[], budget: number): TOCItem[] {
 }
 
 function tocDepth(items: TOCItem[]): number {
-  return items.reduce(
-    (depth, item) => Math.max(depth, 1 + tocDepth(item.children ?? [])),
-    0,
-  );
+  return items.reduce((depth, item) => Math.max(depth, 1 + tocDepth(item.children ?? [])), 0);
 }
 
 function tocToDepth(items: TOCItem[], depth: number): TOCItem[] {
   return items.map(({ children, ...item }) =>
-    depth > 1 && children?.length
-      ? { ...item, children: tocToDepth(children, depth - 1) }
-      : item,
+    depth > 1 && children?.length ? { ...item, children: tocToDepth(children, depth - 1) } : item,
   );
 }
 
@@ -268,13 +248,8 @@ async function deleteUnusedFiles(fileIds: readonly FileId[]): Promise<void> {
   await db.files.bulkDelete(unused);
 }
 
-export async function getBookBySourceFileId(
-  sourceFileId: FileId,
-): Promise<Book | undefined> {
-  const book = await db.books
-    .where("sourceFileId")
-    .equals(sourceFileId)
-    .first();
+export async function getBookBySourceFileId(sourceFileId: FileId): Promise<Book | undefined> {
+  const book = await db.books.where("sourceFileId").equals(sourceFileId).first();
   return book && isNotDeleted(book)
     ? withBookStructure(book, await db.bookStructures.get(book.id))
     : undefined;

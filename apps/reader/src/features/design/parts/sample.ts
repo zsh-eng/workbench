@@ -1,10 +1,7 @@
 import { SAMPLE_LIBRARY } from "@/features/design/sample-library";
 import type { ChapterEntry } from "@/features/reader/types";
 import type { Book, TOCItem } from "@/lib/db";
-import {
-  READER_FONT_SIZE_DEFAULT_PX,
-  type ReaderSettings,
-} from "@/types/reader.types";
+import { READER_FONT_SIZE_DEFAULT_PX, type ReaderSettings } from "@/types/reader.types";
 
 /**
  * The sample book of the Parts page: Henry David Thoreau's "Walden"
@@ -37,14 +34,12 @@ const CHAPTERS: [title: string, page: number][] = [
 
 export const WALDEN_PAGES = { current: 74, total: 268 };
 
-export const WALDEN_CHAPTERS: ChapterEntry[] = CHAPTERS.map(
-  ([title], index) => ({
-    index,
-    spineItemId: `walden-${index + 1}`,
-    href: `walden-${index + 1}.xhtml`,
-    title,
-  }),
-);
+export const WALDEN_CHAPTERS: ChapterEntry[] = CHAPTERS.map(([title], index) => ({
+  index,
+  spineItemId: `walden-${index + 1}`,
+  href: `walden-${index + 1}.xhtml`,
+  title,
+}));
 
 export const WALDEN_TOC: TOCItem[] = WALDEN_CHAPTERS.map((entry) => ({
   label: entry.title,
@@ -57,8 +52,7 @@ export const WALDEN_START_PAGES = CHAPTERS.map(([, page]) => page);
 export const WALDEN_READING = WALDEN_CHAPTERS[2]!;
 
 /** The sample books, with their typeset covers. */
-const sample = (id: string) =>
-  SAMPLE_LIBRARY.find((entry) => entry.book.id === `elements-${id}`)!;
+const sample = (id: string) => SAMPLE_LIBRARY.find((entry) => entry.book.id === `elements-${id}`)!;
 
 export const WALDEN = sample("walden");
 export const MIDDLEMARCH = sample("middlemarch");
@@ -76,8 +70,7 @@ export const WALDEN_BOOK: Book = {
  * phrase in the second are marked, as a reader might mark them.
  */
 export const WALDEN_PAGE = {
-  marked:
-    "The symbol of an ancient man’s thought becomes a modern man’s speech.",
+  marked: "The symbol of an ancient man’s thought becomes a modern man’s speech.",
   before:
     " Two thousand summers have imparted to the monuments of Grecian literature, as to her marbles, only a ",
   blue: "maturer golden and autumnal tint,",

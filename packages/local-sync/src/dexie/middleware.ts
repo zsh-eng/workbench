@@ -18,11 +18,7 @@ import type {
   Dexie,
 } from "dexie";
 
-import {
-  SYNC_OUTBOX_TABLE,
-  type SyncTableMap,
-  type SyncTableDefinition,
-} from "./tables.js";
+import { SYNC_OUTBOX_TABLE, type SyncTableMap, type SyncTableDefinition } from "./tables.js";
 
 export interface SyncV2MutationMiddlewareOptions {
   tables: SyncTableMap;
@@ -42,9 +38,7 @@ export function installSync(
   );
 }
 
-export function createSyncV2MutationMiddleware(
-  options: SyncV2MutationMiddlewareOptions,
-) {
+export function createSyncV2MutationMiddleware(options: SyncV2MutationMiddlewareOptions) {
   const nextHlc = options.nextHlcBatch;
   const syncedTables = new Set(Object.keys(options.tables));
 
@@ -57,8 +51,7 @@ export function createSyncV2MutationMiddleware(
 
         transaction(stores, mode, transactionOptions) {
           const needsOutbox =
-            mode === "readwrite" &&
-            stores.some((tableName) => syncedTables.has(tableName));
+            mode === "readwrite" && stores.some((tableName) => syncedTables.has(tableName));
           const transactionStores =
             needsOutbox && !stores.includes(SYNC_OUTBOX_TABLE)
               ? [...stores, SYNC_OUTBOX_TABLE]
@@ -88,12 +81,7 @@ export function createSyncV2MutationMiddleware(
                   nextHlc(values.length),
                 );
                 const result = await table.mutate({ ...request, values });
-                await writeSuccessfulChanges(
-                  outbox,
-                  request.trans,
-                  changes,
-                  result,
-                );
+                await writeSuccessfulChanges(outbox, request.trans, changes, result);
                 return result;
               }
 
@@ -120,12 +108,7 @@ export function createSyncV2MutationMiddleware(
                 values: tombstones,
               });
               throwFirstMutationFailure(result);
-              await writeSuccessfulChanges(
-                outbox,
-                request.trans,
-                changes,
-                result,
-              );
+              await writeSuccessfulChanges(outbox, request.trans, changes, result);
               return emptyMutationResponse();
             },
           };
@@ -160,8 +143,7 @@ function createOutboxChanges(
   }
 
   return values.map((value, index) => {
-    const primaryKey =
-      table.schema.primaryKey.extractKey?.(value) ?? requestKeys?.[index];
+    const primaryKey = table.schema.primaryKey.extractKey?.(value) ?? requestKeys?.[index];
     if (typeof primaryKey !== "string" || primaryKey.length === 0) {
       throw new Error(`Synced table "${tableName}" requires a string key`);
     }
@@ -188,9 +170,7 @@ async function writeSuccessfulChanges(
   changes: readonly SyncPushChange[],
   domainResult: DBCoreMutateResponse,
 ): Promise<void> {
-  const successfulChanges = changes.filter(
-    (_, index) => !(index in domainResult.failures),
-  );
+  const successfulChanges = changes.filter((_, index) => !(index in domainResult.failures));
   if (successfulChanges.length === 0) {
     return;
   }

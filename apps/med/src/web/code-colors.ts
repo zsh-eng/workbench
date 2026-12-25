@@ -10,7 +10,10 @@ type Rgba = [number, number, number, number];
 
 function parse(hex: string): Rgba {
   let value = hex.replace("#", "");
-  if (value.length <= 4) value = Array.from(value).map((digit) => digit + digit).join("");
+  if (value.length <= 4)
+    value = Array.from(value)
+      .map((digit) => digit + digit)
+      .join("");
   const channel = (index: number) => parseInt(value.slice(index, index + 2), 16);
   return [channel(0), channel(2), channel(4), value.length === 8 ? channel(6) / 255 : 1];
 }

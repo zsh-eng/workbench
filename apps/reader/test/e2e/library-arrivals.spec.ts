@@ -92,10 +92,7 @@ function books(titles: string[]) {
   );
 }
 
-async function chooseFiles(
-  page: Page,
-  files: ReturnType<typeof books> | string,
-) {
+async function chooseFiles(page: Page, files: ReturnType<typeof books> | string) {
   // The home page offers Open a book; an empty Library, Choose EPUB files;
   // one with books, Add books.
   const add = page
@@ -103,10 +100,7 @@ async function chooseFiles(
       name: /^(Open a book|Choose EPUB files|Add books)$/,
     })
     .first();
-  const [chooser] = await Promise.all([
-    page.waitForEvent("filechooser"),
-    add.click(),
-  ]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), add.click()]);
   await chooser.setFiles(files);
 }
 
@@ -129,8 +123,7 @@ async function watchLanding(page: Page) {
         const images = [...(tile?.querySelectorAll("img") ?? [])];
         const drawn = canvas
           ? canvas.hasAttribute("data-arrival-painted")
-          : images.length > 0 &&
-            images.every((image) => image.complete && image.naturalWidth > 0);
+          : images.length > 0 && images.every((image) => image.complete && image.naturalWidth > 0);
         if (!drawn) landing.blank++;
       }
       requestAnimationFrame(sample);
@@ -151,9 +144,7 @@ function landing(page: Page) {
 }
 
 async function shelfTitles(page: Page) {
-  return page
-    .getByRole("heading", { level: 3, name: /^Arriving book / })
-    .allInnerTexts();
+  return page.getByRole("heading", { level: 3, name: /^Arriving book / }).allInnerTexts();
 }
 
 test("a batch holds every place at once and ends with each book on the shelf in order", async ({
@@ -165,9 +156,7 @@ test("a batch holds every place at once and ends with each book on the shelf in 
 
   await chooseFiles(page, books(titles));
 
-  await expect(page.getByText("Added 5 books.", { exact: true })).toBeVisible(
-    READY,
-  );
+  await expect(page.getByText("Added 5 books.", { exact: true })).toBeVisible(READY);
   expect(await shelfTitles(page)).toEqual(titles);
   // The places came together, before any book was ready, and a batch
   // stays in the grid.
@@ -178,18 +167,14 @@ test("a batch holds every place at once and ends with each book on the shelf in 
   expect(await shelfTitles(page)).toEqual(titles);
 });
 
-test("one book arrives in the arrival sheet, and Read now opens it", async ({
-  page,
-}) => {
+test("one book arrives in the arrival sheet, and Read now opens it", async ({ page }) => {
   await watchArrivals(page);
   await page.goto("/");
 
   await chooseFiles(page, books(["Arriving book 1"]));
 
   const sheet = page.locator("[data-arrival-sheet]");
-  await expect(
-    sheet.getByRole("heading", { name: "Arriving book 1" }),
-  ).toBeVisible(READY);
+  await expect(sheet.getByRole("heading", { name: "Arriving book 1" })).toBeVisible(READY);
   // Its place in the grid waits for it, empty.
   await expect(page.locator("[data-arrival-place]")).toHaveCount(1);
   const read = sheet.getByRole("button", { name: "Read now" });
@@ -233,17 +218,13 @@ test("closing the sheet early leaves the book arriving in its place", async ({
   await expect(titles.first()).toHaveText("Arriving book 1");
 });
 
-test("closing the sheet once the book is ready lands it on its own cover", async ({
-  page,
-}) => {
+test("closing the sheet once the book is ready lands it on its own cover", async ({ page }) => {
   await watchArrivals(page);
   await page.goto("/");
 
   await chooseFiles(page, books(["Arriving book 1"]));
   const sheet = page.locator("[data-arrival-sheet]");
-  await expect(sheet.getByRole("button", { name: "Read now" })).toBeEnabled(
-    READY,
-  );
+  await expect(sheet.getByRole("button", { name: "Read now" })).toBeEnabled(READY);
   // Focus is in the sheet once it has come up; Escape closes it.
   const dialog = await waitForSheet(page, "In your library", READY);
   await waitForSheetToRest(dialog);
@@ -257,10 +238,7 @@ test("closing the sheet once the book is ready lands it on its own cover", async
   await expect(page.locator("[data-arrival-place]")).toHaveCount(0);
 });
 
-test("the same book again shows the copy you have in the sheet", async ({
-  page,
-  localBook,
-}) => {
+test("the same book again shows the copy you have in the sheet", async ({ page, localBook }) => {
   await watchArrivals(page);
   await page.reload();
 
@@ -270,12 +248,8 @@ test("the same book again shows the copy you have in the sheet", async ({
   await expect(sheet).toBeVisible(READY);
   // The sheet answers; the grid holds no place for a book that is not coming.
   await expect(page.locator("[data-arrival-tile]")).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "Book already added" }),
-  ).toHaveCount(0);
-  await waitForSheetToRest(
-    await waitForSheet(page, "Already in your library", READY),
-  );
+  await expect(page.getByRole("heading", { name: "Book already added" })).toHaveCount(0);
+  await waitForSheetToRest(await waitForSheet(page, "Already in your library", READY));
   await sheet.getByRole("button", { name: "Read now" }).click();
   await expect(page).toHaveURL(`/reader/${localBook.id}`);
   await waitForReaderReady(page);
@@ -294,9 +268,7 @@ function stored(page: Page) {
   });
 }
 
-test("a file that is no book says why in the sheet, and another file arrives", async ({
-  page,
-}) => {
+test("a file that is no book says why in the sheet, and another file arrives", async ({ page }) => {
   await watchArrivals(page);
   await page.goto("/");
 
@@ -325,9 +297,7 @@ test("a file that is no book says why in the sheet, and another file arrives", a
   ]);
   await chooser.setFiles(books(["Arriving book 1"]));
   await expect(
-    page
-      .locator("[data-arrival-sheet]")
-      .getByRole("heading", { name: "Arriving book 1" }),
+    page.locator("[data-arrival-sheet]").getByRole("heading", { name: "Arriving book 1" }),
   ).toBeVisible(READY);
   await expect(
     page.locator("[data-arrival-sheet]").getByRole("button", {
@@ -338,9 +308,7 @@ test("a file that is no book says why in the sheet, and another file arrives", a
   await expect(page.locator('[data-arrival-tile="failed"]')).toHaveCount(0);
 });
 
-test("a batch says how it went, and why a file was not added", async ({
-  page,
-}) => {
+test("a batch says how it went, and why a file was not added", async ({ page }) => {
   const [first, second] = books(["Arriving book 1", "Arriving book 2"]);
   // Cut off mid-download.
   const cut = {
@@ -353,15 +321,11 @@ test("a batch says how it went, and why a file was not added", async ({
 
   await chooseFiles(page, [first!, cut, second!]);
 
-  await expect(
-    page.getByText("2 added, 1 couldn’t be added.", { exact: true }),
-  ).toBeVisible(READY);
+  await expect(page.getByText("2 added, 1 couldn’t be added.", { exact: true })).toBeVisible(READY);
   // Its place stays and says why; the same file cannot work again.
   const failed = page.locator('[data-arrival-tile="failed"]');
   await expect(failed).toContainText("File is damaged");
-  await expect(failed.getByRole("button", { name: "Try again" })).toHaveCount(
-    0,
-  );
+  await expect(failed.getByRole("button", { name: "Try again" })).toHaveCount(0);
   expect(await stored(page)).toMatchObject({ books: 2 });
 
   await page.getByRole("button", { name: "See why", exact: true }).click();
@@ -379,9 +343,7 @@ test("with reduced motion an arriving cover never moves", async ({ page }) => {
 
   await chooseFiles(page, books(titles));
 
-  await expect(page.getByText("Added 2 books.", { exact: true })).toBeVisible(
-    READY,
-  );
+  await expect(page.getByText("Added 2 books.", { exact: true })).toBeVisible(READY);
   expect(await shelfTitles(page)).toEqual(titles);
   const { looks, canvas } = await seen(page);
   expect(canvas).toBe(false);
@@ -395,8 +357,7 @@ test("with reduced motion an arriving cover never moves", async ({ page }) => {
  */
 async function tabTo(page: Page, target: Locator) {
   for (let presses = 0; presses < 12; presses++) {
-    if (await target.evaluate((element) => element === document.activeElement))
-      return;
+    if (await target.evaluate((element) => element === document.activeElement)) return;
     await page.evaluate(() => {
       for (const marked of document.querySelectorAll("[data-before-target]"))
         marked.removeAttribute("data-before-target");
@@ -409,9 +370,7 @@ async function tabTo(page: Page, target: Locator) {
 
 /** Whether focus is in the arrival notice. */
 function focusInNotice(page: Page) {
-  return page.evaluate(
-    () => document.activeElement?.closest("[data-arrival-notice]") !== null,
-  );
+  return page.evaluate(() => document.activeElement?.closest("[data-arrival-notice]") !== null);
 }
 
 test.describe("on a wide window", () => {
@@ -435,24 +394,16 @@ test.describe("on a wide window", () => {
     await expect(notice).toBeVisible(READY);
     const read = notice.getByRole("button", { name: "Read now" });
     await expect(read).toBeEnabled(READY);
-    await expect(
-      page.getByRole("region", { name: "In your library", exact: true }),
-    ).toBeVisible();
-    await expect(notice.locator("[data-arrival-title]")).toHaveText(
-      "Arriving book 1",
-    );
+    await expect(page.getByRole("region", { name: "In your library", exact: true })).toBeVisible();
+    await expect(notice.locator("[data-arrival-title]")).toHaveText("Arriving book 1");
     // A screen reader hears what arrived.
-    await expect(notice.getByRole("status")).toHaveText(
-      "Arriving book 1 is in your library.",
-    );
+    await expect(notice.getByRole("status")).toHaveText("Arriving book 1 is in your library.");
     // No sheet, dialog or toast. The book drew its arrival in its own
     // place, which nothing held empty.
     expect(await seen(page)).toMatchObject({ sheet: false, places: 1 });
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("[data-arrival-place]")).toHaveCount(0);
-    await expect(page.getByText("Added 1 book.", { exact: true })).toHaveCount(
-      0,
-    );
+    await expect(page.getByText("Added 1 book.", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 3 }).first()).toHaveText(
       "Arriving book 1",
       READY,
@@ -484,9 +435,7 @@ test.describe("on a wide window", () => {
     await chooseFiles(page, books(["Arriving book 1"]));
     const arriving = page.locator("[data-arrival-notice]");
     await expect(arriving).toBeVisible(READY);
-    await expect(
-      arriving.getByRole("button", { name: "Read now" }),
-    ).toBeDisabled();
+    await expect(arriving.getByRole("button", { name: "Read now" })).toBeDisabled();
 
     // Away from the Library while it arrives, and back once the import's
     // record has gone: the notice says the book is in your library.
@@ -504,9 +453,7 @@ test.describe("on a wide window", () => {
       .toBe(0);
     await page.getByRole("link", { name: "Library", exact: true }).click();
     const notice = await waitForArrival(page, READY);
-    await expect(notice.locator("[data-arrival-title]")).toHaveText(
-      "Arriving book 1",
-    );
+    await expect(notice.locator("[data-arrival-title]")).toHaveText("Arriving book 1");
 
     await page.getByRole("button", { name: "Add books", exact: true }).focus();
     await tabTo(page, notice.getByRole("button", { name: "Read now" }));
@@ -514,18 +461,11 @@ test.describe("on a wide window", () => {
 
     await expect(page.locator("[data-arrival-notice]")).toHaveCount(0);
     await expect(page.locator("[data-before-target]")).toBeFocused();
-    await expect(
-      page.getByRole("heading", { level: 3, name: "Arriving book 1" }),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { level: 3, name: SAMPLE_BOOK_TITLE }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3, name: "Arriving book 1" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 3, name: SAMPLE_BOOK_TITLE })).toBeVisible();
   });
 
-  test("the same book again offers the copy you have", async ({
-    page,
-    localBook,
-  }) => {
+  test("the same book again offers the copy you have", async ({ page, localBook }) => {
     await watchArrivals(page);
     await page.reload();
 
@@ -536,12 +476,8 @@ test.describe("on a wide window", () => {
       exact: true,
     });
     await expect(notice).toBeVisible(READY);
-    await expect(notice.locator("[data-arrival-title]")).toHaveText(
-      SAMPLE_BOOK_TITLE,
-    );
-    await expect(notice.getByRole("status")).toHaveText(
-      /is already in your library\.$/,
-    );
+    await expect(notice.locator("[data-arrival-title]")).toHaveText(SAMPLE_BOOK_TITLE);
+    await expect(notice.getByRole("status")).toHaveText(/is already in your library\.$/);
     // The grid holds no place for a book that is not coming.
     await expect(page.locator("[data-arrival-tile]")).toHaveCount(0);
     await notice.getByRole("button", { name: "Read now" }).click();
@@ -566,9 +502,7 @@ test.describe("on a wide window", () => {
       name: "Couldn’t add this book",
       exact: true,
     });
-    await expect(notice.getByText("Not an EPUB", { exact: true })).toBeVisible(
-      READY,
-    );
+    await expect(notice.getByText("Not an EPUB", { exact: true })).toBeVisible(READY);
     await expect(notice.locator("[data-arrival-detail]")).toHaveText(
       "It’s a PDF renamed to .epub. Reader opens EPUB books only. Add an EPUB copy instead.",
     );
@@ -576,9 +510,7 @@ test.describe("on a wide window", () => {
       "Couldn’t add Paper. It’s a PDF renamed to .epub. Reader opens EPUB books only. Add an EPUB copy instead.",
     );
     // The same file cannot work again: the notice offers another instead.
-    await expect(notice.getByRole("button", { name: "Try again" })).toHaveCount(
-      0,
-    );
+    await expect(notice.getByRole("button", { name: "Try again" })).toHaveCount(0);
     expect(await stored(page)).toEqual({ books: 0, files: 0, uploads: 0 });
 
     const [chooser] = await Promise.all([
@@ -587,9 +519,7 @@ test.describe("on a wide window", () => {
     ]);
     await chooser.setFiles(books(["Arriving book 1"]));
     const next = await waitForArrival(page, READY);
-    await expect(next.locator("[data-arrival-title]")).toHaveText(
-      "Arriving book 1",
-    );
+    await expect(next.locator("[data-arrival-title]")).toHaveText("Arriving book 1");
     // The file you moved on from holds no place.
     await expect(page.locator('[data-arrival-tile="failed"]')).toHaveCount(0);
   });
@@ -618,9 +548,7 @@ test.describe("on a wide window", () => {
       "Try again, or copy the details to report it.",
     );
     await notice.getByRole("button", { name: "Copy details" }).click();
-    await expect(
-      notice.getByRole("button", { name: "Details copied" }),
-    ).toBeVisible();
+    await expect(notice.getByRole("button", { name: "Details copied" })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
       "File: sample.epub",
     );
@@ -652,10 +580,7 @@ test.describe("on a wide window", () => {
       exact: true,
     });
     await addBooks.focus();
-    await tabTo(
-      page,
-      badNotice.getByRole("button", { name: "Choose another file" }),
-    );
+    await tabTo(page, badNotice.getByRole("button", { name: "Choose another file" }));
     const [chooser] = await Promise.all([
       page.waitForEvent("filechooser"),
       page.keyboard.press("Enter"),

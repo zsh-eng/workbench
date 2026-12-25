@@ -1,41 +1,24 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useState, type RefObject } from "react";
-import {
-  HIGHLIGHT_COLORS,
-  type HighlightColor,
-} from "@/lib/highlight-constants";
+import { HIGHLIGHT_COLORS, type HighlightColor } from "@/lib/highlight-constants";
 import { cn } from "@/lib/utils";
 import type { JournalOrder } from "./JournalList";
 import { BOOK, CHAPTERS, CURRENT_PAGE } from "./lab-content";
-import {
-  colorVar,
-  EASE,
-  SPRING_SNAP,
-  SPRING_SOFT,
-  type LabNote,
-} from "./lab-model";
+import { colorVar, EASE, SPRING_SNAP, SPRING_SOFT, type LabNote } from "./lab-model";
 
 /** Notebook filters, order and book map shared by the notebook prototypes. */
 export type NoteFilter = "all" | "thoughts" | "highlights";
 
-export function filterNotes(
-  notes: LabNote[],
-  filter: NoteFilter,
-  colors: HighlightColor[],
-) {
+export function filterNotes(notes: LabNote[], filter: NoteFilter, colors: HighlightColor[]) {
   return notes.filter(
     (note) =>
-      (filter === "all" ||
-        (filter === "thoughts" ? Boolean(note.text) : !note.text)) &&
+      (filter === "all" || (filter === "thoughts" ? Boolean(note.text) : !note.text)) &&
       (!colors.length || colors.includes(note.color as HighlightColor)),
   );
 }
 
 /** Tracks which journal entries are visible in a scrolling list. */
-export function useEntriesInView(
-  list: RefObject<HTMLElement | null>,
-  dependencies: unknown[],
-) {
+export function useEntriesInView(list: RefObject<HTMLElement | null>, dependencies: unknown[]) {
   const [inView, setInView] = useState<string[]>([]);
   const key = JSON.stringify(dependencies);
   useEffect(() => {
@@ -44,9 +27,7 @@ export function useEntriesInView(
     const update = () => {
       const top = container.scrollTop;
       const bottom = top + container.clientHeight;
-      const ids = [
-        ...container.querySelectorAll<HTMLElement>("[data-journal-id]"),
-      ]
+      const ids = [...container.querySelectorAll<HTMLElement>("[data-journal-id]")]
         .filter((element) => {
           const start = element.offsetTop;
           return start + element.offsetHeight > top + 24 && start < bottom - 24;
@@ -78,11 +59,7 @@ export function ColorFilter({
   onChange: (value: HighlightColor[]) => void;
 }) {
   return (
-    <div
-      role="group"
-      aria-label="Filter by colour"
-      className="flex items-center gap-1.5"
-    >
+    <div role="group" aria-label="Filter by colour" className="flex items-center gap-1.5">
       {HIGHLIGHT_COLORS.map(({ name }) => {
         const on = value.includes(name);
         return (
@@ -93,9 +70,7 @@ export function ColorFilter({
             aria-pressed={on}
             whileTap={{ scale: 0.9 }}
             onClick={() =>
-              onChange(
-                on ? value.filter((color) => color !== name) : [...value, name],
-              )
+              onChange(on ? value.filter((color) => color !== name) : [...value, name])
             }
             className={cn(
               "relative size-[18px] shrink-0 rounded-full transition-[box-shadow,opacity]",
@@ -132,9 +107,7 @@ export function Ribbon({
   const [hover, setHover] = useState<LabNote | null>(null);
   const total = BOOK.pages;
   const at = (page: number) => `${((page - 1) / total) * 100}%`;
-  const visiblePages = notes
-    .filter((note) => inView.includes(note.id))
-    .map((note) => note.page);
+  const visiblePages = notes.filter((note) => inView.includes(note.id)).map((note) => note.page);
   const windowStart = visiblePages.length ? Math.min(...visiblePages) : null;
   const windowEnd = visiblePages.length ? Math.max(...visiblePages) : null;
   const stacks = new Map<number, number>();

@@ -2,12 +2,7 @@ import { APP_PAGE_FRAME } from "@/components/app-header-styles";
 import { InkStrokes } from "@/components/InkStrokes";
 import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
 import { Button } from "@/components/ui/button";
-import {
-  BookPreview,
-  HighlightViews,
-  passageInk,
-  type View,
-} from "./BookIndex";
+import { BookPreview, HighlightViews, passageInk, type View } from "./BookIndex";
 import { PrinterMark } from "@/components/PrinterMark";
 import { HighlightSections } from "@/features/highlights/HighlightSections";
 import { BookCover, useCoverRequest } from "@/features/library/LibraryBooks";
@@ -15,29 +10,16 @@ import { useBooksWithStatuses } from "@/hooks/use-books-with-statuses";
 import { useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
 import { useReadingSessionsQuery } from "@/hooks/use-reading-sessions-query";
 import { getAllHighlights, getAllNotes, type Book } from "@/lib/db";
-import type {
-  AnnotationColor,
-  HighlightColor,
-} from "@/lib/highlight-constants";
+import type { AnnotationColor, HighlightColor } from "@/lib/highlight-constants";
 import { MOTION } from "@/lib/motion";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
-import {
-  bookReadingVisits,
-  formatReadingDuration,
-} from "@/lib/reading-session-stats";
+import { bookReadingVisits, formatReadingDuration } from "@/lib/reading-session-stats";
 import { getChapterTitleFromSpine } from "@/lib/toc-utils";
 import { cn } from "@/lib/utils";
 import { useLiveQuery } from "dexie-react-hooks";
 import { Check, ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
@@ -91,10 +73,7 @@ let lastAnnotations: Annotations | undefined;
 function useEntries(books: Book[] | undefined): Entry[] | undefined {
   const annotations = useLiveQuery(
     async () => {
-      const [highlights, notes] = await Promise.all([
-        getAllHighlights(),
-        getAllNotes(),
-      ]);
+      const [highlights, notes] = await Promise.all([getAllHighlights(), getAllNotes()]);
       return (lastAnnotations = { highlights, notes });
     },
     [],
@@ -107,15 +86,10 @@ function useEntries(books: Book[] | undefined): Entry[] | undefined {
       annotations.highlights.map((highlight) => [highlight.id, highlight]),
     );
     const place = (book: Book, spineItemId: string) => {
-      const spineIndex = book.spine.findIndex(
-        ({ idref }) => idref === spineItemId,
-      );
+      const spineIndex = book.spine.findIndex(({ idref }) => idref === spineItemId);
       return {
         spineIndex,
-        chapter:
-          spineIndex >= 0
-            ? getChapterTitleFromSpine(book, spineIndex)
-            : "Unknown chapter",
+        chapter: spineIndex >= 0 ? getChapterTitleFromSpine(book, spineIndex) : "Unknown chapter",
       };
     };
     const linked = new Set<string>();
@@ -124,9 +98,7 @@ function useEntries(books: Book[] | undefined): Entry[] | undefined {
       if (note.kind !== "note") continue;
       const book = booksById.get(note.bookId);
       if (!book) continue;
-      const highlight = note.highlightId
-        ? highlightsById.get(note.highlightId)
-        : undefined;
+      const highlight = note.highlightId ? highlightsById.get(note.highlightId) : undefined;
       if (note.highlightId) linked.add(note.highlightId);
       entries.push({
         id: note.id,
@@ -187,8 +159,7 @@ function countKinds(entries: Entry[]): Record<Kind, number> {
   return { all: entries.length, highlights: entries.length - notes, notes };
 }
 
-const dayId = (key: string) =>
-  key.replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase();
+const dayId = (key: string) => key.replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase();
 
 /** An entry the list measures for its estimates: one line of each text. */
 const PROBE = (
@@ -225,11 +196,7 @@ function Steady({
 
 function startOfDay(timestamp: number): number {
   const date = new Date(timestamp);
-  return new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate(),
-  ).getTime();
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
 /** The label of a day, from its start. */
@@ -252,8 +219,7 @@ function shortDate(timestamp: number): string {
   return date.toLocaleDateString([], {
     day: "numeric",
     month: "short",
-    year:
-      date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+    year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
   });
 }
 
@@ -287,14 +253,7 @@ export function Highlights() {
     listPosition.current = null;
   }, [bookId]);
 
-  return (
-    <HighlightPage
-      key={bookId}
-      bookId={bookId}
-      back={back}
-      showBook={showBook}
-    />
-  );
+  return <HighlightPage key={bookId} bookId={bookId} back={back} showBook={showBook} />;
 }
 
 function HighlightPage({
@@ -318,12 +277,9 @@ function HighlightPage({
   const [params, setParams] = useSearchParams();
 
   const reduced = useReducedMotion();
-  const book = bookId
-    ? data?.books.find((item) => item.id === bookId)
-    : undefined;
+  const book = bookId ? data?.books.find((item) => item.id === bookId) : undefined;
   const source = useMemo(
-    () =>
-      bookId ? entries?.filter((item) => item.book.id === bookId) : entries,
+    () => (bookId ? entries?.filter((item) => item.book.id === bookId) : entries),
     [entries, bookId],
   );
   const single = entries?.every((item) => item.book.id === entries[0]?.book.id);
@@ -351,8 +307,7 @@ function HighlightPage({
   const narrowed = useMemo(() => {
     const words = fold(terms).split(/\s+/).filter(Boolean);
     return (source ?? []).filter((entry) => {
-      if (colors.length && !colors.includes(entry.color as HighlightColor))
-        return false;
+      if (colors.length && !colors.includes(entry.color as HighlightColor)) return false;
       if (!words.length) return true;
       const haystack = fold(
         `${entry.passage ?? ""} ${entry.note ?? ""} ${entry.book.title} ${entry.book.author}`,
@@ -366,9 +321,7 @@ function HighlightPage({
   const shown = useMemo(
     () =>
       narrowed.filter(
-        (entry) =>
-          kind === "all" ||
-          (kind === "highlights") === (entry.kind === "highlight"),
+        (entry) => kind === "all" || (kind === "highlights") === (entry.kind === "highlight"),
       ),
     [narrowed, kind],
   );
@@ -388,14 +341,10 @@ function HighlightPage({
           entries: [entry],
         });
     }
-    const sorted = [...groups.values()].sort(
-      (a, b) => b.latest.createdAt - a.latest.createdAt,
-    );
+    const sorted = [...groups.values()].sort((a, b) => b.latest.createdAt - a.latest.createdAt);
     if (!index && order !== "recent")
       for (const group of sorted)
-        group.entries.sort(
-          (a, b) => a.spineIndex - b.spineIndex || a.offset - b.offset,
-        );
+        group.entries.sort((a, b) => a.spineIndex - b.spineIndex || a.offset - b.offset);
     return sorted;
   }, [shown, index, order]);
   // Only Recent shows days. Each day's label is formatted once, not once
@@ -444,8 +393,7 @@ function HighlightPage({
     });
     void navigate(`/reader/${book.id}`);
   };
-  const first =
-    order !== "recent" ? byBook[0]?.entries[0] : byDay[0]?.entries[0];
+  const first = order !== "recent" ? byBook[0]?.entries[0] : byDay[0]?.entries[0];
   const row = (entry: Entry, meta: string) => (
     <EntryRow
       passage={entry.passage}
@@ -479,8 +427,7 @@ function HighlightPage({
     </button>
   ) : undefined;
   const nothingYet = source !== undefined && source.length === 0;
-  const nothingFound =
-    !nothingYet && entries !== undefined && shown.length === 0;
+  const nothingFound = !nothingYet && entries !== undefined && shown.length === 0;
 
   return (
     <div className="min-h-full bg-background">
@@ -549,8 +496,7 @@ function HighlightPage({
                 : "Nothing kept yet"}
             </p>
             <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
-              Select text in a book to highlight it or add a note. Everything
-              you keep gathers here.
+              Select text in a book to highlight it or add a note. Everything you keep gathers here.
             </p>
           </div>
         )}
@@ -560,11 +506,7 @@ function HighlightPage({
             {/* A phone scrolls the filters sideways; the padding keeps their
                 rings and focus outlines inside the scrolling box. */}
             <div className="flex min-w-0 items-center gap-5 max-md:-ml-1 max-md:overflow-x-auto max-md:pl-1 max-md:[scrollbar-width:none]">
-              <div
-                role="group"
-                aria-label="Show"
-                className="flex items-center gap-3 md:gap-4"
-              >
+              <div role="group" aria-label="Show" className="flex items-center gap-3 md:gap-4">
                 {KINDS.map((option) => {
                   const active = option.value === kind;
                   return (
@@ -580,11 +522,7 @@ function HighlightPage({
                           : "text-muted-foreground hover:text-foreground",
                       )}
                     >
-                      <Steady
-                        widest={
-                          <span className="font-medium">{option.label}</span>
-                        }
-                      >
+                      <Steady widest={<span className="font-medium">{option.label}</span>}>
                         {option.label}
                       </Steady>
                       <Steady
@@ -597,10 +535,7 @@ function HighlightPage({
                   );
                 })}
               </div>
-              <span
-                aria-hidden="true"
-                className="h-4 w-px shrink-0 bg-border"
-              />
+              <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border" />
               <InkStrokes
                 label="Filter by colour"
                 className="shrink-0 max-md:pr-5"
@@ -614,9 +549,7 @@ function HighlightPage({
                       : [...colors, ink],
                   )
                 }
-                nameOf={(ink) =>
-                  `${ink[0].toUpperCase()}${ink.slice(1)} highlights`
-                }
+                nameOf={(ink) => `${ink[0].toUpperCase()}${ink.slice(1)} highlights`}
               />
             </div>
           </div>
@@ -625,9 +558,7 @@ function HighlightPage({
         {nothingFound && (
           <div className="py-20 text-center">
             <p className="text-[14px] text-muted-foreground">
-              {terms
-                ? `Nothing matches “${terms}”.`
-                : "Nothing matches these filters."}
+              {terms ? `Nothing matches “${terms}”.` : "Nothing matches these filters."}
             </p>
             <Button
               variant="ghost"
@@ -651,9 +582,7 @@ function HighlightPage({
             key={bookId ?? order}
             // Keep sticky covers and dates below the pinned Back or Search bar.
             className={
-              backButton || placeSearch.search !== null
-                ? "md:[&_[data-aside]]:top-20"
-                : undefined
+              backButton || placeSearch.search !== null ? "md:[&_[data-aside]]:top-20" : undefined
             }
             initial={reduced ? false : { opacity: 0.78, x: bookId ? 24 : 0 }}
             animate={{ opacity: 1, x: 0 }}
@@ -675,9 +604,7 @@ function HighlightPage({
                     onOpenBook={() => openBook(book)}
                   />
                 )}
-                entry={(entry) =>
-                  row(entry, `${entry.chapter} · ${shortDate(entry.createdAt)}`)
-                }
+                entry={(entry) => row(entry, `${entry.chapter} · ${shortDate(entry.createdAt)}`)}
                 probe={PROBE}
               />
             ) : (
@@ -693,9 +620,7 @@ function HighlightPage({
                     {label}
                   </h2>
                 )}
-                entry={(entry) =>
-                  row(entry, `${entry.book.title} · ${entry.chapter}`)
-                }
+                entry={(entry) => row(entry, `${entry.book.title} · ${entry.chapter}`)}
                 probe={PROBE}
               />
             )}
@@ -727,8 +652,7 @@ function BookAside({
   const notes = entries.filter((entry) => entry.kind === "note").length;
   const highlights = entries.length - notes;
   const counts = [
-    highlights &&
-      `${highlights} ${highlights === 1 ? "highlight" : "highlights"}`,
+    highlights && `${highlights} ${highlights === 1 ? "highlight" : "highlights"}`,
     notes && `${notes} ${notes === 1 ? "note" : "notes"}`,
   ]
     .filter(Boolean)
@@ -755,9 +679,7 @@ function BookAside({
         >
           {book.title}
         </h2>
-        <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
-          {book.author}
-        </p>
+        <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{book.author}</p>
         <p className="mt-2 font-numeric text-[12px] text-muted-foreground/80 tabular-nums">
           {counts}
           {readingMs > 0 && (
@@ -849,9 +771,7 @@ function EntryRow({
               <Marked text={note} terms={terms} />
             </p>
           )}
-          <p className="mt-1.5 truncate text-[12px] text-muted-foreground">
-            {meta}
-          </p>
+          <p className="mt-1.5 truncate text-[12px] text-muted-foreground">{meta}</p>
         </div>
       </div>
       <button
@@ -861,11 +781,7 @@ function EntryRow({
         onClick={copy}
         className="absolute top-2.5 right-2 grid size-7 place-items-center rounded-md text-muted-foreground opacity-0 outline-none transition-opacity duration-150 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring [@media(hover:none)]:hidden"
       >
-        {copied ? (
-          <Check className="size-3.5" />
-        ) : (
-          <Copy className="size-3.5" />
-        )}
+        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
       </button>
     </article>
   );
@@ -881,10 +797,7 @@ function Marked({ text, terms }: { text: string; terms: string }) {
   );
   return text.split(pattern).map((part, index) =>
     index % 2 ? (
-      <mark
-        key={index}
-        className="rounded-[2px] bg-foreground/[0.09] text-inherit"
-      >
+      <mark key={index} className="rounded-[2px] bg-foreground/[0.09] text-inherit">
         {part}
       </mark>
     ) : (

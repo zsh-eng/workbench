@@ -5,10 +5,7 @@ import { InkStrokes } from "@/components/InkStrokes";
 import type { AnnotationColor } from "@/lib/highlight-constants";
 import { cn } from "@/lib/utils";
 import { MOTION } from "@/lib/motion";
-import {
-  EPUB_HIGHLIGHT_CLASS,
-  HIGHLIGHT_TOOLBAR_CLASS,
-} from "@/types/reader.types";
+import { EPUB_HIGHLIGHT_CLASS, HIGHLIGHT_TOOLBAR_CLASS } from "@/types/reader.types";
 import { useHotkey } from "@tanstack/react-hotkeys";
 import { Send } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -86,9 +83,7 @@ export function HighlightToolbar({
 
   let x = position.x - toolbarWidth / 2;
   const above = position.y - toolbarHeight - padding;
-  const below =
-    (position.bottom ?? position.y) +
-    (position.touch ? handleClearance : padding);
+  const below = (position.bottom ?? position.y) + (position.touch ? handleClearance : padding);
   let y = position.touch ? below : above;
 
   // Keep toolbar within viewport
@@ -104,11 +99,7 @@ export function HighlightToolbar({
 
     // Take the other side when this one has no room.
     if (y === above && y < padding) y = below;
-    else if (
-      y === below &&
-      y + toolbarHeight > window.innerHeight - padding &&
-      above >= padding
-    )
+    else if (y === below && y + toolbarHeight > window.innerHeight - padding && above >= padding)
       y = above;
   }
 
@@ -235,12 +226,7 @@ export function HighlightToolbar({
       {...motionProps}
     >
       {/* Color buttons row */}
-      <div
-        className={cn(
-          "flex items-center justify-center",
-          rail ? "flex-col gap-1.5" : "gap-3",
-        )}
-      >
+      <div className={cn("flex items-center justify-center", rail ? "flex-col gap-1.5" : "gap-3")}>
         <InkStrokes
           label="Highlight colors"
           vertical={rail}
@@ -258,9 +244,7 @@ export function HighlightToolbar({
         />
 
         {(hasCopyAction || (rail && onAddNote)) && (
-          <div
-            className={rail ? "h-px w-5 bg-border/60" : "h-5 w-px bg-border/50"}
-          />
+          <div className={rail ? "h-px w-5 bg-border/60" : "h-5 w-px bg-border/50"} />
         )}
 
         {hasCopyAction && (
@@ -278,10 +262,7 @@ export function HighlightToolbar({
               copied && "text-foreground",
             )}
           >
-            <CopyFeedbackIcon
-              copied={copied}
-              className={rail ? "size-[21px]" : "size-5"}
-            />
+            <CopyFeedbackIcon copied={copied} className={rail ? "size-[21px]" : "size-5"} />
           </button>
         )}
         {onAddNote && (

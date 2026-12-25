@@ -14,15 +14,11 @@ import { repairArticleURL } from "./templates";
 
 test("normalizes and formats published dates without timezone drift", () => {
   const now = new Date(2026, 11, 19); // 19 Dec 2026 local
-  expect(normalizePublishedDate("2026-12-17T15:03:37.000Z", now)).toBe(
-    "2026-12-17",
-  );
+  expect(normalizePublishedDate("2026-12-17T15:03:37.000Z", now)).toBe("2026-12-17");
   expect(normalizePublishedDate("2026-12-17", now)).toBe("2026-12-17");
   expect(normalizePublishedDate("Dec 17, 2026", now)).toBe("2026-12-17");
   expect(normalizePublishedDate("17 December 2024", now)).toBe("2024-12-17");
-  expect(normalizePublishedDate("Thu Dec 17 15:03:37 +0000 2026", now)).toBe(
-    "2026-12-17",
-  );
+  expect(normalizePublishedDate("Thu Dec 17 15:03:37 +0000 2026", now)).toBe("2026-12-17");
   expect(normalizePublishedDate("not a date", now)).toBeUndefined();
   expect(normalizePublishedDate("1850-01-01", now)).toBeUndefined();
   expect(normalizePublishedDate("2099-01-01", now)).toBeUndefined();
@@ -42,12 +38,8 @@ test("identifies profile pictures and broken covers without false positives", ()
       "https://secure.gravatar.com/blavatar/bd4bda4207561b6998f10dec44b570f0?s=200",
     ),
   ).toBe(true);
-  expect(
-    isProfileImageURL("https://www.gravatar.com/avatar/75219a26?s=400"),
-  ).toBe(true);
-  expect(isProfileImageURL("https://s0.wp.com/i/blank.jpg?m=1383295312i")).toBe(
-    true,
-  );
+  expect(isProfileImageURL("https://www.gravatar.com/avatar/75219a26?s=400")).toBe(true);
+  expect(isProfileImageURL("https://s0.wp.com/i/blank.jpg?m=1383295312i")).toBe(true);
   expect(
     isProfileImageURL(
       "https://substackcdn.com/image/fetch/$s_!2luH!,w_40,c_limit,f_auto/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2F8b6389ea-5a21-4e94-afec-3499b3e30390_1180x1180.jpeg",
@@ -66,9 +58,7 @@ test("identifies profile pictures and broken covers without false positives", ()
     ),
   ).toBe(false);
   expect(
-    isProfileImageURL(
-      "https://pbs.twimg.com/media/HZtOz3vaIAA52Lx?format=webp&name=large",
-    ),
+    isProfileImageURL("https://pbs.twimg.com/media/HZtOz3vaIAA52Lx?format=webp&name=large"),
   ).toBe(false);
 });
 
@@ -186,8 +176,7 @@ test("FxTwitter endpoint and preview extraction work cleanly without using profi
         author: {
           name: "Ada",
           screen_name: "ada",
-          avatar_url:
-            "https://pbs.twimg.com/profile_images/1/pic_400x400.jpg",
+          avatar_url: "https://pbs.twimg.com/profile_images/1/pic_400x400.jpg",
         },
       },
     },
@@ -219,16 +208,11 @@ test("repairs double-host, Unwall, and srcset-polluted URLs", () => {
     ),
   ).toBe("https://cdn.ft.com/img.jpg");
   expect(
-    repairArticleURL(
-      "https://unwall.app/www.ft.com/content/123",
-      "https://www.ft.com/content/456",
-    ),
+    repairArticleURL("https://unwall.app/www.ft.com/content/123", "https://www.ft.com/content/456"),
   ).toBe("https://www.ft.com/content/123");
-  expect(
-    firstSrcURL(
-      "https://a.example/1.jpg?w=600,%20https://a.example/1.jpg?w=1200",
-    ),
-  ).toBe("https://a.example/1.jpg?w=600");
+  expect(firstSrcURL("https://a.example/1.jpg?w=600,%20https://a.example/1.jpg?w=1200")).toBe(
+    "https://a.example/1.jpg?w=600",
+  );
 });
 
 test("isBodyAvatarOrChromeImage detects avatars without rejecting editorial photos", () => {

@@ -60,18 +60,14 @@ function frameState(reports: { state: string; smooth: boolean }[]) {
   if (complete && partial) return "behind";
   if (complete) return "complete";
   if (partial) return "partial";
-  if (reports.some((r) => r.state === "STATE_DROPPED" && r.smooth))
-    return "dropped";
+  if (reports.some((r) => r.state === "STATE_DROPPED" && r.smooth)) return "dropped";
   return "idle";
 }
 
 export function readParts(json: string): Part[] {
-  const events = (JSON.parse(json) as { traceEvents: TraceEvent[] })
-    .traceEvents;
+  const events = (JSON.parse(json) as { traceEvents: TraceEvent[] }).traceEvents;
   const marks = new Map(
-    events
-      .filter((event) => event.name?.startsWith("kit:"))
-      .map((event) => [event.name, event]),
+    events.filter((event) => event.name?.startsWith("kit:")).map((event) => [event.name, event]),
   );
   const names = [...marks.keys()]
     .filter((name) => name.endsWith(":start"))
@@ -118,10 +114,7 @@ export function readParts(json: string): Part[] {
       since = frame.at;
     }
     const mainTasks = events
-      .filter(
-        (event) =>
-          event.name === "RunTask" && event.tid === start.tid && inside(event),
-      )
+      .filter((event) => event.name === "RunTask" && event.tid === start.tid && inside(event))
       .map((event) => ({
         at: (event.ts - start.ts) / 1000,
         ms: (event.dur ?? 0) / 1000,
@@ -156,9 +149,7 @@ function describe(part: Part) {
   const shown = frames.length - counts.idle;
   const length = frames.length ? frames.at(-1)!.at - frames[0]!.at : 0;
   const tasks = part.tasks.length
-    ? part.tasks
-        .map((task) => `${task.ms.toFixed(0)} ms at ${task.at.toFixed(0)}`)
-        .join(", ")
+    ? part.tasks.map((task) => `${task.ms.toFixed(0)} ms at ${task.at.toFixed(0)}`).join(", ")
     : "none";
   return (
     `${part.name}: ${shown} frames over ${length.toFixed(0)} ms ` +

@@ -21,10 +21,7 @@ function findChapter(path: string, chapters: ChapterEntry[]): number | null {
   for (const chapter of chapters) {
     const chapterPath = normalizePath(chapter.href);
     if (chapterPath === path) return chapter.index;
-    if (
-      suffixMatch === null &&
-      (chapterPath.endsWith(path) || path.endsWith(chapterPath))
-    )
+    if (suffixMatch === null && (chapterPath.endsWith(path) || path.endsWith(chapterPath)))
       suffixMatch = chapter.index;
   }
   return suffixMatch;
@@ -40,8 +37,7 @@ function findTargetOffset(
   for (const block of blocks) {
     found ||=
       (block.targetIds?.includes(targetId) ?? false) ||
-      (block.type === "text" &&
-        block.runs.some((run) => run.targetIds?.includes(targetId)));
+      (block.type === "text" && block.runs.some((run) => run.targetIds?.includes(targetId)));
     // A target on an image or a break starts at the next text.
     const start = text.blockStarts.get(block.id);
     if (found && start !== undefined) return start;
@@ -108,8 +104,7 @@ export function buildSearchSections(
         if (fragment) {
           const blocks = getBlocks(chapterIndex);
           const text = getCanonicalText(chapterIndex);
-          offset =
-            blocks && text ? findTargetOffset(blocks, text, fragment) : null;
+          offset = blocks && text ? findTargetOffset(blocks, text, fragment) : null;
         }
         if (offset !== null)
           sections.push({
@@ -133,10 +128,7 @@ export function buildSearchSections(
     sections.push(...headings);
   }
   return sections.sort(
-    (a, b) =>
-      a.chapterIndex - b.chapterIndex ||
-      a.offset - b.offset ||
-      a.order - b.order,
+    (a, b) => a.chapterIndex - b.chapterIndex || a.offset - b.offset || a.order - b.order,
   );
 }
 

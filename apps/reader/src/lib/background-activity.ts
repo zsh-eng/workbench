@@ -5,11 +5,7 @@ import {
   subscribeRuntimeOnline,
 } from "@/features/sync-lab/runtime";
 import { getAppUpdate, holdUpdatesWhile } from "@/lib/app-update";
-import {
-  appArrivals,
-  BOOK_IMPORT_KIND,
-  bookImportKind,
-} from "@/lib/book-arrivals";
+import { appArrivals, BOOK_IMPORT_KIND, bookImportKind } from "@/lib/book-arrivals";
 import { BookRemovedError, prepareBook } from "@/lib/book-preparation";
 import { getBook, type Book } from "@/lib/db";
 import { files } from "@/lib/files";
@@ -50,8 +46,7 @@ const bookDownload: JobKind<BookDownloadInput> = {
       progress({ phase: "downloading" });
       blob = await files.get(book.sourceFileId, {
         signal,
-        onProgress: (bytes, total) =>
-          progress({ bytes, totalBytes: total ?? null }),
+        onProgress: (bytes, total) => progress({ bytes, totalBytes: total ?? null }),
       });
     }
     signal.throwIfAborted();
@@ -131,9 +126,7 @@ holdUpdatesWhile(() =>
       (job) =>
         job.kind === "book-download" &&
         job.origin === "user" &&
-        (job.state === "running" ||
-          job.state === "queued" ||
-          job.state === "retrying"),
+        (job.state === "running" || job.state === "queued" || job.state === "retrying"),
     ),
 );
 

@@ -1,9 +1,4 @@
-import {
-  AnimatePresence,
-  motion,
-  useReducedMotionConfig,
-  type Transition,
-} from "motion/react";
+import { AnimatePresence, motion, useReducedMotionConfig, type Transition } from "motion/react";
 import { Copy, NotebookText, PenLine } from "lucide-react";
 import {
   useEffect,
@@ -62,8 +57,7 @@ export function ReaderSurface({
 }) {
   const { device } = useLabScreen();
   if (device === "desktop") {
-    const geometry =
-      layout === "spread" ? DESKTOP_PAGE.spread : DESKTOP_PAGE.single;
+    const geometry = layout === "spread" ? DESKTOP_PAGE.spread : DESKTOP_PAGE.single;
     return (
       <div className="absolute inset-0">
         <header className="absolute inset-x-0 top-0 z-20 flex h-12 items-center px-4">
@@ -71,9 +65,7 @@ export function ReaderSurface({
           <span className="mx-auto text-[10px] font-medium uppercase tracking-[0.26em] text-muted-foreground">
             {BOOK.title}
           </span>
-          <div className="flex w-32 items-center justify-end gap-1">
-            {topRight}
-          </div>
+          <div className="flex w-32 items-center justify-end gap-1">{topRight}</div>
         </header>
         <div
           className="absolute overflow-hidden"
@@ -148,8 +140,7 @@ function PhoneColumns({
   useLayoutEffect(() => {
     const element = box.current;
     if (!element) return;
-    const update = () =>
-      setSize({ width: element.offsetWidth, height: element.offsetHeight });
+    const update = () => setSize({ width: element.offsetWidth, height: element.offsetHeight });
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
@@ -198,14 +189,12 @@ export function Swatch({
       onClick={onSelect}
       className={cn(
         "relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        color === "invisible" &&
-          "border border-dashed border-muted-foreground/60",
+        color === "invisible" && "border border-dashed border-muted-foreground/60",
       )}
       style={{
         width: size,
         height: size,
-        backgroundColor:
-          color === "invisible" ? "transparent" : (fill ?? colorVar(color)),
+        backgroundColor: color === "invisible" ? "transparent" : (fill ?? colorVar(color)),
         boxShadow:
           color === "invisible"
             ? undefined
@@ -350,13 +339,7 @@ function PillButton({
   );
 }
 
-export function LabToast({
-  toast,
-  bottom = 24,
-}: {
-  toast: LabToastState | null;
-  bottom?: number;
-}) {
+export function LabToast({ toast, bottom = 24 }: { toast: LabToastState | null; bottom?: number }) {
   return (
     <AnimatePresence>
       {toast && (
@@ -459,9 +442,7 @@ export function MorphSurface({
   const surface = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotionConfig();
-  const [size, setSize] = useState<{ width: number; height: number } | null>(
-    null,
-  );
+  const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   const [settled, setSettled] = useState(false);
   useLayoutEffect(() => {
     const element = layer.current;
@@ -470,10 +451,8 @@ export function MorphSurface({
     // The surface is border-box sized: add its border, or the bottom-anchored
     // layer sits off centre and loses its top edge to the clip.
     const style = getComputedStyle(container);
-    const borderX =
-      parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
-    const borderY =
-      parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
+    const borderX = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+    const borderY = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth);
     const update = () =>
       setSize({
         width: element.offsetWidth + borderX,

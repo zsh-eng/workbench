@@ -160,15 +160,7 @@ void main() {
 }
 `;
 
-const UNIFORMS = [
-  "uSize",
-  "uRatio",
-  "uGrain",
-  "uTile",
-  "uOffset",
-  "uDark",
-  "uHasGrain",
-] as const;
+const UNIFORMS = ["uSize", "uRatio", "uGrain", "uTile", "uOffset", "uDark", "uHasGrain"] as const;
 
 /** Floats per vertex: corner, rect, colour, shape. */
 const STRIDE = 2 + 4 + 4 + 4;
@@ -176,10 +168,7 @@ const STRIDE = 2 + 4 + 4 + 4;
 class PigmentRenderer {
   private readonly gl: WebGLRenderingContext;
   private readonly program: WebGLProgram;
-  private readonly locations: Record<
-    (typeof UNIFORMS)[number],
-    WebGLUniformLocation | null
-  >;
+  private readonly locations: Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
   private readonly attributes: { rect: number; colour: number; shape: number };
   private readonly buffer: WebGLBuffer;
   private readonly grainTexture: WebGLTexture;
@@ -271,14 +260,7 @@ class PigmentRenderer {
     gl.bindTexture(gl.TEXTURE_2D, this.grainTexture);
     if (grain && this.grainSource !== grain.tile) {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        grain.tile,
-      );
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, grain.tile);
       this.grainSource = grain.tile;
     }
     gl.uniform1i(at.uGrain, 0);

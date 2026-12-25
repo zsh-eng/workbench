@@ -7,12 +7,7 @@
 import type { SyncWakeups } from "./wakeups.js";
 import { z } from "zod/mini";
 import type { SyncKeyValueStorage } from "./client-state.js";
-import type {
-  SyncJournal,
-  SyncPassRecorder,
-  SyncPassResult,
-  SyncTrigger,
-} from "./journal.js";
+import type { SyncJournal, SyncPassRecorder, SyncPassResult, SyncTrigger } from "./journal.js";
 import type { SyncPassObserver } from "./storage.js";
 import {
   classifySyncFailure,
@@ -41,10 +36,8 @@ export interface SyncNetworkSource {
 /** `navigator.onLine`, the online and offline events, and the page becoming visible. */
 export function browserSyncNetwork(): SyncNetworkSource {
   return {
-    isVisible: () =>
-      typeof document === "undefined" || document.visibilityState !== "hidden",
-    isOnline: () =>
-      typeof navigator === "undefined" || navigator.onLine !== false,
+    isVisible: () => typeof document === "undefined" || document.visibilityState !== "hidden",
+    isOnline: () => typeof navigator === "undefined" || navigator.onLine !== false,
     subscribe(listener) {
       if (typeof window === "undefined") return () => {};
       const online = () => listener("online");
@@ -163,15 +156,12 @@ export const SIGN_IN_RETURN_MS = 10 * 60_000;
 const CANCELLED: SyncPassResult = { outcome: "cancelled" };
 const NO_PASS: SyncPassRecorder = { pulled() {}, pushed() {}, end() {} };
 
-export function createSyncController(
-  options: SyncControllerOptions,
-): SyncController {
+export function createSyncController(options: SyncControllerOptions): SyncController {
   const now = options.now ?? (() => Date.now());
   const random = options.random ?? Math.random;
   const network = options.network ?? browserSyncNetwork();
   const intervalMs = options.intervalMs ?? DEFAULT_SYNC_INTERVAL_MS;
-  const initialRetryMs =
-    options.retry?.initialMs ?? DEFAULT_SYNC_RETRY.initialMs;
+  const initialRetryMs = options.retry?.initialMs ?? DEFAULT_SYNC_RETRY.initialMs;
   const maxRetryMs = options.retry?.maxMs ?? DEFAULT_SYNC_RETRY.maxMs;
   const saved = load(options.persist);
   const listeners = new Set<() => void>();
@@ -182,10 +172,7 @@ export function createSyncController(
    * account reads `unknown` and no server has answered.
    */
   let returning =
-    saved.user &&
-    saved.expired &&
-    signInAt !== undefined &&
-    now() - signInAt < SIGN_IN_RETURN_MS
+    saved.user && saved.expired && signInAt !== undefined && now() - signInAt < SIGN_IN_RETURN_MS
       ? saved.user
       : undefined;
   let status: SyncStatus = {
@@ -278,16 +265,10 @@ export function createSyncController(
     timer = undefined;
     let retryAt: number | null = null;
     if (automatic() && !active) {
-      const periodic =
-        !status.pending && network.isVisible?.() === false ? Infinity : nextAt;
-      const due =
-        status.failures > 0 ? nextAt : Math.min(periodic, requestedAt);
+      const periodic = !status.pending && network.isVisible?.() === false ? Infinity : nextAt;
+      const due = status.failures > 0 ? nextAt : Math.min(periodic, requestedAt);
       const trigger: SyncTrigger =
-        status.failures > 0
-          ? "retry"
-          : requestedAt <= periodic
-            ? "change"
-            : "interval";
+        status.failures > 0 ? "retry" : requestedAt <= periodic ? "change" : "interval";
       if (status.failures > 0) retryAt = nextAt;
       if (Number.isFinite(due))
         timer = setTimeout(
@@ -316,27 +297,24 @@ export function createSyncController(
       running: true,
       restoring: false,
       retryAt: null,
-      connection:
-        status.connection === "offline" ? "online" : status.connection,
+      connection: status.connection === "offline" ? "online" : status.connection,
     });
-    const run = execute(controller, epoch, confirmed, trigger, pass).then(
-      (result) => {
-        if (active === run) active = null;
-        if (attempt === controller) attempt = null;
-        publish({ running: false, restoring: false });
-        // Credentials changed during the attempt, or its 401 may refuse an
-        // older cookie: try again with the current ones.
-        const again =
-          epoch !== authEpoch ||
-          (result.outcome === "failed" &&
-            result.failure.kind === "unauthorized" &&
-            confirmed !== confirmations);
-        if (reconnect && automatic()) void begin("online");
-        else if (again && automatic()) void begin("sign-in");
-        else schedule();
-        return result;
-      },
-    );
+    const run = execute(controller, epoch, confirmed, trigger, pass).then((result) => {
+      if (active === run) active = null;
+      if (attempt === controller) attempt = null;
+      publish({ running: false, restoring: false });
+      // Credentials changed during the attempt, or its 401 may refuse an
+      // older cookie: try again with the current ones.
+      const again =
+        epoch !== authEpoch ||
+        (result.outcome === "failed" &&
+          result.failure.kind === "unauthorized" &&
+          confirmed !== confirmations);
+      if (reconnect && automatic()) void begin("online");
+      else if (again && automatic()) void begin("sign-in");
+      else schedule();
+      return result;
+    });
     active = run;
     return run;
   }
@@ -353,17 +331,14 @@ export function createSyncController(
       await options.run({
         signal: controller.signal,
         markRestoring: () => {
-          if (attempt === controller && !controller.signal.aborted)
-            publish({ restoring: true });
+          if (attempt === controller && !controller.signal.aborted) publish({ restoring: true });
         },
         trigger,
         pass,
       });
       result = controller.signal.aborted ? CANCELLED : succeed(epoch);
     } catch (error) {
-      result = controller.signal.aborted
-        ? CANCELLED
-        : fail(error, epoch, confirmed);
+      result = controller.signal.aborted ? CANCELLED : fail(error, epoch, confirmed);
     }
     pass.end(result);
     return result;
@@ -382,11 +357,7 @@ export function createSyncController(
     };
     // The server accepted this device's session, so the remembered user is signed in.
     const remembered = rememberedUser();
-    if (
-      epoch === authEpoch &&
-      remembered &&
-      !(auth.status === "signed-in" && auth.confirmed)
-    ) {
+    if (epoch === authEpoch && remembered && !(auth.status === "signed-in" && auth.confirmed)) {
       next.auth = { status: "signed-in", user: remembered, confirmed: true };
       refusedSessionId = undefined;
       answered();
@@ -397,25 +368,14 @@ export function createSyncController(
     return { outcome: "synced" };
   }
 
-  function fail(
-    error: unknown,
-    epoch: number,
-    confirmed: number,
-  ): SyncPassResult {
+  function fail(error: unknown, epoch: number, confirmed: number): SyncPassResult {
     const failure = classifySyncFailure(error);
     if (!failure) return CANCELLED;
     const connection =
-      failure.kind !== "network"
-        ? "online"
-        : network.isOnline()
-          ? "unreachable"
-          : "offline";
+      failure.kind !== "network" ? "online" : network.isOnline() ? "unreachable" : "offline";
     // A 401 for credentials that have since changed, or sent before the
     // server last confirmed a session, says nothing about the current ones.
-    if (
-      failure.kind === "unauthorized" &&
-      (epoch !== authEpoch || confirmed !== confirmations)
-    ) {
+    if (failure.kind === "unauthorized" && (epoch !== authEpoch || confirmed !== confirmations)) {
       publish({ connection });
       return { outcome: "failed", failure };
     }
@@ -433,10 +393,7 @@ export function createSyncController(
   }
 
   function retryDelay(failures: number, failure: SyncFailure): number {
-    const base = Math.min(
-      maxRetryMs,
-      initialRetryMs * 2 ** Math.min(failures - 1, 20),
-    );
+    const base = Math.min(maxRetryMs, initialRetryMs * 2 ** Math.min(failures - 1, 20));
     const jittered = Math.round(base * (0.75 + 0.25 * random()));
     const server =
       failure.kind === "maintenance"
@@ -466,12 +423,7 @@ export function createSyncController(
       else if (automatic()) reconnect = true;
       return;
     }
-    if (
-      automatic() &&
-      !active &&
-      status.failures === 0 &&
-      now() - lastAttemptAt >= WAKE_GAP_MS
-    )
+    if (automatic() && !active && status.failures === 0 && now() - lastAttemptAt >= WAKE_GAP_MS)
       void begin("visible");
     else schedule();
   }
@@ -487,9 +439,7 @@ export function createSyncController(
   /** The user this device remembers: signed in, ended, or back from signing in. */
   function rememberedUser(): SyncIdentity | undefined {
     const auth = status.auth;
-    return auth.status === "signed-in" || auth.status === "expired"
-      ? auth.user
-      : returning;
+    return auth.status === "signed-in" || auth.status === "expired" ? auth.user : returning;
   }
 
   /** A refused session: a remembered user's session has ended; otherwise nobody is signed in. */
@@ -513,10 +463,7 @@ export function createSyncController(
     if (status.lastSyncedAt !== null) value.lastSyncedAt = status.lastSyncedAt;
     if (signInAt !== undefined) value.signInAt = signInAt;
     try {
-      options.persist.storage.setItem(
-        options.persist.key,
-        JSON.stringify(value),
-      );
+      options.persist.storage.setItem(options.persist.key, JSON.stringify(value));
     } catch {
       // Full or blocked storage: the in-memory state stays correct.
     }
@@ -548,8 +495,7 @@ export function createSyncController(
     }
     if (!active) return begin("manual");
     // A cancelled attempt is still settling: run a new one after it.
-    if (attempt === null || attempt.signal.aborted)
-      return active.then(() => syncNow());
+    if (attempt === null || attempt.signal.aborted) return active.then(() => syncNow());
     return active;
   }
 
@@ -560,18 +506,14 @@ export function createSyncController(
     const auth = status.auth;
     const identity = pickIdentity(user);
     const previous = rememberedUser();
-    const switching =
-      previous !== undefined && previous.userId !== identity.userId;
+    const switching = previous !== undefined && previous.userId !== identity.userId;
     if (switching) {
       attempt?.abort();
       sessionId = refusedSessionId = undefined;
       nextAt = requestedAt = Infinity;
       lastAttemptAt = -Infinity;
     }
-    const known =
-      auth.status === "signed-in" || auth.status === "expired"
-        ? auth.user
-        : undefined;
+    const known = auth.status === "signed-in" || auth.status === "expired" ? auth.user : undefined;
     // Back from signing in, the cookie is new too.
     const credentialsChanged =
       auth.status === "signed-out" ||
@@ -579,19 +521,13 @@ export function createSyncController(
       returning !== undefined ||
       (known !== undefined &&
         (known.userId !== identity.userId ||
-          (sessionId !== undefined &&
-            session !== undefined &&
-            session !== sessionId)));
+          (sessionId !== undefined && session !== undefined && session !== sessionId)));
     if (session !== undefined) sessionId = session;
     if (credentialsChanged) authEpoch++;
     const marked = signInAt !== undefined;
     answered();
     const next: Partial<SyncStatus> = {};
-    if (
-      auth.status !== "signed-in" ||
-      !auth.confirmed ||
-      !sameIdentity(auth.user, identity)
-    )
+    if (auth.status !== "signed-in" || !auth.confirmed || !sameIdentity(auth.user, identity))
       next.auth = { status: "signed-in", user: identity, confirmed: true };
     if (switching) {
       next.lastSyncedAt = null;
@@ -675,8 +611,7 @@ export function createSyncController(
       signInAt = now();
       save();
     },
-    signingIn: () =>
-      signInAt !== undefined && now() - signInAt < SIGN_IN_RETURN_MS,
+    signingIn: () => signInAt !== undefined && now() - signInAt < SIGN_IN_RETURN_MS,
     async drain() {
       while (active) await active;
     },
@@ -694,17 +629,14 @@ function initialAuth(saved: Saved, user: SyncIdentity | undefined): SyncAuth {
     return saved.expired
       ? { status: "expired", user: saved.user }
       : { status: "signed-in", user: saved.user, confirmed: false };
-  if (user)
-    return { status: "signed-in", user: pickIdentity(user), confirmed: false };
+  if (user) return { status: "signed-in", user: pickIdentity(user), confirmed: false };
   return { status: "unknown" };
 }
 
 function load(persist: SyncControllerOptions["persist"]): Saved {
   if (!persist) return {};
   try {
-    const parsed = savedSchema.safeParse(
-      JSON.parse(persist.storage.getItem(persist.key) ?? "{}"),
-    );
+    const parsed = savedSchema.safeParse(JSON.parse(persist.storage.getItem(persist.key) ?? "{}"));
     return parsed.success ? parsed.data : {};
   } catch {
     return {};
@@ -721,10 +653,5 @@ function pickIdentity(user: SyncIdentity): SyncIdentity {
 }
 
 function sameIdentity(a: SyncIdentity, b: SyncIdentity): boolean {
-  return (
-    a.userId === b.userId &&
-    a.name === b.name &&
-    a.email === b.email &&
-    a.image === b.image
-  );
+  return a.userId === b.userId && a.name === b.name && a.email === b.email && a.image === b.image;
 }

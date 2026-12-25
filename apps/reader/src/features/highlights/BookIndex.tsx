@@ -150,9 +150,7 @@ export function BookPreview({
             </span>
             <span className="min-w-6 shrink-0 rounded-full bg-foreground/[0.055] px-1.5 py-1 text-center font-numeric text-[12px] leading-4 text-muted-foreground tabular-nums">
               {count}
-              <span className="sr-only">
-                {count === 1 ? " passage" : " passages"}
-              </span>
+              <span className="sr-only">{count === 1 ? " passage" : " passages"}</span>
             </span>
           </span>
         </span>

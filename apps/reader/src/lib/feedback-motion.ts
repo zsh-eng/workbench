@@ -1,9 +1,4 @@
-import {
-  SPRINGS,
-  settleTime,
-  springDisplacement,
-  type Spring,
-} from "@workbench/elements/spring";
+import { SPRINGS, settleTime, springDisplacement, type Spring } from "@workbench/elements/spring";
 
 /**
  * Flies a lightweight GPU-composited pill of saved words from the composer
@@ -90,10 +85,7 @@ export function flyWords(
     // Dual-spring curved path: vertical drop settles faster than horizontal glide.
     const across = SPRINGS.sheet;
     const down = SPRINGS.snappy;
-    const seconds = Math.min(
-      0.36,
-      Math.max(0.24, settleTime(across, Math.hypot(dx, dy))),
-    );
+    const seconds = Math.min(0.36, Math.max(0.24, settleTime(across, Math.hypot(dx, dy))));
     const steps = Math.ceil(seconds * 60);
     const keyframes: Keyframe[] = [];
     for (let i = 0; i <= steps; i++) {
@@ -106,8 +98,7 @@ export function flyWords(
       const sy = 1 + (endScaleY - 1) * shrink;
       // Smoothly dissolve out right as the real checkmark mark pops in at ~68%
       // so there is never a double-circle overlap or color snap.
-      const opacity =
-        progress < 0.52 ? 1 : Math.max(0, 1 - (progress - 0.52) / 0.34);
+      const opacity = progress < 0.52 ? 1 : Math.max(0, 1 - (progress - 0.52) / 0.34);
       keyframes.push({
         transform: `translate3d(${dx * x}px, ${dy * y}px, 0) scale(${sx}, ${sy})`,
         opacity,
@@ -118,10 +109,7 @@ export function flyWords(
       easing: "linear",
       fill: "forwards",
     });
-    landing = window.setTimeout(
-      finishArrive,
-      Math.round(seconds * 1000 * 0.65),
-    );
+    landing = window.setTimeout(finishArrive, Math.round(seconds * 1000 * 0.65));
     void flight.finished.then(() => ghost?.remove()).catch(() => {});
   });
   return () => {
@@ -182,10 +170,7 @@ export function morphPill(
     height: `${from.height + (height - from.height) * q}px`,
     borderRadius: `${(from.height + (height - from.height) * q) / 2}px`,
   });
-  const frames = (
-    spring: Spring,
-    there: boolean,
-  ): { keyframes: Keyframe[]; duration: number } => {
+  const frames = (spring: Spring, there: boolean): { keyframes: Keyframe[]; duration: number } => {
     const seconds = settleTime(spring, Math.max(width, 60));
     const steps = Math.ceil(seconds * 60);
     const keyframes: Keyframe[] = [];

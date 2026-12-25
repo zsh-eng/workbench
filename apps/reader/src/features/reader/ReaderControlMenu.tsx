@@ -111,9 +111,7 @@ function BookStrip({
       <span
         className={cn(
           "absolute inset-y-0 bg-[var(--highlighter-band)]",
-          first
-            ? "-left-[2px] rounded-tl-[4px_6px] rounded-bl-[1px_2px]"
-            : "left-0",
+          first ? "-left-[2px] rounded-tl-[4px_6px] rounded-bl-[1px_2px]" : "left-0",
           last && "rounded-tr-[1px_2px] rounded-br-[4px_6px]",
         )}
         style={{ width: `calc(${end} + ${lead}px)` }}
@@ -132,10 +130,7 @@ function BookStrip({
     ));
   return (
     <div className="relative mt-3.5 h-[5px]">
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 -inset-y-[2px] flex gap-[2px]"
-      >
+      <div aria-hidden="true" className="absolute inset-x-0 -inset-y-[2px] flex gap-[2px]">
         {row(piece)}
       </div>
       <div className="relative flex h-full gap-[2px]">
@@ -194,13 +189,7 @@ function PlaceCard({
           />
         </span>
       </span>
-      {pages && (
-        <BookStrip
-          starts={starts}
-          current={pages.current}
-          total={pages.total}
-        />
-      )}
+      {pages && <BookStrip starts={starts} current={pages.current} total={pages.total} />}
     </button>
   );
 }
@@ -209,13 +198,7 @@ function PlaceCard({
  * When you have read the book: a mark for each day since you began, taller
  * for longer, as the Contents card shows where you are in it.
  */
-function HistoryCard({
-  history,
-  onClick,
-}: {
-  history: ReaderToolsHistory;
-  onClick: () => void;
-}) {
+function HistoryCard({ history, onClick }: { history: ReaderToolsHistory; onClick: () => void }) {
   const descriptionId = useId();
   const byDay = new Map(history.days.map((day) => [day.day, day.activeMs]));
   const most = Math.max(...byDay.values(), 1);
@@ -243,8 +226,7 @@ function HistoryCard({
         </span>
         <span className="mt-1 flex items-center gap-2">
           <span className="min-w-0 flex-1 font-serif text-[20px] leading-[1.2] text-balance text-foreground">
-            {history.days.length} reading days since{" "}
-            {format(history.startedAt, "d MMMM")}
+            {history.days.length} reading days since {format(history.startedAt, "d MMMM")}
           </span>
           <ChevronRight
             className="size-4 shrink-0 text-muted-foreground"
@@ -253,10 +235,7 @@ function HistoryCard({
           />
         </span>
       </span>
-      <span
-        className="mt-3 flex h-[18px] items-end gap-[2px]"
-        aria-hidden="true"
-      >
+      <span className="mt-3 flex h-[18px] items-end gap-[2px]" aria-hidden="true">
         {days.map((day) => {
           const ms = byDay.get(day) ?? 0;
           return (
@@ -266,11 +245,7 @@ function HistoryCard({
                 "min-w-[2px] flex-1 rounded-[1px]",
                 ms ? "bg-foreground/60" : "h-[2px] bg-foreground/[0.1]",
               )}
-              style={
-                ms
-                  ? { height: `${Math.max(22, (ms / most) * 100)}%` }
-                  : undefined
-              }
+              style={ms ? { height: `${Math.max(22, (ms / most) * 100)}%` } : undefined}
             />
           );
         })}
@@ -304,13 +279,8 @@ function ToolCard({
       <span className="flex h-8 items-center" aria-hidden="true">
         {specimen}
       </span>
-      <span className="mt-2 text-[14px] leading-5 font-medium text-foreground">
-        {name}
-      </span>
-      <span
-        id={detailId}
-        className="truncate text-[12.5px] leading-[18px] text-muted-foreground"
-      >
+      <span className="mt-2 text-[14px] leading-5 font-medium text-foreground">{name}</span>
+      <span id={detailId} className="truncate text-[12.5px] leading-[18px] text-muted-foreground">
         {detail}
       </span>
     </button>
@@ -381,25 +351,18 @@ export function ReaderControlMenu({
   const file = useFileUrl(book.cover?.fileId, { skip: Boolean(sample) });
   const coverUrl = sample ? sample.coverUrl : file.url;
   // A sample book brings its own counts: nothing of the reader's is read.
-  const bookHighlights = useBookHighlightsQuery(
-    sample ? undefined : book.id,
-  ).data;
+  const bookHighlights = useBookHighlightsQuery(sample ? undefined : book.id).data;
   const bookNotes = useBookNotesQuery(sample ? undefined : book.id).data;
   const highlights =
     sample?.highlights ??
-    (bookHighlights ?? []).filter(
-      (highlight) => highlight.color !== "invisible",
-    ).length;
+    (bookHighlights ?? []).filter((highlight) => highlight.color !== "invisible").length;
   const notes = sample?.notes ?? bookNotes?.length ?? 0;
   const font = getReadingFont(fontFamily);
   const statusLabel = READING_STATUS_LABELS[status ?? "want-to-read"];
   const marks =
     highlights + notes === 0
       ? "Nothing marked yet"
-      : [
-          highlights && plural(highlights, "highlight"),
-          notes && plural(notes, "note"),
-        ]
+      : [highlights && plural(highlights, "highlight"), notes && plural(notes, "note")]
           .filter(Boolean)
           .join(", ");
 
@@ -417,9 +380,7 @@ export function ReaderControlMenu({
               {book.title}
             </p>
             {book.author && (
-              <p className="mt-0.5 truncate text-[13px] text-muted-foreground">
-                {book.author}
-              </p>
+              <p className="mt-0.5 truncate text-[13px] text-muted-foreground">{book.author}</p>
             )}
           </div>
           {/* The status is where the book stands, so it takes the band
@@ -457,10 +418,7 @@ export function ReaderControlMenu({
           book={book}
           coverUrl={coverUrl}
           compact
-          className={cn(
-            "h-[102px] w-[68px] shrink-0 rounded-[3px]",
-            COVER_SHADOW,
-          )}
+          className={cn("h-[102px] w-[68px] shrink-0 rounded-[3px]", COVER_SHADOW)}
         />
       </div>
 
@@ -471,9 +429,7 @@ export function ReaderControlMenu({
           starts={chapterStartPages}
           onClick={onOpenContents}
         />
-        {history && onOpenHistory && (
-          <HistoryCard history={history} onClick={onOpenHistory} />
-        )}
+        {history && onOpenHistory && <HistoryCard history={history} onClick={onOpenHistory} />}
         <div className="grid grid-cols-2 gap-2">
           <ToolCard
             name="Appearance"

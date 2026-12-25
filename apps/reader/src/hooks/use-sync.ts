@@ -42,10 +42,7 @@ const SyncContext = createContext<SyncContextValue | null>(null);
 export function SyncProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const { isAuthenticated } = useAuth();
-  const isSyncing = useSyncStatus(
-    syncService.controller,
-    (status) => status.running,
-  );
+  const isSyncing = useSyncStatus(syncService.controller, (status) => status.running);
   useEffect(() => subscribeToQueryInvalidation(queryClient), [queryClient]);
   useEffect(() => observeAuthSession(), []);
   useEffect(() => {
@@ -70,8 +67,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
   // Manual sync trigger
   const triggerSync = useCallback(async () => {
-    if (!isAuthenticated)
-      throw new SyncUnavailableError("Sign in to sync your library.");
+    if (!isAuthenticated) throw new SyncUnavailableError("Sign in to sync your library.");
     const result = await syncService.syncAll();
     if (result.status === "offline")
       throw new SyncUnavailableError("Connect to the internet to sync.");

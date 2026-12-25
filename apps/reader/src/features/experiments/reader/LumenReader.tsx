@@ -243,10 +243,18 @@ export function LumenReader() {
       setPlaying(false);
       const back = event.shiftKey || event.key === "ArrowUp";
       if (mode === "paragraph" && event.key === " ") {
-        scrollToParagraph(Math.max(0, Math.min(MOBY_DICK_CHAPTER.paragraphs.length - 1, activeIndex + (back ? -1 : 1))));
+        scrollToParagraph(
+          Math.max(
+            0,
+            Math.min(MOBY_DICK_CHAPTER.paragraphs.length - 1, activeIndex + (back ? -1 : 1)),
+          ),
+        );
         return;
       }
-      scroller.scrollBy({ top: back ? -LINE_HEIGHT : LINE_HEIGHT, behavior: reducedMotion ? "auto" : "smooth" });
+      scroller.scrollBy({
+        top: back ? -LINE_HEIGHT : LINE_HEIGHT,
+        behavior: reducedMotion ? "auto" : "smooth",
+      });
     }
   };
 
@@ -348,7 +356,9 @@ export function LumenReader() {
                 onClick={() => setMode(option)}
                 className={cn(
                   "relative isolate cursor-pointer rounded-full px-3 py-1 capitalize outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                  mode === option ? "text-background" : "text-muted-foreground hover:text-foreground",
+                  mode === option
+                    ? "text-background"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {mode === option && (
@@ -380,7 +390,11 @@ export function LumenReader() {
                   exit={{ scale: 0.4, opacity: 0, rotate: 30 }}
                   transition={SNAPPY_SPRING}
                 >
-                  {playing ? <Pause className="size-3.5" fill="currentColor" /> : <Play className="size-3.5 translate-x-px" fill="currentColor" />}
+                  {playing ? (
+                    <Pause className="size-3.5" fill="currentColor" />
+                  ) : (
+                    <Play className="size-3.5 translate-x-px" fill="currentColor" />
+                  )}
                 </motion.span>
               </AnimatePresence>
             </button>

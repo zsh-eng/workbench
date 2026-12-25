@@ -9,19 +9,14 @@ import { useEffect } from "react";
  */
 export function keyboardInset(viewport: VisualViewport): number {
   if (Math.abs(viewport.scale - 1) > 0.01) return 0;
-  return Math.max(
-    0,
-    Math.round(window.innerHeight - viewport.height - viewport.offsetTop),
-  );
+  return Math.max(0, Math.round(window.innerHeight - viewport.height - viewport.offsetTop));
 }
 
 function isTextField(element: Element | null): boolean {
   return (
     element instanceof HTMLTextAreaElement ||
     (element instanceof HTMLInputElement &&
-      !["button", "checkbox", "radio", "range", "submit"].includes(
-        element.type,
-      )) ||
+      !["button", "checkbox", "radio", "range", "submit"].includes(element.type)) ||
     (element instanceof HTMLElement && element.isContentEditable)
   );
 }
@@ -38,12 +33,8 @@ export function useKeyboardInset(element: HTMLElement | null): void {
     if (!element || !viewport) return;
     const update = () => {
       const typing =
-        element.contains(document.activeElement) &&
-        isTextField(document.activeElement);
-      element.style.setProperty(
-        "--keyboard-inset",
-        `${typing ? keyboardInset(viewport) : 0}px`,
-      );
+        element.contains(document.activeElement) && isTextField(document.activeElement);
+      element.style.setProperty("--keyboard-inset", `${typing ? keyboardInset(viewport) : 0}px`);
     };
     update();
     viewport.addEventListener("resize", update);

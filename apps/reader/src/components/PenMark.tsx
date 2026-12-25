@@ -164,9 +164,7 @@ export function PenMark({
       {band && shape.band && (
         <path
           d={shape.band}
-          transform={
-            shape.bandOffset ? `translate(${shape.bandOffset})` : undefined
-          }
+          transform={shape.bandOffset ? `translate(${shape.bandOffset})` : undefined}
           fill="var(--highlighter-band)"
         />
       )}

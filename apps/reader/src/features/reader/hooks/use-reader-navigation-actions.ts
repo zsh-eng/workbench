@@ -10,10 +10,7 @@ interface ReaderPaginationNavigation {
   nextSpread: () => void;
   prevSpread: () => void;
   goToPage: (page: number, options: { intent: SpreadIntent }) => void;
-  goToChapter: (
-    chapterIndex: number,
-    options: { intent: SpreadIntent },
-  ) => void;
+  goToChapter: (chapterIndex: number, options: { intent: SpreadIntent }) => void;
   goToTarget: (
     chapterIndex: number,
     targetId: string,
@@ -129,13 +126,9 @@ export function useReaderNavigationActions({
       if (!resolvedTarget) return false;
 
       if (resolvedTarget.targetId) {
-        pagination.goToTarget(
-          resolvedTarget.chapterIndex,
-          resolvedTarget.targetId,
-          {
-            intent: { kind: "jump", source },
-          },
-        );
+        pagination.goToTarget(resolvedTarget.chapterIndex, resolvedTarget.targetId, {
+          intent: { kind: "jump", source },
+        });
         return true;
       }
 
@@ -151,10 +144,7 @@ export function useReaderNavigationActions({
     (href: string) => openHref(href, "internal-link"),
     [openHref],
   );
-  const openTocHref = useCallback(
-    (href: string) => openHref(href, "toc"),
-    [openHref],
-  );
+  const openTocHref = useCallback((href: string) => openHref(href, "toc"), [openHref]);
   const goToNotePage = useCallback(
     (page: number) => {
       pagination.goToPage(page, { intent: { kind: "jump", source: "note" } });
@@ -164,9 +154,7 @@ export function useReaderNavigationActions({
 
   const goToHighlight = useCallback(
     (highlight: Highlight) => {
-      const chapter = chapterEntries.find(
-        (entry) => entry.spineItemId === highlight.spineItemId,
-      );
+      const chapter = chapterEntries.find((entry) => entry.spineItemId === highlight.spineItemId);
       if (!chapter) return;
       pagination.goToTarget(chapter.index, highlight.id, {
         intent: { kind: "jump", source: "highlight" },

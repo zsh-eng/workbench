@@ -39,10 +39,7 @@ export function SafariWalkthrough({
     <div className="mt-4">
       <SafariStage at={step.id} entry={entry} host={host} />
       <div className="mt-3 flex min-h-11 items-center gap-3">
-        <p
-          className="min-w-0 flex-1 text-[14px] leading-snug [&_b]:font-medium"
-          aria-live="polite"
-        >
+        <p className="min-w-0 flex-1 text-[14px] leading-snug [&_b]:font-medium" aria-live="polite">
           <span className="sr-only">
             Step {index + 1} of {steps.length}:{" "}
           </span>
@@ -84,14 +81,7 @@ export function SafariWalkthrough({
 }
 
 /** The order of Safari's screens, to tell which layers are open. */
-const ORDER: SafariStepId[] = [
-  "page-menu",
-  "more",
-  "share",
-  "view-more",
-  "add-to-home",
-  "add",
-];
+const ORDER: SafariStepId[] = ["page-menu", "more", "share", "view-more", "add-to-home", "add"];
 
 /** The highlighted control on each screen. */
 function Target({ on, children }: { on: boolean; children: ReactNode }) {
@@ -99,8 +89,7 @@ function Target({ on, children }: { on: boolean; children: ReactNode }) {
     <span
       className={cn(
         "relative inline-flex rounded-full transition-shadow duration-150",
-        on &&
-          "shadow-[0_0_0_2px_var(--background),0_0_0_4px_var(--foreground)]",
+        on && "shadow-[0_0_0_2px_var(--background),0_0_0_4px_var(--foreground)]",
       )}
     >
       {children}
@@ -111,15 +100,7 @@ function Target({ on, children }: { on: boolean; children: ReactNode }) {
 const ENTER = springTransition(SPRINGS.sheet);
 const POP = springTransition(SPRINGS.snappy);
 
-function SafariStage({
-  at,
-  entry,
-  host,
-}: {
-  at: SafariStepId;
-  entry: ShareEntry;
-  host: string;
-}) {
+function SafariStage({ at, entry, host }: { at: SafariStepId; entry: ShareEntry; host: string }) {
   const position = ORDER.indexOf(at);
   // Share opens from the Page Menu or ⋯; in the toolbar it is a button.
   const menuOpen = at === "share" && entry !== "toolbar";
@@ -154,9 +135,7 @@ function SafariStage({
             exit={{ opacity: 0, scale: 0.2, transition: { duration: 0.14 } }}
             transition={POP}
           >
-            <MenuRow icon={<span className="text-[9px]">文A</span>}>
-              Translate Website…
-            </MenuRow>
+            <MenuRow icon={<span className="text-[9px]">文A</span>}>Translate Website…</MenuRow>
             <div className="mx-2 my-1 h-px bg-border" />
             <MenuRow icon={<ShareGlyph className="size-3.5" />} on>
               Share
@@ -169,9 +148,7 @@ function SafariStage({
               Add to Bookmarks
             </MenuRow>
             <MenuRow
-              icon={
-                <span className="block size-3 rounded-full border-[1.5px] border-current" />
-              }
+              icon={<span className="block size-3 rounded-full border-[1.5px] border-current" />}
             >
               Find on Page
             </MenuRow>
@@ -217,10 +194,7 @@ function MockPage() {
       <div className="h-2.5 w-16 rounded-full bg-foreground/15" />
       <div className="flex gap-3">
         {[0, 1, 2].map((cover) => (
-          <div
-            key={cover}
-            className="h-[84px] w-[58px] rounded-[4px] bg-foreground/[0.07]"
-          />
+          <div key={cover} className="h-[84px] w-[58px] rounded-[4px] bg-foreground/[0.07]" />
         ))}
       </div>
       <div className="h-2 w-24 rounded-full bg-foreground/10" />
@@ -229,15 +203,7 @@ function MockPage() {
 }
 
 /** Safari's bottom bar in the Compact layout: back, address, and Tabs or ⋯. */
-function Toolbar({
-  at,
-  entry,
-  host,
-}: {
-  at: SafariStepId;
-  entry: ShareEntry;
-  host: string;
-}) {
+function Toolbar({ at, entry, host }: { at: SafariStepId; entry: ShareEntry; host: string }) {
   const circle =
     "grid size-[30px] shrink-0 place-items-center rounded-full border border-border/80 bg-background shadow-[0_1px_4px_color-mix(in_srgb,var(--foreground)_10%,transparent)]";
   return (
@@ -264,9 +230,7 @@ function Toolbar({
             </span>
           </Target>
         )}
-        <span className="min-w-0 flex-1 truncate text-center text-[11px]">
-          {host}
-        </span>
+        <span className="min-w-0 flex-1 truncate text-center text-[11px]">{host}</span>
         <ReloadGlyph className="mr-1.5 size-3.5" />
       </span>
       {entry === "more" ? (
@@ -326,9 +290,7 @@ function ShareSheet({ expanded, host }: { expanded: boolean; host: string }) {
         <AppTile size={30} />
         <div className="min-w-0 leading-tight">
           <div className="text-[11px] font-semibold">Reader</div>
-          <div className="truncate text-[10px] text-muted-foreground">
-            {host}
-          </div>
+          <div className="truncate text-[10px] text-muted-foreground">{host}</div>
         </div>
       </div>
       <div className="my-2.5 h-px bg-border" />
@@ -342,15 +304,9 @@ function ShareSheet({ expanded, host }: { expanded: boolean; host: string }) {
         <RoundAction label="Add to Reading List">
           <span className="block h-1.5 w-3.5 rounded-full border-[1.5px] border-current" />
         </RoundAction>
-        <RoundAction
-          label={expanded ? "View Less" : "View More"}
-          on={!expanded}
-        >
+        <RoundAction label={expanded ? "View Less" : "View More"} on={!expanded}>
           <ViewMoreGlyph
-            className={cn(
-              "size-3.5 transition-transform duration-200",
-              expanded && "rotate-180",
-            )}
+            className={cn("size-3.5 transition-transform duration-200", expanded && "rotate-180")}
           />
         </RoundAction>
       </div>
@@ -360,17 +316,15 @@ function ShareSheet({ expanded, host }: { expanded: boolean; host: string }) {
         animate={{ opacity: expanded ? 1 : 0 }}
         transition={{ duration: 0.18 }}
       >
-        {["Add Bookmark to…", "Add to Favourites", "Find on Page"].map(
-          (label) => (
-            <div
-              key={label}
-              className="flex h-[26px] items-center gap-2 border-b border-border/70 px-3"
-            >
-              <span className="size-3 rounded-[3px] border-[1.5px] border-current opacity-70" />
-              {label}
-            </div>
-          ),
-        )}
+        {["Add Bookmark to…", "Add to Favourites", "Find on Page"].map((label) => (
+          <div
+            key={label}
+            className="flex h-[26px] items-center gap-2 border-b border-border/70 px-3"
+          >
+            <span className="size-3 rounded-[3px] border-[1.5px] border-current opacity-70" />
+            {label}
+          </div>
+        ))}
         <div className="flex h-[30px] items-center gap-2 px-1.5">
           <Target on={expanded}>
             <span className="flex h-[24px] items-center gap-2 rounded-full px-1.5">
@@ -424,9 +378,7 @@ function AddSheet({ host }: { host: string }) {
         <AppTile size={30} />
         <div className="min-w-0 flex-1 leading-tight">
           <div>Reader</div>
-          <div className="truncate text-[10px] text-muted-foreground">
-            https://{host}/
-          </div>
+          <div className="truncate text-[10px] text-muted-foreground">https://{host}/</div>
         </div>
       </div>
       <div className="mt-2 flex h-[34px] items-center justify-between rounded-[12px] bg-background px-2.5">

@@ -1,11 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { inkRenderer } from "./ink-renderer";
 import { rasterizePage, tintedGrainTile } from "./page-raster";
-import {
-  loadPaperGrainImage,
-  paperGrainTileSize,
-  type PaperGrain,
-} from "./paper-grain";
+import { loadPaperGrainImage, paperGrainTileSize, type PaperGrain } from "./paper-grain";
 import { pixelRatio } from "./use-page-curl";
 
 /**
@@ -35,10 +31,7 @@ export function PaperInk({
       delete page.dataset.inkReady;
     };
     const draw = async () => {
-      const [image] = await Promise.all([
-        loadPaperGrainImage(grain),
-        document.fonts.ready,
-      ]);
+      const [image] = await Promise.all([loadPaperGrainImage(grain), document.fonts.ready]);
       if (cancelled || !image || page.offsetWidth === 0) return;
       const ratio = pixelRatio();
       const tile = tintedGrainTile(
@@ -93,7 +86,5 @@ export function PaperInk({
     };
   }, [content, grain]);
 
-  return (
-    <canvas ref={canvasRef} className="reader-ink-canvas" aria-hidden="true" />
-  );
+  return <canvas ref={canvasRef} className="reader-ink-canvas" aria-hidden="true" />;
 }

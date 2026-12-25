@@ -1,10 +1,5 @@
 import type { Book } from "@/lib/db";
-import type {
-  Block,
-  PaginationConfig,
-  ResolvedSpread,
-  SpreadConfig,
-} from "@/lib/pagination-v2";
+import type { Block, PaginationConfig, ResolvedSpread, SpreadConfig } from "@/lib/pagination-v2";
 import type { ReaderSettings } from "@/types/reader.types";
 import type { ChapterEntry } from "../types";
 
@@ -265,8 +260,7 @@ export function buildReaderPageDebugDump({
     renderedSpread: spread,
     layoutInputs: getVisibleChapterIndices(spread).map((chapterIndex) => ({
       chapterIndex,
-      chapterTitle:
-        chapterEntries[chapterIndex]?.title || `Chapter ${chapterIndex + 1}`,
+      chapterTitle: chapterEntries[chapterIndex]?.title || `Chapter ${chapterIndex + 1}`,
       blocks: getBlocks(chapterIndex) ?? [],
     })),
   };
@@ -276,9 +270,7 @@ function roundMetric(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-function getElementMetrics(
-  element: HTMLElement | null,
-): ReaderPageDebugDumpElementMetrics | null {
+function getElementMetrics(element: HTMLElement | null): ReaderPageDebugDumpElementMetrics | null {
   if (!element) return null;
 
   const rect = element.getBoundingClientRect();
@@ -335,8 +327,7 @@ function parsePixelValue(value: string): number | null {
 }
 
 function getSliceComputedStyle(sliceElement: HTMLElement) {
-  const inlineElement =
-    sliceElement.querySelector<HTMLElement>("span, a") ?? sliceElement;
+  const inlineElement = sliceElement.querySelector<HTMLElement>("span, a") ?? sliceElement;
   const style = window.getComputedStyle(inlineElement);
 
   return {
@@ -376,36 +367,23 @@ function getInlineStyleSummaryKey(
   ].join("|");
 }
 
-function collectInlineStyleSummary(
-  root: HTMLElement,
-): ReaderPageDebugDumpInlineStyleSummary[] {
+function collectInlineStyleSummary(root: HTMLElement): ReaderPageDebugDumpInlineStyleSummary[] {
   const summaries = new Map<string, ReaderPageDebugDumpInlineStyleSummary>();
-  const walker = document.createTreeWalker(
-    root,
-    NodeFilter.SHOW_TEXT,
-    {
-      acceptNode: (node) =>
-        node.textContent && node.textContent.trim().length > 0
-          ? NodeFilter.FILTER_ACCEPT
-          : NodeFilter.FILTER_REJECT,
-    },
-  );
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      node.textContent && node.textContent.trim().length > 0
+        ? NodeFilter.FILTER_ACCEPT
+        : NodeFilter.FILTER_REJECT,
+  });
 
-  for (
-    let currentNode = walker.nextNode();
-    currentNode;
-    currentNode = walker.nextNode()
-  ) {
+  for (let currentNode = walker.nextNode(); currentNode; currentNode = walker.nextNode()) {
     const parentElement = (currentNode as Text).parentElement;
     if (!parentElement) continue;
 
     const style = window.getComputedStyle(parentElement);
     const summary = {
       tagName: parentElement.tagName.toLowerCase(),
-      className:
-        typeof parentElement.className === "string"
-          ? parentElement.className
-          : "",
+      className: typeof parentElement.className === "string" ? parentElement.className : "",
       fontFamily: style.fontFamily,
       fontSize: style.fontSize,
       fontStyle: style.fontStyle,
@@ -426,9 +404,7 @@ function collectInlineStyleSummary(
     });
   }
 
-  return [...summaries.values()].sort(
-    (a, b) => b.textNodeCount - a.textNodeCount,
-  );
+  return [...summaries.values()].sort((a, b) => b.textNodeCount - a.textNodeCount);
 }
 
 function collectLineProbe(options: {
@@ -437,14 +413,10 @@ function collectLineProbe(options: {
   lineCount: number | null;
   lineHeight: number | null;
 }): ReaderPageDebugDumpLineProbe | null {
-  const lineHeightPx =
-    parsePixelValue(options.computedStyle.lineHeight) ?? options.lineHeight;
+  const lineHeightPx = parsePixelValue(options.computedStyle.lineHeight) ?? options.lineHeight;
   if (!lineHeightPx) return null;
 
-  const sampleLineCount = Math.max(
-    1,
-    Math.min(options.lineCount ?? 8, 16),
-  );
+  const sampleLineCount = Math.max(1, Math.min(options.lineCount ?? 8, 16));
   const expectedHeight = sampleLineCount * lineHeightPx;
   const probe = document.createElement("div");
   probe.textContent = Array.from(
@@ -504,8 +476,7 @@ export function createVisualLineGroups(
 ): VisualLineGroup[] {
   const sorted = [...rects].sort((a, b) => a.top - b.top);
   const groups: VisualLineGroup[] = [];
-  const topTolerancePx =
-    lineHeight !== null && lineHeight > 0 ? lineHeight * 0.5 : 1;
+  const topTolerancePx = lineHeight !== null && lineHeight > 0 ? lineHeight * 0.5 : 1;
 
   for (const rect of sorted) {
     const top = roundMetric(rect.top);
@@ -514,10 +485,7 @@ export function createVisualLineGroups(
     const right = roundMetric(rect.right);
     const previousGroup = groups[groups.length - 1];
 
-    if (
-      !previousGroup ||
-      Math.abs(top - previousGroup.top) > topTolerancePx
-    ) {
+    if (!previousGroup || Math.abs(top - previousGroup.top) > topTolerancePx) {
       groups.push({
         index: groups.length,
         top,
@@ -551,16 +519,13 @@ function findVisualLineGroupForRect(
   const overlapTolerancePx = 1;
   const overlappingGroup = groups.find(
     (group) =>
-      centerY >= group.top - overlapTolerancePx &&
-      centerY <= group.bottom + overlapTolerancePx,
+      centerY >= group.top - overlapTolerancePx && centerY <= group.bottom + overlapTolerancePx,
   );
 
   if (overlappingGroup) return overlappingGroup;
 
   return groups.reduce((closest, group) => {
-    return Math.abs(rect.top - group.top) < Math.abs(rect.top - closest.top)
-      ? group
-      : closest;
+    return Math.abs(rect.top - group.top) < Math.abs(rect.top - closest.top) ? group : closest;
   }, groups[0]!);
 }
 
@@ -583,8 +548,7 @@ function getStyleSample(
   return {
     text: text.trim().slice(0, 40),
     tagName: element.tagName.toLowerCase(),
-    className:
-      typeof element.className === "string" ? element.className : "",
+    className: typeof element.className === "string" ? element.className : "",
     fontFamily: style.fontFamily,
     fontSize: style.fontSize,
     fontStyle: style.fontStyle,
@@ -634,28 +598,17 @@ function getTextTokens(text: string) {
   }));
 }
 
-function annotateVisualLineGroupsWithText(
-  root: HTMLElement,
-  groups: VisualLineGroup[],
-) {
-  const walker = document.createTreeWalker(
-    root,
-    NodeFilter.SHOW_TEXT,
-    {
-      acceptNode: (node) =>
-        node.textContent && node.textContent.trim().length > 0
-          ? NodeFilter.FILTER_ACCEPT
-          : NodeFilter.FILTER_REJECT,
-    },
-  );
+function annotateVisualLineGroupsWithText(root: HTMLElement, groups: VisualLineGroup[]) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      node.textContent && node.textContent.trim().length > 0
+        ? NodeFilter.FILTER_ACCEPT
+        : NodeFilter.FILTER_REJECT,
+  });
   const range = document.createRange();
 
   try {
-    for (
-      let currentNode = walker.nextNode();
-      currentNode;
-      currentNode = walker.nextNode()
-    ) {
+    for (let currentNode = walker.nextNode(); currentNode; currentNode = walker.nextNode()) {
       const textNode = currentNode as Text;
       const parentElement = textNode.parentElement;
       if (!parentElement) continue;
@@ -675,10 +628,7 @@ function annotateVisualLineGroupsWithText(
 
           assignedGroups.add(group.index);
           appendLineTextSample(group, token.text);
-          addLineStyleSample(
-            group,
-            getStyleSample(parentElement, token.text),
-          );
+          addLineStyleSample(group, getStyleSample(parentElement, token.text));
         }
       }
     }
@@ -691,10 +641,7 @@ function getVisualLineIssue(options: {
   line: ReaderPageDebugDumpVisualLineDetail;
   expectedLineCount: number | null;
 }) {
-  if (
-    options.expectedLineCount !== null &&
-    options.line.index >= options.expectedLineCount
-  ) {
+  if (options.expectedLineCount !== null && options.line.index >= options.expectedLineCount) {
     return "extra DOM line";
   }
 
@@ -711,9 +658,7 @@ function getVisualLineScore(
   lineHeight: number | null,
 ) {
   const extraDomLineScore =
-    expectedLineCount !== null && line.index >= expectedLineCount
-      ? lineHeight ?? 100
-      : 0;
+    expectedLineCount !== null && line.index >= expectedLineCount ? (lineHeight ?? 100) : 0;
 
   return Math.max(
     extraDomLineScore,
@@ -751,16 +696,10 @@ function collectVisualLineMetrics(
     const height = roundMetric(group.bottom - group.top);
     const width = roundMetric(group.right - group.left);
     const expectedTop =
-      lineHeight !== null
-        ? roundMetric(elementRect.top + index * lineHeight)
-        : null;
+      lineHeight !== null ? roundMetric(elementRect.top + index * lineHeight) : null;
     const expectedBottom =
-      lineHeight !== null && expectedTop !== null
-        ? roundMetric(expectedTop + lineHeight)
-        : null;
-    const strideToNext = nextGroup
-      ? roundMetric(nextGroup.top - group.top)
-      : null;
+      lineHeight !== null && expectedTop !== null ? roundMetric(expectedTop + lineHeight) : null;
+    const strideToNext = nextGroup ? roundMetric(nextGroup.top - group.top) : null;
 
     return {
       index,
@@ -774,12 +713,8 @@ function collectVisualLineMetrics(
       expectedTop,
       expectedBottom,
       topDelta: expectedTop !== null ? roundMetric(group.top - expectedTop) : null,
-      bottomDelta:
-        expectedBottom !== null
-          ? roundMetric(group.bottom - expectedBottom)
-          : null,
-      heightDelta:
-        lineHeight !== null ? roundMetric(height - lineHeight) : null,
+      bottomDelta: expectedBottom !== null ? roundMetric(group.bottom - expectedBottom) : null,
+      heightDelta: lineHeight !== null ? roundMetric(height - lineHeight) : null,
       strideToNext,
       strideDelta:
         strideToNext !== null && lineHeight !== null
@@ -800,16 +735,8 @@ function collectVisualLineMetrics(
   const worstLine =
     lines.length > 0
       ? lines.reduce((worst, line) => {
-          const worstScore = getVisualLineScore(
-            worst,
-            options.expectedLineCount,
-            lineHeight,
-          );
-          const lineScore = getVisualLineScore(
-            line,
-            options.expectedLineCount,
-            lineHeight,
-          );
+          const worstScore = getVisualLineScore(worst, options.expectedLineCount, lineHeight);
+          const lineScore = getVisualLineScore(line, options.expectedLineCount, lineHeight);
 
           if (lineScore === worstScore) {
             return line.height > worst.height ? line : worst;
@@ -824,10 +751,7 @@ function collectVisualLineMetrics(
     lineCount: lines.length,
     rectCount: rects.length,
     firstTop: lineTops[0] ?? null,
-    lastBottom:
-      lines.length > 0
-        ? Math.max(...lines.map((line) => line.bottom))
-        : null,
+    lastBottom: lines.length > 0 ? Math.max(...lines.map((line) => line.bottom)) : null,
     lineTops,
     lines,
     worstLine,
@@ -960,15 +884,11 @@ export function collectReaderPageDebugDumpEnvironment(options: {
   };
 }
 
-export function serializeReaderPageDebugDump(
-  dump: ReaderPageDebugDump,
-): string {
+export function serializeReaderPageDebugDump(dump: ReaderPageDebugDump): string {
   return JSON.stringify(dump, null, 2);
 }
 
-export function parseReaderPageDebugDump(
-  value: string,
-): ReaderPageDebugDump {
+export function parseReaderPageDebugDump(value: string): ReaderPageDebugDump {
   const parsed = JSON.parse(value) as Partial<ReaderPageDebugDump>;
 
   if (parsed.version !== READER_PAGE_DEBUG_DUMP_VERSION) {

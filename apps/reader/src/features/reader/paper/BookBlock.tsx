@@ -34,10 +34,7 @@ const MAX_GUTTER_DEPTH = 14;
 export function foreEdgeWidth(unreadPages: number): number {
   if (unreadPages <= 0) return 0;
   const seen = unreadPages * PAGE_CALIPER_PX * SIDE_VIEW;
-  return Math.max(
-    0.5,
-    MAX_FORE_EDGE_PX * (1 - Math.exp(-seen / MAX_FORE_EDGE_PX)),
-  );
+  return Math.max(0.5, MAX_FORE_EDGE_PX * (1 - Math.exp(-seen / MAX_FORE_EDGE_PX)));
 }
 
 /** How far the read stack's shade reaches into the gutter, and how dark. */
@@ -49,13 +46,7 @@ function gutterShade(readPages: number): { width: number; depth: number } {
   };
 }
 
-export function BookBlock({
-  readPages,
-  unreadPages,
-}: {
-  readPages: number;
-  unreadPages: number;
-}) {
+export function BookBlock({ readPages, unreadPages }: { readPages: number; unreadPages: number }) {
   const edge = foreEdgeWidth(unreadPages);
   const gutter = gutterShade(readPages);
   return (

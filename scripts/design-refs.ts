@@ -23,10 +23,8 @@ for (const arg of Bun.argv.slice(2)) {
     posts.set(id, handle);
   }
 }
-if (!posts.size)
-  throw Error("Supply a public X status URL or a note containing links");
-for (const tool of ["curl", "ffprobe"])
-  if (!Bun.which(tool)) throw Error("Missing " + tool);
+if (!posts.size) throw Error("Supply a public X status URL or a note containing links");
+for (const tool of ["curl", "ffprobe"]) if (!Bun.which(tool)) throw Error("Missing " + tool);
 
 async function run(cmd: string[]) {
   const p = Bun.spawn(cmd, { stdout: "pipe", stderr: "pipe" });
@@ -55,19 +53,13 @@ async function verify(path: string) {
     "csv=p=0",
     path,
   ]);
-  if (!/^[1-9]\d*,[1-9]\d*/.test(result))
-    throw Error("No visual stream in " + path);
+  if (!/^[1-9]\d*,[1-9]\d*/.test(result)) throw Error("No visual stream in " + path);
 }
 
 async function save(url: string, dir: string, index: number) {
   const parsed = new URL(url);
   const ext = parsed.pathname.match(/\.(mp4|jpe?g|webp|png|gif)$/i)?.[1];
-  if (
-    !ext ||
-    !["https://video.twimg.com", "https://pbs.twimg.com"].includes(
-      parsed.origin,
-    )
-  )
+  if (!ext || !["https://video.twimg.com", "https://pbs.twimg.com"].includes(parsed.origin))
     throw Error("Unexpected media URL");
   const path = join(dir, String(index + 1).padStart(2, "0") + "." + ext);
   if (await Bun.file(path).exists()) {
@@ -98,9 +90,7 @@ async function worker() {
       ]);
       const { tweet } = JSON.parse(data);
       if (tweet?.id !== id) throw Error("Post unavailable");
-      const media = tweet.media?.all?.length
-        ? tweet.media.all
-        : tweet.quote?.media?.all;
+      const media = tweet.media?.all?.length ? tweet.media.all : tweet.quote?.media?.all;
       if (!media?.length) {
         console.log(JSON.stringify({ id, status, files: [] }));
         continue;
@@ -108,8 +98,7 @@ async function worker() {
       const dir = join(root, handle + "-" + id);
       await mkdir(dir, { recursive: true });
       const files = [];
-      for (const [index, item] of media.entries())
-        files.push(await save(item.url, dir, index));
+      for (const [index, item] of media.entries()) files.push(await save(item.url, dir, index));
       console.log(JSON.stringify({ id, status, files }));
     } catch (error) {
       console.error(status, String(error));

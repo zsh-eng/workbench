@@ -18,15 +18,12 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import { createElement, StrictMode, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
-vi.mock(
-  "@/lib/pagination-v2/worker/pagination-worker-service",
-  async (importOriginal) => ({
-    ...(await importOriginal<
-      typeof import("@/lib/pagination-v2/worker/pagination-worker-service")
-    >()),
-    acquirePaginationWorkerSession: vi.fn(),
-  }),
-);
+vi.mock("@/lib/pagination-v2/worker/pagination-worker-service", async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import("@/lib/pagination-v2/worker/pagination-worker-service")
+  >()),
+  acquirePaginationWorkerSession: vi.fn(),
+}));
 
 // Exercise hook lifecycle and the real engine together; only worker transport
 // is synchronous here. Browser coverage exercises the actual async worker.
@@ -53,7 +50,7 @@ class EngineWorker implements PaginationWorkerTransport {
       this.engine = this.createEngine();
       return;
     }
-    if(message.type !== "command")return;
+    if (message.type !== "command") return;
     this.generation = message.sessionGeneration;
     for (const _step of this.engine.createWork(message.command)) {
       /* Drain layout work. */
@@ -76,9 +73,7 @@ const config: PaginationConfig = {
   },
   viewport: { width: 680, height: 780 },
 };
-const entries = [
-  { index: 0, spineItemId: "chapter", href: "chapter.xhtml", title: "Chapter" },
-];
+const entries = [{ index: 0, spineItemId: "chapter", href: "chapter.xhtml", title: "Chapter" }];
 const blocks: Block[] = Array.from({ length: 5 }, (_, i): Block[] => [
   { type: "spacer", kind: "rule", id: `page-${i}` },
   { type: "page-break", id: `break-${i}` },
@@ -99,11 +94,7 @@ const subscribe = (listener: ReaderChapterArtifactSubscriber) => {
   };
 };
 
-function useReader({
-  enabled = true,
-  bookId = "book-a",
-  paginationConfig = config,
-} = {}) {
+function useReader({ enabled = true, bookId = "book-a", paginationConfig = config } = {}) {
   const pagination = usePagination({ paginationConfig });
   useReaderPaginationFeed({
     pagination,
@@ -117,10 +108,9 @@ function useReader({
   return pagination;
 }
 function initMessages() {
-  return worker.messages.filter(
-    (m) => m.type === "command",
-  ).filter(m=>m.command.type==="init",
-  );
+  return worker.messages
+    .filter((m) => m.type === "command")
+    .filter((m) => m.command.type === "init");
 }
 
 beforeEach(() => {
@@ -143,9 +133,7 @@ it.each([false, true])(
     });
     expect(reader.result.current.spread?.currentPage).toBe(1);
     expect(initMessages()).toHaveLength(1);
-    expect(initMessages()[0]?.sessionGeneration).toBe(
-      reader.result.current.sessionGeneration,
-    );
+    expect(initMessages()[0]?.sessionGeneration).toBe(reader.result.current.sessionGeneration);
     reader.unmount();
     expect(listeners.size).toBe(0);
     const reopened = renderHook(() => useReader());
@@ -195,21 +183,17 @@ it("waits for chapter artifacts and still accepts updates after reconnecting", (
   };
   act(() => {
     loaded = true;
-    for (const listener of listeners)
-      listener({ kind: "loaded", chapterIndex: 0, artifact });
+    for (const listener of listeners) listener({ kind: "loaded", chapterIndex: 0, artifact });
   });
   expect(initMessages()).toHaveLength(1);
   act(() => reader.result.current.nextSpread());
   reader.rerender({ enabled: false });
   reader.rerender({ enabled: true });
   act(() => {
-    for (const listener of listeners)
-      listener({ kind: "updated", chapterIndex: 0, artifact });
+    for (const listener of listeners) listener({ kind: "updated", chapterIndex: 0, artifact });
   });
   expect(
-    worker.messages.some(
-      (m) => m.type === "command" && m.command.type === "updateChapter",
-    ),
+    worker.messages.some((m) => m.type === "command" && m.command.type === "updateChapter"),
   ).toBe(true);
   expect(reader.result.current.spread?.currentPage).toBe(2);
   expect(initMessages()).toHaveLength(1);
@@ -235,13 +219,8 @@ it("connects confirmed worker navigation to a persisted trail and anchor returns
   }
   const reader = renderHook(useHistoryReader);
   const trail = () =>
-    reader.result.current.history.state.entries.map(
-      (entry) => entry.anchor.blockId,
-    );
-  const go = (
-    page: number,
-    source: "highlight" | "scrubber" | "internal-link",
-  ) =>
+    reader.result.current.history.state.entries.map((entry) => entry.anchor.blockId);
+  const go = (page: number, source: "highlight" | "scrubber" | "internal-link") =>
     act(() =>
       reader.result.current.pagination.goToPage(page, {
         intent: { kind: "jump", source },
@@ -252,48 +231,25 @@ it("connects confirmed worker navigation to a persisted trail and anchor returns
   act(() => reader.result.current.pagination.nextSpread());
   act(() => reader.result.current.pagination.nextSpread());
   expect(trail()).toEqual(["page-0", "page-2", "page-4"]);
-  act(() =>
-    reader.result.current.history.go(
-      "back",
-      reader.result.current.pagination.goToAnchor,
-    ),
-  );
+  act(() => reader.result.current.history.go("back", reader.result.current.pagination.goToAnchor));
   expect(reader.result.current.pagination.spread?.currentPage).toBe(3);
   expect(reader.result.current.history.state.cursor).toBe(1);
   act(() =>
-    reader.result.current.history.go(
-      "forward",
-      reader.result.current.pagination.goToAnchor,
-    ),
+    reader.result.current.history.go("forward", reader.result.current.pagination.goToAnchor),
   );
   expect(reader.result.current.pagination.spread?.currentPage).toBe(5);
-  act(() =>
-    reader.result.current.history.go(
-      "back",
-      reader.result.current.pagination.goToAnchor,
-    ),
-  );
+  act(() => reader.result.current.history.go("back", reader.result.current.pagination.goToAnchor));
   go(4, "scrubber");
   expect(trail()).toEqual(["page-0", "page-2", "page-3"]);
-  const persisted = JSON.parse(
-    localStorage.getItem(READER_HISTORY_STORAGE_KEY)!,
-  )[0].history;
+  const persisted = JSON.parse(localStorage.getItem(READER_HISTORY_STORAGE_KEY)!)[0].history;
   expect(persisted).toEqual(reader.result.current.history.state);
-  act(() =>
-    reader.result.current.history.go(
-      "back",
-      reader.result.current.pagination.goToAnchor,
-    ),
-  );
+  act(() => reader.result.current.history.go("back", reader.result.current.pagination.goToAnchor));
   reader.unmount();
   const reopened = renderHook(useHistoryReader);
   expect(reopened.result.current.pagination.spread?.currentPage).toBe(3);
   expect(reopened.result.current.history.state.cursor).toBe(1);
   act(() =>
-    reopened.result.current.history.go(
-      "forward",
-      reopened.result.current.pagination.goToAnchor,
-    ),
+    reopened.result.current.history.go("forward", reopened.result.current.pagination.goToAnchor),
   );
   expect(reopened.result.current.pagination.spread?.currentPage).toBe(4);
   const beforeFailure = reopened.result.current.history.state;

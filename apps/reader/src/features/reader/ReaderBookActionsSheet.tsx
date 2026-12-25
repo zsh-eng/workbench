@@ -33,8 +33,9 @@ export function ReaderBookActionsSheet({
   const { url: coverUrl } = useFileUrl(book.cover?.fileId, { skip: !isOpen });
   const { toast } = useToast();
   const { deleteBook } = useSync();
-  const { status, isLoading, setStatusAsync, isUpdating, pendingStatus } =
-    useReadingStatus(book.id);
+  const { status, isLoading, setStatusAsync, isUpdating, pendingStatus } = useReadingStatus(
+    book.id,
+  );
   const displayStatus = pendingStatus ?? status;
 
   const handleSelectStatus = (nextStatus: ReadingStatus) => {

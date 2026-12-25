@@ -99,9 +99,7 @@ export function HighlightToolbarContainer({
             onDelete={handleEditDelete}
           />
         )}
-        {isCreatingHighlight && (
-          <MobileHighlightBar onColorSelect={onCreateColorSelect} />
-        )}
+        {isCreatingHighlight && <MobileHighlightBar onColorSelect={onCreateColorSelect} />}
       </AnimatePresence>
     );
   }
@@ -132,14 +130,10 @@ export function HighlightToolbarContainer({
             currentColor={activeHighlightData.color}
             onColorSelect={handleEditColorSelect}
             onAddNote={
-              onAddHighlightNote
-                ? () => onAddHighlightNote(activeHighlightData)
-                : undefined
+              onAddHighlightNote ? () => onAddHighlightNote(activeHighlightData) : undefined
             }
             onDelete={handleEditDelete}
-            textToCopy={() =>
-              activeHighlightCopyText || activeHighlightData.selectedText
-            }
+            textToCopy={() => activeHighlightCopyText || activeHighlightData.selectedText}
           />
         )}
       </AnimatePresence>

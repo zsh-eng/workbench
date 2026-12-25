@@ -26,8 +26,7 @@ function decode(base64: string) {
   const native = Uint8Array as unknown as {
     fromBase64?(text: string): unknown;
   };
-  if (native.fromBase64)
-    return native.fromBase64(base64) as ReturnType<typeof bytesOf>;
+  if (native.fromBase64) return native.fromBase64(base64) as ReturnType<typeof bytesOf>;
   return bytesOf(atob(base64));
 }
 
@@ -93,18 +92,11 @@ export function renderWords(
   view.setUint16(26, 0, true); // plain HTML, not Words' formatted tags
   // Extensions: 2 math, 4 source lines, 8 only `$$` starts inline math,
   // 16 math as TeX for KaTeX.
-  view.setUint8(
-    31,
-    2 | (sourceLines ? 4 : 0) | (singleDollarMath ? 0 : 8) | 16,
-  );
+  view.setUint8(31, 2 | (sourceLines ? 4 : 0) | (singleDollarMath ? 0 : 8) | 16);
   render();
   // Rendering can grow the memory, which detaches the views above.
   const out = new DataView(memory.buffer);
   return decoder.decode(
-    new Uint8Array(
-      memory.buffer,
-      out.getUint32(6, true),
-      out.getUint32(10, true),
-    ),
+    new Uint8Array(memory.buffer, out.getUint32(6, true), out.getUint32(10, true)),
   );
 }

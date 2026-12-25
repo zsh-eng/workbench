@@ -30,22 +30,14 @@
 }
 .rating-book::after {
   background:
-    linear-gradient(
-      90deg,
-      #fff3,
-      #0002 4%,
-      #0004 6%,
-      #fff2 8%,
-      transparent 11%
-    ),
+    linear-gradient(90deg, #fff3, #0002 4%, #0004 6%, #fff2 8%, transparent 11%),
     linear-gradient(135deg, #fff2, transparent 55%);
 }
 
 .rating-star {
   display: block;
   aspect-ratio: 1;
-  background: url("../assets/rating-star.webp?inline") center / contain
-    no-repeat;
+  background: url("../assets/rating-star.webp?inline") center / contain no-repeat;
   filter: grayscale(1) drop-shadow(0 1px 1px #0003);
   opacity: 0.35;
   transform: scale(0.91);
@@ -95,8 +87,7 @@
       transform: translate(var(--travel), -21px) rotate(25deg);
     }
     to {
-      transform: translate(calc(var(--travel) * 1.45), -15px) rotate(65deg)
-        scale(0);
+      transform: translate(calc(var(--travel) * 1.45), -15px) rotate(65deg) scale(0);
     }
   }
   .rating-star {

@@ -1,7 +1,4 @@
-import {
-  DetentSheet,
-  type DetentSheetSnapPoint,
-} from "@/components/ui/detent-sheet";
+import { DetentSheet, type DetentSheetSnapPoint } from "@/components/ui/detent-sheet";
 import { useState, type ReactNode } from "react";
 import type { ReaderSheetId } from "./types";
 
@@ -90,18 +87,13 @@ export function ReaderDetentSheets({
   renderPage: (page: ReaderSheetId) => ReactNode;
 }) {
   // Mobile Notebook is a full-screen pushed overlay; dismiss detent sheets when it opens.
-  const sheet: DetentSheetPageId | null =
-    activeSheet === "notes" ? null : activeSheet;
+  const sheet: DetentSheetPageId | null = activeSheet === "notes" ? null : activeSheet;
   // The lowest open sheet. Pages stack only over Reader tools.
   const [root, setRoot] = useState<DetentSheetPageId | null>(sheet);
   const [previous, setPrevious] = useState<DetentSheetPageId | null>(sheet);
   if (previous !== sheet) {
     setPrevious(sheet);
-    if (
-      sheet !== null &&
-      (previous === null || !READER_SHEET_PAGES[sheet].stacks)
-    )
-      setRoot(sheet);
+    if (sheet !== null && (previous === null || !READER_SHEET_PAGES[sheet].stacks)) setRoot(sheet);
   }
   const stacked = root === "tools";
 
@@ -119,8 +111,7 @@ export function ReaderDetentSheets({
         {renderPage("tools")}
       </DetentSheet>
       {PAGES.map((page) => {
-        const { title, snapPoints, height, fit, dim, bare } =
-          READER_SHEET_PAGES[page];
+        const { title, snapPoints, height, fit, dim, bare } = READER_SHEET_PAGES[page];
         const close = stacked ? () => onOpenSheet("tools") : onCloseSheet;
         return (
           <DetentSheet

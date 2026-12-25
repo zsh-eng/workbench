@@ -70,11 +70,7 @@ export const formatSeconds = (seconds: number) => `${seconds.toFixed(1)} s`;
 export function useDemoPlayer(options: DemoPlayerOptions = {}): DemoControls {
   const [player] = useState(() => createDemoPlayer(options));
   useEffect(() => () => player.destroy(), [player]);
-  const state = useSyncExternalStore(
-    player.subscribe,
-    player.getState,
-    player.getState,
-  );
+  const state = useSyncExternalStore(player.subscribe, player.getState, player.getState);
 
   const unobserve = useRef<(() => void) | undefined>(undefined);
   const stageRef = useCallback(
@@ -112,18 +108,11 @@ export function useDemoPlayer(options: DemoPlayerOptions = {}): DemoControls {
       tabIndex: 0,
       onKeyDown,
       "data-demo-state":
-        state.kind === "run"
-          ? "run"
-          : state.playing
-            ? "playing"
-            : state.ended
-              ? "ended"
-              : "paused",
+        state.kind === "run" ? "run" : state.playing ? "playing" : state.ended ? "ended" : "paused",
     }),
     playButtonProps: () => ({
       type: "button",
-      "aria-label":
-        action === "pause" ? "Pause" : action === "replay" ? "Replay" : "Play",
+      "aria-label": action === "pause" ? "Pause" : action === "replay" ? "Replay" : "Play",
       "data-action": action,
       onClick: () => player.toggle(),
     }),

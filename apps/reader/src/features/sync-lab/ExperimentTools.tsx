@@ -1,16 +1,9 @@
 import { cleanupAbandonedLabDatabases } from "./core/session-storage";
 import { useState, type RefObject } from "react";
 import { Check, Download, Upload, X } from "lucide-react";
-import type {
-  SyncLabController,
-  LabSnapshot,
-  LabView,
-} from "./core/controller";
+import type { SyncLabController, LabSnapshot, LabView } from "./core/controller";
 import { runMigrationScenario, type MigrationReport } from "./core/migrations";
-import {
-  deserializeLabSnapshot,
-  serializeLabSnapshot,
-} from "./core/snapshot-file";
+import { deserializeLabSnapshot, serializeLabSnapshot } from "./core/snapshot-file";
 
 /** Snapshot files and migration reports belong to the experiment, not its app clients. */
 export function ExperimentTools({
@@ -34,9 +27,7 @@ export function ExperimentTools({
   const [cleanupResult, setCleanupResult] = useState("");
   const [migration, setMigration] = useState<MigrationReport>();
   const save = async () => {
-    const snapshot = await controller.checkpoint(
-      `Checkpoint ${snapshots.length + 1}`,
-    );
+    const snapshot = await controller.checkpoint(`Checkpoint ${snapshots.length + 1}`);
     setSnapshots((previous) => [...previous, snapshot]);
   };
   const download = async (snapshot: LabSnapshot) => {
@@ -79,10 +70,7 @@ export function ExperimentTools({
               </button>
             </div>
             {snapshots.map((snapshot, index) => (
-              <div
-                className="lab-snapshot"
-                key={`${snapshot.capturedAt}-${index}`}
-              >
+              <div className="lab-snapshot" key={`${snapshot.capturedAt}-${index}`}>
                 <span>
                   {snapshot.name}
                   <small>
@@ -117,27 +105,21 @@ export function ExperimentTools({
               <button
                 className="lab-button"
                 disabled={locked}
-                onClick={() =>
-                  run(async () => setMigration(await runMigrationScenario(3)))
-                }
+                onClick={() => run(async () => setMigration(await runMigrationScenario(3)))}
               >
                 Upgrade v3 → current
               </button>
               <button
                 className="lab-button"
                 disabled={locked}
-                onClick={() =>
-                  run(async () => setMigration(await runMigrationScenario(5)))
-                }
+                onClick={() => run(async () => setMigration(await runMigrationScenario(5)))}
               >
                 Upgrade v5 → current
               </button>
               <button
                 className="lab-button"
                 disabled={locked}
-                onClick={() =>
-                  run(async () => setMigration(await runMigrationScenario(7)))
-                }
+                onClick={() => run(async () => setMigration(await runMigrationScenario(7)))}
               >
                 Upgrade v7 → current
               </button>
@@ -145,9 +127,7 @@ export function ExperimentTools({
             {migration && (
               <div className="lab-migration" role="status">
                 <strong>
-                  {migration.passed
-                    ? "All migration checks passed"
-                    : "Migration check failed"}
+                  {migration.passed ? "All migration checks passed" : "Migration check failed"}
                 </strong>
                 {migration.checks.map((check) => (
                   <span key={check.label}>
@@ -195,9 +175,7 @@ export function ExperimentTools({
             title="Remove databases from closed experiments; keep active sessions"
             onClick={() =>
               run(async () => {
-                const result = await cleanupAbandonedLabDatabases(
-                  controller.sessionId,
-                );
+                const result = await cleanupAbandonedLabDatabases(controller.sessionId);
                 setCleanupResult(
                   result.supported
                     ? `Removed ${result.deletedDatabases} abandoned databases. ${result.activeSessions} active sessions kept.${result.failures.length ? ` ${result.failures.length} databases could not be removed.` : ""}`

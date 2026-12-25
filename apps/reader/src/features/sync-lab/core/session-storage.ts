@@ -1,7 +1,6 @@
 import Dexie from "dexie";
 
-const UUID_PATTERN =
-  "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const SESSION_ID = new RegExp(`^${UUID_PATTERN}$`);
 const CLIENT_DATABASE = new RegExp(`^sync-lab-(${UUID_PATTERN})-lab-.+`);
 
@@ -18,8 +17,7 @@ export interface LabCleanupResult {
 }
 
 function lockName(sessionId: string): string {
-  if (!SESSION_ID.test(sessionId))
-    throw new Error("Invalid Sync Lab session ID.");
+  if (!SESSION_ID.test(sessionId)) throw new Error("Invalid Sync Lab session ID.");
   return `sync-lab-session-${sessionId}`;
 }
 
@@ -32,9 +30,7 @@ function locks(): LockManager | undefined {
  * Browser context destruction also releases it, so abandoned databases can be
  * reclaimed without a time-based guess about another tab's activity.
  */
-export async function acquireLabSession(
-  sessionId: string,
-): Promise<LabSessionLease> {
+export async function acquireLabSession(sessionId: string): Promise<LabSessionLease> {
   const name = lockName(sessionId);
   const manager = locks();
   if (!manager) return { supported: false, release: async () => {} };
@@ -49,11 +45,7 @@ export async function acquireLabSession(
       { mode: "exclusive", ifAvailable: true },
       async (lock) => {
         if (!lock) {
-          reject(
-            new Error(
-              "This Sync Lab session is already active in another tab.",
-            ),
-          );
+          reject(new Error("This Sync Lab session is already active in another tab."));
           return;
         }
         resolve({

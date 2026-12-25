@@ -39,9 +39,7 @@ export function livingCoversDev(): Plugin {
 
 function serveScene(req: IncomingMessage, res: ServerResponse) {
   const dir = process.env.READER_LIVING_COVERS_DIR ?? DEFAULT_LIVING_COVERS_DIR;
-  const route = decodeURIComponent(
-    new URL(req.url ?? "/", "http://localhost").pathname,
-  );
+  const route = decodeURIComponent(new URL(req.url ?? "/", "http://localhost").pathname);
   res.setHeader("Cache-Control", "no-cache");
   if (route === "/manifest.json") {
     res.setHeader("Content-Type", "application/json");
@@ -67,11 +65,7 @@ function serveScene(req: IncomingMessage, res: ServerResponse) {
 function listScenes(dir: string) {
   if (!existsSync(dir)) return [];
   return readdirSync(dir, { withFileTypes: true })
-    .filter(
-      (entry) =>
-        entry.isDirectory() &&
-        existsSync(path.join(dir, entry.name, "scene.json")),
-    )
+    .filter((entry) => entry.isDirectory() && existsSync(path.join(dir, entry.name, "scene.json")))
     .map((entry) => {
       const cover = ["cover.webp", "cover.jpg", "cover.png"].find((name) =>
         existsSync(path.join(dir, entry.name, name)),

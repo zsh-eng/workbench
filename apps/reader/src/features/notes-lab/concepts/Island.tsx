@@ -12,12 +12,7 @@ import {
   useSampleSelection,
 } from "../frames";
 import { JournalList, type JournalOrder } from "../JournalList";
-import {
-  CURRENT_CHAPTER,
-  CURRENT_PAGE,
-  PARAGRAPHS,
-  seedNotes,
-} from "../lab-content";
+import { CURRENT_CHAPTER, CURRENT_PAGE, PARAGRAPHS, seedNotes } from "../lab-content";
 import {
   EASE,
   EASE_SHEET,
@@ -104,8 +99,7 @@ export function Island() {
       color: note.color,
       tone: emphasis === note.id ? "focus" : undefined,
     }));
-  if (selection)
-    marks.push({ id: "pending", color: "pending", ...selection.range });
+  if (selection) marks.push({ id: "pending", color: "pending", ...selection.range });
   else if (draft?.selection)
     marks.push({ id: "draft", color: draft.color, ...draft.selection.range });
 
@@ -174,13 +168,7 @@ export function Island() {
   const height = screen.current?.offsetHeight ?? 844;
   const keyboard = composing && !bare ? KEYBOARD_HEIGHT : 0;
   const bottom =
-    state === "compose"
-      ? keyboard
-        ? keyboard + 8
-        : 12
-      : state === "notebook"
-        ? 10
-        : 18;
+    state === "compose" ? (keyboard ? keyboard + 8 : 12) : state === "notebook" ? 10 : 18;
 
   return (
     <div className="absolute inset-0">
@@ -228,9 +216,7 @@ export function Island() {
         initial={false}
         animate={{ bottom: `calc(var(--safe-bottom) + ${bottom}px)` }}
         transition={
-          state === "compose" || keyboard
-            ? { duration: 0.42, ease: EASE_SHEET }
-            : SPRING_SOFT
+          state === "compose" || keyboard ? { duration: 0.42, ease: EASE_SHEET } : SPRING_SOFT
         }
         style={{
           filter:
@@ -321,9 +307,7 @@ export function Island() {
               draft={draft}
               onChange={(text) => setDraft({ ...draft, text })}
               onColor={(color) => setDraft({ ...draft, color })}
-              onRemoveQuote={() =>
-                setDraft({ ...draft, selection: null, color: "invisible" })
-              }
+              onRemoveQuote={() => setDraft({ ...draft, selection: null, color: "invisible" })}
               onSend={send}
               onClose={() => setComposing(false)}
             />
@@ -335,9 +319,7 @@ export function Island() {
                 className="flex size-7 items-center justify-center rounded-full"
                 style={{
                   background:
-                    flash.color === "invisible"
-                      ? "var(--secondary)"
-                      : `var(--page-${flash.color})`,
+                    flash.color === "invisible" ? "var(--secondary)" : `var(--page-${flash.color})`,
                 }}
               >
                 <svg
@@ -393,9 +375,7 @@ export function Island() {
                           className="absolute inset-0 rounded-full bg-background"
                         />
                       )}
-                      <span className="relative">
-                        {value === "book" ? "In order" : "Recent"}
-                      </span>
+                      <span className="relative">{value === "book" ? "In order" : "Recent"}</span>
                     </button>
                   ))}
                 </div>
@@ -522,10 +502,7 @@ function Composer({
       </div>
       {draft.selection && (
         <div className="flex items-center gap-2 px-3 pt-1 pb-1.5">
-          {[
-            ...HIGHLIGHT_COLORS.map(({ name }) => name),
-            "invisible" as const,
-          ].map((color) => (
+          {[...HIGHLIGHT_COLORS.map(({ name }) => name), "invisible" as const].map((color) => (
             <Swatch
               key={color}
               color={color}

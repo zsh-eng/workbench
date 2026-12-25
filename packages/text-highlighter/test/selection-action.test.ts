@@ -119,9 +119,7 @@ describe("createSelectionActionCapture", () => {
     selectText(text, 0, 5);
     button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
     selectText(text, 6, 10);
-    document.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-    );
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     expect(capture.take()).toBe("beta");
 
     // 3. pointercancel forgets press

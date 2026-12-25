@@ -89,8 +89,7 @@ export const SCREENS = {
 } as const;
 
 export type ScreenId = keyof typeof SCREENS;
-export type ScreenState<Screen extends ScreenId> =
-  (typeof SCREENS)[Screen]["states"][number];
+export type ScreenState<Screen extends ScreenId> = (typeof SCREENS)[Screen]["states"][number];
 
 /** The specimens a frame can show alone: parts of the Reader on a still page. */
 export const SPECIMEN_IDS = ["chrome", "sheets", "feedback"] as const;
@@ -101,11 +100,7 @@ export function isScreenId(value: string | undefined): value is ScreenId {
 }
 
 /** A frame's address: its screen or specimen, its state and its stage. */
-export function frameSrc(
-  frame: ScreenId | SpecimenId,
-  state: string,
-  stage: FrameStage,
-) {
+export function frameSrc(frame: ScreenId | SpecimenId, state: string, stage: FrameStage) {
   const query = new URLSearchParams({
     state,
     paper: stage.paper,

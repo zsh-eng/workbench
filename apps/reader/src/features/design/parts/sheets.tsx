@@ -1,8 +1,5 @@
 import { SURFACE_TITLE_TYPE } from "@/components/type-voices";
-import {
-  NotebookFilters,
-  type NotebookKindFilter,
-} from "@/features/reader/NotebookFilters";
+import { NotebookFilters, type NotebookKindFilter } from "@/features/reader/NotebookFilters";
 import { HighlightBody, NotebookNote } from "@/features/reader/NotebookNote";
 import { ReaderContentsPanel } from "@/features/reader/ReaderContentsPanel";
 import { ReaderControlMenu } from "@/features/reader/ReaderControlMenu";
@@ -75,12 +72,7 @@ export function SheetSurface({
               onClick={onBack}
               className="detent-sheet-back focus-visible:outline-2 focus-visible:outline-ring"
             >
-              <svg
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                aria-hidden="true"
-              >
+              <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
                 <path
                   d="m15 18-6-6 6-6"
                   fill="none"
@@ -126,9 +118,7 @@ export function SamplePanel({
         <ReaderControlMenu
           book={WALDEN_BOOK}
           status="reading"
-          chapterTitle={
-            WALDEN_CHAPTERS.find((entry) => entry.href === chapter)?.title
-          }
+          chapterTitle={WALDEN_CHAPTERS.find((entry) => entry.href === chapter)?.title}
           pages={WALDEN_PAGES}
           chapterStartPages={WALDEN_START_PAGES}
           fontFamily={settings.fontFamily}
@@ -163,9 +153,7 @@ export function SamplePanel({
       return (
         <ReaderSettingsPanel
           settings={settings}
-          onUpdateSettings={(next) =>
-            setSettings((last) => ({ ...last, ...next }))
-          }
+          onUpdateSettings={(next) => setSettings((last) => ({ ...last, ...next }))}
           activeTab={tab}
           onActiveTabChange={setTab}
           className="mt-0 h-auto min-h-0 flex-1"
@@ -184,9 +172,7 @@ function SampleNotebook() {
   const [kind, setKind] = useState<NotebookKindFilter>("all");
   const [colors, setColors] = useState<HighlightColor[]>([]);
   const shown = WALDEN_HIGHLIGHTS.filter(
-    (highlight) =>
-      kind !== "notes" &&
-      (colors.length === 0 || colors.includes(highlight.ink)),
+    (highlight) => kind !== "notes" && (colors.length === 0 || colors.includes(highlight.ink)),
   );
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden pb-4">
@@ -220,9 +206,7 @@ function SampleNotebook() {
         ))}
         {shown.length === 0 && (
           <p className="py-10 text-center text-sm text-muted-foreground">
-            {kind === "notes"
-              ? "No notes in this book yet."
-              : "Nothing in this ink."}
+            {kind === "notes" ? "No notes in this book yet." : "Nothing in this ink."}
           </p>
         )}
       </div>

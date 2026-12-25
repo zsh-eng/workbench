@@ -1,8 +1,5 @@
 import { APP_TITLE_TYPE } from "@/components/app-header-styles";
-import {
-  SettingsGroup,
-  SettingsSection,
-} from "@/components/appearance/settings-layout";
+import { SettingsGroup, SettingsSection } from "@/components/appearance/settings-layout";
 import { BackToLibrary } from "@/components/ui/back-to-library";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/hooks/use-auth";
@@ -59,21 +56,14 @@ function SessionItem({ session }: { session: SessionInfo }) {
             : "bg-foreground/[0.06] text-foreground/70",
         )}
       >
-        <SessionDeviceIcon
-          deviceType={session.deviceType}
-          className="size-[18px]"
-        />
+        <SessionDeviceIcon deviceType={session.deviceType} className="size-[18px]" />
       </div>
       <div className="min-w-0 flex-1">
         <h3 className="text-[15px] break-words text-foreground">{title}</h3>
         <div className="flex flex-wrap items-start justify-between gap-x-2">
-          <p className="text-[13px] break-words text-muted-foreground">
-            {subtitle}
-          </p>
+          <p className="text-[13px] break-words text-muted-foreground">{subtitle}</p>
           <p className="text-[13px] whitespace-nowrap text-muted-foreground">
-            {session.isCurrent
-              ? "Online"
-              : formatSessionTime(session.updatedAt)}
+            {session.isCurrent ? "Online" : formatSessionTime(session.updatedAt)}
           </p>
         </div>
       </div>
@@ -130,10 +120,7 @@ export function Devices() {
 
         {error && (
           <SettingsGroup>
-            <p
-              role="alert"
-              className="py-5 text-center text-sm text-foreground"
-            >
+            <p role="alert" className="py-5 text-center text-sm text-foreground">
               Couldn’t load your devices. Check your connection, then try again.
             </p>
           </SettingsGroup>

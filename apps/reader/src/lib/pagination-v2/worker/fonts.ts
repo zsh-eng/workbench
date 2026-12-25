@@ -76,9 +76,7 @@ function getBundledFontRules(): Map<string, ParsedFontFaceRule[]> {
   if (bundledFontRules) return bundledFontRules;
 
   bundledFontRules = new Map();
-  for (const [family, stylesheets] of Object.entries(
-    BUNDLED_FONT_STYLESHEETS,
-  )) {
+  for (const [family, stylesheets] of Object.entries(BUNDLED_FONT_STYLESHEETS)) {
     const rules: ParsedFontFaceRule[] = [];
     for (const cssText of stylesheets) {
       try {
@@ -103,10 +101,7 @@ export function parseFontFamilyList(fontFamilyList: string): string[] {
     .filter((name) => name.length > 0);
 }
 
-function loadBundledFamily(
-  family: string,
-  rules: readonly ParsedFontFaceRule[],
-): Promise<void> {
+function loadBundledFamily(family: string, rules: readonly ParsedFontFaceRule[]): Promise<void> {
   const existing = familyLoads.get(family);
   if (existing) return existing;
 
@@ -144,9 +139,7 @@ function loadBundledFamily(
  * no loading. Each family loads once per worker, so only the fonts in use
  * leave CacheStorage.
  */
-export function ensureBundledFontsReady(
-  fontFamilyLists: readonly string[],
-): Promise<void> {
+export function ensureBundledFontsReady(fontFamilyLists: readonly string[]): Promise<void> {
   const rulesByFamily = getBundledFontRules();
   const families = new Set(fontFamilyLists.flatMap(parseFontFamilyList));
   return Promise.all(

@@ -18,20 +18,12 @@ export async function holdDownload(page: Page) {
     const book = await db.table("books").toCollection().first();
     await db.table("files").delete(book.sourceFileId);
     await db.table("bookFiles").where("bookId").equals(book.id).delete();
-    await db
-      .table("bookMaterializations")
-      .where("bookId")
-      .equals(book.id)
-      .delete();
+    await db.table("bookMaterializations").where("bookId").equals(book.id).delete();
     return book.sourceFileId as string;
   }, DATABASE_MODULE);
   await page.route(`**/api/files/${sourceFileId}`, () => {});
   await page.reload();
   await page.getByRole("button", { name: "Sort and layout" }).click();
-  await page
-    .getByRole("menuitem", { name: "Download all for offline" })
-    .click();
-  await page
-    .locator('[data-activity-glyph="progress"]')
-    .waitFor({ timeout: 5_000 });
+  await page.getByRole("menuitem", { name: "Download all for offline" }).click();
+  await page.locator('[data-activity-glyph="progress"]').waitFor({ timeout: 5_000 });
 }

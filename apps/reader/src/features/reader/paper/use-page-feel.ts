@@ -19,8 +19,7 @@ import { useCallback, useEffect, useMemo, useLayoutEffect, useRef } from "react"
  */
 
 const SWITCH_SUPPORTED =
-  typeof HTMLInputElement !== "undefined" &&
-  "switch" in HTMLInputElement.prototype;
+  typeof HTMLInputElement !== "undefined" && "switch" in HTMLInputElement.prototype;
 
 function hapticTick(): void {
   if (typeof navigator.vibrate === "function") {
@@ -109,11 +108,7 @@ class PaperSound {
       const speed = Math.abs(offset - this.lastOffset) / elapsed;
       const level = Math.min(1, speed / 2200) ** 1.3;
       this.gain.gain.setTargetAtTime(level * 0.09, now, 0.03);
-      this.filter.frequency.setTargetAtTime(
-        1200 + Math.min(speed, 3200) * 1.1,
-        now,
-        0.05,
-      );
+      this.filter.frequency.setTargetAtTime(1200 + Math.min(speed, 3200) * 1.1, now, 0.05);
     }
     this.lastOffset = offset;
     this.lastTime = now;
@@ -162,15 +157,12 @@ export interface PageFeel {
   settled: () => void;
 }
 
-export function usePageFeel(options: {
-  haptics: boolean;
-  sound: boolean;
-}): PageFeel {
+export function usePageFeel(options: { haptics: boolean; sound: boolean }): PageFeel {
   const { sound } = options;
   const soundRef = useRef<PaperSound | null>(null);
   const settingsRef = useRef(options);
   useLayoutEffect(() => {
-  settingsRef.current = options;
+    settingsRef.current = options;
   });
 
   useEffect(() => {
@@ -198,8 +190,5 @@ export function usePageFeel(options: {
   }, []);
   const settled = useCallback(() => soundRef.current?.land(), []);
 
-  return useMemo(
-    () => ({ start, drag, release, settled }),
-    [drag, release, settled, start],
-  );
+  return useMemo(() => ({ start, drag, release, settled }), [drag, release, settled, start]);
 }

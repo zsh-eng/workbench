@@ -60,23 +60,27 @@ interface Draft {
 }
 
 function initialThreads(): Thread[] {
-  return EDGE_HIGHLIGHTS.filter((highlight) => highlight.chapter === TEXT_CHAPTER).flatMap((highlight) => {
-    const paragraph = WALDEN_CHAPTER.paragraphs.findIndex((text) => text.includes(highlight.text));
-    if (paragraph < 0) return [];
-    const start = WALDEN_CHAPTER.paragraphs[paragraph].indexOf(highlight.text);
-    return [
-      {
-        id: highlight.id,
-        paragraph,
-        start,
-        end: start + highlight.text.length,
-        color: highlight.color,
-        note: highlight.note ?? "",
-        daysAgo: highlight.daysAgo,
-        fresh: false,
-      },
-    ];
-  });
+  return EDGE_HIGHLIGHTS.filter((highlight) => highlight.chapter === TEXT_CHAPTER).flatMap(
+    (highlight) => {
+      const paragraph = WALDEN_CHAPTER.paragraphs.findIndex((text) =>
+        text.includes(highlight.text),
+      );
+      if (paragraph < 0) return [];
+      const start = WALDEN_CHAPTER.paragraphs[paragraph].indexOf(highlight.text);
+      return [
+        {
+          id: highlight.id,
+          paragraph,
+          start,
+          end: start + highlight.text.length,
+          color: highlight.color,
+          note: highlight.note ?? "",
+          daysAgo: highlight.daysAgo,
+          fresh: false,
+        },
+      ];
+    },
+  );
 }
 
 function threadText(thread: Pick<Thread, "paragraph" | "start" | "end">): string {
@@ -132,7 +136,9 @@ export function Threads() {
   const bodyHeight = Math.max(0, stage.height - headerHeight);
   const marginWidth = 252;
   const gutter = 76;
-  const textWidth = wide ? Math.min(600, Math.round(stage.width * 0.48)) : Math.max(0, stage.width - 40);
+  const textWidth = wide
+    ? Math.min(600, Math.round(stage.width * 0.48))
+    : Math.max(0, stage.width - 40);
   const textLeft = wide
     ? Math.max(48, Math.round((stage.width - (textWidth + gutter + marginWidth)) / 2) - 16)
     : 20;
@@ -142,7 +148,8 @@ export function Threads() {
 
   const visibleThreads = threads.filter((thread) => !hiddenInks.includes(thread.color));
   const ordered = [...visibleThreads].sort(
-    (a, b) => (anchors[a.id] ?? 0) - (anchors[b.id] ?? 0) || a.paragraph - b.paragraph || a.start - b.start,
+    (a, b) =>
+      (anchors[a.id] ?? 0) - (anchors[b.id] ?? 0) || a.paragraph - b.paragraph || a.start - b.start,
   );
 
   // Notes stack in reading order and never overlap.
@@ -187,7 +194,9 @@ export function Threads() {
   }, [measureAnchors, threads, textWidth]);
 
   const reportHeight = useCallback((id: string, height: number) => {
-    setHeights((current) => (Math.abs((current[id] ?? 0) - height) < 0.5 ? current : { ...current, [id]: height }));
+    setHeights((current) =>
+      Math.abs((current[id] ?? 0) - height) < 0.5 ? current : { ...current, [id]: height },
+    );
   }, []);
 
   const scrollToThread = (thread: Thread) => {
@@ -205,11 +214,19 @@ export function Threads() {
     const selection = window.getSelection();
     const content = contentRef.current;
     const scroller = scrollerRef.current;
-    if (!selection || selection.isCollapsed || !content || !scroller || selection.rangeCount === 0) {
+    if (
+      !selection ||
+      selection.isCollapsed ||
+      !content ||
+      !scroller ||
+      selection.rangeCount === 0
+    ) {
       return;
     }
     const range = selection.getRangeAt(0);
-    const startPara = (range.startContainer.parentElement ?? null)?.closest<HTMLElement>("[data-para]");
+    const startPara = (range.startContainer.parentElement ?? null)?.closest<HTMLElement>(
+      "[data-para]",
+    );
     const endPara = (range.endContainer.parentElement ?? null)?.closest<HTMLElement>("[data-para]");
     if (!startPara || startPara !== endPara || !content.contains(startPara)) return;
     const paragraph = Number(startPara.dataset.para);
@@ -223,7 +240,8 @@ export function Threads() {
     );
     if (overlaps) return;
     const rect = range.getClientRects()[0] ?? range.getBoundingClientRect();
-    const anchor = rect.top - scroller.getBoundingClientRect().top + scroller.scrollTop + rect.height / 2;
+    const anchor =
+      rect.top - scroller.getBoundingClientRect().top + scroller.scrollTop + rect.height / 2;
     setDraft({ paragraph, start, end, anchor });
     setEditingId(null);
   };
@@ -233,7 +251,16 @@ export function Threads() {
     const id = `t${Date.now()}`;
     setThreads((current) => [
       ...current,
-      { id, paragraph: draft.paragraph, start: draft.start, end: draft.end, color, note: "", daysAgo: 0, fresh: true },
+      {
+        id,
+        paragraph: draft.paragraph,
+        start: draft.start,
+        end: draft.end,
+        color,
+        note: "",
+        daysAgo: 0,
+        fresh: true,
+      },
     ]);
     setHiddenInks((current) => current.filter((ink) => ink !== color));
     setDraft(null);
@@ -244,7 +271,9 @@ export function Threads() {
   };
 
   const updateNote = (id: string, note: string) => {
-    setThreads((current) => current.map((thread) => (thread.id === id ? { ...thread, note } : thread)));
+    setThreads((current) =>
+      current.map((thread) => (thread.id === id ? { ...thread, note } : thread)),
+    );
   };
 
   const removeThread = (id: string) => {
@@ -272,7 +301,6 @@ export function Threads() {
   const sheetThread = threads.find((thread) => thread.id === sheetId) ?? null;
   const ready = stage.width > 0;
 
-
   return (
     <div
       ref={stageRef}
@@ -291,37 +319,40 @@ export function Threads() {
           </p>
         </div>
         <div className="flex items-center gap-4">
-        <p className="text-xs text-muted-foreground max-lg:hidden">
-          Select words to tie a thread · <Kbd>1</Kbd>–<Kbd>4</Kbd> for ink
-        </p>
-        <div role="group" aria-label="Show inks" className="flex items-center gap-1">
-          {INKS.map((ink) => {
-            const hidden = hiddenInks.includes(ink);
-            return (
-              <button
-                key={ink}
-                type="button"
-                aria-pressed={!hidden}
-                aria-label={`${INK_LABEL[ink]} threads`}
-                onClick={() =>
-                  setHiddenInks((current) =>
-                    hidden ? current.filter((value) => value !== ink) : [...current, ink],
-                  )
-                }
-                className={cn(
-                  "flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs outline-none transition-[opacity,background-color] hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring",
-                  hidden && "opacity-40",
-                )}
-              >
-                <span
-                  className="size-2.5 rounded-full transition-transform"
-                  style={{ background: inkColor(ink), transform: hidden ? "scale(0.6)" : undefined }}
-                />
-                <span className="xp-lnum text-muted-foreground">{counts[ink]}</span>
-              </button>
-            );
-          })}
-        </div>
+          <p className="text-xs text-muted-foreground max-lg:hidden">
+            Select words to tie a thread · <Kbd>1</Kbd>–<Kbd>4</Kbd> for ink
+          </p>
+          <div role="group" aria-label="Show inks" className="flex items-center gap-1">
+            {INKS.map((ink) => {
+              const hidden = hiddenInks.includes(ink);
+              return (
+                <button
+                  key={ink}
+                  type="button"
+                  aria-pressed={!hidden}
+                  aria-label={`${INK_LABEL[ink]} threads`}
+                  onClick={() =>
+                    setHiddenInks((current) =>
+                      hidden ? current.filter((value) => value !== ink) : [...current, ink],
+                    )
+                  }
+                  className={cn(
+                    "flex h-7 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs outline-none transition-[opacity,background-color] hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring",
+                    hidden && "opacity-40",
+                  )}
+                >
+                  <span
+                    className="size-2.5 rounded-full transition-transform"
+                    style={{
+                      background: inkColor(ink),
+                      transform: hidden ? "scale(0.6)" : undefined,
+                    }}
+                  />
+                  <span className="xp-lnum text-muted-foreground">{counts[ink]}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </header>
 
@@ -334,7 +365,12 @@ export function Threads() {
         <div
           ref={contentRef}
           className="relative"
-          style={{ marginLeft: textLeft, width: textWidth, paddingTop: 56, paddingBottom: bodyHeight * 0.6 }}
+          style={{
+            marginLeft: textLeft,
+            width: textWidth,
+            paddingTop: 56,
+            paddingBottom: bodyHeight * 0.6,
+          }}
           onPointerUp={() => window.setTimeout(readSelection, 0)}
         >
           <div className="mb-10 md:mb-14">
@@ -344,11 +380,17 @@ export function Threads() {
             <h2 className="xp-serif mt-4 text-[2rem] leading-[1.05] tracking-[-0.015em] text-balance italic md:text-[2.75rem]">
               {WALDEN_CHAPTER.title}
             </h2>
-            <p className="xp-smcp mt-4 text-xs text-muted-foreground">Walden · Henry David Thoreau</p>
+            <p className="xp-smcp mt-4 text-xs text-muted-foreground">
+              Walden · Henry David Thoreau
+            </p>
           </div>
           <div className="xp-book-text text-[18px] leading-[1.7] md:text-[20px]">
             {WALDEN_CHAPTER.paragraphs.map((text, paragraph) => (
-              <p key={paragraph} data-para={paragraph} className={paragraph === 0 ? "xp-opening" : undefined}>
+              <p
+                key={paragraph}
+                data-para={paragraph}
+                className={paragraph === 0 ? "xp-opening" : undefined}
+              >
                 <ThreadedParagraph
                   text={text}
                   threads={visibleThreads.filter((thread) => thread.paragraph === paragraph)}
@@ -379,44 +421,51 @@ export function Threads() {
       </div>
 
       {ready && wide && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden" style={{ top: headerHeight }}>
+        <div
+          className="pointer-events-none absolute inset-x-0 bottom-0 overflow-hidden"
+          style={{ top: headerHeight }}
+        >
           <div
             aria-hidden="true"
             className="absolute inset-y-0 w-px bg-foreground/[0.07]"
             style={{ left: marginX - 10 }}
           />
           <AnimatePresence>
-            {ordered.filter(thread => layoutY[thread.id] !== undefined && anchors[thread.id] !== undefined).map((thread, index) => {
-              const top = layoutY[thread.id];
-              const anchor = anchors[thread.id];
-              if (top === undefined || anchor === undefined) return null;
+            {ordered
+              .filter(
+                (thread) => layoutY[thread.id] !== undefined && anchors[thread.id] !== undefined,
+              )
+              .map((thread, index) => {
+                const top = layoutY[thread.id];
+                const anchor = anchors[thread.id];
+                if (top === undefined || anchor === undefined) return null;
 
-              return (
-                <ThreadNote
-                  key={thread.id}
-                  thread={thread}
-                  index={index}
-                  anchor={anchor}
-                  top={top}
-                  scrollY={scrollY}
-                  knotX={knotX}
-                  marginX={marginX}
-                  width={marginWidth}
-                  height={bodyHeight}
-                  hoveredId={hoveredId}
-                  editing={editingId === thread.id}
-                  reducedMotion={reducedMotion}
-                  onHover={setHoveredId}
-                  onHeight={reportHeight}
-                  onOpen={() => scrollToThread(thread)}
-                  onEdit={() => setEditingId(thread.id)}
-                  onNote={(note) => updateNote(thread.id, note)}
-                  onDone={() => setEditingId(null)}
-                  onRemove={() => removeThread(thread.id)}
-                  onWheel={(deltaY) => scrollerRef.current?.scrollBy({ top: deltaY })}
-                />
-              );
-            })}
+                return (
+                  <ThreadNote
+                    key={thread.id}
+                    thread={thread}
+                    index={index}
+                    anchor={anchor}
+                    top={top}
+                    scrollY={scrollY}
+                    knotX={knotX}
+                    marginX={marginX}
+                    width={marginWidth}
+                    height={bodyHeight}
+                    hoveredId={hoveredId}
+                    editing={editingId === thread.id}
+                    reducedMotion={reducedMotion}
+                    onHover={setHoveredId}
+                    onHeight={reportHeight}
+                    onOpen={() => scrollToThread(thread)}
+                    onEdit={() => setEditingId(thread.id)}
+                    onNote={(note) => updateNote(thread.id, note)}
+                    onDone={() => setEditingId(null)}
+                    onRemove={() => removeThread(thread.id)}
+                    onWheel={(deltaY) => scrollerRef.current?.scrollBy({ top: deltaY })}
+                  />
+                );
+              })}
           </AnimatePresence>
           <AnimatePresence>
             {draft && (
@@ -461,7 +510,6 @@ export function Threads() {
           )}
         </AnimatePresence>
       )}
-
     </div>
   );
 }
@@ -507,11 +555,14 @@ function ThreadedParagraph({
           onPointerLeave={() => onHover(null)}
           onClick={() => onOpen(thread.id)}
           className="xp-ink cursor-pointer"
-          style={{
-            "--xp-ink": inkWash(thread.color),
-            opacity: hoveredId && hoveredId !== thread.id ? 0.55 : 1,
-            transition: "opacity 0.25s ease, background-size 0.75s cubic-bezier(0.65,0,0.35,1), background-position 0.25s ease",
-          } as CSSProperties}
+          style={
+            {
+              "--xp-ink": inkWash(thread.color),
+              opacity: hoveredId && hoveredId !== thread.id ? 0.55 : 1,
+              transition:
+                "opacity 0.25s ease, background-size 0.75s cubic-bezier(0.65,0,0.35,1), background-position 0.25s ease",
+            } as CSSProperties
+          }
         >
           {content}
         </mark>,
@@ -624,7 +675,11 @@ function ThreadNote({
           animate={{ pathLength: 1, opacity: active ? 1 : 0.55, strokeWidth: active ? 1.6 : 1 }}
           exit={{ pathLength: 0, opacity: 0, transition: { duration: 0.35, ease: EASE_OUT } }}
           transition={{
-            pathLength: { duration: 0.8, delay: thread.fresh ? 0.15 : 0.35 + index * 0.08, ease: EASE_OUT },
+            pathLength: {
+              duration: 0.8,
+              delay: thread.fresh ? 0.15 : 0.35 + index * 0.08,
+              ease: EASE_OUT,
+            },
             opacity: { duration: 0.3 },
             strokeWidth: { duration: 0.2 },
           }}
@@ -682,7 +737,8 @@ function ThreadNote({
           className={cn(
             "group relative -mx-3 -my-2 rounded-xl px-3 py-2 transition-colors duration-200",
             active && !editing && "bg-foreground/[0.04]",
-            editing && "bg-card shadow-[0_12px_32px_-16px_rgb(0_0_0/0.35)] ring-1 ring-foreground/10",
+            editing &&
+              "bg-card shadow-[0_12px_32px_-16px_rgb(0_0_0/0.35)] ring-1 ring-foreground/10",
           )}
         >
           {editing ? (
@@ -717,10 +773,18 @@ function ThreadNote({
             {!editing && (
               <span className="flex gap-2 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                 <span aria-hidden="true">·</span>
-                <button type="button" onClick={onEdit} className="xp-smcp cursor-pointer hover:text-foreground">
+                <button
+                  type="button"
+                  onClick={onEdit}
+                  className="xp-smcp cursor-pointer hover:text-foreground"
+                >
                   {thread.note ? "Edit" : "Add note"}
                 </button>
-                <button type="button" onClick={onRemove} className="xp-smcp cursor-pointer hover:text-foreground">
+                <button
+                  type="button"
+                  onClick={onRemove}
+                  className="xp-smcp cursor-pointer hover:text-foreground"
+                >
                   Cut
                 </button>
               </span>
@@ -798,7 +862,12 @@ function DraftNote({
 
   return (
     <>
-      <svg aria-hidden="true" className="absolute inset-0 overflow-visible" width="100%" height={height}>
+      <svg
+        aria-hidden="true"
+        className="absolute inset-0 overflow-visible"
+        width="100%"
+        height={height}
+      >
         <motion.path
           d={d}
           fill="none"
@@ -840,7 +909,12 @@ function InkChooser({
 }) {
   return (
     <div>
-      <p className={cn("xp-serif line-clamp-2 text-muted-foreground italic", compact ? "text-[14px] leading-[1.35]" : "text-base")}>
+      <p
+        className={cn(
+          "xp-serif line-clamp-2 text-muted-foreground italic",
+          compact ? "text-[14px] leading-[1.35]" : "text-base",
+        )}
+      >
         “{threadText(draft)}”
       </p>
       <div className="mt-2.5 flex items-center justify-between">
@@ -861,7 +935,11 @@ function InkChooser({
             />
           ))}
         </div>
-        <button type="button" onClick={onCancel} className="xp-smcp cursor-pointer text-[11px] text-muted-foreground hover:text-foreground">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="xp-smcp cursor-pointer text-[11px] text-muted-foreground hover:text-foreground"
+        >
           Cancel
         </button>
       </div>
@@ -883,8 +961,13 @@ function SheetNote({
   return (
     <div>
       <div className="flex items-start gap-3">
-        <span className="mt-1.5 size-2.5 shrink-0 rounded-full" style={{ background: inkColor(thread.color) }} />
-        <p className="xp-serif text-[15px] leading-snug text-muted-foreground">“{threadText(thread)}”</p>
+        <span
+          className="mt-1.5 size-2.5 shrink-0 rounded-full"
+          style={{ background: inkColor(thread.color) }}
+        />
+        <p className="xp-serif text-[15px] leading-snug text-muted-foreground">
+          “{threadText(thread)}”
+        </p>
       </div>
       <div className="mt-3 border-t border-foreground/10 pt-3">
         <NoteEditor

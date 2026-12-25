@@ -33,10 +33,7 @@ The worker downloads the update. The app chooses when to switch with
 ## Jobs
 
 ```ts
-import {
-  createActivityManager,
-  JobError,
-} from "@workbench/background-activity";
+import { createActivityManager, JobError } from "@workbench/background-activity";
 
 const activity = createActivityManager({
   kinds: {
@@ -102,10 +99,7 @@ confirms for 1.5 s when done, if it showed. App work stays quiet unless it
 sets `attention`. A failure stays until it is retried or dismissed.
 
 ```tsx
-import {
-  useActivitySummary,
-  useJob,
-} from "@workbench/background-activity/react";
+import { useActivitySummary, useJob } from "@workbench/background-activity/react";
 
 const job = useJob(activity, `book:${book.id}`); // a cover that fills
 const summary = useActivitySummary(activity); // a glyph and its sheet

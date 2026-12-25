@@ -16,9 +16,7 @@ it("disables duplicate saves and keeps an unsuccessful save available to retry o
     onConfirm: vi.fn(),
     onDismiss: vi.fn(),
   };
-  const view = render(
-    createElement(ReaderChromeAccessory, { kind: "reading", prompt }),
-  );
+  const view = render(createElement(ReaderChromeAccessory, { kind: "reading", prompt }));
   const action = view.getByRole("button", {
     name: "Mark as reading",
   }) as HTMLButtonElement;
@@ -36,13 +34,9 @@ it("disables duplicate saves and keeps an unsuccessful save available to retry o
     }),
   );
   expect(action.disabled).toBe(false);
-  expect(action.getAttribute("aria-describedby")?.split(" ")).toContain(
-    view.getByRole("alert").id,
-  );
+  expect(action.getAttribute("aria-describedby")?.split(" ")).toContain(view.getByRole("alert").id);
   fireEvent.click(action);
   expect(prompt.onConfirm).toHaveBeenCalledOnce();
-  fireEvent.click(
-    view.getByRole("button", { name: "Dismiss reading status prompt" }),
-  );
+  fireEvent.click(view.getByRole("button", { name: "Dismiss reading status prompt" }));
   expect(prompt.onDismiss).toHaveBeenCalledOnce();
 });

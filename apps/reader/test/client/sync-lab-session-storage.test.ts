@@ -10,8 +10,7 @@ import { resetIndexedDB } from "../setup/indexeddb";
 const CURRENT = "11111111-1111-4111-8111-111111111111";
 const ACTIVE = "22222222-2222-4222-8222-222222222222";
 const ABANDONED = "33333333-3333-4333-8333-333333333333";
-const database = (session: string, client = "client") =>
-  `sync-lab-${session}-lab-${client}`;
+const database = (session: string, client = "client") => `sync-lab-${session}-lab-${client}`;
 const leases: LabSessionLease[] = [];
 let originalLocks: PropertyDescriptor | undefined;
 
@@ -90,13 +89,9 @@ describe("abandoned Sync Lab database cleanup", () => {
     const lease = await acquireLabSession(ACTIVE);
     leases.push(lease);
     await expect(acquireLabSession(ACTIVE)).rejects.toThrow("already active");
-    expect((await cleanupAbandonedLabDatabases(CURRENT)).deletedDatabases).toBe(
-      0,
-    );
+    expect((await cleanupAbandonedLabDatabases(CURRENT)).deletedDatabases).toBe(0);
     await lease.release();
-    expect((await cleanupAbandonedLabDatabases(CURRENT)).deletedDatabases).toBe(
-      1,
-    );
+    expect((await cleanupAbandonedLabDatabases(CURRENT)).deletedDatabases).toBe(1);
   });
 
   it("holds the session lock for the entire database deletion", async () => {
@@ -116,9 +111,7 @@ describe("abandoned Sync Lab database cleanup", () => {
     });
     const cleanup = cleanupAbandonedLabDatabases(CURRENT);
     await deleting;
-    await expect(acquireLabSession(ABANDONED)).rejects.toThrow(
-      "already active",
-    );
+    await expect(acquireLabSession(ABANDONED)).rejects.toThrow("already active");
     releaseDelete();
     expect((await cleanup).deletedDatabases).toBe(1);
     leases.push(await acquireLabSession(ABANDONED));

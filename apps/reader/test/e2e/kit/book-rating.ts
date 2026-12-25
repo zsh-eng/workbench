@@ -4,8 +4,7 @@ import { touchAndHold } from "../helpers/library-books";
 /** Run with kit/highlight-books.ts and a phone viewport. */
 export default async function bookRating({ page }: { page: Page }) {
   const pause = () => page.waitForTimeout(850);
-  const button = (name: string) =>
-    page.getByRole("button", { name, exact: true });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
   if (
     await page.evaluate(
       () =>
@@ -16,17 +15,11 @@ export default async function bookRating({ page }: { page: Page }) {
     await button("Account").tap();
     await page.getByRole("menuitemradio", { name: "Dark", exact: true }).tap();
     await pause();
-    if (
-      await page
-        .getByRole("menuitemradio", { name: "Dark", exact: true })
-        .isVisible()
-    ) {
+    if (await page.getByRole("menuitemradio", { name: "Dark", exact: true }).isVisible()) {
       await page.touchscreen.tap(22, 410);
     }
   }
-  const walden = page
-    .getByRole("link", { name: "Open Walden", exact: true })
-    .first();
+  const walden = page.getByRole("link", { name: "Open Walden", exact: true }).first();
   const hold = async () => {
     const cover = walden.locator("[data-lift-preview]");
     await cover.waitFor();
@@ -35,9 +28,7 @@ export default async function bookRating({ page }: { page: Page }) {
     await pause();
   };
   await hold();
-  await page
-    .getByRole("menuitemradio", { name: "Finished", exact: true })
-    .tap();
+  await page.getByRole("menuitemradio", { name: "Finished", exact: true }).tap();
   await pause();
   await button("4 stars").tap();
   await pause();

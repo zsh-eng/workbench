@@ -25,13 +25,7 @@ export function ProgressRing({
     >
       <svg viewBox="0 0 24 24">
         <circle className="ba-ring-track" cx="12" cy="12" r="10" />
-        <circle
-          className="ba-ring-fill"
-          cx="12"
-          cy="12"
-          r="10"
-          pathLength={1}
-        />
+        <circle className="ba-ring-fill" cx="12" cy="12" r="10" pathLength={1} />
       </svg>
     </span>
   );

@@ -12,11 +12,7 @@
  * @param targetOffset - The offset within the target node
  * @returns The character offset in the text-only content
  */
-export function getTextOffset(
-  container: Node,
-  targetNode: Node,
-  targetOffset: number,
-): number {
+export function getTextOffset(container: Node, targetNode: Node, targetOffset: number): number {
   const range = document.createRange();
   range.selectNodeContents(container);
   range.setEnd(targetNode, targetOffset);
@@ -41,11 +37,7 @@ export function findRangeByTextOffset(
   const range = document.createRange();
   let currentOffset = 0;
 
-  const walker = document.createTreeWalker(
-    container,
-    NodeFilter.SHOW_TEXT,
-    null,
-  );
+  const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null);
 
   let startNode: Node | null = null;
   let startNodeOffset = 0;
@@ -103,8 +95,5 @@ export function verifyRangeText(range: Range, expectedText: string): boolean {
   const expected = expectedText.trim();
 
   // Allow minor whitespace differences
-  return (
-    rangeText === expected ||
-    rangeText.replace(/\s+/g, " ") === expected.replace(/\s+/g, " ")
-  );
+  return rangeText === expected || rangeText.replace(/\s+/g, " ") === expected.replace(/\s+/g, " ");
 }

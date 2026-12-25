@@ -123,9 +123,7 @@ function unitFold(code: number): number {
  */
 export function foldText(
   source: string,
-  parts: readonly { start: number; end: number }[] = [
-    { start: 0, end: source.length },
-  ],
+  parts: readonly { start: number; end: number }[] = [{ start: 0, end: source.length }],
 ): FoldedText {
   // Typed buffers keep folding a whole book fast.
   let codes = new Uint16Array(source.length + parts.length + 16);
@@ -272,9 +270,7 @@ export interface ChapterBlockRange {
 }
 
 /** The chapter's blocks in reading order, each up to the next one. */
-export function chapterBlockRanges(
-  chapter: SearchChapterText,
-): ChapterBlockRange[] {
+export function chapterBlockRanges(chapter: SearchChapterText): ChapterBlockRange[] {
   const starts = [...chapter.blockStarts].sort((a, b) => a[1] - b[1]);
   return starts.map(([blockId, start], index) => ({
     blockId,
@@ -306,17 +302,12 @@ export function buildSnippet(
   match: TextMatch,
 ): SearchSnippet {
   let before = collapse(
-    fullText.slice(
-      Math.max(block.start, match.start - SNIPPET_BEFORE),
-      match.start,
-    ),
+    fullText.slice(Math.max(block.start, match.start - SNIPPET_BEFORE), match.start),
   );
   if (match.start - SNIPPET_BEFORE > block.start) {
     before = `…${before.replace(/^\S*\s/, "")}`;
   } else before = before.trimStart();
-  let after = collapse(
-    fullText.slice(match.end, Math.min(block.end, match.end + SNIPPET_AFTER)),
-  );
+  let after = collapse(fullText.slice(match.end, Math.min(block.end, match.end + SNIPPET_AFTER)));
   if (match.end + SNIPPET_AFTER < block.end) {
     after = `${after.replace(/\s\S*$/, "")}…`;
   } else after = after.trimEnd();
@@ -350,9 +341,7 @@ export class ChapterSearchText {
   get folded(): FoldedText {
     this.foldedText ??= foldText(
       this.chapter.fullText,
-      this.blocks.length
-        ? this.blocks
-        : [{ start: 0, end: this.chapter.fullText.length }],
+      this.blocks.length ? this.blocks : [{ start: 0, end: this.chapter.fullText.length }],
     );
     return this.foldedText;
   }

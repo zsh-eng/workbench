@@ -4,10 +4,7 @@ import { Monitor, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ReaderFooter } from "../footer/ReaderFooter";
 import type { ChapterEntry } from "../types";
-import type {
-  PlaygroundAction,
-  PlaygroundSession,
-} from "./jump-history-playground";
+import type { PlaygroundAction, PlaygroundSession } from "./jump-history-playground";
 import { ReaderHistoryStrip } from "../footer/ReaderHistoryStrip";
 
 const TOTAL = 1200;
@@ -124,8 +121,8 @@ export function ReaderHistoryFooterPreview({
             A reading detour
           </p>
           <p className="mt-4 font-serif text-lg leading-relaxed text-foreground">
-            A passage sends you elsewhere in the book. Your earlier place stays
-            in the trail, ready for you to return.
+            A passage sends you elsewhere in the book. Your earlier place stays in the trail, ready
+            for you to return.
           </p>
           <div className="mt-4 flex justify-center gap-2">
             <Button
@@ -165,11 +162,7 @@ export function ReaderHistoryFooterPreview({
                 {item.title}
               </Button>
             ))}
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => setContentsOpen(false)}
-            >
+            <Button size="sm" variant="ghost" onClick={() => setContentsOpen(false)}>
               Close contents
             </Button>
           </div>
@@ -189,9 +182,7 @@ export function ReaderHistoryFooterPreview({
           onScrubPreview={(target) => visit("preview", target)}
           onScrubCommit={(target) => visit("scrubber", target)}
           onGoToChapter={(target) => visit("chapter", STARTS[target])}
-          onPrevChapter={() =>
-            visit("chapter", STARTS[Math.max(0, chapter - 1)])
-          }
+          onPrevChapter={() => visit("chapter", STARTS[Math.max(0, chapter - 1)])}
           onOpenContents={() => setContentsOpen((open) => !open)}
           pageIndicator={
             <ReaderHistoryStrip
@@ -201,14 +192,9 @@ export function ReaderHistoryFooterPreview({
               total={TOTAL}
               expanded={expanded}
               animate={animate}
-              onSelect={(targetIndex, motion) =>
-                onAction({ type: "history", targetIndex }, motion)
-              }
+              onSelect={(targetIndex, motion) => onAction({ type: "history", targetIndex }, motion)}
               onExpandedChange={(show, motion) =>
-                onAction(
-                  { type: show ? "show-history" : "hide-history" },
-                  motion,
-                )
+                onAction({ type: show ? "show-history" : "hide-history" }, motion)
               }
             />
           }
@@ -225,21 +211,14 @@ export function ReaderHistoryFooterPreview({
         <Button
           size="sm"
           variant="ghost"
-          onClick={() =>
-            onAction({ type: expanded ? "hide-history" : "show-history" })
-          }
+          onClick={() => onAction({ type: expanded ? "hide-history" : "show-history" })}
         >
           {expanded ? "Quiet mode" : "Show history"}
         </Button>
       </div>
       <div className="mt-3 flex items-center justify-between gap-3 border-t border-border px-4 pt-3 sm:px-0">
         <span className="text-xs text-muted-foreground">{nextActionLabel}</span>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!canStep}
-          onClick={onStep}
-        >
+        <Button size="sm" variant="outline" disabled={!canStep} onClick={onStep}>
           Next example step
         </Button>
       </div>

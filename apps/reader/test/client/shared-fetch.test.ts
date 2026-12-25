@@ -31,9 +31,7 @@ it("sends the bound sync scope with file requests instead of asking before each"
       });
     }),
   );
-  const files = ["1", "2", "3"].map(
-    (n) => `/api/files/xxh64:000000000000000${n}`,
-  );
+  const files = ["1", "2", "3"].map((n) => `/api/files/xxh64:000000000000000${n}`);
 
   // Signed out: the refusal is the caller's answer, and is not remembered.
   const first = await import("@/lib/shared-fetch");
@@ -51,6 +49,5 @@ it("sends the bound sync scope with file requests instead of asking before each"
       path.replace("/api", ""),
     ),
   );
-  for (const request of requests.slice(2))
-    expect(request.scope).toBe(JSON.stringify(scope));
+  for (const request of requests.slice(2)) expect(request.scope).toBe(JSON.stringify(scope));
 });

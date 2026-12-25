@@ -57,17 +57,14 @@ export function animateMessageSend(
   }
 
   const target = element.getBoundingClientRect();
-  const scaleX =
-    element.offsetWidth > 0 ? target.width / element.offsetWidth : 1;
-  const scaleY =
-    element.offsetHeight > 0 ? target.height / element.offsetHeight : 1;
+  const scaleX = element.offsetWidth > 0 ? target.width / element.offsetWidth : 1;
+  const scaleY = element.offsetHeight > 0 ? target.height / element.offsetHeight : 1;
 
   // Clamp travel distance so sending while scrolled far up still feels tight,
   // subtracting `parentOffsetY` when `animateStreamInsert` lifts the list too.
   const parentOffsetY = options.parentOffsetY ?? 0;
   const rawDx = (origin.rect.left - target.left) / (scaleX || 1);
-  const rawDy =
-    (origin.rect.bottom - target.bottom) / (scaleY || 1) - parentOffsetY;
+  const rawDy = (origin.rect.bottom - target.bottom) / (scaleY || 1) - parentOffsetY;
   const dx = Math.max(-180, Math.min(180, rawDx));
   const dy = Math.max(-80, Math.min(220, rawDy));
 
@@ -75,13 +72,9 @@ export function animateMessageSend(
     0.34,
     Math.min(
       0.46,
-      settleTime(
-        SPRINGS.sendVertical,
-        Math.max(40, Math.abs(dy + parentOffsetY)),
-        {
-          threshold: 0.4,
-        },
-      ),
+      settleTime(SPRINGS.sendVertical, Math.max(40, Math.abs(dy + parentOffsetY)), {
+        threshold: 0.4,
+      }),
     ),
   );
   // Telegram's horizontal spring settles 2x faster than vertical.
@@ -98,10 +91,7 @@ export function animateMessageSend(
     const xDisp =
       i === steps || t >= horizontalSec
         ? 0
-        : springDisplacement(
-            SPRINGS.sendHorizontal,
-            xT * (verticalSec / horizontalSec),
-          );
+        : springDisplacement(SPRINGS.sendHorizontal, xT * (verticalSec / horizontalSec));
 
     const curX = dx * xDisp;
     const curY = dy * yDisp;
@@ -159,10 +149,7 @@ export function animateStreamInsert(
   const keyframes: Keyframe[] = [];
   for (let i = 0; i <= steps; i++) {
     const p = i / steps;
-    const disp =
-      i === steps
-        ? 0
-        : springDisplacement(SPRINGS.sendVertical, p * verticalSec);
+    const disp = i === steps ? 0 : springDisplacement(SPRINGS.sendVertical, p * verticalSec);
     keyframes.push({
       offset: p,
       transform: `translate3d(0, ${(dy * disp).toFixed(2)}px, 0)`,
@@ -233,7 +220,7 @@ export function useStickyHeader({
   const idleTimerRef = useRef<number>(0);
   const callbacksRef = useRef({ getTopComp, resolveVirtualized, virtualized });
   useLayoutEffect(() => {
-  callbacksRef.current = { getTopComp, resolveVirtualized, virtualized };
+    callbacksRef.current = { getTopComp, resolveVirtualized, virtualized };
   });
 
   useLayoutEffect(() => {
@@ -244,9 +231,7 @@ export function useStickyHeader({
     const container = listContainerRef.current;
     if (!container) return;
     const capture = () => {
-      const nodes = container.querySelectorAll<HTMLElement>(
-        "[data-inline-header]",
-      );
+      const nodes = container.querySelectorAll<HTMLElement>("[data-inline-header]");
       const next: StickyHeaderItem[] = [];
       for (const node of nodes) {
         next.push({
@@ -341,8 +326,7 @@ export function useStickyHeader({
           nextHeaderY = headers[activeIdx + 1]!.top;
         }
       } else {
-        const resolved =
-          callbacksRef.current.resolveVirtualized?.(stickyTrackY);
+        const resolved = callbacksRef.current.resolveVirtualized?.(stickyTrackY);
         if (!resolved) {
           wrap.style.opacity = "0";
           return;
@@ -365,22 +349,16 @@ export function useStickyHeader({
         nextHeaderY !== null && nextHeaderY - stickyTrackY < pillSpan
           ? nextHeaderY - stickyTrackY - pillSpan
           : 0;
-      wrap.style.transform =
-        pushOffset < -0.5 ? `translate3d(0, ${pushOffset}px, 0)` : "";
+      wrap.style.transform = pushOffset < -0.5 ? `translate3d(0, ${pushOffset}px, 0)` : "";
 
       const shouldShow = flashingRef.current && !inlineHeaderVisible;
-      wrap.style.transition = shouldShow
-        ? "opacity 220ms ease-out"
-        : "opacity 280ms ease-in";
+      wrap.style.transition = shouldShow ? "opacity 220ms ease-out" : "opacity 280ms ease-in";
       wrap.style.opacity = shouldShow ? "1" : "0";
     },
     [scrollerRef, wrapRef, textRef, idleFadeMs],
   );
 
-  return useMemo(
-    () => ({ sync, hide, resetInstant }),
-    [sync, hide, resetInstant],
-  );
+  return useMemo(() => ({ sync, hide, resetInstant }), [sync, hide, resetInstant]);
 }
 
 export interface SwipeActionOptions {
@@ -425,20 +403,17 @@ export function useSwipeAction({
   } | null>(null);
   const callbacksRef = useRef({ onTrigger, onThreshold });
   useLayoutEffect(() => {
-  callbacksRef.current = { onTrigger, onThreshold };
+    callbacksRef.current = { onTrigger, onThreshold };
   });
 
   useEffect(() => () => window.clearTimeout(resetTimerRef.current), []);
 
-  const onClickCapture = useCallback(
-    (event: ReactPointerEvent | React.MouseEvent) => {
-      if (performance.now() < suppressClickUntilRef.current) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    },
-    [],
-  );
+  const onClickCapture = useCallback((event: ReactPointerEvent | React.MouseEvent) => {
+    if (performance.now() < suppressClickUntilRef.current) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }, []);
 
   const onPointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
@@ -483,15 +458,15 @@ export function useSwipeAction({
       const damped = -Math.min(58, pull * 0.62);
       const target = targetRef.current;
       if (target) {
-        target.style.setProperty("transition","");
-        target.style.setProperty("transform",`translate3d(${damped}px, 0, 0)`);
+        target.style.setProperty("transition", "");
+        target.style.setProperty("transform", `translate3d(${damped}px, 0, 0)`);
       }
       const badge = badgeRef?.current;
       if (badge) {
         const progress = Math.min(1, Math.max(0, -damped / 44));
-        badge.style.setProperty("transition","");
-        badge.style.setProperty("opacity",String(progress));
-        badge.style.setProperty("transform",`translateY(-50%) scale(${0.55 + progress * 0.45})`);
+        badge.style.setProperty("transition", "");
+        badge.style.setProperty("opacity", String(progress));
+        badge.style.setProperty("transform", `translateY(-50%) scale(${0.55 + progress * 0.45})`);
       }
       if (!state.triggered && damped <= -40) {
         state.triggered = true;
@@ -512,16 +487,19 @@ export function useSwipeAction({
       const target = targetRef.current;
       const badge = badgeRef?.current;
       if (badge) {
-        badge.style.setProperty("transition","opacity 180ms ease-out, transform 200ms cubic-bezier(0.32, 0.72, 0, 1)");
-        badge.style.setProperty("opacity","0");
-        badge.style.setProperty("transform","translateY(-50%) scale(0.55)");
+        badge.style.setProperty(
+          "transition",
+          "opacity 180ms ease-out, transform 200ms cubic-bezier(0.32, 0.72, 0, 1)",
+        );
+        badge.style.setProperty("opacity", "0");
+        badge.style.setProperty("transform", "translateY(-50%) scale(0.55)");
       }
       if (target) {
-        target.style.setProperty("transition","transform 240ms cubic-bezier(0.32, 0.72, 0, 1)");
-        target.style.setProperty("transform","");
+        target.style.setProperty("transition", "transform 240ms cubic-bezier(0.32, 0.72, 0, 1)");
+        target.style.setProperty("transform", "");
         window.clearTimeout(resetTimerRef.current);
         resetTimerRef.current = window.setTimeout(() => {
-          if (targetRef.current) targetRef.current.style.setProperty("transition","");
+          if (targetRef.current) targetRef.current.style.setProperty("transition", "");
           setSwiping(false);
         }, 250);
       } else {
@@ -599,13 +577,13 @@ export function useSwipeBack({
     onCancel,
   });
   useLayoutEffect(() => {
-  callbacksRef.current = {
-    onLock,
-    onProgress,
-    getProgress,
-    onDismiss,
-    onCancel,
-  };
+    callbacksRef.current = {
+      onLock,
+      onProgress,
+      getProgress,
+      onDismiss,
+      onCancel,
+    };
   });
 
   const onEdgePointerDown = useCallback(

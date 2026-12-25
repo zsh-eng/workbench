@@ -13,14 +13,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const COMMIT = "3e96f6263e222aa08e9381c207f58508f90e5f2c";
@@ -32,9 +25,7 @@ const patch = join(root, "upstream/pierre-words.patch");
 const out = join(root, "words-wasm.ts");
 const clone = process.argv[2] ? resolve(process.argv[2]) : "";
 if (!clone || !existsSync(join(clone, "packages/words/scripts/build.ts"))) {
-  console.error(
-    "Usage: bun scripts/build.ts <a clone of pierrecomputer/pierre>",
-  );
+  console.error("Usage: bun scripts/build.ts <a clone of pierrecomputer/pierre>");
   process.exit(1);
 }
 const run = (command: string, args: string[], cwd = clone) =>
@@ -45,8 +36,7 @@ const run = (command: string, args: string[], cwd = clone) =>
   }).trim();
 
 const head = run("git", ["rev-parse", "HEAD"]);
-if (head !== COMMIT)
-  throw new Error(`Check out ${COMMIT} first: the clone is at ${head}.`);
+if (head !== COMMIT) throw new Error(`Check out ${COMMIT} first: the clone is at ${head}.`);
 // A clone that a run patched already keeps its patch.
 try {
   execFileSync("git", ["apply", "--reverse", "--check", patch], {
@@ -62,23 +52,14 @@ try {
 const tools = join(clone, ".words-build");
 mkdirSync(tools, { recursive: true });
 writeFileSync(join(tools, "package.json"), '{ "private": true }\n');
-run(
-  "npm",
-  ["install", "--no-audit", "--no-fund", "--no-save", ...TOOLS],
-  tools,
-);
+run("npm", ["install", "--no-audit", "--no-fund", "--no-save", ...TOOLS], tools);
 mkdirSync(join(tools, "node_modules/@pierre"), { recursive: true });
 rmSync(join(tools, "node_modules/@pierre/wat-tools"), { force: true });
-symlinkSync(
-  join(clone, "packages/wat-tools"),
-  join(tools, "node_modules/@pierre/wat-tools"),
-);
+symlinkSync(join(clone, "packages/wat-tools"), join(tools, "node_modules/@pierre/wat-tools"));
 if (!existsSync(join(clone, "node_modules")))
   symlinkSync(join(tools, "node_modules"), join(clone, "node_modules"));
 
-console.log(
-  run(process.execPath, ["scripts/build.ts"], join(clone, "packages/words")),
-);
+console.log(run(process.execPath, ["scripts/build.ts"], join(clone, "packages/words")));
 const wasm = readFileSync(join(clone, "packages/words/dist/words.wasm"));
 const hash = createHash("sha256").update(wasm).digest("hex");
 writeFileSync(
@@ -87,6 +68,4 @@ writeFileSync(
     `// file; upstream/PIERRE-WORDS.md says what it holds. SHA-256 ${hash}\n` +
     `export default "${wasm.toString("base64")}";\n`,
 );
-console.log(
-  `Wrote ${out}: ${wasm.length} bytes of WebAssembly, SHA-256 ${hash}.`,
-);
+console.log(`Wrote ${out}: ${wasm.length} bytes of WebAssembly, SHA-256 ${hash}.`);

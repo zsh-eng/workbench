@@ -60,9 +60,7 @@ export interface ResolvedSelectionRange {
 const blockRangesCache = new WeakMap<ChapterCanonicalText, TextBlockRange[]>();
 
 /** The chapter's blocks in canonical order; each ends where the next starts. */
-export function canonicalBlockRanges(
-  text: ChapterCanonicalText,
-): TextBlockRange[] {
+export function canonicalBlockRanges(text: ChapterCanonicalText): TextBlockRange[] {
   let ranges = blockRangesCache.get(text);
   if (!ranges) {
     const starts = [...text.blockStarts].sort((a, b) => a[1] - b[1]);
@@ -82,9 +80,7 @@ function pageTextBounds(
   prepared: PreparedBlock[],
   text: ChapterCanonicalText,
 ): PageTextBounds | null {
-  const slices = textSlicesOf(page.content).filter(
-    (slice) => slice.lines.length > 0,
-  );
+  const slices = textSlicesOf(page.content).filter((slice) => slice.lines.length > 0);
   const first = slices[0];
   const last = slices.at(-1);
   if (!first || !last) return null;
@@ -108,12 +104,7 @@ function pageTextBounds(
   const firstLineEnd = offset(first.blockId, firstLine.endOffset);
   const lastLineStart = offset(last.blockId, lastLine.startOffset);
   const end = offset(last.blockId, lastLine.endOffset);
-  if (
-    start === null ||
-    end === null ||
-    firstLineEnd === null ||
-    lastLineStart === null
-  ) {
+  if (start === null || end === null || firstLineEnd === null || lastLineStart === null) {
     return null;
   }
   return { start, end, firstLineEnd, lastLineStart };
@@ -150,16 +141,12 @@ export function usePageBreakSelection({
   chapterAccess: ReaderSessionChapterAccess;
   fontConfig: FontConfig;
   publisherBookStylingEnabled: boolean;
-  resolveSelectionRange: (
-    selection: Selection,
-  ) => ResolvedSelectionRange | null;
+  resolveSelectionRange: (selection: Selection) => ResolvedSelectionRange | null;
 }) {
   const [state, setState] = useState<PageBreakSelection | null>(null);
 
   const measure = (): PageBreakSelection | null => {
-    const layer = stageContentRef.current?.querySelector(
-      '[data-reader-spread-layer="current"]',
-    );
+    const layer = stageContentRef.current?.querySelector('[data-reader-spread-layer="current"]');
     const selection = window.getSelection();
     if (!enabled || !layer || !spread || !selection) return null;
     const locators = captureSelection(layer, selection);
@@ -167,9 +154,7 @@ export function usePageBreakSelection({
     const range = resolveSelectionRange(selection);
     if (!range) return null;
 
-    const slots = spread.slots.flatMap((slot) =>
-      slot.kind === "page" ? [slot] : [],
-    );
+    const slots = spread.slots.flatMap((slot) => (slot.kind === "page" ? [slot] : []));
     const candidates = [
       { edge: "end" as const, slot: slots.at(-1) },
       { edge: "start" as const, slot: slots[0] },
@@ -202,14 +187,11 @@ export function usePageBreakSelection({
       });
       if (!continuation) continue;
 
-      const slotElement = layer.querySelector(
-        `[data-reader-page-slot="${slot.slotIndex}"]`,
-      );
+      const slotElement = layer.querySelector(`[data-reader-page-slot="${slot.slotIndex}"]`);
       const textSlices = slotElement?.querySelectorAll<HTMLElement>(
         '[data-reader-slice-type="text"]',
       );
-      const edgeSlice =
-        edge === "end" ? textSlices?.[textSlices.length - 1] : textSlices?.[0];
+      const edgeSlice = edge === "end" ? textSlices?.[textSlices.length - 1] : textSlices?.[0];
       if (!slotElement || !edgeSlice) continue;
       const slotRect = slotElement.getBoundingClientRect();
       const onPage = rects.filter(
@@ -221,8 +203,7 @@ export function usePageBreakSelection({
         edge === "end"
           ? onPage.reduce((last, rect) =>
               rect.bottom > last.bottom + 1 ||
-              (Math.abs(rect.bottom - last.bottom) <= 1 &&
-                rect.right > last.right)
+              (Math.abs(rect.bottom - last.bottom) <= 1 && rect.right > last.right)
                 ? rect
                 : last,
             )
@@ -232,8 +213,7 @@ export function usePageBreakSelection({
                 ? rect
                 : first,
             );
-      const content =
-        slotElement.querySelector("[data-reader-page-content]") ?? slotElement;
+      const content = slotElement.querySelector("[data-reader-page-content]") ?? slotElement;
       const contentRect = content.getBoundingClientRect();
       const otherPageNumber = slot.page.currentPage + (edge === "end" ? 1 : -1);
       return {

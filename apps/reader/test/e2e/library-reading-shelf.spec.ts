@@ -28,10 +28,7 @@ async function importSecondBook(page: Page) {
   const entries = unzipSync(await readFile(SAMPLE_EPUB_PATH));
   const opf = Object.keys(entries).find((path) => path.endsWith(".opf"))!;
   entries[opf] = strToU8(
-    strFromU8(entries[opf]).replaceAll(
-      "Alice's Adventures in Wonderland",
-      "Second local book",
-    ),
+    strFromU8(entries[opf]).replaceAll("Alice's Adventures in Wonderland", "Second local book"),
   );
   // A populated Library accepts another EPUB through its drop target.
   const bytes = zipSync(entries);
@@ -47,22 +44,16 @@ async function importSecondBook(page: Page) {
     },
     [...bytes],
   );
-  await page
-    .getByRole("heading", { name: /Alice/ })
-    .dispatchEvent("drop", { dataTransfer });
+  await page.getByRole("heading", { name: /Alice/ }).dispatchEvent("drop", { dataTransfer });
   await dataTransfer.dispose();
   // One book arrives with the arrival notice; closing it lands the book.
   await landArrival(page, await waitForArrival(page));
-  await expect(
-    page.getByRole("heading", { name: "Second local book", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Second local book", exact: true })).toBeVisible();
   const secondId = await page.evaluate(async () => {
     const dataPath = "/src/lib/db.ts";
     const data = await import(dataPath);
     const books = await data.getAllBooks();
-    return books.find(
-      (book: { title: string }) => book.title === "Second local book",
-    ).id as string;
+    return books.find((book: { title: string }) => book.title === "Second local book").id as string;
   });
   return { secondId, bytes };
 }
@@ -88,10 +79,7 @@ async function readBoth(page: Page, firstId: string, secondId: string) {
   );
 }
 
-test("the Reading shelf puts the book you read last first", async ({
-  page,
-  localBook,
-}) => {
+test("the Reading shelf puts the book you read last first", async ({ page, localBook }) => {
   const { secondId } = await importSecondBook(page);
   await readBoth(page, localBook.id, secondId);
   await page.reload();
@@ -101,21 +89,15 @@ test("the Reading shelf puts the book you read last first", async ({
     shelf
       .getByRole("link", { name: /^Open / })
       .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-  await expect
-    .poll(order)
-    .toEqual([`/reader/${localBook.id}`, `/reader/${secondId}`]);
+  await expect.poll(order).toEqual([`/reader/${localBook.id}`, `/reader/${secondId}`]);
 
-  await shelf
-    .getByRole("link", { name: "Open Second local book", exact: true })
-    .click();
+  await shelf.getByRole("link", { name: "Open Second local book", exact: true }).click();
   await expect(page).toHaveURL(`/reader/${secondId}`);
   await waitForReaderReady(page);
   await page.mouse.move(200, 10);
   await page.getByRole("button", { name: "Library", exact: true }).click();
   await expect(page).toHaveURL("/");
-  await expect
-    .poll(order)
-    .toEqual([`/reader/${secondId}`, `/reader/${localBook.id}`]);
+  await expect.poll(order).toEqual([`/reader/${secondId}`, `/reader/${localBook.id}`]);
 });
 
 test("the Reading shelf shows how far through the book's pages you are", async ({
@@ -135,9 +117,7 @@ test("the Reading shelf shows how far through the book's pages you are", async (
       return db.readingCheckpoints.where("bookId").equals(bookId).first();
     }, localBook.id);
   // Page numbers are final once the whole book is paginated in the background.
-  await expect
-    .poll(async () => (await checkpoint())?.bookProgress)
-    .toBeGreaterThan(0);
+  await expect.poll(async () => (await checkpoint())?.bookProgress).toBeGreaterThan(0);
   await page.mouse.move(720, 880);
   const indicator = await page
     .getByText(/ of \d+$/)
@@ -168,7 +148,7 @@ test("books being read that are not on this device download one at a time, each 
       for (const id of ids) {
         const book = await db.books.get(id);
         if (!book) throw new Error("Missing fixture book");
-      await db.files.delete(book.sourceFileId);
+        await db.files.delete(book.sourceFileId);
         await db.bookFiles.where("bookId").equals(id).delete();
         await db.bookMaterializations.where("bookId").equals(id).delete();
         sources.push(book.sourceFileId);
@@ -222,9 +202,10 @@ test("books being read that are not on this device download one at a time, each 
     });
   }, secondId);
   const shelf = page.getByRole("region", { name: "Reading", exact: true });
-  await expect(
-    shelf.getByRole("link", { name: /^Open / }).first(),
-  ).toHaveAttribute("href", `/reader/${secondId}`);
+  await expect(shelf.getByRole("link", { name: /^Open / }).first()).toHaveAttribute(
+    "href",
+    `/reader/${secondId}`,
+  );
   // Nothing marks a download that does not start: watch for a moment.
   await page.waitForTimeout(500);
   expect(events).toEqual(["first asked", "first failed", "second asked"]);

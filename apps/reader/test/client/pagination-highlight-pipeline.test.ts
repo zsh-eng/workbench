@@ -40,16 +40,12 @@ describe("pagination highlight pipeline", () => {
       .flatMap((line) => line.fragments);
 
     const singleMarked = fragments.find(
-      (fragment) =>
-        fragment.text.includes("ab") && fragment.highlightMarks?.length === 1,
+      (fragment) => fragment.text.includes("ab") && fragment.highlightMarks?.length === 1,
     );
-    expect(singleMarked?.highlightMarks).toEqual([
-      { id: "h1", color: "yellow" },
-    ]);
+    expect(singleMarked?.highlightMarks).toEqual([{ id: "h1", color: "yellow" }]);
 
     const stacked = fragments.find(
-      (fragment) =>
-        fragment.text.includes("cd") && fragment.highlightMarks?.length === 2,
+      (fragment) => fragment.text.includes("cd") && fragment.highlightMarks?.length === 2,
     );
     expect(stacked?.highlightMarks).toEqual([
       { id: "h1", color: "yellow" },
@@ -111,9 +107,7 @@ function pageLines(
               .map(
                 (fragment) =>
                   (fragment.leadingGap > 0 ? " " : "") +
-                  (fragment.highlightMarks
-                    ? `[${fragment.text}]`
-                    : fragment.text),
+                  (fragment.highlightMarks ? `[${fragment.text}]` : fragment.text),
               )
               .join("")
               .trim(),
@@ -164,11 +158,9 @@ describe("a highlight in a block with line breaks", () => {
     const plain = pageLines(html, null, width, 1000);
     const highlighted = pageLines(html, word, width, 1000);
 
-    expect(highlighted.flat()).toContainEqual(
-      expect.stringContaining(`[${word}]`),
+    expect(highlighted.flat()).toContainEqual(expect.stringContaining(`[${word}]`));
+    expect(highlighted.map((page) => page.map((line) => line.replace(/[[\]]/g, "")))).toEqual(
+      plain,
     );
-    expect(
-      highlighted.map((page) => page.map((line) => line.replace(/[[\]]/g, ""))),
-    ).toEqual(plain);
   });
 });

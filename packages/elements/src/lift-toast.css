@@ -9,16 +9,8 @@
 .lift-toast {
   /* The action: the highlighter's blue, lightened for a dark pill. Mixed in
      oklab: white has a hue of its own in oklch, and would turn it violet. */
-  --lift-toast-accent: color-mix(
-    in oklab,
-    var(--blue-line) 72%,
-    var(--background)
-  );
-  --lift-toast-warning: color-mix(
-    in oklab,
-    var(--destructive) 60%,
-    var(--background)
-  );
+  --lift-toast-accent: color-mix(in oklab, var(--blue-line) 72%, var(--background));
+  --lift-toast-warning: color-mix(in oklab, var(--destructive) 60%, var(--background));
   --wb-toast-numerals: var(--font-numeric);
   position: fixed;
   right: calc(env(safe-area-inset-right) + 12px);
@@ -51,12 +43,8 @@
 :root:is(.dark, .night, .flexoki-dark, [data-mode="dark"]) .lift-toast {
   --lift-toast-accent: var(--blue-line);
   --lift-toast-warning: var(--destructive);
-  background: var(
-    --lift-toast-bg,
-    color-mix(in srgb, var(--accent) 88%, transparent)
-  );
-  box-shadow: inset 0 0 0 0.5px
-    color-mix(in srgb, var(--foreground) 12%, transparent);
+  background: var(--lift-toast-bg, color-mix(in srgb, var(--accent) 88%, transparent));
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--foreground) 12%, transparent);
   color: var(--foreground);
 }
 

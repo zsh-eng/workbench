@@ -25,10 +25,7 @@ pnpm add @zsh-eng/text-highlighter
 ### Creating a highlight from user selection
 
 ```ts
-import {
-  createHighlightFromSelection,
-  applyHighlight,
-} from "@zsh-eng/text-highlighter";
+import { createHighlightFromSelection, applyHighlight } from "@zsh-eng/text-highlighter";
 
 // When user selects text
 document.addEventListener("mouseup", () => {
@@ -99,10 +96,7 @@ removeHighlightById(container, "highlight-1");
 ### Positioning a toolbar near the selection
 
 ```ts
-import {
-  getSelectionPosition,
-  createHighlightFromSelection,
-} from "@zsh-eng/text-highlighter";
+import { getSelectionPosition, createHighlightFromSelection } from "@zsh-eng/text-highlighter";
 
 document.addEventListener("mouseup", () => {
   const selection = window.getSelection();

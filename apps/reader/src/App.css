@@ -6,8 +6,7 @@
 @keyframes highlight-tile-entrance {
   from {
     opacity: 0;
-    transform: translate3d(var(--tile-entrance-x), var(--tile-entrance-y), 0)
-      scale(0.97);
+    transform: translate3d(var(--tile-entrance-x), var(--tile-entrance-y), 0) scale(0.97);
   }
 
   to {
@@ -18,13 +17,12 @@
 
 .highlight-tile-entrance-pending {
   opacity: 0;
-  transform: translate3d(var(--tile-entrance-x), var(--tile-entrance-y), 0)
-    scale(0.97);
+  transform: translate3d(var(--tile-entrance-x), var(--tile-entrance-y), 0) scale(0.97);
 }
 
 .highlight-tile-entrance-running {
-  animation: highlight-tile-entrance 240ms cubic-bezier(0.23, 1, 0.32, 1)
-    var(--tile-entrance-delay) both;
+  animation: highlight-tile-entrance 240ms cubic-bezier(0.23, 1, 0.32, 1) var(--tile-entrance-delay)
+    both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -68,13 +66,7 @@
 .reader-content h4,
 .reader-content h5,
 .reader-content h6 {
-  font-family:
-    "EB Garamond",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  font-family: "EB Garamond", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   font-weight: 600;
   line-height: 1.3;
   margin-top: 2em;
@@ -391,11 +383,7 @@
 .epub-highlight[data-color] {
   /* An underline's or strike's narrower band, a step deeper than a fill
      so that it reads at its width. */
-  --highlight-band: color-mix(
-    in oklab,
-    var(--highlight-fill) 55%,
-    var(--highlight-line)
-  );
+  --highlight-band: color-mix(in oklab, var(--highlight-fill) 55%, var(--highlight-line));
   background-color: var(--highlight-fill);
   color: var(--highlight-text, currentColor);
 }
@@ -436,22 +424,14 @@
    it, so the words would jump when the fade settled. The interaction
    manager gives every segment of a highlight these classes together. */
 .epub-highlight-active[data-color] {
-  background-color: color-mix(
-    in oklab,
-    var(--highlight-fill) 88%,
-    var(--foreground)
-  );
+  background-color: color-mix(in oklab, var(--highlight-fill) 88%, var(--foreground));
 }
 
 /* A tap also sends a mouse enter, which is not a hover. */
 @media (hover: hover) {
   .epub-highlight[data-color]:hover,
   .epub-highlight-group-hover[data-color] {
-    background-color: color-mix(
-      in oklab,
-      var(--highlight-fill) 88%,
-      var(--foreground)
-    );
+    background-color: color-mix(in oklab, var(--highlight-fill) 88%, var(--foreground));
   }
 }
 
@@ -520,8 +500,7 @@ mark {
 }
 
 .reader-paper-vignette {
-  box-shadow: inset 0 0 96px
-    color-mix(in oklab, var(--foreground) 6%, transparent);
+  box-shadow: inset 0 0 96px color-mix(in oklab, var(--foreground) 6%, transparent);
 }
 
 /* Ink in the paper: the grain lies over the text, multiplied on light
@@ -530,13 +509,9 @@ mark {
    as it was: multiplying light fibres would hide them. */
 /* A page's running heads and folios yield to the reader's own bars, which
    cover the same margins. They turn with the spread, so this needs no render. */
-[data-reader-root]:has(
-    [data-reader-header][data-reader-bar-shown],
-    [data-reader-top-prompt]
-  )
+[data-reader-root]:has([data-reader-header][data-reader-bar-shown], [data-reader-top-prompt])
   .reader-running-heads,
-[data-reader-root]:has([data-reader-footer], [data-reader-foot-prompt])
-  .reader-folios {
+[data-reader-root]:has([data-reader-footer], [data-reader-foot-prompt]) .reader-folios {
   opacity: 0;
 }
 
@@ -565,9 +540,7 @@ mark {
   display: block;
 }
 
-:root:not(:is(.dark, .night, .flexoki-dark))
-  [data-ink="in"]
-  .reader-paper-grain {
+:root:not(:is(.dark, .night, .flexoki-dark)) [data-ink="in"] .reader-paper-grain {
   mix-blend-mode: multiply;
 }
 
@@ -639,10 +612,7 @@ mark {
    plain one is drawn here, until a pen's strokes stand in for it. */
 [data-highlight-mark] .epub-highlight[data-color] {
   background-color: transparent;
-  background-image: linear-gradient(
-    var(--highlight-band),
-    var(--highlight-band)
-  );
+  background-image: linear-gradient(var(--highlight-band), var(--highlight-band));
   background-repeat: no-repeat;
   color: inherit;
 }
@@ -658,21 +628,13 @@ mark {
 }
 
 [data-highlight-mark] .epub-highlight-active[data-color] {
-  --highlight-band: color-mix(
-    in oklab,
-    var(--highlight-fill) 30%,
-    var(--highlight-line)
-  );
+  --highlight-band: color-mix(in oklab, var(--highlight-fill) 30%, var(--highlight-line));
 }
 
 @media (hover: hover) {
   [data-highlight-mark] .epub-highlight[data-color]:hover,
   [data-highlight-mark] .epub-highlight-group-hover[data-color] {
-    --highlight-band: color-mix(
-      in oklab,
-      var(--highlight-fill) 30%,
-      var(--highlight-line)
-    );
+    --highlight-band: color-mix(in oklab, var(--highlight-fill) 30%, var(--highlight-line));
   }
 }
 
@@ -689,10 +651,7 @@ mark {
   padding-inline: 0.12em;
   margin-inline: -0.12em;
   border-radius: 0 0 0.3em 0.1em / 0 0 0.34em 0.12em;
-  background-image: linear-gradient(
-    var(--highlighter-band),
-    var(--highlighter-band)
-  );
+  background-image: linear-gradient(var(--highlighter-band), var(--highlighter-band));
   background-size: 100% 0.34em;
   background-position: 0 100%;
   background-repeat: no-repeat;
@@ -715,20 +674,12 @@ mark {
 }
 
 :enabled:active > .hand-underline {
-  --hand-underline: color-mix(
-    in oklab,
-    var(--highlighter-band) 85%,
-    var(--foreground)
-  );
+  --hand-underline: color-mix(in oklab, var(--highlighter-band) 85%, var(--foreground));
 }
 
 @media (hover: hover) {
   :enabled:hover > .hand-underline {
-    --hand-underline: color-mix(
-      in oklab,
-      var(--highlighter-band) 85%,
-      var(--foreground)
-    );
+    --hand-underline: color-mix(in oklab, var(--highlighter-band) 85%, var(--foreground));
   }
 }
 
@@ -739,11 +690,7 @@ mark {
   --pen-light: color-mix(in oklab, var(--foreground) 3%, var(--background));
   --pen-mid: color-mix(in oklab, var(--foreground) 9%, var(--background));
   --pen-ink: var(--yellow-line);
-  --pen-nib: color-mix(
-    in oklab,
-    var(--yellow-secondary) 45%,
-    var(--yellow-line)
-  );
+  --pen-nib: color-mix(in oklab, var(--yellow-secondary) 45%, var(--yellow-line));
   filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.1));
 }
 
@@ -770,11 +717,7 @@ mark {
 .reader-book-fore-edge {
   right: 0;
   width: var(--fore-edge);
-  background-color: color-mix(
-    in oklab,
-    var(--background) 91%,
-    var(--foreground)
-  );
+  background-color: color-mix(in oklab, var(--background) 91%, var(--foreground));
   background-image:
     linear-gradient(
       to right,
@@ -799,11 +742,7 @@ mark {
 }
 
 :root:is(.dark, .night, .flexoki-dark) .reader-book-fore-edge {
-  background-color: color-mix(
-    in oklab,
-    var(--background) 92%,
-    var(--foreground)
-  );
+  background-color: color-mix(in oklab, var(--background) 92%, var(--foreground));
   background-image:
     linear-gradient(
       to right,
@@ -823,12 +762,7 @@ mark {
   background-image: linear-gradient(
     to right,
     color-mix(in oklab, var(--foreground) var(--gutter-depth), transparent),
-    color-mix(
-        in oklab,
-        var(--foreground) calc(var(--gutter-depth) * 0.35),
-        transparent
-      )
-      35%,
+    color-mix(in oklab, var(--foreground) calc(var(--gutter-depth) * 0.35), transparent) 35%,
     transparent
   );
   mix-blend-mode: multiply;
@@ -879,8 +813,7 @@ mark {
   }
   24% {
     opacity: var(--mark-op-peak);
-    transform: translate3d(var(--mark-x-peak), var(--mark-y-peak), 0)
-      scaleY(var(--mark-sy-peak));
+    transform: translate3d(var(--mark-x-peak), var(--mark-y-peak), 0) scaleY(var(--mark-sy-peak));
   }
   100% {
     opacity: var(--mark-op-end);
@@ -894,8 +827,7 @@ mark {
 }
 
 .reader-scrubber-shimmer {
-  animation: reader-scrubber-shimmer 2.7s cubic-bezier(0.22, 1, 0.36, 1)
-    infinite;
+  animation: reader-scrubber-shimmer 2.7s cubic-bezier(0.22, 1, 0.36, 1) infinite;
   will-change: transform, opacity;
 }
 

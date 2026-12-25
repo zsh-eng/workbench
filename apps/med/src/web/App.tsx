@@ -406,7 +406,7 @@ const agentIcon = (id: string): IconName =>
 /** A Vim motion's icon in ⌘K. */
 const motionIcon = (id: string): IconName =>
   (
-    ({ left: "arrowLeft", down: "arrowDown", up: "arrowUp", right: "arrowRight" }) as Record<
+    { left: "arrowLeft", down: "arrowDown", up: "arrowUp", right: "arrowRight" } as Record<
       string,
       IconName
     >
@@ -671,7 +671,7 @@ export function App({
     fileFind.current = open;
   }, []);
   const sessionFind = useRef<(() => void) | null>(null);
-  const [canFindThread,setCanFindThread]=useState(false);
+  const [canFindThread, setCanFindThread] = useState(false);
   const onSessionFindReady = useCallback((open: (() => void) | null) => {
     sessionFind.current = open;
     setCanFindThread(open !== null);
@@ -2718,13 +2718,11 @@ export function App({
             ),
             // The agent's comments come before the reader's: a note can answer
             // one, and then shows in its card (GuideThread).
-            ...guideNotes.map(
-              (note): DiffLineAnnotation<Annotation> => ({
-                side: note.side === "old" ? "deletions" : "additions",
-                lineNumber: noteLine(file.metadata, note),
-                metadata: { guide: note },
-              }),
-            ),
+            ...guideNotes.map((note): DiffLineAnnotation<Annotation> => ({
+              side: note.side === "old" ? "deletions" : "additions",
+              lineNumber: noteLine(file.metadata, note),
+              metadata: { guide: note },
+            })),
             ...notes
               .filter(
                 (note) =>
@@ -2734,13 +2732,11 @@ export function App({
                   note.resolution !== "stale" &&
                   !guideNotes.some((guide) => answersGuideNote(note, guide)),
               )
-              .map(
-                (note): DiffLineAnnotation<Annotation> => ({
-                  side: note.side === "old" ? "deletions" : "additions",
-                  lineNumber: noteLine(file.metadata, note),
-                  metadata: { note },
-                }),
-              ),
+              .map((note): DiffLineAnnotation<Annotation> => ({
+                side: note.side === "old" ? "deletions" : "additions",
+                lineNumber: noteLine(file.metadata, note),
+                metadata: { note },
+              })),
           ]
         : [];
       if (visibleDraft?.path === file.path)

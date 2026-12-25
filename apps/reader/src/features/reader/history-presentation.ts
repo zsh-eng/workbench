@@ -36,11 +36,7 @@ export function updateHistoryPresentation(
   // A page scrub or search preview hides the trail; a history scrub moves
   // along the trail, so it stays.
   const preview = intent.kind === "preview" && intent.source !== "history";
-  if (
-    !evicted &&
-    expanded === presentation.expanded &&
-    preview === presentation.preview
-  )
+  if (!evicted && expanded === presentation.expanded && preview === presentation.preview)
     return presentation;
   return {
     expanded,

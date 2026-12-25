@@ -8,10 +8,7 @@ import signedOut from "./signed-out";
  * imported through the real importer. Returns `{book}`, its id, for URLs
  * such as `/reader/{book}`.
  */
-export default async function sampleBook(kit: {
-  page: Page;
-  context: BrowserContext;
-}) {
+export default async function sampleBook(kit: { page: Page; context: BrowserContext }) {
   await signedOut(kit);
   await kit.page.goto("/");
   await importSampleBook(kit.page);

@@ -1,16 +1,9 @@
 import { InkStrokes } from "@/components/InkStrokes";
 import type { HighlightNib } from "@/features/reader/paper/paper-preference";
-import {
-  HIGHLIGHT_COLORS,
-  type HighlightColor,
-} from "@/lib/highlight-constants";
+import { HIGHLIGHT_COLORS, type HighlightColor } from "@/lib/highlight-constants";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { cn } from "@/lib/utils";
-import {
-  DEFAULT_HAND,
-  type HighlightMark,
-  type PenHand,
-} from "@zsh-eng/text-highlighter/pen";
+import { DEFAULT_HAND, type HighlightMark, type PenHand } from "@zsh-eng/text-highlighter/pen";
 import { useEffect, useState } from "react";
 import { Caption, Switch, Tile, TileHead, TuneButton } from "../bento";
 import { RulerSetting, TuneActions, TuneRow, useTune } from "../tune";
@@ -31,8 +24,7 @@ const MARKS: { id: HighlightMark; label: string }[] = [
   { id: "strike", label: "Strike" },
 ];
 
-const named = (ink: HighlightColor) =>
-  `${ink[0]!.toUpperCase()}${ink.slice(1)}`;
+const named = (ink: HighlightColor) => `${ink[0]!.toUpperCase()}${ink.slice(1)}`;
 
 type View = "nib" | "mark" | "ink";
 
@@ -53,8 +45,7 @@ interface Specimen {
 /** The pen's choices side by side: its nibs, its marks, or its inks. */
 function specimensOf(view: View): Specimen[] {
   const base = { nib: "chisel", mark: "highlight", ink: "yellow" } as const;
-  if (view === "nib")
-    return NIBS.map(({ id, label }) => ({ ...base, key: id, label, nib: id }));
+  if (view === "nib") return NIBS.map(({ id, label }) => ({ ...base, key: id, label, nib: id }));
   if (view === "mark")
     return MARKS.map(({ id, label }) => ({
       ...base,
@@ -160,12 +151,7 @@ export function PenTile() {
       ) : (
         <>
           <TileHead label="The pen">
-            <Switch
-              label="Show the pen’s"
-              value={view}
-              options={VIEWS}
-              onChange={setView}
-            />
+            <Switch label="Show the pen’s" value={view} options={VIEWS} onChange={setView} />
             <TuneButton ref={tune.tuneRef} onClick={tune.openTune} />
           </TileHead>
           <div
@@ -174,10 +160,7 @@ export function PenTile() {
             style={{ "--count": view === "mark" ? 3 : 4 } as never}
           >
             {specimensOf(view).map((specimen) => (
-              <figure
-                key={specimen.key}
-                className="flex min-h-0 min-w-0 flex-col gap-3"
-              >
+              <figure key={specimen.key} className="flex min-h-0 min-w-0 flex-col gap-3">
                 <PenText
                   nib={specimen.nib}
                   mark={specimen.mark}
@@ -218,15 +201,14 @@ function PenTune({ tune }: { tune: ReturnType<typeof useTune> }) {
   const [replay, setReplay] = useState<Replay>({ nonce: 0, rate: 1 });
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
-      setReplay(last => last.nonce === 0 ? {nonce:1,rate:1} : last);
+      setReplay((last) => (last.nonce === 0 ? { nonce: 1, rate: 1 } : last));
     });
     return () => cancelAnimationFrame(frame);
   }, []);
 
   const chooseDrawOn = (next: DrawOn) => {
     setDrawOn(next);
-    if (next !== "still")
-      setReplay((last) => ({ nonce: last.nonce + 1, rate: RATES[next] }));
+    if (next !== "still") setReplay((last) => ({ nonce: last.nonce + 1, rate: RATES[next] }));
   };
 
   return (
@@ -256,8 +238,8 @@ function PenTune({ tune }: { tune: ReturnType<typeof useTune> }) {
           >
             <p>
               <Marked ink={ink} id="tune-a">
-                Books are the treasured wealth of the world and the fit
-                inheritance of generations and nations.
+                Books are the treasured wealth of the world and the fit inheritance of generations
+                and nations.
               </Marked>{" "}
               Books,{" "}
               <Marked ink="blue" id="tune-b">
@@ -266,11 +248,7 @@ function PenTune({ tune }: { tune: ReturnType<typeof useTune> }) {
               stand naturally and rightfully on the shelves of every cottage.
             </p>
           </PenText>
-          <div
-            role="group"
-            aria-label="Nib"
-            className="grid grid-cols-4 gap-2 sm:gap-3"
-          >
+          <div role="group" aria-label="Nib" className="grid grid-cols-4 gap-2 sm:gap-3">
             {NIBS.map((option) => {
               const chosen = option.id === nib;
               return (
@@ -302,9 +280,7 @@ function PenTune({ tune }: { tune: ReturnType<typeof useTune> }) {
                         : "text-muted-foreground group-hover:text-foreground",
                     )}
                   >
-                    <span className={cn(chosen && "highlighter-underline")}>
-                      {option.label}
-                    </span>
+                    <span className={cn(chosen && "highlighter-underline")}>{option.label}</span>
                   </span>
                 </button>
               );
@@ -325,9 +301,7 @@ function PenTune({ tune }: { tune: ReturnType<typeof useTune> }) {
                 max={setting.max}
                 step={setting.step}
                 valueText={setting.text(hand)}
-                onChange={(value) =>
-                  setHand((last) => ({ ...last, [setting.key]: value }))
-                }
+                onChange={(value) => setHand((last) => ({ ...last, [setting.key]: value }))}
               />
             ))}
           </div>

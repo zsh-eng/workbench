@@ -41,10 +41,7 @@ export default async function freshRestore({
   const theme = process.env.RESTORE_LAB_THEME;
   if (theme)
     await page.addInitScript((value) => {
-      localStorage.setItem(
-        "epub-reader-settings",
-        JSON.stringify({ theme: value }),
-      );
+      localStorage.setItem("epub-reader-settings", JSON.stringify({ theme: value }));
       localStorage.setItem("epub-reader-appearance", "system");
     }, theme);
 
@@ -95,17 +92,14 @@ export default async function freshRestore({
   await page.goto(`${LAB_APP_ORIGIN}/`);
   const seconds = process.env.RESTORE_LAB_SECONDS;
   if (trace) {
-    await page.waitForTimeout(
-      Number(process.env.RESTORE_LAB_TRACE_MS ?? 12_000),
-    );
+    await page.waitForTimeout(Number(process.env.RESTORE_LAB_TRACE_MS ?? 12_000));
     await context.browser()!.stopTracing();
   }
   if (seconds) await page.waitForTimeout(Number(seconds) * 1000);
   else
     await page.waitForFunction(
       () => {
-        const marks = (window as { __restoreLab?: Record<string, number> })
-          .__restoreLab;
+        const marks = (window as { __restoreLab?: Record<string, number> }).__restoreLab;
         return marks?.restored !== undefined && marks.allCovers !== undefined;
       },
       undefined,
@@ -128,20 +122,16 @@ export default async function freshRestore({
         open.onerror = () => reject(open.error);
       });
       for (const store of db.objectStoreNames)
-        result[`${name}/${store}`] = await new Promise<number>(
-          (resolve, reject) => {
-            const count = db.transaction(store).objectStore(store).count();
-            count.onsuccess = () => resolve(count.result);
-            count.onerror = () => reject(count.error);
-          },
-        );
+        result[`${name}/${store}`] = await new Promise<number>((resolve, reject) => {
+          const count = db.transaction(store).objectStore(store).count();
+          count.onsuccess = () => resolve(count.result);
+          count.onerror = () => reject(count.error);
+        });
       db.close();
     }
     return result;
   });
-  const out =
-    process.env.RESTORE_LAB_OUT ??
-    join(tmpdir(), "agent-kit", "restore-lab.jsonl");
+  const out = process.env.RESTORE_LAB_OUT ?? join(tmpdir(), "agent-kit", "restore-lab.jsonl");
   appendFileSync(
     out,
     JSON.stringify({

@@ -4,12 +4,7 @@ import { JobCover, JobLine, JobTitle } from "./JobLook";
 import { activity } from "@/lib/background-activity";
 import type { ActivityManager, Job } from "@workbench/background-activity";
 import type { AppUpdateState } from "@workbench/background-activity/service-worker";
-import {
-  createContext,
-  useContext,
-  useSyncExternalStore,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from "react";
 
 export interface UpdateStore {
   subscribe(listener: () => void): () => void;
@@ -60,8 +55,7 @@ const appEnvironment: ActivityEnvironment = {
   renderLine: (job, line) => <JobLine job={job} line={line} />,
 };
 
-const ActivityEnvironmentContext =
-  createContext<ActivityEnvironment>(appEnvironment);
+const ActivityEnvironmentContext = createContext<ActivityEnvironment>(appEnvironment);
 
 export function ActivityEnvironmentProvider({
   value,
@@ -83,9 +77,5 @@ export function useActivityEnvironment(): ActivityEnvironment {
 
 export function useUpdateState(): AppUpdateState {
   const { update } = useActivityEnvironment();
-  return useSyncExternalStore(
-    update.subscribe,
-    update.getSnapshot,
-    update.getSnapshot,
-  );
+  return useSyncExternalStore(update.subscribe, update.getSnapshot, update.getSnapshot);
 }

@@ -51,33 +51,23 @@ const LEAVE_MS = 200;
 const TRAY_WAIT_MS = 110;
 
 function heightStorageKey(viewportHeight: number): string {
-  const orientation =
-    window.innerWidth > viewportHeight ? "landscape" : "portrait";
-  const standalone = window.matchMedia?.("(display-mode: standalone)").matches
-    ? "pwa"
-    : "browser";
+  const orientation = window.innerWidth > viewportHeight ? "landscape" : "portrait";
+  const standalone = window.matchMedia?.("(display-mode: standalone)").matches ? "pwa" : "browser";
   return `${HEIGHT_KEY_PREFIX}:${orientation}:${standalone}`;
 }
 
 function clampKeyboardHeight(height: number, viewportHeight: number): number {
   const maxForRoom = Math.max(
     MIN_KEYBOARD,
-    Math.round(
-      Math.min(viewportHeight * 0.62, viewportHeight - MIN_ROOM_ABOVE_WELL),
-    ),
+    Math.round(Math.min(viewportHeight * 0.62, viewportHeight - MIN_ROOM_ABOVE_WELL)),
   );
   return Math.max(MIN_KEYBOARD, Math.min(Math.round(height), maxForRoom));
 }
 
 function rememberedHeight(viewportHeight = window.innerHeight): number {
-  const maxAllowed = Math.min(
-    viewportHeight * 0.68,
-    viewportHeight - MIN_ROOM_ABOVE_WELL,
-  );
+  const maxAllowed = Math.min(viewportHeight * 0.68, viewportHeight - MIN_ROOM_ABOVE_WELL);
   try {
-    const stored = Number(
-      localStorage.getItem(heightStorageKey(viewportHeight)),
-    );
+    const stored = Number(localStorage.getItem(heightStorageKey(viewportHeight)));
     if (stored >= MIN_KEYBOARD && stored <= maxAllowed)
       return clampKeyboardHeight(stored, viewportHeight);
   } catch {
@@ -168,26 +158,23 @@ export function useKeyboardDock({
     if (open) setShown(opensTo);
   }
   const present = open || leaving;
-  const [keyboardHeight, setKeyboardHeight] = useState(() =>
-    rememberedHeight(),
-  );
+  const [keyboardHeight, setKeyboardHeight] = useState(() => rememberedHeight());
   const [animateHeight, setAnimateHeight] = useState(false);
   const [bare, setBare] = useState(false);
   const ownFieldRef = useRef<HTMLTextAreaElement | null>(null);
   const fieldRef = givenFieldRef ?? ownFieldRef;
   const dockRef = useRef<HTMLDivElement | null>(null);
   const probeRef = useRef<HTMLDivElement | null>(null);
-  const probeHeight = () =>
-    probeRef.current?.offsetHeight || window.innerHeight;
+  const probeHeight = () => probeRef.current?.offsetHeight || window.innerHeight;
   const up = opensTo === "keyboard" ? open : open && risen;
   const mode: DockMode = up ? shown : "hidden";
   const modeRef = useRef(mode);
   useLayoutEffect(() => {
-  modeRef.current = mode;
+    modeRef.current = mode;
   });
   const openRef = useRef(open);
   useLayoutEffect(() => {
-  openRef.current = open;
+    openRef.current = open;
   });
   /** The keyboard has been seen since the field last took focus. */
   const keyboardSeen = useRef(false);
@@ -218,8 +205,7 @@ export function useKeyboardDock({
   }, [leaving]);
   // Clear any visual-viewport pan offset whenever leaving keyboard mode.
   useEffect(() => {
-    if (mode !== "keyboard")
-      dockRef.current?.style.setProperty("--dock-vv-offset", "0px");
+    if (mode !== "keyboard") dockRef.current?.style.setProperty("--dock-vv-offset", "0px");
   }, [mode]);
   // In the commit of the tap that opened it, so a phone shows its keyboard.
   useLayoutEffect(() => {
@@ -235,14 +221,11 @@ export function useKeyboardDock({
     const probe = probeRef.current;
     if (!probe) return;
     let lastHeight = probe.offsetHeight || window.innerHeight;
-    let lastOrientation =
-      window.innerWidth > lastHeight ? "landscape" : "portrait";
+    let lastOrientation = window.innerWidth > lastHeight ? "landscape" : "portrait";
     const onProbeResize = () => {
       const nextHeight = probe.offsetHeight || window.innerHeight;
-      const nextOrientation =
-        window.innerWidth > nextHeight ? "landscape" : "portrait";
-      if (nextOrientation === lastOrientation && nextHeight === lastHeight)
-        return;
+      const nextOrientation = window.innerWidth > nextHeight ? "landscape" : "portrait";
+      if (nextOrientation === lastOrientation && nextHeight === lastHeight) return;
       lastOrientation = nextOrientation;
       lastHeight = nextHeight;
       setAnimateHeight(false);
@@ -298,8 +281,7 @@ export function useKeyboardDock({
     () => ({
       onFocus: () => {
         window.clearTimeout(deferredBlurTimer.current);
-        if (modeRef.current === "keyboard" || modeRef.current === "hidden")
-          return;
+        if (modeRef.current === "keyboard" || modeRef.current === "hidden") return;
         keyboardSeen.current = false;
         modeRef.current = "keyboard";
         setShown("keyboard");
@@ -334,8 +316,7 @@ export function useKeyboardDock({
       onMouseDown: (event: ReactMouseEvent<HTMLElement>) => {
         event.preventDefault();
       },
-      onClick: () =>
-        show(pressed.current === "keyboard" ? "panel" : "keyboard"),
+      onClick: () => show(pressed.current === "keyboard" ? "panel" : "keyboard"),
     }),
     [show],
   );
@@ -349,10 +330,7 @@ export function useKeyboardDock({
     let settle = 0;
     const dockElement = dockRef.current;
     const setVisualOffset = (offsetTop: number) => {
-      dockElement?.style.setProperty(
-        "--dock-vv-offset",
-        `${Math.max(0, Math.round(offsetTop))}px`,
-      );
+      dockElement?.style.setProperty("--dock-vv-offset", `${Math.max(0, Math.round(offsetTop))}px`);
     };
     const read = () => {
       if (modeRef.current !== "keyboard") {
@@ -377,10 +355,7 @@ export function useKeyboardDock({
           setAnimateHeight(true);
           setKeyboardHeight(clamped);
           try {
-            localStorage.setItem(
-              heightStorageKey(windowHeight),
-              String(clamped),
-            );
+            localStorage.setItem(heightStorageKey(windowHeight), String(clamped));
           } catch {
             // Kept for this visit only.
           }
@@ -500,26 +475,17 @@ export function KeyboardDock({
       >
         {present && (
           <div className="keyboard-dock-inner">
-            <div
-              ref={barRef}
-              className="keyboard-dock-bar"
-              data-keyboard-dock-bar=""
-            >
+            <div ref={barRef} className="keyboard-dock-bar" data-keyboard-dock-bar="">
               {bar}
             </div>
-            <div
-              className="keyboard-dock-well"
-              style={{ height: keyboardHeight }}
-            >
+            <div className="keyboard-dock-well" style={{ height: keyboardHeight }}>
               <div
                 className="keyboard-dock-tray"
                 data-keyboard-dock-tray=""
                 data-shown={tray ? "" : undefined}
                 inert={!tray}
                 style={{
-                  ["--dock-tray-wait" as string]: afterKeyboard
-                    ? `${TRAY_WAIT_MS}ms`
-                    : "0ms",
+                  ["--dock-tray-wait" as string]: afterKeyboard ? `${TRAY_WAIT_MS}ms` : "0ms",
                 }}
               >
                 {panel}

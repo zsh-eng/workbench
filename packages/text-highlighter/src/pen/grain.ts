@@ -25,12 +25,7 @@ export function grainTile(paper: string): string {
   if (!context) return "none";
   context.fillStyle = paper;
   context.fillRect(0, 0, 1, 1);
-  const [red = 255, green = 255, blue = 255] = context.getImageData(
-    0,
-    0,
-    1,
-    1,
-  ).data;
+  const [red = 255, green = 255, blue = 255] = context.getImageData(0, 0, 1, 1).data;
   const image = context.createImageData(GRAIN_WIDTH, GRAIN_HEIGHT);
   const octaves = [
     { cellX: 64, cellY: 4, weight: 0.6 },
@@ -51,8 +46,7 @@ export function grainTile(paper: string): string {
         const y0 = Math.floor(gy);
         const tx = ease(gx - x0);
         const ty = ease(gy - y0);
-        const at = (i: number, j: number) =>
-          lattice(i % columns, j % rows, octave);
+        const at = (i: number, j: number) => lattice(i % columns, j % rows, octave);
         const top = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx;
         const bottom = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
         value += (top * (1 - ty) + bottom * ty) * weight;

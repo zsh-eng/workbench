@@ -31,9 +31,7 @@ function encryptionXml(algorithm: string) {
 }
 
 /** A small EPUB with a cover, or one missing a part. */
-function epubBytes(
-  options: { opf?: boolean; encryption?: string } = {},
-): Uint8Array {
+function epubBytes(options: { opf?: boolean; encryption?: string } = {}): Uint8Array {
   const entries: Zippable = {
     mimetype: [strToU8("application/epub+zip"), { level: 0 }],
     "META-INF/container.xml": strToU8(`<?xml version="1.0"?>
@@ -42,9 +40,7 @@ function epubBytes(
           <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml" />
         </rootfiles>
       </container>`),
-    "OEBPS/chapter.xhtml": strToU8(
-      "<html><body><p>Down the rabbit hole.</p></body></html>",
-    ),
+    "OEBPS/chapter.xhtml": strToU8("<html><body><p>Down the rabbit hole.</p></body></html>"),
     "OEBPS/cover.png": strToU8("cover"),
   };
   if (options.opf !== false)
@@ -61,8 +57,7 @@ function epubBytes(
         </manifest>
         <spine><itemref idref="chapter" /></spine>
       </package>`);
-  if (options.encryption)
-    entries["META-INF/encryption.xml"] = encryptionXml(options.encryption);
+  if (options.encryption) entries["META-INF/encryption.xml"] = encryptionXml(options.encryption);
   return zipSync(entries);
 }
 
@@ -131,10 +126,8 @@ describe("a failed import leaves nothing behind", () => {
       files: 2,
       outbox: 1,
     });
-    await vi.waitFor(async () =>
-      expect(await db.fileUploadOperations.count()).toBe(0),
-    );
-    expect(uploads.mock.calls.map(([id]:[string]) => id).sort()).toEqual(
+    await vi.waitFor(async () => expect(await db.fileUploadOperations.count()).toBe(0));
+    expect(uploads.mock.calls.map(([id]: [string]) => id).sort()).toEqual(
       [book.sourceFileId, book.cover!.fileId].sort(),
     );
   }

@@ -106,11 +106,7 @@ export function ReaderHeader({
               aria-pressed={isMobile ? undefined : isMenuOpen}
               className={`${CHROME_BUTTON_CLASS_NAME} aria-pressed:bg-secondary/70 aria-pressed:text-foreground`}
             >
-              {isMobile ? (
-                <MoreHorizontal className="size-4" />
-              ) : (
-                <PanelRight className="size-4" />
-              )}
+              {isMobile ? <MoreHorizontal className="size-4" /> : <PanelRight className="size-4" />}
             </Button>
           </div>
         </div>

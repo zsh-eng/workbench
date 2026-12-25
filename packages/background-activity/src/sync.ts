@@ -25,8 +25,7 @@ export interface SyncStatusSourceLike {
 /** Failures that wait for a person or a reload, not a retry. */
 const STOPPED = new Set(["upgrade-required", "account-changed"]);
 
-const changes = (count: number) =>
-  `${count} ${count === 1 ? "change" : "changes"}`;
+const changes = (count: number) => `${count} ${count === 1 ? "change" : "changes"}`;
 
 /**
  * - Restoring on a new device shows: you are waiting for your library.
@@ -75,9 +74,7 @@ export function syncAsJob(
           kind: "sync",
           title,
           state:
-            status.retryAt !== null && !STOPPED.has(status.failure.kind)
-              ? "retrying"
-              : "failed",
+            status.retryAt !== null && !STOPPED.has(status.failure.kind) ? "retrying" : "failed",
           retryAt: status.retryAt,
           attention: true,
           failure: {
@@ -90,13 +87,9 @@ export function syncAsJob(
             message: status.failure.kind,
             retryable: !STOPPED.has(status.failure.kind),
           },
-          detail:
-            status.connection === "unreachable"
-              ? "Couldn't reach the server"
-              : "Sync failed",
+          detail: status.connection === "unreachable" ? "Couldn't reach the server" : "Sync failed",
         };
-      if (status.running)
-        return { kind: "sync", title, state: "running", origin: "app" };
+      if (status.running) return { kind: "sync", title, state: "running", origin: "app" };
       return null;
     },
   };

@@ -1,31 +1,12 @@
-import {
-  InkChoices,
-  SettingsGroup,
-  SettingsRow,
-} from "@/components/appearance/settings-layout";
+import { InkChoices, SettingsGroup, SettingsRow } from "@/components/appearance/settings-layout";
 import { TextSizeRow } from "@/components/appearance/ReadingControls";
 import { useReaderSettings } from "@/hooks/use-reader-settings";
 import { PAPER_LABELS } from "@/lib/reader-papers";
 import { cn } from "@/lib/utils";
-import {
-  READER_FONT_SIZE_DEFAULT_PX,
-  type ReaderTheme,
-} from "@/types/reader.types";
-import {
-  createContext,
-  useContext,
-  useMemo,
-  useState,
-  type ReactNode,
-} from "react";
+import { READER_FONT_SIZE_DEFAULT_PX, type ReaderTheme } from "@/types/reader.types";
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { Tile, TileHead } from "../bento";
-import {
-  DEVICES,
-  PAPERS,
-  type DeviceId,
-  type FrameData,
-  type FrameStage,
-} from "./frames";
+import { DEVICES, PAPERS, type DeviceId, type FrameData, type FrameStage } from "./frames";
 
 /**
  * The stage: the device, the paper, the data and the text size that every
@@ -65,9 +46,7 @@ export function StageProvider({ children }: { children: ReactNode }) {
     }),
     [data, device, paper, shown, size],
   );
-  return (
-    <StageContext.Provider value={stage}>{children}</StageContext.Provider>
-  );
+  return <StageContext.Provider value={stage}>{children}</StageContext.Provider>;
 }
 
 export function useStage(): Stage {
@@ -177,12 +156,7 @@ export function StageTile() {
                     aria-hidden="true"
                     className="block rounded-[4px] ring-1 ring-foreground/15"
                   >
-                    <span
-                      className={cn(
-                        id,
-                        "block h-5 w-[30px] rounded-[4px] bg-background",
-                      )}
-                    />
+                    <span className={cn(id, "block h-5 w-[30px] rounded-[4px] bg-background")} />
                   </span>
                   {chosen && (
                     <span

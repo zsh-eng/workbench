@@ -201,8 +201,7 @@ export function summarizeSyncHistory(
   const counted = (count: SyncJournalCount, at: number, seenAt: number) =>
     changes.push({
       direction: count.direction,
-      deviceId:
-        count.direction === "received" ? (count.deviceId ?? null) : null,
+      deviceId: count.direction === "received" ? (count.deviceId ?? null) : null,
       at,
       seenAt,
       table: count.table,
@@ -213,8 +212,7 @@ export function summarizeSyncHistory(
 
   for (const entry of ordered) {
     if (entry.type === "day") {
-      for (const count of entry.counts)
-        counted(count, entry.endedAt, entry.endedAt);
+      for (const count of entry.counts) counted(count, entry.endedAt, entry.endedAt);
       for (const item of entry.lost) lostEdit(item, entry.endedAt);
       continue;
     }
@@ -283,14 +281,11 @@ export function summarizeSyncHistory(
     const byDay = day < today;
     const slot = byDay ? `${who}:day:${day}` : who;
     let draft = open.get(slot);
-    if (draft && !byDay && change.at - draft.group.to > gapMs)
-      draft = undefined;
+    if (draft && !byDay && change.at - draft.group.to > gapMs) draft = undefined;
     if (!draft) {
       draft = {
         group: {
-          id: byDay
-            ? `${who}:day:${day}`
-            : `${who}:${change.at}:${change.key ?? change.table}`,
+          id: byDay ? `${who}:day:${day}` : `${who}:${change.at}:${change.key ?? change.table}`,
           direction: change.direction,
           deviceId: change.deviceId,
           from: change.at,
@@ -333,10 +328,7 @@ export function summarizeSyncHistory(
         if (count.direction !== "received") continue;
         counts.push(count);
         if (count.deviceId)
-          byDevice.set(
-            count.deviceId,
-            (byDevice.get(count.deviceId) ?? 0) + count.changes,
-          );
+          byDevice.set(count.deviceId, (byDevice.get(count.deviceId) ?? 0) + count.changes);
       }
     const changed = counts.reduce((sum, count) => sum + count.changes, 0);
     if (changed === 0) continue;
@@ -382,13 +374,9 @@ export function summarizeSyncHistory(
       keptLocal: 0,
       failure: {
         kind: last.failure!.kind,
-        ...(last.failure!.status !== undefined
-          ? { status: last.failure!.status }
-          : {}),
+        ...(last.failure!.status !== undefined ? { status: last.failure!.status } : {}),
         tries,
-        ...(last.recoveredAt !== undefined
-          ? { recoveredAt: last.recoveredAt }
-          : {}),
+        ...(last.recoveredAt !== undefined ? { recoveredAt: last.recoveredAt } : {}),
         trigger: first.trigger,
       },
     });
@@ -397,11 +385,7 @@ export function summarizeSyncHistory(
   groups.sort((a, b) => b.to - a.to || a.id.localeCompare(b.id));
   const lastFrom = new Map<string, SyncHistoryGroup>();
   for (const group of groups)
-    if (
-      group.direction === "received" &&
-      group.deviceId &&
-      !lastFrom.has(group.deviceId)
-    )
+    if (group.direction === "received" && group.deviceId && !lastFrom.has(group.deviceId))
       lastFrom.set(group.deviceId, group);
 
   const pending = options.pending ?? [];
@@ -410,9 +394,7 @@ export function summarizeSyncHistory(
     waiting: pending.length
       ? {
           changes: pending.length,
-          since: Math.min(
-            ...pending.map((change) => Math.min(change.at, options.now)),
-          ),
+          since: Math.min(...pending.map((change) => Math.min(change.at, options.now))),
           items: itemsOf(
             pending.map((change) => ({
               ref: {
@@ -472,12 +454,9 @@ function itemsOf(
     item.containerNoun = { one: container.one, other: container.other };
     const held = item.containers.find((entry) => entry.id === container.id);
     if (held) held.count += count;
-    else
-      item.containers.push({ id: container.id, label: container.label, count });
+    else item.containers.push({ id: container.id, label: container.label, count });
   }
-  return [...items.values()].sort(
-    (a, b) => b.count - a.count || a.kind.localeCompare(b.kind),
-  );
+  return [...items.values()].sort((a, b) => b.count - a.count || a.kind.localeCompare(b.kind));
 }
 
 /**

@@ -59,8 +59,8 @@ function layOut(blocks: TextBlock[]) {
   const prepared = prepareBlocks(blocks, FONT_CONFIG, {
     publisherBookStylingEnabled: true,
   });
-  return layoutPages(prepared, 400, 2000, LAYOUT_THEME).pages.flatMap(
-    (page) => page.slices.filter((slice) => slice.type === "text"),
+  return layoutPages(prepared, 400, 2000, LAYOUT_THEME).pages.flatMap((page) =>
+    page.slices.filter((slice) => slice.type === "text"),
   );
 }
 
@@ -75,10 +75,7 @@ describe("a book's page margin, set on its paragraphs", () => {
     }
 
     const plain = layOut(
-      styled(
-        chapter(body(4)),
-        stylesheet(".calibre4 { margin: 0; text-indent: 1.5em; }"),
-      ),
+      styled(chapter(body(4)), stylesheet(".calibre4 { margin: 0; text-indent: 1.5em; }")),
     );
     const slices = layOut(blocks);
     expect(slices.map((slice) => slice.lines.length)).toEqual(
@@ -92,11 +89,7 @@ describe("a book's page margin, set on its paragraphs", () => {
 
   it("leaves a block quote only what it has beyond the body's margin", () => {
     const blocks = styled(
-      chapter([
-        ...body(4),
-        `<p class="calibre4 letter">${PROSE}</p>`,
-        ...body(1),
-      ]),
+      chapter([...body(4), `<p class="calibre4 letter">${PROSE}</p>`, ...body(1)]),
       stylesheet(".letter { margin-left: 3em; margin-right: 2em; }"),
     );
 
@@ -133,10 +126,7 @@ describe("a book's page margin, set on its paragraphs", () => {
   });
 
   it("stays when the chapter has too little body text to tell", () => {
-    const [only] = styled(
-      chapter(['<p class="calibre4">A short dedication.</p>']),
-      stylesheet(),
-    );
+    const [only] = styled(chapter(['<p class="calibre4">A short dedication.</p>']), stylesheet());
     expect(only?.publisherStyle?.margin).toMatchObject({
       left: { em: 1 },
       right: { em: 1 },
@@ -154,11 +144,7 @@ describe("a book's page margin, set on its paragraphs", () => {
     expect(withStyles.blocks.map((block) => block.id)).toEqual(
       plain.blocks.map((block) => block.id),
     );
-    expect(withStyles.canonicalText.fullText).toBe(
-      plain.canonicalText.fullText,
-    );
-    expect([...withStyles.canonicalText.blockStarts]).toEqual([
-      ...plain.canonicalText.blockStarts,
-    ]);
+    expect(withStyles.canonicalText.fullText).toBe(plain.canonicalText.fullText);
+    expect([...withStyles.canonicalText.blockStarts]).toEqual([...plain.canonicalText.blockStarts]);
   });
 });

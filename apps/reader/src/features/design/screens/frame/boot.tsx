@@ -1,9 +1,6 @@
 // Only the runtime, this folder's own modules and types load before the
 // runtime is in place: even a type module can load the database (see below).
-import {
-  configureLabRuntime,
-  type LabAccount,
-} from "@/features/sync-lab/runtime";
+import { configureLabRuntime, type LabAccount } from "@/features/sync-lab/runtime";
 import type { FileRemoteApi } from "@/lib/files/file-remote-api";
 import type { SyncV2Remote } from "@/lib/sync-v2/sync";
 import type { Root } from "react-dom/client";
@@ -115,9 +112,7 @@ function keepToFrame() {
     arg?: boolean | ScrollIntoViewOptions,
   ) {
     const options: ScrollIntoViewOptions =
-      typeof arg === "object"
-        ? arg
-        : { block: arg === false ? "end" : "start" };
+      typeof arg === "object" ? arg : { block: arg === false ? "end" : "start" };
     if (nearest) {
       scrollIntoView.call(this, {
         ...options,
@@ -127,11 +122,7 @@ function keepToFrame() {
     }
     const page = window.parent;
     const held: [Element, number, number][] = [];
-    for (
-      let box = window.frameElement?.parentElement ?? null;
-      box;
-      box = box.parentElement
-    )
+    for (let box = window.frameElement?.parentElement ?? null; box; box = box.parentElement)
       held.push([box, box.scrollTop, box.scrollLeft]);
     const [x, y] = [page.scrollX, page.scrollY];
     scrollIntoView.call(this, { ...options, behavior: "instant" });
@@ -151,9 +142,7 @@ export async function bootDesignFrame(root: Root): Promise<void> {
   const state = query.get("state") ?? (screen ? SCREENS[screen].states[0] : "");
   const address = readFrameStage(location.search);
   const stage =
-    address.data === "yours" && !onOwnPage()
-      ? { ...address, data: "sample" as const }
-      : address;
+    address.data === "yours" && !onOwnPage() ? { ...address, data: "sample" as const } : address;
 
   const databaseName = DATABASE_PREFIX + crypto.randomUUID();
   await holdDatabase(databaseName);
@@ -186,8 +175,7 @@ export async function bootDesignFrame(root: Root): Promise<void> {
   // app does.
   type Server = SyncV2Remote & { files: FileRemoteApi };
   let server: Promise<Server> | null = null;
-  const remote = () =>
-    (server ??= import("./start").then(({ frameServer }) => frameServer()));
+  const remote = () => (server ??= import("./start").then(({ frameServer }) => frameServer()));
   const syncRemote: SyncV2Remote = {
     pull: async (...args) => (await remote()).pull(...args),
     push: async (...args) => (await remote()).push(...args),

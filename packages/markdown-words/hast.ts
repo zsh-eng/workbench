@@ -1,10 +1,4 @@
-import type {
-  Element,
-  ElementContent,
-  Properties,
-  Root,
-  RootContent,
-} from "hast";
+import type { Element, ElementContent, Properties, Root, RootContent } from "hast";
 
 // Words' HTML as a hast tree, in the markup that remark-gfm and remark-rehype
 // write, for an app's own steps (links, headings, code, tables, KaTeX). Words
@@ -25,27 +19,19 @@ const NAMED: Record<string, string> = {
 
 export const decodeHtml = (text: string) =>
   text.includes("&")
-    ? text.replace(
-        ENTITY,
-        (whole, name: string | undefined, decimal?: string, hex?: string) => {
-          if (name) return NAMED[name.toLowerCase()]!;
-          const code = Number.parseInt(decimal ?? hex!, decimal ? 10 : 16);
-          return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
-        },
-      )
+    ? text.replace(ENTITY, (whole, name: string | undefined, decimal?: string, hex?: string) => {
+        if (name) return NAMED[name.toLowerCase()]!;
+        const code = Number.parseInt(decimal ?? hex!, decimal ? 10 : 16);
+        return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+      })
     : text;
 
 const camel = (name: string) =>
   name.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase());
 
 /** An attribute as hast's property: `class` is a list, `data-*` and `aria-*` are camel case. */
-function property(
-  properties: Properties,
-  name: string,
-  value: string | undefined,
-) {
-  if (name === "class")
-    properties.className = (value ?? "").split(/\s+/).filter(Boolean);
+function property(properties: Properties, name: string, value: string | undefined) {
+  if (name === "class") properties.className = (value ?? "").split(/\s+/).filter(Boolean);
   else if (name === "checked" || name === "disabled") properties[name] = true;
   else if (name === "start") properties.start = Number(value);
   else if (name.startsWith("data-") || name.startsWith("aria-"))
@@ -83,8 +69,7 @@ export function parseWords(html: string): ElementContent[] {
       continue;
     }
     const properties: Properties = {};
-    for (const [, name, value] of match[3]!.matchAll(ATTRIBUTE))
-      property(properties, name!, value);
+    for (const [, name, value] of match[3]!.matchAll(ATTRIBUTE)) property(properties, name!, value);
     const element: Element = {
       type: "element",
       tagName,
@@ -119,8 +104,7 @@ export function wordsRoot(html: string): Root {
     for (const node of parseWords(parts[at]!)) {
       if (node.type === "text" && !node.value.trim()) continue;
       if (node.type === "element") {
-        if (start)
-          node.position = { start: point(start), end: point(end || start) };
+        if (start) node.position = { start: point(start), end: point(end || start) };
         // The footnotes follow the last block.
         pageMarkup(node, last + 1);
       }
@@ -147,11 +131,7 @@ function pageMarkup(node: Element, line: number) {
   for (const child of elements(node)) pageMarkup(child, line);
   const [first] = elements(node);
   if (node.tagName === "li") {
-    const box = isCheckbox(first)
-      ? first
-      : first?.tagName === "p"
-        ? elements(first)[0]
-        : undefined;
+    const box = isCheckbox(first) ? first : first?.tagName === "p" ? elements(first)[0] : undefined;
     if (box && isCheckbox(box)) {
       node.properties.className = ["task-list-item"];
       box.properties = {
@@ -161,16 +141,9 @@ function pageMarkup(node: Element, line: number) {
       };
     }
   } else if (node.tagName === "ul" || node.tagName === "ol") {
-    if (
-      elements(node).some(
-        (item) => String(item.properties.className) === "task-list-item",
-      )
-    )
+    if (elements(node).some((item) => String(item.properties.className) === "task-list-item"))
       node.properties.className = ["contains-task-list"];
-  } else if (
-    node.tagName === "sup" &&
-    String(node.properties.className) === "footnote-ref"
-  ) {
+  } else if (node.tagName === "sup" && String(node.properties.className) === "footnote-ref") {
     delete node.properties.className;
     if (first?.tagName === "a")
       first.properties = {
@@ -189,8 +162,7 @@ function pageMarkup(node: Element, line: number) {
   } else if (node.tagName === "section" && "dataFootnotes" in node.properties) {
     node.properties = { dataFootnotes: true, className: ["footnotes"] };
     for (const list of elements(node)) {
-      for (const item of elements(list))
-        item.properties.id = footnoteId(item.properties.id);
+      for (const item of elements(list)) item.properties.id = footnoteId(item.properties.id);
       // Words places no note, so the list follows the last block, and the
       // worker gives the heading its line.
       list.position = { start: point(line), end: point(line) };

@@ -1,10 +1,4 @@
-import {
-  test,
-  expect,
-  openAccountMenu,
-  openLocalBook,
-  turnPastCover,
-} from "./helpers/fixtures";
+import { test, expect, openAccountMenu, openLocalBook, turnPastCover } from "./helpers/fixtures";
 
 // The phone is the primary device; desktop differs only in how the Reader
 // chrome is revealed, which the chrome specs cover.
@@ -24,15 +18,11 @@ test("persists the switch and gates navigation, Reader tools, and diagnostic rou
   await toggle.uncheck();
   await page.reload();
   await expect(toggle).not.toBeChecked();
-  expect(
-    await page.evaluate(() => localStorage.getItem("reader-debug-enabled-v1")),
-  ).toBe("false");
+  expect(await page.evaluate(() => localStorage.getItem("reader-debug-enabled-v1"))).toBe("false");
 
   await page.goto("/");
   let menu = await openAccountMenu(page);
-  await expect(menu.getByRole("menuitem", { name: "Debug tools" })).toHaveCount(
-    0,
-  );
+  await expect(menu.getByRole("menuitem", { name: "Debug tools" })).toHaveCount(0);
   await menu.getByRole("menuitem", { name: "Settings" }).click();
   await expect(toggle).not.toBeChecked();
 
@@ -43,9 +33,7 @@ test("persists the switch and gates navigation, Reader tools, and diagnostic rou
     "/diagnostics/reader",
   ]) {
     await page.goto(path);
-    await expect(
-      page.getByRole("heading", { name: "Debug mode is off" }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Debug mode is off" })).toBeVisible();
     await page.getByRole("link", { name: "Open settings" }).click();
     await expect(toggle).not.toBeChecked();
   }
@@ -53,12 +41,8 @@ test("persists the switch and gates navigation, Reader tools, and diagnostic rou
   await openLocalBook(page, localBook.id);
   await turnPastCover(page);
   await page.touchscreen.tap(195, 422);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: /copy debug dump/i }),
-  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
+  await expect(page.getByRole("button", { name: /copy debug dump/i })).toHaveCount(0);
 
   await page.goto("/settings");
   await toggle.check();
@@ -68,19 +52,13 @@ test("persists the switch and gates navigation, Reader tools, and diagnostic rou
   menu = await openAccountMenu(page);
   await menu.getByRole("menuitem", { name: "Debug tools" }).click();
   await page.getByRole("link", { name: /^Performance/ }).click();
-  await expect(
-    page.getByRole("switch", { name: "Record reader traces" }),
-  ).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Record reader traces" })).toBeVisible();
 
   await openLocalBook(page, localBook.id);
   await turnPastCover(page);
   await page.touchscreen.tap(195, 422);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
-  await expect(
-    page.getByRole("button", { name: /copy debug dump/i }),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
+  await expect(page.getByRole("button", { name: /copy debug dump/i })).toBeVisible();
 });
 
 test("Debug tools opens the Design pages", async ({ page }) => {

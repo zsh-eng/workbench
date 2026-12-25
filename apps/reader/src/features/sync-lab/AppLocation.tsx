@@ -6,10 +6,7 @@ const LOCATION_KEY = "sync-lab-location";
 function RememberLabLocation() {
   const location = useLocation();
   useEffect(() => {
-    getLabRuntime()!.storage.setItem(
-      LOCATION_KEY,
-      location.pathname + location.search,
-    );
+    getLabRuntime()!.storage.setItem(LOCATION_KEY, location.pathname + location.search);
   }, [location.pathname, location.search]);
   return null;
 }

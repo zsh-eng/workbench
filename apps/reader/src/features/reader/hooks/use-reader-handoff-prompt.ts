@@ -49,9 +49,7 @@ function useStableSessionStartedAt(explicitStartedAt: number | undefined) {
 }
 
 function useCurrentDeviceId(explicitDeviceId: string | undefined): string {
-  const [fallbackDeviceId] = useState(
-    () => explicitDeviceId ?? getOrCreateDeviceId(),
-  );
+  const [fallbackDeviceId] = useState(() => explicitDeviceId ?? getOrCreateDeviceId());
 
   return explicitDeviceId ?? fallbackDeviceId;
 }
@@ -68,10 +66,7 @@ function isCheckpointForRemoteDevice(
   return checkpoint.deviceId !== currentDeviceId;
 }
 
-function compareCheckpoints(
-  a: ReadingCheckpoint,
-  b: ReadingCheckpoint,
-): number {
+function compareCheckpoints(a: ReadingCheckpoint, b: ReadingCheckpoint): number {
   if (a.lastRead !== b.lastRead) return a.lastRead - b.lastRead;
 
   const deviceCompare = a.deviceId.localeCompare(b.deviceId);
@@ -90,10 +85,7 @@ export function getLatestRemoteReadingCheckpoint(
       continue;
     }
 
-    if (
-      latestCheckpoint === null ||
-      compareCheckpoints(checkpoint, latestCheckpoint) > 0
-    ) {
+    if (latestCheckpoint === null || compareCheckpoints(checkpoint, latestCheckpoint) > 0) {
       latestCheckpoint = checkpoint;
     }
   }
@@ -108,9 +100,8 @@ export function captureReaderHandoffSessionStart(options: {
   startedAt: number;
 }): ReaderHandoffSessionStart {
   const currentDeviceCheckpoint =
-    options.checkpoints.find(
-      (checkpoint) => checkpoint.deviceId === options.currentDeviceId,
-    ) ?? null;
+    options.checkpoints.find((checkpoint) => checkpoint.deviceId === options.currentDeviceId) ??
+    null;
 
   return {
     bookId: options.bookId,
@@ -132,10 +123,7 @@ export function getLatestUnreadRemoteReadingCheckpoint(
 
   if (
     sessionStart.currentDeviceCheckpoint !== null &&
-    compareCheckpoints(
-      latestRemoteCheckpoint,
-      sessionStart.currentDeviceCheckpoint,
-    ) <= 0
+    compareCheckpoints(latestRemoteCheckpoint, sessionStart.currentDeviceCheckpoint) <= 0
   ) {
     return null;
   }
@@ -211,11 +199,8 @@ export function useReaderHandoffPrompt({
 }: UseReaderHandoffPromptOptions): UseReaderHandoffPromptResult {
   const currentDeviceId = useCurrentDeviceId(explicitCurrentDeviceId);
   const sessionStartedAt = useStableSessionStartedAt(explicitSessionStartedAt);
-  const [sessionStart, setSessionStart] =
-    useState<ReaderHandoffSessionStart | null>(null);
-  const [dismissedCheckpointVersion, setDismissedCheckpointVersion] = useState<
-    string | null
-  >(null);
+  const [sessionStart, setSessionStart] = useState<ReaderHandoffSessionStart | null>(null);
+  const [dismissedCheckpointVersion, setDismissedCheckpointVersion] = useState<string | null>(null);
   // Once sessionStart has captured the current device's initial checkpoint,
   // filter out the current device in the query selector so local page turns
   // (which write to db.readingCheckpoints and trigger Dexie invalidation) do
@@ -228,15 +213,29 @@ export function useReaderHandoffPrompt({
     : EMPTY_READING_CHECKPOINTS;
 
   const [session, setSession] = useState({ bookId, currentDeviceId, sessionStartedAt });
-  if (bookId !== session.bookId || currentDeviceId !== session.currentDeviceId ||
-    sessionStartedAt !== session.sessionStartedAt) {
-    setSession({bookId, currentDeviceId, sessionStartedAt});
+  if (
+    bookId !== session.bookId ||
+    currentDeviceId !== session.currentDeviceId ||
+    sessionStartedAt !== session.sessionStartedAt
+  ) {
+    setSession({ bookId, currentDeviceId, sessionStartedAt });
     setSessionStart(null);
     setDismissedCheckpointVersion(null);
-  } else if (sessionStart === null && enabled && bookId && currentDeviceId && checkpointsQuery.isSuccess) {
-    setSessionStart(captureReaderHandoffSessionStart({
-      bookId, checkpoints, currentDeviceId, startedAt: sessionStartedAt,
-    }));
+  } else if (
+    sessionStart === null &&
+    enabled &&
+    bookId &&
+    currentDeviceId &&
+    checkpointsQuery.isSuccess
+  ) {
+    setSessionStart(
+      captureReaderHandoffSessionStart({
+        bookId,
+        checkpoints,
+        currentDeviceId,
+        startedAt: sessionStartedAt,
+      }),
+    );
   }
 
   const latestUnreadCheckpoint = useMemo(() => {
@@ -247,10 +246,7 @@ export function useReaderHandoffPrompt({
 
   const promptState = useMemo<ReaderHandoffPromptState>(
     () => ({
-      show: shouldShowPrompt(
-        latestUnreadCheckpoint,
-        dismissedCheckpointVersion,
-      ),
+      show: shouldShowPrompt(latestUnreadCheckpoint, dismissedCheckpointVersion),
       checkpoint: latestUnreadCheckpoint,
     }),
     [dismissedCheckpointVersion, latestUnreadCheckpoint],
@@ -271,11 +267,7 @@ export function useReaderHandoffPrompt({
       return null;
     }
 
-    return resolveHandoffCheckpointPage(
-      latestUnreadCheckpoint,
-      chapterStartPages,
-      totalPages,
-    );
+    return resolveHandoffCheckpointPage(latestUnreadCheckpoint, chapterStartPages, totalPages);
   }, [chapterStartPages, latestUnreadCheckpoint, totalPages]);
 
   // A position already on screen needs no prompt, then or later: the
@@ -320,14 +312,7 @@ export function useReaderHandoffPrompt({
       },
       onDismiss: dismissPrompt,
     };
-  }, [
-    alreadyThere,
-    dismissPrompt,
-    handoffTargetPage,
-    onJumpToPage,
-    promptState,
-    source,
-  ]);
+  }, [alreadyThere, dismissPrompt, handoffTargetPage, onJumpToPage, promptState, source]);
 
   return {
     promptState,

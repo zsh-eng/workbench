@@ -6,11 +6,7 @@ import {
 } from "@/hooks/use-highlights-query";
 import * as database from "@/lib/db";
 import { syncV2Db } from "@/lib/sync-v2/db";
-import {
-  onlineManager,
-  QueryClient,
-  QueryClientProvider,
-} from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
@@ -92,9 +88,7 @@ it("persists offline create, recolor, and delete with durable outbox changes", a
   await waitFor(() => expect(result.current.update.isSuccess).toBe(true));
   syncV2Db.close();
   await syncV2Db.open();
-  expect(await database.getBookHighlights("book")).toMatchObject([
-    { color: "green" },
-  ]);
+  expect(await database.getBookHighlights("book")).toMatchObject([{ color: "green" }]);
   expect(await syncV2Db._sync_outbox.count()).toBe(1);
   act(() => result.current.remove.mutate(highlight.id));
   await waitFor(() => expect(result.current.remove.isSuccess).toBe(true));
@@ -113,14 +107,11 @@ it.each(["add", "update", "remove"] as const)(
       update: "updateHighlight",
       remove: "deleteHighlight",
     } as const;
-    vi.spyOn(database, method[operation]).mockRejectedValueOnce(
-      new Error("Storage full"),
-    );
+    vi.spyOn(database, method[operation]).mockRejectedValueOnce(new Error("Storage full"));
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { result } = renderHook(useMutations, { wrapper });
     act(() => {
-      if (operation === "add")
-        result.current.add.mutate({ ...highlight, id: "new" });
+      if (operation === "add") result.current.add.mutate({ ...highlight, id: "new" });
       if (operation === "update")
         result.current.update.mutate({
           id: highlight.id,

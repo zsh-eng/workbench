@@ -1,9 +1,7 @@
 import { expect, openAccountMenu, test } from "./helpers/fixtures";
 
 test.use({ signedIn: true });
-test("shows offline feedback when connectivity changes during manual sync", async ({
-  page,
-}) => {
+test("shows offline feedback when connectivity changes during manual sync", async ({ page }) => {
   await page.goto("/");
   const menu = await openAccountMenu(page);
   const sync = menu.getByRole("menuitem", { name: /^Sync now:/ });
@@ -21,10 +19,6 @@ test("shows offline feedback when connectivity changes during manual sync", asyn
     };
   });
   await sync.click();
-  await expect(
-    page.getByText("Connect to the internet to sync."),
-  ).toBeVisible();
-  await expect(page.getByText("Library synced", { exact: true })).toHaveCount(
-    0,
-  );
+  await expect(page.getByText("Connect to the internet to sync.")).toBeVisible();
+  await expect(page.getByText("Library synced", { exact: true })).toHaveCount(0);
 });

@@ -1,13 +1,7 @@
 import { cn } from "@/lib/utils";
 import type { ReaderTheme } from "@/types/reader.types";
 import { isFrameReady, type FrameMessage } from "@workbench/elements/frames";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import {
   DEVICES,
   frameSrc,
@@ -28,8 +22,7 @@ export interface FrameState {
 /** A tile's state, which a choice of the current one replays. */
 export function useFrameState(initial: string) {
   const [state, setState] = useState<FrameState>({ id: initial, nonce: 0 });
-  const choose = (id: string) =>
-    setState((previous) => ({ id, nonce: previous.nonce + 1 }));
+  const choose = (id: string) => setState((previous) => ({ id, nonce: previous.nonce + 1 }));
   return [state, choose] as const;
 }
 
@@ -139,9 +132,7 @@ export function ScreenFrame({
   style?: CSSProperties;
 }) {
   const stage = useStage();
-  const frameStage: FrameStage = paper
-    ? { ...stage.frame, paper }
-    : stage.frame;
+  const frameStage: FrameStage = paper ? { ...stage.frame, paper } : stage.frame;
   const screen = size ?? DEVICES[device];
   const shape = BODIES[device];
   const drawn = { width: screen.width, height: screen.height + shape.bar };
@@ -281,10 +272,7 @@ export function ScreenFrame({
   const bar = shape.bar * scale;
   const fadeMask = fade.length
     ? fade
-        .map(
-          (edge) =>
-            `linear-gradient(to ${OPPOSITE[edge]}, transparent, black ${fadeLength}px)`,
-        )
+        .map((edge) => `linear-gradient(to ${OPPOSITE[edge]}, transparent, black ${fadeLength}px)`)
         .join(", ")
     : undefined;
 
@@ -293,9 +281,7 @@ export function ScreenFrame({
       ref={boxRef}
       className={cn("relative min-w-0", crop && "overflow-hidden", className)}
       style={{
-        ...(fit === "width"
-          ? { aspectRatio: `${view.width} / ${view.height}` }
-          : {}),
+        ...(fit === "width" ? { aspectRatio: `${view.width} / ${view.height}` } : {}),
         ...(fadeMask
           ? {
               maskImage: fadeMask,
@@ -316,8 +302,7 @@ export function ScreenFrame({
             width,
             height,
             borderRadius: radius,
-            left:
-              -view.x * scale + (crop ? 0 : Math.max(0, (across - width) / 2)),
+            left: -view.x * scale + (crop ? 0 : Math.max(0, (across - width) / 2)),
             top: -view.y * scale,
           }}
         >

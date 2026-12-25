@@ -109,7 +109,7 @@ function nextSpread(): PaginationCommand {
   return { type: "nextSpread", intent: FORWARD_LINEAR_INTENT };
 }
 
-function initCommand(): Extract<PaginationCommand,{type:"init"}> {
+function initCommand(): Extract<PaginationCommand, { type: "init" }> {
   return {
     type: "init",
     totalChapters: 2,
@@ -143,7 +143,8 @@ function commandLabel(command: PaginationCommand): string {
       return "prev";
     case "goToTarget":
       return `target:${command.chapterIndex}:${command.targetId}`;
-    default: return command.type;
+    default:
+      return command.type;
   }
 }
 
@@ -152,9 +153,7 @@ interface SchedulerHarness {
   steps: string[];
 }
 
-function createHarness(
-  stepCounts: Record<string, number> = {},
-): SchedulerHarness {
+function createHarness(stepCounts: Record<string, number> = {}): SchedulerHarness {
   const steps: string[] = [];
   const scheduler = new PaginationJobScheduler((command) => {
     const label = commandLabel(command);
@@ -360,28 +359,18 @@ it("lays out the chapter a waiting jump needs before other chapters", () => {
   run();
 
   expect(added).toEqual([3, 1, 2]);
-  const jump = events.find(
-    (event) => event.type === "pageContent" && event.intent.kind === "jump",
-  );
+  const jump = events.find((event) => event.type === "pageContent" && event.intent.kind === "jump");
   const page =
-    jump && "spread" in jump
-      ? jump.spread.slots.find((slot) => slot.kind === "page")
-      : undefined;
+    jump && "spread" in jump ? jump.spread.slots.find((slot) => slot.kind === "page") : undefined;
   expect(page?.kind === "page" && page.page.chapterIndex).toBe(3);
 });
 
 it("coalesces page lookups within each consumer without dropping another consumer", () => {
-  const lookup = (
-    scope: string,
-    requestId: number,
-  ): QueuedPaginationCommand => ({
+  const lookup = (scope: string, requestId: number): QueuedPaginationCommand => ({
     command: { type: "locateAnchors", scope, requestId, anchors: [] },
   });
   const note = lookup("default", 1);
   const oldHistory = lookup("history", 2);
   const newHistory = lookup("history", 3);
-  expect(coalesceQueuedCommands([note, oldHistory, newHistory])).toEqual([
-    note,
-    newHistory,
-  ]);
+  expect(coalesceQueuedCommands([note, oldHistory, newHistory])).toEqual([note, newHistory]);
 });

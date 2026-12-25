@@ -1,12 +1,7 @@
 import { getRuntimeStorage } from "@/features/sync-lab/runtime";
 import { matchLaunchScreens } from "@/lib/launch-screens";
 import { toReadingFontId } from "@/lib/reading-fonts";
-import {
-  isDayPaper,
-  isNightPaper,
-  paperFor,
-  readPapers,
-} from "@/lib/reader-papers";
+import { isDayPaper, isNightPaper, paperFor, readPapers } from "@/lib/reader-papers";
 import {
   READER_FONT_SIZE_DEFAULT_PX,
   READER_FONT_SIZE_MAX_PX,
@@ -61,9 +56,7 @@ const TABLET_MIN_SHORT_SIDE_PX = 600;
  */
 function getDeviceTextAlign(): ReaderSettings["textAlign"] {
   const { width, height } = window.screen;
-  return Math.min(width, height) >= TABLET_MIN_SHORT_SIDE_PX
-    ? "justify-knuth-plass"
-    : "left";
+  return Math.min(width, height) >= TABLET_MIN_SHORT_SIDE_PX ? "justify-knuth-plass" : "left";
 }
 
 /**
@@ -77,10 +70,7 @@ function readDefaultTextAlign(settings: ReaderSettings): ReaderSettings {
 }
 
 function clampFontSizePx(value: number): number {
-  return Math.min(
-    READER_FONT_SIZE_MAX_PX,
-    Math.max(READER_FONT_SIZE_MIN_PX, value),
-  );
+  return Math.min(READER_FONT_SIZE_MAX_PX, Math.max(READER_FONT_SIZE_MIN_PX, value));
 }
 
 // Older builds stored font size as a percentage of a 16px base.
@@ -91,9 +81,7 @@ function normalizeFontSize(fontSize: unknown): number {
   }
 
   if (fontSize > READER_FONT_SIZE_MAX_PX) {
-    return clampFontSizePx(
-      Math.round((fontSize / 100) * LEGACY_FONT_SIZE_BASE_PX),
-    );
+    return clampFontSizePx(Math.round((fontSize / 100) * LEGACY_FONT_SIZE_BASE_PX));
   }
 
   return clampFontSizePx(Math.round(fontSize));
@@ -104,10 +92,7 @@ function normalizeReaderSettings(settings: ReaderSettings): ReaderSettings {
     ...settings,
     ...readPapers(settings),
     fontSize: normalizeFontSize(settings.fontSize),
-    fontFamily: toReadingFontId(
-      settings.fontFamily,
-      DEFAULT_SETTINGS.fontFamily,
-    ),
+    fontFamily: toReadingFontId(settings.fontFamily, DEFAULT_SETTINGS.fontFamily),
   };
 }
 
@@ -130,9 +115,7 @@ interface ReaderSettingsContextValue {
   choosePaper: (paper: ReaderTheme) => void;
 }
 
-const ReaderSettingsContext = createContext<ReaderSettingsContextValue | null>(
-  null,
-);
+const ReaderSettingsContext = createContext<ReaderSettingsContextValue | null>(null);
 
 /**
  * Owns reader settings for the full application session.
@@ -162,7 +145,7 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
   // Initialize state from localStorage or defaults
   const [initial] = useState(() => {
     const read = (): ReaderSettings => {
-    if (typeof window === "undefined") return DEFAULT_SETTINGS;
+      if (typeof window === "undefined") return DEFAULT_SETTINGS;
 
       const item = getRuntimeStorage().getItem(STORAGE_KEY);
       if (!item) {
@@ -179,27 +162,25 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
         }),
       );
     };
-    try {return {settings:read(),failed:false}} catch(error){
+    try {
+      return { settings: read(), failed: false };
+    } catch (error) {
       console.warn("Error reading settings from localStorage:", error);
-      return {settings:DEFAULT_SETTINGS,failed:true};
+      return { settings: DEFAULT_SETTINGS, failed: true };
     }
   });
-  const [settings,setSettings]=useState(initial.settings);
-  const [appearanceMode, setAppearanceModeState] = useState<AppearanceMode>(
-    () => {
-      if (typeof window === "undefined") return "light";
+  const [settings, setSettings] = useState(initial.settings);
+  const [appearanceMode, setAppearanceModeState] = useState<AppearanceMode>(() => {
+    if (typeof window === "undefined") return "light";
 
-      try {
-        const storedAppearance = getRuntimeStorage().getItem(
-          APPEARANCE_STORAGE_KEY,
-        );
-        if (isAppearanceMode(storedAppearance)) return storedAppearance;
-      } catch (error) {
-        console.warn("Error reading appearance from localStorage:", error);
-      }
-      return isDarkReaderTheme(settings.theme) ? "dark" : "light";
-    },
-  );
+    try {
+      const storedAppearance = getRuntimeStorage().getItem(APPEARANCE_STORAGE_KEY);
+      if (isAppearanceMode(storedAppearance)) return storedAppearance;
+    } catch (error) {
+      console.warn("Error reading appearance from localStorage:", error);
+    }
+    return isDarkReaderTheme(settings.theme) ? "dark" : "light";
+  });
 
   // Update localStorage when settings change
   useEffect(() => {
@@ -239,10 +220,7 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
     void root.offsetHeight;
     window.document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute(
-        "content",
-        hexColor(getComputedStyle(root).getPropertyValue("--background")),
-      );
+      ?.setAttribute("content", hexColor(getComputedStyle(root).getPropertyValue("--background")));
 
     // Cleanup: clear timeout if component unmounts
     return () => {
@@ -262,11 +240,7 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
   }, [appearanceMode, reportStorageError]);
 
   const launchScheme =
-    appearanceMode === "system"
-      ? "system"
-      : isDarkReaderTheme(settings.theme)
-        ? "dark"
-        : "light";
+    appearanceMode === "system" ? "system" : isDarkReaderTheme(settings.theme) ? "dark" : "light";
   useEffect(() => matchLaunchScreens(launchScheme), [launchScheme]);
 
   useEffect(() => {
@@ -289,7 +263,7 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
     return () => {
       systemTheme.removeEventListener("change", handleSystemThemeChange);
     };
-  }, [appearanceMode,initial.failed]);
+  }, [appearanceMode, initial.failed]);
 
   const updateSettings = useCallback((newSettings: Partial<ReaderSettings>) => {
     settingsChanged.current = true;
@@ -314,9 +288,7 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
 
     if (newSettings.theme) {
       appearanceChanged.current = true;
-      setAppearanceModeState(
-        isDarkReaderTheme(newSettings.theme) ? "dark" : "light",
-      );
+      setAppearanceModeState(isDarkReaderTheme(newSettings.theme) ? "dark" : "light");
     }
   }, []);
 
@@ -347,9 +319,7 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
             ? { nightTheme: paper as ReaderSettings["nightTheme"] }
             : { dayTheme: paper as ReaderSettings["dayTheme"] }),
         };
-        const showNight = following
-          ? isNightPaper(previousSettings.theme)
-          : night;
+        const showNight = following ? isNightPaper(previousSettings.theme) : night;
         return { ...next, theme: paperFor(next, showNight) };
       });
       if (!following) {
@@ -376,14 +346,7 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
       setAppearanceMode,
       choosePaper,
     }),
-    [
-      appearanceMode,
-      choosePaper,
-      resetSettings,
-      setAppearanceMode,
-      settings,
-      updateSettings,
-    ],
+    [appearanceMode, choosePaper, resetSettings, setAppearanceMode, settings, updateSettings],
   );
 
   // oxlint-disable-next-line react/refs -- createElement forwards callbacks that access refs on user input.
@@ -405,17 +368,13 @@ function hexColor(color: string): string {
   context.fillStyle = color;
   context.fillRect(0, 0, 1, 1);
   const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
-  return `#${[red, green, blue]
-    .map((channel) => channel.toString(16).padStart(2, "0"))
-    .join("")}`;
+  return `#${[red, green, blue].map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
 }
 
 export function useReaderSettings(): ReaderSettingsContextValue {
   const context = useContext(ReaderSettingsContext);
   if (!context) {
-    throw new Error(
-      "useReaderSettings must be used within ReaderSettingsProvider",
-    );
+    throw new Error("useReaderSettings must be used within ReaderSettingsProvider");
   }
   return context;
 }

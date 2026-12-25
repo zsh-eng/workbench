@@ -12,13 +12,7 @@ import { MOTION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { Search, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 const FADE = {
   initial: { opacity: 0 },
@@ -143,8 +137,7 @@ export function PlaceHeader({
         APP_PAGE_FRAME,
         APP_HEADER_TOP,
         "pb-3",
-        (searching || navigation) &&
-          "sticky top-[-0.5rem] z-30 bg-background md:top-[-2.25rem]",
+        (searching || navigation) && "sticky top-[-0.5rem] z-30 bg-background md:top-[-2.25rem]",
       )}
     >
       {/* The row is as tall as its controls, so none reaches above the
@@ -198,11 +191,7 @@ export function PlaceHeader({
                 )}
               </motion.div>
             ) : (
-              <motion.div
-                key="places"
-                className="absolute inset-0 flex items-center"
-                {...FADE}
-              >
+              <motion.div key="places" className="absolute inset-0 flex items-center" {...FADE}>
                 {navigation ?? <PlaceNav current={current} />}
               </motion.div>
             )}
@@ -220,12 +209,7 @@ export function PlaceHeader({
             onClick={() => (searching ? setSearch(null) : openSearch())}
             className={APP_HEADER_BUTTON}
           >
-            <span
-              className={cn(
-                "relative grid place-items-center",
-                APP_HEADER_ICON,
-              )}
-            >
+            <span className={cn("relative grid place-items-center", APP_HEADER_ICON)}>
               <AnimatePresence initial={false}>
                 <motion.span
                   key={searching ? "close" : "search"}

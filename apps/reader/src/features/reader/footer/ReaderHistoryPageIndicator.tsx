@@ -28,26 +28,17 @@ export function ReaderHistoryPageIndicator({
   onExpandedChange,
 }: ReaderHistoryPageIndicatorProps) {
   const [animate, setAnimate] = useState(true);
-  const {
-    jumpHistory: history,
-    historyPresentation: presentation,
-    pagination,
-    navigation,
-  } = state;
+  const { jumpHistory: history, historyPresentation: presentation, pagination, navigation } = state;
   const [last, setLast] = useState(history);
-  if (last.cursor !== history.cursor || last.entries !== history.entries) {setLast(history); setAnimate(true);}
-  const layoutKey = JSON.stringify([
-    pagination.paginationConfig,
-    navigation.chapterStartPages,
-  ]);
+  if (last.cursor !== history.cursor || last.entries !== history.entries) {
+    setLast(history);
+    setAnimate(true);
+  }
+  const layoutKey = JSON.stringify([pagination.paginationConfig, navigation.chapterStartPages]);
   const requests = useMemo(
     () =>
       history.entries.map((entry, index) => ({
-        id: JSON.stringify([
-          layoutKey,
-          presentation.firstSlot + index,
-          entry.anchor,
-        ]),
+        id: JSON.stringify([layoutKey, presentation.firstSlot + index, entry.anchor]),
         anchor: entry.anchor,
       })),
     [history.entries, presentation.firstSlot, layoutKey],

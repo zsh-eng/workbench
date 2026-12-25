@@ -22,8 +22,6 @@ it.each(["Highlight with green", "Remove highlight"])(
     expect(onColorSelect).not.toHaveBeenCalled();
     expect(onDelete).not.toHaveBeenCalled();
     fireEvent.click(button);
-    expect(
-      name === "Remove highlight" ? onDelete : onColorSelect,
-    ).toHaveBeenCalledOnce();
+    expect(name === "Remove highlight" ? onDelete : onColorSelect).toHaveBeenCalledOnce();
   },
 );

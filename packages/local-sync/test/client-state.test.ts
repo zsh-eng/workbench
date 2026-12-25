@@ -25,9 +25,7 @@ describe("client-owned clock and state", () => {
     a.write({ ...a.read()!, pullCursor: 42, bootstrapped: true });
 
     const restarted = createSyncClientStateStore(storage, "app/account-a");
-    expect(nextSyncHlcBatch(1, restarted, 900)).toEqual([
-      { wallTimeMs: 1_000, counter: 2 },
-    ]);
+    expect(nextSyncHlcBatch(1, restarted, 900)).toEqual([{ wallTimeMs: 1_000, counter: 2 }]);
     expect(restarted.read()?.pullCursor).toBe(42);
     expect(b.read()).toMatchObject({
       deviceId: "device-b",
@@ -51,12 +49,9 @@ describe("client-owned clock and state", () => {
     observeSyncHlcBatch([{ wallTimeMs: 2_000, counter: 9 }], store);
     const [hlc] = nextSyncHlcBatch(1, store, 1_000);
     expect(hlc).toEqual({ wallTimeMs: 2_000, counter: 10 });
-    expect(
-      compareSyncVersions(
-        { hlc: hlc!, deviceId: "a" },
-        { hlc: hlc!, deviceId: "b" },
-      ),
-    ).toBe(-1);
+    expect(compareSyncVersions({ hlc: hlc!, deviceId: "a" }, { hlc: hlc!, deviceId: "b" })).toBe(
+      -1,
+    );
   });
 
   it("ticks without browser state or a global wall clock", () => {
@@ -64,8 +59,6 @@ describe("client-owned clock and state", () => {
       { wallTimeMs: 300, counter: 0 },
       { wallTimeMs: 300, counter: 1 },
     ]);
-    expect(() =>
-      tickSyncHlcBatch({ wallTimeMs: 0, counter: 0 }, -1, 300),
-    ).toThrow();
+    expect(() => tickSyncHlcBatch({ wallTimeMs: 0, counter: 0 }, -1, 300)).toThrow();
   });
 });

@@ -10,9 +10,7 @@ export function lightboxMotion(
   origin: () => HTMLImageElement | undefined,
   onClose: () => void,
 ) {
-  const reduced =
-    !stage.animate ||
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const reduced = !stage.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const ease = "cubic-bezier(.2,.75,.22,1)";
   const settle = springCurve(SPRINGS.snappy, 120);
   let hidden: HTMLImageElement | undefined;
@@ -55,10 +53,7 @@ export function lightboxMotion(
       return;
     const x = box.left + box.width / 2 - view.left - view.width / 2;
     const y = box.top + box.height / 2 - view.top - view.height / 2;
-    const scale = Math.min(
-      box.width / image.offsetWidth,
-      box.height / image.offsetHeight,
-    );
+    const scale = Math.min(box.width / image.offsetWidth, box.height / image.offsetHeight);
     conceal(node);
     return {
       transform: `translate3d(${x}px,${y}px,0) scale(${scale})`,
@@ -113,8 +108,7 @@ export function lightboxMotion(
     opening = false;
     if (!reduced) {
       image.getAnimations().forEach((a) => a.cancel());
-      for (const layer of [shade, chrome])
-        layer.getAnimations().forEach((a) => a.cancel());
+      for (const layer of [shade, chrome]) layer.getAnimations().forEach((a) => a.cancel());
     }
     conceal(origin());
   }
@@ -177,10 +171,7 @@ export function lightboxMotion(
       velocity,
     });
     travel = track.animate(
-      [
-        { transform: `translate3d(${from}px,0,0)` },
-        { transform: "translate3d(0,0,0)" },
-      ],
+      [{ transform: `translate3d(${from}px,0,0)` }, { transform: "translate3d(0,0,0)" }],
       { duration, easing },
     );
   }

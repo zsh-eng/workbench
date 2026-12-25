@@ -94,12 +94,7 @@ export interface SheetBodyOptions {
  */
 export function useSheetBody(
   ref: RefObject<HTMLElement | null>,
-  {
-    hasDetents,
-    isExpanded,
-    isExiting,
-    spring = SPRINGS.sheet,
-  }: SheetBodyOptions,
+  { hasDetents, isExpanded, isExiting, spring = SPRINGS.sheet }: SheetBodyOptions,
 ) {
   /** Where a field took the sheet from, to return there when it lets go. */
   const raisedFrom = useRef<number | null>(null);
@@ -109,11 +104,11 @@ export function useSheetBody(
   const blurIfFocused = useRef(() => {});
   useLayoutEffect(() => {
     blurIfFocused.current = () => {
-    if (!hasDetents) return;
-    raisedFrom.current = null;
-    const field = document.activeElement;
-    const sheet = ref.current?.closest(".wb-sheet") ?? ref.current;
-    if (isTextField(field) && sheet?.contains(field)) field.blur();
+      if (!hasDetents) return;
+      raisedFrom.current = null;
+      const field = document.activeElement;
+      const sheet = ref.current?.closest(".wb-sheet") ?? ref.current;
+      if (isTextField(field) && sheet?.contains(field)) field.blur();
     };
   });
 
@@ -198,8 +193,7 @@ export function useSheetBody(
     // below the screen, short of the start of its scroll range. Asked to
     // leave from there, it is where it would go, and its move ends at once.
     const leave = () => {
-      if (sheetInView(scroller))
-        scroller.scrollTo({ top: 0, behavior: "smooth" });
+      if (sheetInView(scroller)) scroller.scrollTo({ top: 0, behavior: "smooth" });
     };
     scroller.addEventListener("scrollend", leave);
     return () => scroller.removeEventListener("scrollend", leave);
@@ -216,48 +210,33 @@ export function useSheetBody(
     // The whole sheet: a page may put its field in the sheet's own bar.
     const field = document.activeElement;
     const sheet = ref.current?.closest(".wb-sheet") ?? ref.current;
-    if (hasDetents && isTextField(field) && sheet?.contains(field))
-      field.blur();
+    if (hasDetents && isTextField(field) && sheet?.contains(field)) field.blur();
   }, [ref, hasDetents, isExpanded]);
 
   return {
     onFocus(event: FocusEvent<HTMLElement>) {
       if (!hasDetents || fullRef.current || !isTextField(event.target)) return;
       const sheet = event.currentTarget.closest<HTMLElement>(".wb-sheet");
-      const scroller = event.currentTarget.closest<HTMLElement>(
-        "[data-sheet-scroll]",
-      );
+      const scroller = event.currentTarget.closest<HTMLElement>("[data-sheet-scroll]");
       // A sheet still below the screen is entering; it settles itself.
-      if (
-        !sheet ||
-        !scroller ||
-        sheet.getBoundingClientRect().top >= innerHeight
-      )
-        return;
+      if (!sheet || !scroller || sheet.getBoundingClientRect().top >= innerHeight) return;
       // Full height is the end of the sheet's scroll range. The sheet rises
       // with the keyboard, on its spring, as UIKit's does.
       raisedFrom.current = scroller.scrollTop;
-      springSheetTo(
-        scroller,
-        scroller.scrollHeight - scroller.clientHeight,
-        SPRINGS.snappy,
-      );
+      springSheetTo(scroller, scroller.scrollHeight - scroller.clientHeight, SPRINGS.snappy);
     },
     onBlur(event: FocusEvent<HTMLElement>) {
       const from = raisedFrom.current;
       if (from === null || !isTextField(event.target)) return;
       // Focus that moves to another field keeps the keyboard up.
-      const sheet =
-        event.currentTarget.closest(".wb-sheet") ?? event.currentTarget;
+      const sheet = event.currentTarget.closest(".wb-sheet") ?? event.currentTarget;
       if (
         isTextField(event.relatedTarget as Element | null) &&
         sheet.contains(event.relatedTarget as Node)
       )
         return;
       raisedFrom.current = null;
-      const scroller = event.currentTarget.closest<HTMLElement>(
-        "[data-sheet-scroll]",
-      );
+      const scroller = event.currentTarget.closest<HTMLElement>("[data-sheet-scroll]");
       if (!scroller || isExiting) return;
       // The keyboard goes, and the sheet goes back to its detent with it:
       // the one nearest where the field took it from, which may have been
@@ -267,9 +246,7 @@ export function useSheetBody(
       );
       if (!rests.length) return;
       const home = rests.reduce((best, snap) =>
-        Math.abs(snap.position - from) < Math.abs(best.position - from)
-          ? snap
-          : best,
+        Math.abs(snap.position - from) < Math.abs(best.position - from) ? snap : best,
       ).position;
       springSheetTo(scroller, home, SPRINGS.snappy);
     },

@@ -55,17 +55,13 @@ test.describe("on iPhone Safari", () => {
 
     await page.goto("/");
     const sheet = await waitForSheet(page, "Install", { timeout: 15_000 });
-    await expect(
-      sheet.getByText("Tap Page Menu in the address bar"),
-    ).toBeVisible();
+    await expect(sheet.getByText("Tap Page Menu in the address bar")).toBeVisible();
     await waitForSheetToRest(sheet);
     await sheet.getByRole("button", { name: "Not now" }).click();
     await expect(sheet).toBeHidden();
 
     await page.reload();
-    await expect(
-      page.getByRole("heading", { name: /Alice/ }).first(),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Alice/ }).first()).toBeVisible();
     await page.waitForTimeout(PAST_CALM_MS);
     await expect(page.locator("[data-install-sheet]")).toHaveCount(0);
 
@@ -76,45 +72,32 @@ test.describe("on iPhone Safari", () => {
   });
 
   test("never offers itself once installed", async ({ page, localBook }) => {
-    await page.addInitScript(() =>
-      Object.defineProperty(navigator, "standalone", { value: true }),
-    );
+    await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { value: true }));
     await secondVisit(page);
     await page.goto("/");
-    await expect(
-      page.getByRole("heading", { name: /Alice/ }).first(),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Alice/ }).first()).toBeVisible();
     expect(localBook.id).toBeTruthy();
     await page.waitForTimeout(PAST_CALM_MS);
     await expect(page.locator("[data-install-sheet]")).toHaveCount(0);
     const menu = await openAccountMenu(page);
-    await expect(
-      menu.getByRole("menuitem", { name: "Settings" }),
-    ).toBeVisible();
-    await expect(
-      menu.getByRole("menuitem", { name: "Install Reader" }),
-    ).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Settings" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Install Reader" })).toHaveCount(0);
   });
 });
 
 test("Chromium installs through its own prompt", async ({ page }) => {
   await page.goto("/");
-  await expect(
-    page.getByRole("button", { name: "Open a book", exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open a book", exact: true })).toBeVisible();
   // Chrome holds back its install event until a site qualifies; send one
   // as Chrome would, with a prompt that records being shown.
   const heldBack = await page.evaluate(() => {
-    const event = Object.assign(
-      new Event("beforeinstallprompt", { cancelable: true }),
-      {
-        prompt: async () => {
-          (window as { prompted?: number }).prompted =
-            ((window as { prompted?: number }).prompted ?? 0) + 1;
-        },
-        userChoice: Promise.resolve({ outcome: "accepted", platform: "web" }),
+    const event = Object.assign(new Event("beforeinstallprompt", { cancelable: true }), {
+      prompt: async () => {
+        (window as { prompted?: number }).prompted =
+          ((window as { prompted?: number }).prompted ?? 0) + 1;
       },
-    );
+      userChoice: Promise.resolve({ outcome: "accepted", platform: "web" }),
+    });
     window.dispatchEvent(event);
     return event.defaultPrevented;
   });
@@ -127,31 +110,23 @@ test("Chromium installs through its own prompt", async ({ page }) => {
   await waitForSheetToRest(sheet);
   await sheet.getByRole("button", { name: "Install", exact: true }).click();
   await expect(sheet.getByRole("button", { name: "Installed" })).toBeVisible();
-  expect(
-    await page.evaluate(() => (window as { prompted?: number }).prompted),
-  ).toBe(1);
+  expect(await page.evaluate(() => (window as { prompted?: number }).prompted)).toBe(1);
   await expect(sheet).toBeHidden();
   await expect(offer).toHaveCount(0);
 });
 
-test("launch screens follow the appearance chosen in Reader", async ({
-  page,
-}) => {
+test("launch screens follow the appearance chosen in Reader", async ({ page }) => {
   // The schemes of the launch screens iOS can pick when Add to Home Screen
   // is tapped, and whether they still ask for the system's scheme.
   const launchScreens = () =>
     page.evaluate(() => {
       const links = [
-        ...document.querySelectorAll<HTMLLinkElement>(
-          'link[rel="apple-touch-startup-image"]',
-        ),
+        ...document.querySelectorAll<HTMLLinkElement>('link[rel="apple-touch-startup-image"]'),
       ].filter((link) => link.media !== "not all");
       return {
         schemes: [...new Set(links.map((link) => link.dataset.scheme))],
         count: links.length,
-        followSystem: links.every((link) =>
-          link.media.includes("prefers-color-scheme"),
-        ),
+        followSystem: links.every((link) => link.media.includes("prefers-color-scheme")),
       };
     });
   // Light by default, whatever the system says. Highlights has the account

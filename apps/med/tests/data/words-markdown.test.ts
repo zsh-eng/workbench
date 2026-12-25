@@ -5,7 +5,11 @@ import rehypeStringify from "rehype-stringify";
 import { renderWords } from "../../src/web/markdown/words/words";
 import { parseWords } from "../../src/web/markdown/words/hast";
 import { wordsTree } from "../../src/web/markdown/words/tree";
-import { closeOpenFence, hasPromptMarkdown, keepLineBreaks } from "../../src/web/markdown/user-markdown";
+import {
+  closeOpenFence,
+  hasPromptMarkdown,
+  keepLineBreaks,
+} from "../../src/web/markdown/user-markdown";
 import { finishedBlocks } from "../../src/web/components/session/streamed-replies";
 
 const stringify = unified().use(rehypeStringify);
@@ -131,7 +135,9 @@ test("session math handles \\(...\\), \\[...\\], standalone $$...$$, and safe si
   expect(html).toContain('<code class="language-math math-inline">\\alpha + \\beta</code>');
   expect(html).toContain('<code class="language-math math-inline">O(n \\log n)</code>');
   expect(html).toContain('<code class="language-math math-inline">10^6</code>');
-  expect(html).toContain("Keep $HOME, $HOME/$USER, $10 and $20, $10-$20, ($5 + $10), and <code>$a^2$</code> as text.");
+  expect(html).toContain(
+    "Keep $HOME, $HOME/$USER, $10 and $20, $10-$20, ($5 + $10), and <code>$a^2$</code> as text.",
+  );
   // Standalone single-line $$...$$ and \[...\] promote to display math without shifting lines.
   const pres = find(tree, "pre");
   expect(pres).toHaveLength(3);
@@ -151,5 +157,7 @@ test("user prompt math helpers and streaming splitter preserve display math bloc
   expect(keepLineBreaks("$$\na = 1\nb = 2\n$$")).toBe("$$\na = 1\nb = 2\n$$");
   expect(closeOpenFence("$$\nx = 1")).toBe("$$\nx = 1\n$$");
   expect(finishedBlocks("Intro\n\n$$\na = 1\n\nb = 2\n")).toBe("Intro");
-  expect(finishedBlocks("Intro\n\n$$\na = 1\n\nb = 2\n$$\n")).toBe("Intro\n\n$$\na = 1\n\nb = 2\n$$");
+  expect(finishedBlocks("Intro\n\n$$\na = 1\n\nb = 2\n$$\n")).toBe(
+    "Intro\n\n$$\na = 1\n\nb = 2\n$$",
+  );
 });

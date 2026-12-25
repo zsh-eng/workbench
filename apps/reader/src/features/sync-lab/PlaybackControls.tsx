@@ -1,22 +1,7 @@
-import {
-  Check,
-  Pause,
-  Play,
-  RotateCcw,
-  SkipForward,
-  Square,
-} from "lucide-react";
+import { Check, Pause, Play, RotateCcw, SkipForward, Square } from "lucide-react";
 import { useState } from "react";
-import {
-  LabPlayback,
-  type PlaybackView,
-  type PlaybackPlan,
-} from "./core/playback";
-import {
-  createLabScenario,
-  LAB_SCENARIOS,
-  type ScenarioKind,
-} from "./core/scenarios";
+import { LabPlayback, type PlaybackView, type PlaybackPlan } from "./core/playback";
+import { createLabScenario, LAB_SCENARIOS, type ScenarioKind } from "./core/scenarios";
 import type { SyncLabController } from "./core/controller";
 
 /** Keep transport visible when inspecting another tab or interacting with a paused client. */
@@ -35,9 +20,7 @@ export function PlaybackControls({
 }) {
   if (view.phase === "idle") return null;
   const paused = view.phase === "paused";
-  const busy = ["preparing", "running", "pausing", "stopping"].includes(
-    view.phase,
-  );
+  const busy = ["preparing", "running", "pausing", "stopping"].includes(view.phase);
   return (
     <section className="lab-playback" aria-label="Scenario playback">
       <div className="lab-row lab-wrap">
@@ -102,13 +85,8 @@ export function PlaybackControls({
           <summary>Steps</summary>
           <ol>
             {view.steps.map((label, index) => (
-              <li
-                key={index}
-                aria-current={index === view.completed ? "step" : undefined}
-              >
-                <span>
-                  {index < view.completed ? <Check size={12} /> : index + 1}
-                </span>
+              <li key={index} aria-current={index === view.completed ? "step" : undefined}>
+                <span>{index < view.completed ? <Check size={12} /> : index + 1}</span>
                 {label}
               </li>
             ))}
@@ -159,9 +137,7 @@ export function ScenarioControls({
           <button
             className="lab-button"
             disabled={disabled}
-            onClick={() =>
-              load(createLabScenario(controller, bookId, kind), false)
-            }
+            onClick={() => load(createLabScenario(controller, bookId, kind), false)}
           >
             Set up
           </button>
@@ -169,17 +145,14 @@ export function ScenarioControls({
             className="lab-button"
             aria-label="Play scenario"
             disabled={disabled}
-            onClick={() =>
-              load(createLabScenario(controller, bookId, kind), true)
-            }
+            onClick={() => load(createLabScenario(controller, bookId, kind), true)}
           >
             <Play size={13} /> Play
           </button>
         </div>
         <p className="lab-hint">{scenario.result}</p>
         <p className="lab-hint">
-          Uses the first two clients and selected book. Automatic sync is
-          paused.
+          Uses the first two clients and selected book. Automatic sync is paused.
         </p>
       </div>
     </section>

@@ -3,12 +3,7 @@ import { animate, useMotionValue, useReducedMotion } from "motion/react";
 import { dispatchReaderTouchTapHandled } from "./reader-interaction-events";
 
 type TapZone = "left" | "center" | "right";
-type TapNavigationAction =
-  | "prev"
-  | "next"
-  | "toggleChrome"
-  | "hideChrome"
-  | null;
+type TapNavigationAction = "prev" | "next" | "toggleChrome" | "hideChrome" | null;
 type TouchPressSource = "pointer" | "touch";
 
 /**
@@ -48,14 +43,7 @@ interface TouchPressState {
   startedAt: number;
   target: EventTarget | null;
   moved: boolean;
-  axis:
-    | "pending"
-    | "horizontal"
-    | "down"
-    | "peek"
-    | "pull"
-    | "blocked"
-    | "selection";
+  axis: "pending" | "horizontal" | "down" | "peek" | "pull" | "blocked" | "selection";
   peekStartOffset: number;
   /** The pull took over; finger travel beyond the peek. */
   pulling: boolean;
@@ -120,10 +108,7 @@ export function getHorizontalTapZone(
   return "right";
 }
 
-function matchesTargetSelector(
-  target: EventTarget | null,
-  selector: string,
-): boolean {
+function matchesTargetSelector(target: EventTarget | null, selector: string): boolean {
   const element = getTargetElement(target);
   if (!element) return false;
 
@@ -156,9 +141,7 @@ export function hasExceededTouchTapMoveTolerance(
   clientX: number,
   clientY: number,
 ): boolean {
-  return (
-    Math.hypot(clientX - startX, clientY - startY) > TOUCH_TAP_MOVE_TOLERANCE_PX
-  );
+  return Math.hypot(clientX - startX, clientY - startY) > TOUCH_TAP_MOVE_TOLERANCE_PX;
 }
 
 export function isCleanTouchTap(candidate: TouchTapCandidate): boolean {
@@ -181,11 +164,7 @@ export function hasActiveTextSelection(): boolean {
 }
 
 /** Leave taps on the selected words and native handles to the browser. */
-export function dismissOutsideSelection(
-  x: number,
-  y: number,
-  dismiss?: () => void,
-): boolean {
+export function dismissOutsideSelection(x: number, y: number, dismiss?: () => void): boolean {
   if (!dismiss) return false;
   const selection = window.getSelection();
   if (!selection?.rangeCount || selection.isCollapsed) return false;
@@ -218,10 +197,7 @@ export function isReaderScrollGesture(candidate: {
 }): boolean {
   if (candidate.isDefaultPrevented) return false;
   if (isInteractiveTapTarget(candidate.target)) return false;
-  if (
-    candidate.endedAt - candidate.startedAt >
-    MAX_TOUCH_CHROME_GESTURE_DURATION_MS
-  ) {
+  if (candidate.endedAt - candidate.startedAt > MAX_TOUCH_CHROME_GESTURE_DURATION_MS) {
     return false;
   }
 
@@ -241,8 +217,7 @@ function clearDomSelectionSoon(): void {
 export function resolveTapNavigationAction(
   options: ResolveTapNavigationActionOptions,
 ): TapNavigationAction {
-  const { clientX, rect, target, isDefaultPrevented, canGoNext, canGoPrev } =
-    options;
+  const { clientX, rect, target, isDefaultPrevented, canGoNext, canGoPrev } = options;
 
   if (isDefaultPrevented) return null;
   if (isInteractiveTapTarget(target)) return null;
@@ -371,14 +346,7 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
     ) => {
       const dx = clientX - press.startX;
       const dy = clientY - press.startY;
-      if (
-        hasExceededTouchTapMoveTolerance(
-          press.startX,
-          press.startY,
-          clientX,
-          clientY,
-        )
-      ) {
+      if (hasExceededTouchTapMoveTolerance(press.startX, press.startY, clientX, clientY)) {
         press.moved = true;
       }
       if (Math.max(Math.abs(dx), Math.abs(dy)) < TOUCH_TAP_MOVE_TOLERANCE_PX) {
@@ -559,11 +527,7 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
 
     const onPointerMove = (event: PointerEvent) => {
       const press = pressRef.current;
-      if (
-        !press ||
-        press.source !== "pointer" ||
-        press.id !== event.pointerId
-      ) {
+      if (!press || press.source !== "pointer" || press.id !== event.pointerId) {
         return;
       }
 
@@ -572,11 +536,7 @@ export function useTouchSpreadTapNav(options: UseTouchSpreadTapNavOptions) {
 
     const onPointerUp = (event: PointerEvent) => {
       const press = pressRef.current;
-      if (
-        !press ||
-        press.source !== "pointer" ||
-        press.id !== event.pointerId
-      ) {
+      if (!press || press.source !== "pointer" || press.id !== event.pointerId) {
         return;
       }
 

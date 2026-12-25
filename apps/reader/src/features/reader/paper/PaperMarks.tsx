@@ -31,9 +31,7 @@ function strokesOf(page: HTMLElement): PigmentStroke[] {
   const colours = new Map<string, [number, number, number]>();
   for (const mark of page.querySelectorAll<HTMLElement>(MARKS)) {
     const id = mark.dataset.highlightId ?? "";
-    const fill = getComputedStyle(mark)
-      .getPropertyValue("--highlight-fill")
-      .trim();
+    const fill = getComputedStyle(mark).getPropertyValue("--highlight-fill").trim();
     if (!fill) continue;
     let colour = colours.get(fill);
     if (!colour) {
@@ -111,25 +109,16 @@ export function PaperMarks({
       const renderer = pigmentRenderer();
       if (!renderer) return hide();
       const ratio = pixelRatio();
-      const left = Math.max(
-        0,
-        Math.min(...strokes.map((s) => s.left)) - MARGIN,
-      );
+      const left = Math.max(0, Math.min(...strokes.map((s) => s.left)) - MARGIN);
       const top = Math.max(0, Math.min(...strokes.map((s) => s.top)) - MARGIN);
-      const right = Math.min(
-        page.offsetWidth,
-        Math.max(...strokes.map((s) => s.right)) + MARGIN,
-      );
+      const right = Math.min(page.offsetWidth, Math.max(...strokes.map((s) => s.right)) + MARGIN);
       const bottom = Math.min(
         page.offsetHeight,
         Math.max(...strokes.map((s) => s.bottom)) + MARGIN,
       );
       const tile =
         image && grain !== "off"
-          ? tintedGrainTile(
-              { image, tile: paperGrainTileSize(grain), colour: "#000" },
-              ratio,
-            )
+          ? tintedGrainTile({ image, tile: paperGrainTileSize(grain), colour: "#000" }, ratio)
           : null;
       const width = right - left;
       const height = bottom - top;
@@ -140,10 +129,7 @@ export function PaperMarks({
         height,
         pixelRatio: ratio,
         dark: DARK_THEMES.includes(themeName()),
-        grain:
-          tile && grain !== "off"
-            ? { tile, size: paperGrainTileSize(grain) }
-            : null,
+        grain: tile && grain !== "off" ? { tile, size: paperGrainTileSize(grain) } : null,
       });
       const context = canvas.getContext("2d");
       if (!painted || !context) return;
@@ -189,8 +175,7 @@ export function PaperMarks({
       attributeFilter: ["class"],
     });
     const marks = new MutationObserver((records) => {
-      if (records.some((record) => (record.target as Element).matches(MARKS)))
-        redraw();
+      if (records.some((record) => (record.target as Element).matches(MARKS))) redraw();
     });
     marks.observe(page, {
       subtree: true,
@@ -217,11 +202,5 @@ export function PaperMarks({
     };
   }, [content, grain]);
 
-  return (
-    <canvas
-      ref={canvasRef}
-      className="reader-marks-canvas"
-      aria-hidden="true"
-    />
-  );
+  return <canvas ref={canvasRef} className="reader-marks-canvas" aria-hidden="true" />;
 }

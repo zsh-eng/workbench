@@ -104,10 +104,7 @@ function resolveSrcUrls(src: string, baseUrl: string): string {
   });
 }
 
-export function parseFontFaceRules(
-  cssText: string,
-  baseUrl: string,
-): ParsedFontFaceRule[] {
+export function parseFontFaceRules(cssText: string, baseUrl: string): ParsedFontFaceRule[] {
   const rules: ParsedFontFaceRule[] = [];
   const fontFacePattern = /@font-face\s*{([^}]*)}/gi;
 
@@ -127,9 +124,7 @@ export function parseFontFaceRules(
     if (style) descriptors.style = stripCssQuotes(style);
     if (weight) descriptors.weight = stripCssQuotes(weight);
     if (display) {
-      descriptors.display = stripCssQuotes(
-        display,
-      ) as FontFaceDescriptors["display"];
+      descriptors.display = stripCssQuotes(display) as FontFaceDescriptors["display"];
     }
     if (unicodeRange) descriptors.unicodeRange = stripCssQuotes(unicodeRange);
 

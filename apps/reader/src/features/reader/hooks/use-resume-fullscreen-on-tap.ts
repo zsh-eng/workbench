@@ -17,8 +17,7 @@ export function useResumeFullscreenOnTap(stage: HTMLElement | null): void {
     const onPointerUp = (event: PointerEvent) => {
       const moved =
         !down ||
-        Math.hypot(event.clientX - down.x, event.clientY - down.y) >
-          TOUCH_TAP_MOVE_TOLERANCE_PX;
+        Math.hypot(event.clientX - down.x, event.clientY - down.y) > TOUCH_TAP_MOVE_TOLERANCE_PX;
       down = null;
       if (moved || window.getSelection()?.toString()) return;
       resumeReadingFullscreen();

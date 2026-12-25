@@ -4,8 +4,7 @@
 export const APP_PAGE_FRAME = "mx-auto w-full max-w-[1160px] px-4 md:px-12";
 
 /** Top space above the header, below the status bar of an installed app. */
-export const APP_HEADER_TOP =
-  "pt-[calc(env(safe-area-inset-top)+1rem)] md:pt-12";
+export const APP_HEADER_TOP = "pt-[calc(env(safe-area-inset-top)+1rem)] md:pt-12";
 
 /** The large serif of a page title, shared by the places and the search. */
 export const APP_TITLE_TYPE =

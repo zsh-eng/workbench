@@ -97,12 +97,7 @@ export async function* readSyncPullStream(
         pending = "";
         bytes = 0;
         start = newline + 1;
-        if (
-          value &&
-          typeof value === "object" &&
-          "type" in value &&
-          value.type === "end"
-        ) {
+        if (value && typeof value === "object" && "type" in value && value.type === "end") {
           if (Object.keys(value).length !== 1 || !sawPage)
             throw new Error("Invalid sync stream end marker");
           ended = true;
@@ -113,8 +108,7 @@ export async function* readSyncPullStream(
       }
     }
     // A dropped connection ends the body early; the next attempt resumes.
-    if (!ended || bytes !== 0)
-      throw new SyncNetworkError("Truncated sync stream");
+    if (!ended || bytes !== 0) throw new SyncNetworkError("Truncated sync stream");
   } finally {
     signal.removeEventListener("abort", cancel);
     await reader.cancel().catch(() => {});

@@ -2,13 +2,7 @@ import type { Book } from "@/lib/db";
 import type { ResolvedSpread } from "@/lib/pagination-v2/types";
 import { getContentsLabelFromSpine } from "@/lib/toc-utils";
 import { cn } from "@/lib/utils";
-import {
-  createContext,
-  useContext,
-  useMemo,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { createContext, useContext, useMemo, type CSSProperties, type ReactNode } from "react";
 import { getFurnitureGap, planPageFurniture } from "./page-furniture-layout";
 
 /** What a page's running title and number say, and where they go. */
@@ -44,9 +38,7 @@ export function PageFurnitureProvider({
   const content = useMemo(
     () => ({
       bookTitle: book.title,
-      chapterTitles: book.spine.map((_, index) =>
-        getContentsLabelFromSpine(book, index),
-      ),
+      chapterTitles: book.spine.map((_, index) => getContentsLabelFromSpine(book, index)),
       isTablet,
       showTitles,
       showNumbers,
@@ -54,11 +46,7 @@ export function PageFurnitureProvider({
     }),
     [book, isTablet, showTitles, showNumbers, numbersReady],
   );
-  return (
-    <PageFurnitureContext.Provider value={content}>
-      {children}
-    </PageFurnitureContext.Provider>
-  );
+  return <PageFurnitureContext.Provider value={content}>{children}</PageFurnitureContext.Provider>;
 }
 
 type SpreadSlot = ResolvedSpread["slots"][number];
@@ -66,9 +54,7 @@ type SpreadPage = Extract<SpreadSlot, { kind: "page" }>["page"];
 
 /** Text or a table on the page: a cover or a full-page plate stays bare. */
 function hasReadingText(page: SpreadPage): boolean {
-  return page.content.some(
-    (slice) => slice.type === "text" || slice.type === "table",
-  );
+  return page.content.some((slice) => slice.type === "text" || slice.type === "table");
 }
 
 /**
@@ -149,18 +135,11 @@ export function PageFurniture({
     fontVariantNumeric: "oldstyle-nums proportional-nums",
   };
   const numberOf = (slot: SpreadSlot) =>
-    content.showNumbers &&
-    content.numbersReady &&
-    slot.kind === "page" &&
-    hasReadingText(slot.page)
+    content.showNumbers && content.numbersReady && slot.kind === "page" && hasReadingText(slot.page)
       ? slot.page.currentPage
       : null;
   const figure = (number: number | null, className: string) => (
-    <span
-      data-reader-folio={number ?? undefined}
-      className={className}
-      style={figureStyle}
-    >
+    <span data-reader-folio={number ?? undefined} className={className} style={figureStyle}>
       {number}
     </span>
   );
@@ -181,21 +160,10 @@ export function PageFurniture({
             const outerLeft = slot.slotIndex === 0;
             // Equal sides keep the title centred over its page.
             return (
-              <div
-                key={slot.slotIndex}
-                className="flex min-w-0 items-baseline"
-              >
-                {figure(
-                  outerLeft ? number : null,
-                  "w-[3em] shrink-0 text-left",
-                )}
-                <p className="m-0 min-w-0 flex-1 truncate text-center italic">
-                  {title}
-                </p>
-                {figure(
-                  outerLeft ? null : number,
-                  "w-[3em] shrink-0 text-right",
-                )}
+              <div key={slot.slotIndex} className="flex min-w-0 items-baseline">
+                {figure(outerLeft ? number : null, "w-[3em] shrink-0 text-left")}
+                <p className="m-0 min-w-0 flex-1 truncate text-center italic">{title}</p>
+                {figure(outerLeft ? null : number, "w-[3em] shrink-0 text-right")}
               </div>
             );
           })}

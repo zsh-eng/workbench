@@ -9,9 +9,7 @@ import {
 import { describe, expect, it, vi } from "vite-plus/test";
 
 class FakePaginationWorker implements PaginationWorkerTransport {
-  onmessage:
-    | ((event: MessageEvent<PaginationWorkerEventMessage>) => void)
-    | null = null;
+  onmessage: ((event: MessageEvent<PaginationWorkerEventMessage>) => void) | null = null;
   onerror: ((event: ErrorEvent) => void) | null = null;
   postedMessages: PaginationWorkerMessage[] = [];
   terminate = vi.fn();
@@ -100,11 +98,11 @@ describe("PaginationWorkerService", () => {
 
     worker.emit({
       sessionGeneration: firstSession.sessionGeneration,
-      event: { type: "pageUnavailable", epoch: 1, intent: {kind:"replace"} },
+      event: { type: "pageUnavailable", epoch: 1, intent: { kind: "replace" } },
     });
     worker.emit({
       sessionGeneration: secondSession.sessionGeneration,
-      event: { type: "pageUnavailable", epoch: 1, intent: {kind:"replace"} },
+      event: { type: "pageUnavailable", epoch: 1, intent: { kind: "replace" } },
     });
 
     expect(firstHandler).not.toHaveBeenCalled();

@@ -27,11 +27,7 @@ import {
   nextSyncHlcBatch,
   readerSyncStateStore,
 } from "@/lib/sync-v2/client-state";
-import {
-  createDexieScopeGuard,
-  installSync,
-  SYNC_JOURNAL_SCHEMA,
-} from "@zsh-eng/local-sync/dexie";
+import { createDexieScopeGuard, installSync, SYNC_JOURNAL_SCHEMA } from "@zsh-eng/local-sync/dexie";
 import { READER_SYNC_TABLES } from "./tables";
 export { SYNC_V2_SYNCED_TABLES } from "./tables";
 import type { SyncJournalEntry, SyncPushChange } from "@zsh-eng/local-sync";
@@ -40,8 +36,7 @@ import type { NoteDraft, Note } from "@/types/note";
 import type { ReadingState } from "@/types/reading-state";
 import Dexie, { type Table, type Transaction } from "dexie";
 
-export const SYNC_V2_DATABASE_NAME =
-  "epub-reader-db-v2" + SHARED_STORAGE_SUFFIX;
+export const SYNC_V2_DATABASE_NAME = "epub-reader-db-v2" + SHARED_STORAGE_SUFFIX;
 /** The schema version this code opens. Sync Lab checks a source library against it. */
 export const SYNC_V2_DATABASE_VERSION = 9;
 const LEGACY_DATABASE_NAME = "epub-reader-db";
@@ -63,16 +58,13 @@ export type SyncV2Note = SyncV2DomainRow<Note>;
  * Domain indexes only. Sync ordering and delivery state live in the outbox.
  */
 const SYNC_V2_STORES_WITHOUT_BOOKS = {
-  readingCheckpoints:
-    "id, bookId, deviceId, lastRead, [bookId+deviceId], [bookId+lastRead]",
+  readingCheckpoints: "id, bookId, deviceId, lastRead, [bookId+deviceId], [bookId+lastRead]",
   readingSessions:
     "id, bookId, deviceId, readerInstanceId, startedAt, lastActiveAt, endedAt, [bookId+startedAt], [deviceId+lastActiveAt]",
-  highlights:
-    "id, bookId, spineItemId, createdAt, [bookId+spineItemId], [bookId+createdAt]",
+  highlights: "id, bookId, spineItemId, createdAt, [bookId+spineItemId], [bookId+createdAt]",
   readingSettings: "id",
   readingState: "id, bookId, timestamp, [bookId+timestamp]",
-  notes:
-    "id, annotationId, bookId, createdAt, [annotationId+createdAt], [bookId+spineItemId]",
+  notes: "id, annotationId, bookId, createdAt, [annotationId+createdAt], [bookId+spineItemId]",
   bookFiles: "id, bookId, path, [bookId+path]",
   bookTextCache: "bookId",
   bookChapterSourceCache: "bookId, updatedAt",
@@ -161,17 +153,13 @@ function fileIdFromLegacyHash(contentHash: string): FileId {
 
 /** Convert type-specific v2 rows into opaque files and upload operations. */
 async function migrateFilesV3(transaction: Transaction): Promise<void> {
-  const legacyFiles = await transaction
-    .table<LegacyStoredFile, string>("files")
-    .toArray();
+  const legacyFiles = await transaction.table<LegacyStoredFile, string>("files").toArray();
   const legacyTransfers = await transaction
     .table<LegacyTransferTask, string>("transferQueue")
     .toArray();
 
   const knownRemoteHashes = new Set(
-    legacyTransfers
-      .filter((task) => task.status === "completed")
-      .map((task) => task.contentHash),
+    legacyTransfers.filter((task) => task.status === "completed").map((task) => task.contentHash),
   );
   const pendingUploads = new Map<string, LegacyTransferTask>();
 
@@ -227,9 +215,7 @@ async function migrateFilesV3(transaction: Transaction): Promise<void> {
   }
 
   const filesTable = transaction.table<LocalFile, FileId>("files");
-  const uploadsTable = transaction.table<FileUploadOperation, FileId>(
-    "fileUploadOperations",
-  );
+  const uploadsTable = transaction.table<FileUploadOperation, FileId>("fileUploadOperations");
   await filesTable.clear();
   await filesTable.bulkPut([...filesById.values()]);
   await uploadsTable.bulkPut(uploadOperations);
@@ -294,9 +280,7 @@ export class EPUBReaderSyncV2DB extends Dexie {
         fileUploadOperations: SYNC_V2_STORES.fileUploadOperations,
       })
       .upgrade(migrateFilesV3);
-    this.version(4)
-      .stores({ books: SYNC_V2_STORES.books })
-      .upgrade(migrateBooksV4);
+    this.version(4).stores({ books: SYNC_V2_STORES.books }).upgrade(migrateBooksV4);
     this.version(5).stores({
       bookMaterializations: SYNC_V2_STORES.bookMaterializations,
     });
@@ -327,15 +311,8 @@ export function createSyncV2ApplicationDb(
   const db = new EPUBReaderSyncV2DB(databaseName);
   installSync(db, READER_SYNC_TABLES, (count) => {
     const storage = state?.storage ?? getRuntimeStorage();
-    getOrCreateSyncClientState(
-      state?.deviceId ?? getOrCreateDeviceId(),
-      storage,
-    );
-    return nextSyncHlcBatch(
-      count,
-      storage,
-      state?.now() ?? getLabRuntime()?.now() ?? Date.now(),
-    );
+    getOrCreateSyncClientState(state?.deviceId ?? getOrCreateDeviceId(), storage);
+    return nextSyncHlcBatch(count, storage, state?.now() ?? getLabRuntime()?.now() ?? Date.now());
   });
   return db;
 }

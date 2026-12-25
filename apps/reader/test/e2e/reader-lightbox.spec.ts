@@ -15,9 +15,7 @@ test("a zoomed diagram stays open across rotation without turning the page", asy
   page,
   browserName,
 }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem("reader-debug-enabled-v1", "false"),
-  );
+  await page.addInitScript(() => localStorage.setItem("reader-debug-enabled-v1", "false"));
   await importAndOpenEpub(page, await diagramBook(page), "A replicated write");
   const pages = await currentPages(page);
   const diagram = page
@@ -27,9 +25,7 @@ test("a zoomed diagram stays open across rotation without turning the page", asy
   await diagram.tap();
   await expect(viewer).toBeVisible();
   const image = viewer.locator("img");
-  await expect
-    .poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth))
-    .toBe(1536);
+  await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(1536);
   if (browserName === "webkit") {
     // WebKit has no two-finger Playwright input. Exercise the same zoom
     // controls and layout through the rotation on its phone profile.
@@ -45,10 +41,7 @@ test("a zoomed diagram stays open across rotation without turning the page", asy
   }
   const cdp = await page.context().newCDPSession(page);
   let y = 410;
-  const touch = (
-    type: "touchStart" | "touchMove" | "touchEnd",
-    ...xs: number[]
-  ) =>
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...xs: number[]) =>
     cdp.send("Input.dispatchTouchEvent", {
       type,
       touchPoints: xs.map((x, id) => ({ x, y, id })),
@@ -58,17 +51,13 @@ test("a zoomed diagram stays open across rotation without turning the page", asy
   await touch("touchMove", 60, 330);
   await touch("touchEnd");
   await expect(viewer).toContainText("300%");
-  await expect
-    .poll(async () => (await image.boundingBox())!.width)
-    .toBeGreaterThan(1000);
+  await expect.poll(async () => (await image.boundingBox())!.width).toBeGreaterThan(1000);
   const before = (await image.boundingBox())!.x;
   await touch("touchStart", 265);
   await touch("touchMove", 200);
   await touch("touchMove", 145);
   await touch("touchEnd");
-  await expect
-    .poll(async () => (await image.boundingBox())!.x)
-    .toBeLessThan(before - 80);
+  await expect.poll(async () => (await image.boundingBox())!.x).toBeLessThan(before - 80);
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(viewer).toContainText("300%");
   await page.keyboard.press("ArrowRight");
@@ -108,9 +97,7 @@ test("Scroll opens a book image and keeps the reading position when it closes", 
   page,
   localBook,
 }) => {
-  await page.addInitScript(() =>
-    localStorage.setItem("reader-reading-mode-v1", "scroll"),
-  );
+  await page.addInitScript(() => localStorage.setItem("reader-reading-mode-v1", "scroll"));
   await page.goto(`/reader/${localBook.id}`);
   const column = page.locator('[data-reader-scroll-stage="settled"]');
   const diagram = column.locator("[data-reader-image-ready]").first();
@@ -132,9 +119,7 @@ for (const mode of ["pages", "scroll"]) {
   }) => {
     await importAndOpenEpub(page, await galleryBook(page), title);
     if (mode === "scroll") {
-      await page.evaluate(() =>
-        localStorage.setItem("reader-reading-mode-v1", "scroll"),
-      );
+      await page.evaluate(() => localStorage.setItem("reader-reading-mode-v1", "scroll"));
       await page.reload();
     }
     const container = page.locator(
@@ -188,9 +173,7 @@ test("a cancelled pull returns to fit, and a committed one morphs to the inline 
   page,
 }) => {
   await importAndOpenEpub(page, await galleryBook(page), title);
-  const source = page
-    .locator('[data-reader-spread-layer="current"] img[data-lightbox]')
-    .first();
+  const source = page.locator('[data-reader-spread-layer="current"] img[data-lightbox]').first();
   const origin = (await source.boundingBox())!;
   await source.tap();
   const viewer = page.locator("dialog.wb-lightbox");
@@ -229,22 +212,15 @@ test("a cancelled pull returns to fit, and a committed one morphs to the inline 
   expect(peak).toBeGreaterThan(fit.y + 100);
   const exit = captured.slice(captured.findIndex((frame) => frame.y === peak));
   expect(exit[0]!.opacity).toBeLessThan(0.7);
-  expect(
-    exit.some((frame) => frame.y < fit.y - 10 && frame.y > origin.y + 10),
-  ).toBe(true);
+  expect(exit.some((frame) => frame.y < fit.y - 10 && frame.y > origin.y + 10)).toBe(true);
   expect(Math.abs(exit.at(-1)!.y - origin.y)).toBeLessThan(5);
   expect(Math.abs(exit.at(-1)!.width - origin.width)).toBeLessThan(5);
   await expect(source).toHaveCSS("opacity", "1");
 });
 
-test("grabbing a returning image keeps its position under the finger", async ({
-  page,
-}) => {
+test("grabbing a returning image keeps its position under the finger", async ({ page }) => {
   await importAndOpenEpub(page, await galleryBook(page), title);
-  await page
-    .locator('[data-reader-spread-layer="current"] img[data-lightbox]')
-    .first()
-    .tap();
+  await page.locator('[data-reader-spread-layer="current"] img[data-lightbox]').first().tap();
   const img = page.locator("dialog.wb-lightbox [data-current] img");
   await img.evaluate((el) =>
     Promise.all(el.getAnimations().map((a) => a.finished)).then(() => true),
@@ -280,27 +256,18 @@ test.describe("desktop trackpad", () => {
     hasTouch: false,
     viewport: { width: 1024, height: 768 },
   });
-  test("a trackpad gesture advances once, with reduced motion and no spring", async ({
-    page,
-  }) => {
+  test("a trackpad gesture advances once, with reduced motion and no spring", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await importAndOpenEpub(page, await galleryBook(page), title);
-    const source = page
-      .locator('[data-reader-spread-layer="current"] img[data-lightbox]')
-      .first();
+    const source = page.locator('[data-reader-spread-layer="current"] img[data-lightbox]').first();
     await source.click();
     const viewer = page.locator("dialog.wb-lightbox");
     await expect(viewer).toHaveAccessibleName("Image 1 of 3");
     await page.mouse.move(512, 384);
     await page.mouse.wheel(100, 0);
     await expect(viewer).toHaveAccessibleName("Image 2 of 3");
-    await expect(viewer.locator("[data-current] img")).toHaveAttribute(
-      "alt",
-      "Venus",
-    );
-    expect(
-      await viewer.evaluate((el) => el.getAnimations({ subtree: true }).length),
-    ).toBe(0);
+    await expect(viewer.locator("[data-current] img")).toHaveAttribute("alt", "Venus");
+    expect(await viewer.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
     await page.keyboard.press("Escape");
     await expect(viewer).toHaveCount(0);
     await expect(source).toHaveCSS("opacity", "1");

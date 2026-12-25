@@ -56,9 +56,7 @@ test("Escape closes the tools sidebar after menus and the note editor handle it"
   });
   const sidebar = page.locator('aside[aria-label="Reader tools"]');
   const toolbar = sidebar.getByRole("navigation", { name: "Reader tools" });
-  await header
-    .getByRole("button", { name: "Dismiss reading status prompt" })
-    .click();
+  await header.getByRole("button", { name: "Dismiss reading status prompt" }).click();
   await trigger.click();
   await expect(sidebar).toHaveAttribute("aria-hidden", "false");
 
@@ -79,10 +77,7 @@ test("Escape closes the tools sidebar after menus and the note editor handle it"
   const compose = sidebar.getByRole("textbox", { name: "Write a note" });
   await compose.fill("Escape closes the editor first.");
   await sidebar.getByRole("button", { name: "Save note", exact: true }).click();
-  const note = sidebar
-    .getByRole("region", { name: "Book notebook" })
-    .locator("article")
-    .first();
+  const note = sidebar.getByRole("region", { name: "Book notebook" }).locator("article").first();
   await expect(note).toContainText("Escape closes the editor first.");
 
   // An open menu closes alone.
@@ -116,10 +111,7 @@ test.describe("mobile chrome", () => {
     isMobile: true,
     hasTouch: true,
   });
-  test("a centre tap toggles the bars, and their controls work", async ({
-    page,
-    localBook,
-  }) => {
+  test("a centre tap toggles the bars, and their controls work", async ({ page, localBook }) => {
     await openLocalBook(page, localBook.id);
     const header = page.locator('[data-reader-header="mobile"]');
     await expect(page.locator('[data-reader-header="desktop"]')).toHaveCount(0);
@@ -137,9 +129,7 @@ test.describe("mobile chrome", () => {
         name: /^(Previous chapter|Start of current chapter)$/,
       }),
     ).toBeVisible();
-    await page
-      .getByRole("button", { name: "Back to library", exact: true })
-      .tap();
+    await page.getByRole("button", { name: "Back to library", exact: true }).tap();
     await expect(page).toHaveURL(/\/$/);
   });
 });

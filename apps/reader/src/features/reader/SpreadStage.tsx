@@ -20,11 +20,7 @@ import {
   type MouseEventHandler,
   type RefObject,
 } from "react";
-import {
-  AnimatedSpread,
-  SpreadView,
-  type NavDirection,
-} from "./AnimatedSpread";
+import { AnimatedSpread, SpreadView, type NavDirection } from "./AnimatedSpread";
 import {
   CURL_SETTLE_SPRING,
   SWIPE_SETTLE_SPRING,
@@ -33,12 +29,7 @@ import {
 } from "./hooks/use-spread-swipe-navigation";
 import { isPageCurlSupported } from "./paper/curl-support";
 import { paperGrainStyle, type PaperGrain } from "./paper/paper-grain";
-import type {
-  LeafGrip,
-  PageTurnStyle,
-  HighlightNib,
-  PaperInk,
-} from "./paper/paper-preference";
+import type { LeafGrip, PageTurnStyle, HighlightNib, PaperInk } from "./paper/paper-preference";
 import type { HighlightMark } from "@zsh-eng/text-highlighter/pen";
 import type { LeafTurnState } from "./paper/PaperTurn";
 import type { PageFeel } from "./paper/use-page-feel";
@@ -108,9 +99,7 @@ interface SpreadStageProps {
   turnRef?: RefObject<PageTurner | null>;
 }
 
-function toNavDirection(
-  intent: ResolvedSpread["intent"] | undefined,
-): NavDirection {
+function toNavDirection(intent: ResolvedSpread["intent"] | undefined): NavDirection {
   if (intent?.kind === "linear" && intent.direction === "forward") {
     return "forward";
   }
@@ -204,9 +193,7 @@ export function SpreadStage({
   });
   const { dragOffset, dragY, grabY } = swipe;
 
-  const { isInteractionActive, turn } = leaf
-    ? (leafTurn ?? LEAF_LOADING)
-    : swipe;
+  const { isInteractionActive, turn } = leaf ? (leafTurn ?? LEAF_LOADING) : swipe;
 
   useLayoutEffect(() => {
     if (turnRef) turnRef.current = curled && swipeEnabled ? turn : null;
@@ -227,8 +214,7 @@ export function SpreadStage({
     const stage = internalStageRef.current;
     if (!stage) return;
 
-    const updateWidth = () =>
-      setStageWidth(stage.getBoundingClientRect().width);
+    const updateWidth = () => setStageWidth(stage.getBoundingClientRect().width);
     updateWidth();
 
     const observer = new ResizeObserver(updateWidth);
@@ -242,8 +228,7 @@ export function SpreadStage({
   });
   const previousTransform = useTransform(
     dragOffset,
-    (offset) =>
-      `translate3d(${-stageWidth / 3 + Math.max(0, offset) / 3}px, 0, 0)`,
+    (offset) => `translate3d(${-stageWidth / 3 + Math.max(0, offset) / 3}px, 0, 0)`,
   );
   const nextTransform = useTransform(
     dragOffset,
@@ -256,9 +241,7 @@ export function SpreadStage({
   // update offscreen adjacent swipe layers in a deferred render. During active
   // swipes or page curls, keep adjacent layers strictly synchronous.
   const deferAdjacent = !isInteractionActive && !curled;
-  const renderedPreviousSpread = deferAdjacent
-    ? deferredPreviousSpread
-    : previousSpread;
+  const renderedPreviousSpread = deferAdjacent ? deferredPreviousSpread : previousSpread;
   const renderedNextSpread = deferAdjacent ? deferredNextSpread : nextSpread;
 
   const spreadViewProps = useMemo(

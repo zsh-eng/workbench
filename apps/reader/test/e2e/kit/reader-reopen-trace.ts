@@ -54,8 +54,7 @@ export default async function reopen({ page }: { page: Page }) {
     firstChapterWorker: pick(span("pagination-first-spread")?.details),
     allChaptersWorker: pick(span("pagination-all-chapters")?.details),
   };
-  if (process.env.KIT_RECORD)
-    appendFileSync(process.env.KIT_RECORD, `${JSON.stringify(record)}\n`);
+  if (process.env.KIT_RECORD) appendFileSync(process.env.KIT_RECORD, `${JSON.stringify(record)}\n`);
   const metric = process.env.KIT_METRIC ?? "first-spread";
   const value =
     metric === "full"
@@ -76,8 +75,5 @@ function pick(details: Record<string, unknown> | undefined) {
 }
 
 async function readTrace(page: Page): Promise<Trace> {
-  return page.evaluate(
-    (key) => JSON.parse(localStorage.getItem(key) ?? "[]")[0],
-    TRACES,
-  );
+  return page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "[]")[0], TRACES);
 }

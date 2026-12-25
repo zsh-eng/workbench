@@ -1,7 +1,4 @@
-import {
-  InkChoices,
-  SettingsRow,
-} from "@/components/appearance/settings-layout";
+import { InkChoices, SettingsRow } from "@/components/appearance/settings-layout";
 import type { ReaderTablesMode } from "./data/chapter-tables";
 import {
   getReaderTablesMode,

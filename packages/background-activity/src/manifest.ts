@@ -4,14 +4,9 @@ export type Asset = PrecacheEntry & { size: number };
 
 /** Compare Workbox identities. A renamed chunk must be fetched even if
  * the content was already stored under another name. */
-export function changedFiles(
-  previous: readonly PrecacheEntry[],
-  next: readonly Asset[],
-) {
+export function changedFiles(previous: readonly PrecacheEntry[], next: readonly Asset[]) {
   const known = new Map(previous.map(({ url, revision }) => [url, revision]));
-  return next.filter(
-    ({ url, revision }) => !known.has(url) || known.get(url) !== revision,
-  );
+  return next.filter(({ url, revision }) => !known.has(url) || known.get(url) !== revision);
 }
 
 export function updateSummary(

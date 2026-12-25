@@ -89,8 +89,7 @@ async function bootstrap() {
   // A Design frame runs the app on its own sample database, set up before
   // any module of the app loads (features/design/screens/frame/boot.tsx).
   if (location.pathname.startsWith("/design/frame/")) {
-    const { bootDesignFrame } =
-      await import("./features/design/screens/frame/boot");
+    const { bootDesignFrame } = await import("./features/design/screens/frame/boot");
     await bootDesignFrame(root);
     return;
   }
@@ -117,7 +116,5 @@ async function bootstrap() {
 void bootstrap().catch((error) => {
   console.error("Application startup failed", error);
   const element = document.getElementById("root");
-  if (element)
-    element.textContent =
-      error instanceof Error ? error.message : String(error);
+  if (element) element.textContent = error instanceof Error ? error.message : String(error);
 });

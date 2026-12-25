@@ -35,15 +35,15 @@ desktop (`deviceClass()`); a touch laptop is a tablet.
 height: 600 px or wider and 480 px or taller. Elsewhere they are phone
 sheets. UIKit shows a form sheet full screen in a compact height.
 
-| Export                                                    | Use                                               |
-| --------------------------------------------------------- | ------------------------------------------------- |
-| `useWidthClass()`, `widthClass()`                         | the layout of bars, sidebars and popovers         |
-| `useCompactHeight()`, `isCompactHeight()`                 | keep a second pane off a short window             |
-| `useTabletSheets()`, `tabletSheets()`                     | the sheets' layout (`useSheetForm` in sheet-body) |
-| `isTabletScreen()`                                        | a default for a tablet (Arctic's Magazine)        |
+| Export                                                    | Use                                                               |
+| --------------------------------------------------------- | ----------------------------------------------------------------- |
+| `useWidthClass()`, `widthClass()`                         | the layout of bars, sidebars and popovers                         |
+| `useCompactHeight()`, `isCompactHeight()`                 | keep a second pane off a short window                             |
+| `useTabletSheets()`, `tabletSheets()`                     | the sheets' layout (`useSheetForm` in sheet-body)                 |
+| `isTabletScreen()`                                        | a default for a tablet (Arctic's Magazine)                        |
 | `useDeviceClass()`, `deviceClass()`                       | phone, tablet or desktop (Reader's reading time, its book layout) |
-| `COMPACT_QUERY`, `EXPANDED_QUERY`, `COMPACT_HEIGHT_QUERY` | `matchMedia`, tests                               |
-| `MEDIUM_WIDTH`, `EXPANDED_WIDTH`, `MEDIUM_HEIGHT`         | the numbers                                       |
+| `COMPACT_QUERY`, `EXPANDED_QUERY`, `COMPACT_HEIGHT_QUERY` | `matchMedia`, tests                                               |
+| `MEDIUM_WIDTH`, `EXPANDED_WIDTH`, `MEDIUM_HEIGHT`         | the numbers                                                       |
 
 In CSS, write the same lines: `@media (width < 600px)` and
 `@media (width >= 600px)`. Spaced has the Tailwind variant `medium:`

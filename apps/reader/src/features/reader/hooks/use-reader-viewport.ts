@@ -28,16 +28,10 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function getAutoViewport(options: {
-  isMobile: boolean;
-  isPanelOpen: boolean;
-}): ReaderViewport {
-  const panelWidth =
-    !options.isMobile && options.isPanelOpen ? PANEL_WIDTH_PX * PANEL_COUNT : 0;
+function getAutoViewport(options: { isMobile: boolean; isPanelOpen: boolean }): ReaderViewport {
+  const panelWidth = !options.isMobile && options.isPanelOpen ? PANEL_WIDTH_PX * PANEL_COUNT : 0;
   const horizontalPadding =
-    (options.isMobile
-      ? MOBILE_HORIZONTAL_PADDING_PX
-      : DESKTOP_HORIZONTAL_PADDING_PX) + panelWidth;
+    (options.isMobile ? MOBILE_HORIZONTAL_PADDING_PX : DESKTOP_HORIZONTAL_PADDING_PX) + panelWidth;
   const verticalPadding = options.isMobile
     ? MOBILE_VERTICAL_PADDING_PX
     : DESKTOP_VERTICAL_PADDING_PX;
@@ -58,9 +52,7 @@ function getAutoViewport(options: {
 
 export function useReaderViewport(options: UseReaderViewportOptions) {
   const { isMobile, isPanelOpen } = options;
-  const [viewportAutoMode, setViewportAutoMode] = useState(
-    options.initialAutoMode ?? true,
-  );
+  const [viewportAutoMode, setViewportAutoMode] = useState(options.initialAutoMode ?? true);
   const [viewport, setViewport] = useState<ReaderViewport>(
     options.initialViewport ?? DEFAULT_VIEWPORT,
   );

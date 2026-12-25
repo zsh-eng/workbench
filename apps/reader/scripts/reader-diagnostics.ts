@@ -21,7 +21,9 @@ interface CliOptions {
   timeoutMs: number;
 }
 
-type DiagnosticScanResult = Awaited<ReturnType<NonNullable<Window["__EPUB_READER_DIAGNOSTICS__"]>["scanPages"]>>;
+type DiagnosticScanResult = Awaited<
+  ReturnType<NonNullable<Window["__EPUB_READER_DIAGNOSTICS__"]>["scanPages"]>
+>;
 type DiagnosticScanFailure = DiagnosticScanResult["failures"][number];
 
 const DEFAULT_URL = "http://127.0.0.1:5173/diagnostics/reader";
@@ -91,10 +93,7 @@ function parseArgs(args: string[]): CliOptions {
         index += 1;
         break;
       case "--from":
-        options.from = parsePositiveInteger(
-          readOptionValue(args, index, arg),
-          arg,
-        );
+        options.from = parsePositiveInteger(readOptionValue(args, index, arg), arg);
         index += 1;
         break;
       case "--to":
@@ -102,10 +101,7 @@ function parseArgs(args: string[]): CliOptions {
         index += 1;
         break;
       case "--chapter":
-        options.chapter = parsePositiveInteger(
-          readOptionValue(args, index, arg),
-          arg,
-        );
+        options.chapter = parsePositiveInteger(readOptionValue(args, index, arg), arg);
         index += 1;
         break;
       case "--pages-from-report":
@@ -129,10 +125,7 @@ function parseArgs(args: string[]): CliOptions {
         index += 1;
         break;
       case "--timeout-ms":
-        options.timeoutMs = parsePositiveInteger(
-          readOptionValue(args, index, arg),
-          arg,
-        );
+        options.timeoutMs = parsePositiveInteger(readOptionValue(args, index, arg), arg);
         index += 1;
         break;
       case "--stop-on-first-failure":
@@ -306,17 +299,14 @@ async function main() {
 
     const browser = await chromium.launch({ headless: !options.headed });
     const page = await browser.newPage();
-    await page.addInitScript(() =>
-      localStorage.setItem("reader-debug-enabled-v1", "true"),
-    );
+    await page.addInitScript(() => localStorage.setItem("reader-debug-enabled-v1", "true"));
 
     try {
       const epubBytes = await readFile(options.epub);
       await page.goto(options.url, { waitUntil: "domcontentloaded" });
-      await page.waitForFunction(
-        () => Boolean(window.__EPUB_READER_DIAGNOSTICS__),
-        { timeout: options.timeoutMs },
-      );
+      await page.waitForFunction(() => Boolean(window.__EPUB_READER_DIAGNOSTICS__), {
+        timeout: options.timeoutMs,
+      });
 
       const loadResult = await page.evaluate(
         async (payload) => {
@@ -331,16 +321,11 @@ async function main() {
         },
       );
 
-      await page.evaluate(
-        async (timeoutMs) => {
-          await window.__EPUB_READER_DIAGNOSTICS__!.waitForReady({ timeoutMs });
-        },
-        options.timeoutMs,
-      );
+      await page.evaluate(async (timeoutMs) => {
+        await window.__EPUB_READER_DIAGNOSTICS__!.waitForReady({ timeoutMs });
+      }, options.timeoutMs);
 
-      const state = await page.evaluate(() =>
-        window.__EPUB_READER_DIAGNOSTICS__!.getState(),
-      );
+      const state = await page.evaluate(() => window.__EPUB_READER_DIAGNOSTICS__!.getState());
       const pagesFromReport = options.pagesFromReport
         ? await readFailedPagesFromReport(options.pagesFromReport)
         : null;
@@ -358,8 +343,7 @@ async function main() {
               return harness.scanChapter({
                 chapterIndex: scanOptions.chapter,
                 stopOnFirstFailure: scanOptions.stopOnFirstFailure,
-                includeDumps:
-                  scanOptions.includeDumps || Boolean(scanOptions.dumpsDir),
+                includeDumps: scanOptions.includeDumps || Boolean(scanOptions.dumpsDir),
                 timeoutMs: scanOptions.timeoutMs,
               });
             }
@@ -368,8 +352,7 @@ async function main() {
               from: scanOptions.from,
               to: scanOptions.to,
               stopOnFirstFailure: scanOptions.stopOnFirstFailure,
-              includeDumps:
-                scanOptions.includeDumps || Boolean(scanOptions.dumpsDir),
+              includeDumps: scanOptions.includeDumps || Boolean(scanOptions.dumpsDir),
               timeoutMs: scanOptions.timeoutMs,
             });
           }, options);
@@ -391,10 +374,7 @@ async function main() {
         const firstDump = scan.failures[0]?.dump;
         if (firstDump) {
           await ensureParentDirectory(options.dumpOut);
-          await writeFile(
-            options.dumpOut,
-            `${JSON.stringify(firstDump, null, 2)}\n`,
-          );
+          await writeFile(options.dumpOut, `${JSON.stringify(firstDump, null, 2)}\n`);
         }
       }
 

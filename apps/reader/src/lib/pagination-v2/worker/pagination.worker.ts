@@ -9,10 +9,7 @@ import { waitForHyphenPoints } from "../shared/hyphenation";
 import { ensurePublisherFontsReadyFromBlocks } from "../shared/publisher-fonts";
 import type { FontConfig, PaginationConfig } from "../shared/types";
 import { ensureBundledFontsReady } from "./fonts";
-import {
-  PaginationJobScheduler,
-  type ScheduledPaginationJob,
-} from "./scheduler";
+import { PaginationJobScheduler, type ScheduledPaginationJob } from "./scheduler";
 import { PAGINATION_TASK_YIELD_BUDGET_MS } from "./scheduler-policy";
 
 // Built-in fonts load with the reading font that uses them, before each
@@ -61,17 +58,13 @@ function emitEvent(event: EnginePaginationEvent): void {
   if (event.type === "partialReady" || event.type === "ready") {
     const now = performance.now();
     const activeMs =
-      workerActiveMs +
-      (currentWorkStepStartedAtMs === null
-        ? 0
-        : now - currentWorkStepStartedAtMs);
+      workerActiveMs + (currentWorkStepStartedAtMs === null ? 0 : now - currentWorkStepStartedAtMs);
     postSessionEvent({
       ...event,
       epoch: activeEventEpoch,
       workerTiming: {
         activeMs,
-        elapsedMs:
-          workerRunStartedAtMs === null ? 0 : now - workerRunStartedAtMs,
+        elapsedMs: workerRunStartedAtMs === null ? 0 : now - workerRunStartedAtMs,
         postedAtEpochMs: performance.timeOrigin + now,
       },
     });
@@ -94,8 +87,7 @@ const scheduler = new PaginationJobScheduler(
 // Fast macrotask yield via MessageChannel so the worker lets incoming
 // navigation commands preempt background chapters without Chrome's 4ms
 // setTimeout clamp or background postTask throttling.
-const yieldChannel =
-  typeof MessageChannel !== "undefined" ? new MessageChannel() : null;
+const yieldChannel = typeof MessageChannel !== "undefined" ? new MessageChannel() : null;
 
 function yieldToEventLoop(): Promise<void> {
   if (yieldChannel) {
@@ -183,16 +175,10 @@ function resetWorkerSession(sessionGeneration: number | null): void {
 }
 
 function readingFontFamilies(fontConfig: FontConfig): string[] {
-  return [
-    fontConfig.bodyFamily,
-    fontConfig.headingFamily,
-    fontConfig.codeFamily,
-  ];
+  return [fontConfig.bodyFamily, fontConfig.headingFamily, fontConfig.codeFamily];
 }
 
-function ensureCommandHyphenation({
-  layoutTheme,
-}: PaginationConfig): Promise<void> {
+function ensureCommandHyphenation({ layoutTheme }: PaginationConfig): Promise<void> {
   return layoutTheme.textAlign === "justify-knuth-plass"
     ? waitForHyphenPoints(layoutTheme.language)
     : Promise.resolve();
@@ -209,18 +195,14 @@ function waitForCommandFonts(command: PaginationCommand): Promise<void> {
     switch (command.type) {
       case "init":
         await Promise.all([
-          ensureBundledFontsReady(
-            readingFontFamilies(command.paginationConfig.fontConfig),
-          ),
+          ensureBundledFontsReady(readingFontFamilies(command.paginationConfig.fontConfig)),
           ensurePublisherFontsReadyFromBlocks(command.firstChapterBlocks),
           ensureCommandHyphenation(command.paginationConfig),
         ]);
         return;
       case "updatePaginationConfig":
         await Promise.all([
-          ensureBundledFontsReady(
-            readingFontFamilies(command.paginationConfig.fontConfig),
-          ),
+          ensureBundledFontsReady(readingFontFamilies(command.paginationConfig.fontConfig)),
           ensureCommandHyphenation(command.paginationConfig),
         ]);
         return;
@@ -232,9 +214,7 @@ function waitForCommandFonts(command: PaginationCommand): Promise<void> {
   };
 
   const fontsReady =
-    command.type === "init"
-      ? loadCommandFonts()
-      : commandFontsReady.then(loadCommandFonts);
+    command.type === "init" ? loadCommandFonts() : commandFontsReady.then(loadCommandFonts);
   // A font that never answers would hold up every later command: after a
   // while, lay out with the fallback face instead.
   let timer: ReturnType<typeof setTimeout> | undefined;

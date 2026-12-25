@@ -5,10 +5,7 @@ import {
   LEAF_NODES,
   LEAF_WIDTH,
 } from "@/features/reader/paper/leaf-physics";
-import {
-  PLAIN_PAPER,
-  resolvePaper,
-} from "@/features/reader/paper/paper-preference";
+import { PLAIN_PAPER, resolvePaper } from "@/features/reader/paper/paper-preference";
 import { describe, expect, it } from "vite-plus/test";
 
 const ROLL = 0.25 * LEAF_WIDTH;
@@ -16,8 +13,7 @@ const ROLL = 0.25 * LEAF_WIDTH;
 /** Gravity leaning away from a hilltop 9° up, as the Reader's turn sets it. */
 function hill(leaf: Leaf) {
   leaf.tilt =
-    (Math.PI / 3) *
-    Math.tanh((leaf.angle() - (9 * Math.PI) / 180) / ((6 * Math.PI) / 180));
+    (Math.PI / 3) * Math.tanh((leaf.angle() - (9 * Math.PI) / 180) / ((6 * Math.PI) / 180));
 }
 
 /** Carries the edge `fraction` of the page leftward over `seconds`. */
@@ -26,10 +22,7 @@ function carry(fraction: number, seconds: number): Leaf {
   const frames = Math.round(seconds * 60);
   for (let frame = 1; frame <= frames; frame++) {
     const travel = 1.6 * fraction * LEAF_WIDTH * (frame / frames);
-    const [x, z, angle] = carriedEdge(
-      creaseUnder(LEAF_WIDTH - travel, ROLL),
-      ROLL,
-    );
+    const [x, z, angle] = carriedEdge(creaseUnder(LEAF_WIDTH - travel, ROLL), ROLL);
     leaf.holdAt(LEAF_NODES, x, z + 0.0005, angle);
     hill(leaf);
     leaf.advance(1 / 60);
@@ -111,15 +104,9 @@ describe("paper preference", () => {
       haptics: true,
       sound: false,
     };
-    expect(resolvePaper(true, saved, new URLSearchParams("ink=gl")).ink).toBe(
-      "gl",
-    );
-    expect(resolvePaper(true, saved, new URLSearchParams("ink=x")).ink).toBe(
-      "in",
-    );
-    expect(
-      resolvePaper(false, saved, new URLSearchParams("ink=gl")).grain,
-    ).toBe("off");
+    expect(resolvePaper(true, saved, new URLSearchParams("ink=gl")).ink).toBe("gl");
+    expect(resolvePaper(true, saved, new URLSearchParams("ink=x")).ink).toBe("in");
+    expect(resolvePaper(false, saved, new URLSearchParams("ink=gl")).grain).toBe("off");
   });
 
   it("draws highlights with the chosen pen without Debug, and only that", () => {
@@ -160,20 +147,16 @@ describe("paper preference", () => {
       saved,
       new URLSearchParams("grip=edge&nib=bullet&mark=strike&block=off"),
     );
-    expect([
-      preview.grip,
-      preview.nib,
-      preview.mark,
-      preview.bookBlock,
-    ]).toEqual(["edge", "bullet", "strike", false]);
+    expect([preview.grip, preview.nib, preview.mark, preview.bookBlock]).toEqual([
+      "edge",
+      "bullet",
+      "strike",
+      false,
+    ]);
     // An old link's one choice is read as a nib and a mark.
     const flat = resolvePaper(true, saved, new URLSearchParams("marks=flat"));
     expect([flat.nib, flat.mark]).toEqual(["plain", "highlight"]);
-    const underline = resolvePaper(
-      true,
-      saved,
-      new URLSearchParams("marks=underline"),
-    );
+    const underline = resolvePaper(true, saved, new URLSearchParams("marks=underline"));
     expect([underline.nib, underline.mark]).toEqual(["chisel", "underline"]);
     // The wash was folded into the marker; an old link keeps the marker.
     const washed = resolvePaper(true, saved, new URLSearchParams("marks=wash"));

@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useRef, type FocusEventHandler } from "react";
-import type {
-  ReaderChromeRailProps,
-  ReaderChromeSurfaceProps,
-} from "../chrome";
+import type { ReaderChromeRailProps, ReaderChromeSurfaceProps } from "../chrome";
 
 export const CHROME_HIDE_DELAY_MS = 200;
 
@@ -76,10 +73,7 @@ export function useHoverChromeBehavior({
       if (!enabled) return;
 
       const nextTarget = event.relatedTarget;
-      if (
-        nextTarget instanceof Node &&
-        event.currentTarget.contains(nextTarget)
-      ) {
+      if (nextTarget instanceof Node && event.currentTarget.contains(nextTarget)) {
         return;
       }
 

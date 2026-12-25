@@ -24,10 +24,7 @@ export const LIBRARY_SORTS: { value: LibrarySort; label: string }[] = [
   { value: "author", label: "Author" },
 ];
 
-export function matchesFilter(
-  status: ReadingStatus | null,
-  filter: LibraryFilter,
-): boolean {
+export function matchesFilter(status: ReadingStatus | null, filter: LibraryFilter): boolean {
   if (status === "reading") return false;
   if (filter === "all") return true;
   return (status ?? "want-to-read") === filter;
@@ -58,12 +55,9 @@ export function sortBooks(
   lastReadByBook: ReadonlyMap<string, number>,
 ): Book[] {
   const sorted = [...books];
-  if (sort === "title")
-    return sorted.sort((a, b) => a.title.localeCompare(b.title));
+  if (sort === "title") return sorted.sort((a, b) => a.title.localeCompare(b.title));
   if (sort === "author")
-    return sorted.sort((a, b) =>
-      surname(a.author).localeCompare(surname(b.author)),
-    );
+    return sorted.sort((a, b) => surname(a.author).localeCompare(surname(b.author)));
   if (sort === "added") return sorted.sort((a, b) => b.dateAdded - a.dateAdded);
   return sorted.sort(
     (a, b) =>
@@ -88,8 +82,7 @@ export function readingProgress(
   if (!checkpoint) return 0;
   if (checkpoint.bookProgress !== undefined) return checkpoint.bookProgress;
   const chapters = Math.max(1, book.spine.length);
-  const position =
-    checkpoint.currentSpineIndex + checkpoint.scrollProgress / 100;
+  const position = checkpoint.currentSpineIndex + checkpoint.scrollProgress / 100;
   return Math.min(1, Math.max(0, position / chapters));
 }
 

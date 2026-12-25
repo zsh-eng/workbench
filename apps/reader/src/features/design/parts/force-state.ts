@@ -88,10 +88,7 @@ function twinRules(parent: RuleParent, outside?: Outside) {
         }
       }
       if (rule.cssRules?.length) twinRules(rule);
-    } else if (
-      rule instanceof CSSMediaRule &&
-      CAN_HOVER.test(rule.conditionText)
-    ) {
+    } else if (rule instanceof CSSMediaRule && CAN_HOVER.test(rule.conditionText)) {
       twinRules(rule, { parent, index });
     } else if (rule instanceof CSSGroupingRule) {
       // Another query or layer inside it keeps its twins in place.

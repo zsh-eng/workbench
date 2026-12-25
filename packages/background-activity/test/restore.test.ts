@@ -38,22 +38,18 @@ describe("restoreIsland", () => {
       content: { mark: "waiting", label: "Waiting for a connection" },
       status: "Restoring your library… Waiting for a connection.",
     });
+    expect(restoreIsland(sync("online", "expired"), stage, true).content).toEqual({
+      mark: "attention",
+      label: "Sign in to finish restoring",
+    });
     expect(
-      restoreIsland(sync("online", "expired"), stage, true).content,
-    ).toEqual({ mark: "attention", label: "Sign in to finish restoring" });
-    expect(
-      restoreIsland(
-        sync("online", "signed-in", "upgrade-required"),
-        stage,
-        true,
-      ).content,
+      restoreIsland(sync("online", "signed-in", "upgrade-required"), stage, true).content,
     ).toEqual({ mark: "attention", label: "Update to finish restoring" });
   });
 
   it("does not confirm a restore that a stopped sync ended", () => {
     expect(
-      restoreIsland(sync("online", "signed-in", "account-changed"), null, true)
-        .content,
+      restoreIsland(sync("online", "signed-in", "account-changed"), null, true).content,
     ).toBeNull();
   });
 });

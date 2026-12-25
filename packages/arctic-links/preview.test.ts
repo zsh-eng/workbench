@@ -121,9 +121,7 @@ test("fills only empty preview fields of a record, and keeps every other field",
     faviconURL: "https://news.example/favicon.ico",
   };
   // A web or wb link: no image, icon or description yet.
-  expect(
-    withPreview(encodeSorted({ subtitle: "", title: "Sea ice", url }), preview),
-  ).toBe(
+  expect(withPreview(encodeSorted({ subtitle: "", title: "Sea ice", url }), preview)).toBe(
     encodeSorted({
       faviconURL: preview.faviconURL,
       imageURL: preview.imageURL,
@@ -144,10 +142,7 @@ test("fills only empty preview fields of a record, and keeps every other field",
     encodeSorted({ ...JSON.parse(phone), faviconURL: preview.faviconURL }),
   );
   expect(
-    withPreview(
-      encodeSorted({ ...JSON.parse(phone), faviconURL: "https://a.example/i" }),
-      preview,
-    ),
+    withPreview(encodeSorted({ ...JSON.parse(phone), faviconURL: "https://a.example/i" }), preview),
   ).toBeUndefined();
   expect(withPreview("[]", preview)).toBeUndefined();
 });
@@ -179,9 +174,7 @@ test("an X post that carries an Article takes the Article's title and points to 
     imageURL: "https://pbs.twimg.com/media/ICE?format=webp&name=large",
   });
   expect(readPreview(articlePost, url).subtitle).toBeUndefined();
-  expect(xArticleURL(articlePost, url)).toBe(
-    "https://x.com/ice_notes/article/1234567890",
-  );
+  expect(xArticleURL(articlePost, url)).toBe("https://x.com/ice_notes/article/1234567890");
 });
 
 test("other X pages, and that title on another site, stay as they are", () => {
@@ -211,17 +204,13 @@ test("X's sign-in page and a bot check give no preview", () => {
   expect(isChallengePage(check)).toBe(true);
   expect(readPreview(check, page)).toEqual({});
   expect(isChallengePage(`<title>Just a moment...</title>`)).toBe(true);
-  expect(
-    isChallengePage(
-      "<title>Attention Required! | Cloudflare</title><p>Sorry.</p>",
-    ),
-  ).toBe(true);
+  expect(isChallengePage("<title>Attention Required! | Cloudflare</title><p>Sorry.</p>")).toBe(
+    true,
+  );
 });
 
 test("a link to a post with no user name stays on the post", () => {
-  expect(
-    xArticleURL(articlePost, "https://x.com/i/status/123"),
-  ).toBeUndefined();
+  expect(xArticleURL(articlePost, "https://x.com/i/status/123")).toBeUndefined();
 });
 
 test("an article about bot checks is an article", () => {
@@ -235,9 +224,7 @@ test("an article about bot checks is an article", () => {
       ),
     ),
   ).toBe(false);
-  expect(isChallengeText("  Checking your browser before you continue.")).toBe(
-    true,
-  );
+  expect(isChallengeText("  Checking your browser before you continue.")).toBe(true);
 });
 
 test("a title or an opening that a bot check could use does not refuse an article", () => {
@@ -251,7 +238,5 @@ test("a title or an opening that a bot check could use does not refuse an articl
     expect(isChallengePage(`<title>${title}</title>${article}`)).toBe(false);
   // A short post, with a check's markup in a code sample.
   expect(isChallengePage(`<pre>HASHCASH_CONFIG</pre>${article}`)).toBe(false);
-  expect(
-    isChallengeText(`Fake "verify you are human" pages spread. ${words}`),
-  ).toBe(false);
+  expect(isChallengeText(`Fake "verify you are human" pages spread. ${words}`)).toBe(false);
 });

@@ -19,9 +19,7 @@ export default async function layoutSettings({ page }: { page: Page }) {
   const sidebar = page.locator('aside[aria-label="Reader tools"]');
   const row = sidebar.locator("[data-pages-row]");
   if (!(await row.isVisible()))
-    await sidebar
-      .getByRole("button", { name: "Reading appearance", exact: true })
-      .click();
+    await sidebar.getByRole("button", { name: "Reading appearance", exact: true }).click();
   if (!(await row.isVisible()))
     await sidebar.getByRole("tab", { name: "Page", exact: true }).click();
   await row.scrollIntoViewIfNeeded();

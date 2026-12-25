@@ -32,9 +32,7 @@ export function SamplePage({
       style={{ paddingTop: 56, paddingBottom: 56, ...typography }}
     >
       <div
-        className={
-          isMobile ? "h-full" : "mx-auto h-full max-w-[1272px] columns-2"
-        }
+        className={isMobile ? "h-full" : "mx-auto h-full max-w-[1272px] columns-2"}
         style={isMobile ? undefined : { columnGap: 72 }}
       >
         {SAMPLE_PARAGRAPHS.map((paragraph) => (

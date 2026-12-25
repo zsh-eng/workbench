@@ -5,10 +5,7 @@ import {
 } from "@/lib/pagination-v2/content-anchor-dom";
 import { PageSliceView } from "@/features/reader/PageSliceView";
 import type { TextSlice } from "@/lib/pagination-v2";
-import {
-  EPUB_HIGHLIGHT_END_ATTRIBUTE,
-  EPUB_HIGHLIGHT_START_ATTRIBUTE,
-} from "@/types/reader.types";
+import { EPUB_HIGHLIGHT_END_ATTRIBUTE, EPUB_HIGHLIGHT_START_ATTRIBUTE } from "@/types/reader.types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vite-plus/test";
@@ -175,9 +172,7 @@ describe("PageSliceView", () => {
               font: '400 16px "Inter", sans-serif',
               leadingGap: 0,
               isCode: false,
-              highlightMarks: [
-                { id: "h1", color: "yellow", isStart: true, isEnd: true },
-              ],
+              highlightMarks: [{ id: "h1", color: "yellow", isStart: true, isEnd: true }],
               anchorStart: {
                 itemIndex: 2,
                 segmentIndex: 3,
@@ -203,9 +198,7 @@ describe("PageSliceView", () => {
       }),
     );
 
-    expect(markup).toContain(
-      `${CONTENT_ANCHOR_BLOCK_ID_ATTR}="highlighted-block"`,
-    );
+    expect(markup).toContain(`${CONTENT_ANCHOR_BLOCK_ID_ATTR}="highlighted-block"`);
     expect(markup).toContain(`${CONTENT_ANCHOR_START_ATTR}="2:3:0"`);
     expect(markup).toContain(`${CONTENT_ANCHOR_END_ATTR}="2:4:0"`);
     expect(markup).toContain('data-highlight-id="h1"');
@@ -258,9 +251,7 @@ describe("PageSliceView", () => {
     const highlightStarts = markup.match(
       new RegExp(`${EPUB_HIGHLIGHT_START_ATTRIBUTE}="true"`, "g"),
     );
-    const highlightEnds = markup.match(
-      new RegExp(`${EPUB_HIGHLIGHT_END_ATTRIBUTE}="true"`, "g"),
-    );
+    const highlightEnds = markup.match(new RegExp(`${EPUB_HIGHLIGHT_END_ATTRIBUTE}="true"`, "g"));
 
     expect(highlightStarts).toHaveLength(1);
     expect(highlightEnds).toHaveLength(1);

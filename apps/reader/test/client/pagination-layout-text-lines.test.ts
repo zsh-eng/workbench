@@ -1,20 +1,8 @@
 import type { PageLine } from "@/lib/pagination-v2/shared/types";
-import type {
-  Block,
-  FontConfig,
-  PreparedInlineItem,
-  TextCursorOffset,
-} from "@/lib/pagination-v2";
-import {
-  layoutPreWrapLines,
-  layoutTextLines,
-  prepareBlocks,
-} from "@/lib/pagination-v2";
+import type { Block, FontConfig, PreparedInlineItem, TextCursorOffset } from "@/lib/pagination-v2";
+import { layoutPreWrapLines, layoutTextLines, prepareBlocks } from "@/lib/pagination-v2";
 import type { HyphenPoints } from "@/lib/pagination-v2/shared/hyphenation";
-import {
-  measureCollapsedSpaceWidth,
-  measureTextWidth,
-} from "@/lib/pagination-v2/shared/measure";
+import { measureCollapsedSpaceWidth, measureTextWidth } from "@/lib/pagination-v2/shared/measure";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 const BASE_FONT_CONFIG: FontConfig = {
@@ -84,9 +72,7 @@ describe("layoutPreWrapLines cursor offsets", () => {
       const current = lines[index];
       if (!previous?.endOffset || !current?.startOffset) continue;
 
-      expect(
-        compareOffsets(previous.endOffset, current.startOffset),
-      ).toBeLessThanOrEqual(0);
+      expect(compareOffsets(previous.endOffset, current.startOffset)).toBeLessThanOrEqual(0);
     }
   });
 
@@ -110,9 +96,7 @@ describe("layoutPreWrapLines cursor offsets", () => {
             bold: false,
             italic: false,
             isCode: false,
-            highlightMarks: [
-              { id: "h1", color: "yellow", isStart: true, isEnd: true },
-            ],
+            highlightMarks: [{ id: "h1", color: "yellow", isStart: true, isEnd: true }],
           },
         ],
       },
@@ -128,15 +112,11 @@ describe("layoutPreWrapLines cursor offsets", () => {
 
     const markedFragments = lines
       .flatMap((line) => line.fragments)
-      .filter((fragment) =>
-        fragment.highlightMarks?.some((mark) => mark.id === "h1"),
-      );
+      .filter((fragment) => fragment.highlightMarks?.some((mark) => mark.id === "h1"));
 
     expect(markedFragments.length).toBeGreaterThan(0);
     expect(
-      markedFragments.every(
-        (fragment) => fragment.highlightMarks?.[0]?.color === "yellow",
-      ),
+      markedFragments.every((fragment) => fragment.highlightMarks?.[0]?.color === "yellow"),
     ).toBe(true);
     expect(markedFragments[0]?.highlightMarks?.[0]?.isStart).toBe(true);
     expect(markedFragments[0]?.highlightMarks?.[0]?.isEnd).not.toBe(true);
@@ -149,9 +129,7 @@ describe("layoutPreWrapLines cursor offsets", () => {
             fragment.highlightMarks?.[0]?.isEnd !== true,
         ),
     ).toBe(true);
-    expect(
-      markedFragments[markedFragments.length - 1]?.highlightMarks?.[0]?.isEnd,
-    ).toBe(true);
+    expect(markedFragments[markedFragments.length - 1]?.highlightMarks?.[0]?.isEnd).toBe(true);
   });
 
   it("carries link metadata through preparation and rendered fragments", () => {
@@ -186,8 +164,7 @@ describe("layoutPreWrapLines cursor offsets", () => {
     expect(linkedFragments.length).toBeGreaterThan(0);
     expect(
       linkedFragments.every(
-        (fragment) =>
-          fragment.link?.href === "OEBPS/Text/Chapter2.xhtml#target",
+        (fragment) => fragment.link?.href === "OEBPS/Text/Chapter2.xhtml#target",
       ),
     ).toBe(true);
   });
@@ -223,19 +200,10 @@ describe("layoutPreWrapLines cursor offsets", () => {
     if (!textBlock || textBlock.type !== "text") return;
 
     const firstRunWidth = textBlock.items[0]?.fullWidth ?? 0;
-    const secondRunFirstWordWidth = textBlock.items[1]
-      ? textBlock.items[1].prepared.widths[0]
-      : 0;
-    const { lines } = layoutTextLines(
-      textBlock.items,
-      firstRunWidth + secondRunFirstWordWidth / 2,
-    );
-    const firstLineText = lines[0]?.fragments
-      .map((fragment) => fragment.text)
-      .join("");
-    const secondLineText = lines[1]?.fragments
-      .map((fragment) => fragment.text)
-      .join("");
+    const secondRunFirstWordWidth = textBlock.items[1] ? textBlock.items[1].prepared.widths[0] : 0;
+    const { lines } = layoutTextLines(textBlock.items, firstRunWidth + secondRunFirstWordWidth / 2);
+    const firstLineText = lines[0]?.fragments.map((fragment) => fragment.text).join("");
+    const secondLineText = lines[1]?.fragments.map((fragment) => fragment.text).join("");
 
     expect(firstLineText).toBe("Alpha beta gamma delta.");
     expect(secondLineText?.startsWith("Brush")).toBe(true);
@@ -316,12 +284,8 @@ describe("layoutPreWrapLines cursor offsets", () => {
 
     const { lines } = layoutTextLines(textBlock.items, 240);
     const fragments = lines.flatMap((line) => line.fragments);
-    expect(
-      fragments.find((fragment) => fragment.text === "12")?.inlineRole,
-    ).toBe("note-ref");
-    expect(
-      fragments.find((fragment) => fragment.text === "2")?.inlineRole,
-    ).toBe("superscript");
+    expect(fragments.find((fragment) => fragment.text === "12")?.inlineRole).toBe("note-ref");
+    expect(fragments.find((fragment) => fragment.text === "2")?.inlineRole).toBe("superscript");
   });
 
   it("preserves item boundaries for run-owned targets in pre-wrap layout", () => {
@@ -404,9 +368,7 @@ function prepareParagraph(runs: Run[]): PreparedInlineItem[] {
 }
 
 const lineText = (line: PageLine) =>
-  line.fragments
-    .map((fragment) => (fragment.leadingGap > 0 ? " " : "") + fragment.text)
-    .join("");
+  line.fragments.map((fragment) => (fragment.leadingGap > 0 ? " " : "") + fragment.text).join("");
 
 /** Any point past the third letter, as a language's patterns might give. */
 const EVERY_THIRD_LETTER: HyphenPoints = (segment) => {
@@ -447,10 +409,7 @@ describe("justified text", () => {
     for (const line of lines.slice(0, -1)) {
       const text = lineText(line).trimEnd();
       const spaces = text.split(" ").length - 1;
-      const drawn =
-        measureTextWidth(text, items[0]!.font) +
-        spaces * line.wordSpacingPx! +
-        3; // the browser's justification closes this slack
+      const drawn = measureTextWidth(text, items[0]!.font) + spaces * line.wordSpacingPx! + 3; // the browser's justification closes this slack
       expect(drawn).toBeCloseTo(width, 5);
     }
     expect(lines.at(-1)!.wordSpacingPx).toBeUndefined();
@@ -462,19 +421,13 @@ describe("justified text", () => {
     const width = 360;
 
     const { lines } = justified(items, width);
-    const ratios = lines
-      .slice(0, -1)
-      .map((line) => spaceRatio(line, spaceWidth));
+    const ratios = lines.slice(0, -1).map((line) => spaceRatio(line, spaceWidth));
 
     const greedy = layoutTextLines(items, width).lines.slice(0, -1);
     const greedyRatios = greedy.map((line) => {
       const text = lineText(line).trimEnd();
       const spaces = text.split(" ").length - 1;
-      return (
-        (spaceWidth +
-          (width - measureTextWidth(text, items[0]!.font)) / spaces) /
-        spaceWidth
-      );
+      return (spaceWidth + (width - measureTextWidth(text, items[0]!.font)) / spaces) / spaceWidth;
     });
     expect(Math.max(...ratios)).toBeLessThan(Math.max(...greedyRatios));
     expect(Math.min(...ratios)).toBeGreaterThanOrEqual(0.79);
@@ -484,14 +437,10 @@ describe("justified text", () => {
     const items = prepareParagraph([{ text: PROSE }]);
     // At this width spaces alone set the paragraph.
     const roomy = justified(items, 640, { hyphenPoints: EVERY_THIRD_LETTER });
-    expect(roomy.lines.some((line) => lineText(line).endsWith("-"))).toBe(
-      false,
-    );
+    expect(roomy.lines.some((line) => lineText(line).endsWith("-"))).toBe(false);
 
     const narrow = justified(items, 200, { hyphenPoints: EVERY_THIRD_LETTER });
-    expect(narrow.lines.some((line) => lineText(line).endsWith("-"))).toBe(
-      true,
-    );
+    expect(narrow.lines.some((line) => lineText(line).endsWith("-"))).toBe(true);
   });
 
   it("never leaves a word's tail alone as the last line", () => {
@@ -503,10 +452,7 @@ describe("justified text", () => {
       });
       const last = lines.at(-1)!;
       const before = lines.at(-2);
-      const isTail =
-        before &&
-        lineText(before).endsWith("-") &&
-        !lineText(last).includes(" ");
+      const isTail = before && lineText(before).endsWith("-") && !lineText(last).includes(" ");
       expect(isTail, `at ${width}px`).toBeFalsy();
     }
   });
@@ -519,9 +465,7 @@ describe("justified text", () => {
 
     expect(lines).toHaveLength(1);
     expect(lines[0]!.wordSpacingPx).toBeLessThan(0);
-    expect(
-      justified(items, width + 20).lines[0]!.wordSpacingPx,
-    ).toBeUndefined();
+    expect(justified(items, width + 20).lines[0]!.wordSpacingPx).toBeUndefined();
   });
 
   it("shows a hyphen on the page and nowhere in the text", () => {
@@ -553,8 +497,7 @@ describe("justified text", () => {
   });
 
   it("does not add a hyphen where a word already has one", () => {
-    const text =
-      `${"word ".repeat(9)}well-known ${"word ".repeat(9)}`.trimEnd();
+    const text = `${"word ".repeat(9)}well-known ${"word ".repeat(9)}`.trimEnd();
     const items = prepareParagraph([{ text }]);
     // "well-" ends a line of exactly this width.
     const width = 8 * ("word ".repeat(9).length + 5);
@@ -579,9 +522,7 @@ describe("justified text", () => {
     const text = lineText(lines[0]!).trimEnd();
     const spaces = text.split(" ").length - 1;
     expect(
-      measureTextWidth(text, items[0]!.font) +
-        spaces * lines[0]!.wordSpacingPx! +
-        3,
+      measureTextWidth(text, items[0]!.font) + spaces * lines[0]!.wordSpacingPx! + 3,
     ).toBeCloseTo(width - 40, 5);
   });
 
@@ -595,17 +536,13 @@ describe("justified text", () => {
     const { lines, renderMode } = justified(items, 200);
 
     expect(renderMode).toBe("manual-justify");
-    const code = lines.filter((line) =>
-      line.fragments.some((fragment) => fragment.isCode),
-    );
+    const code = lines.filter((line) => line.fragments.some((fragment) => fragment.isCode));
     expect(code).toHaveLength(1);
     expect(code[0]!.fragments.find((f) => f.isCode)!.text).toBe("two words");
   });
 
   it("leaves a word wider than the column to ragged text", () => {
-    const items = prepareParagraph([
-      { text: `some text ${"long".repeat(30)} more text` },
-    ]);
+    const items = prepareParagraph([{ text: `some text ${"long".repeat(30)} more text` }]);
 
     expect(justified(items, 200).renderMode).toBe("native");
   });
@@ -613,25 +550,17 @@ describe("justified text", () => {
   describe("in a face whose space is narrow, as a book face's is", () => {
     // The test canvas gives every character 8px. A book face's space is
     // about half its letters, which leaves a line little room to stretch.
-    const canvas = document
-      .createElement("canvas")
-      .getContext("2d") as unknown as {
+    const canvas = document.createElement("canvas").getContext("2d") as unknown as {
       font: string;
       measureText: (text: string) => { width: number };
     };
     const measureText = canvas.measureText;
     beforeAll(() => {
       canvas.measureText = function (text: string) {
-        if (!this.font.includes("Bookface"))
-          return measureText.call(this, text);
+        if (!this.font.includes("Bookface")) return measureText.call(this, text);
         let width = 0;
         for (const char of text) {
-          width +=
-            char === " " || /[il.,']/.test(char)
-              ? 4
-              : /[A-Z]/.test(char)
-                ? 10.5
-                : 8;
+          width += char === " " || /[il.,']/.test(char) ? 4 : /[A-Z]/.test(char) ? 10.5 : 8;
         }
         return { width };
       };
@@ -646,9 +575,7 @@ describe("justified text", () => {
             type: "text",
             id: "paragraph",
             tag: "p",
-            runs: [
-              { kind: "text", text, bold: false, italic: false, isCode: false },
-            ],
+            runs: [{ kind: "text", text, bold: false, italic: false, isCode: false }],
           },
         ],
         { ...BASE_FONT_CONFIG, bodyFamily: '"Bookface", serif' },
@@ -741,8 +668,6 @@ describe("Knuth-Plass justification", () => {
       .fragments.map((fragment) => fragment.text)
       .join("")
       .trimEnd();
-    expect(measureTextWidth(lastLineText, item.font)).toBeLessThanOrEqual(
-      maxWidth,
-    );
+    expect(measureTextWidth(lastLineText, item.font)).toBeLessThanOrEqual(maxWidth);
   });
 });

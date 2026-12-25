@@ -1,13 +1,5 @@
-import {
-  countOutcomes,
-  importSummary,
-  ImportProblems,
-  type ImportOutcome,
-} from "./ImportOutcomes";
-import {
-  ArrivalNotice,
-  ArrivalNoticeKeeper,
-} from "@/features/arrivals/ArrivalNotice";
+import { countOutcomes, importSummary, ImportProblems, type ImportOutcome } from "./ImportOutcomes";
+import { ArrivalNotice, ArrivalNoticeKeeper } from "@/features/arrivals/ArrivalNotice";
 import {
   LazyArrivalSheet,
   preloadArrivals,
@@ -42,10 +34,7 @@ const IMPORT_TOAST = "book-import";
 
 const isEpubName = (file: File) => file.name.toLowerCase().endsWith(".epub");
 
-async function settle(
-  fileName: string,
-  work: Promise<Book>,
-): Promise<ImportOutcome> {
+async function settle(fileName: string, work: Promise<Book>): Promise<ImportOutcome> {
   try {
     return { fileName, status: "added", book: await work };
   } catch (error) {
@@ -78,9 +67,7 @@ const EpubImportContext = createContext<EpubImportContextValue | null>(null);
  */
 export function EpubImportProvider({ children }: { children: ReactNode }) {
   const [isProcessing, setIsProcessing] = useState(false);
-  const [problems, setProblems] = useState<readonly ImportOutcome[] | null>(
-    null,
-  );
+  const [problems, setProblems] = useState<readonly ImportOutcome[] | null>(null);
   const [showProblems, setShowProblems] = useState(false);
   // The book that arrives on its own, in the sheet or the notice.
   const [arrivalKey, setArrivalKey] = useState<string | null>(null);
@@ -156,8 +143,7 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
                   }),
                 } as const)
               : await settle(file.name, arrivals.outcomes[index]!);
-          if (outcome.status === "added")
-            markEpubPreparationReady(queryClient, outcome.book);
+          if (outcome.status === "added") markEpubPreparationReady(queryClient, outcome.book);
           outcomes.push(outcome);
         }
 
@@ -172,18 +158,13 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
           await arrivals.rested();
         }
 
-        const notAdded = outcomes.filter(
-          (outcome) => outcome.status !== "added",
-        );
+        const notAdded = outcomes.filter((outcome) => outcome.status !== "added");
         const bookToOpen =
-          counts.added === 1
-            ? outcomes.find((outcome) => outcome.status === "added")!.book
-            : null;
+          counts.added === 1 ? outcomes.find((outcome) => outcome.status === "added")!.book : null;
         toast({
           id: IMPORT_TOAST,
           message: importSummary(counts),
-          variant:
-            counts.added === 0 && counts.failed > 0 ? "destructive" : "default",
+          variant: counts.added === 0 && counts.failed > 0 ? "destructive" : "default",
           ...(counts.failed > 0
             ? {
                 duration: 10000,
@@ -260,10 +241,7 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
             },
             onChooseFile: openFilePicker,
             // A sheet or notice closing late leaves a newer book's open.
-            onDone: () =>
-              setArrivalKey((current) =>
-                current === arrivalKey ? null : current,
-              ),
+            onDone: () => setArrivalKey((current) => (current === arrivalKey ? null : current)),
           },
     [arrivalKey, compact, navigate, openFilePicker],
   );

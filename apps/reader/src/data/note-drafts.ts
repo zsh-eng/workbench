@@ -11,10 +11,7 @@ export async function getNoteDraft(id: string): Promise<NoteDraft | undefined> {
 }
 
 /** Resume the existing compose draft without replacing its captured location. */
-export async function beginNoteDraft(
-  bookId: string,
-  target: NoteTarget,
-): Promise<NoteDraft> {
+export async function beginNoteDraft(bookId: string, target: NoteTarget): Promise<NoteDraft> {
   validateNoteAnchor(target.anchor);
   return db.transaction("rw", db.noteDrafts, async () => {
     const id = createNoteDraftId(bookId);
@@ -86,32 +83,21 @@ export type SubmitNoteDraftResult =
 /** Commit and remove only this draft atomically. Failed edits retain the draft.
  * Callers must await pending draft writes before submitting. No unload write is required.
  */
-export async function submitNoteDraft(
-  id: string,
-): Promise<SubmitNoteDraftResult> {
-  return db.transaction(
-    "rw",
-    [db.notes, db.highlights, db.noteDrafts],
-    async () => {
-      const draft = await db.noteDrafts.get(id);
-      if (!draft) return { status: "missing-draft" };
-      if (draft.purpose === "edit") {
-        const note = await db.notes.get(draft.noteId);
-        if (!note || !isNotDeleted(note) || note.kind !== "note")
-          return { status: "deleted-note" };
-        if (note.content !== draft.originalContent)
-          return { status: "conflict", currentContent: note.content };
-        await updateNote(note.id, draft.content);
-        await db.noteDrafts.delete(id);
-        return { status: "saved", noteId: note.id };
-      }
-      const noteId = await createNote(
-        draft.bookId,
-        draft.content,
-        draft.target,
-      );
+export async function submitNoteDraft(id: string): Promise<SubmitNoteDraftResult> {
+  return db.transaction("rw", [db.notes, db.highlights, db.noteDrafts], async () => {
+    const draft = await db.noteDrafts.get(id);
+    if (!draft) return { status: "missing-draft" };
+    if (draft.purpose === "edit") {
+      const note = await db.notes.get(draft.noteId);
+      if (!note || !isNotDeleted(note) || note.kind !== "note") return { status: "deleted-note" };
+      if (note.content !== draft.originalContent)
+        return { status: "conflict", currentContent: note.content };
+      await updateNote(note.id, draft.content);
       await db.noteDrafts.delete(id);
-      return { status: "saved", noteId };
-    },
-  );
+      return { status: "saved", noteId: note.id };
+    }
+    const noteId = await createNote(draft.bookId, draft.content, draft.target);
+    await db.noteDrafts.delete(id);
+    return { status: "saved", noteId };
+  });
 }

@@ -7,10 +7,7 @@ import { getOrCreateDeviceId } from "@/lib/device";
 import type { ResolvedSpread } from "@/lib/pagination-v2";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef } from "react";
-import {
-  readerCheckpointKeys,
-  type ReaderCheckpointData,
-} from "../data/reader-cache/queries";
+import { readerCheckpointKeys, type ReaderCheckpointData } from "../data/reader-cache/queries";
 import {
   CHECKPOINT_FLUSH_INTERVAL_MS,
   createReaderCheckpointSnapshotFromLocation,
@@ -19,10 +16,7 @@ import {
   shouldFlushCheckpointImmediately,
   shouldTrackCheckpointIntent,
 } from "./reader-checkpoint-controller";
-import {
-  readerLocationFromSpread,
-  type ReaderLocation,
-} from "../reader-location";
+import { readerLocationFromSpread, type ReaderLocation } from "../reader-location";
 
 interface UseReaderCheckpointControllerOptions {
   bookId?: string;
@@ -69,56 +63,43 @@ export function useReaderCheckpointController({
     (checkpoint: Omit<ReadingCheckpoint, "id" | "deviceId">) => {
       const mutation = queryClient
         .getMutationCache()
-        .build<string, Error, Omit<ReadingCheckpoint, "id" | "deviceId">, void>(
-          queryClient,
-          {
-            mutationKey: [
-              ...readerCheckpointKeys.currentDevice(checkpoint.bookId),
-              "save",
-            ],
-            // Scope serializes durable writes across Reader mounts. onMutate still
-            // runs immediately for each request, including requests waiting in scope.
-            scope: {
-              id: JSON.stringify(
-                readerCheckpointKeys.currentDevice(checkpoint.bookId),
-              ),
-            },
-            networkMode: "always", // IndexedDB writes must also run while offline.
-            mutationFn: upsertCurrentDeviceReadingCheckpoint,
-            onMutate: (nextCheckpoint) => {
-              const queryKey = readerCheckpointKeys.currentDevice(
-                nextCheckpoint.bookId,
-              );
-              const deviceId = getOrCreateDeviceId();
-              // Cancellation takes effect synchronously. Publish before yielding so a
-              // Reader opened in the same turn can capture the latest requested save.
-              void queryClient.cancelQueries({ queryKey, exact: true });
-              queryClient.setQueryData<ReaderCheckpointData>(queryKey, {
-                checkpoint: {
-                  ...nextCheckpoint,
-                  id: createReadingCheckpointId(
-                    nextCheckpoint.bookId,
-                    deviceId,
-                  ),
-                  deviceId,
-                },
-              });
-            },
-            onError: (error, failedCheckpoint) => {
-              // A storage failure must not discard the user's in-memory position.
-              // Allow the next periodic/lifecycle flush to retry the latest snapshot.
-              if (lastRequestedRef.current?.checkpoint === failedCheckpoint) {
-                lastRequestedRef.current = null;
-              }
-              console.error("Failed to save Reader checkpoint:", error);
-            },
-            onSettled: (_data, _error, settledCheckpoint) => {
-              if (lastRequestedRef.current?.checkpoint === settledCheckpoint) {
-                lastRequestedRef.current.pending = false;
-              }
-            },
+        .build<string, Error, Omit<ReadingCheckpoint, "id" | "deviceId">, void>(queryClient, {
+          mutationKey: [...readerCheckpointKeys.currentDevice(checkpoint.bookId), "save"],
+          // Scope serializes durable writes across Reader mounts. onMutate still
+          // runs immediately for each request, including requests waiting in scope.
+          scope: {
+            id: JSON.stringify(readerCheckpointKeys.currentDevice(checkpoint.bookId)),
           },
-        );
+          networkMode: "always", // IndexedDB writes must also run while offline.
+          mutationFn: upsertCurrentDeviceReadingCheckpoint,
+          onMutate: (nextCheckpoint) => {
+            const queryKey = readerCheckpointKeys.currentDevice(nextCheckpoint.bookId);
+            const deviceId = getOrCreateDeviceId();
+            // Cancellation takes effect synchronously. Publish before yielding so a
+            // Reader opened in the same turn can capture the latest requested save.
+            void queryClient.cancelQueries({ queryKey, exact: true });
+            queryClient.setQueryData<ReaderCheckpointData>(queryKey, {
+              checkpoint: {
+                ...nextCheckpoint,
+                id: createReadingCheckpointId(nextCheckpoint.bookId, deviceId),
+                deviceId,
+              },
+            });
+          },
+          onError: (error, failedCheckpoint) => {
+            // A storage failure must not discard the user's in-memory position.
+            // Allow the next periodic/lifecycle flush to retry the latest snapshot.
+            if (lastRequestedRef.current?.checkpoint === failedCheckpoint) {
+              lastRequestedRef.current = null;
+            }
+            console.error("Failed to save Reader checkpoint:", error);
+          },
+          onSettled: (_data, _error, settledCheckpoint) => {
+            if (lastRequestedRef.current?.checkpoint === settledCheckpoint) {
+              lastRequestedRef.current.pending = false;
+            }
+          },
+        });
       void mutation.execute(checkpoint).catch(() => undefined);
     },
     [queryClient],
@@ -131,19 +112,13 @@ export function useReaderCheckpointController({
 
       const key = getReaderCheckpointSnapshotKey(snapshot);
       const lastRequested = lastRequestedRef.current;
-      if (
-        lastRequested?.key === key &&
-        (!options.force || lastRequested.pending)
-      )
-        return;
+      if (lastRequested?.key === key && (!options.force || lastRequested.pending)) return;
 
       const checkpoint = {
         bookId: snapshot.bookId,
         currentSpineIndex: snapshot.currentSpineIndex,
         scrollProgress: snapshot.scrollProgress,
-        ...(snapshot.bookProgress !== undefined
-          ? { bookProgress: snapshot.bookProgress }
-          : {}),
+        ...(snapshot.bookProgress !== undefined ? { bookProgress: snapshot.bookProgress } : {}),
         lastRead: Date.now(),
       };
       lastRequestedRef.current = { key, checkpoint, pending: true };

@@ -247,10 +247,7 @@ describe("bounded sync streams", () => {
           .filter((n) => n > request.cursor)
           .map((n) => JSON.stringify(page(n, n < 3)))
           .join("\n") + "\n";
-      yield* readSyncPullStream(
-        response(text + (truncated ? "" : '{"type":"end"}\n')),
-        signal,
-      );
+      yield* readSyncPullStream(response(text + (truncated ? "" : '{"type":"end"}\n')), signal);
     });
     await expect(f.client.pull()).rejects.toThrow("Truncated");
     expect(f.stateStore.read()).toMatchObject({

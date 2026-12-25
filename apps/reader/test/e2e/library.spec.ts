@@ -51,13 +51,12 @@ test.describe("Library", () => {
         ["books", "files", "bookFiles", "bookMaterializations"],
         "readonly",
       );
-      const [books, localFiles, expandedFiles, materializations] =
-        (await Promise.all([
-          readRequest(transaction.objectStore("books").getAll()),
-          readRequest(transaction.objectStore("files").getAll()),
-          readRequest(transaction.objectStore("bookFiles").getAll()),
-          readRequest(transaction.objectStore("bookMaterializations").getAll()),
-        ])) as Record<string, unknown>[][];
+      const [books, localFiles, expandedFiles, materializations] = (await Promise.all([
+        readRequest(transaction.objectStore("books").getAll()),
+        readRequest(transaction.objectStore("files").getAll()),
+        readRequest(transaction.objectStore("bookFiles").getAll()),
+        readRequest(transaction.objectStore("bookMaterializations").getAll()),
+      ])) as Record<string, unknown>[][];
       database.close();
 
       const book = books.find((row) => row.isDeleted !== true);
@@ -80,8 +79,7 @@ test.describe("Library", () => {
         coverSize: coverBlob.size,
         coverWidth: bitmap.width,
         coverHeight: bitmap.height,
-        expandedFileCount: expandedFiles.filter((row) => row.bookId === book.id)
-          .length,
+        expandedFileCount: expandedFiles.filter((row) => row.bookId === book.id).length,
         materializedSourceFileId: marker?.sourceFileId,
         materializationRecipeVersion: marker?.recipeVersion,
       };
@@ -115,9 +113,7 @@ test.describe("Library", () => {
     await expect(bookHeading).toBeVisible();
     await expect(page.getByText("1 of 1", { exact: true })).toBeVisible();
     await searchInput.fill("Nonexistent Book");
-    await expect(
-      page.getByText("No books match “Nonexistent Book”."),
-    ).toBeVisible();
+    await expect(page.getByText("No books match “Nonexistent Book”.")).toBeVisible();
     await expect(bookHeading).not.toBeVisible();
     // Escape clears the search, then closes it.
     await searchInput.press("Escape");
@@ -125,9 +121,7 @@ test.describe("Library", () => {
     await expect(bookHeading).toBeVisible();
     await searchInput.press("Escape");
     await expect(searchInput).toHaveCount(0);
-    await expect(
-      page.getByRole("navigation", { name: "Places" }),
-    ).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Places" })).toBeVisible();
     await page.keyboard.press("Slash");
     await expect(searchInput).toBeFocused();
     await expect(searchInput).toHaveValue("");
@@ -181,16 +175,15 @@ test("rating a book from the desktop menu survives cover prefetch and does not f
   await page.getByRole("menuitem", { name: "Rate book…" }).click();
   const dialog = page.getByRole("dialog", { name: "Your rating" });
   await dialog.getByRole("button", { name: "4 stars" }).press("Enter");
-  await expect(
-    dialog.getByRole("button", { name: "Clear rating" }),
-  ).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Clear rating" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await book.hover();
   await book.click({ button: "right" });
-  await expect(
-    page.getByRole("menuitemradio", { name: "Want to read" }),
-  ).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("menuitemradio", { name: "Want to read" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
   await page.getByRole("menuitem", { name: "Edit rating…" }).click();
   await expect(dialog.getByRole("button", { name: "4 stars" })).toHaveAttribute(
     "aria-pressed",
@@ -213,18 +206,12 @@ test("updates reading status and library placement while offline", async ({
   const book = page.getByRole("heading", { name: SAMPLE_BOOK_TITLE });
   const shelf = page.getByRole("region", { name: "Reading" });
   await book.click({ button: "right" });
-  await page
-    .getByRole("menuitemradio", { name: "Reading", exact: true })
-    .click();
+  await page.getByRole("menuitemradio", { name: "Reading", exact: true }).click();
   // A book you are reading shows once, on the shelf.
-  await expect(
-    shelf.getByRole("heading", { name: SAMPLE_BOOK_TITLE }),
-  ).toBeVisible();
+  await expect(shelf.getByRole("heading", { name: SAMPLE_BOOK_TITLE })).toBeVisible();
   await expect(book).toHaveCount(1);
   await book.click({ button: "right" });
-  await page
-    .getByRole("menuitemradio", { name: "Finished", exact: true })
-    .click();
+  await page.getByRole("menuitemradio", { name: "Finished", exact: true }).click();
   await expect(shelf).not.toBeVisible();
   await page.getByRole("button", { name: "Finished", exact: true }).click();
   await expect(book).toBeVisible();
@@ -311,17 +298,12 @@ test("a full disk says so, leaves nothing behind, and Try again adds the book", 
   expect(await storedCounts(page)).toMatchObject({ books: 1 });
 });
 
-test("reports mixed multi-file import outcomes without opening a book", async ({
-  page,
-}) => {
+test("reports mixed multi-file import outcomes without opening a book", async ({ page }) => {
   const original = await readFile(SAMPLE_EPUB_PATH);
   const entries = unzipSync(original);
   const opf = Object.keys(entries).find((path) => path.endsWith(".opf"))!;
   entries[opf] = strToU8(
-    strFromU8(entries[opf]).replaceAll(
-      "Alice's Adventures in Wonderland",
-      "Second fixture book",
-    ),
+    strFromU8(entries[opf]).replaceAll("Alice's Adventures in Wonderland", "Second fixture book"),
   );
   const second = Buffer.from(zipSync(entries));
   await page.goto("/");
@@ -394,15 +376,10 @@ for (const phone of [false, true])
         (window as { searchToggle?: Element }).searchToggle = button;
       });
       const sameButton = () =>
-        toggle.evaluate(
-          (button) =>
-            button === (window as { searchToggle?: Element }).searchToggle,
-        );
+        toggle.evaluate((button) => button === (window as { searchToggle?: Element }).searchToggle);
 
       await press();
-      await expect(
-        page.getByRole("searchbox", { name: "Search library" }),
-      ).toBeFocused();
+      await expect(page.getByRole("searchbox", { name: "Search library" })).toBeFocused();
       // Counted at once, without waiting: a leaving control counts too.
       expect(await toggle.count()).toBe(1);
       await expect(toggle).toHaveAccessibleName("Close search");
@@ -412,9 +389,7 @@ for (const phone of [false, true])
       expect(await toggle.count()).toBe(1);
       await expect(toggle).toHaveAccessibleName("Search");
       expect(await sameButton()).toBe(true);
-      await expect(
-        page.getByRole("navigation", { name: "Places" }),
-      ).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Places" })).toBeVisible();
     });
     test("returning from a book restores the Library scroll position", async ({
       page,
@@ -428,7 +403,8 @@ for (const phone of [false, true])
           Array.from({ length: 30 }, (_, index) => ({
             ...book,
             id: `${id}-shelf-${index}`,
-            sourceFileId: `xxh64:${index.toString(16).padStart(16, "0")}` as typeof book.sourceFileId,
+            sourceFileId:
+              `xxh64:${index.toString(16).padStart(16, "0")}` as typeof book.sourceFileId,
             title: `Shelf copy ${index + 1}`,
             dateAdded: book.dateAdded + index + 1,
           })),
@@ -450,8 +426,6 @@ for (const phone of [false, true])
       } else await page.goBack();
       await expect(page).toHaveURL("/");
       await expect(original).toBeVisible();
-      await expect
-        .poll(() => page.evaluate(() => Math.round(window.scrollY)))
-        .toBe(before);
+      await expect.poll(() => page.evaluate(() => Math.round(window.scrollY))).toBe(before);
     });
   });

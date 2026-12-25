@@ -1,10 +1,5 @@
 import type { Page } from "@playwright/test";
-import {
-  expect,
-  test,
-  turnPastCover,
-  waitForReaderReady,
-} from "./helpers/fixtures";
+import { expect, test, turnPastCover, waitForReaderReady } from "./helpers/fixtures";
 
 // The keyboard dock: Jot opens a note field on the keyboard, and a button
 // beside it shows the notes in the keyboard's place, never taller. This
@@ -12,10 +7,8 @@ import {
 // as a phone does, and without it the entries stay in view under the field.
 test.use({ viewport: { width: 390, height: 844 } });
 
-const dock = (page: Page) =>
-  page.getByRole("region", { name: "Jot a note", exact: true });
-const field = (page: Page) =>
-  page.getByRole("textbox", { name: "Write a note" });
+const dock = (page: Page) => page.getByRole("region", { name: "Jot a note", exact: true });
+const field = (page: Page) => page.getByRole("textbox", { name: "Write a note" });
 /** The field's top once the dock has come to rest. */
 async function restingTop(page: Page) {
   let last = -1;
@@ -52,16 +45,12 @@ test.describe("the Reader's Jot", () => {
     // The island's composer is not there: the dock is the composer.
     await expect(page.locator("[data-notes-island]")).toHaveCount(0);
     // The entries are not drawn until they are asked for.
-    await expect(
-      dock(page).locator("[aria-label='Book notebook']"),
-    ).toHaveCount(0);
+    await expect(dock(page).locator("[aria-label='Book notebook']")).toHaveCount(0);
 
     await page.keyboard.type("Curiouser.");
     await page.getByRole("button", { name: "Save note" }).tap();
     await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "hidden");
-    await expect(page.locator("[data-notes-island='notice']")).toContainText(
-      "Saved to notebook",
-    );
+    await expect(page.locator("[data-notes-island='notice']")).toContainText("Saved to notebook");
   });
 
   test("the button beside the field swaps the keyboard and the notes", async ({
@@ -75,17 +64,13 @@ test.describe("the Reader's Jot", () => {
     await page.getByRole("button", { name: "Show notes" }).tap();
     await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "panel");
     await expect(field(page)).not.toBeFocused();
-    await expect(
-      dock(page).getByRole("region", { name: "Book notebook" }),
-    ).toBeVisible();
+    await expect(dock(page).getByRole("region", { name: "Book notebook" })).toBeVisible();
     expect(await restingTop(page)).toBe(overKeyboard);
     // The words wait in the field. Saved with the notes in view, the note
     // joins them and the dock stays.
     await expect(field(page)).toHaveValue("Curiouser.");
     await page.getByRole("button", { name: "Save note" }).tap();
-    await expect(dock(page).locator("[data-note-id]")).toContainText(
-      "Curiouser.",
-    );
+    await expect(dock(page).locator("[data-note-id]")).toContainText("Curiouser.");
     await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "panel");
 
     await page.getByRole("button", { name: "Show keyboard" }).tap();
@@ -104,9 +89,7 @@ test.describe("the Reader's Jot", () => {
   }) => {
     await jot(page, localBook.id);
     // No on-screen keyboard came: the entries show under the field.
-    await expect(
-      dock(page).getByRole("region", { name: "Book notebook" }),
-    ).toBeVisible();
+    await expect(dock(page).getByRole("region", { name: "Book notebook" })).toBeVisible();
     await page.touchscreen.tap(195, 200);
     await expect(dock(page)).toHaveAttribute("data-keyboard-dock", "hidden");
     await expect(field(page)).toHaveCount(0);
@@ -121,10 +104,7 @@ test.describe("the Reader's Jot", () => {
     );
   });
 
-  test("the island it replaced still composes, with ?jot=island", async ({
-    page,
-    localBook,
-  }) => {
+  test("the island it replaced still composes, with ?jot=island", async ({ page, localBook }) => {
     await page.goto(`/reader/${localBook.id}?jot=island`);
     await waitForReaderReady(page);
     await turnPastCover(page);
@@ -135,8 +115,6 @@ test.describe("the Reader's Jot", () => {
     await expect(page.locator("[data-keyboard-dock]")).toHaveCount(0);
     await page.keyboard.type("Curiouser.");
     await page.getByRole("button", { name: "Save note" }).tap();
-    await expect(page.locator("[data-notes-island='notice']")).toContainText(
-      "Saved to notebook",
-    );
+    await expect(page.locator("[data-notes-island='notice']")).toContainText("Saved to notebook");
   });
 });

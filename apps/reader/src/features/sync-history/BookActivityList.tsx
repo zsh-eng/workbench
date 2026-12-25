@@ -44,12 +44,7 @@ export function DeviceTag({ pill }: { pill: DevicePill }) {
     >
       <DeviceGlyph type={pill.type} />
       {/* The one item on the baseline gives the tag its baseline. */}
-      <span
-        className={cn(
-          "self-baseline leading-[18px]",
-          pill.here && "highlighter-underline",
-        )}
-      >
+      <span className={cn("self-baseline leading-[18px]", pill.here && "highlighter-underline")}>
         {pill.words}
       </span>
     </span>
@@ -128,9 +123,7 @@ function BookRow({
                 className="block text-[12.5px] leading-[20px] text-muted-foreground"
                 data-activity-line=""
               >
-                <span className="mr-1.5 font-numeric tabular-nums">
-                  {clause}
-                </span>
+                <span className="mr-1.5 font-numeric tabular-nums">{clause}</span>
                 {index === 0 && <DeviceTag pill={names.pill(line.deviceId)} />}
               </span>
             ))}
@@ -204,10 +197,7 @@ export function BookActivityList(props: BookActivityProps) {
           className="mt-2 flex h-10 w-full items-center justify-between border-t border-border/70 text-[13px] text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           Show all activity
-          <ChevronRight
-            className="size-4 text-muted-foreground"
-            strokeWidth={1.6}
-          />
+          <ChevronRight className="size-4 text-muted-foreground" strokeWidth={1.6} />
         </button>
       )}
     </section>

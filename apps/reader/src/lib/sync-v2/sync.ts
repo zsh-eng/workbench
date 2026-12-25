@@ -2,10 +2,7 @@ import { SHARED_API_ORIGIN, syncProfile } from "../shared-api";
 /** Reader composition: shared engine plus this app's database, codecs and transport. */
 import { getLabRuntime, getRuntimeStorage } from "@/features/sync-lab/runtime";
 import { honoClient } from "@/lib/api";
-import {
-  readerSyncStateStore,
-  type SyncClientStateStorage,
-} from "./client-state";
+import { readerSyncStateStore, type SyncClientStateStorage } from "./client-state";
 import type { EPUBReaderSyncV2DB } from "./db";
 import { READER_RESTORE_PRIORITY, READER_SYNC_TABLES } from "./tables";
 import {
@@ -22,10 +19,7 @@ import {
   type SyncPushChange,
   type SyncPushResponse,
 } from "@zsh-eng/local-sync";
-import {
-  DexieSyncStorage,
-  type PreparedRemoteRecord,
-} from "@zsh-eng/local-sync/dexie";
+import { DexieSyncStorage, type PreparedRemoteRecord } from "@zsh-eng/local-sync/dexie";
 
 export type {
   SyncRemote as SyncV2Remote,
@@ -49,9 +43,7 @@ export class SyncV2Client extends SyncClient<readonly PreparedRemoteRecord[]> {
         tables: READER_SYNC_TABLES,
         onEvent: options.onEvent,
       }),
-      stateStore: readerSyncStateStore(
-        options.stateStorage ?? getRuntimeStorage(),
-      ),
+      stateStore: readerSyncStateStore(options.stateStorage ?? getRuntimeStorage()),
       remote:
         options.remote ??
         getLabRuntime()?.syncRemote ??
@@ -62,9 +54,7 @@ export class SyncV2Client extends SyncClient<readonly PreparedRemoteRecord[]> {
               guardScope: options.syncDb.guardScope,
               namespace: "reader",
               signal: options.signal,
-              stateStore: readerSyncStateStore(
-                options.stateStorage ?? getRuntimeStorage(),
-              ),
+              stateStore: readerSyncStateStore(options.stateStorage ?? getRuntimeStorage()),
             }).remote
           : new HonoSyncV2Remote()),
     });
@@ -81,19 +71,14 @@ export class SyncRemoteRequestError extends Error {
 }
 
 export class HonoSyncV2Remote implements SyncRemote {
-  async pull(
-    deviceId: string,
-    request: SyncPullBody,
-  ): Promise<SyncPullResponse> {
+  async pull(deviceId: string, request: SyncPullBody): Promise<SyncPullResponse> {
     const response = await honoClient.api.sync.v2.pull.$get(
       {
         query: {
           cursor: String(request.cursor),
           excludeOwnDevice: request.excludeOwnDevice ? "true" : "false",
           ...(request.head === undefined ? {} : { head: String(request.head) }),
-          ...(request.limit === undefined
-            ? {}
-            : { limit: String(request.limit) }),
+          ...(request.limit === undefined ? {} : { limit: String(request.limit) }),
         },
       },
       { headers: { [SYNC_DEVICE_ID_HEADER]: deviceId } },
@@ -104,10 +89,7 @@ export class HonoSyncV2Remote implements SyncRemote {
     return syncPullResponseSchema.parse(await response.json());
   }
 
-  async push(
-    deviceId: string,
-    changes: readonly SyncPushChange[],
-  ): Promise<SyncPushResponse> {
+  async push(deviceId: string, changes: readonly SyncPushChange[]): Promise<SyncPushResponse> {
     const response = await honoClient.api.sync.v2.push.$post(
       { json: { changes: [...changes] } },
       { headers: { [SYNC_DEVICE_ID_HEADER]: deviceId } },

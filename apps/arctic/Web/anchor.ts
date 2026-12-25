@@ -60,8 +60,7 @@ export function rangeAt(
 /** The text offset of a range's start, counted as `textOf` counts. */
 export function offsetOf({ nodes }: TextNodes, range: Range): number {
   for (const item of nodes) {
-    if (item.node === range.startContainer)
-      return item.start + range.startOffset;
+    if (item.node === range.startContainer) return item.start + range.startOffset;
     if (range.comparePoint(item.node, item.node.length) >= 0) return item.start;
   }
   const last = nodes.at(-1);
@@ -77,10 +76,7 @@ export function locate(text: string, quote: Quote): number {
   const inContext = (index: number) =>
     (!quote.prefix || text.slice(0, index).endsWith(quote.prefix)) &&
     (!quote.suffix || text.slice(end(index)).startsWith(quote.suffix));
-  if (
-    text.slice(quote.start, end(quote.start)) === quote.exact &&
-    inContext(quote.start)
-  )
+  if (text.slice(quote.start, end(quote.start)) === quote.exact && inContext(quote.start))
     return quote.start;
   const matches: number[] = [];
   for (
@@ -99,14 +95,8 @@ export function locate(text: string, quote: Quote): number {
   if (matches.length > 1 && (before || after)) {
     const scores = matches.map(
       (index) =>
-        (before &&
-        bare(text.slice(Math.max(0, index - 160), index)).endsWith(before)
-          ? 1
-          : 0) +
-        (after &&
-        bare(text.slice(end(index), end(index) + 160)).startsWith(after)
-          ? 1
-          : 0),
+        (before && bare(text.slice(Math.max(0, index - 160), index)).endsWith(before) ? 1 : 0) +
+        (after && bare(text.slice(end(index), end(index) + 160)).startsWith(after) ? 1 : 0),
     );
     const best = Math.max(...scores);
     if (best > 0 && scores.indexOf(best) === scores.lastIndexOf(best))
@@ -119,11 +109,7 @@ export function locate(text: string, quote: Quote): number {
 
 /** The quote of a selection inside the root, or null outside it or when blank. */
 export function quoteOf(root: Element, range: Range): Quote | null {
-  if (
-    !root.contains(range.startContainer) ||
-    !root.contains(range.endContainer)
-  )
-    return null;
+  if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return null;
   const exact = range.toString();
   if (!exact.trim()) return null;
   const content = textOf(root);
@@ -139,7 +125,5 @@ export function quoteOf(root: Element, range: Range): Quote | null {
 /** A quote's range in the text, or null when it is missing or ambiguous. */
 export function find(root: Element, content: TextNodes, quote: Quote) {
   const start = locate(content.text, quote);
-  return start < 0
-    ? null
-    : rangeAt(root, content, start, start + quote.exact.length);
+  return start < 0 ? null : rangeAt(root, content, start, start + quote.exact.length);
 }

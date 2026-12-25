@@ -45,9 +45,7 @@ interface ScrollValidation {
 
 async function assertMountedSectionsDoNotOverlap(page: Page): Promise<void> {
   const overlap = await page.evaluate(() => {
-    const sections = [
-      ...document.querySelectorAll<HTMLElement>("section[data-section]"),
-    ]
+    const sections = [...document.querySelectorAll<HTMLElement>("section[data-section]")]
       .map((section) => {
         const bounds = section.getBoundingClientRect();
         return {
@@ -197,29 +195,16 @@ function summarize(runs: BenchmarkRun[]): BenchmarkSummary {
   );
 
   return {
-    firstArticleMs: roundedMedian(
-      runs.map(({ firstArticleMs }) => firstArticleMs),
-    ),
-    firstAnimationProgressMs:
-      progressValues.length > 0 ? roundedMedian(progressValues) : null,
+    firstArticleMs: roundedMedian(runs.map(({ firstArticleMs }) => firstArticleMs)),
+    firstAnimationProgressMs: progressValues.length > 0 ? roundedMedian(progressValues) : null,
     settledMs: roundedMedian(runs.map(({ settledMs }) => settledMs)),
-    animationFrameCount: roundedMedian(
-      runs.map(({ animationFrameCount }) => animationFrameCount),
-    ),
+    animationFrameCount: roundedMedian(runs.map(({ animationFrameCount }) => animationFrameCount)),
     articleCount: roundedMedian(runs.map(({ articleCount }) => articleCount)),
-    animatedTileCount: roundedMedian(
-      runs.map(({ animatedTileCount }) => animatedTileCount),
-    ),
+    animatedTileCount: roundedMedian(runs.map(({ animatedTileCount }) => animatedTileCount)),
     elementCount: roundedMedian(runs.map(({ elementCount }) => elementCount)),
-    longTaskCount: roundedMedian(
-      runs.map(({ longTaskCount }) => longTaskCount),
-    ),
-    longTaskTotalMs: roundedMedian(
-      runs.map(({ longTaskTotalMs }) => longTaskTotalMs),
-    ),
-    longestTaskMs: roundedMedian(
-      runs.map(({ longestTaskMs }) => longestTaskMs),
-    ),
+    longTaskCount: roundedMedian(runs.map(({ longTaskCount }) => longTaskCount)),
+    longTaskTotalMs: roundedMedian(runs.map(({ longTaskTotalMs }) => longTaskTotalMs)),
+    longestTaskMs: roundedMedian(runs.map(({ longestTaskMs }) => longestTaskMs)),
   };
 }
 
@@ -254,18 +239,13 @@ async function installObservers(page: Page): Promise<void> {
 async function measurePage(
   page: Page,
 ): Promise<Omit<BenchmarkRun, "distribution" | "repetition" | "scrollValidation">> {
-  await page.waitForFunction(
-    () => document.querySelector("[data-row] article"),
-    null,
-    {
-      timeout: 15_000,
-    },
-  );
+  await page.waitForFunction(() => document.querySelector("[data-row] article"), null, {
+    timeout: 15_000,
+  });
 
   return page.evaluate(async () => {
-    const state = (
-      window as typeof window & { __highlightsBenchmark: BrowserBenchmarkState }
-    ).__highlightsBenchmark;
+    const state = (window as typeof window & { __highlightsBenchmark: BrowserBenchmarkState })
+      .__highlightsBenchmark;
     const deadline = performance.now() + 5_000;
     let firstAnimationProgressMs: number | null = null;
     let animationFrameCount = 0;
@@ -274,20 +254,15 @@ async function measurePage(
     let settledMs = performance.now();
 
     while (performance.now() < deadline) {
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => resolve()),
-      );
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-      const articles = [
-        ...document.querySelectorAll<HTMLElement>("[data-row] article"),
-      ];
+      const articles = [...document.querySelectorAll<HTMLElement>("[data-row] article")];
       const animatedTiles = articles
         .map((article) => article.parentElement)
         .filter(
           (element): element is HTMLElement =>
             element instanceof HTMLElement &&
-            (element.hasAttribute("data-highlight-entrance") ||
-              element.style.opacity !== ""),
+            (element.hasAttribute("data-highlight-entrance") || element.style.opacity !== ""),
         );
       const visibleAnimatedTiles = animatedTiles.filter((element) => {
         const rect = element.getBoundingClientRect();
@@ -325,9 +300,7 @@ async function measurePage(
         (article.parentElement.hasAttribute("data-highlight-entrance") ||
           article.parentElement.style.opacity !== ""),
     ).length;
-    const relevantLongTasks = state.longTasks.filter(
-      ({ startMs }) => startMs <= settledMs,
-    );
+    const relevantLongTasks = state.longTasks.filter(({ startMs }) => startMs <= settledMs);
 
     return {
       firstArticleMs: state.firstArticleMs ?? settledMs,
@@ -338,14 +311,8 @@ async function measurePage(
       animatedTileCount,
       elementCount: document.querySelectorAll("*").length,
       longTaskCount: relevantLongTasks.length,
-      longTaskTotalMs: relevantLongTasks.reduce(
-        (total, { durationMs }) => total + durationMs,
-        0,
-      ),
-      longestTaskMs: Math.max(
-        0,
-        ...relevantLongTasks.map(({ durationMs }) => durationMs),
-      ),
+      longTaskTotalMs: relevantLongTasks.reduce((total, { durationMs }) => total + durationMs, 0),
+      longestTaskMs: Math.max(0, ...relevantLongTasks.map(({ durationMs }) => durationMs)),
     };
   });
 }
@@ -356,17 +323,14 @@ async function validateVirtualizedScroll(
 ): Promise<ScrollValidation> {
   await assertMountedSectionsDoNotOverlap(page);
   await page.evaluate(() => {
-    const maximumScroll =
-      document.documentElement.scrollHeight - window.innerHeight;
+    const maximumScroll = document.documentElement.scrollHeight - window.innerHeight;
     window.scrollTo(0, maximumScroll * 0.55);
   });
   await page.waitForTimeout(80);
   await assertMountedSectionsDoNotOverlap(page);
 
   const midpoint = await page.evaluate(() => {
-    const articles = [
-      ...document.querySelectorAll<HTMLElement>("[data-row] article"),
-    ];
+    const articles = [...document.querySelectorAll<HTMLElement>("[data-row] article")];
     return {
       midpointArticleCount: articles.length,
       midpointVisibleArticleCount: articles.filter((article) => {
@@ -382,9 +346,7 @@ async function validateVirtualizedScroll(
   // Books are in order of their latest highlight, so the first book is last.
   const lastBookIndex = distribution === "single" ? 0 : 19;
   const headingId = `book-highlights-performance-book-${lastBookIndex}`;
-  await page.evaluate(() =>
-    window.scrollTo(0, document.documentElement.scrollHeight),
-  );
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await page.waitForFunction((id) => document.getElementById(id), headingId, {
     timeout: 5_000,
   });
@@ -405,9 +367,7 @@ async function validateDebouncedSearchLayout(page: Page): Promise<void> {
   await page.keyboard.press("/");
   await page.locator('input[type="search"]').fill("stable interface");
   await page.waitForTimeout(250);
-  await page.waitForFunction(() =>
-    document.querySelector("[data-row] article"),
-  );
+  await page.waitForFunction(() => document.querySelector("[data-row] article"));
   await assertMountedSectionsDoNotOverlap(page);
 }
 
@@ -420,11 +380,7 @@ async function runBenchmark(options: CliOptions): Promise<void> {
     const runs: BenchmarkRun[] = [];
 
     for (const distribution of ["multi", "single"] as const) {
-      for (
-        let repetition = 1;
-        repetition <= options.repetitions;
-        repetition += 1
-      ) {
+      for (let repetition = 1; repetition <= options.repetitions; repetition += 1) {
         const context = await browser.newContext({
           viewport: { width: 1280, height: 720 },
           serviceWorkers: "block",
@@ -436,10 +392,7 @@ async function runBenchmark(options: CliOptions): Promise<void> {
           waitUntil: "load",
         });
         const measurement = await measurePage(page);
-        const scrollValidation = await validateVirtualizedScroll(
-          page,
-          distribution,
-        );
+        const scrollValidation = await validateVirtualizedScroll(page, distribution);
         await validateDebouncedSearchLayout(page);
         runs.push({
           distribution,
@@ -457,20 +410,14 @@ async function runBenchmark(options: CliOptions): Promise<void> {
       repetitions: options.repetitions,
       viewport: { width: 1280, height: 720 },
       summaries: {
-        multi: summarize(
-          runs.filter(({ distribution }) => distribution === "multi"),
-        ),
-        single: summarize(
-          runs.filter(({ distribution }) => distribution === "single"),
-        ),
+        multi: summarize(runs.filter(({ distribution }) => distribution === "multi")),
+        single: summarize(runs.filter(({ distribution }) => distribution === "single")),
       },
       runs,
     };
 
     await mkdir(options.outputDirectory, { recursive: true });
-    const safeLabel = options.label
-      .replace(/[^a-z0-9-_]+/gi, "-")
-      .toLowerCase();
+    const safeLabel = options.label.replace(/[^a-z0-9-_]+/gi, "-").toLowerCase();
     const outputPath = path.join(options.outputDirectory, `${safeLabel}.json`);
     await writeFile(outputPath, `${JSON.stringify(report, null, 2)}\n`);
     console.log(JSON.stringify(report.summaries, null, 2));

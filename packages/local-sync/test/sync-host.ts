@@ -2,10 +2,7 @@ import { Hono } from "hono";
 import { DatabaseSync } from "node:sqlite";
 import { expect, onTestFinished } from "vite-plus/test";
 import type { SyncPushChange } from "@zsh-eng/local-sync";
-import {
-  createSyncHonoRoutes,
-  NAMESPACED_SYNC_D1_SCHEMA_SQL,
-} from "@zsh-eng/local-sync/hono";
+import { createSyncHonoRoutes, NAMESPACED_SYNC_D1_SCHEMA_SQL } from "@zsh-eng/local-sync/hono";
 import { sqliteD1 } from "./sqlite-d1";
 
 export const ORIGIN = "https://sync.test";
@@ -40,10 +37,7 @@ export function host(userId = "user") {
       );
       const current = scope();
       const sent = c.req.header("X-Sync-Scope");
-      if (
-        /\/sync\/v3\/(push|pull|pull-stream)$/.test(c.req.path) &&
-        sent !== current
-      )
+      if (/\/sync\/v3\/(push|pull|pull-stream)$/.test(c.req.path) && sent !== current)
         return c.json({ error: "SYNC_SCOPE_CHANGED" }, 409, {
           "X-Sync-Scope": current,
         });
@@ -79,8 +73,7 @@ export function host(userId = "user") {
     },
     async fetch(input: RequestInfo | URL, init?: RequestInit) {
       const url = String(input instanceof Request ? input.url : input);
-      if (held && url.includes("/pull-stream?") && !url.includes("prefix="))
-        await held;
+      if (held && url.includes("/pull-stream?") && !url.includes("prefix=")) await held;
       return app.request(url, init);
     },
     /** Another device's writes, straight to the server. */

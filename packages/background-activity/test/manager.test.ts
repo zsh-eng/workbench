@@ -30,18 +30,12 @@ function controllable() {
     },
   };
   const running = () =>
-    runs
-      .filter((run) => !run.context.signal.aborted && !run.settled)
-      .map((run) => run.input);
-  const last = (input: string) =>
-    [...runs].reverse().find((run) => run.input === input)!;
+    runs.filter((run) => !run.context.signal.aborted && !run.settled).map((run) => run.input);
+  const last = (input: string) => [...runs].reverse().find((run) => run.input === input)!;
   return { kind, runs, running, last };
 }
 
-function setup<K extends JobKinds>(
-  kinds: K,
-  options: Partial<ActivityManagerOptions<K>> = {},
-) {
+function setup<K extends JobKinds>(kinds: K, options: Partial<ActivityManagerOptions<K>> = {}) {
   const clock = new FakeClock();
   const network = new FakeNetwork();
   const storage = new MemoryStorage();
@@ -57,10 +51,8 @@ function setup<K extends JobKinds>(
   return { clock, network, storage, make, manager: make() };
 }
 
-const state = (
-  manager: { get(id: string): { state: string } | undefined },
-  id: string,
-) => manager.get(id)?.state;
+const state = (manager: { get(id: string): { state: string } | undefined }, id: string) =>
+  manager.get(id)?.state;
 
 describe("a job for each subject", () => {
   test("starting the same book twice joins the first job", async () => {
@@ -70,9 +62,7 @@ describe("a job for each subject", () => {
     manager.start("book", "emma", { id: "book:emma" });
     await clock.advance(0);
     expect(book.runs).toHaveLength(1);
-    expect(manager.getSnapshot().jobs.map((job) => job.id)).toEqual([
-      "book:emma",
-    ]);
+    expect(manager.getSnapshot().jobs.map((job) => job.id)).toEqual(["book:emma"]);
   });
 
   test("work the app started becomes yours when you ask for it", async () => {
@@ -111,8 +101,7 @@ describe("the queue", () => {
     let publishes = 0;
     manager.subscribe(() => publishes++);
     const { context } = book.last("emma");
-    for (let bytes = 1; bytes <= 50; bytes++)
-      context.progress({ bytes, totalBytes: 100 });
+    for (let bytes = 1; bytes <= 50; bytes++) context.progress({ bytes, totalBytes: 100 });
     await clock.advance(0);
     expect(manager.get("emma")?.progress.bytes).toBe(50);
     expect(publishes).toBe(1);
@@ -233,9 +222,7 @@ describe("failures", () => {
     const book = controllable();
     const { manager, clock } = setup({ book: book.kind });
     manager.start("book", "emma", { id: "emma" });
-    book
-      .last("emma")
-      .done.reject(Object.assign(new Error("Unauthorized"), { status: 401 }));
+    book.last("emma").done.reject(Object.assign(new Error("Unauthorized"), { status: 401 }));
     await clock.advance(0);
     expect(state(manager, "emma")).toBe("failed");
     expect(manager.get("emma")?.failure).toMatchObject({
@@ -250,9 +237,7 @@ describe("failures", () => {
     manager.start("book", "emma", { id: "emma" });
     book
       .last("emma")
-      .done.reject(
-        new JobError({ reason: "storage", message: "Full", retryable: false }),
-      );
+      .done.reject(new JobError({ reason: "storage", message: "Full", retryable: false }));
     await clock.advance(0);
     expect(manager.get("emma")?.failure?.reason).toBe("storage");
   });
@@ -316,9 +301,7 @@ describe("a reload", () => {
     first.manager.start("book", "sanditon", { id: "sanditon" });
     book.last("emma").context.progress({ done: 3, total: 10 });
     book.last("emma").context.checkpoint({ next: 3 });
-    book
-      .last("persuasion")
-      .done.reject(Object.assign(new Error("Gone"), { status: 404 }));
+    book.last("persuasion").done.reject(Object.assign(new Error("Gone"), { status: 404 }));
     await first.clock.advance(0);
     book.last("sanditon").done.resolve();
     await first.clock.advance(1_000);

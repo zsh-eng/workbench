@@ -11,11 +11,7 @@ afterEach(async () => {
 
 it("reads only the book's surviving sessions across devices", async () => {
   const now = new Date(2026, 8, 13, 12).getTime();
-  const record = (
-    id: string,
-    bookId: string,
-    activeMinutes: number,
-  ): ReadingSession => ({
+  const record = (id: string, bookId: string, activeMinutes: number): ReadingSession => ({
     id,
     bookId,
     deviceId: id,
@@ -36,10 +32,7 @@ it("reads only the book's surviving sessions across devices", async () => {
     { ...record("other-book", "book-b", 90), isDeleted: false },
   ]);
   const records = await getBookReadingSessions("book-a");
-  expect(records.map((session) => session.id).sort()).toEqual([
-    "phone",
-    "tablet",
-  ]);
+  expect(records.map((session) => session.id).sort()).toEqual(["phone", "tablet"]);
   expect(getRecordedReadingTimeSummary(records, now)).toEqual({
     todayMs: 18 * 60_000,
     totalMs: 18 * 60_000,

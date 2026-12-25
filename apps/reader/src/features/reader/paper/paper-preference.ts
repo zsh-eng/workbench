@@ -104,20 +104,14 @@ export const PAPER_STORAGE_KEY = "reader-paper-v1";
 function readPaperPreference(): PaperPreference {
   try {
     const raw = getRuntimeStorage().getItem(PAPER_STORAGE_KEY);
-    const saved: Partial<PaperPreference> & { marks?: string } = raw
-      ? JSON.parse(raw)
-      : {};
+    const saved: Partial<PaperPreference> & { marks?: string } = raw ? JSON.parse(raw) : {};
     const legacy = saved.marks ? FROM_MARKS[saved.marks] : undefined;
     return {
       pageTurn: isPageTurnStyle(saved.pageTurn) ? saved.pageTurn : "slide",
       grain: isPaperGrain(saved.grain) ? saved.grain : PLAIN_PAPER.grain,
       ink: isPaperInk(saved.ink) ? saved.ink : PLAIN_PAPER.ink,
-      nib: isHighlightNib(saved.nib)
-        ? saved.nib
-        : (legacy?.nib ?? PLAIN_PAPER.nib),
-      mark: isHighlightMark(saved.mark)
-        ? saved.mark
-        : (legacy?.mark ?? PLAIN_PAPER.mark),
+      nib: isHighlightNib(saved.nib) ? saved.nib : (legacy?.nib ?? PLAIN_PAPER.nib),
+      mark: isHighlightMark(saved.mark) ? saved.mark : (legacy?.mark ?? PLAIN_PAPER.mark),
       grip: isLeafGrip(saved.grip) ? saved.grip : PLAIN_PAPER.grip,
       bookBlock: saved.bookBlock !== false,
       showThrough: saved.showThrough !== false,
@@ -139,8 +133,7 @@ function publish(next: PaperPreference): void {
 
 function subscribe(listener: () => void): () => void {
   const onStorage = (event: StorageEvent) => {
-    if (event.key === PAPER_STORAGE_KEY || event.key === null)
-      publish(readPaperPreference());
+    if (event.key === PAPER_STORAGE_KEY || event.key === null) publish(readPaperPreference());
   };
   window.addEventListener("storage", onStorage);
   listeners.add(listener);
@@ -179,8 +172,7 @@ export function resolvePaper(
   saved: PaperPreference,
   params: URLSearchParams,
 ): PaperPreference {
-  if (!debugEnabled)
-    return { ...PLAIN_PAPER, nib: saved.nib, mark: saved.mark };
+  if (!debugEnabled) return { ...PLAIN_PAPER, nib: saved.nib, mark: saved.mark };
   const turn = params.get("turn");
   const grain = params.get("paper");
   const ink = params.get("ink");
@@ -198,13 +190,7 @@ export function resolvePaper(
     nib: isHighlightNib(nib) ? nib : (legacy?.nib ?? saved.nib),
     mark: isHighlightMark(mark) ? mark : (legacy?.mark ?? saved.mark),
     grip: isLeafGrip(grip) ? grip : saved.grip,
-    bookBlock:
-      block === "off" ? false : block === "on" ? true : saved.bookBlock,
-    showThrough:
-      showThrough === "off"
-        ? false
-        : showThrough === "on"
-          ? true
-          : saved.showThrough,
+    bookBlock: block === "off" ? false : block === "on" ? true : saved.bookBlock,
+    showThrough: showThrough === "off" ? false : showThrough === "on" ? true : saved.showThrough,
   };
 }

@@ -5,10 +5,7 @@ import { Component, type ReactNode } from "react";
  * offline before its first visit: the service worker keeps those pages only
  * after they have downloaded once.
  */
-export class PageLoadBoundary extends Component<
-  { children: ReactNode },
-  { failed: boolean }
-> {
+export class PageLoadBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -19,9 +16,7 @@ export class PageLoadBoundary extends Component<
     if (!this.state.failed) return this.props.children;
     return (
       <div className="max-w-2xl mx-auto px-4 py-16 md:px-6 md:py-10">
-        <h1 className="text-2xl font-bold tracking-tight">
-          This page couldn’t open
-        </h1>
+        <h1 className="text-2xl font-bold tracking-tight">This page couldn’t open</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {navigator.onLine
             ? "Reload to try again."

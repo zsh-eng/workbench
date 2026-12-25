@@ -82,16 +82,13 @@ function FitScale({
   useLayoutEffect(() => {
     const element = outer.current;
     if (!element) return;
-    const update = () =>
-      setBox({ width: element.clientWidth, height: element.clientHeight });
+    const update = () => setBox({ width: element.clientWidth, height: element.clientHeight });
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const scale = box.width
-    ? Math.min(1, box.width / width, box.height / height)
-    : 0;
+  const scale = box.width ? Math.min(1, box.width / width, box.height / height) : 0;
   return (
     <div ref={outer} className="relative size-full min-h-0 overflow-hidden">
       {/* A motion value, not a CSS transform, so shared layout animations
@@ -190,9 +187,7 @@ export function PhoneFrame({
           theme={theme}
           demo={demo}
           className="size-full rounded-[54px]"
-          style={
-            { "--safe-top": "54px", "--safe-bottom": "28px" } as CSSProperties
-          }
+          style={{ "--safe-top": "54px", "--safe-bottom": "28px" } as CSSProperties}
         >
           <div className="pointer-events-none absolute inset-x-0 top-0 z-[60] flex h-[54px] items-center justify-between px-9 pt-1 text-[15px] font-semibold text-foreground">
             <span className="font-numeric tabular-nums">9:41</span>
@@ -242,9 +237,7 @@ export function DesktopFrame({
           theme={theme}
           demo={demo}
           className="min-h-0 flex-1"
-          style={
-            { "--safe-top": "0px", "--safe-bottom": "0px" } as CSSProperties
-          }
+          style={{ "--safe-top": "0px", "--safe-bottom": "0px" } as CSSProperties}
         >
           {children}
         </Screen>
@@ -271,9 +264,7 @@ export function FauxKeyboard({
   const [pressed, setPressed] = useState<string | null>(null);
   const fallbackKbY = useMotionValue(0);
   const trackedY = useTransform(kbY ?? fallbackKbY, (v) => KEYBOARD_HEIGHT - v);
-  const trackedPointerEvents = useTransform(kbY ?? fallbackKbY, (v) =>
-    v > 0.5 ? "auto" : "none",
-  );
+  const trackedPointerEvents = useTransform(kbY ?? fallbackKbY, (v) => (v > 0.5 ? "auto" : "none"));
   useEffect(() => {
     if (!open || bare) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -307,10 +298,7 @@ export function FauxKeyboard({
         {["the", "it", "and"].map((word, index) => (
           <span
             key={word}
-            className={cn(
-              "flex-1 text-center",
-              index > 0 && "border-l border-foreground/15",
-            )}
+            className={cn("flex-1 text-center", index > 0 && "border-l border-foreground/15")}
           >
             {word}
           </span>
@@ -318,13 +306,8 @@ export function FauxKeyboard({
       </div>
       <div className="flex flex-col gap-[11px] pt-[3px]">
         {ROWS.map((row, rowIndex) => (
-          <div
-            key={row}
-            className={cn("flex gap-[6px]", rowIndex === 1 && "px-[19px]")}
-          >
-            {rowIndex === 2 && (
-              <span className={cn(special, "w-[42px]")}>⇧</span>
-            )}
+          <div key={row} className={cn("flex gap-[6px]", rowIndex === 1 && "px-[19px]")}>
+            {rowIndex === 2 && <span className={cn(special, "w-[42px]")}>⇧</span>}
             {rowIndex === 2 && <span className="w-[6px]" />}
             {Array.from(row).map((letter) => (
               <span
@@ -346,13 +329,7 @@ export function FauxKeyboard({
             ))}
             {rowIndex === 2 && <span className="w-[6px]" />}
             {rowIndex === 2 && (
-              <span
-                className={cn(
-                  special,
-                  "w-[42px]",
-                  pressed === "delete" && "bg-background",
-                )}
-              >
+              <span className={cn(special, "w-[42px]", pressed === "delete" && "bg-background")}>
                 ⌫
               </span>
             )}
@@ -370,13 +347,7 @@ export function FauxKeyboard({
           >
             space
           </span>
-          <span
-            className={cn(
-              special,
-              "w-[88px]",
-              pressed === "return" && "bg-background",
-            )}
-          >
+          <span className={cn(special, "w-[88px]", pressed === "return" && "bg-background")}>
             return
           </span>
         </div>
@@ -449,8 +420,7 @@ export function useScreenSize() {
   useEffect(() => {
     const element = screen.current;
     if (!element) return;
-    const update = () =>
-      setSize({ width: element.offsetWidth, height: element.offsetHeight });
+    const update = () => setSize({ width: element.offsetWidth, height: element.offsetHeight });
     update();
     const observer = new ResizeObserver(update);
     observer.observe(element);

@@ -8,11 +8,7 @@ import { useSessionInitialReaderLocation } from "@/features/reader/hooks/use-ses
 import * as database from "@/lib/db";
 import type { ResolvedSpread } from "@/lib/pagination-v2";
 import { syncV2Db } from "@/lib/sync-v2/db";
-import {
-  onlineManager,
-  QueryClient,
-  QueryClientProvider,
-} from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
@@ -25,11 +21,7 @@ function wrapper({ children }: { children: ReactNode }) {
   return createElement(QueryClientProvider, { client }, children);
 }
 
-function spread(
-  page: number,
-  preview = false,
-  pagesInChapter = 5,
-): ResolvedSpread {
+function spread(page: number, preview = false, pagesInChapter = 5): ResolvedSpread {
   return {
     intent: preview
       ? { kind: "preview", source: "scrubber" }
@@ -103,16 +95,18 @@ it("keeps chapter progress under 1% as a percentage", async () => {
   // Page 2 of a 201-page chapter is 0.5% through it, not half way.
   const writer = renderHook(
     () =>
-      useReaderCheckpointController({isFullyPaginated: false,
+      useReaderCheckpointController({
+        isFullyPaginated: false,
         bookId,
         spread: spread(2, false, 201),
       }),
     { wrapper },
   );
   await waitFor(async () => {
-    expect(
-      await database.getCurrentDeviceReadingCheckpoint(bookId),
-    ).toMatchObject({ currentSpineIndex: 2, scrollProgress: 0.5 });
+    expect(await database.getCurrentDeviceReadingCheckpoint(bookId)).toMatchObject({
+      currentSpineIndex: 2,
+      scrollProgress: 0.5,
+    });
   });
   writer.unmount();
   expect(openReader().result.current).toEqual({
@@ -126,13 +120,14 @@ it("reopens at the committed location with a warm cache and durable checkpoint",
   const opening = openReader();
   expect(opening.result.current?.chapterIndex).toBe(0);
   const writer = renderHook(
-    () => useReaderCheckpointController({isFullyPaginated: false,  bookId, spread: spread(3) }),
+    () => useReaderCheckpointController({ isFullyPaginated: false, bookId, spread: spread(3) }),
     { wrapper },
   );
   await waitFor(async () => {
-    expect(
-      await database.getCurrentDeviceReadingCheckpoint(bookId),
-    ).toMatchObject({ currentSpineIndex: 2, scrollProgress: 50 });
+    expect(await database.getCurrentDeviceReadingCheckpoint(bookId)).toMatchObject({
+      currentSpineIndex: 2,
+      scrollProgress: 50,
+    });
   });
   // Writes must not change the active session's immutable opening location.
   expect(opening.result.current?.chapterIndex).toBe(0);
@@ -151,15 +146,13 @@ it("reopens at the newest queued position without an older save or read rolling 
   const gate = new Promise<void>((resolve) => {
     finishSave = resolve;
   });
-  vi.spyOn(
-    database,
-    "upsertCurrentDeviceReadingCheckpoint",
-  ).mockImplementationOnce(async (checkpoint) => {
-    await gate;
-    return persist(checkpoint);
-  });
-  const staleCheckpoint =
-    await database.getCurrentDeviceReadingCheckpoint(bookId);
+  vi.spyOn(database, "upsertCurrentDeviceReadingCheckpoint").mockImplementationOnce(
+    async (checkpoint) => {
+      await gate;
+      return persist(checkpoint);
+    },
+  );
+  const staleCheckpoint = await database.getCurrentDeviceReadingCheckpoint(bookId);
   let finishRead!: () => void;
   const staleRead = client
     .fetchQuery({
@@ -173,7 +166,11 @@ it("reopens at the newest queued position without an older save or read rolling 
     .catch(() => undefined);
   const writer = renderHook(
     ({ page, preview }) =>
-      useReaderCheckpointController({isFullyPaginated: false,  bookId, spread: spread(page, preview) }),
+      useReaderCheckpointController({
+        isFullyPaginated: false,
+        bookId,
+        spread: spread(page, preview),
+      }),
     {
       wrapper,
       initialProps: { page: 2, preview: false },
@@ -188,23 +185,21 @@ it("reopens at the newest queued position without an older save or read rolling 
     chapterProgress: 75,
     isRestore: true,
   });
-  expect(
-    await database.getCurrentDeviceReadingCheckpoint(bookId),
-  ).toMatchObject({ currentSpineIndex: 0 });
+  expect(await database.getCurrentDeviceReadingCheckpoint(bookId)).toMatchObject({
+    currentSpineIndex: 0,
+  });
   await act(async () => {
     finishRead();
     await staleRead;
     finishSave();
   });
   await waitFor(async () => {
-    expect(
-      await database.getCurrentDeviceReadingCheckpoint(bookId),
-    ).toMatchObject({ currentSpineIndex: 2, scrollProgress: 75 });
+    expect(await database.getCurrentDeviceReadingCheckpoint(bookId)).toMatchObject({
+      currentSpineIndex: 2,
+      scrollProgress: 75,
+    });
   });
-  expect(
-    client.getQueryData<ReaderCheckpointData>(queryKey)?.checkpoint
-      ?.scrollProgress,
-  ).toBe(75);
+  expect(client.getQueryData<ReaderCheckpointData>(queryKey)?.checkpoint?.scrollProgress).toBe(75);
   expect(reopened.result.current?.chapterProgress).toBe(75);
 });
 
@@ -222,7 +217,7 @@ it("serializes durable writes across Reader mounts while every request updates m
     });
   const first = renderHook(
     ({ page }) =>
-      useReaderCheckpointController({isFullyPaginated: false,  bookId, spread: spread(page) }),
+      useReaderCheckpointController({ isFullyPaginated: false, bookId, spread: spread(page) }),
     {
       wrapper,
       initialProps: { page: 2 },
@@ -232,67 +227,58 @@ it("serializes durable writes across Reader mounts while every request updates m
   first.rerender({ page: 4 });
   first.unmount();
   renderHook(
-    () => useReaderCheckpointController({isFullyPaginated: false,  bookId, spread: spread(5) }),
+    () => useReaderCheckpointController({ isFullyPaginated: false, bookId, spread: spread(5) }),
     { wrapper },
   );
-  expect(
-    client.getQueryData<ReaderCheckpointData>(queryKey)?.checkpoint
-      ?.scrollProgress,
-  ).toBe(100);
+  expect(client.getQueryData<ReaderCheckpointData>(queryKey)?.checkpoint?.scrollProgress).toBe(100);
   await waitFor(() => expect(saves).toHaveBeenCalledTimes(1));
   await act(async () => {
     finishFirstSave();
   });
   await waitFor(() => expect(client.isMutating()).toBe(0));
-  expect(
-    saves.mock.calls.map(([checkpoint]) => checkpoint.scrollProgress),
-  ).toEqual([25, 50, 75, 100]);
-  expect(
-    await database.getCurrentDeviceReadingCheckpoint(bookId),
-  ).toMatchObject({ scrollProgress: 100 });
+  expect(saves.mock.calls.map(([checkpoint]) => checkpoint.scrollProgress)).toEqual([
+    25, 50, 75, 100,
+  ]);
+  expect(await database.getCurrentDeviceReadingCheckpoint(bookId)).toMatchObject({
+    scrollProgress: 100,
+  });
 });
 
 it("persists optimistically requested checkpoints while offline", async () => {
   onlineManager.setOnline(false);
   renderHook(
-    () => useReaderCheckpointController({isFullyPaginated: false,  bookId, spread: spread(3) }),
+    () => useReaderCheckpointController({ isFullyPaginated: false, bookId, spread: spread(3) }),
     { wrapper },
   );
-  expect(
-    client.getQueryData<ReaderCheckpointData>(queryKey)?.checkpoint
-      ?.scrollProgress,
-  ).toBe(50);
+  expect(client.getQueryData<ReaderCheckpointData>(queryKey)?.checkpoint?.scrollProgress).toBe(50);
   await waitFor(async () => {
-    expect(
-      await database.getCurrentDeviceReadingCheckpoint(bookId),
-    ).toMatchObject({ scrollProgress: 50 });
+    expect(await database.getCurrentDeviceReadingCheckpoint(bookId)).toMatchObject({
+      scrollProgress: 50,
+    });
   });
 });
 
 it("retains the in-memory position after a storage failure and retries on the next flush", async () => {
   vi.spyOn(console, "error").mockImplementation(() => undefined);
-  vi.spyOn(
-    database,
-    "upsertCurrentDeviceReadingCheckpoint",
-  ).mockRejectedValueOnce(new Error("storage temporarily unavailable"));
+  vi.spyOn(database, "upsertCurrentDeviceReadingCheckpoint").mockRejectedValueOnce(
+    new Error("storage temporarily unavailable"),
+  );
   const currentSpread = spread(3);
   renderHook(
-    () => useReaderCheckpointController({isFullyPaginated: false,  bookId, spread: currentSpread }),
+    () => useReaderCheckpointController({ isFullyPaginated: false, bookId, spread: currentSpread }),
     { wrapper },
   );
   await waitFor(() => expect(client.isMutating()).toBe(0));
-  expect(
-    client.getQueryData<ReaderCheckpointData>(queryKey)?.checkpoint
-      ?.scrollProgress,
-  ).toBe(50);
-  expect(
-    await database.getCurrentDeviceReadingCheckpoint(bookId),
-  ).toMatchObject({ currentSpineIndex: 0 });
+  expect(client.getQueryData<ReaderCheckpointData>(queryKey)?.checkpoint?.scrollProgress).toBe(50);
+  expect(await database.getCurrentDeviceReadingCheckpoint(bookId)).toMatchObject({
+    currentSpineIndex: 0,
+  });
   void act(() => window.dispatchEvent(new Event("pagehide")));
   await waitFor(async () => {
-    expect(
-      await database.getCurrentDeviceReadingCheckpoint(bookId),
-    ).toMatchObject({ currentSpineIndex: 2, scrollProgress: 50 });
+    expect(await database.getCurrentDeviceReadingCheckpoint(bookId)).toMatchObject({
+      currentSpineIndex: 2,
+      scrollProgress: 50,
+    });
   });
 });
 
@@ -305,18 +291,21 @@ it("keeps when the place last moved apart from when the book was last read", asy
       lastRead,
     });
   await save(40, 100);
-  expect(
-    await database.getCurrentDeviceReadingCheckpoint(bookId),
-  ).toMatchObject({ lastRead: 100, movedAt: 100 });
+  expect(await database.getCurrentDeviceReadingCheckpoint(bookId)).toMatchObject({
+    lastRead: 100,
+    movedAt: 100,
+  });
   // Saved again as the book goes to the background: read, not moved.
   await save(40.2, 200);
-  expect(
-    await database.getCurrentDeviceReadingCheckpoint(bookId),
-  ).toMatchObject({ lastRead: 200, movedAt: 100 });
+  expect(await database.getCurrentDeviceReadingCheckpoint(bookId)).toMatchObject({
+    lastRead: 200,
+    movedAt: 100,
+  });
   await save(55, 300);
-  expect(
-    await database.getCurrentDeviceReadingCheckpoint(bookId),
-  ).toMatchObject({ lastRead: 300, movedAt: 300 });
+  expect(await database.getCurrentDeviceReadingCheckpoint(bookId)).toMatchObject({
+    lastRead: 300,
+    movedAt: 300,
+  });
 });
 
 it("does not trigger extra Reader renders when checkpoint writes settle on page turns", async () => {
@@ -349,9 +338,9 @@ it("does not trigger extra Reader renders when checkpoint writes settle on page 
   view.rerender({ page: 2 });
   await waitFor(() => expect(client.isMutating()).toBe(0));
   await waitFor(async () => {
-    expect(
-      await database.getCurrentDeviceReadingCheckpoint(bookId),
-    ).toMatchObject({ scrollProgress: 25 });
+    expect(await database.getCurrentDeviceReadingCheckpoint(bookId)).toMatchObject({
+      scrollProgress: 25,
+    });
   });
 
   // Only the explicit page prop rerender should run — zero extra renders from

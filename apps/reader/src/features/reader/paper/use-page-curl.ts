@@ -1,17 +1,6 @@
 import type { MotionValue } from "motion/react";
-import {
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useRef,
-  type RefObject,
-} from "react";
-import {
-  computeCurlFold,
-  flatPartPolygon,
-  turnProgress,
-  type CurlFold,
-} from "./curl-geometry";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from "react";
+import { computeCurlFold, flatPartPolygon, turnProgress, type CurlFold } from "./curl-geometry";
 import { CurlRenderer, type CurlLook } from "./curl-renderer";
 import {
   cssColourToRgb,
@@ -19,11 +8,7 @@ import {
   type PageRasterGrain,
   type PageRasterOptions,
 } from "./page-raster";
-import {
-  loadPaperGrainImage,
-  paperGrainTileSize,
-  type PaperGrain,
-} from "./paper-grain";
+import { loadPaperGrainImage, paperGrainTileSize, type PaperGrain } from "./paper-grain";
 
 export interface PageCurlLayers {
   previous: RefObject<HTMLElement | null>;
@@ -61,12 +46,7 @@ export function pixelRatio(): number {
 export function themeName(): string {
   const root = document.documentElement;
   for (const name of root.classList) {
-    if (
-      name === "light" ||
-      name === "flexoki-light" ||
-      DARK_THEMES.includes(name)
-    )
-      return name;
+    if (name === "light" || name === "flexoki-light" || DARK_THEMES.includes(name)) return name;
   }
   return "light";
 }
@@ -100,9 +80,7 @@ export function pageRasterOptions(
   return {
     pixelRatio: pixelRatio(),
     grain:
-      tile && grainLayer
-        ? { ...tile, colour: getComputedStyle(grainLayer).backgroundColor }
-        : null,
+      tile && grainLayer ? { ...tile, colour: getComputedStyle(grainLayer).backgroundColor } : null,
     vignette: vignette
       ? (/(rgba?\([^)]*\)|oklch\([^)]*\)|color\([^)]*\))/.exec(
           getComputedStyle(vignette).boxShadow,
@@ -112,23 +90,15 @@ export function pageRasterOptions(
       grainLayer && tooth && inkInPaper(layer)
         ? {
             blend:
-              getComputedStyle(grainLayer).mixBlendMode === "multiply"
-                ? "multiply"
-                : "source-over",
+              getComputedStyle(grainLayer).mixBlendMode === "multiply" ? "multiply" : "source-over",
             tooth: getComputedStyle(tooth).backgroundColor,
           }
         : undefined,
   };
 }
 
-export function rasterKey(
-  layer: HTMLElement,
-  contentKey: string,
-  grain: PaperGrain,
-): string {
-  const firstText = layer.querySelector<HTMLElement>(
-    '[data-reader-slice-type="text"]',
-  );
+export function rasterKey(layer: HTMLElement, contentKey: string, grain: PaperGrain): string {
+  const firstText = layer.querySelector<HTMLElement>('[data-reader-slice-type="text"]');
   const marks = Array.from(
     layer.querySelectorAll<HTMLElement>("mark[data-highlight-id]"),
     (mark) => `${mark.dataset.highlightId}:${mark.dataset.color}`,
@@ -141,14 +111,8 @@ export function rasterKey(
     themeName(),
     `${layer.offsetWidth}x${layer.offsetHeight}@${pixelRatio()}`,
     grain,
-    layer.querySelector(".reader-ink-canvas[data-ready]")
-      ? "gl"
-      : inkInPaper(layer)
-        ? "in"
-        : "on",
-    layer.querySelector(".reader-marks-canvas[data-ready]")
-      ? "pigment"
-      : "flat",
+    layer.querySelector(".reader-ink-canvas[data-ready]") ? "gl" : inkInPaper(layer) ? "in" : "on",
+    layer.querySelector(".reader-marks-canvas[data-ready]") ? "pigment" : "flat",
     layer.querySelectorAll("[data-reader-page-slice]").length,
     hash(type + marks),
   ].join("|");
@@ -196,17 +160,11 @@ export function usePageCurl(options: UsePageCurlOptions): void {
     const cacheKey = `${theme}|${showThrough}`;
     if (lookRef.current?.key === cacheKey) return lookRef.current.look;
     const dark = DARK_THEMES.includes(theme);
-    const background = getComputedStyle(
-      layer.firstElementChild ?? layer,
-    ).backgroundColor;
+    const background = getComputedStyle(layer.firstElementChild ?? layer).backgroundColor;
     const next: CurlLook = {
       paper: cssColourToRgb(background),
       dark,
-      showThrough: showThrough
-        ? dark
-          ? SHOW_THROUGH.dark
-          : SHOW_THROUGH.light
-        : 0,
+      showThrough: showThrough ? (dark ? SHOW_THROUGH.dark : SHOW_THROUGH.light) : 0,
     };
     lookRef.current = { key: cacheKey, look: next };
     return next;
@@ -217,30 +175,28 @@ export function usePageCurl(options: UsePageCurlOptions): void {
   );
 
   /** Makes sure the renderer holds this layer's raster; returns its key. */
-  const ensureRaster = useEffectEvent(
-    (layer: HTMLElement, contentKey: string): string | null => {
-      const renderer = rendererRef.current;
-      if (!renderer) return null;
-      const key = rasterKey(layer, contentKey, grain);
-      if (renderer.hasPage(key)) {
-        renderer.touchPage(key);
-        return key;
-      }
-      renderer.setPage(key, rasterizePage(layer, rasterOptions(layer)));
+  const ensureRaster = useEffectEvent((layer: HTMLElement, contentKey: string): string | null => {
+    const renderer = rendererRef.current;
+    if (!renderer) return null;
+    const key = rasterKey(layer, contentKey, grain);
+    if (renderer.hasPage(key)) {
+      renderer.touchPage(key);
       return key;
-    },
-  );
+    }
+    renderer.setPage(key, rasterizePage(layer, rasterOptions(layer)));
+    return key;
+  });
 
   const reset = useEffectEvent(() => {
     const previous = layers.previous.current;
     const current = layers.current.current;
     if (previous) {
-      previous.style.setProperty("clip-path","");
-      previous.style.setProperty("z-index","0");
+      previous.style.setProperty("clip-path", "");
+      previous.style.setProperty("z-index", "0");
     }
-    if (current) current.style.setProperty("clip-path","");
+    if (current) current.style.setProperty("clip-path", "");
     const canvas = canvasRef.current;
-    if (canvas) canvas.style.setProperty("visibility","hidden");
+    if (canvas) canvas.style.setProperty("visibility", "hidden");
     rendererRef.current?.clear();
     presentedRef.current = false;
   });
@@ -257,8 +213,7 @@ export function usePageCurl(options: UsePageCurlOptions): void {
       if (presentedRef.current) reset();
       return;
     }
-    const turning =
-      turn.side === "next" ? layers.current.current : layers.previous.current;
+    const turning = turn.side === "next" ? layers.current.current : layers.previous.current;
     const contentKey = turn.side === "next" ? keys.current : keys.previous;
     if (!turning || !contentKey) {
       if (presentedRef.current) reset();
@@ -277,14 +232,20 @@ export function usePageCurl(options: UsePageCurlOptions): void {
     const previous = layers.previous.current;
     const current = layers.current.current;
     if (previous) {
-      previous.style.setProperty("z-index",turn.side === "previous" ? "2" : "0");
-      previous.style.setProperty("clip-path",turn.side === "previous" ? flatPartPolygon(fold, width, height) : "");
+      previous.style.setProperty("z-index", turn.side === "previous" ? "2" : "0");
+      previous.style.setProperty(
+        "clip-path",
+        turn.side === "previous" ? flatPartPolygon(fold, width, height) : "",
+      );
     }
     if (current) {
-      current.style.setProperty("clip-path",turn.side === "next" ? flatPartPolygon(fold, width, height) : "");
+      current.style.setProperty(
+        "clip-path",
+        turn.side === "next" ? flatPartPolygon(fold, width, height) : "",
+      );
     }
     renderer.draw(key, fold, look(turning));
-    canvas.style.setProperty("visibility","visible");
+    canvas.style.setProperty("visibility", "visible");
     presentedRef.current = true;
   });
 
@@ -316,9 +277,7 @@ export function usePageCurl(options: UsePageCurlOptions): void {
     let cancelled = false;
     void loadPaperGrainImage(grain).then((image) => {
       if (cancelled) return;
-      grainRef.current = image
-        ? { image, tile: paperGrainTileSize(grain), colour: "" }
-        : null;
+      grainRef.current = image ? { image, tile: paperGrainTileSize(grain), colour: "" } : null;
     });
     return () => {
       cancelled = true;

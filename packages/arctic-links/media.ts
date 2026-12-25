@@ -52,10 +52,7 @@ function pad2(value: number) {
  * (`YYYY-MM-DD`). Returns undefined for missing, unparseable, or out-of-range
  * dates.
  */
-export function normalizePublishedDate(
-  value: unknown,
-  now = new Date(),
-): string | undefined {
+export function normalizePublishedDate(value: unknown, now = new Date()): string | undefined {
   if (typeof value !== "string") return undefined;
   const text = value.trim();
   if (!text || text.length > 80) return undefined;
@@ -67,35 +64,27 @@ export function normalizePublishedDate(
     const year = Number(iso[1]);
     const month = Number(iso[2]);
     const day = Number(iso[3]);
-    return validYMD(year, month, day, nowYear)
-      ? `${year}-${pad2(month)}-${pad2(day)}`
-      : undefined;
+    return validYMD(year, month, day, nowYear) ? `${year}-${pad2(month)}-${pad2(day)}` : undefined;
   }
 
   // "Dec 17, 2026" / "December 17 2026"
   const mdy =
-    /^(?:[A-Za-z]+,?\s+)?([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/.exec(
-      text,
-    );
+    /^(?:[A-Za-z]+,?\s+)?([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/.exec(text);
   if (mdy) {
     const month = MONTH_NAMES[mdy[1]!.toLowerCase()];
     const day = Number(mdy[2]);
     const year = Number(mdy[3]);
-    if (month && validYMD(year, month, day, nowYear))
-      return `${year}-${pad2(month)}-${pad2(day)}`;
+    if (month && validYMD(year, month, day, nowYear)) return `${year}-${pad2(month)}-${pad2(day)}`;
   }
 
   // "17 Dec 2026" / "17 December 2026"
   const dmy =
-    /^(?:[A-Za-z]+,?\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b/.exec(
-      text,
-    );
+    /^(?:[A-Za-z]+,?\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b/.exec(text);
   if (dmy) {
     const day = Number(dmy[1]);
     const month = MONTH_NAMES[dmy[2]!.toLowerCase()];
     const year = Number(dmy[3]);
-    if (month && validYMD(year, month, day, nowYear))
-      return `${year}-${pad2(month)}-${pad2(day)}`;
+    if (month && validYMD(year, month, day, nowYear)) return `${year}-${pad2(month)}-${pad2(day)}`;
   }
 
   // Require a 4-digit year so Date.parse doesn't invent one from bare numbers.
@@ -105,9 +94,7 @@ export function normalizePublishedDate(
   const year = parsed.getUTCFullYear();
   const month = parsed.getUTCMonth() + 1;
   const day = parsed.getUTCDate();
-  return validYMD(year, month, day, nowYear)
-    ? `${year}-${pad2(month)}-${pad2(day)}`
-    : undefined;
+  return validYMD(year, month, day, nowYear) ? `${year}-${pad2(month)}-${pad2(day)}` : undefined;
 }
 
 /**
@@ -121,11 +108,7 @@ export function formatPublishedDate(
 ): string | undefined {
   const iso = normalizePublishedDate(value, now);
   if (!iso) return undefined;
-  const [year, month, day] = iso.split("-").map(Number) as [
-    number,
-    number,
-    number,
-  ];
+  const [year, month, day] = iso.split("-").map(Number) as [number, number, number];
   return new Date(year, month - 1, day).toLocaleDateString(locale, {
     day: "numeric",
     month: "long",
@@ -163,32 +146,20 @@ export function isProfileImageURL(value: string, pageURL?: string): boolean {
   const path = decode(url.pathname).toLowerCase();
 
   // Gravatar / WordPress blavatars & blank spacer.
-  if (
-    /(?:^|\.)gravatar\.com$/.test(host) &&
-    /^\/(?:avatar|blavatar)\//.test(path)
-  )
-    return true;
+  if (/(?:^|\.)gravatar\.com$/.test(host) && /^\/(?:avatar|blavatar)\//.test(path)) return true;
   if (/^s\d+\.wp\.com$/.test(host) && path === "/i/blank.jpg") return true;
 
   // X / Twitter avatars and static UI assets.
-  if (host === "pbs.twimg.com" && path.startsWith("/profile_images/"))
-    return true;
-  if (
-    host === "abs.twimg.com" &&
-    /^\/(?:responsive-web|favicons|errors|sticky)\//.test(path)
-  )
+  if (host === "pbs.twimg.com" && path.startsWith("/profile_images/")) return true;
+  if (host === "abs.twimg.com" && /^\/(?:responsive-web|favicons|errors|sticky)\//.test(path))
     return true;
 
   // Substack avatars, tiny avatar fetches, and generic subscribe card.
-  if (host === "pbs.substack.com" && path.startsWith("/profile_images/"))
-    return true;
-  if (path.includes("/img/avatars/") || path.endsWith("/twitter/subscribe-card.jpg"))
-    return true;
+  if (host === "pbs.substack.com" && path.startsWith("/profile_images/")) return true;
+  if (path.includes("/img/avatars/") || path.endsWith("/twitter/subscribe-card.jpg")) return true;
   if (
     host === "substackcdn.com" &&
-    /\/image\/fetch\/[^/]*(?:^|,)w_(?:20|32|40|48|64|72|80|96|100|128)(?:,|$)/.test(
-      path,
-    )
+    /\/image\/fetch\/[^/]*(?:^|,)w_(?:20|32|40|48|64|72|80|96|100|128)(?:,|$)/.test(path)
   )
     return true;
 
@@ -200,9 +171,7 @@ export function isProfileImageURL(value: string, pageURL?: string): boolean {
   if (
     /\/_astro\/avatar\.[^/]+$/.test(path) ||
     /\/static\/author\.(?:png|jpe?g|webp|avif)$/.test(path) ||
-    /\/(?:favicon\.ico|apple-touch-icon(?:-[^/]*)?\.png|\d+-?x-?\d+px-logo\.[^/]+)$/.test(
-      path,
-    )
+    /\/(?:favicon\.ico|apple-touch-icon(?:-[^/]*)?\.png|\d+-?x-?\d+px-logo\.[^/]+)$/.test(path)
   )
     return true;
 
@@ -212,8 +181,7 @@ export function isProfileImageURL(value: string, pageURL?: string): boolean {
       const page = new URL(pageURL);
       if (
         page.hostname.toLowerCase() === host &&
-        page.pathname.replace(/\/+$/, "") ===
-          url.pathname.replace(/\/+$/, "") &&
+        page.pathname.replace(/\/+$/, "") === url.pathname.replace(/\/+$/, "") &&
         !IMAGE_EXT.test(url.pathname)
       )
         return true;
@@ -291,11 +259,7 @@ export function isBodyAvatarOrChromeImage(info: BodyImageInfo): boolean {
     /\b(?:avatar|headshot)\b/i.test(alt) ||
     /^photo of [a-z]/i.test(alt) ||
     /\/(?:avatars?|team|authors?)\//.test(full) ||
-    Boolean(
-      info.author &&
-        alt &&
-        alt.toLowerCase() === info.author.trim().toLowerCase(),
-    );
+    Boolean(info.author && alt && alt.toLowerCase() === info.author.trim().toLowerCase());
 
   if (avatarHint && width > 0 && height > 0) {
     const maxDim = Math.max(width, height);
@@ -331,8 +295,7 @@ const GENERIC_STEMS = new Set([
   "media",
 ]);
 
-const UUID_RE =
-  /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
 function stableAssetId(url: URL, path: string): string | undefined {
   const host = url.hostname.toLowerCase();
@@ -404,16 +367,14 @@ export function sameImageURL(a: string, b: string): boolean {
   if (x.path === y.path) return true;
   if (GENERIC_STEMS.has(x.stem) || GENERIC_STEMS.has(y.stem)) return false;
 
-  const [short, long] =
-    x.stem.length <= y.stem.length ? [x.stem, y.stem] : [y.stem, x.stem];
+  const [short, long] = x.stem.length <= y.stem.length ? [x.stem, y.stem] : [y.stem, x.stem];
   // A plain short name counts only on the same path.
   if (short.length < 8 && !/\d/.test(short)) return false;
   if (long.includes(short)) return true;
   let common = 0;
   while (common < short.length && short[common] === long[common]) common++;
   // A numbered series, such as figure_1 and figure_3, holds different images.
-  if (/^\d+$/.test(short.slice(common)) && /^\d+$/.test(long.slice(common)))
-    return false;
+  if (/^\d+$/.test(short.slice(common)) && /^\d+$/.test(long.slice(common))) return false;
   return common >= 12 && common >= short.length * 0.75;
 }
 
@@ -443,15 +404,12 @@ function imageIdentity(src: string) {
     .toLowerCase();
   const assetId = stableAssetId(url, path);
 
-  let stem = (path.split("/").pop() ?? "").replace(
-    /\.(?:jpe?g|png|webp|avif|gif|svg)$/,
-    "",
-  );
+  let stem = (path.split("/").pop() ?? "").replace(/\.(?:jpe?g|png|webp|avif|gif|svg)$/, "");
   // Strip Astro build hashes inside /_astro/ (e.g. photo.CtSiXO2j_Z1a2b3)
   if (path.includes("/_astro/")) {
     stem = stem.replace(/\.[a-z0-9_-]{6,}(?:_[a-z0-9_-]{4,})?$/, "");
   }
-  for (let previous = ""; previous !== stem; ) {
+  for (let previous = ""; previous !== stem;) {
     previous = stem;
     stem = stem
       // NYT rendition suffixes (facebookJumbo, mobileMasterAt3x, superJumbo, etc.)
@@ -462,10 +420,7 @@ function imageIdentity(src: string) {
       // Hugo image fingerprints (_hu_813f07a14a448101)
       .replace(/_hu_[0-9a-f]{8,}$/, "")
       // Generic size / crop / hash suffixes
-      .replace(
-        /[-_.](\d+x\d+|scaled|original|fill-\d+x\d+|v\d+|[0-9a-f]{8})$/,
-        "",
-      );
+      .replace(/[-_.](\d+x\d+|scaled|original|fill-\d+x\d+|v\d+|[0-9a-f]{8})$/, "");
   }
   if (!stem && !assetId) return null;
   return {

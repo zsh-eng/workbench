@@ -1,10 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import {
-  expect,
-  test,
-  waitForSheet,
-  waitForSheetToRest,
-} from "./helpers/fixtures";
+import { expect, test, waitForSheet, waitForSheetToRest } from "./helpers/fixtures";
 
 // An iPad: WebKit with touch. Sheets take UIKit's form layout there
 // (sheetPlacement in @workbench/elements): centred without detents, on the
@@ -83,9 +78,7 @@ for (const size of IPADS)
     const centred = await measure(form);
     expect(centred.width).toBeCloseTo(580, 0);
     expect(centred.left).toBeCloseTo((size.width - 580) / 2, 0);
-    expect(
-      Math.abs(centred.top - (size.height - centred.height) / 2),
-    ).toBeLessThan(2);
+    expect(Math.abs(centred.top - (size.height - centred.height) / 2)).toBeLessThan(2);
     // The page under it is dimmed.
     expect(centred.dim).toBe(1);
     await page.keyboard.press("Escape");
@@ -137,9 +130,7 @@ test("A centred form sheet moves to the middle of the space above the keyboard",
   expect(box.top).toBeGreaterThanOrEqual(32);
 });
 
-test("A phone keeps the bottom sheet in either orientation", async ({
-  page,
-}) => {
+test("A phone keeps the bottom sheet in either orientation", async ({ page }) => {
   // Upright, the sheet floats 8 px above the bottom. On its side the content
   // outgrows the screen, so the sheet reaches full height, 20 px from the
   // top, and meets the bottom edge, as a full-height sheet does on iOS.
@@ -169,9 +160,7 @@ test.describe("without touch", () => {
   });
 });
 
-test("Turning the iPad keeps each open sheet where it rests", async ({
-  page,
-}) => {
+test("Turning the iPad keeps each open sheet where it rests", async ({ page }) => {
   await page.setViewportSize({ width: 820, height: 1180 });
   await openLab(page);
   const form = await openCase(page, "fit", "Fitting sheet");
@@ -218,8 +207,7 @@ test("A window resized beside another app turns a form sheet into a phone sheet 
     await waitForSheetToRest(form);
     await expect(readout(page)).toHaveAttribute("data-detent", "full");
     const box = await measure(form);
-    if (layout === "phone")
-      expect(box.top + box.height).toBeCloseTo(1180 - 8, 0);
+    if (layout === "phone") expect(box.top + box.height).toBeCloseTo(1180 - 8, 0);
     else expect(Math.abs(box.top - (1180 - box.height) / 2)).toBeLessThan(2);
   }
 
@@ -237,9 +225,7 @@ test("A window resized beside another app turns a form sheet into a phone sheet 
   }
 });
 
-test("A swipe down dismisses a form sheet, centred or docked", async ({
-  page,
-}) => {
+test("A swipe down dismisses a form sheet, centred or docked", async ({ page }) => {
   await page.setViewportSize({ width: 1180, height: 820 });
   await openLab(page);
   for (const [id, title] of [

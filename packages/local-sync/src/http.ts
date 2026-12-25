@@ -1,8 +1,4 @@
-import {
-  bindSyncScope,
-  checkSyncIdentity,
-  type SyncClientStateStore,
-} from "./client-state.js";
+import { bindSyncScope, checkSyncIdentity, type SyncClientStateStore } from "./client-state.js";
 import { SyncHttpError, SyncNetworkError, SyncScopeError } from "./errors.js";
 import {
   syncScopeSchema,
@@ -25,8 +21,7 @@ async function fetchOrNetworkError(
   try {
     return await send(url, init);
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError")
-      throw error;
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new SyncNetworkError("The sync server could not be reached", {
       cause: error,
     });
@@ -38,8 +33,7 @@ async function readJson(response: Response): Promise<unknown> {
   try {
     return await response.json();
   } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError")
-      throw error;
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
     throw new SyncNetworkError("The sync server sent an unreadable response", {
       cause: error,
     });
@@ -76,8 +70,7 @@ export function createNamespacedHttpClient(options: {
     if (
       scope.origin !== origin ||
       scope.namespace !== options.namespace ||
-      (options.expectedUserId !== undefined &&
-        scope.userId !== options.expectedUserId)
+      (options.expectedUserId !== undefined && scope.userId !== options.expectedUserId)
     )
       throw new SyncScopeError("Incorrect sync server scope");
   }
@@ -129,11 +122,7 @@ export function createNamespacedHttpClient(options: {
     return asking;
   }
   /** A request and the scope it sent, which the response carried back. */
-  async function scopedRequest(
-    path: string,
-    init: RequestInit,
-    refresh: boolean,
-  ) {
+  async function scopedRequest(path: string, init: RequestInit, refresh: boolean) {
     options.signal?.throwIfAborted();
     const initial = currentState();
     const scope = refresh ? await getScope() : await knownScope();
@@ -183,24 +172,18 @@ export function createNamespacedHttpClient(options: {
     }
   }
   const remote: SyncRemote = {
-    getScope: async (mode) =>
-      mode === "allow-bound" ? knownScope() : getScope(),
+    getScope: async (mode) => (mode === "allow-bound" ? knownScope() : getScope()),
     async pull(deviceId, query) {
       const params = new URLSearchParams(
         Object.entries(query).map(([key, value]) => [key, String(value)]),
       );
       return syncPullResponseSchema.parse(
         await readJson(
-          await request(
-            `/sync/v3/pull?${params}`,
-            { headers: { "X-Device-ID": deviceId } },
-            false,
-          ),
+          await request(`/sync/v3/pull?${params}`, { headers: { "X-Device-ID": deviceId } }, false),
         ),
       );
     },
-    pullStream: (deviceId, query, streamSignal) =>
-      streamPages(deviceId, query, [], streamSignal),
+    pullStream: (deviceId, query, streamSignal) => streamPages(deviceId, query, [], streamSignal),
     async *pullPrefixed(deviceId, query, prefixes, streamSignal) {
       if (prefixRefused) return;
       try {

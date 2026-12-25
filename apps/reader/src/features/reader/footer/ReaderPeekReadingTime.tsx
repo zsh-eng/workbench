@@ -2,19 +2,11 @@ import { useBookReadingTimeQuery } from "@/hooks/use-reading-sessions-query";
 import { formatReadingDuration } from "@/lib/reading-session-stats";
 
 function compactDuration(milliseconds: number): string {
-  return formatReadingDuration(milliseconds)
-    .replace(" hr", "h")
-    .replace(" min", "m");
+  return formatReadingDuration(milliseconds).replace(" hr", "h").replace(" min", "m");
 }
 
 /** Session updates only render this label; the gesture and scrubber keep their own state. */
-export function ReaderPeekReadingTime({
-  bookId,
-  enabled,
-}: {
-  bookId: string;
-  enabled: boolean;
-}) {
+export function ReaderPeekReadingTime({ bookId, enabled }: { bookId: string; enabled: boolean }) {
   const { data } = useBookReadingTimeQuery(bookId, enabled);
 
   return (

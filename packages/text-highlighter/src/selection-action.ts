@@ -57,9 +57,7 @@ export function createSelectionActionCapture<T>(
         : event.target instanceof Node
           ? event.target.parentElement
           : null;
-    press = target?.closest(toolsSelector)
-      ? { value: read(getSelectedRange(doc)) }
-      : null;
+    press = target?.closest(toolsSelector) ? { value: read(getSelectedRange(doc)) } : null;
   };
 
   const forgetPress = () => {

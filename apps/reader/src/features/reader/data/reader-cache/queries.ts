@@ -41,8 +41,7 @@ export const readerBodyCacheKeys = {
 };
 
 export const readerCheckpointKeys = {
-  currentDevice: (bookId: string) =>
-    ["readingCheckpoint", "currentDevice", bookId] as const,
+  currentDevice: (bookId: string) => ["readingCheckpoint", "currentDevice", bookId] as const,
   book: (bookId: string) => ["readingCheckpoints", "book", bookId] as const,
 };
 
@@ -176,10 +175,8 @@ export function readerCheckpointQueryOptions(bookId: string | undefined) {
     networkMode: "always", // Local storage and CPU work must not wait for reconnect.
     queryKey: readerCheckpointKeys.currentDevice(bookId ?? ""),
     queryFn: async (): Promise<ReaderCheckpointData> => ({
-      checkpoint: await withReaderTraceSpan(
-        "reading-checkpoint-read",
-        "storage",
-        () => getCurrentDeviceReadingCheckpoint(bookId!),
+      checkpoint: await withReaderTraceSpan("reading-checkpoint-read", "storage", () =>
+        getCurrentDeviceReadingCheckpoint(bookId!),
       ),
     }),
     enabled: !!bookId,
@@ -188,18 +185,13 @@ export function readerCheckpointQueryOptions(bookId: string | undefined) {
   });
 }
 
-export function readerCheckpointsQueryOptions(
-  bookId: string | undefined,
-  enabled = true,
-) {
+export function readerCheckpointsQueryOptions(bookId: string | undefined, enabled = true) {
   return queryOptions({
     networkMode: "always", // Local storage and CPU work must not wait for reconnect.
     queryKey: readerCheckpointKeys.book(bookId ?? ""),
     queryFn: async (): Promise<ReaderCheckpointsData> => ({
-      checkpoints: await withReaderTraceSpan(
-        "reading-checkpoints-read",
-        "storage",
-        () => getReadingCheckpointsForBook(bookId!),
+      checkpoints: await withReaderTraceSpan("reading-checkpoints-read", "storage", () =>
+        getReadingCheckpointsForBook(bookId!),
       ),
     }),
     enabled: !!bookId && enabled,

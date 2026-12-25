@@ -124,10 +124,7 @@
     0 6px 18px rgb(0 0 0 / 0.16);
   pointer-events: none;
   opacity: 0;
-  transform: translate(
-    calc(-50% + var(--ba-island-dx, 0px)),
-    var(--ba-island-dy, 0px)
-  );
+  transform: translate(calc(-50% + var(--ba-island-dx, 0px)), var(--ba-island-dy, 0px));
   transition:
     width var(--ba-island-morph-duration) var(--ba-island-morph),
     opacity 140ms ease-in;
@@ -182,10 +179,7 @@
 }
 /* A dim theme can raise the detail to keep it at 4.5:1. */
 .ba-island-detail {
-  color: var(
-    --ba-island-detail,
-    color-mix(in oklab, currentColor 62%, transparent)
-  );
+  color: var(--ba-island-detail, color-mix(in oklab, currentColor 62%, transparent));
 }
 @keyframes ba-island-in {
   from {

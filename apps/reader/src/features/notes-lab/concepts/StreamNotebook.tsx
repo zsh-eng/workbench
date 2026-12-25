@@ -62,20 +62,8 @@ import { useSmoothKeyboard } from "@/hooks/use-smooth-keyboard";
 import { hapticTick } from "@/lib/haptics";
 import type { HighlightColor } from "@/lib/highlight-constants";
 import { cn } from "@/lib/utils";
-import {
-  FauxKeyboard,
-  KEYBOARD_HEIGHT,
-  PHONE,
-  useLabScreen,
-  useScreenSize,
-} from "../frames";
-import {
-  BOOK,
-  CHAPTERS,
-  CURRENT_CHAPTER,
-  CURRENT_PAGE,
-  PARAGRAPHS,
-} from "../lab-content";
+import { FauxKeyboard, KEYBOARD_HEIGHT, PHONE, useLabScreen, useScreenSize } from "../frames";
+import { BOOK, CHAPTERS, CURRENT_CHAPTER, CURRENT_PAGE, PARAGRAPHS } from "../lab-content";
 import {
   colorVar,
   EASE,
@@ -89,11 +77,7 @@ import {
 } from "../lab-model";
 import { LabPage, type PageMark } from "../LabPage";
 import { ReaderSurface } from "../lab-ui";
-import {
-  seedDenseStreamNotes,
-  streamChapterOf,
-  streamChapterOrder,
-} from "./stream-notebook-seed";
+import { seedDenseStreamNotes, streamChapterOf, streamChapterOrder } from "./stream-notebook-seed";
 
 type StreamOrder = "time" | "chapter";
 type KindFilter = "all" | "notes" | "highlights";
@@ -125,9 +109,7 @@ const CHAPTER_ENTRIES: ChapterEntry[] = CHAPTERS.map((chapter, index) => ({
   title: `Chapter ${chapter.numeral}. ${chapter.title}`,
 }));
 const CHAPTER_STARTS = CHAPTERS.map((chapter) => chapter.start);
-const CHAPTER_INDEX = CHAPTERS.findIndex(
-  (chapter) => chapter.id === CURRENT_CHAPTER,
-);
+const CHAPTER_INDEX = CHAPTERS.findIndex((chapter) => chapter.id === CURRENT_CHAPTER);
 
 const PUSH_TRANSITION = { duration: 0.42, ease: EASE_SHEET };
 /**
@@ -196,10 +178,7 @@ function estimateRowHeight(row: StreamRow): number {
     const replyHead = row.note.replyToNoteId ? 48 : 0;
     return 24 + replyHead + lines * 22 + 8;
   }
-  const quoteLines = Math.max(
-    1,
-    Math.ceil(quote.length / 42) + (quote.split("\n").length - 1),
-  );
+  const quoteLines = Math.max(1, Math.ceil(quote.length / 42) + (quote.split("\n").length - 1));
   const noteLines = text ? Math.max(1, Math.ceil(text.length / 44)) : 0;
   return 56 + quoteLines * 22 + (noteLines ? 12 + noteLines * 21 : 0) + 8;
 }
@@ -246,9 +225,7 @@ export function StreamNotebook() {
   const [editingNote, setEditingNote] = useState<LabNote | null>(null);
   const editingNoteRef = useRef(editingNote);
   editingNoteRef.current = editingNote;
-  const [editedIds, setEditedIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
+  const [editedIds, setEditedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [typing, setTyping] = useState(false);
   const typingRef = useRef(typing);
   typingRef.current = typing;
@@ -258,12 +235,8 @@ export function StreamNotebook() {
     key: number;
   } | null>(null);
   const [justSentId, setJustSentId] = useState<string | null>(null);
-  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-  const [restoredIds, setRestoredIds] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
+  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [restoredIds, setRestoredIds] = useState<ReadonlySet<string>>(() => new Set());
   const [focusedNoteId, setFocusedNoteId] = useState<string | null>(null);
   const [reflowing, setReflowing] = useState(false);
   const [composerHeight, setComposerHeight] = useState(72);
@@ -317,10 +290,7 @@ export function StreamNotebook() {
     getKeyboardHeight: () => kbYRef.current,
     onScrollTopAdjusted: (delta) => {
       if (preResizeScrollTopRef.current !== null) {
-        preResizeScrollTopRef.current = Math.max(
-          0,
-          preResizeScrollTopRef.current + delta,
-        );
+        preResizeScrollTopRef.current = Math.max(0, preResizeScrollTopRef.current + delta);
       }
     },
     onDismissStart: () => {
@@ -397,11 +367,7 @@ export function StreamNotebook() {
   const notebookX = useTransform(progress, (value) => (1 - value) * width);
   const pageX = useTransform(progress, (value) => -value * width * 0.28);
   const scrimOpacity = useTransform(progress, (value) => value * 0.1);
-  const edgeShadowOpacity = useTransform(
-    progress,
-    [0, 0.08, 0.94, 1],
-    [0, 1, 1, 0],
-  );
+  const edgeShadowOpacity = useTransform(progress, [0, 0.08, 0.94, 1], [0, 1, 1, 0]);
 
   const animateProgress = useCallback(
     (target: number, onComplete?: () => void) => {
@@ -446,13 +412,7 @@ export function StreamNotebook() {
       setKeyboardHeight(0);
       setMounted(false);
     });
-  }, [
-    animateProgress,
-    closeKeyboard,
-    editingNote,
-    pinnedScroll,
-    setKeyboardHeight,
-  ]);
+  }, [animateProgress, closeKeyboard, editingNote, pinnedScroll, setKeyboardHeight]);
 
   // Trigger a brief GPU sibling-reflow window only during Delete / Undo so
   // normal scrolling keeps 0ms latency while deleted/restored gaps glide smoothly.
@@ -478,10 +438,7 @@ export function StreamNotebook() {
 
   // O(1) lookup so note-to-note reply headers reflect live parent edits and
   // detect deleted parents without extra Dexie indexes.
-  const noteById = useMemo(
-    () => new Map(notes.map((note) => [note.id, note])),
-    [notes],
-  );
+  const noteById = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes]);
   const noteByIdRef = useRef(noteById);
   noteByIdRef.current = noteById;
 
@@ -495,8 +452,7 @@ export function StreamNotebook() {
     });
     if (order === "chapter") {
       return [...filtered].sort((a, b) => {
-        const chDiff =
-          streamChapterOrder(a.chapter) - streamChapterOrder(b.chapter);
+        const chDiff = streamChapterOrder(a.chapter) - streamChapterOrder(b.chapter);
         if (chDiff !== 0) return chDiff;
         if (a.page !== b.page) return a.page - b.page;
         return a.createdAt - b.createdAt;
@@ -510,13 +466,9 @@ export function StreamNotebook() {
     const out: StreamRow[] = [];
     let currentSection = "";
     for (const note of visibleNotes) {
-      const sectionKey =
-        order === "chapter" ? note.chapter : dayGroupLabel(note.createdAt);
+      const sectionKey = order === "chapter" ? note.chapter : dayGroupLabel(note.createdAt);
       const chapter = streamChapterOf(note.chapter);
-      const label =
-        order === "chapter"
-          ? `Ch. ${chapter.numeral} · ${chapter.title}`
-          : sectionKey;
+      const label = order === "chapter" ? `Ch. ${chapter.numeral} · ${chapter.title}` : sectionKey;
       if (sectionKey !== currentSection) {
         currentSection = sectionKey;
         out.push({
@@ -577,8 +529,7 @@ export function StreamNotebook() {
       }
       const activeRow = list[activeItem.index];
       if (!activeRow) return null;
-      const label =
-        activeRow.kind === "header" ? activeRow.label : activeRow.sectionLabel;
+      const label = activeRow.kind === "header" ? activeRow.label : activeRow.sectionLabel;
       let inlineHeaderVisible = false;
       let nextHeaderY: number | null = null;
       for (const item of vItems) {
@@ -628,14 +579,7 @@ export function StreamNotebook() {
       scroller.current?.scrollTo({ top: 0, behavior: "instant" });
       setScrolledAway(false);
     }
-  }, [
-    mounted,
-    order,
-    useVirtual,
-    scrollToBottom,
-    setScrolledAway,
-    stickyHeader,
-  ]);
+  }, [mounted, order, useVirtual, scrollToBottom, setScrolledAway, stickyHeader]);
 
   // While initial bottom rows finish measuring in virtualized mode, keep pinned.
   useLayoutEffect(() => {
@@ -796,9 +740,7 @@ export function StreamNotebook() {
       capturePreResizeScroll();
       const el = scroller.current;
       const wasNearBottom =
-        Boolean(el) &&
-        order === "time" &&
-        el!.scrollHeight - el!.scrollTop - el!.clientHeight < 48;
+        Boolean(el) && order === "time" && el!.scrollHeight - el!.scrollTop - el!.clientHeight < 48;
       update(editingNote.id, { text: trimmed });
       setEditedIds((prev) => new Set(prev).add(editingNote.id));
       setRestoredIds(new Set([editingNote.id]));
@@ -883,17 +825,7 @@ export function StreamNotebook() {
       setInkFilter(null);
     }
     if (inkFilter && !isHighlightReply) setInkFilter(null);
-  }, [
-    draft,
-    editingNote,
-    capturePreResizeScroll,
-    update,
-    replyTo,
-    add,
-    order,
-    kind,
-    inkFilter,
-  ]);
+  }, [draft, editingNote, capturePreResizeScroll, update, replyTo, add, order, kind, inkFilter]);
 
   const handleStartEdit = useCallback(
     (note: LabNote) => {
@@ -1060,8 +992,7 @@ export function StreamNotebook() {
       // the scroll target is mounted before we scroll to it.
       const parentColor = noteByIdRef.current.get(targetId)?.color;
       const clearKind = kindRef.current === "highlights";
-      const clearInk =
-        inkFilterRef.current !== null && parentColor !== inkFilterRef.current;
+      const clearInk = inkFilterRef.current !== null && parentColor !== inkFilterRef.current;
       if (clearKind) setKind("all");
       if (clearInk) setInkFilter(null);
 
@@ -1085,12 +1016,10 @@ export function StreamNotebook() {
           if (cardEl) {
             const scrollerRect = el.getBoundingClientRect();
             const cardRect = cardEl.getBoundingClientRect();
-            const scale =
-              el.offsetHeight > 0 ? scrollerRect.height / el.offsetHeight : 1;
+            const scale = el.offsetHeight > 0 ? scrollerRect.height / el.offsetHeight : 1;
             const relTop = (cardRect.top - scrollerRect.top) / scale;
             const cardH = cardRect.height / scale;
-            const centeredTop =
-              el.scrollTop + relTop - (el.clientHeight - cardH) / 2;
+            const centeredTop = el.scrollTop + relTop - (el.clientHeight - cardH) / 2;
             el.scrollTo({
               top: Math.max(0, centeredTop),
               behavior: reduced ? "instant" : "smooth",
@@ -1121,8 +1050,7 @@ export function StreamNotebook() {
   const handleJump = useCallback(
     (note: LabNote) => {
       setContextMenu(null);
-      const recentlyDismissed =
-        performance.now() - pinnedScroll.getLastDismissAt() < 320;
+      const recentlyDismissed = performance.now() - pinnedScroll.getLastDismissAt() < 320;
       if (typing || kbYRef.current > 2 || recentlyDismissed) {
         if (typing) closeKeyboard();
         return;
@@ -1167,9 +1095,7 @@ export function StreamNotebook() {
   );
 
   const activeFilterCount =
-    (order === "chapter" ? 1 : 0) +
-    (kind !== "all" ? 1 : 0) +
-    (inkFilter ? 1 : 0);
+    (order === "chapter" ? 1 : 0) + (kind !== "all" ? 1 : 0) + (inkFilter ? 1 : 0);
 
   const subtitle = useMemo(() => {
     const countLabel = `${visibleNotes.length} ${visibleNotes.length === 1 ? "entry" : "entries"}`;
@@ -1198,8 +1124,7 @@ export function StreamNotebook() {
     stopAnimation: stopKeyboardAnim,
     onScrubStart: () => handleKeyboardStart(0),
     onDismiss: closeKeyboard,
-    onSnapBack: (targetHeight, velocity) =>
-      animateKeyboardTo(targetHeight, velocity),
+    onSnapBack: (targetHeight, velocity) => animateKeyboardTo(targetHeight, velocity),
   });
 
   const handleDesktopContextMenu = useCallback(
@@ -1216,10 +1141,7 @@ export function StreamNotebook() {
     [],
   );
 
-  const handleScrollToBottomClick = useCallback(
-    () => scrollToBottom(true),
-    [scrollToBottom],
-  );
+  const handleScrollToBottomClick = useCallback(() => scrollToBottom(true), [scrollToBottom]);
 
   const virtualItems = useVirtual ? virtualizer.getVirtualItems() : [];
 
@@ -1235,12 +1157,7 @@ export function StreamNotebook() {
       >
         <ReaderSurface pageNumber={false} chapterTitle={false}>
           {(pageStyle) => (
-            <LabPage
-              paragraphs={PARAGRAPHS}
-              marks={marks}
-              style={pageStyle}
-              selectable={false}
-            />
+            <LabPage paragraphs={PARAGRAPHS} marks={marks} style={pageStyle} selectable={false} />
           )}
         </ReaderSurface>
 
@@ -1333,8 +1250,7 @@ export function StreamNotebook() {
               }}
               className="flex-1 touch-pan-y overflow-y-auto px-3.5 [overflow-anchor:none]"
               style={{
-                paddingTop:
-                  "calc(var(--safe-top) + 64px + var(--kb-top-comp, 0px))",
+                paddingTop: "calc(var(--safe-top) + 64px + var(--kb-top-comp, 0px))",
                 paddingBottom: `calc(${effectiveComposerHeight + 18}px + var(--kb-bottom-comp, 0px))`,
               }}
             >
@@ -1369,12 +1285,7 @@ export function StreamNotebook() {
                           data-inline-header-label={row.label}
                           className="pointer-events-none flex select-none justify-center pb-2 pt-2.5"
                         >
-                          <span
-                            className={cn(
-                              INLINE_PILL_CLASS,
-                              "max-w-[82%] truncate",
-                            )}
-                          >
+                          <span className={cn(INLINE_PILL_CLASS, "max-w-[82%] truncate")}>
                             {row.label}
                           </span>
                         </div>
@@ -1386,11 +1297,8 @@ export function StreamNotebook() {
                           const replyTargetText = row.note.replyToNoteId
                             ? (parent?.text ?? row.note.replyPreview ?? "")
                             : null;
-                          const replyTargetDeleted = Boolean(
-                            row.note.replyToNoteId && !parent,
-                          );
-                          const replyTargetPage =
-                            parent?.page ?? row.note.replyToPage ?? null;
+                          const replyTargetDeleted = Boolean(row.note.replyToNoteId && !parent);
+                          const replyTargetPage = parent?.page ?? row.note.replyToPage ?? null;
                           return (
                             <StreamEntry
                               key={row.key}
@@ -1421,10 +1329,7 @@ export function StreamNotebook() {
                     )}
                   </div>
                 ) : (
-                  <div
-                    className="relative w-full"
-                    style={{ height: `${totalVirtualHeight}px` }}
-                  >
+                  <div className="relative w-full" style={{ height: `${totalVirtualHeight}px` }}>
                     {virtualItems.map((virtualItem) => {
                       const row = rows[virtualItem.index]!;
                       return (
@@ -1450,12 +1355,7 @@ export function StreamNotebook() {
                               data-inline-header-label={row.label}
                               className="pointer-events-none flex select-none justify-center pb-2 pt-2.5"
                             >
-                              <span
-                                className={cn(
-                                  INLINE_PILL_CLASS,
-                                  "max-w-[82%] truncate",
-                                )}
-                              >
+                              <span className={cn(INLINE_PILL_CLASS, "max-w-[82%] truncate")}>
                                 {row.label}
                               </span>
                             </div>
@@ -1467,11 +1367,8 @@ export function StreamNotebook() {
                               const replyTargetText = row.note.replyToNoteId
                                 ? (parent?.text ?? row.note.replyPreview ?? "")
                                 : null;
-                              const replyTargetDeleted = Boolean(
-                                row.note.replyToNoteId && !parent,
-                              );
-                              const replyTargetPage =
-                                parent?.page ?? row.note.replyToPage ?? null;
+                              const replyTargetDeleted = Boolean(row.note.replyToNoteId && !parent);
+                              const replyTargetPage = parent?.page ?? row.note.replyToPage ?? null;
                               return (
                                 <StreamEntry
                                   note={row.note}
@@ -1493,9 +1390,7 @@ export function StreamNotebook() {
                                   onReply={handleStartReply}
                                   onCopy={handleCopy}
                                   onDelete={handleDelete}
-                                  onDesktopContextMenu={
-                                    handleDesktopContextMenu
-                                  }
+                                  onDesktopContextMenu={handleDesktopContextMenu}
                                 />
                               );
                             })()
@@ -1709,9 +1604,7 @@ export function StreamNotebook() {
                         dimOthers={Boolean(inkFilter)}
                         isChosen={(ink) => inkFilter === ink}
                         onChoose={(picked) =>
-                          setInkFilter((current) =>
-                            current === picked ? null : picked,
-                          )
+                          setInkFilter((current) => (current === picked ? null : picked))
                         }
                         nameOf={(ink, chosen) =>
                           chosen ? `Clear ${ink} filter` : `Filter by ${ink}`
@@ -1768,11 +1661,7 @@ export function StreamNotebook() {
               <AnimatePresence initial={false}>
                 {(editingNote || replyTo) && (
                   <motion.div
-                    key={
-                      editingNote
-                        ? `edit:${editingNote.id}`
-                        : `reply:${replyTo!.id}`
-                    }
+                    key={editingNote ? `edit:${editingNote.id}` : `reply:${replyTo!.id}`}
                     data-reply-banner={replyTo ? "true" : undefined}
                     data-edit-banner={editingNote ? "true" : undefined}
                     initial={{ opacity: 0, y: 10, scale: 0.96 }}
@@ -1931,9 +1820,7 @@ export function StreamNotebook() {
                           },
                         }}
                         whileTap={
-                          canSubmit
-                            ? { scale: 0.86, transition: { duration: 0.08 } }
-                            : undefined
+                          canSubmit ? { scale: 0.86, transition: { duration: 0.08 } } : undefined
                         }
                         onPointerDown={(event) => {
                           event.preventDefault();
@@ -2049,9 +1936,7 @@ export function StreamNotebook() {
                           className="flex w-full items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-left text-[13.5px] font-medium text-foreground transition-colors hover:bg-foreground/[0.06]"
                         >
                           <Pencil className="size-4 text-muted-foreground" />
-                          <span>
-                            {contextMenu.note.text.trim() ? "Edit" : "Add note"}
-                          </span>
+                          <span>{contextMenu.note.text.trim() ? "Edit" : "Add note"}</span>
                         </button>
                         <button
                           type="button"
@@ -2173,10 +2058,7 @@ function ReaderBookChrome({
   );
 
   const notebookPill = (
-    <div
-      className="flex justify-end px-4"
-      onClick={(event) => event.stopPropagation()}
-    >
+    <div className="flex justify-end px-4" onClick={(event) => event.stopPropagation()}>
       <button
         type="button"
         data-open-notebook
@@ -2286,17 +2168,10 @@ const StreamEntry = memo(function StreamEntry({
   onReply: (note: LabNote) => void;
   onCopy: (note: LabNote) => void;
   onDelete: (note: LabNote) => void;
-  onDesktopContextMenu: (
-    note: LabNote,
-    clientX: number,
-    clientY: number,
-  ) => void;
+  onDesktopContextMenu: (note: LabNote, clientX: number, clientY: number) => void;
 }) {
   const isStandaloneThought = !note.quote;
-  const ink =
-    note.color === "invisible"
-      ? "var(--muted-foreground)"
-      : colorVar(note.color);
+  const ink = note.color === "invisible" ? "var(--muted-foreground)" : colorVar(note.color);
   const time = compactTime(note.createdAt);
 
   const rowWrapRef = useRef<HTMLDivElement>(null);

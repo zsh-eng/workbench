@@ -67,8 +67,7 @@ export function captureSelection(
   }
   const range = selection.getRangeAt(0);
   const anchorIsStart =
-    selection.anchorNode === range.startContainer &&
-    selection.anchorOffset === range.startOffset;
+    selection.anchorNode === range.startContainer && selection.anchorOffset === range.startOffset;
   const anchor = capturePoint(
     container,
     selection.anchorNode,
@@ -108,20 +107,12 @@ function resolvePoint(
 }
 
 /** Selects the same text in `container`. Returns whether it could. */
-export function restoreSelection(
-  container: Element,
-  locators: SelectionLocators,
-): boolean {
+export function restoreSelection(container: Element, locators: SelectionLocators): boolean {
   const anchor = resolvePoint(container, locators.anchor);
   const focus = resolvePoint(container, locators.focus);
   const selection = window.getSelection();
   if (!anchor || !focus || !selection) return false;
   selection.removeAllRanges();
-  selection.setBaseAndExtent(
-    anchor.node,
-    anchor.offset,
-    focus.node,
-    focus.offset,
-  );
+  selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
   return !selection.isCollapsed;
 }

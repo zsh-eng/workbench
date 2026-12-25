@@ -9,5 +9,9 @@ function subscribe(notify: () => void) {
 }
 
 export function useIsMobile() {
-  return React.useSyncExternalStore(subscribe, () => window.innerWidth < MOBILE_BREAKPOINT, () => false);
+  return React.useSyncExternalStore(
+    subscribe,
+    () => window.innerWidth < MOBILE_BREAKPOINT,
+    () => false,
+  );
 }

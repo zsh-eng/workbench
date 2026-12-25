@@ -29,10 +29,7 @@ export interface SyncRemote {
     signal: AbortSignal,
   ): AsyncIterable<SyncPullResponse>;
   pull(deviceId: string, request: SyncPullBody): Promise<SyncPullResponse>;
-  push(
-    deviceId: string,
-    changes: readonly SyncPushChange[],
-  ): Promise<SyncPushResponse>;
+  push(deviceId: string, changes: readonly SyncPushChange[]): Promise<SyncPushResponse>;
 }
 
 export interface SyncRunResult {
@@ -71,10 +68,7 @@ export interface SyncPassObserver {
     cursor?: number;
     head?: number;
   }): void;
-  pushed(batch: {
-    sent: readonly SyncPushChange[];
-    results: SyncPushResponse["results"];
-  }): void;
+  pushed(batch: { sent: readonly SyncPushChange[]; results: SyncPushResponse["results"] }): void;
   /**
    * A priority pull has committed its last page: every record with one of
    * the client's `priority` prefixes, as of that pull's head, is stored
@@ -94,12 +88,7 @@ export interface SyncOptions {
 /** Optional diagnostic events, emitted after storage changes commit. */
 export interface SyncEvent {
   phase: "pull" | "push";
-  outcome:
-    | "applied"
-    | "kept-local"
-    | "acknowledged"
-    | "replaced"
-    | "edited-in-flight";
+  outcome: "applied" | "kept-local" | "acknowledged" | "replaced" | "edited-in-flight";
   key: string;
 }
 
@@ -110,12 +99,6 @@ export interface SyncEvent {
 export interface SyncStorage<Prepared> {
   getPendingChanges(): Promise<SyncPushChange[]>;
   prepareRemoteRecords(records: readonly SyncRecord[]): Prepared;
-  applyRemoteRecords(
-    prepared: Prepared,
-    localDeviceId: string,
-  ): Promise<SyncApplyResult>;
-  reconcilePushResults(
-    sent: readonly SyncPushChange[],
-    prepared: Prepared,
-  ): Promise<number>;
+  applyRemoteRecords(prepared: Prepared, localDeviceId: string): Promise<SyncApplyResult>;
+  reconcilePushResults(sent: readonly SyncPushChange[], prepared: Prepared): Promise<number>;
 }

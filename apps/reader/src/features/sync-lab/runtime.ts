@@ -47,14 +47,8 @@ declare global {
 const RUNTIME_DATABASE_PREFIXES = ["sync-lab-", "design-frame-"];
 
 export function configureLabRuntime(config: LabRuntimeConfig): void {
-  if (
-    !RUNTIME_DATABASE_PREFIXES.some((prefix) =>
-      config.databaseName.startsWith(prefix),
-    )
-  ) {
-    throw new Error(
-      "Lab databases must use the sync-lab- or design-frame- prefix",
-    );
+  if (!RUNTIME_DATABASE_PREFIXES.some((prefix) => config.databaseName.startsWith(prefix))) {
+    throw new Error("Lab databases must use the sync-lab- or design-frame- prefix");
   }
   if (window.__SYNC_LAB_RUNTIME__) {
     throw new Error("A lab frame runtime cannot be replaced");
@@ -63,9 +57,7 @@ export function configureLabRuntime(config: LabRuntimeConfig): void {
 }
 
 export function getLabRuntime(): LabRuntimeConfig | undefined {
-  return typeof window === "undefined"
-    ? undefined
-    : window.__SYNC_LAB_RUNTIME__;
+  return typeof window === "undefined" ? undefined : window.__SYNC_LAB_RUNTIME__;
 }
 
 const SYNC_LAB_ACCOUNT_SOURCE = () => SYNC_LAB_ACCOUNT;
@@ -87,15 +79,10 @@ export function getRuntimeStorage(): Storage {
 }
 
 export function getRuntimeOnline(): boolean {
-  return (
-    getLabRuntime()?.isOnline() ??
-    (typeof navigator === "undefined" || navigator.onLine)
-  );
+  return getLabRuntime()?.isOnline() ?? (typeof navigator === "undefined" || navigator.onLine);
 }
 
-export function subscribeRuntimeOnline(
-  listener: (online: boolean) => void,
-): () => void {
+export function subscribeRuntimeOnline(listener: (online: boolean) => void): () => void {
   const lab = getLabRuntime();
   if (lab) return lab.subscribeOnline(() => listener(lab.isOnline()));
   const online = () => listener(true);

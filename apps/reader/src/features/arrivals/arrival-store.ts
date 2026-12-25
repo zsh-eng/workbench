@@ -79,10 +79,7 @@ export interface ArrivalPlace {
  * Where a book is. The job says while it is in the queue; the record says
  * how it ended, and stands in once the finished job has left the queue.
  */
-function progressOf(
-  record: ArrivalRecord,
-  job: Job | undefined,
-): ArrivalProgress {
+function progressOf(record: ArrivalRecord, job: Job | undefined): ArrivalProgress {
   if (record.existingBookId) return { stage: "duplicate", fraction: 1 };
   if (job) return arrivalFromJob(job);
   if (record.bookId) return { stage: "ready", fraction: 1 };
@@ -131,13 +128,9 @@ class ArrivalFeed {
     this.records = records;
     this.jobs = jobs;
     const byId = new Map(
-      jobs
-        .filter((job) => job.kind === BOOK_IMPORT_KIND)
-        .map((job) => [job.id, job]),
+      jobs.filter((job) => job.kind === BOOK_IMPORT_KIND).map((job) => [job.id, job]),
     );
-    const next = records.map((record) =>
-      this.view(record, byId.get(record.key)),
-    );
+    const next = records.map((record) => this.view(record, byId.get(record.key)));
     const same =
       next.length === this.arrivals.length &&
       next.every((arrival, index) => arrival === this.arrivals[index]);
@@ -153,24 +146,16 @@ class ArrivalFeed {
   getPlaces = (): readonly ArrivalPlace[] => {
     const arrivals = this.getSnapshot();
     if (this.places?.arrivals === arrivals) return this.places.places;
-    const places = arrivals.map(
-      (arrival): ArrivalPlace => ({
-        key: arrival.key,
-        sourceFileId: arrival.sourceFileId,
-        duplicate: arrival.progress.stage === "duplicate",
-        settled: arrival.settled,
-        pending: !arrival.settled && arrival.progress.stage !== "duplicate",
-      }),
-    );
+    const places = arrivals.map((arrival): ArrivalPlace => ({
+      key: arrival.key,
+      sourceFileId: arrival.sourceFileId,
+      duplicate: arrival.progress.stage === "duplicate",
+      settled: arrival.settled,
+      pending: !arrival.settled && arrival.progress.stage !== "duplicate",
+    }));
     const signature = places
       .map((place) =>
-        [
-          place.key,
-          place.sourceFileId,
-          place.duplicate,
-          place.settled,
-          place.pending,
-        ].join(" "),
+        [place.key, place.sourceFileId, place.duplicate, place.settled, place.pending].join(" "),
       )
       .join("\n");
     if (this.places?.signature === signature) {
@@ -187,8 +172,7 @@ class ArrivalFeed {
     const progress = progressOf(record, job);
     const key = `${progress.stage}:${progress.fraction}`;
     const previous = this.changes.get(record.key);
-    const at =
-      previous && previous.progress === key ? previous.at : performance.now();
+    const at = previous && previous.progress === key ? previous.at : performance.now();
     this.changes.set(record.key, { progress: key, at });
     const previousView = cached?.view;
     // The job changed in a way the drawing does not see: keep the object.
@@ -236,10 +220,7 @@ export function ArrivalProvider({
   reliefFor,
   children,
 }: ArrivalEnvironment & { children: ReactNode }) {
-  const feed = useMemo(
-    () => new ArrivalFeed(records, source),
-    [records, source],
-  );
+  const feed = useMemo(() => new ArrivalFeed(records, source), [records, source]);
   const value = useMemo(
     () => ({ records, source, look, reliefFor, feed }),
     [records, source, look, reliefFor, feed],

@@ -1,17 +1,5 @@
-import {
-  AnimatePresence,
-  LayoutGroup,
-  motion,
-  MotionConfig,
-} from "motion/react";
-import {
-  ArrowLeft,
-  Info,
-  Monitor,
-  RotateCcw,
-  Smartphone,
-  TextSelect,
-} from "lucide-react";
+import { AnimatePresence, LayoutGroup, motion, MotionConfig } from "motion/react";
+import { ArrowLeft, Info, Monitor, RotateCcw, Smartphone, TextSelect } from "lucide-react";
 import { useState, type ComponentType } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Switch } from "@/components/ui/switch";
@@ -264,17 +252,14 @@ const THEMES = [
 export function NotesLab() {
   const [params, setParams] = useSearchParams();
   const mobile = useIsMobile();
-  const concept =
-    CONCEPTS.find((entry) => entry.id === params.get("concept")) ?? CONCEPTS[0];
+  const concept = CONCEPTS.find((entry) => entry.id === params.get("concept")) ?? CONCEPTS[0];
   const requested = params.get("device") as LabDevice | null;
   const device: LabDevice = mobile
     ? "phone"
     : requested && concept.devices.includes(requested)
       ? requested
       : concept.devices[0];
-  const theme =
-    THEMES.find((entry) => entry.id === params.get("theme"))?.id ??
-    "flexoki-light";
+  const theme = THEMES.find((entry) => entry.id === params.get("theme"))?.id ?? "flexoki-light";
   const [reduced, setReduced] = useState(false);
   const [reset, setReset] = useState(0);
   const [demo, setDemo] = useState(0);
@@ -352,11 +337,7 @@ export function NotesLab() {
       <div className="ml-auto flex items-center gap-3">
         <ThemePicker value={theme} onChange={(value) => set("theme", value)} />
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Switch
-            checked={reduced}
-            onCheckedChange={setReduced}
-            aria-label="Reduce motion"
-          />
+          <Switch checked={reduced} onCheckedChange={setReduced} aria-label="Reduce motion" />
           {!mobile && "Reduce motion"}
         </label>
       </div>
@@ -364,13 +345,7 @@ export function NotesLab() {
   );
 
   if (fullscreenMode) {
-    return (
-      <div
-        className={cn(theme, "h-dvh w-screen overflow-hidden bg-background")}
-      >
-        {stage}
-      </div>
-    );
+    return <div className={cn(theme, "h-dvh w-screen overflow-hidden bg-background")}>{stage}</div>;
   }
 
   if (params.get("stage") === "1") {
@@ -410,10 +385,7 @@ export function NotesLab() {
             </button>
             {resetButton}
           </div>
-          <ConceptChips
-            value={concept.id}
-            onChange={(id) => set("concept", id)}
-          />
+          <ConceptChips value={concept.id} onChange={(id) => set("concept", id)} />
           <div className="mt-2">{controls}</div>
         </header>
         <div className="relative min-h-0 flex-1">
@@ -447,16 +419,12 @@ export function NotesLab() {
             <ArrowLeft className="size-3.5" />
             Settings
           </Link>
-          <h1
-            className="text-[28px] leading-tight"
-            style={{ fontFamily: "Lora, serif" }}
-          >
+          <h1 className="text-[28px] leading-tight" style={{ fontFamily: "Lora, serif" }}>
             Notes Lab
           </h1>
           <p className="mt-2 text-[13px] leading-relaxed text-muted-foreground">
-            Two refined prototypes and six explorations of how a reader
-            captures, writes and revisits notes. Nothing here touches your
-            library.
+            Two refined prototypes and six explorations of how a reader captures, writes and
+            revisits notes. Nothing here touches your library.
           </p>
         </div>
         <LayoutGroup>
@@ -466,21 +434,17 @@ export function NotesLab() {
                 <h2 className="px-3 pb-1 text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
                   {kind === "prototype" ? "Prototypes" : "Explorations"}
                 </h2>
-                {CONCEPTS.filter((entry) => entry.kind === kind).map(
-                  (entry, index) => (
-                    <ConceptLink
-                      key={entry.id}
-                      concept={entry}
-                      number={
-                        kind === "prototype"
-                          ? `P${index + 1}`
-                          : String(index + 1).padStart(2, "0")
-                      }
-                      active={entry.id === concept.id}
-                      onSelect={() => set("concept", entry.id)}
-                    />
-                  ),
-                )}
+                {CONCEPTS.filter((entry) => entry.kind === kind).map((entry, index) => (
+                  <ConceptLink
+                    key={entry.id}
+                    concept={entry}
+                    number={
+                      kind === "prototype" ? `P${index + 1}` : String(index + 1).padStart(2, "0")
+                    }
+                    active={entry.id === concept.id}
+                    onSelect={() => set("concept", entry.id)}
+                  />
+                ))}
               </div>
             ))}
           </nav>
@@ -528,12 +492,8 @@ function ConceptLink({
           <span className="flex items-center gap-2 text-sm font-medium">
             {concept.name}
             <span className="flex gap-1 text-muted-foreground">
-              {concept.devices.includes("desktop") && (
-                <Monitor className="size-3" />
-              )}
-              {concept.devices.includes("phone") && (
-                <Smartphone className="size-3" />
-              )}
+              {concept.devices.includes("desktop") && <Monitor className="size-3" />}
+              {concept.devices.includes("phone") && <Smartphone className="size-3" />}
             </span>
           </span>
           <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
@@ -601,13 +561,7 @@ function BriefList({
   );
 }
 
-function ConceptChips({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (id: string) => void;
-}) {
+function ConceptChips({ value, onChange }: { value: string; onChange: (id: string) => void }) {
   return (
     <div className="-mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none]">
       {CONCEPTS.map((entry) => (
@@ -667,13 +621,7 @@ function Segmented<T extends string>({
   );
 }
 
-function ThemePicker({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
+function ThemePicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
     <div
       role="radiogroup"
@@ -691,16 +639,11 @@ function ThemePicker({
           onClick={() => onChange(theme.id)}
           className={cn(
             "relative size-5 rounded-full ring-offset-2 ring-offset-background transition-shadow md:size-6",
-            theme.id === value
-              ? "ring-2 ring-foreground/60"
-              : "ring-1 ring-border",
+            theme.id === value ? "ring-2 ring-foreground/60" : "ring-1 ring-border",
           )}
         >
           <span
-            className={cn(
-              theme.id,
-              "absolute inset-0 overflow-hidden rounded-full bg-background",
-            )}
+            className={cn(theme.id, "absolute inset-0 overflow-hidden rounded-full bg-background")}
           >
             <span className="absolute inset-y-0 right-0 w-1/2 bg-foreground/85" />
           </span>

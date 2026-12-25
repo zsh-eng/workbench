@@ -23,9 +23,7 @@ export default async function readerContents({ page }: { page: Page }) {
   const sidebar = page.getByRole("complementary", { name: "Reader tools" });
   await sheet.or(sidebar).first().waitFor();
   if (await sidebar.isVisible()) {
-    await sidebar
-      .getByRole("button", { name: "Contents", exact: true })
-      .click();
+    await sidebar.getByRole("button", { name: "Contents", exact: true }).click();
     await page.waitForTimeout(600);
     return;
   }

@@ -104,14 +104,8 @@ export function LivingCover({
       ref={slotRef}
       data-living={state}
       data-scene={scene?.id ?? "pending"}
-      className={cn(
-        "relative block",
-        draggable && "touch-none select-none",
-        className,
-      )}
-      style={
-        naturalAspect && aspect ? { ...style, aspectRatio: aspect } : style
-      }
+      className={cn("relative block", draggable && "touch-none select-none", className)}
+      style={naturalAspect && aspect ? { ...style, aspectRatio: aspect } : style}
       onPointerDown={
         draggable
           ? (event) => {
@@ -166,8 +160,7 @@ export function LivingCover({
           draggable={false}
           onLoad={(event) => {
             const image = event.currentTarget;
-            if (image.naturalHeight > 0)
-              setAspect(image.naturalWidth / image.naturalHeight);
+            if (image.naturalHeight > 0) setAspect(image.naturalWidth / image.naturalHeight);
           }}
           className="image-outline pointer-events-none size-full object-cover select-none"
           style={{ objectFit: fit === "cover" ? "cover" : "fill" }}

@@ -18,16 +18,11 @@ const TABLES_PER_DENSITY = 11;
  * hold 3,634). Opens the Reader at that chapter, so `/reader/{book}`
  * reopens there. Returns `{book}`.
  */
-export default async function tableBook(kit: {
-  page: Page;
-  context: BrowserContext;
-}) {
+export default async function tableBook(kit: { page: Page; context: BrowserContext }) {
   await signedOut(kit);
   const count = process.env.KIT_TABLE_COUNT
     ? Number(process.env.KIT_TABLE_COUNT)
-    : Math.round(
-        Number(process.env.KIT_TABLE_DENSITY ?? "1") * TABLES_PER_DENSITY,
-      );
+    : Math.round(Number(process.env.KIT_TABLE_DENSITY ?? "1") * TABLES_PER_DENSITY);
   const title = `Tables ${count}`;
   const file = epubVariant({
     name: `tables-${count}`,

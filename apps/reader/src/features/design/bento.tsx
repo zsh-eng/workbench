@@ -16,12 +16,7 @@ export function Bento({ children }: { children: ReactNode }) {
 }
 
 /** A tile's place on the 12-column board: first column, columns, first row, rows. */
-export type TilePlace = readonly [
-  column: number,
-  columns: number,
-  row: number,
-  rows: number,
-];
+export type TilePlace = readonly [column: number, columns: number, row: number, rows: number];
 
 /**
  * One tile. Its colour is the paper's `secondary`, so it changes with the
@@ -95,9 +90,7 @@ export function TileHead({
       <h2 className="text-[10.5px] leading-3.5 font-normal tracking-[0.14em] whitespace-nowrap text-muted-foreground uppercase">
         {label}
       </h2>
-      {children && (
-        <div className="flex items-center gap-[22px]">{children}</div>
-      )}
+      {children && <div className="flex items-center gap-[22px]">{children}</div>}
     </div>
   );
 }
@@ -205,20 +198,9 @@ export function TuneButton({
 }
 
 /** A caption under a specimen, centred and quiet. */
-export function Caption({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+export function Caption({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p
-      className={cn(
-        "text-center text-[12.5px] leading-[1.3] text-muted-foreground",
-        className,
-      )}
-    >
+    <p className={cn("text-center text-[12.5px] leading-[1.3] text-muted-foreground", className)}>
       {children}
     </p>
   );

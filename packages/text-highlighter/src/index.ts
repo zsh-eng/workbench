@@ -18,11 +18,7 @@ export { HIGHLIGHT_DEFAULTS } from "./constants";
 export type { HighlightDefaults } from "./constants";
 
 // Offset utilities
-export {
-  findRangeByTextOffset,
-  getTextOffset,
-  verifyRangeText,
-} from "./offsets";
+export { findRangeByTextOffset, getTextOffset, verifyRangeText } from "./offsets";
 
 // Selection utilities
 export {
@@ -30,14 +26,8 @@ export {
   createHighlightFromSelection,
   getSelectionPosition,
 } from "./selection";
-export {
-  createSelectionActionCapture,
-  getSelectedRange,
-} from "./selection-action";
-export type {
-  SelectionActionCapture,
-  SelectionActionCaptureOptions,
-} from "./selection-action";
+export { createSelectionActionCapture, getSelectedRange } from "./selection-action";
+export type { SelectionActionCapture, SelectionActionCaptureOptions } from "./selection-action";
 
 // DOM manipulation
 export {
@@ -50,7 +40,4 @@ export {
 
 // Interaction management
 export { createHighlightInteractionManager } from "./interaction";
-export type {
-  HighlightInteractionManager,
-  HighlightInteractionOptions,
-} from "./interaction";
+export type { HighlightInteractionManager, HighlightInteractionOptions } from "./interaction";

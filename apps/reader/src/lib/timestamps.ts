@@ -13,8 +13,6 @@ export function toTimestampMs(value: TimestampInput): number {
   return new Date(value).getTime();
 }
 
-export function optionalTimestampMs(
-  value: TimestampInput | undefined,
-): number | undefined {
+export function optionalTimestampMs(value: TimestampInput | undefined): number | undefined {
   return value === undefined ? undefined : toTimestampMs(value);
 }

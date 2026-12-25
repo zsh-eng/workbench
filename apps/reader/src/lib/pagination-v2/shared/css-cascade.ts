@@ -169,11 +169,7 @@ function getSelectorSpecificity(selector: string): number {
     .split(/[\s>+~]+/)
     .filter((part) => /^[a-zA-Z][\w-]*$/.test(part)).length;
 
-  return (
-    idCount * 100 +
-    (classCount + attrCount + pseudoClassCount) * 10 +
-    tagCount
-  );
+  return idCount * 100 + (classCount + attrCount + pseudoClassCount) * 10 + tagCount;
 }
 
 export function parseCssRules(
@@ -367,8 +363,7 @@ function applyMatchedRule(
     if (
       current &&
       (current.specificity > rule.specificity ||
-        (current.specificity === rule.specificity &&
-          current.order > rule.order))
+        (current.specificity === rule.specificity && current.order > rule.order))
     ) {
       continue;
     }
@@ -385,16 +380,10 @@ const EMPTY_CASCADED_STYLE: CascadedStyle = {
   declarations: new Map<string, string>(),
 };
 
-export function cascadeDeclarationsIndexed(
-  element: Element,
-  index: CssRuleIndex,
-): CascadedStyle {
+export function cascadeDeclarationsIndexed(element: Element, index: CssRuleIndex): CascadedStyle {
   if (index.size === 0) return EMPTY_CASCADED_STYLE;
 
-  const chosen = new Map<
-    string,
-    { value: string; specificity: number; order: number }
-  >();
+  const chosen = new Map<string, { value: string; specificity: number; order: number }>();
 
   const testBucket = (bucket: readonly CssRule[] | undefined) => {
     if (!bucket) return;
@@ -435,14 +424,8 @@ export function cascadeDeclarationsIndexed(
   return { declarations };
 }
 
-export function cascadeDeclarations(
-  element: Element,
-  rules: readonly CssRule[],
-): CascadedStyle {
-  const chosen = new Map<
-    string,
-    { value: string; specificity: number; order: number }
-  >();
+export function cascadeDeclarations(element: Element, rules: readonly CssRule[]): CascadedStyle {
+  const chosen = new Map<string, { value: string; specificity: number; order: number }>();
 
   for (const rule of rules) {
     if (!matchesRule(element, rule.selector)) continue;

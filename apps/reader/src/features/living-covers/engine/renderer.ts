@@ -105,11 +105,7 @@ function transformDirection(m: Mat4, v: Vec3): Vec3 {
 }
 
 /** Compile and link one program, with a cache of its uniform locations. */
-export function compile(
-  gl: WebGL2RenderingContext,
-  vertex: string,
-  fragment: string,
-) {
+export function compile(gl: WebGL2RenderingContext, vertex: string, fragment: string) {
   const program = gl.createProgram();
   for (const [type, source] of [
     [gl.VERTEX_SHADER, vertex],
@@ -131,8 +127,7 @@ export function compile(
   return {
     program,
     uniform(name: string) {
-      if (!uniforms.has(name))
-        uniforms.set(name, gl.getUniformLocation(program, name));
+      if (!uniforms.has(name)) uniforms.set(name, gl.getUniformLocation(program, name));
       return uniforms.get(name)!;
     },
   };
@@ -246,24 +241,13 @@ export class BookRenderer {
         gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,
         color ? gl.BROWSER_DEFAULT_WEBGL : gl.NONE,
       );
-      gl.texImage2D(
-        gl.TEXTURE_2D,
-        0,
-        gl.RGBA,
-        gl.RGBA,
-        gl.UNSIGNED_BYTE,
-        image,
-      );
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       if (mipmaps) {
         gl.generateMipmap(gl.TEXTURE_2D);
-        gl.texParameteri(
-          gl.TEXTURE_2D,
-          gl.TEXTURE_MIN_FILTER,
-          gl.LINEAR_MIPMAP_LINEAR,
-        );
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       } else {
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       }
@@ -275,8 +259,7 @@ export class BookRenderer {
       life: images.life !== null,
     };
     if (images.depth) upload(this.textures.depth, images.depth, false, false);
-    if (images.materials)
-      upload(this.textures.materials, images.materials, false, true);
+    if (images.materials) upload(this.textures.materials, images.materials, false, true);
     if (images.life) upload(this.textures.life, images.life, false, false);
   }
 
@@ -368,10 +351,7 @@ export class BookRenderer {
     const pivot = -book.thickness / 2;
     const model = multiply(
       translation(0, 0, pivot),
-      multiply(
-        rotationY(frame.yaw),
-        multiply(rotationX(frame.pitch), translation(0, 0, -pivot)),
-      ),
+      multiply(rotationY(frame.yaw), multiply(rotationX(frame.pitch), translation(0, 0, -pivot))),
     );
 
     // Shadow first, then the sides, then the face over them.
@@ -492,10 +472,7 @@ export class BookRenderer {
     const textures = [
       ["uCover", this.textures.cover],
       ["uDepth", this.has.depth ? this.textures.depth : this.fallback.depth],
-      [
-        "uMaterials",
-        this.has.materials ? this.textures.materials : this.fallback.black,
-      ],
+      ["uMaterials", this.has.materials ? this.textures.materials : this.fallback.black],
       ["uLife", this.has.life ? this.textures.life : this.fallback.black],
     ] as const;
     textures.forEach(([name, texture], unit) => {

@@ -10,11 +10,7 @@ import {
   type SyncClientState,
   type SyncPushChange,
 } from "@zsh-eng/local-sync";
-import {
-  createDexieScopeGuard,
-  DexieSyncStorage,
-  installSync,
-} from "@zsh-eng/local-sync/dexie";
+import { createDexieScopeGuard, DexieSyncStorage, installSync } from "@zsh-eng/local-sync/dexie";
 import { host, ORIGIN } from "./sync-host";
 
 type Row = { id: string; title: string; isDeleted: boolean };
@@ -104,8 +100,7 @@ it("leaves an unacknowledged edit pending if the device changes during a push", 
   await a.db.notes.put({ id: "one", title: "draft", isDeleted: false });
   const sync = a.connect(async (input, init) => {
     const response = await server.fetch(input, init);
-    if (String(input).endsWith("/push"))
-      a.store.write(createSyncClientState("other"));
+    if (String(input).endsWith("/push")) a.store.write(createSyncClientState("other"));
     return response;
   });
   await expect(sync.sync()).rejects.toMatchObject({ name: "SyncScopeError" });
@@ -141,10 +136,7 @@ it("refuses a bound scope for another origin or namespace before sending", async
   await a.connect().sync();
   const initial = a.store.read();
   server.requests.length = 0;
-  for (const mismatch of [
-    { origin: "https://other.test" },
-    { namespace: "other" },
-  ]) {
+  for (const mismatch of [{ origin: "https://other.test" }, { namespace: "other" }]) {
     a.store.write({ ...initial, scope: { ...initial.scope!, ...mismatch } });
     await expect(a.connect().sync()).rejects.toMatchObject({
       name: "SyncScopeError",
@@ -175,43 +167,40 @@ it("never binds an empty local profile to another signed-in user", async () => {
   expect(server.requests).toEqual([]);
 });
 
-it.each([false, true])(
-  "checks the outbox epoch after cursor loss (reset=%s)",
-  async (reset) => {
-    const server = host();
-    const a = replica(server, "before");
-    await a.connect().sync();
-    await a.db.notes.put({ id: "draft", title: "pending", isDeleted: false });
-    const pending = await a.db._sync_outbox.toArray();
-    // Simulate a restart after losing only localStorage, with a fresh HTTP
-    // client and a new device. The records and their local metadata survive.
-    a.store.write(createSyncClientState("after"));
-    server.requests.length = 0;
-    if (reset) {
-      server.resetEpoch();
-      await expect(a.connect().sync()).rejects.toMatchObject({
-        name: "SyncScopeError",
-      });
-      const files = createNamespacedHttpClient({
-        origin: ORIGIN,
-        namespace: "library",
-        stateStore: a.store,
-        expectedUserId: "user",
-        guardScope: createDexieScopeGuard(a.db.table("metadata")),
-        fetch: server.fetch,
-      });
-      await expect(
-        files.request("/files/new", { method: "PUT", body: "private" }),
-      ).rejects.toMatchObject({ name: "SyncScopeError" });
-      expect(server.requests).toEqual(["/sync/v3/state", "/sync/v3/state"]);
-      expect(a.store.read()).toEqual(createSyncClientState("after"));
-      expect(await a.db._sync_outbox.toArray()).toEqual(pending);
-    } else {
-      expect((await a.connect().sync()).pushed).toBe(1);
-      expect(await a.db._sync_outbox.count()).toBe(0);
-    }
-  },
-);
+it.each([false, true])("checks the outbox epoch after cursor loss (reset=%s)", async (reset) => {
+  const server = host();
+  const a = replica(server, "before");
+  await a.connect().sync();
+  await a.db.notes.put({ id: "draft", title: "pending", isDeleted: false });
+  const pending = await a.db._sync_outbox.toArray();
+  // Simulate a restart after losing only localStorage, with a fresh HTTP
+  // client and a new device. The records and their local metadata survive.
+  a.store.write(createSyncClientState("after"));
+  server.requests.length = 0;
+  if (reset) {
+    server.resetEpoch();
+    await expect(a.connect().sync()).rejects.toMatchObject({
+      name: "SyncScopeError",
+    });
+    const files = createNamespacedHttpClient({
+      origin: ORIGIN,
+      namespace: "library",
+      stateStore: a.store,
+      expectedUserId: "user",
+      guardScope: createDexieScopeGuard(a.db.table("metadata")),
+      fetch: server.fetch,
+    });
+    await expect(
+      files.request("/files/new", { method: "PUT", body: "private" }),
+    ).rejects.toMatchObject({ name: "SyncScopeError" });
+    expect(server.requests).toEqual(["/sync/v3/state", "/sync/v3/state"]);
+    expect(a.store.read()).toEqual(createSyncClientState("after"));
+    expect(await a.db._sync_outbox.toArray()).toEqual(pending);
+  } else {
+    expect((await a.connect().sync()).pushed).toBe(1);
+    expect(await a.db._sync_outbox.count()).toBe(0);
+  }
+});
 
 it("two tabs cannot claim one outbox for different accounts", async () => {
   const a = replica(host(), "tab");
@@ -224,10 +213,7 @@ it("two tabs cannot claim one outbox for different accounts", async () => {
         namespace: "library",
         epoch: "one",
       });
-    const claims = await Promise.allSettled([
-      pin(a.db, "alice"),
-      pin(second, "bob"),
-    ]);
+    const claims = await Promise.allSettled([pin(a.db, "alice"), pin(second, "bob")]);
     expect(claims.filter((c) => c.status === "fulfilled")).toHaveLength(1);
     expect(claims.find((c) => c.status === "rejected")).toMatchObject({
       reason: { name: "SyncScopeError" },
@@ -242,16 +228,11 @@ type Device = ReturnType<typeof replica>;
 /** Model only local intent. The server and each replica must independently
  * reach the maximum (wall time, logical counter, device id) for every key. */
 function model() {
-  const winners = new Map<
-    string,
-    { version: [number, number, string]; row: Row }
-  >();
+  const winners = new Map<string, { version: [number, number, string]; row: Row }>();
   return {
     async edit(device: Device, row: Row) {
       await device.db.notes.put(row);
-      const change = await device.db._sync_outbox.get(
-        encodeSyncKey("notes", row.id),
-      );
+      const change = await device.db._sync_outbox.get(encodeSyncKey("notes", row.id));
       expect(JSON.parse(change!.value)).toEqual(row);
       const { wallTimeMs, counter } = change!.hlc;
       const old = winners.get(row.id)?.version;
@@ -259,8 +240,7 @@ function model() {
         !old ||
         wallTimeMs > old[0] ||
         (wallTimeMs === old[0] &&
-          (counter > old[1] ||
-            (counter === old[1] && device.deviceId > old[2])))
+          (counter > old[1] || (counter === old[1] && device.deviceId > old[2])))
       ) {
         winners.set(row.id, {
           version: [wallTimeMs, counter, device.deviceId],
@@ -318,9 +298,7 @@ for (let i = 0; i < runs; i++) {
         } else if (op === 8) await device.connect().pull();
         else if (op === 9) {
           const pending = await device.db._sync_outbox.toArray();
-          await expect(
-            device.connect(stranger.fetch).sync(),
-          ).rejects.toMatchObject(
+          await expect(device.connect(stranger.fetch).sync()).rejects.toMatchObject(
             before.scope ? { status: 409 } : { name: "SyncScopeError" },
           );
           expect(device.store.read()).toEqual(before);
@@ -346,9 +324,7 @@ for (let i = 0; i < runs; i++) {
           expect(client.sync()).toBe(pass);
           if (op === 10) {
             await expect(pass).rejects.toMatchObject({ name: "AbortError" });
-            expect(
-              await device.db._sync_outbox.get(encodeSyncKey("notes", id)),
-            ).toBeDefined();
+            expect(await device.db._sync_outbox.get(encodeSyncKey("notes", id))).toBeDefined();
           } else if (op === 4 || op === 5)
             await expect(pass).rejects.toMatchObject({
               name: "SyncNetworkError",
@@ -377,10 +353,9 @@ for (let i = 0; i < runs; i++) {
         });
       }
     } catch (cause) {
-      throw new Error(
-        `SYNC_SEED=${seed} SYNC_RUNS=1 SYNC_STEPS=${steps}\n${trace.join("\n")}`,
-        { cause },
-      );
+      throw new Error(`SYNC_SEED=${seed} SYNC_RUNS=1 SYNC_STEPS=${steps}\n${trace.join("\n")}`, {
+        cause,
+      });
     }
   }, 30000);
 }

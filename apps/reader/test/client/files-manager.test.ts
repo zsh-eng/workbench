@@ -1,9 +1,6 @@
 import { db } from "@/lib/db";
 import { computeFileId } from "@/lib/files/file-id";
-import {
-  FileRemoteRequestError,
-  type FileRemoteApi,
-} from "@/lib/files/file-remote-api";
+import { FileRemoteRequestError, type FileRemoteApi } from "@/lib/files/file-remote-api";
 import { FilesManager } from "@/lib/files/files-manager";
 import type { FileId, RemoteFile } from "@/lib/files/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -175,9 +172,7 @@ describe("FilesManager", () => {
 
     remote.failPuts = false;
     await vi.advanceTimersByTimeAsync(1_000);
-    await vi.waitFor(async () =>
-      expect(await db.fileUploadOperations.get(id)).toBeUndefined(),
-    );
+    await vi.waitFor(async () => expect(await db.fileUploadOperations.get(id)).toBeUndefined());
     expect(remote.files.has(id)).toBe(true);
     manager.pauseUploads();
   });
@@ -201,10 +196,7 @@ describe("FilesManager", () => {
     const id = await computeFileId(blob);
     remote.files.set(id, blob);
 
-    const [first, second] = await Promise.all([
-      manager.get(id),
-      manager.get(id),
-    ]);
+    const [first, second] = await Promise.all([manager.get(id), manager.get(id)]);
 
     expect(await first.text()).toBe("remote bytes");
     expect(await second.text()).toBe("remote bytes");
@@ -267,11 +259,7 @@ describe("upload retry lifetime", () => {
     for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
       const calls = remote.putCalls;
       await vi.waitFor(() =>
-        expect(
-          timers.mock.calls
-            .filter((call) => Number(call[1]) >= 1000)
-            .at(-1)?.[1],
-        ).toBe(delay),
+        expect(timers.mock.calls.filter((call) => Number(call[1]) >= 1000).at(-1)?.[1]).toBe(delay),
       );
       await vi.advanceTimersToNextTimerAsync();
       await vi.waitFor(() => expect(remote.putCalls).toBe(calls + 1));
@@ -286,9 +274,7 @@ describe("upload retry lifetime", () => {
     await db.files.clear();
     const remote = new MockFileRemoteApi();
     const pending = Promise.withResolvers<RemoteFile>();
-    const put = vi
-      .spyOn(remote, "put")
-      .mockImplementationOnce(() => pending.promise);
+    const put = vi.spyOn(remote, "put").mockImplementationOnce(() => pending.promise);
     manager = createManager(remote);
     await manager.put(new Blob(["first"]));
     useFakeRetryTimer();
@@ -299,17 +285,13 @@ describe("upload retry lifetime", () => {
     expect(put).toHaveBeenCalledOnce();
     pending.reject(new Error("Temporary failure"));
     await vi.waitFor(async () =>
-      expect(
-        (await db.fileUploadOperations.toArray()).some(
-          (op) => op.retryCount === 1,
-        ),
-      ).toBe(true),
+      expect((await db.fileUploadOperations.toArray()).some((op) => op.retryCount === 1)).toBe(
+        true,
+      ),
     );
     expect(put).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(1_000);
-    await vi.waitFor(async () =>
-      expect(await db.fileUploadOperations.count()).toBe(0),
-    );
+    await vi.waitFor(async () => expect(await db.fileUploadOperations.count()).toBe(0));
     expect(put).toHaveBeenCalledTimes(3);
   });
 });
@@ -370,18 +352,14 @@ it("keeps uploads paused when deletion settles after its owner pauses", async ()
   await db.files.clear();
   const remote = new MockFileRemoteApi();
   const deletion = Promise.withResolvers<void>();
-  const remove = vi
-    .spyOn(remote, "delete")
-    .mockImplementation(() => deletion.promise);
+  const remove = vi.spyOn(remote, "delete").mockImplementation(() => deletion.promise);
   const manager = createManager(remote);
   const removedId = await computeFileId(new Blob(["remove this remote file"]));
   manager.resumeUploads();
   const pendingDelete = manager.deleteRemote(removedId);
   await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce());
   manager.pauseUploads();
-  const pendingId = await manager.put(
-    new Blob(["keep queued after owner pause"]),
-  );
+  const pendingId = await manager.put(new Blob(["keep queued after owner pause"]));
   deletion.resolve();
   await pendingDelete;
   await manager.drain();
@@ -403,9 +381,7 @@ it("publishes active transfer and pauses unauthorized uploads until explicit ret
     .spyOn(remote, "put")
     .mockRejectedValueOnce(new FileRemoteRequestError("Session expired", 401));
   const states: string[] = [];
-  const unsubscribe = manager.subscribe(() =>
-    states.push(JSON.stringify(manager.getSnapshot())),
-  );
+  const unsubscribe = manager.subscribe(() => states.push(JSON.stringify(manager.getSnapshot())));
   try {
     const id = await manager.put(new Blob(["authenticated retry"]));
     manager.resumeUploads();
@@ -425,9 +401,7 @@ it("publishes active transfer and pauses unauthorized uploads until explicit ret
     expect(put).toHaveBeenCalledTimes(2);
     expect(await db.fileUploadOperations.get(id)).toBeUndefined();
     expect(manager.getSnapshot().authRequired).toBe(false);
-    expect(states.some((state) => state.includes(`"uploading":"${id}"`))).toBe(
-      true,
-    );
+    expect(states.some((state) => state.includes(`"uploading":"${id}"`))).toBe(true);
   } finally {
     unsubscribe();
     await db.delete();

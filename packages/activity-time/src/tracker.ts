@@ -93,10 +93,7 @@ export class ActivityTracker<P = null> {
    */
   begin(subject: Subject, options: { position?: P; at?: number } = {}): void {
     const { position } = options;
-    if (
-      this.current &&
-      sameSubject(this.current.entry.session.subject, subject)
-    ) {
+    if (this.current && sameSubject(this.current.entry.session.subject, subject)) {
       if (position !== undefined) this.move(position);
       return;
     }
@@ -115,8 +112,7 @@ export class ActivityTracker<P = null> {
       endedAt: null,
       activeMs: 0,
       gapMs: time.gapMs,
-      position:
-        position === undefined ? null : { start: position, end: position },
+      position: position === undefined ? null : { start: position, end: position },
     };
     const entry = {
       session,
@@ -191,8 +187,7 @@ export class ActivityTracker<P = null> {
       }
       // A failed save waits for the next interval too, so that a broken
       // store is not retried on every input.
-      const recent =
-        now >= entry.queuedAt && now - entry.queuedAt < this.checkpointMs;
+      const recent = now >= entry.queuedAt && now - entry.queuedAt < this.checkpointMs;
       if (recent && !options.force) continue;
       this.enqueue(entry, now);
     }
@@ -212,13 +207,8 @@ export class ActivityTracker<P = null> {
     if (!current) return;
     const { session } = current.entry;
     const activeMs = Math.round(current.time.activeMs);
-    const lastActiveAt = present
-      ? Math.max(session.lastActiveAt, at)
-      : session.lastActiveAt;
-    if (
-      activeMs === session.activeMs &&
-      lastActiveAt === session.lastActiveAt
-    ) {
+    const lastActiveAt = present ? Math.max(session.lastActiveAt, at) : session.lastActiveAt;
+    if (activeMs === session.activeMs && lastActiveAt === session.lastActiveAt) {
       return;
     }
     session.activeMs = activeMs;

@@ -31,10 +31,8 @@ vi.mock("@/lib/book-arrivals", () => ({
 
 const { ActivityEnvironmentProvider } =
   await import("@/features/background-activity/ActivityContext");
-const { ActivitySheetBody } =
-  await import("@/features/background-activity/ActivitySheet");
-const { ActivityGlyph } =
-  await import("@/features/background-activity/ActivityGlyph");
+const { ActivitySheetBody } = await import("@/features/background-activity/ActivitySheet");
+const { ActivityGlyph } = await import("@/features/background-activity/ActivityGlyph");
 const { arrangeOnOpen, arrangeWhileOpen } =
   await import("@/features/background-activity/sheet-rows");
 
@@ -56,10 +54,7 @@ function job(id: string, state: JobState, patch: Partial<Job> = {}): Job {
       totalBytes: null,
       phase: null,
     },
-    failure:
-      state === "failed"
-        ? { reason: "server", message: "503", retryable: true }
-        : null,
+    failure: state === "failed" ? { reason: "server", message: "503", retryable: true } : null,
     attempts: 0,
     retryAt: null,
     tracked: false,
@@ -96,10 +91,7 @@ function openSheet(source: ReturnType<typeof queue>) {
   return renderWith(source, ActivitySheetBody);
 }
 
-function renderWith(
-  source: ReturnType<typeof queue>,
-  component: ComponentType,
-) {
+function renderWith(source: ReturnType<typeof queue>, component: ComponentType) {
   const environment: ActivityEnvironment = {
     source,
     update: {
@@ -110,18 +102,16 @@ function renderWith(
     restart: () => {},
   };
   return render(
-    createElement(
-      ActivityEnvironmentProvider,
-      { value: environment, children: createElement(component) },
-    ),
+    createElement(ActivityEnvironmentProvider, {
+      value: environment,
+      children: createElement(component),
+    }),
   );
 }
 
 /** What the sheet shows, top to bottom: headings and rows with their state. */
 function lines(container: HTMLElement): string[] {
-  return [
-    ...container.querySelectorAll<HTMLElement>("h3, [data-sheet-row]"),
-  ].map((element) =>
+  return [...container.querySelectorAll<HTMLElement>("h3, [data-sheet-row]")].map((element) =>
     element.tagName === "H3"
       ? `# ${element.textContent}`
       : `${element.dataset.sheetRow!.replace(/^book:/, "")} ${element.dataset.sheetRowState}`,
@@ -184,12 +174,7 @@ describe("the activity sheet", () => {
     const walden = job("walden", "done");
     const source = queue([walden, emma]);
     const sheet = openSheet(source);
-    expect(lines(sheet.container)).toEqual([
-      "# Now",
-      "emma running",
-      "# Done",
-      "walden done",
-    ]);
+    expect(lines(sheet.container)).toEqual(["# Now", "emma running", "# Done", "walden done"]);
     const dracula = job("dracula", "queued");
     const emmaDone = { ...emma, state: "done" as const };
     source.publish([walden, emmaDone, dracula]);
@@ -216,9 +201,7 @@ describe("the activity sheet", () => {
     expect(lines(sheet.container)).toEqual([]);
     expect(sheet.getByText(/Nothing in the background/)).toBeTruthy();
     sheet.unmount();
-    source.publish([
-      { ...sync, origin: "user", title: "Restoring your library" },
-    ]);
+    source.publish([{ ...sync, origin: "user", title: "Restoring your library" }]);
     const again = openSheet(source);
     expect(lines(again.container)).toEqual(["# This app", "sync running"]);
   });
@@ -241,19 +224,11 @@ it("shows an import's step without a Cancel, and lets it finish in place", () =>
   const emma = job("emma", "running");
   const source = queue([importing, emma]);
   const sheet = openSheet(source);
-  expect(lines(sheet.container)).toEqual([
-    "# Now",
-    "import:1:0 running",
-    "emma running",
-  ]);
+  expect(lines(sheet.container)).toEqual(["# Now", "import:1:0 running", "emma running"]);
   expect(sheet.queryByRole("button", { name: "Cancel alice" })).toBeNull();
   expect(sheet.getByRole("button", { name: "Cancel emma" })).toBeTruthy();
   source.publish([{ ...importing, state: "done" }, emma]);
-  expect(lines(sheet.container)).toEqual([
-    "# Now",
-    "import:1:0 done",
-    "emma running",
-  ]);
+  expect(lines(sheet.container)).toEqual(["# Now", "import:1:0 done", "emma running"]);
 });
 
 it("offers Retry for a failed import only where the same file can work", () => {
@@ -281,11 +256,7 @@ describe("arrangeWhileOpen", () => {
   });
 
   it("drops a row you cancelled here and keeps the others in order", () => {
-    const jobs = [
-      job("emma", "running"),
-      job("persuasion", "queued"),
-      job("walden", "queued"),
-    ];
+    const jobs = [job("emma", "running"), job("persuasion", "queued"), job("walden", "queued")];
     const rows = arrangeOnOpen(jobs);
     const next = arrangeWhileOpen(rows, jobs, new Set(["book:persuasion"]));
     expect(next.map((row) => row.job.id)).toEqual(["book:emma", "book:walden"]);

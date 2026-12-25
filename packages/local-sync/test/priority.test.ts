@@ -41,12 +41,7 @@ afterEach(async () => {
 });
 
 let clock = 1_000;
-function change(
-  table: string,
-  id: string,
-  title: string,
-  isDeleted = false,
-): SyncPushChange {
+function change(table: string, id: string, title: string, isDeleted = false): SyncPushChange {
   clock += 1;
   return {
     key: encodeSyncKey(table, id),
@@ -59,14 +54,10 @@ function change(
 
 /** An account moved from elsewhere: 600 notes, then three books (pages of 500). */
 async function seed(server: ReturnType<typeof host>) {
-  const notes = Array.from({ length: 600 }, (_, n) =>
-    change("notes", `n${n}`, `Note ${n}`),
-  );
+  const notes = Array.from({ length: 600 }, (_, n) => change("notes", `n${n}`, `Note ${n}`));
   await server.push(notes.slice(0, 500));
   await server.push(notes.slice(500));
-  await server.push(
-    ["a", "b", "c"].map((id) => change("books", id, `Book ${id}`)),
-  );
+  await server.push(["a", "b", "c"].map((id) => change("books", id, `Book ${id}`)));
 }
 
 /**
@@ -105,8 +96,7 @@ function device(
   const storage: SyncStorage<readonly PreparedRemoteRecord[]> = {
     getPendingChanges: () => dexie.getPendingChanges(),
     prepareRemoteRecords: (records) => dexie.prepareRemoteRecords(records),
-    reconcilePushResults: (sent, prepared) =>
-      dexie.reconcilePushResults(sent, prepared),
+    reconcilePushResults: (sent, prepared) => dexie.reconcilePushResults(sent, prepared),
     async applyRemoteRecords(prepared, deviceId) {
       const result = await dexie.applyRemoteRecords(prepared, deviceId);
       const names = [...new Set(prepared.map((record) => record.tableName))];
@@ -154,10 +144,7 @@ describe("priority restore", () => {
       bootstrapped: false,
     });
     // The full pull applies the notes; the books it sends again are skipped.
-    expect(tablet.commits.slice(1).flatMap((commit) => commit.tables)).toEqual([
-      "notes",
-      "notes",
-    ]);
+    expect(tablet.commits.slice(1).flatMap((commit) => commit.tables)).toEqual(["notes", "notes"]);
     expect(result).toEqual({ pulled: 603, skipped: 0, pushed: 0 });
     expect(tablet.state()).toMatchObject({
       pullCursor: 603,
@@ -181,8 +168,7 @@ describe("priority restore", () => {
 
   it("tells the observer once the priority records are stored, before the full pull commits", async () => {
     const heard: string[] = [];
-    const positions: { priority?: boolean; cursor?: number; head?: number }[] =
-      [];
+    const positions: { priority?: boolean; cursor?: number; head?: number }[] = [];
     const observer = {
       pulled: ({
         records,
@@ -196,11 +182,7 @@ describe("priority restore", () => {
         head?: number;
       }) => {
         positions.push({ priority, cursor, head });
-        heard.push(
-          [
-            ...new Set(records.map((record) => JSON.parse(record.key)[0])),
-          ].join(),
-        );
+        heard.push([...new Set(records.map((record) => JSON.parse(record.key)[0]))].join());
       },
       pushed() {},
       prioritized: () => heard.push("prioritized"),
@@ -211,11 +193,7 @@ describe("priority restore", () => {
     await tablet.client.sync({ observer });
     expect(heard).toEqual(["books", "prioritized", "notes", "notes"]);
     // Each page says where its pull is, so an app can show a restore's share.
-    expect(positions.map((page) => page.priority)).toEqual([
-      true,
-      false,
-      false,
-    ]);
+    expect(positions.map((page) => page.priority)).toEqual([true, false, false]);
     expect(positions.every((page) => page.head === 603)).toBe(true);
     expect(positions.at(-1)?.cursor).toBe(603);
     expect(positions[1]!.cursor!).toBeLessThan(603);
@@ -233,8 +211,7 @@ describe("priority restore", () => {
       const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = new URL(String(input));
         if (!url.searchParams.has("prefix")) return server.fetch(url, init);
-        if (answer === "refuse")
-          return new Response('{"success":false}', { status: 400 });
+        if (answer === "refuse") return new Response('{"success":false}', { status: 400 });
         url.searchParams.delete("prefix");
         return server.fetch(url, init);
       };
@@ -375,10 +352,7 @@ describe("priority restore", () => {
       pushed: 0,
     });
     expect(refused).toHaveLength(1);
-    expect(tablet.commits.map((commit) => commit.tables)).toEqual([
-      ["notes"],
-      ["notes", "books"],
-    ]);
+    expect(tablet.commits.map((commit) => commit.tables)).toEqual([["notes"], ["notes", "books"]]);
     expect(tablet.state()).toMatchObject({
       pullCursor: 603,
       bootstrapped: true,
@@ -391,8 +365,7 @@ describe("priority restore", () => {
     const signOut = new AbortController();
     const tablet = device(server, {
       signal: signOut.signal,
-      onCommit: () =>
-        signOut.abort(new DOMException("Signed out", "AbortError")),
+      onCommit: () => signOut.abort(new DOMException("Signed out", "AbortError")),
     });
     await expect(tablet.client.sync()).rejects.toThrow("Signed out");
     expect(tablet.commits.map((commit) => commit.tables)).toEqual([["books"]]);
@@ -441,9 +414,7 @@ describe("priority restore", () => {
       });
       await tablet.db._sync_outbox.put(edit);
       const result = await tablet.client.sync();
-      expect((await tablet.db.books.get("a"))?.title).toBe(
-        "Book a, edited here",
-      );
+      expect((await tablet.db.books.get("a"))?.title).toBe("Book a, edited here");
       // Not knowing which book was kept, the full pull applies b and c again.
       expect(result).toEqual({
         pulled: unnamedKeptLocal ? 604 : 602,
@@ -457,9 +428,7 @@ describe("priority restore", () => {
         .flatMap((commit) => commit.keys)
         .filter((key) => key.startsWith(syncTablePrefix("books")));
       expect(fullBooks).toEqual(
-        (unnamedKeptLocal ? ["a", "b", "c"] : ["a"]).map((id) =>
-          encodeSyncKey("books", id),
-        ),
+        (unnamedKeptLocal ? ["a", "b", "c"] : ["a"]).map((id) => encodeSyncKey("books", id)),
       );
     }
   });
@@ -479,10 +448,7 @@ describe("priority restore", () => {
       skipped: 0,
       pushed: 0,
     });
-    expect(tablet.commits.map((commit) => commit.tables)).toEqual([
-      ["notes"],
-      ["notes", "books"],
-    ]);
+    expect(tablet.commits.map((commit) => commit.tables)).toEqual([["notes"], ["notes", "books"]]);
     expect(tablet.state()).toMatchObject({
       pullCursor: 603,
       bootstrapped: true,
@@ -547,8 +513,7 @@ describe("priority restore", () => {
         reconcilePushResults: async () => 0,
         async applyRemoteRecords(records) {
           if (records.some((r) => r.key === book.key)) await slowCommit;
-          for (const r of records)
-            stored.set(r.key, (stored.get(r.key) ?? 0) + 1);
+          for (const r of records) stored.set(r.key, (stored.get(r.key) ?? 0) + 1);
           return { applied: records.length, skipped: 0, keptLocal: [] };
         },
       },

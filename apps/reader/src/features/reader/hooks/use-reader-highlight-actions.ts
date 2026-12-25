@@ -10,9 +10,7 @@ export interface ReaderHighlightActions {
  * Keeps highlight data mutations out of UI interaction hooks. Consumers can
  * depend on a narrow action surface instead of importing React Query directly.
  */
-export function useReaderHighlightActions(
-  bookId?: string,
-): ReaderHighlightActions {
+export function useReaderHighlightActions(bookId?: string): ReaderHighlightActions {
   const addHighlightMutation = useAddHighlightMutation(bookId);
 
   const createHighlight = useCallback(

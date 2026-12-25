@@ -15,8 +15,7 @@ const EMPTY_TOC: TOCItem[] = [];
 
 /** The first page a spread shows. */
 function leadingPage(spread: ResolvedSpread | null): ResolvedLeafPage | null {
-  for (const slot of spread?.slots ?? [])
-    if (slot.kind === "page") return slot.page;
+  for (const slot of spread?.slots ?? []) if (slot.kind === "page") return slot.page;
   return null;
 }
 
@@ -107,10 +106,7 @@ export function useReaderBookSearch({
     spread: state.pagination.spread,
     spreadWindow: state.pagination.spreadWindow,
     results: search.state.results,
-    activeId:
-      activeIndex === null
-        ? null
-        : (search.state.results[activeIndex]?.id ?? null),
+    activeId: activeIndex === null ? null : (search.state.results[activeIndex]?.id ?? null),
     getCanonicalText: resources.chapterAccess.getCanonicalText,
   });
   const [focusRequest, setFocusRequest] = useState(0);
@@ -130,14 +126,7 @@ export function useReaderBookSearch({
       ideaStep.current = "done";
       next();
     }
-  }, [
-    displayReady,
-    next,
-    search.state.results.length,
-    search.state.status,
-    idea,
-    setQuery,
-  ]);
+  }, [displayReady, next, search.state.results.length, search.state.status, idea, setQuery]);
 
   // Find next and previous, as in a browser.
   const stepEnabled = displayReady && search.state.results.length > 0;

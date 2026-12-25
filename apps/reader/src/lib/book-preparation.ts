@@ -14,11 +14,7 @@ import {
   type Book,
   type BookStructure,
 } from "@/lib/db";
-import {
-  parseEPUB,
-  readBookStructure,
-  type ParsedEPUB,
-} from "@/lib/epub-parser";
+import { parseEPUB, readBookStructure, type ParsedEPUB } from "@/lib/epub-parser";
 import { files, type IdentifiedFile } from "@/lib/files";
 
 export const BOOK_MATERIALIZATION_RECIPE_VERSION = 1;
@@ -55,10 +51,7 @@ async function assertBookInLibrary(bookId: string): Promise<Book> {
  * Ensure one synchronized Book has all durable local artifacts required to
  * open. The same operation handles an established client and a new download.
  */
-export async function prepareBook(
-  book: Book,
-  sourceBlob?: Blob,
-): Promise<BookPreparationResult> {
+export async function prepareBook(book: Book, sourceBlob?: Blob): Promise<BookPreparationResult> {
   const key = `${book.id}:${book.sourceFileId}`;
   const pending = pendingPreparations.get(key);
   if (pending) return pending;
@@ -81,10 +74,7 @@ export async function prepareNewBook(
   return commitMaterialization(parsedEpub.book, parsedEpub, source);
 }
 
-async function prepareBookOnce(
-  book: Book,
-  sourceBlob?: Blob,
-): Promise<BookPreparationResult> {
+async function prepareBookOnce(book: Book, sourceBlob?: Blob): Promise<BookPreparationResult> {
   const [marker, structure] = await Promise.all([
     getBookMaterialization(book.id),
     getBookStructure(book.id),
@@ -125,9 +115,7 @@ async function prepareBookOnce(
     !getRuntimeOnline() &&
     !(await files.hasLocal(book.sourceFileId))
   ) {
-    throw new Error(
-      "Connect to the internet to download this book, then try again.",
-    );
+    throw new Error("Connect to the internet to download this book, then try again.");
   }
 
   const epubBlob = sourceBlob ?? (await files.get(book.sourceFileId));
@@ -168,31 +156,27 @@ async function commitMaterialization(
   const stored = [source, cover.file].filter((file) => file !== null);
   // Files are locked only when this commit stores one: covers read them.
   const fileTables = stored.length ? [db.files, db.fileUploadOperations] : [];
-  await db.transaction(
-    "rw",
-    [...fileTables, ...bookMaterializationTables()],
-    async () => {
-      // The book can be removed or rated while its EPUB downloads.
-      if (!source) {
-        const current = await assertBookInLibrary(book.id);
-        preparedBook.rating = current.rating;
-      }
-      // Another tab may have added the same file since the caller looked.
-      const existing = source && (await getBookBySourceFileId(source.id));
-      if (existing)
-        throw new DuplicateBookError(
-          "A book with this file already exists in your library",
-          existing,
-        );
-      for (const file of stored) await files.store(file);
-      await replaceBookMaterialization({
-        book: preparedBook,
-        bookFiles: parsedEpub.files,
-        recipeVersion: BOOK_MATERIALIZATION_RECIPE_VERSION,
-        writeBook,
-      });
-    },
-  );
+  await db.transaction("rw", [...fileTables, ...bookMaterializationTables()], async () => {
+    // The book can be removed or rated while its EPUB downloads.
+    if (!source) {
+      const current = await assertBookInLibrary(book.id);
+      preparedBook.rating = current.rating;
+    }
+    // Another tab may have added the same file since the caller looked.
+    const existing = source && (await getBookBySourceFileId(source.id));
+    if (existing)
+      throw new DuplicateBookError(
+        "A book with this file already exists in your library",
+        existing,
+      );
+    for (const file of stored) await files.store(file);
+    await replaceBookMaterialization({
+      book: preparedBook,
+      bookFiles: parsedEpub.files,
+      recipeVersion: BOOK_MATERIALIZATION_RECIPE_VERSION,
+      writeBook,
+    });
+  });
 
   return {
     book: preparedBook,
@@ -221,8 +205,7 @@ async function prepareCover(
   book: Book,
   sourceCover: Blob | undefined,
 ): Promise<{ ref: Book["cover"]; file: IdentifiedFile | null }> {
-  if (book.cover && book.cover.blurHash !== null)
-    return { ref: book.cover, file: null };
+  if (book.cover && book.cover.blurHash !== null) return { ref: book.cover, file: null };
   if (!sourceCover) return { ref: null, file: null };
 
   let createdCover: Awaited<ReturnType<typeof createBookCover>>;

@@ -6,13 +6,7 @@ import { MEDIUM_DETENT } from "@/features/reader/ReaderDetentSheets";
 import { useFileUrl } from "@/hooks/use-file-url";
 import { describeImportError } from "@/lib/book-import-errors";
 import { cn } from "@/lib/utils";
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   arrivalError,
@@ -68,14 +62,10 @@ function gridPainted(key: string, cancelled: () => boolean): Promise<void> {
   return new Promise((resolve) => {
     const check = () => {
       if (cancelled()) return resolve();
-      const cover = [
-        ...document.querySelectorAll(`[data-arrival-key="${CSS.escape(key)}"]`),
-      ].find(
-        (element) =>
-          !element.closest("[data-arrival-flight], [data-arrival-sheet]"),
+      const cover = [...document.querySelectorAll(`[data-arrival-key="${CSS.escape(key)}"]`)].find(
+        (element) => !element.closest("[data-arrival-flight], [data-arrival-sheet]"),
       );
-      if (cover && arrivalPainted(cover))
-        requestAnimationFrame(() => resolve());
+      if (cover && arrivalPainted(cover)) requestAnimationFrame(() => resolve());
       else if (performance.now() - start > PAINT_WAIT_MS) resolve();
       else requestAnimationFrame(check);
     };
@@ -93,12 +83,7 @@ function gridPainted(key: string, cancelled: () => boolean): Promise<void> {
  * you have. A file that fails says why and what to do: Try again when the
  * same file can work, Choose another file when it cannot.
  */
-export function ArrivalSheet({
-  arrivalKey,
-  onOpenBook,
-  onDone,
-  onChooseFile,
-}: ArrivalSheetProps) {
+export function ArrivalSheet({ arrivalKey, onOpenBook, onDone, onChooseFile }: ArrivalSheetProps) {
   const { records, source } = useArrivalEnvironment();
   const live = useArrival(arrivalKey);
   // The record can leave while the sheet closes; the sheet keeps its words.
@@ -110,7 +95,7 @@ export function ArrivalSheet({
   const coverRef = useRef<HTMLSpanElement>(null);
   const done = useRef(onDone);
   useLayoutEffect(() => {
-  done.current = onDone;
+    done.current = onDone;
   });
 
   // Before the first paint, so the grid never draws the book the sheet shows.
@@ -128,22 +113,15 @@ export function ArrivalSheet({
     source.dismiss(arrivalKey);
   }, [arrivalKey, isDuplicate, records, source]);
 
-  const finish = (after: number) =>
-    window.setTimeout(() => done.current(), after);
+  const finish = (after: number) => window.setTimeout(() => done.current(), after);
 
   const close = () => {
     if (!isOpen) return;
     setOpen(false);
     const from = coverRef.current?.getBoundingClientRect();
-    const place = document.querySelector(
-      `[data-arrival-place="${CSS.escape(arrivalKey)}"]`,
-    );
+    const place = document.querySelector(`[data-arrival-place="${CSS.escape(arrivalKey)}"]`);
     const to = place?.getBoundingClientRect();
-    const inView =
-      to !== undefined &&
-      to.width > 0 &&
-      to.bottom > 0 &&
-      to.top < window.innerHeight;
+    const inView = to !== undefined && to.width > 0 && to.bottom > 0 && to.top < window.innerHeight;
     // A file that failed has no cover to carry; its place shows Try again.
     const carries = arrival?.progress.stage !== "failed";
     if (from && to && inView && carries && !prefersReducedMotion()) {
@@ -262,11 +240,7 @@ function FailedActions({
   const error = arrivalError(arrival);
   if (!describeImportError(error).retry)
     return (
-      <Button
-        size="lg"
-        className={cn(SHEET_BUTTON, "w-full")}
-        onClick={onChooseFile ?? onClose}
-      >
+      <Button size="lg" className={cn(SHEET_BUTTON, "w-full")} onClick={onChooseFile ?? onClose}>
         {onChooseFile ? "Choose another file" : "Close"}
       </Button>
     );
@@ -279,11 +253,7 @@ function FailedActions({
           className={cn(SHEET_BUTTON, "flex-1")}
         />
       )}
-      <Button
-        size="lg"
-        className={cn(SHEET_BUTTON, "flex-1")}
-        onClick={onRetry}
-      >
+      <Button size="lg" className={cn(SHEET_BUTTON, "flex-1")} onClick={onRetry}>
         Try again
       </Button>
     </div>
@@ -296,8 +266,7 @@ function SheetWords({ arrival }: { arrival: Arrival }) {
   const fileTitle = arrival.fileName.replace(/\.epub$/i, "");
   // A failure takes the author's line for what it is, and the detail's
   // for what happened and what to do.
-  const failure =
-    stage === "failed" ? describeImportError(arrivalError(arrival)) : null;
+  const failure = stage === "failed" ? describeImportError(arrivalError(arrival)) : null;
   const detail = failure
     ? `${failure.what} ${failure.next}`
     : (slowStep ??
@@ -333,28 +302,13 @@ function SheetWords({ arrival }: { arrival: Arrival }) {
 }
 
 /** The arriving cover, in ink, then the cover itself. */
-function SheetCover({
-  arrival,
-  className,
-}: {
-  arrival: Arrival;
-  className?: string;
-}) {
+function SheetCover({ arrival, className }: { arrival: Arrival; className?: string }) {
   const url = useCoverUrl(arrival.cover);
   const decoded = useDecoded(url);
   const plain: ReactNode = url ? (
-    <img
-      src={url}
-      alt=""
-      draggable={false}
-      className="size-full object-cover select-none"
-    />
+    <img src={url} alt="" draggable={false} className="size-full object-cover select-none" />
   ) : (
-    <TypeCover
-      title={arrival.title ?? ""}
-      author={arrival.author ?? ""}
-      className="size-full"
-    />
+    <TypeCover title={arrival.title ?? ""} author={arrival.author ?? ""} className="size-full" />
   );
   return (
     <ArrivingCover
@@ -375,18 +329,9 @@ function ExistingCover({ arrival }: { arrival: Arrival }) {
     skip: !arrival.existingCover,
   });
   return url ? (
-    <img
-      src={url}
-      alt=""
-      draggable={false}
-      className="size-full object-cover select-none"
-    />
+    <img src={url} alt="" draggable={false} className="size-full object-cover select-none" />
   ) : (
-    <TypeCover
-      title={arrival.title ?? ""}
-      author={arrival.author ?? ""}
-      className="size-full"
-    />
+    <TypeCover title={arrival.title ?? ""} author={arrival.author ?? ""} className="size-full" />
   );
 }
 
@@ -411,11 +356,11 @@ function CoverFlight({
   const ref = useRef<HTMLDivElement>(null);
   const landed = useRef(onLanded);
   useLayoutEffect(() => {
-  landed.current = onLanded;
+    landed.current = onLanded;
   });
   const finished = useRef(onDone);
   useLayoutEffect(() => {
-  finished.current = onDone;
+    finished.current = onDone;
   });
   const { from, to } = flight;
 

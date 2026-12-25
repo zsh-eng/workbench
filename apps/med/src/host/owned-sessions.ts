@@ -317,8 +317,8 @@ const startMode = (mode: string | undefined) =>
 /** The modes that an approved plan can continue in, the first by default,
  * as Claude Code offers them after a plan. */
 const planModes = (bypass: boolean) =>
-  ["acceptEdits", "default", "auto", ...(bypass ? [BYPASS] : [])].map(
-    (value) => CLAUDE_MODES.find((mode) => mode.value === value)!,
+  ["acceptEdits", "default", "auto", ...(bypass ? [BYPASS] : [])].map((value) =>
+    CLAUDE_MODES.find((mode) => mode.value === value)!,
   );
 const questionsSchema = z.array(ownedQuestionSchema).min(1).max(8);
 
@@ -3277,7 +3277,7 @@ export class OwnedSessions {
     }
     // The page shows each session as its log left it, not as it was first.
     await Promise.race([
-      Promise.all(runners.map((runner) => runner.attached).filter(p=>p!==undefined)),
+      Promise.all(runners.map((runner) => runner.attached).filter((p) => p !== undefined)),
       new Promise((done) => setTimeout(done, ATTACH_MS)),
     ]);
   }

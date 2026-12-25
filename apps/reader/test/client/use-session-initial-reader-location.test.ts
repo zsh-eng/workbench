@@ -3,10 +3,7 @@ import type { ReadingCheckpoint } from "@/lib/db";
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-function checkpoint(
-  currentSpineIndex: number,
-  scrollProgress: number,
-): ReadingCheckpoint {
+function checkpoint(currentSpineIndex: number, scrollProgress: number): ReadingCheckpoint {
   return {
     id: "resume:device-1:book-1",
     bookId: "book-1",

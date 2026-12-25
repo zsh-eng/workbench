@@ -75,10 +75,7 @@ function generator(seed: number) {
 
 function words(random: () => number, min: number, max: number): string {
   const count = min + Math.floor(random() * (max - min + 1));
-  return Array.from(
-    { length: count },
-    () => WORDS[Math.floor(random() * WORDS.length)],
-  ).join(" ");
+  return Array.from({ length: count }, () => WORDS[Math.floor(random() * WORDS.length)]).join(" ");
 }
 
 function cellText(random: () => number, column: number): string {
@@ -112,8 +109,7 @@ export function syntheticTable(index: number): string {
   const body = Array.from({ length: rows - 1 }, () => {
     const cells = Array.from(
       { length: columns },
-      (_, column) =>
-        `<td class="border"><p class="tab-para">${cellText(random, column)}</p></td>`,
+      (_, column) => `<td class="border"><p class="tab-para">${cellText(random, column)}</p></td>`,
     ).join("\n");
     return `<tr>\n${cells}\n</tr>`;
   }).join("\n");
@@ -140,9 +136,7 @@ ${body}
  */
 export function withSyntheticTables(xhtml: string, count: number): string {
   if (count <= 0) return xhtml;
-  const ends = [...xhtml.matchAll(/<\/p>/g)].map(
-    (match) => match.index! + match[0].length,
-  );
+  const ends = [...xhtml.matchAll(/<\/p>/g)].map((match) => match.index! + match[0].length);
   if (ends.length === 0) throw new Error("No paragraphs to place tables after");
   const at = new Map<number, number[]>();
   for (let table = 0; table < count; table++) {

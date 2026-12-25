@@ -36,14 +36,7 @@ export function LibraryCover({ bookId }: { bookId: string }) {
   const books = useMemo(() => (book ? [book] : []), [book]);
   const { coverUrls } = useLibraryCoverUrls(books);
   if (!book) return null;
-  return (
-    <BookCover
-      book={book}
-      coverUrl={coverUrls.get(book.id)}
-      compact
-      className="size-full"
-    />
-  );
+  return <BookCover book={book} coverUrl={coverUrls.get(book.id)} compact className="size-full" />;
 }
 
 /**
@@ -103,13 +96,8 @@ export function JobLine({ job, line }: { job: Job; line: string }) {
   // What went wrong, in the words the file's place in the Library uses.
   if (job.state === "failed")
     return (
-      <>
-        {arrival?.error
-          ? describeImportError(arrival.error).title
-          : "Couldn’t add this file"}
-      </>
+      <>{arrival?.error ? describeImportError(arrival.error).title : "Couldn’t add this file"}</>
     );
-  if (job.state === "done")
-    return <>{duplicate ? "Already in your library" : "In your library"}</>;
+  if (job.state === "done") return <>{duplicate ? "Already in your library" : "In your library"}</>;
   return <>{line}</>;
 }

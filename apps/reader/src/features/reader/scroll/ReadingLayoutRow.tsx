@@ -1,7 +1,4 @@
-import {
-  InkChoices,
-  SettingsRow,
-} from "@/components/appearance/settings-layout";
+import { InkChoices, SettingsRow } from "@/components/appearance/settings-layout";
 import { BookOpen, ScrollText } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ReadingMode } from "./reading-mode-preference";

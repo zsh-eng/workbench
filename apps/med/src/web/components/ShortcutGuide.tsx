@@ -233,7 +233,7 @@ export function ShortcutGuide({
                     <p {...stylex.props(styles.groupDescription)}>{section.description}</p>
                   )}
                   {section.entries.map((entry, offset) => {
-                    const index = rows.findIndex(row=>row.section===section)+offset;
+                    const index = rows.findIndex((row) => row.section === section) + offset;
                     const command = commandFor(entry);
                     const runnable = !!command && !command.disabled;
                     return (

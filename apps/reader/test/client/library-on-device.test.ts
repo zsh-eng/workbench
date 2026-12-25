@@ -19,10 +19,7 @@ const world = vi.hoisted(() => {
     finish(fileId: string, jobId: string) {
       here.add(fileId);
       snapshot = {
-        jobs: [
-          ...snapshot.jobs,
-          { kind: "book-download", state: "done", id: jobId },
-        ],
+        jobs: [...snapshot.jobs, { kind: "book-download", state: "done", id: jobId }],
       };
       listeners.forEach((listener) => listener());
     },
@@ -66,10 +63,9 @@ afterEach(cleanup);
 it("keeps the books it showed while on screen, and takes in a finished download when chosen again", async () => {
   world.here.add("file-emma");
   // As the Library wires them: one read of the device, held by the filter.
-  const view = renderHook(
-    ({ active }) => useOnDeviceFilter(useBooksOnDevice(books), active),
-    { initialProps: { active: true } },
-  );
+  const view = renderHook(({ active }) => useOnDeviceFilter(useBooksOnDevice(books), active), {
+    initialProps: { active: true },
+  });
   await waitFor(() => expect(view.result.current).toEqual(new Set(["emma"])));
 
   // Persuasion finishes downloading while you look: the grid holds.

@@ -136,12 +136,7 @@ export interface TableBlock {
   paragraph?: TextBlock;
 }
 
-export type Block =
-  | TextBlock
-  | ImageBlock
-  | SpacerBlock
-  | PageBreakBlock
-  | TableBlock;
+export type Block = TextBlock | ImageBlock | SpacerBlock | PageBreakBlock | TableBlock;
 
 // ---------------------------------------------------------------------------
 // Stage 2: FontConfig + PreparedBlock types
@@ -446,8 +441,7 @@ export function sliceShowsBlock(slice: PageSlice, blockId: string): boolean {
   if (slice.blockId === blockId) return true;
   if (slice.type !== "table") return false;
   return slice.rows.some(
-    (row) =>
-      !row.repeated && row.cells.some((cell) => cell.slice.blockId === blockId),
+    (row) => !row.repeated && row.cells.some((cell) => cell.slice.blockId === blockId),
   );
 }
 

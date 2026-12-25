@@ -1,7 +1,4 @@
-import type {
-    PaginationChapterDiagnostics,
-    PaginationDiagnostics,
-} from "../shared/types";
+import type { PaginationChapterDiagnostics, PaginationDiagnostics } from "../shared/types";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -108,8 +105,7 @@ export class PaginationTracer {
     }
 
     const readyAtMs = performance.now();
-    const firstVisibleAtMs =
-      this.snapshot.timings.firstVisibleAtMs ?? readyAtMs;
+    const firstVisibleAtMs = this.snapshot.timings.firstVisibleAtMs ?? readyAtMs;
 
     this.snapshot = {
       ...this.snapshot,
@@ -128,18 +124,14 @@ export class PaginationTracer {
   // Diagnostics
   // -------------------------------------------------------------------------
 
-  recordChapterDiagnostics(
-    diagnostics: PaginationChapterDiagnostics | null | undefined,
-  ): void {
+  recordChapterDiagnostics(diagnostics: PaginationChapterDiagnostics | null | undefined): void {
     if (!diagnostics) return;
 
     this.chapterDiagnostics.set(diagnostics.chapterIndex, diagnostics);
     this.publishDiagnostics();
   }
 
-  recordChapterDiagnosticsList(
-    diagnostics: readonly PaginationChapterDiagnostics[],
-  ): void {
+  recordChapterDiagnosticsList(diagnostics: readonly PaginationChapterDiagnostics[]): void {
     for (const diagnostic of diagnostics) {
       this.chapterDiagnostics.set(diagnostic.chapterIndex, diagnostic);
     }
@@ -154,8 +146,7 @@ export class PaginationTracer {
     this.chapterDiagnostics.clear();
 
     const hadDebugState =
-      this.snapshot.diagnostics !== null ||
-      this.snapshot.timings.startedAtMs !== null;
+      this.snapshot.diagnostics !== null || this.snapshot.timings.startedAtMs !== null;
 
     this.snapshot = {
       diagnostics: null,
@@ -190,14 +181,8 @@ export class PaginationTracer {
       (a, b) => a.chapterIndex - b.chapterIndex,
     );
 
-    const blockCount = chapterTimings.reduce(
-      (sum, chapter) => sum + chapter.blockCount,
-      0,
-    );
-    const lineCount = chapterTimings.reduce(
-      (sum, chapter) => sum + chapter.lineCount,
-      0,
-    );
+    const blockCount = chapterTimings.reduce((sum, chapter) => sum + chapter.blockCount, 0);
+    const lineCount = chapterTimings.reduce((sum, chapter) => sum + chapter.lineCount, 0);
     const stage2PrepareMs = chapterTimings.reduce(
       (sum, chapter) => sum + (chapter.stage2PrepareMs ?? 0),
       0,

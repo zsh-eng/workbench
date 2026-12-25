@@ -165,10 +165,7 @@ function parseArgs(args: string[]): CliOptions {
         break;
       case "--cpu-rate":
         options.cpuThrottleRates = [
-          parsePositiveInteger(
-            readOptionValue(args, index, argument),
-            argument,
-          ),
+          parsePositiveInteger(readOptionValue(args, index, argument), argument),
         ];
         index += 1;
         break;
@@ -246,20 +243,14 @@ async function importBook(page: Page, epubPath: string): Promise<string> {
   const fileChooser = await fileChooserPromise;
   await fileChooser.setFiles(epubPath);
 
-  const title = await page
-    .locator("h3[title]")
-    .first()
-    .getAttribute("title", { timeout: 120_000 });
+  const title = await page.locator("h3[title]").first().getAttribute("title", { timeout: 120_000 });
   if (!title) throw new Error("The imported book card did not expose a title.");
   return title;
 }
 
 async function waitForTraceMilestone(
   page: Page,
-  milestone:
-    | "first-spread-frame-painted"
-    | "reader-settled-frame-painted"
-    | "completed",
+  milestone: "first-spread-frame-painted" | "reader-settled-frame-painted" | "completed",
   timeoutMs: number,
 ): Promise<StoredTrace> {
   await page.waitForFunction(
@@ -316,8 +307,7 @@ async function runBenchmark(
       window.__READER_TRACE_CONTEXT__ = {
         mainThreadCpuThrottleRate: rate,
         cpuThrottleScope: "main-thread",
-        runLabel:
-          rate === 1 ? "normal-cpu" : `${rate}x-main-thread-cpu-slowdown`,
+        runLabel: rate === 1 ? "normal-cpu" : `${rate}x-main-thread-cpu-slowdown`,
         workerCpuThrottleRate: 1,
       };
     },
@@ -334,10 +324,7 @@ async function runBenchmark(
     await page.goto(options.url, { waitUntil: "domcontentloaded" });
     const title = await importBook(page, path.resolve(options.epub));
 
-    await page.evaluate(
-      (storageKey) => localStorage.removeItem(storageKey),
-      TRACE_STORAGE_KEY,
-    );
+    await page.evaluate((storageKey) => localStorage.removeItem(storageKey), TRACE_STORAGE_KEY);
     const devtools = await context.newCDPSession(page);
     await devtools.send("Emulation.setCPUThrottlingRate", {
       rate: mainThreadCpuThrottleRate,
@@ -380,11 +367,7 @@ async function runBenchmark(
 
     let completedTrace = firstPaintTrace;
     try {
-      completedTrace = await waitForTraceMilestone(
-        page,
-        "completed",
-        options.completionTimeoutMs,
-      );
+      completedTrace = await waitForTraceMilestone(page, "completed", options.completionTimeoutMs);
     } catch (error) {
       console.warn(
         `Full pagination did not complete at ${mainThreadCpuThrottleRate}x main-thread CPU: ${
@@ -435,11 +418,7 @@ async function main(): Promise<void> {
     try {
       const runs: BenchmarkRun[] = [];
       for (const rate of options.cpuThrottleRates) {
-        for (
-          let repetition = 1;
-          repetition <= options.repetitions;
-          repetition += 1
-        ) {
+        for (let repetition = 1; repetition <= options.repetitions; repetition += 1) {
           console.error(
             `Running reader startup benchmark at ${rate}x main-thread CPU (${repetition}/${options.repetitions})…`,
           );
@@ -459,10 +438,7 @@ async function main(): Promise<void> {
         publisherBookStylingEnabled: options.publisherBookStylingEnabled,
         runs,
       };
-      const reportPath = path.resolve(
-        options.outputDirectory,
-        "reader-startup-benchmark.json",
-      );
+      const reportPath = path.resolve(options.outputDirectory, "reader-startup-benchmark.json");
       await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`);
       console.log(JSON.stringify(report, null, 2));
     } finally {

@@ -23,14 +23,10 @@ interface SideMargins {
 }
 
 function textLength(block: TextBlock): number {
-  return block.runs.reduce(
-    (total, run) => total + run.text.replace(/\s+/g, " ").trim().length,
-    0,
-  );
+  return block.runs.reduce((total, run) => total + run.text.replace(/\s+/g, " ").trim().length, 0);
 }
 
-const round = (value: number | undefined) =>
-  Math.round((value ?? 0) * 10_000) / 10_000;
+const round = (value: number | undefined) => Math.round((value ?? 0) * 10_000) / 10_000;
 
 function lengthKey(length: PublisherLength | undefined): string {
   return `${round(length?.em)}:${round(length?.percent)}`;
@@ -41,9 +37,7 @@ function isZero(length: PublisherLength | undefined): boolean {
 }
 
 /** The side margins most of the chapter's body paragraphs share, if any. */
-export function inferPublisherPageMargin(
-  blocks: readonly Block[],
-): SideMargins | undefined {
+export function inferPublisherPageMargin(blocks: readonly Block[]): SideMargins | undefined {
   const buckets = new Map<string, { margins: SideMargins; chars: number }>();
   let totalChars = 0;
 

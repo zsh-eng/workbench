@@ -38,9 +38,7 @@ function glyphLabel(kind: GlyphKind, jobs: readonly Job[]): string {
   if (kind === "attention") return "Activity: something needs you";
   if (kind === "done") return "Activity: done";
   if (kind === "update") return "Activity: an update is ready";
-  const active = jobs.filter(
-    (job) => job.state !== "done" && job.state !== "failed",
-  );
+  const active = jobs.filter((job) => job.state !== "done" && job.state !== "failed");
   const downloads = active.filter((job) => job.kind === "book-download");
   const imports = active.filter((job) => job.kind === "book-import");
   const others = active.length - downloads.length - imports.length;
@@ -73,21 +71,11 @@ export function ActivityGlyph({
   const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const chip = update.status === "ready" || update.status === "applying";
-  const shown = summary.shown.filter((job) =>
-    forGlyph(job, chip && !includeUpdate),
-  );
-  const updateWaits = shown.some(
-    (job) => job.kind === "app-update" && job.state === "waiting",
-  );
-  const work = shown.filter(
-    (job) => job.kind !== "app-update" || job.state !== "waiting",
-  );
-  const active = work.filter(
-    (job) => job.state !== "done" && job.state !== "failed",
-  );
-  const kind: GlyphKind | null = shown.some(
-    (job) => job.state === "failed" || job.attention,
-  )
+  const shown = summary.shown.filter((job) => forGlyph(job, chip && !includeUpdate));
+  const updateWaits = shown.some((job) => job.kind === "app-update" && job.state === "waiting");
+  const work = shown.filter((job) => job.kind !== "app-update" || job.state !== "waiting");
+  const active = work.filter((job) => job.state !== "done" && job.state !== "failed");
+  const kind: GlyphKind | null = shown.some((job) => job.state === "failed" || job.attention)
     ? "attention"
     : active.some((job) => job.state !== "waiting")
       ? "progress"
@@ -104,10 +92,7 @@ export function ActivityGlyph({
 
   const mark =
     kind === "attention" ? (
-      <CircleAlert
-        className="size-[18px] text-[oklch(0.62_0.16_55)]"
-        strokeWidth={1.8}
-      />
+      <CircleAlert className="size-[18px] text-[oklch(0.62_0.16_55)]" strokeWidth={1.8} />
     ) : kind === "waiting" ? (
       <CloudOff className="size-[18px]" strokeWidth={1.7} />
     ) : kind === "done" ? (
@@ -177,9 +162,7 @@ export function ActivityGlyph({
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={6} className="z-50">
           <Popover.Popup className="w-[340px] origin-(--transform-origin) rounded-2xl border bg-popover p-3 text-popover-foreground shadow-md transition-[opacity,transform] duration-150 ease-out outline-none data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0 motion-reduce:transition-none">
-            <Popover.Title className="mb-2 px-1 text-[13px] font-medium">
-              Activity
-            </Popover.Title>
+            <Popover.Title className="mb-2 px-1 text-[13px] font-medium">Activity</Popover.Title>
             <ActivitySheetBody />
           </Popover.Popup>
         </Popover.Positioner>

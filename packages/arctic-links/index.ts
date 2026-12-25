@@ -11,12 +11,7 @@ import {
   savedLibrary,
   toSwift,
 } from "./links";
-import {
-  PREVIEW_FIELDS,
-  previewFieldProblem,
-  withPreview,
-  type LinkPreview,
-} from "./preview";
+import { PREVIEW_FIELDS, previewFieldProblem, withPreview, type LinkPreview } from "./preview";
 
 export * from "./links";
 export * from "./media";
@@ -51,9 +46,7 @@ const savedDate = (value: unknown, nowMs: number): value is number =>
   value <= toSwift(nowMs) + 86_400;
 
 const blank = (value: unknown) =>
-  value === undefined ||
-  value === null ||
-  (typeof value === "string" && value.trim() === "");
+  value === undefined || value === null || (typeof value === "string" && value.trim() === "");
 
 /**
  * Why a push to `arctic` does more than save links and fill their previews,
@@ -85,8 +78,7 @@ export async function linkChangesProblem(
     const match = LINK_KEY.exec(change.key);
     if (!match) return `${change.key} is not a link record`;
     if (change.isDeleted) return `${change.key}: removing is not allowed`;
-    if (change.schemaVersion !== 1)
-      return `${change.key}: the schema version must be 1`;
+    if (change.schemaVersion !== 1) return `${change.key}: the schema version must be 1`;
     const [, family, id] = match as unknown as [string, string, string];
     if (!links.has(id)) links.set(id, new Map());
     links.get(id)!.set(family, change);
@@ -103,11 +95,7 @@ export async function linkChangesProblem(
       if (inLibrary) return `${id} is already in the library`;
       const article = object(families.get("article")!.value);
       const url = article?.url;
-      if (
-        typeof url !== "string" ||
-        canonicalURL(url) !== url ||
-        (await articleId(url)) !== id
-      )
+      if (typeof url !== "string" || canonicalURL(url) !== url || (await articleId(url)) !== id)
         return `article/${id}: the URL must be the canonical URL of this id`;
       const title = article!.title;
       if (
@@ -117,30 +105,24 @@ export async function linkChangesProblem(
       )
         return `article/${id}: the title must be well-formed text of at most ${MAX_TITLE_LENGTH} characters`;
       const savedAt = object(families.get("library")!.value)?.savedAt;
-      if (!savedDate(savedAt, nowMs))
-        return `library/${id}: savedAt must be a Swift date`;
+      if (!savedDate(savedAt, nowMs)) return `library/${id}: savedAt must be a Swift date`;
       for (const record of newLinkRecords(url, id, { title, savedAt }))
         if (families.get(record.key.split("/")[0]!)!.value !== record.value)
           return `${record.key} is not a new link in the phone's format`;
     } else if (shape === "library") {
-      if (!inLibrary)
-        return `library/${id}: this article is not in the library`;
-      if (object(library!.value)?.saved !== false)
-        return `library/${id} is already saved`;
+      if (!inLibrary) return `library/${id}: this article is not in the library`;
+      if (object(library!.value)?.saved !== false) return `library/${id} is already saved`;
       const value = families.get("library")!.value;
       const savedAt = object(value)?.savedAt;
-      if (!savedDate(savedAt, nowMs))
-        return `library/${id}: savedAt must be a Swift date`;
+      if (!savedDate(savedAt, nowMs)) return `library/${id}: savedAt must be a Swift date`;
       if (value !== savedLibrary(library!.value, savedAt))
         return `library/${id}: a restore changes only saved, archived and savedAt of the stored record, which may have changed since it was read`;
     } else if (shape === "article") {
-      if (!inLibrary)
-        return `article/${id}: this article is not in the library`;
+      if (!inLibrary) return `article/${id}: this article is not in the library`;
       const stored = live("article")!.value;
       const before = object(stored);
       const after = object(families.get("article")!.value);
-      if (!before || !after)
-        return `article/${id}: the record must be a JSON object`;
+      if (!before || !after) return `article/${id}: the record must be a JSON object`;
       // The fields this change fills: empty in the stored record, set here.
       const filled: LinkPreview = {};
       for (const field of PREVIEW_FIELDS) {

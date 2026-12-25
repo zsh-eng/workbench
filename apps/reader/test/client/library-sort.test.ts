@@ -1,7 +1,4 @@
-import {
-  compareBooksByDateAddedDesc,
-  compareBooksByLastReadDesc,
-} from "@/lib/library-sort";
+import { compareBooksByDateAddedDesc, compareBooksByLastReadDesc } from "@/lib/library-sort";
 import type { Book } from "@/lib/db";
 import { parseFileId } from "@/lib/files/file-id";
 import { describe, expect, it } from "vite-plus/test";
@@ -36,14 +33,8 @@ describe("compareBooksByDateAddedDesc", () => {
     const a = makeBook("a", 100);
     const b = makeBook("b", 100);
 
-    expect([a, b].sort(compareBooksByDateAddedDesc).map((x) => x.id)).toEqual([
-      "a",
-      "b",
-    ]);
-    expect([b, a].sort(compareBooksByDateAddedDesc).map((x) => x.id)).toEqual([
-      "a",
-      "b",
-    ]);
+    expect([a, b].sort(compareBooksByDateAddedDesc).map((x) => x.id)).toEqual(["a", "b"]);
+    expect([b, a].sort(compareBooksByDateAddedDesc).map((x) => x.id)).toEqual(["a", "b"]);
   });
 });
 
@@ -56,9 +47,7 @@ describe("compareBooksByLastReadDesc", () => {
       ["newer", 2000],
     ]);
 
-    const sorted = [older, newer].sort(
-      compareBooksByLastReadDesc(lastReadByBook),
-    );
+    const sorted = [older, newer].sort(compareBooksByLastReadDesc(lastReadByBook));
     expect(sorted.map((b) => b.id)).toEqual(["newer", "older"]);
   });
 
@@ -71,11 +60,7 @@ describe("compareBooksByLastReadDesc", () => {
     const sorted = [neverReadNew, read, neverReadOld].sort(
       compareBooksByLastReadDesc(lastReadByBook),
     );
-    expect(sorted.map((b) => b.id)).toEqual([
-      "read",
-      "never-read-new",
-      "never-read-old",
-    ]);
+    expect(sorted.map((b) => b.id)).toEqual(["read", "never-read-new", "never-read-old"]);
   });
 
   it("falls back to date added when last-read timestamps tie", () => {

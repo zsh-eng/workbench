@@ -7,10 +7,7 @@ interface CircularBookCoverProps {
 }
 
 /** Shared circular treatment for book-focused mobile surfaces. */
-export function CircularBookCover({
-  coverUrl,
-  className,
-}: CircularBookCoverProps) {
+export function CircularBookCover({ coverUrl, className }: CircularBookCoverProps) {
   return (
     <span
       className={cn(
@@ -27,10 +24,7 @@ export function CircularBookCover({
           className="image-outline pointer-events-none size-full select-none object-cover"
         />
       ) : (
-        <BookOpenText
-          className="size-7 text-muted-foreground/60"
-          aria-hidden="true"
-        />
+        <BookOpenText className="size-7 text-muted-foreground/60" aria-hidden="true" />
       )}
     </span>
   );

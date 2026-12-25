@@ -3,18 +3,8 @@ import { Check, PenLine, Plus, Trash2 } from "lucide-react";
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { HIGHLIGHT_COLORS } from "@/lib/highlight-constants";
 import { cn } from "@/lib/utils";
-import {
-  FauxKeyboard,
-  KEYBOARD_HEIGHT,
-  useLabScreen,
-  useSampleSelection,
-} from "../frames";
-import {
-  CURRENT_CHAPTER,
-  CURRENT_PAGE,
-  PARAGRAPHS,
-  seedNotes,
-} from "../lab-content";
+import { FauxKeyboard, KEYBOARD_HEIGHT, useLabScreen, useSampleSelection } from "../frames";
+import { CURRENT_CHAPTER, CURRENT_PAGE, PARAGRAPHS, seedNotes } from "../lab-content";
 import {
   clockTime,
   colorVar,
@@ -31,9 +21,7 @@ import {
 import { LabPage, type PageMark } from "../LabPage";
 import { Kbd, LabToast, ReaderSurface, SelectionPill, Swatch } from "../lab-ui";
 
-type Focus =
-  | { kind: "new"; selection: LabSelection }
-  | { kind: "existing"; id: string };
+type Focus = { kind: "new"; selection: LabSelection } | { kind: "existing"; id: string };
 
 /**
  * Interleaf: the page parts below a passage and the note is written inside
@@ -60,13 +48,8 @@ export function Interleaf() {
   const pageNotes = notes.filter((note) => note.range);
   const ordered = [...pageNotes]
     .filter((note) => note.text || drafts[note.id] !== undefined)
-    .sort(
-      (a, b) =>
-        a.range!.paragraph - b.range!.paragraph ||
-        a.range!.start - b.range!.start,
-    );
-  const footnote = (id: string) =>
-    ordered.findIndex((note) => note.id === id) + 1;
+    .sort((a, b) => a.range!.paragraph - b.range!.paragraph || a.range!.start - b.range!.start);
+  const footnote = (id: string) => ordered.findIndex((note) => note.id === id) + 1;
 
   const marks: PageMark[] = pageNotes
     .filter((note) => note.range!.end > note.range!.start)
@@ -82,9 +65,7 @@ export function Interleaf() {
   const focusId = focus?.kind === "new" ? "pending" : (focus?.id ?? null);
   const geometry = useMarkGeometry(screen, focusId, focus);
   const focusedNote =
-    focus?.kind === "existing"
-      ? notes.find((note) => note.id === focus.id)
-      : undefined;
+    focus?.kind === "existing" ? notes.find((note) => note.id === focus.id) : undefined;
 
   function closePanel() {
     if (!open) return;
@@ -188,9 +169,7 @@ export function Interleaf() {
     setOpen({ id, mode: drafts[id] !== undefined ? "write" : "read" });
   }
 
-  const openEntry = open
-    ? notes.find((note) => note.id === open.id)
-    : undefined;
+  const openEntry = open ? notes.find((note) => note.id === open.id) : undefined;
   const writing = open?.mode === "write";
 
   return (
@@ -198,8 +177,7 @@ export function Interleaf() {
       className="absolute inset-0"
       onPointerDown={(event) => {
         const target = event.target as HTMLElement;
-        if (target.closest("[data-interleaf],[role=toolbar],mark,sup,button"))
-          return;
+        if (target.closest("[data-interleaf],[role=toolbar],mark,sup,button")) return;
         if (focus) setFocus(null);
         if (open) closePanel();
       }}
@@ -222,8 +200,7 @@ export function Interleaf() {
               onMarkClick={openNote}
               afterMark={(id) => {
                 const note = notes.find((entry) => entry.id === id);
-                if (!note || (!note.text && drafts[id] === undefined))
-                  return null;
+                if (!note || (!note.text && drafts[id] === undefined)) return null;
                 return (
                   <Footnote
                     number={footnote(id)}
@@ -317,9 +294,7 @@ export function Interleaf() {
             onColor={chooseColor}
             onNote={() =>
               writeNote(
-                focus.kind === "existing"
-                  ? (focusedNote?.color ?? "invisible")
-                  : "invisible",
+                focus.kind === "existing" ? (focusedNote?.color ?? "invisible") : "invisible",
               )
             }
           />
@@ -441,9 +416,7 @@ function InterleafPanel({
     const root = screen.current;
     if (!box || !root || !content.current) return;
     const scale = root.getBoundingClientRect().width / root.offsetWidth;
-    const top =
-      (box.getBoundingClientRect().top - root.getBoundingClientRect().top) /
-      scale;
+    const top = (box.getBoundingClientRect().top - root.getBoundingClientRect().top) / scale;
     onMeasure(top + content.current.scrollHeight);
   });
   useLayoutEffect(() => {
@@ -498,13 +471,9 @@ function InterleafPanel({
           style={{ borderColor: accent }}
         >
           <div className="mb-1 flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
-            <span className="font-numeric">
-              {note.text || mode === "read" ? number : "New"}
-            </span>
+            <span className="font-numeric">{note.text || mode === "read" ? number : "New"}</span>
             <span aria-hidden>·</span>
-            <span>
-              {note.quote ? "Between the lines" : "On this paragraph"}
-            </span>
+            <span>{note.quote ? "Between the lines" : "On this paragraph"}</span>
           </div>
           <AnimatePresence mode="popLayout" initial={false}>
             {mode === "write" ? (
@@ -527,10 +496,7 @@ function InterleafPanel({
                       event.preventDefault();
                       onClose();
                     }
-                    if (
-                      event.key === "Enter" &&
-                      (event.metaKey || event.ctrlKey)
-                    ) {
+                    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                       event.preventDefault();
                       onSave();
                     }
@@ -540,21 +506,18 @@ function InterleafPanel({
                 />
                 <div className="mt-2 flex items-center gap-2">
                   {note.quote &&
-                    [
-                      ...HIGHLIGHT_COLORS.map(({ name }) => name),
-                      "invisible" as const,
-                    ].map((color) => (
-                      <Swatch
-                        key={color}
-                        color={color}
-                        size={14}
-                        selected={note.color === color}
-                        label={
-                          color === "invisible" ? "No highlight" : undefined
-                        }
-                        onSelect={() => onColor(color)}
-                      />
-                    ))}
+                    [...HIGHLIGHT_COLORS.map(({ name }) => name), "invisible" as const].map(
+                      (color) => (
+                        <Swatch
+                          key={color}
+                          color={color}
+                          size={14}
+                          selected={note.color === color}
+                          label={color === "invisible" ? "No highlight" : undefined}
+                          onSelect={() => onColor(color)}
+                        />
+                      ),
+                    )}
                   <span className="ml-auto hidden items-center gap-1 text-[10.5px] text-muted-foreground sm:flex [[data-lab-screen]_&]:flex">
                     <Kbd>esc</Kbd> keeps draft
                   </span>

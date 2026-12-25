@@ -55,9 +55,7 @@ describe("buildReadingSessionsOverview", () => {
     expect(overview.activeDays).toBe(2);
     expect(overview.averageSessionMs).toBe(HOUR * 0.75);
     expect(overview.timeBuckets).toHaveLength(30);
-    expect(
-      overview.timeBuckets.reduce((sum, item) => sum + item.activeMs, 0),
-    ).toBe(HOUR * 1.5);
+    expect(overview.timeBuckets.reduce((sum, item) => sum + item.activeMs, 0)).toBe(HOUR * 1.5);
   });
 
   it("orders books by reading time and sessions by recency", () => {
@@ -73,10 +71,7 @@ describe("buildReadingSessionsOverview", () => {
       now: NOW,
     });
 
-    expect(overview.bookSummaries.map((book) => book.bookId)).toEqual([
-      "book-a",
-      "book-b",
-    ]);
+    expect(overview.bookSummaries.map((book) => book.bookId)).toEqual(["book-a", "book-b"]);
     expect(overview.bookSummaries[0]).toMatchObject({
       activeMs: HOUR * 3,
       sessionCount: 2,
@@ -133,9 +128,7 @@ describe("buildReadingSessionsOverview", () => {
 
     expect(overview.totalActiveMs).toBe(HOUR);
     expect(overview.timeBuckets).toHaveLength(31);
-    expect(overview.bookSummaries.map((book) => book.bookId)).toEqual([
-      "book-a",
-    ]);
+    expect(overview.bookSummaries.map((book) => book.bookId)).toEqual(["book-a"]);
   });
 
   it("shows the same visits in the calendar year totals and Recent", () => {
@@ -178,9 +171,7 @@ describe("buildReadingSessionsOverview", () => {
       now: NOW,
     });
 
-    expect(overview.recentSessions.map((item) => item.id)).toEqual([
-      "five-minutes",
-    ]);
+    expect(overview.recentSessions.map((item) => item.id)).toEqual(["five-minutes"]);
   });
 
   it("keeps a return after midnight with its visit and excludes isolated opens everywhere", () => {
@@ -203,9 +194,7 @@ describe("buildReadingSessionsOverview", () => {
     });
     expect(july.firstRecordedAt).toBe(midnight - HOUR);
     expect(july.totalActiveMs).toBe(HOUR + 5_000);
-    expect(july.recentSessions).toMatchObject([
-      { id: "july", activeMs: HOUR + 5_000 },
-    ]);
+    expect(july.recentSessions).toMatchObject([{ id: "july", activeMs: HOUR + 5_000 }]);
     const august = buildReadingSessionsOverview({
       ...options,
       range: { kind: "calendar-month", year: 2026, month: 7 },
@@ -295,9 +284,10 @@ describe("getRecordedReadingTimeSummary", () => {
       todayMs: HOUR,
       totalMs: HOUR,
     });
-    expect(
-      getRecordedReadingTimeSummary(records, new Date(2026, 7, 17).getTime()),
-    ).toEqual({ todayMs: 0, totalMs: HOUR });
+    expect(getRecordedReadingTimeSummary(records, new Date(2026, 7, 17).getTime())).toEqual({
+      todayMs: 0,
+      totalMs: HOUR,
+    });
     expect(getRecordedReadingTimeSummary([], NOW)).toEqual({
       todayMs: 0,
       totalMs: 0,

@@ -1,9 +1,5 @@
 import type { Page } from "@playwright/test";
-import {
-  nextSpread,
-  selectPassage,
-  waitForReaderReady,
-} from "../helpers/fixtures";
+import { nextSpread, selectPassage, waitForReaderReady } from "../helpers/fixtures";
 
 /**
  * agent-kit `--steps` for a phone Reader with the sample book: selects a
@@ -11,11 +7,7 @@ import {
  * with no release, as a selection handle or a key can, and taps Highlight
  * straight away. The clip shows which passage the highlight takes.
  */
-export default async function changeSelectionAndHighlight({
-  page,
-}: {
-  page: Page;
-}) {
+export default async function changeSelectionAndHighlight({ page }: { page: Page }) {
   await waitForReaderReady(page);
   for (let turn = 0; turn < 8; turn++) await nextSpread(page);
   const yellow = page.getByRole("button", { name: "Highlight with yellow" });

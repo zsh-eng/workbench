@@ -50,9 +50,7 @@ export function createSearchHandler(
       return Array.from({ length: count }, (_, chapterIndex) => ({
         chapterIndex,
       }));
-    const order: SearchPart[] = [
-      { chapterIndex: from.chapterIndex, range: { from: from.offset } },
-    ];
+    const order: SearchPart[] = [{ chapterIndex: from.chapterIndex, range: { from: from.offset } }];
     for (let step = 1; step < count; step++)
       order.push({ chapterIndex: (from.chapterIndex + step) % count });
     if (from.offset > 0)
@@ -87,12 +85,7 @@ export function createSearchHandler(
       post({ type: "folded", bookKey, chapters: foldedChapters, ms: foldMs });
   }
 
-  async function runSearch(
-    searchId: number,
-    query: string,
-    limit: number,
-    from?: SearchStart,
-  ) {
+  async function runSearch(searchId: number, query: string, limit: number, from?: SearchStart) {
     const startedAt = performance.now();
     const foldedQuery = foldQuery(query);
     let firstMatchMs: number | null = null;
@@ -124,9 +117,7 @@ export function createSearchHandler(
         if (firstPart) missingChapters++;
         continue;
       }
-      const matches = foldedQuery
-        ? chapter.search(foldedQuery, limit - totalMatches, range)
-        : [];
+      const matches = foldedQuery ? chapter.search(foldedQuery, limit - totalMatches, range) : [];
       if (matches.length) {
         firstMatchMs ??= performance.now() - startedAt;
         totalMatches += matches.length;
@@ -178,12 +169,7 @@ export function createSearchHandler(
         return;
       case "search":
         activeSearchId = request.searchId;
-        void runSearch(
-          request.searchId,
-          request.query,
-          request.limit,
-          request.from,
-        );
+        void runSearch(request.searchId, request.query, request.limit, request.from);
         return;
       case "cancel":
         if (request.searchId === activeSearchId) activeSearchId = 0;

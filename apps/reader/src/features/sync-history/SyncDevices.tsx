@@ -23,16 +23,10 @@ export function SyncDevices() {
   const sent = history.groups.find((group) => group.direction === "sent");
   const rows: DeviceRow[] = names.devices.map((device) => ({
     id: device.clientId,
-    name:
-      device.clientId === names.localId
-        ? "This device"
-        : device.label || "Another device",
+    name: device.clientId === names.localId ? "This device" : device.label || "Another device",
     deviceType: device.deviceType,
     lastActiveAt: device.lastActiveAt,
-    last:
-      device.clientId === names.localId
-        ? sent
-        : history.lastFrom.get(device.clientId),
+    last: device.clientId === names.localId ? sent : history.lastFrom.get(device.clientId),
   }));
   // Devices this one has heard from that the server no longer lists.
   for (const [deviceId, group] of history.lastFrom)
@@ -56,8 +50,7 @@ export function SyncDevices() {
         Syncing devices
       </h2>
       <p className="mb-3 ml-1 text-xs text-muted-foreground">
-        Debug. Each device's latest changes that reached this one, from this
-        device's sync history.
+        Debug. Each device's latest changes that reached this one, from this device's sync history.
       </p>
       {!history.loaded ? (
         <p className="ml-1 text-sm text-muted-foreground">Reading…</p>
@@ -68,19 +61,13 @@ export function SyncDevices() {
       ) : (
         <ul className="divide-y divide-border rounded-3xl bg-muted px-2 py-2">
           {rows.map((row) => (
-            <li
-              key={row.id}
-              className="flex items-start gap-4 p-4"
-              data-sync-device={row.id}
-            >
+            <li key={row.id} className="flex items-start gap-4 p-4" data-sync-device={row.id}>
               <span className="mt-0.5 grid size-10 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground">
                 <DeviceIcon type={row.deviceType} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-2">
-                  <span className="truncate text-sm font-medium text-foreground">
-                    {row.name}
-                  </span>
+                  <span className="truncate text-sm font-medium text-foreground">{row.name}</span>
                   {row.lastActiveAt && (
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {formatDistanceToNow(new Date(row.lastActiveAt), {

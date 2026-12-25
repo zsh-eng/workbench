@@ -6,18 +6,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo } from "react";
 
 /** Rebuild missing artifacts only for source EPUBs already on this device. */
-export function useLocalBookPreparationRepair(
-  books: readonly Book[],
-  enabled: boolean,
-): void {
+export function useLocalBookPreparationRepair(books: readonly Book[], enabled: boolean): void {
   const queryClient = useQueryClient();
   const repairKey = useMemo(
     () =>
       books
-        .map(
-          (book) =>
-            `${book.id}:${book.sourceFileId}:${book.cover?.blurHash ?? "none"}`,
-        )
+        .map((book) => `${book.id}:${book.sourceFileId}:${book.cover?.blurHash ?? "none"}`)
         .join("|"),
     [books],
   );
@@ -26,13 +20,11 @@ export function useLocalBookPreparationRepair(
 
     let cancelled = false;
     const cancelSchedule = scheduleBackgroundWork(() => {
-      void repairLocalBookPreparations(books, () => cancelled).then(
-        (bookChanged) => {
-          if (!cancelled && bookChanged) {
-            void queryClient.invalidateQueries({ queryKey: bookKeys.all });
-          }
-        },
-      );
+      void repairLocalBookPreparations(books, () => cancelled).then((bookChanged) => {
+        if (!cancelled && bookChanged) {
+          void queryClient.invalidateQueries({ queryKey: bookKeys.all });
+        }
+      });
     });
 
     return () => {

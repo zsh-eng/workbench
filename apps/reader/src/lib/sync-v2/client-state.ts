@@ -13,17 +13,12 @@ import {
 export { createSyncClientState } from "@zsh-eng/local-sync";
 export type SyncClientStateStorage = SyncKeyValueStorage;
 // Preserve the production storage key through the package extraction.
-export const SYNC_CLIENT_STATE_STORAGE_KEY =
-  "epub-reader-sync-v2-state" + SHARED_STORAGE_SUFFIX;
+export const SYNC_CLIENT_STATE_STORAGE_KEY = "epub-reader-sync-v2-state" + SHARED_STORAGE_SUFFIX;
 
-export function readerSyncStateStore(
-  storage: SyncClientStateStorage = getRuntimeStorage(),
-) {
+export function readerSyncStateStore(storage: SyncClientStateStorage = getRuntimeStorage()) {
   return createSyncClientStateStore(storage, SYNC_CLIENT_STATE_STORAGE_KEY);
 }
-export function readSyncClientState(
-  storage: SyncClientStateStorage = getRuntimeStorage(),
-) {
+export function readSyncClientState(storage: SyncClientStateStorage = getRuntimeStorage()) {
   return readerSyncStateStore(storage).read();
 }
 export function writeSyncClientState(

@@ -23,14 +23,8 @@ it("blocks authenticated production requests before calling fetch in a lab clien
     autoSync: () => false,
     subscribeAutoSync: () => () => {},
   });
-  await expect(honoClient.api.sessions.$get()).rejects.toThrow(
-    "disabled in Sync Lab",
-  );
-  await expect(honoClient.api.devices.$get()).rejects.toThrow(
-    "disabled in Sync Lab",
-  );
+  await expect(honoClient.api.sessions.$get()).rejects.toThrow("disabled in Sync Lab");
+  await expect(honoClient.api.devices.$get()).rejects.toThrow("disabled in Sync Lab");
   expect(fetchSpy).not.toHaveBeenCalled();
-  expect(localStorage.getItem("epub-reader-device-id")).toBe(
-    productionIdentity,
-  );
+  expect(localStorage.getItem("epub-reader-device-id")).toBe(productionIdentity);
 });

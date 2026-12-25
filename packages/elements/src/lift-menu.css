@@ -14,8 +14,8 @@
   z-index: 95;
   /* The layout reads the safe area from this padding; the parts are
      absolute, so it moves none of them. */
-  padding: env(safe-area-inset-top) env(safe-area-inset-right)
-    env(safe-area-inset-bottom) env(safe-area-inset-left);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
   overscroll-behavior: contain;
   touch-action: none;
   -webkit-touch-callout: none;

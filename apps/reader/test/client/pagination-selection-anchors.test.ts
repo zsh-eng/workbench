@@ -394,8 +394,8 @@ describe("resolveDomEndpointToContentAnchor", () => {
     });
 
     // Cross-page selection transfer captures gap-span endpoints cleanly too.
-    const italicSpan = Array.from(paragraph.querySelectorAll("span")).find(
-      (span) => span.textContent?.startsWith("After this day"),
+    const italicSpan = Array.from(paragraph.querySelectorAll("span")).find((span) =>
+      span.textContent?.startsWith("After this day"),
     );
     const italicTextNode = italicSpan?.firstChild;
     expect(italicTextNode?.nodeType).toBe(Node.TEXT_NODE);
@@ -416,9 +416,7 @@ describe("resolveDomEndpointToContentAnchor", () => {
     );
     expect(captured?.anchor.textOffset).toBe(0);
     expect(captured?.focus.blockId).toBe("italic-transition");
-    expect(captured?.focus.textOffset).toBe(
-      italicTextNode.textContent?.length ?? 0,
-    );
+    expect(captured?.focus.textOffset).toBe(italicTextNode.textContent?.length ?? 0);
 
     // Backwards selection whose focus lands in the gap space before the italic run.
     selection?.setBaseAndExtent(

@@ -1,8 +1,4 @@
-import {
-  localDay,
-  readingVisits,
-  summarizeTime,
-} from "@workbench/activity-time";
+import { localDay, readingVisits, summarizeTime } from "@workbench/activity-time";
 import {
   differenceInCalendarMonths,
   eachDayOfInterval,
@@ -134,18 +130,13 @@ function getBucketDefinitions(
   start: Date,
   end: Date,
 ): BucketDefinition[] {
-  if (
-    (range.kind === "rolling" && range.days !== 365) ||
-    range.kind === "calendar-month"
-  ) {
+  if ((range.kind === "rolling" && range.days !== 365) || range.kind === "calendar-month") {
     return eachDayOfInterval({ start, end }).map((date) => ({
       date,
       granularity: "day",
       label: format(date, "EEEE, d MMMM"),
       shortLabel:
-        range.kind === "rolling" && range.days === 7
-          ? format(date, "EEE")
-          : format(date, "d"),
+        range.kind === "rolling" && range.days === 7 ? format(date, "EEE") : format(date, "d"),
     }));
   }
 
@@ -167,8 +158,7 @@ function getBucketDefinitions(
     date,
     granularity: "month",
     label: format(date, "MMMM yyyy"),
-    shortLabel:
-      range.kind === "all" ? format(date, "MMM yy") : format(date, "MMM"),
+    shortLabel: range.kind === "all" ? format(date, "MMM yy") : format(date, "MMM"),
   }));
 }
 
@@ -241,11 +231,7 @@ export function buildReadingSessionsOverview({
     if (timestamp >= from && timestamp <= to) finishedBooks.add(bookId);
   }
   const booksById = new Map(books.map((book) => [book.id, book]));
-  const bucketDefinitions = getBucketDefinitions(
-    range,
-    dateRange.start,
-    dateRange.end,
-  );
+  const bucketDefinitions = getBucketDefinitions(range, dateRange.start, dateRange.end);
   const granularity = bucketDefinitions[0]?.granularity ?? "month";
   const summary = summarizeTime(visits, {
     from,

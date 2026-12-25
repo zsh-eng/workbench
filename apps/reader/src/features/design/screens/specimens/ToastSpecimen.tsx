@@ -1,10 +1,7 @@
 import { showUndoToast } from "@/components/UndoToast";
 import { ReadingStatusChangeMessage } from "@/components/ReadingStatusChangeMessage";
 import { Button } from "@/components/ui/button";
-import {
-  IslandNotice,
-  type IslandNoticeState,
-} from "@/features/reader/NotesIsland";
+import { IslandNotice, type IslandNoticeState } from "@/features/reader/NotesIsland";
 import { ISLAND_SURFACE } from "@/features/reader/shared/island-surface";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -29,13 +26,7 @@ const UNDO_NOTICE_MS = 8000;
  * Feedback after an action: toasts on both devices, and the Notes Island
  * notice on phones. Each choice plays once; "Show again" replays it.
  */
-export function ToastSpecimen({
-  state,
-  nonce,
-}: {
-  state: string;
-  nonce: number;
-}) {
+export function ToastSpecimen({ state, nonce }: { state: string; nonce: number }) {
   const isMobile = useIsMobile() ?? false;
   const [replays, setReplays] = useState(0);
   const [dismissedRun, setDismissedRun] = useState<string | null>(null);
@@ -62,20 +53,12 @@ export function ToastSpecimen({
       return shown.dismiss;
     }
     if (state === "status")
-      toast.success(
-        <ReadingStatusChangeMessage previousStatus={null} status="reading" />,
-      );
+      toast.success(<ReadingStatusChangeMessage previousStatus={null} status="reading" />);
     if (state === "finished")
-      toast.success(
-        <ReadingStatusChangeMessage
-          previousStatus="reading"
-          status="finished"
-        />,
-        {
-          duration: 8000,
-          action: { label: "Back to library", onClick: () => {} },
-        },
-      );
+      toast.success(<ReadingStatusChangeMessage previousStatus="reading" status="finished" />, {
+        duration: 8000,
+        action: { label: "Back to library", onClick: () => {} },
+      });
     if (state === "error") toast.error("Could not copy the text.");
     if (state === "two-lines")
       toast.error("Couldn’t open Activity.", {

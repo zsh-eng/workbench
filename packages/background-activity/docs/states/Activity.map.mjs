@@ -47,8 +47,7 @@ export const regionNames = ["The network", "The app shows"];
 
 /** The book that a step acted on. */
 function which(before, after, test) {
-  for (let j = 1; j <= BOOKS.length; j++)
-    if (test(j)) return BOOKS[j - 1];
+  for (let j = 1; j <= BOOKS.length; j++) if (test(j)) return BOOKS[j - 1];
   return "a book";
 }
 
@@ -61,7 +60,7 @@ export function step(action, before, after) {
     case "Cancel":
       return `you cancel ${which(before, after, (j) => !before.cancelled[j] && after.cancelled[j])}`;
     case "Retry":
-      return `you tap Retry on ${which(before, after, (j) => before.st[j] === "failed" || before.st[j] === "retrying" ? before.st[j] !== after.st[j] || before.retryDue[j] !== after.retryDue[j] : false)}`;
+      return `you tap Retry on ${which(before, after, (j) => (before.st[j] === "failed" || before.st[j] === "retrying" ? before.st[j] !== after.st[j] || before.retryDue[j] !== after.retryDue[j] : false))}`;
     case "Dismiss":
       return `you dismiss ${which(before, after, (j) => before.st[j] !== "none" && after.st[j] === "none")}`;
     case "RetryTimerFires":

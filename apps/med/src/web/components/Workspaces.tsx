@@ -2482,9 +2482,9 @@ export function WorkspaceViews({
   if (onScreen && next[0] !== onScreen) next = [onScreen, ...next.filter((id) => id !== onScreen)];
   // The tabs, up to TABS_MOUNTED of the most recently shown, and the most
   // recent of the other open workspaces.
-  const tabs = next.filter(id=>warm.active.has(id)).slice(0,TABS_MOUNTED);
-  const opened = next.filter(id=>!warm.active.has(id) && isOpen(id)).slice(0,MOUNTED);
-  next = next.filter(id=>tabs.includes(id)||opened.includes(id));
+  const tabs = next.filter((id) => warm.active.has(id)).slice(0, TABS_MOUNTED);
+  const opened = next.filter((id) => !warm.active.has(id) && isOpen(id)).slice(0, MOUNTED);
+  next = next.filter((id) => tabs.includes(id) || opened.includes(id));
   if (next.length !== mounted.length || next.some((id, index) => id !== mounted[index]))
     setMounted(next);
 

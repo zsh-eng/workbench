@@ -37,26 +37,19 @@ async function summarize(database: Dexie): Promise<MigrationDatabaseSummary> {
       const rows: Record<string, unknown>[] = await table.toArray();
       return [
         table.name,
-        table.name === "files"
-          ? rows.map(({ blob: _blob, ...file }) => file)
-          : rows,
+        table.name === "files" ? rows.map(({ blob: _blob, ...file }) => file) : rows,
       ];
     }),
   );
   return {
     version: database.verno,
-    counts: Object.fromEntries(
-      tables.map(([name, rows]) => [name, rows.length]),
-    ),
+    counts: Object.fromEntries(tables.map(([name, rows]) => [name, rows.length])),
     rows: Object.fromEntries(tables),
   };
 }
 
-const sameRows = (
-  a: MigrationDatabaseSummary,
-  b: MigrationDatabaseSummary,
-  table: string,
-) => JSON.stringify(a.rows[table]) === JSON.stringify(b.rows[table]);
+const sameRows = (a: MigrationDatabaseSummary, b: MigrationDatabaseSummary, table: string) =>
+  JSON.stringify(a.rows[table]) === JSON.stringify(b.rows[table]);
 
 const BOOK_ID = "migration-book";
 const DEVICE_ID = "migration-device";
@@ -67,10 +60,7 @@ const DEVICE_ID = "migration-device";
  * session and a status), reading settings, a chapter cache, and the
  * highlight still waiting to sync.
  */
-function version7Rows(
-  sourceFileId: FileId,
-  fileSize: number,
-): Record<string, unknown[]> {
+function version7Rows(sourceFileId: FileId, fileSize: number): Record<string, unknown[]> {
   const anchor = {
     spineItemId: "chapter-1",
     startOffset: 4,
@@ -109,9 +99,7 @@ function version7Rows(
         toc: [{ label: "One", href: "chapter-1.xhtml" }],
       },
     ],
-    bookMaterializations: [
-      { bookId: BOOK_ID, sourceFileId, recipeVersion: 1, completedAt: 150 },
-    ],
+    bookMaterializations: [{ bookId: BOOK_ID, sourceFileId, recipeVersion: 1, completedAt: 150 }],
     highlights: [highlight],
     notes: [
       {
@@ -176,9 +164,7 @@ function version7Rows(
         isDeleted: false,
       },
     ],
-    readingSettings: [
-      { id: "default", fontSize: 18, lineHeight: 1.5, isDeleted: false },
-    ],
+    readingSettings: [{ id: "default", fontSize: 18, lineHeight: 1.5, isDeleted: false }],
     bookChapterSourceCache: [
       {
         bookId: BOOK_ID,
@@ -238,9 +224,7 @@ export async function runMigrationScenario(
       remotePresent: true,
     });
     if (version === 7) {
-      for (const [table, rows] of Object.entries(
-        version7Rows(sourceFileId, blob.size),
-      ))
+      for (const [table, rows] of Object.entries(version7Rows(sourceFileId, blob.size)))
         await legacy.table(table).bulkPut(rows);
     } else {
       await legacy.table("books").put({
@@ -286,8 +270,7 @@ export async function runMigrationScenario(
         label: "Stored file bytes are unchanged",
         passed:
           migratedFile !== undefined &&
-          new TextDecoder().decode(await migratedFile.blob.arrayBuffer()) ===
-            content,
+          new TextDecoder().decode(await migratedFile.blob.arrayBuffer()) === content,
       },
       {
         label: "Existing note fields are preserved",
@@ -299,19 +282,14 @@ export async function runMigrationScenario(
       },
       {
         label: "Local sync journal table is added empty",
-        passed:
-          !("_sync_journal" in before.counts) &&
-          after.counts._sync_journal === 0,
+        passed: !("_sync_journal" in before.counts) && after.counts._sync_journal === 0,
       },
     ];
     if (version === 7) {
       checks.push(
         {
-          label:
-            "Books, highlights, notes, reading progress and files are unchanged",
-          passed: Object.keys(before.rows).every((table) =>
-            sameRows(after, before, table),
-          ),
+          label: "Books, highlights, notes, reading progress and files are unchanged",
+          passed: Object.keys(before.rows).every((table) => sameRows(after, before, table)),
         },
         {
           label: "The version 7 schema still opens the upgraded database",
@@ -327,8 +305,7 @@ export async function runMigrationScenario(
         },
         {
           label: "Local note drafts table is added empty",
-          passed:
-            !("noteDrafts" in before.counts) && after.counts.noteDrafts === 0,
+          passed: !("noteDrafts" in before.counts) && after.counts.noteDrafts === 0,
         },
         {
           label: "Materialization table is available",
@@ -339,8 +316,7 @@ export async function runMigrationScenario(
             version === 3
               ? "Old derived chapter cache is discarded"
               : "Existing chapter cache is preserved",
-          passed:
-            after.counts.bookChapterSourceCache === (version === 3 ? 0 : 1),
+          passed: after.counts.bookChapterSourceCache === (version === 3 ? 0 : 1),
         },
       );
     }
@@ -377,7 +353,5 @@ async function opensAsVersion7(
     return false;
   }
   const reopened = await summarize(previous);
-  return Object.keys(before.rows).every((table) =>
-    sameRows(reopened, before, table),
-  );
+  return Object.keys(before.rows).every((table) => sameRows(reopened, before, table));
 }

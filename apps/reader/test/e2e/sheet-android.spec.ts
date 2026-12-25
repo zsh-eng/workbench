@@ -39,10 +39,7 @@ test.describe("OPPO Pad Mini at density 3, portrait: a compact window", () => {
     deviceScaleFactor: 3,
   });
 
-  test("A fast swipe closes Contents over Reader tools", async ({
-    page,
-    localBook,
-  }) => {
+  test("A fast swipe closes Contents over Reader tools", async ({ page, localBook }) => {
     await openLocalBook(page, localBook.id);
     await page.touchscreen.tap(280, 350);
     const tools = await openReaderTools(page);
@@ -71,15 +68,7 @@ const OPPO_PAD_MINI = [
   [3, 840, 560, "expanded", "compact", "phone", "phone"],
 ] as const;
 
-for (const [
-  density,
-  width,
-  height,
-  widthClass,
-  heightClass,
-  device,
-  sheets,
-] of OPPO_PAD_MINI) {
+for (const [density, width, height, widthClass, heightClass, device, sheets] of OPPO_PAD_MINI) {
   const turned = width > height ? "landscape" : "portrait";
   const shown = height - 140;
   test.describe(`OPPO Pad Mini at density ${density}, ${turned}`, () => {
@@ -106,10 +95,7 @@ for (const [
       await page.locator('[data-lab-scenario="fixed"]').click();
       const sheet = await waitForSheet(page, "Fixed detent");
       await waitForSheetToRest(sheet);
-      await expect(page.locator("[data-lab-readout]")).toHaveAttribute(
-        "data-layout",
-        sheets,
-      );
+      await expect(page.locator("[data-lab-readout]")).toHaveAttribute("data-layout", sheets);
       await swipeDown(page, shown * 0.8);
       await expect(sheet).toBeHidden();
     });

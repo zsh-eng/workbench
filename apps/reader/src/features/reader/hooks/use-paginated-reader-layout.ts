@@ -1,9 +1,6 @@
 import { BOOK_LEADING_SCALE } from "@/lib/pagination-v2/shared/spacing";
 import { useLayoutEffect, useMemo, useState } from "react";
-import {
-  getFurnitureRowHeight,
-  planPageFurniture,
-} from "../page-furniture-layout";
+import { getFurnitureRowHeight, planPageFurniture } from "../page-furniture-layout";
 import type { PagesPreference } from "../pages-preference";
 
 const MIN_PAGE_WIDTH_PX = 200;
@@ -150,10 +147,7 @@ function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
 }
 
-function getPageMetrics(options: {
-  isMobile: boolean;
-  isTablet: boolean;
-}): PageMetrics {
+function getPageMetrics(options: { isMobile: boolean; isTablet: boolean }): PageMetrics {
   if (options.isTablet) return TABLET_METRICS;
   return options.isMobile ? PHONE_METRICS : DESKTOP_METRICS;
 }
@@ -162,13 +156,8 @@ function spreadPageWidth(stageWidth: number, metrics: PageMetrics): number {
   return (stageWidth - metrics.gutter - metrics.outerMargin * 2) / 2;
 }
 
-function twoPagesFit(
-  stageWidth: number,
-  pageHeight: number,
-  metrics: PageMetrics,
-): TwoPagesFit {
-  if (spreadPageWidth(stageWidth, metrics) < MIN_CHOSEN_SPREAD_PAGE_WIDTH_PX)
-    return "too-narrow";
+function twoPagesFit(stageWidth: number, pageHeight: number, metrics: PageMetrics): TwoPagesFit {
+  if (spreadPageWidth(stageWidth, metrics) < MIN_CHOSEN_SPREAD_PAGE_WIDTH_PX) return "too-narrow";
   if (pageHeight < MIN_CHOSEN_SPREAD_PAGE_HEIGHT_PX) return "too-short";
   return "fits";
 }
@@ -181,8 +170,7 @@ function resolveSpreadColumns(options: {
   metrics: PageMetrics;
   twoPages: TwoPagesFit;
 }): 1 | 2 {
-  const { stageWidth, pageHeight, isMobile, pages, metrics, twoPages } =
-    options;
+  const { stageWidth, pageHeight, isMobile, pages, metrics, twoPages } = options;
   if (pages === "one") return 1;
   if (pages === "two") return twoPages === "fits" ? 2 : 1;
   if (isMobile) return 1;
@@ -214,11 +202,7 @@ function resolvePageBlock(options: {
   const { columns, availableHeight, type } = options;
   const lineHeight = Math.max(
     1,
-    Math.round(
-      type.fontSizePx *
-        type.lineHeight *
-        (columns === 2 ? BOOK_LEADING_SCALE : 1),
-    ),
+    Math.round(type.fontSizePx * type.lineHeight * (columns === 2 ? BOOK_LEADING_SCALE : 1)),
   );
   const plan = planPageFurniture({
     columns,
@@ -233,21 +217,13 @@ function resolvePageBlock(options: {
     MAX_PAGE_HEIGHT_PX,
     availableHeight - 2 * options.verticalMargin - headRow - footRow,
   );
-  const textHeight = Math.max(
-    MIN_PAGE_HEIGHT_PX,
-    Math.floor(room / lineHeight) * lineHeight,
-  );
+  const textHeight = Math.max(MIN_PAGE_HEIGHT_PX, Math.floor(room / lineHeight) * lineHeight);
   const blockHeight = headRow + textHeight + footRow;
   const screenHeight = options.insetTop + availableHeight + options.insetBottom;
-  const centred =
-    Math.round((screenHeight - blockHeight) * BLOCK_TOP_SHARE) -
-    options.insetTop;
+  const centred = Math.round((screenHeight - blockHeight) * BLOCK_TOP_SHARE) - options.insetTop;
   const blockTop = Math.max(
     0,
-    Math.min(
-      Math.max(MIN_EDGE_PX, centred),
-      availableHeight - blockHeight - MIN_EDGE_PX,
-    ),
+    Math.min(Math.max(MIN_EDGE_PX, centred), availableHeight - blockHeight - MIN_EDGE_PX),
   );
   const paddingTop = blockTop + headRow;
   return {
@@ -318,9 +294,7 @@ export function resolvePaginatedReaderLayout(
     columns: resolvedSpreadColumns,
     availableHeight,
     verticalMargin:
-      resolvedSpreadColumns === 2
-        ? metrics.verticalMargin.spread
-        : metrics.verticalMargin.single,
+      resolvedSpreadColumns === 2 ? metrics.verticalMargin.spread : metrics.verticalMargin.single,
     isTablet: options.isTablet,
     type: options.type ?? DEFAULT_PAGE_BLOCK_TYPE,
     insetTop: Math.max(0, options.insetTop ?? 0),
@@ -338,10 +312,7 @@ export function resolvePaginatedReaderLayout(
     const pageWidth = clamp(
       Math.min(
         MAX_SINGLE_PAGE_WIDTH_PX,
-        Math.max(
-          MIN_PAGE_WIDTH_PX,
-          availableWidth - metrics.singleMargin * 2,
-        ),
+        Math.max(MIN_PAGE_WIDTH_PX, availableWidth - metrics.singleMargin * 2),
       ),
       MIN_PAGE_WIDTH_PX,
       MAX_PAGE_WIDTH_PX,
@@ -354,10 +325,7 @@ export function resolvePaginatedReaderLayout(
         height: block.textHeight,
       },
       stagePadding: {
-        paddingX: Math.max(
-          metrics.singleMargin,
-          (availableWidth - pageWidth) / 2,
-        ),
+        paddingX: Math.max(metrics.singleMargin, (availableWidth - pageWidth) / 2),
         paddingTop: block.paddingTop,
         paddingBottom: block.paddingBottom,
       },
@@ -365,10 +333,7 @@ export function resolvePaginatedReaderLayout(
   }
 
   const pageWidth = clamp(
-    Math.min(
-      PREFERRED_SPREAD_PAGE_WIDTH_PX,
-      spreadPageWidth(availableWidth, metrics),
-    ),
+    Math.min(PREFERRED_SPREAD_PAGE_WIDTH_PX, spreadPageWidth(availableWidth, metrics)),
     MIN_CHOSEN_SPREAD_PAGE_WIDTH_PX,
     MAX_PAGE_WIDTH_PX,
   );
@@ -423,10 +388,7 @@ export function usePaginatedReaderLayout({
     if (!stageSlotElement) return;
 
     const updateStage = () => {
-      if (
-        stageSlotElement.clientWidth === 0 ||
-        stageSlotElement.clientHeight === 0
-      ) {
+      if (stageSlotElement.clientWidth === 0 || stageSlotElement.clientHeight === 0) {
         return;
       }
 
@@ -474,16 +436,7 @@ export function usePaginatedReaderLayout({
             pages,
             type: { fontSizePx, lineHeight, showNumbers, showTitles },
           }),
-    [
-      size,
-      isMobile,
-      isTablet,
-      pages,
-      fontSizePx,
-      lineHeight,
-      showNumbers,
-      showTitles,
-    ],
+    [size, isMobile, isTablet, pages, fontSizePx, lineHeight, showNumbers, showTitles],
   );
 
   return {

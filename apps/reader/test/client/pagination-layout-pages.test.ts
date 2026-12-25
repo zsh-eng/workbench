@@ -80,9 +80,7 @@ describe("layoutPages — image overflow spacing", () => {
     // No page that lacks the image should carry a spacer whose blockId matches
     // the image — that would be an orphaned pre-image spacing slice.
     const pagesWithOrphanedSpacer = pages.filter((page) => {
-      const hasImage = page.slices.some(
-        (s) => s.type === "image" && s.blockId === "image-1",
-      );
+      const hasImage = page.slices.some((s) => s.type === "image" && s.blockId === "image-1");
       const hasOrphanedSpacer = page.slices.some(
         (s) => s.type === "spacer" && s.blockId === "image-1",
       );
@@ -122,9 +120,7 @@ describe("layoutPages — image overflow spacing", () => {
     const firstPage = pages[0];
 
     expect(firstPage).toBeDefined();
-    expect(firstPage?.slices.some((slice) => slice.type === "image")).toBe(
-      true,
-    );
+    expect(firstPage?.slices.some((slice) => slice.type === "image")).toBe(true);
     expect(firstPage?.slices.some((slice) => slice.type === "text")).toBe(true);
 
     const imageSlice = firstPage?.slices.find(
@@ -185,9 +181,7 @@ describe("layoutPages — figcaption treatment", () => {
     expect(preparedCaption?.type).toBe("text");
     if (!preparedCaption || preparedCaption.type !== "text") return;
 
-    const captionText = preparedCaption.items.find(
-      (item) => item.kind === "text",
-    );
+    const captionText = preparedCaption.items.find((item) => item.kind === "text");
     expect(captionText?.font).toContain(" 13px ");
 
     const { pages } = layoutPages(prepared, 620, 860, {
@@ -267,9 +261,7 @@ describe("layoutPages — blockquote parity", () => {
     const { pages } = layoutPages(prepared, 620, 860, LAYOUT_THEME);
     const slices = pages.flatMap((page) => page.slices);
 
-    const quoteSlice = slices.find(
-      (slice) => slice.type === "text" && slice.blockId === "quote",
-    );
+    const quoteSlice = slices.find((slice) => slice.type === "text" && slice.blockId === "quote");
     expect(quoteSlice?.type).toBe("text");
     if (!quoteSlice || quoteSlice.type !== "text") return;
     expect(quoteSlice.tag).toBe("blockquote");
@@ -286,10 +278,7 @@ describe("layoutPages — blockquote parity", () => {
       (slice) => slice.type === "spacer" && slice.blockId === "after",
     );
     expect(spacerBeforeAfterParagraph?.type).toBe("spacer");
-    if (
-      spacerBeforeAfterParagraph &&
-      spacerBeforeAfterParagraph.type === "spacer"
-    ) {
+    if (spacerBeforeAfterParagraph && spacerBeforeAfterParagraph.type === "spacer") {
       expect(spacerBeforeAfterParagraph.height).toBeCloseTo(24, 5);
     }
   });
@@ -354,10 +343,8 @@ describe("layoutPages — blockquote parity", () => {
     const { pages } = layoutPages(prepared, 620, 120, LAYOUT_THEME);
     const quoteSlices = pages
       .flatMap((page) => page.slices)
-      .filter(
-        (slice) => slice.type === "text",
-      ).filter((slice) => slice.blockId === "quote-long",
-      );
+      .filter((slice) => slice.type === "text")
+      .filter((slice) => slice.blockId === "quote-long");
 
     expect(quoteSlices.length).toBeGreaterThan(1);
     for (const slice of quoteSlices) {
@@ -407,22 +394,14 @@ describe("layoutPages — a book's rhythm", () => {
 
   it("sets paragraphs solid, and indents all but the first", () => {
     const { pages } = layoutPages(
-      prepare([
-        text("heading", "h2", 20),
-        text("first", "p", 200),
-        text("second", "p", 200),
-      ]),
+      prepare([text("heading", "h2", 20), text("first", "p", 200), text("second", "p", 200)]),
       320,
       2000,
       BOOK_THEME,
     );
 
     const slices = pages[0]!.slices.filter((slice) => slice.type === "text");
-    expect(slices.map((slice) => slice.blockId)).toEqual([
-      "heading",
-      "first",
-      "second",
-    ]);
+    expect(slices.map((slice) => slice.blockId)).toEqual(["heading", "first", "second"]);
     expect(pages[0]!.slices.filter((s) => s.type === "spacer")).toHaveLength(1);
     expect(slices[1]!.lines[0]!.indentPx).toBeUndefined();
     expect(slices[2]!.lines[0]!.indentPx).toBeCloseTo(19.2);
@@ -444,9 +423,7 @@ describe("layoutPages — a book's rhythm", () => {
       BOOK_THEME,
     );
 
-    const tops = textTops(pages[0]!).filter(
-      ({ blockId }) => !blockId.startsWith("heading"),
-    );
+    const tops = textTops(pages[0]!).filter(({ blockId }) => !blockId.startsWith("heading"));
     expect(tops).toHaveLength(4);
     for (const { top } of tops) {
       expect(top % LINE).toBeCloseTo(0);
@@ -455,22 +432,15 @@ describe("layoutPages — a book's rhythm", () => {
 
   it("leaves no first line alone at a page's foot", () => {
     // Room for the first paragraph and one line of the next.
-    const blocks = [
-      text("before", "p", 280),
-      text("next", "p", 280),
-      text("end", "p", 40),
-    ];
+    const blocks = [text("before", "p", 280), text("next", "p", 280), text("end", "p", 40)];
     const prepared = prepare(blocks);
-    const beforeLines = layoutPages(prepared, 320, 2000, BOOK_THEME).pages[0]!
-      .slices[0]!;
+    const beforeLines = layoutPages(prepared, 320, 2000, BOOK_THEME).pages[0]!.slices[0]!;
     if (beforeLines.type !== "text") throw new Error("Expected text");
 
     const height = (beforeLines.lines.length + 1) * LINE;
     const { pages } = layoutPages(prepared, 320, height, BOOK_THEME);
 
-    expect(textTops(pages[0]!).map(({ blockId }) => blockId)).toEqual([
-      "before",
-    ]);
+    expect(textTops(pages[0]!).map(({ blockId }) => blockId)).toEqual(["before"]);
     expect(textTops(pages[1]!)[0]).toMatchObject({ blockId: "next", top: 0 });
   });
 
@@ -487,17 +457,14 @@ describe("layoutPages — a book's rhythm", () => {
     // The page ends one line below the heading, where one line could fit.
     const { pages } = layoutPages(prepared, 320, next.top + LINE, BOOK_THEME);
 
-    expect(textTops(pages[0]!).map(({ blockId }) => blockId)).toEqual([
-      "before",
-    ]);
+    expect(textTops(pages[0]!).map(({ blockId }) => blockId)).toEqual(["before"]);
     expect(textTops(pages[1]!)[0]).toMatchObject({ blockId: "heading" });
   });
 
   it("leaves no last line alone at a page's head", () => {
     const paragraph = text("long", "p", 900);
     const prepared = prepare([paragraph]);
-    const all = layoutPages(prepared, 320, 10_000, BOOK_THEME).pages[0]!
-      .slices[0]!;
+    const all = layoutPages(prepared, 320, 10_000, BOOK_THEME).pages[0]!.slices[0]!;
     if (all.type !== "text") throw new Error("Expected text");
 
     // One line short of the whole paragraph.

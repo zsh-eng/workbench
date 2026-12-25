@@ -1,7 +1,4 @@
-import {
-  PaginationTracer,
-  type PaginationTracerSnapshot,
-} from "@/lib/pagination-v2";
+import { PaginationTracer, type PaginationTracerSnapshot } from "@/lib/pagination-v2";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 describe("PaginationTracer", () => {

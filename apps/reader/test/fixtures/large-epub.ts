@@ -104,9 +104,7 @@ export function largeEpub(shape: LargeEpubShape = LARGE_TECHNICAL_BOOK) {
         for (let topic = 1; topic <= shape.topicsPerSubsection; topic += 1) {
           lastTopic = heading(`${chapter}.${section}.${sub}.${topic}`, topic);
           body.push(`<h4 id="s${sub}t${topic}">${lastTopic}</h4>`);
-          topics.push(
-            `<li><a href="${href}#s${sub}t${topic}">${lastTopic}</a></li>`,
-          );
+          topics.push(`<li><a href="${href}#s${sub}t${topic}">${lastTopic}</a></li>`);
           tocEntries += 1;
         }
         subsections.push(
@@ -119,9 +117,7 @@ export function largeEpub(shape: LargeEpubShape = LARGE_TECHNICAL_BOOK) {
       files[`OEBPS/${href}`] = strToU8(
         `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>${sectionTitle}</title></head><body>${body.join("")}</body></html>`,
       );
-      manifest.push(
-        `<item id="${id}" href="${href}" media-type="application/xhtml+xml"/>`,
-      );
+      manifest.push(`<item id="${id}" href="${href}" media-type="application/xhtml+xml"/>`);
       spine.push(`<itemref idref="${id}"/>`);
       sections.push(
         `<li><a href="${href}">${sectionTitle}</a><ol>${subsections.join("")}</ol></li>`,
@@ -137,9 +133,7 @@ export function largeEpub(shape: LargeEpubShape = LARGE_TECHNICAL_BOOK) {
   for (let figure = 1; figure <= shape.figures; figure += 1) {
     const href = `images/figure-${String(figure).padStart(4, "0")}.png`;
     files[`OEBPS/${href}`] = PIXEL;
-    manifest.push(
-      `<item id="figure-${figure}" href="${href}" media-type="image/png"/>`,
-    );
+    manifest.push(`<item id="figure-${figure}" href="${href}" media-type="image/png"/>`);
   }
 
   files["OEBPS/nav.xhtml"] = strToU8(

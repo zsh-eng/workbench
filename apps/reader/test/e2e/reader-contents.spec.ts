@@ -30,9 +30,7 @@ test.describe("on a phone", () => {
     });
     await openLocalBook(page, localBook.id);
     const contents = await waitForSheet(page, "Contents");
-    await expect(
-      contents.getByRole("button", { name: /CHAPTER I\./ }).first(),
-    ).toBeVisible();
+    await expect(contents.getByRole("button", { name: /CHAPTER I\./ }).first()).toBeVisible();
   });
 });
 
@@ -52,8 +50,7 @@ test.describe("on an iPad", () => {
     const longChapter = (xhtml: string) =>
       xhtml.replace(
         /(<\/h2>)([\s\S]*)(<\/div><\/body>)/,
-        (_, heading: string, text: string, end: string) =>
-          heading + text.repeat(12) + end,
+        (_, heading: string, text: string, end: string) => heading + text.repeat(12) + end,
       );
     const book = epubVariant({
       name: "long-chapters",
@@ -69,17 +66,15 @@ test.describe("on an iPad", () => {
     await importAndOpenEpub(page, book, title);
 
     await showPhoneChrome(page);
-    await page
-      .getByRole("button", { name: "Open table of contents", exact: true })
-      .tap();
+    await page.getByRole("button", { name: "Open table of contents", exact: true }).tap();
     // An iPad's Contents is the Reader tools panel. Tap the last chapter at
     // once, as someone who knows where they are going.
     await page
       .getByRole("complementary", { name: "Reader tools", exact: true })
       .getByRole("button", { name: /CHAPTER XII\./ })
       .tap();
-    await expect(
-      page.locator(`${CURRENT_SPREAD} [data-reader-block-id]`).first(),
-    ).toHaveText(/^\s*CHAPTER XII\./);
+    await expect(page.locator(`${CURRENT_SPREAD} [data-reader-block-id]`).first()).toHaveText(
+      /^\s*CHAPTER XII\./,
+    );
   });
 });

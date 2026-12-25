@@ -22,11 +22,7 @@ const ArrivingCover = lazy(() =>
 export function PromptTile() {
   const [dismissed, setDismissed] = useState(0);
   return (
-    <Tile
-      place={[7, 3, 17, 1]}
-      label="Prompt"
-      className="grid min-h-[120px] place-items-center"
-    >
+    <Tile place={[7, 3, 17, 1]} label="Prompt" className="grid min-h-[120px] place-items-center">
       <ReaderChromeAccessory
         // Dismissed, it comes back, as the next newer position would.
         key={dismissed}
@@ -107,7 +103,10 @@ function ArrivingWalden({ nonce }: { nonce: number }) {
     };
   }, []);
   const [run, setRun] = useState(nonce);
-  if (nonce !== run) {setRun(nonce);setStep(0);}
+  if (nonce !== run) {
+    setRun(nonce);
+    setStep(0);
+  }
   useEffect(() => {
     if (!cover) return;
     const timers = STEPS.slice(1).map((next, index) =>
@@ -115,17 +114,8 @@ function ArrivingWalden({ nonce }: { nonce: number }) {
     );
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [cover, nonce]);
-  const arrival = useMemo(
-    () => (cover ? arrivalOf(cover, STEPS[step]!) : null),
-    [cover, step],
-  );
-  const plain = (
-    <BookCover
-      book={WALDEN.book}
-      coverUrl={WALDEN.coverUrl}
-      className="size-full"
-    />
-  );
+  const arrival = useMemo(() => (cover ? arrivalOf(cover, STEPS[step]!) : null), [cover, step]);
+  const plain = <BookCover book={WALDEN.book} coverUrl={WALDEN.coverUrl} className="size-full" />;
   if (!arrival) return <span className="block size-full bg-secondary" />;
   return (
     <Suspense fallback={<span className="block size-full bg-secondary" />}>
@@ -192,11 +182,7 @@ export function CoversTile() {
               {view === "arriving" && sample === WALDEN ? (
                 <ArrivingWalden nonce={nonce} />
               ) : (
-                <BookCover
-                  book={sample.book}
-                  coverUrl={sample.coverUrl}
-                  className="size-full"
-                />
+                <BookCover book={sample.book} coverUrl={sample.coverUrl} className="size-full" />
               )}
             </li>
           ))}

@@ -80,9 +80,7 @@ function buildHighlight(
 
 describe("resolveContentAnchorRangeToHighlight", () => {
   it("computes persisted offsets and context inside a single block", () => {
-    const { blocks, canonicalText, prepared } = buildChapter(
-      "<p>alpha beta gamma</p>",
-    );
+    const { blocks, canonicalText, prepared } = buildChapter("<p>alpha beta gamma</p>");
     const blockId = blocks[0]?.id;
     expect(blockId).toBeDefined();
     if (!blockId) return;
@@ -106,9 +104,7 @@ describe("resolveContentAnchorRangeToHighlight", () => {
   });
 
   it("maps collapsed whitespace back to the raw chapter offsets", () => {
-    const { blocks, canonicalText, prepared } = buildChapter(
-      "<p>alpha   beta gamma</p>",
-    );
+    const { blocks, canonicalText, prepared } = buildChapter("<p>alpha   beta gamma</p>");
     const blockId = blocks[0]?.id;
     expect(blockId).toBeDefined();
     if (!blockId) return;
@@ -132,9 +128,7 @@ describe("resolveContentAnchorRangeToHighlight", () => {
   });
 
   it("spans multiple text blocks within the same chapter", () => {
-    const { blocks, canonicalText, prepared } = buildChapter(
-      "<p>alpha beta</p><p>gamma delta</p>",
-    );
+    const { blocks, canonicalText, prepared } = buildChapter("<p>alpha beta</p><p>gamma delta</p>");
     const firstBlockId = blocks[0]?.id;
     const secondBlockId = blocks[1]?.id;
     expect(firstBlockId).toBeDefined();
@@ -160,9 +154,7 @@ describe("resolveContentAnchorRangeToHighlight", () => {
   });
 
   it("does not count hard-break-only runs in persisted offsets", () => {
-    const { blocks, canonicalText, prepared } = buildChapter(
-      "<p>alpha<br>beta</p>",
-    );
+    const { blocks, canonicalText, prepared } = buildChapter("<p>alpha<br>beta</p>");
     const blockId = blocks[0]?.id;
     expect(blockId).toBeDefined();
     if (!blockId) return;
@@ -186,9 +178,7 @@ describe("resolveContentAnchorRangeToHighlight", () => {
   });
 
   it("rejects anchor pairs from different chapters", () => {
-    const { blocks, canonicalText, prepared } = buildChapter(
-      "<p>alpha beta gamma</p>",
-    );
+    const { blocks, canonicalText, prepared } = buildChapter("<p>alpha beta gamma</p>");
     const blockId = blocks[0]?.id;
     expect(blockId).toBeDefined();
     if (!blockId) return;
@@ -337,9 +327,7 @@ it("round trips a stored note offset through prepared text with whitespace and e
     };
     const anchor = canonicalOffsetToContentAnchor(options);
     expect(anchor).not.toBeNull();
-    expect(
-      resolveTextAnchorToCanonicalOffset({ ...options, anchor: anchor! }),
-    ).toBe(offset);
+    expect(resolveTextAnchorToCanonicalOffset({ ...options, anchor: anchor! })).toBe(offset);
   }
 });
 

@@ -61,11 +61,7 @@ const OVERREACH = 1.1;
  * The parallel roll of the first leaf, kept to compare: rulings tilted by
  * `tilt` about a point on the spine.
  */
-export function rollFrame(
-  pivotY: number,
-  tilt: number,
-  pageWidth: number,
-): SheetFrame {
+export function rollFrame(pivotY: number, tilt: number, pageWidth: number): SheetFrame {
   return {
     originX: 0,
     originY: pivotY,
@@ -101,11 +97,7 @@ export function gripFrame(
 }
 
 /** Where a page point lies on the frame: its arc `s` and ruling offset `w`. */
-export function toSection(
-  frame: SheetFrame,
-  x: number,
-  y: number,
-): [number, number] {
+export function toSection(frame: SheetFrame, x: number, y: number): [number, number] {
   const cos = Math.cos(frame.angle);
   const sin = Math.sin(frame.angle);
   const dx = x - frame.originX;
@@ -123,9 +115,7 @@ export function toSection(
 }
 
 function sinc(value: number): number {
-  return Math.abs(value) < 1e-6
-    ? 1 - (value * value) / 6
-    : Math.sin(value) / value;
+  return Math.abs(value) < 1e-6 ? 1 - (value * value) / 6 : Math.sin(value) / value;
 }
 
 /** The flat page at arc `s` of the reference section: point, tangent, ruling. */
@@ -159,11 +149,7 @@ export function sectionAt(frame: SheetFrame, s: number): SectionPoint {
 }
 
 /** The furthest arc any part of the page reaches on this frame. */
-export function pageReach(
-  frame: SheetFrame,
-  pageWidth: number,
-  height: number,
-): number {
+export function pageReach(frame: SheetFrame, pageWidth: number, height: number): number {
   let furthest = 0;
   for (const [x, y] of [
     [pageWidth, 0],

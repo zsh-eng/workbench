@@ -52,16 +52,12 @@ export function press(key: string, target: Element | Document = document) {
 
 /** Words typed into the focused field, as the keyboard types them. */
 export function type(field: HTMLInputElement, text: string) {
-  const set = Object.getOwnPropertyDescriptor(
-    HTMLInputElement.prototype,
-    "value",
-  )!.set!;
+  const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   set.call(field, text);
   field.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-const searchField = () =>
-  document.querySelector<HTMLInputElement>('input[type="search"]');
+const searchField = () => document.querySelector<HTMLInputElement>('input[type="search"]');
 
 /** The Library's search, opened with "/" and given words, or closed. */
 async function search(words: string | null, signal: StateRequest["signal"]) {
@@ -83,9 +79,7 @@ async function search(words: string | null, signal: StateRequest["signal"]) {
 /** A file that the disk has no room for, as the browser reports it. */
 class NoRoomFile extends File {
   override arrayBuffer(): Promise<ArrayBuffer> {
-    return Promise.reject(
-      new DOMException("The disk is full.", "QuotaExceededError"),
-    );
+    return Promise.reject(new DOMException("The disk is full.", "QuotaExceededError"));
   }
 }
 
@@ -110,10 +104,7 @@ async function arrive(request: StateRequest) {
 
 async function library(request: StateRequest) {
   const { state, signal, tools } = request;
-  await search(
-    state === "search" ? "time" : state === "no-match" ? "Tolstoy" : null,
-    signal,
-  );
+  await search(state === "search" ? "time" : state === "no-match" ? "Tolstoy" : null, signal);
   if (state === "arrived" || state === "adding") await arrive(request);
   if (state === "not-a-book") void tools.importFiles([notABook()]);
   if (state === "no-room")
@@ -126,22 +117,20 @@ async function library(request: StateRequest) {
 
 /** True for an element a reader can see and reach. */
 const reachable = (element: Element) =>
-  !element.closest("[inert], [aria-hidden='true']") &&
-  element.getClientRects().length > 0;
+  !element.closest("[inert], [aria-hidden='true']") && element.getClientRects().length > 0;
 
 /** The button a reader would press: by its name, or by its words. */
 function button(name: string) {
   return [...document.querySelectorAll("button")].find(
     (element) =>
-      (element.getAttribute("aria-label") ?? element.textContent?.trim()) ===
-        name && reachable(element),
+      (element.getAttribute("aria-label") ?? element.textContent?.trim()) === name &&
+      reachable(element),
   );
 }
 
 /** The sheet on top, if one is open. */
 const openSheet = () =>
-  [...document.querySelectorAll('[role="dialog"]')].filter(reachable).at(-1) ??
-  null;
+  [...document.querySelectorAll('[role="dialog"]')].filter(reachable).at(-1) ?? null;
 
 /** Presses the button named `name`, once it is there. */
 async function pressButton(name: string, signal: StateRequest["signal"]) {
@@ -150,8 +139,7 @@ async function pressButton(name: string, signal: StateRequest["signal"]) {
   return found;
 }
 
-const escapePattern = (text: string) =>
-  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapePattern = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
  * A range over `phrase` in `root`'s text. The Reader sets each line apart
@@ -162,9 +150,7 @@ function rangeOver(root: Element, phrase: string): Range | null {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) nodes.push(walker.currentNode as Text);
   const text = nodes.map((node) => node.data).join("");
-  const pattern = new RegExp(
-    Array.from(phrase).map(escapePattern).join("[-\\u00ad]?"),
-  );
+  const pattern = new RegExp(Array.from(phrase).map(escapePattern).join("[-\\u00ad]?"));
   const match = pattern.exec(text);
   if (!match) return null;
   // A start takes the node its first letter is in, not the end of the one
@@ -173,8 +159,7 @@ function rangeOver(root: Element, phrase: string): Range | null {
     let offset = index;
     for (const node of nodes) {
       const length = node.data.length;
-      if (side === "start" ? offset < length : offset <= length)
-        return { node, offset };
+      if (side === "start" ? offset < length : offset <= length) return { node, offset };
       offset -= length;
     }
     return null;
@@ -248,10 +233,7 @@ const SELECTIONS = [
 async function reader(request: StateRequest) {
   const { state, signal } = request;
   const page = await waitFor(
-    () =>
-      document.querySelector(
-        '[data-reader-spread-layer="current"] [data-reader-page-content]',
-      ),
+    () => document.querySelector('[data-reader-spread-layer="current"] [data-reader-page-content]'),
     signal,
     15000,
   );
@@ -259,11 +241,7 @@ async function reader(request: StateRequest) {
   // The bars stay up while the pages are laid out, and take no pointer.
   // Once laid out, they go, and a pointer at the top brings them back.
   if (!laidOut) {
-    laidOut = !!(await waitFor(
-      () => document.querySelector(BARS_HIDDEN),
-      signal,
-      15000,
-    ));
+    laidOut = !!(await waitFor(() => document.querySelector(BARS_HIDDEN), signal, 15000));
   }
   if (signal.cancelled) return;
 
@@ -275,28 +253,16 @@ async function reader(request: StateRequest) {
   }
   // A window's tools close with their button; a phone's sheets with Escape.
   button("Close reader tools")?.click();
-  for (
-    let sheet = openSheet();
-    sheet && !signal.cancelled;
-    sheet = openSheet()
-  ) {
+  for (let sheet = openSheet(); sheet && !signal.cancelled; sheet = openSheet()) {
     press("Escape", sheet);
-    const closed = await waitFor(
-      () => (openSheet() === sheet ? null : sheet),
-      signal,
-      1500,
-    );
+    const closed = await waitFor(() => (openSheet() === sheet ? null : sheet), signal, 1500);
     if (!closed) break;
   }
 
   await setBars(state !== "bars-hidden", signal);
   if (state === "selection") {
-    const layer = document.querySelector(
-      '[data-reader-spread-layer="current"]',
-    );
-    const range = layer
-      ? SELECTIONS.map((phrase) => rangeOver(layer, phrase)).find(Boolean)
-      : null;
+    const layer = document.querySelector('[data-reader-spread-layer="current"]');
+    const range = layer ? SELECTIONS.map((phrase) => rangeOver(layer, phrase)).find(Boolean) : null;
     if (!range) return;
     const selection = window.getSelection();
     selection?.removeAllRanges();
@@ -311,17 +277,11 @@ async function reader(request: StateRequest) {
   }
   if (state === "contents" || state === "search") {
     await pressButton("Open reader tools", signal);
-    await pressButton(
-      state === "contents" ? "Contents" : "Search book",
-      signal,
-    );
+    await pressButton(state === "contents" ? "Contents" : "Search book", signal);
   }
   if (state === "search") {
     const field = await waitFor(
-      () =>
-        document.querySelector<HTMLInputElement>(
-          'input[aria-label="Search this book"]',
-        ),
+      () => document.querySelector<HTMLInputElement>('input[aria-label="Search this book"]'),
       signal,
     );
     if (field) type(field, "books");
@@ -337,9 +297,7 @@ async function highlights(request: StateRequest) {
     signal,
   );
   if (!inks) return;
-  for (const chosen of inks.querySelectorAll<HTMLButtonElement>(
-    'button[aria-pressed="true"]',
-  ))
+  for (const chosen of inks.querySelectorAll<HTMLButtonElement>('button[aria-pressed="true"]'))
     chosen.click();
   if (state === "one-ink") await pressButton("Yellow highlights", signal);
 }
@@ -352,10 +310,7 @@ const SETTINGS_SECTIONS: Record<string, string> = {
 
 /** Settings at a section, as its rail goes there. */
 async function settings(request: StateRequest) {
-  await pressButton(
-    SETTINGS_SECTIONS[request.state] ?? "Paper",
-    request.signal,
-  );
+  await pressButton(SETTINGS_SECTIONS[request.state] ?? "Paper", request.signal);
 }
 
 /** The account menu, open. */
@@ -363,11 +318,9 @@ async function account(request: StateRequest) {
   const { signal } = request;
   const trigger = await waitFor(
     () =>
-      [
-        ...document.querySelectorAll<HTMLButtonElement>(
-          'button[aria-label^="Account"]',
-        ),
-      ].find(reachable),
+      [...document.querySelectorAll<HTMLButtonElement>('button[aria-label^="Account"]')].find(
+        reachable,
+      ),
     signal,
   );
   if (!trigger || signal.cancelled) return;

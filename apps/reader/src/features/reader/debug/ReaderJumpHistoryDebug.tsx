@@ -1,13 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowLeft,
-  ArrowRight,
-  RotateCcw,
-  Copy,
-  Play,
-  SkipForward,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, RotateCcw, Copy, Play, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -70,8 +63,7 @@ export function ReaderJumpHistoryDebug() {
     setAnimateStrip(true);
     const end = all ? example.actions.length : step + 1;
     let next = session;
-    for (const action of example.actions.slice(step, end))
-      next = runPlaygroundAction(next, action);
+    for (const action of example.actions.slice(step, end)) next = runPlaygroundAction(next, action);
     setSession(next);
     setStep(end);
     setCopyStatus("");
@@ -90,13 +82,10 @@ export function ReaderJumpHistoryDebug() {
           <p className="mb-2 text-xs font-medium uppercase tracking-widest text-muted-foreground">
             Reader · Debug
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight">
-            Jump history playground
-          </h1>
+          <h1 className="text-3xl font-semibold tracking-tight">Jump history playground</h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            Run typed movements between named locations. This uses the Reader’s
-            history controller with sample positions and separate saved debug
-            state.
+            Run typed movements between named locations. This uses the Reader’s history controller
+            with sample positions and separate saved debug state.
           </p>
         </header>
 
@@ -123,9 +112,7 @@ export function ReaderJumpHistoryDebug() {
                     <select
                       className={selectClass}
                       value={kind}
-                      onChange={(event) =>
-                        setKind(event.target.value as ActionType)
-                      }
+                      onChange={(event) => setKind(event.target.value as ActionType)}
                     >
                       {ACTION_TYPES.map(([value, label]) => (
                         <option key={value} value={value}>
@@ -145,11 +132,7 @@ export function ReaderJumpHistoryDebug() {
                     />
                   </label>
                 </div>
-                <Button
-                  type="submit"
-                  disabled={!destination.trim()}
-                  className="w-full rounded-xl"
-                >
+                <Button type="submit" disabled={!destination.trim()} className="w-full rounded-xl">
                   <Play /> Run action
                 </Button>
               </form>
@@ -170,9 +153,8 @@ export function ReaderJumpHistoryDebug() {
                 </Button>
               </div>
               <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                Use a new destination to move, or repeat one to test a no-op.
-                Enter a page from 1–1200 or a named location such as H1. “End
-                group” models closing a picker.
+                Use a new destination to move, or repeat one to test a no-op. Enter a page from
+                1–1200 or a named location such as H1. “End group” models closing a picker.
               </p>
             </section>
 
@@ -201,8 +183,7 @@ export function ReaderJumpHistoryDebug() {
                 </select>
               </label>
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                {example.description} Selecting an example resets the trail to
-                A.
+                {example.description} Selecting an example resets the trail to A.
               </p>
               <div
                 className="mt-4 rounded-xl bg-muted px-4 py-3 text-sm"
@@ -272,9 +253,7 @@ export function ReaderJumpHistoryDebug() {
                 session={session}
                 animate={animateStrip}
                 onAction={run}
-                nextActionLabel={
-                  nextAction ? actionLabel(nextAction) : "Example complete"
-                }
+                nextActionLabel={nextAction ? actionLabel(nextAction) : "Example complete"}
                 canStep={Boolean(nextAction)}
                 onStep={() => runExample(false)}
               />
@@ -286,9 +265,7 @@ export function ReaderJumpHistoryDebug() {
               <div className="border-b border-border bg-muted/50 p-5">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-xs text-muted-foreground">
-                      Committed location
-                    </p>
+                    <p className="text-xs text-muted-foreground">Committed location</p>
                     <p
                       data-testid="history-location"
                       className="mt-1 break-all text-3xl font-semibold tracking-tight"
@@ -299,16 +276,13 @@ export function ReaderJumpHistoryDebug() {
                   <div className="text-right text-xs leading-6 text-muted-foreground">
                     <p>
                       Cursor{" "}
-                      <span
-                        data-testid="history-cursor"
-                        className="font-mono text-foreground"
-                      >
+                      <span data-testid="history-cursor" className="font-mono text-foreground">
                         {cursor}
                       </span>
                     </p>
                     <p>
-                      <span data-testid="history-count">{entries.length}</span>{" "}
-                      / {READER_HISTORY_LIMIT} entries
+                      <span data-testid="history-count">{entries.length}</span> /{" "}
+                      {READER_HISTORY_LIMIT} entries
                     </p>
                   </div>
                 </div>
@@ -354,28 +328,16 @@ export function ReaderJumpHistoryDebug() {
                       aria-current={index === cursor ? "location" : undefined}
                       className={cn(
                         "grid grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl px-3 py-3 text-sm",
-                        index === cursor
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-muted/50",
+                        index === cursor ? "bg-primary text-primary-foreground" : "bg-muted/50",
                       )}
                     >
-                      <span className="font-mono text-xs opacity-60">
-                        {index}
-                      </span>
+                      <span className="font-mono text-xs opacity-60">{index}</span>
                       <div className="min-w-0">
-                        <p className="break-all font-medium">
-                          {entry.anchor.blockId}
-                        </p>
-                        <p className="mt-0.5 text-xs opacity-65">
-                          {entry.kind}
-                        </p>
+                        <p className="break-all font-medium">{entry.anchor.blockId}</p>
+                        <p className="mt-0.5 text-xs opacity-65">{entry.kind}</p>
                       </div>
                       <span className="text-xs opacity-80">
-                        {index === cursor
-                          ? "Current"
-                          : index < cursor
-                            ? "Back"
-                            : "Forward"}
+                        {index === cursor ? "Current" : index < cursor ? "Back" : "Forward"}
                       </span>
                     </li>
                   ))}

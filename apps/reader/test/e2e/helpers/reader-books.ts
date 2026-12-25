@@ -31,9 +31,7 @@ export async function importAndOpenEpub(
   await arrival.getByRole("button", { name: "Read now", exact: true }).click();
   await page.waitForURL(/\/reader\/[^/?#]+/, { timeout: 60_000 });
   await waitForReaderReady(page);
-  return decodeURIComponent(
-    new URL(page.url()).pathname.split("/reader/")[1]!.split("/")[0]!,
-  );
+  return decodeURIComponent(new URL(page.url()).pathname.split("/reader/")[1]!.split("/")[0]!);
 }
 
 /**
@@ -42,10 +40,7 @@ export async function importAndOpenEpub(
  * which may already be open, on an iPad. The jump saves the reading place,
  * so the book reopens there.
  */
-export async function openContentsEntry(
-  page: Page,
-  entry: RegExp,
-): Promise<void> {
+export async function openContentsEntry(page: Page, entry: RegExp): Promise<void> {
   const sheet = page.getByRole("dialog", { name: "Contents", exact: true });
   const panelItem = page
     .getByRole("complementary", { name: "Reader tools", exact: true })
@@ -65,9 +60,7 @@ export async function openContentsEntry(
   }
   const onSheet = await sheet.isVisible();
   if (onSheet) await waitForSheet(page, "Contents");
-  const item = onSheet
-    ? sheet.getByRole("button", { name: entry }).first()
-    : panelItem;
+  const item = onSheet ? sheet.getByRole("button", { name: entry }).first() : panelItem;
   const pages = await currentPages(page);
   await item.dispatchEvent("click");
   await expect.poll(() => currentPages(page)).not.toEqual(pages);

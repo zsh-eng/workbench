@@ -5,24 +5,8 @@
 // cleaned article as #reader-content. On a website the article root is the page
 // body, or Unwall's same-origin article frame, which can load after the page.
 // Quotes use DOM text (UTF-16) so native selection and cached HTML share offsets.
-import {
-  find,
-  locate,
-  quoteOf,
-  rangeAt,
-  textOf,
-  type Quote,
-  type TextNodes,
-} from "./anchor";
-import {
-  COLOURS,
-  createInk,
-  INK_CLASS,
-  inkable,
-  type Colour,
-  type Ink,
-  type Passage,
-} from "./ink";
+import { find, locate, quoteOf, rangeAt, textOf, type Quote, type TextNodes } from "./anchor";
+import { COLOURS, createInk, INK_CLASS, inkable, type Colour, type Ink, type Passage } from "./ink";
 
 type Record = {
   id: string;
@@ -49,9 +33,7 @@ const RETRACE_DELAY_MS = 300;
   const reader = document.getElementById("reader-content");
   const rootElement = (): Element => {
     if (reader) return reader;
-    const frame = document.querySelector<HTMLIFrameElement>(
-      'iframe[title="Article content"]',
-    );
+    const frame = document.querySelector<HTMLIFrameElement>('iframe[title="Article content"]');
     return frame?.contentDocument?.body ?? document.body;
   };
   const css = `
@@ -97,14 +79,10 @@ const RETRACE_DELAY_MS = 300;
     const now = performance.now();
     if (now - lastActivity < 1000) return;
     lastActivity = now;
-    globalThis.webkit?.messageHandlers?.arcticReadingActivity?.postMessage(
-      documentToken,
-    );
+    globalThis.webkit?.messageHandlers?.arcticReadingActivity?.postMessage(documentToken);
   };
   const colourOf = (record: Record): Colour =>
-    COLOURS.includes(record.colour as Colour)
-      ? (record.colour as Colour)
-      : "yellow";
+    COLOURS.includes(record.colour as Colour) ? (record.colour as Colour) : "yellow";
 
   // Reader's passages are a highlighter's strokes, under the text, made once
   // the first passages are drawn. A website's keep flat colour: its own
@@ -226,20 +204,17 @@ const RETRACE_DELAY_MS = 300;
             ] as const,
         )
         .filter(([start, end]) => end > start);
-      const boundaries = [
-        ...new Set(pieces.flatMap(([start, end]) => [start, end])),
-      ].sort((a, b) => a - b);
+      const boundaries = [...new Set(pieces.flatMap(([start, end]) => [start, end]))].sort(
+        (a, b) => a - b,
+      );
       const merged: [number, number, Colour][] = [];
       for (let i = 0; i + 1 < boundaries.length; i++) {
         const start = boundaries[i]!;
         const end = boundaries[i + 1]!;
-        const owner = [...pieces]
-          .reverse()
-          .find((piece) => piece[0] <= start && piece[1] >= end);
+        const owner = [...pieces].reverse().find((piece) => piece[0] <= start && piece[1] >= end);
         if (!owner) continue;
         const previous = merged[merged.length - 1];
-        if (previous && previous[1] === start && previous[2] === owner[2])
-          previous[1] = end;
+        if (previous && previous[1] === start && previous[2] === owner[2]) previous[1] = end;
         else merged.push([start, end, owner[2]]);
       }
       for (const [start, end, colour] of merged.reverse()) {
@@ -274,9 +249,7 @@ const RETRACE_DELAY_MS = 300;
       if (token === documentToken) focus(id);
     },
     clearSelection() {
-      rootElement()
-        .ownerDocument.defaultView?.getSelection()
-        ?.removeAllRanges();
+      rootElement().ownerDocument.defaultView?.getSelection()?.removeAllRanges();
     },
     selection() {
       const root = current();
@@ -295,9 +268,7 @@ const RETRACE_DELAY_MS = 300;
       painted = win;
       unwrap(root);
       const content = textOf(root);
-      const ranges = new Map<Colour, Range[]>(
-        COLOURS.map((colour) => [colour, []]),
-      );
+      const ranges = new Map<Colour, Range[]>(COLOURS.map((colour) => [colour, []]));
       const intervals: [number, number, Colour][] = [];
       const inked: Passage[] = [];
       const missing: string[] = [];
@@ -324,13 +295,11 @@ const RETRACE_DELAY_MS = 300;
         intervals.push([start, end, colour]);
       }
       flat = intervals.length;
-      const Paint = (win as unknown as { Highlight?: typeof Highlight })
-        .Highlight;
+      const Paint = (win as unknown as { Highlight?: typeof Highlight }).Highlight;
       if (win.CSS?.highlights && Paint) {
         for (const colour of COLOURS) {
           const paint = ranges.get(colour)!;
-          if (paint.length)
-            win.CSS.highlights.set("arctic-" + colour, new Paint(...paint));
+          if (paint.length) win.CSS.highlights.set("arctic-" + colour, new Paint(...paint));
         }
       } else if (intervals.length) {
         fallbackMark(root, content, intervals);
@@ -341,11 +310,9 @@ const RETRACE_DELAY_MS = 300;
           return range ? [{ id, range }] : [];
         });
         const fresh = new Map(hitRanges.map(({ id, range }) => [id, range]));
-        for (const passage of inked)
-          passage.range = fresh.get(passage.id) ?? passage.range;
+        for (const passage of inked) passage.range = fresh.get(passage.id) ?? passage.range;
       }
-      if (reader && (inked.length || ink))
-        inkFor(root).draw(inked, sameDocument);
+      if (reader && (inked.length || ink)) inkFor(root).draw(inked, sameDocument);
       return missing;
     },
     /** How many passages are painted: as strokes, or in flat colour. */
@@ -371,9 +338,7 @@ const RETRACE_DELAY_MS = 300;
       const range = find(root, textOf(root), quote);
       if (!range) return false;
       const distance = () =>
-        range.getBoundingClientRect().top +
-        shiftOf(root).y -
-        window.innerHeight * 0.3;
+        range.getBoundingClientRect().top + shiftOf(root).y - window.innerHeight * 0.3;
       // Let this programmatic jump settle before treating scroll as dismissal.
       revealing = true;
       window.scrollTo({

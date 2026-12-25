@@ -21,8 +21,7 @@ export default async function sheetFrames({
   const { width, height } = page.viewportSize()!;
   // Let the page settle first, so the marks hold only the sheet's work.
   await page.waitForTimeout(500);
-  if (!(await button.isVisible()))
-    await page.touchscreen.tap(width / 2, height / 2);
+  if (!(await button.isVisible())) await page.touchscreen.tap(width / 2, height / 2);
   await button.waitFor();
 
   // A click in the page, as `reader-tools.ts` does: the header's own

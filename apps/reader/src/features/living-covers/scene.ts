@@ -85,13 +85,8 @@ export const DEFAULT_SCENE: CoverScene = {
 };
 
 /** Resolve a scene file against the defaults; map paths become URLs. */
-export function resolveScene(
-  id: string,
-  file: CoverSceneFile,
-  baseUrl: string,
-): CoverScene {
-  const url = (path: string | undefined) =>
-    path ? new URL(path, baseUrl).toString() : null;
+export function resolveScene(id: string, file: CoverSceneFile, baseUrl: string): CoverScene {
+  const url = (path: string | undefined) => (path ? new URL(path, baseUrl).toString() : null);
   return {
     ...DEFAULT_SCENE,
     ...file,

@@ -12,9 +12,7 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize));
   }
 
-  return `data:${blob.type || "application/octet-stream"};base64,${btoa(
-    binary,
-  )}`;
+  return `data:${blob.type || "application/octet-stream"};base64,${btoa(binary)}`;
 }
 
 async function inlineFontUrls(options: {
@@ -32,11 +30,7 @@ async function inlineFontUrls(options: {
     if (!rawToken) continue;
 
     const unquoted = rawToken.trim().replace(/^['"]|['"]$/g, "");
-    if (
-      !unquoted ||
-      isExternalHref(unquoted) ||
-      unquoted.startsWith("data:")
-    ) {
+    if (!unquoted || isExternalHref(unquoted) || unquoted.startsWith("data:")) {
       continue;
     }
 
@@ -56,9 +50,7 @@ async function inlineFontUrls(options: {
   return inlined;
 }
 
-export function dedupePublisherFontFaces(
-  fontFaces: PublisherFontFace[],
-): PublisherFontFace[] {
+export function dedupePublisherFontFaces(fontFaces: PublisherFontFace[]): PublisherFontFace[] {
   const seen = new Set<string>();
   const deduped: PublisherFontFace[] = [];
 
@@ -80,8 +72,7 @@ async function loadPublisherFontFaces(options: {
   const fontFaces: PublisherFontFace[] = [];
 
   for (const stylesheet of stylesheets) {
-    const fontFaceCssText =
-      stylesheet.cssText.match(/@font-face\s*{[^}]*}/gi)?.join("\n") ?? "";
+    const fontFaceCssText = stylesheet.cssText.match(/@font-face\s*{[^}]*}/gi)?.join("\n") ?? "";
     if (!fontFaceCssText) continue;
 
     const inlinedCssText = await inlineFontUrls({
@@ -89,28 +80,21 @@ async function loadPublisherFontFaces(options: {
       basePath: stylesheet.basePath,
       loadFontDataUrl,
     });
-    fontFaces.push(
-      ...parseFontFaceRules(inlinedCssText, "https://epub.local/"),
-    );
+    fontFaces.push(...parseFontFaceRules(inlinedCssText, "https://epub.local/"));
   }
 
   return dedupePublisherFontFaces(fontFaces);
 }
 
 export interface PublisherFontFaceLoader {
-  loadFontFaces: (
-    stylesheets: BookStylesheet[],
-  ) => Promise<PublisherFontFace[]>;
+  loadFontFaces: (stylesheets: BookStylesheet[]) => Promise<PublisherFontFace[]>;
 }
 
 export function createPublisherFontFaceLoader(
   loadResource: (path: string) => Promise<Blob | null>,
 ): PublisherFontFaceLoader {
   const fontDataUrlsByPath = new Map<string, Promise<string | null>>();
-  const fontFacesByStylesheetKey = new Map<
-    string,
-    Promise<PublisherFontFace[]>
-  >();
+  const fontFacesByStylesheetKey = new Map<string, Promise<PublisherFontFace[]>>();
 
   async function loadFontDataUrl(path: string): Promise<string | null> {
     let promise = fontDataUrlsByPath.get(path);
@@ -124,14 +108,11 @@ export function createPublisherFontFaceLoader(
     return promise;
   }
 
-  async function loadFontFaces(
-    stylesheets: BookStylesheet[],
-  ): Promise<PublisherFontFace[]> {
+  async function loadFontFaces(stylesheets: BookStylesheet[]): Promise<PublisherFontFace[]> {
     const fontFaceLists = await Promise.all(
       stylesheets.map((stylesheet) => {
         const key =
-          stylesheet.resourcePath ??
-          `inline:${stylesheet.basePath}:${stylesheet.cssText}`;
+          stylesheet.resourcePath ?? `inline:${stylesheet.basePath}:${stylesheet.cssText}`;
         let promise = fontFacesByStylesheetKey.get(key);
         if (!promise) {
           promise = loadPublisherFontFaces({

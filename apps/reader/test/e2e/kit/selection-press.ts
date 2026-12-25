@@ -1,9 +1,5 @@
 import type { Page } from "@playwright/test";
-import {
-  nextSpread,
-  selectPassage,
-  waitForReaderReady,
-} from "../helpers/fixtures";
+import { nextSpread, selectPassage, waitForReaderReady } from "../helpers/fixtures";
 
 const COLOUR = { name: "Highlight with yellow" } as const;
 

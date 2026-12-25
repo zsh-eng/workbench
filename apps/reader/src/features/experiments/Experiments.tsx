@@ -1,12 +1,6 @@
 import { BackToLibrary } from "@/components/ui/back-to-library";
 import { cn } from "@/lib/utils";
-import {
-  AnimatePresence,
-  LayoutGroup,
-  motion,
-  useInView,
-  useReducedMotion,
-} from "motion/react";
+import { AnimatePresence, LayoutGroup, motion, useInView, useReducedMotion } from "motion/react";
 import {
   Activity,
   Fragment,
@@ -218,10 +212,7 @@ const PLATES: PlateDefinition[] = [
     subtitle: "When you read, on a twenty-four-hour dial",
     thesis:
       "Each ring is a day and each arc is a session, set at the time it happened. The outer petals add up every hour you have read. It shows if you read late at night or early in the morning.",
-    tries: [
-      <>Point at an arc to read the session</>,
-      <>Point at a book to isolate it</>,
-    ],
+    tries: [<>Point at an arc to read the session</>, <>Point at a book to isolate it</>],
     stageClassName: "h-[min(86svh,800px)] min-h-[640px]",
     render: (library) => <ReadingClock library={library} />,
   },
@@ -232,9 +223,7 @@ function plateNumber(number: number): string {
 }
 
 function plateRange(chapter: ChapterId): string {
-  const indexes = PLATES.flatMap((plate) =>
-    plate.chapter === chapter ? [plate.number] : [],
-  );
+  const indexes = PLATES.flatMap((plate) => (plate.chapter === chapter ? [plate.number] : []));
   if (indexes.length === 0) return "";
   const first = plateNumber(indexes[0]);
   const last = plateNumber(indexes[indexes.length - 1]);
@@ -279,9 +268,7 @@ function SourceSwitch({
                 onClick={() => onChange(option.value)}
                 className={cn(
                   "relative cursor-pointer rounded-full px-3.5 py-1.5 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40",
-                  active
-                    ? "text-background"
-                    : "text-muted-foreground hover:text-foreground",
+                  active ? "text-background" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {active && (
@@ -355,9 +342,7 @@ function Masthead({
             key={line.id}
             type="button"
             onClick={() => onChapter(line.id)}
-            initial={
-              reducedMotion ? false : { opacity: 0, y: 28, filter: "blur(8px)" }
-            }
+            initial={reducedMotion ? false : { opacity: 0, y: 28, filter: "blur(8px)" }}
             animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
             transition={{
               duration: 0.9,
@@ -383,8 +368,8 @@ function Masthead({
         className="mt-10 grid gap-8 md:mt-14 md:grid-cols-[minmax(0,34rem)_1fr] md:items-end"
       >
         <p className="xp-serif text-xl leading-snug text-balance text-foreground/85 md:text-2xl">
-          Working prototypes for the places a reader spends time: marginalia,
-          spreads, highlights, and reading habits. Each plate is interactive.
+          Working prototypes for the places a reader spends time: marginalia, spreads, highlights,
+          and reading habits. Each plate is interactive.
         </p>
         <div className="md:hidden">{sourceSwitch}</div>
       </motion.div>
@@ -411,22 +396,14 @@ function PlateRail({ activeId }: { activeId: string | null }) {
             <ol className="relative isolate flex items-center gap-0.5 rounded-full border bg-background/85 p-1 shadow-lg shadow-black/5 backdrop-blur-xl">
               {PLATES.map((plate, index) => {
                 const active = plate.id === activeId;
-                const chapterStart =
-                  index > 0 && PLATES[index - 1].chapter !== plate.chapter;
+                const chapterStart = index > 0 && PLATES[index - 1].chapter !== plate.chapter;
                 return (
                   <Fragment key={plate.id}>
-                    {chapterStart && (
-                      <li
-                        aria-hidden="true"
-                        className="mx-1 h-3 w-px bg-border"
-                      />
-                    )}
+                    {chapterStart && <li aria-hidden="true" className="mx-1 h-3 w-px bg-border" />}
                     <li>
                       <button
                         type="button"
-                        onClick={() =>
-                          scrollToId(`plate-${plate.id}`, reducedMotion)
-                        }
+                        onClick={() => scrollToId(`plate-${plate.id}`, reducedMotion)}
                         aria-label={`${plateNumber(plate.number)} ${plate.name}`}
                         aria-current={active ? "true" : undefined}
                         className={cn(
@@ -443,9 +420,7 @@ function PlateRail({ activeId }: { activeId: string | null }) {
                             className="absolute inset-0 -z-10 rounded-full bg-foreground"
                           />
                         )}
-                        <span className="xp-lnum">
-                          {plateNumber(plate.number)}
-                        </span>
+                        <span className="xp-lnum">{plateNumber(plate.number)}</span>
                         <AnimatePresence initial={false}>
                           {active && (
                             <motion.span
@@ -564,9 +539,7 @@ const Plate = memo(function Plate({
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto]">
-          <p className="max-w-xl text-sm leading-6 text-foreground/80">
-            {plate.thesis}
-          </p>
+          <p className="max-w-xl text-sm leading-6 text-foreground/80">{plate.thesis}</p>
           <ul className="space-y-1.5 text-xs text-muted-foreground sm:max-w-56">
             {plate.tries.map((item, tryIndex) => (
               <li key={tryIndex} className="flex items-baseline gap-2">
@@ -589,9 +562,7 @@ const Plate = memo(function Plate({
       >
         {shouldMount ? (
           <Activity mode={isNearby ? "visible" : "hidden"}>
-            <Suspense fallback={<PlatePlaceholder />}>
-              {plate.render(library)}
-            </Suspense>
+            <Suspense fallback={<PlatePlaceholder />}>{plate.render(library)}</Suspense>
           </Activity>
         ) : (
           <PlatePlaceholder />
@@ -664,8 +635,7 @@ export function Experiments() {
       <footer className="border-t px-4 py-12 text-center md:px-10">
         <p className="xp-serif text-2xl italic text-muted-foreground">Finis.</p>
         <p className="mt-2 text-xs text-muted-foreground">
-          These prototypes do not save changes. Sample texts are in the public
-          domain.
+          These prototypes do not save changes. Sample texts are in the public domain.
         </p>
       </footer>
     </div>

@@ -1,8 +1,4 @@
-import {
-  ChapterSearchText,
-  foldQuery,
-  foldText,
-} from "@/features/reader/search/search-text";
+import { ChapterSearchText, foldQuery, foldText } from "@/features/reader/search/search-text";
 import { parseChapterHtmlWithCanonicalText } from "@/lib/pagination-v2";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -22,9 +18,7 @@ function found(search: ChapterSearchText, query: string) {
 
 describe("search folding", () => {
   it("ignores case, accents, ligatures and typographic punctuation", () => {
-    expect(foldText("Naïve CAFÉ ﬁnds “don’t” — ok").text).toBe(
-      'naive cafe finds "don\'t" - ok',
-    );
+    expect(foldText("Naïve CAFÉ ﬁnds “don’t” — ok").text).toBe('naive cafe finds "don\'t" - ok');
   });
 
   it("treats a run of whitespace, and a soft hyphen, as nothing more", () => {

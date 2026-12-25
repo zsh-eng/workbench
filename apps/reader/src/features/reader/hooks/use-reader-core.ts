@@ -16,13 +16,7 @@ import { BOOK_LEADING_SCALE } from "@/lib/pagination-v2/shared/spacing";
 import type { Highlight } from "@/types/highlight";
 import { getReadingFont } from "@/lib/reading-fonts";
 import type { FontFamily, ReaderSettings } from "@/types/reader.types";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { ReaderLocation } from "../reader-location";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { ReaderHighlightTarget } from "./use-reader-chapter-content";
@@ -78,20 +72,14 @@ interface UseReaderCoreResult {
   /** Start page for each chapter (by chapterIndex), null if not yet laid out. */
   chapterStartPages: (number | null)[];
   getChapterBlocks: (chapterIndex: number) => Block[] | null;
-  getChapterCanonicalText: (
-    chapterIndex: number,
-  ) => ChapterCanonicalText | null;
+  getChapterCanonicalText: (chapterIndex: number) => ChapterCanonicalText | null;
   resumeBackgroundLoad: () => void;
 }
 
 export function buildPaginationConfig(
   settings: Pick<
     ReaderSettings,
-    | "fontFamily"
-    | "fontSize"
-    | "lineHeight"
-    | "textAlign"
-    | "publisherBookStylingEnabled"
+    "fontFamily" | "fontSize" | "lineHeight" | "textAlign" | "publisherBookStylingEnabled"
   >,
   paragraphSpacingFactor: number,
   viewport: { width: number; height: number },
@@ -109,9 +97,7 @@ export function buildPaginationConfig(
     },
     layoutTheme: {
       baseFontSizePx: settings.fontSize,
-      lineHeightFactor: bookRhythm
-        ? settings.lineHeight * BOOK_LEADING_SCALE
-        : settings.lineHeight,
+      lineHeightFactor: bookRhythm ? settings.lineHeight * BOOK_LEADING_SCALE : settings.lineHeight,
       paragraphSpacingFactor,
       textAlign: settings.textAlign,
       ...(language ? { language } : {}),
@@ -129,9 +115,7 @@ export function buildSpreadConfig(columns: 1 | 2 | 3): SpreadConfig {
   };
 }
 
-export function useReaderCore(
-  options: UseReaderCoreOptions,
-): UseReaderCoreResult {
+export function useReaderCore(options: UseReaderCoreOptions): UseReaderCoreResult {
   // Composes the reader's top-level state: settings, chapter content, and pagination.
   const {
     bookId,
@@ -144,10 +128,7 @@ export function useReaderCore(
   } = options;
   const { settings: savedSettings, updateSettings } = useReaderSettings();
   const settings = useMemo(
-    () =>
-      previewFontFamily
-        ? { ...savedSettings, fontFamily: previewFontFamily }
-        : savedSettings,
+    () => (previewFontFamily ? { ...savedSettings, fontFamily: previewFontFamily } : savedSettings),
     [savedSettings, previewFontFamily],
   );
   const { book, isLoading: isBookLoading } = useBookLoader(bookId);
@@ -159,13 +140,7 @@ export function useReaderCore(
     epubProcessor,
   });
 
-  const {
-    fontFamily,
-    fontSize,
-    lineHeight,
-    textAlign,
-    publisherBookStylingEnabled,
-  } = settings;
+  const { fontFamily, fontSize, lineHeight, textAlign, publisherBookStylingEnabled } = settings;
   const bookLanguage = book?.metadata?.language;
   const language = typeof bookLanguage === "string" ? bookLanguage : undefined;
   // Only layout settings can invalidate pagination. Appearance controls must
@@ -198,15 +173,9 @@ export function useReaderCore(
     ],
   );
 
-  const spreadConfig = useMemo(
-    () => buildSpreadConfig(spreadColumns),
-    [spreadColumns],
-  );
+  const spreadConfig = useMemo(() => buildSpreadConfig(spreadColumns), [spreadColumns]);
 
-  const jumpHistory = useReaderJumpHistory(
-    book?.id ?? "",
-    book?.sourceFileId ?? "",
-  );
+  const jumpHistory = useReaderJumpHistory(book?.id ?? "", book?.sourceFileId ?? "");
   // While scrolling, the scroll position owns history. The engine still
   // reports its own place after background layout; only its navigations
   // (contents, links, notes, history) count then.
@@ -217,11 +186,7 @@ export function useReaderCore(
   const recordEngineLocation = jumpHistory.record;
   const onLocationResolved = useCallback(
     (anchor: ContentAnchor, intent: SpreadIntent) => {
-      if (
-        scrollingRef.current &&
-        intent.kind !== "jump" &&
-        intent.kind !== "history"
-      ) {
+      if (scrollingRef.current && intent.kind !== "jump" && intent.kind !== "history") {
         return;
       }
       recordEngineLocation(anchor, intent);
@@ -237,9 +202,7 @@ export function useReaderCore(
 
   const route = useLocation();
   const navigate = useNavigate();
-  const highlightTarget = route.state?.scrollToHighlight as
-    | ReaderHighlightTarget
-    | undefined;
+  const highlightTarget = route.state?.scrollToHighlight as ReaderHighlightTarget | undefined;
   // Consume the navigation only after a spread exists. The chapter session has
   // captured its target by then; revisiting this history entry restores progress.
   useEffect(() => {
@@ -323,12 +286,9 @@ export function useReaderCore(
 
   // A scrubber preview shows its page over the scroll column; page numbers
   // follow it as they do on the pages.
-  const shownLocation =
-    pagination.spread?.intent.kind === "preview" ? null : scrollLocation;
-  const currentPage =
-    shownLocation?.currentPage ?? pagination.spread?.currentPage ?? 1;
-  const totalPages =
-    shownLocation?.totalPages ?? pagination.spread?.totalPages ?? 0;
+  const shownLocation = pagination.spread?.intent.kind === "preview" ? null : scrollLocation;
+  const currentPage = shownLocation?.currentPage ?? pagination.spread?.currentPage ?? 1;
+  const totalPages = shownLocation?.totalPages ?? pagination.spread?.totalPages ?? 0;
   const currentChapterIndex =
     shownLocation?.chapterIndex ?? pagination.spread?.chapterIndexStart ?? 0;
   // When a spread crosses a chapter boundary, prefer the later visible chapter

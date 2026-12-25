@@ -1,7 +1,4 @@
-import {
-  getRuntimeOnline,
-  subscribeRuntimeOnline,
-} from "@/features/sync-lab/runtime";
+import { getRuntimeOnline, subscribeRuntimeOnline } from "@/features/sync-lab/runtime";
 import { useAuth } from "@/hooks/use-auth";
 import { files } from "@/lib/files";
 import { useEffect } from "react";

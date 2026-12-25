@@ -64,9 +64,7 @@ describe("reader chapter content pipeline", () => {
       family: "Oswald-Light",
       descriptors: { style: "normal", weight: "normal" },
     });
-    expect(chapterContent.publisherFontFaces?.[0]?.src).toContain(
-      'url("data:font/ttf;base64,',
-    );
+    expect(chapterContent.publisherFontFaces?.[0]?.src).toContain('url("data:font/ttf;base64,');
   });
 
   it("loads structural stylesheets while skipping publisher fonts unless requested", async () => {

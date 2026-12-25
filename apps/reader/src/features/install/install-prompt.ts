@@ -47,9 +47,7 @@ export function listenForInstallPrompt(): void {
  * Shows the browser's install dialog. The held event is spent either way,
  * so the sheet's Install button goes once the dialog has answered.
  */
-export async function promptToInstall(): Promise<
-  "accepted" | "dismissed" | "unavailable"
-> {
+export async function promptToInstall(): Promise<"accepted" | "dismissed" | "unavailable"> {
   const event = state.prompt;
   if (!event) return "unavailable";
   let outcome: "accepted" | "dismissed";

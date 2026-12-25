@@ -92,11 +92,7 @@ function DesignBar({ page }: { page: "parts" | "screens" }) {
           </ul>
         </nav>
       </div>
-      <div
-        role="group"
-        aria-label="Paper"
-        className="flex shrink-0 items-center gap-1"
-      >
+      <div role="group" aria-label="Paper" className="flex shrink-0 items-center gap-1">
         {APPEARANCE_MODES.map((mode) => {
           const chosen = appearanceMode === mode.value;
           return (

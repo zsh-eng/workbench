@@ -62,13 +62,7 @@ import {
   type DragEvent,
 } from "react";
 import { useNavigate } from "react-router-dom";
-import {
-  BookCover,
-  BookRow,
-  BookTile,
-  ReadingShelf,
-  ShelfBook,
-} from "./LibraryBooks";
+import { BookCover, BookRow, BookTile, ReadingShelf, ShelfBook } from "./LibraryBooks";
 import {
   LIBRARY_FILTERS,
   LIBRARY_SORTS,
@@ -116,8 +110,7 @@ function useMoreToTheRight() {
   const [more, setMore] = useState(false);
   useLayoutEffect(() => {
     if (!row) return;
-    const update = () =>
-      setMore(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
+    const update = () => setMore(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
     update();
     // Labels can widen when fonts load, so watch them as well as the row.
     const observer = new ResizeObserver(update);
@@ -147,8 +140,7 @@ function useFileDrop(importFiles: (files: FileList) => Promise<unknown>) {
   // Enters and leaves come in pairs from every element the drag crosses;
   // the drag has left the page only when they balance.
   const dragDepth = useRef(0);
-  const hasFiles = (event: DragEvent) =>
-    event.dataTransfer.types.includes("Files");
+  const hasFiles = (event: DragEvent) => event.dataTransfer.types.includes("Files");
   const target = {
     onDragEnter: (event: DragEvent) => {
       if (!hasFiles(event)) return;
@@ -183,12 +175,8 @@ function useFileDrop(importFiles: (files: FileList) => Promise<unknown>) {
         >
           <div className="absolute inset-4 rounded-2xl border border-dashed border-foreground/20" />
           <div className="text-center">
-            <p className="font-serif text-[30px] leading-tight">
-              Drop to add to your library
-            </p>
-            <p className="mt-2 text-[14px] text-muted-foreground">
-              EPUB files only
-            </p>
+            <p className="font-serif text-[30px] leading-tight">Drop to add to your library</p>
+            <p className="mt-2 text-[14px] text-muted-foreground">EPUB files only</p>
           </div>
         </motion.div>
       )}
@@ -216,11 +204,7 @@ export function Library() {
     authStatus === "signed-out" ||
     (authStatus === "unknown" && !syncService.controller.signingIn());
   const showHome =
-    data !== undefined &&
-    data.books.length === 0 &&
-    arriving === 0 &&
-    !unfinished &&
-    visitor;
+    data !== undefined && data.books.length === 0 && arriving === 0 && !unfinished && visitor;
   if (!showHome) return <LibraryPage />;
   return (
     <div className="min-h-full bg-background" {...drop.target}>
@@ -241,21 +225,15 @@ function LibraryPage() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { settings } = useReaderSettings();
-  const { importFiles, isProcessing, openFilePicker, arrivalNotice } =
-    useEpubImport();
+  const { importFiles, isProcessing, openFilePicker, arrivalNotice } = useEpubImport();
   const { deleteBook } = useSync();
   const { data } = useBooksWithStatuses();
   const debugEnabled = useDebugEnabled();
   const drop = useFileDrop(importFiles);
 
-  const [filter, setFilter] = useState<
-    LibraryFilter | typeof ON_DEVICE_FILTER.value
-  >("all");
+  const [filter, setFilter] = useState<LibraryFilter | typeof ON_DEVICE_FILTER.value>("all");
   const onDevice = useBooksOnDevice(data?.books);
-  const onDeviceIds = useOnDeviceFilter(
-    onDevice,
-    filter === ON_DEVICE_FILTER.value,
-  );
+  const onDeviceIds = useOnDeviceFilter(onDevice, filter === ON_DEVICE_FILTER.value);
   const { ref: filterRef, more: moreFilters } = useMoreToTheRight();
   const [view, setViewState] = useState(readViewPreferences);
   const [rating, setRating] = useState<{ book: Book; open: boolean }>();
@@ -271,17 +249,14 @@ function LibraryPage() {
 
   const { found, reading, shown } = useMemo(() => {
     if (!data) return { found: [], reading: [], shown: [] };
-    const found = terms
-      ? data.books.filter((book) => matchesSearch(book, terms))
-      : data.books;
+    const found = terms ? data.books.filter((book) => matchesSearch(book, terms)) : data.books;
     const reading = found
       .filter((book) => data.statuses.get(book.id) === "reading")
       .sort(compareBooksByLastReadDesc(data.lastReadByBook));
     const shown = sortBooks(
       found.filter((book) =>
         filter === ON_DEVICE_FILTER.value
-          ? data.statuses.get(book.id) !== "reading" &&
-            !!onDeviceIds?.has(book.id)
+          ? data.statuses.get(book.id) !== "reading" && !!onDeviceIds?.has(book.id)
           : matchesFilter(data.statuses.get(book.id) ?? null, filter),
       ),
       view.sort,
@@ -290,14 +265,10 @@ function LibraryPage() {
     return { found, reading, shown };
   }, [data, filter, onDeviceIds, terms, view.sort]);
 
-  const displayedBooks = useMemo(
-    () => [...reading, ...shown],
-    [reading, shown],
-  );
-  const { coverUrls, initialCoversReady, requestCover } = useLibraryCoverUrls(
-    displayedBooks,
-    { loadRemainingInBackground: true },
-  );
+  const displayedBooks = useMemo(() => [...reading, ...shown], [reading, shown]);
+  const { coverUrls, initialCoversReady, requestCover } = useLibraryCoverUrls(displayedBooks, {
+    loadRemainingInBackground: true,
+  });
   useLocalBookPreparationRepair(displayedBooks, initialCoversReady);
 
   // The first paint is atomic: books, the first covers and fonts together.
@@ -317,8 +288,7 @@ function LibraryPage() {
       cancelled = true;
     };
   }, [fontsReady]);
-  if (!displayReady && booksLoaded && initialCoversReady && fontsReady)
-    setDisplayReady(true);
+  if (!displayReady && booksLoaded && initialCoversReady && fontsReady) setDisplayReady(true);
   useAppShellReady(displayReady);
 
   // Warm the app-lifetime pagination worker after the reveal has painted, with
@@ -328,9 +298,7 @@ function LibraryPage() {
     if (!displayReady) return;
     let secondFrame: number | null = null;
     const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() =>
-        warmPaginationWorker([readingFont]),
-      );
+      secondFrame = requestAnimationFrame(() => warmPaginationWorker([readingFont]));
     });
     return () => {
       cancelAnimationFrame(firstFrame);
@@ -351,10 +319,7 @@ function LibraryPage() {
   // no other download, such as a cover's, is under way. The next starts when
   // the last one settles. Each is tried once while the Library is open, so a
   // failed download does not repeat at once.
-  const restoring = useSyncStatus(
-    syncService.controller,
-    (status) => status.restoring,
-  );
+  const restoring = useSyncStatus(syncService.controller, (status) => status.restoring);
   const downloading = useSyncExternalStore(
     files.subscribe,
     () => files.getSnapshot().downloading.length > 0,
@@ -377,8 +342,7 @@ function LibraryPage() {
     void readingBooksOnDevice(books).then((local) => {
       if (cancelled) return;
       const prepared = books.filter((_, index) => local[index]);
-      if (prepared.length > 0)
-        void prefetchReaderBooks(queryClient, prepared, prefetchOptions);
+      if (prepared.length > 0) void prefetchReaderBooks(queryClient, prepared, prefetchOptions);
     });
     return () => {
       cancelled = true;
@@ -396,24 +360,15 @@ function LibraryPage() {
       if (!next) return;
       triedDownloads.current.add(next.id);
       downloadingBook.current = true;
-      void prefetchReaderBooks(queryClient, [next], prefetchOptions).finally(
-        () => {
-          downloadingBook.current = false;
-          setDownloadsSettled((count) => count + 1);
-        },
-      );
+      void prefetchReaderBooks(queryClient, [next], prefetchOptions).finally(() => {
+        downloadingBook.current = false;
+        setDownloadsSettled((count) => count + 1);
+      });
     });
     return () => {
       cancelled = true;
     };
-  }, [
-    continueReading,
-    downloading,
-    downloadsSettled,
-    prefetchOptions,
-    queryClient,
-    restoring,
-  ]);
+  }, [continueReading, downloading, downloadsSettled, prefetchOptions, queryClient, restoring]);
 
   const handlePrefetch = useCallback(
     (book: Book) => {
@@ -424,11 +379,7 @@ function LibraryPage() {
         matchPublisherBodyTextSize: settings.matchPublisherBodyTextSize,
       });
     },
-    [
-      queryClient,
-      settings.matchPublisherBodyTextSize,
-      settings.publisherBookStylingEnabled,
-    ],
+    [queryClient, settings.matchPublisherBodyTextSize, settings.publisherBookStylingEnabled],
   );
 
   const handleRemove = useCallback(
@@ -455,13 +406,10 @@ function LibraryPage() {
   // among the books you want to read.
   const gridItems = useArrivalGrid(
     shown,
-    view.sort === "added" &&
-      (filter === "all" || filter === "want-to-read") &&
-      !terms,
+    view.sort === "added" && (filter === "all" || filter === "want-to-read") && !terms,
   );
   const arriving = usePendingArrivalCount();
-  const noBooks =
-    data !== undefined && data.books.length === 0 && arriving === 0;
+  const noBooks = data !== undefined && data.books.length === 0 && arriving === 0;
   // A new device's restore fills the library, so until its books arrive
   // the library is not empty and asks for no files: also after a reload or
   // an offline start that left the restore unfinished.
@@ -472,9 +420,7 @@ function LibraryPage() {
   // A restore shows the Library's frame from the start: the filter row,
   // with the glyph that the island folds into on a phone, and quiet covers.
   const showRest =
-    (!noBooks || unfinished) &&
-    !nothingFound &&
-    (!terms || shown.length > 0 || filter !== "all");
+    (!noBooks || unfinished) && !nothingFound && (!terms || shown.length > 0 || filter !== "all");
 
   // The page's main action: an icon in a filled circle, the same size as the
   // other tools, so the row reads as one set beside the titles.
@@ -525,9 +471,7 @@ function LibraryPage() {
           </DropdownMenuLabel>
           <DropdownMenuRadioGroup
             value={view.layout}
-            onValueChange={(value) =>
-              setView({ layout: value as LibraryLayout })
-            }
+            onValueChange={(value) => setView({ layout: value as LibraryLayout })}
           >
             <DropdownMenuRadioItem value="covers">Covers</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="list">List</DropdownMenuRadioItem>
@@ -543,9 +487,7 @@ function LibraryPage() {
               </DropdownMenuLabel>
               <LivingCoversItem
                 checked={view.livingCovers}
-                onCheckedChange={(checked) =>
-                  setView({ livingCovers: checked })
-                }
+                onCheckedChange={(checked) => setView({ livingCovers: checked })}
               />
             </DropdownMenuGroup>
           </>
@@ -581,13 +523,9 @@ function LibraryPage() {
         placeholder="Title or author"
         count={`${found.length} of ${data?.books.length ?? 0}`}
         onSubmit={openFirstMatch}
-        status={
-          <LibraryActivity place="header" books={data?.books.length ?? 0} />
-        }
+        status={<LibraryActivity place="header" books={data?.books.length ?? 0} />}
         actions={
-          <div
-            className={cn("flex items-center max-md:hidden", APP_HEADER_GAP)}
-          >
+          <div className={cn("flex items-center max-md:hidden", APP_HEADER_GAP)}>
             {addBooks}
             {viewMenu}
           </div>
@@ -597,18 +535,11 @@ function LibraryPage() {
       {arrivalNotice}
 
       <div className={cn(APP_PAGE_FRAME, "pb-24")}>
-        {libraryEmpty && (
-          <EmptyLibrary
-            onChooseFiles={openFilePicker}
-            disabled={isProcessing}
-          />
-        )}
+        {libraryEmpty && <EmptyLibrary onChooseFiles={openFilePicker} disabled={isProcessing} />}
 
         {nothingFound && (
           <div className="py-20 text-center">
-            <p className="text-[14px] text-muted-foreground">
-              No books match “{terms}”.
-            </p>
+            <p className="text-[14px] text-muted-foreground">No books match “{terms}”.</p>
             <Button
               variant="ghost"
               className="mt-3"
@@ -628,11 +559,7 @@ function LibraryPage() {
               <ShelfBook
                 key={book.id}
                 {...bookProps(book)}
-                progress={readingProgress(
-                  book,
-                  "reading",
-                  data?.latestCheckpoints.get(book.id),
-                )}
+                progress={readingProgress(book, "reading", data?.latestCheckpoints.get(book.id))}
               />
             ))}
           </ReadingShelf>
@@ -687,11 +614,7 @@ function LibraryPage() {
             </div>
 
             <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={`${filter}-${view.sort}-${view.layout}`}
-                className="mt-6"
-                {...FADE}
-              >
+              <motion.div key={`${filter}-${view.sort}-${view.layout}`} className="mt-6" {...FADE}>
                 {gridItems.length === 0 && unfinished && !terms ? (
                   <RestoreCovers />
                 ) : gridItems.length === 0 ? (
@@ -706,15 +629,9 @@ function LibraryPage() {
                   <ul className="grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 md:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] md:gap-x-8">
                     {gridItems.map((item) =>
                       "book" in item ? (
-                        <BookTile
-                          key={item.book.id}
-                          {...bookProps(item.book)}
-                        />
+                        <BookTile key={item.book.id} {...bookProps(item.book)} />
                       ) : (
-                        <ArrivalTile
-                          key={item.arrivalKey}
-                          arrivalKey={item.arrivalKey}
-                        />
+                        <ArrivalTile key={item.arrivalKey} arrivalKey={item.arrivalKey} />
                       ),
                     )}
                   </ul>
@@ -756,9 +673,7 @@ function LibraryPage() {
             <h3 className="mt-4 line-clamp-2 text-balance font-serif text-[22px] leading-[1.12]">
               {rating.book.title}
             </h3>
-            <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">
-              {rating.book.author}
-            </p>
+            <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{rating.book.author}</p>
             <RatingStars bookId={rating.book.id} />
           </div>
         </DetentSheet>
@@ -819,11 +734,7 @@ function RestoreCovers() {
       className="grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 md:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] md:gap-x-8"
     >
       {Array.from({ length: 6 }, (_, index) => (
-        <li
-          key={index}
-          aria-hidden="true"
-          className="aspect-[2/3] rounded-sm bg-muted"
-        />
+        <li key={index} aria-hidden="true" className="aspect-[2/3] rounded-sm bg-muted" />
       ))}
     </ul>
   );

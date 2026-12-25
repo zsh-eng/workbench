@@ -105,15 +105,9 @@ function getStoredPathCandidates(path: string): string[] {
   }
 }
 
-export async function getBookFile(
-  bookId: string,
-  path: string,
-): Promise<BookFile | undefined> {
+export async function getBookFile(bookId: string, path: string): Promise<BookFile | undefined> {
   for (const candidate of getStoredPathCandidates(path)) {
-    const file = await db.bookFiles
-      .where("[bookId+path]")
-      .equals([bookId, candidate])
-      .first();
+    const file = await db.bookFiles.where("[bookId+path]").equals([bookId, candidate]).first();
     if (file) return file;
   }
   return undefined;
@@ -125,9 +119,7 @@ export async function getBookMaterialization(
   return db.bookMaterializations.get(bookId);
 }
 
-export async function getBookStructure(
-  bookId: string,
-): Promise<BookStructureRow | undefined> {
+export async function getBookStructure(bookId: string): Promise<BookStructureRow | undefined> {
   return db.bookStructures.get(bookId);
 }
 
@@ -219,9 +211,9 @@ export async function getBookFilesByPaths(
   // Key each file by the path it was asked for.
   const filesByPath = new Map<string, BookFile>();
   uniquePaths.forEach((path, index) => {
-    const file = candidates[index]!.map((candidate) =>
-      filesByStoredPath.get(candidate),
-    ).find(Boolean);
+    const file = candidates[index]!.map((candidate) => filesByStoredPath.get(candidate)).find(
+      Boolean,
+    );
     if (file) filesByPath.set(path, file);
   });
   return filesByPath;

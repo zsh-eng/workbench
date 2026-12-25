@@ -1,8 +1,5 @@
 import type { HighlightColor } from "@/lib/highlight-constants";
-import {
-  bookReadingVisits,
-  type ReadingSessionAnalyticsRecord,
-} from "@/lib/reading-session-stats";
+import { bookReadingVisits, type ReadingSessionAnalyticsRecord } from "@/lib/reading-session-stats";
 
 /**
  * One book's reading history: each visit, grouped by the day it began. It
@@ -86,11 +83,7 @@ export interface HistorySession extends ReadingSessionAnalyticsRecord {
 
 export function historyMidnight(time: number): number {
   const date = new Date(time);
-  return new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate(),
-  ).getTime();
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
 /** Visits, oldest first, as days, newest first, each with its marks. */
@@ -146,9 +139,7 @@ function pageAt(
 ): number {
   const start = starts[chapter];
   if (!totalPages || start === null || start === undefined) return 0;
-  const next = starts
-    .slice(chapter + 1)
-    .find((page): page is number => page !== null);
+  const next = starts.slice(chapter + 1).find((page): page is number => page !== null);
   const count = (next ?? totalPages + 1) - start;
   if (count <= 0) return 0;
   const share = Math.min(100, Math.max(0, progress)) / 100;
@@ -185,10 +176,7 @@ export function buildReadingHistory({
   const visits = bookReadingVisits(sessions, now)
     .sort((a, b) => a.startedAt - b.startedAt)
     .map((session): HistoryVisit => {
-      const start = placeOf(
-        session.startSpineIndex,
-        session.startScrollProgress,
-      );
+      const start = placeOf(session.startSpineIndex, session.startScrollProgress);
       const end = placeOf(session.endSpineIndex, session.endScrollProgress);
       // Reading back through a chapter still covers its pages in order.
       const [from, to] = start <= end ? [start, end] : [end, start];
@@ -239,14 +227,10 @@ export function buildReadingHistory({
   };
 }
 
-export function chapterAt(
-  history: Pick<ReadingHistory, "chapters">,
-  page: number,
-): HistoryChapter {
+export function chapterAt(history: Pick<ReadingHistory, "chapters">, page: number): HistoryChapter {
   return (
-    [...history.chapters]
-      .reverse()
-      .find((chapter) => chapter.startPage <= page) ?? history.chapters[0]
+    [...history.chapters].reverse().find((chapter) => chapter.startPage <= page) ??
+    history.chapters[0]
   );
 }
 
@@ -295,10 +279,7 @@ export type HistoryEntry =
  * newest month read always shows its days, and so does a month with
  * reading in the last three weeks, or with only a day or two.
  */
-export function foldHistoryMonths(
-  days: readonly HistoryDay[],
-  now: number,
-): HistoryEntry[] {
+export function foldHistoryMonths(days: readonly HistoryDay[], now: number): HistoryEntry[] {
   const cutoff = historyMidnight(now) - FOLD_AFTER_DAYS * HISTORY_DAY;
   const months: HistoryDay[][] = [];
   let monthKey = -1;
@@ -321,12 +302,8 @@ export function foldHistoryMonths(
           month: new Date(first.getFullYear(), first.getMonth(), 1).getTime(),
           days: month,
           activeMs: month.reduce((sum, day) => sum + day.activeMs, 0),
-          fromPage: paged.length
-            ? Math.min(...paged.map((day) => day.fromPage))
-            : 0,
-          toPage: paged.length
-            ? Math.max(...paged.map((day) => day.toPage))
-            : 0,
+          fromPage: paged.length ? Math.min(...paged.map((day) => day.fromPage)) : 0,
+          toPage: paged.length ? Math.max(...paged.map((day) => day.toPage)) : 0,
         },
       },
     ];

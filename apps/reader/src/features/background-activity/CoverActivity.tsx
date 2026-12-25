@@ -1,11 +1,6 @@
 import { bookJobId } from "@/lib/background-activity";
 import { cn } from "@/lib/utils";
-import {
-  DONE_LINGER_MS,
-  describeJob,
-  jobFraction,
-  type Job,
-} from "@workbench/background-activity";
+import { DONE_LINGER_MS, describeJob, jobFraction, type Job } from "@workbench/background-activity";
 import { useJob } from "@workbench/background-activity/react";
 import { CloudOff, RotateCcw } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
@@ -62,10 +57,7 @@ export function CoverActivity({
     state === "waiting" ||
     (state === "running" && fraction === null);
   return (
-    <span
-      className={cn("pointer-events-none absolute", className)}
-      data-cover-activity={state}
-    >
+    <span className={cn("pointer-events-none absolute", className)} data-cover-activity={state}>
       {!compact && (
         <span
           aria-hidden="true"
@@ -73,8 +65,7 @@ export function CoverActivity({
           data-state={state}
           style={
             {
-              "--ba-fraction":
-                state === "done" ? 1 : state === "queued" ? 0 : (fraction ?? 0),
+              "--ba-fraction": state === "done" ? 1 : state === "queued" ? 0 : (fraction ?? 0),
             } as CSSProperties
           }
         />
@@ -84,9 +75,7 @@ export function CoverActivity({
         aria-label={label}
         className={cn(
           "absolute grid place-items-center rounded-full bg-background/90 text-foreground shadow-[0_1px_3px_rgb(0_0_0/0.16)] backdrop-blur transition-opacity duration-150",
-          compact
-            ? "-right-1.5 -bottom-1.5 size-4"
-            : "right-1.5 bottom-1.5 size-6",
+          compact ? "-right-1.5 -bottom-1.5 size-4" : "right-1.5 bottom-1.5 size-6",
           !mark && "opacity-0",
         )}
       >
@@ -102,24 +91,15 @@ export function CoverActivity({
             }}
             className="pointer-events-auto grid size-full place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <RotateCcw
-              className={compact ? "size-2.5" : "size-3.5"}
-              strokeWidth={2}
-            />
+            <RotateCcw className={compact ? "size-2.5" : "size-3.5"} strokeWidth={2} />
           </button>
         ) : state === "waiting" ? (
           <CloudOff
-            className={cn(
-              "text-muted-foreground",
-              compact ? "size-2.5" : "size-3.5",
-            )}
+            className={cn("text-muted-foreground", compact ? "size-2.5" : "size-3.5")}
             strokeWidth={2}
           />
         ) : (
-          <ProgressRing
-            fraction={state === "queued" ? 0 : fraction}
-            size={compact ? 10 : 16}
-          />
+          <ProgressRing fraction={state === "queued" ? 0 : fraction} size={compact ? 10 : 16} />
         )}
       </span>
     </span>

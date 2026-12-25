@@ -22,9 +22,7 @@ test("desktop shows the status prompt in the header and contents open a chapter"
     accessory.getByRole("button", { name: "Mark as reading", exact: true }),
   ).toBeVisible();
   await page.locator('[data-reader-header="desktop"]').hover();
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   const tools = page.getByRole("complementary", {
     name: "Reader tools",
     exact: true,
@@ -38,26 +36,19 @@ test("desktop shows the status prompt in the header and contents open a chapter"
   await expect.poll(() => currentPages(page)).not.toEqual(before);
 });
 
-test("desktop notebook highlights navigate to the marked passage", async ({
-  page,
-  localBook,
-}) => {
+test("desktop notebook highlights navigate to the marked passage", async ({ page, localBook }) => {
   await page.setViewportSize({ width: 1280, height: 850 });
   await openLocalBook(page, localBook.id);
   for (let i = 0; i < 8; i++) await nextSpread(page);
   const markedPages = await currentPages(page);
   await selectPassage(page, { length: 40 });
   await page.getByRole("button", { name: "Highlight with yellow" }).click();
-  const mark = page
-    .locator('[data-reader-spread-layer="current"] [data-highlight-id]')
-    .first();
+  const mark = page.locator('[data-reader-spread-layer="current"] [data-highlight-id]').first();
   await expect(mark).toBeVisible();
   const id = await mark.getAttribute("data-highlight-id");
   for (let i = 0; i < 3; i++) await nextSpread(page);
   await page.locator('[data-reader-header="desktop"]').hover();
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   const tools = page.getByRole("complementary", {
     name: "Reader tools",
     exact: true,
@@ -66,11 +57,7 @@ test("desktop notebook highlights navigate to the marked passage", async ({
   await tools.getByRole("button", { name: /^Go to highlight:/ }).click();
   await expect.poll(() => currentPages(page)).toEqual(markedPages);
   await expect(
-    page
-      .locator(
-        `[data-reader-spread-layer="current"] [data-highlight-id="${id}"]`,
-      )
-      .first(),
+    page.locator(`[data-reader-spread-layer="current"] [data-highlight-id="${id}"]`).first(),
   ).toBeVisible();
 });
 
@@ -80,14 +67,9 @@ test.describe("mobile Reader accessories", () => {
     isMobile: true,
     hasTouch: true,
   });
-  test("offers the reading status and loads the book cover", async ({
-    page,
-    localBook,
-  }) => {
+  test("offers the reading status and loads the book cover", async ({ page, localBook }) => {
     await openLocalBook(page, localBook.id);
-    await expect(
-      page.getByRole("button", { name: "Mark as reading", exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Mark as reading", exact: true })).toBeVisible();
     await page.touchscreen.tap(195, 350);
     const tools = await openReaderTools(page);
     await tools.getByRole("button", { name: /Reading status/ }).click();
@@ -95,7 +77,11 @@ test.describe("mobile Reader accessories", () => {
     const cover = status.locator("img");
     await expect(cover).toBeVisible();
     await expect
-      .poll(() => cover.evaluate((img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0))
+      .poll(() =>
+        cover.evaluate(
+          (img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0,
+        ),
+      )
       .toBe(true);
   });
 });
@@ -137,18 +123,13 @@ function saveTabletPlace(
 for (const mobile of [false, true]) {
   test.describe(`Reader handoff accessory (${mobile ? "mobile" : "desktop"})`, () => {
     test.use({
-      viewport: mobile
-        ? { width: 390, height: 844 }
-        : { width: 1280, height: 850 },
+      viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 850 },
       hasTouch: mobile,
       isMobile: mobile,
       // Another device's place arrives by sync, which needs an account.
       signedIn: true,
     });
-    test("continue reading jumps to the other device's position", async ({
-      page,
-      localBook,
-    }) => {
+    test("continue reading jumps to the other device's position", async ({ page, localBook }) => {
       await nameTestTablet(page);
       await openLocalBook(page, localBook.id);
       await saveTabletPlace(page, localBook.id, {
@@ -164,9 +145,10 @@ for (const mobile of [false, true]) {
       await expect(action).toBeVisible();
       const before = await currentPages(page);
       if (!mobile) {
-        await expect(
-          action.locator("[data-reader-jump-direction]"),
-        ).toHaveAttribute("data-reader-jump-direction", "forward");
+        await expect(action.locator("[data-reader-jump-direction]")).toHaveAttribute(
+          "data-reader-jump-direction",
+          "forward",
+        );
       }
       await action.click();
       await expect.poll(() => currentPages(page)).not.toEqual(before);
@@ -178,9 +160,10 @@ for (const mobile of [false, true]) {
         scrollProgress: 0,
         lastRead: Date.now() + 2000,
       });
-      await expect(
-        action.locator("[data-reader-jump-direction]"),
-      ).toHaveAttribute("data-reader-jump-direction", "backward");
+      await expect(action.locator("[data-reader-jump-direction]")).toHaveAttribute(
+        "data-reader-jump-direction",
+        "backward",
+      );
       await action.click();
       await expect.poll(async () => (await currentPages(page))[0]).toBe("1");
       await expect(action).toHaveCount(0);
@@ -197,10 +180,7 @@ test.describe("desktop handoff prompt under a pointer", () => {
   test.use({ viewport: { width: 1280, height: 850 }, signedIn: true });
   // A pointer on its way to the prompt crosses the bottom rail and the
   // footer, which show and hide the chrome on hover.
-  test("holds still while the pointer crosses the footer to it", async ({
-    page,
-    localBook,
-  }) => {
+  test("holds still while the pointer crosses the footer to it", async ({ page, localBook }) => {
     await nameTestTablet(page);
     await openLocalBook(page, localBook.id);
     await page.mouse.move(640, 400);
@@ -209,11 +189,9 @@ test.describe("desktop handoff prompt under a pointer", () => {
       scrollProgress: 50,
       lastRead: Date.now() + 1000,
     });
-    const action = page
-      .locator("[data-reader-foot-prompt]")
-      .getByRole("button", {
-        name: /Continue at p\. \d+ from your Test tablet/,
-      });
+    const action = page.locator("[data-reader-foot-prompt]").getByRole("button", {
+      name: /Continue at p\. \d+ from your Test tablet/,
+    });
     await expect(action).toBeVisible();
     const target = (await action.textContent())!.match(/p\. (\d+)/)![1];
     const header = page.locator('[data-reader-header="desktop"]');
@@ -271,7 +249,7 @@ type Box = { x: number; y: number; width: number; height: number };
 function restingBox(locator: Locator): Promise<Box> {
   return locator.evaluate(async (element) => {
     let last = "";
-    for (let still = 0; still < 10; ) {
+    for (let still = 0; still < 10;) {
       await new Promise(requestAnimationFrame);
       const { x, y, width, height } = element.getBoundingClientRect();
       const box = JSON.stringify({ x, y, width, height });
@@ -320,9 +298,7 @@ test("desktop status keeps the top toolbar visible until dismissed or saved", as
   await waitForReaderReady(page);
   await expect(start).toBeVisible();
   await start.click();
-  const toast = page
-    .locator(".lift-toast")
-    .filter({ hasText: "Changed status to Reading." });
+  const toast = page.locator(".lift-toast").filter({ hasText: "Changed status to Reading." });
   await expect(toast).toBeVisible();
   await expect.poll(readStatus).toBe("reading");
   await expect(accessory).toHaveCount(0);
@@ -345,9 +321,7 @@ test("offers to finish at the last page", async ({ page, localBook }) => {
     })
     .click();
   await page.mouse.move(600, 20);
-  await page
-    .getByRole("button", { name: "Open reader tools", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Open reader tools", exact: true }).click();
   await page.getByRole("button", { name: /CHAPTER XII\./i }).click();
   await page
     .getByRole("navigation", { name: "Reader tools" })
@@ -364,9 +338,7 @@ test("offers to finish at the last page", async ({ page, localBook }) => {
     await nextSpread(page);
   }
   await expect(finish).toBeVisible();
-  await expect(page.locator("[data-reader-top-prompt]")).toContainText(
-    "Mark as finished",
-  );
+  await expect(page.locator("[data-reader-top-prompt]")).toContainText("Mark as finished");
   const readStatus = () =>
     page.evaluate(async (id) => {
       const path = "/src/lib/db.ts";
@@ -375,13 +347,8 @@ test("offers to finish at the last page", async ({ page, localBook }) => {
   expect(await readStatus()).toBeNull();
   await finish.click();
   await expect.poll(readStatus).toBe("finished");
-  await expect(page.locator(".lift-toast")).toContainText(
-    "Changed status to Finished.",
-  );
-  await page
-    .locator(".lift-toast")
-    .getByRole("button", { name: "3 stars" })
-    .click();
+  await expect(page.locator(".lift-toast")).toContainText("Changed status to Finished.");
+  await page.locator(".lift-toast").getByRole("button", { name: "3 stars" }).click();
   await expect
     .poll(() =>
       page.evaluate(async (id) => {

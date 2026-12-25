@@ -1,8 +1,5 @@
 import { computeFileId } from "@/lib/files/file-id";
-import {
-  FileRemoteRequestError,
-  type FileRemoteApi,
-} from "@/lib/files/file-remote-api";
+import { FileRemoteRequestError, type FileRemoteApi } from "@/lib/files/file-remote-api";
 import type { FileId, RemoteFile } from "@/lib/files/types";
 import {
   compareSyncVersions,
@@ -21,13 +18,7 @@ import {
 import type { SyncV2Remote } from "@/lib/sync-v2/sync";
 
 export interface MemoryServerEvent {
-  operation:
-    | "pull"
-    | "push"
-    | "file-put"
-    | "file-get"
-    | "file-list"
-    | "file-delete";
+  operation: "pull" | "push" | "file-put" | "file-get" | "file-list" | "file-delete";
   phase: "request" | "result" | "error";
   deviceId?: string;
   detail: unknown;
@@ -62,10 +53,7 @@ export class MemorySyncServer implements SyncV2Remote {
     put: (id, blob, mediaType) =>
       this.request("file-put", { id, size: blob.size }, async () => {
         if ((await computeFileId(blob)) !== id)
-          throw new FileRemoteRequestError(
-            "File content does not match ID",
-            400,
-          );
+          throw new FileRemoteRequestError("File content does not match ID", 400);
         const metadata = {
           id,
           fileSize: blob.size,
@@ -85,16 +73,11 @@ export class MemorySyncServer implements SyncV2Remote {
       this.request("file-list", {}, () =>
         Array.from(this.storedFiles.values(), ({ metadata }) => ({
           ...metadata,
-        })).sort(
-          (a, b) =>
-            b.createdAt - a.createdAt ||
-            (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
-        ),
+        })).sort((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)),
       ),
     delete: (id) =>
       this.request("file-delete", { id }, () => {
-        if (!this.storedFiles.delete(id))
-          throw new FileRemoteRequestError("File not found", 404);
+        if (!this.storedFiles.delete(id)) throw new FileRemoteRequestError("File not found", 404);
       }),
   };
 
@@ -134,10 +117,7 @@ export class MemorySyncServer implements SyncV2Remote {
     );
   }
 
-  push(
-    deviceId: string,
-    changes: readonly SyncPushChange[],
-  ): Promise<SyncPushResponse> {
+  push(deviceId: string, changes: readonly SyncPushChange[]): Promise<SyncPushResponse> {
     return this.request(
       "push",
       { changes },
@@ -146,9 +126,7 @@ export class MemorySyncServer implements SyncV2Remote {
         syncPushBodySchema.parse({ changes });
         if (
           changes.some(
-            (change) =>
-              change.hlc.wallTimeMs >
-              this.now() + MAX_SYNC_FUTURE_CLOCK_SKEW_MS,
+            (change) => change.hlc.wallTimeMs > this.now() + MAX_SYNC_FUTURE_CLOCK_SKEW_MS,
           )
         )
           throw new Error("HLC wall time is too far in the future");

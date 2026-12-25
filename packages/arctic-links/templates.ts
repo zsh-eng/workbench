@@ -70,8 +70,7 @@ function extractSubstackPreload(doc: Document): {
   }
   for (const script of [...doc.querySelectorAll("script")]) {
     const text = script.textContent ?? "";
-    if (!text.includes("window._preloads") || !text.includes("body_html"))
-      continue;
+    if (!text.includes("window._preloads") || !text.includes("body_html")) continue;
     const marker = 'JSON.parse("';
     const idx = text.indexOf(marker);
     if (idx < 0) continue;
@@ -134,10 +133,7 @@ function isBeehiivDocument(doc: Document, host: string): boolean {
  * - Removes interactive copy buttons, skip-figure links, audio chrome, and
  *   streaming SSR shells while CSS classes and ARIA attributes are still intact.
  */
-export function prepareDocumentForDefuddle(
-  doc: Document,
-  url: string,
-): PreparedDefuddle {
+export function prepareDocumentForDefuddle(doc: Document, url: string): PreparedDefuddle {
   const host = hostOf(url);
 
   // Remove interactive copy buttons, skip-figure links, and TTS chrome while
@@ -163,8 +159,7 @@ export function prepareDocumentForDefuddle(
   if (host === "antithesis.com" || host.endsWith(".antithesis.com")) {
     for (const el of [...doc.querySelectorAll('[class*="author" i]')]) {
       const text = (el.textContent ?? "").trim();
-      if (el.querySelector("img") && text.length > 0 && text.length < 160)
-        el.remove();
+      if (el.querySelector("img") && text.length > 0 && text.length < 160) el.remove();
     }
   }
 
@@ -228,10 +223,7 @@ export function repairArticleURL(raw: string, sourceURL: string): string {
   try {
     let url = new URL(value, sourceURL);
     // Unwall asset proxy: https://api.unwall.app/asset?url=https%3A%2F%2F...
-    if (
-      url.hostname.toLowerCase() === "api.unwall.app" &&
-      url.pathname === "/asset"
-    ) {
+    if (url.hostname.toLowerCase() === "api.unwall.app" && url.pathname === "/asset") {
       const inner = url.searchParams.get("url");
       if (inner) url = new URL(inner, sourceURL);
     }
@@ -350,12 +342,9 @@ function dedupeAdjacentImages(root: Element) {
     }
     if (srcB && (srcA === srcB || sameImageURL(srcA, srcB))) {
       // Keep the sibling `<img>` when it has richer metadata (alt/dimensions).
-      const nextScore =
-        (next.getAttribute("alt") ? 2 : 0) +
-        (next.getAttribute("width") ? 1 : 0);
+      const nextScore = (next.getAttribute("alt") ? 2 : 0) + (next.getAttribute("width") ? 1 : 0);
       const picScore =
-        (picImg.getAttribute("alt") ? 2 : 0) +
-        (picImg.getAttribute("width") ? 1 : 0);
+        (picImg.getAttribute("alt") ? 2 : 0) + (picImg.getAttribute("width") ? 1 : 0);
       if (nextScore >= picScore) picture.remove();
       else next.remove();
     }
@@ -383,11 +372,7 @@ function cleanBeehiiv(root: Element, meta?: ArticleHints) {
       if (DATE_LINE_RE.test(text)) return true;
       if (text === "•" || text === "·") return true;
       if (/^\d+\s+min\s+read$/i.test(text)) return true;
-      if (
-        meta?.author &&
-        normalizedText(text) === normalizedText(meta.author)
-      )
-        return true;
+      if (meta?.author && normalizedText(text) === normalizedText(meta.author)) return true;
       return false;
     };
     const toRemove: Element[] = [];
@@ -408,11 +393,9 @@ function cleanBeehiiv(root: Element, meta?: ArticleHints) {
   }
   // Trailing Beehiiv "Keep Reading / View more" archive card.
   for (const heading of [...root.querySelectorAll("h3")]) {
-    if ((heading.textContent ?? "").trim().toLowerCase() !== "keep reading")
-      continue;
+    if ((heading.textContent ?? "").trim().toLowerCase() !== "keep reading") continue;
     const box = heading.parentElement;
-    if (box && box !== root && box.querySelector('a[href$="/archive"]'))
-      box.remove();
+    if (box && box !== root && box.querySelector('a[href$="/archive"]')) box.remove();
   }
 }
 
@@ -424,13 +407,14 @@ function cleanSubstack(root: Element, meta?: ArticleHints) {
     const firstElements = [...root.children].slice(0, 3);
     const isNearStart =
       firstElements.includes(firstHeading) ||
-      firstElements.some((el) => el.contains(firstHeading) && el.firstElementChild === firstHeading);
+      firstElements.some(
+        (el) => el.contains(firstHeading) && el.firstElementChild === firstHeading,
+      );
     if (
       isNearStart &&
       (text === "..." ||
         text === "…" ||
-        (meta?.subtitle &&
-          normalizedText(text) === normalizedText(meta.subtitle)))
+        (meta?.subtitle && normalizedText(text) === normalizedText(meta.subtitle)))
     ) {
       firstHeading.remove();
     }
@@ -453,8 +437,7 @@ function cleanSubstack(root: Element, meta?: ArticleHints) {
   for (const h2 of [...root.querySelectorAll("h2")]) {
     if (/^keep reading with a \d+-day free trial$/i.test((h2.textContent ?? "").trim())) {
       const next = h2.nextElementSibling;
-      if (next?.tagName === "P" && /subscribe to /i.test(next.textContent ?? ""))
-        next.remove();
+      if (next?.tagName === "P" && /subscribe to /i.test(next.textContent ?? "")) next.remove();
       h2.remove();
     }
   }
@@ -476,9 +459,7 @@ function cleanOpenAI(root: Element) {
   // Remove trailing alignment canary string.
   for (const p of [...root.querySelectorAll("p")].slice(-4)) {
     if (
-      /to ensure that this document does not enter the training corpora/i.test(
-        p.textContent ?? "",
-      )
+      /to ensure that this document does not enter the training corpora/i.test(p.textContent ?? "")
     ) {
       const prev = p.previousElementSibling;
       if (prev?.tagName === "HR") prev.remove();
@@ -490,8 +471,7 @@ function cleanOpenAI(root: Element) {
     const label = (h4.textContent ?? "").trim().toLowerCase();
     if (!CODE_LANG_HEADERS.has(label)) continue;
     const next = h4.nextElementSibling;
-    if (next && (next.tagName === "PRE" || Boolean(next.querySelector("pre"))))
-      h4.remove();
+    if (next && (next.tagName === "PRE" || Boolean(next.querySelector("pre")))) h4.remove();
   }
 }
 
@@ -512,8 +492,7 @@ function cleanAnthropicOrClaude(root: Element) {
     const code = li.querySelector("code");
     if (!code) continue;
     const last = li.lastChild;
-    if (last && last.nodeType === 3 && last.textContent?.trim() === "Copy")
-      last.textContent = "";
+    if (last && last.nodeType === 3 && last.textContent?.trim() === "Copy") last.textContent = "";
   }
 }
 
@@ -547,10 +526,7 @@ function cleanNewsSites(root: Element, host: string, meta?: ArticleHints) {
   if (host === "wsj.com" || host.endsWith(".wsj.com")) {
     for (const p of [...root.querySelectorAll("p")].slice(-6)) {
       const text = (p.textContent ?? "").trim();
-      if (
-        /^copyright ©\d{4} dow jones/i.test(text) ||
-        /^write to .+ at \S+@wsj\.com/i.test(text)
-      )
+      if (/^copyright ©\d{4} dow jones/i.test(text) || /^write to .+ at \S+@wsj\.com/i.test(text))
         p.remove();
     }
     for (const fig of [...root.querySelectorAll("figure")]) {
@@ -617,8 +593,7 @@ function cleanNewsSites(root: Element, host: string, meta?: ArticleHints) {
     }
     for (const link of [...root.querySelectorAll('a[href*="bookshop.org"]')]) {
       const card = link.closest("div");
-      if (card && card !== root && (card.textContent ?? "").length < 300)
-        card.remove();
+      if (card && card !== root && (card.textContent ?? "").length < 300) card.remove();
     }
   }
 
@@ -649,9 +624,7 @@ function cleanNewsSites(root: Element, host: string, meta?: ArticleHints) {
   if (host === "theguardian.com" || host.endsWith(".theguardian.com")) {
     for (const p of [...root.querySelectorAll("p")].slice(0, 4)) {
       if (
-        /^this article is more than \d+ (?:month|year)s? old$/i.test(
-          (p.textContent ?? "").trim(),
-        )
+        /^this article is more than \d+ (?:month|year)s? old$/i.test((p.textContent ?? "").trim())
       )
         p.remove();
     }
@@ -682,15 +655,9 @@ function cleanNewsSites(root: Element, host: string, meta?: ArticleHints) {
   }
 
   // Works in Progress: leading `<h2>` repeating subtitle.
-  if (
-    (host === "worksinprogress.co" || host.endsWith(".worksinprogress.co")) &&
-    meta?.subtitle
-  ) {
+  if ((host === "worksinprogress.co" || host.endsWith(".worksinprogress.co")) && meta?.subtitle) {
     const firstH2 = root.querySelector("h2");
-    if (
-      firstH2 &&
-      normalizedText(firstH2.textContent ?? "") === normalizedText(meta.subtitle)
-    )
+    if (firstH2 && normalizedText(firstH2.textContent ?? "") === normalizedText(meta.subtitle))
       firstH2.remove();
   }
 }
@@ -707,8 +674,7 @@ function cleanTechBlogs(root: Element, host: string, meta?: ArticleHints) {
   // Armin Ronacher markdown footer.
   if (host === "lucumr.pocoo.org") {
     for (const p of [...root.querySelectorAll("p")].slice(-3)) {
-      if (/^copy as\s*\/\s*view\s+markdown$/i.test((p.textContent ?? "").trim()))
-        p.remove();
+      if (/^copy as\s*\/\s*view\s+markdown$/i.test((p.textContent ?? "").trim())) p.remove();
     }
   }
 
@@ -743,10 +709,7 @@ function cleanTechBlogs(root: Element, host: string, meta?: ArticleHints) {
   // Karri Saarinen colophon.
   if (host === "karrisaarinen.com") {
     for (const p of [...root.querySelectorAll("p")].slice(-3)) {
-      if (
-        /^written and built from linear$/i.test((p.textContent ?? "").trim())
-      )
-        p.remove();
+      if (/^written and built from linear$/i.test((p.textContent ?? "").trim())) p.remove();
     }
   }
 
@@ -766,11 +729,7 @@ function cleanTechBlogs(root: Element, host: string, meta?: ArticleHints) {
  * strips author avatars and tiny UI chrome images, deduplicates adjacent image
  * pairs, removes empty figures/TOC shells, and trims site-specific boilerplate.
  */
-export function cleanExtractedArticle(
-  root: Element,
-  sourceURL: string,
-  meta?: ArticleHints,
-) {
+export function cleanExtractedArticle(root: Element, sourceURL: string, meta?: ArticleHints) {
   const host = hostOf(sourceURL);
   const rawHTML = root.innerHTML;
   const isBeehiiv =
@@ -801,8 +760,7 @@ export function cleanExtractedArticle(
     const height = Number(img.getAttribute("height")) || 0;
     const alt = img.getAttribute("alt") ?? "";
     const brokenWikiFile =
-      (host === "wikipedia.org" || host.endsWith(".wikipedia.org")) &&
-      /\/wiki\/File:/i.test(src);
+      (host === "wikipedia.org" || host.endsWith(".wikipedia.org")) && /\/wiki\/File:/i.test(src);
     if (
       !src ||
       brokenWikiFile ||
@@ -830,12 +788,7 @@ export function cleanExtractedArticle(
     if (!caption || !img) continue;
     const captionText = (caption.textContent ?? "").trim();
     const altText = (img.getAttribute("alt") ?? "").trim();
-    if (
-      captionText &&
-      altText &&
-      captionText === altText &&
-      JUNK_ALT_CAPTION.test(captionText)
-    )
+    if (captionText && altText && captionText === altText && JUNK_ALT_CAPTION.test(captionText))
       caption.remove();
   }
 

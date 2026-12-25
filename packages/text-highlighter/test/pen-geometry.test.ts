@@ -39,9 +39,7 @@ function commands(clipPath: string) {
  */
 function corners(clipPath: string) {
   const list = commands(clipPath);
-  const lines = list.flatMap(({ command }, index) =>
-    command === "L" ? [index] : [],
-  );
+  const lines = list.flatMap(({ command }, index) => (command === "L" ? [index] : []));
   const [end, start] = [lines.at(-2)!, lines.at(-1)!];
   return {
     first: list[0]!.points[0]!,
@@ -56,9 +54,7 @@ describe("a marker's stroke", () => {
   it("is the same for the same line and seed", () => {
     const seed = seedOf("highlight:0");
     expect(strokeShape(LINE, seed)).toEqual(strokeShape(LINE, seed));
-    expect(strokeShape(LINE, seed).clipPath).not.toBe(
-      strokeShape(LINE, seed + 1).clipPath,
-    );
+    expect(strokeShape(LINE, seed).clipPath).not.toBe(strokeShape(LINE, seed + 1).clipPath);
   });
 
   it("lies in its box, waves and turn included", () => {
@@ -82,18 +78,13 @@ describe("a marker's stroke", () => {
     for (const nib of NIBS) {
       const reach = SEEDS.flatMap((seed) => {
         const shape = strokeShape(LINE, seed, nib);
-        return [
-          LINE.left - shape.left,
-          shape.left + shape.width - (LINE.left + LINE.width),
-        ];
+        return [LINE.left - shape.left, shape.left + shape.width - (LINE.left + LINE.width)];
       });
       // A hand stops up to 1 px short, or runs up to 4 px past; a
       // chisel's slant takes some of each end, so its ends reach further.
       expect(Math.min(...reach)).toBeGreaterThanOrEqual(-1.01);
       expect(Math.max(...reach)).toBeLessThan(nib === "chisel" ? 7 : 4.1);
-      expect(
-        reach.reduce((sum, value) => sum + value) / reach.length,
-      ).toBeGreaterThan(1);
+      expect(reach.reduce((sum, value) => sum + value) / reach.length).toBeGreaterThan(1);
     }
   });
 
@@ -130,9 +121,7 @@ describe("a marker's stroke", () => {
   it("rounds a bullet's ends fully, and a fine nib's barely", () => {
     // The first point is the top edge's start: the corner's radius along.
     const radius = (nib: "bullet" | "fine", seed: number) => {
-      const { first, startTop } = corners(
-        strokeShape(LINE, seed, nib).clipPath,
-      );
+      const { first, startTop } = corners(strokeShape(LINE, seed, nib).clipPath);
       return first.x - startTop.x;
     };
     for (const seed of SEEDS) {
@@ -164,9 +153,7 @@ describe("a marker's stroke", () => {
       const shape = strokeShape(LINE, seed);
       heights.add(Math.round(shape.height * 10));
       expect(shape.top).toBeLessThanOrEqual(LINE.top - 2);
-      expect(shape.top + shape.height).toBeGreaterThanOrEqual(
-        LINE.top + LINE.height + 2,
-      );
+      expect(shape.top + shape.height).toBeGreaterThanOrEqual(LINE.top + LINE.height + 2);
       const middle = shape.top + shape.height / 2 - LINE.top;
       expect(Math.abs(middle / LINE.height - 0.5)).toBeLessThan(0.05);
     }
@@ -193,12 +180,7 @@ describe("a marker's stroke", () => {
         for (const seed of SEEDS.slice(0, 40)) {
           const shape = strokeShape(sliver, seed, nib, mark);
           expect(shape.clipPath).not.toContain("NaN");
-          for (const value of [
-            shape.left,
-            shape.top,
-            shape.width,
-            shape.height,
-          ])
+          for (const value of [shape.left, shape.top, shape.width, shape.height])
             expect(Number.isFinite(value)).toBe(true);
           expect(shape.width).toBeGreaterThan(0);
           expect(shape.width).toBeLessThan(20);
@@ -219,9 +201,7 @@ describe("a marker's stroke", () => {
     const gradient = inkGradient(strokeShape(LINE, 7).pool, "red");
     expect(gradient).toMatch(/^linear-gradient\(86deg, /);
     expect(gradient).toContain("color-mix(in srgb, red 100%, transparent) 2px");
-    expect(gradient).toContain(
-      "color-mix(in srgb, red 92%, transparent) min(10px, 40%)",
-    );
+    expect(gradient).toContain("color-mix(in srgb, red 92%, transparent) min(10px, 40%)");
   });
 });
 
@@ -233,9 +213,7 @@ describe("a hand", () => {
       JSON.stringify(
         NIBS.flatMap((nib) =>
           MARKS.flatMap((mark) =>
-            SEEDS.slice(0, 40).map((seed) =>
-              strokeShape(LINE, seed, nib, mark, hand),
-            ),
+            SEEDS.slice(0, 40).map((seed) => strokeShape(LINE, seed, nib, mark, hand)),
           ),
         ),
       ),
@@ -253,10 +231,9 @@ describe("a hand", () => {
   it("changes the strokes with each of its values", () => {
     const steady = fingerprint();
     for (const name of Object.keys(DEFAULT_HAND) as (keyof PenHand)[])
-      expect(
-        fingerprint({ ...DEFAULT_HAND, [name]: DEFAULT_HAND[name] * 2 + 1 }),
-        name,
-      ).not.toBe(steady);
+      expect(fingerprint({ ...DEFAULT_HAND, [name]: DEFAULT_HAND[name] * 2 + 1 }), name).not.toBe(
+        steady,
+      );
   });
 
   it("draws to its values: a steady hand stays on the line and cuts no play", () => {
@@ -275,9 +252,7 @@ describe("a hand", () => {
       // No play: 6 px past each end, 5 px above and below, and level.
       expect(LINE.left - shape.left).toBeCloseTo(6, 1);
       expect(shape.height).toBeCloseTo(LINE.height + 10, 0);
-      const chisel = corners(
-        strokeShape(LINE, seed, "chisel", "highlight", steady).clipPath,
-      );
+      const chisel = corners(strokeShape(LINE, seed, "chisel", "highlight", steady).clipPath);
       // 30° over a stroke 34 px high, the same at both ends.
       const start = chisel.startTop.x - chisel.startBottom.x;
       const end = chisel.endTop.x - chisel.endBottom.x;

@@ -11,8 +11,7 @@ import {
   type ActivitySession,
 } from "../src";
 
-const day = (date: number, hour: number) =>
-  new Date(2026, 9, date, hour).getTime();
+const day = (date: number, hour: number) => new Date(2026, 9, date, hour).getTime();
 
 function session(fields: Partial<ActivitySession>): ActivitySession {
   return {
@@ -36,13 +35,7 @@ it("writes the phone's bytes for an Arctic session and reads them back", () => {
   const value = encodeArcticSession(visit)!;
   const record = JSON.parse(value);
   // Sorted keys and Swift reference dates, as JSONEncoder writes them.
-  expect(Object.keys(record)).toEqual([
-    "articleURL",
-    "id",
-    "seconds",
-    "startedAt",
-    "updatedAt",
-  ]);
+  expect(Object.keys(record)).toEqual(["articleURL", "id", "seconds", "startedAt", "updatedAt"]);
   expect(record).toEqual({
     articleURL: "https://example.com/ice",
     id: visit.id,
@@ -54,9 +47,7 @@ it("writes the phone's bytes for an Arctic session and reads them back", () => {
   // The phone keeps no empty visits; damaged records are skipped.
   expect(encodeArcticSession(session({ activeMs: 0 }))).toBeNull();
   expect(decodeArcticSession("{", "x")).toBeNull();
-  expect(
-    decodeArcticSession(JSON.stringify({ ...record, seconds: -1 }), "x"),
-  ).toBeNull();
+  expect(decodeArcticSession(JSON.stringify({ ...record, seconds: -1 }), "x")).toBeNull();
 });
 
 /** A Reader row as every Reader version has written it, without a gap. */
@@ -100,10 +91,7 @@ it("reads a Reader row without a gap as ten minutes, and writes rows an older Re
   // A new row keeps every field an older Reader reads, with the same values,
   // and adds only `gapMs`, which an older Reader does not read.
   const { deviceId: _device, ...known } = legacyReaderRow;
-  const written = toReaderSession(
-    { ...old, gapMs: READER_GAP_MS.phone },
-    "reader-1",
-  );
+  const written = toReaderSession({ ...old, gapMs: READER_GAP_MS.phone }, "reader-1");
   const { gapMs, ...rest } = written;
   expect(gapMs).toBe(180_000);
   expect(rest).toEqual(known);
@@ -147,20 +135,11 @@ it("sums time from every app in one summary by start day and subject", () => {
     [localDay(day(22, 0))]: 87_000,
   });
   expect(
-    summary.subjects.map(({ subject, activeMs, sessions }) => [
-      subject.kind,
-      activeMs,
-      sessions,
-    ]),
+    summary.subjects.map(({ subject, activeMs, sessions }) => [subject.kind, activeMs, sessions]),
   ).toEqual([
     ["book", 90 * 60_000, 1],
     ["article", 75_000, 2],
     ["card", 12_000, 1],
   ]);
-  expect(summary.sessions.map((visit) => visit.id)).toEqual([
-    "s1",
-    "a2",
-    "a1",
-    "r1",
-  ]);
+  expect(summary.sessions.map((visit) => visit.id)).toEqual(["s1", "a2", "a1", "r1"]);
 });

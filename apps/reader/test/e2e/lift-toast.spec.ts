@@ -10,8 +10,7 @@ test.use({
 });
 
 const toast = (page: Page) => page.locator(".lift-toast");
-const show = (page: Page, state: string) =>
-  page.goto(`/design/frame/feedback?state=${state}`);
+const show = (page: Page, state: string) => page.goto(`/design/frame/feedback?state=${state}`);
 
 test("an action closes its toast", async ({ page }) => {
   await show(page, "finished");
@@ -20,19 +19,13 @@ test("an action closes its toast", async ({ page }) => {
   await expect(toast(page)).toHaveCount(0);
 });
 
-test("a second line sits under a bold first, beside the action", async ({
-  page,
-}) => {
+test("a second line sits under a bold first, beside the action", async ({ page }) => {
   await show(page, "two-lines");
   const bar = toast(page);
-  await expect(bar.locator(".lift-toast-title")).toHaveText(
-    "Couldn’t open Activity.",
-  );
+  await expect(bar.locator(".lift-toast-title")).toHaveText("Couldn’t open Activity.");
   await expect(bar).toContainText("Reload to try again.");
   // The pill comes to rest 12 px from each side and above the bottom edge.
-  await expect
-    .poll(async () => (await bar.boundingBox())!.x)
-    .toBeCloseTo(12, 0);
+  await expect.poll(async () => (await bar.boundingBox())!.x).toBeCloseTo(12, 0);
   const [box, words, action] = await Promise.all([
     bar.boundingBox(),
     bar.locator(".lift-toast-words").boundingBox(),

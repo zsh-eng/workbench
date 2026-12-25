@@ -2,12 +2,7 @@ import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { Switch, Tile, TileHead } from "../bento";
 import { useFitScale } from "../fit";
-import {
-  SamplePanel,
-  SHEET_PAGES,
-  SheetSurface,
-  type SheetPage,
-} from "./sheets";
+import { SamplePanel, SHEET_PAGES, SheetSurface, type SheetPage } from "./sheets";
 
 /** A sheet as a phone shows it, 390 px wide, drawn here at three quarters. */
 const SHEET = { width: 390, height: 560, scale: 0.75 };
@@ -34,9 +29,7 @@ export function SheetsTile() {
   const [chosen, setChosen] = useState<SheetPage>("settings");
   const [stageRef, wide] = useFitScale<HTMLDivElement>(STAGE_WIDTH, 0, 1);
   const narrow = wide > 0 && wide < 0.6;
-  const scale = narrow
-    ? Math.min(1.15, (wide * STAGE_WIDTH) / NARROW_WIDTH)
-    : wide;
+  const scale = narrow ? Math.min(1.15, (wide * STAGE_WIDTH) / NARROW_WIDTH) : wide;
   const others = SHEET_PAGES.filter((page) => page.id !== chosen);
   const placeOf = (page: SheetPage) =>
     page === chosen
@@ -54,12 +47,7 @@ export function SheetsTile() {
       className="flex min-h-[392px] flex-col gap-4 p-6 md:p-7"
     >
       <TileHead label="Sheets">
-        <Switch
-          label="Sheet in front"
-          value={chosen}
-          options={SHEET_PAGES}
-          onChange={setChosen}
-        />
+        <Switch label="Sheet in front" value={chosen} options={SHEET_PAGES} onChange={setChosen} />
       </TileHead>
       <div
         ref={stageRef}

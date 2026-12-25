@@ -22,9 +22,7 @@ export function getPublisherFontFaceKey(face: PublisherFontFace): string {
   ].join("|");
 }
 
-export function collectPublisherFontFacesFromBlocks(
-  blocks: readonly Block[],
-): PublisherFontFace[] {
+export function collectPublisherFontFacesFromBlocks(blocks: readonly Block[]): PublisherFontFace[] {
   const seen = new Set<string>();
   const faces: PublisherFontFace[] = [];
 
@@ -78,8 +76,6 @@ export async function ensurePublisherFontFacesReady(
   await publisherFontLoadQueue;
 }
 
-export async function ensurePublisherFontsReadyFromBlocks(
-  blocks: readonly Block[],
-): Promise<void> {
+export async function ensurePublisherFontsReadyFromBlocks(blocks: readonly Block[]): Promise<void> {
   await ensurePublisherFontFacesReady(collectPublisherFontFacesFromBlocks(blocks));
 }

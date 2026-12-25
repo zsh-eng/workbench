@@ -50,7 +50,11 @@ async function recordFrames(page: Page) {
     });
 }
 
-async function touch(cdp: CDPSession, type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", x?: number) {
+async function touch(
+  cdp: CDPSession,
+  type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
+  x?: number,
+) {
   await cdp.send("Input.dispatchTouchEvent", {
     type,
     touchPoints: x === undefined ? [] : [{ x, y: 320 }],
@@ -68,9 +72,7 @@ test.beforeEach(async ({ page, localBook }) => {
   for (let turn = 0; turn < 4; turn++) await nextSpread(page);
 });
 
-test("A tap turns the page with a short cross-fade and moves nothing", async ({
-  page,
-}) => {
+test("A tap turns the page with a short cross-fade and moves nothing", async ({ page }) => {
   const before = await currentPages(page);
   const stop = await recordFrames(page);
   await page.touchscreen.tap(900, 320);
@@ -108,9 +110,7 @@ test("A swipe follows the finger, and the page lands", async ({ page }) => {
   );
 });
 
-test("With reduced motion a tap still fades, and a swipe lands at once", async ({
-  page,
-}) => {
+test("With reduced motion a tap still fades, and a swipe lands at once", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
   await waitForReaderReady(page);
@@ -122,9 +122,7 @@ test("With reduced motion a tap still fades, and a swipe lands at once", async (
   await waitForReaderReady(page);
   const frames = await stop();
   expect(frames.flatMap(({ x }) => x).every((x) => x === 0)).toBe(true);
-  expect(
-    frames.some(({ opacity }) => opacity.some((value) => value < 0.98)),
-  ).toBe(true);
+  expect(frames.some(({ opacity }) => opacity.some((value) => value < 0.98))).toBe(true);
 
   before = await currentPages(page);
   const cdp = await page.context().newCDPSession(page);

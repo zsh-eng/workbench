@@ -43,9 +43,7 @@ export function useSelectAcross({
   publisherBookStylingEnabled: boolean;
   annotation: {
     kind: "idle" | "creating" | "active";
-    resolveSelectionRange: (
-      selection: Selection,
-    ) => ResolvedSelectionRange | null;
+    resolveSelectionRange: (selection: Selection) => ResolvedSelectionRange | null;
   };
   /** A note composer or the notebook is open over the reader. */
   notesActive: boolean;
@@ -86,9 +84,7 @@ export function useSelectAcross({
   const capture = () => {
     // The preview waits for the handles to settle. A tap can beat its timer.
     const from = measure();
-    return from && from.continuation.edge === offered?.continuation.edge
-      ? from
-      : null;
+    return from && from.continuation.edge === offered?.continuation.edge ? from : null;
   };
   const visit = (from: PageBreakSelection | null) => {
     if (!from) return;
@@ -111,9 +107,9 @@ export function useSelectAcross({
     hideFolio: offered?.continuation.edge === "end",
     overlay: <SelectionCue offered={offered} capture={capture} visit={visit} />,
     /** Keep the tools at the opposite edge. */
-    islandDock: (isMobile && offered?.continuation.edge === "end"
-      ? "top"
-      : "bottom") as "top" | "bottom",
+    islandDock: (isMobile && offered?.continuation.edge === "end" ? "top" : "bottom") as
+      | "top"
+      | "bottom",
     /** The visit keeps its selection: return to where it ends. */
     keep: () => {
       if (scrollMode.selectionVisit) kept.current = true;

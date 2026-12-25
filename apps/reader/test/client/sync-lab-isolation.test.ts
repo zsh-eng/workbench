@@ -7,10 +7,7 @@ import {
 } from "@/features/sync-lab/runtime";
 import { LabStorage } from "@/features/sync-lab/core/storage";
 import { getOrCreateDeviceId } from "@/lib/device";
-import {
-  createSyncV2ApplicationDb,
-  deleteLegacyClientDatabase,
-} from "@/lib/sync-v2/db";
+import { createSyncV2ApplicationDb, deleteLegacyClientDatabase } from "@/lib/sync-v2/db";
 import { SYNC_CLIENT_STATE_STORAGE_KEY } from "@/lib/sync-v2/client-state";
 
 import { readSyncClientState } from "@/lib/sync-v2/client-state";
@@ -45,9 +42,7 @@ describe("lab runtime isolation", () => {
     configureLabRuntime(lab);
     expect(getRuntimeStorage()).toBe(lab.storage);
     expect(getOrCreateDeviceId()).toBe("lab-device");
-    expect(localStorage.getItem("epub-reader-device-id")).toBe(
-      productionStorage,
-    );
+    expect(localStorage.getItem("epub-reader-device-id")).toBe(productionStorage);
     const remove = vi.spyOn(Dexie, "delete");
     await deleteLegacyClientDatabase();
     expect(remove).not.toHaveBeenCalled();
@@ -73,9 +68,9 @@ describe("lab runtime isolation", () => {
   });
 
   it("rejects production database names and runtime replacement", () => {
-    expect(() =>
-      configureLabRuntime({ ...runtime(), databaseName: "epub-reader-db-v2" }),
-    ).toThrow("sync-lab-");
+    expect(() => configureLabRuntime({ ...runtime(), databaseName: "epub-reader-db-v2" })).toThrow(
+      "sync-lab-",
+    );
     configureLabRuntime(runtime());
     expect(() => configureLabRuntime(runtime())).toThrow("cannot be replaced");
   });
@@ -120,9 +115,7 @@ describe("lab runtime isolation", () => {
       expect((await b._sync_outbox.toArray())[0]?.hlc.wallTimeMs).toBe(2000);
       expect(readSyncClientState(storageA)?.deviceId).toBe("device-a");
       expect(readSyncClientState(storageB)?.deviceId).toBe("device-b");
-      expect(localStorage.getItem(SYNC_CLIENT_STATE_STORAGE_KEY)).toBe(
-        productionState,
-      );
+      expect(localStorage.getItem(SYNC_CLIENT_STATE_STORAGE_KEY)).toBe(productionState);
     } finally {
       a.close();
       b.close();

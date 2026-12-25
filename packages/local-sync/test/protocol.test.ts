@@ -34,12 +34,10 @@ describe("sync v2 protocol", () => {
     const encoded = encodeSyncValue(value);
 
     expect(decodeSyncValue<typeof value>(encoded)).toEqual(value);
-    expect(() => encodeSyncValue(undefined)).toThrow(
-      "sync value must be JSON serializable",
+    expect(() => encodeSyncValue(undefined)).toThrow("sync value must be JSON serializable");
+    expect(() => encodeSyncValue({ text: "x".repeat(MAX_SYNC_VALUE_BYTES) })).toThrow(
+      SyncValueTooLargeError,
     );
-    expect(() =>
-      encodeSyncValue({ text: "x".repeat(MAX_SYNC_VALUE_BYTES) }),
-    ).toThrow(SyncValueTooLargeError);
   });
 
   it("retains soft-deleted values without parsing opaque server data", () => {
@@ -90,9 +88,9 @@ describe("sync v2 protocol", () => {
       hlc: HLC,
     };
 
-    expect(() =>
-      syncPushBodySchema.parse({ changes: [change, change] }),
-    ).toThrow("push batch contains a duplicate key");
+    expect(() => syncPushBodySchema.parse({ changes: [change, change] })).toThrow(
+      "push batch contains a duplicate key",
+    );
 
     const largeValue = "x".repeat(64 * 1_024);
     expect(() =>
@@ -103,9 +101,7 @@ describe("sync v2 protocol", () => {
           value: largeValue,
         })),
       }),
-    ).toThrow(
-      `push body must not exceed ${MAX_SYNC_PUSH_BODY_BYTES} encoded bytes`,
-    );
+    ).toThrow(`push body must not exceed ${MAX_SYNC_PUSH_BODY_BYTES} encoded bytes`);
   });
 
   it("applies deterministic HLC last-write-wins ordering", () => {
@@ -182,8 +178,6 @@ describe("sync v2 protocol", () => {
   });
 
   it("rejects logical keys over the byte limit", () => {
-    expect(() =>
-      encodeSyncKey("books", "x".repeat(MAX_SYNC_KEY_BYTES)),
-    ).toThrow(SyncRecordError);
+    expect(() => encodeSyncKey("books", "x".repeat(MAX_SYNC_KEY_BYTES))).toThrow(SyncRecordError);
   });
 });

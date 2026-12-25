@@ -53,9 +53,7 @@ for (const materialized of [true, false]) {
     await nextSpread(page);
     await context.setOffline(false);
     await nextSpread(page);
-    expect(
-      await page.locator("[data-reader-page-content]").count(),
-    ).toBeGreaterThan(0);
+    expect(await page.locator("[data-reader-page-content]").count()).toBeGreaterThan(0);
   });
 }
 
@@ -68,8 +66,7 @@ test("missing bytes shows a recoverable state and downloads after reconnect", as
     const modulePath = "/src/lib/sync-v2/db.ts";
     const { syncV2Db: db } = await import(modulePath);
     const source = (await db.files.toArray()).find(
-      (file: { mediaType: string }) =>
-        file.mediaType === "application/epub+zip",
+      (file: { mediaType: string }) => file.mediaType === "application/epub+zip",
     );
     const bytes = Array.from(new Uint8Array(await source.blob.arrayBuffer()));
     await db.bookMaterializations.clear();

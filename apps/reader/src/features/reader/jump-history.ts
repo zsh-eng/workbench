@@ -1,9 +1,7 @@
 import type { ContentAnchor, SpreadIntent } from "@/lib/pagination-v2";
 
 export const READER_HISTORY_LIMIT = 30;
-export type ReaderVisitKind =
-  | "normal"
-  | Extract<SpreadIntent, { kind: "jump" }>["source"];
+export type ReaderVisitKind = "normal" | Extract<SpreadIntent, { kind: "jump" }>["source"];
 export interface ReaderVisit {
   kind: ReaderVisitKind;
   anchor: ContentAnchor;
@@ -24,11 +22,7 @@ export const EMPTY_READER_HISTORY: ReaderJumpHistory = {
 };
 
 export function sameReaderAnchor(a: ContentAnchor, b: ContentAnchor): boolean {
-  if (
-    a.type !== b.type ||
-    a.chapterIndex !== b.chapterIndex ||
-    a.blockId !== b.blockId
-  )
+  if (a.type !== b.type || a.chapterIndex !== b.chapterIndex || a.blockId !== b.blockId)
     return false;
   return (
     a.type === "block" ||
@@ -39,11 +33,7 @@ export function sameReaderAnchor(a: ContentAnchor, b: ContentAnchor): boolean {
   );
 }
 
-function visit(
-  kind: ReaderVisitKind,
-  anchor: ContentAnchor,
-  exact: boolean,
-): ReaderVisit {
+function visit(kind: ReaderVisitKind, anchor: ContentAnchor, exact: boolean): ReaderVisit {
   return exact ? { kind, anchor, exact: true } : { kind, anchor };
 }
 
@@ -67,8 +57,7 @@ export class ReaderJumpHistoryController {
 
   constructor(initial: ReaderJumpHistory = EMPTY_READER_HISTORY) {
     this.state = initial;
-    this.mergeKind =
-      initial.entries[initial.cursor]?.kind === "normal" ? "normal" : null;
+    this.mergeKind = initial.entries[initial.cursor]?.kind === "normal" ? "normal" : null;
   }
 
   getSnapshot = (): ReaderJumpHistory => this.state;
@@ -87,17 +76,12 @@ export class ReaderJumpHistoryController {
     };
   }
 
-  record = (
-    anchor: ContentAnchor,
-    intent: SpreadIntent,
-    exact = false,
-  ): ReaderJumpHistory => {
+  record = (anchor: ContentAnchor, intent: SpreadIntent, exact = false): ReaderJumpHistory => {
     if (intent.kind === "preview") return this.state;
 
     if (intent.kind === "history") {
       const target = this.state.entries[intent.targetIndex];
-      if (!target || !sameReaderAnchor(target.anchor, anchor))
-        return this.state;
+      if (!target || !sameReaderAnchor(target.anchor, anchor)) return this.state;
       this.endGroup();
       if (this.state.cursor !== intent.targetIndex) {
         this.state = { ...this.state, cursor: intent.targetIndex };
@@ -112,8 +96,7 @@ export class ReaderJumpHistoryController {
       this.mergeKind = kind;
       return this.state;
     }
-    if (intent.kind === "replace" || intent.kind === "restore")
-      return this.state;
+    if (intent.kind === "replace" || intent.kind === "restore") return this.state;
 
     const kind = intent.kind === "linear" ? "normal" : intent.source;
     if (sameReaderAnchor(current.anchor, anchor)) {

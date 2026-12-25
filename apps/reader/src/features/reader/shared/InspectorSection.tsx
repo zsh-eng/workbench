@@ -1,8 +1,4 @@
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -12,11 +8,7 @@ interface InspectorSectionProps {
   children: ReactNode;
 }
 
-export function InspectorSection({
-  title,
-  defaultOpen = true,
-  children,
-}: InspectorSectionProps) {
+export function InspectorSection({ title, defaultOpen = true, children }: InspectorSectionProps) {
   const [open, setOpen] = useState(defaultOpen);
 
   return (

@@ -14,9 +14,7 @@ const UNBOUNDED_WIDTH = 100_000;
 const collapsedSpaceWidthCache = new Map<string, number>();
 const measuredTextWidthCache = new Map<string, number>();
 
-export function measureSingleLineWidth(
-  prepared: PreparedTextWithSegments,
-): number {
+export function measureSingleLineWidth(prepared: PreparedTextWithSegments): number {
   const line = layoutNextLine(prepared, LINE_START_CURSOR, UNBOUNDED_WIDTH);
   return line?.width ?? 0;
 }
@@ -65,10 +63,7 @@ export function countGraphemes(text: string): number {
 }
 
 /** The first `graphemeCount` graphemes of `text`, in UTF-16 code units. */
-export function graphemePrefixLength(
-  text: string,
-  graphemeCount: number,
-): number {
+export function graphemePrefixLength(text: string, graphemeCount: number): number {
   if (graphemeCount <= 0) return 0;
   if (isSimpleAscii(text)) return Math.min(graphemeCount, text.length);
   if (!graphemeSegmenter) {
@@ -88,7 +83,5 @@ export function clearMeasureCache(): void {
 }
 
 export function cursorsMatch(a: LayoutCursor, b: LayoutCursor): boolean {
-  return (
-    a.segmentIndex === b.segmentIndex && a.graphemeIndex === b.graphemeIndex
-  );
+  return a.segmentIndex === b.segmentIndex && a.graphemeIndex === b.graphemeIndex;
 }

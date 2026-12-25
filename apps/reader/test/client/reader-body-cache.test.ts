@@ -106,9 +106,7 @@ describe("reader body cache", () => {
       sourceFileId: SOURCE_FILE_ONE,
       cacheVersion: READER_BODY_CACHE_SCHEMA_VERSION,
     });
-    expect(cacheRow?.chaptersByPath[chapterEntry.href]?.bodyHtml).toContain(
-      "Hello",
-    );
+    expect(cacheRow?.chaptersByPath[chapterEntry.href]?.bodyHtml).toContain("Hello");
   });
 
   it("finds chapter and image files named by percent-encoded hrefs", async () => {
@@ -134,9 +132,7 @@ describe("reader body cache", () => {
       matchPublisherBodyTextSize: false,
     });
 
-    expect(
-      result.baseContentByChapter.get(0)?.canonicalText.fullText,
-    ).toContain("Encoded");
+    expect(result.baseContentByChapter.get(0)?.canonicalText.fullText).toContain("Encoded");
     expect(await getBookFile("book-1", "OPS/My%20Cover.png")).toMatchObject({
       path: "OPS/My Cover.png",
     });
@@ -162,9 +158,7 @@ describe("reader body cache", () => {
       matchPublisherBodyTextSize: false,
     });
 
-    expect(
-      result.baseContentByChapter.get(0)?.canonicalText.fullText,
-    ).toContain("Original");
+    expect(result.baseContentByChapter.get(0)?.canonicalText.fullText).toContain("Original");
   });
 
   it("rebuilds when the source file changes", async () => {
@@ -187,12 +181,8 @@ describe("reader body cache", () => {
       matchPublisherBodyTextSize: false,
     });
 
-    expect(
-      result.baseContentByChapter.get(0)?.canonicalText.fullText,
-    ).toContain("Second file");
-    expect((await getBookChapterSourceCache("book-1"))?.sourceFileId).toBe(
-      SOURCE_FILE_TWO,
-    );
+    expect(result.baseContentByChapter.get(0)?.canonicalText.fullText).toContain("Second file");
+    expect((await getBookChapterSourceCache("book-1"))?.sourceFileId).toBe(SOURCE_FILE_TWO);
   });
 
   it("loads structural stylesheets before upgrading the cache with publisher resources", async () => {
@@ -216,12 +206,8 @@ describe("reader body cache", () => {
       matchPublisherBodyTextSize: false,
     });
 
-    expect(
-      defaultResult.baseContentByChapter.get(0)?.bookStylesheets,
-    ).toHaveLength(1);
-    expect(
-      (await getBookChapterSourceCache("book-1"))?.publisherResourcesLoaded,
-    ).toBe(false);
+    expect(defaultResult.baseContentByChapter.get(0)?.bookStylesheets).toHaveLength(1);
+    expect((await getBookChapterSourceCache("book-1"))?.publisherResourcesLoaded).toBe(false);
 
     const publisherResult = await loadReaderBodyCache({
       bookId: "book-1",
@@ -231,12 +217,8 @@ describe("reader body cache", () => {
       matchPublisherBodyTextSize: false,
     });
 
-    expect(
-      publisherResult.baseContentByChapter.get(0)?.bookStylesheets,
-    ).toHaveLength(1);
-    expect(
-      (await getBookChapterSourceCache("book-1"))?.publisherResourcesLoaded,
-    ).toBe(true);
+    expect(publisherResult.baseContentByChapter.get(0)?.bookStylesheets).toHaveLength(1);
+    expect((await getBookChapterSourceCache("book-1"))?.publisherResourcesLoaded).toBe(true);
   });
 
   it("persists the inferred publisher body font scale with the body cache", async () => {
@@ -265,12 +247,8 @@ describe("reader body cache", () => {
       matchPublisherBodyTextSize: false,
     });
 
-    expect(
-      defaultResult.baseContentByChapter.get(0)?.publisherBodyFontScale,
-    ).toBeUndefined();
-    expect(
-      (await getBookChapterSourceCache("book-1"))?.publisherBodyScaleLoaded,
-    ).toBe(false);
+    expect(defaultResult.baseContentByChapter.get(0)?.publisherBodyFontScale).toBeUndefined();
+    expect((await getBookChapterSourceCache("book-1"))?.publisherBodyScaleLoaded).toBe(false);
 
     const result = await loadReaderBodyCache({
       bookId: "book-1",
@@ -280,23 +258,17 @@ describe("reader body cache", () => {
       matchPublisherBodyTextSize: true,
     });
 
-    expect(
-      result.baseContentByChapter.get(0)?.publisherBodyFontScale,
-    ).toBeCloseTo(0.75, 5);
-    expect(
-      (await getBookChapterSourceCache("book-1"))?.publisherBodyFontScale,
-    ).toBeCloseTo(0.75, 5);
-    expect(
-      (await getBookChapterSourceCache("book-1"))?.publisherBodyScaleLoaded,
-    ).toBe(true);
+    expect(result.baseContentByChapter.get(0)?.publisherBodyFontScale).toBeCloseTo(0.75, 5);
+    expect((await getBookChapterSourceCache("book-1"))?.publisherBodyFontScale).toBeCloseTo(
+      0.75,
+      5,
+    );
+    expect((await getBookChapterSourceCache("book-1"))?.publisherBodyScaleLoaded).toBe(true);
   });
 
   it("rebuilds a cache from before table cells once, then reads it", async () => {
     await db.bookFiles.add(
-      createChapterFile(
-        "book-1",
-        "<table><tr><td>A</td><td>B</td></tr></table>",
-      ),
+      createChapterFile("book-1", "<table><tr><td>A</td><td>B</td></tr></table>"),
     );
     // A row as an earlier release wrote it.
     await db.bookChapterSourceCache.put({
@@ -330,9 +302,8 @@ describe("reader body cache", () => {
     expect(rebuilt.loadKind).toBe("rebuilt");
     expect(rebuilt.baseContentByChapter.get(0)).toMatchObject({ tables: true });
     expect(
-      (await getBookChapterSourceCache("book-1"))?.chaptersByPath[
-        chapterEntry.href
-      ]?.tableCellCount,
+      (await getBookChapterSourceCache("book-1"))?.chaptersByPath[chapterEntry.href]
+        ?.tableCellCount,
     ).toBe(2);
     expect((await load()).loadKind).toBe("cache-hit");
   });
@@ -377,8 +348,8 @@ describe("reader body cache", () => {
       const { baseContentByChapter } = await load(tablesMode);
       return [0, 1].map((index) => {
         const content = baseContentByChapter.get(index)!;
-        const cellStarts = [...content.canonicalText.blockStarts.keys()].some(
-          (id) => /-c\d+$/.test(id),
+        const cellStarts = [...content.canonicalText.blockStarts.keys()].some((id) =>
+          /-c\d+$/.test(id),
         );
         return [content.tables, cellStarts];
       });
@@ -399,9 +370,7 @@ describe("reader body cache", () => {
     // The text is the same in every mode, so highlights do not move.
     const texts = await Promise.all(
       (["auto", "grid", "flat"] as const).map(
-        async (mode) =>
-          (await load(mode)).baseContentByChapter.get(1)!.canonicalText
-            .fullText,
+        async (mode) => (await load(mode)).baseContentByChapter.get(1)!.canonicalText.fullText,
       ),
     );
     expect(new Set(texts).size).toBe(1);

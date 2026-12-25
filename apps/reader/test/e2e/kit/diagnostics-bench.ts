@@ -13,8 +13,7 @@ const TABLES_PER_DENSITY = 11;
  */
 function epubBytes(): Uint8Array {
   // A plain Uint8Array: Playwright passes a typed array, not a Buffer.
-  if (process.env.KIT_EPUB)
-    return new Uint8Array(readFileSync(process.env.KIT_EPUB));
+  if (process.env.KIT_EPUB) return new Uint8Array(readFileSync(process.env.KIT_EPUB));
   const density = Number(process.env.KIT_TABLE_DENSITY ?? "0");
   const variant = epubVariant({
     name: `tables-${density}x`,
@@ -26,10 +25,7 @@ function epubBytes(): Uint8Array {
           /(<\/h2>)([\s\S]*)(<\/div><\/body>)/,
           (_, heading: string, text: string, end: string) =>
             heading +
-            withSyntheticTables(
-              text.repeat(20),
-              Math.round(density * TABLES_PER_DENSITY),
-            ) +
+            withSyntheticTables(text.repeat(20), Math.round(density * TABLES_PER_DENSITY)) +
             end,
         ),
     },
@@ -52,13 +48,7 @@ let bytes: Uint8Array | null = null;
  * pagination). With `KIT_RECORD`, appends one JSON line per run with every
  * chapter's figures and the main thread's JavaScript heap.
  */
-export default async function bench({
-  page,
-  context,
-}: {
-  page: Page;
-  context: BrowserContext;
-}) {
+export default async function bench({ page, context }: { page: Page; context: BrowserContext }) {
   bytes ??= epubBytes();
   await page.reload();
   await page.waitForFunction(() => window.__EPUB_READER_DIAGNOSTICS__);
@@ -83,26 +73,10 @@ export default async function bench({
   const worker = diagnostics.worker?.chapterTimings ?? [];
   const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
   const totals = {
-    decorate: sum(
-      diagnostics.build
-        .filter((c) => wanted(c.chapterIndex))
-        .map((c) => c.decorateMs),
-    ),
-    source: sum(
-      diagnostics.build
-        .filter((c) => wanted(c.chapterIndex))
-        .map((c) => c.sourceMs),
-    ),
-    prepare: sum(
-      worker
-        .filter((c) => wanted(c.chapterIndex))
-        .map((c) => c.stage2PrepareMs ?? 0),
-    ),
-    layout: sum(
-      worker
-        .filter((c) => wanted(c.chapterIndex))
-        .map((c) => c.stage3LayoutMs ?? 0),
-    ),
+    decorate: sum(diagnostics.build.filter((c) => wanted(c.chapterIndex)).map((c) => c.decorateMs)),
+    source: sum(diagnostics.build.filter((c) => wanted(c.chapterIndex)).map((c) => c.sourceMs)),
+    prepare: sum(worker.filter((c) => wanted(c.chapterIndex)).map((c) => c.stage2PrepareMs ?? 0)),
+    layout: sum(worker.filter((c) => wanted(c.chapterIndex)).map((c) => c.stage3LayoutMs ?? 0)),
     ready: readyMs,
   };
   if (process.env.KIT_RECORD) {
@@ -113,9 +87,7 @@ export default async function bench({
         totals,
         heap,
         chapters: worker.map((c) => {
-          const build = diagnostics.build.find(
-            (b) => b.chapterIndex === c.chapterIndex,
-          );
+          const build = diagnostics.build.find((b) => b.chapterIndex === c.chapterIndex);
           return [
             c.chapterIndex,
             round(build?.sourceMs),

@@ -47,9 +47,7 @@ test.describe("Reader settings on a phone", () => {
     }
     await expect
       .poll(async () =>
-        page.evaluate(() =>
-          JSON.parse(localStorage.getItem("epub-reader-settings") || "{}"),
-        ),
+        page.evaluate(() => JSON.parse(localStorage.getItem("epub-reader-settings") || "{}")),
       )
       .toMatchObject({
         pageAnimationsEnabled: false,
@@ -62,16 +60,11 @@ test.describe("Reader settings on a phone", () => {
     await page.touchscreen.tap(195, 350);
     await expect(page.getByTestId("reader-page-indicator")).toHaveCount(0);
     const current = page
-      .locator(
-        '[data-reader-spread-layer="current"] [data-reader-current-page]',
-      )
+      .locator('[data-reader-spread-layer="current"] [data-reader-current-page]')
       .first();
     const before = await current.getAttribute("data-reader-current-page");
     await page.keyboard.press("ArrowRight");
-    await expect(current).not.toHaveAttribute(
-      "data-reader-current-page",
-      before!,
-    );
+    await expect(current).not.toHaveAttribute("data-reader-current-page", before!);
     await waitForReaderReady(page);
     await openSettings();
     await expect(
@@ -138,31 +131,21 @@ test.describe("Reader settings on a phone", () => {
     await turnPastCover(page);
     await page.touchscreen.tap(195, 350);
     const settings = await openReaderTool(page, "Appearance", "Appearance");
-    await expect(
-      page.getByRole("button", { name: "Lora", pressed: true }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Lora", pressed: true })).toBeVisible();
     const justify = page.getByRole("switch", { name: "Justify", exact: true });
     await justify.click();
     await expect(justify).toBeChecked();
     await page.getByRole("tab", { name: "Paper" }).click();
     // The sheet fits the tab on its spring; tap once it rests.
     await waitForSheetToRest(settings);
-    await page
-      .getByRole("button", { name: "Match system", exact: true })
-      .click();
-    await expect(
-      page.getByText("Appearance changes weren’t saved.", { exact: true }),
-    ).toHaveCount(1);
-    await expect(
-      page.getByRole("button", { name: "Match system", pressed: true }),
-    ).toBeVisible();
+    await page.getByRole("button", { name: "Match system", exact: true }).click();
+    await expect(page.getByText("Appearance changes weren’t saved.", { exact: true })).toHaveCount(
+      1,
+    );
+    await expect(page.getByRole("button", { name: "Match system", pressed: true })).toBeVisible();
     // Match system keeps the day paper on screen by day; Dark shows the night.
-    await page
-      .getByRole("button", { name: "Night paper", exact: true })
-      .click();
-    await expect(
-      page.getByRole("button", { name: "Night paper", pressed: true }),
-    ).toBeVisible();
+    await page.getByRole("button", { name: "Night paper", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Night paper", pressed: true })).toBeVisible();
     await page.getByRole("button", { name: "Dark", exact: true }).click();
     await expect(page.locator("html")).toHaveClass(/night/);
     await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");

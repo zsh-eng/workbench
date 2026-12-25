@@ -17,10 +17,7 @@ import { TypeSample } from "@/components/appearance/TypeSample";
 import { BackToLibrary } from "@/components/ui/back-to-library";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import {
-  openInstallSheet,
-  useInstallAvailability,
-} from "@/features/install/install-offer";
+import { openInstallSheet, useInstallAvailability } from "@/features/install/install-offer";
 import { FullscreenRow } from "@/features/reader/FullscreenRow";
 import { PagesRow } from "@/features/reader/PagesRow";
 import { ReadingLayoutRow } from "@/features/reader/scroll/ReadingLayoutRow";
@@ -78,8 +75,7 @@ function useCurrentSection(): [string, (id: string) => void] {
       // The last section can't reach the top; at the foot of the page it's current.
       const end =
         window.scrollY > 0 &&
-        window.innerHeight + window.scrollY >=
-          document.documentElement.scrollHeight - 2;
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
       setCurrent(end ? SECTIONS[SECTIONS.length - 1].id : next);
     };
     const release = () => {
@@ -103,9 +99,7 @@ function useCurrentSection(): [string, (id: string) => void] {
   const choose = useCallback((id: string) => {
     chosen.current = true;
     setCurrent(id);
-    const reduce = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    ).matches;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     document
       .getElementById(id)
       ?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
@@ -232,18 +226,9 @@ export function Settings() {
                   value={settings.fontFamily}
                   onChange={(fontFamily) => updateSettings({ fontFamily })}
                 />
-                <TextSizeRow
-                  settings={settings}
-                  onUpdateSettings={updateSettings}
-                />
-                <LineSpacingRow
-                  settings={settings}
-                  onUpdateSettings={updateSettings}
-                />
-                <JustifyRow
-                  settings={settings}
-                  onUpdateSettings={updateSettings}
-                />
+                <TextSizeRow settings={settings} onUpdateSettings={updateSettings} />
+                <LineSpacingRow settings={settings} onUpdateSettings={updateSettings} />
+                <JustifyRow settings={settings} onUpdateSettings={updateSettings} />
               </SettingsGroup>
             </SettingsSection>
 
@@ -254,18 +239,12 @@ export function Settings() {
               className={SECTION_SCROLL_MARGIN}
             >
               <SettingsGroup>
-                <ReadingLayoutRow
-                  value={readingMode}
-                  onChange={setReadingModePreference}
-                />
+                <ReadingLayoutRow value={readingMode} onChange={setReadingModePreference} />
                 {readingMode === "pages" && (
                   <PagesRow description="Auto shows two pages where they fit." />
                 )}
                 <FullscreenRow />
-                <PageSwitchRows
-                  settings={settings}
-                  onUpdateSettings={updateSettings}
-                />
+                <PageSwitchRows settings={settings} onUpdateSettings={updateSettings} />
               </SettingsGroup>
             </SettingsSection>
 
@@ -276,18 +255,11 @@ export function Settings() {
               className={SECTION_SCROLL_MARGIN}
             >
               <SettingsGroup>
-                <BookStylesRows
-                  settings={settings}
-                  onUpdateSettings={updateSettings}
-                />
+                <BookStylesRows settings={settings} onUpdateSettings={updateSettings} />
               </SettingsGroup>
             </SettingsSection>
 
-            <SettingsSection
-              id="device"
-              title="This device"
-              className={SECTION_SCROLL_MARGIN}
-            >
+            <SettingsSection id="device" title="This device" className={SECTION_SCROLL_MARGIN}>
               <SettingsGroup>
                 {install.available && (
                   <SettingsRow
@@ -326,12 +298,9 @@ export function Settings() {
                     className="flex min-h-[3.25rem] items-center justify-between gap-4 py-2.5"
                   >
                     <span className="min-w-0">
-                      <span className="block text-sm font-medium text-foreground">
-                        Debug tools
-                      </span>
+                      <span className="block text-sm font-medium text-foreground">Debug tools</span>
                       <span className="mt-0.5 block text-[13px] leading-[18px] text-muted-foreground">
-                        Performance, diagnostics, Design, experiments, and Sync
-                        Lab.
+                        Performance, diagnostics, Design, experiments, and Sync Lab.
                       </span>
                     </span>
                     <ChevronRight
@@ -347,14 +316,10 @@ export function Settings() {
 
         <aside aria-label="Sample" className="hidden md:block">
           <div className="sticky top-0 pt-10">
-            <TypeSample
-              settings={settings}
-              variant="page"
-              className="max-h-[calc(100dvh-7rem)]"
-            />
+            <TypeSample settings={settings} variant="page" className="max-h-[calc(100dvh-7rem)]" />
             <p className="mt-2.5 px-0.5 text-xs text-muted-foreground">
-              {PAPER_LABELS[settings.theme]} · {face} · {settings.fontSize} px
-              · {settings.lineHeight.toFixed(1)}
+              {PAPER_LABELS[settings.theme]} · {face} · {settings.fontSize} px ·{" "}
+              {settings.lineHeight.toFixed(1)}
             </p>
           </div>
         </aside>

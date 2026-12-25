@@ -8,12 +8,7 @@ const HIGHLIGHT_COUNT = 900;
 const MULTI_BOOK_COUNT = 20;
 const CHAPTER_COUNT = 24;
 const FIXTURE_NOW = Date.UTC(2026, 7, 30, 0, 0, 0);
-const FIXTURE_COLORS: AnnotationColor[] = [
-  "yellow",
-  "green",
-  "blue",
-  "magenta",
-];
+const FIXTURE_COLORS: AnnotationColor[] = ["yellow", "green", "blue", "magenta"];
 const FIXTURE_SENTENCES = [
   "A stable interface lets the reader focus on the text instead of the machinery around it.",
   "The shape of a page becomes easier to understand when every card has a clear visual purpose.",
@@ -30,9 +25,7 @@ function createFixtureBook(bookIndex: number): Book {
 
   return {
     id: `highlights-performance-book-${bookIndex}`,
-    sourceFileId: parseFileId(
-      `xxh64:${bookIndex.toString(16).padStart(16, "0")}`,
-    ),
+    sourceFileId: parseFileId(`xxh64:${bookIndex.toString(16).padStart(16, "0")}`),
     title: `Performance Test Book ${bookIndex + 1}`,
     author: `Fixture Author ${bookIndex + 1}`,
     fileSize: 1_000_000,
@@ -57,9 +50,7 @@ function createSelectedText(highlightIndex: number): string {
   const body = Array.from(
     { length: sentenceCount },
     (_, sentenceIndex) =>
-      FIXTURE_SENTENCES[
-        (highlightIndex + sentenceIndex) % FIXTURE_SENTENCES.length
-      ]!,
+      FIXTURE_SENTENCES[(highlightIndex + sentenceIndex) % FIXTURE_SENTENCES.length]!,
   ).join(" ");
 
   return `${body} Diagnostic marker ${getUniqueWord(highlightIndex)} keeps this highlight text unique.`;
@@ -117,23 +108,14 @@ function createFixtureGroups(bookCount: number) {
 
 /** Seeds the benchmark origin's isolated IndexedDB with deterministic data. */
 export async function seedHighlightsPerformanceFixture() {
-  const distribution = new URLSearchParams(window.location.search).get(
-    "distribution",
-  );
-  const groups = createFixtureGroups(
-    distribution === "single" ? 1 : MULTI_BOOK_COUNT,
-  );
+  const distribution = new URLSearchParams(window.location.search).get("distribution");
+  const groups = createFixtureGroups(distribution === "single" ? 1 : MULTI_BOOK_COUNT);
 
   await db.transaction("rw", [db.books, db.highlights], async () => {
-    await db.books.bulkPut(
-      groups.map(({ book }) => ({ ...book, isDeleted: false }) as SyncV2Book),
-    );
+    await db.books.bulkPut(groups.map(({ book }) => ({ ...book, isDeleted: false }) as SyncV2Book));
     await db.highlights.bulkPut(
       groups.flatMap(({ highlights }) =>
-        highlights.map(
-          (highlight) =>
-            ({ ...highlight, isDeleted: false }) as SyncV2Highlight,
-        ),
+        highlights.map((highlight) => ({ ...highlight, isDeleted: false }) as SyncV2Highlight),
       ),
     );
   });

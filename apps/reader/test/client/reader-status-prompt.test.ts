@@ -47,17 +47,14 @@ afterEach(() => {
 });
 
 describe("getReaderStatusPrompt", () => {
-  it.each([null, "want-to-read"] as const)(
-    "offers to start a book with status %s",
-    (status) => {
-      expect(getReaderStatusPrompt(status)).toEqual({
-        previousStatus: status,
-        targetStatus: "reading",
-        title: "Ready to start reading?",
-        actionLabel: "Start reading",
-      });
-    },
-  );
+  it.each([null, "want-to-read"] as const)("offers to start a book with status %s", (status) => {
+    expect(getReaderStatusPrompt(status)).toEqual({
+      previousStatus: status,
+      targetStatus: "reading",
+      title: "Ready to start reading?",
+      actionLabel: "Start reading",
+    });
+  });
 
   it("uses a return message for a did-not-finish book", () => {
     expect(getReaderStatusPrompt("dnf")).toEqual({
@@ -68,12 +65,9 @@ describe("getReaderStatusPrompt", () => {
     });
   });
 
-  it.each(["reading", "finished"] as const)(
-    "does not prompt for status %s",
-    (status) => {
-      expect(getReaderStatusPrompt(status)).toBeNull();
-    },
-  );
+  it.each(["reading", "finished"] as const)("does not prompt for status %s", (status) => {
+    expect(getReaderStatusPrompt(status)).toBeNull();
+  });
 
   it("waits for readiness, saves, and dismisses the local prompt", async () => {
     const { result, rerender } = renderHook(
@@ -97,9 +91,7 @@ describe("getReaderStatusPrompt", () => {
 
   it("keeps a failed save available to retry without a global toast", async () => {
     mocks.setStatusAsync.mockRejectedValueOnce(new Error("full"));
-    const { result } = renderHook(() =>
-      useReaderStatusPrompt({ bookId: "book-1", isReady: true }),
-    );
+    const { result } = renderHook(() => useReaderStatusPrompt({ bookId: "book-1", isReady: true }));
     act(() => result.current?.onConfirm());
     await waitFor(() => expect(result.current?.error).toContain("Try again"));
     expect(result.current?.isPending).toBe(false);
@@ -133,9 +125,7 @@ it.each([
     isLoading: false,
     setStatusAsync: mocks.setStatusAsync,
   });
-  const { result } = renderHook(() =>
-    useReaderStatusPrompt({ bookId: "book-1", isReady: true }),
-  );
+  const { result } = renderHook(() => useReaderStatusPrompt({ bookId: "book-1", isReady: true }));
   act(() => result.current?.onConfirm());
   await waitFor(() => expect(mocks.success).toHaveBeenCalledOnce());
   expect(renderToStaticMarkup(mocks.success.mock.calls[0][0])).toBe(
@@ -147,17 +137,14 @@ it.each([null, "want-to-read", "reading", "dnf"] as const)(
   "offers to finish status %s only at the last page",
   (status) => {
     expect(getReaderStatusPrompt(status, true)?.targetStatus).toBe("finished");
-    expect(getReaderStatusPrompt(status, false)?.targetStatus).not.toBe(
-      "finished",
-    );
+    expect(getReaderStatusPrompt(status, false)?.targetStatus).not.toBe("finished");
     expect(getReaderStatusPrompt("finished", true)).toBeNull();
   },
 );
 
 it("keeps finish dismissal separate from the start prompt and saves on confirmation", async () => {
   const { result, rerender } = renderHook(
-    ({ isLastPage }) =>
-      useReaderStatusPrompt({ bookId: "book-1", isReady: true, isLastPage }),
+    ({ isLastPage }) => useReaderStatusPrompt({ bookId: "book-1", isReady: true, isLastPage }),
     { initialProps: { isLastPage: false } },
   );
   act(() => result.current?.onDismiss());
@@ -188,8 +175,7 @@ it("keeps finish dismissal separate from the start prompt and saves on confirmat
 
 it("keeps a dismissed finish prompt hidden on return without changing status", () => {
   const { result, rerender } = renderHook(
-    ({ isLastPage }) =>
-      useReaderStatusPrompt({ bookId: "book-1", isReady: true, isLastPage }),
+    ({ isLastPage }) => useReaderStatusPrompt({ bookId: "book-1", isReady: true, isLastPage }),
     { initialProps: { isLastPage: true } },
   );
   act(() => result.current?.onDismiss());

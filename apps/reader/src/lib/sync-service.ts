@@ -18,23 +18,15 @@ import {
   subscribeRuntimeOnline,
 } from "@/features/sync-lab/runtime";
 import { getOrCreateDeviceId } from "@/lib/device";
-import {
-  SHARED_API_ORIGIN,
-  SHARED_STORAGE_SUFFIX,
-  syncProfile,
-} from "@/lib/shared-api";
-import {
-  getOrCreateSyncClientState,
-  readSyncClientState,
-} from "@/lib/sync-v2/client-state";
+import { SHARED_API_ORIGIN, SHARED_STORAGE_SUFFIX, syncProfile } from "@/lib/shared-api";
+import { getOrCreateSyncClientState, readSyncClientState } from "@/lib/sync-v2/client-state";
 import { syncV2SyncDb } from "@/lib/sync-v2/db";
 import { syncJournal } from "@/lib/sync-v2/journal";
 import { SyncV2Client } from "@/lib/sync-v2/sync";
 
 const SYNC_INTERVAL_MS = 30_000;
 /** The remembered account and last sync time, per API origin. */
-export const SYNC_STATUS_STORAGE_KEY =
-  "epub-reader-sync-status" + SHARED_STORAGE_SUFFIX;
+export const SYNC_STATUS_STORAGE_KEY = "epub-reader-sync-status" + SHARED_STORAGE_SUFFIX;
 
 export type SyncServiceResult =
   | { status: "offline" }
@@ -45,9 +37,7 @@ export type SyncServiceResult =
 export class SyncFailedError extends Error {
   readonly failure: SyncFailure;
   constructor(failure: SyncFailure) {
-    super(
-      "message" in failure ? failure.message : `Sync failed (${failure.kind})`,
-    );
+    super("message" in failure ? failure.message : `Sync failed (${failure.kind})`);
     this.name = "SyncFailedError";
     this.failure = failure;
   }
@@ -80,10 +70,7 @@ function readerNetwork(): SyncNetworkSource {
  * pushed a newer value of the same key, since this device's own pushes are
  * never pulled back to correct it.
  */
-function oneTabAtATime(
-  signal: AbortSignal,
-  pass: () => Promise<void>,
-): Promise<void> {
+function oneTabAtATime(signal: AbortSignal, pass: () => Promise<void>): Promise<void> {
   const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
   if (!locks) return pass();
   return locks.request(`reader-sync:${syncV2SyncDb.name}`, { signal }, pass);
@@ -121,8 +108,7 @@ class SyncService {
     if (syncProfile?.userId) {
       this.unsubscribers.push(
         this.controller.subscribe(() => {
-          if (this.getSnapshot().failure?.kind === "unauthorized")
-            syncProfile?.select(null);
+          if (this.getSnapshot().failure?.kind === "unauthorized") syncProfile?.select(null);
         }),
       );
     }
@@ -187,8 +173,7 @@ class SyncService {
   }
 
   private update = (): void => {
-    if (this.requested && (getLabRuntime()?.autoSync() ?? true))
-      this.controller.start();
+    if (this.requested && (getLabRuntime()?.autoSync() ?? true)) this.controller.start();
     else this.controller.stop();
   };
 }
