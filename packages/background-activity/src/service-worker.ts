@@ -77,6 +77,10 @@ export interface AppUpdateOptions {
    * each time an update becomes ready.
    */
   policy(): "now" | "wait";
+  /** Let startup fetches finish, then check the automatic policy again. */
+  autoApplyDelayMs?: number;
+  /** Capture the current interaction when applying. Recheck before reloading. */
+  reloadGuard?(): () => boolean;
   /** The new version's precache list, for the download's progress. */
   readManifest?(): Promise<readonly PrecacheEntry[]>;
   /** Workbox's precache cache for a scope. */
@@ -109,11 +113,8 @@ export interface AppUpdate {
 const UPDATED_KEY = "background-activity:updated";
 const POLL_MS = 250;
 const HOUR = 60 * 60 * 1000;
-/**
- * A switch that has not happened by then is back to ready, so Restart does
- * not spin. Now and then Chrome holds a waiting worker after SKIP_WAITING
- * (in about one launch in fifty in Spaced's tests, for over 45 s).
- */
+// Bound a lost message and a controller that never switches separately.
+const RETRY_MS = 1_500;
 const APPLY_TIMEOUT_MS = 10_000;
 
 const defaultClock: ActivityClock = {
@@ -150,7 +151,11 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
   let registration: ServiceWorkerRegistrationLike | undefined;
   let disposed = false;
   /** This page asked the waiting worker to take over. */
-  let applyingHere = false;
+  let applyingHere: ServiceWorkerLike | null = null;
+  let canReload: (() => boolean) | undefined;
+  let reloading = false;
+  let autoTimer: unknown = null;
+  let retryTimer: unknown = null;
   let hadController = options.container.controller !== null;
   /** The worker whose install the progress follows. */
   let watched: ServiceWorkerLike | null = null;
@@ -165,15 +170,31 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
     for (const listener of [...listeners]) listener();
   }
 
+  function cancelApply() {
+    if (autoTimer !== null) clock.clearTimeout(autoTimer);
+    if (retryTimer !== null) clock.clearTimeout(retryTimer);
+    if (applyTimer !== null) clock.clearTimeout(applyTimer);
+    autoTimer = retryTimer = applyTimer = null;
+    applyingHere = null;
+    canReload = undefined;
+  }
+
   function becomeReady() {
+    if (reloading || state.takenOver) return;
+    cancelApply();
     stopPolling();
     publish({ status: "ready", progress: null, error: null });
-    if (options.policy() === "now") apply();
+    if (options.policy() !== "now") return;
+    if (!options.autoApplyDelayMs) return apply();
+    autoTimer = clock.setTimeout(() => {
+      autoTimer = null;
+      if (state.status === "ready" && options.policy() === "now") apply();
+    }, options.autoApplyDelayMs);
   }
 
   /** Follow one installing worker to waiting, or to its failure. */
   function follow(worker: ServiceWorkerLike | null) {
-    if (!worker || worker === watched) return;
+    if (!worker || worker === watched || reloading || state.takenOver) return;
     // With no worker in control, this is the first install, not an update.
     if (options.container.controller === null) {
       const onState = () => {
@@ -185,6 +206,7 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
       cleanups.push(() => worker.removeEventListener("statechange", onState));
       return;
     }
+    cancelApply();
     watched = worker;
     publish({ status: "downloading", progress: null, error: null });
     const onState = () => {
@@ -265,47 +287,56 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
     pollTimer = null;
   }
 
+  function reload() {
+    reloading = true;
+    remember();
+    options.reload();
+  }
+
   function onControllerChange() {
-    if (disposed) return;
-    if (applyingHere) {
-      if (applyTimer !== null) clock.clearTimeout(applyTimer);
-      applyTimer = null;
-      options.reload();
-      return;
-    }
+    if (disposed || reloading || !options.container.controller) return;
     // The first install's clients.claim() gives this page its first worker.
     if (!hadController) {
       hadController = true;
       return;
     }
-    // Another tab, or the browser, switched this page to the new version.
-    publish({ status: "ready", takenOver: true, progress: null });
-    if (options.policy() === "now") apply();
+    const requested = applyingHere !== null;
+    const safe = canReload?.() ?? true;
+    cancelApply();
+    stopPolling();
+    watched = null;
+    if (requested && safe) return reload();
+    // The user started working, the switch came late, or another tab applied.
+    publish({ status: "ready", takenOver: true, progress: null, error: null });
+    if (safe && options.policy() === "now") apply();
   }
 
   function apply() {
-    if (disposed) return;
-    if (state.takenOver) {
-      remember();
-      options.reload();
-      return;
-    }
+    if (disposed || reloading || applyingHere) return;
+    if (state.takenOver) return reload();
     const waiting = registration?.waiting;
-    if (!waiting) return;
-    applyingHere = true;
-    remember();
+    if (!waiting || waiting.state === "redundant") return;
+    cancelApply();
+    applyingHere = waiting;
+    canReload = options.reloadGuard?.();
     publish({ status: "applying" });
-    waiting.postMessage({ type: "SKIP_WAITING" });
-    if (applyTimer !== null) clock.clearTimeout(applyTimer);
+    const send = () => {
+      if (applyingHere !== waiting || registration?.waiting !== waiting) return;
+      try {
+        waiting.postMessage({ type: "SKIP_WAITING" });
+      } catch {
+        // A replacement can retire the waiting worker between lookup and send.
+      }
+    };
+    retryTimer = clock.setTimeout(() => {
+      retryTimer = null;
+      if (canReload?.() !== false) send();
+    }, RETRY_MS);
     applyTimer = clock.setTimeout(() => {
-      applyTimer = null;
-      if (disposed || state.status !== "applying") return;
-      // Ready again, for the next moment or tap. A switch that comes later
-      // is another tab's, as far as this page knows.
-      applyingHere = false;
-      forget();
+      cancelApply();
       publish({ status: "ready" });
     }, APPLY_TIMEOUT_MS);
+    send();
   }
 
   function remember() {
@@ -313,14 +344,6 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
       options.storage?.setItem(UPDATED_KEY, String(clock.now()));
     } catch {
       // Without storage, the next page does not say "Updated".
-    }
-  }
-
-  function forget() {
-    try {
-      options.storage?.removeItem(UPDATED_KEY);
-    } catch {
-      // Blocked storage remembered nothing.
     }
   }
 
@@ -416,7 +439,7 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
       disposed = true;
       stopPolling();
       if (checkTimer !== null) clock.clearTimeout(checkTimer);
-      if (applyTimer !== null) clock.clearTimeout(applyTimer);
+      cancelApply();
       for (const cleanup of cleanups.splice(0)) cleanup();
       listeners.clear();
     },

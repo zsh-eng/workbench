@@ -97,9 +97,10 @@ lines.
 
 ## App updates
 
-`createAppUpdate` is a short line, so it has tests
-([../test/service-worker.test.ts](../test/service-worker.test.ts)) and no
-model:
+[Activation tests](../test/service-worker.test.ts) exercise these transitions
+with a virtual clock and seeded schedules. Spaced lets startup requests settle
+for 150 ms and checks the launch policy again. A lost message gets one retry
+after 1.5 seconds. New input defers a late reload until the next safe moment.
 
 ```mermaid
 stateDiagram-v2

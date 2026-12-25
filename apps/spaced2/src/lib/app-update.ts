@@ -24,7 +24,7 @@ export function holdUpdatesWhile(check: () => boolean): () => void {
   };
 }
 
-let touched = false;
+let interactions = 0;
 
 function updateContext(): UpdateContext {
   const images = imagesActivity.manager.get(ALL_IMAGES_JOB);
@@ -39,7 +39,7 @@ function updateContext(): UpdateContext {
       document.querySelector('[role="dialog"], [role="alertdialog"]') !== null ||
       [...holds].some((check) => check()),
     pageAgeMs: performance.now(),
-    touched,
+    touched: interactions > 0,
     required: spacedSync.getSnapshot().failure?.kind === "upgrade-required",
   };
 }
@@ -68,15 +68,13 @@ export function startAppUpdate(): AppUpdate | null {
   )
     return null;
   const markTouched = () => {
-    touched = true;
+    interactions++;
   };
   window.addEventListener("pointerdown", markTouched, {
     capture: true,
-    once: true,
   });
   window.addEventListener("keydown", markTouched, {
     capture: true,
-    once: true,
   });
   const container = navigator.serviceWorker;
   instance = createAppUpdate({
@@ -86,6 +84,13 @@ export function startAppUpdate(): AppUpdate | null {
       return container.register("/sw.js", { scope: "/" });
     },
     policy: () => updatePolicy(updateContext()),
+    // Chrome can hold skipWaiting when it overlaps the old worker's launch
+    // fetches. Let that burst drain, then recheck that launch is still safe.
+    autoApplyDelayMs: 150,
+    reloadGuard: () => {
+      const atRequest = interactions;
+      return () => interactions === atRequest && !updateContext().busy;
+    },
     reload: () => location.reload(),
     storage: sessionStorage,
     title: "Spaced",

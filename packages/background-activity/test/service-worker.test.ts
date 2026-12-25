@@ -168,7 +168,7 @@ describe("an update", () => {
     expect(update.getSnapshot().status).toBe("ready");
     expect(storage.values.size).toBe(0);
     update.apply();
-    expect(registration.waiting!.messages).toHaveLength(2);
+    expect(registration.waiting!.messages).toHaveLength(3);
     container.change();
     expect(reloads()).toBe(1);
   });
@@ -263,3 +263,89 @@ describe("an update", () => {
     });
   });
 });
+
+test("a launch rechecks safety, manual restart bypasses the delay and retries one lost message", async () => {
+  let safe = true;
+  const { registration, clock, update, reloads, container, storage } = await setup("now", {
+    policy: () => (safe ? "now" : "wait"),
+    autoApplyDelayMs: 150,
+    reloadGuard: () => () => safe,
+  });
+  registration.found();
+  registration.installed();
+  const worker = registration.waiting!;
+  await clock.advance(149);
+  safe = false;
+  await clock.advance(1);
+  expect(worker.messages).toHaveLength(0);
+  safe = true;
+  update.apply();
+  update.apply();
+  expect(worker.messages).toHaveLength(1);
+  expect(storage.values.size).toBe(0);
+  await clock.advance(1500);
+  expect(worker.messages).toHaveLength(2);
+  safe = false;
+  container.change();
+  expect(reloads()).toBe(0);
+  expect(update.getSnapshot().takenOver).toBe(true);
+  safe = true;
+  update.apply();
+  container.change();
+  expect(reloads()).toBe(1);
+});
+
+test("seeded activation schedules preserve work and bound retries and reloads", async () => {
+  for (let seed = 1; seed <= 1000; seed++) {
+    let random = seed;
+    const draw = (n: number) => {
+      random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+      return random % n;
+    };
+    let safe = true;
+    const { registration, clock, update, container, storage, reloads } = await setup("now", {
+      policy: () => (safe ? "now" : "wait"),
+      autoApplyDelayMs: 150,
+      reloadGuard: () => () => safe,
+      checkIntervalMs: 0,
+    });
+    const workers = [registration.found()];
+    registration.installed();
+    let disposed = false,
+      switched = false;
+    for (let step = 0; step < 20; step++) {
+      const before = reloads();
+      const sent = workers.map((worker) => worker.messages.length);
+      const event = draw(12);
+      if (event === 0) safe = false;
+      if (event === 1 && safe) update.apply();
+      if (event === 2 && !switched) {
+        workers.push(registration.found());
+        registration.installed();
+      }
+      if (event === 3 || event === 4) {
+        switched = true;
+        registration.waiting = null;
+        container.change();
+      }
+      if (event === 5 && step > 8) {
+        disposed = true;
+        update.dispose();
+      }
+      await clock.advance([0, 149, 1, 150, 1500, 10000][draw(6)]!);
+      const count = reloads();
+      if (
+        count > 1 ||
+        (count && !switched) ||
+        ((!safe || disposed) && count !== before) ||
+        storage.values.size !== count ||
+        workers.some(
+          (worker, i) => worker !== registration.waiting && worker.messages.length > (sent[i] ?? 0),
+        )
+      ) {
+        throw new Error(`Bad activation seed ${seed}, step ${step}, event ${event}`);
+      }
+    }
+    update.dispose();
+  }
+}, 15000);

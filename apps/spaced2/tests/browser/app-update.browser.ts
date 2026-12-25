@@ -193,7 +193,14 @@ test("a tap on Restart applies it at once", async () => {
   await page.getByText("Updated", { exact: true }).waitFor();
 }, 60_000);
 
+// Increase SPACED_UPDATE_LAUNCHES to stress repeated controller changes.
 test("a waiting update applies at the next launch", async () => {
+  for (let i = 0; i < Number(process.env.SPACED_UPDATE_LAUNCHES ?? 1); i++) {
+    await launchWithUpdate();
+  }
+}, 180_000);
+
+async function launchWithUpdate() {
   await page.getByRole("link", { name: "Decks" }).click();
   const label = publishVersion();
   await checkForUpdate();
@@ -216,7 +223,38 @@ test("a waiting update applies at the next launch", async () => {
     );
     throw error;
   });
-}, 60_000);
+  await page.waitForLoadState("load");
+}
+
+test("an interrupted restart retries once and a late takeover preserves edits", async () => {
+  await page.goto(origin + "/create");
+  const front = page.getByPlaceholder("Enter the question");
+  await front.waitFor();
+  await front.click();
+  const label = publishVersion();
+  await checkForUpdate();
+  await page.evaluate(async () => {
+    const worker = (await navigator.serviceWorker.ready).waiting!;
+    const post = worker.postMessage.bind(worker);
+    let sends = 0;
+    worker.postMessage = (message: unknown) => {
+      if (++sends === 2) document.addEventListener("deliver", () => post(message), { once: true });
+      document.documentElement.dataset.sends = String(sends);
+    };
+  });
+  await restart().click();
+  await page.waitForFunction(() => document.documentElement.dataset.sends === "2", undefined, {
+    timeout: 5000,
+  });
+  await front.pressSequentially("Keep my draft");
+  await page.evaluate(() => document.dispatchEvent(new Event("deliver")));
+  await page.waitForFunction(async () => !(await navigator.serviceWorker.ready).waiting);
+  await restart().waitFor({ timeout: 5000 });
+  expect(await front.inputValue()).toBe("Keep my draft");
+  expect(await pageHas(label)).toBe(false);
+  await restart().click();
+  await until(() => pageHas(label));
+}, 30_000);
 
 test("the installed files match the report and a fresh page opens offline", async () => {
   const report: PrecacheEntry[] = JSON.parse(
