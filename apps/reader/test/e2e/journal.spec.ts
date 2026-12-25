@@ -169,3 +169,79 @@ test("Kindle selections remain searchable without invented dates or Reader colou
   await page.getByLabel("Search highlights").fill("unrelated");
   await expect(page.getByText("No matching pairs.")).toBeVisible();
 });
+
+test("book details keep Kindle time separate and show only the observed Libby days", async ({
+  page,
+  localBook,
+}) => {
+  expect(localBook.id).toBeTruthy();
+  await page.getByRole("link", { name: "Journal", exact: true }).click();
+  await page.getByLabel("Sources", { exact: true }).selectOption("manage");
+  const mark = (date: string, position: number) => ({
+    date,
+    position,
+    text: "Passage",
+    note: "",
+    chapter: "",
+    kind: "highlight",
+    color: "",
+  });
+  const libby = [
+    {
+      format: "ebook",
+      borrowed: ["2022-01-01"],
+      started: "2022-01-01",
+      minutes: 45,
+      pickups: 5,
+      position: 0.99,
+      activity: "read",
+      marks: [
+        mark("2022-01-04", 0.9),
+        mark("2022-01-01", 0),
+        mark("2022-01-01", 0.25),
+      ],
+    },
+  ];
+  const kindle = {
+    marks: [],
+    sent: [],
+    days: [],
+    timers: [
+      { milliseconds: 7200000, words: 36000, lastPositionDate: "2023-01-07" },
+    ],
+    lookups: 12,
+  };
+  const book = {
+    id: "time",
+    title: "My novella",
+    author: "An author",
+    libby,
+    kindle,
+    cover: null,
+    recalledFinish: true,
+  };
+  await page.getByLabel("Import history").setInputFiles({
+    name: "History.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ version: 1, books: [book] })),
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "Books", exact: true }).click();
+  await page.locator(".jr-item").filter({ hasText: "My novella" }).click();
+  const detail = page.locator(".jr-detail");
+  await expect(detail).toContainText("2h");
+  await expect(detail).toContainText("300 wpm");
+  await expect(detail).toContainText("Position saved 7 Jan 2023");
+  await expect(detail).toContainText("12 Kindle dictionary lookups");
+  await expect(detail).toContainText("Date unknown");
+  const plot = page.getByRole("slider", { name: "Marked day" });
+  await expect(plot).toHaveAttribute("aria-valuemax", "2");
+  await expect(plot).toHaveAttribute("aria-valuetext", "4 Jan 2022 · 90%");
+  await page.getByRole("button", { name: "Earlier marked day" }).tap();
+  await expect(plot).toHaveAttribute("aria-valuetext", "1 Jan 2022 · 0%–25%");
+  await plot.press("ArrowRight");
+  await expect(plot).toHaveAttribute("aria-valuenow", "2");
+  await plot.tap({ position: { x: 1, y: 30 } });
+  await expect(plot).toHaveAttribute("aria-valuenow", "1");
+});

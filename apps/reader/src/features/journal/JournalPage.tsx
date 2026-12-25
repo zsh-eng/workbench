@@ -93,8 +93,9 @@ function HistorySettings({
             })}
             {history?.books.some((b) => b.kindle) && (
               <p className="text-sm text-muted-foreground">
-                Kindle transfers and undated passages stay in Books. Only dated
-                highlights and recorded sessions add Kindle activity.
+                Only dated highlights and sessions add Kindle days. Device
+                timers stay with each book. Gaps can include reading in print or
+                other apps.
               </p>
             )}
             {history?.readerFrom && (

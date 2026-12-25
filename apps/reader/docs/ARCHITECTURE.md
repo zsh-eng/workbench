@@ -46,7 +46,10 @@ outbox for the same account. Recreating an evicted database resets the pull
 cursor so the first pull includes this device’s own records. Version 9 adds
 a local `_sync_metadata` table to keep the account and server epoch alongside
 the outbox. Version 10 adds a profile-local `journalImports` store. Journal
-combines live Reader records with an optional Libby and Goodreads file. It
+combines live Reader records with an optional Libby, Kindle and Goodreads file.
+Per-book Kindle timers and dictionary counts stay separate from dated sessions.
+The Libby position plot uses only recorded mark locations, grouped by edition
+and calendar date. It does not interpolate missing days or infer completions. It
 validates the file before replacing the previous import in one local write.
 This store stays outside the sync table map. Imported books, covers and
 passages never enter the EPUB library or the upload queue. A history file

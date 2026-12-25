@@ -28,6 +28,17 @@ const edition = z.object({
 const kindle = z
   .object({
     sent: z.array(day),
+    // Device totals can overlap dated session exports. Never add them to days.
+    timers: z
+      .array(
+        z.object({
+          milliseconds: z.number().int().positive(),
+          words: z.number().int().nonnegative(),
+          lastPositionDate: day.optional(),
+        }),
+      )
+      .optional(),
+    lookups: z.number().int().positive().optional(),
     marks: z.array(
       z.object({
         date: day.nullable(),
@@ -40,8 +51,13 @@ const kindle = z
   })
   .refine(
     (k) =>
-      !!(k.sent.length || k.marks.length || k.days.length) &&
-      new Set(k.days.map((d) => d.date)).size === k.days.length,
+      !!(
+        k.sent.length ||
+        k.marks.length ||
+        k.days.length ||
+        k.timers?.length ||
+        k.lookups
+      ) && new Set(k.days.map((d) => d.date)).size === k.days.length,
   );
 
 const work = z
@@ -49,6 +65,7 @@ const work = z
     id: z.string().min(1),
     title: z.string().min(1),
     author: z.string(),
+    recalledFinish: z.literal(true).optional(),
     readerId: z.string().min(1).optional(),
     cover: z
       .string()
@@ -65,7 +82,7 @@ const work = z
     libby: z.array(edition),
     kindle: kindle.optional(),
   })
-  .refine((b) => b.goodreads || b.libby.length || b.kindle);
+  .refine((b) => b.goodreads || b.libby.length || b.kindle || b.recalledFinish);
 
 export const historyFile = z
   .object({

@@ -1,3 +1,4 @@
+import { ReadingEvidence } from "./ReadingEvidence";
 import { JournalViews } from "./JournalViews";
 import { Link, useSearchParams } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
@@ -180,6 +181,12 @@ function Detail({
       )}
       <div className="jr-journey">
         <h3>Reading history</h3>
+        {b.recalledFinish && (
+          <p className="jr-hint">
+            You remember finishing this book.{!b.finish && " Date unknown."}
+          </p>
+        )}
+        <ReadingEvidence book={b} />
         {[...b.events]
           .sort(
             (a, c) =>
@@ -351,8 +358,8 @@ function Year({
         })}
       </div>
       <p aria-live="polite">
-        {[...all].filter((d) => d.startsWith(key)).length} active days <i>·</i>{" "}
-        {finished} finished <i>·</i> {total} highlights
+        {[...all].filter((d) => d.startsWith(key)).length} recorded days{" "}
+        <i>·</i> {finished} finished <i>·</i> {total} highlights
       </p>
     </section>
   );
@@ -608,9 +615,14 @@ export function Journal({
                       <div className="jr-meta">
                         <Icons icons={icons} list={b.sources} />
                         <span>
-                          {b.status === "On shelf" && b.shelf
-                            ? shelfName(b.shelf)
-                            : b.status}
+                          {tab === "Timeline" &&
+                          b.recalledFinish &&
+                          !b.finish &&
+                          b.status === "Finished"
+                            ? "Finish undated"
+                            : b.status === "On shelf" && b.shelf
+                              ? shelfName(b.shelf)
+                              : b.status}
                         </span>
                         {b.stars !== null && (
                           <span>
@@ -621,7 +633,9 @@ export function Journal({
                         {selectedSource === "Kindle" &&
                           tab === "Books" &&
                           !n &&
-                          !b.days.Kindle.length && <span>Sent only</span>}
+                          !b.days.Kindle.length &&
+                          !b.kindle?.timers?.length &&
+                          !b.kindle?.lookups && <span>Sent only</span>}
                         {n > 0 && (
                           <span>
                             {n} {n === 1 ? "highlight" : "highlights"}

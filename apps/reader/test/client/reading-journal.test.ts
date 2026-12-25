@@ -185,3 +185,29 @@ it("keeps Kindle transfers and undated passages out of activity and finishes", a
   expect(dated.days.Reader).toEqual([]);
   expect(await db._sync_outbox.count()).toBe(0);
 });
+
+it("keeps device totals and remembered finishes out of dated activity", async () => {
+  const timers = [
+    { milliseconds: 8800000, words: 45505, lastPositionDate: "2023-04-10" },
+  ];
+  const row = {
+    id: "timer",
+    title: "A short book",
+    author: "",
+    cover: null,
+    libby: [],
+    kindle: { days: [], sent: [], marks: [], timers, lookups: 3 },
+  };
+  await replaceHistory(file([row]));
+  const [unconfirmed] = await load();
+  expect(unconfirmed.status).toEqual("On shelf");
+  expect(unconfirmed.kindle?.timers).toEqual(timers);
+  await replaceHistory(file([{ ...row, recalledFinish: true }]));
+  const [b] = await load();
+  expect(b.status).toBe("Finished");
+  expect(b.finish).toBe("");
+  expect(b.active).toEqual([]);
+  expect(b.events.some((e) => e.finish)).toBe(false);
+  expect(await db.readingSessions.count()).toBe(0);
+  expect(await db._sync_outbox.count()).toBe(0);
+});

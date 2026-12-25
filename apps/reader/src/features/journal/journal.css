@@ -625,3 +625,66 @@
   flex: 1;
   margin: 0;
 }
+
+.jr-lookups {
+  display: block;
+  padding-left: 31px;
+  margin-bottom: 12px;
+}
+.jr-positions {
+  padding: 12px 16px 14px;
+  margin: 6px 0 12px;
+  background: var(--paper);
+  border-radius: 16px;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.jr-position-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.jr-position-head button {
+  width: 42px;
+  height: 44px;
+  border-radius: 50%;
+}
+.jr-position-head button:not(:disabled):hover {
+  background: var(--muted);
+}
+.jr-plot {
+  position: relative;
+  height: 98px;
+  margin: 16px 4px 10px;
+  border-block: 1px solid var(--border);
+  background: linear-gradient(var(--border), var(--border)) center / 100% 1px
+    no-repeat;
+  cursor: crosshair;
+}
+.jr-plot:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 5px;
+}
+.jr-plot > div {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  opacity: 0.46;
+}
+.jr-plot > [data-current="true"] {
+  opacity: 1;
+  background: var(--border);
+}
+.jr-plot i {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--foreground);
+  transform: translate(-50%, 50%);
+}
+.jr-plot [data-current="true"] i {
+  width: 8px;
+  height: 8px;
+}

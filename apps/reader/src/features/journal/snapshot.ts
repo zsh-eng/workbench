@@ -26,6 +26,7 @@ export interface Book {
   review: string;
   stars: number | null;
   shelf?: string;
+  recalledFinish?: boolean;
   finish: string;
   last: string;
   active: string[];
@@ -34,6 +35,8 @@ export interface Book {
   status: string;
   marks: Mark[];
   events: Event[];
+  kindle?: Pick<NonNullable<External["kindle"]>, "timers" | "lookups">;
+  libby?: External["libby"];
 }
 export interface Snapshot {
   books: Book[];
@@ -71,7 +74,7 @@ function date(ms: number) {
     String(d.getDate()).padStart(2, "0"),
   ].join("-");
 }
-function duration(minutes: number) {
+export function duration(minutes: number) {
   const m = Math.round(minutes);
   return (
     [m >= 60 ? Math.floor(m / 60) + "h" : "", m % 60 ? (m % 60) + "m" : ""]
@@ -101,7 +104,10 @@ function externalBook(row: External, cutoff?: string) {
   const b = blank("external:" + row.id, row.title, row.author);
   const g = row.goodreads;
   b.cover = row.cover;
-  if (row.libby.length) b.sources.push("Libby");
+  if (row.libby.length) {
+    b.sources.push("Libby");
+    b.libby = row.libby;
+  }
   if (g) {
     b.sources.push("Goodreads");
     b.stars = g.rating;
@@ -122,6 +128,7 @@ function externalBook(row: External, cutoff?: string) {
   if (row.kindle) {
     const { sent, days, marks } = row.kindle;
     b.sources.push("Kindle");
+    b.kindle = { timers: row.kindle.timers, lookups: row.kindle.lookups };
     for (const date of new Set(sent))
       b.events.push({
         source: "Kindle",
@@ -148,7 +155,12 @@ function externalBook(row: External, cutoff?: string) {
         color: "",
         chapter: m.location ? "Loc. " + m.location.toLocaleString() : "",
       });
-    if (!days.length && !sent.length && marks.length)
+    if (
+      !days.length &&
+      !sent.length &&
+      !row.kindle.timers?.length &&
+      marks.length
+    )
       b.events.push({
         source: "Kindle",
         date: "",
@@ -202,10 +214,16 @@ function externalBook(row: External, cutoff?: string) {
     row.libby.length &&
     !row.kindle?.marks.length &&
     !row.kindle?.days.length &&
+    !row.kindle?.timers?.length &&
+    !row.kindle?.lookups &&
     row.libby.every((l) => l.activity === "loan") &&
     ["On shelf", "Want to read"].includes(b.status)
   )
     b.status = "Loan only";
+  if (row.recalledFinish) {
+    b.recalledFinish = true;
+    b.status = "Finished";
+  }
   return b;
 }
 
