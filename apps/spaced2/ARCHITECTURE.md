@@ -82,16 +82,20 @@ shared `createAppUpdate` from `@workbench/background-activity` and decides
 when it takes over (`src/lib/update-policy.ts`): never while a card is on
 the review screen or something a reload would lose is under way, by itself
 at a launch or after two minutes away, and at once on "Restart to update".
-The entry chunk names lazy screens. Code that Stats and the initial screen
-both use goes into a shared chunk. The [production update test](tests/browser/app-update.browser.ts)
-checks that Stats does not import the entry and that a fresh page opens offline.
+
+Review loads with the shell. The other study screens, command palette,
+editor and sign-in form load on demand from the precache. Keep the entry small
+and independent of code imported by deferred screens. It names the files
+for those screens, so a reverse import would propagate a screen's new
+hash through the bundle. See [load and update measurements](docs/LOAD_AND_UPDATES.md)
+and the [production browser checks](tests/browser/app-update.browser.ts).
 
 ## Card Markdown
 
 Cards are GFM Markdown with KaTeX maths, code and Mermaid diagrams.
 `src/lib/markdown/render.worker.ts` renders them off the main thread with
 Pierre Words, a WebAssembly Markdown renderer that Med also uses
-(`packages/markdown-words`); the first load has none of that code. KaTeX and Pierre's
+(`packages/markdown-words`). The first text card starts this worker. KaTeX and Pierre's
 highlighter (`@pierre/highlights`, as in Med) load in the worker only for a
 card that needs them, and KaTeX's CSS loads with the first card that has
 maths. `src/lib/markdown/cards.ts` keeps 256 rendered sides by text. Review

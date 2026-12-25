@@ -147,13 +147,14 @@ export default async function seed({
   await routeApi(context);
   // The app makes its database; then the cards go in beside it.
   await page.goto(`${baseURL}/profile`);
-  await page.waitForFunction(async () =>
-    (await indexedDB.databases()).some((db) => db.name?.startsWith("SpacedRecordsV3")),
+  await page.getByRole("heading", { name: "Profile", exact: true }).waitFor();
+  const database = await page.waitForFunction(
+    async () =>
+      (await indexedDB.databases()).find((db) => db.name?.startsWith("SpacedRecordsV3"))?.name,
   );
-  await page.evaluate(async (cards) => {
-    const name = (await indexedDB.databases()).find((db) =>
-      db.name?.startsWith("SpacedRecordsV3"),
-    )!.name!;
+  const fixture = { cards: cardSet(), name: await database.jsonValue() };
+  await page.evaluate(async ({ cards, name }) => {
+    if (!name) throw new Error("Spaced database is missing");
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open(name);
       request.onsuccess = () => resolve(request.result);
@@ -201,5 +202,5 @@ export default async function seed({
       store.transaction.onerror = () => reject(store.transaction.error);
     });
     db.close();
-  }, cardSet());
+  }, fixture);
 }

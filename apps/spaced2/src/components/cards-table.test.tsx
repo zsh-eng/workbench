@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { render, click } from "../../tests/dom";
+import { render, click, until } from "../../tests/dom";
 import FlashcardTable from "./cards-table";
 import { defaultCard } from "@/lib/sync/default";
 
@@ -31,6 +31,7 @@ test("each table row exposes a named native edit button for its card", async () 
     expect(control.type).toBe("button");
     expect(control.tabIndex).toBe(0);
     await click(control);
+    await until(() => !!document.querySelector("textarea"));
     expect(document.querySelector("textarea")!.value).toBe("Second question");
   } finally {
     await view.unmount();

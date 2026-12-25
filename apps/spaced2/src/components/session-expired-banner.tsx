@@ -1,12 +1,29 @@
-import { LoginFormDialogContent } from "@/components/profile/login-button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import SyncEngine, { spacedSync } from "@/lib/sync/engine";
 import { cn } from "@/lib/utils";
 import { useSyncStatus } from "@zsh-eng/local-sync/react";
 import { X } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
+
+const LoginFormDialogContent = lazy(async () => {
+  try {
+    const forms = await import("@/components/profile/login-button");
+    return { default: forms.LoginFormDialogContent };
+  } catch (error) {
+    console.error("Could not load sign-in form", error);
+    return {
+      default: function Unavailable() {
+        return (
+          <DialogTitle>
+            Could not load sign-in. Check your connection and reload Spaced.
+          </DialogTitle>
+        );
+      },
+    };
+  }
+});
 
 type SessionExpiredBackdropProps = {
   onClose: () => void;
@@ -73,18 +90,20 @@ export default function SessionExpiredBanner() {
       {showLoginDialog && (
         <Dialog open={showLoginDialog} onOpenChange={setShowLoginDialog}>
           <DialogContent className="w-full h-max transition-all">
-            <LoginFormDialogContent
-              onSuccess={() => {
-                setShowLoginDialog(false);
-                // TODO: handle user possibly logging back with a different account
-                // we should account for that an display a window helping the user deconflict this
-                toast.promise(SyncEngine.syncFromServer() || Promise.resolve(), {
-                  loading: "Syncing...",
-                  success: "Synced!",
-                  error: "Error syncing",
-                });
-              }}
-            />
+            <Suspense fallback={<DialogTitle>Opening sign-in…</DialogTitle>}>
+              <LoginFormDialogContent
+                onSuccess={() => {
+                  setShowLoginDialog(false);
+                  // TODO: handle user possibly logging back with a different account
+                  // we should account for that an display a window helping the user deconflict this
+                  toast.promise(SyncEngine.syncFromServer() || Promise.resolve(), {
+                    loading: "Syncing...",
+                    success: "Synced!",
+                    error: "Error syncing",
+                  });
+                }}
+              />
+            </Suspense>
           </DialogContent>
         </Dialog>
       )}

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { act } from "react";
 import { createEmptyCard } from "ts-fsrs";
-import { click, input, render } from "../../../tests/dom";
+import { click, input, render, until } from "../../../tests/dom";
 import EditFlashcardResponsive from "./edit-flashcard-responsive";
 import type { CardWithMetadata } from "@/lib/types";
 
@@ -62,6 +62,7 @@ test("editor keeps draft across responsive remounts and discards it on cancel", 
   };
   const view = await render(<EditFlashcardResponsive {...props} open />);
   try {
+    await until(() => !!document.querySelector("textarea"));
     await input(document.querySelector("textarea")!, "Unsaved draft");
     await act(async () => {
       mobile = true;
@@ -122,6 +123,7 @@ test("editor footer cannot mutate a card while its text save is pending", async 
     />,
   );
   try {
+    await until(() => !!document.querySelector("textarea"));
     await act(async () => {
       document
         .querySelector("form")!
@@ -183,6 +185,7 @@ for (const action of ["Save", "Bury", "Delete", "Unsuspend"]) {
       />,
     );
     try {
+      await until(() => !!document.querySelector("textarea"));
       const textarea = document.querySelector("textarea")!;
       await input(textarea, "Keep this unsaved question");
       const button = [...document.querySelectorAll("fieldset.border-t button")].find(
@@ -234,6 +237,7 @@ test("restoring the original text lets footer actions run without a prompt", asy
     />,
   );
   try {
+    await until(() => !!document.querySelector("textarea"));
     const textarea = document.querySelector("textarea")!;
     await input(textarea, "Changed");
     await input(textarea, card.front);

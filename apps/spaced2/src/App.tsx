@@ -1,6 +1,6 @@
-import { SyncBoundary } from "@/components/sync-status";
+import { RestoreFrame, SyncBoundary } from "@/components/sync-status";
 import ImagesActivityPill from "@/components/images/images-activity-pill";
-import CommandBar from "@/components/nav/command-bar";
+import CommandShortcut from "@/components/nav/command-shortcut";
 import NavBar from "@/components/nav/nav-bar.tsx";
 import { SpacedIcon } from "@/components/nav/spaced-icon";
 import SessionExpiredBanner from "@/components/session-expired-banner";
@@ -9,26 +9,51 @@ import { Toaster } from "@/components/ui/sonner.tsx";
 import UpdatePill, { UpdateHost } from "@/components/update-pill";
 import SyncEngine from "@/lib/sync/engine.ts";
 import { cn } from "@/lib/utils.ts";
-import AllCardsRoute from "@/routes/AllCardsRoute";
-import CreateFlashcardRoute from "@/routes/CreateFlashcardRoute.tsx";
-import DeckRoute from "@/routes/DeckRoute.tsx";
-import DecksRoute from "@/routes/DecksRoute.tsx";
-import ImagesRoute from "@/routes/ImagesRoute";
-import ImportRoute from "@/routes/ImportRoute";
-import LoginSuccessRoute from "@/routes/LoginSuccessRoute";
-import ProfileRoute from "@/routes/ProfileRoute";
 import ReviewRoute from "@/routes/Review.tsx";
-import SavedRoute from "@/routes/SavedRoute";
-import SuspendedCardsRoute from "@/routes/SuspendedCardsRoute";
 import { useCompactWindow } from "@/components/hooks/use-compact-window";
 import { CircleAlert, CircleCheck } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, type ComponentType } from "react";
 import { BrowserRouter, Route, Routes } from "react-router";
 import "./index.css";
 
+// While another tab installs a release, an older page can lose access
+// to a chunk it never opened. Keep the rest of the app usable.
+function lazyPage(load: () => Promise<{ default: ComponentType }>) {
+  return lazy(async () => {
+    try {
+      return await load();
+    } catch (error) {
+      console.error("Could not load page", error);
+      return {
+        default: function Unavailable() {
+          return (
+            <div role="alert" className="col-span-12 text-center">
+              <p>Could not open this page. Check your connection.</p>
+              <button className="text-primary underline" onClick={() => window.location.reload()}>
+                Reload Spaced
+              </button>
+            </div>
+          );
+        },
+      };
+    }
+  });
+}
+
 const ElementsRoutes = lazy(() => import("@/elements/ElementsRoutes"));
-// Stats is the only screen with charts, so the charts load with it.
-const StatsRoute = lazy(() => import("@/routes/StatsRoute"));
+// Review is the landing page. Installed clients can open every other
+// screen offline from the service worker's precache.
+const AllCardsRoute = lazyPage(() => import("@/routes/AllCardsRoute"));
+const CreateFlashcardRoute = lazyPage(() => import("@/routes/CreateFlashcardRoute"));
+const DeckRoute = lazyPage(() => import("@/routes/DeckRoute"));
+const DecksRoute = lazyPage(() => import("@/routes/DecksRoute"));
+const ImagesRoute = lazyPage(() => import("@/routes/ImagesRoute"));
+const ImportRoute = lazyPage(() => import("@/routes/ImportRoute"));
+const LoginSuccessRoute = lazyPage(() => import("@/routes/LoginSuccessRoute"));
+const ProfileRoute = lazyPage(() => import("@/routes/ProfileRoute"));
+const SavedRoute = lazyPage(() => import("@/routes/SavedRoute"));
+const SuspendedCardsRoute = lazyPage(() => import("@/routes/SuspendedCardsRoute"));
+const StatsRoute = lazyPage(() => import("@/routes/StatsRoute"));
 
 // The Elements page and its frames show sample data, so they do not sync.
 if (!location.pathname.startsWith("/debug/elements")) SyncEngine.start();
@@ -82,7 +107,7 @@ export default function App() {
 function AppShell() {
   return (
     <div className="font-sans antialiased">
-      <CommandBar />
+      <CommandShortcut />
       <SpacedIcon />
       <NavBar />
       <SessionExpiredBanner />
@@ -99,29 +124,22 @@ function AppShell() {
         )}
       >
         <SyncBoundary>
-          <Routes>
-            <Route path="/" element={<ReviewRoute />} />
-            <Route path="/decks" element={<DecksRoute />} />
-            <Route path="/decks/_all" element={<AllCardsRoute />} />
-            <Route path="/decks/_suspended" element={<SuspendedCardsRoute />} />
-            <Route path="/decks/:deckId" element={<DeckRoute />} />
-            <Route path="/saved" element={<SavedRoute />} />
-            {/* <Route path='/debug' element={<DebugRoute />} /> */}
-            <Route path="/create" element={<CreateFlashcardRoute />} />
-            <Route path="/profile" element={<ProfileRoute />} />
-            <Route
-              path="/stats"
-              element={
-                <Suspense fallback={null}>
-                  <StatsRoute />
-                </Suspense>
-              }
-            />
-            <Route path="/login-success" element={<LoginSuccessRoute />} />
-            <Route path="/import" element={<ImportRoute />} />
-
-            <Route path="/images" element={<ImagesRoute />} />
-          </Routes>
+          <Suspense fallback={<RestoreFrame page="list" />}>
+            <Routes>
+              <Route path="/" element={<ReviewRoute />} />
+              <Route path="/decks" element={<DecksRoute />} />
+              <Route path="/decks/_all" element={<AllCardsRoute />} />
+              <Route path="/decks/_suspended" element={<SuspendedCardsRoute />} />
+              <Route path="/decks/:deckId" element={<DeckRoute />} />
+              <Route path="/saved" element={<SavedRoute />} />
+              <Route path="/create" element={<CreateFlashcardRoute />} />
+              <Route path="/profile" element={<ProfileRoute />} />
+              <Route path="/stats" element={<StatsRoute />} />
+              <Route path="/login-success" element={<LoginSuccessRoute />} />
+              <Route path="/import" element={<ImportRoute />} />
+              <Route path="/images" element={<ImagesRoute />} />
+            </Routes>
+          </Suspense>
         </SyncBoundary>
       </main>
     </div>

@@ -15,7 +15,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { chromium, type Browser, type Page } from "playwright";
+import seed from "../kit/markdown-cards";
 
 const port = Number(process.env.SPACED_UPDATE_PORT ?? 5250);
 const origin = `http://127.0.0.1:${port}`;
@@ -196,7 +198,24 @@ test("a waiting update applies at the next launch", async () => {
   const label = publishVersion();
   await checkForUpdate();
   await page.reload();
-  await until(() => pageHas(label), 10_000);
+  await until(() => pageHas(label), 10_000).catch(async (error) => {
+    console.error(
+      "Launch state",
+      await page.evaluate(async () => {
+        const reg = await navigator.serviceWorker.getRegistration();
+        return {
+          url: location.pathname,
+          text: document.body.innerText.slice(0, 160),
+          state: document.readyState,
+          active: reg?.active?.state,
+          waiting: reg?.waiting?.state,
+          controller: navigator.serviceWorker.controller?.state,
+          resources: performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname),
+        };
+      }),
+    );
+    throw error;
+  });
 }, 60_000);
 
 test("the installed files match the report and a fresh page opens offline", async () => {
@@ -209,15 +228,15 @@ test("the installed files match the report and a fresh page opens offline", asyn
     return (await cache.keys()).map((request) => request.url);
   });
   expect(report.some(({ url }) => url.includes("ElementsRoutes-"))).toBe(false);
-  // The app names every lazy chunk. A reverse import from Stats would force
-  // a download of the charts even for a change to an unrelated screen.
+  // Any cached script importing the entry would inherit the hash of
+  // every lazy screen, even if the only change is a label in Import.
   const entry = report.find(({ url }) => /^assets\/index-.*\.js$/.test(url));
-  const stats = report.filter(({ url }) => /\/(StatsRoute|time-bar-chart)-.*\.js$/.test(url));
   expect(entry).toBeDefined();
-  expect(stats.some(({ url }) => url.includes("StatsRoute-"))).toBe(true);
-  for (const { url } of stats) {
-    expect(readFileSync(path.join(root, url), "utf8")).not.toContain(path.basename(entry!.url));
-  }
+  const scripts = report.filter(({ url }) => url.endsWith(".js") && url !== entry!.url);
+  const reverseImports = scripts.filter(({ url }) =>
+    readFileSync(path.join(root, url), "utf8").includes(path.basename(entry!.url)),
+  );
+  expect(reverseImports.map(({ url }) => url)).toEqual([]);
   expect(urls.sort()).toEqual(report.map((entry) => precacheKey(entry, origin)).sort());
   const context = page.context();
   await context.setOffline(true);
@@ -230,3 +249,100 @@ test("the installed files match the report and a fresh page opens offline", asyn
     await context.setOffline(false);
   }
 }, 15_000);
+
+test("Review defers other screens and can open the palette and editor offline", async () => {
+  const context = page.context();
+  const offline = await context.newPage();
+  offline.setDefaultTimeout(5000);
+  try {
+    await context.setOffline(true);
+    await offline.goto(`${origin}/create`);
+    const front = offline.getByPlaceholder("Enter the question");
+    const question = "Offline review example";
+    await front.fill(question);
+    await offline.getByPlaceholder("Enter the answer").fill("Offline answer");
+    await offline.getByRole("button", { name: /^Create/ }).click();
+    await until(async () => (await front.inputValue()) === "");
+
+    // Full navigation drops Create's module cache. Measure page requests,
+    // independent of the installer's background precache requests.
+    await offline.goto(`${origin}/`);
+    await offline.getByText(question, { exact: true }).first().waitFor();
+    const initial = await offline.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .map((entry) => new URL(entry.name).pathname)
+        .filter((url) => url.startsWith("/assets/") && /\.(js|css)$/.test(url)),
+    );
+    expect(initial.some((url) => url.includes("/index-"))).toBe(true);
+    expect(
+      initial.filter((url) =>
+        /Route-|library-|command-bar-|edit-flashcard-session-|login-button-|time-bar-chart-|charts-/.test(
+          url,
+        ),
+      ),
+    ).toEqual([]);
+    const bytes = [...new Set(initial)].reduce(
+      (sum, url) => sum + gzipSync(readFileSync(path.join(root, url))).length,
+      0,
+    );
+    // Include the Markdown worker for an actual review. The former eager
+    // build fetched 396 kB gzip to display this text-only card.
+    expect(initial.some((url) => url.includes("/render.worker-"))).toBe(true);
+    expect(bytes).toBeLessThan(350_000);
+    await offline.keyboard.press("Control+k");
+    await offline.getByPlaceholder("Type a command or search...").waitFor();
+    await offline.getByText("Edit", { exact: true }).click();
+    await front.waitFor();
+    expect(await front.inputValue()).toBe(question);
+    await offline.goto(`${origin}/import`);
+    await offline.getByRole("heading", { name: "Import Flashcards" }).waitFor();
+  } finally {
+    await offline.close();
+    await context.setOffline(false);
+  }
+}, 30_000);
+
+test("typing during a slow palette load cannot grade a card and missing chunks do not blank Review", async () => {
+  const context = await browser.newContext({ serviceWorkers: "block" });
+  const tab = await context.newPage();
+  tab.setDefaultTimeout(5000);
+  let release!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  try {
+    await seed({ page: tab, context, baseURL: origin });
+    await tab.route("**/command-bar-*.js", async (route) => {
+      await waiting;
+      await route.continue();
+    });
+    await tab.route("**/edit-flashcard-session-*.js", (route) => route.abort());
+    await tab.route("**/library-*.js", (route) => route.abort());
+    await tab.goto(origin);
+    const card = tab.locator("main article").filter({ hasText: /#\d+/ }).first();
+    await card.waitFor();
+    const selected = await card.innerText();
+    await tab.keyboard.press("Control+k");
+    await tab.getByLabel("Search commands").waitFor();
+    await tab.keyboard.press("1");
+    release();
+    const search = tab.getByPlaceholder("Type a command or search...");
+    await search.waitFor();
+    expect(await search.inputValue()).toBe("1");
+    expect(await card.innerText()).toBe(selected);
+    await search.fill("Edit");
+    await tab.getByText("Edit", { exact: true }).click();
+    await tab.getByText("Could not open this dialog").waitFor();
+    await tab.keyboard.press("Escape");
+    expect(await card.innerText()).toBe(selected);
+    await tab.getByRole("link", { name: "Saved" }).click();
+    await tab.getByRole("button", { name: "Reload Spaced" }).waitFor();
+    await tab.getByRole("link", { name: "Review" }).click();
+    await card.waitFor();
+    expect(await card.innerText()).toBe(selected);
+  } finally {
+    release();
+    await context.close();
+  }
+}, 30_000);

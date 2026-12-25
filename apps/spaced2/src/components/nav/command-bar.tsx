@@ -1,6 +1,6 @@
-import { useReviewActionTarget } from "@/components/hooks/use-review-action-target";
+import type { useReviewActionTarget } from "@/components/hooks/use-review-action-target";
 import EditFlashcardResponsive from "@/components/card-actions/edit-flashcard-responsive";
-import { useCards, useDecks, useCurrentCard } from "@/components/hooks/query";
+import { useDecks } from "@/components/hooks/query";
 import {
   CommandDialog,
   CommandEmpty,
@@ -34,7 +34,7 @@ import {
   Upload,
   UserRound,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 function NavPathCommandItem({
@@ -133,8 +133,21 @@ function CommandBarDecks({
     </CommandGroup>
   );
 }
-export default function CommandBar() {
-  const [open, setOpen] = useState(false);
+type CommandBarProps = Pick<ReturnType<typeof useReviewActionTarget>, "target" | "getTarget"> & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  query: string;
+  onQueryChange: (value: string) => void;
+};
+
+export default function CommandBar({
+  open,
+  onOpenChange: setOpen,
+  target,
+  getTarget,
+  query,
+  onQueryChange,
+}: CommandBarProps) {
   const [isEditing, setIsEditing] = useState(false);
 
   const { pathname } = useLocation();
@@ -142,25 +155,6 @@ export default function CommandBar() {
 
   const decks = useDecks();
   const navigate = useNavigate();
-  const nextReviewCard = useCurrentCard();
-
-  const { target, capture, getTarget } = useReviewActionTarget(useCards(), nextReviewCard);
-  const changeOpen = (value: boolean) => {
-    if (value) capture();
-    setOpen(value);
-  };
-
-  useEffect(() => {
-    const down = (e: KeyboardEvent) => {
-      if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        changeOpen(!open);
-      }
-    };
-    document.addEventListener("keydown", down);
-    return () => document.removeEventListener("keydown", down);
-  });
-
   function handleDeckSelect(deckId: string) {
     void navigate(`/decks/${deckId}`);
     setOpen(false);
@@ -209,8 +203,12 @@ export default function CommandBar() {
         />
       )}
 
-      <CommandDialog open={open} onOpenChange={changeOpen}>
-        <CommandInput placeholder="Type a command or search..." />
+      <CommandDialog open={open} onOpenChange={setOpen}>
+        <CommandInput
+          value={query}
+          onValueChange={onQueryChange}
+          placeholder="Type a command or search..."
+        />
         <CommandList>
           <CommandEmpty>No results found.</CommandEmpty>
           {isReviewPath && target && (

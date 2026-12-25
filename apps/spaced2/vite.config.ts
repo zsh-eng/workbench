@@ -100,28 +100,57 @@ export default defineConfig({
     target: "esnext",
     rolldownOptions: {
       output: {
-        // Keep lazy screens and the Markdown worker out of the first load.
-        // Shared code must not import the entry, which names every lazy chunk.
+        // The entry names every route. Keep shared code out of it, so
+        // changing a single route cannot invalidate all the other screens.
         codeSplitting: {
           includeDependenciesRecursively: false,
           groups: [
-            { name: "vendor", tags: ["$initial"], test: /node_modules[\\/]|^\0/ },
             {
+              // React changes less often than the rest of the UI libraries.
+              name: "react",
+              priority: 10,
+              test: /node_modules[\\/](?:react|react-dom|scheduler)[\\/]/,
+            },
+            { name: "vendor", priority: 8, tags: ["$initial"], test: /node_modules[\\/]|^\0/ },
+            {
+              // Keep chart dependencies independent of the app's data and UI.
+              name: "charts",
+              test: /node_modules\/recharts\//,
+              includeDependenciesRecursively: true,
+            },
+            {
+              // Keep changes to sync and update policy local to the shell,
+              // Profile and Import. Review and the charts don't use them.
+              name: "sync",
+              priority: 5,
               tags: ["$initial"],
-              test: (id) => !id.includes("node_modules"),
-              debugName: "shared",
-              name(id, graph) {
-                // Follow static importers back to a lazy screen. Elements
-                // can import the whole app and must not decide its chunks.
-                const seen = new Set([id]);
-                for (const module of seen) {
-                  const info = graph.getModuleInfo(module);
-                  if (!info) continue;
-                  if (info.dynamicImporters.length && !module.includes("/src/elements/"))
-                    return "shared";
-                  for (const importer of info.importers) seen.add(importer);
-                }
-              },
+              test: /\/src\/(?:lib\/(?:sync\/(?:engine|server)|app-update|update-policy)|components\/(?:sync-status|nav\/spaced-icon|update-pill))\.tsx?$/,
+            },
+            {
+              name: "review",
+              priority: 5,
+              tags: ["$initial"],
+              test: /\/src\/(?:routes\/Review\.tsx|components\/review\/)/,
+            },
+            {
+              // Both Review and the card tables open the same editor.
+              // Only its small launcher belongs on the initial path.
+              name: "editor",
+              priority: 5,
+              test: /\/edit-flashcard-responsive\.tsx$/,
+            },
+            {
+              // Leave the lazy menu and sign-in imports beside the routes.
+              // Their hashes must not flow into the shared sync and UI code.
+              name: "shared",
+              tags: ["$initial"],
+              test: (id) =>
+                /\/(?:src|packages)\//.test(id) &&
+                !/\/(?:main|App|command-shortcut|session-expired-banner)\.tsx$/.test(id),
+            },
+            {
+              name: "library",
+              test: /\/src\/(?:routes\/(?:Decks?|AllCards|SuspendedCards|Saved)Route|components\/(?:cards-table|deck\/|search-bar|return-to-top))/,
             },
           ],
         },
