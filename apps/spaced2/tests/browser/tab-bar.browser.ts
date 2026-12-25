@@ -269,3 +269,76 @@ test("Images keeps existing thumbnails as new downloads arrive and never flashes
     await page.context().close();
   }
 }, 20_000);
+
+test("study week supports taps, scrubbing, keyboard dismissal and week navigation", async () => {
+  const page = await phone();
+  try {
+    await page.goto(origin + "/debug/elements/frame/stats");
+    const bars = page
+      .getByRole("group", { name: "Reviews by day" })
+      .getByRole("button");
+    await bars.last().tap();
+    expect(await bars.last().getAttribute("aria-pressed")).toBe("true");
+    await page.getByText("Today", { exact: true }).waitFor();
+    await bars.last().tap();
+    await page.getByText("Last 7 days", { exact: true }).waitFor();
+    const start = (await bars.first().boundingBox())!;
+    const end = (await bars.nth(4).boundingBox())!;
+    const cdp = await page.context().newCDPSession(page);
+    for (const [type, x] of [
+      ["touchStart", start.x + 10],
+      ["touchMove", start.x + 24],
+      ["touchMove", end.x + 10],
+      ["touchEnd", 0],
+    ] as const) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y: start.y + 45 }],
+      });
+    }
+    expect(await bars.nth(4).getAttribute("aria-pressed")).toBe("true");
+    await bars.nth(4).press("Escape");
+    expect(await bars.nth(4).getAttribute("aria-pressed")).toBe("false");
+    const last = await bars.last().getAttribute("aria-label");
+    await page.getByRole("button", { name: "Previous week" }).tap();
+    expect(await bars.last().getAttribute("aria-label")).not.toBe(last);
+    await page.getByRole("button", { name: "Next week" }).tap();
+    expect(await bars.last().getAttribute("aria-label")).toBe(last);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  } finally {
+    await page.context().close();
+  }
+}, 30000);
+
+test("review side selector follows taps, keyboard and grading", async () => {
+  const page = await phone();
+  try {
+    await page.goto(origin + "/debug/elements/frame/review");
+    const answer = page.getByRole("button", { name: "Answer", exact: true });
+    const question = page.getByRole("button", {
+      name: "Question",
+      exact: true,
+    });
+    await answer.tap();
+    await page
+      .locator('[aria-label="Card side"] button[aria-pressed=true]')
+      .filter({ hasText: "Answer" })
+      .waitFor({ timeout: 4000 });
+    await question.tap();
+    expect(await question.getAttribute("aria-pressed")).toBe("true");
+    await question.blur();
+    await page.keyboard.press("Space");
+    expect(await answer.getAttribute("aria-pressed")).toBe("true");
+    await page.keyboard.press("3");
+    await page
+      .locator('[aria-label="Card side"] button[aria-pressed=true]')
+      .filter({ hasText: "Question" })
+      .waitFor({ timeout: 4000 });
+  } finally {
+    await page.context().close();
+  }
+}, 30000);
