@@ -7,6 +7,7 @@ import type { SyncClientStateStorage } from "@/lib/sync-v2/client-state";
  * This database starts at version 1 and contains no legacy sync metadata.
  */
 
+import type { ImportedHistory } from "@/data/journal";
 import type { Book } from "@/data/books";
 import type {
   BookChapterSourceCache,
@@ -43,7 +44,7 @@ import Dexie, { type Table, type Transaction } from "dexie";
 export const SYNC_V2_DATABASE_NAME =
   "epub-reader-db-v2" + SHARED_STORAGE_SUFFIX;
 /** The schema version this code opens. Sync Lab checks a source library against it. */
-export const SYNC_V2_DATABASE_VERSION = 9;
+export const SYNC_V2_DATABASE_VERSION = 10;
 const LEGACY_DATABASE_NAME = "epub-reader-db";
 
 export interface SyncV2DeletionState {
@@ -105,6 +106,7 @@ export const SYNC_V2_STORES = {
   // What each sync pass moved, on this device only: never synced.
   _sync_journal: SYNC_JOURNAL_SCHEMA,
   _sync_metadata: "key",
+  journalImports: "id",
 } as const;
 
 export const SYNC_V2_VERSION_4_STORES = {
@@ -259,6 +261,7 @@ export class EPUBReaderSyncV2DB extends Dexie {
   readingSettings!: Table<SyncV2ReadingSettings, string>;
   readingState!: Table<SyncV2ReadingState, string>;
   notes!: Table<SyncV2Note, string>;
+  journalImports!: Table<{ id: "history"; history: ImportedHistory }, string>;
   noteDrafts!: Table<NoteDraft, string>;
 
   bookFiles!: Table<BookFile, string>;
@@ -306,8 +309,11 @@ export class EPUBReaderSyncV2DB extends Dexie {
     });
     this.version(7).stores({ bookStructures: SYNC_V2_STORES.bookStructures });
     this.version(8).stores({ _sync_journal: SYNC_V2_STORES._sync_journal });
-    this.version(SYNC_V2_DATABASE_VERSION).stores({
+    this.version(9).stores({
       _sync_metadata: SYNC_V2_STORES._sync_metadata,
+    });
+    this.version(SYNC_V2_DATABASE_VERSION).stores({
+      journalImports: SYNC_V2_STORES.journalImports,
     });
     this.guardScope = createDexieScopeGuard(this.table("_sync_metadata"));
   }

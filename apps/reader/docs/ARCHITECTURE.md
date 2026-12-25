@@ -45,7 +45,14 @@ Guest work stays local. Sign-out closes the account library and keeps its
 outbox for the same account. Recreating an evicted database resets the pull
 cursor so the first pull includes this device’s own records. Version 9 adds
 a local `_sync_metadata` table to keep the account and server epoch alongside
-the outbox. The Reader Worker (`server/index.ts`) serves static
+the outbox. Version 10 adds a profile-local `journalImports` store. Journal
+combines live Reader records with an optional Libby and Goodreads file. It
+validates the file before replacing the previous import in one local write.
+This store stays outside the sync table map. Imported books, covers and
+passages never enter the EPUB library or the upload queue. A history file
+can supply an inclusive Reader start date. Later Libby visits and marks stay
+available for reference without adding activity days. Goodreads shelf names
+remain independent of Reader status. The Reader Worker (`server/index.ts`) serves static
 assets only; legacy Reader sync, file, auth, and Arctic routes have been retired.
 See the [migration evidence](../../sync-server/MIGRATION.md).
 

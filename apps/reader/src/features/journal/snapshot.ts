@@ -1,0 +1,298 @@
+import type { ImportedHistory, journalRecords } from "@/data/journal";
+import type { ReadingStatus } from "@/types/reading-state";
+
+export const sources = ["Reader", "Libby", "Goodreads"] as const;
+export type Source = (typeof sources)[number];
+type External = ImportedHistory["books"][number];
+type Records = Awaited<ReturnType<typeof journalRecords>>;
+export type Mark = External["libby"][number]["marks"][number] & {
+  source: Source;
+  reference?: boolean;
+};
+type Event = {
+  source: Source;
+  detail: string;
+  date: string;
+  extra: string;
+  finish?: boolean;
+};
+export interface Book {
+  id: string;
+  readerId?: string;
+  title: string;
+  author: string;
+  cover: string | null;
+  review: string;
+  stars: number | null;
+  shelf?: string;
+  finish: string;
+  last: string;
+  active: string[];
+  days: Record<Source, string[]>;
+  sources: Source[];
+  status: string;
+  marks: Mark[];
+  events: Event[];
+}
+export interface Snapshot {
+  books: Book[];
+  icons: Record<Source, string>;
+}
+
+const status: Record<ReadingStatus, string> = {
+  "want-to-read": "Want to read",
+  reading: "Reading",
+  dnf: "DNF",
+  finished: "Finished",
+};
+const action: Record<ReadingStatus, string> = {
+  "want-to-read": "Want to read",
+  reading: "Started reading",
+  dnf: "Stopped reading",
+  finished: "Finished",
+};
+const shelves = new Map([
+  ["read", "Finished"],
+  ["to-read", "Want to read"],
+  ["currently-reading", "Reading"],
+  ["did-not-finish", "DNF"],
+  ["half-read", "Partly read"],
+]);
+export function shelfName(key: string) {
+  const words = key.replaceAll("-", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+function date(ms: number) {
+  const d = new Date(ms);
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, "0"),
+    String(d.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+function duration(minutes: number) {
+  const m = Math.round(minutes);
+  return (
+    [m >= 60 ? Math.floor(m / 60) + "h" : "", m % 60 ? (m % 60) + "m" : ""]
+      .filter(Boolean)
+      .join(" ") || "<1m"
+  );
+}
+function blank(id: string, title: string, author: string): Book {
+  return {
+    id,
+    title,
+    author,
+    cover: null,
+    review: "",
+    stars: null,
+    finish: "",
+    last: "",
+    active: [],
+    days: { Reader: [], Libby: [], Goodreads: [] },
+    sources: [],
+    status: "On shelf",
+    marks: [],
+    events: [],
+  };
+}
+function externalBook(row: External, cutoff?: string) {
+  const b = blank("external:" + row.id, row.title, row.author);
+  const g = row.goodreads;
+  b.cover = row.cover;
+  if (row.libby.length) b.sources.push("Libby");
+  if (g) {
+    b.sources.push("Goodreads");
+    b.stars = g.rating;
+    b.review = g.review;
+    b.shelf = g.shelf;
+    b.status = shelves.get(g.shelf) ?? "On shelf";
+    const finished = g.shelf === "read";
+    b.finish = finished ? (g.dateRead ?? "") : "";
+    b.events.push({
+      source: "Goodreads",
+      detail: finished ? "Marked read" : shelfName(g.shelf),
+      date: b.finish,
+      extra: g.rating ? "★ " + g.rating : "",
+      finish: finished,
+    });
+    if (b.finish) b.days.Goodreads.push(b.finish);
+  }
+  for (const l of row.libby) {
+    const reference = (day: string) => !!cutoff && day >= cutoff;
+    const lookup =
+      l.activity === "look" || !!(l.started && reference(l.started));
+    for (const day of l.borrowed)
+      b.events.push({
+        source: "Libby",
+        date: day,
+        detail: "Borrowed " + l.format,
+        extra: "",
+      });
+    if (l.started && l.minutes) {
+      b.events.push({
+        source: "Libby",
+        date: l.started,
+        detail: lookup ? "Consulted " + l.format : "Started " + l.format,
+        extra: lookup
+          ? "Reference only"
+          : duration(l.minutes) + " total · " + l.pickups + " pickups",
+      });
+      if (!lookup && l.activity === "read") b.days.Libby.push(l.started);
+    }
+    if (l.position !== null)
+      b.events.push({
+        source: "Libby",
+        detail: "Last " + l.format + " position",
+        date: "",
+        extra: (l.position * 100).toFixed(1) + "%",
+      });
+    if (
+      !lookup &&
+      l.activity === "read" &&
+      ["On shelf", "Want to read"].includes(b.status)
+    )
+      b.status = "Partly read";
+    for (const m of l.marks)
+      b.marks.push({
+        ...m,
+        source: "Libby",
+        reference: lookup || reference(m.date),
+      });
+  }
+  if (
+    row.libby.length &&
+    row.libby.every((l) => l.activity === "loan") &&
+    ["On shelf", "Want to read"].includes(b.status)
+  )
+    b.status = "Loan only";
+  return b;
+}
+
+function identity(b: { title: string; author: string }) {
+  const clean = (value: string) =>
+    value
+      .normalize("NFKD")
+      .toLowerCase()
+      .replace(/[^\p{Letter}\p{Number}]/gu, "");
+  return clean(b.title) + "|" + clean(b.author);
+}
+// A reviewed ID takes precedence. Never guess between editions or match a
+// bare title. Keep Reader rows out of imports so edits and deletions stay live.
+export function journalBooks(
+  records: Records,
+  history: ImportedHistory | null,
+): Book[] {
+  const rows = history?.books ?? [];
+  const books = rows.map((row) => externalBook(row, history?.readerFrom));
+  const links = new Map<string, Book>();
+  const candidates = new Map<string, Book | null>();
+  rows.forEach((row, i) => {
+    if (row.readerId) links.set(row.readerId, books[i]);
+    else if (row.author.trim()) {
+      const key = identity(row);
+      candidates.set(key, candidates.has(key) ? null : books[i]);
+    }
+  });
+  const counts = new Map<string, number>();
+  for (const r of records.books) {
+    const key = identity(r);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  const native = new Map<string, Book>();
+  for (const r of records.books) {
+    const key = identity(r);
+    let b =
+      links.get(r.id) ?? (counts.get(key) === 1 ? candidates.get(key) : null);
+    if (!b) {
+      b = blank("reader:" + r.id, r.title, r.author);
+      books.push(b);
+    }
+    b.readerId = r.id;
+    b.sources.unshift("Reader");
+    if (b.status === "Loan only")
+      b.status = b.shelf ? (shelves.get(b.shelf) ?? "On shelf") : "On shelf";
+    if (r.rating) b.stars = r.rating;
+    native.set(r.id, b);
+  }
+  for (const state of [...records.states].sort(
+    (a, b) => a.timestamp - b.timestamp,
+  )) {
+    const b = native.get(state.bookId);
+    if (!b) continue;
+    const when = date(state.timestamp);
+    const finished = state.status === "finished";
+    b.events.push({
+      source: "Reader",
+      date: when,
+      detail: action[state.status],
+      extra: "",
+      finish: finished,
+    });
+    if (state.status !== "want-to-read") b.days.Reader.push(when);
+    if (finished) b.finish = when;
+    b.status = status[state.status];
+  }
+  const time = new Map<Book, { days: Set<string>; ms: number }>();
+  for (const s of records.sessions) {
+    const b = native.get(s.bookId);
+    if (!b || s.activeMs <= 0) continue;
+    const t = time.get(b) ?? { days: new Set<string>(), ms: 0 };
+    t.days.add(date(s.startedAt));
+    t.ms += s.activeMs;
+    time.set(b, t);
+  }
+  for (const [b, t] of time) {
+    const days = [...t.days].sort();
+    b.days.Reader.push(...days);
+    b.events.push({
+      source: "Reader",
+      date: days[days.length - 1],
+      detail:
+        duration(t.ms / 60000) +
+        " over " +
+        days.length +
+        (days.length === 1 ? " day" : " days"),
+      extra: "Recorded in Reader",
+    });
+  }
+  for (const h of records.highlights) {
+    native.get(h.bookId)?.marks.push({
+      source: "Reader",
+      date: date(h.createdAt),
+      text: h.selectedText,
+      note: "",
+      kind: "highlight",
+      color: h.color,
+      chapter: "",
+    });
+  }
+  for (const n of records.notes) {
+    native.get(n.bookId)?.marks.push({
+      source: "Reader",
+      date: date(n.createdAt),
+      text: n.kind === "note" ? (n.quote?.text ?? "") : "",
+      note: n.kind === "note" ? n.content : "",
+      kind: n.kind,
+      color: n.kind === "note" ? (n.quote?.color ?? "") : "",
+      chapter: "",
+    });
+  }
+  for (const b of books) {
+    b.marks.sort((x, y) => y.date.localeCompare(x.date));
+    for (const m of b.marks) if (!m.reference) b.days[m.source].push(m.date);
+    b.active = [...new Set(Object.values(b.days).flat())].sort();
+    b.last = b.active.at(-1) ?? "";
+  }
+  return books;
+}
+
+// Scope the chart and dated rows, keeping the original work for book details.
+export function timelineFor(book: Book, source: Source): Book {
+  return {
+    ...book,
+    active: [...new Set(book.days[source])].sort(),
+    marks: book.marks.filter((m) => m.source === source),
+    events: book.events.filter((e) => e.source === source),
+  };
+}

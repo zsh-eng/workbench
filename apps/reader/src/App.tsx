@@ -45,6 +45,11 @@ function ReaderRoute() {
   return <Reader />;
 }
 
+const JournalPage = lazyPage(
+  () => import("@/features/journal/JournalPage"),
+  "JournalPage",
+);
+
 // Debug pages stay out of the bundle that every visit loads.
 const DebugTools = lazyPage(
   () => import("@/features/settings/DebugTools"),
@@ -188,6 +193,16 @@ function App({ children }: { children?: ReactNode }) {
                       />
                       <Route path="/highlights" element={<Highlights />} />
                       <Route path="/devices" element={<Devices />} />
+                      <Route
+                        path="/journal"
+                        element={
+                          <PageLoadBoundary>
+                            <Suspense fallback={null}>
+                              <JournalPage />
+                            </Suspense>
+                          </PageLoadBoundary>
+                        }
+                      />
                       <Route path="/settings" element={<Settings />} />
                       <Route
                         path="/debug"
