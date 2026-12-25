@@ -57,6 +57,8 @@ describe("v2 page addresses", () => {
     expect(reviewIdOfPath("/review/rev_123")).toBe("rev_123");
     expect(reviewIdOfPath("/v2/review/abc-42/")).toBe("abc-42");
     expect(reviewIdOfPath("/")).toBeNull();
+    expect(modeOfPath("/archived")).toEqual({ kind: "page", page: "archived" });
+    expect(pageOfPath("/v2/history")).toBe("archived");
     expect(isArchivedPath("/archived")).toBe(true);
     expect(isArchivedPath("/history")).toBe(true);
     expect(isArchivedPath("/v2/archived")).toBe(true);

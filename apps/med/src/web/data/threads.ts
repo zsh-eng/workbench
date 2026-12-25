@@ -18,7 +18,7 @@ export const NO_THREADS: ThreadList = { threads: [], repositories: [] };
  * A thread that did not change keeps its object, so that its row and its
  * workspace render again only for their own thread's changes.
  */
-export function useThreads(fetcher: typeof fetch): ThreadList | null {
+export function useThreads(fetcher: typeof fetch, onUnauthorized?: () => void): ThreadList | null {
   const [list, setList] = useState<ThreadList | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -43,6 +43,7 @@ export function useThreads(fetcher: typeof fetch): ThreadList | null {
         try {
           const response = await api.stream("/api/threads/events", signal);
           if (signal.aborted) return;
+          if (response.status === 401) onUnauthorized?.();
           // A host without threads lists none.
           if (response.status === 404) return setList(NO_THREADS);
           if (!response.ok || !response.body) throw new Error("The thread stream closed.");
@@ -66,7 +67,7 @@ export function useThreads(fetcher: typeof fetch): ThreadList | null {
       }
     })();
     return () => controller.abort();
-  }, [fetcher]);
+  }, [fetcher, onUnauthorized]);
   return list;
 }
 

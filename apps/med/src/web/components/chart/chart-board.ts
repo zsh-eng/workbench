@@ -27,7 +27,8 @@ function isVisibleInteractive(element: Element): boolean {
 function visibleCount(selector: string): number {
   let count = 0;
   for (const element of document.querySelectorAll(selector)) {
-    if (isVisibleInteractive(element)) count++;
+    // The persistent Threads list is part of the window, not an open menu.
+    if (!element.matches('[data-slot="thread-list"]') && isVisibleInteractive(element)) count++;
   }
   return count;
 }

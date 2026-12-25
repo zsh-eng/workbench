@@ -134,6 +134,7 @@ export function useVirtualTurns(
 
   return {
     attachScroll,
+    viewportMetrics,
     setViewportMetrics,
     shouldVirtualize,
     virtualWindow,

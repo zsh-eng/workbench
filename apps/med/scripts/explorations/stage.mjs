@@ -183,6 +183,7 @@ async function start(
     port,
     out,
     record = false,
+    readySelector,
     width = 1440,
     height = 900,
     theme,
@@ -237,7 +238,8 @@ async function start(
   }
 
   await page.goto(launch);
-  await page.waitForLoadState("networkidle").catch(() => {});
+  if (readySelector) await page.locator(readySelector).first().waitFor();
+  else await page.waitForLoadState("networkidle").catch(() => {});
   if (cdp)
     await cdp.send("Page.startScreencast", { format: "jpeg", quality: 92, everyNthFrame: 1 });
 

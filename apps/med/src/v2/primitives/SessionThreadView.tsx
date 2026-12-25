@@ -13,15 +13,19 @@ import {
 import {
   createTokenInputState,
   tokenInputReducer,
+  type TokenInputState,
   type PromptToken,
   type TriggerOption,
 } from "@/v2/behaviors/token-input";
+import { useUnmount } from "@/v2/effects/use-unmount";
 import { useWindowEvent } from "@/v2/effects/use-event";
 import { FloatingPill } from "@/v2/primitives/controls";
 import { TokenInput } from "@/v2/primitives/TokenInput";
 import { FindBar } from "@/v2/primitives/thread/FindBar";
 import { replyOf, TurnRow } from "@/v2/primitives/thread/TurnItem";
 import { TurnRecap, type ReviewDockFacts } from "@/v2/primitives/thread/TurnRecap";
+import { quotePreview, summarizeQuote } from "@/v2/behaviors/reply-quote";
+import { usePassage } from "@/v2/primitives/thread/use-passage";
 import { useTurnFolds } from "@/v2/primitives/thread/turn-folds";
 import { useScrollToMatch, useStreamAppend } from "@/v2/primitives/thread/use-thread-scroll";
 import { useVirtualTurns } from "@/v2/primitives/thread/virtual-turns";
@@ -48,6 +52,7 @@ const FADE = 28;
  */
 export function SessionThreadView({
   store,
+  drafts,
   triggerOptions,
   reviewDock,
   composerBanner,
@@ -63,6 +68,7 @@ export function SessionThreadView({
   height = 520,
 }: {
   store: StreamStoreState;
+  drafts?: Map<string, TokenInputState>;
   triggerOptions: readonly TriggerOption[];
   reviewDock?: ReviewDockFacts;
   composerBanner?: ReactNode;
@@ -90,9 +96,18 @@ export function SessionThreadView({
     undefined,
     createScrollAnchorState,
   );
-  const [composer, dispatchComposer] = useReducer(tokenInputReducer, undefined, () =>
-    createTokenInputState(),
+  const [composer, dispatchComposer] = useReducer(
+    tokenInputReducer,
+    undefined,
+    () => drafts?.get(store.threadId) ?? createTokenInputState(),
   );
+  // The workspace remounts on a thread switch. Keep unsent text and chips
+  // only in this window and only for their source thread.
+  useUnmount(() => {
+    if (!drafts) return;
+    if (composer.draftText || composer.segments.length) drafts.set(store.threadId, composer);
+    else drafts.delete(store.threadId);
+  });
 
   // The turn that the agent works on: the last one, past any message that
   // still waits for the agent. It does not fold.
@@ -171,6 +186,7 @@ export function SessionThreadView({
 
   const {
     attachScroll,
+    viewportMetrics,
     setViewportMetrics,
     shouldVirtualize,
     virtualWindow,
@@ -196,22 +212,27 @@ export function SessionThreadView({
       ?.focus();
   }, []);
 
-  const handleQuoteTurn = useCallback(
-    (turn: SessionTurn) => {
-      const raw = (replyOf(turn)?.text ?? extractTurnSearchText(turn)).replace(/\s+/g, " ").trim();
-      const excerpt = raw.length > 44 ? `${raw.slice(0, 44)}…` : raw || "Quoted reply";
+  const { passage, clear } = usePassage(scrollRef, store.seq, !hideComposer);
+  const quote = useCallback(
+    (id: string, words: string) => {
+      if (!words) return;
       dispatchComposer({
         type: "insert-token",
-        option: {
-          id: `quote-${turn.id}`,
-          kind: "comment",
-          value: `quote:${turn.id}`,
-          label: `“${excerpt}”`,
-        },
+        option: { id, kind: "quote", value: words, label: `“${quotePreview(words)}”` },
       });
+      window.getSelection()?.removeAllRanges();
+      clear();
       focusComposer();
     },
-    [dispatchComposer, focusComposer],
+    [clear, focusComposer],
+  );
+  const handleQuoteTurn = useCallback(
+    (turn: SessionTurn) =>
+      quote(
+        turn.id,
+        passage?.turnId === turn.id ? passage.text : summarizeQuote(replyOf(turn)?.text ?? ""),
+      ),
+    [quote, passage],
   );
 
   const jumpToBottom = () => {
@@ -281,7 +302,7 @@ export function SessionThreadView({
                 onToggleFold={toggleFold}
                 onOpenReview={onOpenReview}
                 onWikiLink={onWikiLink}
-                onQuoteTurn={handleQuoteTurn}
+                onQuoteTurn={hideComposer ? undefined : handleQuoteTurn}
                 onForkTurn={onForkTurn}
               />
             ))}
@@ -308,6 +329,16 @@ export function SessionThreadView({
           </div>
         </div>
 
+        {passage && Math.abs(passage.scrollTop - viewportMetrics.scrollTop) < 2 && (
+          <div {...stylex.props(styles.quoteAt(passage.x, passage.y))}>
+            <FloatingPill
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => quote(passage.turnId, passage.text)}
+            >
+              <V2Icon name="reply" size={13} /> Quote
+            </FloatingPill>
+          </div>
+        )}
         {/* Floating Latest pill matching session-styles.ts */}
         {anchor.unseenBelow > 0 && (
           <div {...stylex.props(styles.latest)}>
@@ -400,6 +431,13 @@ const styles = stylex.create({
   spacer: (height: number) => ({ height }),
 
   // 6 pixels over the dock's fade.
+  quoteAt: (left: number, top: number) => ({
+    position: "absolute",
+    left,
+    top,
+    transform: "translateX(-50%)",
+    zIndex: 5,
+  }),
   latest: {
     position: "absolute",
     insetInline: 0,

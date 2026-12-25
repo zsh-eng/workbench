@@ -1,18 +1,17 @@
 import * as stylex from "@stylexjs/stylex";
 import type { Dispatch, SetStateAction } from "react";
 import type { PageName, SidebarView } from "@/v2/app/types";
-import type { Archived } from "@/v2/app/use-archived";
 import type { Notifications } from "@/v2/app/use-notifications";
 import type { ThreadHistory } from "@/v2/app/use-thread-history";
 import type { SidebarItem, SidebarListAction, SidebarListState } from "@/v2/behaviors/sidebar-list";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { SidebarList } from "@/v2/primitives/SidebarList";
 import { SidebarToggle } from "@/v2/primitives/SidebarToggle";
-import { ArchivedView, NotificationsView } from "@/v2/primitives/SidebarViews";
+import { NotificationsView } from "@/v2/primitives/SidebarViews";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { radius, tokens } from "@/v2/theme/tokens.stylex";
 import { browserFetch } from "@/web/data/live";
-import { closeThread, deleteThread, openThread, pinThread, renameThread } from "@/web/data/tabs";
+import { closeThread, deleteThread, pinThread, renameThread } from "@/web/data/tabs";
 
 interface LeftSidebarProps {
   view: SidebarView;
@@ -23,7 +22,6 @@ interface LeftSidebarProps {
   dispatchSidebar: Dispatch<SidebarListAction>;
   history: ThreadHistory;
   notifications: Notifications;
-  archived: Archived;
   /** The page in the main column, if one shows. */
   page: PageName | null;
   /** Opens a page, or goes back to the thread from it. */
@@ -37,9 +35,11 @@ interface LeftSidebarProps {
 
 /** The footer's pages, in classic Med's order. Each opens in the main column. */
 const FOOTER_PAGES: readonly { page: PageName; icon: V2IconName; label: string }[] = [
+  { page: "archived", icon: "history", label: "Archived" },
   { page: "pulls", icon: "pr", label: "Pull requests" },
   { page: "dashboards", icon: "dashboard", label: "Dashboards" },
   { page: "usage", icon: "usage", label: "Usage" },
+  { page: "sources", icon: "repo", label: "Sources" },
   { page: "settings", icon: "settings", label: "Settings" },
 ];
 
@@ -52,7 +52,6 @@ export function LeftSidebar({
   dispatchSidebar,
   history,
   notifications,
-  archived,
   page,
   onTogglePage,
   onHide,
@@ -100,7 +99,7 @@ export function LeftSidebar({
         {notifications.unreadNotifCount > 0 && <span {...stylex.props(styles.unreadDot)} />}
       </Button>
 
-      {/* Sidebar body: Threads, Notifications, or Archived */}
+      {/* Sidebar body: Threads or Notifications */}
       <div {...stylex.props(styles.body)}>
         {view === "notifications" ? (
           <NotificationsView
@@ -112,31 +111,11 @@ export function LeftSidebar({
             }}
             onMarkAllRead={() => notifications.markRead()}
           />
-        ) : view === "archived" ? (
-          <ArchivedView
-            items={archived.archivedItems}
-            onBack={() => onViewChange("threads")}
-            onRestore={(item) => {
-              void openThread(item.id, true, browserFetch)
-                .then(() => {
-                  archived.setArchivedItems((prev) => prev.filter((x) => x.id !== item.id));
-                  onSelectThread(item.id, true);
-                })
-                .catch(() => {});
-            }}
-            onDelete={(item) => {
-              void deleteThread(item.id, browserFetch)
-                .then(() =>
-                  archived.setArchivedItems((prev) => prev.filter((x) => x.id !== item.id)),
-                )
-                .catch(() => {});
-            }}
-          />
         ) : connecting ? (
           <div {...stylex.props(styles.connecting)}>Connecting to Med…</div>
         ) : (
           <SidebarList
-            state={sidebar}
+            state={page ? { ...sidebar, selectedId: null } : sidebar}
             dispatch={dispatchSidebar}
             onSelect={(item) => onSelectThread(item.id)}
             onPinChange={(item, pinned, index) => {
@@ -163,14 +142,6 @@ export function LeftSidebar({
       </div>
 
       {/* The bottom links, as in classic Med: rows too, but quieter. */}
-      <Button
-        variant="ghost"
-        xstyle={[styles.navRow, styles.linkRow, view === "archived" && styles.navRowActive]}
-        onClick={() => onViewChange((v) => (v === "archived" ? "threads" : "archived"))}
-      >
-        <V2Icon name="history" size={15} />
-        <span>Archived</span>
-      </Button>
       {FOOTER_PAGES.map((row) => (
         <Button
           key={row.page}

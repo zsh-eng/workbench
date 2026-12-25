@@ -1,3 +1,5 @@
+import type { Thread } from "@/shared/threads";
+import { ArchivedPage } from "@/v2/app/pages/ArchivedPage";
 import type { PageName } from "@/v2/app/types";
 import { DashboardsPage } from "@/v2/app/pages/dashboards/DashboardsPage";
 import { PullRequestsPage } from "@/v2/app/pages/pulls/PullRequestsPage";
@@ -8,6 +10,7 @@ import type { MedThemeMode } from "@/v2/theme/tokens";
 
 interface PageViewProps {
   page: PageName;
+  threads: readonly Thread[];
   /** The window's theme, which Settings shows and changes, and classic's charts take. */
   theme: MedThemeMode;
   onThemeChange: (theme: MedThemeMode) => void;
@@ -24,6 +27,7 @@ interface PageViewProps {
 /** The page that the sidebar's footer or Settings opened, in the main column. */
 export function PageView({
   page,
+  threads,
   theme,
   onThemeChange,
   threadOfReview,
@@ -32,6 +36,8 @@ export function PageView({
   onOpenNotes,
 }: PageViewProps) {
   switch (page) {
+    case "archived":
+      return <ArchivedPage threads={threads} onOpenThread={onOpenThread} />;
     case "pulls":
       return <PullRequestsPage threadOf={threadOfReview} onOpenThread={onOpenThread} />;
     case "dashboards":

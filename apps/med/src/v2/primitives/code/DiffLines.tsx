@@ -47,7 +47,7 @@ export function DiffLines<Annotation>({
       themeType: theme,
       preferredHighlighter: CODE_HIGHLIGHTER,
       diffStyle: "unified",
-      overflow: "scroll",
+      overflow: "wrap",
       diffIndicators: "bars",
       lineDiffType: "word-alt",
       hunkSeparators: "line-info",

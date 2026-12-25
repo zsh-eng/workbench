@@ -139,6 +139,16 @@ export async function dashboards({ page, check, origin, world }) {
     await page.evaluate(() => document.documentElement.dataset.theme ?? ""),
   );
 
+  // The persistent thread list must not suppress the panel shortcut.
+  await board.locator("[data-chart-block] svg").first().hover();
+  await page.keyboard.press("v");
+  const enlarged = page.getByRole("dialog");
+  await enlarged.waitFor({ timeout: 4000 });
+  check("dashboards: v expands the hovered chart", await enlarged.isVisible());
+  await page.keyboard.press("v");
+  await enlarged.waitFor({ state: "hidden", timeout: 4000 });
+  check("dashboards: v restores the chart", await board.isVisible());
+
   // An input: a step in the address that Back undoes.
   await board.locator('[data-dashboard-input="station"] select').selectOption("Plymouth");
   await page.waitForTimeout(700);
