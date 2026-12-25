@@ -59,9 +59,9 @@ The CLI uses `/api/events` with a bearer credential.
 See [connection management](../../packages/local-sync/docs/ENGINE.md#connection-plan).
 
 Files use scoped R2 paths and verified `xxh64:` IDs. Upload limits are 100 MiB for
-Reader and 2 MiB for Spaced. Delete removes a file from the catalog but retains
-its bytes. Physical garbage collection is not implemented. Arctic file routes
-return 404: native media sync is outside this milestone.
+Reader and 2 MiB for Spaced and Arctic article text. Delete hides the file
+immediately. [Scheduled cleanup](#scheduled-file-cleanup) can reclaim its
+bytes and catalogue row later. Native Arctic media stays on the device.
 
 `POST /api/apps/<namespace>/files/batch` sends up to 32 of a namespace's files
 in one streamed answer, for `spaced` and `arctic-content` only
@@ -156,9 +156,9 @@ Reads and writes that do not increase an over-limit dimension can continue.
 Deleting a record leaves a tombstone and deleting a file retains the object.
 A delete that needs a new key or more bytes can still exceed a limit.
 
-An interrupted upload holds its row and bytes. Retry the same file ID to
-finish it. For stale claims, check the catalogue and R2 with writers stopped
-before removing any claim. Age alone cannot prove that the PUT failed.
+An interrupted upload holds its row and bytes until retry or cleanup.
+Retry the same ID. HTTP 503 with `Retry-After` means collection won the
+race. Retry after that interval to get a new reservation.
 
 With enforcement on, the service also bounds device records at 128 per
 account and applies a [write rate limit](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
@@ -166,10 +166,49 @@ of 120 requests per minute per account per Cloudflare location. HTTP 429
 includes `Retry-After`. The rate limit is approximate. Multiple accounts
 have independent budgets.
 
+### Scheduled file cleanup
+
+The [Cloudflare Cron Trigger](wrangler.production.jsonc) runs
+[cleanup](src/cleanup.ts) daily at 03:17 UTC. There is no HTTP cleanup route.
+[Migration 0007](migrations/0007_file_cleanup.sql) starts in `audit` mode.
+Read the aggregate counts in the Worker log under `sync file cleanup`.
+Audit advances only the bucket cursor. It never marks or deletes files.
+Use `off` to pause new runs. Closed migration mode skips the job.
+
+| Candidates | Default grace period | Maximum per run |
+| --- | --- | --- |
+| Deleted catalogue entries | 30 days from server deletion | 200 |
+| Unfinished uploads, including missing objects | 7 days from reservation | 200 |
+| Untracked objects | 7 days after first observing that version without a reference in delete mode | 32 deletions |
+
+The sweep visits up to four pages of 500 keys in `users/` per run, then
+resumes at the saved cursor. Only known file paths qualify. It checks D1
+again and verifies the R2 version before deleting a suspected orphan.
+A new version restarts grace. Relinking a file clears the orphan mark.
+
+For tracked files, D1 marks the exact generation first. Quota stays charged
+until R2 deletion succeeds and the D1 row is removed. Failures retry at the
+next run. A new reservation gets a fresh physical key, so a delayed delete
+cannot affect it. File IDs stay stable. Investigate rows with `purging=-1`
+before repairing inconsistent paths. Sync record tombstones remain in D1
+so offline clients still receive deletions and stale pushes cannot revive them.
+
+1. Apply 0007 after 0006 and deploy the generation-aware Worker in audit
+   mode. Check existing balances, the cron schedule and any unexpected
+   candidates. Wait for older writers to drain.
+2. After retention approval, set `deleted_days`, `abandoned_days` and
+   `mode='delete'` on the singleton `sync_cleanup` row. This permanently
+   deletes eligible files for all accounts, including the quota-exempt owner.
+3. Before importing, restoring or rolling back, finish any `purging=1`
+   rows, set `mode='off'` and drain in-flight jobs. Verify no marks remain
+   in progress. Keep generation-aware writers. Pre-0007 writers can upload
+   to a different key from the catalogue. Reconcile balances and restart
+   in audit mode after a restore.
+
 ### Rollout and reconciliation
 
-1. Apply [0005](migrations/0005_usage.sql) and then 0006 before the new
-   Worker. Each scans existing inventory once. Rebuild pending import plans.
+1. Apply [0005](migrations/0005_usage.sql) then 0006 and 0007 before the new
+   Worker. Rebuild pending import plans with the latest schema.
    The second migration preserves daily history. The first day is partial.
 2. Deploy the Worker with the rate binding. Let older writers drain. Check
    `SELECT count(*) FROM sync_usage_drift` after deployment, imports and

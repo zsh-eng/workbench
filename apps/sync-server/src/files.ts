@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import xxhash from "xxhash-wasm";
 import {
@@ -9,7 +9,7 @@ import {
   parseBatchRequest,
 } from "@workbench/file-batch";
 import { fileUsage } from "./usage";
-import { reserveFile } from "./quota";
+import { reserveFile, UPLOAD_TARGET } from "./quota";
 import type { AppEnv, Namespace } from "./env";
 
 let hasher: ReturnType<typeof xxhash> | undefined;
@@ -34,6 +34,10 @@ function refuseArcticContent(mediaType: string, bytes: ArrayBuffer) {
 const BATCHED: readonly Namespace[] = ["spaced", "arctic-content"];
 /** R2 reads waiting for headers at once: the Workers limit per request. */
 const R2_AT_ONCE = 6;
+function retryUpload(c: Context<AppEnv>) {
+  c.header("Retry-After", "60");
+  return c.json({ error: "File cleanup in progress" }, 503);
+}
 export function createFileRoutes() {
   const app = new Hono<AppEnv>();
   // Many files in one streamed body (packages/file-batch). Before
@@ -130,9 +134,10 @@ export function createFileRoutes() {
         const refused = refuseArcticContent(mediaType, bytes);
         if (refused) return c.json({ error: refused }, 415);
       }
-      const key = `users/${encodeURIComponent(user)}/apps/${namespace}/${id}`;
-      if (!(await reserveFile(c, id, bytes.byteLength)))
-        return c.json({ error: "Conflicting file size" }, 400);
+      const target = await reserveFile(c, id, bytes.byteLength);
+      if (target.error === "size") return c.json({ error: "Conflicting file size" }, 400);
+      if (target.error === "retry") return retryUpload(c);
+      const { key } = target;
       await c.env.FILES.put(key, bytes, {
         httpMetadata: { contentType: mediaType },
       });
@@ -140,12 +145,14 @@ export function createFileRoutes() {
       const [prior, , saved] = await db.batch<FileRow>([
         db.prepare("SELECT deleted_at FROM file_storage WHERE user_id=? AND namespace=? AND id=?")
           .bind(user, namespace, id),
-        fileUsage(c, id, bytes.byteLength),
-        db.prepare(`INSERT INTO file_storage (user_id,namespace,id,r2_key,file_size,media_type,created_at) VALUES(?,?,?,?,?,?,?)
+        fileUsage(c, id, { size: bytes.byteLength, key }),
+        db.prepare(`INSERT INTO file_storage (user_id,namespace,id,r2_key,file_size,media_type,created_at)
+          SELECT ?,?,?,?,?,?,? WHERE EXISTS (${UPLOAD_TARGET})
           ON CONFLICT(user_id,namespace,id) DO UPDATE SET file_size=excluded.file_size,media_type=excluded.media_type,deleted_at=NULL
           RETURNING *`)
-          .bind(user, namespace, id, key, bytes.byteLength, mediaType, Date.now()),
+          .bind(user, namespace, id, key, bytes.byteLength, mediaType, Date.now(), user, namespace, id, key),
       ]);
+      if (!saved.results.length) return retryUpload(c);
       return c.json({
         ...present(saved.results[0]!),
         alreadyExists: prior.results[0]?.deleted_at === null,

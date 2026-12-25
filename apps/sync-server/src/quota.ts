@@ -12,24 +12,38 @@ export function quotaError(c: Context<AppEnv>, error: Error) {
   if (dimension) return c.json({ error: "quota_exceeded", dimension }, 402);
 }
 
+export function objectPath(user: string, namespace: string, id: string) {
+  return `users/${encodeURIComponent(user)}/apps/${namespace}/${id}`;
+}
+
+// Both the usage delta and the catalogue write check this in the same
+// transaction. An upload overtaken by collection must retry from reserve.
+export const UPLOAD_TARGET = `SELECT 1 FROM sync_file_targets
+  WHERE user_id=? AND namespace=? AND id=? AND purging=0 AND (r2_key=? OR r2_key IS NULL)`;
+
 // A file ID names immutable bytes. Pending claims survive ambiguous R2
 // errors and lost D1 replies. A retry shares the same claim. After the
 // catalogue commit, even a soft-deleted object is already counted.
 export async function reserveFile(c: Context<AppEnv>, id: string, size: number) {
   const db = c.env.DATABASE;
   const key = [c.get("user").id, c.get("namespace"), id];
-  const [, existing] = await db.batch<{ bytes: number }>([
+  const base = objectPath(key[0], key[1], id);
+  const [, existing] = await db.batch<{ bytes: number; r2_key: string | null; purging: number }>([
     db
-      .prepare(`INSERT INTO sync_uploads(user_id,namespace,id,bytes,created_at)
-      SELECT ?,?,?,?,? WHERE NOT EXISTS
+      .prepare(`INSERT INTO sync_uploads(user_id,namespace,id,bytes,created_at,r2_key)
+      SELECT ?,?,?,?,?,? WHERE NOT EXISTS
         (SELECT 1 FROM file_storage WHERE user_id=? AND namespace=? AND id=?)
       AND NOT EXISTS
         (SELECT 1 FROM sync_uploads WHERE user_id=? AND namespace=? AND id=?)`)
-      .bind(...key, size, Date.now(), ...key, ...key),
+      .bind(...key, size, Date.now(), base + "/" + crypto.randomUUID(), ...key, ...key),
     db
-      .prepare(`SELECT bytes FROM sync_uploads WHERE user_id=? AND namespace=? AND id=?
-      UNION ALL SELECT file_size FROM file_storage WHERE user_id=? AND namespace=? AND id=?`)
-      .bind(...key, ...key),
+      .prepare(
+        "SELECT bytes,r2_key,purging FROM sync_file_targets WHERE user_id=? AND namespace=? AND id=?",
+      )
+      .bind(...key),
   ]);
-  return existing.results.length === 1 && existing.results[0].bytes === size;
+  const target = existing.results[0];
+  if (existing.results.length !== 1 || target.bytes !== size) return { error: "size" } as const;
+  if (target.purging) return { error: "retry" } as const;
+  return { key: target.r2_key ?? base };
 }

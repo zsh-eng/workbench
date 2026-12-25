@@ -5,6 +5,7 @@ import { createMiddleware } from "hono/factory";
 import { createSyncHonoRoutes } from "@zsh-eng/local-sync/hono";
 import { syncDeviceIdSchema } from "@zsh-eng/local-sync";
 import { UAParser } from "ua-parser-js";
+import { scheduled } from "./cleanup";
 import { createAuth } from "./auth";
 import {
   cliAuth,
@@ -372,4 +373,4 @@ function agentInfo(ua?: string | null) {
   };
 }
 export { SyncNotifier };
-export default app;
+export default { fetch: app.fetch, scheduled };

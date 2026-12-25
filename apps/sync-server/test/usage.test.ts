@@ -319,8 +319,12 @@ it("reserves before R2, counts zero-byte and deleted files and permits identical
     results[0].status === 200 ? ([r, s, "spaced"] as const) : ([s, r, "reader"] as const);
   await rejected(results[results[0].status === 200 ? 1 : 0], "r2_bytes");
   expect(
-    await (env as Bindings).FILES.head("users/" + r.id + "/apps/" + namespace + "/" + key),
-  ).toBeNull();
+    (
+      await (env as Bindings).FILES.list({
+        prefix: "users/" + r.id + "/apps/" + namespace + "/" + key,
+      })
+    ).objects,
+  ).toHaveLength(0);
   expect((await winner.file(key, "DELETE")).status).toBe(204);
   expect(await capacity(r.id)).toEqual({ stored_rows: 1, d1_bytes: 0, r2_bytes: 3 });
   await rejected(await loser.file(key, "PUT", "abc"), "r2_bytes");
@@ -358,7 +362,12 @@ it("finishes a claim even when an older Worker writes the catalogue row", async 
   const a = await account(),
     r = await a.scope("reader");
   const key = "xxh64:" + (await xxhash()).h64("test").toString(16).padStart(16, "0");
-  await db.prepare("INSERT INTO sync_uploads VALUES (?,'reader',?,4,0)").bind(r.id, key).run();
+  await db
+    .prepare(
+      "INSERT INTO sync_uploads(user_id,namespace,id,bytes,created_at) VALUES (?,'reader',?,4,0)",
+    )
+    .bind(r.id, key)
+    .run();
   await db
     .prepare(
       "INSERT INTO file_storage(user_id,namespace,id,r2_key,file_size,media_type,created_at) VALUES (?,'reader',?,?,4,'text/plain',0)",
