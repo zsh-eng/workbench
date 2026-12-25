@@ -22,6 +22,11 @@ interface HeatmapProps {
 
 export function Heatmap({ days }: HeatmapProps) {
   const clock = useStatisticsClock();
+  const scroller = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const node = scroller.current;
+    if (node) node.scrollLeft = node.scrollWidth;
+  }, []);
   const [selectedDate, setSelectedDate] = React.useState<string>();
   const [hoveredDate, setHoveredDate] = React.useState<string>();
   const dismiss = () => {
@@ -70,7 +75,7 @@ export function Heatmap({ days }: HeatmapProps) {
         <CardTitle>Review Heatmap</CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="flex gap-1 overflow-x-auto pb-4">
+        <div ref={scroller} className="flex gap-1 overflow-x-auto pb-4">
           {weeks.map((week, weekIndex) => (
             <div key={weekIndex} className="flex flex-col gap-1">
               {week.map(({ date, count }) => (

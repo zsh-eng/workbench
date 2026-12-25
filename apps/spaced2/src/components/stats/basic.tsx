@@ -1,6 +1,7 @@
 import { addStudyDays, studyDayKey } from "@/lib/study-day";
 import { useStatisticsClock } from "@/components/hooks/use-clock";
-import { Card, CardContent } from "@/components/ui/card";
+import { StudyWeek } from "./study-week";
+import { Card } from "@/components/ui/card";
 import * as React from "react";
 import type { ReviewDay } from "@/lib/db/review-stats";
 
@@ -48,38 +49,28 @@ export function BasicStats({ days }: BasicStatsProps) {
 
   return (
     <Card>
-      <CardContent className="flex flex-wrap sm:flex-nowrap py-10 sm:py-6 space-y-2">
-        <div className="flex flex-col items-center w-full">
-          <span className="text-3xl sm:text-2xl font-bold">
-            {stats.totalReviews}
-          </span>
-          <span className="text-sm text-muted-foreground">Total Reviews</span>
-        </div>
-        <div className="flex flex-col items-center w-1/2 sm:w-full">
-          <span className="text-lg sm:text-2xl font-bold">
-            {stats.reviewsPerDay}
-          </span>
-          <span className="text-sm text-muted-foreground">Reviews/Day</span>
-        </div>
-        <div className="flex flex-col items-center w-1/2 sm:w-full">
-          <span className="text-lg sm:text-2xl font-bold">
-            {stats.totalDays}
-          </span>
-          <span className="text-sm text-muted-foreground">Days Studied</span>
-        </div>
-        <div className="flex flex-col items-center w-1/2 sm:w-full">
-          <span className="text-lg sm:text-2xl font-bold">
-            {stats.currentStreak}
-          </span>
-          <span className="text-sm text-muted-foreground">Current Streak</span>
-        </div>
-        <div className="flex flex-col items-center w-1/2 sm:w-full">
-          <span className="text-lg sm:text-2xl font-bold">
-            {stats.longestStreak}
-          </span>
-          <span className="text-sm text-muted-foreground">Longest Streak</span>
-        </div>
-      </CardContent>
+      <StudyWeek
+        key={studyDayKey(clock)}
+        days={days}
+        today={studyDayKey(clock)}
+      />
+      <div className="mx-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t py-4 sm:mx-7 sm:grid-cols-5">
+        {[
+          ["Total Reviews", stats.totalReviews],
+          ["Reviews/Day", stats.reviewsPerDay],
+          ["Days Studied", stats.totalDays],
+          ["Current Streak", stats.currentStreak],
+          ["Longest Streak", stats.longestStreak],
+        ].map(([label, value]) => (
+          <div
+            key={label}
+            className="flex flex-col items-center gap-1 first:col-span-2 sm:first:col-span-1"
+          >
+            <span className="font-medium tabular-nums">{value}</span>
+            <span className="text-xs text-muted-foreground">{label}</span>
+          </div>
+        ))}
+      </div>
     </Card>
   );
 }

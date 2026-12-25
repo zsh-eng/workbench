@@ -11,17 +11,35 @@ import { useEffect, useState } from "react";
 
 const FLIP_CARD_KEY = " ";
 
-function Dots({ current, count }: { current: number; count: number }) {
+function Sides({ api, current }: { api: CarouselApi; current: number }) {
   return (
-    <div className="flex items-center justify-center gap-1">
-      {Array.from({ length: count }).map((_, index) => (
-        <div
-          key={index}
-          className={cn(
-            "w-2 h-2 rounded-full transition-colors",
-            current === index + 1 ? "bg-primary" : "bg-muted",
-          )}
-        />
+    <div
+      className="relative flex rounded-full bg-muted-foreground/10 p-1"
+      aria-label="Card side"
+      role="group"
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "absolute inset-y-1 left-1 w-[calc(50%-4px)] rounded-full bg-background shadow-sm motion-safe:transition-transform motion-safe:duration-200",
+          current === 2 && "translate-x-full",
+        )}
+      />
+      {["Question", "Answer"].map((label, i) => (
+        <button
+          key={label}
+          type="button"
+          aria-pressed={current === i + 1}
+          className="relative h-9 w-24 rounded-full text-sm font-medium text-muted-foreground aria-pressed:text-foreground active:scale-95 motion-safe:transition"
+          onClick={() =>
+            api?.scrollTo(
+              i,
+              window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+            )
+          }
+        >
+          {label}
+        </button>
       ))}
     </div>
   );
@@ -34,8 +52,7 @@ export default function MobileReviewCarousel({
   card: CardWithMetadata;
 }) {
   const [api, setApi] = useState<CarouselApi>();
-  const [current, setCurrent] = useState(0);
-  const [count, setCount] = useState(0);
+  const [current, setCurrent] = useState(1);
 
   useEffect(
     function resetCarousel() {
@@ -51,15 +68,18 @@ export default function MobileReviewCarousel({
         return;
       }
 
-      setCount(api.scrollSnapList().length);
       setCurrent(api.selectedScrollSnap() + 1);
 
-      api.on("select", () => {
+      const select = () => {
         setCurrent(api.selectedScrollSnap() + 1);
-      });
+      };
+      api.on("select", select);
 
       const handleSpacePress = (event: KeyboardEvent) => {
-        if (isEventTargetInput(event)) {
+        if (
+          isEventTargetInput(event) ||
+          (event.target instanceof Element && event.target.closest("button"))
+        ) {
           return;
         }
 
@@ -73,14 +93,17 @@ export default function MobileReviewCarousel({
         }
       };
       window.addEventListener("keydown", handleSpacePress);
-      return () => window.removeEventListener("keydown", handleSpacePress);
+      return () => {
+        api.off("select", select);
+        window.removeEventListener("keydown", handleSpacePress);
+      };
     },
     [api],
   );
 
   return (
-    <div className="flex flex-col items-center gap-2 w-full pt-4">
-      <Dots current={current} count={count} />
+    <div className="flex flex-col items-center gap-2 w-full pt-12 min-[404px]:pt-4">
+      <Sides api={api} current={current} />
       <Carousel className="w-full max-w-md pt-3" setApi={setApi}>
         <CarouselContent>
           <CarouselItem>

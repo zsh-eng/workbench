@@ -254,3 +254,38 @@ test("the card form previews a diagram; its full screen keeps taps, and a tap on
   expect(await front.inputValue()).toContain("flowchart LR");
   await context.close();
 }, 60_000);
+
+test("Answer and Undo have separate touch targets after a grade at 320px", async () => {
+  const page = await reviewWith(
+    [
+      { front: "First", back: "One" },
+      { front: "Second", back: "Two" },
+    ],
+    { width: 320 },
+  );
+  try {
+    const answer = page.getByRole("button", { name: "Answer", exact: true });
+    await answer.tap();
+    await page.keyboard.press("3");
+    const undo = page.getByRole("button", { name: "Undo last grade" });
+    await undo.waitFor({ timeout: 4000 });
+    expect(await answer.getAttribute("aria-pressed")).toBe("false");
+    for (const button of [answer, undo]) {
+      const covered = await button.evaluate((b) => {
+        const rect = b.getBoundingClientRect();
+        for (const x of [rect.left + 11, rect.right - 11]) {
+          for (const y of [rect.top + 8, rect.bottom - 8]) {
+            if (!b.contains(document.elementFromPoint(x, y))) return true;
+          }
+        }
+        return false;
+      });
+      expect(covered).toBe(false);
+    }
+    await answer.tap();
+    expect(await answer.getAttribute("aria-pressed")).toBe("true");
+    expect(await undo.isVisible()).toBe(true);
+  } finally {
+    await page.context().close();
+  }
+}, 30000);
