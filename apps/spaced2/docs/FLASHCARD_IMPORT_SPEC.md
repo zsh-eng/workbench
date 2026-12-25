@@ -1,384 +1,74 @@
-# Flashcard Bundle Import Spec (v1)
+# Import flashcards into Spaced
 
-This document defines a deterministic contract between:
+The [authoring guide](../skills/flashcard-v1.md) shows how to write basic,
+reverse and cloze cards. The compiler turns Markdown into a ZIP file. Spaced
+previews the generated cards before it writes them to your collection.
 
-1. A local compiler (`vault/note.md` -> `spaced-bundle-v1.zip`)
-2. The app importer (`spaced-bundle-v1.zip` -> local operations + uploaded images)
+## Compile
 
-Scope: keep the authoring workflow simple for Obsidian/Markdown users, with multiline cards and wiki-style image links.
+From the Workbench root, try the sample note first.
 
-## Goals
-
-- Deterministic parse rules for LLM-generated text.
-- Easy local image pasting via Obsidian links (for example `![[name.png]]`).
-- Preview before import.
-- Simple deck assignment during import (UI-selected decks).
-- Strong validation and line-numbered errors.
-
-## Non-Goals (v1)
-
-- No subdeck hierarchy model changes.
-- No direct plugin/backend coupling required.
-- No CRDT/schema migration required.
-
-## Bundle Format
-
-File extension: `.zip`
-
-Recommended default file name:
-
-- `spaced-bundle-YYYYMMDD-HHmmss.zip` in current working directory.
-
-Zip contents:
-
-- `manifest.json` (required)
-- `assets/...` (optional image files referenced by manifest)
-
-## `manifest.json` Schema (v1)
-
-```json
-{
-  "version": "spaced-bundle-v1",
-  "generatedAt": "2026-02-14T00:00:00.000Z",
-  "source": {
-    "type": "obsidian",
-    "vaultRoot": "/absolute/path/to/vault",
-    "inputs": ["/absolute/path/to/vault/Notes/TL2.md"]
-  },
-  "cards": [
-    {
-      "front": "Question markdown with multiline support",
-      "back": "Answer markdown with multiline support",
-      "assets": [
-        {
-          "placeholder": "asset://img_1",
-          "file": "assets/4a70f8f1-name.png",
-          "alt": "Optional alt text"
-        }
-      ],
-      "source": {
-        "file": "Notes/TL2.md",
-        "lineStart": 42,
-        "lineEnd": 58
-      }
-    }
-  ],
-  "warnings": [
-    {
-      "code": "UNUSED_ASSET",
-      "message": "Asset packaged but not referenced by any card",
-      "file": "Notes/TL2.md",
-      "line": 1
-    }
-  ]
-}
+```sh
+bun run --cwd apps/spaced2 spaced-compile --strict --out /tmp/spaced-sample.zip tests/fixtures/vault-basic/notes/tl2.md
 ```
 
-### Field notes
-
-- `front` and `back`: raw markdown (multiline preserved).
-- `assets.placeholder`: token embedded in markdown, for example `![diagram](asset://img_1)`.
-- `assets.file`: zip-local file path.
-- `source.file/line*`: used for diagnostics and preview context only.
-
-## Authoring Syntax
-
-Use a minimal syntax optimized for LLM generation and quick Obsidian edits.
-
-Default card block:
-
-```md
-Q: First line of question
-More question lines...
-A: First line of answer
-More answer lines...
-
-===
-```
-
-Rules:
-
-- `Q:` starts the question block.
-- First top-level `A:` after `Q:` starts the answer block.
-- `===` ends the card block.
-- Put a blank line before `===` to avoid Setext heading rendering.
-- Everything between markers is preserved verbatim (including newlines).
-- Markers must start at column 1 (no leading spaces).
-- Escape literal markers with backslash: `\Q:`, `\A:`, `\===`.
-
-Optional mode markers (only when needed):
-
-- `@reverse` on its own line before `Q:` to generate forward + reverse cards.
-- Cloze cards use Anki-style cloze tokens in `Q:`:
-  - `{{c1::text}}`
-  - `{{c2::text}}`
-  - `{{c1::text::hint}}`
-
-Cloze expansion rules:
-
-- One generated card per unique cloze index (`c1`, `c2`, ...).
-- Multiple deletions with the same index appear on the same generated card.
-
-Accepted image link forms inside `front`/`back`:
-
-- `![[name.png]]`
-- `![[assets/name.png]]`
-- `![](relative/path.png)`
-
-Compiler rewrites these to placeholders (`asset://...`) and records asset mapping in `assets[]`.
-
-Example authoring patterns:
-
-```md
-Q: What is Newton's second law?
-A: F = ma
-
-===
-
-Q: Use escaped markers literally: \Q: \A: \===
-A: Escaped marker text is treated as plain content.
-
-===
-
-@reverse
-Q: Capital of France
-A: Paris
-
-===
-
-Q: The powerhouse of the cell is {{c1::mitochondria}}.
-The process is {{c2::cellular respiration::energy pathway}}.
-A: Review cloze deletions by index.
-
-===
-
-Q: Identify this structure:
-![[diagram.png]]
-A: Same card with alternative markdown image links:
-![[assets/diagram.png]]
-![](images/diagram.png)
-
-===
-```
-
-## Obsidian Vault Discovery (simplified)
-
-Input contract:
-
-- User passes one or more markdown file paths (or globs) to compiler.
-
-Vault root detection:
-
-- For each input file, walk up ancestors to find `.obsidian/`.
-- If found, use nearest ancestor as vault root.
-- If not found, use directory of input file as vault root.
-
-No mandatory explicit `--vault` flag in v1.
-
-## Obsidian Attachment Resolution
-
-Resolution order for wiki links:
-
-1. Path relative to source note directory.
-2. Obsidian attachment folder (`.obsidian/app.json` -> `attachmentFolderPath`) if configured.
-3. Vault-wide basename search.
-
-Ambiguity:
-
-- If basename search returns more than one file, emit hard error `AMBIGUOUS_WIKI_LINK`.
-
-Missing file:
-
-- Emit hard error `ASSET_NOT_FOUND`.
-
-## Compiler CLI Contract (v1)
-
-Example:
-
-```bash
-bun run spaced-compile -- "notes/tl2.md"
-bun run spaced-compile -- "notes/**/*.md"
-```
-
-Behavior:
-
-- Input: one or more file/glob arguments.
-- Output: auto-generated zip in current directory unless `--out` provided.
-- Exit code:
-  - `0` success (warnings allowed)
-  - non-zero on any hard error
-- Human-readable summary:
-  - files scanned
-  - cards parsed
-  - assets packed
-  - warnings/errors (file + line)
-
-Optional flags:
-
-- `--out <path>`
-- `--strict` (treat warnings as errors)
-
-## App Import Flow (v1)
-
-1. User selects `.zip`.
-2. Parse and validate `manifest.json`.
-3. Preview UI:
-   - card count
-   - rendered `front/back`
-   - validation errors/warnings
-4. User selects deck(s) to add cards to:
-   - default: previously used decks for faster repeated imports
-   - allow empty selection with explicit confirmation
-5. Upload `assets/*`, build URL map `asset://... -> https://...`.
-6. Rewrite markdown placeholders in each card.
-7. Resolve duplicate policy and show counts before final apply:
-   - `create duplicates` (default)
-   - `skip probable duplicates`
-8. Create and apply operations locally:
-   - `card`
-   - `cardContent`
-   - `updateDeckCard` for selected deck IDs
-9. Show per-card result summary and totals.
-
-## Error Model
-
-Hard errors (block import):
-
-- `INVALID_MANIFEST`
-- `UNSUPPORTED_VERSION`
-- `MALFORMED_CARD_BLOCK`
-- `MISSING_ANSWER`
-- `MISSING_DELIMITER`
-- `ASSET_NOT_FOUND`
-- `AMBIGUOUS_WIKI_LINK`
-- `MISSING_ASSET_IN_ZIP`
-
-Warnings (import can proceed):
-
-- `POSSIBLE_DUPLICATE_CARD`
-- `UNUSED_ASSET`
-- `NO_DECK_SELECTED`
-
-All diagnostics should include `file` and `line` when possible.
-
-## Idempotency / Duplicate Handling
-
-Background:
-
-- In this app, `card.id` is generated client-side at create/import time.
-- Re-importing the same bundle will create new card UUIDs unless duplicate handling is applied.
-
-V1 policy:
-
-- No compiler-generated UUIDs.
-- No required `sourceCardId` in manifest.
-- App computes `fingerprint = sha256(normalize(front) + "\n---\n" + normalize(back))` during preview/import, using pre-upload content (with `asset://...` placeholders).
-- Duplicate policy is chosen in UI:
-  - `create duplicates` (default, fastest, safest for scratch workflows)
-  - `skip probable duplicates` (skip when fingerprint already exists in local DB)
-
-Notes:
-
-- Fingerprint matching is heuristic; identical Q/A pairs are treated as duplicates.
-- This preserves current data model and avoids adding extra required manifest fields.
-- Future optional mode can introduce explicit source-based upsert if needed.
-
-## Import Modes For Reused Temp File (Proposed vNext)
-
-Primary workflow: generate cards, paste/edit in a reusable Obsidian temp file,
-compile, import.
-
-Use two import modes:
-
-- `create new` (default): every compile/import is treated as new content.
-- `linked upsert` (optional): for post-import corrections, update existing cards
-  by source lineage instead of creating duplicates.
-
-Lineage metadata (optional per card):
-
-```json
-{
-  "origin": {
-    "noteId": "8f7db17e-4e43-4ac7-b102-3189fdfd07a8",
-    "noteType": "basic",
-    "variantKey": "basic",
-    "noteRevision": "sha256:77c1f3..."
-  }
-}
-```
-
-Field semantics:
-
-- `origin.noteId`: stable ID for one source block (shared by sibling variants).
-- `origin.noteType`: `basic`, `reverse`, or `cloze`.
-- `origin.variantKey`: `basic`, `forward`, `reverse`, `c1`, `c2`, ...
-- `origin.noteRevision`: hash for change detection.
-
-Upsert key:
-
-- (`origin.noteId`, `origin.variantKey`)
-
-Behavior:
-
-- If key exists and mode is `linked upsert`, write `cardContent` update.
-- Else create a new card.
-
-Stable ID guidance:
-
-- `noteId` must be minted once and persisted; it should not be recomputed from
-  card text.
-
-## Test Plan (Bun test runner, mock vault fixtures)
-
-### 1) Parser unit tests
-
-- Parses single valid card with multiline `Q/A`.
-- Parses multiple cards in one file.
-- Preserves blank lines and markdown formatting.
-- Handles escaped markers (`\A:`, `\===`).
-- Errors on missing `A:`.
-- Errors on missing `===`.
-- Errors on empty `Q` or empty `A` (if enforced).
-
-### 2) Obsidian link resolver unit tests
-
-- Resolves `![[name.png]]` in note directory.
-- Resolves via attachment folder from `.obsidian/app.json`.
-- Resolves markdown relative path `![](../img/x.png)`.
-- Errors on missing asset.
-- Errors on ambiguous basename match.
-
-### 3) Bundle builder unit tests
-
-- Writes valid `manifest.json`.
-- Packs all referenced assets under `assets/`.
-- Rewrites markdown links to `asset://...`.
-- Ensures placeholders are unique per card.
-
-### 4) Importer unit/integration tests
-
-- Rejects invalid zip/missing manifest.
-- Rewrites placeholders after simulated upload map.
-- Applies expected operation count per card.
-- Applies selected deck IDs correctly.
-- Duplicate policy:
-  - `create duplicates` always imports.
-  - `skip probable duplicates` skips known fingerprints.
-- Reports partial failures with per-card diagnostics.
-
-### 5) Fixture strategy
-
-- Create `tests/fixtures/vault-basic/`:
-  - `.obsidian/app.json`
-  - `notes/tl2.md`
-  - `assets/*.png`
-- Create `tests/fixtures/vault-ambiguous/` with duplicate image names in different folders.
-- Use temp directories for output bundle assertions.
-
-## Suggested Implementation Order
-
-1. Parser + diagnostics
-2. Obsidian link resolver
-3. Bundle writer (zip + manifest)
-4. App preview/import UI
-5. Duplicate-policy UX refinements
+Replace the last argument with paths or quoted globs for your notes. Relative
+paths start in `apps/spaced2`. Use one vault per bundle. The compiler looks
+for the nearest ancestor with an `.obsidian` directory and otherwise uses the
+note's parent. It scans that directory for attachments.
+
+Compilation stops on errors. With `--strict`, warnings also stop the build.
+Check the reported file and line before retrying. Keep bundles private.
+They include the vault path, note names, study material and local images.
+
+## How a block becomes cards
+
+The [parser](../src/lib/import/compiler-core.ts) reads each question through
+its closing delimiter. It trims the ends of both sides and unescapes literal
+markers. Cards from the same block share a new `noteId` for that compilation.
+
+| Source                                                | Generated cards                                                                        |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| A question and answer                                 | One basic card.                                                                        |
+| `@reverse` immediately before the question            | A forward card and a second card with the sides swapped.                               |
+| `{{c1::term}}` or `{{c1::term::cue}}` in the question | One card per distinct index, in numeric order. Cloze takes precedence over `@reverse`. |
+
+For each cloze card, the front shows `[...]` or `[hint: cue]` at every
+occurrence of the active index. Other terms stay visible. The back shows
+the complete question with the recalled terms in bold, followed by the
+answer. The importer receives these expanded sides.
+
+## Images and bundle contents
+
+The [compiler](../scripts/spaced-compile.ts) accepts `![[diagram.png]]` and
+`![label](images/diagram.png)`. Prefer a path relative to the note. A leading
+slash in a Markdown image path starts at the vault root. The compiler also
+checks the configured attachment folder and the vault root. A basename alone
+can match a unique file anywhere in the vault, ignoring case. Use an explicit
+path if the compiler reports an ambiguous or missing image.
+
+External URLs stay in the text. Each local file is stored once under `assets/`.
+The card's asset list maps placeholders such as `asset://img_1` to ZIP entries.
+
+The [manifest schema](../src/lib/import/bundle.ts) defines `manifest.json`.
+It records the version (`spaced-bundle-v1`), generation time, source vault,
+inputs, warnings and cards. Each card has a front, back, asset list and source
+file with line numbers. Optional origin metadata identifies the note type,
+note ID and variant.
+
+## Import and repeat runs
+
+Open [Import](../src/routes/ImportRoute.tsx) at `/import`, select the ZIP and
+check the preview. Choose decks or leave the cards unassigned. The default
+creates every card. To avoid repeats, select the option to skip probable
+duplicates.
+
+The [duplicate check](../src/lib/import/fingerprint.ts) compares both sides
+with existing cards and earlier cards in the batch. It normalizes line endings
+and surrounding whitespace and ignores image targets while retaining alt text.
+Two cards with different images can therefore match. Recompiling a note creates
+a new note ID. Importing an edited note does not update the previous card.
+
+The [import session](../src/lib/import/session.ts) tracks successes and
+failures separately. Retry failed cards after correcting the problem. Undo
+soft-deletes cards created by the last batch.

@@ -6,8 +6,9 @@ Read [README.md](README.md), [PERFORMANCE.md](PERFORMANCE.md), and
 - Keep UIKit/SwiftUI UI, share extension, and local SQLite persistence in this
   app; build WebView JS in `Web/` from root with `bun run build:arctic-web` and
   test with `bun run test:arctic-web`.
-- Build `ArticleReader.xcodeproj` (scheme `ArticleReader`) for the latest iOS
-  simulator after Swift/project changes; run focused `Tests/`, `Checks/`, and
+- Build `ArticleReader.xcodeproj` (scheme `ArticleReader`) on the latest iPhone
+  simulator and newest runtime after Swift or project changes. Check
+  `xcrun simctl list devices available`. Run focused `Tests/`, `Checks/`, and
   `Sync/` tests. Simulator runs do not prove device FPS, signing, or share
   extension behavior.
 - Never synchronize Jev keys. Keep HTML and images separate from metadata.

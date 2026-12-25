@@ -25,26 +25,34 @@ A monorepo for personal apps and shared local-first software.
 
 ## Start
 
-Use Node 24 (see [.node-version](.node-version)) and Bun from this directory.
-Install once from the root lockfile. The workspace supplies [Vite+](https://viteplus.dev/guide/)
-as `bun run vp`.
+Use the Node release in [.node-version](.node-version) and Bun at the repository
+root. The workspace supplies [Vite+](https://viteplus.dev/guide/).
 
 ```sh
 bun install --frozen-lockfile
-bun run dev:reader
-bun run dev:shared    # local sync-server + Reader + Spaced
+bun run dev:shared
 ```
 
-Use `bun run vp run <script>` to run a workspace task, for example
-`bun run heavy bun run vp run build:reader`. The existing `bun run <script>`
-commands also work. Use the scripts for app builds and tests so that shared
-packages, launch screens, and test environments are ready. For a single tool,
-run `bun run vp --version` or `bun run vp lint packages` from the root.
-Run `bun run check` before review. It checks Reader, Arctic Web, the shared
-packages, workspace scripts, and Med. The root uses Vite+ [type-aware checks](https://viteplus.dev/guide/check)
-with React rules and [Oxfmt defaults](https://viteplus.dev/guide/fmt).
-Med runs its own `vp fmt` and `vp lint` so that its StyleX, accessibility, and
-V2 rules apply. Spaced keeps its own Vite 6, ESLint, and Prettier setup.
+The [local stack](apps/sync-server/README.md#local-development) starts Reader,
+Spaced, Arctic Browser and their API. Use it for work with test accounts.
+App scripts prepare the shared libraries and other build inputs.
+
+## Checks
+
+`bun run check` checks formatting, React rules and TypeScript for Reader,
+Spaced, Arctic Web, shared packages and workspace scripts. It also runs
+Med's own checks for StyleX, accessibility and V2. Use
+[vp check](https://viteplus.dev/guide/check) on individual files when iterating.
+
+```sh
+bun run vp check --fix apps/spaced2/src/lib/utils.ts
+bun run --cwd apps/med lint:fix
+bun run format:med
+```
+
+Review automatic fixes. For builds, full test suites and browser runs, prefix
+the command below with `bun run heavy`, for example
+`bun run heavy bun run build:spaced2`.
 
 For Arctic, open `apps/arctic/ArticleReader.xcodeproj` (iOS) or
 `apps/arctic/ArcticMac.xcodeproj` (Mac) in Xcode. See
@@ -60,12 +68,12 @@ For Arctic, open `apps/arctic/ArticleReader.xcodeproj` (iOS) or
 | `bun run test:e2e`                    | Run Reader browser tests.                                                                |
 | `bun run test:sync-server`            | Run shared sync-server tests with local D1/R2.                                           |
 | `bun run build:sync-server`           | Type-check and dry-run build sync-server.                                                |
-| `bun run test:spaced2`                | Run Spaced tests.                                                                        |
+| `bun run test:spaced2`                | Run Spaced’s Bun tests. See the [browser checks](apps/spaced2/README.md#verification).   |
 | `bun run build:spaced2`               | Type-check and build Spaced.                                                             |
 | `bun run build:med`                   | Type-check and build Med’s browser UI and local host.                                    |
 | `bun run med /path/to/repository`     | Start Med; pass more repository paths to review them together.                           |
 | `bun run dev:med /path/to/repository` | Start Med’s development UI and local host.                                               |
-| `bun run check:med`                   | Check Med’s formatting, lint, tests, and build.                                          |
+| `bun run check:med`                   | Run Med’s formatting, lint, Node, browser and end-to-end checks.                         |
 | `bun run build:arctic-web`            | Bundle Arctic's WebView extraction and annotation code.                                  |
 | `bun run test:arctic-web`             | Test Arctic's WebView code.                                                              |
 | `bun run lint`                        | Check TypeScript and JavaScript sources.                                                 |

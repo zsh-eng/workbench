@@ -74,8 +74,12 @@ Grade to next card did not change measurably. The machine load during that
 pair was high, and both builds paint the next card from a cache.
 
 ```sh
-cd apps/spaced2 && bun run build && vite preview --port 5265
-E2E_PORT=5265 bun run kit time / --before apps/spaced2/tests/kit/markdown-cards.ts \
+# From the root, build and serve the assets.
+bun run heavy bun run build:spaced2
+bun run --cwd apps/spaced2 vp preview --port 5265 --strictPort
+
+# In a second terminal at the root
+E2E_PORT=5265 bun run heavy bun run kit time / --before apps/spaced2/tests/kit/markdown-cards.ts \
   --steps apps/spaced2/tests/kit/review-first-card.ts --throttle 4 --runs 10 --warmup 2
 ```
 

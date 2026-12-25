@@ -34,9 +34,9 @@ bun x wrangler dev --local --port 5631 --ip 127.0.0.1 --inspector-port 5637 \
   --persist-to .wrangler/spaced-restore-lab \
   --var BASE_URL:https://localhost:5632 \
   --var APP_ORIGINS:https://localhost:5633,https://localhost:5634
-# apps/spaced2: a production build for the lab API, served on 5635.
-VITE_SHARED_API_URL=https://localhost:5632 bun run build
-bun x vite preview --port 5635 --strictPort --host 127.0.0.1
+# Workbench root: a production build for the lab API, served on 5635.
+VITE_SHARED_API_URL=https://localhost:5632 bun run heavy bun run build:spaced2
+bun run --cwd apps/spaced2 vp preview --port 5635 --strictPort --host 127.0.0.1
 # Workbench root: the shaped link; a second build on 5636 behind 5634.
 RESTORE_LAB_API=https://localhost:5632 LAB_API_UPSTREAM=http://127.0.0.1:5631 \
   RESTORE_LAB_APPS=https://localhost:5633=http://127.0.0.1:5635,https://localhost:5634=http://127.0.0.1:5636 \

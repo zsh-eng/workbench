@@ -1,41 +1,23 @@
-# Review instructions
+# Reviewing Workbench changes
 
-Tag each finding Important, Nit or Pre-existing, with a file:line citation.
-Claims about behaviour cite the source, not names. Start the summary with
-the counts ("2 Important, 1 Nit, 0 Pre-existing") or say "Nothing to fix."
+Review the diff against the requested behavior. Cite the file and line,
+the trigger and its consequence. Separate pre-existing issues from regressions.
 
-## What Important means here
+## Important
 
-- Lost or corrupted user data: highlights, notes, reading progress, card history.
-- Sync or migration breaks: client and server that can't talk, a migration
-  that isn't backward compatible, a sync payload changed on one side only.
-- Production names, bindings, data, secrets or tokens in code, fixtures or tests.
-- A deploy, remote migration or production config change made as a side effect.
-- A behaviour the hand-off claims but no check exercises (no browser or
-  simulator run for an interaction change, no trace for a performance claim).
+- A change can lose or corrupt notes, highlights, reading progress, cards or
+  review history.
+- Clients and servers disagree on a payload, or existing storage cannot
+  migrate safely.
+- A refactor changes deployment targets, exposes secrets or private data,
+  or writes to production. For auth, migrations, sync, Worker configuration
+  and deployment scripts, state the production effect.
+- A behavior claim lacks a check that exercises the changed mechanism.
+  Look for browser or device evidence for interactions and traces for speed.
 
-Style, naming and refactors are Nit at most.
+Check package boundaries and [dependency ownership](docs/DEPENDENCIES.md).
+Use the [architecture](docs/ARCHITECTURE.md) to check data and cache invariants.
+Check that the tests can detect the failure they cover.
 
-## Cap the nits
-
-Report at most 3 Nits.
-
-## Do not report
-
-- What `bun run build` and lint already catch.
-- `bun.lock`, build output, screenshots and clips, `apps/med/docs/explorations/`.
-
-## Always check
-
-- `packages/` does not import app code.
-- Dependency changes follow docs/DEPENDENCIES.md and are declared by their owner.
-- Data, caching, sync and performance changes keep docs/ARCHITECTURE.md invariants.
-- Tests follow AGENTS.md "Test design"; no `zz-*` probes are left behind.
-- For changes under `**/migrations/`, `packages/local-sync`, `wrangler*.jsonc`,
-  deploy scripts or auth, state the production effect in the summary.
-
-## Re-reviews
-
-Review only the diff since the last review. Don't repeat a posted finding.
-Name the bug class so every instance gets fixed. After 3 rounds, say so and
-ask the author to reconsider the approach.
+Keep style suggestions secondary. Skip diagnostics already covered by the
+automated checks. On re-review, verify the fixes and inspect new changes.

@@ -24,13 +24,14 @@ This builds shared packages, applies local migrations, and starts:
 | --------------------- | --------------------- |
 | Reader                | http://localhost:5175 |
 | Spaced                | http://localhost:5180 |
+| Arctic Browser        | http://localhost:5186 |
 | Auth, sync, and files | http://localhost:8792 |
 
-Use `localhost` for all three. Create a local account in Spaced or at
+Use `localhost` for all services. Create a local account in Spaced or at
 `http://localhost:8792/login?returnTo=http://localhost:5175`, then open the other
 app in the same browser. In production, each app's Google button goes straight to
 Google and returns through the shared callback without an intermediate login page.
-Local registration does not send an email code. Both frontends
+Local registration does not send an email code. The frontends
 send authenticated requests to the shared API host using its session cookie.
 
 D1 and R2 persist under this app's `.wrangler/`. Each frontend uses separate
@@ -120,7 +121,7 @@ Migration `0003_native_auth.sql` adds only flow/code tables and expiry indexes.
 It does not change accounts, existing streams, or existing records. Apply it
 before deploying these routes. No remote migration or deployment was performed
 for this implementation. The device trial is documented in
-[Arctic sync design](../arctic/SYNC_DESIGN.md#native-trial-checklist).
+[Arctic sync design](../arctic/SYNC_DESIGN.md#device-checklist).
 
 `test/native-auth.test.ts` runs real Better Auth and D1 locally. It checks the
 Google authorization URL, browser-bound finish, wrong verifier, one-use exchange,

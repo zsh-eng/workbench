@@ -55,10 +55,9 @@ and local development files. Shared packages must not import app code.
 ## Dependency and storage rules
 
 Use Bun workspaces and the root `bun.lock`. Declare dependencies in the
-manifest of the app or package that imports them. Reader, Med, Arctic Browser, and
-Moodboard select the Vite+ core through the root Bun catalog. Keep the Vite
-and Vitest pins in sync with Vite+. Spaced uses React 18 and Vite 6.
-Do not apply a root Vite override across apps.
+manifest of the app or package that imports them. Web apps select Vite+ through the root Bun catalog.
+Keep its Vite and Vitest pins together. React stays app-local. Spaced uses
+React 18 and deduplicates React imports from shared packages.
 
 Keep metadata separate from large files. Local writes must not wait for the
 network. Never put API keys (such as Jev keys) in synchronized records.

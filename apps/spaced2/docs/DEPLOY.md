@@ -1,16 +1,14 @@
-# Deployment
+# Spaced deployment
 
-`apps/spaced2` deploys a static-asset Cloudflare Worker (`spaced2`) serving
-`spaced2.zsheng.app/*`. Production authentication, sync, images, and devices
-are owned by `apps/sync-server` (`https://api.zsheng.app`, namespace `spaced`).
+The [Spaced Worker](../wrangler.jsonc) serves `dist/` at `spaced2.zsheng.app`.
+The [shared API](../../sync-server/README.md) owns auth, sync and image storage
+for the `spaced` namespace at `api.zsheng.app`.
 
-```sh
-# From the Workbench root
-bun run test:spaced2
-bun run build:spaced2
-bun run deploy:spaced2
-```
+Run the [verification suite](../README.md#verification) before release.
+From the Workbench root, `bun run --cwd apps/spaced2 update:report` compares
+the local build with the published precache. Check which assets an installed
+app will need to download.
 
-`bun run build:spaced2` type-checks and builds the SPA (`dist/`) and static
-Worker entrypoint. `bun run deploy:spaced2` publishes the Worker and assets
-explicitly; never run it as a refactor side effect.
+For an authorized production release, run `bun run heavy bun run deploy:spaced2`.
+This rebuilds Spaced, reports the update and publishes the Worker and static
+assets through Wrangler.

@@ -1,45 +1,28 @@
-# Workbench agent guidelines
+# Workbench
 
-Use concise ASD-STE100 technical English for software explanations. After
-changes, give a brief summary and a suggested order to review changed files
-(with line numbers when useful). Preserve unrelated edits.
+Keep apps independent. Shared code belongs in `packages/` and cannot import
+from `apps/`. Preserve unrelated edits, including work in progress on `main`.
 
-## Boundaries and references
+- Use Bun from the root with the [pinned Node version](.node-version) and one
+  `bun.lock`. Declare each dependency in the package that imports it.
+- Read [Architecture](docs/ARCHITECTURE.md) for data, sync, caching or performance,
+  [Dependencies](docs/DEPENDENCIES.md) for package choices, and
+  [Elements](docs/ELEMENTS.md) for demos.
+- Keep production resource names and data independent of repository names.
+  Deploy or migrate remote data only when explicitly requested.
 
-- `apps/*`: independent apps. `packages/*`: shared libraries — never import app code.
-- Read [Architecture](docs/ARCHITECTURE.md) before data, caching, sync, or
-  performance changes, [Dependencies](docs/DEPENDENCIES.md) before adding or
-  replacing a package, and [Elements](docs/ELEMENTS.md) before editing an
-  Elements page or demo.
-- Keep deployment resource names and production data separate from repository
-  names. Never deploy or run remote migrations as a side effect of a refactor.
+## Verification
 
-## Tools and verification
+For code changes, run `bun run check` and the affected app's tests and build
+from the [command guide](README.md#checks). App builds include type checking.
+For documentation alone, review the diff and check the links and commands.
 
-- Use **bun** from this directory; keep one root `bun.lock` and declare
-  dependencies in their owning manifest.
-- Run `bun run check` before review. For quick fixes, use
-  `bun run vp check --fix <changed paths>` at the root. For Med, run
-  `bun run --cwd apps/med lint:fix` and `bun run format:med` so its local
-  rules apply. Inspect fixes before committing.
-- Type-check and build web apps with `bun run build` (or the app's build
-  script); do not run `npx tsc`.
-- Test interaction changes in a browser, simulator, or device. On iOS, use the
-  latest iPhone simulator on the newest runtime (`xcrun simctl list devices
-  available`), not older models/runtimes. Back performance claims with traces.
-  Docs-only changes need a diff and link review, not a build.
-- Reuse a warm e2e server per worktree on its own port (`E2E_PORT=<port> bun
-  run e2e:serve`). Run heavy jobs (Playwright, full vitest, builds) through the
-  machine lock (`bun run heavy <command>`). Use [agent kit](packages/agent-kit/README.md)
-  (`bun run kit shot|clip|time`) instead of throwaway scripts or `zz-*` probes.
-- Prefer integration and e2e tests over unit tests; exercise production wiring
-  and do not mock the mechanism under test.
-- Stop servers, watchers, and test browsers you started when the task ends
-  (verify command, cwd, and parent before killing).
-
-## Hand-offs and review
-
-- End every hand-off with proof: commands run, results, screenshot/clip paths,
-  and anything unchecked.
-- Before handing off, review your diff with fresh context (`/code-review` or a
-  fresh subagent) using [REVIEW.md](REVIEW.md) and fix Important findings.
+- Run builds, full Vitest suites and Playwright through `bun run heavy <command>`.
+  The lock is shared across worktrees. Use a separate port per worktree.
+  Stop only the servers, watchers and browsers you started.
+- Exercise the changed path through its real integrations. Check interactions
+  in a browser, simulator or device. Use [agent kit](packages/agent-kit/README.md)
+  for captures and timings. Support performance claims with traces.
+- Review the diff in fresh context with `/code-review` or a fresh reviewer
+  using [REVIEW.md](REVIEW.md). Fix Important findings. Report the evidence
+  and any remaining gaps.

@@ -7,8 +7,10 @@ import Spaced code.
 
 ## Runtime
 
-- React 18, TypeScript 5.6 and Vite 6 build the UI. The app keeps its own tool
-  versions; Reader and med can use different versions in the same workspace.
+- Spaced uses Workbench's Vite+ catalog. [Vite config](vite.config.ts) resolves
+  React and React DOM to Spaced's React 18 instance for shared components.
+  The [Bun test setup](tests/setup.ts) does the same. Spaced validates its
+  domain records with Zod 3 independently of the sync package.
 - Dexie stores operations, review logs and the durable sync outbox in
   `SpacedRecordsV3`. An in-memory projection supplies fast UI queries.
 - FSRS-6 runs through ts-fsrs 5.4.2 with the fitted client defaults. Existing
@@ -80,11 +82,9 @@ shared `createAppUpdate` from `@workbench/background-activity` and decides
 when it takes over (`src/lib/update-policy.ts`): never while a card is on
 the review screen or something a reload would lose is under way, by itself
 at a launch or after two minutes away, and at once on "Restart to update".
-Run `bun run test:update` after a build to check it on the real worker.
-
-The entry chunk names every lazy file, so its name changes with every
-release. The app code that Stats shares with the first load has its own
-chunk, so Stats and its charts keep their names across a release.
+The entry chunk names lazy screens. Code that Stats and the initial screen
+both use goes into a shared chunk. The [production update test](tests/browser/app-update.browser.ts)
+checks that Stats does not import the entry and that a fresh page opens offline.
 
 ## Card Markdown
 
@@ -134,7 +134,5 @@ read no longer asks `/sync/v3/state` first.
 - `scripts`: import compiler (`spaced-compile.ts`), FSRS optimizer, and restore/IDB labs.
 - `tests` and colocated tests: browser-DOM and IndexedDB regressions.
 
-From Workbench, run `bun run test:spaced2` and `bun run build:spaced2`.
-Run browser checks for interaction changes. `wrangler.jsonc` remains the app's
-production configuration. The shared-backend cutover on 4 October 2026 is
-documented in `../sync-server/MIGRATION.md`.
+See [verification](README.md#verification) and the
+[shared service migration record](../sync-server/MIGRATION.md).
