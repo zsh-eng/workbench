@@ -43,7 +43,12 @@ private actor Server {
         return .init(accepted: true, winner: winner)
       })
   }
+  private var uploadError: Int?
+  private(set) var attempts = 0
+  func rejectUploads(_ status: Int?) { uploadError = status }
   func upload(_ html: Data) throws -> String {
+    attempts += 1
+    if let uploadError { throw SyncFailure.httpStatus(uploadError) }
     guard !String(decoding: html, as: UTF8.self).lowercased().contains("<script") else {
       throw SyncFailure.httpStatus(415)
     }
@@ -171,6 +176,28 @@ private struct Phone: AccountRecordRemote {
   #expect(await notes.value(key)?.contains("The web's newer note") == true)
   try await phone.records.sync()
   #expect(phone.annotations.records.first { $0.id == highlight.id }?.note == "The web's newer note")
+}
+
+@MainActor @Test(arguments: [402, 429])
+func accountLimitsStopUploadsWithoutRefusingCopies(status: Int) async throws {
+  let world = World()
+  let text = world.servers[.copies]!
+  world.copies = [
+    try world.keep("https://example.com/first", words: 150),
+    try world.keep("https://example.com/second", words: 200),
+  ]
+  let phone = world.launch()
+  await text.rejectUploads(status)
+  do {
+    try await phone.records.sync()
+    Issue.record("The account limit did not stop sync")
+  } catch SyncFailure.httpStatus(let code) {
+    #expect(code == status)
+  }
+  #expect(await text.attempts == 1)
+  await text.rejectUploads(nil)
+  try await phone.records.sync()
+  #expect(await text.uploads == 2)
 }
 
 @MainActor @Test func aReaderCopyGoesToTheAccountWhenItHasNoText() async throws {

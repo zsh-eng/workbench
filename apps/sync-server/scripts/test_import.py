@@ -26,6 +26,7 @@ class ImportTest(TestCase):
             INSERT INTO file_storage VALUES('u','reader','f','key',123,'image/png',1,2);
         """)
         db.executescript((app / 'migrations/0005_usage.sql').read_text())
+        db.executescript((app / 'migrations/0006_account_limits.sql').read_text())
         rows = 'SELECT day,live_rows,record_bytes,tombstones,retained_bytes,rows_written FROM sync_usage_daily ORDER BY day'
         self.assertEqual(db.execute(rows).fetchall(), [('',1,7,1,123,0)])
         # An old worker added one row after migration. A new worker then
@@ -41,6 +42,28 @@ class ImportTest(TestCase):
             db.executescript((app / 'scripts/reconcile-usage.sql').read_text())
             self.assertEqual(db.execute('SELECT count(*) FROM sync_usage_drift').fetchone(), (0,))
             self.assertEqual(db.execute(rows).fetchall(), [('',2,9,1,123,0), ('2026-01-02',0,-3,0,0,1)])
+        db.close()
+
+    def test_limits_keep_existing_activity_and_count_retained_data(self):
+        app = Path(__file__).resolve().parent.parent
+        db = sqlite3.connect(':memory:')
+        for path in sorted((app / 'migrations').glob('000[1-5]*.sql')):
+            db.executescript(path.read_text())
+        db.executescript("""
+            INSERT INTO user VALUES ('u','Example','a@example.test',1,NULL,1,1);
+            INSERT INTO sync_records VALUES(1,'u','reader','書','📚',1,1,1,'d',1);
+            INSERT INTO file_storage VALUES('u','spaced','f','key',123,'image/png',1,2);
+            INSERT INTO sync_usage_daily(user_id,namespace,day,live_rows,record_bytes,rows_written)
+            VALUES('u','reader','2026-01-01',1,8,2);
+            INSERT INTO sync_usage_daily(user_id,namespace,day,live_rows,record_bytes,tombstones,rows_written)
+            VALUES('u','reader','2026-01-02',-1,-8,1,1);
+        """)
+        db.executescript((app / 'migrations/0006_account_limits.sql').read_text())
+        self.assertEqual(db.execute('SELECT count(*) FROM sync_capacity').fetchone(), (0,))
+        db.execute('UPDATE sync_policy SET enabled=1')
+        self.assertEqual(db.execute('SELECT stored_rows,d1_bytes,r2_bytes FROM sync_capacity').fetchone(), (2,7,123))
+        self.assertEqual(db.execute("SELECT rows_written FROM sync_usage_daily WHERE day<>'' ORDER BY day").fetchall(), [(2,), (1,)])
+        self.assertEqual(db.execute('SELECT count(*) FROM sync_usage_drift').fetchone(), (0,))
         db.close()
 
     def test_runner_refuses_a_source_production_resource_before_commands(self):

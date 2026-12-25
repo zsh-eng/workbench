@@ -73,7 +73,8 @@ offline" survives a restart.
   also cancels a manual recovery. These transitions have executable tests in
   [status.test.ts](../test/status.test.ts). The TLA+ model covers the original
   scheduler and does not model document retirement or tab visibility.
-- **Sync pauses** while signed out or expired, after a 410 (this app version
+- **Sync pauses** while signed out or expired, after a 402 (account limit),
+  after a 410 (this app version
   can no longer sync) and after a 409 or scope change (local data belongs to
   another account). Sync now still runs, except offline.
 
@@ -83,6 +84,7 @@ offline" survives a restart.
 | `unauthorized`     | 401                                          | wait for a new session      |
 | `maintenance`      | 503 with Retry-After                         | retry when the server says  |
 | `server`           | other 5xx, 408, 429                          | retry with backoff          |
+| `rejected`         | 402, account storage limit                   | keep edits, retry manually  |
 | `rejected`         | other 4xx, a record the protocol cannot send | retry with backoff, show it |
 | `upgrade-required` | 410                                          | stop until reload           |
 | `account-changed`  | 409, a changed account or device scope       | stop                        |

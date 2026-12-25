@@ -14,6 +14,9 @@
     },
   ],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "workbench-sync-local" }],
+  "ratelimits": [
+    { "name": "WRITE_RATE", "namespace_id": "7135891", "simple": { "limit": 120, "period": 60 } }
+  ],
   "durable_objects": {
     "bindings": [{ "name": "SYNC_NOTIFIER", "class_name": "SyncNotifier" }],
   },

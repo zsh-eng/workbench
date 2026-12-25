@@ -203,6 +203,7 @@ it("rolls the meter back when a later statement fails", async () => {
 
 it("uses one D1 batch and changes at most one aggregate for 500 winners or a replay", async () => {
   const a = await account();
+  await limits(500, 1024 * 1024, 0);
   const path = "/api/apps/reader/sync/v3";
   const state = await (await a.get(path + "/state")).text();
   const changes = Array.from({ length: 500 }, (_, i) => change("key/" + i, "x".repeat(1024)));
@@ -250,7 +251,166 @@ it("uses one D1 batch and changes at most one aggregate for 500 winners or a rep
     [0, 0, 0],
   ]);
   expect(trace.map((batch) => batch.writes[0])).toEqual([1, 0]);
-  for (const batch of trace) expect(batch.reads[0]).toBeLessThanOrEqual(2 * changes.length + 1);
+  for (const batch of trace) expect(batch.reads[0]).toBeLessThanOrEqual(2 * changes.length + 16);
   expect(trace[0].resultBytes[1]).toBeLessThan(10_000);
   expect(trace[0].resultBytes[2]).toBeGreaterThan(500 * 1024);
+});
+
+async function limits(rows: number, d1: number, r2: number, owner: string | null = null) {
+  await db
+    .prepare("UPDATE sync_policy SET enabled=1,owner_id=?,max_rows=?,max_d1_bytes=?,max_r2_bytes=?")
+    .bind(owner, rows, d1, r2)
+    .run();
+}
+async function rejected(res: Response, dimension: string) {
+  expect(res.status).toBe(402);
+  expect(await res.json()).toMatchObject({ error: "quota_exceeded", dimension });
+}
+async function capacity(id: string) {
+  return db
+    .prepare("SELECT stored_rows,d1_bytes,r2_bytes FROM sync_capacity WHERE user_id=?")
+    .bind(id)
+    .first();
+}
+it("shares capacity across apps, charges retained data and rolls back an entire over-limit batch", async () => {
+  const a = await account();
+  const r = await a.scope("reader"),
+    s = await a.scope("spaced");
+  await limits(2, 9, 3);
+  expect((await r.push([change("書", "📚")])).status).toBe(200);
+  await rejected(await s.push([change("a", "12")]), "d1_bytes");
+  expect((await s.push([change("a", "1")])).status).toBe(200);
+  await rejected(await r.push([change("書", "", 2, true), change("b", "")]), "rows");
+  expect(await capacity(r.id)).toEqual({ stored_rows: 2, d1_bytes: 9, r2_bytes: 0 });
+  expect((await a.usage()).storage).toMatchObject({ liveRows: 2, tombstones: 0, recordBytes: 9 });
+  expect((await r.push([change("書", "", 2, true)])).status).toBe(200);
+  expect(await capacity(r.id)).toEqual({ stored_rows: 2, d1_bytes: 5, r2_bytes: 0 });
+  await rejected(await s.push([change("b", "", 3, true)]), "rows");
+  await rejected(await s.push([change("a", "123456", 4, true)]), "d1_bytes");
+  expect((await r.push([change("書", "📚", 1)])).status).toBe(200);
+  expect((await r.push([change("書", "", 2, true)])).status).toBe(200);
+  await limits(1, 2, 0);
+  expect((await s.push([change("a", "", 2)])).status).toBe(200);
+  expect(await capacity(r.id)).toEqual({ stored_rows: 2, d1_bytes: 4, r2_bytes: 0 });
+  expect((await a.get("/api/apps/reader/files")).status).toBe(200);
+  expect(await db.prepare("SELECT count(*) AS n FROM sync_usage_drift").first("n")).toBe(0);
+});
+
+it("admits only one simultaneous claimant for the last row across namespaces", async () => {
+  const a = await account();
+  const r = await a.scope("reader"),
+    s = await a.scope("spaced");
+  await limits(1, 20, 20);
+  const requests = await Promise.all([r.push([change("x", "1")]), s.push([change("x", "1")])]);
+  expect(requests.map((r) => r.status)).toEqual(expect.arrayContaining([200, 402]));
+  expect(await capacity(r.id)).toEqual({ stored_rows: 1, d1_bytes: 2, r2_bytes: 0 });
+});
+
+it("reserves before R2, counts zero-byte and deleted files and permits identical retries", async () => {
+  const a = await account();
+  const r = await a.scope("reader"),
+    s = await a.scope("spaced");
+  await limits(2, 50, 3);
+  const hash = await xxhash();
+  const id = (text: string) => "xxh64:" + hash.h64(text).toString(16).padStart(16, "0");
+  const key = id("abc");
+  const results = await Promise.all([r.file(key, "PUT", "abc"), s.file(key, "PUT", "abc")]);
+  const [winner, loser, namespace] =
+    results[0].status === 200 ? ([r, s, "spaced"] as const) : ([s, r, "reader"] as const);
+  await rejected(results[results[0].status === 200 ? 1 : 0], "r2_bytes");
+  expect(
+    await (env as Bindings).FILES.head("users/" + r.id + "/apps/" + namespace + "/" + key),
+  ).toBeNull();
+  expect((await winner.file(key, "DELETE")).status).toBe(204);
+  expect(await capacity(r.id)).toEqual({ stored_rows: 1, d1_bytes: 0, r2_bytes: 3 });
+  await rejected(await loser.file(key, "PUT", "abc"), "r2_bytes");
+  expect((await loser.file(id(""), "PUT", "")).status).toBe(200);
+  expect((await winner.file(key, "PUT", "abc")).status).toBe(200);
+  expect((await winner.file(key, "PUT", "abc")).status).toBe(200);
+  await rejected(await r.push([change("x", "")]), "rows");
+  expect(await capacity(r.id)).toEqual({ stored_rows: 2, d1_bytes: 0, r2_bytes: 3 });
+  expect(await db.prepare("SELECT count(*) AS n FROM sync_usage_drift").first("n")).toBe(0);
+});
+
+it("reuses a reservation after an interrupted catalogue commit", async () => {
+  const a = await account(),
+    r = await a.scope("reader");
+  await limits(1, 100, 4);
+  const key = "xxh64:" + (await xxhash()).h64("test").toString(16).padStart(16, "0");
+  await db
+    .prepare(
+      "CREATE TRIGGER reject_file BEFORE INSERT ON file_storage BEGIN SELECT RAISE(ABORT,'fixture failure'); END",
+    )
+    .run();
+  try {
+    expect((await r.file(key, "PUT", "test")).status).toBe(500);
+    expect(await capacity(r.id)).toEqual({ stored_rows: 1, d1_bytes: 0, r2_bytes: 4 });
+    await rejected(await r.push([change("k", "")]), "rows");
+  } finally {
+    await db.prepare("DROP TRIGGER reject_file").run();
+  }
+  expect((await r.file(key, "PUT", "test")).status).toBe(200);
+  expect(await capacity(r.id)).toEqual({ stored_rows: 1, d1_bytes: 0, r2_bytes: 4 });
+  expect(await db.prepare("SELECT count(*) AS n FROM sync_uploads").first("n")).toBe(0);
+});
+
+it("finishes a claim even when an older Worker writes the catalogue row", async () => {
+  const a = await account(),
+    r = await a.scope("reader");
+  const key = "xxh64:" + (await xxhash()).h64("test").toString(16).padStart(16, "0");
+  await db.prepare("INSERT INTO sync_uploads VALUES (?,'reader',?,4,0)").bind(r.id, key).run();
+  await db
+    .prepare(
+      "INSERT INTO file_storage(user_id,namespace,id,r2_key,file_size,media_type,created_at) VALUES (?,'reader',?,?,4,'text/plain',0)",
+    )
+    .bind(r.id, key, "users/" + r.id + "/apps/reader/" + key)
+    .run();
+  expect(await db.prepare("SELECT count(*) AS n FROM sync_uploads").first("n")).toBe(0);
+  expect((await r.file(key, "PUT", "test")).status).toBe(200);
+});
+
+it("exempts only the policy's authenticated owner, while continuing to measure usage", async () => {
+  const a = await account(),
+    b = await account();
+  const owner = await a.scope("reader"),
+    other = await b.scope("reader");
+  await limits(0, 0, 0, owner.id);
+  const key = "xxh64:" + (await xxhash()).h64("test").toString(16).padStart(16, "0");
+  expect((await owner.push([change("x", "1")])).status).toBe(200);
+  expect((await owner.file(key, "PUT", "test")).status).toBe(200);
+  await rejected(await other.push([change("x", "1")]), "rows");
+  await rejected(await other.file(key, "PUT", "test"), "rows");
+  expect((await a.usage()).storage).toMatchObject({
+    liveRows: 1,
+    recordBytes: 2,
+    liveFiles: 1,
+    fileBytes: 4,
+  });
+});
+
+it("throttles repeated writes by account and bounds device churn without blocking the owner", async () => {
+  const a = await account(),
+    r = await a.scope("reader");
+  await limits(1000, 1000, 1000);
+  await db
+    .prepare(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<129)
+    INSERT INTO client_devices (user_id,namespace,client_id,created_at,last_active_at)
+    SELECT ?,'reader','dev-'||i,0,0 FROM n`)
+    .bind(r.id)
+    .run();
+  expect((await r.push([change("k", "v")], "next-device")).status).toBe(200);
+  expect(
+    await db
+      .prepare("SELECT count(*) AS n FROM client_devices WHERE user_id=?")
+      .bind(r.id)
+      .first("n"),
+  ).toBe(128);
+  const limiter = (env as { WRITE_RATE: RateLimit }).WRITE_RATE;
+  for (let n = 0; n < 120; n++) await limiter.limit({ key: r.id });
+  const blocked = await r.push([change("x", "y")]);
+  expect(blocked.status).toBe(429);
+  expect(blocked.headers.get("Retry-After")).toBe("60");
+  expect((await a.get("/api/apps/reader/files")).status).toBe(200);
+  await limits(0, 0, 0, r.id);
+  expect((await r.push([change("x", "y")])).status).toBe(200);
 });

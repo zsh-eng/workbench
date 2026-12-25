@@ -91,8 +91,8 @@ changes current storage. The endpoint reads only this user's aggregate rows.
 | `rowsWritten`, `bytesWritten` | Accepted record versions including deletes, with their key and value bytes |
 | `uploads`, `uploadedBytes`, `fileDeletes` | Committed file uploads including repeated PUTs, their input bytes and successful deletes |
 
-For a storage limit, use `recordBytes + fileBytes` and `liveRows`. For a daily
-write limit, use that day's activity. An edit can write 1 KiB and shrink
+The live totals exclude some retained data that counts toward an account
+limit. Daily activity measures writes. An edit can write 1 KiB and shrink
 storage by 2 KiB. A lost push response followed by a retry counts once.
 R2 writes precede the catalogue transaction. Missing objects and orphaned
 uploads require a separate bucket audit. These counters exclude protocol
@@ -102,13 +102,13 @@ overhead, download traffic, indexes and internal writes.
 winners by index. It uses the same version comparison as the upsert. A
 [D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)
 commits the signed storage deltas and activity with the data. There is at
-most one aggregate write per push, in the existing round trip. File changes
-also use one batch. Keep every daily delta when calculating current storage.
+most one aggregate write per push, in the existing round trip. Uploads
+reserve space before the R2 write and commit the catalogue and usage together. Keep every daily delta when calculating current storage.
 Do not expire old buckets without first folding them into the opening balance.
 
 The [local D1 fixture](test/usage.test.ts) traces just the push batch. For
-500 new 1 KiB values, the meter read 500 rows and wrote one. On replay it
-read 1,000 and wrote none. The upsert returned 8,891 JSON bytes of keys.
+500 new 1 KiB values with limits enabled on an empty account, the meter
+read 503 rows and wrote one. On replay it read 1,001 and wrote none. The upsert returned 8,891 JSON bytes of keys.
 The lookup returned 615,391 bytes of full rows. Previously both returned
 full rows for a complete win. Check physical costs separately with
 [D1 metadata](https://developers.cloudflare.com/d1/worker-api/return-object/).
@@ -136,19 +136,61 @@ or extra writes. Only aggregate counts and sizes leave the service.
 Keep physical measurements out of per-user limits. They include shared
 operations and can arrive later than the per-namespace counters.
 
+### Account limits
+
+[Migration 0006](migrations/0006_account_limits.sql) starts with enforcement
+off. One policy covers all apps together. It exempts one authenticated user
+ID from these limits and still measures that account. Existing per-file and
+protocol limits apply to everyone.
+
+| Initial limit per account | What counts |
+| --- | --- |
+| 50,000 stored rows | Record keys including tombstones, file catalogue entries including deletions, and pending uploads |
+| 64 MiB D1 payload | UTF-8 keys and values including tombstones. This excludes metadata, indexes and database overhead |
+| 256 MiB R2 payload | Live, retained and reserved file bytes |
+
+D1 checks growth in the same transaction as the push or upload reservation.
+It sums the account's daily deltas and pending uploads. A rejected batch
+returns HTTP 402 with `quota_exceeded` and a dimension. No part commits.
+Reads and writes that do not increase an over-limit dimension can continue.
+Deleting a record leaves a tombstone and deleting a file retains the object.
+A delete that needs a new key or more bytes can still exceed a limit.
+
+An interrupted upload holds its row and bytes. Retry the same file ID to
+finish it. For stale claims, check the catalogue and R2 with writers stopped
+before removing any claim. Age alone cannot prove that the PUT failed.
+
+With enforcement on, the service also bounds device records at 128 per
+account and applies a [write rate limit](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+of 120 requests per minute per account per Cloudflare location. HTTP 429
+includes `Retry-After`. The rate limit is approximate. Multiple accounts
+have independent budgets.
+
 ### Rollout and reconciliation
 
-1. Apply [0005](migrations/0005_usage.sql) before the metered Worker. It scans
-   existing records and files once to set the opening balances. Historical
-   write volume is unknown. Rebuild any pending import plan with this schema.
-2. After old writers drain, check `SELECT count(*) FROM sync_usage_drift`.
-   This full scan belongs off the request path. Repeat after bulk imports
-   or restores. Investigate any nonzero result. The
+1. Apply [0005](migrations/0005_usage.sql) and then 0006 before the new
+   Worker. Each scans existing inventory once. Rebuild pending import plans.
+   The second migration preserves daily history. The first day is partial.
+2. Deploy the Worker with the rate binding. Let older writers drain. Check
+   `SELECT count(*) FROM sync_usage_drift` after deployment, imports and
+   restores. Investigate differences. On 0006 the
    [repair statement](scripts/reconcile-usage.sql) replaces only incorrect
-   opening balances and preserves daily activity. Run the check again.
-3. Treat the first day as partial. Keep limits off until the counts reconcile,
-   upload reservations exist and clients can handle a blocked write.
-   See [storage and limits](../../packages/local-sync/docs/PRODUCT.md#storage-and-limits).
+   opening balances. Repeat the check until it returns zero.
+3. Confirm clients handle 402. Set `sync_policy.owner_id` to the single
+   verified owner's immutable user ID. Check the three limits. Enable only
+   after confirmation. Verify one row changed and the owner is absent from
+   `sync_capacity`.
+
+```sql
+UPDATE sync_policy SET enabled=1
+WHERE singleton=1 AND EXISTS (
+  SELECT 1 FROM user WHERE id=sync_policy.owner_id AND email_verified=1
+) AND NOT EXISTS (SELECT 1 FROM sync_usage_drift);
+```
+
+Before rolling back to an older Worker, run
+`UPDATE sync_policy SET enabled=0 WHERE singleton=1`. Keep the tables and
+reconcile before enabling limits again.
 
 ## Checks and deployment
 

@@ -20,7 +20,7 @@ import type {
 const UPLOAD_RETRY_INITIAL_MS = 1_000;
 const UPLOAD_RETRY_MAX_MS = 30_000;
 /** Answers about the file itself, not the session or the server's health. */
-const REFUSED_UPLOAD_STATUSES = new Set([400, 409, 413, 415, 422]);
+const REFUSED_UPLOAD_STATUSES = new Set([400, 402, 409, 413, 415, 422]);
 
 const DEFAULT_MEDIA_TYPE = "application/octet-stream";
 

@@ -9,6 +9,7 @@ import {
   parseBatchRequest,
 } from "@workbench/file-batch";
 import { fileUsage } from "./usage";
+import { reserveFile } from "./quota";
 import type { AppEnv, Namespace } from "./env";
 
 let hasher: ReturnType<typeof xxhash> | undefined;
@@ -124,11 +125,14 @@ export function createFileRoutes() {
         namespace = c.get("namespace");
       const mediaType =
         c.req.header("Content-Type") || "application/octet-stream";
+      if (mediaType.length > 256) return c.json({ error: "Media type too long" }, 400);
       if (namespace === "arctic-content") {
         const refused = refuseArcticContent(mediaType, bytes);
         if (refused) return c.json({ error: refused }, 415);
       }
       const key = `users/${encodeURIComponent(user)}/apps/${namespace}/${id}`;
+      if (!(await reserveFile(c, id, bytes.byteLength)))
+        return c.json({ error: "Conflicting file size" }, 400);
       await c.env.FILES.put(key, bytes, {
         httpMetadata: { contentType: mediaType },
       });

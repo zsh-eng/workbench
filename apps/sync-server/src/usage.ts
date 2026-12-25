@@ -31,15 +31,17 @@ export function recordUsage(
       WHERE sync_records.server_seq IS NULL OR ${SYNC_NEWER_SQL}
     )
     INSERT INTO sync_usage_daily
-      (user_id, namespace, day, live_rows, record_bytes, tombstones, rows_written, bytes_written)
+      (user_id, namespace, day, live_rows, record_bytes, tombstones, tombstone_bytes, rows_written, bytes_written)
     SELECT ?, ?, date('now'),
       sum(deleted=0) - count(*) FILTER (WHERE old_deleted=0),
       sum(iif(deleted=0, bytes, 0) - iif(old_deleted=0, old_bytes, 0)),
       sum(deleted) - count(*) FILTER (WHERE old_deleted=1),
+      sum(iif(deleted=1, bytes, 0) - iif(old_deleted=1, old_bytes, 0)),
       count(*), sum(bytes)
     FROM winners HAVING count(*) > 0
     ON CONFLICT(user_id,namespace,day) DO UPDATE SET
       live_rows=live_rows+excluded.live_rows, record_bytes=record_bytes+excluded.record_bytes,
+      tombstone_bytes=tombstone_bytes+excluded.tombstone_bytes,
       tombstones=tombstones+excluded.tombstones, rows_written=rows_written+excluded.rows_written,
       bytes_written=bytes_written+excluded.bytes_written
   `).bind(
@@ -63,13 +65,14 @@ export function fileUsage(c: Context<AppEnv>, id: string, size: number | null) {
       FROM incoming LEFT JOIN file_storage USING(user_id,namespace,id)
     )
     INSERT INTO sync_usage_daily
-      (user_id,namespace,day,live_files,file_bytes,retained_bytes,uploads,uploaded_bytes,file_deletes)
+      (user_id,namespace,day,live_files,file_bytes,retained_bytes,retained_files,uploads,uploaded_bytes,file_deletes)
     SELECT user_id,namespace,date('now'),(size IS NOT NULL)-(live IS NOT NULL),
       coalesce(size,0)-coalesce(live,0), iif(size IS NULL,live,-coalesce(retained,0)),
-      size IS NOT NULL, coalesce(size,0), size IS NULL
+      (size IS NULL)-(retained IS NOT NULL), size IS NOT NULL, coalesce(size,0), size IS NULL
     FROM delta WHERE size IS NOT NULL OR live IS NOT NULL
     ON CONFLICT(user_id,namespace,day) DO UPDATE SET
       live_files=live_files+excluded.live_files, file_bytes=file_bytes+excluded.file_bytes,
+      retained_files=retained_files+excluded.retained_files,
       retained_bytes=retained_bytes+excluded.retained_bytes, uploads=uploads+excluded.uploads,
       uploaded_bytes=uploaded_bytes+excluded.uploaded_bytes, file_deletes=file_deletes+excluded.file_deletes
   `).bind(c.get("user").id, c.get("namespace"), id, size);

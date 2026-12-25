@@ -1,4 +1,5 @@
 import { Hono, type Context, type Next } from "hono";
+import { HTTPException } from "hono/http-exception";
 import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { createSyncHonoRoutes } from "@zsh-eng/local-sync/hono";
@@ -15,6 +16,7 @@ import {
 } from "./cli-auth";
 import { cliLinkPushProblem } from "./cli-links";
 import { cliSpacedWriteProblem } from "./cli-spaced";
+import { quotaError, type TrafficLimits } from "./quota";
 import { accountUsage, recordUsage } from "./usage";
 import { createFileRoutes } from "./files";
 import { loginPage } from "./login";
@@ -29,7 +31,14 @@ import {
   type AppEnv,
 } from "./env";
 
-const app = new Hono<AppEnv>();
+const app = new Hono<AppEnv & { Bindings: TrafficLimits }>();
+app.onError((error, c) => {
+  if (error instanceof HTTPException) return error.getResponse();
+  const rejection = quotaError(c, error);
+  if (rejection) return rejection;
+  console.error(error);
+  return c.text("Internal Server Error", 500);
+});
 app.use("*", async (c, next) => {
   if (c.env.MIGRATION_MODE === "closed" && c.req.path !== "/health") {
     c.header("Cache-Control", "no-store");
@@ -50,7 +59,7 @@ app.use("*", async (c, next) => {
     credentials: true,
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allowHeaders: ["Content-Type", "X-Device-ID", "X-Sync-Scope"],
-    exposeHeaders: ["X-Sync-Scope", "Content-Length"],
+    exposeHeaders: ["X-Sync-Scope", "Content-Length", "Retry-After"],
   })(c, next);
 });
 app.on(["GET", "POST"], "/api/auth/*", (c) =>
@@ -125,22 +134,20 @@ app.use("/api/apps/:namespace/*", requireUser, async (c, next) => {
   if (!namespace || !isNamespace(namespace)) return c.json({ error: "Unknown app" }, 404);
   c.set("namespace", namespace);
   const userId = c.get("user").id;
-  let stream = await c.env.DATABASE.prepare(
-    "SELECT epoch FROM sync_streams WHERE user_id=? AND namespace=?",
-  )
-    .bind(userId, namespace)
-    .first<{ epoch: string }>();
+  const readStream = () =>
+    c.env.DATABASE.prepare(`SELECT epoch, EXISTS(
+        SELECT 1 FROM sync_policy WHERE enabled=1 AND owner_id IS NOT sync_streams.user_id
+      ) AS limited FROM sync_streams WHERE user_id=? AND namespace=?`)
+      .bind(userId, namespace)
+      .first<{ epoch: string; limited: number }>();
+  let stream = await readStream();
   if (!stream) {
     await c.env.DATABASE.prepare(
       "INSERT OR IGNORE INTO sync_streams(user_id,namespace,epoch) VALUES(?,?,?)",
     )
       .bind(userId, namespace, crypto.randomUUID())
       .run();
-    stream = await c.env.DATABASE.prepare(
-      "SELECT epoch FROM sync_streams WHERE user_id=? AND namespace=?",
-    )
-      .bind(userId, namespace)
-      .first<{ epoch: string }>();
+    stream = await readStream();
   }
   const scope = {
     origin: new URL(c.env.BASE_URL).origin,
@@ -154,6 +161,15 @@ app.use("/api/apps/:namespace/*", requireUser, async (c, next) => {
   const syncOperation = /\/sync\/v3\/(push|pull|pull-stream)$/.test(c.req.path);
   if ((syncOperation || expected) && expected !== JSON.stringify(scope))
     return c.json({ error: "SYNC_SCOPE_CHANGED", scope }, 409);
+  const batchRead = c.req.method === "POST" && c.req.path.endsWith("/files/batch");
+  if (stream!.limited && c.req.method !== "GET" && !batchRead) {
+    if (!c.env.WRITE_RATE) return c.json({ error: "Write limiter unavailable" }, 503);
+    const allowed = await c.env.WRITE_RATE.limit({ key: userId });
+    if (!allowed.success) {
+      c.header("Retry-After", "60");
+      return c.json({ error: "rate_limited" }, 429);
+    }
+  }
   // A CLI credential writes to `arctic` only to save links, in the phone's
   // exact records; any other write there is refused here, before the route.
   if (c.get("cli") && namespace === "arctic" && c.req.method !== "GET") {
@@ -178,12 +194,13 @@ app.use("/api/apps/:namespace/*", requireUser, async (c, next) => {
   if (device.success) {
     const now = Date.now();
     await c.env.DATABASE.prepare(`INSERT INTO client_devices(user_id,namespace,client_id,user_agent,created_at,last_active_at) VALUES(?,?,?,?,?,?)
-      ON CONFLICT(user_id,namespace,client_id) DO UPDATE SET last_active_at=excluded.last_active_at,user_agent=excluded.user_agent`)
+      ON CONFLICT(user_id,namespace,client_id) DO UPDATE SET last_active_at=excluded.last_active_at,user_agent=excluded.user_agent
+      WHERE client_devices.last_active_at <= excluded.last_active_at - 60000`)
       .bind(
         userId,
         namespace,
         device.data,
-        c.req.header("User-Agent") ?? "",
+        (c.req.header("User-Agent") ?? "").slice(0, 512),
         now,
         now,
       )

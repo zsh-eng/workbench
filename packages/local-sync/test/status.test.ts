@@ -527,6 +527,29 @@ describe("sync status", () => {
     expect(server.attempts).toHaveLength(3);
   });
 
+  it("keeps pending edits on a storage rejection and waits for a manual retry", async () => {
+    const server = fakeServer();
+    const controller = createSyncController({ run: server.run, network: fakeNetwork(), user: ada });
+    controller.start();
+    controller.setPending(3);
+    server.last().reject(new SyncHttpError(402));
+    await controller.drain();
+    expect(controller.getSnapshot()).toMatchObject({
+      pending: 3,
+      retryAt: null,
+      failure: { kind: "rejected", status: 402 },
+    });
+    expect(summary(controller).detail).toContain("storage limit");
+    controller.requestSync();
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(server.attempts).toHaveLength(1);
+    const manual = controller.syncNow();
+    server.last().resolve();
+    await manual;
+    expect(controller.getSnapshot().failure).toBeNull();
+    controller.dispose();
+  });
+
   it("local changes sync soon while healthy, wait for the backoff while failing, and a stop cancels without failing", async () => {
     const server = fakeServer();
     const controller = createSyncController({

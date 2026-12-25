@@ -18,10 +18,10 @@ Reader and Spaced now use [browser profiles](../README.md#browser-account-isolat
 for shared sync. The [browser test](../../../apps/sync-server/e2e/account-profiles.spec.ts)
 uses the same record key in three libraries and checks recovery after a lost
 session, an account switch and IndexedDB eviction. Guest copy, explicit local
-removal, export and the usage limits below remain proposals.
+removal and export remain proposals.
 
 The [service usage endpoint](../../../apps/sync-server/README.md#sync-usage)
-measures account storage and daily writes without enforcing limits. Clients
+measures account storage and daily writes. Enforcement is opt-in. Clients
 that use the [journal](../src/journal.ts) also record logical rows and bytes
 for committed pulls, reconciled pushes and acknowledged wins. Reader uses
 this journal. Its local-day totals can miss a lost reply and omit repeated
@@ -142,51 +142,16 @@ A crash, missing file or insufficient space must leave a resumable source.
 
 ## Storage and limits
 
-Expose “On this device” and “In your account” separately with a last-updated
-time. Let people drill down by app and data type. The frontend projects logical
-counts such as books and cards. A card may produce many sync rows.
+The [account policy](../../../apps/sync-server/README.md#account-limits)
+limits stored rows, D1 payload bytes and R2 bytes across all namespaces.
+The server uses the authenticated account and committed storage deltas.
+Pending file uploads reserve space. Retained data still counts. The owner
+exemption is server-side. Guest data stays on the device.
 
-- **Local** shows live rows, database file bytes including log and indexes,
-  cached files, removable clean downloads, pending edits, oldest pending age,
-  drafts and remaining upload bytes. Label browser storage estimates as
-  origin-wide. Show unknown sizes as unavailable. Evict only verified clean
-  copies that can be downloaded again.
-- **Account** sums [current records and files](../../../apps/sync-server/migrations/0002_sync.sql)
-  across all namespaces for the authenticated user. Count one live winner per
-  scoped key. Sum UTF-8 key and value bytes plus catalogued live file sizes once
-  per scoped file ID. Track tombstones, retained blobs, orphaned uploads and
-  reservations separately for operators. Show physical cost separately from
-  logical usage.
-
-Use server-managed plans and an independent admin permission. The following
-values test shadow accounting. Calibrate them with observed distributions and
-leave existing accounts unrestricted during rollout. Ignore client claims
-about roles, user IDs, row counts and file sizes.
-
-| Profile |       Live rows |   Logical bytes | Capability                                |
-| ------- | --------------: | --------------: | ----------------------------------------- |
-| Guest   | Device capacity | Device capacity | Local only                                |
-| Free    |          50,000 |         256 MiB | Own usage and sync                        |
-| Member  |         500,000 |           2 GiB | Own usage and sync                        |
-| Admin   |   Assigned plan |   Assigned plan | Audited plan changes and aggregate health |
-
-Keep existing [per-file caps](../../../apps/sync-server/src/files.ts#L15)
-and [record limits](../src/protocol.ts). Enforce aggregate growth only after
-shadow counters reconcile with a full scan and clients understand the error.
-
-1. Commit winner changes and per-account usage deltas atomically. Deduct
-   the old winner before adding the new one. A duplicate or losing write
-   adds zero. Serialize admission across namespaces. Reject a batch before
-   applying any of it if it increases a dimension beyond its limit.
-2. Reserve bytes by scoped upload ID before writing a staged object. Finalize
-   the catalog and counters together. Expire abandoned reservations and clean
-   orphaned objects. Include outstanding reservations in admission checks.
-   Reconcile interrupted uploads and retained deletions.
-3. Return a distinct `quota_exceeded` result with dimension, used, limit and
-   requested increase. Preserve edits and pause blocked growth without a retry
-   loop. Allow pull, export, shrinking writes and deletions after downgrade.
-   Send safe cleanup separately from blocked growth. Budget for deletion
-   events in append-only models before enforcing limits on those streams.
+Keep pending edits on HTTP 402. Pause automatic sync and allow a manual retry.
+HTTP 429 is temporary. Respect the retry delay. Keep existing
+[per-file caps](../../../apps/sync-server/src/files.ts) and
+[record limits](../src/protocol.ts).
 
 ## Observability and release checks
 

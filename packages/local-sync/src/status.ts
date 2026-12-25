@@ -39,7 +39,7 @@ export type SyncFailure =
   | { kind: "maintenance"; retryAfterMs: number }
   /** 5xx, 408 or 429: retry with backoff. */
   | { kind: "server"; status: number; retryAfterMs?: number }
-  /** Another 4xx, or a change the protocol cannot send: retry with backoff, show it. */
+  /** 402 pauses until a manual retry. Other rejected changes retry with backoff. */
   | { kind: "rejected"; status?: number; message: string }
   /** 410: this app version can no longer sync; wait for a reload. */
   | { kind: "upgrade-required" }
@@ -68,7 +68,11 @@ export interface SyncStatus {
 
 /** Failures that stop automatic sync until the user or the server changes something. */
 export function isSyncBlocked(failure: SyncFailure | null): boolean {
-  return failure?.kind === "upgrade-required" || failure?.kind === "account-changed";
+  return (
+    failure?.kind === "upgrade-required" ||
+    failure?.kind === "account-changed" ||
+    (failure?.kind === "rejected" && failure.status === 402)
+  );
 }
 
 /**
@@ -87,6 +91,12 @@ export function classifySyncFailure(error: unknown): SyncFailure | null {
   if (status === undefined) return { kind: "failed", message: messageOf(error) };
   const retryAfterMs = retryAfter(error);
   if (status === 401) return { kind: "unauthorized" };
+  if (status === 402)
+    return {
+      kind: "rejected",
+      status,
+      message: "Account storage limit reached. Unsynced changes stay on this device",
+    };
   if (status === 409)
     return {
       kind: "account-changed",

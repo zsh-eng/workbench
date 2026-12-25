@@ -672,7 +672,7 @@ extension HTTPRemote: AccountRecordRemote {}
       let id: String
       do {
         id = try await remote.uploadText(text.html)
-      } catch SyncFailure.httpStatus(let status) where (400..<500).contains(status) {
+      } catch SyncFailure.httpStatus(let status) where [400, 413, 415, 422].contains(status) {
         refused.insert(article)
         continue
       }

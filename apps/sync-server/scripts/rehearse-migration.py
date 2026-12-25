@@ -178,7 +178,7 @@ def convert(backup, output, origin):
                 insert(db,'sync_streams',{'user_id':uid,'namespace':namespace,'epoch':str(uuid.uuid5(uuid.NAMESPACE_URL,snapshot+'/'+namespace+'/'+uid))})
             report['namespaces'][namespace] = counts
         db.execute("INSERT INTO sync_usage_daily "
-                   "(user_id,namespace,day,live_rows,record_bytes,tombstones,live_files,file_bytes,retained_bytes) "
+                   "(user_id,namespace,day,live_rows,record_bytes,tombstones,live_files,file_bytes,retained_bytes,tombstone_bytes,retained_files) "
                    "SELECT * FROM sync_usage_baseline")
     if db.execute('PRAGMA integrity_check').fetchone()[0]!='ok' or db.execute('PRAGMA foreign_key_check').fetchall():
         raise ValueError('Target integrity check failed')
