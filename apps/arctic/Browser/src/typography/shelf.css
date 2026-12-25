@@ -421,14 +421,14 @@ body:has(.shelf-study, .shelf-settings) {
   }
 }
 .study-menu.decision-menu {
-  padding: 6px;
-  width: min(248px, 100vw - 2 * var(--inset));
-  border-radius: 16px;
+  padding: 7px;
+  width: min(266px, 100vw - 2 * var(--inset));
+  border-radius: 22px;
 }
 .study-menu.decision-menu button {
-  border-radius: 10px;
+  border-radius: 15px;
   justify-content: flex-start;
-  gap: 11px;
+  gap: 12px;
   width: 100%;
   font-size: 15px;
   letter-spacing: -0.012em;
@@ -442,8 +442,7 @@ body:has(.shelf-study, .shelf-settings) {
   color: var(--quiet);
   flex: none;
 }
-.decision-group,
-.shelf-view-menu button:last-child {
+.decision-group {
   border-top: 1px solid var(--rule);
   padding-top: 4px;
   margin-top: 4px;
@@ -453,15 +452,17 @@ body:has(.shelf-study, .shelf-settings) {
   color: var(--quiet);
 }
 .decision-menu button span {
-  font: 12px var(--mono);
+  font: 13px var(--ui);
+  font-variant-numeric: tabular-nums;
   color: var(--quiet);
+  margin-left: auto;
 }
 .study-menu.decision-menu button[aria-pressed="true"] svg {
   color: var(--detail, var(--ink, var(--fg)));
 }
 .study-menu.shelf-view-menu {
-  width: 220px;
-  background: var(--bg);
+  width: min(244px, 100vw - 2 * var(--inset));
+  background: var(--raised);
   --rule: var(--line);
   --fill: var(--wash);
 }
@@ -475,14 +476,10 @@ body:has(.shelf-study, .shelf-settings) {
 .shelf-view svg {
   color: var(--muted);
 }
-.shelf-study .shelf-restore,
 .shelf-study .search-close {
   font: 13px var(--ui);
   color: var(--ink);
   min-height: 40px;
-}
-.shelf-study .shelf-restore {
-  padding: 0 6px;
 }
 .shelf-row small > svg {
   color: var(--ink);
@@ -666,8 +663,7 @@ body:has(
   color: inherit;
 }
 @media (hover: hover) {
-  .shelf-study .search-topics button:hover,
-  .shelf-study .shelf-restore:hover {
+  .shelf-study .search-topics button:hover {
     background: color-mix(in srgb, var(--fg) 10%, transparent);
   }
   .shelf-study .search-topics button[aria-pressed="true"]:hover {
@@ -774,9 +770,6 @@ body:has(.shelf-study[data-colour="Dark"]) {
   .shelf-row .shelf-icon svg {
     width: 21px;
     height: 21px;
-  }
-  .shelf-study .shelf-restore {
-    min-height: 44px;
   }
   .shelf-study .shelf-resume strong {
     font-size: 20px;
@@ -1133,6 +1126,7 @@ body:has(.shelf-study[data-colour="Dark"]) {
       .arctic-island,
       .passage-bar,
       .shelf-study input:focus,
+      .thought-editor textarea:focus,
       .study-layer .study-menu,
       .toaster .toast
     )
@@ -1272,5 +1266,83 @@ body:has(.shelf-study[data-colour="Dark"]) {
 @media (width < 600px), (hover: none) {
   .reader-options .theme-choice kbd {
     display: none;
+  }
+}
+
+/* Reading commands keep their illustrations across tap, hold and right click. */
+.menu.shelf-context,
+body:has(.shelf-study) .lift-menu-panel {
+  border-radius: 22px;
+  font: 15px/1.35 var(--ui);
+  letter-spacing: -0.012em;
+}
+.menu.shelf-context {
+  padding: 7px;
+  min-width: 232px;
+}
+.shelf-context .menu-item {
+  border-radius: 15px;
+  height: 40px;
+  gap: 12px;
+}
+body:has(.shelf-study) .lift-menu-panel {
+  background: color-mix(in srgb, var(--raised) 94%, transparent);
+}
+body:has(.shelf-study) .lift-menu-icon {
+  left: 13px;
+}
+body:has(.shelf-study) .lift-menu-panel[data-icons] .lift-menu-item {
+  padding-left: 53px;
+}
+:is(.decision-menu button, .shelf-context, .lift-menu-icon) svg.menu-art {
+  width: 23px;
+  height: 23px;
+  stroke-width: initial;
+  flex-shrink: 0;
+}
+.shelf-context .menu-item > svg:not(.menu-art),
+.decision-menu button > svg:not(.menu-art) {
+  width: 23px;
+  padding-inline: 2px;
+}
+.study-menu.shelf-view-menu button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.shelf-view-menu button[data-divider] {
+  margin-top: 8px;
+  position: relative;
+}
+.shelf-view-menu button[data-divider]::before {
+  content: "";
+  position: absolute;
+  inset: -5px 10px auto;
+  border-top: 1px solid var(--line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .study-layer .study-menu.decision-menu[data-starting-style],
+  .menu.shelf-context[data-starting-style] {
+    transform: scale(0.955) translateY(-2px);
+  }
+  .decision-menu button:not(.decision-quote),
+  .menu-art {
+    transition:
+      scale 140ms var(--ease),
+      rotate 160ms var(--ease),
+      background 110ms ease;
+  }
+  .decision-menu button:active:not(.decision-quote) {
+    scale: 0.97;
+  }
+  .decision-menu button:active .menu-art,
+  .lift-menu-item:active .menu-art,
+  .shelf-context .menu-item[data-highlighted] .menu-art {
+    scale: 1.12;
+    rotate: -6deg;
+  }
+  @media (hover: hover) {
+    .decision-menu button:hover .menu-art {
+      scale: 1.12;
+      rotate: -6deg;
+    }
   }
 }

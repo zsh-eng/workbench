@@ -126,7 +126,10 @@ export function Component() {
         <Navigate
           replace
           to={"/read/" + active.id}
-          state={{ from: notebook ? "/highlights" : "/shelf", passage }}
+          state={{
+            from: notebook ? "/highlights" : "/shelf",
+            passage: passage?.startsWith("note:") ? undefined : passage,
+          }}
         />
       );
     pending = "Opening article…";
@@ -191,7 +194,10 @@ export function Component() {
           (!target || (!target.copy && !waitingForCopies))
         ) {
           void navigate("/read/" + id, {
-            state: { from: notebook ? "/highlights" : "/shelf", passage },
+            state: {
+              from: notebook ? "/highlights" : "/shelf",
+              passage: passage?.startsWith("note:") ? undefined : passage,
+            },
           });
           return;
         }

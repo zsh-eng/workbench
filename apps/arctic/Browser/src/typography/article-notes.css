@@ -1,0 +1,186 @@
+.study-source a svg {
+  vertical-align: -0.15em;
+}
+.study-source .source-copy {
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  width: 42px;
+  height: 40px;
+  margin-block: -10px;
+  background: none;
+  color: var(--quiet);
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+}
+.study-source .source-copy:hover {
+  color: var(--accent);
+}
+.article-links {
+  display: flex;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+.study-menu.decision-menu .article-links button {
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 62px;
+  font-weight: 510;
+  padding: 6px 2px;
+  gap: 5px;
+  font-size: 12px;
+  line-height: 1.15;
+  background: var(--fill);
+}
+.study-menu.decision-menu .article-links button:hover {
+  background: var(--rule);
+}
+.study-menu.decision-menu .article-links button svg {
+  color: var(--detail, var(--fg));
+  width: 20px;
+  height: 20px;
+}
+.study-menu.decision-menu:has(.article-links button:nth-child(3)) {
+  width: min(294px, 100vw - 2 * var(--inset));
+}
+
+.article-thoughts {
+  margin-top: 40px;
+  padding-top: 9px;
+  border-top: 1px solid var(--rule);
+  font: 14px/1.4 var(--ui);
+  color: var(--quiet);
+}
+.article-thoughts + .reading-choices {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 7px;
+}
+.article-thoughts button {
+  display: flex;
+  align-items: center;
+  padding: 0;
+  min-height: 44px;
+  gap: 8px;
+  text-align: left;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  border-radius: 5px;
+}
+.article-thoughts button:disabled {
+  cursor: default;
+}
+.article-thoughts button:not(:disabled):hover,
+.article-thoughts button[aria-expanded="true"] {
+  color: var(--accent);
+}
+.thought-heading,
+.thought-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.thought-heading .thought-start {
+  letter-spacing: -0.012em;
+}
+.thought-start svg {
+  color: var(--accent);
+  flex: none;
+}
+.thought-heading .thought-review {
+  margin-left: auto;
+  gap: 5px;
+  font-size: 13px;
+}
+.thought-review[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.thought-passages {
+  margin: 6px 0 16px;
+  max-height: min(38dvh, 360px);
+  overflow: auto;
+}
+.thought-passages > div {
+  border-left: 2px solid var(--solid, var(--accent));
+  padding: 0 12px;
+  margin: 0 0 16px 7px;
+  font: 16px/1.5 var(--reading-font);
+  color: var(--fg);
+}
+.thought-passages small {
+  display: block;
+  margin-top: 5px;
+  font: 13px/1.5 var(--ui);
+  color: var(--quiet);
+}
+.article-thoughts .thought-entry,
+.thought-editor textarea {
+  width: 100%;
+  display: block;
+  font: clamp(16px, var(--reading-size), 21px)/1.5 var(--reading-font);
+  letter-spacing: var(--tracking);
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 7px 0;
+}
+.thought-editor textarea {
+  border: none;
+  max-height: 35dvh;
+  resize: none;
+  background: none;
+  border-radius: 0;
+  outline: none;
+  caret-color: var(--accent);
+  scroll-margin-block: 80px;
+}
+.thought-tools {
+  font-size: 13px;
+  border-bottom: 1px solid var(--rule);
+}
+.thought-tools span {
+  margin-left: auto;
+}
+.thought-tools button:last-child {
+  gap: 4px;
+  color: var(--accent);
+  font-weight: 550;
+  margin-left: 6px;
+}
+.thought-tools button:first-child {
+  width: 44px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .thought-editor,
+  .thought-passages {
+    animation: thought-in 155ms ease-out;
+  }
+  .thought-review svg:last-child {
+    transition: transform 150ms;
+  }
+  @keyframes thought-in {
+    from {
+      opacity: 0;
+      transform: translateY(-3px);
+    }
+  }
+}
+
+@media (max-width: 360px) {
+  .thought-heading .thought-review svg:first-child {
+    display: none;
+  }
+  .thought-heading {
+    gap: 4px;
+  }
+  .thought-heading .thought-start {
+    font-size: 13px;
+    gap: 5px;
+  }
+}

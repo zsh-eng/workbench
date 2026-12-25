@@ -54,7 +54,7 @@ export default async function ({ page }: { page: Page }) {
   else await page.mouse.click(point.x, point.y);
   await expect(bar).toHaveCSS("translate", "none");
   await button("Article actions").click();
-  await menu.getByRole("button", { name: "Keep", exact: true }).click();
+  await menu.getByRole("button", { name: "Favourite", exact: true }).click();
   await shot("choices");
   await expect(button("Archive")).toBeVisible();
   await expect(button("Didn’t finish")).toBeVisible();
@@ -69,14 +69,14 @@ export default async function ({ page }: { page: Page }) {
   await expect(button("Undo")).toBeVisible();
   await shot("recorded");
   await button("Done").click();
-  await button("View, Saved").click();
+  await button("View, Inbox").click();
   await shot("views");
   await expect(page.locator(".shelf-feedback")).toBeHidden();
-  await button("Kept").click();
+  await button("Favourites").click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Finished");
   await page.reload();
-  await button("View, Saved").click();
-  await button("Kept").click();
+  await button("View, Inbox").click();
+  await button("Favourites").click();
   await expect(rows.first()).toContainText("Finished");
 }

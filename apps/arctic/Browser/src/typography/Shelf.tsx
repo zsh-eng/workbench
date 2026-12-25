@@ -1,6 +1,18 @@
+import {
+  ArchiveBox,
+  FinishedSeal,
+  QueueAdd,
+  QueueRemove,
+  Ribbon,
+  SavedBook,
+  StoppedSeal,
+} from "./MenuArt";
+import { ArticleNotes } from "./ArticleNotes";
+import { copyLink } from "./ArticleLinks";
 import { ShelfLink } from "./ShelfLink";
 import type { LiftMenuItem } from "@workbench/elements/lift-menu";
 import { typing } from "../Palette";
+import { useReservedPictures } from "../links";
 import { ShelfPaste } from "../AddLink";
 import { ShelfArt, ContinueStrip } from "./ShelfArt";
 import { useQueueDrag } from "./useQueueDrag";
@@ -11,17 +23,12 @@ import { listMotion } from "../motion";
 import { SwipeRow } from "../Swipe";
 import type { Session } from "../sync/session";
 import { moveQueued, setOutcome, type ShelfRecord } from "../shelfSync";
-import { reportError, showToast } from "../state";
+import { reportError } from "../state";
 import type { useStudyHighlights } from "./useStudyHighlights";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Archive,
-  ArchiveRestore,
-  BookmarkMinus,
-  CheckCircle2,
-  CircleMinus,
   Link2,
-  ListMinus,
+  ArchiveRestore,
   ArrowUpRight,
   ArrowUp,
   ArrowDown,
@@ -393,6 +400,22 @@ export function Shelf({
     .filter((a) => a.status === "saved");
   const active = byId.get(current);
   const browsing = !active && !inSettings;
+  // An open desktop rail or phone queue can stay visible while another
+  // device edits it. Leave background tabs and the reader on normal sync.
+  const session = account?.session;
+  useEffect(() => {
+    if (!session || !browsing) return;
+    const wide = matchMedia("(min-width: 810px)");
+    const refresh = () => {
+      if (!document.hidden && (queueOnly || wide.matches)) session.syncSoon(0);
+    };
+    const timer = setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [browsing, queueOnly, session]);
   const needle = query.trim().toLowerCase();
   const hash = needle.startsWith("#");
   const tagQuery = hash ? needle.slice(1).trim() : needle;
@@ -409,6 +432,8 @@ export function Shelf({
     totals[a.status]++;
     if (a.kept) totals.kept++;
   }
+  // Finished and DNF are subsets of Archive, also on the native clients.
+  totals.archived += totals.finished + totals.dnf;
   const underway = !prefs.resume
     ? []
     : entries
@@ -416,7 +441,8 @@ export function Shelf({
         .sort((a, b) => b.place!.savedAt - a.place!.savedAt)
         .slice(0, 3);
   const reading = searching || view !== "saved" ? [] : underway;
-  const illustrated = !prefs.compact && !searching && view === "saved";
+  const reserved = useReservedPictures();
+  const illustrated = !prefs.compact;
   const carousel = illustrated && reading.some((a) => a.image);
   const previous = parked && byId.get(parked.id);
   const resume =
@@ -429,9 +455,12 @@ export function Shelf({
   const highlights = view === "highlights";
   const groups =
     highlights && browsing ? groupHighlights(annotations, sources, needle) : [];
-  const source = entries.filter(
-    (a) => view === "all" || (view === "kept" ? a.kept : a.status === view),
-  );
+  const source = entries.filter((a) => {
+    if (view === "all") return true;
+    if (view === "kept") return a.kept;
+    if (view === "archived") return a.status !== "saved";
+    return a.status === view;
+  });
   const tagsOf = (a: Item) => (a.tags.length ? a.tags : [""]);
   const tagName = (tag: string) =>
     tag === "Untagged" ? "#Untagged" : tag || "Untagged";
@@ -570,7 +599,7 @@ export function Shelf({
       index,
       message:
         status === "saved"
-          ? "Returned to Saved"
+          ? "Returned to Inbox"
           : status === "archived"
             ? "Archived"
             : views[status].title,
@@ -585,7 +614,7 @@ export function Shelf({
     <div role="status" className="shelf-feedback">
       <span>
         {undo.message}
-        {decisions[undo.id]?.kept ? " · Kept" : ""}
+        {decisions[undo.id]?.kept ? " · Favourite" : ""}
       </span>
       <button
         onClick={() => {
@@ -865,7 +894,7 @@ export function Shelf({
     const actions = {
       status: active.status,
       kept: active.kept,
-      toggleKeep: () => change(active.id, { kept: !active.kept }),
+      toggleFavourite: () => change(active.id, { kept: !active.kept }),
       setOutcome: (status: Outcome, advance?: boolean) =>
         decide(active, status, advance),
     };
@@ -905,6 +934,10 @@ export function Shelf({
                 },
             actions: (highlights, reveal) => (
               <ReadingMenu
+                article={active}
+                queuePosition={queue.indexOf(active) + 1}
+                refreshQueue={() => session?.syncSoon(0)}
+                toggleQueue={() => toggle(active)}
                 highlights={highlights}
                 reveal={reveal}
                 actions={actions}
@@ -923,11 +956,27 @@ export function Shelf({
               />
             ),
             after: (
-              <EndChoices
-                actions={actions}
-                next={next?.title}
-                go={() => navigate(next?.id ?? "")}
-              />
+              <>
+                {account && (
+                  <ArticleNotes
+                    url={active.url}
+                    notes={annotations.filter(
+                      (a) => a.articleURL === active.url && !a.quote && a.note,
+                    )}
+                    marks={account.marks}
+                    jump={
+                      passage?.startsWith("note:") && !start
+                        ? passage.slice(5)
+                        : undefined
+                    }
+                  />
+                )}
+                <EndChoices
+                  actions={actions}
+                  next={next?.title}
+                  go={() => navigate(next?.id ?? "")}
+                />
+              </>
             ),
           }}
         />
@@ -943,42 +992,42 @@ export function Shelf({
     if (item.status === "saved")
       actions.push({
         label: queued ? "Remove from queue" : "Add to queue",
-        icon: queued ? ListMinus : ListPlus,
+        icon: queued ? QueueRemove : QueueAdd,
         onSelect: () => toggle(item, true),
       });
     actions.push(
       {
-        label: item.kept ? "Remove from Kept" : "Keep",
-        icon: item.kept ? BookmarkMinus : Bookmark,
+        label: item.kept ? "Remove from Favourites" : "Favourite",
+        icon: Ribbon,
         onSelect: () => change(item.id, { kept: !item.kept }),
       },
       { type: "separator" },
     );
     if (item.status !== "saved")
       actions.push({
-        label: "Reopen",
-        icon: ArchiveRestore,
+        label: "Move to Inbox",
+        icon: SavedBook,
         when: "leaving",
         onSelect: decideFromList("saved"),
       });
     else
       actions.push({
         label: "Archive",
-        icon: Archive,
+        icon: ArchiveBox,
         when: "leaving",
         onSelect: decideFromList("archived"),
       });
     if (item.status !== "dnf")
       actions.push({
         label: "Didn’t finish",
-        icon: CircleMinus,
+        icon: StoppedSeal,
         when: "leaving",
         onSelect: decideFromList("dnf"),
       });
     if (item.status !== "finished")
       actions.push({
         label: "Mark as finished",
-        icon: CheckCircle2,
+        icon: FinishedSeal,
         when: "leaving",
         onSelect: decideFromList("finished"),
       });
@@ -987,10 +1036,7 @@ export function Shelf({
       {
         label: "Copy link",
         icon: Link2,
-        onSelect: () =>
-          void navigator.clipboard
-            .writeText(item.url)
-            .then(() => showToast("Link copied"), reportError),
+        onSelect: () => void copyLink(item.url),
       },
       {
         label: "Open original",
@@ -1003,8 +1049,13 @@ export function Shelf({
   const add = (item: Item) => {
     if (item.status !== "saved")
       return (
-        <button className="shelf-restore" onClick={() => decide(item, "saved")}>
-          Reopen
+        <button
+          className="shelf-icon"
+          title="Move to Inbox"
+          aria-label={"Move to Inbox: " + item.title}
+          onClick={() => decide(item, "saved")}
+        >
+          <ArchiveRestore size={18} />
         </button>
       );
     const place = queue.indexOf(item) + 1;
@@ -1056,9 +1107,7 @@ export function Shelf({
               ref={field}
               type="search"
               aria-label={
-                highlights
-                  ? "Search highlights and notes"
-                  : "Search saved articles"
+                highlights ? "Search highlights and notes" : "Search articles"
               }
               placeholder={
                 highlights ? "Search highlights and notes" : "Search"
@@ -1094,6 +1143,7 @@ export function Shelf({
             className="shelf-switch"
             aria-pressed={queueOnly}
             onClick={() => {
+              if (!queueOnly) account?.session.syncSoon(0);
               showQueue(!queueOnly);
               window.scrollTo(0, 0);
             }}
@@ -1188,15 +1238,7 @@ export function Shelf({
                 ))}
               </ContinueStrip>
             )}
-            <section
-              aria-label={
-                highlights
-                  ? "Highlights"
-                  : view === "all"
-                    ? views.all.title
-                    : views[view].title + " articles"
-              }
-            >
+            <section aria-label={views[view].title}>
               <div className="shelf-heading">
                 <h2>
                   <ViewPicker
@@ -1295,12 +1337,14 @@ export function Shelf({
                       items={() => menu(a)}
                       onClick={() => open(a.id)}
                     >
-                      {illustrated && a.image && <ShelfArt src={a.image} />}
+                      {illustrated && (a.image || reserved.has(a.id)) && (
+                        <ShelfArt src={a.image} pending={reserved.has(a.id)} />
+                      )}
                       <strong>{a.title}</strong>
                       <small>
                         {a.kept && (
                           <Bookmark
-                            aria-label="Kept"
+                            aria-label="Favourite"
                             size={13}
                             fill="currentColor"
                           />
@@ -1322,7 +1366,9 @@ export function Shelf({
                         <span>·</span>{" "}
                         {a.status === "saved"
                           ? !a.words
-                            ? "Link"
+                            ? reserved.has(a.id)
+                              ? "Fetching…"
+                              : "Link"
                             : a.remaining + " min" + (a.progress ? " left" : "")
                           : a.status === "archived"
                             ? "Archived"
@@ -1347,11 +1393,13 @@ export function Shelf({
                     {searching
                       ? "No matching articles."
                       : view === "kept"
-                        ? "Use Keep in the reader to collect articles here."
+                        ? "Choose Favourite from an article’s menu to find it here."
                         : view === "saved"
-                          ? "No other saved articles."
+                          ? reading.length
+                            ? "No other articles in your inbox."
+                            : "Your inbox is empty."
                           : view === "archived"
-                            ? "Archive an article from its ••• menu to set it aside."
+                            ? "Articles you archive, finish or set aside appear here."
                             : view === "dnf"
                               ? "Articles you mark as “Didn’t finish” will appear here."
                               : "Finished articles will appear here."}

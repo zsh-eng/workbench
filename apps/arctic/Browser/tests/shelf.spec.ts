@@ -111,7 +111,7 @@ test("queue and resume articles with synced progress", async ({
   ).toBe(true);
 });
 
-test("keep independently, stop and undo, then resume a DNF from tag search", async ({
+test("favourite independently, stop and undo, then resume a DNF from tag search", async ({
   page,
   context,
 }) => {
@@ -156,7 +156,7 @@ test("keep independently, stop and undo, then resume a DNF from tag search", asy
   await expect(page.locator(".study-bar")).toHaveCSS("translate", "none");
   await button("Article actions").click();
   await expect(page.locator(".decision-menu")).toHaveCSS("opacity", "1");
-  await act("Keep");
+  await act("Favourite");
   await act("Didn’t finish");
   await expect(queue).toHaveCount(1);
   await expect(page.locator(".shelf-resume")).toHaveCount(0);
@@ -179,18 +179,18 @@ test("keep independently, stop and undo, then resume a DNF from tag search", asy
   await act("Didn’t finish");
   await expect(queue).toHaveCount(1);
   await page.reload();
-  await button("View, Saved").click();
+  await button("View, Inbox").click();
   await act("Didn’t finish");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Wood and stone");
   await button("View, Didn’t finish").click();
-  await act("Kept");
+  await act("Favourites");
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("Didn’t finish");
-  await button("Reopen").click();
+  await button("Move to Inbox: Wood and stone").click();
   await expect(rows).toContainText("min left");
-  await button("View, Kept").click();
-  await act("Saved");
+  await button("View, Favourites").click();
+  await act("Inbox");
   await page.keyboard.press("/");
   await search.fill("#cr");
   await expect(rows).toHaveCount(2);
@@ -228,15 +228,15 @@ test("keep independently, stop and undo, then resume a DNF from tag search", asy
   await page.evaluate(() => scrollBy(0, -14));
   await expect(page.locator(".study-bar")).toHaveCSS("translate", "none");
   await button("Article actions").click();
-  await act("Kept");
+  await act("Remove from Favourites");
   await page.keyboard.press("Escape");
   await footer.getByRole("button", { name: "Finish", exact: true }).click();
   await expect(rows).toContainText("Finished");
   await button("Done").click();
-  await button("View, Saved").click();
-  await act("Kept");
+  await button("View, Inbox").click();
+  await act("Favourites");
   await expect(rows).toHaveCount(0);
-  await button("View, Kept").click();
+  await button("View, Favourites").click();
   await act("Finished");
   await expect(rows).toHaveCount(1);
 });
@@ -284,7 +284,7 @@ test("archive from mid-article without finishing, undo and reopen from Archive",
   await button("Archive").click();
   await expect(button("Queue 0")).toBeVisible();
   await page.reload();
-  await button("View, Saved").click();
+  await button("View, Inbox").click();
   await expect(button("Finished")).toContainText("0");
   await expect(button("Didn’t finish")).toContainText("0");
   await button("Archive").click();
@@ -295,9 +295,12 @@ test("archive from mid-article without finishing, undo and reopen from Archive",
   await page.evaluate(() => scrollBy(0, -16));
   await expect(bar).toHaveCSS("translate", "none");
   await button("Article actions").click();
-  await button("Move to Saved").click();
+  await button("Move to Inbox").click();
   await button("View, Archive").click();
-  await button("Saved").click();
+  await page
+    .locator(".shelf-view-menu")
+    .getByRole("button", { name: "Inbox", exact: true })
+    .click();
   await expect(page.locator(".shelf-resume")).toContainText("Halfway");
 });
 
@@ -402,4 +405,86 @@ test("the last paragraph stays parked until Finish, including after a reload", a
   await page.goto("/read/" + post.id);
   await page.locator(".prose p").last().waitFor();
   await expect(page.locator(".prose p").first()).toBeInViewport();
+});
+
+test("Archive includes both reading decisions and preserves Favourites on return to Inbox", async ({
+  page,
+  context,
+}, info) => {
+  await signUp(context);
+  const stories = [
+    "Morning light",
+    "The river path",
+    "Last train",
+    "Daybreak",
+  ].map((title, i) =>
+    article("https://example.org/notes/" + i, {
+      title,
+      savedAt: Date.now() - i * 1000,
+      archived: i !== 0,
+      favourite: i === 1,
+    }),
+  );
+  await phone(context.request).push(stories.flatMap((story) => story.records));
+  await phone(context.request, "arctic-reading").push(
+    ["finished", "dnf"].map((outcome, i) => ({
+      key: "session/decision/" + stories[i + 1]!.id,
+      value: JSON.stringify({ outcome }),
+    })),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const rows = page.locator(".shelf-row");
+  const menu = page.locator(".shelf-view-menu");
+  const select = (name: string) =>
+    menu.getByRole("button", { name, exact: true }).click();
+  await expect(rows.locator("strong")).toHaveText(["Morning light"]);
+  await page.locator(".shelf-view").click();
+  await expect(menu.locator("button span")).toHaveText([
+    "1",
+    "1",
+    "0",
+    "1",
+    "1",
+    "3",
+    "4",
+  ]);
+  await page.screenshot({
+    path: info.outputPath("inbox-menu.png"),
+    animations: "disabled",
+  });
+  await select("Archive");
+  await expect(rows.locator("strong")).toHaveText([
+    "The river path",
+    "Last train",
+    "Daybreak",
+  ]);
+  await expect(rows.locator("small")).toHaveText([
+    /Finished/,
+    /Didn’t finish/,
+    /Archived/,
+  ]);
+  await page.screenshot({
+    path: info.outputPath("archive.png"),
+    animations: "disabled",
+  });
+  await page
+    .getByRole("button", { name: "Move to Inbox: The river path" })
+    .click();
+  await expect(rows).toHaveCount(2);
+  await page.locator(".shelf-view").click();
+  await expect(menu.locator("button span")).toHaveText([
+    "2",
+    "1",
+    "0",
+    "0",
+    "1",
+    "2",
+    "4",
+  ]);
+  await select("Favourites");
+  await expect(rows.locator("strong")).toHaveText(["The river path"]);
+  await expect(
+    rows.getByRole("button", { name: /Add to queue/ }),
+  ).toBeVisible();
 });

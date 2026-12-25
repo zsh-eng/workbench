@@ -17,7 +17,7 @@ test("shelf colours follow the mode, preserve type and reach the reader", async 
   await page.getByRole("link", { name: "Reading shelf" }).click();
   const button = (name: string | RegExp) =>
     page.getByRole("button", { name, exact: true });
-  await button("View, Saved").click();
+  await button("View, Inbox").click();
   await button("Highlights").click();
   const illustration = page.locator(".notebook-intro img");
   await illustration.evaluate((img: HTMLImageElement) => img.decode());
@@ -27,7 +27,10 @@ test("shelf colours follow the mode, preserve type and reach the reader", async 
     animations: "disabled",
   });
   await button("View, Highlights").click();
-  await button("Saved").click();
+  await page
+    .locator(".shelf-view-menu")
+    .getByRole("button", { name: "Inbox", exact: true })
+    .click();
   await button("Settings").click();
   await page.getByText("Light", { exact: true }).click();
   await button(/^Theme/).click();
@@ -200,7 +203,7 @@ test.describe("Notebook", () => {
     await page.goto("/shelf");
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
-    await button("View, Saved").click();
+    await button("View, Inbox").click();
     await expect(button("Highlights")).toContainText("3");
     await button("Highlights").click();
     const groups = page.locator(".shelf-highlights section");
@@ -421,7 +424,10 @@ test.describe("Notebook", () => {
     await button("Done").click();
     await expect(groups).toHaveCount(2);
     await button("View, Highlights").click();
-    await button("Saved").click();
+    await page
+      .locator(".shelf-view-menu")
+      .getByRole("button", { name: "Inbox", exact: true })
+      .click();
     await expect(page.locator(".shelf-row")).toHaveCount(1);
     await page.goBack();
     await expect(page.locator(".study-sheet .prose")).toBeVisible();

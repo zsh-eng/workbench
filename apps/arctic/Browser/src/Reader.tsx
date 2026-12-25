@@ -384,7 +384,7 @@ function Finish({
             onClick={() => void actions.archive(article)}
           >
             <ArchiveRestore size={17} />
-            Move to Saved
+            Move to Inbox
           </button>
         ) : (
           <button
@@ -679,13 +679,13 @@ function ArticleActions({
           </Tip>
           {!done && (
             <Tip
-              label={article.archived ? "Move to Saved" : "Archive"}
+              label={article.archived ? "Move to Inbox" : "Archive"}
               keys={article.archived ? "E" : undefined}
             >
               <button
                 type="button"
                 className="icon-button"
-                aria-label={article.archived ? "Move to Saved" : "Archive"}
+                aria-label={article.archived ? "Move to Inbox" : "Archive"}
                 onClick={() => {
                   // A phone's Archive returns to the list. Only Done advances.
                   void actions.archive(article).then((ok) => {

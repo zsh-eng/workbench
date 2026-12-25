@@ -86,8 +86,15 @@ export function ShelfHighlights({
                 {items.map((item) => (
                   <li key={item.id}>
                     <div className="notebook-words">
-                      {article && item.quote ? (
-                        <button onClick={() => open(article.id, item.id)}>
+                      {article ? (
+                        <button
+                          onClick={() =>
+                            open(
+                              article.id,
+                              item.quote ? item.id : "note:" + item.id,
+                            )
+                          }
+                        >
                           <Excerpt item={item} />
                         </button>
                       ) : (

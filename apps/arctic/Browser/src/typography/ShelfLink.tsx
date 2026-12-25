@@ -49,7 +49,7 @@ export function ShelfLink({
               sideOffset={4}
             >
               <Menu.Popup
-                className="menu"
+                className="menu shelf-context"
                 aria-label={label}
                 finalFocus={() => anchor}
               >

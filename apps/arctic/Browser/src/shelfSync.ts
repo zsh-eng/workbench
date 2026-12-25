@@ -84,7 +84,7 @@ export async function moveQueued(
         ? [change(id, { rank: next })]
         : order.map((key, rank) => change(key, { rank }));
   await session.reading.write(changes);
-  session.syncSoon();
+  session.syncSoon(250);
 }
 
 export async function setOutcome(
@@ -109,5 +109,5 @@ export async function setOutcome(
       },
     ],
   );
-  session.syncSoon();
+  session.syncSoon(250);
 }

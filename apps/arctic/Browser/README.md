@@ -2,7 +2,7 @@
 
 The Arctic reading library in a browser, at `https://arctic.zsheng.app`. It
 syncs with Arctic on iPhone through the shared API (`apps/sync-server`) and the
-same Google account. It shows Saved, Favourites, Archive and History, with the
+same Google account. It shows Inbox, Favourites, Archive and History, with the
 phone's topics, reads the text of an article when the account has a copy of
 it, and saves new links.
 
@@ -75,11 +75,12 @@ Each run replaces the previous preview.
 
 Arctic opens **Reading shelf** at `/`. Existing `/shelf` bookmarks still work.
 Settings includes sync, account controls and **Classic library** (`/library`).
-Long press an article or right-click it for queue, Keep and reading actions.
+Long press an article or right-click it for queue, favourite and reading actions.
 Tap an article image, including a linked image, to browse the pictures in
 order. Swipe or use the arrow keys. Links without a copy open
 in the regular reader. The shelf starts with saved, unarchived articles.
-Saved shows article thumbnails when available. Search, the queue and
+All article lists, including search, show available thumbnails. New links
+reserve space for a cover while the preview loads. The queue and
 **Compact list** keep text rows. Continue reading shows up to three
 recent checkpoints. When these have artwork, swipe between covers or
 use the arrows in a wide window. The list button still queues an article.
@@ -106,16 +107,27 @@ item and left to archive it. A short swipe exposes a button. Swipe until
 the check appears and release to act, or slide back to cancel.
 Drag the numbers to reorder the queue, use its arrow buttons or focus a
 queue title and press **Alt + ↑** or **Alt + ↓**. On small screens use
-**Queue**. At the end, **Done** finishes the article and returns to the
+**Queue**. At the end, **Finish** finishes the article and returns to the
 library. The next title finishes it and opens that article. Tap plain article text or scroll up slightly to show the toolbar. Open **…** to
 **Archive**, choose **Didn’t finish**, or **Mark as finished**. All three
 leave the queue. Archive and Didn’t finish keep your place. **Undo** restores the decision and queue position.
-**Keep** is independent of both outcomes. The **Saved** menu also shows
-Kept, Finished, Archive, Didn’t finish and All articles.
+The view menu groups **Inbox**, **Favourites** and **Highlights** first.
+**Finished** and **Didn’t finish** filter **Archive**, which also includes
+articles set aside without a decision. **All articles** shows the full library.
+Choose **Favourite** on any article to keep it in Favourites across decisions.
+
+The publisher name opens the original page. The link button beside it copies
+the address. Both actions are also in **…**, with **Share** on supported devices.
+Only the article title and address go to the system share sheet.
+
+At the end, tap the highlight count to review marked passages in reading order.
+**What stayed with you?** opens an optional article note. Notes save locally
+as you write and sync with the notebook. **Finish** still takes a single tap.
+Tap a note to edit it, or find it again in **Inbox → Highlights**.
 
 Select text to highlight it or add a note. Select a mark to change its
 colour, edit the note or remove it. **… → Highlights** appears after the
-first mark. Open **Saved → Highlights** to search across articles by title,
+first mark. Open **Inbox → Highlights** to search across articles by title,
 site, passage or note. Select a passage to look it up without losing your
 place. Scroll to resume reading there. Select the title to open the article
 at your saved position. Fold a group by tapping its count.
@@ -131,8 +143,11 @@ Focus search to browse tag counts. Select more tags to require all of them,
 then narrow by title, author or site. Start with `#` to match only tags.
 Select a tag in the reader menu to find other articles with it.
 
-The signed-in shelf syncs queue order, reading positions, highlights,
-notes and decisions. Keep uses Favourites. Archive, Finished and Didn’t
+The signed-in web shelf syncs queue order, reading positions, highlights,
+notes and decisions. Opening the phone queue or an Inbox article’s menu
+requests a refresh. A visible queue also requests one on focus and every
+30 seconds. The native app
+does not display web queue ranks. Archive, Finished and Didn’t
 finish all set the existing archive flag. The native app shows them in
 Archive. Web clients distinguish the decisions with a separate record.
 Each queue rank lives under `session/queue/<id>` and each decision under
@@ -277,7 +292,7 @@ preview that reaches the account in the second between that sync and the
 upload is still replaced; the phone fetches its own again, because the record
 then has no `taggingText`.) A slow site never holds the save; without an answer nothing changes.
 Arctic on iPhone still fetches its own preview and topics when it next opens.
-A link already in Saved is pointed out; one from History is saved again. Undo
+A link already in the library is pointed out; one from History is saved again. Undo
 removes a new link with tombstones.
 
 While its preview loads, a new link without a picture keeps a picture's
@@ -407,7 +422,7 @@ suits its hands:
   bar, clear of the system's selection menu.
 - **Wide** (840 px and wider, the expanded class, in a window 480 px or
   taller, so not a phone on its side). The library is one column on the
-  desk (`src/Index.tsx`, `src/calm.css`): a top line with Saved, Favourites
+  desk (`src/Index.tsx`, `src/calm.css`): a top line with Inbox, Favourites
   and Archive and the account; one field that searches as you type or saves
   a link (an address pasted into it saves at once, a typed one offers Save),
   with the shelf's topics in a tray under it while it has focus; and the

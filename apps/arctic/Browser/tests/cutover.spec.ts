@@ -26,7 +26,7 @@ test.beforeEach(async ({ context }) => {
   );
 });
 
-test("home opens the shelf and long presses on Saved and Up next never activate the row", async ({
+test("home opens the shelf and long presses on Inbox and Up next never activate the row", async ({
   page,
   context,
 }, info) => {
@@ -35,6 +35,30 @@ test("home opens the shelf and long presses on Saved and Up next never activate 
     "Touch injection requires Chromium",
   );
   await page.goto("/");
+  const picker = page.getByRole("button", { name: "View, Inbox" });
+  await picker.tap();
+  const options = page.locator(".shelf-view-menu button");
+  await expect(options).toHaveText([
+    "Inbox1",
+    "Favourites0",
+    "Highlights0",
+    "Finished0",
+    "Didn’t finish0",
+    "Archive0",
+    "All articles1",
+  ]);
+  await expect(page.locator(".shelf-view-menu [data-divider]")).toHaveText([
+    "Finished0",
+    "All articles1",
+  ]);
+  await page.screenshot({
+    path: info.outputPath("views.png"),
+    animations: "disabled",
+  });
+  await page
+    .locator(".shelf-view-menu")
+    .getByRole("button", { name: "Inbox", exact: true })
+    .tap();
   const touch = await context.newCDPSession(page);
   const menu = page.getByRole("menu", { name: "Into the mountains" });
   const hold = async (selector: string) => {
@@ -83,8 +107,8 @@ test("context menu and Classic library remain available after cutover", async ({
   await page.goto("/");
   const row = page.locator(".shelf-row .shelf-link");
   await row.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Keep", exact: true }).click();
-  await expect(row.locator('[aria-label="Kept"]')).toBeVisible();
+  await page.getByRole("menuitem", { name: "Favourite", exact: true }).click();
+  await expect(row.locator('[aria-label="Favourite"]')).toBeVisible();
   await row.press("Shift+F10");
   await page.getByRole("menuitem", { name: "Archive", exact: true }).click();
   await expect(row).toHaveCount(0);

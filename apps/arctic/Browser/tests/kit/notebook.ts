@@ -14,7 +14,7 @@ export default async function ({ page }: { page: Page }) {
   }
   await tap("Done", 380);
   await tap("Back to library", 420);
-  await tap("View, Saved", 500);
+  await tap("View, Inbox", 500);
   await tap("Highlights", 850);
   await expect(page.locator(".shelf-quote")).toHaveCount(3);
   await tap("Hide passages");

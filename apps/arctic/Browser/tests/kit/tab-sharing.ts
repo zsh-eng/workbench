@@ -13,7 +13,7 @@ export default async function ({ page }: { page: Page }) {
   await tap("Settings", 1100);
   await tap("Article", 800);
   await tap("Inbox", 680);
-  await tap("View, Saved", 450);
+  await tap("View, Inbox", 450);
   await tap("Highlights", 1080);
   await tap("Share passage", 920);
   await expect(

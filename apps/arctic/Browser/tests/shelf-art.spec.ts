@@ -8,7 +8,7 @@ test.beforeEach(async ({ context }) => signUp(context));
 test("Paste saves on the shelf before the publisher answers, without opening a field", async ({
   page,
   context,
-}) => {
+}, info) => {
   const site = await publisher({ delayMs: 1500 });
   try {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -24,10 +24,19 @@ test("Paste saves on the shelf before the publisher answers, without opening a f
     await expect(row.locator("strong")).toHaveText("How sea ice keeps time");
     await expect(page.locator("input:focus")).toHaveCount(0);
     expect(site.hits).not.toContain("/cover.svg");
+    await expect(row.locator("small")).toContainText("Fetching…");
+    const cover = row.locator(".shelf-thumb");
+    await expect(cover).toHaveAttribute("data-pending", "");
+    const before = await cover.boundingBox();
+    await page.screenshot({ path: info.outputPath("waiting.png") });
     await expect(row.locator(".shelf-thumb img[data-loaded]")).toBeVisible({
       timeout: 12000,
     });
     await expect(row.locator(".shelf-favicon")).toBeVisible();
+    await expect(cover).not.toHaveAttribute("data-pending", "");
+    await expect(cover).toHaveAttribute("data-reveal", "true");
+    await expect.poll(() => cover.boundingBox()).toEqual(before);
+    await page.screenshot({ path: info.outputPath("arrived.png") });
     await expect(row.locator("strong")).toHaveText(
       "The quiet clock of sea ice",
     );
@@ -85,11 +94,11 @@ test("the phone dock pastes directly and ignores a duplicate", async ({
   await expect(page.locator(".dock-scrim")).toHaveCount(0);
   await expect(page.locator("input:focus")).toHaveCount(0);
   await paste.tap();
-  await expect(page.locator(".toast")).toContainText("Already in Saved");
+  await expect(page.locator(".toast")).toContainText("Already in Inbox");
   await expect(page.locator(".card")).toHaveCount(1);
 });
 
-test("Saved keeps useful thumbnails and search stays compact", async ({
+test("Useful thumbnails survive search and filtering", async ({
   page,
   context,
 }) => {
@@ -133,7 +142,10 @@ test("Saved keeps useful thumbnails and search stays compact", async ({
       }
     }
     await page.getByRole("searchbox").fill("Field");
-    await expect(page.locator(".shelf-thumb")).toHaveCount(0);
+    await expect(page.locator(".shelf-thumb")).toHaveCount(1);
+    await expect(
+      rows.first().locator(".shelf-thumb img[data-loaded]"),
+    ).toBeVisible();
     await expect(rows).toHaveCount(3);
   } finally {
     await site.close();

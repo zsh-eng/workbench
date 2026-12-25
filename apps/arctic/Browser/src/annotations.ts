@@ -36,38 +36,46 @@ export function readAnnotations(storage: RecordStorage): Annotation[] {
   const annotations: Annotation[] = [];
   for (const key of storage.keys()) {
     if (!key.startsWith("annotation/")) continue;
-    const view = storage.view(key);
-    if (!view || view.isDeleted) continue;
-    try {
-      const value = JSON.parse(view.value);
-      const createdAt = fromSwift(value.createdAt);
-      if (typeof value.articleURL !== "string" || createdAt === undefined)
-        continue;
-      if (value.deletedAt !== undefined) continue;
-      const quote = value.quote;
-      annotations.push({
-        id: String(value.id ?? key.slice("annotation/".length)),
-        articleURL: value.articleURL,
-        quote:
-          quote && typeof quote.exact === "string"
-            ? {
-                exact: quote.exact,
-                prefix: String(quote.prefix ?? ""),
-                suffix: String(quote.suffix ?? ""),
-                start: Number(quote.start) || 0,
-              }
-            : undefined,
-        note: typeof value.note === "string" ? value.note : "",
-        isHighlighted: value.isHighlighted === true,
-        colour: COLOURS.includes(value.colour) ? value.colour : undefined,
-        createdAt,
-        updatedAt: fromSwift(value.updatedAt) ?? createdAt,
-      });
-    } catch {
-      /* A damaged record is skipped; the others still show. */
-    }
+    const item = readAnnotation(storage, key);
+    if (item) annotations.push(item);
   }
   return annotations;
+}
+
+export function readAnnotation(
+  storage: RecordStorage,
+  key: string,
+): Annotation | undefined {
+  const view = storage.view(key);
+  if (!view || view.isDeleted) return undefined;
+  try {
+    const value = JSON.parse(view.value);
+    const createdAt = fromSwift(value.createdAt);
+    if (typeof value.articleURL !== "string" || createdAt === undefined)
+      return undefined;
+    if (value.deletedAt !== undefined) return undefined;
+    const quote = value.quote;
+    return {
+      id: String(value.id ?? key.slice("annotation/".length)),
+      articleURL: value.articleURL,
+      quote:
+        quote && typeof quote.exact === "string"
+          ? {
+              exact: quote.exact,
+              prefix: String(quote.prefix ?? ""),
+              suffix: String(quote.suffix ?? ""),
+              start: Number(quote.start) || 0,
+            }
+          : undefined,
+      note: typeof value.note === "string" ? value.note : "",
+      isHighlighted: value.isHighlighted === true,
+      colour: COLOURS.includes(value.colour) ? value.colour : undefined,
+      createdAt,
+      updatedAt: fromSwift(value.updatedAt) ?? createdAt,
+    };
+  } catch {
+    /* A damaged record is skipped; the others still show. */
+  }
 }
 
 export function newAnnotation(

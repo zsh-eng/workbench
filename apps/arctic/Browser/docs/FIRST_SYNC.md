@@ -219,8 +219,9 @@ account button, which is near, or in place with room, where the count by
 the title is far. Where the bars hold the top centre it floats below them:
 below a phone's strip (61 px), below the bar and the shelf's tabs from
 600 px (142 px, rising to below the bar as the page scrolls), and below
-the desk's bar where its search field reaches the centre (68 px, as at
-1,280 px); in a wider window, at the top (8 px, as at 1,920 px). Its colours come from each palette, at 4.5:1 or more in
+the desk's bar where Reading shelf reaches the centre (72 px at 960 px).
+With room beside the Inbox navigation it sits at the top (8 px at 1,024 px
+and above in the layout test). Its colours come from each palette, at 4.5:1 or more in
 every theme and mode (`src/styles.css`).
 
 Large, near, 4 runs a side interleaved with the build before it (medians,

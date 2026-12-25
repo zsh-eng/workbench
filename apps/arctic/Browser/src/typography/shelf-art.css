@@ -117,9 +117,45 @@
   opacity: 1;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .shelf-thumb img,
   .resume-art img {
     transition: opacity 130ms ease;
+  }
+  .shelf-thumb[data-pending]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      110deg,
+      transparent 15%,
+      var(--wash),
+      transparent 85%
+    );
+    animation: cover-wait 1.2s ease-in-out infinite;
+  }
+  @keyframes cover-wait {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+  /* Only play the reveal for a newly saved link, never on a return scroll. */
+  .shelf-thumb[data-reveal]:has(img[data-loaded]) {
+    animation: cover-arrive 300ms cubic-bezier(0.2, 0.86, 0.26, 1) both;
+  }
+  @keyframes cover-arrive {
+    from {
+      scale: 0.86;
+      opacity: 0.15;
+    }
+    62% {
+      scale: 1.025;
+      opacity: 1;
+    }
+    to {
+      scale: 1;
+    }
   }
 }
 .shelf-study .shelf-row[data-illustrated] strong {
@@ -145,6 +181,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
+}
+.shelf-row[data-illustrated] .matched-tags {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 40%;
 }
 .shelf-favicon {
   flex: none;

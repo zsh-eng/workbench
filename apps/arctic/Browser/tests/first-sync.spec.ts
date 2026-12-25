@@ -228,8 +228,10 @@ test("at every width, the restore island floats at the top centre, below the bar
       [390, 844, 61],
       [600, 900, 142],
       [768, 1024, 142],
-      // At 1024 the Reading shelf link occupies the middle of the masthead.
-      [1024, 768, 72],
+      // At 960 the Reading shelf link still occupies the top centre.
+      // With the shorter Inbox label the island fits beside it at 1024.
+      [960, 768, 72],
+      [1024, 768, 8],
       [1280, 800, 8],
       [1920, 1080, 8],
     ] as const) {
@@ -242,6 +244,13 @@ test("at every width, the restore island floats at the top centre, below the bar
           message: `${width} px`,
         })
         .toBeCloseTo(top, 0);
+      if (width === 1024) {
+        const link = await page
+          .getByRole("link", { name: "Reading shelf" })
+          .boundingBox();
+        const island = await page.locator(".ba-island").boundingBox();
+        expect(island!.x - link!.x - link!.width).toBeGreaterThanOrEqual(8);
+      }
       // The account menu drops from the bar's end across the island, and
       // opens over it.
       if (width === 600) {

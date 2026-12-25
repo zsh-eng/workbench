@@ -176,7 +176,7 @@ export default async function ({ page }: { page: Page }) {
   await expect(ink(mobile ? "sage" : "rose")).toBeAttached();
   await page.evaluate(() => scrollTo(0, 0));
   await press(button("Back to library"));
-  await press(button("View, Saved"));
+  await press(button("View, Inbox"));
   await press(button("Highlights"));
   const quote = page.locator(".shelf-quote").first();
   await expect(quote).toBeVisible();

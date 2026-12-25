@@ -1,5 +1,7 @@
 import { Popover } from "@base-ui/react/popover";
 import {
+  ArrowUpRight,
+  Link2,
   AlignLeft,
   AlignJustify,
   Check,
@@ -23,6 +25,7 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
+import { copyLink } from "./ArticleLinks";
 import { useReadingBar } from "../useReadingBar";
 import {
   afterScrollInput,
@@ -637,9 +640,24 @@ function Page({
       <h1>{sample.title}</h1>
       <div className="study-source">
         {sample.byline && <span>{sample.byline}</span>}
-        <a href={sample.url} target="_blank" rel="noreferrer">
-          {host(sample)}
+        <a
+          href={sample.url}
+          target="_blank"
+          rel="noreferrer"
+          title="Open original"
+        >
+          {host(sample)} <ArrowUpRight size={13} aria-hidden />
         </a>
+        {library && (
+          <button
+            className="source-copy"
+            aria-label="Copy link"
+            title="Copy link"
+            onClick={() => void copyLink(sample.url)}
+          >
+            <Link2 size={16} />
+          </button>
+        )}
       </div>
       {body === undefined ? (
         <p role="status">Opening…</p>
@@ -779,7 +797,9 @@ export function StudyReader({
   const local = useStudyHighlights(library?.marks ? null : scope, sample);
   const marks = library?.marks ?? local;
   const [reveal, setReveal] = useState<{ id: string } | undefined>(() =>
-    library?.passage && !library.resume ? { id: library.passage } : undefined,
+    library?.passage && !library.resume && !library.passage.startsWith("note:")
+      ? { id: library.passage }
+      : undefined,
   );
   const {
     prefs: { name, mode, autoHide },

@@ -256,12 +256,12 @@ export function PassageLayer({
     ready,
   );
 
-  // A selection in the text shows the bar once the pointer lifts, or after
-  // the selection rests (touch handles). A touch that scrolls, or a long
-  // press the browser takes for selection, ends in pointercancel instead.
+  // Native touch selection can take over a long press without delivering
+  // pointerup or pointercancel. Its handles may then send selectionchange
+  // alone. Only a mouse drag should wait for release.
   useEffect(() => {
     if (!ready) return;
-    const activePointers = new Set<number>();
+    let mouseDrag = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
       const next = readSelectionRange(getSelectedRange());
@@ -273,41 +273,40 @@ export function PassageLayer({
     };
     const changed = () => {
       clearTimeout(timer);
-      if (activePointers.size === 0) timer = setTimeout(check, 160);
+      if (!mouseDrag) timer = setTimeout(check, 160);
     };
     const down = (event: PointerEvent) => {
-      const target =
-        event.target instanceof Element
-          ? event.target
-          : event.target instanceof Node
-            ? event.target.parentElement
-            : null;
-      if (target?.closest(TOOLS_SELECTOR)) return;
-      activePointers.add(event.pointerId);
+      mouseDrag =
+        event.pointerType === "mouse" &&
+        event.button === 0 &&
+        event.target instanceof Node &&
+        !!prose.current?.contains(event.target);
+      if (mouseDrag) clearTimeout(timer);
     };
-    const up = (event: PointerEvent) => {
-      if (!activePointers.delete(event.pointerId)) return;
-      if (activePointers.size > 0) return;
+    const release = () => {
+      if (!mouseDrag) return;
+      mouseDrag = false;
       clearTimeout(timer);
       timer = setTimeout(check, 10);
     };
-    const blur = () => {
-      activePointers.clear();
+    const move = (event: PointerEvent) => {
+      // A mouse may have been released outside the browser window.
+      if (mouseDrag && !(event.buttons & 1)) release();
     };
-    document.addEventListener("selectionchange", changed);
-    document.addEventListener("pointerdown", down, true);
-    window.addEventListener("pointerup", up, true);
-    window.addEventListener("pointercancel", up, true);
-    window.addEventListener("blur", blur);
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    document.addEventListener("selectionchange", changed, options);
+    document.addEventListener("pointerdown", down, options);
+    window.addEventListener("pointermove", move, options);
+    window.addEventListener("pointerup", release, options);
+    window.addEventListener("pointercancel", release, options);
+    window.addEventListener("keydown", release, options);
+    window.addEventListener("blur", release, { signal: controller.signal });
     return () => {
       clearTimeout(timer);
-      document.removeEventListener("selectionchange", changed);
-      document.removeEventListener("pointerdown", down, true);
-      window.removeEventListener("pointerup", up, true);
-      window.removeEventListener("pointercancel", up, true);
-      window.removeEventListener("blur", blur);
+      controller.abort();
     };
-  }, [ready, readSelectionRange]);
+  }, [ready, readSelectionRange, prose]);
 
   // A click on a highlight selects it; a click elsewhere closes its bar.
   useEffect(() => {

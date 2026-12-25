@@ -84,7 +84,7 @@ test("Undo takes archives back, from the toast, with ⌘Z, and several at once",
   await expect(toast).toContainText("Archived");
   await page.keyboard.press("ControlOrMeta+z");
   await expect(page.locator(".card")).toHaveCount(2);
-  await expect(toast).toContainText("Back in Saved");
+  await expect(toast).toContainText("Back in Inbox");
 
   // Two archives share one toast, which counts them. Its Undo takes both
   // back, and the same toast says so before it leaves.
@@ -97,7 +97,7 @@ test("Undo takes archives back, from the toast, with ⌘Z, and several at once",
   await expect(same).toContainText("2 archived");
   await same.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator(".card")).toHaveCount(2);
-  await expect(same).toContainText("Back in Saved");
+  await expect(same).toContainText("Back in Inbox");
   await expect(same.getByRole("button", { name: "Undo" })).toHaveCount(0);
   await expect(toast.locator(".toast")).toHaveCount(0);
 });

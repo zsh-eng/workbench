@@ -104,7 +104,7 @@ test("a pasted link is saved first, in the phone's format, and Undo takes it bac
   await field.fill("example.com/notes/how-sea-ice-keeps-time");
   await expect(save).toBeVisible();
   await field.press("Enter");
-  await expect(page.locator(".toast")).toHaveText("Already in Saved");
+  await expect(page.locator(".toast")).toHaveText("Already in Inbox");
   await expect(field).toHaveValue("");
   await expect(page.locator(".card")).toHaveCount(2);
 

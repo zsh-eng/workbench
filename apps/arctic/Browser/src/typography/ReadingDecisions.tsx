@@ -1,20 +1,25 @@
+import {
+  ArchiveBox,
+  Marker,
+  Books,
+  FinishedSeal,
+  QueueAdd,
+  QueueRemove,
+  Ribbon,
+  SavedBook,
+  StoppedSeal,
+} from "./MenuArt";
+import { ArticleLinks } from "./ArticleLinks";
+import type { Sample } from "./Study";
 import type { Annotation } from "../annotations";
 import { Popover } from "@base-ui/react/popover";
 import {
-  Archive,
-  ArchiveRestore,
   ArrowRight,
-  Bookmark,
-  BookOpen,
   Check,
-  CheckCircle2,
   ChevronDown,
   Ellipsis,
-  Library,
   ChevronLeft,
   Hash,
-  Highlighter,
-  CircleMinus,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -23,13 +28,13 @@ export type Decision = { status: Outcome; kept: boolean };
 export type View = Outcome | "kept" | "all" | "highlights";
 export const initialDecision: Decision = { status: "saved", kept: false };
 export const views = {
-  saved: { title: "Saved", icon: BookOpen },
-  kept: { title: "Kept", icon: Bookmark },
-  finished: { title: "Finished", icon: CheckCircle2 },
-  archived: { title: "Archive", icon: Archive },
-  dnf: { title: "Didn’t finish", icon: CircleMinus },
-  highlights: { title: "Highlights", icon: Highlighter },
-  all: { title: "All articles", icon: Library },
+  saved: { title: "Inbox", icon: SavedBook },
+  kept: { title: "Favourites", icon: Ribbon },
+  highlights: { title: "Highlights", icon: Marker },
+  finished: { title: "Finished", icon: FinishedSeal },
+  dnf: { title: "Didn’t finish", icon: StoppedSeal },
+  archived: { title: "Archive", icon: ArchiveBox },
+  all: { title: "All articles", icon: Books },
 };
 export function loadDecisions(key: string) {
   try {
@@ -82,6 +87,9 @@ export function ViewPicker({
               return (
                 <button
                   key={name}
+                  data-divider={
+                    name === "finished" || name === "all" || undefined
+                  }
                   aria-label={title}
                   aria-pressed={view === name}
                   onClick={() => {
@@ -89,7 +97,7 @@ export function ViewPicker({
                     setOpen(false);
                   }}
                 >
-                  <Icon size={16} />
+                  <Icon />
                   {title}
                   <span>{totals[name]}</span>
                 </button>
@@ -104,17 +112,21 @@ export function ViewPicker({
 
 export type Actions = Decision & {
   setOutcome: (status: Outcome, advance?: boolean) => void;
-  toggleKeep: () => void;
+  toggleFavourite: () => void;
 };
-function Keep({ actions }: { actions: Actions }) {
+function Favourite({ actions }: { actions: Actions }) {
   return (
-    <button aria-pressed={actions.kept} onClick={actions.toggleKeep}>
-      <Bookmark size={16} fill={actions.kept ? "currentColor" : "none"} />
-      {actions.kept ? "Kept" : "Keep"}
+    <button aria-pressed={actions.kept} onClick={actions.toggleFavourite}>
+      <Ribbon />
+      {actions.kept ? "Remove from Favourites" : "Favourite"}
     </button>
   );
 }
 export function ReadingMenu({
+  article,
+  queuePosition,
+  refreshQueue,
+  toggleQueue,
   highlights,
   reveal,
   actions,
@@ -122,6 +134,10 @@ export function ReadingMenu({
   search,
 }: {
   actions: Actions;
+  article: Sample;
+  queuePosition: number;
+  refreshQueue: () => void;
+  toggleQueue: () => void;
   highlights: Annotation[];
   reveal: (id: string) => void;
   tags: string[];
@@ -134,7 +150,10 @@ export function ReadingMenu({
     <Popover.Root
       open={open}
       onOpenChange={(next) => {
-        if (next) showNotes(false);
+        if (next) {
+          showNotes(false);
+          if (status === "saved") refreshQueue();
+        }
         setOpen(next);
       }}
     >
@@ -154,35 +173,43 @@ export function ReadingMenu({
           >
             {!notes ? (
               <>
-                <Keep actions={actions} />
+                <ArticleLinks article={article} close={() => setOpen(false)} />
+                {status === "saved" && (
+                  <button onClick={toggleQueue}>
+                    {queuePosition ? <QueueRemove /> : <QueueAdd />}
+                    {queuePosition ? "Remove from queue" : "Add to queue"}
+                    {queuePosition > 0 && <span>#{queuePosition}</span>}
+                  </button>
+                )}
+                <Favourite actions={actions} />
                 {highlights.length > 0 && (
                   <button onClick={() => showNotes(true)}>
-                    <Highlighter size={16} />
+                    <Marker />
                     Highlights<span>{highlights.length}</span>
                   </button>
                 )}
                 <div className="decision-group">
                   {status !== "saved" && (
                     <button onClick={() => setOutcome("saved")}>
-                      <ArchiveRestore size={17} />
-                      Move to Saved
+                      <SavedBook />
+                      Move to Inbox
                     </button>
                   )}
-                  {status !== "archived" && (
+                  {status === "saved" && (
                     <button onClick={() => setOutcome("archived")}>
-                      <Archive size={17} />
+                      <ArchiveBox />
                       Archive
                     </button>
                   )}
                   {status !== "dnf" && (
                     <button onClick={() => setOutcome("dnf")}>
-                      <CircleMinus size={17} />
+                      <StoppedSeal />
                       Didn’t finish
                     </button>
                   )}
                   {status !== "finished" && (
                     <button onClick={() => setOutcome("finished")}>
-                      <CheckCircle2 size={17} />
+                      <FinishedSeal />
                       Mark as finished
                     </button>
                   )}

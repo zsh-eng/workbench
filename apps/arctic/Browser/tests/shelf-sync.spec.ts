@@ -113,14 +113,16 @@ test("queue, conflicting moves, offline DNF and progress travel between two brow
         (await journal.records()).get("session/decision/" + first.id)?.value,
     ).toContain("dnf");
     await page.goto("/shelf/");
-    await page.getByRole("button", { name: "View, Saved" }).click();
+    await page.getByRole("button", { name: "View, Inbox" }).click();
     await expect(
       page.getByRole("button", { name: "Didn’t finish" }),
     ).toContainText("1");
     await page.getByRole("button", { name: "Didn’t finish" }).click();
     await expect(page.locator(".shelf-row")).toContainText("The open sea");
     await expect(page.getByRole("button", { name: "Queue 1" })).toBeVisible();
-    await page.getByRole("button", { name: "Reopen" }).click();
+    await page
+      .getByRole("button", { name: "Move to Inbox: The open sea" })
+      .click();
     await eventually(archived).toBe(false);
     await desktop.reload();
     await expect(desktop.locator(".shelf-resume")).toContainText(
@@ -311,4 +313,81 @@ test("swipe reveals, reverses, cancels and commits only on release", async ({
   await touch("touchEnd");
   await eventually(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
   await expect(queue(1)).toBeVisible();
+});
+
+test("an open phone queue picks up a reader edit from another device without reload", async ({
+  browser,
+  context,
+  page,
+  baseURL,
+}, info) => {
+  await signUp(context);
+  const post = article("https://example.org/the-coast", {
+    title: "The long way to the coast",
+  });
+  await phone(context.request).push(post.records);
+  await addText(
+    context.request,
+    post,
+    [
+      "Every summer my father drove us to the sea. He always took the long way, following the river as far as the road would allow.",
+      "I used to think he was afraid of the motorway. Years later I realised it was the only time he got to see the house where he grew up.",
+      "There was a particular bend in the river where he would slow down, lean forward and look across the water.",
+      "The house was a pale yellow, with one window that caught the light.",
+    ]
+      .map((p) => "<p>" + p + "</p>")
+      .join(""),
+  );
+  await page.clock.install();
+  await page.goto("/");
+  const queue = page.locator(".shelf-queue li strong");
+  await page.getByRole("button", { name: "Queue 0" }).tap();
+  await expect(page.locator(".shelf-queue")).toBeVisible();
+  const peer = await browser.newContext({
+    baseURL,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    storageState: { cookies: await context.cookies(), origins: [] },
+  });
+  try {
+    const reader = await peer.newPage();
+    await reader.goto("/?article=" + post.id);
+    await reader.getByRole("button", { name: "Article actions" }).tap();
+    await reader.getByRole("button", { name: "Add to queue" }).tap();
+    const remove = reader.getByRole("button", { name: "Remove from queue" });
+    await expect(remove).toContainText("#1");
+    await reader.screenshot({
+      path: info.outputPath("queue-menu.png"),
+      animations: "disabled",
+    });
+    const key = "session/queue/" + post.id;
+    const journal = phone(context.request, "arctic-reading");
+    await eventually(
+      async () => (await journal.records()).get(key)?.isDeleted,
+    ).toBe(false);
+    // Advance only the waiting device to its next foreground refresh.
+    await page.clock.fastForward(30_000);
+    await expect(queue).toHaveText(["The long way to the coast"]);
+    await remove.tap();
+    await eventually(async () => {
+      const rec = (await journal.records()).get(key);
+      return !rec || rec.isDeleted;
+    }).toBe(true);
+    await page.getByRole("button", { name: "Library", exact: true }).tap();
+    await page.locator(".shelf-switch").tap();
+    await expect(queue).toHaveCount(0);
+    // The reader stays on the article while the other device queues it.
+    await reader.keyboard.press("Escape");
+    await page.locator(".shelf-switch").tap();
+    await page
+      .getByRole("button", { name: "Add to queue: The long way to the coast" })
+      .tap();
+    await eventually(
+      async () => (await journal.records()).get(key)?.isDeleted,
+    ).toBe(false);
+    await reader.getByRole("button", { name: "Article actions" }).tap();
+    await expect(remove).toContainText("#1");
+  } finally {
+    await peer.close();
+  }
 });

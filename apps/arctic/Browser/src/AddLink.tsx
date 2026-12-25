@@ -35,7 +35,7 @@ export function isFresh(id: string) {
 }
 
 /**
- * Saves a link and says so, with Undo. A new link goes to the top of Saved;
+ * Saves a link and says so, with Undo. A new link goes to the top of Inbox;
  * one already there is pointed out instead.
  */
 export async function addLink(
@@ -56,7 +56,9 @@ export async function addLink(
   show();
   if (result.kind === "already") {
     fresh = "";
-    showToast("Already in Saved");
+    showToast(known.find((article) => article.id === result.id)?.archived
+      ? "Already in Archive"
+      : "Already in Inbox");
     return result;
   }
   const before = known.find((article) => article.id === result.id);
@@ -108,7 +110,7 @@ export function usePasteToSave(onShow?: () => void) {
   }, []);
 }
 
-/** Shows Saved, where a saved link appears first. */
+/** Shows Inbox, where a saved link appears first. */
 export function useShow() {
   const navigate = useNavigate();
   return () => {

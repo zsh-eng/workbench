@@ -54,7 +54,7 @@ export const folders: {
   path: string;
   empty: string;
 }[] = [
-  { id: "saved", title: "Saved", path: "/library", empty: "Your next good read." },
+  { id: "saved", title: "Inbox", path: "/library", empty: "Your next good read." },
   {
     id: "favourites",
     title: "Favourites",

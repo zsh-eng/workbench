@@ -6,15 +6,23 @@ import "./shelf-art.css";
 export function ShelfArt({
   src,
   large = false,
+  pending = false,
 }: {
   src?: string;
   large?: boolean;
+  pending?: boolean;
 }) {
+  const [reveal] = useState(pending);
   const [failed, fail] = useState<string>();
   const show = src && src !== failed;
-  if (!show && !large) return null;
+  if (!show && !large && !pending) return null;
   return (
-    <span className={large ? "resume-art" : "shelf-thumb"} aria-hidden>
+    <span
+      className={large ? "resume-art" : "shelf-thumb"}
+      data-reveal={reveal || undefined}
+      data-pending={pending && !show ? "" : undefined}
+      aria-hidden
+    >
       {show && (
         <Cover key={src} src={src} eager={large} onFail={() => fail(src)} />
       )}

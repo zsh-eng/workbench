@@ -192,8 +192,8 @@ export function useActions() {
                       : "Archived"
                   : `${count} archived`
                 : count === 1
-                  ? "Moved to Saved"
-                  : `${count} moved to Saved`,
+                  ? "Moved to Inbox"
+                  : `${count} moved to Inbox`,
             {
               label: "Undo",
               run: () =>
@@ -205,7 +205,7 @@ export function useActions() {
                     prior,
                   ),
                 ),
-              done: archived ? "Back in Saved" : "Back in Archive",
+              done: archived ? "Back in Inbox" : "Back in Archive",
             },
             { key: decision ?? (archived ? "archive" : "unarchive") },
           );
@@ -352,7 +352,7 @@ function useArticleActions(
         },
         {
           icon: article.archived ? ArchiveRestore : Archive,
-          label: article.archived ? "Move to Saved" : "Archive",
+          label: article.archived ? "Move to Inbox" : "Archive",
           keys: "E",
           run: () => void actions.archive(article),
         },
@@ -845,7 +845,7 @@ export async function leave(session: Session) {
  * inert, and the region announces each new toast. ⌘Z or Ctrl+Z undoes while
  * Undo is on offer. A toast keeps its element while it changes: a second
  * archive joins the first ("2 archived"), and Undo turns the same toast into
- * "Back in Saved" with a check before it leaves.
+ * "Back in Inbox" with a check before it leaves.
  */
 export function Toaster() {
   const current = useToast();
