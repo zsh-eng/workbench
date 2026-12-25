@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --local --port 8792",
+    "usage": "bun scripts/usage.ts",
     "db:migrate": "wrangler d1 migrations apply workbench-sync-local --local",
     "build": "tsc --noEmit && wrangler deploy --dry-run --outdir dist",
     "test": "vp test run",

@@ -114,6 +114,28 @@ full rows for a complete win. Check physical costs separately with
 [D1 metadata](https://developers.cloudflare.com/d1/worker-api/return-object/).
 The trace excludes authentication and device updates.
 
+### Production usage report
+
+Run `bun run --cwd apps/sync-server usage` from the workspace root with
+Wrangler signed in. This [read-only report](scripts/usage.ts) queries the
+production rollup and Cloudflare Analytics. It needs no Worker credentials
+or extra writes. Only aggregate counts and sizes leave the service.
+
+- `namespaces` gives current logical storage and today's activity in UTC
+  across users. The first partial day started 2026-12-25 at 11:06 UTC.
+- `d1DatabaseBytes` is the physical database size. The seven UTC days in
+  `cloudflare.d1` include the current partial day. They cover the entire
+  database, including auth, indexes, migrations and administrative queries.
+  Query response bytes measure D1 output to callers, not traffic to devices.
+- `cloudflare.r2` gives the latest bucket sample. Compare payload bytes to
+  live plus retained catalogue bytes. Metadata is separate. Check the sample
+  time before investigating differences. The
+  [R2 bandwidth dataset](https://developers.cloudflare.com/r2/platform/metrics-analytics/)
+  excludes transfers below 100 KiB. Empty days do not prove zero traffic.
+
+Keep physical measurements out of per-user limits. They include shared
+operations and can arrive later than the per-namespace counters.
+
 ### Rollout and reconciliation
 
 1. Apply [0005](migrations/0005_usage.sql) before the metered Worker. It scans
