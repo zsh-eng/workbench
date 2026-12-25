@@ -2,7 +2,7 @@
 // change in src/v2.
 //
 //   node scripts/v2/validate.mjs                 every check
-//   node scripts/v2/validate.mjs --only focus    one group: flows | focus | pages
+//   node scripts/v2/validate.mjs --only focus    one group: reviewer | links | flows | focus | pages
 //   options: --port 6433  --out <dir for failure shots>  --dist <dir with cli.js and web/>
 //
 // Build first (`bun run v2:build`). Each group gets a new demo world and
@@ -35,6 +35,199 @@ const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artif
 await mkdir(out, { recursive: true });
 
 const groups = {
+  async reviewer({ page, row, check, panel, world, origin, selected }) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await row("Daylight saving times").click();
+    const words = "should the table show each station's own time";
+    const prose = page.getByText(/One choice for you/).first();
+    await prose.waitFor({ timeout: 8000 });
+    await prose.evaluate((el, words) => {
+      const node = el.firstChild;
+      const start = node.textContent.indexOf(words);
+      getSelection().setBaseAndExtent(node, start, node, start + words.length);
+    }, words);
+    await page.getByRole("button", { name: "Quote", exact: true }).waitFor({ timeout: 3000 });
+    await page.screenshot({ path: join(out, "quote-selection.png") });
+    await page.getByRole("button", { name: "Quote reply" }).last().click();
+    const input = page.locator('[data-slot="token-input"] input');
+    await input.fill("Keep station time.");
+    const chip = page.locator('[data-slot="token-chip"]');
+    check(
+      "the reply button quotes only the selected question",
+      (await chip.innerText()).includes(words),
+    );
+    await page.screenshot({ path: join(out, "quote-draft.png") });
+    const rows = page.locator('[data-slot="sidebar-row"]');
+    check(
+      "same-title threads show their branches",
+      (await rows.filter({ hasText: "week-view-a" }).count()) === 1 &&
+        (await rows.filter({ hasText: "week-view-b" }).count()) === 1,
+    );
+    const alternate = rows.filter({ hasText: "week-view-b" });
+    await alternate.hover();
+    const branch = await alternate.getByText(/week-view-b/).boundingBox();
+    const menu = await alternate.locator('[data-slot="row-more-btn"]').boundingBox();
+    check("the menu leaves the branch suffix visible", branch.x + branch.width <= menu.x);
+    await page.screenshot({ path: join(out, "branch.png") });
+    await row("Forgiving station search").click();
+    check(
+      "the draft belongs only to its thread",
+      (await input.inputValue()) === "" && (await chip.count()) === 0,
+    );
+    await row("Daylight saving times").click();
+    check(
+      "the draft and its quote return",
+      (await input.inputValue()) === "Keep station time." &&
+        (await chip.innerText()).includes(words),
+    );
+    const from = await rows.filter({ hasText: "Forgiving station search" }).boundingBox();
+    const to = await rows.first().boundingBox();
+    await page.mouse.move(from.x + 60, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 60, to.y + 2);
+    await page.mouse.up();
+    await rows.first().filter({ hasText: "Forgiving station search" }).waitFor({ timeout: 4000 });
+    check(
+      "one pointer move drops a thread without selecting it",
+      (await selected()).includes("Daylight saving times"),
+    );
+    await panel("Review").click();
+    await page.locator('[data-slot="review-file"] [data-line]').first().waitFor();
+    await page.screenshot({ path: join(out, "review-split.png") });
+    await page.keyboard.press("Meta+e");
+    await page.locator('[data-slot="document-contents"]').waitFor({ timeout: 3000 });
+    await page.screenshot({ path: join(out, "review-expanded.png") });
+    await page.keyboard.press("Escape");
+    check("Escape restores the draft beside the review", await input.isVisible());
+    await panel("Review").click();
+    await page
+      .getByRole("listbox", { name: "Threads" })
+      .getByText("Week view", { exact: true })
+      .first()
+      .click();
+    const recap = page.getByRole("region", { name: "Turn recap" });
+    await recap.getByRole("heading").waitFor({ timeout: 6000 });
+    await recap.getByRole("button", { name: "Review", exact: true }).click();
+    await page.locator('[data-slot="document-contents"]').waitFor({ timeout: 6000 });
+    check("an empty conversation opens its review expanded", !(await input.isVisible()));
+    await page.screenshot({ path: join(out, "week-review.png") });
+    await page.keyboard.press("Escape");
+    await panel("Review").click();
+    await world.touchSubagents();
+    const opened = await page.request.post(
+      origin + "/api/threads/claude-" + world.sessions.glossary.id + "/open",
+      { data: {} },
+    );
+    if (!opened.ok()) throw new Error("Could not open the glossary fixture: " + opened.status());
+    const { thread } = await opened.json();
+    await page.locator(`[data-sidebar-row="${thread.id}"]`).click({ timeout: 8000 });
+    const nav = page.getByRole("navigation", { name: "Session and subagents" });
+    await nav.getByRole("button").first().click({ timeout: 10000 });
+    await page
+      .getByText(/Only src.tides.ts names/)
+      .first()
+      .waitFor({ timeout: 5000 });
+    await page.screenshot({ path: join(out, "subagent.png") });
+    await nav.getByRole("button", { name: "Back to parent" }).click();
+    check(
+      "a child returns to its parent session",
+      (await input.isVisible()) && (await selected()).includes(thread.title),
+    );
+  },
+  async links({ page, origin, check, selected, cli }) {
+    const api = page.request;
+    const { threads } = await (await api.get(origin + "/api/threads")).json();
+    const target = threads.find((t) => t.title === "Forgiving station search");
+    const review = target.reviews[0];
+    const url = origin + "/review/" + review.id;
+    const shows = async (tab) => {
+      await tab.locator('[data-slot="review-file"] [data-line]').first().waitFor({ timeout: 6000 });
+      return (
+        (await tab.locator('[data-slot="review-file"] h1').first().innerText()).includes(
+          review.title,
+        ) && new URL(tab.url()).pathname === "/"
+      );
+    };
+    // A clean profile opens the link as its first page, with the launch fragment.
+    const cold = await page.context().browser().newContext();
+    try {
+      const tab = await cold.newPage();
+      const launch = new URL(cli(["web", "--no-open"]).match(/https?:\/\/\S+/)[0]);
+      await tab.goto(url + launch.hash);
+      check("cold link shows the named document and code", await shows(tab));
+      await cold.clearCookies();
+      await tab.goto(url);
+      await tab.getByText("This tab will reconnect", { exact: false }).waitFor({ timeout: 5000 });
+      const signIn = await cold.newPage();
+      await signIn.goto(launch.href);
+      await signIn.waitForFunction(() => !location.hash.includes("token="));
+      await signIn.close();
+      check(
+        "a cold token-free review resumes after authorization without another click",
+        await shows(tab),
+      );
+    } finally {
+      await cold.close();
+    }
+    await page.goto(url);
+    check(
+      "warm token-free link selects its thread and document",
+      (await shows(page)) && (await selected()).includes(target.title),
+    );
+    await page.screenshot({ path: join(out, "link-open.png") });
+    // Hold the first lookup until the real stream delivers a different thread's update.
+    const post = async (id, action, data) => {
+      const result = await api.post(origin + "/api/threads/" + id + "/" + action, { data });
+      if (!result.ok()) throw new Error(action + " failed: " + result.status());
+    };
+    await page.goto("about:blank");
+    await post(target.id, "close", {});
+    const other = threads.find((t) => t.title === "Daylight saving times");
+    const lookup = /\/api\/threads\/(history|[^/]+\/open)$/;
+    const gate = Promise.withResolvers();
+    await page.route(
+      lookup,
+      async (route) => {
+        await gate.promise;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const started = page.waitForRequest(lookup, { timeout: 6000 });
+    await page.goto(url);
+    await started;
+    try {
+      await post(other.id, "name", { name: "Station clock update" });
+      await page
+        .getByRole("listbox", { name: "Threads" })
+        .getByText("Station clock update")
+        .first()
+        .waitFor({ timeout: 6000 });
+    } finally {
+      gate.resolve();
+    }
+    const opened = await shows(page).catch(() => false);
+    check(
+      "one click restores an archived review during a thread update",
+      opened && (await selected()).includes(target.title),
+    );
+    await page.screenshot({ path: join(out, "link-restored.png") });
+    await page.goto(url);
+    check("repeat open shows the same review", await shows(page));
+    await page.goto(origin + "/history");
+    await page.getByText("No archived threads.").waitFor({ timeout: 6000 });
+    await post(target.id, "close", {});
+    const archived = page
+      .locator('[data-slot="v2-archived-row"]')
+      .filter({ hasText: target.title });
+    await archived.waitFor({ timeout: 6000 });
+    check("Archived tracks newly closed threads", await archived.isVisible());
+    await page.getByLabel("Filter archived threads").fill("station search");
+    await page.screenshot({ path: join(out, "archived-live.png") });
+    await archived.getByRole("button", { name: "Restore" }).click();
+    await page.waitForURL(origin + "/", { timeout: 6000 });
+    check("Restore selects the reopened thread", (await selected()).includes(target.title));
+  },
   /** Selection, Back and Forward, read marks, the palette's commands and scopes, review notes, archive. */
   async flows({ page, check, requests, count, row, selected, panel, dialog, openNotes, world }) {
     // 5, 6: selection and the arrows.
@@ -540,8 +733,7 @@ const groups = {
 
     // Review: Reply focuses its field.
     await page.locator('button[aria-pressed][aria-label="Review"]').click();
-    await page.waitForLoadState("networkidle").catch(() => {});
-    await page.waitForTimeout(800);
+    await page.locator('[data-slot="review-views"]').waitFor();
     const reviewPanel = page.locator('[data-slot="v2-right-sidebar"]');
     await reviewPanel.getByRole("button", { name: "Guide", exact: true }).click();
     const noteFile = reviewPanel
@@ -694,16 +886,25 @@ const groups = {
         (await toggle.getAttribute("aria-pressed")) === "true",
     );
 
-    // The way back from Archived is a row as wide as the list.
-    await page.getByRole("button", { name: "Archived", exact: true }).click();
-    const back = page.locator('[data-slot="v2-archived-view"]').getByRole("button").first();
-    const backBox = await back.boundingBox();
-    check("archived: the way back is a wide row", backBox.width > 200 && backBox.height >= 32);
-    await back.click();
-    await page.waitForTimeout(200);
+    // Footer pages share one workspace and one way back.
+    const footer = (name) => page.getByRole("button", { name, exact: true });
+    for (const name of ["Archived", "Dashboards", "Sources"]) {
+      await footer(name).click();
+      await page.getByRole("main", { name }).waitFor();
+      check(
+        name + " keeps Recent and is the only selection",
+        (await page.getByRole("listbox", { name: "Threads" }).isVisible()) &&
+          (await page.locator('[data-slot="v2-left-sidebar"] [aria-current="page"]').count()) ===
+            1 &&
+          (await page.locator('[data-slot="sidebar-row"][aria-selected="true"]').count()) === 0 &&
+          new URL(page.url()).pathname === "/" + name.toLowerCase(),
+      );
+      await page.screenshot({ path: join(out, name + ".png") });
+    }
+    await footer("Back to thread").click();
     check(
-      "archived: the row goes back to the threads",
-      (await page.locator('[data-slot="v2-archived-view"]').count()) === 0,
+      "the page gives the thread back",
+      (await page.locator('[data-slot="v2-page"]').count()) === 0,
     );
 
     // The open panel can take the whole workspace, and ⌘E gives it back.
@@ -1080,12 +1281,16 @@ for (const [name, run] of Object.entries(groups)) {
     await discard();
     throw error;
   });
-  const stage = await openStage({ world, port, out, cli: join(dist, "cli.js") }).catch(
-    async (error) => {
-      await discard();
-      throw error;
-    },
-  );
+  const stage = await openStage({
+    world,
+    port,
+    out,
+    readySelector: '[data-slot="sidebar-row"]',
+    cli: join(dist, "cli.js"),
+  }).catch(async (error) => {
+    await discard();
+    throw error;
+  });
   const { page } = stage;
   await page
     .context()
@@ -1138,8 +1343,9 @@ for (const [name, run] of Object.entries(groups)) {
     await page.evaluate(() => localStorage.setItem("med:v2-theme", "dark"));
     await page.reload();
     await page.locator('[data-slot="med-v2-app"]').waitFor();
-    await page.waitForLoadState("networkidle").catch(() => {});
+    await page.getByRole("listbox", { name: "Threads" }).waitFor();
     await run({
+      cli: stage.cli,
       page,
       check,
       results,

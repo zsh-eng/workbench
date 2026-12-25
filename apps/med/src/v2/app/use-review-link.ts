@@ -1,59 +1,35 @@
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent } from "react";
 import type { Thread } from "@/shared/threads";
 import { browserFetch } from "@/web/data/live";
-import { openThread, readHistory } from "@/web/data/tabs";
+import { openThread } from "@/web/data/tabs";
 
 /**
- * Resolves a `/review/<id>` deep link that is not in the currently open
- * threads list by checking archived thread history and reopening the matching
- * thread on the host. Outside system: `/api/threads/history` and `/api/threads/:id/open`.
+ * The host resolves both review IDs and session IDs to their canonical tab.
+ * The stream or the open response can arrive first. Only a new navigation
+ * can supersede this request, not another update to the list (e.g. a read mark).
  */
 export function useReviewLinkFallback(
-  pendingReviewId: string | null,
-  threadsLoaded: boolean,
-  liveThreads: readonly Thread[],
-  onNotFound: (reviewId: string) => void,
+  id: string | null,
+  onOpened: (thread: Thread) => void,
+  onFailure: (message: string) => void,
 ) {
-  const attempted = useRef<string | null>(null);
-  const reportMissing = useEffectEvent(onNotFound);
-
+  const opened = useEffectEvent(onOpened);
+  const report = useEffectEvent(onFailure);
   useEffect(() => {
-    if (!pendingReviewId || !threadsLoaded) return;
-    const alreadyOpen = liveThreads.some(
-      (entry) =>
-        entry.id === pendingReviewId ||
-        entry.reviews.some((review) => review.id === pendingReviewId),
-    );
-    if (alreadyOpen) {
-      attempted.current = null;
-      return;
-    }
-    if (attempted.current === pendingReviewId) return;
-    attempted.current = pendingReviewId;
-
+    if (!id) return;
     let cancelled = false;
-    void (async () => {
-      try {
-        const history = await readHistory(browserFetch);
+    void openThread(id, true, browserFetch).then(
+      (thread) => {
         if (cancelled) return;
-        const archived = history.find(
-          (entry) =>
-            entry.id === pendingReviewId ||
-            entry.reviews.some((review) => review.id === pendingReviewId),
-        );
-        if (archived) {
-          await openThread(archived.id, true, browserFetch);
-          return;
-        }
-        // Fallback: try opening by id directly in case the review id is a thread id.
-        await openThread(pendingReviewId, true, browserFetch);
-      } catch {
-        if (!cancelled) reportMissing(pendingReviewId);
-      }
-    })();
-
+        if (thread.superagent) report("This thread is not available in this window.");
+        else opened(thread);
+      },
+      (error: unknown) => {
+        if (!cancelled) report(error instanceof Error ? error.message : "Could not open review.");
+      },
+    );
     return () => {
       cancelled = true;
     };
-  }, [pendingReviewId, threadsLoaded, liveThreads]);
+  }, [id]);
 }

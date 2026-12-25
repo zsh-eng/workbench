@@ -8,12 +8,14 @@ import {
   type TokenInputState,
   type TriggerOption,
 } from "@/v2/behaviors/token-input";
+import { tooltip } from "@/v2/primitives/Tooltip";
 import { Button, IconButton } from "@/v2/primitives/controls";
 import { V2Icon, type V2IconName } from "@/v2/theme/icons";
 import { text } from "@/v2/theme/shared";
 import { ease, font, radius, tokens } from "@/v2/theme/tokens.stylex";
 
 const TOKEN_ICON: Record<PromptToken["kind"], V2IconName> = {
+  quote: "reply",
   file: "files",
   branch: "branch",
   note: "note",
@@ -287,7 +289,12 @@ export function TokenInput({
               <span {...stylex.props(styles.chipIcon)}>
                 <V2Icon name={TOKEN_ICON[token.kind]} size={12} />
               </span>
-              <span>{token.label}</span>
+              <span
+                {...tooltip(token.kind === "quote" ? token.value : undefined)}
+                {...stylex.props(text.truncate)}
+              >
+                {token.label}
+              </span>
               <button
                 type="button"
                 aria-label={`Remove ${token.label}`}
@@ -458,12 +465,15 @@ const styles = stylex.create({
     cursor: "text",
   },
   segment: {
+    overflowWrap: "anywhere",
     fontSize: 14,
     lineHeight: 1.55,
     borderRadius: 3,
   },
   segmentSelected: { backgroundColor: tokens.accentSoft },
   chip: {
+    maxWidth: "100%",
+    boxSizing: "border-box",
     display: "inline-flex",
     alignItems: "center",
     gap: 5,
@@ -500,9 +510,10 @@ const styles = stylex.create({
     cursor: "pointer",
   },
   input: {
+    width: "100%",
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: 160,
+    flexBasis: "100%",
     minWidth: 120,
     padding: 0,
     borderWidth: 0,

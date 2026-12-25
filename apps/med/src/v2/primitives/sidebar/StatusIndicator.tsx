@@ -1,10 +1,11 @@
 import * as stylex from "@stylexjs/stylex";
 import type { SidebarItem } from "@/v2/behaviors/sidebar-list";
+import { V2Icon } from "@/v2/theme/icons";
 import { motion } from "@/v2/theme/shared";
 import { tokens } from "@/v2/theme/tokens.stylex";
 import { tooltip } from "@/v2/primitives/Tooltip";
 
-/** At most one discreet 7px dot per row, matching SessionSidebar.tsx. */
+/** The reply arrow distinguishes a question from an unread update. */
 export function StatusIndicator({ item }: { item: SidebarItem }) {
   if (item.activity === "working") {
     return (
@@ -22,8 +23,10 @@ export function StatusIndicator({ item }: { item: SidebarItem }) {
         role="img"
         aria-label="Waiting for your reply"
         {...tooltip("Waiting for your reply")}
-        {...stylex.props(styles.status, styles.statusNeedsInput)}
-      />
+        {...stylex.props(styles.statusNeedsInput)}
+      >
+        <V2Icon name="reply" size={14} />
+      </span>
     );
   }
   if (item.unread) {
@@ -49,5 +52,5 @@ const styles = stylex.create({
     backgroundColor: tokens.accent,
     flexShrink: 0,
   },
-  statusNeedsInput: { boxShadow: `0 0 0 2.5px ${tokens.accentSoft}` },
+  statusNeedsInput: { display: "inline-flex", color: tokens.accent },
 });

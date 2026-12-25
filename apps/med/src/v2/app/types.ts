@@ -7,4 +7,4 @@ export type RightPanel = "inspector" | "review" | "changes" | "notes";
 export type ReviewAs = "file" | "guide";
 
 /** What the left sidebar's body lists. */
-export type SidebarView = "threads" | "notifications" | "archived";
+export type SidebarView = "threads" | "notifications";

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { Thread } from "@/shared/threads";
 import { sessionSnapshotToStreamStore } from "@/v2/app/daemon-adapter";
 import type { TriggerOption } from "@/v2/behaviors/token-input";
+import { useStreamedReplies, type Streaming } from "@/web/components/session/streamed-replies";
+import type { SessionItem } from "@/web/data/session-store";
 import { useAgentInbox } from "@/web/data/agent-inbox";
 import { browserFetch } from "@/web/data/live";
 import { useOwnedSession } from "@/web/data/owned-session";
@@ -11,6 +13,13 @@ import {
   type SessionStreamState,
 } from "@/web/data/session-stream";
 import { useThreadUsage } from "@/web/data/thread-usage";
+
+/** The live text can disappear one event before the saved transcript arrives.
+ * Use Classic's bounded wait for the copy, keeping V2's partial paragraphs. */
+export function useStreamingText(items: SessionItem[], streaming: Streaming | undefined) {
+  const replies = useStreamedReplies(items, streaming);
+  return streaming?.text || replies.at(-1)?.text;
+}
 
 const EMPTY_SNAPSHOT = { items: [], plan: [], running: false, toolCalls: 0 };
 const NOOP_SUBSCRIBE = () => () => {};
@@ -81,10 +90,11 @@ export function useThreadSession(thread: Thread) {
     owned.state?.name ??
     (thread.agent === "codex" ? "Codex" : thread.agent === "pi" ? "Pi" : "Claude");
 
+  const streamingText = useStreamingText(sessionSnapshot.items, owned.state?.streaming);
   const stream = useMemo(
     () =>
       sessionSnapshotToStreamStore(thread.id, sessionSnapshot, {
-        streamingText: owned.state?.streaming?.text,
+        streamingText,
         agentLabel,
         ownedStatus: owned.state?.status,
         sentMessages: inbox.state?.messages,
@@ -93,7 +103,7 @@ export function useThreadSession(thread: Thread) {
     [
       thread.id,
       sessionSnapshot,
-      owned.state?.streaming?.text,
+      streamingText,
       owned.state?.status,
       agentLabel,
       inbox.state?.messages,
@@ -108,5 +118,15 @@ export function useThreadSession(thread: Thread) {
   if (counted.stream !== stream) setCounted({ stream, seq });
   const streamState = useMemo(() => ({ ...stream, seq }), [stream, seq]);
 
-  return { isSession, streamConn, owned, inbox, usage, agentLabel, commands, streamState };
+  return {
+    items: sessionSnapshot.items,
+    isSession,
+    streamConn,
+    owned,
+    inbox,
+    usage,
+    agentLabel,
+    commands,
+    streamState,
+  };
 }

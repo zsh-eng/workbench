@@ -64,6 +64,9 @@ export function SourcesPage({ onOpenNotes }: SourcesPageProps) {
     <Page label="Sources">
       <PageHeading
         title="Sources"
+        count={
+          loaded ? `${sources.length} ${sources.length === 1 ? "source" : "sources"}` : undefined
+        }
         lead="Git repositories and Obsidian vaults registered with Med. Removing a source never deletes files on disk."
       >
         <Button

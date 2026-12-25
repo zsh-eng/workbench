@@ -1,34 +1,55 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import type { Thread } from "@/shared/threads";
 import { threadsToSidebarItems } from "@/v2/app/daemon-adapter";
-import type { SidebarView } from "@/v2/app/types";
 import type { SidebarItem } from "@/v2/behaviors/sidebar-list";
 import { browserFetch } from "@/web/data/live";
-import { readHistory } from "@/web/data/tabs";
+import { deleteThread, openThread, readHistory } from "@/web/data/tabs";
 
-/**
- * Archived threads, read each time the Archived view opens, and at no other
- * time: the view is closed while the user archives a thread from the list.
- */
-export function useArchived(sidebarView: SidebarView) {
-  const [archivedItems, setArchivedItems] = useState<SidebarItem[]>([]);
-  const open = sidebarView === "archived";
-
+/** Read the host's history only while the Archived page is mounted. */
+export function useArchived(threads: readonly Thread[], onOpenThread: (id: string) => void) {
+  // Membership changes when this window or another one archives or restores a thread.
+  const membership = JSON.stringify(threads.map((t) => t.id).sort());
+  const [items, setItems] = useState<SidebarItem[]>();
+  const mounted = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
   useEffect(() => {
-    if (!open) return;
+    mounted.current = true;
     let live = true;
-    readHistory(browserFetch)
-      .then((history) => {
-        if (live) setArchivedItems(threadsToSidebarItems(history));
-      })
-      .catch(() => {
-        /* Offline: keep the list that the view has. */
-      });
+    void readHistory(browserFetch).then(
+      (history) => {
+        if (!live) return;
+        setError("");
+        setItems(threadsToSidebarItems(history));
+      },
+      () => {
+        if (!live) return;
+        setItems(undefined);
+        setError("Could not read archived threads.");
+      },
+    );
     return () => {
+      mounted.current = false;
       live = false;
     };
-  }, [open]);
-
-  return { archivedItems, setArchivedItems };
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- refresh only when thread membership changes.
+  }, [membership]);
+  const act = async (item: SidebarItem, action: "restore" | "delete") => {
+    setBusy(true);
+    setError("");
+    try {
+      if (action === "restore") {
+        const restored = await openThread(item.id, true, browserFetch);
+        if (mounted.current) onOpenThread(restored.id);
+      } else {
+        await deleteThread(item.id, browserFetch);
+        setItems((prev) => prev?.filter((row) => row.id !== item.id));
+      }
+    } catch {
+      setError(`Could not ${action} this thread.`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { items, busy, error, act };
 }
-
-export type Archived = ReturnType<typeof useArchived>;

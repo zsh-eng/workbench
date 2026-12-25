@@ -65,6 +65,21 @@ as in Claude's desktop app.
 Tabs stay loaded and Med follows their agents. Archived threads are cold: Med
 does not load them or read their agents until you open one again.
 
+## Reviewing in V2
+
+Select a passage in a message and click **Quote**. The draft shows a short
+preview. The agent receives the whole selection. You can switch threads and
+return to the draft in the same window. Reloading the window clears it.
+
+Click **Review** to read the changes beside the conversation. With no messages,
+the review opens expanded. Press `⌘E` or `Ctrl+E` to toggle the expanded view.
+Press `Esc` to return to the split view. Select a subagent to read its session.
+**Back to parent** returns one level.
+
+**Sources**, **Archived**, and **Dashboards** open in the main area. Click the
+same sidebar entry again to return to the thread. In **Archived**, filter by
+title, repository, or branch and click **Restore** to reopen a thread.
+
 ## Tabs and their state
 
 - A thread opens as a tab when you start it, when an agent hands off its work
