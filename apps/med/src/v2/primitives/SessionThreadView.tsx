@@ -1,6 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import {
+  type ReadingPositions,
+  isNearBottom,
   createScrollAnchorState,
   findMatchesBackward,
   scrollAnchorReducer,
@@ -19,7 +21,7 @@ import {
 } from "@/v2/behaviors/token-input";
 import { useUnmount } from "@/v2/effects/use-unmount";
 import { useWindowEvent } from "@/v2/effects/use-event";
-import { FloatingPill } from "@/v2/primitives/controls";
+import { Button, FloatingPill } from "@/v2/primitives/controls";
 import { TokenInput } from "@/v2/primitives/TokenInput";
 import { FindBar } from "@/v2/primitives/thread/FindBar";
 import { replyOf, TurnRow } from "@/v2/primitives/thread/TurnItem";
@@ -53,6 +55,9 @@ const FADE = 28;
 export function SessionThreadView({
   store,
   drafts,
+  positions,
+  earlier,
+  generation,
   triggerOptions,
   reviewDock,
   composerBanner,
@@ -68,6 +73,9 @@ export function SessionThreadView({
   height = 520,
 }: {
   store: StreamStoreState;
+  positions?: ReadingPositions;
+  generation?: number;
+  earlier?: { state: "idle" | "loading" | "failed"; load: () => void };
   drafts?: Map<string, TokenInputState>;
   triggerOptions: readonly TriggerOption[];
   reviewDock?: ReviewDockFacts;
@@ -132,8 +140,11 @@ export function SessionThreadView({
   );
 
   const searchable = useMemo(
-    () => store.turns.map((turn) => ({ id: turn.id, text: extractTurnSearchText(turn) })),
-    [store.turns],
+    () =>
+      anchor.findOpen
+        ? store.turns.map((turn) => ({ id: turn.id, text: extractTurnSearchText(turn) }))
+        : [],
+    [store.turns, anchor.findOpen],
   );
   const matches = useMemo(
     () => findMatchesBackward(searchable, anchor.findQuery),
@@ -170,21 +181,9 @@ export function SessionThreadView({
     }
   });
 
-  // Observe stream updates WITHOUT ever mutating scrollTop.
-  useStreamAppend(store.seq, () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    dispatchAnchor({
-      type: "stream-appended",
-      metrics: {
-        scrollTop: el.scrollTop,
-        scrollHeight: el.scrollHeight,
-        clientHeight: el.clientHeight,
-      },
-    });
-  });
-
   const {
+    jumpToBottom,
+    imageLoaded,
     attachScroll,
     viewportMetrics,
     setViewportMetrics,
@@ -193,7 +192,16 @@ export function SessionThreadView({
     renderedTurns,
     registerTurn,
     scrollToTurn,
-  } = useVirtualTurns(store.turns, scrollRef);
+  } = useVirtualTurns(store.turns, scrollRef, store.threadId, positions, loading);
+
+  // A seek to the very top need not produce any native scroll event.
+  useStreamAppend(store.turns, loading, generation, viewportMetrics, (appended) => {
+    const el = scrollRef.current;
+    if (!el?.clientHeight) return;
+    if (appended) dispatchAnchor({ type: "stream-appended", metrics: el });
+    else if (anchor.atBottom !== isNearBottom(el))
+      dispatchAnchor({ type: "user-scroll", metrics: el });
+  });
 
   // Find scrolls only when the reader moves to another match: never when
   // stream chunks or height measurements arrive.
@@ -235,13 +243,6 @@ export function SessionThreadView({
     [quote, passage],
   );
 
-  const jumpToBottom = () => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-    dispatchAnchor({ type: "jump-to-bottom", scrollTop: el.scrollHeight });
-  };
-
   return (
     <div
       data-slot="session-thread-shell"
@@ -265,8 +266,12 @@ export function SessionThreadView({
         <div
           ref={attachScroll}
           data-slot="thread-scroll-viewport"
+          onLoadCapture={(event) => {
+            if (event.target instanceof HTMLImageElement) imageLoaded(event.currentTarget);
+          }}
           onScroll={(event) => {
             const el = event.currentTarget;
+            if (!el.clientHeight) return;
             setViewportMetrics({ scrollTop: el.scrollTop, clientHeight: el.clientHeight });
             // The room that a fold left is given back as the reader scrolls
             // up from it: what goes is under the view, so nothing moves.
@@ -285,6 +290,15 @@ export function SessionThreadView({
           {...stylex.props(styles.viewport)}
         >
           <div {...stylex.props(styles.column, heldHeight > 0 && styles.held(heldHeight))}>
+            {earlier && (
+              <Button variant="ghost" disabled={earlier.state === "loading"} onClick={earlier.load}>
+                {earlier.state === "loading"
+                  ? "Loading earlier messages…"
+                  : earlier.state === "failed"
+                    ? "Retry loading earlier messages"
+                    : "Load earlier messages"}
+              </Button>
+            )}
             {loading && store.turns.length === 0 && <LoadingRow />}
             {virtualWindow.topSpacer > 0 && (
               <div aria-hidden="true" {...stylex.props(styles.spacer(virtualWindow.topSpacer))} />
@@ -340,7 +354,7 @@ export function SessionThreadView({
           </div>
         )}
         {/* Floating Latest pill matching session-styles.ts */}
-        {anchor.unseenBelow > 0 && (
+        {!anchor.atBottom && (
           <div {...stylex.props(styles.latest)}>
             <FloatingPill
               data-slot="jump-to-latest"
@@ -348,7 +362,7 @@ export function SessionThreadView({
               onClick={jumpToBottom}
             >
               <V2Icon name="arrow-down" size={12} xstyle={styles.latestIcon} />
-              New output below
+              {anchor.unseenBelow ? "New output below" : "Jump to latest"}
             </FloatingPill>
           </div>
         )}

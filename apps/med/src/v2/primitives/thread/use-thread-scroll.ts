@@ -3,10 +3,13 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type RefObject,
 } from "react";
+
+import { extractTurnSearchText, type SessionTurn } from "@/v2/behaviors/stream-store";
 
 // The effects of the thread view. Each one syncs the scroll box, which React
 // does not own, with a change that React drew. Nothing here derives state.
@@ -55,18 +58,34 @@ export function useHeldRow(scrollRef: RefObject<HTMLElement | null>, layout: unk
   return { hold, heldHeight, setHeldHeight };
 }
 
-/**
- * Runs `onAppend` after the stream's new content (a new `seq`) is in the
- * document, so that it can read the scroll box with that content in it.
- */
-export function useStreamAppend(seq: number, onAppend: () => void) {
+/** A first view, a history prepend and an inbox or clock refresh are not
+ * output. A queued prompt can follow the assistant that is still writing. */
+export function useStreamAppend(
+  turns: readonly SessionTurn[],
+  loading: boolean,
+  generation: number | undefined,
+  viewport: unknown,
+  onAppend: (appended: boolean) => void,
+) {
   const notify = useEffectEvent(onAppend);
-  const drawn = useRef(seq);
-  useEffect(() => {
-    if (seq === drawn.current) return;
-    drawn.current = seq;
-    notify();
-  }, [seq]);
+  const tail = turns.findLast((t) => t.role === "assistant");
+  const text = useMemo(() => (tail ? extractTurnSearchText(tail) : ""), [tail]);
+  const drawn = useRef<{ generation?: number; id?: string; text: string } | null>(null);
+  useLayoutEffect(() => {
+    const last = drawn.current;
+    drawn.current = loading ? null : { generation, id: tail?.id, text };
+    notify(
+      Boolean(
+        !loading &&
+        last &&
+        last.generation === generation &&
+        tail &&
+        text &&
+        (last.id !== tail.id || last.text !== text),
+      ),
+    );
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- recheck the distance after a seek or resize.
+  }, [tail, text, loading, generation, viewport]);
 }
 
 /**

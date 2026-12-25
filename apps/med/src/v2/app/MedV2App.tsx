@@ -23,6 +23,7 @@ import { useThemeMode } from "@/v2/app/use-theme-mode";
 import { useThreadHistory } from "@/v2/app/use-thread-history";
 import { useUpdateNotice } from "@/v2/app/use-update-notice";
 import { useVaultNotes } from "@/v2/app/use-vault-notes";
+import type { ReadingPositions } from "@/v2/behaviors/scroll-anchor";
 import { WorkspaceBar } from "@/v2/app/WorkspaceBar";
 import { modeOfPath, reviewIdOfPath } from "@/v2/behaviors/main-mode";
 import { threadOfOpenedReview } from "@/v2/behaviors/pull-inbox";
@@ -40,6 +41,7 @@ import { useThreads } from "@/web/data/threads";
  * the left sidebar, the workspace bar, and the active thread's workspace.
  */
 export default function MedV2App() {
+  const [positions] = useState<ReadingPositions>(() => new Map());
   const [drafts] = useState(() => new Map<string, TokenInputState>());
   const { theme, toggleTheme } = useThemeMode();
   const [leftSidebarOpen, setLeftSidebarOpen] = useState(true);
@@ -254,6 +256,12 @@ export default function MedV2App() {
           setRightSidebarOpen(true);
           setRightPanel(panel);
         },
+        classicPath:
+          mainMode.kind === "page" && mainMode.page === "sources"
+            ? "/sources"
+            : mainMode.kind === "thread" && activeThread
+              ? "/review/" + encodeURIComponent(activeThread.id)
+              : "/",
         onOpenArchived: () => openPage("archived"),
         onOpenSources: () => openPage("sources"),
         onNewThread: () => setNewThreadOpen(true),
@@ -377,6 +385,7 @@ export default function MedV2App() {
         ) : (
           <ThreadWorkspace
             key={activeThread.id}
+            positions={positions}
             drafts={drafts}
             thread={activeThread}
             hidden={mainMode.kind !== "thread"}

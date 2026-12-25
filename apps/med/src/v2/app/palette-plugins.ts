@@ -18,6 +18,7 @@ interface PalettePluginOptions {
   onShowSidebarView: (view: SidebarView) => void;
   onShowPanel: (panel: RightPanel) => void;
   onOpenSources: () => void;
+  classicPath?: string;
   onOpenArchived: () => void;
   onNewThread: () => void;
   onRestart: () => void;
@@ -45,6 +46,7 @@ export function createPalettePlugins({
   onShowSidebarView,
   onShowPanel,
   onOpenSources,
+  classicPath = "/",
   onOpenArchived,
   onNewThread,
   onRestart,
@@ -93,6 +95,16 @@ export function createPalettePlugins({
           title: "Sources",
           keywords: "add repositories vaults folders",
           run: onOpenSources,
+        },
+        {
+          id: "classic",
+          group: "Go to",
+          icon: "repo",
+          title: "Open workspace in Classic",
+          keywords: "git branches vault editor media diffs",
+          run: () => {
+            window.open(classicPath + "?view=classic", "_blank", "noopener");
+          },
         },
         // The panels belong to a thread: with a note or no thread, they do not list.
         ...(threadShown

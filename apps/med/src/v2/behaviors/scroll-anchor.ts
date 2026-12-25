@@ -6,6 +6,22 @@
  * increment `unseenBelow` so a quiet "Jump to latest" pill can appear.
  */
 
+/** Offsets are relative to the viewport, so earlier pages can change height. */
+export type ReadingPosition =
+  | "latest"
+  | { id: string; top: number; block?: string; blockTop?: number };
+export type ReadingPositions = Map<string, ReadingPosition>;
+
+export function rememberPosition(
+  positions: ReadingPositions,
+  thread: string,
+  value: ReadingPosition,
+) {
+  positions.delete(thread);
+  positions.set(thread, value);
+  if (positions.size > 64) positions.delete(positions.keys().next().value!);
+}
+
 export interface ScrollMetrics {
   readonly scrollTop: number;
   readonly scrollHeight: number;

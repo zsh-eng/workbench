@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { sessionSnapshotToStreamStore } from "@/v2/app/daemon-adapter";
+import type { ReadingPositions } from "@/v2/behaviors/scroll-anchor";
 import { Button } from "@/v2/primitives/controls";
 import { SessionThreadView } from "@/v2/primitives/SessionThreadView";
 import { V2Icon } from "@/v2/theme/icons";
@@ -38,6 +39,7 @@ export function SessionAgents({
   seq: number;
   now: number;
 }) {
+  const [positions] = useState<ReadingPositions>(() => new Map());
   const child = useMemo(
     () =>
       active &&
@@ -85,6 +87,7 @@ export function SessionAgents({
       {child && (
         <SessionThreadView
           key={child.threadId}
+          positions={positions}
           height="100%"
           store={child}
           now={now}
