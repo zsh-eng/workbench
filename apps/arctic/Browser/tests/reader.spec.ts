@@ -31,7 +31,7 @@ test("a card without text says so once the text records are here", async ({
   await phone(context.request).push([...floe.records, ...tundra.records]);
   await addText(context.request, floe, paragraphs(12));
 
-  await page.goto("/");
+  await page.goto("/library");
   const card = (title: string) =>
     page.locator(".card", {
       has: page.locator(TITLE, { hasText: title }),
@@ -42,6 +42,60 @@ test("a card without text says so once the text records are here", async ({
   ).toContainText("1 min");
   await expect(card("The tundra in winter").locator(".no-text")).toBeVisible();
   await expect(card("A floe at dawn").locator(".no-text")).toHaveCount(0);
+});
+
+test("standalone images reach phone edges while captions keep the text inset", async ({
+  page,
+  context,
+}) => {
+  const story = article("https://example.com/ridge", {
+    title: "Beyond the ridge",
+    image: "https://images.example/photos/mountain.jpg",
+  });
+  await phone(context.request).push(story.records);
+  await addText(
+    context.request,
+    story,
+    paragraphs(2) +
+      '<figure><picture><img src="https://images.example/photos/snow.jpg"></picture><figcaption>Looking west.</figcaption></figure>' +
+      '<p><img src="https://images.example/photos/lake.jpg"></p>' +
+      '<p>Key <img width="20" src="https://images.example/photos/key.jpg"></p>' +
+      paragraphs(10),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/library");
+  await expect(page.locator(".card[data-copy]")).toHaveCount(1);
+  await page.locator(TITLE, { hasText: "Beyond the ridge" }).click();
+  const picture = page.locator(".prose figure img");
+  const caption = page.locator(".prose figcaption");
+  const checkPhone = async (width: number, count: number) => {
+    const images = page.locator(".hero img, .prose [data-figure] img");
+    await expect(images).toHaveCount(count);
+    for (const image of await images.all()) {
+      await expect(image).toHaveCSS("width", width + "px");
+      await expect(image).toHaveCSS("border-radius", "0px");
+      expect((await image.boundingBox())!.x).toBe(0);
+    }
+    const text = (await page.locator(".prose p").first().boundingBox())!;
+    expect(text.x).toBeGreaterThan(0);
+    expect((await caption.boundingBox())!.x).toBe(text.x);
+    await expect(page.locator('.prose img[width="20"]')).toHaveCSS(
+      "width",
+      "20px",
+    );
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+  };
+  await checkPhone(390, 3);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect
+    .poll(async () => (await picture.boundingBox())!.width)
+    .toBeGreaterThan((await caption.boundingBox())!.width);
+  await page.goto("/shelf");
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.locator(".shelf-row .shelf-link").first().click();
+  await checkPhone(320, 2);
 });
 
 test("shows the cover image once when the text starts with it", async ({
@@ -69,7 +123,7 @@ test("shows the cover image once when the text starts with it", async ({
     `<p><img src="https://images.example/photos/reindeer.jpg"></p>${paragraphs(12)}`,
   );
 
-  await page.goto("/");
+  await page.goto("/library");
   // The cards show reading times once the text records arrive.
   await expect(page.locator(".card[data-copy]")).toHaveCount(2);
   const prose = page.locator(".prose");
@@ -106,7 +160,10 @@ test("shows the cover image once when the text starts with it", async ({
   await expect(page.locator(".hero img")).toHaveCount(1);
   await expect(prose.locator("img")).toHaveCount(1);
   await page.getByRole("button", { name: "Enlarge cover" }).press("Enter");
-  await expect(viewer.locator("img")).toHaveAttribute("src", /tundra/);
+  await expect(viewer.locator("[data-current] img")).toHaveAttribute(
+    "src",
+    /tundra/,
+  );
   await viewer.getByRole("button", { name: "Close", exact: true }).click();
 });
 
@@ -155,7 +212,7 @@ test("shows article published date, hides profile-pic covers, and cleans Beehiiv
     published: "2026-12-17",
   });
 
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(2);
 
   await page.locator(TITLE, { hasText: "Nathan Fielder" }).click();
@@ -187,7 +244,7 @@ test("counts reading time as the phone does and syncs it in the phone's format",
   await phone(context.request).push(ice.records);
   await addText(context.request, ice, paragraphs(40));
   await page.clock.install();
-  await page.goto("/");
+  await page.goto("/library");
   await page.locator(TITLE, { hasText: "sea ice" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 40.");
   // Read offline: a jump of the clock would time out a sync in flight. The
@@ -201,7 +258,8 @@ test("counts reading time as the phone does and syncs it in the phone's format",
   await act();
   await page.clock.runFor(50_000);
   await act();
-  await page.clock.runFor(240_000);
+  // Stay beyond the 3 min idle cutoff but under the server’s 5 min clock skew limit.
+  await page.clock.runFor(200_000);
   await act();
   await page.clock.runFor(20_000);
   await act();
@@ -252,7 +310,7 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   });
   await phone(context.request).push(floe.records);
   await addText(context.request, floe, paragraphs(12));
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(1);
   await page.locator(TITLE, { hasText: "Notes on a floe" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
@@ -355,12 +413,10 @@ test("highlights and notes passages in the phone's format, and shows the phone's
 
   // The Highlights page opens a passage in its article.
   await page.goto("/highlights");
-  await expect(page.locator(".highlight-list h2")).toHaveText([
+  await expect(page.locator(".notebook-source h3")).toHaveText([
     "Notes on a floe",
   ]);
-  await page
-    .locator(".highlight-list blockquote", { hasText: "Paragraph 7." })
-    .click();
+  await page.locator(".shelf-quote", { hasText: "Paragraph 7." }).click();
   // The passage gone to deepens.
   await eventually(() =>
     page.evaluate(
@@ -387,6 +443,46 @@ test("highlights and notes passages in the phone's format, and shows the phone's
   await eventually(async () => await strokeOf("rose")).toBe(null);
 });
 
+test("reading down hides the desktop header and phone toolbar until a short upward scroll or the end", async ({
+  page,
+  context,
+}) => {
+  const item = article("https://example.com/scroll", { title: "The crossing" });
+  await phone(context.request).push(item.records);
+  await addText(context.request, item, paragraphs(80));
+  await page.goto("/library");
+  await page.locator(TITLE, { hasText: "The crossing" }).click();
+  await page.locator(".prose p").last().waitFor();
+  for (const [width, selector] of [
+    [1280, ".reader-bar"],
+    [390, ".dock"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 820 });
+    const bar = page.locator(selector);
+    await expect(bar).toHaveCSS("opacity", "1");
+    await page.evaluate(() => scrollTo(0, 400));
+    await expect(bar).toHaveCSS("opacity", "0");
+    await expect(bar).toHaveCSS("pointer-events", "none");
+    await page.evaluate(() => scrollBy(0, -4));
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        ),
+    );
+    await expect(bar).toHaveAttribute("data-hidden", "");
+    await page.evaluate(() => scrollBy(0, -12));
+    await expect(bar).toHaveCSS("opacity", "1");
+    await page.evaluate(() => scrollBy(0, 50));
+    await expect(bar).toHaveCSS("opacity", "0");
+    await page.evaluate(() =>
+      scrollTo(0, document.documentElement.scrollHeight),
+    );
+    await expect(bar).toHaveCSS("opacity", "1");
+    await page.evaluate(() => scrollTo(0, 0));
+  }
+});
+
 test("a long read opens as a feature, under its site's name, with an initial, an end mark and its footnotes beside the text", async ({
   page,
   context,
@@ -403,10 +499,10 @@ test("a long read opens as a feature, under its site's name, with an initial, an
   await addText(
     context.request,
     floe,
-    `${opening}${paragraphs(100)}${marked}${notes}`,
+    `${opening}${paragraphs(100)}<figure><img width="1200" height="630" src="https://images.example/photos/sea.jpg"></figure>${marked}${notes}`,
   );
 
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".row-host")).toHaveText("Example");
   await page.locator(TITLE, { hasText: "The long floe" }).click();
   await expect(page.locator(".article")).toHaveAttribute(
@@ -453,6 +549,8 @@ test("a long read opens as a feature, under its site's name, with an initial, an
     Math.abs(layout.left - (layout.viewport - layout.right)),
   ).toBeLessThanOrEqual(2);
   expect(layout.marginRight).toBeLessThanOrEqual(layout.viewport);
+  const photo = (await page.locator(".prose figure img").boundingBox())!;
+  expect(photo.x + photo.width).toBeLessThanOrEqual(layout.right);
   expect(layout.boxShadow).toBe("none");
   expect(["rgba(0, 0, 0, 0)", layout.bodyBg]).toContain(layout.articleBg);
 
@@ -552,7 +650,7 @@ test("phone highlighting island and full-screen Stream Notebook flow", async ({
   });
   await phone(context.request).push(floe.records);
   await addText(context.request, floe, paragraphs(12));
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(1);
   await page.locator(TITLE, { hasText: "Mobile Arctic Stream" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.");
@@ -746,6 +844,55 @@ test("phone highlighting island and full-screen Stream Notebook flow", async ({
   await expect(notebook).toHaveCount(0);
 });
 
+test("switching highlights on a phone keeps the previous draft with its passage", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const floe = article("https://example.com/quick-notes", {
+    title: "Quick notes",
+  });
+  await phone(context.request).push(floe.records);
+  await addText(context.request, floe, paragraphs(12));
+  await page.goto("/library");
+  await page.locator(TITLE, { hasText: "Quick notes" }).click();
+  const island = page.locator(".arctic-island");
+  const first = page.locator(".prose p").nth(1);
+  await first.evaluate((p) => p.scrollIntoView({ block: "center" }));
+  for (const [i, colour] of ["sage", "rose"].entries()) {
+    await first.evaluate((p, i) => {
+      const range = document.createRange();
+      range.setStart(p.firstChild!, i * 13);
+      range.setEnd(p.firstChild!, i * 13 + 11);
+      getSelection()!.removeAllRanges();
+      getSelection()!.addRange(range);
+    }, i);
+    await island.getByRole("button", { name: "Highlight " + colour }).click();
+    await expect(island).toBeHidden();
+  }
+  const pick = async (colour: string) => {
+    const box = await page
+      .locator('.passage-ink .arctic-ink[style*="--hl-ink-' + colour + '"]')
+      .first()
+      .evaluate((el) => {
+        const rect = el.parentElement!.getBoundingClientRect();
+        return { x: rect.left + 8, y: rect.top + rect.height / 2 };
+      });
+    await page.mouse.click(box.x, box.y);
+  };
+  await pick("sage");
+  await island.getByRole("button", { name: "Note", exact: true }).click();
+  await island.getByRole("textbox").fill("A draft on sage");
+  await pick("rose");
+  await expect(
+    island.getByRole("button", { name: "Note", exact: true }),
+  ).toBeVisible();
+  await pick("sage");
+  await expect(island.getByRole("region", { name: "Note" })).toContainText(
+    "A draft on sage",
+  );
+});
+
 test("resumes by paragraph across devices and queues a changed position offline", async ({
   page,
   context,
@@ -766,7 +913,7 @@ test("resumes by paragraph across devices and queues a changed position offline"
     }),
   });
   await reading.push([checkpoint(16)]);
-  await page.goto("/");
+  await page.goto("/library");
   const open = async () => {
     await page.locator(TITLE, { hasText: "Across the ice" }).click();
     await expect(page.locator(".prose p")).toHaveCount(40);
@@ -827,7 +974,7 @@ test("stepping to the next article flushes a recent scroll before resetting the 
   await phone(context.request).push([...first.records, ...next.records]);
   for (const item of [first, next])
     await addText(context.request, item, paragraphs(40));
-  await page.goto("/");
+  await page.goto("/library");
   await page.locator(TITLE, { hasText: "First ice" }).click();
   const place = page.locator(".prose p").nth(17);
   await place.waitFor();

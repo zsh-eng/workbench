@@ -194,6 +194,39 @@ export class RecordStorage implements SyncStorage<readonly SyncRecord[]> {
     });
   }
 
+  /** Commit both namespaces together. Acquire local queues in library → reading order. */
+  editWithReading(
+    key: string,
+    fields: Fields,
+    reading: RecordStorage,
+    changes: Write[],
+  ) {
+    if (
+      this.ns !== "arctic" ||
+      reading.ns !== "arctic-reading" ||
+      this.db !== reading.db
+    )
+      throw new Error("Invalid Arctic shelf stores");
+    return this.serial(() =>
+      reading.serial(async () => {
+        const [item, items] = await transact(
+          this.db,
+          ["records", "outbox"],
+          "readwrite",
+          (tx) =>
+            Promise.all([
+              this.putEdit(tx, key, fields),
+              reading.putWrites(tx, changes),
+            ]),
+        );
+        this.projectRows([item]);
+        reading.projectRows(items);
+        this.notify([item]);
+        reading.notify(items);
+      }),
+    );
+  }
+
   private async putEdit(
     tx: IDBTransaction,
     key: string,

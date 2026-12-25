@@ -14,6 +14,7 @@ export type Settings = {
   spacing: "tight" | "normal" | "loose";
   width: "narrow" | "normal" | "wide";
   align: "left" | "justify";
+  autoHide: boolean;
   layout: "cards" | "list" | "magazine";
   /** Download every saved text after each sync. */
   offline: boolean;
@@ -29,6 +30,7 @@ const DEFAULT_SETTINGS: Settings = {
   spacing: "normal",
   width: "normal",
   align: "left",
+  autoHide: true,
   // A phone shows more of the library as a list; a tablet, such as an
   // iPad, shows each link's picture (docs/MAGAZINE.md). The shared size
   // classes decide (@workbench/elements/size-class).

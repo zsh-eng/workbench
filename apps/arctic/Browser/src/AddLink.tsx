@@ -1,5 +1,5 @@
 import { Popover } from "@base-ui/react/popover";
-import { ArrowUp, Link2, Plus } from "lucide-react";
+import { ArrowUp, Clipboard, Link2, Plus, X } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -35,10 +35,14 @@ export function isFresh(id: string) {
 }
 
 /**
- * Saves a link and says so, with Undo. A new link goes to the top of Saved;
+ * Saves a link and says so, with Undo. A new link goes to the top of Inbox;
  * one already there is pointed out instead.
  */
-export async function addLink(session: Session, input: string, show: () => void) {
+export async function addLink(
+  session: Session,
+  input: string,
+  show: () => void,
+) {
   const known = projected(session);
   // The card renders as the records are written, so it is marked first.
   // With view transitions, the list motion brings it in instead.
@@ -52,7 +56,9 @@ export async function addLink(session: Session, input: string, show: () => void)
   show();
   if (result.kind === "already") {
     fresh = "";
-    showToast("Already in Saved");
+    showToast(known.find((article) => article.id === result.id)?.archived
+      ? "Already in Archive"
+      : "Already in Inbox");
     return result;
   }
   const before = known.find((article) => article.id === result.id);
@@ -85,7 +91,7 @@ async function undo(session: Session, id: string, before?: Article) {
 }
 
 /** Pasting a link anywhere outside a field saves it. */
-export function usePasteToSave() {
+export function usePasteToSave(onShow?: () => void) {
   const session = useSession();
   const show = useShow();
   const onPaste = useEffectEvent((event: ClipboardEvent) => {
@@ -95,7 +101,7 @@ export function usePasteToSave() {
     // Only a whole address, so pasted prose is never saved by accident.
     if (!/^https?:\/\/\S+$/i.test(text.trim()) || !canonicalURL(text)) return;
     event.preventDefault();
-    void addLink(session, text, show).catch(reportError);
+    void addLink(session, text, onShow ?? show).catch(reportError);
   });
   useEffect(() => {
     const listener = (event: ClipboardEvent) => onPaste(event);
@@ -104,12 +110,12 @@ export function usePasteToSave() {
   }, []);
 }
 
-/** Shows Saved, where a saved link appears first. */
+/** Shows Inbox, where a saved link appears first. */
 export function useShow() {
   const navigate = useNavigate();
   return () => {
-    if (location.pathname !== "/" || location.search)
-      navigate("/", { state: { from: location.pathname, showAll: true } });
+    if (location.pathname !== "/library" || location.search)
+      navigate("/library", { state: { from: location.pathname, showAll: true } });
     else window.scrollTo({ top: 0, behavior: "smooth" });
   };
 }
@@ -156,7 +162,7 @@ export function AddLinkButton() {
  * A link being typed, and saving it: one for the popover, one for the dock.
  * A link closes its field first, so the list moves with nothing over it.
  */
-function useLinkField(onSaved: () => void) {
+function useLinkField(onSaved: () => void, onShow?: () => void) {
   const session = useSession();
   const show = useShow();
   const input = useRef<HTMLInputElement>(null);
@@ -171,7 +177,7 @@ function useLinkField(onSaved: () => void) {
     }
     setValue("");
     onSaved();
-    await addLink(session, text, show).catch(reportError);
+    await addLink(session, text, onShow ?? show).catch(reportError);
   };
   return {
     input,
@@ -240,31 +246,140 @@ function LinkForm({ onDone }: { onDone: () => void }) {
   );
 }
 
-/**
- * A phone's bottom bar, which saves links the way Safari edits its address:
- * + turns the search capsule into a link field above the keyboard, and the
- * + turns to × to put it back. The list stays in view under a light scrim,
- * and a tap on it cancels. An empty field offers Paste; a typed one, Save.
- */
+// Only read the clipboard inside a tap. An OS permission prompt can outlive
+// the screen, or the user can start typing while the read is pending.
+function useQuickPaste(
+  submit: (text: string) => Promise<void>,
+  manual: () => void,
+) {
+  const generation = useRef(0);
+  const [waiting, setWaiting] = useState(false);
+  const available = !!navigator.clipboard?.readText;
+  function invalidate() {
+    generation.current++;
+  }
+  useLayoutEffect(() => {
+    setWaiting(false);
+    return invalidate;
+  }, []);
+  function cancel() {
+    invalidate();
+    setWaiting(false);
+  }
+  async function paste() {
+    if (!available) return manual();
+    if (waiting) return;
+    const request = ++generation.current;
+    setWaiting(true);
+    let text = "";
+    try {
+      text = (await navigator.clipboard.readText()).trim();
+    } catch {
+      // A denied read leaves the ordinary URL field available.
+    }
+    if (request !== generation.current) return;
+    if (!canonicalURL(text)) {
+      cancel();
+      manual();
+      return;
+    }
+    try {
+      await submit(text);
+    } finally {
+      if (request === generation.current) setWaiting(false);
+    }
+  }
+  return { available, waiting, paste, cancel };
+}
+
+/** Stay on the reading shelf when a link arrives. */
+export function ShelfPaste({ onShow }: { onShow: () => void }) {
+  const [editing, edit] = useState(false);
+  const link = useLinkField(close, onShow);
+  usePasteToSave(onShow);
+  function close() {
+    edit(false);
+    link.reset();
+  }
+  const quick = useQuickPaste(link.submit, () => {
+    flushSync(() => edit(true));
+    link.input.current?.focus({ preventScroll: true });
+  });
+  if (!editing)
+    return (
+      <button
+        type="button"
+        className="quick-paste"
+        disabled={quick.waiting}
+        aria-busy={quick.waiting}
+        onClick={quick.paste}
+      >
+        {quick.available ? (
+          <>
+            <Clipboard size={16} />
+            Paste
+          </>
+        ) : (
+          <>
+            <Plus size={16} />
+            Add link
+          </>
+        )}
+      </button>
+    );
+  return (
+    <form
+      className="shelf-url"
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void link.submit(link.value);
+      }}
+    >
+      <input
+        ref={link.input}
+        {...URL_FIELD}
+        aria-label="Link"
+        enterKeyHint="go"
+        value={link.value}
+        onChange={(event) => link.change(event.target.value)}
+        aria-invalid={!!link.error}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") close();
+        }}
+      />
+      <button type="submit" disabled={!link.value.trim()}>
+        Save
+      </button>
+      <button type="button" aria-label="Cancel" onClick={close}>
+        <X size={18} />
+      </button>
+      {link.error && <span role="alert">{link.error}</span>}
+    </form>
+  );
+}
+
+/** Paste directly from the dock, or use + to type a link. */
 export function LinkDock({ children }: { children: ReactNode }) {
   const [adding, setAdding] = useState(false);
   const dock = useRef<HTMLDivElement>(null);
   const add = useRef<HTMLButtonElement>(null);
-  const link = useLinkField(() => close());
+  const link = useLinkField(() => {
+    if (adding) close();
+  });
   const { input } = link;
-  const canPaste = !!navigator.clipboard?.readText;
-  // A close drops a Paste that still waits for the clipboard.
-  const closes = useRef(0);
+  const quick = useQuickPaste(link.submit, open);
   useAboveKeyboard(dock, adding);
 
-  const open = () => {
+  function open() {
+    quick.cancel();
     // Render the field and focus it in this tap, so the phone opens its
     // keyboard. Without preventScroll the page would scroll to the field.
     flushSync(() => setAdding(true));
     input.current?.focus({ preventScroll: true });
-  };
+  }
   function close() {
-    closes.current++;
+    quick.cancel();
     input.current?.blur();
     setAdding(false);
     link.reset();
@@ -302,6 +417,17 @@ export function LinkDock({ children }: { children: ReactNode }) {
           <div className="dock-slot">
             <div className="dock-search" inert={adding}>
               {children}
+              {!adding && quick.available && (
+                <button
+                  type="button"
+                  className="dock-paste"
+                  disabled={quick.waiting}
+                  aria-busy={quick.waiting}
+                  onClick={quick.paste}
+                >
+                  Paste
+                </button>
+              )}
             </div>
             <form
               className="dock-link"
@@ -320,7 +446,10 @@ export function LinkDock({ children }: { children: ReactNode }) {
                 enterKeyHint="go"
                 value={link.value}
                 aria-invalid={link.error ? true : undefined}
-                onChange={(event) => link.change(event.target.value)}
+                onChange={(event) => {
+                  quick.cancel();
+                  link.change(event.target.value);
+                }}
                 onKeyDown={(event) => {
                   if (event.key !== "Escape") return;
                   close();
@@ -341,24 +470,14 @@ export function LinkDock({ children }: { children: ReactNode }) {
                   <ArrowUp size={18} />
                 </button>
               ) : (
-                canPaste && (
+                adding &&
+                quick.available && (
                   <button
                     type="button"
                     className="dock-paste"
                     onMouseDown={keepFocus}
-                    onClick={() => {
-                      const asked = closes.current;
-                      navigator.clipboard.readText().then(
-                        (text) => {
-                          // Cancelled while the clipboard was read.
-                          if (closes.current !== asked) return;
-                          link.change(text.trim());
-                          void link.submit(text);
-                        },
-                        // Paste declined: the field stays for typing.
-                        () => input.current?.focus(),
-                      );
-                    }}
+                    disabled={quick.waiting}
+                    onClick={quick.paste}
                   >
                     Paste
                   </button>

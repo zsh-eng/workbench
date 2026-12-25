@@ -18,7 +18,6 @@ import {
   paragraphs,
   phone,
   signUp,
-  TITLE,
 } from "./phone";
 
 // The production project: the opening policy (../../OPENING.md). This server
@@ -109,7 +108,7 @@ test("Arctic opens from what is stored while every request stays open", async ({
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(async () => !!(await caches.match("/")));
   for (const title of ["A floe", "The tundra"]) {
-    await page.locator(TITLE, { hasText: title }).click();
+    await page.locator(".shelf-link strong", { hasText: title }).click();
     await expect(page.locator(".prose")).toContainText("Paragraph 12.");
     await page.goBack();
   }
@@ -121,7 +120,7 @@ test("Arctic opens from what is stored while every request stays open", async ({
 
   const started = Date.now();
   await page.goto(origin, { waitUntil: "commit", timeout: 3000 });
-  await expect(page.locator(TITLE).first()).toBeVisible({
+  await expect(page.locator(".shelf-link strong").first()).toBeVisible({
     timeout: 3000,
   });
   expect(Date.now() - started).toBeLessThan(3000);
@@ -130,26 +129,31 @@ test("Arctic opens from what is stored while every request stays open", async ({
   await eventually(() => held.length).toBeGreaterThan(0);
 
   // First use: stored text, and an edit that waits for no one.
-  await page.locator(TITLE, { hasText: "The tundra" }).click();
+  await page.locator(".shelf-link strong", { hasText: "The tundra" }).click();
   await expect(page.locator(".prose")).toContainText("Paragraph 12.", {
     timeout: 3000,
   });
-  await page.getByRole("button", { name: "Done", exact: true }).click();
-  // Done archives it; the last in its run goes back to the library, which
-  // no longer has it.
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  // Finish returns to the shelf and removes the article from Saved.
   await expect(page).toHaveURL(`${origin}/`);
-  await expect(page.locator(".toast")).toContainText("Archived");
-  await expect(page.locator(TITLE, { hasText: "The tundra" })).toBeHidden();
+  await expect(page.locator(".shelf-feedback")).toContainText("Finished");
+  await expect(
+    page.locator(".shelf-link strong", { hasText: "The tundra" }),
+  ).toBeHidden();
 
   // An open that comes back later finds the same library, and the edit.
   await page.goto(origin, { waitUntil: "commit", timeout: 3000 });
-  await expect(page.locator(TITLE, { hasText: "A floe at dawn" })).toBeVisible({
+  await expect(
+    page.locator(".shelf-link strong", { hasText: "A floe at dawn" }),
+  ).toBeVisible({
     timeout: 3000,
   });
-  await expect(page.locator(TITLE, { hasText: "The tundra" })).toBeHidden();
+  await expect(
+    page.locator(".shelf-link strong", { hasText: "The tundra" }),
+  ).toBeHidden();
 
   // A text that is not stored has a limit, then a way forward.
-  await page.locator(TITLE, { hasText: "A fjord" }).click();
+  await page.locator(".shelf-link strong", { hasText: "A fjord" }).click();
   const retry = page.getByRole("button", { name: "Try again" });
   await expect(retry).toBeVisible({ timeout: 20_000 });
   await context.unrouteAll({ behavior: "ignoreErrors" });

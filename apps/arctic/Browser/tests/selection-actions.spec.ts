@@ -26,7 +26,7 @@ test("adjusted selection acts on the new passage for highlight, copy, note, and 
     ].join(""),
   );
 
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card[data-copy]")).toHaveCount(1);
   await page
     .locator(TITLE, { hasText: "Adjusted selection and quotes" })
@@ -165,4 +165,52 @@ test("adjusted selection acts on the new passage for highlight, copy, note, and 
   await expect(island.locator(".arctic-island-quote-text")).toHaveText(
     adjustedNote,
   );
+});
+
+test("a missing touch release never blocks later highlights on the shelf", async ({
+  page,
+  context,
+}) => {
+  const post = article("https://example.org/the-garden", {
+    title: "The garden",
+  });
+  await phone(context.request).push(post.records);
+  const lines = [
+    "Gardeners save the first seeds.",
+    "Autumn comes early in the valley.",
+    "Frost collects on the leaves.",
+  ];
+  await addText(
+    context.request,
+    post,
+    lines.map((line) => "<p>" + line + "</p>").join(""),
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?article=" + post.id);
+  const text = page.locator(".study-sheet .prose p");
+  const bar = page.locator(".arctic-island");
+  for (const [i, colour] of ["sage", "rose", "blue"].entries()) {
+    const p = text.nth(i);
+    // A native text selection can take over a touch. Its pointerup and
+    // pointercancel are deliberately absent. Subsequent touches have new ids.
+    if (i === 1)
+      await p.dispatchEvent("pointerdown", {
+        pointerType: "touch",
+        isPrimary: true,
+        pointerId: 17,
+        buttons: 1,
+      });
+    await p.evaluate((el) => {
+      const selection = getSelection()!;
+      selection.selectAllChildren(el);
+    });
+    await expect(bar).toBeVisible({ timeout: 1800 });
+    await bar.getByRole("button", { name: "Highlight " + colour }).click();
+    await expect(bar).toBeHidden();
+  }
+  await eventually(async () =>
+    [...(await phone(context.request, "arctic-annotations").records()).values()]
+      .map((record) => JSON.parse(record.value).quote.exact)
+      .sort(),
+  ).toEqual([...lines].sort());
 });

@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  ListOrdered,
   Clock,
   FileText,
   Highlighter,
@@ -81,7 +82,7 @@ export function Palette() {
   const navigate = useNavigate();
   // ⌘K anywhere. G then 1 to 4 goes to a folder.
   useEffect(() => {
-    let go = 0;
+    let go: number | undefined;
     const key = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -95,11 +96,11 @@ export function Palette() {
         return;
       }
       const folder = folders[Number(event.key) - 1];
-      if (folder && event.timeStamp - go < 1200) {
+      if (folder && go !== undefined && event.timeStamp - go < 1200) {
         event.preventDefault();
         navigate(folder.path);
       }
-      go = 0;
+      go = undefined;
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -136,6 +137,12 @@ function PalettePanel() {
         label: "Go to Highlights",
         icon: <Highlighter size={15} />,
         run: () => navigate("/highlights"),
+      },
+      {
+        id: "shelf",
+        label: "Go to Reading shelf",
+        icon: <ListOrdered size={15} />,
+        run: () => navigate("/shelf"),
       },
       {
         id: "reading",

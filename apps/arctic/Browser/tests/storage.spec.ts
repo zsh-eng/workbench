@@ -80,7 +80,7 @@ test("a copy that a longer one replaced leaves this browser", async ({
   await addText(context.request, floe, first);
   await addText(context.request, tundra, kept);
 
-  await page.goto("/");
+  await page.goto("/library");
   const prose = page.locator(".prose");
   for (const title of ["A floe at dawn", "The tundra in winter"]) {
     await page.locator(TITLE, { hasText: title }).click();

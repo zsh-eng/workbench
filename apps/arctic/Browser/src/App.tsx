@@ -22,7 +22,6 @@ import { ReadingDesk } from "./Desk";
 import { Library } from "./Library";
 import { Palette } from "./Palette";
 import { Reader } from "./Reader";
-import { HighlightsPage } from "./HighlightsPage";
 import { ReadingPage } from "./ReadingPage";
 import { SettingsPage } from "./SettingsPage";
 import { SessionContext, articles } from "./state";
@@ -93,7 +92,12 @@ const router = createBrowserRouter([
     element: <Root />,
     children: [
       // Root renders the library for these routes; see KeptLibrary.
-      { index: true, element: null, handle: { folder: "saved" } },
+      {
+        index: true,
+        hydrateFallbackElement: <></>,
+        lazy: () => import("./typography/LibraryStudy"),
+      },
+      { path: "library", element: null, handle: { folder: "saved" } },
       { path: "favourites", element: null, handle: { folder: "favourites" } },
       { path: "archive", element: null, handle: { folder: "archive" } },
       { path: "history", element: null, handle: { folder: "history" } },
@@ -106,7 +110,24 @@ const router = createBrowserRouter([
       { path: "copies", element: <Copies /> },
       { path: "settings", element: <SettingsPage /> },
       { path: "reading", element: <ReadingPage /> },
-      { path: "highlights", element: <HighlightsPage /> },
+      {
+        path: "shelf",
+        hydrateFallbackElement: <></>,
+        lazy: () => import("./typography/LibraryStudy"),
+      },
+      ...(import.meta.env.DEV
+        ? [
+            {
+              path: "typography",
+              hydrateFallbackElement: <></>,
+              lazy: () => import("./typography/LibraryStudy"),
+            },
+          ]
+        : []),
+      {
+        path: "highlights",
+        element: <Navigate replace to="/shelf?view=highlights" />,
+      },
       { path: "*", element: <Navigate to="/" replace /> },
     ],
   },

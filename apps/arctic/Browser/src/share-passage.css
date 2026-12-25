@@ -1,0 +1,277 @@
+body:has(.share-passage[open]) {
+  overflow: hidden;
+}
+dialog.share-passage {
+  --sheet-inset: 16px;
+  --control-radius: 14px;
+  width: min(448px, 100% - 24px);
+  max-width: none;
+  max-height: calc(100dvh - 44px - env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+  background: var(--raised, var(--bg));
+  color: var(--fg);
+  border: none;
+  padding: 0;
+  border-radius: calc(var(--sheet-inset) + var(--control-radius));
+  box-shadow:
+    0 10px 60px #0002,
+    0 0 0 1px var(--rule);
+  font: 450 14px/1.3 var(--ui);
+}
+.share-passage::backdrop {
+  background: rgb(12 11 9/0.28);
+}
+.share-passage > div {
+  padding: 0 var(--sheet-inset) var(--sheet-inset);
+}
+.share-passage button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  border-radius: var(--control-radius);
+  cursor: pointer;
+}
+.share-passage button:active {
+  opacity: 0.72;
+}
+.share-passage button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.passage-title {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 60px;
+}
+.passage-title h2 {
+  font: 560 16px/1.2 var(--ui);
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+.passage-title button {
+  position: absolute;
+  right: -8px;
+  width: 44px;
+  color: var(--fg-2);
+}
+.passage-paper {
+  width: 100%;
+  max-height: 50dvh;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.passage-layout {
+  position: relative;
+  background: white;
+}
+.passage-backgrounds {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto hidden;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.passage-paper::-webkit-scrollbar,
+.passage-backgrounds::-webkit-scrollbar {
+  display: none;
+}
+.passage-backgrounds canvas {
+  flex: 0 0 100%;
+  min-width: 0;
+  height: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.passage-card {
+  position: relative;
+  pointer-events: none;
+}
+.passage-card[data-framed] {
+  filter: drop-shadow(0 5px 9px #150f3442);
+}
+.passage-card canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.passage-fallback {
+  padding: 18px;
+  max-height: 45dvh;
+  overflow: auto;
+  background: white;
+  border-radius: var(--control-radius);
+  color: #201f1c;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.passage-dots {
+  display: flex;
+  justify-content: center;
+}
+.passage-dots button {
+  width: 25px;
+  min-height: 38px;
+  padding: 0;
+}
+.passage-dots button::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.23;
+}
+.passage-dots button[aria-pressed="true"]::before {
+  opacity: 1;
+  transform: scale(1.13);
+}
+.passage-length {
+  --inset: 3px;
+  --radius: 11px;
+  display: flex;
+  position: relative;
+  background: var(--fill);
+  border-radius: var(--radius);
+  border: var(--inset) solid transparent;
+}
+.passage-length i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--raised);
+  border-radius: calc(var(--radius) - var(--inset));
+  box-shadow: 0 1px 4px #0001;
+}
+.passage-length button {
+  border-radius: calc(var(--radius) - var(--inset));
+  flex: 1;
+  position: relative;
+  min-height: 36px;
+  font-size: 13px;
+}
+.passage-length button[aria-pressed="true"] {
+  font-weight: 580;
+}
+.passage-send {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 16px;
+}
+.passage-dots + .passage-send {
+  margin-top: 0;
+}
+.passage-send button {
+  background: var(--fill);
+  font-weight: 530;
+  padding: 0;
+}
+.passage-send button:last-child {
+  background: var(--fg);
+  color: var(--bg);
+}
+.passage-send button:disabled:not([aria-busy="true"]) {
+  opacity: 0.5;
+}
+.share-passage [role="status"]:not(:empty) {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--fg-2);
+  text-align: center;
+}
+@media (width<540px) {
+  dialog.share-passage {
+    margin: auto auto max(12px, env(safe-area-inset-bottom));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .share-passage[open] {
+    animation: share-in 0.19s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .share-passage[open][data-exit] {
+    animation: share-out 0.12s ease-in both;
+  }
+  .passage-length i {
+    transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.25, 1.08);
+  }
+  .passage-dots button::before {
+    transition:
+      opacity 0.14s,
+      transform 0.16s;
+  }
+  .share-passage[open]::backdrop {
+    animation: ink-in 0.15s ease-out;
+  }
+  .share-passage[data-exit]::backdrop {
+    animation: shade-out 0.12s ease-in both;
+  }
+  @keyframes shade-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes share-out {
+    to {
+      opacity: 0;
+      transform: translateY(14px) scale(0.99);
+    }
+  }
+  .passage-card {
+    transition: filter 0.12s ease-out;
+  }
+  .passage-paper {
+    transition: aspect-ratio 0.22s cubic-bezier(0.22, 0.85, 0.22, 1);
+  }
+  @keyframes share-in {
+    from {
+      transform: translateY(18px) scale(0.985);
+      opacity: 0;
+    }
+  }
+  @keyframes ink-in {
+    from {
+      opacity: 0.4;
+    }
+  }
+}
+
+.arctic-island-tools:has([aria-label="Share passage"]) {
+  gap: 2px;
+  padding-inline: 7px;
+}
+.arctic-island-tools:has([aria-label="Share passage"]) .arctic-island-note-btn {
+  padding: 0;
+  width: 38px;
+  justify-content: center;
+  background: none;
+}
+.arctic-island-tools:has([aria-label="Share passage"])
+  .arctic-island-note-btn
+  span {
+  display: none;
+}
+@media (width<400px) {
+  .arctic-island-tools:has([aria-label="Share passage"]) .colours {
+    --pen-swatch-target: clamp(31px, 9.6vw, 38px);
+    gap: 0;
+  }
+  .arctic-island-tools:has([aria-label="Share passage"]) button:not(.colour),
+  .arctic-island-note-foot .icon-button {
+    width: clamp(32px, 10vw, 40px);
+    padding: 0;
+  }
+  .arctic-island-tools .passage-rule {
+    margin-inline: 3px;
+  }
+}

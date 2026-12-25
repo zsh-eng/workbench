@@ -83,7 +83,7 @@ test("In a 500 px window, sheets stay phone sheets, and a swipe down closes each
   page,
 }) => {
   await page.setViewportSize({ width: 500, height: 1024 });
-  await page.goto("/");
+  await page.goto("/library");
   const actions = await open(page, more(page), "Actions for A floe at dawn");
   const box = await measure(actions);
   expect(box.layout).toBe("phone");
@@ -108,7 +108,7 @@ for (const size of [
     page,
   }) => {
     await page.setViewportSize(size);
-    await page.goto("/");
+    await page.goto("/library");
     await more(page).click();
     await expect(page.getByRole("menu")).toBeVisible();
     await expect(page.locator(".detent-sheet-overlay")).toHaveCount(0);
@@ -127,7 +127,7 @@ for (const [width, height, wide] of [
     page,
   }) => {
     await page.setViewportSize({ width, height });
-    await page.goto("/");
+    await page.goto("/library");
     await expect(page.getByText("A floe at dawn")).toBeVisible();
     await expect(page.locator(".masthead")).toHaveCount(wide ? 1 : 0);
   });

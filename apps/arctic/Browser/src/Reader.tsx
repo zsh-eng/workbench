@@ -9,15 +9,8 @@ import {
   MoreHorizontal,
   Star,
 } from "lucide-react";
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MouseEvent,
-} from "react";
-import { useImageLightbox } from "@workbench/elements/lightbox";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useArticleGallery } from "./ArticleGallery";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { formatPublishedDate } from "@workbench/arctic-links";
 import { readingVisits } from "@workbench/activity-time";
@@ -32,8 +25,8 @@ import {
   siteNames,
   type Article,
 } from "./articles";
-import { useTypeset } from "./typeset";
-import { SIZES, getSettings, updateSettings } from "./settings";
+import { followFootnote, useTypeset } from "./typeset";
+import { SIZES, getSettings, updateSettings, useSettings } from "./settings";
 import {
   AppearanceControls,
   ReadingControls,
@@ -49,6 +42,7 @@ import {
 import { articleText, isCover, readyText, type Text } from "./text";
 import { fetchTextNow, useTextFetch } from "./fetch-text";
 import { duration, readingSessions, useReadingClock } from "./reading";
+import { useReadingBar } from "./useReadingBar";
 import { useReadingPosition } from "./position";
 import { NotesPanel, Passages } from "./Passages";
 import { Sheet, useCompact } from "./surface";
@@ -187,21 +181,8 @@ function Page({
       : undefined;
   const feature = isFeature(article);
   const footnotes = useTypeset(prose, html, feature);
-  const lightbox = useImageLightbox();
-  // Saved HTML can include linked pictures. Leave those links intact.
-  useLayoutEffect(() => {
-    for (const image of prose.current?.querySelectorAll("img") ?? []) {
-      if (image.closest("a,button")) continue;
-      image.dataset.lightbox = "";
-      image.tabIndex = 0;
-      image.setAttribute("role", "button");
-      image.setAttribute(
-        "aria-label",
-        image.alt ? "Enlarge " + image.alt : "Enlarge image",
-      );
-    }
-  }, [html]);
-  useReadingPosition(article.id, readable);
+  const lightbox = useArticleGallery(prose, html);
+  useReadingPosition(article.id, readable, { passage: !!reveal });
   useReadingClock(session, article.url, readable);
 
   useEffect(() => {
@@ -403,14 +384,14 @@ function Finish({
             onClick={() => void actions.archive(article)}
           >
             <ArchiveRestore size={17} />
-            Move to Saved
+            Move to Inbox
           </button>
         ) : (
           <button
             type="button"
             className="button primary"
             onClick={() => {
-              void actions.archive(article);
+              void actions.archive(article, "finished");
               onLeave();
             }}
           >
@@ -539,33 +520,6 @@ function titleLength(title: string) {
 }
 
 /**
- * A footnote's mark goes to its note, and the note's ↩ back to the mark,
- * here rather than on the publisher's page: in the margin, the note there
- * answers (Margin.tsx); otherwise the page scrolls to it.
- */
-function followFootnote(event: MouseEvent<HTMLElement>) {
-  const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
-  const hash = link && /#(fn(?:ref)?:[^#]+)$/.exec(link.href)?.[1];
-  if (!link || !hash) return;
-  const target = event.currentTarget.querySelector<HTMLElement>(
-    `[id="${CSS.escape(decodeURIComponent(hash))}"]`,
-  );
-  if (!target) return;
-  event.preventDefault();
-  const note = hash.startsWith("fn:")
-    ? document.querySelector<HTMLElement>(
-        `.sidenote[data-id="${CSS.escape(decodeURIComponent(hash))}"]`,
-      )
-    : null;
-  if (note) {
-    note.dataset.flash = "";
-    setTimeout(() => delete note.dataset.flash, 1400);
-    return;
-  }
-  target.scrollIntoView({ behavior: "smooth", block: "center" });
-}
-
-/**
  * A long read whose title is short enough to centre opens as a magazine
  * feature does: the title centred, with room above and below it.
  */
@@ -644,63 +598,14 @@ function ReaderBar({
   onReveal?: (id: string) => void;
 }) {
   const compact = useCompact();
-  const bar = useRef<HTMLDivElement>(null);
+  const { autoHide } = useSettings();
+  const bar = useReadingBar<HTMLDivElement>(article?.id, compact, autoHide);
   const label = useMemo(() => {
     const path = (from ?? "/").split("?")[0];
     if (path === "/reading") return "Reading";
     if (path === "/highlights") return "Highlights";
     return folders.find((folder) => folder.path === path)?.title ?? "Library";
   }, [from]);
-
-  // The bars step aside while reading down and return on any upward scroll,
-  // and at the end of the article, where its actions are.
-  useEffect(() => {
-    let last = window.scrollY;
-    let frame = 0;
-    let covered = false;
-    const update = () => {
-      frame = 0;
-      const element = bar.current;
-      if (!element) return;
-      const y = window.scrollY;
-      // A sheet holds the page still; its scrolls are not the reader's. The
-      // bars come back when it closes.
-      if (
-        document.querySelector(
-          ".detent-sheet-overlay, [data-arctic-stream-notebook]",
-        )
-      ) {
-        covered = true;
-        last = y;
-        return;
-      }
-      if (covered) {
-        covered = false;
-        last = y;
-        element.removeAttribute("data-hidden");
-      }
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      element.style.setProperty(
-        "--progress",
-        String(max > 0 ? Math.min(1, y / max) : 0),
-      );
-      element.toggleAttribute("data-scrolled", y > 4);
-      if (Math.abs(y - last) > 6) {
-        const hidden = y > last && y > 160 && y < max - 120;
-        element.toggleAttribute("data-hidden", hidden);
-        last = y;
-      }
-    };
-    const onScroll = () => {
-      frame ||= requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(frame);
-    };
-  }, [compact]);
 
   const back = (
     <button
@@ -774,16 +679,18 @@ function ArticleActions({
           </Tip>
           {!done && (
             <Tip
-              label={article.archived ? "Move to Saved" : "Archive"}
-              keys="E"
+              label={article.archived ? "Move to Inbox" : "Archive"}
+              keys={article.archived ? "E" : undefined}
             >
               <button
                 type="button"
                 className="icon-button"
-                aria-label={article.archived ? "Move to Saved" : "Archive"}
+                aria-label={article.archived ? "Move to Inbox" : "Archive"}
                 onClick={() => {
-                  void actions.archive(article);
-                  if (!article.archived) leave();
+                  // A phone's Archive returns to the list. Only Done advances.
+                  void actions.archive(article).then((ok) => {
+                    if (ok && !article.archived) onBack();
+                  });
                 }}
               >
                 {article.archived ? (
@@ -814,7 +721,7 @@ function ArticleActions({
             type="button"
             className="done-button"
             onClick={() => {
-              void actions.archive(article);
+              void actions.archive(article, "finished");
               leave();
             }}
           >

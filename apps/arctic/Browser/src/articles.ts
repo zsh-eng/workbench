@@ -54,7 +54,7 @@ export const folders: {
   path: string;
   empty: string;
 }[] = [
-  { id: "saved", title: "Saved", path: "/", empty: "Your next good read." },
+  { id: "saved", title: "Inbox", path: "/library", empty: "Your next good read." },
   {
     id: "favourites",
     title: "Favourites",
@@ -288,7 +288,7 @@ export async function removeArticle(
  * display noise. Mirrors `ArticleTitle.display` in the phone app; the suffix
  * it drops is kept as the site's name.
  */
-function displayTitle(
+export function displayTitle(
   title: string,
   host: string,
 ): { title: string; site?: string } {

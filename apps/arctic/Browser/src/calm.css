@@ -84,8 +84,8 @@
   align-items: center;
   gap: 12px;
   height: 52px;
-  padding: 0 10px 0 18px;
-  border-radius: 16px;
+  padding: 0 9px 0 18px;
+  border-radius: 19px;
   background: var(--raised);
   color: var(--fg-3);
   box-shadow:
@@ -909,8 +909,40 @@
   }
 }
 
-/* A picture stays aligned with the reading column so it never collides with
-   footnotes or notes in the margin. Its caption stays small and grey. */
+/* Widen the image alone. Captions and the text keep their measure. */
+.article {
+  --image-outset: clamp(0px, 50vw - 50% - 24px, 140px);
+}
+.article:has(> .margin) {
+  --image-outset: 0px;
+}
+.article.sheet > .hero {
+  width: auto;
+  margin-inline: 0;
+  transform: none;
+}
+.article > .hero img,
+.article .prose [data-figure] img,
+.article .prose > img,
+.article .prose > article > img {
+  width: calc(100% + 2 * var(--image-outset));
+  max-width: none;
+  margin-inline: calc(-1 * var(--image-outset));
+}
+@media (width < 600px) {
+  .article {
+    --image-outset: var(--phone-inset, var(--gutter));
+  }
+  .article.sheet {
+    max-width: none;
+  }
+  .article.sheet > .hero img,
+  .article .prose [data-figure] img,
+  .article .prose > img,
+  .article .prose > article > img {
+    border-radius: 0;
+  }
+}
 .prose [data-figure] img {
   margin-block: 0;
 }

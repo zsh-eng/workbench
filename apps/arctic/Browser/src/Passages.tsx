@@ -8,6 +8,7 @@ import {
   ArrowUp,
   Check,
   Copy,
+  Share,
   NotebookPen,
   Palette,
   PencilLine,
@@ -55,6 +56,8 @@ import { reportError, showToast, useDerived, useSession } from "./state";
 import { useCompact } from "./surface";
 import { Tip } from "./ui";
 import { Margin, useMarginRoom } from "./Margin";
+import { SharePassage, type Sharing } from "./SharePassage";
+import { contextOf } from "./passageImage";
 import type { Footnote } from "./typeset";
 
 /** The account's passages and notes, for one article or all, oldest first. */
@@ -96,27 +99,51 @@ const ARCTIC_SWATCHES: readonly InkSwatch<Colour>[] = COLOURS.map((colour) => ({
  * Remove, and deepens its ink. `reveal` scrolls to a passage and draws it on
  * again.
  */
-export function Passages({
+type PassageProps = {
+  article: Pick<Article, "url">;
+  prose: RefObject<HTMLDivElement | null>;
+  ink: RefObject<HTMLDivElement | null>;
+  ready: boolean;
+  reveal?: { id: string };
+  footnotes: Footnote[];
+};
+
+export function Passages(props: PassageProps) {
+  const session = useSession();
+  const annotations = useAnnotations(props.article.url);
+  return (
+    <PassageLayer
+      {...props}
+      annotations={annotations}
+      save={(item) => saveAnnotation(session, item)}
+      edit={(item, fields) => editAnnotation(session, item, fields)}
+    />
+  );
+}
+
+/** The study and the synced reader share selection, ink and editing.
+ * Only the caller knows where the annotations are stored. */
+export function PassageLayer({
   article,
   prose,
   ink,
   ready,
   reveal,
   footnotes,
-}: {
-  article: Article;
-  prose: RefObject<HTMLDivElement | null>;
-  ink: RefObject<HTMLDivElement | null>;
-  ready: boolean;
-  reveal?: { id: string };
-  /** The text's footnotes, for the margin beside it (typeset.ts). */
-  footnotes: Footnote[];
+  annotations,
+  save,
+  edit,
+  marginRoom,
+}: PassageProps & {
+  annotations: Annotation[];
+  save: (item: Annotation) => Promise<void>;
+  edit: (item: Annotation, fields: Partial<Annotation>) => Promise<void>;
+  marginRoom?: boolean;
 }) {
-  const session = useSession();
-  const annotations = useAnnotations(article.url);
   // Where each passage is in the text: state for rendering, a ref for events.
   const [resolved, setResolved] = useState(() => new Map<string, Range>());
   const ranges = useRef(resolved);
+  const [sharing, setSharing] = useState<Sharing>();
   const [bar, setBar] = useState<Bar | null>(null);
   const [pendingPassage, setPendingPassage] = useState<{
     item: Annotation;
@@ -128,7 +155,8 @@ export function Passages({
   // In a wide window notes sit in the margin (Margin.tsx), and the bar
   // opens a passage's card there instead of a field of its own.
   const compact = useCompact();
-  const roomy = useMarginRoom() && !compact;
+  const regularRoom = useMarginRoom();
+  const roomy = (marginRoom ?? regularRoom) && !compact;
   const [editing, setEditing] = useState<string>();
   const [hovered, setHovered] = useState<string>();
   const [sheet, setSheet] = useState<HTMLElement | null>(null);
@@ -185,7 +213,8 @@ export function Passages({
     (bar?.mode === "passage" ? bar.id : undefined);
   useLayoutEffect(() => pen.current?.focus(deep), [deep, penMade]);
 
-  useEffect(() => {
+  // Resolve the jump before reading position tracking samples the page.
+  useLayoutEffect(() => {
     if (!reveal || !ready) return;
     const range = ranges.current.get(reveal.id);
     if (!range) {
@@ -195,6 +224,7 @@ export function Passages({
     const top = range.getBoundingClientRect().top;
     window.scrollTo({
       top: Math.max(0, window.scrollY + top - innerHeight * 0.3),
+      behavior: "instant",
     });
     pen.current?.retrace(reveal.id, RETRACE_DELAY_MS);
     setFocus(reveal.id);
@@ -226,12 +256,12 @@ export function Passages({
     ready,
   );
 
-  // A selection in the text shows the bar once the pointer lifts, or after
-  // the selection rests (touch handles). A touch that scrolls, or a long
-  // press the browser takes for selection, ends in pointercancel instead.
+  // Native touch selection can take over a long press without delivering
+  // pointerup or pointercancel. Its handles may then send selectionchange
+  // alone. Only a mouse drag should wait for release.
   useEffect(() => {
     if (!ready) return;
-    const activePointers = new Set<number>();
+    let mouseDrag = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = () => {
       const next = readSelectionRange(getSelectedRange());
@@ -243,41 +273,40 @@ export function Passages({
     };
     const changed = () => {
       clearTimeout(timer);
-      if (activePointers.size === 0) timer = setTimeout(check, 160);
+      if (!mouseDrag) timer = setTimeout(check, 160);
     };
     const down = (event: PointerEvent) => {
-      const target =
-        event.target instanceof Element
-          ? event.target
-          : event.target instanceof Node
-            ? event.target.parentElement
-            : null;
-      if (target?.closest(TOOLS_SELECTOR)) return;
-      activePointers.add(event.pointerId);
+      mouseDrag =
+        event.pointerType === "mouse" &&
+        event.button === 0 &&
+        event.target instanceof Node &&
+        !!prose.current?.contains(event.target);
+      if (mouseDrag) clearTimeout(timer);
     };
-    const up = (event: PointerEvent) => {
-      if (!activePointers.delete(event.pointerId)) return;
-      if (activePointers.size > 0) return;
+    const release = () => {
+      if (!mouseDrag) return;
+      mouseDrag = false;
       clearTimeout(timer);
       timer = setTimeout(check, 10);
     };
-    const blur = () => {
-      activePointers.clear();
+    const move = (event: PointerEvent) => {
+      // A mouse may have been released outside the browser window.
+      if (mouseDrag && !(event.buttons & 1)) release();
     };
-    document.addEventListener("selectionchange", changed);
-    document.addEventListener("pointerdown", down, true);
-    window.addEventListener("pointerup", up, true);
-    window.addEventListener("pointercancel", up, true);
-    window.addEventListener("blur", blur);
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    document.addEventListener("selectionchange", changed, options);
+    document.addEventListener("pointerdown", down, options);
+    window.addEventListener("pointermove", move, options);
+    window.addEventListener("pointerup", release, options);
+    window.addEventListener("pointercancel", release, options);
+    window.addEventListener("keydown", release, options);
+    window.addEventListener("blur", release, { signal: controller.signal });
     return () => {
       clearTimeout(timer);
-      document.removeEventListener("selectionchange", changed);
-      document.removeEventListener("pointerdown", down, true);
-      window.removeEventListener("pointerup", up, true);
-      window.removeEventListener("pointercancel", up, true);
-      window.removeEventListener("blur", blur);
+      controller.abort();
     };
-  }, [ready, readSelectionRange]);
+  }, [ready, readSelectionRange, prose]);
 
   // A click on a highlight selects it; a click elsewhere closes its bar.
   useEffect(() => {
@@ -374,7 +403,7 @@ export function Passages({
         flushSync(() => setBar({ mode: "passage", id: same.id, note: true }));
         mobileComposerInputRef.current?.focus({ preventScroll: true });
       } else setBar(note ? { mode: "passage", id: same.id, note: true } : null);
-      await editAnnotation(session, same, {
+      await edit(same, {
         colour,
         isHighlighted: true,
       }).catch(reportError);
@@ -395,7 +424,7 @@ export function Passages({
     } else
       setBar(note ? { mode: "passage", id: created.id, note: true } : null);
     try {
-      await saveAnnotation(session, created);
+      await save(created);
     } catch (error) {
       reportError(error);
     } finally {
@@ -405,9 +434,12 @@ export function Passages({
 
   async function remove(item: Annotation) {
     setBar(null);
-    await editAnnotation(session, item, { deletedAt: Date.now() }).catch(
-      reportError,
-    );
+    try {
+      await edit(item, { deletedAt: Date.now() });
+    } catch (error) {
+      reportError(error);
+      return;
+    }
     const noun = item.note ? "note" : "highlight";
     showToast(
       (count) =>
@@ -417,7 +449,7 @@ export function Passages({
       {
         label: "Undo",
         run: () =>
-          void saveAnnotation(session, {
+          void save({
             ...item,
             updatedAt: Date.now(),
           }).catch(reportError),
@@ -441,8 +473,27 @@ export function Passages({
     bar?.mode === "selection"
       ? (takeSelectionRange()?.toString() ?? "")
       : (passage?.quote?.exact ?? "");
+  const shareButton = passage?.quote && range && (
+    <button
+      type="button"
+      className="icon-button"
+      aria-label="Share passage"
+      onClick={() => {
+        setSharing({
+          exact: passage.quote!.exact,
+          context: async () => contextOf(range),
+        });
+        setBar(null);
+      }}
+    >
+      <Share size={17} />
+    </button>
+  );
   return (
     <>
+      {sharing && (
+        <SharePassage source={sharing} close={() => setSharing(undefined)} />
+      )}
       <Minimap
         prose={prose}
         ready={ready}
@@ -461,9 +512,7 @@ export function Passages({
             setBar(null);
             setEditing(id);
           }}
-          onSave={(item, note) =>
-            void editAnnotation(session, item, { note }).catch(reportError)
-          }
+          onSave={(item, note) => void edit(item, { note }).catch(reportError)}
           onRemove={(item) => void remove(item)}
           onDone={() => setEditing(undefined)}
           onHover={setHovered}
@@ -473,13 +522,17 @@ export function Passages({
         createPortal(
           compact ? (
             <MobilePassageIsland
+              // Each composer owns its draft, including when a tap takes
+              // the reader straight from editing to another highlight.
+              key={bar.mode === "passage" && bar.note ? bar.id : "tools"}
               bar={bar}
               passage={passage}
               text={readCopyText}
+              share={shareButton}
               inputRef={mobileComposerInputRef}
               onHighlight={(colour) =>
                 passage
-                  ? void editAnnotation(session, passage, {
+                  ? void edit(passage, {
                       colour,
                       isHighlighted: true,
                     }).catch(reportError)
@@ -514,7 +567,7 @@ export function Passages({
                 if (!passage) return false;
                 const hadNote = Boolean(passage.note.trim());
                 try {
-                  await editAnnotation(session, passage, { note: noteText });
+                  await edit(passage, { note: noteText });
                 } catch (error) {
                   reportError(error);
                   return false;
@@ -554,7 +607,7 @@ export function Passages({
                   nameOf={(colour) => `Highlight ${colour}`}
                   onChoose={(colour) =>
                     passage
-                      ? void editAnnotation(session, passage, {
+                      ? void edit(passage, {
                           colour,
                           isHighlighted: true,
                         }).catch(reportError)
@@ -586,6 +639,7 @@ export function Passages({
                   </button>
                 </Tip>
                 <CopyIconButton text={readCopyText} />
+                {shareButton}
                 {passage && (
                   <Tip label="Remove">
                     <button
@@ -608,9 +662,7 @@ export function Passages({
                     value={passage.note}
                     autoFocus={bar.mode === "passage" && bar.note}
                     onSave={(note) =>
-                      void editAnnotation(session, passage, { note }).catch(
-                        reportError,
-                      )
+                      void edit(passage, { note }).catch(reportError)
                     }
                   />
                 )}
@@ -789,6 +841,7 @@ function MobilePassageIsland({
   bar,
   passage,
   text,
+  share,
   inputRef,
   onHighlight,
   onOpenComposer,
@@ -800,6 +853,7 @@ function MobilePassageIsland({
   bar: Bar;
   passage: Annotation | undefined;
   text: string | (() => string);
+  share: ReactNode;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   onHighlight: (colour: Colour) => void;
   onOpenComposer: () => void;
@@ -811,7 +865,10 @@ function MobilePassageIsland({
   const wrapRef = useRef<HTMLDivElement>(null);
   const [container, setContainer] = useState<HTMLElement | null>(null);
   const [safeBottomPx, setSafeBottomPx] = useState(14);
-  const [draft, setDraft] = useState(passage?.note ?? "");
+  // Follow incoming changes until this reader starts typing. Merely
+  // opening the editor must never write an older note back on dismissal.
+  const [localDraft, setDraft] = useState<string | null>(null);
+  const draft = localDraft ?? passage?.note ?? "";
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const isCompose = bar.mode === "passage" && bar.note;
@@ -826,15 +883,8 @@ function MobilePassageIsland({
     !bar.tools &&
     Boolean(passage?.note.trim());
 
-  // Sync draft when switching passage or opening composer.
-  const passageId = passage?.id;
-  const passageNote = passage?.note ?? "";
-  const savedNoteRef = useRef(passageNote);
-  savedNoteRef.current = passageNote;
-  useEffect(() => {
-    explicitExitRef.current = false;
-    setDraft(passageNote);
-  }, [passageId, passageNote]);
+  const savedNoteRef = useRef(passage?.note ?? "");
+  savedNoteRef.current = passage?.note ?? "";
 
   // Flush unsaved draft on accidental outside tap so typing is never silently lost.
   useEffect(
@@ -1009,6 +1059,7 @@ function MobilePassageIsland({
                 Edit
               </button>
               <CopyIconButton text={text} size={15} />
+              {share}
               <button
                 type="button"
                 className="icon-button"
@@ -1055,6 +1106,7 @@ function MobilePassageIsland({
             />
             <span className="passage-rule" />
             <CopyIconButton text={text} size={17} />
+            {share}
             <button
               type="button"
               aria-label="Note"

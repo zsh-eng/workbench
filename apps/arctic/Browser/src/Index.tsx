@@ -37,6 +37,9 @@ export function Masthead({ folder }: { folder: Folder }) {
               {item.title}
             </Link>
           ))}
+        <Link to="/shelf" className="masthead-shelf">
+          Reading shelf
+        </Link>
       </nav>
       <div className="masthead-end">
         <StatusNote status={status} />

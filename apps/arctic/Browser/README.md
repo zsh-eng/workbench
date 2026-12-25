@@ -2,7 +2,7 @@
 
 The Arctic reading library in a browser, at `https://arctic.zsheng.app`. It
 syncs with Arctic on iPhone through the shared API (`apps/sync-server`) and the
-same Google account. It shows Saved, Favourites, Archive and History, with the
+same Google account. It shows Inbox, Favourites, Archive and History, with the
 phone's topics, reads the text of an article when the account has a copy of
 it, and saves new links.
 
@@ -43,7 +43,125 @@ This writes only to the local API. Checks:
 
 Deploy only with the owner's approval: `bun run deploy:arctic-browser`. It
 publishes `dist/` as the static Worker `arctic-web` (see `wrangler.jsonc`).
-`public/_headers` sets the content security policy.
+`public/_headers` sets the content security policy. The build copies only the
+public assets listed in `vite.config.ts`. Keep local `public/seed/` data out of
+that list and the release directory.
+
+## Reading comparison (development only)
+
+Open `/typography` on the development server after signing in locally.
+Choose a saved article with a text copy. The centre menu selects the reading
+theme and Auto, Light or Dark colours. Use the arrows to compare themes or
+press **1** to **6** for Essay, Book, Daily, Folio, Dispatch or Manual.
+Daily is the default for new readers. It follows the system colour scheme.
+**Aa** edits only the selected theme. Click the typeface name to see samples.
+Reset restores that theme’s type settings. As in the reader, scroll down to
+hide the controls and slightly up to show them. They also return at the end.
+The comparison saves its own browser preferences. It does not record visits
+or reading positions.
+
+For a disconnected copy, run this from the repository root. Supply one or
+more unique article ID prefixes from the local Workbench Backup mirror.
+
+```sh
+bun run heavy bun run --cwd apps/arctic/Browser scripts/typography.ts <id-prefix> ...
+```
+
+Open `arctic-study.local/index.html` directly. The file includes private
+article text and bundled fonts. It blocks external resources. Keep it local.
+Each run replaces the previous preview.
+
+### Library and queue
+
+Arctic opens **Reading shelf** at `/`. Existing `/shelf` bookmarks still work.
+Settings includes sync, account controls and **Classic library** (`/library`).
+Long press an article or right-click it for queue, favourite and reading actions.
+Tap an article image, including a linked image, to browse the pictures in
+order. Swipe or use the arrow keys. Links without a copy open
+in the regular reader. The shelf starts with saved, unarchived articles.
+All article lists, including search, show available thumbnails. New links
+reserve space for a cover while the preview loads. The queue and
+**Compact list** keep text rows. Continue reading shows up to three
+recent checkpoints. When these have artwork, swipe between covers or
+use the arrows in a wide window. The list button still queues an article.
+
+Tap **Paste** beside Search to save a copied address. Clipboard access
+starts with the tap. If the browser declines or the text is not a link,
+type the address in the field that opens. Use **Undo** to remove a new save.
+On phones, switch between **Inbox**, **Article** and **Settings** below
+the page. Inbox keeps your search. Article returns to the open text.
+With no open article, it uses Continue reading, then the queue, then
+the first saved article. Scroll up or tap the text to bring the tabs back.
+Open **Settings** with the gear or **⌘,** / **Ctrl+,**. At 810 px and
+wider the controls sit beside one another on the page. Changes apply
+immediately. In **Colours**, keep **Original** to follow the reading theme
+or choose Arctic, Flexoki, Pine or Night. Each palette has a light and a
+dark version. The palette applies to the shelf, settings and reader in
+this browser. It keeps your type and spacing changes.
+You can keep the toolbar visible, hide excerpts, turn off Continue reading
+or switch to a compact list. Turning off Continue reading keeps your place.
+
+Use **/** to search. Add articles with the list button beside each title.
+On the shelf and in the phone list, swipe right to add or remove a queue
+item and left to archive it. A short swipe exposes a button. Swipe until
+the check appears and release to act, or slide back to cancel.
+Drag the numbers to reorder the queue, use its arrow buttons or focus a
+queue title and press **Alt + ↑** or **Alt + ↓**. On small screens use
+**Queue**. At the end, **Finish** finishes the article and returns to the
+library. The next title finishes it and opens that article. Tap plain article text or scroll up slightly to show the toolbar. Open **…** to
+**Archive**, choose **Didn’t finish**, or **Mark as finished**. All three
+leave the queue. Archive and Didn’t finish keep your place. **Undo** restores the decision and queue position.
+The view menu groups **Inbox**, **Favourites** and **Highlights** first.
+**Finished** and **Didn’t finish** filter **Archive**, which also includes
+articles set aside without a decision. **All articles** shows the full library.
+Choose **Favourite** on any article to keep it in Favourites across decisions.
+
+The publisher name opens the original page. The link button beside it copies
+the address. Both actions are also in **…**, with **Share** on supported devices.
+Only the article title and address go to the system share sheet.
+
+At the end, tap the highlight count to review marked passages in reading order.
+**What stayed with you?** opens an optional article note. Notes save locally
+as you write and sync with the notebook. **Finish** still takes a single tap.
+Tap a note to edit it, or find it again in **Inbox → Highlights**.
+
+Select text to highlight it or add a note. Select a mark to change its
+colour, edit the note or remove it. **… → Highlights** appears after the
+first mark. Open **Inbox → Highlights** to search across articles by title,
+site, passage or note. Select a passage to look it up without losing your
+place. Scroll to resume reading there. Select the title to open the article
+at your saved position. Fold a group by tapping its count.
+
+Use the share button on a highlight or in the Highlights list. **Quote**
+starts on white paper. Swipe across the preview or select a dot to frame
+the text. Use the arrow keys when a dot has focus. If the article has more
+text around the selection, choose **Sentence** or **Paragraph** to show
+it with the selected words marked. Only distinct options appear. Copy
+the text, share the image or save a PNG. Notes stay private.
+
+Focus search to browse tag counts. Select more tags to require all of them,
+then narrow by title, author or site. Start with `#` to match only tags.
+Select a tag in the reader menu to find other articles with it.
+
+The signed-in web shelf syncs queue order, reading positions, highlights,
+notes and decisions. Opening the phone queue or an Inbox article’s menu
+requests a refresh. A visible queue also requests one on focus and every
+30 seconds. The native app
+does not display web queue ranks. Archive, Finished and Didn’t
+finish all set the existing archive flag. The native app shows them in
+Archive. Web clients distinguish the decisions with a separate record.
+Each queue rank lives under `session/queue/<id>` and each decision under
+`session/decision/<id>` in `arctic-reading`. This lets offline changes to
+different articles merge, and keeps queue moves independent of decisions.
+An archive edit and its reading changes share a local outbox transaction.
+The two namespaces upload independently. A client can see Archive before
+the specific decision arrives.
+
+To make a separate offline library, pass `--shelf` before the article ID
+prefixes in the command above. Open `arctic-study.local/library.html`.
+It includes the selected copies, their latest checkpoints and a sample
+queue. The file saves decisions, queue, positions, highlights and notes locally
+if browser storage is available. Keep this file private too.
 
 ## Data
 
@@ -174,7 +292,7 @@ preview that reaches the account in the second between that sync and the
 upload is still replaced; the phone fetches its own again, because the record
 then has no `taggingText`.) A slow site never holds the save; without an answer nothing changes.
 Arctic on iPhone still fetches its own preview and topics when it next opens.
-A link already in Saved is pointed out; one from History is saved again. Undo
+A link already in the library is pointed out; one from History is saved again. Undo
 removes a new link with tombstones.
 
 While its preview loads, a new link without a picture keeps a picture's
@@ -290,7 +408,7 @@ suits its hands:
   `packages/elements/docs/SIZE_CLASSES.md`). The top holds the folders on
   one line, the current one on a capsule that slides, and the account.
   Search and **+** sit at the bottom, in thumb reach; search turns the top line into the field.
-  **+** saves a link the way Safari edits its address: the search capsule
+  **Paste** saves a copied address directly. For manual entry, tap **+**. The search capsule
   becomes a link field above the keyboard, with Paste while it is empty and
   Save once it is not; the **+** turns to × and the list waits under a light
   scrim (`LinkDock` in `src/AddLink.tsx`). On iPhone, Safari shows its own
@@ -304,7 +422,7 @@ suits its hands:
   bar, clear of the system's selection menu.
 - **Wide** (840 px and wider, the expanded class, in a window 480 px or
   taller, so not a phone on its side). The library is one column on the
-  desk (`src/Index.tsx`, `src/calm.css`): a top line with Saved, Favourites
+  desk (`src/Index.tsx`, `src/calm.css`): a top line with Inbox, Favourites
   and Archive and the account; one field that searches as you type or saves
   a link (an address pasted into it saves at once, a typed one offers Save),
   with the shelf's topics in a tray under it while it has focus; and the

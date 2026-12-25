@@ -81,7 +81,7 @@ test("a link is saved at once, and its page's title, picture, description and ic
         }).records,
     ),
   );
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card")).toHaveCount(4);
   const id = identity(site.story);
   await watchCard(page, id);
@@ -147,7 +147,7 @@ test("in List, the links below do not move when a new link's picture arrives", a
         }).records,
     ),
   );
-  await page.goto("/");
+  await page.goto("/library");
   await expect(page.locator(".card")).toHaveCount(3);
   const id = identity(site.story);
   await watchCard(page, id);
@@ -166,7 +166,7 @@ test("in List, the links below do not move when a new link's picture arrives", a
 test("a page whose og:image is its icon gives up the picture's place in one change", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/library");
   const url = `${site.origin}/stories/only-an-icon`;
   const id = identity(url);
   await watchCard(page, id);

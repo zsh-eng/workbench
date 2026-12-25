@@ -63,7 +63,7 @@ async function swipeDown(page: Page, sheet: Locator) {
 test("A fast swipe closes the article menu and Text and theme", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto("/library");
   const menu = await open(
     page,
     page.getByRole("button", { name: "More for A floe at dawn" }),

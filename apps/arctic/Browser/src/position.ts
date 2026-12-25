@@ -1,4 +1,10 @@
-import { useLayoutEffect } from "react";
+import {
+  afterScrollInput,
+  capturePlace,
+  restorePlace,
+  type Position,
+} from "./place";
+import { useLayoutEffect, useRef } from "react";
 import { useDerived, useSession, reportError } from "./state";
 import { deviceId } from "./sync/session";
 import type { RecordStorage } from "./sync/storage";
@@ -6,15 +12,7 @@ import type { RecordStorage } from "./sync/storage";
 // Older native clients require the session/ prefix but ignore values without
 // a visit ID. Keep checkpoints distinct from time and from each other.
 const prefix = "session/position/";
-type Position = {
-  index: number;
-  anchor: string;
-  fraction: number;
-  progress: number;
-  savedAt: number;
-};
-
-function positions(storage: RecordStorage) {
+export function positions(storage: RecordStorage) {
   const latest = new Map<string, Position>();
   for (const key of storage.keys()) {
     if (!key.startsWith(prefix)) continue;
@@ -58,70 +56,64 @@ export function useProgress(id: string) {
   return progress(id, useDerived(useSession().reading, positions).get(id));
 }
 
-// Match Resources/reader-position.js. Heading counts can differ across
-// extractions, so confirm the text before trusting an index.
-const blocks = () => [
-  ...document.querySelectorAll(".article :is(h1,h2,h3,p,li,pre)"),
-];
-const anchor = (node: Element) =>
-  node.textContent.trim().replace(/\s+/g, " ").slice(0, 180);
-const height = () => document.documentElement.scrollHeight - window.innerHeight;
-const top = 64;
-
-function restore(id: string, saved?: Position) {
-  const share = progress(id, saved);
-  if (!share) return;
-  let y = share * height();
-  if (saved?.anchor) {
-    const nodes = blocks();
-    const indexed = nodes[saved.index];
-    const node =
-      indexed && anchor(indexed) === saved.anchor
-        ? indexed
-        : nodes.find((node) => anchor(node) === saved.anchor);
-    if (node) {
-      const rect = node.getBoundingClientRect();
-      // The opening animation translates the sheet by 14px. Read the
-      // untransformed layout, even on the animation's first frame.
-      const sheet = node.closest(".article")!;
-      const { transform } = getComputedStyle(sheet);
-      const offset =
-        transform === "none" ? 0 : new DOMMatrixReadOnly(transform).m42;
-      y =
-        window.scrollY + rect.top - offset + saved.fraction * rect.height - top;
-    }
-  }
-  window.scrollTo({ top: y, behavior: "instant" });
-}
-
-export function useReadingPosition(id: string, ready: boolean) {
+export function useReadingPosition(
+  id: string,
+  ready: boolean,
+  {
+    startOver = false,
+    passage = false,
+    resume,
+  }: { startOver?: boolean; passage?: boolean; resume?: Position } = {},
+) {
   const session = useSession();
+  const initial = useRef({ id, startOver, passage, resume });
+  if (initial.current.id !== id)
+    initial.current = { id, startOver, passage, resume };
   // Reset on mount after the outgoing page has flushed its last scroll.
-  useLayoutEffect(() => window.scrollTo({ top: 0, behavior: "instant" }), [id]);
+  useLayoutEffect(() => {
+    if (!initial.current.passage)
+      window.scrollTo({ top: 0, behavior: "instant" });
+  }, [id]);
   // Sample once. A pull must never scroll an open article.
   useLayoutEffect(() => {
     if (!ready) return;
-    restore(id, positions(session.reading).get(id));
-    let last = window.scrollY;
+    const saved = initial.current.resume ?? positions(session.reading).get(id);
+    // Looking up a quote must not replace the last reading checkpoint.
+    // Start tracking at the revealed passage and save only subsequent moves.
+    const share =
+      initial.current.resume?.progress ??
+      (initial.current.startOver || initial.current.passage
+        ? 0
+        : progress(id, saved));
+    restorePlace(share, saved);
+    let last: number | null = initial.current.passage ? null : window.scrollY;
+    const cancel =
+      last === null
+        ? afterScrollInput(() => {
+            last = window.scrollY;
+          })
+        : undefined;
+    let mounted = true;
+    if (share && document.fonts.status === "loading") {
+      const initialY = last;
+      void document.fonts.ready.then(() => {
+        if (!mounted || window.scrollY !== initialY) return;
+        restorePlace(share, saved);
+        last = window.scrollY;
+      });
+    }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const save = () => {
       clearTimeout(timer);
       timer = undefined;
-      if (last === window.scrollY || height() <= 0) return;
+      if (
+        last === window.scrollY ||
+        last === null ||
+        document.documentElement.scrollHeight <= window.innerHeight
+      )
+        return;
       last = window.scrollY;
-      const nodes = blocks();
-      const index = nodes.findIndex(
-        (node) => node.getBoundingClientRect().bottom > top + 1,
-      );
-      const node = nodes[index];
-      const rect = node?.getBoundingClientRect();
-      const position: Position = {
-        index,
-        anchor: node ? anchor(node) : "",
-        fraction: rect ? (top - rect.top) / Math.max(1, rect.height) : 0,
-        progress: Math.max(0, Math.min(1, last / height())),
-        savedAt: Date.now(),
-      };
+      const position = capturePlace();
       const key = prefix + id + "/" + deviceId();
       void session.reading
         .write([{ key, value: JSON.stringify(position) }])
@@ -135,6 +127,8 @@ export function useReadingPosition(id: string, ready: boolean) {
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("pagehide", save);
     return () => {
+      mounted = false;
+      cancel?.();
       if (timer) save();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("pagehide", save);

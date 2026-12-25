@@ -1,4 +1,4 @@
-import { useEffect, useId, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { countKept, downloadAll, stopDownload, useOffline } from "./offline";
 import {
   FONTS,
@@ -8,6 +8,30 @@ import {
   type Settings,
 } from "./settings";
 import { useArticles, useSession } from "./state";
+import {
+  Choice,
+  PreferenceGroup,
+  PreferenceIcon,
+  ModePicker,
+  PreferencePicker,
+  ReadingSample,
+  SwitchRow,
+} from "./Preferences";
+export { Choice } from "./Preferences";
+import {
+  PanelTop,
+  Palette,
+  Type,
+  Monitor,
+  Sun,
+  Moon,
+  LayoutGrid,
+  List,
+  PanelsTopLeft,
+  Minus,
+  Plus,
+  CloudDownload,
+} from "lucide-react";
 import { PageBar, usePageTitle } from "./ui";
 
 export function SettingsPage() {
@@ -15,42 +39,89 @@ export function SettingsPage() {
   usePageTitle("Settings");
   return (
     <>
-      <PageBar />
-      <main className="page settings">
-        <h1>Settings</h1>
-        <p>These settings belong to this browser.</p>
-
-        <section className="section">
-          <h2>Display</h2>
-          <AppearanceControls />
-        </section>
-
-        <section className="section">
-          <h2>Reading</h2>
-          <ReadingControls />
-          <p className="sample">
-            The ice keeps its own calendar. Each winter it grows from the edges
-            of the land, and each summer it gives back a little less than it
-            took.
-          </p>
-        </section>
-
-        <section className="section">
-          <h2>Library</h2>
-          <Field label="Layout">
-            <Choice
-              label="Layout"
-              value={settings.layout}
-              options={[
-                ["magazine", "Magazine"],
-                ["cards", "Cards"],
-                ["list", "List"],
-              ]}
-              onChange={(layout) => updateSettings({ layout })}
-            />
-          </Field>
-        </section>
-
+      <PageBar title="Settings" back="/library" />
+      <main className="preferences">
+        <PreferenceGroup title="Appearance">
+          <ModePicker
+            value={settings.appearance}
+            values={["system", "light", "dark"]}
+            change={(appearance) => updateSettings({ appearance })}
+          />
+          <PreferencePicker
+            title="Theme"
+            value={settings.theme[0]!.toUpperCase() + settings.theme.slice(1)}
+            icon={Palette}
+          >
+            {() => <TextControls fields={["theme"]} />}
+          </PreferencePicker>
+        </PreferenceGroup>
+        <PreferenceGroup title="Reading">
+          <PreferencePicker
+            title="Typography"
+            value={FONTS[settings.font].label + " · " + settings.size + "px"}
+            icon={Type}
+          >
+            {() => (
+              <>
+                <ReadingSample />
+                <ReadingControls />
+              </>
+            )}
+          </PreferencePicker>
+          <SwitchRow
+            label="Hide bars on scroll"
+            icon={PanelTop}
+            checked={settings.autoHide}
+            change={(autoHide) => updateSettings({ autoHide })}
+          />
+        </PreferenceGroup>
+        <PreferenceGroup
+          title="Library"
+          caption={
+            <span className="layout-hint">
+              On wide screens, Cards uses the list layout.
+            </span>
+          }
+        >
+          <PreferencePicker
+            title="Layout"
+            icon={LayoutGrid}
+            value={settings.layout[0]!.toUpperCase() + settings.layout.slice(1)}
+          >
+            {() => (
+              <Field label="Layout">
+                <Choice
+                  label="Layout"
+                  value={settings.layout}
+                  options={[
+                    [
+                      "magazine",
+                      <>
+                        <PanelsTopLeft size={15} aria-hidden />
+                        Magazine
+                      </>,
+                    ],
+                    [
+                      "cards",
+                      <>
+                        <LayoutGrid size={15} aria-hidden />
+                        Cards
+                      </>,
+                    ],
+                    [
+                      "list",
+                      <>
+                        <List size={15} aria-hidden />
+                        List
+                      </>,
+                    ],
+                  ]}
+                  onChange={(layout) => updateSettings({ layout })}
+                />
+              </Field>
+            )}
+          </PreferencePicker>
+        </PreferenceGroup>
         <OfflineSection />
       </main>
     </>
@@ -93,7 +164,11 @@ export function TextControls({ fields }: { fields: TextField[] }) {
           options={(Object.keys(FONTS) as Settings["font"][]).map((font) => [
             font,
             <>
-              <span className="glyph" style={{ fontFamily: FONTS[font].stack }}>
+              <span
+                className="glyph"
+                aria-hidden
+                style={{ fontFamily: FONTS[font].stack }}
+              >
                 Ag
               </span>
               {FONTS[font].label}
@@ -112,7 +187,7 @@ export function TextControls({ fields }: { fields: TextField[] }) {
             disabled={settings.size <= SIZES.min}
             onClick={() => step(-1)}
           >
-            <span style={{ fontSize: 13 }}>A</span>
+            <Minus size={16} />
           </button>
           <output aria-live="polite">{settings.size}</output>
           <button
@@ -121,7 +196,7 @@ export function TextControls({ fields }: { fields: TextField[] }) {
             disabled={settings.size >= SIZES.max}
             onClick={() => step(1)}
           >
-            <span style={{ fontSize: 19 }}>A</span>
+            <Plus size={16} />
           </button>
         </div>
       </Field>
@@ -168,14 +243,32 @@ export function TextControls({ fields }: { fields: TextField[] }) {
       </Field>
     ),
     appearance: () => (
-      <Field key="appearance" label="Appearance">
+      <Field key="appearance" label="Mode">
         <Choice
           label="Appearance"
           value={settings.appearance}
           options={[
-            ["system", "System"],
-            ["light", "Light"],
-            ["dark", "Dark"],
+            [
+              "system",
+              <>
+                <Monitor size={15} aria-hidden />
+                System
+              </>,
+            ],
+            [
+              "light",
+              <>
+                <Sun size={15} aria-hidden />
+                Light
+              </>,
+            ],
+            [
+              "dark",
+              <>
+                <Moon size={15} aria-hidden />
+                Dark
+              </>,
+            ],
           ]}
           onChange={(appearance) => updateSettings({ appearance })}
         />
@@ -225,31 +318,40 @@ function OfflineSection() {
     if (!offline.running) void countKept(session, articles);
   }, [session, articles, offline.running]);
   return (
-    <section className="section">
-      <h2>Offline</h2>
-      <p>
-        The text of every saved article downloads to this browser after each
-        sync, to read without a connection. Images still load from each
-        publisher.
-      </p>
+    <PreferenceGroup
+      title="Offline"
+      caption="Article text downloads after each sync. Images need an internet connection."
+    >
       <div className="offline">
+        <PreferenceIcon icon={CloudDownload} />
         <div className="offline-status">
           <strong>
             {offline.kept.toLocaleString()} of {offline.total.toLocaleString()}
           </strong>{" "}
-          texts on this device
+          {offline.total === 1 ? "text" : "texts"} on this device
           {offline.bytes > 0 && <span> · {megabytes(offline.bytes)}</span>}
           {offline.failed > 0 && (
             <span> · {offline.failed} could not download</span>
           )}
         </div>
-        <progress
-          max={offline.total || 1}
-          value={offline.kept}
-          aria-label="Texts on this device"
-        />
+        {(offline.running || missing > 0) && (
+          <progress
+            max={offline.total || 1}
+            value={offline.kept}
+            aria-label="Texts on this device"
+          />
+        )}
         <div className="row-actions">
-          {offline.running ? (
+          {!offline.running && !missing ? (
+            <button
+              type="button"
+              disabled
+              className="download-ready"
+              aria-label="All text is on this device"
+            >
+              {offline.total ? "Ready offline" : "No saved articles"}
+            </button>
+          ) : offline.running ? (
             <button type="button" className="button" onClick={stopDownload}>
               Stop
             </button>
@@ -257,17 +359,14 @@ function OfflineSection() {
             <button
               type="button"
               className="button primary"
-              disabled={missing === 0}
               onClick={() => void downloadAll(session, articles)}
             >
-              {missing === 0
-                ? "All text is on this device"
-                : `Download ${missing.toLocaleString()} ${missing === 1 ? "text" : "texts"}`}
+              {`Download ${missing.toLocaleString()} ${missing === 1 ? "text" : "texts"}`}
             </button>
           )}
         </div>
       </div>
-    </section>
+    </PreferenceGroup>
   );
 }
 
@@ -281,39 +380,6 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
     <div className="field">
       <span className="field-label">{label}</span>
       {children}
-    </div>
-  );
-}
-
-/** A row of options as radio buttons: arrow keys move between them. */
-export function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-  className = "segmented",
-}: {
-  label: string;
-  value: T;
-  options: [T, ReactNode][];
-  onChange: (value: T) => void;
-  className?: string;
-}) {
-  const group = useId();
-  return (
-    <div className={className} role="radiogroup" aria-label={label}>
-      {options.map(([option, content]) => (
-        <label key={option}>
-          <input
-            type="radio"
-            name={group}
-            value={option}
-            checked={value === option}
-            onChange={() => onChange(option)}
-          />
-          {content}
-        </label>
-      ))}
     </div>
   );
 }

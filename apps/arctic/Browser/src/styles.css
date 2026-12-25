@@ -191,9 +191,6 @@ button {
 .bar[data-scrolled] {
   border-bottom-color: var(--rule);
 }
-.bar[data-hidden] {
-  transform: translateY(-100%);
-}
 .brand {
   display: flex;
   align-items: center;
@@ -986,21 +983,36 @@ a.article-source:hover {
 .menu {
   min-width: 220px;
   padding: 5px;
-  border-radius: 12px;
+  border-radius: 13px;
   background: var(--raised);
   box-shadow:
     0 0 0 1px var(--rule),
     var(--shadow);
   outline: none;
   transform-origin: var(--transform-origin);
-  transition:
-    opacity 0.12s,
-    transform 0.12s var(--ease);
 }
-.menu[data-starting-style],
-.menu[data-ending-style] {
+/* Let the menu settle quickly at its anchor. On dismissal only the
+   opacity changes, so the menu never appears to retreat from a tap. */
+.menu,
+.study-layer .study-menu {
+  transition:
+    opacity 85ms ease-out,
+    transform 105ms var(--ease);
+}
+:is(.menu, .study-layer .study-menu)[data-starting-style] {
   opacity: 0;
-  transform: scale(0.97);
+  transform: scale(0.988);
+}
+:is(.menu, .study-layer .study-menu)[data-ending-style] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 65ms ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.menu, .study-layer .study-menu),
+  :is(.menu, .study-layer .study-menu)[data-ending-style] {
+    transition: none;
+  }
 }
 .menu-item {
   display: flex;
@@ -1091,7 +1103,13 @@ a.article-source:hover {
   transition: bottom 0.24s var(--ease);
 }
 /* 12 px above the bar: its 57 px and the home indicator's inset. */
-:root:has(.dock:not([data-hidden]), .library-dock) .toaster {
+:root:has(
+    .dock:not([data-hidden]),
+    .dock :focus-visible,
+    .dock [aria-expanded="true"],
+    .library-dock
+  )
+  .toaster {
   --toast-bottom: calc(69px + env(safe-area-inset-bottom));
 }
 .toast {
@@ -1334,11 +1352,31 @@ a.article-source:hover {
   animation-timing-function: var(--ease);
 }
 /* Cards that move when the list changes (src/motion.ts). */
-.grid .card {
+.grid .card,
+.shelf-main .swipe-track {
   view-transition-class: card;
 }
-::view-transition-group(.card) {
+/* The outgoing row and the item below it share one moving edge. */
+.swipe-track[data-archiving] {
+  view-transition-class: swipe-exit;
+  pointer-events: none;
+}
+::view-transition-group(.card),
+::view-transition-group(.swipe-exit) {
   animation-duration: 0.26s;
+}
+::view-transition-old(.swipe-exit):only-child {
+  animation: swipe-exit 0.26s var(--ease) both;
+}
+@keyframes swipe-exit {
+  from {
+    clip-path: inset(0);
+    transform: translateY(0);
+  }
+  to {
+    clip-path: inset(100% 0 0);
+    transform: translateY(-100%);
+  }
 }
 ::view-transition-old(.card):only-child {
   animation: card-out 0.16s cubic-bezier(0.4, 0, 1, 1) both;
@@ -2096,7 +2134,7 @@ a.article-source:hover {
 /* With a note open the bar is a card, its corners concentric with the
    field's. */
 .passage-bar:has(.note-editor) {
-  border-radius: 18px;
+  border-radius: 26px 26px 16px 16px;
 }
 .passage-row {
   display: flex;
@@ -2206,8 +2244,7 @@ a.article-source:hover {
 .passage:hover {
   background: var(--fill);
 }
-.passage blockquote,
-.highlight-list blockquote {
+.passage blockquote {
   display: -webkit-box;
   -webkit-line-clamp: 6;
   -webkit-box-orient: vertical;
@@ -2219,54 +2256,13 @@ a.article-source:hover {
   font-size: 15px;
   line-height: 1.5;
 }
-.passage p,
-.highlight-list .note {
+.passage p {
   margin: 6px 0 0 15px;
   font-size: 14px;
   line-height: 1.45;
   color: var(--fg-2);
   white-space: pre-wrap;
 }
-.page-search {
-  width: 100%;
-  margin-top: 24px;
-}
-.highlight-list h2 a {
-  color: inherit;
-  text-decoration: none;
-}
-.highlight-list h2 a:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--fg-3);
-}
-.highlight-host {
-  font-size: 13px;
-  color: var(--fg-2);
-}
-.highlight-list ol {
-  display: grid;
-  gap: 18px;
-  margin: 18px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.highlight-list li > a {
-  color: inherit;
-  text-decoration: none;
-}
-.highlight-list li > a:hover blockquote {
-  color: var(--fg-2);
-}
-.article-note-label {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--fg-2);
-}
-.highlight-list .article-note-label + .note {
-  margin-left: 0;
-  color: var(--fg);
-}
-
 /* Phone surfaces. A phone keeps the top for content and puts what a thumb
    does at the bottom: search and save in the library, every article action
    in the reader. Both bars are the same quiet strip with a hairline. */
@@ -2573,18 +2569,34 @@ a.article-source:hover {
 }
 
 /* The reader's toolbar: Back, then the article's actions, evenly spaced. It
-   steps down while reading on and returns on any upward scroll. */
+   returns after a short upward scroll. */
 .dock {
   justify-content: space-between;
   gap: 0;
   padding-top: 6px;
   padding-bottom: calc(6px + env(safe-area-inset-bottom));
-  transition: transform 0.24s var(--ease);
+  --bar-exit: 8px;
 }
-.dock[data-hidden] {
-  transform: translateY(100%);
-  transition-duration: 0.2s;
-  transition-timing-function: cubic-bezier(0.4, 0, 1, 1);
+
+/* Fade over the text without changing the article's layout. */
+:is(.reader-bar, .study-bar, .dock) {
+  transition:
+    opacity 160ms ease-out,
+    translate 200ms var(--ease),
+    border-color 200ms;
+}
+:is(.reader-bar, .study-bar, .dock)[data-hidden]:not(
+    :has(:focus-visible, [aria-expanded="true"])
+  ) {
+  opacity: 0;
+  translate: 0 var(--bar-exit, -8px);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.reader-bar, .study-bar, .dock) {
+    transition: none;
+    --bar-exit: 0px;
+  }
 }
 .dock .actions {
   display: contents;
@@ -2617,7 +2629,8 @@ a.article-source:hover {
 
 /* Sheets on a phone */
 .action-sheet {
-  padding: 2px 14px 4px;
+  --action-inset: 14px;
+  padding: 2px var(--action-inset) var(--action-inset);
 }
 .action-head {
   display: grid;
@@ -2643,6 +2656,13 @@ a.article-source:hover {
   border-radius: 14px;
   background: color-mix(in srgb, var(--fg) 4.5%, var(--raised));
   overflow: hidden;
+}
+/* Only the final action sits in the curved foot of a floating sheet. */
+.action-sheet .action-group:last-child {
+  margin-bottom: 0;
+  --corner: max(14px, calc(var(--detent-sheet-corner) - var(--action-inset)));
+  border-bottom-left-radius: var(--corner);
+  border-bottom-right-radius: var(--corner);
 }
 .action-row {
   display: flex;
@@ -2977,3 +2997,27 @@ button.action-row:active {
     display: none;
   }
 }
+
+.library-dock .dock-search {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.dock-search .icon-button {
+  flex: none;
+}
+
+/* Direct paste and manual entry share the phone dock. */
+.dock-search .search-capsule span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.dock-search .search-capsule svg { flex: none; }
+.dock-search .dock-paste {
+  background: var(--fill);
+  height: 40px;
+  padding-inline: 14px;
+  border-radius: 20px;
+  font-weight: 500;
+}
+.dock-paste[aria-busy=true] { opacity: .55; }
