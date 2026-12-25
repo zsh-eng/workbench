@@ -1,8 +1,11 @@
 import type { Page } from "@playwright/test";
-import { expect, nextSpread, waitForReaderReady } from "../helpers/fixtures";
+import { expect, importSampleBook, nextSpread, waitForReaderReady } from "../helpers/fixtures";
 
 /** Record opening a book and confirming its reading status. */
 export default async function statusPrompt({ page }: { page: Page }) {
+  // Also works against a production build in a fresh guest context,
+  // where the dev server's database module is unavailable.
+  if (process.env.KIT_IMPORT === "epub") await importSampleBook(page);
   await page
     .getByRole("link", { name: /^Open Alice/i })
     .first()
