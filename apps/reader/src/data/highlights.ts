@@ -26,14 +26,14 @@ export async function addHighlight(highlight: Highlight): Promise<string> {
   return db.highlights.add({ ...highlight, isDeleted: false });
 }
 
-// Filter after the bulk read. A Dexie collection filter uses a cursor
+// Filter after the bulk read. A streaming filter uses a cursor
 // and pays one callback per row, especially costly on WebKit.
 function liveHighlights(rows: StoredHighlight[]): Highlight[] {
   return rows.filter(isNotDeleted).map(normalizeHighlightTimestamps);
 }
 
 export async function getBookHighlights(bookId: string): Promise<Highlight[]> {
-  const highlights = await db.highlights.where("bookId").equals(bookId).toArray();
+  const highlights = await db.highlights.byIndex("bookId", bookId);
   return liveHighlights(highlights);
 }
 
@@ -48,7 +48,7 @@ export async function deleteHighlight(id: string): Promise<void> {
  * so an already received restore or edit is never replaced by an older snapshot.
  */
 export async function restoreHighlight(id: string): Promise<void> {
-  await db.transaction("rw", db.highlights, async () => {
+  await db.transaction("rw", db.highlights, async (db) => {
     const highlight = await db.highlights.get(id);
     if (!highlight) throw new Error("Deleted highlight is no longer available");
     if (isNotDeleted(highlight)) return;
@@ -64,7 +64,7 @@ export async function restoreHighlight(id: string): Promise<void> {
  * here or through sync, would otherwise be undone by the edit.
  */
 export async function updateHighlight(id: string, changes: Partial<Highlight>): Promise<void> {
-  await db.transaction("rw", db.highlights, async () => {
+  await db.transaction("rw", db.highlights, async (db) => {
     const highlight = await db.highlights.get(id);
     if (!highlight || isNotDeleted(highlight) === false) return;
 

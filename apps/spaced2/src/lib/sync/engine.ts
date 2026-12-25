@@ -5,7 +5,7 @@ import {
   broadcastRecordsCleared,
   listenForRecordChanges,
 } from "./broadcast";
-import { deleteDatabase } from "../db/indexed";
+import { deleteDatabase } from "@zsh-eng/local-sync/indexed";
 import {
   RecordSyncStorage,
   type PreparedRemoteRecord,

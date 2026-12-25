@@ -3,7 +3,7 @@
 What sync did on this device, in words a person can check: "3 highlights in
 _Systems Performance_ from your iPhone", "1 note lost to a newer edit", "2
 changes waiting on this device". The code is `src/journal.ts` (the journal and
-its bounds), `src/history.ts` (the summariser), `src/dexie/journal.ts` (the
+its bounds), `src/history.ts` (the summariser), `src/indexed/journal.ts` (the
 store) and `useSyncHistory` in `src/react/index.ts`.
 
 ## The problem
@@ -64,7 +64,7 @@ record or failed:
   push (the winner is the sent change) is kept, not lost, and so is a
   removal that a newer removal replaced: the record is gone, as asked.
 - **`keptLocal`**: a pulled record that a newer edit on this device kept
-  out. `applyRemoteRecords` may now return those keys; `DexieSyncStorage`
+  out. `applyRemoteRecords` may now return those keys; `RecordSyncStorage`
   does. Without them, "from your iPhone: 1 highlight" would name a change
   that this device did not take.
 - **A restore**, a pass that starts before the device is bootstrapped, and
@@ -88,9 +88,9 @@ record or failed:
   dropped.
 - **Storage.** `SyncJournalStore` is `load()`, `put(entry)` and
   `compact(decide)`, where `decide` gets every row and returns the rows to
-  put and the ids to remove. `/dexie` has `DexieSyncJournalStore` over an app-owned
+  put and the ids to remove. `/indexed` has `IndexedSyncJournalStore` over an app-owned
   `_sync_journal: "id"` table, beside `_sync_outbox` and never in the synced
-  table map. The core has no Dexie, React or browser import.
+  table map. The core has no React or browser import.
 
 ### The summariser
 
@@ -186,13 +186,10 @@ Read back against the code, the first draft had these problems:
   exact `{ applied, skipped }`. The field is optional and additive; the tests
   now include it.
 - _Recorded for everyone._ The journal records on every device, so the view
-  shows past days the first time it opens. This adds Dexie version 8 to
-  Reader (one new local table, no upgrade function). Dexie 4 opens a newer
-  database from older code: after the browser's `VersionError` it opens the
-  installed version, and the extra table does not stop it. So a stale tab, or
-  a rollback to a version 7 build, keeps working; that code ignores
-  `_sync_journal`, and the journal resumes when version 8 code returns. Sync
-  Lab's version 7 scenario checks the upgrade and this reopen.
+  shows past days the first time it opens. Reader schema 8 added one local
+  store. Sync Lab upgrades a version 7 library, reopens it without a
+  version request and checks each original store. This checks data
+  preservation. Testing a rollback requires the older application build.
 
 A review of the built code found three more, now fixed and tested:
 
@@ -237,6 +234,6 @@ Kept as drafted, after weighing:
   would pass `pass` to each `client.sync({ observer })` and implement
   `SyncJournalStore` over its own IndexedDB. Its keys are `table/id`, which
   the default `kindOf` reads.
-- **Spaced** would add `_sync_journal` to its Dexie schema, pass the journal
+- **Spaced** would add `_sync_journal` to its IndexedDB schema, pass the journal
   to `createSyncController`, and hand `pass` to `sync({ observer })` in its
   `run`.

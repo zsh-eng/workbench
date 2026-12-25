@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import Dexie, { type Table } from "dexie";
+import { IndexedRecords } from "@zsh-eng/local-sync/indexed";
 import { expect, it, onTestFinished } from "vite-plus/test";
 import {
   createNamespacedHttpClient,
@@ -8,18 +8,17 @@ import {
   nextSyncHlcBatch,
   SyncClient,
   type SyncClientState,
-  type SyncPushChange,
 } from "@zsh-eng/local-sync";
-import { createDexieScopeGuard, DexieSyncStorage, installSync } from "@zsh-eng/local-sync/dexie";
+import { createIndexedScopeGuard, RecordSyncStorage } from "@zsh-eng/local-sync/indexed";
 import { host, ORIGIN } from "./sync-host";
 
 type Row = { id: string; title: string; isDeleted: boolean };
-class Replica extends Dexie {
-  notes!: Table<Row, string>;
-  _sync_outbox!: Table<SyncPushChange, string>;
+class Replica extends IndexedRecords {
+  get notes() {
+    return this.table<Row>("notes");
+  }
   constructor(name: string) {
-    super(name);
-    this.version(1).stores({
+    super(name, 1, {
       notes: "id",
       _sync_outbox: "key",
       metadata: "key",
@@ -44,8 +43,8 @@ function replica(server: ReturnType<typeof host>, deviceId: string) {
     await raw.delete();
   });
   let now = 1000;
-  installSync(db, tables, (count) => nextSyncHlcBatch(count, store, now));
-  const storage = new DexieSyncStorage({ db: raw, tables });
+  db.captureWrites(tables, (count) => nextSyncHlcBatch(count, store, now));
+  const storage = new RecordSyncStorage({ db: raw, tables });
   const connect = (
     send: typeof fetch = server.fetch,
     expectedUserId = "user",
@@ -58,7 +57,7 @@ function replica(server: ReturnType<typeof host>, deviceId: string) {
         stateStore: store,
         fetch: send,
         expectedUserId,
-        guardScope: createDexieScopeGuard(raw.table("metadata")),
+        guardScope: createIndexedScopeGuard(raw, "metadata"),
         signal,
       }).remote,
       storage,
@@ -187,7 +186,7 @@ it.each([false, true])("checks the outbox epoch after cursor loss (reset=%s)", a
       namespace: "library",
       stateStore: a.store,
       expectedUserId: "user",
-      guardScope: createDexieScopeGuard(a.db.table("metadata")),
+      guardScope: createIndexedScopeGuard(a.db, "metadata"),
       fetch: server.fetch,
     });
     await expect(
@@ -207,7 +206,10 @@ it("two tabs cannot claim one outbox for different accounts", async () => {
   const second = new Replica(a.db.name);
   try {
     const pin = (db: Replica, userId: string) =>
-      createDexieScopeGuard(db.table("metadata"))({
+      createIndexedScopeGuard(
+        db,
+        "metadata",
+      )({
         origin: ORIGIN,
         userId,
         namespace: "library",
@@ -294,7 +296,8 @@ for (let i = 0; i < runs; i++) {
         );
         if (op < 3) await edit(op === 2);
         else if (op === 7) {
-          device.db.close({ disableAutoOpen: false });
+          device.db.close();
+          await device.db.open();
         } else if (op === 8) await device.connect().pull();
         else if (op === 9) {
           const pending = await device.db._sync_outbox.toArray();

@@ -41,8 +41,8 @@ export class BookRemovedError extends Error {
 }
 
 /** Inside a transaction over `db.books`: throws if the book has gone. */
-async function assertBookInLibrary(bookId: string): Promise<Book> {
-  const current = await db.books.get(bookId);
+async function assertBookInLibrary(bookId: string, connection = db): Promise<Book> {
+  const current = await connection.books.get(bookId);
   if (!current || current.isDeleted) throw new BookRemovedError(bookId);
   return current;
 }
@@ -95,9 +95,9 @@ async function prepareBookOnce(book: Book, sourceBlob?: Blob): Promise<BookPrepa
     // they cannot give it, they are damaged, and expanding again repairs them.
     const expanded = await readExpandedStructure(book).catch(() => null);
     if (expanded) {
-      await db.transaction("rw", [db.books, db.bookStructures], async () => {
-        await assertBookInLibrary(book.id);
-        await putBookStructure(book, expanded);
+      await db.transaction("rw", [db.books, db.bookStructures], async (db) => {
+        await assertBookInLibrary(book.id, db);
+        await putBookStructure(book, expanded, db);
       });
       return {
         book: { ...book, ...expanded },
@@ -156,26 +156,29 @@ async function commitMaterialization(
   const stored = [source, cover.file].filter((file) => file !== null);
   // Files are locked only when this commit stores one: covers read them.
   const fileTables = stored.length ? [db.files, db.fileUploadOperations] : [];
-  await db.transaction("rw", [...fileTables, ...bookMaterializationTables()], async () => {
+  await db.transaction("rw", [...fileTables, ...bookMaterializationTables()], async (db) => {
     // The book can be removed or rated while its EPUB downloads.
     if (!source) {
-      const current = await assertBookInLibrary(book.id);
+      const current = await assertBookInLibrary(book.id, db);
       preparedBook.rating = current.rating;
     }
     // Another tab may have added the same file since the caller looked.
-    const existing = source && (await getBookBySourceFileId(source.id));
+    const existing = source && (await getBookBySourceFileId(source.id, db));
     if (existing)
       throw new DuplicateBookError(
         "A book with this file already exists in your library",
         existing,
       );
-    for (const file of stored) await files.store(file);
-    await replaceBookMaterialization({
-      book: preparedBook,
-      bookFiles: parsedEpub.files,
-      recipeVersion: BOOK_MATERIALIZATION_RECIPE_VERSION,
-      writeBook,
-    });
+    for (const file of stored) await files.store(file, db);
+    await replaceBookMaterialization(
+      {
+        book: preparedBook,
+        bookFiles: parsedEpub.files,
+        recipeVersion: BOOK_MATERIALIZATION_RECIPE_VERSION,
+        writeBook,
+      },
+      db,
+    );
   });
 
   return {

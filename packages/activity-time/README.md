@@ -146,7 +146,7 @@ codecs map them without loss of the fields they have:
   counted with ten minutes and reads so. Sync stores each row's value whole
   (JSON in `sync_records`, put whole into IndexedDB), so an older version
   keeps `gapMs` on the rows it receives and reads only the fields it knows;
-  it writes only its own sessions. The field is not indexed, so the Dexie
+  it writes only its own sessions. The field is not indexed, so the IndexedDB
   schema keeps its version, and the table keeps `schemaVersion` 1: a version
   that an older client does not know would stop its pull.
 - **Spaced** keeps time per card in each review log, at most two minutes per

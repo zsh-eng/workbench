@@ -24,14 +24,15 @@ export function useReadingSessionsQuery() {
     queryKey: readingSessionKeys.overview,
     queryFn: async (): Promise<ReadingSessionsData> => {
       const [books, sessions, finishes] = await Promise.all([
-        db.books.filter(isActiveRecord).toArray(),
-        db.readingSessions.filter(isActiveRecord).toArray(),
-        db.readingState
-          .filter((state) => isActiveRecord(state) && state.status === "finished")
-          .toArray(),
+        db.books.toArray(),
+        db.readingSessions.toArray(),
+        db.readingState.toArray(),
       ]);
-
-      return { books, sessions, finishes };
+      return {
+        books: books.filter(isActiveRecord),
+        sessions: sessions.filter(isActiveRecord),
+        finishes: finishes.filter((state) => isActiveRecord(state) && state.status === "finished"),
+      };
     },
   });
 }

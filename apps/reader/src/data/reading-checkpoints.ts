@@ -66,9 +66,7 @@ export async function getCurrentDeviceReadingCheckpoint(
 }
 
 export async function getReadingCheckpointsForBook(bookId: string): Promise<ReadingCheckpoint[]> {
-  return (await db.readingCheckpoints.where("bookId").equals(bookId).toArray()).filter(
-    isNotDeleted,
-  );
+  return (await db.readingCheckpoints.byIndex("bookId", bookId)).filter(isNotDeleted);
 }
 
 /**
@@ -97,7 +95,7 @@ export async function upsertReadingCheckpoint(
 ): Promise<string> {
   const id = createReadingCheckpointId(checkpoint.bookId, checkpoint.deviceId);
   const scrollProgress = normalizeCheckpointScrollProgress(checkpoint.scrollProgress);
-  await db.transaction("rw", db.readingCheckpoints, async () => {
+  await db.transaction("rw", db.readingCheckpoints, async (db) => {
     const saved = await db.readingCheckpoints.get(id);
     const stayed =
       saved !== undefined &&

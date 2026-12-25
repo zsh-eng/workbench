@@ -16,7 +16,7 @@ import { beginReaderTrace } from "@/lib/reader-performance-trace";
 import { bookReadingVisits, formatReadingDuration } from "@/lib/reading-session-stats";
 import { getChapterTitleFromSpine } from "@/lib/toc-utils";
 import { cn } from "@/lib/utils";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useStoreQuery } from "@/lib/observe-stores";
 import { Check, ChevronLeft, ChevronRight, Copy } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -71,12 +71,13 @@ type Annotations = {
 let lastAnnotations: Annotations | undefined;
 
 function useEntries(books: Book[] | undefined): Entry[] | undefined {
-  const annotations = useLiveQuery(
+  const annotations = useStoreQuery(
+    ["notes", "highlights"],
     async () => {
       const [highlights, notes] = await Promise.all([getAllHighlights(), getAllNotes()]);
       return (lastAnnotations = { highlights, notes });
     },
-    [],
+    "",
     lastAnnotations,
   );
   return useMemo(() => {

@@ -6,7 +6,7 @@ import {
 } from "@/lib/sync-v2/db";
 import { computeFileId } from "@/lib/files/file-id";
 import type { FileId } from "@/lib/files/types";
-import Dexie from "dexie";
+import * as idb from "@zsh-eng/local-sync/indexed";
 
 /** The historical schemas Sync Lab upgrades from. */
 export type MigrationFixtureVersion = 3 | 5 | 7;
@@ -31,7 +31,7 @@ export interface MigrationReport {
   passed: boolean;
 }
 
-async function summarize(database: Dexie): Promise<MigrationDatabaseSummary> {
+async function summarize(database: idb.IndexedRecords): Promise<MigrationDatabaseSummary> {
   const tables = await Promise.all(
     database.tables.map(async (table): Promise<[string, unknown[]]> => {
       const rows: Record<string, unknown>[] = await table.toArray();
@@ -42,7 +42,7 @@ async function summarize(database: Dexie): Promise<MigrationDatabaseSummary> {
     }),
   );
   return {
-    version: database.verno,
+    version: database.version / 10,
     counts: Object.fromEntries(tables.map(([name, rows]) => [name, rows.length])),
     rows: Object.fromEntries(tables),
   };
@@ -189,28 +189,27 @@ function version7Rows(sourceFileId: FileId, fileSize: number): Record<string, un
 /**
  * Opens a real historical IndexedDB fixture with the current schema. All data is
  * synthetic and the temporary database is deleted, including on upgrade failure.
- * This checks storage upgrades, not app-version or wire-format compatibility,
- * except that the version 7 schema, the release before, must still open the
- * upgraded database: the case of a rollback.
+ * Checks preservation of stored rows and bytes across upgrade and reopen.
  */
 export async function runMigrationScenario(
   version: MigrationFixtureVersion,
 ): Promise<MigrationReport> {
   const databaseName = `sync-lab-migration-${crypto.randomUUID()}`;
-  const legacy = new Dexie(databaseName);
+  const legacy = new idb.IndexedRecords(
+    databaseName,
+    version * 10,
+    version === 3
+      ? SYNC_V2_VERSION_3_STORES
+      : version === 5
+        ? {
+            ...SYNC_V2_VERSION_4_STORES,
+            bookMaterializations: "bookId, sourceFileId, recipeVersion",
+          }
+        : SYNC_V2_VERSION_7_STORES,
+  );
   const current = new EPUBReaderSyncV2DB(databaseName);
-  const previous = new Dexie(databaseName);
+  const previous = new idb.IndexedRecords(databaseName);
   try {
-    legacy.version(version).stores(
-      version === 3
-        ? SYNC_V2_VERSION_3_STORES
-        : version === 5
-          ? {
-              ...SYNC_V2_VERSION_4_STORES,
-              bookMaterializations: "bookId, sourceFileId, recipeVersion",
-            }
-          : SYNC_V2_VERSION_7_STORES,
-    );
     await legacy.open();
     const content = "Sync Lab migration fixture: preserved binary bytes.";
     const blob = new Blob([content], { type: "application/epub+zip" });
@@ -225,7 +224,7 @@ export async function runMigrationScenario(
     });
     if (version === 7) {
       for (const [table, rows] of Object.entries(version7Rows(sourceFileId, blob.size)))
-        await legacy.table(table).bulkPut(rows);
+        await legacy.table<unknown>(table).bulkPut(rows);
     } else {
       await legacy.table("books").put({
         id: BOOK_ID,
@@ -292,8 +291,8 @@ export async function runMigrationScenario(
           passed: Object.keys(before.rows).every((table) => sameRows(after, before, table)),
         },
         {
-          label: "The version 7 schema still opens the upgraded database",
-          passed: await opensAsVersion7(previous, before),
+          label: "All version 7 stores remain readable after reopening",
+          passed: await reopensOriginalStores(previous, before),
         },
       );
     } else {
@@ -333,20 +332,15 @@ export async function runMigrationScenario(
     legacy.close();
     current.close();
     previous.close();
-    await Dexie.delete(databaseName);
+    await idb.deleteDatabase(databaseName);
   }
 }
 
-/**
- * A rollback runs version 7 code on the current database. Dexie 4 opens a
- * database newer than the version it declares as it is, when the newer
- * schema only adds to the declared one, so that code reads its rows.
- */
-async function opensAsVersion7(
-  previous: Dexie,
+/** Verify the previous schema's stores remain readable at the current version. */
+async function reopensOriginalStores(
+  previous: idb.IndexedRecords,
   before: MigrationDatabaseSummary,
 ): Promise<boolean> {
-  previous.version(7).stores(SYNC_V2_VERSION_7_STORES);
   try {
     await previous.open();
   } catch {

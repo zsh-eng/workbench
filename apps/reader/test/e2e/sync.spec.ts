@@ -45,14 +45,17 @@ test("should preserve a warm Reader when sync acknowledges local writes", async 
   await openLocalBook(page, localBook.id);
   await nextSpread(page);
   const pagesBefore = await currentPages(page);
-  const reads = await page.evaluateHandle(async () => {
-    const modulePath = "/src/lib/sync-v2/db.ts";
-    const { syncV2Db: db } = await import(modulePath);
+  const reads = await page.evaluateHandle(() => {
     const counts = { books: 0, bookChapterSourceCache: 0 };
-    for (const name of ["books", "bookChapterSourceCache"] as const) {
-      db.table(name).hook("reading", (row: unknown) => {
-        counts[name]++;
-        return row;
+    for (const method of ["get", "getAll", "openCursor"] as const) {
+      const original = IDBObjectStore.prototype[method];
+      Object.defineProperty(IDBObjectStore.prototype, method, {
+        configurable: true,
+        writable: true,
+        value: function (this: IDBObjectStore, ...args: unknown[]) {
+          if (this.name === "books" || this.name === "bookChapterSourceCache") counts[this.name]++;
+          return Reflect.apply(original, this, args);
+        },
       });
     }
     return counts;

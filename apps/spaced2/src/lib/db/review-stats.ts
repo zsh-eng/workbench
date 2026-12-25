@@ -1,4 +1,4 @@
-import { getMany, result } from "./indexed";
+import { getMany, result } from "@zsh-eng/local-sync/indexed";
 import type { StoredOperation } from "../sync/records";
 import type { ReviewLogOperation } from "../sync/schema";
 import { studyDayKey } from "../study-day";

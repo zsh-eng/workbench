@@ -5,7 +5,7 @@ import { syncService } from "@/lib/sync-service";
 import { subscribeToQueryInvalidation } from "@/lib/query-invalidation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSyncStatus } from "@zsh-eng/local-sync/react";
-import { liveQuery } from "dexie";
+import { observeStores } from "@/lib/observe-stores";
 import {
   createContext,
   createElement,
@@ -46,11 +46,11 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   useEffect(() => subscribeToQueryInvalidation(queryClient), [queryClient]);
   useEffect(() => observeAuthSession(), []);
   useEffect(() => {
-    const pending = liveQuery(() => db._sync_outbox.count()).subscribe({
-      next: (count) => syncService.controller.setPending(count),
-      error: (error) => console.error("Could not count pending changes", error),
-    });
-    return () => pending.unsubscribe();
+    return observeStores(
+      ["_sync_outbox"],
+      () => db._sync_outbox.count(),
+      (count) => syncService.controller.setPending(count),
+    );
   }, []);
 
   // A signed-out or ended session stops automatic sync until the next sign-in.

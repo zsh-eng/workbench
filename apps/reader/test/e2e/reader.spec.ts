@@ -29,7 +29,7 @@ test.describe("Reader with local EPUB data", () => {
     const checkpoint = await page.evaluate(async (bookId) => {
       const modulePath = "/src/lib/sync-v2/db.ts";
       const { syncV2Db: db } = await import(modulePath);
-      return db.readingCheckpoints.where("bookId").equals(bookId).first();
+      return db.readingCheckpoints.first("bookId", bookId);
     }, localBook.id);
     expect(checkpoint).toMatchObject({ bookId: localBook.id });
     expect(checkpoint.currentSpineIndex > 0 || checkpoint.scrollProgress > 0).toBe(true);

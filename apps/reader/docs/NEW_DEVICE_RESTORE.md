@@ -127,7 +127,7 @@ twelve go at once, and the EPUBs wait until the covers are done.
   other download is under way. Each is tried once while the Library is
   open. In the medium lab, the 12 EPUBs downloaded from 2.0 s to 27.4 s.
 - **Covers fade in** over their BlurHash in 320 ms.
-- **The Library reads whole tables** instead of walking Dexie cursors on
+- **The Library reads whole tables** instead of walking IndexedDB cursors on
   every refresh during the restore.
 - **The restore island** replaces the empty Library while a restore runs:
   the Library's frame with quiet covers, and the shared island at the top

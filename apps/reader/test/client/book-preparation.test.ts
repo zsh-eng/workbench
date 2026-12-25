@@ -71,7 +71,7 @@ describe("prepareBook integration", () => {
       manifest: book.manifest,
     });
 
-    const storedFiles = await db.bookFiles.where("bookId").equals(book.id).toArray();
+    const storedFiles = await db.bookFiles.byIndex("bookId", book.id);
     expect(storedFiles.map((file) => file.path).sort()).toEqual([
       "META-INF/container.xml",
       "OEBPS/chapter.xhtml",
@@ -133,7 +133,7 @@ describe("prepareBook integration", () => {
     expect(await db.books.get(book.id)).toMatchObject({ isDeleted: true });
     expect(await db.bookMaterializations.get(book.id)).toBeUndefined();
     expect(await db.bookStructures.get(book.id)).toBeUndefined();
-    expect(await db.bookFiles.where("bookId").equals(book.id).count()).toBe(0);
+    expect(await db.bookFiles.byIndex("bookId", book.id)).toHaveLength(0);
   });
 
   it("does not replace existing artifacts when EPUB parsing fails", async () => {
@@ -149,7 +149,7 @@ describe("prepareBook integration", () => {
     await expect(prepareBook(book)).rejects.toThrow();
 
     expect(await db.bookMaterializations.get(book.id)).toBeUndefined();
-    const storedFiles = await db.bookFiles.where("bookId").equals(book.id).toArray();
+    const storedFiles = await db.bookFiles.byIndex("bookId", book.id);
     expect(storedFiles).toHaveLength(1);
     expect(await storedFiles[0]!.content.text()).toBe("existing chapter");
   });

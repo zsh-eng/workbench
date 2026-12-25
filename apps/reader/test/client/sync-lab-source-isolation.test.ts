@@ -1,4 +1,4 @@
-import Dexie from "dexie";
+import * as idb from "@zsh-eng/local-sync/indexed";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { captureLocalSeed } from "@/features/sync-lab/core/seed";
 import {
@@ -9,14 +9,13 @@ import {
 import { resetIndexedDB } from "../setup/indexeddb";
 
 afterEach(async () => {
-  await Dexie.delete(SYNC_V2_DATABASE_NAME);
+  await idb.deleteDatabase(SYNC_V2_DATABASE_NAME);
 });
 
 describe("read-only local library capture", () => {
   it("rejects older source schemas without upgrading or changing rows", async () => {
     resetIndexedDB();
-    const source = new Dexie(SYNC_V2_DATABASE_NAME);
-    source.version(3).stores(SYNC_V2_VERSION_3_STORES);
+    const source = new idb.IndexedRecords(SYNC_V2_DATABASE_NAME, 30, SYNC_V2_VERSION_3_STORES);
     await source.open();
     const book = {
       id: "legacy",
@@ -26,10 +25,10 @@ describe("read-only local library capture", () => {
     await source.table("books").put(book);
     source.close();
     await expect(captureLocalSeed()).rejects.toThrow("Open Reader");
-    const inspect = new Dexie(SYNC_V2_DATABASE_NAME);
+    const inspect = new idb.IndexedRecords(SYNC_V2_DATABASE_NAME);
     try {
       await inspect.open();
-      expect(inspect.verno).toBe(3);
+      expect(inspect.version / 10).toBe(3);
       expect(await inspect.table("books").get("legacy")).toEqual(book);
     } finally {
       inspect.close();

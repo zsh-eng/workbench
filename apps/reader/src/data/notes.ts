@@ -26,14 +26,14 @@ export function validateNoteAnchor(anchor: NoteAnchor) {
     throw new Error("Invalid note anchor");
 }
 
-export async function addNote(note: Note): Promise<string> {
+export async function addNote(note: Note, connection = db): Promise<string> {
   validateNoteAnchor(note.anchor);
   const row = {
     ...note,
     ...(note.kind === "note" ? { content: validateNoteContent(note.content) } : {}),
     isDeleted: false,
   };
-  return db.notes.add(row);
+  return connection.notes.add(row);
 }
 
 /** A selected range and its note become durable together; drafts create no highlights. */
@@ -41,6 +41,7 @@ export async function createNote(
   bookId: string,
   content: string,
   target: NoteTarget,
+  connection = db,
 ): Promise<string> {
   const now = Date.now();
   const note: Note = {
@@ -52,7 +53,7 @@ export async function createNote(
     createdAt: now,
     updatedAt: now,
   };
-  return db.transaction("rw", [db.notes, db.highlights], async () => {
+  return connection.transaction("rw", [db.notes, db.highlights], async (db) => {
     if (target.kind === "page" && target.replyTo) {
       note.replyToNoteId = target.replyTo.noteId;
       note.replyPreview = target.replyTo.preview;
@@ -77,7 +78,7 @@ export async function createNote(
       note.highlightId = highlight.id;
       note.quote = { text: target.text, color: "invisible" };
     }
-    return addNote(note);
+    return addNote(note, db);
   });
 }
 
@@ -100,20 +101,20 @@ function ordered(notes: SyncV2Note[]): Note[] {
 }
 
 export async function getBookNotes(bookId: string): Promise<Note[]> {
-  return ordered(await db.notes.where("bookId").equals(bookId).toArray());
+  return ordered(await db.notes.byIndex("bookId", bookId));
 }
 
 export async function getNotesByHighlight(highlightId: string): Promise<Note[]> {
-  return ordered(await db.notes.where("highlightId").equals(highlightId).toArray());
+  return ordered(await db.notes.byIndex("highlightId", highlightId));
 }
 
 export async function getAllNotes(): Promise<Note[]> {
   return ordered(await db.notes.toArray());
 }
 
-export async function updateNote(id: string, content: string): Promise<void> {
+export async function updateNote(id: string, content: string, connection = db): Promise<void> {
   const text = validateNoteContent(content);
-  await db.transaction("rw", db.notes, async () => {
+  await connection.transaction("rw", db.notes, async (db) => {
     const note = await db.notes.get(id);
     if (!note || !isNotDeleted(note)) throw new Error("Note no longer exists");
     if (note.kind !== "note") throw new Error("Bookmarks do not contain note text");
@@ -123,7 +124,7 @@ export async function updateNote(id: string, content: string): Promise<void> {
 
 /** Deleting a note retains its highlight; a local unfinished edit is removed. */
 export async function deleteNote(id: string): Promise<void> {
-  await db.transaction("rw", [db.notes, db.noteDrafts], async () => {
+  await db.transaction("rw", [db.notes, db.noteDrafts], async (db) => {
     await db.noteDrafts.delete(`edit:${id}`);
     const note = await db.notes.get(id);
     if (note && isNotDeleted(note)) await db.notes.delete(id);
@@ -134,7 +135,7 @@ export async function deleteNote(id: string): Promise<void> {
  * so an already received restore or edit is never replaced by an older snapshot.
  */
 export async function restoreNote(id: string): Promise<void> {
-  await db.transaction("rw", db.notes, async () => {
+  await db.transaction("rw", db.notes, async (db) => {
     const note = await db.notes.get(id);
     if (!note) throw new Error("Deleted note is no longer available");
     if (isNotDeleted(note)) return;

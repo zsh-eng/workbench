@@ -88,13 +88,11 @@ The two baseline medians were 784 and 746 ms. The two candidate medians
 were 675 and 682 ms. The one-time upgrade changes 618 kB gzip of cached
 assets, excluding the worker. Subsequent updates reuse the unchanged files.
 
-The [adapter](../src/lib/db/indexed.ts) and [subscription hook](../src/lib/db/use-stored.ts)
-add about 220 lines to maintain. They handle transaction completion, abort,
-connection lifetime and cross-tab refresh. They support the app's inline
-string keys and bulk reads. Dexie (3.1 MiB on disk) stays in the test and
-benchmark environment. The React hook package (216 KiB) is gone. The shared
-Zod installation occupies 8.1 MiB, previously 832 KiB and 6.0 MiB for the
-two separate versions. These directory sizes exclude workspace peers.
+The [shared adapter](../../../packages/local-sync/src/indexed/connection.ts)
+handles connection lifetime, commit, rollback and cross-tab refresh. The
+[subscription hook](../src/lib/db/use-stored.ts) refreshes the affected
+views. The old adapter and hooks have left the workspace, including tests
+and the browser benchmark. The parity fixture preserves their wire output.
 
 ## Repeat the timing
 

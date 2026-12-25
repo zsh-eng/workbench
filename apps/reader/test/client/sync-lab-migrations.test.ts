@@ -1,6 +1,6 @@
 import { runMigrationScenario } from "@/features/sync-lab/core/migrations";
 import { SYNC_V2_DATABASE_VERSION } from "@/lib/sync-v2/db";
-import Dexie from "dexie";
+import * as idb from "@zsh-eng/local-sync/indexed";
 import { Blob as NodeBlob } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -21,11 +21,11 @@ describe("Sync Lab historical database migrations", () => {
       expect(report.after.counts.books).toBe(1);
       expect(report.after.counts.files).toBe(1);
       expect(report.after.counts.notes).toBe(1);
-      expect(await Dexie.exists(report.databaseName)).toBe(false);
+      expect(await idb.databaseExists(report.databaseName)).toBe(false);
     },
   );
 
-  it("upgrades a version 7 library with books, highlights and reading progress without loss, and version 7 still opens it", async () => {
+  it("upgrades a version 7 library with books, highlights and reading progress without loss, and reopens all original stores", async () => {
     const report = await runMigrationScenario(7);
     expect(report.before.version).toBe(7);
     expect(report.toVersion).toBe(SYNC_V2_DATABASE_VERSION);
@@ -49,6 +49,6 @@ describe("Sync Lab historical database migrations", () => {
       expect(report.after.rows[table], table).toEqual(report.before.rows[table]);
     }
     expect(report.after.counts._sync_journal).toBe(0);
-    expect(await Dexie.exists(report.databaseName)).toBe(false);
+    expect(await idb.databaseExists(report.databaseName)).toBe(false);
   });
 });

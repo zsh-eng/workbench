@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import Dexie, { type Table } from "dexie";
+import { IndexedRecords, deleteDatabase } from "@zsh-eng/local-sync/indexed";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
   SyncClient,
@@ -26,23 +26,21 @@ import {
   type SyncRemote,
 } from "@zsh-eng/local-sync";
 import {
-  DexieSyncJournalStore,
-  DexieSyncStorage,
-  SYNC_JOURNAL_SCHEMA,
-  installSync,
+  IndexedSyncJournalStore,
+  RecordSyncStorage,
   type SyncTableMap,
-} from "@zsh-eng/local-sync/dexie";
+} from "@zsh-eng/local-sync/indexed";
 
 type Task = { id: string; title: string; isDeleted?: boolean };
-class TaskDatabase extends Dexie {
-  tasks!: Table<Task, string>;
-  _sync_outbox!: Table<SyncPushChange, string>;
+class TaskDatabase extends IndexedRecords {
+  get tasks() {
+    return this.table<Task>("tasks");
+  }
   constructor(name: string) {
-    super(name);
-    this.version(1).stores({
+    super(name, 1, {
       tasks: "id",
       _sync_outbox: "key",
-      _sync_journal: SYNC_JOURNAL_SCHEMA,
+      _sync_journal: "id",
     });
   }
 }
@@ -53,7 +51,7 @@ afterEach(async () => {
   for (const controller of controllers.splice(0)) controller.dispose();
   const names = [...new Set(databases.map((db) => db.name))];
   for (const db of databases.splice(0)) db.close();
-  for (const name of names) await Dexie.delete(name);
+  for (const name of names) await deleteDatabase(name);
 });
 
 const key = (id: string) => encodeSyncKey("tasks", id);
@@ -129,15 +127,15 @@ function device(deviceId: string, remote: SyncRemote) {
   const db = new TaskDatabase(`journal-${crypto.randomUUID()}`);
   const raw = new TaskDatabase(db.name);
   databases.push(db, raw);
-  installSync(db, tables, (count) => nextSyncHlcBatch(count, state, clock.now));
+  db.captureWrites(tables, (count) => nextSyncHlcBatch(count, state, clock.now));
   const journal = createSyncJournal({
-    store: new DexieSyncJournalStore(raw),
+    store: new IndexedSyncJournalStore(raw),
     now: () => clock.now,
   });
   const controller = createSyncController({
     run: ({ signal, pass }) =>
       new SyncClient({
-        storage: new DexieSyncStorage({ db: raw, tables }),
+        storage: new RecordSyncStorage({ db: raw, tables }),
         stateStore: state,
         remote,
         signal,

@@ -169,10 +169,18 @@ describe("a failed import leaves nothing behind", () => {
 
   it("runs out of storage while writing the book", async () => {
     // The source file and the cover are stored first in the same commit.
-    vi.spyOn(db.bookFiles, "bulkPut").mockRejectedValueOnce(
-      new DOMException("The quota has been exceeded.", "QuotaExceededError"),
-    );
-
+    const put = IDBObjectStore.prototype.put;
+    const failure = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+      this: IDBObjectStore,
+      row,
+      key,
+    ) {
+      if (this.name === "bookFiles") {
+        failure.mockRestore();
+        throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
+      }
+      return put.call(this, row, key);
+    });
     await expect(addBookFromFile(good())).rejects.toMatchObject({
       kind: "storage",
     });

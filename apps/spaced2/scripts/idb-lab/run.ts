@@ -116,7 +116,6 @@ const size = options.size as LabSize;
 /** Fixed, so that every run stores the same bytes. */
 const LAB_NOW = Date.UTC(2026, 9, 29);
 const DEFAULTS: BenchConfig = {
-  api: "dexie",
   indexes: 2,
   batch: 500,
   durability: "default",

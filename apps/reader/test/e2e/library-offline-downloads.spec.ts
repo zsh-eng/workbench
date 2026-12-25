@@ -11,8 +11,8 @@ test("a book downloads for offline on its cover", async ({ page, localBook }) =>
     const book = await db.books.get(bookId);
     if (!book) throw new Error("Missing fixture book");
     await db.files.delete(book.sourceFileId);
-    await db.bookFiles.where("bookId").equals(bookId).delete();
-    await db.bookMaterializations.where("bookId").equals(bookId).delete();
+    await db.bookFiles.deleteByIndex("bookId", bookId);
+    await db.bookMaterializations.delete(bookId);
     return book.sourceFileId;
   }, localBook.id);
 

@@ -1,6 +1,6 @@
 /**
  * Application data entry point. Domain types and persistence functions live in
- * src/data; the Dexie schema and sync connections remain in lib/sync-v2/db.ts.
+ * src/data; the IndexedDB schema and sync connections remain in lib/sync-v2/db.ts.
  */
 export { db } from "@/data/database";
 export * from "@/data/books";

@@ -1,10 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { importSampleBook } from "./helpers/fixtures";
+import {
+  openAccountMenu,
+  waitForSheet,
+  importSampleBook,
+  SAMPLE_BOOK_TITLE,
+  waitForReaderReady,
+} from "./helpers/fixtures";
 
 // Run after bun run build, with playwright.pwa.config.ts. The test serves a
 // copy of dist/client on its own port and publishes new versions into it, so
@@ -16,7 +22,7 @@ let server: ChildProcess | null = null;
 let version = 1;
 
 /** A new version: index.html changes, so its precache revision does too. */
-function publishVersion(missingFile = false): string {
+function publishVersion(missingFile = false, changeChunks = true): string {
   version += 1;
   const label = `version ${version}`;
   const indexPath = path.join(root, "index.html");
@@ -31,6 +37,7 @@ function publishVersion(missingFile = false): string {
     expect(text).toContain(oldRevision);
     writeFileSync(target, text.replaceAll(oldRevision, newRevision));
   }
+  if (!changeChunks) return label;
   // Simulate a release that invalidates several content-hashed chunks.
   // Keep the production files, worker and cache. Only these new URLs have
   // a 120 ms round trip, independent of the machine running the test.
@@ -70,7 +77,23 @@ async function waitForServer() {
 }
 
 test.describe.configure({ mode: "serial" });
-test.use({ baseURL: origin });
+test.use({
+  baseURL: origin,
+  context: async ({ browserName, playwright, context }, use) => {
+    if (browserName !== "webkit") return use(context);
+    // Private WebKit contexts cannot store EPUB blobs. An empty profile path
+    // gives each test a fresh temporary directory, removed on close.
+    const disk = await playwright.webkit.launchPersistentContext("", {
+      baseURL: origin,
+      serviceWorkers: "allow",
+    });
+    try {
+      await use(disk);
+    } finally {
+      await disk.close();
+    }
+  },
+});
 
 test.beforeAll(async () => {
   root = mkdtempSync(path.join(tmpdir(), "reader-pwa-update-"));
@@ -99,6 +122,7 @@ test.afterAll(() => {
 });
 
 async function openControlled(page: Page) {
+  await page.context().route("https://api.zsheng.app/**", (route) => route.abort());
   await page.route("**/api/**", (route) => route.fulfill({ status: 503, body: "" }));
   await page.goto("/");
   await page.evaluate(async () => {
@@ -116,6 +140,115 @@ async function checkForUpdate(page: Page) {
 
 const pageHas = (page: Page, label: string) =>
   page.evaluate((text) => document.documentElement.outerHTML.includes(text), label);
+
+// Supply an old production dist/client to exercise an actual release boundary.
+// The test also runs on a normal build with an isolated manifest revision.
+test("an offline library and its unsent book survive replacement of the worker", async ({
+  page,
+}) => {
+  const previous = process.env.READER_PREVIOUS_CLIENT;
+  if (previous) cpSync(previous, root, { recursive: true });
+  await openControlled(page);
+  const scripts = () =>
+    page.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .filter((entry) => new URL(entry.name).pathname.endsWith(".js"))
+        .map((entry) => ({
+          path: new URL(entry.name).pathname,
+          bytes: (entry as PerformanceResourceTiming).decodedBodySize,
+        })),
+    );
+  await importSampleBook(page);
+  const book = page.getByRole("heading", { name: SAMPLE_BOOK_TITLE });
+  await page.reload();
+  await expect(book).toBeVisible();
+  const before = await scripts();
+  const snapshot = () =>
+    page.evaluate(async () => {
+      const info = (await indexedDB.databases()).find((item) =>
+        item.name?.startsWith("epub-reader-db-v2"),
+      );
+      if (!info) throw new Error("Missing Reader library");
+      const request = indexedDB.open(info.name!);
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      try {
+        const names = ["books", "files", "_sync_outbox", "fileUploadOperations", "bookFiles"];
+        const tx = db.transaction(names);
+        return {
+          info,
+          stores: await Promise.all(
+            names.map(
+              (name) =>
+                new Promise<unknown[]>((resolve, reject) => {
+                  const store = tx.objectStore(name);
+                  const read = name === "_sync_outbox" ? store.getAll() : store.getAllKeys();
+                  read.onsuccess = () => resolve(read.result);
+                  read.onerror = () => reject(read.error);
+                }),
+            ),
+          ),
+        };
+      } finally {
+        db.close();
+      }
+    });
+  const original = await snapshot();
+  // The previous client could switch during the first five seconds even after input.
+  await page.waitForFunction(() => performance.now() > 5500);
+  expect(original.stores[2]!.length).toBeGreaterThan(0);
+  cpSync(path.resolve("dist/client"), root, { recursive: true });
+  // Change only the HTML marker. Keep every real chunk URL intact for the offline open.
+  const label = publishVersion(false, false);
+  await checkForUpdate(page);
+  await expect
+    .poll(
+      () => page.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting),
+      { timeout: 20000 },
+    )
+    .toBe(true);
+  // A new cold launch applies the waiting update without a second open.
+  await page.reload();
+  await expect.poll(() => pageHas(page, label).catch(() => false), { timeout: 20000 }).toBe(true);
+  // WebKit can serve the new HTML before the old controller releases the tab.
+  // Wait for activation and completion of the resulting navigation.
+  await page.waitForFunction(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return (
+      document.readyState === "complete" &&
+      registration?.active?.state === "activated" &&
+      !registration.waiting &&
+      !registration.installing &&
+      !!navigator.serviceWorker.controller
+    );
+  });
+  await expect(book).toBeVisible();
+  await book.click({ trial: true });
+  const after = await scripts();
+  console.log(
+    "Library JS decoded bytes",
+    before.reduce((sum, r) => sum + r.bytes, 0),
+    after.reduce((sum, r) => sum + r.bytes, 0),
+  );
+  await test.info().attach("library-scripts", {
+    body: JSON.stringify({ before, after }),
+    contentType: "application/json",
+  });
+  expect(await snapshot()).toEqual(original);
+  // WebKit's emulated offline mode also interrupts service worker responses.
+  // Take the test server's directory away, including for worker requests.
+  const offline = root + "-offline";
+  renameSync(root, offline);
+  try {
+    await book.click();
+    await waitForReaderReady(page);
+  } finally {
+    renameSync(offline, root);
+  }
+});
 
 test("an update waits for Restart and then says Updated", async ({ page }) => {
   await openControlled(page);
@@ -194,6 +327,24 @@ test("an update waits for Restart and then says Updated", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Updated" })).toBeHidden({
     timeout: 5_000,
   });
+});
+
+test("Restart from the phone Activity sheet applies once", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openControlled(page);
+  await page.evaluate(() => {
+    history.pushState(null, "", "/highlights");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  const menu = await openAccountMenu(page);
+  await menu.getByRole("menuitem", { name: "Activity", exact: true }).click();
+  const sheet = await waitForSheet(page, "Activity");
+  const label = publishVersion();
+  await checkForUpdate(page);
+  const restart = sheet.locator("[data-activity-restart]");
+  await expect(restart).toBeVisible({ timeout: 20000 });
+  await restart.click();
+  await expect.poll(() => pageHas(page, label).catch(() => false), { timeout: 10000 }).toBe(true);
 });
 
 test("a missing chunk leaves the previous version available offline", async ({ page, context }) => {

@@ -49,14 +49,13 @@ with a full recount after edits, an aborted transaction and a restore.
 
 ## Local writes and sync
 
-The [IndexedDB adapter](src/lib/db/indexed.ts) uses explicit transactions
+The [IndexedDB adapter](../../packages/local-sync/src/indexed/connection.ts) uses explicit transactions
 and string keys. It opens the original records database at native version 20
-and the image cache at version 10. The previous Dexie client multiplied its
+and the image cache at version 10. The previous client multiplied its
 schema versions by ten. Keep those names, versions, stores and indexes.
 Changes reach local and older tabs after commit through the existing
 `x-storagemutated-1` channel. Re-read the affected store in the same profile.
-The [parity test](tests/storage-parity.test.ts) uses Dexie as a development
-reference. No Dexie code runs in the production app.
+The [parity test](tests/storage-parity.test.ts) compares the rows and outbox from 100 seeded batches with a digest captured from the previous client.
 
 A user action builds operations. One IndexedDB transaction stores the local
 rows and outbox entries before publishing the change to memory. Background

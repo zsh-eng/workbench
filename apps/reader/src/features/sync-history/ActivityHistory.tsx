@@ -8,7 +8,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { Popover } from "@base-ui/react/popover";
 import type { Job } from "@workbench/background-activity";
 import { useActivity } from "@workbench/background-activity/react";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useStoreQuery } from "@/lib/observe-stores";
 import { createContext, use, useCallback, useMemo, type ReactNode, type RefObject } from "react";
 import type { DevicePlace } from "./book-activity";
 import { BookActivityList } from "./BookActivityList";
@@ -68,7 +68,7 @@ function ActivityHistoryBody() {
  * last save or before.
  */
 function usePlaces(localId: string) {
-  const checkpoints = useLiveQuery(() => db.readingCheckpoints.toArray(), []);
+  const checkpoints = useStoreQuery(["readingCheckpoints"], () => db.readingCheckpoints.toArray());
   const places = useMemo(
     () =>
       new Map<string, DevicePlace>(

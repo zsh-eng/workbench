@@ -1,6 +1,6 @@
 import { acquireLabSession } from "./session-storage";
 import type { LabAction } from "./recording";
-import Dexie from "dexie";
+import * as idb from "@zsh-eng/local-sync/indexed";
 import { LabStorage } from "./storage";
 import { MemorySyncServer, type MemoryServerSnapshot } from "./memory-server";
 import { ClientNetwork, type ClientNetworkState } from "./network";
@@ -391,7 +391,7 @@ export class SyncLabController implements LabHost {
     await client.endpoint?.stop();
     this.clients = this.clients.filter((item) => item !== client);
     this.publish();
-    await Dexie.delete(client.databaseName);
+    await idb.deleteDatabase(client.databaseName);
     this.log(id, "remove", "Discarded client database");
   }
   private async stopFrames() {

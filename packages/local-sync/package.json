@@ -1,7 +1,7 @@
 {
   "name": "@zsh-eng/local-sync",
   "version": "0.3.0",
-  "description": "Local-first record sync with explicit storage, sync status, Dexie, Hono/D1 and React adapters",
+  "description": "Local-first record sync with explicit storage, sync status, IndexedDB, Hono/D1 and React adapters",
   "files": [
     "dist",
     "README.md"
@@ -13,9 +13,9 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./dexie": {
-      "types": "./dist/dexie/index.d.ts",
-      "import": "./dist/dexie/index.js"
+    "./indexed": {
+      "types": "./dist/indexed/index.d.ts",
+      "import": "./dist/indexed/index.js"
     },
     "./hono": {
       "types": "./dist/hono/index.d.ts",
@@ -38,7 +38,6 @@
     "@hono/zod-validator": "^0.7.6",
     "@types/node": "26.6.2",
     "@types/react": "19.3.0",
-    "dexie": "^4.4.2",
     "fake-indexeddb": "^6.2.5",
     "hono": "^4.12.15",
     "typescript": "^6.0.3",
@@ -46,14 +45,10 @@
   },
   "peerDependencies": {
     "@hono/zod-validator": "^0.7.6",
-    "dexie": "^4.4.2",
     "hono": "^4.12.15",
     "react": ">=18"
   },
   "peerDependenciesMeta": {
-    "dexie": {
-      "optional": true
-    },
     "hono": {
       "optional": true
     },

@@ -9,7 +9,7 @@ import {
 } from "@/lib/sync-v2/db";
 import { getOrCreateSyncClientState } from "@/lib/sync-v2/client-state";
 import { decodeSyncValue, encodeSyncKey } from "@zsh-eng/local-sync";
-import Dexie from "dexie";
+import * as idb from "@zsh-eng/local-sync/indexed";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { resetIndexedDB } from "../setup/indexeddb";
 
@@ -17,13 +17,12 @@ const DATABASE_NAME = "sync-v2-schema-upgrade-test";
 
 describe("sync v2 database schema", () => {
   afterEach(async () => {
-    await Dexie.delete(DATABASE_NAME);
+    await idb.deleteDatabase(DATABASE_NAME);
   });
 
   it("removes the local readingProgress table during the version 2 upgrade", async () => {
     resetIndexedDB();
-    const legacyDb = new Dexie(DATABASE_NAME);
-    legacyDb.version(1).stores(SYNC_V2_VERSION_1_STORES);
+    const legacyDb = new idb.IndexedRecords(DATABASE_NAME, 10, SYNC_V2_VERSION_1_STORES);
     await legacyDb.open();
     await legacyDb.table("books").add({
       id: "book-a",
@@ -61,8 +60,7 @@ describe("sync v2 database schema", () => {
 
   it("migrates Book references and discards its derived reader cache", async () => {
     resetIndexedDB();
-    const legacyDb = new Dexie(DATABASE_NAME);
-    legacyDb.version(3).stores(SYNC_V2_VERSION_3_STORES);
+    const legacyDb = new idb.IndexedRecords(DATABASE_NAME, 30, SYNC_V2_VERSION_3_STORES);
     await legacyDb.open();
     await legacyDb.table("books").add({
       id: "book-files",
@@ -108,8 +106,7 @@ describe("sync v2 database schema", () => {
 
   it("adds the local materialization marker table in version 5", async () => {
     resetIndexedDB();
-    const versionFourDb = new Dexie(DATABASE_NAME);
-    versionFourDb.version(4).stores(SYNC_V2_VERSION_4_STORES);
+    const versionFourDb = new idb.IndexedRecords(DATABASE_NAME, 40, SYNC_V2_VERSION_4_STORES);
     await versionFourDb.open();
     versionFourDb.close();
 
@@ -124,8 +121,7 @@ describe("sync v2 database schema", () => {
   it("queues migrated Books so the opaque synchronized value is replaced", async () => {
     resetIndexedDB();
     localStorage.clear();
-    const legacyDb = new Dexie(DATABASE_NAME);
-    legacyDb.version(3).stores(SYNC_V2_VERSION_3_STORES);
+    const legacyDb = new idb.IndexedRecords(DATABASE_NAME, 30, SYNC_V2_VERSION_3_STORES);
     await legacyDb.open();
     await legacyDb.table("books").add({
       id: "book-sync-migration",
@@ -161,8 +157,7 @@ describe("sync v2 database schema", () => {
     resetIndexedDB();
     const remoteHash = "1111111111111111";
     const pendingHash = "2222222222222222";
-    const legacyDb = new Dexie(DATABASE_NAME);
-    legacyDb.version(2).stores(SYNC_V2_VERSION_2_STORES);
+    const legacyDb = new idb.IndexedRecords(DATABASE_NAME, 20, SYNC_V2_VERSION_2_STORES);
     await legacyDb.open();
 
     const sharedBlob = new Blob(["shared bytes"], { type: "text/plain" });
@@ -263,14 +258,13 @@ describe("sync v2 database schema", () => {
 
   it("deletes the pre-v2 client database", async () => {
     resetIndexedDB();
-    const legacyDb = new Dexie("epub-reader-db");
-    legacyDb.version(1).stores({ books: "id" });
+    const legacyDb = new idb.IndexedRecords("epub-reader-db", 10, { books: "id" });
     await legacyDb.open();
     await legacyDb.table("books").add({ id: "legacy-book" });
     legacyDb.close();
 
     await deleteLegacyClientDatabase();
 
-    expect(await Dexie.exists("epub-reader-db")).toBe(false);
+    expect(await idb.databaseExists("epub-reader-db")).toBe(false);
   });
 });

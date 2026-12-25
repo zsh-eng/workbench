@@ -1,7 +1,7 @@
 import { updateStats } from "./review-stats";
 import { SHARED_STORAGE_SUFFIX } from "../api";
 import { withSyncLock } from "../sync/lock";
-import { Database, Store, getMany, result } from "./indexed";
+import { Database, Store, getMany, result } from "@zsh-eng/local-sync/indexed";
 import {
   type RecordDatabase,
   type RecordWrite,
@@ -31,7 +31,7 @@ function localClock(count: number) {
   return nextSyncHlcBatch(count, stateStore, Date.now());
 }
 
-// Dexie persisted schema versions 1 and 2 as IndexedDB versions 10 and 20.
+// Previous clients persisted schema versions 1 and 2 as IndexedDB versions 10 and 20.
 // Reuse the same stores, keys and indexes, including for offline upgrades.
 function upgrade(connection: IDBDatabase) {
   if (!connection.objectStoreNames.contains("operations")) {

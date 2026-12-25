@@ -84,7 +84,7 @@ export function useReaderCheckpointQuery(
 
   // Called by TanStack Query outside render when deciding whether to notify
   // subscribers. Once this book's initial checkpoint has committed, ignore
-  // self-written setQueryData and Dexie invalidation updates on page turns.
+  // self-written setQueryData and IndexedDB invalidation updates on page turns.
   const notifyOnChangeProps = useCallback((): NotifyOnChangePropsValue => {
     if (!freezeAfterSuccess || !bookId) return "all";
     return settledBookIdRef.current === bookId
@@ -159,7 +159,7 @@ export function useReaderCheckpointsQuery(
     [excludeDeviceId],
   );
   // Only track data and isSuccess so background refetches triggered by our own
-  // checkpoint writes (Dexie storagemutated) do not re-render Reader while
+  // checkpoint writes (store notifications) do not re-render Reader while
   // remote device checkpoints remain unchanged.
   return useQuery({
     ...readerCheckpointsQueryOptions(bookId, enabled),

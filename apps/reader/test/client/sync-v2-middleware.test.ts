@@ -60,7 +60,7 @@ describe("sync v2 mutation middleware", () => {
   it("captures bulk and existing multi-table transaction writes", async () => {
     await db.readingState.bulkPut([readingState("bulk-a"), readingState("bulk-b")]);
 
-    await db.transaction("rw", [db.readingState, db.readingSettings], async () => {
+    await db.transaction("rw", [db.readingState, db.readingSettings], async (db) => {
       await db.readingState.put(readingState("transaction-state"));
       await db.readingSettings.put(readingSettings("settings-a"));
     });
@@ -124,7 +124,7 @@ describe("sync v2 mutation middleware", () => {
 
     await db.readingState.bulkDelete(["delete-a", "delete-b", "missing"]);
 
-    const rows = await db.readingState.orderBy("id").toArray();
+    const rows = await db.readingState.toArray();
     expect(rows).toHaveLength(2);
     expect(rows.every((row) => row.isDeleted)).toBe(true);
 
@@ -151,8 +151,8 @@ describe("sync v2 mutation middleware", () => {
     await db.readingSettings.put(readingSettings("cascade-settings"));
     await db._sync_outbox.clear();
 
-    await db.transaction("rw", [db.readingState, db.readingSettings], async () => {
-      await db.readingState.where("bookId").equals("book-a").delete();
+    await db.transaction("rw", [db.readingState, db.readingSettings], async (db) => {
+      await db.readingState.deleteByIndex("bookId", "book-a");
       await db.readingSettings.delete("cascade-settings");
     });
 
@@ -163,7 +163,7 @@ describe("sync v2 mutation middleware", () => {
 
   it("rolls back domain and outbox writes together", async () => {
     await expect(
-      db.transaction("rw", db.readingState, async () => {
+      db.transaction("rw", db.readingState, async (db) => {
         await db.readingState.add(readingState("rolled-back"));
         throw new Error("abort transaction");
       }),

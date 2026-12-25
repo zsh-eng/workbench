@@ -14,7 +14,7 @@ export default async function sampleBook(kit: { page: Page; context: BrowserCont
   await importSampleBook(kit.page);
   const book = await kit.page.evaluate(async (path) => {
     const { syncV2Db } = await import(path);
-    return (await syncV2Db.table("books").toCollection().first()).id;
+    return (await syncV2Db.table("books").first()).id;
   }, DATABASE_MODULE);
   return { book: String(book) };
 }

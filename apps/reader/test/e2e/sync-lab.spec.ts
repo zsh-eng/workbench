@@ -38,7 +38,7 @@ test("sync lab copies the current library without changing its database", async 
 // The client suite runs the same scenario on fake-indexeddb. This runs it
 // from Sync Lab's button on Chromium's own IndexedDB, the engine that
 // readers' libraries live in.
-test("sync lab upgrades a version 7 library to the current schema in this browser, and version 7 still opens it", async ({
+test("sync lab upgrades a version 7 library to the current schema in this browser, and reopens all original stores", async ({
   page,
 }) => {
   await page.goto("/debug/sync");
@@ -47,6 +47,6 @@ test("sync lab upgrades a version 7 library to the current schema in this browse
   const report = page.locator(".lab-migration");
   await expect(report).toContainText("All migration checks passed");
   await expect(report).toContainText(
-    "The version 7 schema still opens the upgraded database: passed",
+    "All version 7 stores remain readable after reopening: passed",
   );
 });

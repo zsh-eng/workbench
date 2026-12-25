@@ -1,4 +1,4 @@
-import { liveQuery } from "dexie";
+import { observeStores } from "@/lib/observe-stores";
 import { getLabRuntime, subscribeRuntimeOnline, drainLabWork } from "./runtime";
 import type { ClientCommand, ClientInspection, DatabaseSnapshot, LabClientEndpoint } from "./types";
 import { syncV2Db as db, syncV2SyncDb as raw, SYNC_V2_SYNCED_TABLES } from "@/lib/sync-v2/db";
@@ -51,13 +51,17 @@ export async function startLabClient(
     })();
     return quiescing;
   }
-  const subscription = liveQuery(() => db._sync_outbox.toArray()).subscribe((rows) => {
-    host.event(id, {
-      phase: "local",
-      outcome: `${rows.length} pending changes`,
-      key: "",
-    });
-  });
+  const subscription = observeStores(
+    ["_sync_outbox"],
+    () => db._sync_outbox.toArray(),
+    (rows) => {
+      host.event(id, {
+        phase: "local",
+        outcome: `${rows.length} pending changes`,
+        key: "",
+      });
+    },
+  );
   const endpoint: LabClientEndpoint = {
     async inspect() {
       const rows = Object.fromEntries(
@@ -94,7 +98,7 @@ export async function startLabClient(
     },
     async snapshot() {
       await quiesce();
-      return raw.transaction("r", raw.tables, async () =>
+      return raw.transaction("r", raw.tables, async (raw) =>
         Object.fromEntries(
           await Promise.all(raw.tables.map(async (table) => [table.name, await table.toArray()])),
         ),
@@ -106,7 +110,7 @@ export async function startLabClient(
         await quiesce();
         unsubscribeOnline();
         syncService.dispose();
-        subscription.unsubscribe();
+        subscription();
         db.close();
         raw.close();
       })();

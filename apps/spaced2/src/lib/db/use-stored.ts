@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Database } from "./indexed";
+import type { Database } from "@zsh-eng/local-sync/indexed";
 
 // Ignore a stale result if the key changed or another commit started a newer read.
 export function useStored<T>(

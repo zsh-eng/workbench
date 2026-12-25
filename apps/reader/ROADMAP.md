@@ -51,17 +51,17 @@ Source audit: 8 September 2026. An unchecked item below has an implementation
 boundary and a completion gate; it does not authorize an unmeasured rewrite.
 
 - [ ] Extract domain types from `src/data/` into a package with no React, DOM,
-      Dexie, or application-runtime imports. Include synchronized table mapping
+      IndexedDB, or application-runtime imports. Include synchronized table mapping
       and anchor types. Gate: existing persistence tests use the exported types.
 - [x] Extract pure HLC tick/observe/compare operations into
       `packages/local-sync/src/clock.ts`, with explicit state and time inputs.
       Package tests cover rollback, remote-ahead clocks, same-millisecond batches,
       restart and device tie breaks without browser globals.
 - [x] Extract sync storage operations for atomic pull apply and push reconciliation
-      into `@zsh-eng/local-sync/dexie`. The core receives a `SyncStorage` adapter;
+      into `@zsh-eng/local-sync/indexed`. The core receives a `SyncStorage` adapter;
       independent consumer tests cover edit/edit, edit/delete, duplicate push,
       rollback and edits during a request. Reader uses the package for record sync.
-- [ ] Define browser adapters around the explicit Dexie factory, local state and
+- [ ] Define browser adapters around the explicit IndexedDB factory, local state and
       file store. Gate: two client instances share no database, cursor, file
       upload intent or lifecycle state; use Sync Lab isolation tests as a base.
 - [ ] Implement SQLite, native file and secure-session adapters after the shared

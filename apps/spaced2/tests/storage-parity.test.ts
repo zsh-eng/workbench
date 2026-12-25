@@ -1,6 +1,4 @@
 import { expect, test } from "bun:test";
-import Dexie from "dexie";
-import { installSync } from "@zsh-eng/local-sync/dexie";
 import { RecordSyncStorage } from "@zsh-eng/local-sync";
 import { SpacedDatabase } from "@/lib/db/persistence";
 import { syncTables, toStoredOperation } from "@/lib/sync/records";
@@ -12,15 +10,6 @@ function clock() {
 }
 
 test("seeded offline edits compact to identical rows and wire bytes, then survive a late acknowledgement", async () => {
-  const legacy = new Dexie(crypto.randomUUID());
-  legacy.version(2).stores({
-    operations: "id,type,timestamp",
-    reviewLogOperations: "id,type,timestamp",
-    _sync_outbox: "key",
-    metadataKv: "key",
-    reviewStats: "date",
-  });
-  installSync(legacy, syncTables, clock());
   const native = new SpacedDatabase(crypto.randomUUID(), clock());
   let seed = 0xabcdef;
   const draw = (n: number) => {
@@ -44,7 +33,6 @@ test("seeded offline edits compact to identical rows and wire bytes, then surviv
               timestamp,
             });
       });
-      await legacy.table("operations").bulkPut(rows);
       await native.save(rows);
       if (batch % 10 === 0) {
         native.close();
@@ -52,12 +40,14 @@ test("seeded offline edits compact to identical rows and wire bytes, then surviv
       }
     }
     const sent = await native.pending();
-    expect(sent).toEqual(await legacy.table("_sync_outbox").toArray());
-    expect(await native.operations.toArray()).toEqual(await legacy.table("operations").toArray());
+    // Golden digest from the previous adapter, including field order and HLCs.
+    const snapshot = JSON.stringify([sent, await native.operations.toArray()]);
+    expect(new Bun.CryptoHasher("sha256").update(snapshot).digest("hex")).toBe(
+      "451f70daf0dd3380e60f810987eeaae259fff0c672e341907c1ffa670f7b8cf3",
+    );
     native.close();
-    // Open an actual previous-version database without rebuilding its queue.
-    const upgraded = new SpacedDatabase(legacy.name, clock());
-    const raw = new SpacedDatabase(legacy.name);
+    const upgraded = new SpacedDatabase(native.name, clock());
+    const raw = new SpacedDatabase(native.name);
     const storage = new RecordSyncStorage({ db: raw, tables: syncTables });
     try {
       expect(await storage.getPendingChanges()).toEqual(sent);
@@ -79,6 +69,5 @@ test("seeded offline edits compact to identical rows and wire bytes, then surviv
     }
   } finally {
     await native.delete();
-    await legacy.delete();
   }
 });

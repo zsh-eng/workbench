@@ -19,7 +19,7 @@ import {
   type SyncPushChange,
   type SyncPushResponse,
 } from "@zsh-eng/local-sync";
-import { DexieSyncStorage, type PreparedRemoteRecord } from "@zsh-eng/local-sync/dexie";
+import { RecordSyncStorage, type PreparedRemoteRecord } from "@zsh-eng/local-sync";
 
 export type {
   SyncRemote as SyncV2Remote,
@@ -38,7 +38,7 @@ export class SyncV2Client extends SyncClient<readonly PreparedRemoteRecord[]> {
     super({
       signal: options.signal,
       priority: READER_RESTORE_PRIORITY,
-      storage: new DexieSyncStorage({
+      storage: new RecordSyncStorage({
         db: options.syncDb,
         tables: READER_SYNC_TABLES,
         onEvent: options.onEvent,

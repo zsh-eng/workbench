@@ -368,7 +368,7 @@ async function highlightAcrossPageBreak(page: Page, bookId: string) {
     async ({ bookId, from, to }) => {
       const { syncV2Db: db } = await import("/src/lib/sync-v2/db.ts");
       const book = await db.books.get(bookId);
-      const files = await db.bookFiles.where("bookId").equals(bookId).toArray();
+      const files = await db.bookFiles.byIndex("bookId", bookId);
       // Source whitespace can differ from the page's single spaces.
       const pattern = (words: string) =>
         new RegExp(

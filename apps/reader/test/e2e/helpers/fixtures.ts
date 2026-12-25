@@ -58,7 +58,7 @@ export const test = base.extend<{
         await db.transaction(
           "rw",
           tables.map(([table]) => db.table(table)),
-          async () => {
+          async (db: typeof import("../../../src/lib/sync-v2/db").syncV2Db) => {
             for (const [table, rows] of tables) await db.table(table).bulkPut(rows);
           },
         );

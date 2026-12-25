@@ -36,7 +36,7 @@ export default async function twoDevices({
   const now = Date.now();
   const bookId = await page.evaluate(async (path) => {
     const { syncV2Db } = await import(path);
-    return (await syncV2Db.books.toCollection().first()).id as string;
+    return (await syncV2Db.books.first()).id as string;
   }, DATABASE_MODULE);
   const highlight = (id: string, color: string, createdAt: number) => ({
     id,

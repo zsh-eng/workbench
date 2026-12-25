@@ -37,7 +37,7 @@ and local development files. Shared packages must not import app code.
   (`apps/x-moodboard`). No deployed service or sync. See
   [x-moodboard README](../apps/x-moodboard/README.md).
 - **local-sync** (`packages/local-sync`) owns the generic record protocol,
-  HLC, sync engine, and Dexie/Hono adapters. See
+  HLC, sync engine, and IndexedDB/Hono adapters. See
   [local-sync README](../packages/local-sync/README.md).
 - **text-highlighter** (`packages/text-highlighter`) owns DOM selection,
   highlight restoration, and the highlighter pen (`/pen`).

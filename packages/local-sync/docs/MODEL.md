@@ -2,11 +2,11 @@
 
 ## Local durability
 
-[Write interception](../src/dexie/middleware.ts) stores the domain row and
+[The local writer](../src/indexed/records.ts) stores the domain row and
 its versioned outbox entry in the same IndexedDB transaction. Either both
 commit or neither does. A second edit replaces the pending version.
 Closing a tab loses an in-flight request, but leaves committed edits intact.
-[Reconciliation](../src/dexie/storage.ts) checks the current outbox entry
+[Reconciliation](../src/record-storage.ts) checks the current outbox entry
 inside the transaction that accepts a reply.
 
 ## Synchronisation

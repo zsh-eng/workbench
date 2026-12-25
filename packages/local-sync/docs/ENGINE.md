@@ -7,7 +7,7 @@ the winning edit after both devices reconnect. Measure those events separately.
 ## What commits where
 
 1. In one IndexedDB transaction, write the row and its pending version to
-   the outbox. [Dexie middleware](../src/dexie/middleware.ts) reserves a
+   the outbox. [The local writer](../src/indexed/records.ts) reserves a
    hybrid logical clock (HLC) before writing. Gaps after an abort are OK.
    Render local state as soon as that transaction commits.
 2. Pin origin, user, namespace, stream epoch and device for a pass.
@@ -123,13 +123,13 @@ Use the [Reader comparison](READER_BENCH.md) for import and sync timings.
 
 ### Outbox lookups during restore
 
-[The Dexie adapter](../src/dexie/storage.ts) reads at most one page of
+[Record reconciliation](../src/record-storage.ts) reads at most one page of
 outbox keys. If the result is shorter than the page, it contains every
 pending key. Only matches need value reads. Otherwise the adapter checks
 every incoming key. A single row goes straight to its normal lookup. The
 probe, conflict checks and puts share one read/write transaction.
 
-[The adapter test](../test/dexie.test.ts) checks 500 incoming rows with
+[The adapter test](../test/indexed.test.ts) checks 500 incoming rows with
 0, 1, 2, 500 and 501 pending keys. With one competing edit and one
 unrelated edit, one value is fetched. A full probe still reads all 500
 values by key. These are request counts, not elapsed times.
@@ -161,16 +161,16 @@ reusing one database. Treat Chromium as inconclusive. Check a physical
 phone and a long mixed restore before extrapolating. Timing data is noisy.
 The request counts and number of skipped lookups are deterministic.
 
-From the repository root, use an isolated baseline. Start a Reader e2e
+To compare record reconciliation on the same native adapter, use an isolated baseline from the repository root. The historical measurements above used the previous adapter. Start a Reader e2e
 server on a free port in another terminal, e.g. `cd apps/reader &&
 E2E_PORT=5296 bun run e2e:serve`. Stop it when done.
 
 ```sh
 export SYNC_COMPARE_DIR=$(mktemp -d)
-git archive da3ac541 packages/local-sync/src | tar -x -C "$SYNC_COMPARE_DIR"
+git archive bded9dcf packages/local-sync/src | tar -x -C "$SYNC_COMPARE_DIR"
 ln -s "$PWD/packages/local-sync/node_modules" "$SYNC_COMPARE_DIR/packages/local-sync/node_modules"
-bun build "$SYNC_COMPARE_DIR/packages/local-sync/src/dexie/storage.ts" --target browser --outfile "$SYNC_COMPARE_DIR/before.js"
-bun build packages/local-sync/src/dexie/storage.ts --target browser --outfile "$SYNC_COMPARE_DIR/after.js"
+bun build "$SYNC_COMPARE_DIR/packages/local-sync/src/record-storage.ts" --target browser --outfile "$SYNC_COMPARE_DIR/before.js"
+bun build packages/local-sync/src/record-storage.ts --target browser --outfile "$SYNC_COMPARE_DIR/after.js"
 cd apps/reader
 E2E_PORT=5296 bun run heavy bun run kit time / --browser webkit \
   --before test/e2e/kit/signed-out.ts --storage sync-pending=0 \
@@ -201,7 +201,7 @@ The [seeded test](../test/simulation.test.ts) prints a failing seed and
 ordered actions. Shorten `SYNC_STEPS` to isolate a failing prefix. Save the
 smallest case as a named regression. Use synthetic data only.
 
-- Three replicas use the production sync client, middleware, Dexie on
+- Three replicas use the production sync client and native adapter on
   fake-indexeddb, the HTTP adapter, Hono routes and the actual namespaced SQL
   on SQLite. Auth and the network are local fixtures.
 - The generator varies clock readings, devices, keys, edits, tombstones,

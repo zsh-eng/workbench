@@ -22,13 +22,13 @@ test("failed note save preserves the mobile draft and retry saves exactly once",
     exact: true,
   });
   await input.fill("A draft that must survive a failed save");
-  await page.evaluate(async () => {
-    const { syncV2Db: db } = await import("/src/lib/sync-v2/db.ts");
-    const failOnce = () => {
-      db.notes.hook("creating").unsubscribe(failOnce);
+  await page.evaluate(() => {
+    const add = IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add = function (...args) {
+      if (this.name !== "notes") return add.apply(this, args);
+      IDBObjectStore.prototype.add = add;
       throw new Error("Test storage failure");
     };
-    db.notes.hook("creating", failOnce);
   });
   await save.click();
   await expect(page.getByRole("alert")).toContainText("Couldn’t save the note");

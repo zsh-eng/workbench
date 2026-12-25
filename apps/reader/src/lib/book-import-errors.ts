@@ -63,12 +63,7 @@ function plainMessage(error: Error): string {
   return issues.map((issue: { message?: unknown }) => String(issue.message)).join("; ");
 }
 
-/**
- * Any failure of an import as a BookImportError. The browser reports a full
- * disk as QuotaExceededError, which Dexie passes on as the error itself or
- * as the `inner` error of the aborted transaction. A row too large to sync
- * fails the same write.
- */
+/** Preserve quota and record-size failures even when the caller wrapped the cause. */
 export function asBookImportError(error: unknown): BookImportError {
   if (error instanceof BookImportError) return error;
   const kind = findCause(error, isQuotaError)

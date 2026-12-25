@@ -1,4 +1,4 @@
-import Dexie from "dexie";
+import * as idb from "@zsh-eng/local-sync/indexed";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   acquireLabSession,
@@ -38,8 +38,7 @@ function installLocks() {
 }
 
 async function createDatabase(name: string) {
-  const db = new Dexie(name);
-  db.version(1).stores({ rows: "id" });
+  const db = new idb.IndexedRecords(name, 10, { rows: "id" });
   try {
     await db.table("rows").put({ id: "preserve", content: name });
   } finally {
@@ -79,7 +78,7 @@ describe("abandoned Sync Lab database cleanup", () => {
       activeSessions: 1,
       failures: [],
     });
-    const names = await Dexie.getDatabaseNames();
+    const names = await idb.databaseNames();
     for (const name of keep) expect(names).toContain(name);
     for (const name of abandoned) expect(names).not.toContain(name);
   });
@@ -104,10 +103,10 @@ describe("abandoned Sync Lab database cleanup", () => {
     const deleting = new Promise<void>((resolve) => {
       started = resolve;
     });
-    const remove = Dexie.delete.bind(Dexie);
-    vi.spyOn(Dexie, "delete").mockImplementation((name) => {
+    const remove = idb.deleteDatabase;
+    vi.spyOn(idb, "deleteDatabase").mockImplementation((name) => {
       started();
-      return Dexie.Promise.resolve(gate).then(() => remove(name));
+      return Promise.resolve(gate).then(() => remove(name));
     });
     const cleanup = cleanupAbandonedLabDatabases(CURRENT);
     await deleting;
@@ -122,8 +121,8 @@ describe("abandoned Sync Lab database cleanup", () => {
       configurable: true,
       value: undefined,
     });
-    const enumerate = vi.spyOn(Dexie, "getDatabaseNames");
-    const remove = vi.spyOn(Dexie, "delete");
+    const enumerate = vi.spyOn(idb, "databaseNames");
+    const remove = vi.spyOn(idb, "deleteDatabase");
     const lease = await acquireLabSession(CURRENT);
     expect(lease.supported).toBe(false);
     await lease.release();

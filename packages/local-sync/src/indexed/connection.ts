@@ -1,4 +1,4 @@
-// Spaced uses inline string keys. No cursor API or implicit transaction context.
+// Shared IndexedDB connection. Callers pass transactions explicitly.
 export function result<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -6,6 +6,21 @@ export function result<T>(request: IDBRequest<T>): Promise<T> {
   });
 }
 
+export async function databaseNames() {
+  return (await indexedDB.databases()).flatMap(({ name }) => (name ? [name] : []));
+}
+export async function databaseExists(name: string) {
+  return (await databaseNames()).includes(name);
+}
+export function subscribeChanges(name: string, listener: Listener) {
+  const listeners = changes.get(name) ?? new Set<Listener>();
+  changes.set(name, listeners);
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) changes.delete(name);
+  };
+}
 export const deleteDatabase = (name: string) => result(indexedDB.deleteDatabase(name));
 
 type Listener = (stores: readonly string[]) => void;
@@ -33,7 +48,7 @@ if (channel)
       const prefix = "idb://" + name + "/";
       const stores = Object.keys(data)
         .filter((path) => path.startsWith(prefix))
-        .map((path) => path.slice(prefix.length).split("/")[0]);
+        .map((path) => path.slice(prefix.length).split("/")[0]!);
       if (stores.length) notify(name, stores);
     }
   };
@@ -57,14 +72,36 @@ export class Database {
   private closed = false;
   constructor(
     readonly name: string,
-    private version: number,
-    private upgrade: (db: IDBDatabase) => void,
+    private version: number | undefined,
+    private upgrade?: (
+      db: IDBDatabase,
+      tx: IDBTransaction,
+      oldVersion: number,
+    ) => void | Promise<void>,
   ) {}
   open() {
     if (this.connection) return this.connection;
     this.closed = false;
     const request = indexedDB.open(this.name, this.version);
-    request.onupgradeneeded = () => this.upgrade(request.result);
+    let upgradeError: unknown;
+    request.onupgradeneeded = (event) => {
+      const tx = request.transaction!;
+      const abort = (error: unknown) => {
+        upgradeError = error;
+        try {
+          tx.abort();
+        } catch {
+          /* already aborted */
+        }
+      };
+      // An inspection must never create a missing database.
+      if (!this.upgrade) return abort(new Error("Database does not exist"));
+      try {
+        Promise.resolve(this.upgrade(request.result, tx, event.oldVersion)).catch(abort);
+      } catch (error) {
+        abort(error);
+      }
+    };
     const opening = result(request)
       .then((db) => {
         if (this.connection !== opening) {
@@ -79,10 +116,13 @@ export class Database {
       })
       .catch((error) => {
         if (this.connection === opening) this.connection = undefined;
-        throw error;
+        throw upgradeError ?? error;
       });
     this.connection = opening;
     return opening;
+  }
+  isOpen() {
+    return !!this.connection;
   }
   close() {
     this.closed = true;
@@ -97,16 +137,9 @@ export class Database {
     return deleteDatabase(this.name);
   }
   subscribe(store: string, callback: () => void) {
-    const listeners = changes.get(this.name) ?? new Set<Listener>();
-    changes.set(this.name, listeners);
-    const listener: Listener = (stores) => {
+    return subscribeChanges(this.name, (stores) => {
       if (stores.includes(store)) callback();
-    };
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-      if (!listeners.size) changes.delete(this.name);
-    };
+    });
   }
   // Work may await requests from this transaction only. A successful request
   // can still roll back, so publish changes only on transaction completion.
@@ -114,6 +147,7 @@ export class Database {
     stores: string[],
     mode: IDBTransactionMode,
     work: (tx: IDBTransaction) => Promise<T>,
+    changed?: Set<string>,
   ): Promise<T> {
     if (this.closed) throw new Error("Database closed");
     const db = await this.open();
@@ -133,10 +167,13 @@ export class Database {
         /* Already aborted by a request. */
       }
       await done.catch(() => {});
+      // A queued read can reject with AbortError before the transaction
+      // reports the real write failure (for example a full disk).
+      if (tx.error && (error as DOMException | null)?.name === "AbortError") throw tx.error;
       throw error;
     }
     if (mode === "readwrite") {
-      publish(this.name, stores);
+      if (!changed || changed.size) publish(this.name, changed ? [...changed] : stores);
     }
     return value;
   }

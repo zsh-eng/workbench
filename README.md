@@ -14,7 +14,7 @@ A monorepo for personal apps and shared local-first software.
 | [apps/sync-backup](apps/sync-backup/README.md)                         | `wb` CLI for local Workbench backup mirror and Arctic/Spaced CLI saves.     |
 | [apps/podcast-lab](apps/podcast-lab/README.md)                         | Undertone local podcast library, transcription, and loopback player.        |
 | [apps/x-moodboard](apps/x-moodboard/README.md)                         | Cuttings local moodboard for saved X bookmarks.                             |
-| [packages/local-sync](packages/local-sync/README.md)                   | Shared sync protocol, engine, and Dexie/Hono adapters.                      |
+| [packages/local-sync](packages/local-sync/README.md)                   | Shared sync protocol, engine, and IndexedDB/Hono adapters.                  |
 | [packages/text-highlighter](packages/text-highlighter/README.md)       | DOM text selection, highlight restoration, and highlighter pen.             |
 | [packages/activity-time](packages/activity-time/README.md)             | Shared reading/study time accounting rule and session format.               |
 | [packages/background-activity](packages/background-activity/README.md) | Background job queue and app-update coordination.                           |

@@ -1,7 +1,7 @@
 # @zsh-eng/local-sync
 
 Local-first record sync extracted from the Reader's sync v2 implementation.
-The core has no application, React, Dexie, or browser-storage imports. Each
+The core has no application, React, or browser-storage imports. Each
 client receives its own storage adapter, transport, and durable state store.
 
 [Engine decisions and evidence](docs/ENGINE.md) covers the request budget,
@@ -12,12 +12,12 @@ and [browser storage decision](docs/WB_QUERIES.md).
 
 ## Entry points
 
-| Import                      | Responsibility                                   | Additional peers              |
-| --------------------------- | ------------------------------------------------ | ----------------------------- |
-| `@zsh-eng/local-sync`       | Protocol, clock, state store, sync engine        | None                          |
-| `@zsh-eng/local-sync/dexie` | Local mutation capture and atomic reconciliation | `dexie`                       |
-| `@zsh-eng/local-sync/hono`  | Authenticated routes and compacted D1 storage    | `hono`, `@hono/zod-validator` |
-| `@zsh-eng/local-sync/react` | Status and sync history hooks                    | `react`                       |
+| Import                        | Responsibility                                   | Additional peers              |
+| ----------------------------- | ------------------------------------------------ | ----------------------------- |
+| `@zsh-eng/local-sync`         | Protocol, clock, state store, sync engine        | None                          |
+| `@zsh-eng/local-sync/indexed` | Local mutation capture and atomic reconciliation | None                          |
+| `@zsh-eng/local-sync/hono`    | Authenticated routes and compacted D1 storage    | `hono`, `@hono/zod-validator` |
+| `@zsh-eng/local-sync/react`   | Status and sync history hooks                    | `react`                       |
 
 The package depends on Zod. Adapter peers are optional for consumers that use
 only the core. The package ships ESM JavaScript and TypeScript declarations.
@@ -50,25 +50,26 @@ edits, never values, for 30 days. Pass it to `createSyncController({ journal
 })`; `run` then gets `trigger` and `pass`, and hands `pass` to
 `SyncClient.sync({ observer: pass })`. `summarizeSyncHistory` groups the
 entries by device and direction for a view, and `useSyncHistory(journal,
-options)` in `/react` does the same in React. `/dexie` has
-`DexieSyncJournalStore` over an app-owned `_sync_journal: SYNC_JOURNAL_SCHEMA`
+options)` in `/react` does the same in React. `/indexed` has
+`IndexedSyncJournalStore` over an app-owned `_sync_journal: "id"`
 table, which stays out of the synced table map.
 [docs/SYNC_HISTORY.md](docs/SYNC_HISTORY.md) has the design and its limits.
 
 ## Record storage
 
 [RecordSyncStorage](src/record-storage.ts) checks remote records and resolves
-competing edits for native IndexedDB and Dexie. Implement `RecordDatabase`
+competing edits for both applications. Implement `RecordDatabase`
 to supply pending rows and one transaction spanning the outbox and named
 tables. Return only after commit. Each application still owns atomic capture
 of local writes. See [Spaced](../../apps/spaced2/src/lib/db/persistence.ts)
-for native IndexedDB and [the Dexie adapter](src/dexie/storage.ts) for Reader.
+for a custom implementation and [Reader](../../apps/reader/src/lib/sync-v2/db.ts)
+for [IndexedRecords](src/indexed/records.ts).
 
-## Dexie integration
+## IndexedDB integration
 
-The application owns its Dexie schema and migrations. Add `_sync_outbox: "key"`
-to the schema, and `_sync_journal: SYNC_JOURNAL_SCHEMA` for sync history. Synchronized rows require a string `id` and an `isDeleted` field;
-the middleware supplies `false` when it is absent. Keep caches and drafts out
+The application owns its database schema and migrations. Add `_sync_outbox: "key"`
+to the schema, and `_sync_journal: "id"` for sync history. Synchronized rows require a string `id` and an `isDeleted` field;
+the adapter supplies `false` when it is absent. Keep caches and drafts out
 of the synchronized table map.
 
 ```ts
@@ -78,25 +79,31 @@ import {
   getOrCreateSyncClientState,
   nextSyncHlcBatch,
 } from "@zsh-eng/local-sync";
-import { installSync, DexieSyncStorage } from "@zsh-eng/local-sync/dexie";
+import { IndexedRecords, RecordSyncStorage } from "@zsh-eng/local-sync/indexed";
 
 const tables = { tasks: { schemaVersion: 1 } };
 const stateStore = createSyncClientStateStore(localStorage, "tasks/account-123/sync");
 getOrCreateSyncClientState(deviceId, stateStore);
 
 // Two connections to the same database. Install interception on local writes only.
-const applicationDb = new TaskDatabase("tasks/account-123");
-const rawDb = new TaskDatabase(applicationDb.name);
-installSync(applicationDb, tables, (count) => nextSyncHlcBatch(count, stateStore, Date.now()));
+const schema = { tasks: "id", _sync_outbox: "key" };
+const applicationDb = new IndexedRecords("tasks/account-123", 1, schema);
+const rawDb = new IndexedRecords(applicationDb.name, 1, schema);
+applicationDb.captureWrites(tables, (count) => nextSyncHlcBatch(count, stateStore, Date.now()));
 
 const sync = new SyncClient({
-  storage: new DexieSyncStorage({ db: rawDb, tables }),
+  storage: new RecordSyncStorage({ db: rawDb, tables }),
   stateStore,
   remote, // Implements SyncRemote: pull(deviceId, request), push(deviceId, changes).
 });
-await applicationDb.tasks.put({ id: "one", title: "Read" });
+await applicationDb.table("tasks").put({ id: "one", title: "Read" });
 await sync.sync();
 ```
+
+For multi-store writes, use the connection passed to the transaction callback.
+Pass it to every nested helper. Await only IndexedDB requests in the transaction.
+Schedule network work with `afterCommit` or after the transaction resolves.
+Use the existing native version when opening an installed database.
 
 Use table `encode` and `decode` functions for application value conversions.
 The adapter rejects unknown tables, unsupported schema versions, and values
@@ -161,8 +168,8 @@ to the profile's abort signal to stop the controller. Pin record and file client
 to `expectedUserId: profile.requireUserId()`. The host still authenticates each
 request. The browser selection alone never authorizes an upload.
 
-For Dexie, add a local metadata table with primary key `key`. Pass
-`guardScope: createDexieScopeGuard(db.table("metadata"))` to both transports,
+For IndexedDB, add a local metadata table with primary key `key`. Pass
+`guardScope: createIndexedScopeGuard(db, "metadata")` to both transports,
 sharing one guard per open database. The first transaction reads or pins the
 origin, namespace, user and epoch under `syncScope`. Concurrent claims
 serialize in IndexedDB. Subsequent calls compare against that binding in

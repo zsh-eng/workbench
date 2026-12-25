@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import Dexie from "dexie";
+import { IndexedRecords } from "@zsh-eng/local-sync/indexed";
 import { createEmptyCard, Rating } from "ts-fsrs";
 import { SpacedDatabase } from "@/lib/db/persistence";
 import { readReviewDays, rebuildReviewDays, studyZone } from "@/lib/db/review-stats";
@@ -30,15 +30,15 @@ const undo = (id: string, deleted = true) =>
 
 test("v1 history survives upgrade and local, remote and aborted changes agree with a full recount", async () => {
   const name = crypto.randomUUID();
-  const old = new Dexie(name);
-  old.version(1).stores({
+  const v1 = new IndexedRecords(name, 10, {
     operations: "id,type,timestamp",
     reviewLogOperations: "id,type,timestamp",
     _sync_outbox: "key",
     metadataKv: "key",
   });
-  await old.table("reviewLogOperations").bulkPut([log("a", 3), log("b", 4), undo("c")]);
-  old.close();
+  await v1.table<unknown>("reviewLogOperations").bulkPut([log("a", 3), log("b", 4), undo("c")]);
+  v1.close();
+  const old = new IndexedRecords(name);
   const db = new SpacedDatabase(name, (n) =>
     Array.from({ length: n }, (_, counter) => ({ wallTimeMs: Date.now(), counter })),
   );
@@ -53,12 +53,12 @@ test("v1 history survives upgrade and local, remote and aborted changes agree wi
     await Promise.all([db, raw].map((conn) => rebuildReviewDays(conn, zone)));
     await check();
     await old.open();
-    await old.table("reviewLogOperations").put(log("legacy", 14));
+    await old.table<unknown>("reviewLogOperations").put(log("legacy", 14));
     await db.reviewLogOperations.put(log("c", 9));
     expect(await readReviewDays(db, zone)).toBeNull();
     await rebuildReviewDays(db, zone);
     await check();
-    await old.table("reviewLogOperations").put(undo("legacy"));
+    await old.table<unknown>("reviewLogOperations").put(undo("legacy"));
     expect(await readReviewDays(db, zone)).toBeNull();
     await rebuildReviewDays(db, zone);
     await check();

@@ -12,6 +12,7 @@ import {
   waitForSheet,
   nextSpread,
   showNotesCapsule,
+  turnPastCover,
 } from "./helpers/fixtures";
 
 /** What the database holds of books and their files. */
@@ -150,13 +151,13 @@ test("a book's Read now waits for durable preparation, and the sheet opens nothi
   await expect(page).toHaveURL(/\/$/);
   const prepared = await page.evaluate(async (modulePath) => {
     const { syncV2Db: db } = await import(modulePath);
-    const book = await db.books.toCollection().first();
+    const book = await db.books.first();
     const marker = await db.bookMaterializations.get(book.id);
     return {
       id: book.id,
       source: book.sourceFileId,
       markerSource: marker?.sourceFileId,
-      entries: await db.bookFiles.where("bookId").equals(book.id).count(),
+      entries: (await db.bookFiles.byIndex("bookId", book.id)).length,
     };
   }, "/src/lib/sync-v2/db.ts");
   expect(prepared.markerSource).toBe(prepared.source);
@@ -420,7 +421,8 @@ for (const phone of [false, true])
       await expect(page).toHaveURL(`/reader/${localBook.id}`);
       await waitForReaderReady(page);
       if (phone) {
-        // The capsule shows once the chrome has settled in view.
+        // A center tap on the illustrated cover opens its lightbox.
+        await turnPastCover(page);
         await showNotesCapsule(page);
         await page.getByRole("button", { name: "Back to library" }).tap();
       } else await page.goBack();

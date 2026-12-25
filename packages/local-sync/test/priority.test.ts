@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import Dexie, { type Table } from "dexie";
+import { IndexedRecords, deleteDatabase } from "@zsh-eng/local-sync/indexed";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   SyncClient,
@@ -15,20 +15,22 @@ import {
   type SyncStorage,
 } from "@zsh-eng/local-sync";
 import {
-  DexieSyncStorage,
+  RecordSyncStorage,
   type PreparedRemoteRecord,
   type SyncTableMap,
-} from "@zsh-eng/local-sync/dexie";
+} from "@zsh-eng/local-sync/indexed";
 import { host, ORIGIN } from "./sync-host";
 
 type Row = { id: string; title: string; isDeleted: boolean };
-class LibraryDatabase extends Dexie {
-  books!: Table<Row, string>;
-  notes!: Table<Row, string>;
-  _sync_outbox!: Table<SyncPushChange, string>;
+class LibraryDatabase extends IndexedRecords {
+  get books() {
+    return this.table<Row>("books");
+  }
+  get notes() {
+    return this.table<Row>("notes");
+  }
   constructor(name: string) {
-    super(name);
-    this.version(1).stores({ books: "id", notes: "id", _sync_outbox: "key" });
+    super(name, 1, { books: "id", notes: "id", _sync_outbox: "key" });
   }
 }
 const tables: SyncTableMap = {
@@ -84,9 +86,9 @@ function device(
   const db = new LibraryDatabase(`priority-${crypto.randomUUID()}`);
   cleanup.push(async () => {
     db.close();
-    await Dexie.delete(db.name);
+    await deleteDatabase(db.name);
   });
-  const dexie = new DexieSyncStorage({ db, tables });
+  const storageAdapter = new RecordSyncStorage({ db, tables });
   const commits: {
     tables: string[];
     keys: string[];
@@ -94,11 +96,11 @@ function device(
     bootstrapped: boolean;
   }[] = [];
   const storage: SyncStorage<readonly PreparedRemoteRecord[]> = {
-    getPendingChanges: () => dexie.getPendingChanges(),
-    prepareRemoteRecords: (records) => dexie.prepareRemoteRecords(records),
-    reconcilePushResults: (sent, prepared) => dexie.reconcilePushResults(sent, prepared),
+    getPendingChanges: () => storageAdapter.getPendingChanges(),
+    prepareRemoteRecords: (records) => storageAdapter.prepareRemoteRecords(records),
+    reconcilePushResults: (sent, prepared) => storageAdapter.reconcilePushResults(sent, prepared),
     async applyRemoteRecords(prepared, deviceId) {
-      const result = await dexie.applyRemoteRecords(prepared, deviceId);
+      const result = await storageAdapter.applyRemoteRecords(prepared, deviceId);
       const names = [...new Set(prepared.map((record) => record.tableName))];
       commits.push({
         tables: names,
@@ -272,10 +274,10 @@ describe("priority restore", () => {
     const db = new LibraryDatabase(`priority-${crypto.randomUUID()}`);
     cleanup.push(async () => {
       db.close();
-      await Dexie.delete(db.name);
+      await deleteDatabase(db.name);
     });
     const client = new SyncClient({
-      storage: new DexieSyncStorage({ db, tables }),
+      storage: new RecordSyncStorage({ db, tables }),
       stateStore: { read: () => state, write: (next) => void (state = next) },
       priority: [syncTablePrefix("books")],
       remote: {
@@ -299,10 +301,10 @@ describe("priority restore", () => {
     const db = new LibraryDatabase(`priority-${crypto.randomUUID()}`);
     cleanup.push(async () => {
       db.close();
-      await Dexie.delete(db.name);
+      await deleteDatabase(db.name);
     });
     const client = new SyncClient({
-      storage: new DexieSyncStorage({ db, tables }),
+      storage: new RecordSyncStorage({ db, tables }),
       stateStore: { read: () => state, write: (next) => void (state = next) },
       priority: [syncTablePrefix("books")],
       remote: {

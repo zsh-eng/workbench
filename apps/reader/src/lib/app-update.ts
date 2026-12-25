@@ -22,6 +22,7 @@ export interface UpdateMomentContext {
   pathname: string;
   /** Work you asked for is running, such as a download. */
   busy: boolean;
+  touched?: boolean;
   /** Time since this page started. */
   pageAgeMs: number;
 }
@@ -31,7 +32,13 @@ export interface UpdateMomentContext {
  * started away from a book. Everything else waits for `updateMoment`.
  */
 export function updatePolicy(context: UpdateMomentContext): "now" | "wait" {
-  if (context.pageAgeMs < LAUNCH_MS && !isReadingPath(context.pathname)) return "now";
+  if (
+    !context.busy &&
+    !context.touched &&
+    context.pageAgeMs < LAUNCH_MS &&
+    !isReadingPath(context.pathname)
+  )
+    return "now";
   return "wait";
 }
 
@@ -52,7 +59,7 @@ export function updateMoment(
   if (update.status === "ready" && !reading) {
     // Another tab switched: this page runs old code on the new files, so
     // the first moment away from a book reloads it.
-    if (update.takenOver) return "apply";
+    if (update.takenOver && !context.busy) return "apply";
     if (event.type === "visible" && event.awayMs >= AWAY_FOR_UPDATE_MS && !context.busy)
       return "apply";
   }
@@ -75,13 +82,33 @@ export function holdUpdatesWhile(check: () => boolean): () => void {
   };
 }
 
+let interactions = 0;
 const pageStartedAt = Date.now();
 
 export function updateContext(): UpdateMomentContext {
   return {
     pathname: window.location.pathname,
-    busy: [...busyChecks].some((check) => check()),
+    touched: interactions > 0,
+    busy:
+      !!document.querySelector(
+        '[role="dialog"],[role="alertdialog"],input:focus,textarea:focus,[contenteditable="true"]:focus',
+      ) || [...busyChecks].some((check) => check()),
     pageAgeMs: Date.now() - pageStartedAt,
+  };
+}
+
+// Only an explicit Restart can start in an open Activity sheet or book.
+// Honor it, but stop if the user starts something else during activation.
+export function readerReloadGuard() {
+  const atRequest = interactions;
+  const initial = updateContext();
+  return () => {
+    const context = updateContext();
+    return (
+      interactions === atRequest &&
+      context.pathname === initial.pathname &&
+      (!context.busy || initial.busy)
+    );
   };
 }
 
@@ -109,6 +136,11 @@ function afterLoad(): Promise<void> {
 export function startAppUpdate(options: { onOfflineReady?: () => void }): AppUpdate | null {
   if (instance) return instance;
   if (!shouldRegister()) return null;
+  const touched = () => {
+    interactions++;
+  };
+  window.addEventListener("pointerdown", touched, true);
+  window.addEventListener("keydown", touched, true);
   const container = navigator.serviceWorker;
   instance = createAppUpdate({
     container,
@@ -127,6 +159,8 @@ export function startAppUpdate(options: { onOfflineReady?: () => void }): AppUpd
       return (await response.json()) as PrecacheEntry[];
     },
     caches: typeof caches === "undefined" ? undefined : caches,
+    autoApplyDelayMs: 150,
+    reloadGuard: readerReloadGuard,
     reload: () => window.location.reload(),
     onOfflineReady: options.onOfflineReady,
     storage: sessionStorage,

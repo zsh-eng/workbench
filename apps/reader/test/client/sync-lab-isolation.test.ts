@@ -12,7 +12,7 @@ import { SYNC_CLIENT_STATE_STORAGE_KEY } from "@/lib/sync-v2/client-state";
 
 import { readSyncClientState } from "@/lib/sync-v2/client-state";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import Dexie from "dexie";
+import * as idb from "@zsh-eng/local-sync/indexed";
 import { resetIndexedDB } from "../setup/indexeddb";
 
 function runtime(): LabRuntimeConfig {
@@ -43,7 +43,7 @@ describe("lab runtime isolation", () => {
     expect(getRuntimeStorage()).toBe(lab.storage);
     expect(getOrCreateDeviceId()).toBe("lab-device");
     expect(localStorage.getItem("epub-reader-device-id")).toBe(productionStorage);
-    const remove = vi.spyOn(Dexie, "delete");
+    const remove = vi.spyOn(idb, "deleteDatabase");
     await deleteLegacyClientDatabase();
     expect(remove).not.toHaveBeenCalled();
   });
@@ -119,8 +119,8 @@ describe("lab runtime isolation", () => {
     } finally {
       a.close();
       b.close();
-      await Dexie.delete("sync-lab-a");
-      await Dexie.delete("sync-lab-b");
+      await idb.deleteDatabase("sync-lab-a");
+      await idb.deleteDatabase("sync-lab-b");
     }
   });
 });

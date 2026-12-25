@@ -39,7 +39,7 @@ export class SyncRecordError extends Error {
 }
 
 /**
- * A value larger than one synced record can hold. Encoders, the Dexie
+ * A value larger than one synced record can hold. Encoders, the IndexedDB
  * middleware and push batching throw it before any request, so an app can
  * say what is too large instead of showing a schema failure.
  */

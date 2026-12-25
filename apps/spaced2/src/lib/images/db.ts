@@ -3,7 +3,7 @@ import { API_BASE, SHARED_API_ORIGIN, SHARED_STORAGE_SUFFIX } from "@/lib/api";
 import { requestSharedFile, requestSharedFileBatch } from "../files/shared-request";
 import { PromiseRateLimiterQueue } from "./promise-limiter";
 import { downloadFiles, isFileId } from "@workbench/file-batch";
-import { Database, Store, result } from "../db/indexed";
+import { Database, Store, result } from "@zsh-eng/local-sync/indexed";
 
 export type UncachedImage = { url: string };
 export type CachedImage = {

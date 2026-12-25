@@ -1,4 +1,4 @@
-import Dexie from "dexie";
+import * as idb from "@zsh-eng/local-sync/indexed";
 
 const UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const SESSION_ID = new RegExp(`^${UUID_PATTERN}$`);
@@ -78,7 +78,7 @@ export async function cleanupAbandonedLabDatabases(
   if (!manager) return result;
 
   const groups = new Map<string, string[]>();
-  for (const databaseName of await Dexie.getDatabaseNames()) {
+  for (const databaseName of await idb.databaseNames()) {
     const match = CLIENT_DATABASE.exec(databaseName);
     if (!match || match[1] === currentSessionId) continue;
     const sessionId = match[1]!;
@@ -98,7 +98,7 @@ export async function cleanupAbandonedLabDatabases(
         }
         for (const databaseName of databaseNames) {
           try {
-            await Dexie.delete(databaseName);
+            await idb.deleteDatabase(databaseName);
             result.deletedDatabases++;
           } catch (error) {
             result.failures.push({

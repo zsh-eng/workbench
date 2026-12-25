@@ -114,7 +114,7 @@ test("the Reading shelf shows how far through the book's pages you are", async (
     page.evaluate(async (bookId) => {
       const modulePath = "/src/lib/sync-v2/db.ts";
       const { syncV2Db: db } = await import(modulePath);
-      return db.readingCheckpoints.where("bookId").equals(bookId).first();
+      return db.readingCheckpoints.first("bookId", bookId);
     }, localBook.id);
   // Page numbers are final once the whole book is paginated in the background.
   await expect.poll(async () => (await checkpoint())?.bookProgress).toBeGreaterThan(0);
@@ -149,8 +149,8 @@ test("books being read that are not on this device download one at a time, each 
         const book = await db.books.get(id);
         if (!book) throw new Error("Missing fixture book");
         await db.files.delete(book.sourceFileId);
-        await db.bookFiles.where("bookId").equals(id).delete();
-        await db.bookMaterializations.where("bookId").equals(id).delete();
+        await db.bookFiles.deleteByIndex("bookId", id);
+        await db.bookMaterializations.delete(id);
         sources.push(book.sourceFileId);
       }
       return sources;

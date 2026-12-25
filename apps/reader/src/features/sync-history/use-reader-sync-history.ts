@@ -1,8 +1,9 @@
+import { SYNC_V2_SYNCED_TABLES } from "@/lib/sync-v2/db";
 import { db } from "@/data/database";
 import { syncJournal } from "@/lib/sync-v2/journal";
 import { useSyncHistory, useSyncJournal } from "@zsh-eng/local-sync/react";
 import type { SyncHistory, SyncPendingChange } from "@zsh-eng/local-sync";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useStoreQuery } from "@/lib/observe-stores";
 import { useMemo } from "react";
 import { describeReaderRecord, keysIn, lookUpRecords } from "./reader-describe";
 
@@ -16,7 +17,7 @@ const NO_PENDING: readonly SyncPendingChange[] = [];
  */
 export function useReaderSyncHistory(): SyncHistory & { loaded: boolean } {
   const journal = useSyncJournal(syncJournal);
-  const outbox = useLiveQuery(() => db._sync_outbox.toArray(), []);
+  const outbox = useStoreQuery(["_sync_outbox"], () => db._sync_outbox.toArray());
   const pending = useMemo(
     () =>
       outbox?.map((change) => ({
@@ -27,7 +28,7 @@ export function useReaderSyncHistory(): SyncHistory & { loaded: boolean } {
     [outbox],
   );
   const keys = useMemo(() => keysIn(journal.entries, pending), [journal.entries, pending]);
-  const lookup = useLiveQuery(() => lookUpRecords(keys), [keys.join("\n")]);
+  const lookup = useStoreQuery(SYNC_V2_SYNCED_TABLES, () => lookUpRecords(keys), keys.join("\n"));
   const describe = useMemo(() => describeReaderRecord(lookup), [lookup]);
   const history = useSyncHistory(syncJournal, { describe, pending });
   return {

@@ -4,6 +4,7 @@ import {
   LAUNCH_MS,
   updateMoment,
   updatePolicy,
+  readerReloadGuard,
   type UpdateMomentContext,
 } from "@/lib/app-update";
 import { describe, expect, it } from "vite-plus/test";
@@ -19,6 +20,18 @@ const idle = { status: "idle", takenOver: false } as const;
 const away = (awayMs: number) => ({ type: "visible", awayMs }) as const;
 
 describe("an update that is ready", () => {
+  it("holds a launch during an edit but honors Restart from an already open Activity sheet", () => {
+    const launch = readerReloadGuard();
+    const sheet = document.createElement("div");
+    sheet.setAttribute("role", "dialog");
+    document.body.append(sheet);
+    try {
+      expect(launch()).toBe(false);
+      expect(readerReloadGuard()()).toBe(true);
+    } finally {
+      sheet.remove();
+    }
+  });
   it("waits for a safe moment once the page is in use", () => {
     expect(updatePolicy(library)).toBe("wait");
   });
@@ -26,6 +39,14 @@ describe("an update that is ready", () => {
   it("switches at once on a page that has just started away from a book", () => {
     expect(updatePolicy({ ...library, pageAgeMs: LAUNCH_MS - 1 })).toBe("now");
     expect(updatePolicy({ ...reading, pageAgeMs: 0 })).toBe("wait");
+    expect(updatePolicy({ ...library, pageAgeMs: 1, busy: true })).toBe("wait");
+    expect(updatePolicy({ ...library, pageAgeMs: 1, touched: true })).toBe("wait");
+    expect(
+      updateMoment({ ...ready, takenOver: true }, away(AWAY_FOR_UPDATE_MS), {
+        ...library,
+        busy: true,
+      }),
+    ).toBeNull();
   });
 
   it("switches when you come back after two minutes away", () => {

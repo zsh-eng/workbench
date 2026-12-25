@@ -12,7 +12,7 @@ import {
   syncV2SyncDb,
 } from "@/lib/sync-v2/db";
 import type { ReadingStatus } from "@/types/reading-state";
-import Dexie from "dexie";
+import * as idb from "@zsh-eng/local-sync/indexed";
 import { coverPng } from "./arrivals";
 import { ARRIVING, chapterId, chapterText, SAMPLE_TEXTS, sampleEpub } from "./books";
 
@@ -326,12 +326,12 @@ export async function yourRows(): Promise<FrameBooks> {
     readerBookId: null,
   };
   // Opening a database that is not there would make one.
-  if (!(await Dexie.exists(SYNC_V2_DATABASE_NAME))) return empty;
-  const source = new Dexie(SYNC_V2_DATABASE_NAME);
+  if (!(await idb.databaseExists(SYNC_V2_DATABASE_NAME))) return empty;
+  const source = new idb.IndexedRecords(SYNC_V2_DATABASE_NAME);
   try {
     await source.open();
-    if (source.verno !== SYNC_V2_DATABASE_VERSION) return empty;
-    return await source.transaction("r", source.tables, async () => {
+    if (source.version / 10 !== SYNC_V2_DATABASE_VERSION) return empty;
+    return await source.transaction("r", source.tables, async (source) => {
       const tables: Record<string, Row[]> = {};
       for (const name of SYNC_V2_SYNCED_TABLES)
         tables[name] = (await source.table<Row>(name).toArray()).filter((row) => !row.isDeleted);
@@ -434,8 +434,9 @@ export async function writeRows(rows: Rows): Promise<void> {
   // The records and their files. What the app derives from a book, such as
   // its expanded chapters, it rebuilds when it needs to.
   const tables = [...SYNC_V2_SYNCED_TABLES, "files"].map((name) => db.table(name));
-  await db.transaction("rw", tables, async () => {
-    for (const table of tables) {
+  await db.transaction("rw", tables, async (db) => {
+    for (const { name } of tables) {
+      const table = db.table<unknown>(name);
       await table.clear();
       const list = table.name === "files" ? rows.files : rows.tables[table.name];
       if (list?.length) await table.bulkPut(list);

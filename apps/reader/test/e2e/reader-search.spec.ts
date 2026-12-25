@@ -53,7 +53,7 @@ function shownChapters(page: Page) {
 function checkpoint(page: Page, bookId: string) {
   return page.evaluate(async (bookId) => {
     const { syncV2Db: db } = await import("/src/lib/sync-v2/db.ts");
-    const row = await db.table("readingCheckpoints").where("bookId").equals(bookId).first();
+    const row = await db.table("readingCheckpoints").first("bookId", bookId);
     return row ? { spine: row.currentSpineIndex, progress: row.scrollProgress } : null;
   }, bookId);
 }

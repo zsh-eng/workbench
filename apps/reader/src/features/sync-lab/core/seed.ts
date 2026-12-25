@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from "fflate";
-import Dexie from "dexie";
+import * as idb from "@zsh-eng/local-sync/indexed";
 import {
   EPUBReaderSyncV2DB,
   SYNC_V2_SYNCED_TABLES,
@@ -25,11 +25,11 @@ export interface SourceBook {
 
 /** Read only metadata for the picker; do not load every EPUB into memory. */
 export async function listSourceBooks(): Promise<SourceBook[]> {
-  if (!(await Dexie.exists(SYNC_V2_DATABASE_NAME))) return [];
-  const source = new Dexie(SYNC_V2_DATABASE_NAME);
+  if (!(await idb.databaseExists(SYNC_V2_DATABASE_NAME))) return [];
+  const source = new idb.IndexedRecords(SYNC_V2_DATABASE_NAME);
   try {
     await source.open();
-    if (source.verno !== SYNC_V2_DATABASE_VERSION)
+    if (source.version / 10 !== SYNC_V2_DATABASE_VERSION)
       throw new Error("Open Reader to update the local library before capturing it in Sync Lab.");
     return (await source.table<SourceBook & { isDeleted: boolean }>("books").toArray())
       .filter((book) => !book.isDeleted)
@@ -41,15 +41,15 @@ export async function listSourceBooks(): Promise<SourceBook[]> {
 
 /** One read transaction captures domain data and available bytes; no network fetches. */
 export async function captureLocalSeed(bookIds?: readonly string[]): Promise<LabSeed> {
-  if (!(await Dexie.exists(SYNC_V2_DATABASE_NAME)))
+  if (!(await idb.databaseExists(SYNC_V2_DATABASE_NAME)))
     return { name: "Local library", rows: {}, files: [] };
-  const source = new Dexie(SYNC_V2_DATABASE_NAME);
+  const source = new idb.IndexedRecords(SYNC_V2_DATABASE_NAME);
   try {
     await source.open();
-    if (source.verno !== SYNC_V2_DATABASE_VERSION) {
+    if (source.version / 10 !== SYNC_V2_DATABASE_VERSION) {
       throw new Error("Open Reader to update the local library before capturing it in Sync Lab.");
     }
-    return await source.transaction("r", source.tables, async () => {
+    return await source.transaction("r", source.tables, async (source) => {
       const books = (
         await source
           .table<
@@ -63,8 +63,8 @@ export async function captureLocalSeed(bookIds?: readonly string[]): Promise<Lab
       const ids = new Set(books.map((book) => book.id));
       const rows: Record<string, DomainRow[]> = {};
       for (const name of SYNC_V2_SYNCED_TABLES) {
-        rows[name] = (await source.table(name).toArray()).filter((row) =>
-          name === "books" ? ids.has(row.id) : !row.bookId || ids.has(row.bookId),
+        rows[name] = (await source.table<DomainRow & { bookId?: string }>(name).toArray()).filter(
+          (row) => (name === "books" ? ids.has(row.id) : !row.bookId || ids.has(row.bookId)),
         );
       }
       const fileIds = new Set(
@@ -128,11 +128,11 @@ export async function writeDatabaseSnapshot(
   const db = new EPUBReaderSyncV2DB(name);
   try {
     await db.open();
-    await db.transaction("rw", db.tables, async () => {
+    await db.transaction("rw", db.tables, async (db) => {
       for (const table of db.tables) {
         await table.clear();
         const rows = snapshot[table.name];
-        if (rows?.length) await table.bulkPut(rows);
+        if (rows?.length) await db.table<unknown>(table.name).bulkPut(rows);
       }
     });
   } finally {

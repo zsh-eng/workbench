@@ -246,8 +246,8 @@ test.describe("Library lift menu", () => {
       const { syncV2Db: db } = await import(path);
       const book = await db.books.get(bookId);
       await db.files.delete(book.sourceFileId);
-      await db.bookFiles.where("bookId").equals(bookId).delete();
-      await db.bookMaterializations.where("bookId").equals(bookId).delete();
+      await db.bookFiles.deleteByIndex("bookId", bookId);
+      await db.bookMaterializations.delete(bookId);
       return book.sourceFileId as string;
     }, localBook.id);
     const bytes = await readFile(SAMPLE_EPUB_PATH);

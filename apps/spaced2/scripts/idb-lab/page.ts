@@ -1,9 +1,9 @@
 /**
  * The page side of the IndexedDB lab (run.ts): writes synthetic Spaced rows
- * the way local-sync's Dexie storage does, with one thing changed at a time.
+ * using native IndexedDB requests, with one thing changed at a time.
  * It runs in the page, or in a worker with `where: "worker"`.
  */
-import Dexie from "dexie";
+import { Database, deleteDatabase, ensureStores, result } from "@zsh-eng/local-sync/indexed";
 
 export interface Row {
   table: "operations" | "reviewLogOperations";
@@ -11,14 +11,10 @@ export interface Row {
 }
 
 export interface BenchConfig {
-  /** Dexie as local-sync calls it, or plain IndexedDB requests. */
-  api: "dexie" | "raw";
   /** Secondary indexes on both record stores: `type` and `timestamp`. */
   indexes: 0 | 1 | 2;
   /** Records per transaction (500 is a sync page). */
   batch: number;
-  /** Rows per `bulkPut` call in a transaction; all of them by default. */
-  chunk?: number;
   durability: "default" | "relaxed" | "strict";
   /** The outbox lookup of each page. */
   outbox: boolean;
@@ -149,37 +145,10 @@ function pages(rows: Row[], config: BenchConfig): Row[][] {
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-function open(config: BenchConfig) {
-  const db = new Dexie(DB, {
-    ...(config.durability === "default" ? {} : { chromeTransactionDurability: config.durability }),
-  });
-  db.version(1).stores(schema(config.lateIndexes ? 0 : config.indexes, config.gapStore === "aLow"));
-  return db;
-}
-
-async function dexieWrite(db: Dexie, page: Row[], config: BenchConfig, t0: number) {
-  const started = performance.now() - t0;
-  const tables = [...new Set(page.map((entry) => entry.table))];
-  let looked = 0,
-    put = 0;
-  await db.transaction("rw", [...(config.outbox ? ["_sync_outbox"] : []), ...tables], async () => {
-    if (config.outbox)
-      await db
-        .table("_sync_outbox")
-        .bulkGet(page.map(({ row }) => JSON.stringify([page[0]!.table, row.id])));
-    looked = performance.now() - t0;
-    const rowsByTable = new Map<string, Row["row"][]>();
-    for (const { table, row } of page)
-      rowsByTable.set(table, [...(rowsByTable.get(table) ?? []), row]);
-    for (const [table, rows] of rowsByTable)
-      for (let i = 0; i < rows.length; i += config.chunk ?? rows.length)
-        await db.table(table).bulkPut(rows.slice(i, i + (config.chunk ?? rows.length)));
-    put = performance.now() - t0;
-  });
-  return {
-    t: [started, looked, put, performance.now() - t0],
-    n: page.length,
-  } as Tx;
+function open(config: BenchConfig, indexes: number, version?: number) {
+  return new Database(DB, version, (db, tx) =>
+    ensureStores(db, tx, schema(indexes, config.gapStore === "aLow")),
+  ).open();
 }
 
 interface RawStats {
@@ -228,8 +197,8 @@ async function rawWrite(
   };
   if (config.outbox) {
     const outbox = tx.objectStore("_sync_outbox");
-    page.forEach(({ row }, index) => {
-      const request = outbox.get(JSON.stringify([page[0]!.table, row.id]));
+    page.forEach(({ table, row }, index) => {
+      const request = outbox.get(JSON.stringify([table, row.id]));
       if (index === page.length - 1)
         request.onsuccess = () => {
           looked = performance.now() - t0;
@@ -245,14 +214,20 @@ async function rawWrite(
 }
 
 export async function runBench(rows: Row[], config: BenchConfig): Promise<BenchResult> {
-  if (config.reset) await Dexie.delete(DB);
-  const db = open(config);
-  await db.open();
-  const idb = db.backendDB();
+  if (config.reset) await deleteDatabase(DB);
+  let idb = await open(config, config.lateIndexes ? 0 : config.indexes);
+  const metadata = async (key: string, value: unknown, name = "metadataKv") => {
+    const tx = idb.transaction(name, "readwrite");
+    tx.objectStore(name).put({ key, value });
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+  };
   if (config.appMetadata) {
-    await db.table("metadataKv").put({ key: "syncState", value: 2 });
-    await db.table("metadataKv").put({ key: "owner", value: "lab" });
-    await db.table("metadataKv").put({ key: "clientId", value: "lab" });
+    await metadata("syncState", 2);
+    await metadata("owner", "lab");
+    await metadata("clientId", "lab");
   }
   const shaped = shape(rows, config);
   const prepared = pages(shaped, config);
@@ -273,42 +248,23 @@ export async function runBench(rows: Row[], config: BenchConfig): Promise<BenchR
       const before = performance.now();
       if (config.gap === "wait" || config.gap === "wait+put") await pause(config.gapWait ?? 5);
       if (config.gap === "put" || config.gap === "wait+put")
-        await db
-          .table(config.gapStore ?? "metadataKv")
-          .put({ key: `cardsRestored${written}`, value: "x" });
+        await metadata("cardsRestored" + written, "x", config.gapStore);
       gapMs = performance.now() - before;
     }
-    txs.push(
-      config.api === "raw"
-        ? await rawWrite(idb, page, config, t0, stats)
-        : await dexieWrite(db, page, config, t0),
-    );
+    txs.push(await rawWrite(idb, page, config, t0, stats));
     written += config.form === "page" ? config.batch : page.length;
     if (config.pacing) await pause(config.pacing);
   }
   const ms = performance.now() - t0;
   let indexMs: number | undefined;
-  if (config.lateIndexes && config.indexes > 0) {
+  for (const indexes of [
+    ...(config.lateIndexes && config.indexes > 0 ? [config.indexes] : []),
+    ...(config.dropIndexes ? [0] : []),
+  ]) {
     const before = performance.now();
-    db.close();
-    const later = new Dexie(DB);
-    later.version(1).stores(schema(0));
-    later.version(2).stores(schema(config.indexes));
-    await later.open();
+    idb.close();
+    idb = await open(config, indexes, idb.version + 1);
     indexMs = performance.now() - before;
-    later.close();
-    await db.open();
-  }
-  if (config.dropIndexes) {
-    const before = performance.now();
-    db.close();
-    const later = new Dexie(DB);
-    later.version(1).stores(schema(config.indexes));
-    later.version(2).stores(schema(0));
-    await later.open();
-    indexMs = performance.now() - before;
-    later.close();
-    await db.open();
   }
   let bySize: BenchResult["bySize"];
   let slowRows: BenchResult["slowRows"];
@@ -328,15 +284,17 @@ export async function runBench(rows: Row[], config: BenchConfig): Promise<BenchR
     }
   }
   const storeCounts: Record<string, number> = {};
-  for (const table of db.tables) storeCounts[table.name] = await table.count();
-  db.close();
+  for (const name of Array.from(idb.objectStoreNames))
+    storeCounts[name] = await result(idb.transaction(name).objectStore(name).count());
+  idb.close();
   return {
     ms,
     txs,
     puts: prepared.reduce((sum, page) => sum + page.length, 0),
     gapMs,
     indexMs,
-    ...(config.api === "raw" ? { putCallMs: stats.putCallMs, slowPutGaps: stats.slowPutGaps } : {}),
+    putCallMs: stats.putCallMs,
+    slowPutGaps: stats.slowPutGaps,
     bySize,
     slowRows,
     storeCounts,

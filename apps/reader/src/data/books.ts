@@ -64,7 +64,7 @@ export async function getBookRating(id: string) {
 
 /** Rate the current synced row, without copying local EPUB data or reviving a removed book. */
 export async function setBookRating(id: string, rating: BookRating | undefined) {
-  await db.transaction("rw", db.books, async () => {
+  await db.transaction("rw", db.books, async (db) => {
     const book = await db.books.get(id);
     if (!book || book.isDeleted) throw new Error("Book no longer available");
     if (book.rating === rating) return;
@@ -80,10 +80,8 @@ export async function getBook(id: string): Promise<Book | undefined> {
 }
 
 /**
- * Whole-table reads filter tombstones after the read: a Dexie `filter`
- * walks a cursor, one request per row, where `toArray` reads the table at
- * once. The Library reads these on every change, and a new device's
- * restore changes them page after page.
+ * Filter tombstones in memory after one bulk read per store. A cursor would
+ * require one callback per row on every page of a library restore.
  */
 export async function getAllBooks(): Promise<Book[]> {
   const [books, structures] = await Promise.all([db.books.toArray(), db.bookStructures.toArray()]);
@@ -209,20 +207,21 @@ export async function deleteBook(id: string): Promise<void> {
       db.files,
       db.fileUploadOperations,
     ],
-    async () => {
+    async (db) => {
       await db.books.delete(id);
-      await db.readingCheckpoints.where("bookId").equals(id).delete();
-      await db.readingSessions.where("bookId").equals(id).delete();
-      await db.highlights.where("bookId").equals(id).delete();
-      await db.readingState.where("bookId").equals(id).delete();
-      await db.noteDrafts.where("bookId").equals(id).delete();
-      await db.notes.where("bookId").equals(id).delete();
-      await db.bookFiles.where("bookId").equals(id).delete();
+      await db.readingCheckpoints.deleteByIndex("bookId", id);
+      await db.readingSessions.deleteByIndex("bookId", id);
+      await db.highlights.deleteByIndex("bookId", id);
+      await db.readingState.deleteByIndex("bookId", id);
+      await db.noteDrafts.deleteByIndex("bookId", id);
+      await db.notes.deleteByIndex("bookId", id);
+      await db.bookFiles.deleteByIndex("bookId", id);
       await db.bookMaterializations.delete(id);
       await db.bookStructures.delete(id);
       await db.bookTextCache.delete(id);
       await db.bookChapterSourceCache.delete(id);
       await deleteUnusedFiles(
+        db,
         [book.sourceFileId, book.cover?.fileId].filter(
           (fileId): fileId is FileId => fileId !== undefined,
         ),
@@ -235,10 +234,13 @@ export async function deleteBook(id: string): Promise<void> {
  * A removed book's EPUB and cover stay on the device, and still upload, only
  * while another book uses the same file: files are named by their content.
  */
-async function deleteUnusedFiles(fileIds: readonly FileId[]): Promise<void> {
+async function deleteUnusedFiles(
+  db: typeof import("./database").db,
+  fileIds: readonly FileId[],
+): Promise<void> {
   if (fileIds.length === 0) return;
   const used = new Set<FileId>();
-  await db.books.each((other) => {
+  (await db.books.toArray()).forEach((other) => {
     if (!isNotDeleted(other)) return;
     used.add(other.sourceFileId);
     if (other.cover) used.add(other.cover.fileId);
@@ -248,9 +250,12 @@ async function deleteUnusedFiles(fileIds: readonly FileId[]): Promise<void> {
   await db.files.bulkDelete(unused);
 }
 
-export async function getBookBySourceFileId(sourceFileId: FileId): Promise<Book | undefined> {
-  const book = await db.books.where("sourceFileId").equals(sourceFileId).first();
+export async function getBookBySourceFileId(
+  sourceFileId: FileId,
+  connection = db,
+): Promise<Book | undefined> {
+  const book = await connection.books.first("sourceFileId", sourceFileId);
   return book && isNotDeleted(book)
-    ? withBookStructure(book, await db.bookStructures.get(book.id))
+    ? withBookStructure(book, await connection.bookStructures.get(book.id))
     : undefined;
 }

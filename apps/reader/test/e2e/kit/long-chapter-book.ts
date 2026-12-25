@@ -40,7 +40,7 @@ export default async function longChapterBook(kit: { page: Page; context: Browse
   });
   const book = await page.evaluate(async (path) => {
     const { syncV2Db } = await import(path);
-    return (await syncV2Db.table("books").toCollection().first()).id;
+    return (await syncV2Db.table("books").first()).id;
   }, DATABASE_MODULE);
   return { book: String(book) };
 }

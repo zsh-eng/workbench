@@ -1,6 +1,5 @@
 import { getLabRuntime } from "@/features/sync-lab/runtime";
 import { db } from "@/lib/db";
-import Dexie from "dexie";
 import { computeFileId } from "@/lib/files/file-id";
 import {
   FetchFileRemoteApi,
@@ -120,12 +119,12 @@ export class FilesManager implements Files {
    * `fileUploadOperations`, they commit or roll back with the caller's rows,
    * and the upload starts only once that transaction has committed.
    */
-  store(file: IdentifiedFile): Promise<void> {
-    return this.track(this.storeFile(file));
+  store(file: IdentifiedFile, connection = db): Promise<void> {
+    return this.track(this.storeFile(file, connection));
   }
 
-  private async storeFile({ id, blob, mediaType }: IdentifiedFile): Promise<void> {
-    await db.transaction("rw", [db.files, db.fileUploadOperations], async () => {
+  private async storeFile({ id, blob, mediaType }: IdentifiedFile, connection = db): Promise<void> {
+    await connection.transaction("rw", [db.files, db.fileUploadOperations], async (db) => {
       const existingFile = await db.files.get(id);
       if (existingFile?.remotePresent) return;
 
@@ -151,17 +150,7 @@ export class FilesManager implements Files {
       });
     });
 
-    // Inside a caller's transaction the rows exist once that one commits.
-    const outer = Dexie.currentTransaction;
-    if (!outer) {
-      this.startUploadLoop();
-      return;
-    }
-    outer.idbtrans.addEventListener(
-      "complete",
-      () => Dexie.ignoreTransaction(() => this.startUploadLoop()),
-      { once: true },
-    );
+    connection.afterCommit(() => this.startUploadLoop());
   }
 
   get(id: FileId, options: FileDownloadOptions = {}): Promise<Blob> {
@@ -234,7 +223,7 @@ export class FilesManager implements Files {
   }
 
   async listLocal(): Promise<LocalFile[]> {
-    return db.files.orderBy("storedAt").toArray();
+    return db.files.byIndex("storedAt");
   }
 
   async listRemote(): Promise<RemoteFile[]> {
@@ -260,7 +249,7 @@ export class FilesManager implements Files {
         }
       }
 
-      await db.transaction("rw", [db.files, db.fileUploadOperations], async () => {
+      await db.transaction("rw", [db.files, db.fileUploadOperations], async (db) => {
         const localFile = await db.files.get(id);
         if (localFile) {
           await db.files.update(id, { remotePresent: false });
@@ -333,7 +322,7 @@ export class FilesManager implements Files {
     options.signal?.throwIfAborted();
     const mediaType = blob.type || DEFAULT_MEDIA_TYPE;
 
-    await db.transaction("rw", [db.files, db.fileUploadOperations], async () => {
+    await db.transaction("rw", [db.files, db.fileUploadOperations], async (db) => {
       await db.files.put({
         id,
         blob,
@@ -386,14 +375,11 @@ export class FilesManager implements Files {
     this.retryRefused = false;
     const tried = new Set<FileId>();
     while (this.uploadsEnabled) {
-      const operation = await db.fileUploadOperations
-        .orderBy("createdAt")
-        .filter(
-          (candidate) =>
-            !tried.has(candidate.id) &&
-            (includeRefused || candidate.lastFailure.kind !== "refused"),
-        )
-        .first();
+      const operation = await db.fileUploadOperations.findByIndex(
+        "createdAt",
+        (candidate) =>
+          !tried.has(candidate.id) && (includeRefused || candidate.lastFailure.kind !== "refused"),
+      );
       if (!operation) return;
       tried.add(operation.id);
 
@@ -421,7 +407,7 @@ export class FilesManager implements Files {
     const sessionId = this.sessionId;
     try {
       await this.remote.put(operation.id, localFile.blob, localFile.mediaType);
-      await db.transaction("rw", [db.files, db.fileUploadOperations], async () => {
+      await db.transaction("rw", [db.files, db.fileUploadOperations], async (db) => {
         await db.files.update(operation.id, { remotePresent: true });
         await db.fileUploadOperations.delete(operation.id);
       });

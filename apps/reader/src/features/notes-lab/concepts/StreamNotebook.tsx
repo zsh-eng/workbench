@@ -437,7 +437,7 @@ export function StreamNotebook() {
   );
 
   // O(1) lookup so note-to-note reply headers reflect live parent edits and
-  // detect deleted parents without extra Dexie indexes.
+  // detect deleted parents without extra cursor-based indexes.
   const noteById = useMemo(() => new Map(notes.map((note) => [note.id, note])), [notes]);
   const noteByIdRef = useRef(noteById);
   noteByIdRef.current = noteById;

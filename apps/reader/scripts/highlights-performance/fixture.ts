@@ -111,7 +111,7 @@ export async function seedHighlightsPerformanceFixture() {
   const distribution = new URLSearchParams(window.location.search).get("distribution");
   const groups = createFixtureGroups(distribution === "single" ? 1 : MULTI_BOOK_COUNT);
 
-  await db.transaction("rw", [db.books, db.highlights], async () => {
+  await db.transaction("rw", [db.books, db.highlights], async (db) => {
     await db.books.bulkPut(groups.map(({ book }) => ({ ...book, isDeleted: false }) as SyncV2Book));
     await db.highlights.bulkPut(
       groups.flatMap(({ highlights }) =>

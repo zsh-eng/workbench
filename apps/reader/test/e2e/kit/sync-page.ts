@@ -22,7 +22,7 @@ export default async function syncPage({ page }: { page: Page }) {
     async (version) => {
       const path = "/src/lib/sync-v2/db.ts";
       const { EPUBReaderSyncV2DB } = await import(path);
-      const { DexieSyncStorage } = await import("/timing-" + version + ".js");
+      const { RecordSyncStorage } = await import("/timing-" + version + ".js");
       // Reuse the database to keep schema creation out of the comparison.
       // The kit gives each browser a fresh profile.
       const fixture = window as Window & {
@@ -33,7 +33,7 @@ export default async function syncPage({ page }: { page: Page }) {
       ));
       await db.open();
       await db.notes.clear();
-      const storage = new DexieSyncStorage({
+      const storage = new RecordSyncStorage({
         db,
         tables: { notes: { schemaVersion: 1 } },
       });

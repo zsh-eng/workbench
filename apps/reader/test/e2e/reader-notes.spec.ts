@@ -175,7 +175,7 @@ test("captures thoughts over a stable book and browses both notebook orders", as
   await waitForReaderReady(page);
   const expectedPassage = await page.evaluate(async (path) => {
     const { syncV2Db: db } = await import(path);
-    const notes = await db.notes.orderBy("createdAt").toArray();
+    const notes = await db.notes.byIndex("createdAt");
     return notes[0].anchor.textAfter.trim().replace(/\s+/g, " ");
   }, "/src/lib/sync-v2/db.ts");
   await expect(page.locator('[data-reader-spread-layer="current"]')).toContainText(expectedPassage);

@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import Dexie, { type Table } from "dexie";
+import { IndexedRecords, deleteDatabase } from "@zsh-eng/local-sync/indexed";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   SyncClient,
@@ -12,18 +12,19 @@ import {
   SyncValueTooLargeError,
   type SyncRecord,
   type SyncRemote,
-  type SyncPushChange,
 } from "@zsh-eng/local-sync";
-import { DexieSyncStorage, installSync, type SyncTableMap } from "@zsh-eng/local-sync/dexie";
+import { RecordSyncStorage, type SyncTableMap } from "@zsh-eng/local-sync/indexed";
 
 type Task = { id: string; title: string; isDeleted?: boolean };
-class TaskDatabase extends Dexie {
-  tasks!: Table<Task, string>;
-  drafts!: Table<Task, string>;
-  _sync_outbox!: Table<SyncPushChange, string>;
+class TaskDatabase extends IndexedRecords {
+  get tasks() {
+    return this.table<Task>("tasks");
+  }
+  get drafts() {
+    return this.table<Task>("drafts");
+  }
   constructor(name: string) {
-    super(name);
-    this.version(1).stores({ tasks: "id", drafts: "id", _sync_outbox: "key" });
+    super(name, 1, { tasks: "id", drafts: "id", _sync_outbox: "key" });
   }
 }
 const tables: SyncTableMap = { tasks: { schemaVersion: 3 } };
@@ -31,7 +32,7 @@ const databases: TaskDatabase[] = [];
 afterEach(async () => {
   const names = [...new Set(databases.map((db) => db.name))];
   for (const db of databases.splice(0)) db.close();
-  for (const name of names) await Dexie.delete(name);
+  for (const name of names) await deleteDatabase(name);
 });
 
 function setup(deviceId: string) {
@@ -49,8 +50,8 @@ function setup(deviceId: string) {
   const db = new TaskDatabase(`package-${crypto.randomUUID()}`);
   const raw = new TaskDatabase(db.name);
   databases.push(db, raw);
-  installSync(db, tables, (count) => nextSyncHlcBatch(count, state, 1_000));
-  const storage = new DexieSyncStorage({ db: raw, tables });
+  db.captureWrites(tables, (count) => nextSyncHlcBatch(count, state, 1_000));
+  const storage = new RecordSyncStorage({ db: raw, tables });
   return { db, raw, state, storage };
 }
 function record(title: string, counter: number, isDeleted = false): SyncRecord {
@@ -65,7 +66,7 @@ function record(title: string, counter: number, isDeleted = false): SyncRecord {
   };
 }
 
-describe("independent Dexie consumer", () => {
+describe("independent IndexedDB consumer", () => {
   it.each([0, 1, 2, 500, 501])("checks a restore page with %i pending keys", async (count) => {
     const { db, raw, storage } = setup("local");
     const page = Array.from({ length: 500 }, (_, i) => {
@@ -83,14 +84,16 @@ describe("independent Dexie consumer", () => {
         title: "local",
       })),
     );
-    const reads = vi.spyOn(raw._sync_outbox, "bulkGet");
+    const reads = vi.spyOn(IDBObjectStore.prototype, "get");
     const result = await storage.applyRemoteRecords(storage.prepareRemoteRecords(page), "local");
     expect(result.keptLocal).toEqual(count ? [page[499]!.key] : []);
     expect((await raw.tasks.get("task-499"))?.title).toBe(count ? "local" : "remote");
     expect((await raw.tasks.get("task-498"))?.title).toBe("remote");
-    expect(reads.mock.calls.flatMap(([keys]) => keys)).toHaveLength(
-      count >= 500 ? 500 : count ? 1 : 0,
+    const pendingReads = reads.mock.instances.filter(
+      (store) => store instanceof IDBObjectStore && store.name === "_sync_outbox",
     );
+    reads.mockRestore();
+    expect(pendingReads).toHaveLength(count >= 500 ? 500 : count ? 1 : 0);
   });
 
   it("rejects missing deletion flags even when both copies agree", () => {
@@ -115,7 +118,7 @@ describe("independent Dexie consumer", () => {
       schemaVersion: 3,
     });
     await expect(
-      db.transaction("rw", db.tasks, async () => {
+      db.transaction("rw", db.tasks, async (db) => {
         await db.tasks.put({ id: "two", title: "aborted" });
         throw new Error("abort");
       }),
@@ -254,4 +257,20 @@ it("keeps an edit made while a streaming record waits to apply", async () => {
   expect(await client.pull()).toEqual({ pulled: 0, skipped: 1 });
   expect((await raw.tasks.get("one"))!.title).toBe("edited while downloading");
   expect(await raw._sync_outbox.count()).toBe(1);
+});
+
+it("preserves the original write failure when a later read is aborted", async () => {
+  const { db, raw } = setup("local");
+  const row = { id: "taken", title: "existing" };
+  await db.tasks.add(row);
+  const pending = await raw.pending();
+  await expect(
+    db.transaction("rw", db.tasks, async (tx) => {
+      await tx.tasks.add({ id: "new", title: "rolled back" });
+      await tx.tasks.add({ ...row, title: "conflict" });
+      await tx.tasks.get("new");
+    }),
+  ).rejects.toMatchObject({ name: "ConstraintError" });
+  expect(await raw.tasks.get("new")).toBeUndefined();
+  expect(await raw.pending()).toEqual(pending);
 });

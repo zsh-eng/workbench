@@ -141,7 +141,7 @@ describe("sync v2 protocol", () => {
     });
   });
 
-  it("keeps the small durable client state outside Dexie", () => {
+  it("keeps the small durable client state outside IndexedDB", () => {
     expect(
       syncClientStateSchema.parse({
         deviceId: "device-a",

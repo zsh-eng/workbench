@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useStoreQuery } from "@/lib/observe-stores";
 import { useSyncStatus as useControllerStatus, useSyncSummary } from "@zsh-eng/local-sync/react";
 import { db } from "@/lib/db";
 import { files } from "@/lib/files";
@@ -20,13 +20,13 @@ export function useSyncStatus() {
     (status) => status.connection !== "offline",
   );
   const transfer = useSyncExternalStore(files.subscribe, files.getSnapshot);
-  const uploads = useLiveQuery(async () => {
+  const uploads = useStoreQuery(["fileUploadOperations"], async () => {
     const operations = await db.fileUploadOperations.toArray();
     return {
       waiting: operations.length,
       failed: operations.filter((item) => item.lastFailure.kind !== "none").length,
     };
-  }, []);
+  });
   const active = summary.busy || transfer.uploading !== null || transfer.downloading.length > 0;
   // Small background exchanges should not flash a spinner in the navigation.
   const [busyVisible, setBusyVisible] = useState(false);

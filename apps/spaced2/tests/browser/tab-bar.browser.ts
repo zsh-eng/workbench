@@ -304,34 +304,35 @@ test("review side selector follows taps, keyboard and grading", async () => {
   }
 }, 30000);
 
-test("a native tab and a Dexie tab see each other's committed outbox changes", async () => {
+test("a native tab and a previous-protocol tab see each other's committed outbox changes", async () => {
   const page = await phone();
   const old = await page.context().newPage();
   try {
     await page.goto(origin + "/profile");
     await old.goto(origin + "/profile");
-    await old.addScriptTag({
-      path: import.meta.dir + "/../../node_modules/dexie/dist/dexie.min.js",
-    });
     const name = "mixed:" + origin + "/offline";
     await old.evaluate(async (name) => {
-      const { Dexie } = window as typeof window & { Dexie: typeof import("dexie").Dexie };
-      const db = new Dexie(name);
-      db.version(2).stores({
-        operations: "id,type,timestamp",
-        reviewLogOperations: "id,type,timestamp",
-        reviewStats: "date",
-        metadataKv: "key",
-        _sync_outbox: "key",
-      });
-      await db.table("_sync_outbox").put({ key: "before" });
-      Dexie.liveQuery(() => db.table("_sync_outbox").count()).subscribe((n) => {
-        document.documentElement.dataset.pending = String(n);
-      });
-      document.addEventListener(
-        "legacy-edit",
-        () => void db.table("_sync_outbox").put({ key: "legacy" }),
-      );
+      const { SpacedDatabase } = await import("/src/lib/db/persistence.ts");
+      const db = new SpacedDatabase(name);
+      const connection = await db.open();
+      const channel = new BroadcastChannel("x-storagemutated-1");
+      const path = "idb://" + name + "/_sync_outbox/";
+      const count = async () => {
+        document.documentElement.dataset.pending = String(await db._sync_outbox.count());
+      };
+      channel.onmessage = ({ data }) => {
+        if (data[path]) void count();
+      };
+      function put(key: string) {
+        const tx = connection.transaction("_sync_outbox", "readwrite");
+        tx.objectStore("_sync_outbox").put({ key });
+        tx.oncomplete = () => {
+          channel.postMessage({ [path]: { d: 1, from: key, to: key } });
+          void count();
+        };
+      }
+      put("before");
+      document.addEventListener("legacy-edit", () => put("legacy"));
     }, name);
     await old.waitForFunction(() => document.documentElement.dataset.pending === "1");
     await page.evaluate(async (name) => {

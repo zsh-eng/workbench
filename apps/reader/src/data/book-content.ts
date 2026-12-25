@@ -107,7 +107,7 @@ function getStoredPathCandidates(path: string): string[] {
 
 export async function getBookFile(bookId: string, path: string): Promise<BookFile | undefined> {
   for (const candidate of getStoredPathCandidates(path)) {
-    const file = await db.bookFiles.where("[bookId+path]").equals([bookId, candidate]).first();
+    const file = await db.bookFiles.first("[bookId+path]", [bookId, candidate]);
     if (file) return file;
   }
   return undefined;
@@ -127,8 +127,9 @@ export async function getBookStructure(bookId: string): Promise<BookStructureRow
 export async function putBookStructure(
   book: Pick<Book, "id" | "sourceFileId">,
   structure: BookStructure,
+  connection = db,
 ): Promise<void> {
-  await db.bookStructures.put(bookStructureRow(book, structure));
+  await connection.bookStructures.put(bookStructureRow(book, structure));
 }
 
 function bookStructureRow(
@@ -162,16 +163,19 @@ export function bookMaterializationTables() {
  * `book` carries the structure read from the EPUB; the synced row gets only
  * what `syncedBookRow` keeps of it.
  */
-export async function replaceBookMaterialization(options: {
-  book: Book;
-  bookFiles: BookFile[];
-  recipeVersion: number;
-  writeBook: boolean;
-}): Promise<void> {
+export async function replaceBookMaterialization(
+  options: {
+    book: Book;
+    bookFiles: BookFile[];
+    recipeVersion: number;
+    writeBook: boolean;
+  },
+  connection = db,
+): Promise<void> {
   const { book, bookFiles, recipeVersion, writeBook } = options;
 
-  await db.transaction("rw", bookMaterializationTables(), async () => {
-    await db.bookFiles.where("bookId").equals(book.id).delete();
+  await connection.transaction("rw", bookMaterializationTables(), async (db) => {
+    await db.bookFiles.deleteByIndex("bookId", book.id);
     await db.bookTextCache.delete(book.id);
     await db.bookChapterSourceCache.delete(book.id);
 
@@ -202,10 +206,10 @@ export async function getBookFilesByPaths(
 
   const uniquePaths = [...new Set(paths)];
   const candidates = uniquePaths.map(getStoredPathCandidates);
-  const files = await db.bookFiles
-    .where("[bookId+path]")
-    .anyOf(candidates.flat().map((path) => [bookId, path]))
-    .toArray();
+  const files = await db.bookFiles.getByKeys(
+    "[bookId+path]",
+    candidates.flat().map((path) => [bookId, path]),
+  );
   const filesByStoredPath = new Map(files.map((file) => [file.path, file]));
 
   // Key each file by the path it was asked for.

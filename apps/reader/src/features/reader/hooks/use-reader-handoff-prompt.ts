@@ -203,7 +203,7 @@ export function useReaderHandoffPrompt({
   const [dismissedCheckpointVersion, setDismissedCheckpointVersion] = useState<string | null>(null);
   // Once sessionStart has captured the current device's initial checkpoint,
   // filter out the current device in the query selector so local page turns
-  // (which write to db.readingCheckpoints and trigger Dexie invalidation) do
+  // (which write to db.readingCheckpoints and trigger IndexedDB invalidation) do
   // not re-render Reader while remote checkpoints are unchanged.
   const checkpointsQuery = useReaderCheckpointsQuery(bookId, enabled, {
     excludeDeviceId: sessionStart !== null ? currentDeviceId : null,

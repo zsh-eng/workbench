@@ -25,7 +25,7 @@ for (const remoteOnly of [false, true]) {
         const path = "/src/lib/sync-v2/db.ts";
         const { syncV2Db: db } = await import(path);
         const book = await db.books.get(bookId);
-        const entries = await db.bookFiles.where("bookId").equals(bookId).toArray();
+        const entries = await db.bookFiles.byIndex("bookId", bookId);
         let spineItemId = "";
         let startOffset = 0;
         for (const item of book.spine) {
@@ -56,8 +56,8 @@ for (const remoteOnly of [false, true]) {
         });
         if (remoteOnly) {
           await db.files.delete(book.sourceFileId);
-          await db.bookFiles.where("bookId").equals(bookId).delete();
-          await db.bookMaterializations.where("bookId").equals(bookId).delete();
+          await db.bookFiles.deleteByIndex("bookId", bookId);
+          await db.bookMaterializations.delete(bookId);
         }
         return book.sourceFileId;
       },
@@ -98,7 +98,7 @@ for (const remoteOnly of [false, true]) {
       async ({ bookId, sourceFileId }) => {
         const path = "/src/lib/sync-v2/db.ts";
         const { syncV2Db: db } = await import(path);
-        const marker = await db.bookMaterializations.where("bookId").equals(bookId).first();
+        const marker = await db.bookMaterializations.get(bookId);
         return {
           hasBytes: !!(await db.files.get(sourceFileId)),
           sourceFileId: marker?.sourceFileId,

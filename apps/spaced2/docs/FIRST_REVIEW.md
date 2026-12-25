@@ -418,7 +418,7 @@ disk the write changes nothing.
 - **The narrower priority** above halves the first review in the lab, at
   the cost of the deck pages waiting for the history. A decision.
 - **The `type` and `timestamp` indexes** on both tables are never queried;
-  each put maintains them. Dropping them is a Dexie schema version, which a
+  each put maintains them. Dropping them is an IndexedDB schema change, which a
   tab of an older build cannot open. Not measured.
 - **Grades during the restore** wait for a page commit (up to about
   0.3 s). Smaller commits during the history restore would shorten that.

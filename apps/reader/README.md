@@ -24,6 +24,15 @@ for upcoming work.
 skipped while its last successful build is newer than its sources;
 `FORCE=1` builds it anyway.
 
+After a production build, run the offline and update tests from this app.
+Set `READER_PREVIOUS_CLIENT` to a previous build's absolute `dist/client`
+path to check an upgrade with a local EPUB and pending changes. Without it,
+the test changes the current build's precache revision.
+
+```sh
+E2E_PORT=5195 bun run test:e2e --config playwright.pwa.config.ts --workers=1
+```
+
 Locally, `test:e2e` reuses a server that `e2e:serve` keeps on its port and
 saves the server start (about 8 s a run). Start one in the background for
 each worktree, on its own port. The server runs without HMR: an edit

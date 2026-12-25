@@ -53,12 +53,17 @@ Domain data lives in IndexedDB. Local writes must work without the network;
 the sync outbox records durable changes with those writes. The server stores
 opaque records and resolves versions without owning book-specific behavior.
 
-`@zsh-eng/local-sync` owns the protocol, clock, and sync engine. Its `/dexie`
-adapter owns atomic mutation capture and reconciliation; `/hono` supplies the
-generic D1 endpoints. Reader supplies schemas, value codecs, authentication,
+`@zsh-eng/local-sync` owns the protocol, clock, and sync engine. Its `/indexed`
+adapter commits local rows and their outbox entries together. The core
+resolves competing edits. `/hono` supplies the generic D1 endpoints. Reader supplies schemas, value codecs, authentication,
 storage identity, lifecycle, and query invalidation. The package core must not
-import Reader, React, Dexie, or browser storage. See the
+import Reader, React, or browser storage. See the
 [package contract](../../../packages/local-sync/README.md).
+
+Keep the native database version at 90 for Reader schema 9. Use the scoped
+connection inside every transaction, including calls to helpers. Publish
+query refreshes and start uploads only after commit. The raw connection
+applies remote writes without adding them back to the outbox.
 
 Binary EPUB and cover files are separate from synced domain values. Books hold
 file references. Expanded EPUB entries and Reader caches are local, derived

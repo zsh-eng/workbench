@@ -106,7 +106,7 @@ describe("database query invalidation", () => {
 
   it("batches multiple table and index changes into one invalidation after commit", async () => {
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-    await syncDb.transaction("rw", [syncDb.highlights, syncDb.notes], async () => {
+    await syncDb.transaction("rw", [syncDb.highlights, syncDb.notes], async (syncDb) => {
       await syncDb.table("highlights").put({ id: "highlight-a", bookId: "book-a" });
       await syncDb.table("notes").put({ id: "note-a", bookId: "book-a" });
       expect(invalidate).not.toHaveBeenCalled();
@@ -251,7 +251,7 @@ describe("database query invalidation", () => {
   it("ignores aborted transactions, derived data, and writes after unsubscribe", async () => {
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     await expect(
-      syncDb.transaction("rw", syncDb.readingState, async () => {
+      syncDb.transaction("rw", syncDb.readingState, async (syncDb) => {
         await syncDb.readingState.put(readingState);
         throw new Error("Abort");
       }),

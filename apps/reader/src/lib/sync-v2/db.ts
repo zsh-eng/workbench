@@ -1,12 +1,6 @@
 import { SHARED_STORAGE_SUFFIX, syncProfile } from "../shared-api";
 import { getLabRuntime, getRuntimeStorage } from "@/features/sync-lab/runtime";
 import type { SyncClientStateStorage } from "@/lib/sync-v2/client-state";
-/**
- * Fresh client database for sync v2.
- *
- * This database starts at version 1 and contains no legacy sync metadata.
- */
-
 import type { Book } from "@/data/books";
 import type {
   BookChapterSourceCache,
@@ -27,14 +21,18 @@ import {
   nextSyncHlcBatch,
   readerSyncStateStore,
 } from "@/lib/sync-v2/client-state";
-import { createDexieScopeGuard, installSync, SYNC_JOURNAL_SCHEMA } from "@zsh-eng/local-sync/dexie";
+import {
+  createIndexedScopeGuard,
+  IndexedRecords,
+  deleteDatabase,
+  result,
+} from "@zsh-eng/local-sync/indexed";
 import { READER_SYNC_TABLES } from "./tables";
 export { SYNC_V2_SYNCED_TABLES } from "./tables";
-import type { SyncJournalEntry, SyncPushChange } from "@zsh-eng/local-sync";
+import type { SyncJournalEntry } from "@zsh-eng/local-sync";
 import type { Highlight } from "@/types/highlight";
 import type { NoteDraft, Note } from "@/types/note";
 import type { ReadingState } from "@/types/reading-state";
-import Dexie, { type Table, type Transaction } from "dexie";
 
 export const SYNC_V2_DATABASE_NAME = "epub-reader-db-v2" + SHARED_STORAGE_SUFFIX;
 /** The schema version this code opens. Sync Lab checks a source library against it. */
@@ -95,7 +93,7 @@ export const SYNC_V2_VERSION_7_STORES = {
 export const SYNC_V2_STORES = {
   ...SYNC_V2_VERSION_7_STORES,
   // What each sync pass moved, on this device only: never synced.
-  _sync_journal: SYNC_JOURNAL_SCHEMA,
+  _sync_journal: "id",
   _sync_metadata: "key",
 } as const;
 
@@ -152,12 +150,11 @@ function fileIdFromLegacyHash(contentHash: string): FileId {
 }
 
 /** Convert type-specific v2 rows into opaque files and upload operations. */
-async function migrateFilesV3(transaction: Transaction): Promise<void> {
-  const legacyFiles = await transaction.table<LegacyStoredFile, string>("files").toArray();
-  const legacyTransfers = await transaction
-    .table<LegacyTransferTask, string>("transferQueue")
-    .toArray();
-
+async function migrateFilesV3(transaction: IDBTransaction): Promise<void> {
+  const legacyFiles: LegacyStoredFile[] = await result(transaction.objectStore("files").getAll());
+  const legacyTransfers: LegacyTransferTask[] = await result(
+    transaction.objectStore("transferQueue").getAll(),
+  );
   const knownRemoteHashes = new Set(
     legacyTransfers.filter((task) => task.status === "completed").map((task) => task.contentHash),
   );
@@ -214,93 +211,100 @@ async function migrateFilesV3(transaction: Transaction): Promise<void> {
     });
   }
 
-  const filesTable = transaction.table<LocalFile, FileId>("files");
-  const uploadsTable = transaction.table<FileUploadOperation, FileId>("fileUploadOperations");
-  await filesTable.clear();
-  await filesTable.bulkPut([...filesById.values()]);
-  await uploadsTable.bulkPut(uploadOperations);
+  const filesTable = transaction.objectStore("files");
+  const uploadsTable = transaction.objectStore("fileUploadOperations");
+  filesTable.clear();
+  for (const file of filesById.values()) filesTable.put(file);
+  for (const upload of uploadOperations) uploadsTable.put(upload);
 }
 
-/** Replace synchronized hash fields with opaque file references. */
-async function migrateBooksV4(transaction: Transaction): Promise<void> {
-  await transaction
-    .table<Record<string, unknown>, string>("books")
-    .toCollection()
-    .modify((book) => {
-      const normalized = normalizeBookFileReferences(book);
-      for (const key of Object.keys(book)) delete book[key];
-      Object.assign(book, normalized);
-    });
-
-  // This cache is derived local data. The normal preparation flow rebuilds it.
-  await transaction.table("bookChapterSourceCache").clear();
+async function migrateBooksV4(tx: IDBTransaction, records: IndexedRecords) {
+  const books = tx.objectStore("books");
+  await records
+    .table("books")
+    .bulkPut((await result(books.getAll())).map((book) => normalizeBookFileReferences(book)));
+  tx.objectStore("bookChapterSourceCache").clear();
 }
 
-/** Schema-only connection used by the sync engine for direct remote writes. */
-export class EPUBReaderSyncV2DB extends Dexie {
-  books!: Table<SyncV2Book, string>;
-  readingCheckpoints!: Table<SyncV2ReadingCheckpoint, string>;
-  readingSessions!: Table<SyncV2ReadingSession, string>;
-  highlights!: Table<SyncV2Highlight, string>;
-  readingSettings!: Table<SyncV2ReadingSettings, string>;
-  readingState!: Table<SyncV2ReadingState, string>;
-  notes!: Table<SyncV2Note, string>;
-  noteDrafts!: Table<NoteDraft, string>;
-
-  bookFiles!: Table<BookFile, string>;
-  bookMaterializations!: Table<BookMaterialization, string>;
-  bookStructures!: Table<BookStructureRow, string>;
-  files!: Table<LocalFile, FileId>;
-  fileUploadOperations!: Table<FileUploadOperation, FileId>;
-  bookTextCache!: Table<BookTextCache, string>;
-  bookChapterSourceCache!: Table<BookChapterSourceCache, string>;
-
-  _sync_outbox!: Table<SyncPushChange, string>;
-  _sync_journal!: Table<SyncJournalEntry, string>;
-  readonly guardScope: ReturnType<typeof createDexieScopeGuard>;
-
-  constructor(databaseName = SYNC_V2_DATABASE_NAME) {
-    super(databaseName);
-    if (syncProfile && databaseName === SYNC_V2_DATABASE_NAME) {
-      // IndexedDB can be evicted independently of localStorage. An empty
-      // library must replay even our own writes. Keep the clock and epoch.
-      this.on("populate", () => {
-        const store = readerSyncStateStore();
-        const state = store.read();
-        if (state && (state.bootstrapped || state.pullCursor))
-          store.write({ ...state, pullCursor: 0, bootstrapped: false });
-      });
+/** Keep the existing physical version (10 per release) so installed libraries
+ * and other tabs can use the same file without a rewrite or a blocked upgrade. */
+async function upgrade(db: IDBDatabase, tx: IDBTransaction, old: number, records: IndexedRecords) {
+  if (!old) {
+    if (syncProfile && db.name === SYNC_V2_DATABASE_NAME) {
+      const store = readerSyncStateStore();
+      const state = store.read();
+      if (state && (state.bootstrapped || state.pullCursor))
+        store.write({ ...state, pullCursor: 0, bootstrapped: false });
     }
-    this.version(1).stores(SYNC_V2_VERSION_1_STORES);
-    this.version(2).stores({ readingProgress: null });
-    this.version(3)
-      .stores({
-        files: SYNC_V2_STORES.files,
-        transferQueue: null,
-        fileUploadOperations: SYNC_V2_STORES.fileUploadOperations,
-      })
-      .upgrade(migrateFilesV3);
-    this.version(4).stores({ books: SYNC_V2_STORES.books }).upgrade(migrateBooksV4);
-    this.version(5).stores({
-      bookMaterializations: SYNC_V2_STORES.bookMaterializations,
-    });
-    this.version(6).stores({
-      notes: SYNC_V2_STORES.notes,
-      noteDrafts: SYNC_V2_STORES.noteDrafts,
-    });
-    this.version(7).stores({ bookStructures: SYNC_V2_STORES.bookStructures });
-    this.version(8).stores({ _sync_journal: SYNC_V2_STORES._sync_journal });
-    this.version(SYNC_V2_DATABASE_VERSION).stores({
-      _sync_metadata: SYNC_V2_STORES._sync_metadata,
-    });
-    this.guardScope = createDexieScopeGuard(this.table("_sync_metadata"));
+    return;
+  }
+  if (old < 20) db.deleteObjectStore("readingProgress");
+  if (old < 30) {
+    await migrateFilesV3(tx);
+    db.deleteObjectStore("transferQueue");
+  }
+  if (old < 40) await migrateBooksV4(tx, records);
+}
+
+export class EPUBReaderSyncV2DB extends IndexedRecords {
+  get books() {
+    return this.table<SyncV2Book>("books");
+  }
+  get readingCheckpoints() {
+    return this.table<SyncV2ReadingCheckpoint>("readingCheckpoints");
+  }
+  get readingSessions() {
+    return this.table<SyncV2ReadingSession>("readingSessions");
+  }
+  get highlights() {
+    return this.table<SyncV2Highlight>("highlights");
+  }
+  get readingSettings() {
+    return this.table<SyncV2ReadingSettings>("readingSettings");
+  }
+  get readingState() {
+    return this.table<SyncV2ReadingState>("readingState");
+  }
+  get notes() {
+    return this.table<SyncV2Note>("notes");
+  }
+  get noteDrafts() {
+    return this.table<NoteDraft>("noteDrafts");
+  }
+  get bookFiles() {
+    return this.table<BookFile>("bookFiles");
+  }
+  get bookMaterializations() {
+    return this.table<BookMaterialization>("bookMaterializations");
+  }
+  get bookStructures() {
+    return this.table<BookStructureRow>("bookStructures");
+  }
+  get files() {
+    return this.table<LocalFile>("files");
+  }
+  get fileUploadOperations() {
+    return this.table<FileUploadOperation>("fileUploadOperations");
+  }
+  get bookTextCache() {
+    return this.table<BookTextCache>("bookTextCache");
+  }
+  get bookChapterSourceCache() {
+    return this.table<BookChapterSourceCache>("bookChapterSourceCache");
+  }
+  get _sync_journal() {
+    return this.table<SyncJournalEntry>("_sync_journal");
+  }
+  readonly guardScope = createIndexedScopeGuard(this);
+  constructor(name = SYNC_V2_DATABASE_NAME) {
+    super(name, SYNC_V2_DATABASE_VERSION * 10, SYNC_V2_STORES, upgrade);
   }
 }
 
 /** Remove the pre-v2 database after the completed production cutover. */
 export async function deleteLegacyClientDatabase(): Promise<void> {
   if (getLabRuntime() || SHARED_STORAGE_SUFFIX) return;
-  await Dexie.delete(LEGACY_DATABASE_NAME);
+  await deleteDatabase(LEGACY_DATABASE_NAME);
 }
 
 /** Create the application-facing connection that captures local mutations. */
@@ -309,7 +313,7 @@ export function createSyncV2ApplicationDb(
   state?: { deviceId: string; storage: SyncClientStateStorage; now: () => number },
 ): EPUBReaderSyncV2DB {
   const db = new EPUBReaderSyncV2DB(databaseName);
-  installSync(db, READER_SYNC_TABLES, (count) => {
+  db.captureWrites(READER_SYNC_TABLES, (count) => {
     const storage = state?.storage ?? getRuntimeStorage();
     getOrCreateSyncClientState(state?.deviceId ?? getOrCreateDeviceId(), storage);
     return nextSyncHlcBatch(count, storage, state?.now() ?? getLabRuntime()?.now() ?? Date.now());
