@@ -232,6 +232,7 @@
   align-items: start;
   gap: 20px;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
   overscroll-behavior-inline: contain;
   scroll-snap-type: x mandatory;
@@ -281,8 +282,11 @@
   bottom: 0;
   margin: 0;
 }
-.shelf-study [data-carousel] .shelf-resume small {
-  padding-right: 40px;
+/* Keep the screen-reader progress label inside the card. Its static
+   position after the title would otherwise extend the scrollable area. */
+.shelf-study [data-carousel] .shelf-resume small.visually-hidden {
+  inset: 0 auto auto 0;
+  margin: 0;
 }
 .shelf-study [data-carousel] .shelf-resume:focus-visible {
   outline-offset: -2px;

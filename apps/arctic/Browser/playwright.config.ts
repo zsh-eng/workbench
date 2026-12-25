@@ -39,7 +39,7 @@ export default defineConfig({
     { name: "dev", testIgnore: /(offline|opening|releases)\.spec\.ts$/ },
     {
       name: "webkit",
-      testMatch: /(cutover|selection-actions|thoughts)\.spec\.ts$/,
+      testMatch: /(carousel|cutover|selection-actions|thoughts)\.spec\.ts$/,
       use: { browserName: "webkit" },
     },
     // Only a production build registers the service worker.
