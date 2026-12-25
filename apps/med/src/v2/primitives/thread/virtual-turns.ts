@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type RefObject } from "react";
-import { computeVirtualWindow } from "@/v2/behaviors/scroll-anchor";
+import { useReadingPosition } from "./use-reading-position";
+import { computeVirtualWindow, type ReadingPositions } from "@/v2/behaviors/scroll-anchor";
 import type { SessionTurn } from "@/v2/behaviors/stream-store";
 import { useMeasureOnSwitch } from "@/v2/primitives/thread/use-thread-scroll";
 
@@ -15,6 +16,9 @@ const ESTIMATED_TURN_HEIGHT = 110;
 export function useVirtualTurns(
   turns: readonly SessionTurn[],
   scrollRef: RefObject<HTMLDivElement | null>,
+  thread: string,
+  positions: ReadingPositions | undefined,
+  loading: boolean,
 ) {
   const turnRefs = useRef<Record<string, HTMLDivElement | null>>({});
   // The measured height of each turn that was in the window.
@@ -54,6 +58,27 @@ export function useVirtualTurns(
     [turns, measuredHeights],
   );
 
+  const { target, destination, jumpToBottom, imageLoaded } = useReadingPosition(
+    scrollRef,
+    turns,
+    thread,
+    positions,
+    loading,
+    viewportMetrics,
+    measuredHeights,
+    (el) => {
+      // Measure only the destination before dropping its estimated spacers.
+      if (shouldVirtualize) {
+        const measured: Record<string, number> = {};
+        for (const row of el.querySelectorAll<HTMLElement>("[data-turn-measure-id]")) {
+          measured[row.dataset.turnMeasureId!] = row.offsetHeight;
+        }
+        setMeasuredHeights((prev) => ({ ...prev, ...measured }));
+      }
+      setViewportMetrics({ scrollTop: el.scrollTop, clientHeight: el.clientHeight });
+    },
+  );
+
   const virtualWindow = useMemo(() => {
     if (!shouldVirtualize) {
       return {
@@ -63,13 +88,19 @@ export function useVirtualTurns(
         bottomSpacer: 0,
       };
     }
+    let offset = viewportMetrics.scrollTop;
+    if (target) {
+      const end = destination < 0 ? turns.length : destination;
+      offset = destination < 0 ? -viewportMetrics.clientHeight : 0;
+      for (let i = 0; i < end; i++) offset += turnHeights[i]!;
+    }
     return computeVirtualWindow(
       turnHeights,
-      viewportMetrics.scrollTop,
+      Math.max(0, offset),
       viewportMetrics.clientHeight,
       360,
     );
-  }, [shouldVirtualize, turns.length, turnHeights, viewportMetrics]);
+  }, [shouldVirtualize, turns.length, turnHeights, viewportMetrics, target, destination]);
 
   // Keep viewport metrics accurate before and after virtualization activates
   // so crossing VIRTUALIZE_THRESHOLD while scrolled down never renders a blank frame.
@@ -133,6 +164,8 @@ export function useVirtualTurns(
       : [];
 
   return {
+    jumpToBottom,
+    imageLoaded,
     attachScroll,
     viewportMetrics,
     setViewportMetrics,

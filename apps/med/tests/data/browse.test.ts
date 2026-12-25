@@ -70,3 +70,23 @@ test("accepts the resolved commit for a worktree search and preserves index stat
   const api = createBrowseApi(async () => Response.json(result), "");
   expect(await api.search(worktree, "needle")).toEqual(result);
 });
+
+test.each(["abort", "denied", "busy"] as const)(
+  "read retries stay scoped to a busy host (%s)",
+  async (mode) => {
+    let calls = 0;
+    const controller = new AbortController();
+    const api = createBrowseApi(async () => {
+      calls++;
+      if (mode === "abort") controller.abort();
+      return Response.json(
+        { error: { code: mode === "denied" ? "denied" : "busy", message: "No slot" } },
+        { status: 503 },
+      );
+    }, "");
+    await expect(api.read(worktree, "a.txt", controller.signal)).rejects.toThrow(
+      mode === "abort" ? /abort/i : /No slot/,
+    );
+    expect(calls).toBe(mode === "busy" ? 4 : 1);
+  },
+);

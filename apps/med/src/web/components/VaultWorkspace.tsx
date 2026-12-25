@@ -1,3 +1,4 @@
+import { workspaceAddress } from "../data/workspace-address";
 import { useDocumentTitle } from "../data/document-title";
 import { ToolButton } from "./ToolButton";
 import {
@@ -158,7 +159,8 @@ export function VaultWorkspace({ children }: { children: ReactNode }) {
     retainedTabs.current = next;
     setTabs(next);
   }, []);
-  const navigate = useCallback((url: string) => {
+  const navigate = useCallback((path: string) => {
+    const url = workspaceAddress(path);
     if (location.pathname + location.search !== url) history.pushState(null, "", url);
     setLocationState(route());
     // Workspaces remember the vault's address for the next visit.

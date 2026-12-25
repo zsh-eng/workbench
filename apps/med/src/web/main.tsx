@@ -31,6 +31,7 @@ const isDesignRoute = location.pathname === "/design";
 const isClassicRoute =
   location.pathname === "/elements" ||
   location.pathname === "/classic" ||
+  new URLSearchParams(location.search).get("view") === "classic" ||
   // The repository file viewer and standalone editor still live in Classic.
   location.pathname === "/file" ||
   location.pathname === "/files" ||
@@ -42,7 +43,7 @@ if (isDesignRoute) document.title = "Med · Design";
 if (!isDesignRoute) {
   watchTitleBar();
   await authorizeBrowser().catch(() => {});
-  if (location.pathname === "/") await routeFirstRun();
+  if (!isClassicRoute && location.pathname === "/") await routeFirstRun();
 }
 initializeTheme();
 // Classic manages its own global settings file stream; v2 pages open theirs on demand.

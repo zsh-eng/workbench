@@ -1,3 +1,4 @@
+import { workspaceAddress } from "../data/workspace-address";
 import type { Thread, ThreadReview } from "../../shared/threads";
 import { noteAgentShow } from "../data/dashboard-history";
 import { openSettings } from "./settings/settings-commands";
@@ -921,7 +922,11 @@ export function WorkspaceHost({
       if (showing(workspace)) return;
       const address =
         (workspace.kind === "vault" && vaultAddresses.current.get(id)) || workspaceUrl(workspace);
-      history[replace ? "replaceState" : "pushState"]({ workspace: id }, "", address);
+      history[replace ? "replaceState" : "pushState"](
+        { workspace: id },
+        "",
+        workspaceAddress(address),
+      );
       // The vault and file surfaces follow the address through popstate.
       window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
     },
@@ -1048,7 +1053,11 @@ export function WorkspaceHost({
     addressed.current = snapshot.active;
     const workspace = snapshot.workspaces.find((entry) => entry.id === snapshot.active);
     if (!workspace || showing(workspace) || overlayAddress(location.pathname)) return;
-    history.replaceState({ workspace: workspace.id }, "", workspaceUrl(workspace));
+    history.replaceState(
+      { workspace: workspace.id },
+      "",
+      workspaceAddress(workspaceUrl(workspace)),
+    );
     window.dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
   }, [snapshot]);
 

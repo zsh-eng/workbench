@@ -1,0 +1,142 @@
+import { useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  isNearBottom,
+  rememberPosition,
+  type ReadingPosition,
+  type ReadingPositions,
+} from "@/v2/behaviors/scroll-anchor";
+import type { SessionTurn } from "@/v2/behaviors/stream-store";
+
+function firstVisible(box: HTMLElement) {
+  const { top, bottom } = box.getBoundingClientRect();
+  for (const node of box.querySelectorAll<HTMLElement>("[data-turn-measure-id]")) {
+    const rect = node.getBoundingClientRect();
+    if (rect.bottom > top && rect.top < bottom)
+      return { node, id: node.dataset.turnMeasureId!, top: rect.top - top };
+  }
+}
+
+function indexOfPosition(
+  turns: readonly SessionTurn[],
+  position: Exclude<ReadingPosition, "latest">,
+) {
+  const index = turns.findIndex((t) => t.id === position.id);
+  if (index >= 0 || !position.block) return index;
+  // An earlier page can add work to a partial turn, changing the turn ID.
+  return turns.findIndex((t) => t.blocks.some((b) => b.id === position.block));
+}
+
+/** Seek by turn, not pixels. Draw only the destination window, then align the
+ * real row before paint. A seek is consumed once, never on a streaming update. */
+export function useReadingPosition(
+  box: RefObject<HTMLDivElement | null>,
+  turns: readonly SessionTurn[],
+  thread: string,
+  positions: ReadingPositions | undefined,
+  loading: boolean,
+  viewport: { scrollTop: number; clientHeight: number },
+  measurements: Readonly<Record<string, number>>,
+  align: (el: HTMLDivElement) => void,
+) {
+  const [target, seek] = useState<ReadingPosition | null>(() => positions?.get(thread) ?? "latest");
+  const landed = useRef<{ turns: readonly SessionTurn[]; top: number } | null>(null);
+  const visible = useRef<{ row: Exclude<ReadingPosition, "latest">; origin: number } | undefined>(
+    undefined,
+  );
+  const first = turns[0]?.id;
+  const previous = useRef(first);
+  const destination = target && target !== "latest" ? indexOfPosition(turns, target) : -1;
+
+  const remember = (el: HTMLElement) => {
+    if (!el.clientHeight) return;
+    const row = firstVisible(el);
+    if (!row) return;
+    const { node, id, top } = row;
+    const block = id === first ? node.querySelector<HTMLElement>("[data-turn-block-id]") : null;
+    const saved = {
+      id,
+      top,
+      ...(block && {
+        block: block.dataset.turnBlockId,
+        blockTop: block.getBoundingClientRect().top - el.getBoundingClientRect().top,
+      }),
+    };
+    visible.current = { row: saved, origin: el.getBoundingClientRect().top };
+    if (positions) rememberPosition(positions, thread, isNearBottom(el) ? "latest" : saved);
+  };
+
+  const settle = useEffectEvent(() => {
+    const el = box.current;
+    if (!el?.clientHeight) return;
+    const old = previous.current;
+    previous.current = first;
+    if (!target) {
+      // An earlier page arrived. Preserve the row visible at completion,
+      // which may differ from the one visible when the request started.
+      const last = visible.current;
+      if (old && old !== first && last && indexOfPosition(turns, last.row) >= 0) {
+        // Earlier tool calls can also reveal the subagent bar above the
+        // viewport. Keep the same screen position through both changes.
+        const shift = last.origin - el.getBoundingClientRect().top;
+        seek({
+          ...last.row,
+          top: last.row.top + shift,
+          blockTop: last.row.blockTop === undefined ? undefined : last.row.blockTop + shift,
+        });
+      } else remember(el);
+      return;
+    }
+    // The inbox and owned session can publish provisional rows before
+    // the transcript. They must not consume a saved destination.
+    if (loading) return;
+    if (target !== "latest" && destination >= 0) {
+      const row = el.querySelector<HTMLElement>(
+        `[data-turn-measure-id="${CSS.escape(turns[destination]!.id)}"]`,
+      );
+      // Newly loaded work may insert a fold above the same reply.
+      const block =
+        target.block && target.id !== turns[destination]!.id
+          ? row?.querySelector<HTMLElement>(`[data-turn-block-id="${CSS.escape(target.block)}"]`)
+          : null;
+      const anchor = block ?? row;
+      if (anchor)
+        el.scrollBy({
+          top:
+            anchor.getBoundingClientRect().top -
+            el.getBoundingClientRect().top -
+            (block ? (target.blockTop ?? target.top) : target.top),
+          behavior: "instant",
+        });
+    } else {
+      el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
+    }
+    landed.current = target === "latest" || destination < 0 ? { turns, top: el.scrollTop } : null;
+    align(el);
+    remember(el);
+    seek(null);
+  });
+
+  useLayoutEffect(() => {
+    settle();
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- capture only after virtual rows are mounted and measured.
+  }, [first, target, viewport, measurements, loading]);
+
+  function jumpToBottom() {
+    const el = box.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.clientHeight - el.scrollTop;
+    if (distance > viewport.clientHeight || matchMedia("(prefers-reduced-motion: reduce)").matches)
+      seek("latest");
+    else el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }
+  // Lazy images may finish after the destination was measured. Only correct
+  // that same seek. Moving the scrollbar or receiving a new turn cancels it.
+  function imageLoaded(el: HTMLDivElement) {
+    const last = landed.current;
+    if (last && last.turns === turns && el.clientHeight && el.scrollTop === last.top) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
+      last.top = el.scrollTop;
+    }
+  }
+  return { target, destination, jumpToBottom, imageLoaded };
+}

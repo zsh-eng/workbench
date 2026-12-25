@@ -17,6 +17,7 @@ import { join, resolve } from "node:path";
 import { once } from "node:events";
 import { performance } from "node:perf_hooks";
 import { chromium } from "playwright";
+import { openClassic } from "./validate-workspace.mjs";
 import { removeGitEnvironment } from "./git-environment.mjs";
 import { installFakeGh } from "./fake-gh.mjs";
 
@@ -234,6 +235,7 @@ try {
   await context.tracing.start({ screenshots: true, snapshots: true });
   await page.goto(launch);
   await page.goto(origin + "/review/" + saved.id);
+  await openClassic(page, "/review/" + saved.id);
   const card = page.locator('[data-media-diff="design.svg"]');
   await card.scrollIntoViewIfNeeded();
   await card.locator("img").first().waitFor();
@@ -268,7 +270,12 @@ try {
     const path = ext === "svg" ? "design.svg" : `sample.${ext}`;
     await page.goto(origin + "/file?" + new URLSearchParams({ repo, path }));
     const img = page.locator(".med-media-stage img");
-    await img.waitFor();
+    await img.waitFor({ timeout: 8000 }).catch(async (error) => {
+      await page.screenshot({ path: join(output, "failed-" + ext + ".png") });
+      throw new Error(path + ": " + (await page.locator("body").innerText()).slice(0, 500), {
+        cause: error,
+      });
+    });
     await page.waitForFunction(
       () => document.querySelector(".med-media-stage img")?.naturalWidth > 0,
     );

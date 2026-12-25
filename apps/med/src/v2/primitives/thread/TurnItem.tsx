@@ -159,7 +159,11 @@ export function PureTurnItem({
         if (block.kind === "markdown") {
           const isReply = !live && block.id === reply?.id;
           return (
-            <div key={block.id} {...stylex.props(styles.unit, isReply && threadReply)}>
+            <div
+              key={block.id}
+              data-turn-block-id={block.id}
+              {...stylex.props(styles.unit, isReply && threadReply)}
+            >
               <div
                 data-quote-source={live && block.id === reply?.id ? "live" : ""}
                 {...stylex.props(styles.reply)}

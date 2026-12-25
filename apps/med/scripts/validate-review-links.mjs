@@ -5,6 +5,7 @@ import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
+import { openClassic } from "./validate-workspace.mjs";
 import { removeGitEnvironment } from "./git-environment.mjs";
 import { installFakeGh } from "./fake-gh.mjs";
 
@@ -284,7 +285,7 @@ try {
 
   browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
-    viewport: { width: 1440, height: 1000 },
+    viewport: { width: 1920, height: 1000 },
     permissions: ["clipboard-read", "clipboard-write"],
   });
   // Warm thread workspaces stay mounted but hidden: query the one on screen.
@@ -298,7 +299,7 @@ try {
   const invalidLaunch = new URL(connection.url);
   invalidLaunch.hash = "token=invalid-launch-token";
   await launchPage.goto(invalidLaunch.href);
-  await launchPage.getByRole("alert").waitFor();
+  await launchPage.getByText(/reconnect automatically/).waitFor();
   assert.equal(
     await launchPage.evaluate(async () => (await fetch("/api/repositories")).status),
     401,
@@ -308,7 +309,7 @@ try {
   validLaunch.searchParams.set("example", "preserved");
   validLaunch.hash += "&anchor=preserved";
   await launchPage.goto(validLaunch.href);
-  await launchPage.locator('[data-review-status="ready"]').filter({ visible: true }).waitFor();
+  await launchPage.getByRole("button", { name: "Open command palette" }).waitFor();
   await launchPage.waitForFunction(() => !location.hash.includes("token="));
   assert.equal(new URL(launchPage.url()).searchParams.get("example"), "preserved");
   assert.equal(
@@ -319,6 +320,7 @@ try {
   assert.ok(cookies.some((cookie) => cookie.httpOnly && cookie.sameSite === "Strict"));
   const page = await context.newPage();
   await page.goto(reviewUrl);
+  await openClassic(page, new URL(reviewUrl).pathname);
   await page.waitForFunction(() => document.title === "Agent handoff validation");
   // A thread with a pull request has its page beside Review, Changes, and Commit.
   const pages = page.getByRole("radiogroup", { name: "Page" }).filter({ visible: true });
@@ -457,7 +459,11 @@ try {
     .getByRole("textbox", { name: "Base revision", exact: true })
     .fill(git(repositories[0], "rev-parse", `${baseline}~1`));
   await page.getByRole("textbox", { name: "Head revision", exact: true }).fill(baseline);
-  await page.getByRole("button", { name: "Review", exact: true }).click();
+  await page
+    .locator("form")
+    .filter({ has: page.getByRole("textbox", { name: "Head revision" }) })
+    .getByRole("button", { name: "Review", exact: true })
+    .click();
   await page.locator('[data-review-status="ready"]').filter({ visible: true }).waitFor();
   await page
     .locator('[data-additions] [data-column-number="1"] [data-line-number-content]')

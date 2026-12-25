@@ -6,7 +6,7 @@ import {
   type BrowseSource,
   type BrowseEntry,
 } from "../../shared/browse";
-import { createApi } from "./api";
+import { createApi, HttpError } from "./api";
 import { symbolHoverSchema, symbolSearchSchema } from "../../shared/symbols";
 import { browseSearchResponseSchema } from "../../shared/inspect";
 import { localReadSchema, type LocalRead } from "../../shared/local-file";
@@ -256,12 +256,32 @@ export function createBrowseApi(fetcher: typeof fetch, token: string) {
       return { ...result, vault: file.vault };
     },
     async read(source: BrowseSource, path: string, signal?: AbortSignal) {
-      const result = await api.json("/api/browse/read", browseReadResponseSchema, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source, path }),
-        signal,
-      });
+      // Restoring several editor tabs can briefly occupy every host slot.
+      // Retry only this idempotent read and only the host's busy response.
+      const read = () =>
+        api.json("/api/browse/read", browseReadResponseSchema, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source, path }),
+          signal,
+        });
+      let result;
+      for (let attempt = 0; ; attempt++) {
+        signal?.throwIfAborted();
+        try {
+          result = await read();
+          break;
+        } catch (error) {
+          if (
+            attempt >= 3 ||
+            !(error instanceof HttpError) ||
+            error.status !== 503 ||
+            error.code !== "busy"
+          )
+            throw error;
+          await new Promise((resolve) => setTimeout(resolve, 50 * 2 ** attempt));
+        }
+      }
       if (browseSourceKey(result.source) !== browseSourceKey(source) || result.path !== path)
         throw new Error("The file belongs to another workspace.");
       return result;
