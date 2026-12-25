@@ -107,7 +107,7 @@ try {
     await editor.waitFor();
   }
   // A picker owns its input; Option+W must not close the file behind it.
-  await page.keyboard.press("Meta+Shift+k");
+  await page.keyboard.press("Meta+o");
   const picker = page.getByRole("combobox", { name: "Find file", exact: true });
   await picker.waitFor();
   await picker.focus();
@@ -204,14 +204,23 @@ try {
   await editor.focus();
   await page.keyboard.press("Escape");
   const before = await editor.innerText();
-  for (const key of ["Meta+Shift+k", "Control+Shift+k"]) {
+  const mac = await page.evaluate(() =>
+    /mac/i.test(navigator.userAgentData?.platform || navigator.platform),
+  );
+  for (const key of ["Meta+o", "Control+o"]) {
     await page.keyboard.press(key);
-    await page.getByRole("combobox", { name: "Find file", exact: true }).waitFor();
+    // On a Mac the editor leaves Control+O to Vim (jump back).
+    if (mac && key === "Control+o") {
+      assert.equal(await picker.isVisible(), false);
+      assert.equal(await editor.evaluate((el) => el === document.activeElement), true);
+      continue;
+    }
+    await picker.waitFor();
     await page.keyboard.press("Escape");
     await editor.focus();
   }
   await page.keyboard.type("i");
-  await page.keyboard.press("Meta+Shift+k");
+  await page.keyboard.press("Meta+o");
   await page.getByRole("combobox", { name: "Find file", exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await editor.focus();

@@ -173,7 +173,7 @@ try {
     .getByRole("option")
     .click();
   await page.locator('[data-review-status="ready"]').waitFor();
-  await page.keyboard.press("Meta+Shift+k");
+  await page.keyboard.press("Meta+o");
   await page.getByRole("combobox", { name: "Find file", exact: true }).fill("note.md");
   await page.keyboard.press("Enter");
   await showPreview();
