@@ -35,7 +35,7 @@ export function useWorkingChanges(
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const shown = rightSidebarOpen && rightPanel === "changes" ? (activeRepoPath ?? null) : null;
 
-  useRefresh(shown, version, CHANGES_PAUSE, (repo, signal) => {
+  useRefresh(shown, version, CHANGES_PAUSE, (repo, signal, accept) => {
     createApi(browserFetch, readBrowserToken())
       .json("/api/review", reviewSchema, {
         method: "POST",
@@ -44,7 +44,7 @@ export function useWorkingChanges(
         signal,
       })
       .then((res) => {
-        if (signal.aborted) return;
+        if (!accept()) return;
         setLoaded((previous) =>
           previous?.repo === repo && previous.patch === res.patch && !previous.error
             ? previous

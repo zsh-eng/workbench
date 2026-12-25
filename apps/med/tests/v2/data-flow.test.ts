@@ -184,6 +184,46 @@ describe("v2 selection that waits for its thread", () => {
     updatedAt: 1,
   });
 
+  it("restores a thread in either delivery order and releases it when archived again", () => {
+    // The POST and the open-tabs stream are independent. Mix in unrelated
+    // read marks, filtering and navigation before the next archive.
+    let seed = 0x544142;
+    const next = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) >>> 16;
+    const other = [item("a"), item("b")];
+    for (let run = 0; run < 1000; run++) {
+      const target = item("restored-" + run);
+      const open = [...other, target];
+      let state = createSidebarListState(other, "b");
+      let delivered = false;
+      const update = () => {
+        state = sidebarListReducer(state, {
+          type: "replace-items",
+          items: delivered ? open : other,
+        });
+      };
+      const streamFirst = next() % 2 === 0;
+      for (const stream of [streamFirst, !streamFirst]) {
+        if (stream) {
+          delivered = true;
+          update();
+        } else {
+          state = sidebarListReducer(state, { type: "select", id: target.id, awaited: true });
+        }
+        const count = next() % 5;
+        for (let j = 0; j < count; j++) {
+          if (next() % 2) update();
+          else state = sidebarListReducer(state, { type: "set-filter", query: String(next()) });
+        }
+      }
+      expect(state.selectedId).toBe(target.id);
+      const navigate = next() % 2 === 0;
+      if (navigate) state = sidebarListReducer(state, { type: "select", id: "b" });
+      delivered = false;
+      update();
+      expect(state.selectedId).toBe(navigate ? "b" : "a");
+    }
+  });
+
   it("stays on the awaited thread until the list has it, and moves to no other thread", () => {
     let state = createSidebarListState([item("a"), item("b")], "b");
     // A new thread is selected before the stream sends it.

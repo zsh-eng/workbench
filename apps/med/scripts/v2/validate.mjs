@@ -35,6 +35,72 @@ const dist = resolve(option("dist", join(import.meta.dirname, "../../.test-artif
 await mkdir(out, { recursive: true });
 
 const groups = {
+  async combinations({ page, panel, check, row, world, origin }) {
+    await row("Daylight saving times").click();
+    const input = page.locator('[data-slot="token-input"] input');
+    await input.fill("Keep this draft");
+    const toggle = page.locator('[data-slot="sidebar-toggle"]');
+    const side = page.locator('[data-slot="v2-right-sidebar"]');
+    const hide = page.getByRole("button", { name: "Hide right panel" });
+    if (await hide.isVisible()) await hide.click();
+    for (const width of [900, 1440]) {
+      await page.setViewportSize({ width, height: 780 });
+      for (const left of [true, false]) {
+        if ((await toggle.getAttribute("aria-pressed")) !== String(left)) await toggle.click();
+        for (const name of ["Review", "Changes", "Notes", "Thread inspector"]) {
+          const label = width + "px, sidebar " + (left ? "open" : "closed") + ", " + name;
+          await panel(name).click();
+          const fits = await side.evaluate((el) => {
+            const thread = el.parentElement.querySelector("main").getBoundingClientRect();
+            const panel = el.getBoundingClientRect();
+            return (
+              thread.width > 0 &&
+              panel.width > 0 &&
+              Math.abs(thread.right - panel.left) < 1 &&
+              Math.abs(panel.right - innerWidth) < 1
+            );
+          });
+          check(label + " fits beside the thread", fits && (await input.isVisible()));
+          if (name !== "Thread inspector") {
+            await page.keyboard.press(left ? "Control+e" : "Meta+e");
+            check(label + " expands", !(await input.isVisible()) && (await side.isVisible()));
+            await page.keyboard.press("Escape");
+            check(
+              label + " restores the draft",
+              (await input.isVisible()) && (await input.inputValue()) === "Keep this draft",
+            );
+          }
+          await panel(name).click();
+          check(label + " closes", !(await side.isVisible()) && (await input.isVisible()));
+        }
+      }
+    }
+
+    // Both link forms use the same authenticated host as the review.
+    await page.goto(origin + "/files");
+    const files = page.getByRole("region", { name: "Standalone files" });
+    await files.waitFor({ timeout: 8000 });
+    check(
+      "standalone file workspace",
+      await files.getByText("Drop a file to preview it.").isVisible(),
+    );
+    for (const path of ["README.md", "src/format.ts"]) {
+      for (const address of [
+        "/file" + world.repo + "/" + path,
+        "/file?" + new URLSearchParams({ repo: world.repo, path }),
+      ]) {
+        await page.goto(origin + address);
+        const markdown = path.endsWith(".md");
+        const body = page.locator(markdown ? ".med-md-prose h1" : ".cm-content").first();
+        await body.waitFor({ timeout: 8000 });
+        check(
+          (address.startsWith("/file?") ? "repository " : "standalone ") + path,
+          (await body.textContent()).includes(markdown ? "tide" : "formatTime"),
+        );
+      }
+    }
+    await page.screenshot({ path: join(out, "file-link.png") });
+  },
   async reviewer({ page, row, check, panel, world, origin, selected }) {
     await page.setViewportSize({ width: 1280, height: 800 });
     await row("Daylight saving times").click();

@@ -31,6 +31,10 @@ const isDesignRoute = location.pathname === "/design";
 const isClassicRoute =
   location.pathname === "/elements" ||
   location.pathname === "/classic" ||
+  // The repository file viewer and standalone editor still live in Classic.
+  location.pathname === "/file" ||
+  location.pathname === "/files" ||
+  location.pathname.startsWith("/file/") ||
   (import.meta.env.DEV &&
     (location.pathname === "/screens" || location.pathname.startsWith("/screens/prototype/")));
 const isV2Route = !isDesignRoute && !isClassicRoute;

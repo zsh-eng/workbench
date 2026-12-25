@@ -160,22 +160,26 @@ export function sidebarListReducer(
         items: nextItems,
         selectedId: validSelection,
         // The wait ends when the row is there, or when the selection went to another thread.
-        awaitedId: awaited && !nextItems.some((item) => item.id === requested) ? requested : null,
+        awaitedId: awaited && !inList(requested) ? requested : null,
       };
     }
-    case "select":
+    case "select": {
+      // An open-tabs event can beat the POST response. A row that is already
+      // open must not become a pending selection again.
+      const present = state.items.some((item) => item.id === action.id && !item.archived);
       // A thread that is gone must not take the selection: no thread would show.
-      if (!action.awaited && !state.items.some((item) => item.id === action.id)) {
+      if (!action.awaited && !present) {
         return state.awaitedId === null ? state : { ...state, awaitedId: null };
       }
       return {
         ...state,
         selectedId: action.id,
-        awaitedId: action.awaited ? action.id : null,
+        awaitedId: action.awaited && !present ? action.id : null,
         items: state.items.map((item) =>
           item.id === action.id && item.unread ? { ...item, unread: false } : item,
         ),
       };
+    }
     case "toggle-pin": {
       const target = state.items.find((item) => item.id === action.id);
       if (!target) return state;

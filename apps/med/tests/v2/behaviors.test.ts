@@ -525,7 +525,7 @@ describe("v2 sidebar menu mutations, virtualization, and daemon adapter", () => 
     };
 
     const store = sessionSnapshotToStreamStore("claude-p1", snapshot, {
-      streamingText: "Drafting the fix now…",
+      streamingReplies: [{ id: "delta", text: "Drafting the fix now…" }],
       agentLabel: "Claude Opus",
     });
     expect(store.status).toBe("streaming");

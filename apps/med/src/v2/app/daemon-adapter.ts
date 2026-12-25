@@ -128,11 +128,6 @@ export function threadsToSidebarItems(threads: readonly Thread[]): SidebarItem[]
   return items;
 }
 
-function formatTurnTime(atMs: number): string {
-  if (!Number.isFinite(atMs) || atMs <= 0) return "";
-  return new Date(atMs).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-}
-
 function extractToolDetail(call: ToolCallState): string | undefined {
   const parts: string[] = [];
   for (const entry of call.content) {
@@ -207,7 +202,7 @@ function deliveryOf(item: Extract<SessionItem, { kind: "user" }>): SessionTurn["
 const timed = (at: number) => Number.isFinite(at) && at > 0;
 
 export interface SnapshotToStreamOptions {
-  streamingText?: string;
+  streamingReplies?: readonly { id: string; text: string }[];
   agentLabel?: string;
   ownedStatus?: OwnedState["status"];
   sentMessages?: readonly SentMessage[];
@@ -221,6 +216,14 @@ export function sessionSnapshotToStreamStore(
   snapshot: SessionSnapshot,
   options: SnapshotToStreamOptions = {},
 ): StreamStoreState {
+  // Intl setup is expensive on a long transcript. Share it within a snapshot,
+  // so a later render still follows changes to the system time zone.
+  let clock: Intl.DateTimeFormat | undefined;
+  function formatTurnTime(at: number): string {
+    if (!timed(at) || at > 8.64e15) return "";
+    clock ??= new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+    return clock.format(at);
+  }
   const turns: SessionTurn[] = [];
   let currentAssistant: {
     id: string;
@@ -401,21 +404,13 @@ export function sessionSnapshotToStreamStore(
     }
   }
 
-  // Append live streaming delta from owned-session if not already committed to transcript.
-  const delta = options.streamingText?.trim();
-  if (delta) {
-    // Text that streams is not an item: it sets no time on a turn that has one.
-    const openTurn = () => currentAssistant;
+  // The session hook has already removed the replies in the transcript.
+  // Several may still be waiting for the saved copy. Keep separate blocks
+  // so a partial Markdown fence cannot swallow the next reply.
+  const openTurn = () => currentAssistant;
+  for (const reply of options.streamingReplies ?? []) {
     const turn = openTurn() ?? ensureAssistant(`stream:${threadId}`, Date.now());
-    const lastBlock = turn.blocks.at(-1);
-    const alreadyPresent = lastBlock?.kind === "markdown" && lastBlock.text.trim() === delta;
-    if (!alreadyPresent) {
-      turn.blocks.push({
-        id: `stream:${threadId}:md`,
-        kind: "markdown",
-        text: options.streamingText!,
-      });
-    }
+    turn.blocks.push({ id: `stream:${reply.id}:md`, kind: "markdown", text: reply.text });
   }
 
   flushAssistant();
@@ -424,7 +419,7 @@ export function sessionSnapshotToStreamStore(
     snapshot.running ||
     options.ownedStatus === "working" ||
     options.ownedStatus === "starting" ||
-    Boolean(delta);
+    Boolean(options.streamingReplies?.length);
 
   const status: AgentRunStatus = isStreaming ? "streaming" : "idle";
 
