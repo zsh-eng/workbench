@@ -7,7 +7,7 @@ import {
   type LayoutTheme,
 } from "@/lib/pagination-v2";
 import type { Page } from "@/lib/pagination-v2/shared/types";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 // A blank line is a paragraph of only `&nbsp;`. Calibre writes two of them
 // for a scene break.

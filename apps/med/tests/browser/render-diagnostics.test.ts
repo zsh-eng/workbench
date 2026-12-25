@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { createRenderDiagnostics } from "../../src/web/data/render-diagnostics";
 
 test("captures Pierre's handled shadow-DOM error with bounded local history", () => {

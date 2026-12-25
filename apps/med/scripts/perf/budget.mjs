@@ -1289,7 +1289,7 @@ try {
     await cp(join(app, "dist/assets"), join(dist, "assets"), { recursive: true });
     try {
       execFileSync(
-        join(app, "node_modules/.bin/vite"),
+        join(app, "node_modules/.bin/vp"),
         [
           "build",
           "--config",

@@ -8,7 +8,7 @@ import type {
 import { act, createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const PAGINATION_CONFIG: PaginationConfig = {
   fontConfig: {

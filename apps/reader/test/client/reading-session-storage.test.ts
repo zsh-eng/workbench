@@ -6,7 +6,7 @@ import {
   toReaderSession,
   type ReaderPosition,
 } from "@workbench/activity-time";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 beforeEach(async () => {
   await db.open();

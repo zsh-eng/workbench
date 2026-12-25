@@ -1,5 +1,5 @@
 import Dexie from "dexie";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { captureLocalSeed } from "@/features/sync-lab/core/seed";
 import {
   EPUBReaderSyncV2DB,

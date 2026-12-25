@@ -1,5 +1,5 @@
 import { parseChapterHtml } from "@/lib/pagination-v2";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 describe("parseChapterHtml link and target extraction", () => {
   it("preserves normalized internal hrefs and external hrefs on text runs", () => {

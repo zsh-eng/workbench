@@ -5,7 +5,7 @@ import {
 import { paperFor, papersForTheme, readPapers } from "@/lib/reader-papers";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn() } }));
 

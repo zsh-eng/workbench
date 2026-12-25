@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 import type { ReadingPositions } from "@/v2/behaviors/scroll-anchor";
 import type { SessionTurn } from "@/v2/behaviors/stream-store";
 import { SessionThreadView } from "@/v2/primitives/SessionThreadView";

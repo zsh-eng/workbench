@@ -3,11 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun run build:packages && vite",
-    "build": "bun run build:packages && tsc --noEmit && vite build",
-    "lint": "oxlint --config ../../../.oxlintrc.json .",
+    "dev": "bun run build:packages && vp dev",
+    "build": "bun run build:packages && tsc --noEmit && vp build",
+    "lint": "vp lint --config ../../../vite.config.ts .",
     "build:packages": "bun ../../../scripts/build-packages.ts",
-    "preview": "vite preview",
+    "preview": "vp preview",
     "deploy": "bun run build && wrangler deploy",
     "test": "playwright test",
     "copies": "bun scripts/copies.ts",
@@ -42,7 +42,8 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.1",
     "typescript": "7.0.2",
-    "vite": "8.3.0",
+    "vite": "catalog:",
+    "vite-plus": "catalog:",
     "wrangler": "4.135.0"
   }
 }

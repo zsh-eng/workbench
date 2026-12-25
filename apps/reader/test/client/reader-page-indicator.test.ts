@@ -1,7 +1,7 @@
 import { FooterPageIndicator } from "@/features/reader/footer/FooterPageIndicator";
 import { render, screen, cleanup } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it } from "vite-plus/test";
 afterEach(cleanup);
 it("keeps numbers absent through loading and reveals only a ready page", () => {
   const { rerender } = render(

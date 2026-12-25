@@ -4,7 +4,7 @@ import {
   MAX_SYNC_FUTURE_CLOCK_SKEW_MS,
   type SyncPushChange,
 } from "@zsh-eng/local-sync";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const change = (
   key: string,

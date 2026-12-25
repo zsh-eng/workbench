@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
-import { defineConfig } from "vite";
+import { defineConfig, lazyPlugins } from "vite-plus";
 import react from "@vitejs/plugin-react";
 
 // The shared API trusts http://localhost:5186 in local development.
 export default defineConfig({
-  plugins: [
+  plugins: lazyPlugins(() => [
     react(),
     {
       // Vite copies ignored files too. Keep personal public/seed data
@@ -48,7 +48,7 @@ export default defineConfig({
         });
       },
     },
-  ],
+  ]),
   server: { host: "localhost", port: 5186, strictPort: true },
   preview: { host: "localhost", port: 5186, strictPort: true },
   build: { target: "es2022", copyPublicDir: false },

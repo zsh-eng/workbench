@@ -10,7 +10,7 @@ import {
   summarizeSyncHistory,
   type SyncJournalEntry,
 } from "@zsh-eng/local-sync";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 // Mid-afternoon, so the sample's "today" stays on one day.
 const NOW = new Date(2026, 9, 27, 15, 0).getTime();

@@ -33,8 +33,8 @@ SHARED_WORKER_CONFIG=wrangler.lab.jsonc SHARED_PERSIST_TO=<dir> \
   SHARED_APPS=none SHARED_API_PORT=5541 SHARED_INSPECTOR_PORT=5542 \
   SHARED_EXTRA_ORIGINS=http://localhost:5543 bun scripts/dev-shared.ts
 # apps/arctic/Browser: a production build against it, and the images.
-VITE_SHARED_API_URL=http://localhost:5541 bun x vite build --outDir <dist>
-bun x vite preview --outDir <dist> --port 5543 --strictPort
+VITE_SHARED_API_URL=http://localhost:5541 bun run vp build --outDir <dist>
+bun run vp preview --outDir <dist> --port 5543 --strictPort
 bun scripts/first-sync-lab.ts images
 bun scripts/first-sync-lab.ts seed medium   # small | medium | large, once
 # From the repository root:

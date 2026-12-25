@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { readServerEvents, type ServerEvent } from "../../src/web/data/sse";
 
 function stream(text: string, byteAtATime = false) {

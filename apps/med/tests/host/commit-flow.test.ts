@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 import { startHost, type RunningHost } from "../../src/host/server";
 import type { FileChanges, WorkingStatus } from "../../src/shared/git-actions";
 import { splitPatch } from "../../src/shared/patch-hunks";

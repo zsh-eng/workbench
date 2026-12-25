@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { definitionText } from "../../src/shared/definition-text";
 
 test("a TypeScript function shows its declaration, without the body's brace, and its JSDoc", () => {

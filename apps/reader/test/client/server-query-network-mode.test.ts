@@ -6,7 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => ({

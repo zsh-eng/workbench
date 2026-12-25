@@ -2,7 +2,7 @@ import { runMigrationScenario } from "@/features/sync-lab/core/migrations";
 import { SYNC_V2_DATABASE_VERSION } from "@/lib/sync-v2/db";
 import Dexie from "dexie";
 import { Blob as NodeBlob } from "node:buffer";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 // fake-indexeddb uses Node structuredClone, which preserves Node Blob bytes.
 beforeEach(() => vi.stubGlobal("Blob", NodeBlob));

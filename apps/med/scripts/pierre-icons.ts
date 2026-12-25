@@ -160,5 +160,5 @@ ${entries.join("\n")}
 } satisfies Record<string, PierreIcon>;
 `,
 );
-execFileSync("bunx", ["oxfmt", "src/web/components/pierre-icons.ts"]);
+execFileSync("bun", ["run", "vp", "fmt", "src/web/components/pierre-icons.ts"]);
 console.log(`Wrote ${entries.length} icons from ${commit.slice(0, 12)}.`);

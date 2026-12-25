@@ -1,5 +1,5 @@
 import type { Element, Root, RootContent } from "hast";
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { wordsTree } from "../../src/web/markdown/words/tree";
 
 const read = (markdown: string, htmlImages = true) => wordsTree(markdown, { htmlImages });

@@ -1,5 +1,5 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, expect, test, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { createRoot, type Root } from "react-dom/client";
 import { HandoffContext } from "../../src/web/components/session/HandoffCard";
 import { SessionMarkdown } from "../../src/web/components/session/SessionMarkdown";

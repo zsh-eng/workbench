@@ -13,7 +13,7 @@ import {
   SYNC_V2_SYNCED_TABLES,
 } from "@/lib/sync-v2/db";
 import { SyncV2Client } from "@/lib/sync-v2/sync";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const labs: SyncLabController[] = [];
 const bookId = "sync-lab-demo";

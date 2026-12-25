@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import type { BrowseSource } from "../../src/shared/browse";
 import { createBrowseApi } from "../../src/web/data/browse";
 

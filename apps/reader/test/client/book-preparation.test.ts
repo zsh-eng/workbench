@@ -7,7 +7,7 @@ import { db, setBookRating, type Book, type BookFile } from "@/lib/db";
 import { files, parseFileId, type FileId } from "@/lib/files";
 import { strToU8, zipSync } from "fflate";
 import { Blob as NodeBlob } from "node:buffer";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const COMPLETE_COVER_FILE_ID = parseFileId("xxh64:2222222222222222");
 const BLUR_HASH = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";

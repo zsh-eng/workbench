@@ -94,7 +94,6 @@ export function CommandPalette({
     };
   }, []);
 
-  let position = 0;
   return (
     <div
       role="presentation"
@@ -187,8 +186,9 @@ export function CommandPalette({
           {...stylex.props(styles.list, more && styles.listMore)}
         >
           {results.sections.map((section, sectionIndex) => {
-            const options = section.rows.map(({ item, ranges }) => {
-              const index = position++;
+            const start = rows.indexOf(section.rows[0]);
+            const options = section.rows.map(({ item, ranges }, offset) => {
+              const index = start + offset;
               const selected = index === safeActive;
               return (
                 <button

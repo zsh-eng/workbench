@@ -1,6 +1,6 @@
 import { act, createElement, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import {
   projectSwipeOffset,
   rebaseSwipeOffset,

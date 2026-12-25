@@ -224,8 +224,8 @@ function startPreviewServer(options: CliOptions): Subprocess | null {
   return spawn(
     [
       "bun",
-      "x",
-      "vite",
+      "run",
+      "vp",
       "preview",
       "--host",
       parsedUrl.hostname,

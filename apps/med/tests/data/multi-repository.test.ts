@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import type { Comparison, RegisteredRepository } from "../../src/shared/protocol";
 import { createReviewController } from "../../src/web/data/controller";
 

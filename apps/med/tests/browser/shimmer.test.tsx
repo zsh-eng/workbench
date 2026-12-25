@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { Shimmer } from "../../src/web/components/Shimmer";

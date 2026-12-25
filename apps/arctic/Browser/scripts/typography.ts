@@ -4,7 +4,7 @@ import { Database } from "bun:sqlite";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
-import { build } from "vite";
+import { build } from "vite-plus";
 
 const shelf = process.argv[2] === "--shelf";
 const ids = process.argv.slice(shelf ? 3 : 2);

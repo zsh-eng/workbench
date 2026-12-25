@@ -2,7 +2,7 @@ import { observeAuthSession, useAuth } from "@/hooks/use-auth";
 import { authClient } from "@/lib/auth-client";
 import { syncService } from "@/lib/sync-service";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 
 // Better Auth keeps the fetch it finds when its client is created.
 const server = vi.hoisted(() => {

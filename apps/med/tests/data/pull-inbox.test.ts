@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { inboxRows, searchQueries, type SearchNode } from "../../src/host/pull-inbox";
 
 const pull = (number: number, change: Partial<SearchNode> = {}): SearchNode => ({

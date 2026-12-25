@@ -2,7 +2,7 @@ import {
   buildReaderChapterCachedContent,
   buildReaderChapterLoadOrder,
 } from "@/features/reader/data/chapter-content-pipeline";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 describe("reader chapter content pipeline", () => {
   it("loads chapters middle-out from the initial chapter", () => {

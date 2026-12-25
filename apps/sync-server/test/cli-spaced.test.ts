@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import xxhash from "xxhash-wasm";
 import worker from "../src/index";
 import { credential, signedIn } from "./accounts";

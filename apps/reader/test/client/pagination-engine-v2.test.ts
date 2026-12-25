@@ -14,7 +14,7 @@ import type {
   SpreadConfig,
   SpreadIntent,
 } from "@/lib/pagination-v2/types";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 // ---------------------------------------------------------------------------
 // Test fixtures

@@ -8,7 +8,7 @@ import {
   resolveTapNavigationAction,
   TOUCH_TAP_MOVE_TOLERANCE_PX,
 } from "@/features/reader/hooks/use-touch-spread-tap-nav";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 describe("Reader tap navigation", () => {
   describe("getHorizontalTapZone", () => {

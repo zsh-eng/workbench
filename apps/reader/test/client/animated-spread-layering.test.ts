@@ -9,7 +9,7 @@ import { AnimatePresence } from "motion/react";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const PAGINATION_CONFIG: PaginationConfig = {
   fontConfig: {

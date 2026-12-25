@@ -925,7 +925,7 @@ ol.sources li { overflow-wrap: anywhere; }
     </figure>
     <div class="callout">
       <h4>Run it again</h4>
-      <p>From <code>apps/reader</code>: <code>SPIKE_PORT=5342 bunx vite --config spikes/ink-register/vite.config.ts</code>. Then <code>bun spikes/ink-register/measure.ts capture &lt;folder&gt;</code> for Chrome. For Safari, open the page in the Simulator with <code>?x=dom</code>, take a screenshot with <code>xcrun simctl io &lt;device&gt; screenshot</code>, and run <code>measure.ts analyse</code> on it. Options: <code>font=iowan</code>, <code>x=engine</code>, <code>control=1</code>, <code>emboss=1</code>, <code>sel=1</code>, <code>perf=1</code>.</p>
+      <p>From <code>apps/reader</code>: <code>SPIKE_PORT=5342 bun run vp dev --config spikes/ink-register/vite.config.ts</code>. Then <code>bun spikes/ink-register/measure.ts capture &lt;folder&gt;</code> for Chrome. For Safari, open the page in the Simulator with <code>?x=dom</code>, take a screenshot with <code>xcrun simctl io &lt;device&gt; screenshot</code>, and run <code>measure.ts analyse</code> on it. Options: <code>font=iowan</code>, <code>x=engine</code>, <code>control=1</code>, <code>emboss=1</code>, <code>sel=1</code>, <code>perf=1</code>.</p>
     </div>
   </div>
 </section>

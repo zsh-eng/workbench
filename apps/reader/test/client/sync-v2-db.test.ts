@@ -10,7 +10,7 @@ import {
 import { getOrCreateSyncClientState } from "@/lib/sync-v2/client-state";
 import { decodeSyncValue, encodeSyncKey } from "@zsh-eng/local-sync";
 import Dexie from "dexie";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { resetIndexedDB } from "../setup/indexeddb";
 
 const DATABASE_NAME = "sync-v2-schema-upgrade-test";

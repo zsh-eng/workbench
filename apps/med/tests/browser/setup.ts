@@ -4,7 +4,7 @@
 // state, whatever the file before it left. The page hears the cleared storage
 // as it would another window's clear, so that what the app keeps of it reads
 // anew.
-import { page } from "vitest/browser";
+import { page } from "vite-plus/test/browser";
 
 const start = ((
   globalThis as { __medTestPage?: { width: number; height: number } }

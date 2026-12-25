@@ -14,7 +14,7 @@ import {
 import { SYNC_CLIENT_STATE_STORAGE_KEY } from "@/lib/sync-v2/client-state";
 
 import { readSyncClientState } from "@/lib/sync-v2/client-state";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import Dexie from "dexie";
 import { resetIndexedDB } from "../setup/indexeddb";
 

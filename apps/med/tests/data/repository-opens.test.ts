@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { frecency, rankRepositories } from "../../src/web/data/repository-opens";
 
 const HOUR = 3_600_000;

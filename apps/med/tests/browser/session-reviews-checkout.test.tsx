@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import type { Thread } from "../../src/shared/threads";
 import {
   cleanUp,

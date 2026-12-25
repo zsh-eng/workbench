@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import Dexie, { type Table } from "dexie";
-import { expect, it, onTestFinished } from "vitest";
+import { expect, it, onTestFinished } from "vite-plus/test";
 import {
   createNamespacedHttpClient,
   createSyncClientState,

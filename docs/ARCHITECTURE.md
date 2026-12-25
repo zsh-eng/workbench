@@ -55,8 +55,9 @@ and local development files. Shared packages must not import app code.
 ## Dependency and storage rules
 
 Use Bun workspaces and the root `bun.lock`. Declare dependencies in the
-manifest of the app or package that imports them. Reader keeps its explicit
-`rolldown-vite@7.3.1` alias; Med uses Vite 8; Spaced uses React 18 and Vite 6.
+manifest of the app or package that imports them. Reader, Med, Arctic Browser, and
+Moodboard select the Vite+ core through the root Bun catalog. Keep the Vite
+and Vitest pins in sync with Vite+. Spaced uses React 18 and Vite 6.
 Do not apply a root Vite override across apps.
 
 Keep metadata separate from large files. Local writes must not wait for the

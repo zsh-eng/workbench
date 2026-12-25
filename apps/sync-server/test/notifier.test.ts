@@ -3,7 +3,7 @@ import {
   env,
   waitOnExecutionContext,
 } from "cloudflare:test";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { digest } from "../src/cli-auth";
 import worker from "../src/index";
 import { signedIn } from "./accounts";

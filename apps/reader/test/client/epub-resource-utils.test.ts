@@ -4,7 +4,7 @@ import {
   getMimeTypeForContent,
   processEmbeddedResources,
 } from "@/lib/epub-resource-utils";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 describe("getMimeTypeForContent", () => {
   it("uses XHTML parsing for XHTML media type", () => {

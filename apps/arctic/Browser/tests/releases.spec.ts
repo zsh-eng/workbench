@@ -18,6 +18,8 @@ import { extname, join } from "node:path";
 // again and again under new file names, as each deploy does.
 const port = Number(process.env.E2E_RELEASE_PORT ?? 5188);
 const origin = `http://localhost:${port}`;
+// Both cases use one local release server and its copy of the build.
+test.describe.configure({ mode: "default" });
 let root = "";
 let server: Server | undefined;
 
@@ -118,6 +120,39 @@ async function cached(page: Page) {
     last = next;
   }
 }
+
+test("an upgrade repairs missing lazy chunks without evicting the previous release", async ({
+  page,
+}) => {
+  // The old worker can refresh the HTML before the new worker installs.
+  // Seed its cache on the same origin without starting the app yet.
+  await page.goto(`${origin}/appearance.js`);
+  await page.evaluate(async () => {
+    const cache = await caches.open("arctic-shell-v2");
+    const response = await fetch("/");
+    const html = await response.clone().text();
+    const assets = [...new Set(html.match(/\/assets\/[\w.-]+/g) ?? [])].sort();
+    await cache.addAll(assets);
+    await cache.put("/", response);
+    await cache.put("/assets/previous.js", new Response("previous"));
+    await cache.put(
+      "/__version.json",
+      Response.json({ page: assets, files: assets }),
+    );
+  });
+  await page.goto(origin);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const kept = await page.evaluate(async () =>
+    (await (await caches.open("arctic-shell-v2")).keys()).map(
+      (request) => new URL(request.url).pathname,
+    ),
+  );
+  expect(kept).toContain("/assets/previous.js");
+  expect(kept.some((path) => path.startsWith("/assets/dist-"))).toBe(true);
+  expect(kept.some((path) => path.startsWith("/assets/unwall-domains-"))).toBe(
+    true,
+  );
+});
 
 test("the app's cache keeps two versions across releases", async ({ page }) => {
   await page.goto(origin);

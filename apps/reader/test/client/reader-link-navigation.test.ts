@@ -1,5 +1,5 @@
 import { resolvePaginatedLinkTarget } from "@/features/reader/link-navigation";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 describe("Reader link navigation", () => {
   const chapterIndexByHrefPath = new Map<string, number>([

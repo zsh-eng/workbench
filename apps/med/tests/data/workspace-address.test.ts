@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { workspaceAddress } from "../../src/web/data/workspace-address";
 
 test("seeded workspace paths retain only an explicit Classic choice and the target file", () => {

@@ -5,7 +5,7 @@ import {
   type HistoryMark,
   type HistorySession,
 } from "@/features/reading-history/reading-history";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const MINUTE = 60_000;
 const at = (day: number, hour: number) =>

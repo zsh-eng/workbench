@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import RenderWorker from "../../src/web/markdown/render.worker?worker";
 import { resolveSyntaxTheme } from "../../src/web/pierre-theme";
 import type { MarkdownResult } from "../../src/web/markdown/model";

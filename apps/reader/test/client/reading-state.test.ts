@@ -11,7 +11,7 @@ import {
   getReadingStatus,
   setReadingStatus,
 } from "@/lib/db";
-import { describe, expect, it, beforeEach, vi } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vite-plus/test";
 
 // Use fake IndexedDB for tests
 import "fake-indexeddb/auto";

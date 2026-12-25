@@ -113,7 +113,6 @@ function buildContentsModel(
   chapterEntries: ChapterEntry[],
   chapterStartPages: (number | null)[],
 ): { sections: TocSection[]; items: FlattenedTocItem[] } {
-  let sequence = 0;
   const allItems: FlattenedTocItem[] = [];
 
   const createTocItem = (
@@ -122,8 +121,6 @@ function buildContentsModel(
     visualDepth: number,
     entryKey: string,
   ): FlattenedTocItem => {
-    sequence += 1;
-
     const resolvedHref = resolveTocHref(item.href, chapterEntries);
     const flattenedItem: FlattenedTocItem = {
       id: `${entryKey}-${item.href}`,

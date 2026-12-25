@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { themeController } from "../../src/web/themes";
 import {
   branches,

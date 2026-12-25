@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import type { Note } from "../../src/shared/protocol";
 import type { FileComment } from "../../src/shared/saved-review";
 import { listComments } from "../../src/web/data/listed-comments";

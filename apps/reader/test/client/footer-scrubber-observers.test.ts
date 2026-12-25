@@ -1,7 +1,7 @@
 import { FooterScrubberCanvas } from "@/features/reader/footer/FooterScrubberCanvas";
 import { act, cleanup, render } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 
 afterEach(() => {
   cleanup();

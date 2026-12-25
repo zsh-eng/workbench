@@ -6,7 +6,7 @@ import {
   type ReadingSessionAnalyticsRecord,
   type ReadingSessionBookRecord,
 } from "@/lib/reading-session-stats";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const HOUR = 60 * 60 * 1000;
 const NOW = new Date(2026, 7, 16, 12).getTime();

@@ -16,7 +16,7 @@ import {
 } from "@/lib/pagination-v2/worker/pagination-worker-service";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { createElement, StrictMode, type ReactNode } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 vi.mock(
   "@/lib/pagination-v2/worker/pagination-worker-service",

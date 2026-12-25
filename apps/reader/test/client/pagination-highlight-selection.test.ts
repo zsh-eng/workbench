@@ -15,7 +15,7 @@ import {
 } from "@/lib/pagination-v2";
 import type { Highlight } from "@/types/highlight";
 import { createHighlightFromRange } from "@zsh-eng/text-highlighter";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const BASE_FONT_CONFIG: FontConfig = {
   bodyFamily: '"Inter", sans-serif',

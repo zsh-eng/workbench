@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, expect, test } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { createRoot, type Root } from "react-dom/client";
 import { readClaudeTranscript } from "../../src/shared/agent-session-claude";
 import { SessionThread } from "../../src/web/components/session/SessionThread";

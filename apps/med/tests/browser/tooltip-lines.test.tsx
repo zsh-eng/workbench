@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 import { createRoot, type Root } from "react-dom/client";
 import { AppTooltip, tooltip } from "../../src/web/components/ToolButton";
 

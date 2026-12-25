@@ -18,13 +18,14 @@
   "scripts": {
     "dev": "bun run --cwd apps/reader dev",
     "build": "bun run --cwd apps/reader build",
-    "lint": "oxlint apps/reader packages apps/arctic/Web && bun run --cwd apps/med lint",
-    "lint:fix": "oxlint --fix apps/reader packages apps/arctic/Web && bun run --cwd apps/med lint:fix",
+    "lint": "vp lint apps/reader packages apps/arctic/Web && bun run --cwd apps/med lint",
+    "lint:fix": "vp lint --fix apps/reader packages apps/arctic/Web && bun run --cwd apps/med lint:fix",
     "preview": "bun run --cwd apps/reader preview",
     "deploy": "bun run --cwd apps/reader deploy",
     "cf-typegen": "bun run --cwd apps/reader cf-typegen",
     "test": "bun run --cwd apps/reader test",
     "test:client": "bun run --cwd apps/reader test:client",
+    "test:workspace": "bun run build:packages && vp test run",
     "test:watch": "bun run --cwd apps/reader test:watch",
     "test:e2e": "bun run --cwd apps/reader test:e2e",
     "test:e2e:ui": "bun run --cwd apps/reader test:e2e:ui",
@@ -34,8 +35,8 @@
     "benchmark:updates": "node packages/background-activity/bench/updates.mjs",
     "benchmark:highlights": "bun run --cwd apps/reader benchmark:highlights",
     "benchmark:reader-startup": "bun run --cwd apps/reader benchmark:reader-startup",
-    "format": "oxfmt apps/reader packages apps/arctic/Web *.md package.json && bun run --cwd apps/med format",
-    "format:check": "oxfmt --check apps/reader packages apps/arctic/Web *.md package.json && bun run --cwd apps/med format:check",
+    "format": "vp fmt apps/reader packages apps/arctic/Web *.md package.json && bun run --cwd apps/med format",
+    "format:check": "vp fmt --check apps/reader packages apps/arctic/Web *.md package.json && bun run --cwd apps/med format:check",
     "build:packages": "bun scripts/build-packages.ts",
     "heavy": "sh scripts/heavy.sh",
     "kit": "bun packages/agent-kit/kit.ts",
@@ -84,8 +85,15 @@
     "test:moodboard": "bun run --cwd apps/x-moodboard test"
   },
   "devDependencies": {
-    "oxfmt": "^0.46.0",
-    "oxlint": "^1.61.0"
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
+  },
+  "packageManager": "bun@1.3.5",
+  "catalog": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vitest": "5.1.2",
+    "vite-plus": "1.12.0",
+    "@vitest/browser-playwright": "5.1.2"
   },
   "patchedDependencies": {
     "react-aria-components@1.22.1": "patches/react-aria-components@1.22.1.patch",

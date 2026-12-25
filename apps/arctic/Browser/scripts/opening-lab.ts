@@ -24,7 +24,7 @@
  *   bun x wrangler dev --local --port 5689 --inspector-port 5684 --persist-to <dir> \
  *     --var BASE_URL:http://localhost:5683 --var APP_ORIGINS:http://localhost:5687
  *   # apps/arctic/Browser: the build, and the lab.
- *   VITE_SHARED_API_URL=http://localhost:5683 bun x vite build --outDir <dist>
+ *   VITE_SHARED_API_URL=http://localhost:5683 bun run vp build --outDir <dist>
  *   LAB_DIST=<dist> node scripts/opening-lab.ts --out results.json
  *
  * It runs on Node: Playwright's pipe to a browser is not dependable on Bun.

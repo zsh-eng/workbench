@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { threadReference } from "../../src/web/data/mentions";
 import type { SessionItem } from "../../src/web/data/session-store";
 import {

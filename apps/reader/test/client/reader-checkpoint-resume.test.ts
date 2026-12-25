@@ -15,7 +15,7 @@ import {
 } from "@tanstack/react-query";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 const bookId = "resume-book";
 const queryKey = readerCheckpointKeys.currentDevice(bookId);

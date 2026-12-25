@@ -19,8 +19,11 @@ const mockCtx = {
   },
 };
 
-// biome-ignore lint/suspicious/noExplicitAny: patching canvas prototype for test environment
-(HTMLCanvasElement.prototype as any).getContext = function (contextId: string) {
+function getContext(contextId: string) {
   if (contextId === "2d") return mockCtx;
   return null;
-};
+}
+Object.assign(HTMLCanvasElement.prototype, { getContext });
+// Pretext prefers OffscreenCanvas when the workspace happy-dom provides it.
+if (typeof OffscreenCanvas !== "undefined")
+  Object.assign(OffscreenCanvas.prototype, { getContext });

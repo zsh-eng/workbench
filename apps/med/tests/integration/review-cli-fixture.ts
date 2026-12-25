@@ -3,7 +3,7 @@ import { type Server } from "node:http";
 import { mkdtemp, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, vi } from "vitest";
+import { expect, vi } from "vite-plus/test";
 import { runReviewCommand } from "../../src/cli/review";
 import { startHost, type RunningHost } from "../../src/host/server";
 

@@ -15,7 +15,7 @@ import {
   measureCollapsedSpaceWidth,
   measureTextWidth,
 } from "@/lib/pagination-v2/shared/measure";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
 const BASE_FONT_CONFIG: FontConfig = {
   bodyFamily: '"Inter", sans-serif',

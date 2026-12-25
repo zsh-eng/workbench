@@ -1,6 +1,6 @@
 import { parseFontFaceRules } from "@/lib/pagination-v2/shared/font-face-parser";
 import { ensurePublisherFontFacesReady } from "@/lib/pagination-v2/shared/publisher-fonts";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 const originalFontFace = globalThis.FontFace;
 const originalGlobalFonts = (globalThis as { fonts?: FontFaceSet }).fonts;

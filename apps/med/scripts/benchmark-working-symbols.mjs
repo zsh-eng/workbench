@@ -13,7 +13,7 @@ import { once } from "node:events";
 import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { loadavg } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
@@ -42,9 +42,7 @@ const report = { repo, capturedAt: new Date().toISOString(), load: loadavg()[0] 
 
 // The host: Ctags over the working files, then a query with the checkout's
 // token unchanged (no Git), and with none (the files listed and checked).
-const { build } = await import(
-  join(dirname(realpathSync("node_modules/vite")), "rolldown/dist/index.mjs")
-);
+const { build } = await import("vite/rolldown");
 await build({
   input: resolve(values.source, "src/host/search/symbols.ts"),
   platform: "node",

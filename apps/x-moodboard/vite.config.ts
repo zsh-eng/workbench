@@ -1,10 +1,10 @@
-import { defineConfig } from "vite";
+import { defineConfig, lazyPlugins } from "vite-plus";
 import react from "@vitejs/plugin-react";
 
 const api = { target: "http://127.0.0.1:5296", changeOrigin: true };
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: lazyPlugins(() => [react()]),
   server: {
     host: "127.0.0.1",
     port: 5295,

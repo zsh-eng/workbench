@@ -6,7 +6,7 @@ import {
   updatePolicy,
   type UpdateMomentContext,
 } from "@/lib/app-update";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const library: UpdateMomentContext = {
   pathname: "/",

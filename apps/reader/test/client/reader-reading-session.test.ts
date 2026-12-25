@@ -9,7 +9,7 @@ import type { ResolvedSpread, SpreadIntent } from "@/lib/pagination-v2";
 import { CHECKPOINT_MS } from "@workbench/activity-time";
 import { widthClass } from "@workbench/elements/size-class";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("@/lib/db", () => ({
   updateCurrentDeviceReadingSession: vi.fn(() => Promise.resolve("session-id")),

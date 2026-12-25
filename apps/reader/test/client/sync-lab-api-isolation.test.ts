@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { configureLabRuntime } from "@/features/sync-lab/runtime";
 import { LabStorage } from "@/features/sync-lab/core/storage";
 import { honoClient } from "@/lib/api";

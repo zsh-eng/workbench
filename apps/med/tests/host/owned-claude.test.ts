@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { appendFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { AgentOptions, OwnedState } from "../../src/shared/owned-session";

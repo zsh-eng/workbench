@@ -166,7 +166,7 @@ cd apps/sync-server
 bun x wrangler dev --local --port 5501 --config wrangler.lab.jsonc \
   --var BASE_URL:http://localhost:5501 --var APP_ORIGINS:http://localhost:5502
 # Each app's dev server against it, e.g. in apps/arctic/Browser:
-#   VITE_SHARED_API_URL=http://localhost:5501 bun x vite --port 5502 --strictPort
+#   VITE_SHARED_API_URL=http://localhost:5501 bun run vp dev --port 5502 --strictPort
 node scripts/file-batch-lab/bench.ts --app arctic --url http://localhost:5502 \
   --label after --n 200 --profile near --runs 3 --seed
 bun scripts/file-batch-lab/transport.ts --n 200 --profile far --pattern single --parallel 32

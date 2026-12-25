@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { breakPieces } from "../../src/web/markdown/breaks";
 
 const cut = (text: string) => breakPieces(text).join("|");

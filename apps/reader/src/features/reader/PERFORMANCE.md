@@ -345,7 +345,7 @@ To reuse an existing production preview:
 
 ```bash
 bun run build
-bun x vite preview --host 127.0.0.1 --port 4174 --strictPort
+bun run vp preview --host 127.0.0.1 --port 4174 --strictPort
 ```
 
 Then run in a second terminal:

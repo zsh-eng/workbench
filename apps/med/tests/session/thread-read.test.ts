@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import type { SessionEvent } from "../../src/shared/agent-session";
 import { readEnough, readTurns, threadText } from "../../src/host/thread-read";
 

@@ -1,7 +1,7 @@
 import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { loadPullRequestComments } from "../../src/host/repository/pull-request";
 
 // A gh stand-in on PATH: `gh api` prints FAKE_GH_API's answer for the path it

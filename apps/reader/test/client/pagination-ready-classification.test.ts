@@ -1,6 +1,6 @@
 import { isCompletePaginationReadyEvent } from "@/lib/pagination-v2/use-pagination";
 import type { PaginationEvent } from "@/lib/pagination-v2/protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 function readyEvent(chapterCount: number): Extract<
   PaginationEvent,

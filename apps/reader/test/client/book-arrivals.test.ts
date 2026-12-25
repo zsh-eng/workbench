@@ -21,7 +21,7 @@ import { compareBooksByDateAddedDesc } from "@/lib/library-sort";
 import { createActivityManager } from "@workbench/background-activity";
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 function book(name: string, dateAdded: number): Book {
   return {

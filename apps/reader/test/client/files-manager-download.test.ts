@@ -3,7 +3,7 @@ import { computeFileId } from "@/lib/files/file-id";
 import type { FileRemoteApi } from "@/lib/files/file-remote-api";
 import { FilesManager } from "@/lib/files/files-manager";
 import type { FileDownloadOptions, FileId } from "@/lib/files/types";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it } from "vite-plus/test";
 
 /** A remote whose downloads report bytes and wait until released. */
 class SlowRemote implements FileRemoteApi {

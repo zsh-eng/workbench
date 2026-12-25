@@ -1,5 +1,5 @@
 import { act } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { useWorkingChanges } from "@/v2/app/use-working-changes";
 import { cleanUp, frame, mount } from "./session-fixture";
 

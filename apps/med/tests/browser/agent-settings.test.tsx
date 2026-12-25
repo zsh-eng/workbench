@@ -1,5 +1,5 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, expect, test, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { createRoot, type Root } from "react-dom/client";
 import { AgentSettings } from "../../src/web/components/settings/AgentSettings";
 import { startSettingsFile } from "../../src/web/data/settings-file";

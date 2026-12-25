@@ -12,7 +12,7 @@ import {
 import { resolveDomEndpointToContentAnchor } from "@/lib/pagination-v2/engine/selection-anchors";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 const BASE_PAGINATION_CONFIG: PaginationConfig = {
   fontConfig: {

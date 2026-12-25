@@ -1,7 +1,7 @@
 import { useSessionInitialReaderLocation } from "@/features/reader/hooks/use-session-initial-reader-location";
 import type { ReadingCheckpoint } from "@/lib/db";
 import { cleanup, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 
 function checkpoint(
   currentSpineIndex: number,

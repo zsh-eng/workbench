@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { resolveTheme } from "@pierre/diffs";
 import "../../src/web/pierre-theme";
 import { zedSyntax } from "../../src/web/zed-syntax";

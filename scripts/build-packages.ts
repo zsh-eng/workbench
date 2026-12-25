@@ -6,7 +6,7 @@
  * The stamp is written only after a build succeeds, with the time at which
  * that build started. A failed or interrupted build leaves no stamp, and a
  * file saved during a build is newer than the stamp, so each rebuilds next
- * time. `tsup` cleans `dist`, so a build by hand removes the stamp too.
+ * time. `vp pack` cleans `dist`, so a build by hand removes the stamp too.
  */
 import { spawnSync } from "node:child_process";
 import {
@@ -21,7 +21,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const PACKAGES = ["text-highlighter", "local-sync"];
-const INPUTS = ["src", "package.json", "tsconfig.json", "tsup.config.ts"];
+const INPUTS = [
+  "src",
+  "package.json",
+  "../../package.json", // Bun catalog pins the packager.
+  "tsconfig.json",
+  "vite.config.ts",
+];
 const STAMP = "dist/build-stamp";
 
 function newest(path: string): number {

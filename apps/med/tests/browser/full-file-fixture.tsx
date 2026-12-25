@@ -1,4 +1,4 @@
-import { vi } from "vitest";
+import { vi } from "vite-plus/test";
 import { createRoot, type Root } from "react-dom/client";
 import type { BrowseRead } from "../../src/shared/browse";
 import { type FileComments } from "../../src/web/components/FullFileView";

@@ -2,7 +2,7 @@ import type { ActivityEnvironment } from "@/features/background-activity/Activit
 import type { Job, JobState } from "@workbench/background-activity";
 import { act, cleanup, render } from "@testing-library/react";
 import { createElement, type ComponentType } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 // The sheet reads the app's queue and update only through its environment.
 vi.mock("@/lib/background-activity", () => ({

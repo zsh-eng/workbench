@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import type { ElementContent } from "hast";
 import { unified } from "unified";
 import rehypeStringify from "rehype-stringify";

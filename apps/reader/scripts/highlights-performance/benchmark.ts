@@ -165,8 +165,8 @@ function startPreviewServer(options: CliOptions): Subprocess | null {
   return spawn(
     [
       "bun",
-      "x",
-      "vite",
+      "run",
+      "vp",
       "preview",
       "--config",
       FIXTURE_VITE_CONFIG,

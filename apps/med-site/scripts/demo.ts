@@ -11,8 +11,8 @@ export function buildDemo(out: string) {
   const result = Bun.spawnSync(
     [
       "bun",
-      "x",
-      "vite",
+      "run",
+      "vp",
       "build",
       "--config",
       "vite.demo.config.ts",

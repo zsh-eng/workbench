@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import worker from "../src/index";
 
 it("starts Google OAuth from either app with shared state cookies and a shared callback", async () => {

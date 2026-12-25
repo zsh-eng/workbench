@@ -1,5 +1,5 @@
-import { expect } from "vitest";
-import { page } from "vitest/browser";
+import { expect } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { SessionSection } from "../../src/web/components/elements/SessionSection";

@@ -2,7 +2,7 @@ import {
   alignSlice,
   collectSearchRanges,
 } from "@/features/reader/search/search-marks";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 /** A text slice as the page draws it: lines joined by line breaks. */
 function slice(lines: string[]): HTMLElement {

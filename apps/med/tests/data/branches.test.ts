@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { createReviewController } from "../../src/web/data/controller";
 import type { Branch, Comparison, Worktree } from "../../src/shared/protocol";
 const A = "a".repeat(40),

@@ -7,7 +7,7 @@ import {
   sectionAt,
   toSection,
 } from "@/features/reader/paper/sheet-frame";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const WIDTH = 380;
 const HEIGHT = 760;

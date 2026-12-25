@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { finishedBlocks } from "../../src/web/components/session/streamed-replies";
 import { createSessionStore } from "../../src/web/data/session-store";
 import { applyOwnedStreamEvent, type OwnedState } from "../../src/shared/owned-session";

@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import worker from "../src/index";
 import { pkceChallenge } from "../src/native-auth-routes";
 import { cookies, signedIn } from "./accounts";

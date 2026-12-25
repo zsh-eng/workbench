@@ -3,7 +3,7 @@ import { promisify } from "node:util";
 import { mkdtemp, mkdir, writeFile, rename, rm, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it } from "vite-plus/test";
 import { database } from "../../src/host/vault/database";
 const exec = promisify(execFile),
   temporary: string[] = [];

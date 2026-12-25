@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import shared from "../src/index";
 
 it("keeps a closed migration target inaccessible except for health", async () => {

@@ -2,7 +2,7 @@ import {
   getDefaultPaginatedReaderLayout,
   resolvePaginatedReaderLayout,
 } from "@/features/reader/hooks/use-paginated-reader-layout";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 describe("resolvePaginatedReaderLayout", () => {
   it("starts from a conservative single-page default before the stage is measured", () => {

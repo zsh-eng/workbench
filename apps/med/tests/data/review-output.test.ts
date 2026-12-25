@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { readReviewOutput, withoutProof } from "../../src/shared/review-output";
 
 // The reader takes review output in the shapes that real tools write. These

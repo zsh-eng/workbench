@@ -18,7 +18,7 @@ import {
   type LayoutTheme,
 } from "@/lib/pagination-v2";
 import { layoutChapterColumn } from "@/lib/pagination-v2/shared/layout-column";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const FONT_CONFIG: FontConfig = {
   bodyFamily: '"Inter", sans-serif',

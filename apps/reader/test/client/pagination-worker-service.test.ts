@@ -6,7 +6,7 @@ import {
   PaginationWorkerService,
   type PaginationWorkerTransport,
 } from "@/lib/pagination-v2/worker/pagination-worker-service";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 class FakePaginationWorker implements PaginationWorkerTransport {
   onmessage:

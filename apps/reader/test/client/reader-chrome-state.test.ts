@@ -1,6 +1,6 @@
 import { useReaderChromeState } from "@/features/reader/hooks/use-reader-chrome-state";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it } from "vite-plus/test";
 
 afterEach(() => {
   cleanup();

@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { viewSettings } from "../../src/web/data/view-settings";
 import type { ReviewGuide } from "../../src/shared/review-guide";
 import {

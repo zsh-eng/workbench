@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
   createSyncHonoRoutes,
   SYNC_D1_SCHEMA_SQL,

@@ -32,7 +32,7 @@ import {
 } from "@/lib/pagination-v2/engine/highlight-selection";
 import type { PreparedTextBlock } from "@/lib/pagination-v2/shared/types";
 import type { Highlight } from "@/types/highlight";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const FONT_CONFIG: FontConfig = {
   bodyFamily: '"Inter", sans-serif',

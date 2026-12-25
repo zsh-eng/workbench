@@ -16,7 +16,10 @@ const host = spawn(
     stdio: "inherit",
   },
 );
-const vite = spawn("bun", ["run", "vite", "--host", "127.0.0.1"], { cwd: app, stdio: "inherit" });
+const vite = spawn("bun", ["run", "vp", "dev", "--host", "127.0.0.1"], {
+  cwd: app,
+  stdio: "inherit",
+});
 const close = () => {
   host.kill();
   vite.kill();

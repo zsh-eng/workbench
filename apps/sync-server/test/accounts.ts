@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { expect } from "vitest";
+import { expect } from "vite-plus/test";
 import { digest } from "../src/cli-auth";
 
 type Call = (path: string, init: RequestInit) => Promise<Response>;

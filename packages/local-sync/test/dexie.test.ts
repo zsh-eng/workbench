@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import Dexie, { type Table } from "dexie";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   SyncClient,
   createSyncClientStateStore,

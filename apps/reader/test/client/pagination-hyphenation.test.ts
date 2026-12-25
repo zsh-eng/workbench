@@ -4,7 +4,7 @@ import {
   resolveHyphenationPatterns,
   waitForHyphenPoints,
 } from "@/lib/pagination-v2/shared/hyphenation";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
 /** A word with its hyphen points, as `hy-phen-ation`. */
 function marked(word: string, language: string): string {

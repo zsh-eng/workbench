@@ -9,7 +9,7 @@ import {
   PLAIN_PAPER,
   resolvePaper,
 } from "@/features/reader/paper/paper-preference";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const ROLL = 0.25 * LEAF_WIDTH;
 

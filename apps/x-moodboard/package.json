@@ -5,12 +5,12 @@
   "scripts": {
     "import": "bun scripts/import.ts",
     "dev": "bun scripts/dev.ts",
-    "dev:ui": "vite --host 127.0.0.1 --port 5295 --strictPort",
-    "build": "tsc --noEmit && vite build",
+    "dev:ui": "vp dev --host 127.0.0.1 --port 5295 --strictPort",
+    "build": "tsc --noEmit && vp build",
     "start": "bun server/index.ts",
     "test": "bun run build && playwright test",
     "perf": "bun scripts/perf.ts",
-    "lint": "oxlint src server scripts shared tests",
+    "lint": "vp lint src server scripts shared tests",
     "browser:install": "playwright install chromium"
   },
   "dependencies": {
@@ -25,6 +25,7 @@
     "@vitejs/plugin-react": "6.1.1",
     "playwright": "1.59.1",
     "typescript": "7.0.2",
-    "vite": "8.3.0"
+    "vite": "catalog:",
+    "vite-plus": "catalog:"
   }
 }

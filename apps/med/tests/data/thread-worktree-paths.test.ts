@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { intoWorktree } from "../../src/shared/threads";
 
 const worktree = "/state/worktrees/repo-1/tidy-clock";

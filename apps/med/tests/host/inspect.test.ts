@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { access, mkdtemp, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 import { blameBrowse, MAX_SEARCH_MATCHES, searchBrowse } from "../../src/host/repository/inspect";
 import { readBrowse } from "../../src/host/repository/browse";
 import { browseBlameRequestSchema, browseSearchRequestSchema } from "../../src/shared/inspect";

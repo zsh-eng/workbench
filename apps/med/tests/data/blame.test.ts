@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import type { BrowseRead } from "../../src/shared/browse";
 import type { BrowseBlame } from "../../src/shared/inspect";
 import { createBlameLoader } from "../../src/web/data/blame";

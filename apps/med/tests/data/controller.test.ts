@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 import type { FileDiffMetadata } from "@pierre/diffs";
 import type { Comparison, NoteState, ReviewResponse } from "../../src/shared/protocol";
 import { changesCommits, createReviewController } from "../../src/web/data/controller";

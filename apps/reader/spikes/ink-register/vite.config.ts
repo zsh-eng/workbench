@@ -1,11 +1,11 @@
 import path from "path";
-import { defineConfig } from "vite";
+import { defineConfig } from "vite-plus";
 
 // Standalone dev server for the ink-register spike. It serves only this
 // folder and imports the pagination engine from the Reader's source, without
 // the Reader's plugins, worker or service worker.
 //
-//   cd apps/reader && bunx vite --config spikes/ink-register/vite.config.ts
+//   cd apps/reader && bun run vp dev --config spikes/ink-register/vite.config.ts
 const readerRoot = path.resolve(__dirname, "../..");
 
 export default defineConfig({

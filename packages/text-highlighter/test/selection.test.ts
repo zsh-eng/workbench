@@ -2,7 +2,7 @@
  * Tests for selection creation functions
  */
 
-import { describe, test, expect } from "vitest";
+import { describe, test, expect } from "vite-plus/test";
 import { createHighlightFromRange } from "../src/selection";
 import { findRangeByTextOffset } from "../src/offsets";
 

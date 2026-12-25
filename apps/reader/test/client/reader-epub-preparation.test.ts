@@ -1,7 +1,7 @@
 import { resolveReaderEpubPreparation } from "@/features/reader/hooks/reader-epub-preparation";
 import type { Book } from "@/lib/db";
 import { parseFileId } from "@/lib/files/file-id";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const book = {
   id: "book-1",

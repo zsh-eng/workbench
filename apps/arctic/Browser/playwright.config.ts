@@ -59,7 +59,7 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: `VITE_SHARED_API_URL=http://localhost:${apiPort} bun x --no-install vite build --outDir ${state}/dist --logLevel warn && bun x --no-install vite preview --outDir ${state}/dist --port ${previewPort} --strictPort`,
+      command: `VITE_SHARED_API_URL=http://localhost:${apiPort} bun run vp build --outDir ${state}/dist --logLevel warn && bun run vp preview --outDir ${state}/dist --port ${previewPort} --strictPort`,
       url: preview,
       timeout: 120_000,
       reuseExistingServer: false,

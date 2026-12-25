@@ -26,7 +26,6 @@
 
     /* Path aliases */
     "ignoreDeprecations": "6.0",
-    "baseUrl": ".",
     // Workspace packages' source (elements, activity-time) checks against
     // this app's React types, whatever the install layout.
     "paths": {

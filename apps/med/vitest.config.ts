@@ -1,6 +1,6 @@
 import { createRequire } from "node:module";
-import { defineConfig } from "vitest/config";
-import { playwright } from "@vitest/browser-playwright";
+import { defineConfig } from "vite-plus";
+import { playwright } from "vite-plus/test/browser-playwright";
 import react from "@vitejs/plugin-react";
 import stylex from "@stylexjs/unplugin";
 import { alias, stylexAliases } from "./tools/alias.ts";

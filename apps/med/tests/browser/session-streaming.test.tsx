@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, expect, test } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { Activity } from "react";
 import { SessionThread } from "../../src/web/components/session/SessionThread";
 import { withSentMessages, type SentMessage } from "../../src/web/data/agent-inbox";
@@ -10,6 +10,7 @@ import {
   afterFrames,
   cleanUp,
   firstInView,
+  follows,
   gapOf,
   holds,
   longThread,
@@ -52,7 +53,9 @@ test("while a reply streams in, scroll stays at the reader's position without pi
   render();
   await expect.poll(() => units().at(-1)?.dataset.unit).toBe("r39");
   const scroller = threadScroller();
-  await expect.poll(() => gapOf(scroller)).toBeLessThan(32);
+  // Measure streaming after the initial font swap and thread layout settle.
+  await document.fonts.ready;
+  await follows(scroller);
   const reply = streamReply((count) => {
     text += word(count);
     render();

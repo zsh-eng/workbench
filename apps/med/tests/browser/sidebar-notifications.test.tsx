@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, beforeEach, expect, test } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { Thread } from "../../src/shared/threads";

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import { barContext } from "../../src/web/data/bar-context";
 import type { ThreadList } from "../../src/shared/threads";
 

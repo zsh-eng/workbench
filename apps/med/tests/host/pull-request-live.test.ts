@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, test, vi } from "vite-plus/test";
 import { startHost, type RunningHost } from "../../src/host/server";
 import type { LivePullRequest } from "../../src/shared/protocol";
 // @ts-expect-error A plain script, shared with the validations, has no types.

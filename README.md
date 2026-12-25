@@ -25,13 +25,22 @@ A monorepo for personal apps and shared local-first software.
 
 ## Start
 
-Use Bun from this directory. There is one workspace lockfile.
+Use Node 24 (see [.node-version](.node-version)) and Bun from this directory.
+Install once from the root lockfile. The workspace supplies [Vite+](https://viteplus.dev/guide/)
+as `bun run vp`.
 
 ```sh
 bun install --frozen-lockfile
 bun run dev:reader
 bun run dev:shared    # local sync-server + Reader + Spaced
 ```
+
+Use `bun run vp run <script>` to run a workspace task, for example
+`bun run heavy bun run vp run build:reader`. The existing `bun run <script>`
+commands also work. Use the scripts for app builds and tests so that shared
+packages, launch screens, and test environments are ready. For a single tool,
+run `bun run vp --version` or `bun run vp lint packages` from the root.
+Spaced keeps its own Vite 6, ESLint, and Prettier setup.
 
 For Arctic, open `apps/arctic/ArticleReader.xcodeproj` (iOS) or
 `apps/arctic/ArcticMac.xcodeproj` (Mac) in Xcode. See
@@ -42,6 +51,7 @@ For Arctic, open `apps/arctic/ArticleReader.xcodeproj` (iOS) or
 | ------------------------------------- | -------------------------------------------------------------- |
 | `bun run build`                       | Build shared libraries and the web Reader.                     |
 | `bun run test:client --run`           | Run Reader client tests.                                       |
+| `bun run test:workspace`              | Build shared packages and run the Reader, local-sync, and text-highlighter Vite+ suites. |
 | `bun run test:packages`               | Test shared packages.                                          |
 | `bun run test:e2e`                    | Run Reader browser tests.                                      |
 | `bun run test:sync-server`            | Run shared sync-server tests with local D1/R2.                 |

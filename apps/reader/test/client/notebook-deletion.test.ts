@@ -1,5 +1,5 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { useNotebookDeletion } from "@/features/reader/hooks/use-notebook-deletion";
 
 type Shown = { message: string; undo?: { onUndo: () => void } };

@@ -1,7 +1,7 @@
 import { db, deleteBook, type Book } from "@/lib/db";
 import { files, type FileId } from "@/lib/files";
 import { Blob as NodeBlob } from "node:buffer";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 describe("deleting a book", () => {
   beforeEach(async () => {

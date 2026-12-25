@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 import { startSettingsFile } from "../../src/web/data/settings-file";
 import { viewSettings } from "../../src/web/data/view-settings";
 import { initializeTheme, themeController } from "../../src/web/themes";

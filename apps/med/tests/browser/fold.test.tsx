@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, expect, test } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { createRoot, type Root } from "react-dom/client";
 import { Fold } from "../../src/web/components/Fold";
 import { initializeTheme } from "../../src/web/themes";

@@ -103,7 +103,7 @@ one of these, in this order:
 
 ## Lint
 
-`.oxlintrc.json` has one block for `src/v2` and `tests/v2`. It adds the
+`vite.config.ts` has one block for `src/v2` and `tests/v2`. It adds the
 `promise`, `unicorn` and `oxc` plugins to the app's five, and makes these
 errors. (`import` is on for the whole app because `import/no-cycle` needs
 the module graph; `import/default` is off, for classic's 10 findings.)
@@ -128,8 +128,8 @@ the reason after `--`.
 
 ```sh
 bun run typecheck
-bunx oxlint src/v2 tests/v2 && bunx oxfmt --check src/v2 tests/v2
-bunx vitest run --project unit tests/v2
+bun run vp lint src/v2 tests/v2 && bun run vp fmt --check src/v2 tests/v2
+bun run vp test run --project unit tests/v2
 bun run v2:build                       # into .test-artifacts/v2/dist
 bun run v2:dev                         # the window from source, hot reload, on your own Med data (port 6442)
 bun run v2:serve                       # the window on the demo world, to look at by hand (port 6440)

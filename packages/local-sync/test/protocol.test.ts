@@ -14,7 +14,7 @@ import {
   syncPullResponseSchema,
   syncPushBodySchema,
 } from "@zsh-eng/local-sync";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const HLC = { wallTimeMs: 1_000, counter: 0 } as const;
 

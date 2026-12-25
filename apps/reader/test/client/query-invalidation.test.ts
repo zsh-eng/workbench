@@ -7,7 +7,7 @@ import {
 import { encodeSyncKey, encodeSyncValue } from "@zsh-eng/local-sync";
 import { SyncV2Client, type SyncV2Remote } from "@/lib/sync-v2/sync";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { resetIndexedDB } from "../setup/indexeddb";
 
 const DATABASE_NAME = "query-invalidation-test";

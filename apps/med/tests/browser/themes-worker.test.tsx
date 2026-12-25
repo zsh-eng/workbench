@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 import { useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { CodeView, WorkerPoolContextProvider, useWorkerPool } from "@pierre/diffs/react";

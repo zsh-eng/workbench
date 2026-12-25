@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { Plugin } from "vite";
+import type { Plugin } from "vite-plus";
 
 /**
  * Keeps Pierre's CodeView mounted while it is hidden. Version-checked: a new

@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { findSymbols, symbolMatchId } from "../../src/shared/symbol-matches";
 import type { SymbolMatch } from "../../src/shared/symbols";
 function symbol(name: string, scope?: string): SymbolMatch {

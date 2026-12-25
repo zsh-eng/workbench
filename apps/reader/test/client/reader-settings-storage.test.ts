@@ -5,7 +5,7 @@ import {
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { toast } from "@/lib/toast";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("@/lib/toast", () => ({ toast: { error: vi.fn() } }));
 

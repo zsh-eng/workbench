@@ -6,7 +6,7 @@ import {
 } from "@/lib/sync-v2/client-state";
 import { SYNC_CLIENT_STATE_STORAGE_KEY } from "@/lib/sync-v2/client-state";
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 describe("sync v2 client state", () => {
   beforeEach(() => {

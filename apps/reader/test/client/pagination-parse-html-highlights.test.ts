@@ -2,7 +2,7 @@ import {
   parseChapterHtml,
   parseChapterHtmlWithCanonicalText,
 } from "@/lib/pagination-v2";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 describe("parseChapterHtml highlight extraction", () => {
   it("keeps loose marked text in its original block with the same offsets", () => {

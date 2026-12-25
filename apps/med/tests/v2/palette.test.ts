@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { matchRanges, searchPalette, type PaletteCommandItem } from "@/v2/behaviors/palette";
 
 const items: PaletteCommandItem[] = [

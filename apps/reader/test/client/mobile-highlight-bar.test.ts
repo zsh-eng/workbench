@@ -1,7 +1,7 @@
 import { MobileHighlightBar } from "@/features/reader/shared/MobileHighlightBar";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 
 afterEach(cleanup);
 it.each(["Highlight with green", "Remove highlight"])(

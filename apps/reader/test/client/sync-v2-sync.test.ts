@@ -20,7 +20,7 @@ import {
   type SyncPushResponse,
   type SyncRecord,
 } from "@zsh-eng/local-sync";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { resetIndexedDB } from "../setup/indexeddb";
 
 const DATABASE_NAME = "sync-v2-client-test";

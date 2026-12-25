@@ -1,5 +1,5 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, expect, test, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { createRoot, type Root } from "react-dom/client";
 import MarkdownPreview from "../../src/web/components/MarkdownPreview";
 import { SessionMarkdown } from "../../src/web/components/session/SessionMarkdown";

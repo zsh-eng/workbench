@@ -1,5 +1,5 @@
-import { afterEach, expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, expect, test } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { flushSync } from "react-dom";
 import { SessionThread } from "../../src/web/components/session/SessionThread";
 import { estimateUnit, readMetrics } from "../../src/web/components/session/thread-heights";

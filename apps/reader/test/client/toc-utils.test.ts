@@ -1,7 +1,7 @@
 import type { Book } from "@/lib/db";
 import { parseFileId } from "@/lib/files/file-id";
 import { getChapterTitleFromSpine } from "@/lib/toc-utils";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 function createBook(overrides?: Partial<Book>): Book {
   return {

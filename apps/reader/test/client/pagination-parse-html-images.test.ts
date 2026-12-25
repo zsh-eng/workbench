@@ -1,5 +1,5 @@
 import { parseChapterHtml } from "@/lib/pagination-v2";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 describe("parseChapterHtml image extraction", () => {
   it("preserves figcaptions as text blocks after figure images", () => {

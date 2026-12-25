@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { DatabaseSync } from "node:sqlite";
-import { expect, onTestFinished } from "vitest";
+import { expect, onTestFinished } from "vite-plus/test";
 import type { SyncPushChange } from "@zsh-eng/local-sync";
 import {
   createSyncHonoRoutes,

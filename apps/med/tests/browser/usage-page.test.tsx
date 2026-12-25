@@ -1,5 +1,5 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { afterEach, expect, test, vi } from "vite-plus/test";
+import { page } from "vite-plus/test/browser";
 import { createRoot, type Root } from "react-dom/client";
 import { UsagePage } from "../../src/web/components/UsagePage";
 import type { UsageReport, UsageRow } from "../../src/shared/usage-report";

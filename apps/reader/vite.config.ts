@@ -3,7 +3,7 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import path from "path";
-import { defineConfig } from "vite";
+import { defineConfig, lazyPlugins } from "vite-plus";
 import { VitePWA } from "vite-plugin-pwa";
 import { readerBackupApi } from "./scripts/local-data/backup-api";
 import { livingCoversDev } from "./scripts/living-covers/dev-plugin";
@@ -52,7 +52,7 @@ export default defineConfig(({ command, mode }) => ({
   // would carry every language's hyphenation patterns in its one file.
   worker: {
     format: "es",
-    rollupOptions: {
+    rolldownOptions: {
       output: {
         chunkFileNames: ({ facadeModuleId }) =>
           facadeModuleId?.includes("/hyphen/patterns/")
@@ -61,7 +61,7 @@ export default defineConfig(({ command, mode }) => ({
       },
     },
   },
-  plugins: [
+  plugins: lazyPlugins(() => [
     react({
       babel: {
         plugins: [["babel-plugin-react-compiler"]],
@@ -181,7 +181,7 @@ export default defineConfig(({ command, mode }) => ({
       : command === "serve" && process.env.VITE_SHARED_API_URL
         ? []
         : [cloudflare()]),
-  ],
+  ]),
   build: {
     outDir: "dist",
   },
@@ -190,7 +190,7 @@ export default defineConfig(({ command, mode }) => ({
       build: {
         rolldownOptions: {
           output: {
-            advancedChunks: {
+            codeSplitting: {
               groups: [
                 {
                   // Nearly every chunk imports React and the bundler's

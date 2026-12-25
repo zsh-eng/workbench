@@ -1,4 +1,4 @@
-import { expect, vi } from "vitest";
+import { expect, vi } from "vite-plus/test";
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

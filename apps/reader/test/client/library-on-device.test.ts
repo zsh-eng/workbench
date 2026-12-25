@@ -1,6 +1,6 @@
 import type { Book } from "@/lib/db";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 
 const world = vi.hoisted(() => {
   const here = new Set<string>();

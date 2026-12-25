@@ -40,7 +40,7 @@ execFileSync(
   "bun",
   [
     "run",
-    "vite",
+    "vp",
     "build",
     "--config",
     "vite.server.config.ts",
@@ -82,7 +82,7 @@ const launch = /https?:\/\/\S+/.exec(
 
 const vite = spawn(
   "bun",
-  ["run", "vite", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+  ["run", "vp", "dev", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
   {
     cwd: app,
     // The dev server signs in a page that the reader opens by its address (vite.config.ts).

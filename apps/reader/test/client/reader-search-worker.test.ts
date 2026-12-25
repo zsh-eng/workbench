@@ -3,7 +3,7 @@ import type {
   SearchWorkerChapter,
   SearchWorkerResponse,
 } from "@/features/reader/search/search-protocol";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const CHAPTER_COUNT = 300;
 const PARAGRAPH =

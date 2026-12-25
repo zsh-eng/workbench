@@ -8,8 +8,9 @@
 // version's page caches its files, then becomes the page that opens, and the
 // files of older versions leave.
 const CACHE = "arctic-shell-v2";
-/** The version kept last: `{ page, files }`, the assets its page names and all it keeps. */
+/** The last page's assets, all its files, and the scanner that found them. */
 const VERSION = "/__version.json";
+const SCAN_VERSION = 2;
 /** How long a refresh may run behind an open page. */
 const REFRESH_MS = 30_000;
 
@@ -34,7 +35,8 @@ async function keepPage(page) {
     .match(VERSION)
     .then((saved) => saved?.json())
     .catch(() => undefined);
-  if (kept?.page?.join() === assets.join()) {
+  const samePage = kept?.page?.join() === assets.join();
+  if (samePage && kept.scan === SCAN_VERSION) {
     await cache.put("/", page);
     return;
   }
@@ -44,22 +46,30 @@ async function keepPage(page) {
       .filter((asset) => asset.endsWith(".js"))
       .map(async (asset) => (await cache.match(asset))?.text() ?? ""),
   );
-  const later = scripts.flatMap(
-    (script) => script.match(/assets\/[\w-]+\.(?:js|css)/g) ?? [],
-  );
-  const files = [...new Set([...assets, ...later.map((file) => `/${file}`)])];
+  // Vite lists preload dependencies as assets/foo.js. Chunks without
+  // preload dependencies can appear only as import(`./foo.js`).
+  const filesToKeep = new Set(assets);
+  for (const script of scripts) {
+    const chunks = /(?:assets\/|import\(\s*["'`]\.\/)([\w-]+\.(?:js|css))\b/g;
+    for (const match of script.matchAll(chunks))
+      filesToKeep.add(`/assets/${match[1]}`);
+  }
+  const files = [...filesToKeep];
   await addMissing(cache, files);
   await cache.put("/", page);
-  // This version's files and the last one's stay; older ones leave.
-  const keep = new Set([...files, ...(kept?.files ?? [])]);
-  for (const request of await cache.keys()) {
-    const path = new URL(request.url).pathname;
-    if (path.startsWith("/assets/") && !keep.has(path))
-      await cache.delete(request);
+  // An older worker may already have refreshed this page. Repair its file
+  // list without evicting the previous release until the next page change.
+  if (!samePage) {
+    const keep = new Set([...files, ...(kept?.files ?? [])]);
+    for (const request of await cache.keys()) {
+      const path = new URL(request.url).pathname;
+      if (path.startsWith("/assets/") && !keep.has(path))
+        await cache.delete(request);
+    }
   }
   await cache.put(
     VERSION,
-    new Response(JSON.stringify({ page: assets, files }), {
+    new Response(JSON.stringify({ page: assets, files, scan: SCAN_VERSION }), {
       headers: { "Content-Type": "application/json" },
     }),
   );

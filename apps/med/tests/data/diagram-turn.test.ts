@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { turnDiagram } from "../../src/web/markdown/diagrams";
 
 test("a flowchart turns between top to bottom and left to right, its subgraphs too", () => {

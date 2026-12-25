@@ -11,7 +11,7 @@ import {
 } from "@/types/reader.types";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 describe("PageSliceView", () => {
   it("renders linked text fragments as anchors with hrefs", () => {

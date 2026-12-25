@@ -1,5 +1,5 @@
 import { SELF, env } from "cloudflare:test";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import {
   createNamespacedHttpClient,
   createSyncClientState,

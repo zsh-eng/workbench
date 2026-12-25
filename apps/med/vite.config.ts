@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin, lazyPlugins } from "vite-plus";
 import react from "@vitejs/plugin-react";
 import stylex from "@stylexjs/unplugin";
 import { alias, stylexAliases } from "./tools/alias.ts";
@@ -38,6 +38,108 @@ const devSignIn = (): Plugin => ({
 });
 
 export default defineConfig({
+  fmt: {
+    ignorePatterns: [
+      "dist/**",
+      "node_modules/**",
+      ".benchmarks/**",
+      "scripts/perf/baseline.json",
+      ".test-artifacts/**",
+      "docs/validation/highlighters-comparison.html",
+      "upstream/**",
+      "src/shared/hunk/**",
+      "tests/fixtures/highlighting/**",
+      "tests/review/upstream/**",
+    ],
+  },
+  lint: {
+    plugins: ["typescript", "react", "vitest", "jsx-a11y", "import"],
+    jsPlugins: [{ name: "stylex", specifier: "@stylexjs/eslint-plugin" }],
+    ignorePatterns: [
+      "dist/**",
+      "node_modules/**",
+      ".benchmarks/**",
+      ".test-artifacts/**",
+      "upstream/**",
+      "src/shared/hunk/**",
+      "tests/review/upstream/**",
+    ],
+    rules: {
+      "jsx-a11y/prefer-tag-over-role": "off",
+      "stylex/valid-styles": "error",
+      "stylex/valid-shorthands": "error",
+      "stylex/no-conflicting-props": "error",
+      "stylex/no-nonstandard-styles": "error",
+      "stylex/no-legacy-contextual-styles": "error",
+      "import/default": "off",
+    },
+    overrides: [
+      {
+        files: ["src/v2/**", "tests/v2/**"],
+        plugins: [
+          "typescript",
+          "react",
+          "vitest",
+          "jsx-a11y",
+          "import",
+          "promise",
+          "unicorn",
+          "oxc",
+        ],
+        rules: {
+          "import/no-relative-parent-imports": "error",
+          "import/no-cycle": "error",
+          "import/no-duplicates": "error",
+          "typescript/consistent-type-imports": "error",
+          "promise/catch-or-return": "error",
+          "react/forbid-dom-props": [
+            "error",
+            {
+              forbid: [
+                {
+                  propName: "style",
+                  message: "Style v2 with StyleX: stylex.create and stylex.props.",
+                },
+                {
+                  propName: "className",
+                  message: "Style v2 with StyleX: stylex.create and stylex.props.",
+                },
+              ],
+            },
+          ],
+          "react/rules-of-hooks": "error",
+          "react/exhaustive-deps": "error",
+          "react/exhaustive-effect-dependencies": "error",
+          "react/set-state-in-effect": "error",
+          "react/no-deriving-state-in-effects": "error",
+          "react/set-state-in-render": "error",
+          "react/refs": "error",
+          "react/purity": "error",
+          "react/immutability": "error",
+          "react/static-components": "error",
+          "react/memo-dependencies": "error",
+          "react/no-unstable-nested-components": "error",
+          "react/jsx-no-useless-fragment": "error",
+          "react/button-has-type": "error",
+          "no-restricted-imports": [
+            "error",
+            {
+              paths: [
+                {
+                  name: "react",
+                  importNames: ["default", "useEffect", "useLayoutEffect", "useInsertionEffect"],
+                  message:
+                    "A v2 component has no effect. Use an event handler, a value derived in render, a ref callback (@/v2/effects/focus), or a named hook (@/v2/effects, or a use-*.ts module). See src/v2/README.md, Effects.",
+                },
+              ],
+            },
+          ],
+          "stylex/no-unused": "error",
+        },
+      },
+      { files: ["src/v2/**/use-*.ts"], rules: { "no-restricted-imports": "off" } },
+    ],
+  },
   // The browser export uses document.createElement; workers need the table decoder.
   resolve: {
     alias: {
@@ -47,7 +149,7 @@ export default defineConfig({
       ),
     },
   },
-  plugins: [
+  plugins: lazyPlugins(() => [
     pierreKeepAlive(),
     devSignIn(),
     // StyleX adds its rules to the app's own stylesheet: index.html's, or
@@ -59,7 +161,7 @@ export default defineConfig({
       cssInjectionTarget: (file) => /(^|\/)(index|main)-[\w-]{8,}\.css$/.test(file),
     }),
     react(),
-  ],
+  ]),
   optimizeDeps: {
     exclude: ["@pierre/diffs"],
     include: [

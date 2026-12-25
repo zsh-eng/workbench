@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { compactsPast, isCompact } from "../../src/host/auto-compact";
 
 // Med's autocompact for Claude Code and Codex: after a turn past the setting,

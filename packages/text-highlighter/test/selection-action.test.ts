@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vite-plus/test";
 import { createSelectionActionCapture } from "../src/selection-action";
 
 function selectText(node: Text, start: number, end: number) {

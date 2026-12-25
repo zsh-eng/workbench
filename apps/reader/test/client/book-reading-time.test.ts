@@ -1,6 +1,6 @@
 import { db, getBookReadingSessions, type ReadingSession } from "@/lib/db";
 import { getRecordedReadingTimeSummary } from "@/lib/reading-session-stats";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 
 beforeEach(async () => {
   await db.open();

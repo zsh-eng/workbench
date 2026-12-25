@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { AUTO_CLOSE_MS } from "../../src/web/data/tabs";
 import type { Thread } from "../../src/shared/threads";
 import {

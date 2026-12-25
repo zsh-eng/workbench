@@ -17,7 +17,7 @@ import {
   syncPushBodySchema,
 } from "@zsh-eng/local-sync";
 import { Blob as NodeBlob } from "node:buffer";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   LARGE_TECHNICAL_BOOK,
   largeEpub,

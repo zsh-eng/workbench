@@ -15,7 +15,7 @@ import {
 } from "@/lib/db";
 import { parseFileId } from "@/lib/files/file-id";
 import { Blob as NodeBlob } from "node:buffer";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 const chapterEntry = {
   index: 0,

@@ -12,7 +12,7 @@ import type {
   SpreadConfig,
 } from "@/lib/pagination-v2";
 import { parseChapterHtml } from "@/lib/pagination-v2";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const BASE_FONT_CONFIG: FontConfig = {
   bodyFamily: '"Inter", sans-serif',

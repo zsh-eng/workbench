@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 import { sessionSnapshotToStreamStore } from "@/v2/app/daemon-adapter";
 import { useStreamedReplies } from "@/web/components/session/streamed-replies";
 import type { SessionItem, SessionSnapshot } from "@/web/data/session-store";

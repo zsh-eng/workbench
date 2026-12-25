@@ -6,7 +6,7 @@ import {
 } from "@/lib/files/file-remote-api";
 import { FilesManager } from "@/lib/files/files-manager";
 import type { FileId, RemoteFile } from "@/lib/files/types";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const managers: FilesManager[] = [];
 function createManager(remote: FileRemoteApi): FilesManager {

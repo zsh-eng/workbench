@@ -1,5 +1,5 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, expect, test, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { createRoot, type Root } from "react-dom/client";
 import { CommandDialog, type ReviewCommand } from "../../src/web/components/Controls";
 import { clearPaletteClientCache } from "../../src/web/data/palettes";

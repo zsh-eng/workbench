@@ -8,7 +8,7 @@ import {
   type LayoutTheme,
   type TextBlock,
 } from "@/lib/pagination-v2";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const FONT_CONFIG: FontConfig = {
   bodyFamily: '"Lora", serif',

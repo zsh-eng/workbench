@@ -86,9 +86,8 @@ const children = [
     Bun.spawn(
       [
         "bun",
-        "x",
-        "--no-install",
-        "vite",
+        "run",
+        ...(app === "spaced2" ? ["vite"] : ["vp", "dev"]),
         "--host",
         "localhost",
         "--port",

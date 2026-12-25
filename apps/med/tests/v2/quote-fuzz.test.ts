@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { encodeInlineQuote, splitInlineQuotes } from "@/v2/behaviors/reply-quote";
 
 test("quoted passages round-trip through the same format as a saved prompt", () => {

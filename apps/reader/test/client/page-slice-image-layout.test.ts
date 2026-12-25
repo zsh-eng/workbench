@@ -1,7 +1,7 @@
 import { PageSliceView } from "@/features/reader/PageSliceView";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 describe("PageSliceView image layout", () => {
   it("renders image slices using the slice height instead of filling the page", () => {

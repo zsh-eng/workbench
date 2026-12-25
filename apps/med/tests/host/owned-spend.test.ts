@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { SessionEvent } from "../../src/shared/agent-session";

@@ -1,5 +1,5 @@
 import { createVisualLineGroups } from "@/features/reader/debug/page-debug-dump";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 function rect(top: number, bottom: number, left = 24, right = 300): DOMRect {
   return {

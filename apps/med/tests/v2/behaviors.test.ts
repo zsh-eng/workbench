@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { Thread } from "@/shared/threads";
 import type { SessionSnapshot } from "@/web/data/session-store";
 import {

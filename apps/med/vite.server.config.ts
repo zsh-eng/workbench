@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig } from "vite-plus";
 import { readFile } from "node:fs/promises";
 import { alias } from "./tools/alias.ts";
 export default defineConfig({

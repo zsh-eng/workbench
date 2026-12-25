@@ -1,6 +1,6 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vite-plus/test";
 import { viewSettings } from "../../src/web/data/view-settings";
-import { page, userEvent } from "vitest/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 import { useEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { WorkerPoolContextProvider, useWorkerPool } from "@pierre/diffs/react";

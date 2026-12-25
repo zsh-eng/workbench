@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { parseUnifiedPatchToDiffFiles } from "@/v2/app/daemon-adapter";
 import { patchOfFiles } from "@/v2/behaviors/diff";
 import {

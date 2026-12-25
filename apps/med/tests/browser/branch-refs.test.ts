@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { branchRefOf, createFileIndex, decorateFileRefs } from "../../src/web/data/file-refs";
 
 const index = createFileIndex("/code/tide", [{ path: "src/tides.ts", kind: "file" }]);

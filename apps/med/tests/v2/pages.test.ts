@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { expandHomePath } from "@/v2/app/use-sources-page";
 import { gridSizeOf, groupsOf, panelColumns, panelFacts } from "@/v2/behaviors/dashboard-grid";
 import {

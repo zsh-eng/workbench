@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vite-plus/test";
 import { createDashboards, optionsOf, parseDashboard } from "../../src/host/dashboards";
 import type { LinkRequest } from "../../src/host/chart-sources";
 import type { LinkChart } from "../../src/shared/charts";

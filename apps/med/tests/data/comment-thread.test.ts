@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { lastSaid } from "../../src/shared/comment-thread";
 
 const claude = { agent: "claude" as const };

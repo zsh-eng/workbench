@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { FetchFileRemoteApi, files } from "@/lib/files";
 import { strToU8, zipSync, type Zippable } from "fflate";
 import { Blob as NodeBlob } from "node:buffer";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 // happy-dom cannot draw a cover; the import stores whatever this returns.
 vi.mock("@/lib/book-cover", async (importOriginal) => ({

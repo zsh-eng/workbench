@@ -1,4 +1,4 @@
-import { describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vite-plus/test";
 import { createFilePrefetch, pierreFile } from "../../src/web/data/file-prefetch";
 import type { BrowseApi } from "../../src/web/data/browse";
 import type { BrowseRead, BrowseSource } from "../../src/shared/browse";

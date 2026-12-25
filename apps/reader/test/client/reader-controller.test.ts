@@ -5,7 +5,7 @@ import {
 import type { ChromeInteractionMode } from "@/features/reader/hooks/use-input-behavior";
 import { act, createElement, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 interface HarnessProps {
   chromeInteractionMode: ChromeInteractionMode;

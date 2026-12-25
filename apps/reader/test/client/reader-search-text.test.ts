@@ -4,7 +4,7 @@ import {
   foldText,
 } from "@/features/reader/search/search-text";
 import { parseChapterHtmlWithCanonicalText } from "@/lib/pagination-v2";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 function chapter(html: string) {
   const { canonicalText } = parseChapterHtmlWithCanonicalText(html);

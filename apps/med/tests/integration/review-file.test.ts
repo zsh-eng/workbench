@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { readComments } from "../../src/shared/markdown-comments";
 import { cleanUp, clearAgentSession, fixture } from "./review-cli-fixture";
 

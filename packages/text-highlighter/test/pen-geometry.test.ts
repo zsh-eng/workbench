@@ -7,7 +7,7 @@ import {
   type PenHand,
   type StrokeLine,
 } from "../src/pen/geometry";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 const LINE: StrokeLine = { left: 100, top: 40, width: 300, height: 24 };
 const NIBS = ["chisel", "bullet", "fine"] as const;

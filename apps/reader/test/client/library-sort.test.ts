@@ -4,7 +4,7 @@ import {
 } from "@/lib/library-sort";
 import type { Book } from "@/lib/db";
 import { parseFileId } from "@/lib/files/file-id";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 function makeBook(id: string, dateAdded: number): Book {
   return {

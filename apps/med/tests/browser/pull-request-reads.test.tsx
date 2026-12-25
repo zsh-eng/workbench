@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vite-plus/test";
 import { createRoot, type Root } from "react-dom/client";
 import { act, useEffect } from "react";
 import type { LivePullRequest } from "../../src/shared/protocol";

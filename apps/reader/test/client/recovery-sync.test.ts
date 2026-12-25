@@ -7,7 +7,7 @@ import { db, addBook, getBook } from "@/lib/db";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 const auth = vi.hoisted(() => ({
   signedIn: true,
   sessionId: undefined as string | undefined,

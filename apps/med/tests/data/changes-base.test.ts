@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test } from "vite-plus/test";
 import { changesBase } from "../../src/shared/protocol";
 
 const repository = (checkedOut: string, defaultBranch?: string) => ({

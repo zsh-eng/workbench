@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test } from "vite-plus/test";
 import type { Thread } from "../../src/shared/threads";
 import { tabOrder, threadInput, workspaceThread } from "../../src/web/data/threads";
 import { findPattern } from "../../src/web/data/search-highlights";

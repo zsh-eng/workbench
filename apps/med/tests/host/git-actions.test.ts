@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, realpath, rm, writeFile, chmod } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, test } from "vite-plus/test";
 import { startHost, type RunningHost } from "../../src/host/server";
 import type { Comparison, ReviewResponse } from "../../src/shared/protocol";
 import type { PushRequest } from "../../src/shared/git-actions";
