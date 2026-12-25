@@ -1,6 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { act } from "react";
-import { click, render } from "../../../tests/dom";
+import { click, render, until } from "../../../tests/dom";
 import { imagePersistedDb } from "@/lib/images/db";
 import ImagePickerResponsive from "./image-picker-responsive";
 import ImagesRoute from "@/routes/ImagesRoute";
@@ -22,11 +21,6 @@ async function cleanup() {
   await imagePersistedDb.images.delete(imageUrl);
   await imagePersistedDb.imageBlobs.delete(imageUrl);
 }
-async function waitForImages() {
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  });
-}
 
 test("gallery has native named image buttons and releases thumbnail and preview URLs", async () => {
   await seed();
@@ -34,22 +28,23 @@ test("gallery has native named image buttons and releases thumbnail and preview 
   const revoke = spyOn(URL, "revokeObjectURL");
   const view = await render(<ImagesRoute />);
   try {
-    await waitForImages();
-    const button = view.container.querySelector<HTMLButtonElement>(
-      'button[aria-label="View image: Gallery test"]',
-    )!;
+    const selector = 'button[aria-label="View image: Gallery test"]';
+    await until(() => !!view.container.querySelector(selector));
+    const button = view.container.querySelector<HTMLButtonElement>(selector)!;
     expect(button.type).toBe("button");
     await click(button);
-    await waitForImages();
-    expect(document.querySelector("dialog img")?.getAttribute("src")).toStartWith("blob:");
+    await until(() => !!document.querySelector('dialog img[src^="blob:"]'));
     expect(create.mock.results.length).toBeGreaterThanOrEqual(2);
   } finally {
-    await view.unmount();
+    try {
+      await view.unmount();
+      expect(revoke.mock.calls.length).toBe(create.mock.results.length);
+    } finally {
+      create.mockRestore();
+      revoke.mockRestore();
+      await cleanup();
+    }
   }
-  expect(revoke.mock.calls.length).toBe(create.mock.results.length);
-  create.mockRestore();
-  revoke.mockRestore();
-  await cleanup();
 });
 
 test("recent-image clipboard failure keeps picker open for retry", async () => {
@@ -68,10 +63,9 @@ test("recent-image clipboard failure keeps picker open for retry", async () => {
     />,
   );
   try {
-    await waitForImages();
-    const button = document.querySelector<HTMLButtonElement>(
-      'button[aria-label="Copy image link: Gallery test"]',
-    )!;
+    const selector = 'button[aria-label="Copy image link: Gallery test"]';
+    await until(() => !!document.querySelector(selector));
+    const button = document.querySelector<HTMLButtonElement>(selector)!;
     expect(button.type).toBe("button");
     await click(button);
     expect(closes).toBe(0);
