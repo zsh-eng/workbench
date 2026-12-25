@@ -149,6 +149,34 @@ describe("a book's reading history", () => {
     expect(history.startedAt).toBe(book.now);
   });
 
+  it("keeps time from browsing but learns pace only from forward reading in this book", () => {
+    const browsing = [
+      session("reverse", at(8, 9), 10, [2, 100], [0, 0]),
+      session("stationary", at(9, 9), 6, [1, 0], [1, 0]),
+      session("scrub", at(9, 12), 1, [0, 0], [2, 100]),
+    ];
+    const history = (sessions: HistorySession[]) =>
+      buildReadingHistory({ ...book, marks: [], sessions });
+    const skim = history(browsing);
+    expect(skim.activeMs).toBe(17 * MINUTE);
+    expect(skim.visits[0]).toMatchObject({ fromPage: 1, toPage: 40 });
+    expect(timeLeftAtPace(skim)).toBeNull();
+    const shortReturn = {
+      ...session("return", at(9, 12) + 2 * MINUTE, 0, [2, 100], [2, 100]),
+      activeMs: 19_000,
+    };
+    const returned = history([...browsing, shortReturn]);
+    expect(returned.activeMs).toBe(17 * MINUTE + 19_000);
+    expect(timeLeftAtPace(returned)).toBeNull();
+    const dense = history([...browsing, session("read", at(10, 8), 38, [0, 0], [1, 45])]);
+    const quick = history([
+      { ...session("other", at(10, 9), 19, [0, 0], [1, 45]), bookId: "other" },
+    ]);
+    expect(timeLeftAtPace(quick)).toBe(20 * MINUTE);
+    expect(timeLeftAtPace(dense)).toBe(40 * MINUTE);
+    expect(dense.activeMs).toBe(55 * MINUTE);
+  });
+
   it("tells the time left at the pace so far", () => {
     // Nineteen pages in thirty-eight minutes; twenty pages are left.
     const history = buildReadingHistory({

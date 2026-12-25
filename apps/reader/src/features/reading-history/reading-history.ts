@@ -20,6 +20,8 @@ export interface HistoryVisit {
   /** 0 while the book's pages are not counted. */
   fromPage: number;
   toPage: number;
+  /** Time from the forward session alone, excluding attached short returns. */
+  paceMs: number;
   /** It began earlier in the book than the reading had reached. */
   wentBack: boolean;
   device?: string;
@@ -173,7 +175,12 @@ export function buildReadingHistory({
     chapterOf(chapter) + Math.min(99.99, Math.max(0, progress)) / 100;
 
   let reached = -1;
-  const visits = bookReadingVisits(sessions, now)
+  // Short returns add to daily time but their endpoints are not part of the
+  // retained session's page range. Keep its original duration for pace.
+  const visits = bookReadingVisits(
+    sessions.map((session) => ({ ...session, originalMs: session.activeMs })),
+    now,
+  )
     .sort((a, b) => a.startedAt - b.startedAt)
     .map((session): HistoryVisit => {
       const start = placeOf(session.startSpineIndex, session.startScrollProgress);
@@ -198,6 +205,7 @@ export function buildReadingHistory({
         toChapter: Math.min(last, Math.floor(to)),
         fromPage: page(from),
         toPage: page(to),
+        paceMs: end > start ? session.originalMs : 0,
         wentBack,
       };
     });
@@ -235,8 +243,10 @@ export function chapterAt(history: Pick<ReadingHistory, "chapters">, page: numbe
 }
 
 /**
- * The reading time left at the pace so far, or null when there is too
- * little to go by: no counted pages, or under ten pages read.
+ * Estimate from this book alone. A visit records its endpoints, so a jump
+ * inside a longer visit can still look like reading. Ignore obvious scrubs
+ * (under two seconds per page), stationary visits and backwards navigation.
+ * Keep every visit in the history and its active time in the daily totals.
  */
 export function timeLeftAtPace(history: ReadingHistory): number | null {
   if (!history.totalPages) return null;
@@ -244,8 +254,10 @@ export function timeLeftAtPace(history: ReadingHistory): number | null {
   let activeMs = 0;
   for (const visit of history.visits) {
     if (!visit.fromPage || !visit.toPage) continue;
-    pages += Math.max(0, visit.toPage - visit.fromPage);
-    activeMs += visit.activeMs;
+    const advanced = visit.toPage - visit.fromPage;
+    if (advanced <= 0 || visit.paceMs < advanced * 2_000) continue;
+    pages += advanced;
+    activeMs += visit.paceMs;
   }
   const left = history.totalPages - history.currentPage;
   if (pages < 10 || left <= 0) return null;

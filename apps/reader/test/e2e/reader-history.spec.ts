@@ -50,6 +50,22 @@ test.describe("on a phone", () => {
     await expect(card).toBeVisible();
   });
 
+  test("a long jump back records active time without teaching a reading pace", async ({
+    page,
+    localBook,
+  }) => {
+    await seedReadingHistory(page, localBook.id, [[2, 10, 30, [9, 95], [1, 0]]]);
+    await page.goto(`/reader/${localBook.id}`);
+    await waitForReaderReady(page);
+    await turnPastCover(page);
+    await page.touchscreen.tap(195, 422);
+    const tools = await openReaderTools(page);
+    await tools.getByRole("button", { name: "History", exact: true }).tap();
+    const history = await waitForSheet(page, "History");
+    await expect(history.getByText("30 min over 1 day.", { exact: true })).toBeVisible();
+    await expect(history.locator("[data-history-day]")).toContainText("p.");
+  });
+
   test("a book not read yet has no History card", async ({ page, localBook }) => {
     await page.goto(`/reader/${localBook.id}`);
     await waitForReaderReady(page);
