@@ -8,6 +8,7 @@ import {
   MAX_BATCH_IDS,
   parseBatchRequest,
 } from "@workbench/file-batch";
+import { fileUsage } from "./usage";
 import type { AppEnv, Namespace } from "./env";
 
 let hasher: ReturnType<typeof xxhash> | undefined;
@@ -127,35 +128,23 @@ export function createFileRoutes() {
         const refused = refuseArcticContent(mediaType, bytes);
         if (refused) return c.json({ error: refused }, 415);
       }
-      const prior = await c.env.DATABASE.prepare(
-        "SELECT * FROM file_storage WHERE user_id=? AND namespace=? AND id=?",
-      )
-        .bind(user, namespace, id)
-        .first<FileRow>();
       const key = `users/${encodeURIComponent(user)}/apps/${namespace}/${id}`;
       await c.env.FILES.put(key, bytes, {
         httpMetadata: { contentType: mediaType },
       });
-      await c.env.DATABASE.prepare(`INSERT INTO file_storage (user_id,namespace,id,r2_key,file_size,media_type,created_at) VALUES(?,?,?,?,?,?,?)
-      ON CONFLICT(user_id,namespace,id) DO UPDATE SET file_size=excluded.file_size,media_type=excluded.media_type,deleted_at=NULL`)
-        .bind(
-          user,
-          namespace,
-          id,
-          key,
-          bytes.byteLength,
-          mediaType,
-          prior?.created_at ?? Date.now(),
-        )
-        .run();
-      const row = await c.env.DATABASE.prepare(
-        "SELECT * FROM file_storage WHERE user_id=? AND namespace=? AND id=?",
-      )
-        .bind(user, namespace, id)
-        .first<FileRow>();
+      const db = c.env.DATABASE;
+      const [prior, , saved] = await db.batch<FileRow>([
+        db.prepare("SELECT deleted_at FROM file_storage WHERE user_id=? AND namespace=? AND id=?")
+          .bind(user, namespace, id),
+        fileUsage(c, id, bytes.byteLength),
+        db.prepare(`INSERT INTO file_storage (user_id,namespace,id,r2_key,file_size,media_type,created_at) VALUES(?,?,?,?,?,?,?)
+          ON CONFLICT(user_id,namespace,id) DO UPDATE SET file_size=excluded.file_size,media_type=excluded.media_type,deleted_at=NULL
+          RETURNING *`)
+          .bind(user, namespace, id, key, bytes.byteLength, mediaType, Date.now()),
+      ]);
       return c.json({
-        ...present(row!),
-        alreadyExists: prior?.deleted_at === null,
+        ...present(saved.results[0]!),
+        alreadyExists: prior.results[0]?.deleted_at === null,
       });
     },
   );
@@ -177,16 +166,14 @@ export function createFileRoutes() {
     return c.body(object.body);
   });
   app.delete("/:fileId", async (c) => {
-    const row = await c.env.DATABASE.prepare(
-      "UPDATE file_storage SET deleted_at=? WHERE user_id=? AND namespace=? AND id=? AND deleted_at IS NULL RETURNING r2_key",
-    )
-      .bind(
-        Date.now(),
-        c.get("user").id,
-        c.get("namespace"),
-        c.req.param("fileId"),
-      )
-      .first<{ r2_key: string }>();
+    const id = c.req.param("fileId");
+    const [, deleted] = await c.env.DATABASE.batch([
+      fileUsage(c, id, null),
+      c.env.DATABASE.prepare(
+        "UPDATE file_storage SET deleted_at=? WHERE user_id=? AND namespace=? AND id=? AND deleted_at IS NULL RETURNING r2_key",
+      ).bind(Date.now(), c.get("user").id, c.get("namespace"), id),
+    ]);
+    const row = deleted.results[0];
     if (!row) return c.json({ error: "File not found" }, 404);
     // Retain bytes for restore and to avoid racing an idempotent re-upload.
     return c.body(null, 204);

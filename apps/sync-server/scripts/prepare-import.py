@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import sqlite3
 
-TABLES = ['user', 'account', 'sync_streams', 'sync_records', 'file_storage']
+TABLES = ['user', 'account', 'sync_streams', 'sync_records', 'file_storage', 'sync_usage_daily']
 
 
 def checksum(path):
@@ -43,7 +43,8 @@ def prepare(rehearsal, output):
             path.write_text('\n'.join(chunk) + '\n')
             steps.append({'kind': 'sql', 'file': path.name, 'sha256': checksum(path)})
             chunk, size, part = [], 0, part + 1
-        for row in db.execute(f'SELECT * FROM "{table}" ORDER BY rowid'):
+        order = 'user_id,namespace,day' if table == 'sync_usage_daily' else 'rowid'
+        for row in db.execute(f'SELECT * FROM "{table}" ORDER BY {order}'):
             values = ','.join(db.execute('SELECT quote(?)', (value,)).fetchone()[0] for value in row)
             line = f'INSERT OR IGNORE INTO "{table}" ({",".join(row.keys())}) VALUES({values});'
             length = len(line.encode())

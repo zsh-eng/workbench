@@ -4,7 +4,7 @@
  */
 import type { SyncFailure } from "./status.js";
 import type { SyncPassObserver } from "./storage.js";
-import type { SyncPushChange, SyncRecord } from "./protocol.js";
+import { syncRecordBytes, type SyncPushChange, type SyncRecord } from "./protocol.js";
 
 /** Why a pass started, as the controller saw it. */
 export type SyncTrigger =
@@ -60,6 +60,27 @@ export interface SyncJournalCount {
   restore?: true;
 }
 
+/** What the device observed at commit. Lost replies are invisible here. */
+export interface SyncJournalUsage {
+  pulledRows: number;
+  pulledBytes: number;
+  pushedRows: number;
+  pushedBytes: number;
+  acceptedRows: number;
+  acceptedBytes: number;
+}
+
+function emptyUsage(): SyncJournalUsage {
+  return {
+    pulledRows: 0,
+    pulledBytes: 0,
+    pushedRows: 0,
+    pushedBytes: 0,
+    acceptedRows: 0,
+    acceptedBytes: 0,
+  };
+}
+
 export interface SyncJournalPass {
   type: "pass";
   id: string;
@@ -77,6 +98,8 @@ export interface SyncJournalPass {
   received: SyncJournalReceived[];
   sent: SyncJournalSent[];
   counts: SyncJournalCount[];
+  /** Absent when any part predates measurement. */
+  usage?: SyncJournalUsage;
 }
 
 /** Older passes of one local day, rolled up into counts. Lost edits keep their detail. */
@@ -91,6 +114,7 @@ export interface SyncJournalDay {
   failures: number;
   counts: SyncJournalCount[];
   lost: SyncJournalSent[];
+  usage?: SyncJournalUsage;
 }
 
 export type SyncJournalEntry = SyncJournalPass | SyncJournalDay;
@@ -267,7 +291,7 @@ export function createSyncJournal(options: SyncJournalOptions): SyncJournal {
         compactEntries(current, now(), limits, kindOf, dayOf),
       );
       writes = 0;
-      lastFailure ??= openFailure(entries);
+      lastFailure = openFailure(entries);
       if (read || snapshot.loaded) publish(sorted(entries));
     });
   }
@@ -291,6 +315,7 @@ export function createSyncJournal(options: SyncJournalOptions): SyncJournal {
     const received = new Map<string, SyncJournalReceived>();
     const sent = new Map<string, SyncJournalSent>();
     const counts: SyncJournalCount[] = [];
+    const usage = emptyUsage();
     let restore = false;
     /** Too many keys for one entry: the rest of the pass keeps counts. */
     let bulk = false;
@@ -330,6 +355,8 @@ export function createSyncJournal(options: SyncJournalOptions): SyncJournal {
         restore ||= restoring;
         const kept = new Set(keptLocal);
         for (const record of records) {
+          usage.pulledRows++;
+          usage.pulledBytes += syncRecordBytes(record);
           const item: SyncJournalReceived = {
             key: record.key,
             deviceId: record.deviceId,
@@ -349,7 +376,14 @@ export function createSyncJournal(options: SyncJournalOptions): SyncJournal {
       pushed({ sent: changes, results }) {
         if (ended) return;
         changes.forEach((change, index) => {
-          const winner = results[index]!.winner;
+          const { winner, accepted } = results[index]!;
+          const bytes = syncRecordBytes(change);
+          usage.pushedRows++;
+          usage.pushedBytes += bytes;
+          if (accepted) {
+            usage.acceptedRows++;
+            usage.acceptedBytes += bytes;
+          }
           const item: SyncJournalSent = {
             key: change.key,
             at: change.hlc.wallTimeMs,
@@ -396,10 +430,19 @@ export function createSyncJournal(options: SyncJournalOptions): SyncJournal {
             }
           : undefined;
       if (result.outcome === "synced" && lastFailure) {
-        // The streak is over: say when.
-        const recovered = lastFailure;
+        // Another tab may already have rolled this pass into a day.
+        // Updating a stale copy would count its committed batches twice.
+        const id = lastFailure.id;
         lastFailure = null;
-        await write({ ...recovered, recoveredAt: endedAt });
+        const entries = await store.compact((current) => {
+          const pass = current.find((entry) => entry.id === id);
+          const put =
+            pass?.type === "pass" && pass.recoveredAt === undefined
+              ? [{ ...pass, recoveredAt: endedAt }]
+              : [];
+          return { put, remove: [] };
+        });
+        if (snapshot.loaded) publish(sorted(entries));
       }
       if (!moved) {
         if (!failure) return;
@@ -430,6 +473,7 @@ export function createSyncJournal(options: SyncJournalOptions): SyncJournal {
         ...(restore ? { restore: true as const } : {}),
         received: [...received.values()],
         sent: [...sent.values()],
+        usage,
         counts,
       };
       if (failure) lastFailure = entry;
@@ -552,6 +596,17 @@ function rollUp(
   next.startedAt = Math.min(next.startedAt, entry.startedAt);
   next.endedAt = Math.max(next.endedAt, entry.endedAt);
   next.passes += entry.repeats ?? 1;
+  const prior = current ? current.usage : emptyUsage();
+  if (prior && entry.usage) {
+    next.usage = {
+      pulledRows: prior.pulledRows + entry.usage.pulledRows,
+      pulledBytes: prior.pulledBytes + entry.usage.pulledBytes,
+      pushedRows: prior.pushedRows + entry.usage.pushedRows,
+      pushedBytes: prior.pushedBytes + entry.usage.pushedBytes,
+      acceptedRows: prior.acceptedRows + entry.usage.acceptedRows,
+      acceptedBytes: prior.acceptedBytes + entry.usage.acceptedBytes,
+    };
+  } else delete next.usage;
   if (entry.outcome === "failed") next.failures += entry.repeats ?? 1;
   for (const item of entry.received)
     addCount(next.counts, {

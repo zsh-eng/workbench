@@ -186,6 +186,23 @@ describe("sync journal", () => {
       sent: [{ key: key("mine"), at: 7_000, deleted: false }],
     });
     expect((entries[0] as SyncJournalPass).sent[0]!.lost).toBeUndefined();
+    const bytes = (text: string) => new TextEncoder().encode(text).byteLength;
+    const pushed = bytes(
+      key("mine") + encodeSyncValue({ id: "mine", title: "secret title", isDeleted: false }),
+    );
+    expect(entries[0]?.usage).toEqual({
+      pulledRows: 2,
+      pulledBytes: bytes(
+        key("read") +
+          encodeSyncValue({ id: "read", title: "From the phone", isDeleted: false }) +
+          key("gone") +
+          encodeSyncValue({ id: "gone", title: "Removed on the phone", isDeleted: true }),
+      ),
+      pushedRows: 1,
+      pushedBytes: pushed,
+      acceptedRows: 1,
+      acceptedBytes: pushed,
+    });
     const stored = JSON.stringify(await laptop.raw.table("_sync_journal").toArray());
     expect(stored).not.toContain("secret title");
     expect(stored).not.toContain("From the phone");
@@ -244,6 +261,7 @@ describe("sync journal", () => {
     expect((await laptop.controller.syncNow()).outcome).toBe("failed");
     await laptop.controller.syncNow();
     const last = passes(await entriesOf(laptop.journal)).at(-1)!;
+    expect(last.usage).toMatchObject({ pushedRows: 1, acceptedRows: 0, acceptedBytes: 0 });
     expect(last.sent).toEqual([{ key: key("late"), at: 40_000, deleted: false }]);
   });
 
@@ -382,6 +400,36 @@ describe("sync journal", () => {
     ]);
   });
 
+  it("does not count a partial push again when another tab compacted it before recovery", async () => {
+    const store = createMemorySyncJournalStore();
+    const first = createSyncJournal({ store });
+    const second = createSyncJournal({ store, limits: { maxEntries: 0 } });
+    const pass = first.begin("manual");
+    const change = {
+      key: key("A"),
+      value: "書",
+      hlc: { wallTimeMs: 1, counter: 0 },
+      isDeleted: false,
+      schemaVersion: 1,
+    };
+    pass.pushed({
+      sent: [change],
+      results: [{ accepted: true, winner: { ...change, deviceId: "one", serverSeq: 1 } }],
+    });
+    pass.end({
+      outcome: "failed",
+      failure: classifySyncFailure(new SyncNetworkError("next batch failed"))!,
+    });
+    await first.flush();
+    await second.refresh();
+    first.begin("retry").end({ outcome: "synced" });
+    await first.flush();
+    await second.refresh();
+    expect(store.entries()).toMatchObject([
+      { type: "day", passes: 1, usage: { acceptedRows: 1, acceptedBytes: key("A").length + 3 } },
+    ]);
+  });
+
   it("never throws into a sync: a journal error goes to onError", async () => {
     const errors: unknown[] = [];
     const journal = createSyncJournal({
@@ -461,7 +509,13 @@ describe("sync journal", () => {
     await journal.refresh();
 
     const entries = store.entries();
-    expect(entries.filter((entry) => entry.type === "day")).toHaveLength(1);
+    const days = entries.filter((entry) => entry.type === "day");
+    expect(days).toHaveLength(1);
+    expect(days[0]?.usage).toMatchObject({
+      pushedRows: 2,
+      acceptedRows: 2,
+      pushedBytes: key("one").length + key("two").length + 4,
+    });
     const history = summarizeSyncHistory(entries, { now: clock });
     expect(history.groups.map((group) => group.direction)).toContain("restored");
   });

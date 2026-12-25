@@ -40,10 +40,13 @@ def main():
     target.executescript('BEGIN;\n' + (output / 'target.sql').read_text() + '\nCOMMIT;')
     source = sqlite3.connect(f'file:{Path(plan["rehearsal"]) / "shared.sqlite"}?mode=ro', uri=True)
     counts = {}
-    for table in ['user', 'account', 'sync_streams', 'sync_records', 'file_storage', 'session', 'verification', 'client_devices']:
+    for table in ['user', 'account', 'sync_streams', 'sync_records', 'file_storage', 'sync_usage_daily', 'session', 'verification', 'client_devices']:
         columns = ','.join('"' + row[1] + '"' for row in source.execute(f'PRAGMA table_info("{table}")'))
+        if not columns:
+            raise SystemExit('Regenerate the rehearsal with current migrations: ' + table)
         # Same explicit sequences and insertion order are part of the prepared import.
-        query = f'SELECT {columns} FROM "{table}" ORDER BY rowid'
+        order = 'user_id,namespace,day' if table == 'sync_usage_daily' else 'rowid'
+        query = f'SELECT {columns} FROM "{table}" ORDER BY {order}'
         expected, actual = source.execute(query).fetchall(), target.execute(query).fetchall()
         if expected != actual:
             raise SystemExit('Target table differs: ' + table)

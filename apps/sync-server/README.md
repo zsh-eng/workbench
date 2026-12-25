@@ -75,6 +75,59 @@ Spaced's existing explicit sign-out action clears that browser's Spaced data.
 Other tabs lose server access after the shared session is revoked. An account
 change during sync fails the scope check instead of adopting the old library.
 
+## Sync usage
+
+`GET /api/usage?days=30` returns the signed-in account's current `storage`,
+per-namespace storage and `daily` activity, and `measuredAt` in Unix milliseconds.
+Use a browser session. The window includes today and accepts 1 through 90 UTC
+days. Inactive days and unused namespaces are omitted. A shorter window never
+changes current storage. The endpoint reads only this user's aggregate rows.
+
+| Field | What counts |
+| --- | --- |
+| `liveRows`, `recordBytes` | One current live record per scoped key and the UTF-8 bytes of its key and value |
+| `liveFiles`, `fileBytes` | Active catalogue entries and their bytes, once per scoped file ID |
+| `tombstones`, `retainedBytes` | Deleted record count and estimated bytes of deleted files in the catalogue |
+| `rowsWritten`, `bytesWritten` | Accepted record versions including deletes, with their key and value bytes |
+| `uploads`, `uploadedBytes`, `fileDeletes` | Committed file uploads including repeated PUTs, their input bytes and successful deletes |
+
+For a storage limit, use `recordBytes + fileBytes` and `liveRows`. For a daily
+write limit, use that day's activity. An edit can write 1 KiB and shrink
+storage by 2 KiB. A lost push response followed by a retry counts once.
+R2 writes precede the catalogue transaction. Missing objects and orphaned
+uploads require a separate bucket audit. These counters exclude protocol
+overhead, download traffic, indexes and internal writes.
+
+[Record accounting](src/usage.ts) joins the batch's unique keys to the old
+winners by index. It uses the same version comparison as the upsert. A
+[D1 batch](https://developers.cloudflare.com/d1/worker-api/d1-database/#batch)
+commits the signed storage deltas and activity with the data. There is at
+most one aggregate write per push, in the existing round trip. File changes
+also use one batch. Keep every daily delta when calculating current storage.
+Do not expire old buckets without first folding them into the opening balance.
+
+The [local D1 fixture](test/usage.test.ts) traces just the push batch. For
+500 new 1 KiB values, the meter read 500 rows and wrote one. On replay it
+read 1,000 and wrote none. The upsert returned 8,891 JSON bytes of keys.
+The lookup returned 615,391 bytes of full rows. Previously both returned
+full rows for a complete win. Check physical costs separately with
+[D1 metadata](https://developers.cloudflare.com/d1/worker-api/return-object/).
+The trace excludes authentication and device updates.
+
+### Rollout and reconciliation
+
+1. Apply [0005](migrations/0005_usage.sql) before the metered Worker. It scans
+   existing records and files once to set the opening balances. Historical
+   write volume is unknown. Rebuild any pending import plan with this schema.
+2. After old writers drain, check `SELECT count(*) FROM sync_usage_drift`.
+   This full scan belongs off the request path. Repeat after bulk imports
+   or restores. Investigate any nonzero result. The
+   [repair statement](scripts/reconcile-usage.sql) replaces only incorrect
+   opening balances and preserves daily activity. Run the check again.
+3. Treat the first day as partial. Keep limits off until the counts reconcile,
+   upload reservations exist and clients can handle a blocked write.
+   See [storage and limits](../../packages/local-sync/docs/PRODUCT.md#storage-and-limits).
+
 ## Checks and deployment
 
 ```sh

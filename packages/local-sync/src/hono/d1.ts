@@ -32,6 +32,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS sync_records_user_key_unique ON sync_records (
 CREATE INDEX IF NOT EXISTS sync_records_user_seq_idx ON sync_records (user_id, server_seq);
 `;
 
+/** Reuse this predicate when measuring the winners before the upsert. */
+export const SYNC_NEWER_SQL = `
+  (excluded.hlc_wall_time_ms, excluded.hlc_counter, excluded.device_id)
+    > (sync_records.hlc_wall_time_ms, sync_records.hlc_counter, sync_records.device_id)
+`;
+
 /** Both adapters share conflict and pagination rules; v2 keeps its existing schema. */
 function syncQueries(namespaced: boolean) {
   /**
@@ -70,24 +76,13 @@ function syncQueries(namespaced: boolean) {
     hlc_counter = excluded.hlc_counter,
     device_id = excluded.device_id,
     is_deleted = excluded.is_deleted
-  WHERE
-    excluded.hlc_wall_time_ms > sync_records.hlc_wall_time_ms
-    OR (
-      excluded.hlc_wall_time_ms = sync_records.hlc_wall_time_ms
-      AND excluded.hlc_counter > sync_records.hlc_counter
-    )
-    OR (
-      excluded.hlc_wall_time_ms = sync_records.hlc_wall_time_ms
-      AND excluded.hlc_counter = sync_records.hlc_counter
-      AND excluded.device_id > sync_records.device_id
-    )
-  RETURNING *
+  WHERE ${SYNC_NEWER_SQL}
+  RETURNING key
 `;
 
   const READ_SYNC_V2_BATCH_WINNERS_SQL = `
   WITH requested(key) AS (
-    SELECT json_extract(candidate.value, '$.key')
-    FROM json_each(?) AS candidate
+    SELECT value FROM json_each(?)
   )
   SELECT stored.*
   FROM requested
@@ -196,6 +191,7 @@ export async function pushSyncV2(
   deviceId: string,
   changes: readonly SyncPushChange[],
   namespace?: string,
+  beforePush?: SyncD1Statement,
 ): Promise<SyncPushResponse> {
   if (changes.length === 0) {
     return { results: [] };
@@ -206,10 +202,16 @@ export async function pushSyncV2(
   );
   const scope = namespace === undefined ? [userId] : [userId, namespace];
   const encodedChanges = JSON.stringify(changes);
-  const [acceptedResult, winnersResult] = await database.batch<StoredSyncV2Record>([
+  // Only the final query needs the full values. Keep large payloads out
+  // of both the second JSON bind and the upsert's RETURNING result.
+  const keys = JSON.stringify(changes.map((change) => change.key));
+  const batch = await database.batch<StoredSyncV2Record>([
+    ...(beforePush ? [beforePush] : []),
     database.prepare(APPLY_SYNC_V2_BATCH_SQL).bind(...scope, deviceId, encodedChanges),
-    database.prepare(READ_SYNC_V2_BATCH_WINNERS_SQL).bind(encodedChanges, ...scope),
+    database.prepare(READ_SYNC_V2_BATCH_WINNERS_SQL).bind(keys, ...scope),
   ]);
+  const acceptedResult = batch.at(-2);
+  const winnersResult = batch.at(-1);
 
   if (acceptedResult === undefined || winnersResult === undefined) {
     throw new Error("D1 returned an incomplete sync push result");

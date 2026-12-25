@@ -11,8 +11,15 @@ import {
   syncPushBodySchema as syncV2PushBodySchema,
   syncPullQuerySchema as syncV2PullQuerySchema,
 } from "../protocol.js";
-import { pushSyncV2, readSyncV2Head, pullSyncV2, type SyncD1Database } from "./d1.js";
+import {
+  pushSyncV2,
+  readSyncV2Head,
+  pullSyncV2,
+  type SyncD1Database,
+  type SyncD1Statement,
+} from "./d1.js";
 export {
+  SYNC_NEWER_SQL,
   SYNC_D1_SCHEMA_SQL,
   NAMESPACED_SYNC_D1_SCHEMA_SQL,
   type SyncD1Database,
@@ -28,6 +35,12 @@ export interface SyncHonoOptions<E extends Env> {
     namespace?: string;
     deviceId: string | undefined;
   };
+  /** Run in the same transaction, against the old winners of a validated nonempty push. */
+  beforePush?(
+    context: Context<E>,
+    changes: SyncPushBody["changes"],
+    deviceId: string,
+  ): SyncD1Statement;
   getDatabase(context: Context<E>): SyncD1Database;
   now?: () => number;
 }
@@ -63,6 +76,7 @@ export function createSyncHonoRoutes<E extends Env>(options: SyncHonoOptions<E>)
             deviceIdResult.data,
             changes,
             identity.namespace,
+            changes.length ? options.beforePush?.(c, changes, deviceIdResult.data) : undefined,
           ),
         );
       },

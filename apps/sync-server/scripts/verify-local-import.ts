@@ -28,12 +28,14 @@ try {
     "sync_streams",
     "sync_records",
     "file_storage",
+    "sync_usage_daily",
     "session",
     "verification",
     "client_devices",
   ]) {
+    const order = table === "sync_usage_daily" ? "user_id,namespace,day" : "rowid";
     const expected = source
-      .query(`SELECT * FROM "${table}" ORDER BY rowid`)
+      .query(`SELECT * FROM "${table}" ORDER BY ${order}`)
       .all() as Record<string, unknown>[];
     const columns = expected.length ? Object.keys(expected[0]).sort() : [];
     const total = await proxy.env.DATABASE.prepare(
@@ -43,7 +45,7 @@ try {
       throw new Error(`${table}: row count differs`);
     for (let offset = 0; offset < expected.length; offset += 1000) {
       const result = await proxy.env.DATABASE.prepare(
-        `SELECT * FROM "${table}" ORDER BY rowid LIMIT 1000 OFFSET ?`,
+        `SELECT * FROM "${table}" ORDER BY ${order} LIMIT 1000 OFFSET ?`,
       )
         .bind(offset)
         .all();

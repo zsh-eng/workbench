@@ -20,6 +20,15 @@ uses the same record key in three libraries and checks recovery after a lost
 session, an account switch and IndexedDB eviction. Guest copy, explicit local
 removal, export and the usage limits below remain proposals.
 
+The [service usage endpoint](../../../apps/sync-server/README.md#sync-usage)
+measures account storage and daily writes without enforcing limits. Clients
+that use the [journal](../src/journal.ts) also record logical rows and bytes
+for committed pulls, reconciled pushes and acknowledged wins. Reader uses
+this journal. Its local-day totals can miss a lost reply and omit repeated
+priority records filtered before commit. Older entries lack byte counts.
+Use server totals for limits. Device storage estimates, physical transfer
+bytes and plan enforcement remain separate work.
+
 ## Baseline evidence
 
 - **Reader** keys the [library](../../../apps/reader/src/lib/sync-v2/db.ts#L39)

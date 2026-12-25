@@ -355,3 +355,8 @@ export function compareSyncVersions(
 function utf8ByteLength(value: string): number {
   return textEncoder.encode(value).byteLength;
 }
+
+/** Logical storage for one sync row, excluding indexes and protocol metadata. */
+export function syncRecordBytes(record: Pick<SyncPushChange, "key" | "value">): number {
+  return utf8ByteLength(record.key) + utf8ByteLength(record.value);
+}

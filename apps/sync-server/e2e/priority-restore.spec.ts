@@ -1,3 +1,4 @@
+/// <reference types="bun-types" />
 import { test, expect, type BrowserContext, type Page } from "@playwright/test";
 
 // SHARED_APPS=reader SHARED_API_PORT=… SHARED_APP_PORT=… move the stack.
@@ -143,6 +144,31 @@ test("a new device shows the books from the priority pull, and a delete in the f
     };
   });
   expect(counts).toEqual({ highlights: HIGHLIGHTS, liveBooks: 2 });
+  const accountUsage = await page.evaluate(async (url) => {
+    const response = await fetch(url, { credentials: "include" });
+    return response.json() as Promise<{
+      storage: { recordBytes: number };
+      namespaces: { daily: { rowsWritten: number }[] }[];
+    }>;
+  }, api + "/api/usage");
+  expect(accountUsage.storage).toMatchObject({ liveRows: HIGHLIGHTS + 2, tombstones: 1 });
+  expect(
+    accountUsage.namespaces[0].daily.reduce(
+      (n, day) => n + day.rowsWritten,
+      0,
+    ),
+  ).toBe(HIGHLIGHTS + 4);
+  const localUsage = await page.evaluate(async () => {
+    const path = "/src/lib/sync-v2/journal.ts";
+    const { syncJournal } = await import(path);
+    await syncJournal.refresh();
+    return syncJournal.getSnapshot().entries.find((pass: { restore?: boolean }) => pass.restore)
+      ?.usage;
+  });
+  // The priority rows appear in the full download too. Only the newer
+  // tombstone is observed a second time after de-duplication.
+  expect(localUsage).toMatchObject({ pulledRows: HIGHLIGHTS + 4, acceptedRows: 0 });
+  expect(localUsage.pulledBytes).toBeGreaterThan(accountUsage.storage.recordBytes);
   // One priority pull, before any full pull (a later sync pulls only changes).
   expect(pulls[0]).toBe("priority");
   expect(pulls.filter((pull) => pull === "priority")).toHaveLength(1);

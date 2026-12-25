@@ -15,6 +15,7 @@ import {
 } from "./cli-auth";
 import { cliLinkPushProblem } from "./cli-links";
 import { cliSpacedWriteProblem } from "./cli-spaced";
+import { accountUsage, recordUsage } from "./usage";
 import { createFileRoutes } from "./files";
 import { loginPage } from "./login";
 import { nativeAuth } from "./native-auth";
@@ -108,6 +109,7 @@ app.get("/api/me", requireUser, (c) =>
     expiresAt: c.get("session").expiresAt,
   }),
 );
+app.get("/api/usage", requireUser, accountUsage);
 app.get("/api/namespaces", requireUser, c => c.json({ namespaces: NAMESPACES }));
 // CLI watchers receive the full hint for all of their namespaces.
 app.get("/api/events", requireUser, (c) => {
@@ -278,6 +280,7 @@ app.route(
       namespace: c.get("namespace"),
       deviceId: c.req.header("X-Device-ID"),
     }),
+    beforePush: recordUsage,
     getDatabase: (c) => c.env.DATABASE,
   }),
 );
