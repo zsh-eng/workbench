@@ -29,8 +29,20 @@ const profile: Profile = {
   owner: { kind: "account", id: "a" },
 };
 const other: Profile = { ...profile, owner: { kind: "account", id: "b" } };
+type Hold = {
+  start: number;
+  locked: number;
+  wait: number;
+  at: number;
+  io: number;
+  flush: number;
+  handles: number;
+};
+type Timing = Hold & { end: number; holds: Hold[] };
 declare global {
   interface Window {
+    lastEditTiming?: Timing;
+    builderHolds?: Hold[];
     db: Database;
     run: ReturnType<typeof bind>;
     closeWorker(): void;
@@ -40,15 +52,17 @@ declare global {
   }
 }
 
-test.beforeEach(async ({ context }) => {
+const maintenanceTest =
+  "foreground writes during incremental maintenance survive reopen";
+test.beforeEach(async ({ context }, info) => {
   profile.app = other.app = "library-" + crypto.randomUUID();
   const bundle = (name: string) =>
     execFileSync(
       "bun",
       [
         "build",
-        name === "calibration"
-          ? "e2e/opfs-calibration.ts"
+        name === "calibration" || name === "trace"
+          ? "e2e/opfs-" + name + ".ts"
           : "../../packages/local-sync/src/opfs/" + name + ".ts",
         "--target=browser",
         "--format=esm",
@@ -61,7 +75,9 @@ test.beforeEach(async ({ context }) => {
     "/worker.js": bundle("worker") + "\n",
     "/calibration.js": bundle("calibration"),
     "/entry.js":
-      'import { installWorker } from "./worker.js"; installWorker(self);',
+      process.env.OPFS_TRACE && info.title === maintenanceTest
+        ? bundle("trace")
+        : 'import { installWorker } from "./worker.js"; installWorker(self);',
   };
   await context.route(origin + "/**", (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -98,9 +114,12 @@ async function open(page: Page, create = false) {
       const url = "/index.js";
       const { connect, bind } = await import(url);
       window.hints = [];
-      const { db, close } = connect(
-        new Worker("/entry.js", { type: "module" }),
-        (event: unknown) => window.hints.push(event),
+      const worker = new Worker("/entry.js", { type: "module" });
+      worker.addEventListener("message", ({ data }) => {
+        if (data.trace) window.lastEditTiming = data.trace;
+      });
+      const { db, close } = connect(worker, (event: unknown) =>
+        window.hints.push(event),
       );
       window.db = db;
       window.closeWorker = close;
@@ -461,16 +480,17 @@ for (const model of ["reader", "spaced"] as const) {
   });
 }
 
-test("foreground writes during incremental maintenance survive reopen", async ({
-  page,
-  browserName,
-}) => {
+test(maintenanceTest, async ({ page, browserName }) => {
   test.setTimeout(300_000);
   await open(page, true);
+  const finishTrace =
+    process.env.OPFS_TRACE && browserName === "chromium"
+      ? await traceGC(page)
+      : undefined;
   const result = await page.evaluate(
-    async (total) => {
+    async ({ total, reopen }) => {
       const url = "/index.js";
-      const { compact } = (await import(
+      const { compact, connect, bind } = (await import(
         url
       )) as typeof import("@zsh-eng/local-sync/opfs");
       for (let i = 0; i < total; i += 500) {
@@ -488,24 +508,76 @@ test("foreground writes during incremental maintenance survive reopen", async ({
       let version = 0;
       const samples = [];
       for (const phase of ["log", "indexed"]) {
+        let reopenMs: number | undefined;
+        if (reopen && phase === "indexed") {
+          // Controlled handoff. The last edit has settled. Include the
+          // cost of opening the replacement separately from the edits.
+          const before = performance.now();
+          window.closeWorker();
+          const worker = new Worker("/entry.js", { type: "module" });
+          worker.addEventListener("message", ({ data }) => {
+            if (data.trace) window.lastEditTiming = data.trace;
+          });
+          const { db, close } = connect(worker);
+          window.closeWorker = close;
+          window.db = db;
+          window.run = bind(db, window.stream);
+          const [change] = await window.run({ op: "pending" });
+          if (change?.value !== String(version))
+            throw Error("Pending edit lost on handoff");
+          reopenMs = performance.now() - before;
+        }
         let done = false;
-        const start = performance.now();
-        const job = compact(
-          () => new Worker("/entry.js", { type: "module" }),
-          window.stream,
-        ).finally(() => {
+        const staging = reopen && phase === "log";
+        if (staging)
+          await window.run({
+            op: "edit",
+            now: total,
+            edits: [{ key: "position", value: String(++version) }],
+          });
+        const start = performance.mark("opfs-" + phase).startTime;
+        const job = compact(() => {
+          const worker = new Worker("/entry.js", { type: "module" });
+          worker.addEventListener("message", ({ data }) => {
+            window.builderHolds = data.trace?.holds;
+          });
+          return worker;
+        }, window.stream).finally(() => {
           done = true;
         });
         const latencies: number[] = [];
+        const timings: (Hold & {
+          elapsed: number;
+          dispatch: number;
+          reply: number;
+          ms: number;
+        })[] = [];
         try {
-          while (!done) {
+          while (!done && !staging) {
             const t = performance.now();
             await window.run({
               op: "edit",
               now: total,
               edits: [{ key: "position", value: String(++version) }],
             });
-            latencies.push(performance.now() - t);
+            const end = performance.now();
+            latencies.push(end - t);
+            if (window.lastEditTiming) {
+              const {
+                start: entered,
+                end: left,
+                holds: _,
+                ...parts
+              } = window.lastEditTiming;
+              timings.push({
+                ...parts,
+                start: entered,
+                elapsed: t - start,
+                dispatch: entered - (performance.timeOrigin + t),
+                reply: performance.timeOrigin + end - left,
+                ms: end - t,
+              });
+            }
             await new Promise((resolve) => setTimeout(resolve, 5));
           }
         } finally {
@@ -513,19 +585,42 @@ test("foreground writes during incremental maintenance survive reopen", async ({
           latencies.sort((a, b) => a - b);
           samples.push({
             phase,
+            reopenMs,
+            staging,
             ...report,
             elapsed: performance.now() - start,
             count: latencies.length,
             p50: latencies[Math.floor(latencies.length * 0.5)],
             p99: latencies[Math.floor(latencies.length * 0.99)],
             worst: latencies.at(-1),
+            slow: timings.length
+              ? timings
+                  .sort((a, b) => b.ms - a.ms)
+                  .slice(0, 10)
+                  .map(({ start: entered, ...sample }) => ({
+                    ...sample,
+                    builder: window.builderHolds
+                      ?.filter(
+                        (h) =>
+                          h.start < entered + sample.wait &&
+                          h.start + h.locked > entered,
+                      )
+                      .map(({ start, ...h }) => ({
+                        ...h,
+                        relative: start - entered,
+                      })),
+                  }))
+              : undefined,
           });
         }
       }
       window.closeWorker();
       return { total, version, samples };
     },
-    process.env.OPFS_MAINTENANCE ? 1_000_000 : 15_000,
+    {
+      total: process.env.OPFS_MAINTENANCE ? 1_000_000 : 15_000,
+      reopen: !!process.env.OPFS_REOPEN,
+    },
   );
   await open(page);
   expect(await stats(page)).toMatchObject({
@@ -535,7 +630,78 @@ test("foreground writes during incremental maintenance survive reopen", async ({
   expect(
     await page.evaluate(() => window.run({ op: "pending" })),
   ).toMatchObject([{ key: "position", value: String(result.version) }]);
+  if (finishTrace)
+    console.log("WORKERS " + JSON.stringify(await finishTrace()));
   console.log("MAINTENANCE " + JSON.stringify({ browserName, ...result }));
-  for (const sample of result.samples)
-    expect(sample.tailFrames).toBeGreaterThan(0);
+  for (const sample of result.samples) {
+    if (sample.staging) expect(sample.count).toBe(0);
+    else expect(sample.tailFrames).toBeGreaterThan(0);
+  }
 });
+
+// Keep long V8 events on the test workers only. Align to page marks
+// using the trace clock. No URLs, application keys or row values.
+async function traceGC(page: Page) {
+  const session = await page.context().newCDPSession(page);
+  type Event = {
+    name: string;
+    ts: number;
+    dur: number;
+    pid: number;
+    tid: number;
+  };
+  const events: Event[] = [];
+  const names = new Map<string, string>();
+  const id = (e: Event) => e.pid + "-" + e.tid;
+  session.on("Tracing.dataCollected", ({ value }) => {
+    for (const raw of value) {
+      // CDP types describe an open string dictionary. Trace clocks
+      // and process identifiers arrive as numbers.
+      const e: Event = {
+        name: raw.name!,
+        ts: Number(raw.ts),
+        dur: Number(raw.dur),
+        pid: Number(raw.pid),
+        tid: Number(raw.tid),
+      };
+      if (e.name === "opfs-edit" || e.name === "opfs-build")
+        names.set(id(e), e.name);
+      if (e.name === "opfs-log" || e.name === "opfs-indexed" || e.dur >= 5000)
+        events.push(e);
+    }
+  });
+  await session.send("Tracing.start", {
+    categories: "blink.user_timing,v8",
+    transferMode: "ReportEvents",
+  });
+  return async () => {
+    const done = new Promise<void>((resolve) =>
+      session.once("Tracing.tracingComplete", () => resolve()),
+    );
+    await session.send("Tracing.end");
+    await done;
+    await session.detach();
+    const marks = events
+      .filter((e) => e.name === "opfs-log" || e.name === "opfs-indexed")
+      .sort((a, b) => a.ts - b.ts);
+    if (marks.length !== 2 || new Set(names.values()).size !== 2)
+      throw Error("Missing clock marks");
+    return events
+      .filter(
+        (e) =>
+          names.has(id(e)) &&
+          e.ts >= marks[0]!.ts &&
+          /GC|CollectGarbage|Scavenge|MarkCompact/.test(e.name),
+      )
+      .map((e) => {
+        const mark = e.ts >= marks[1]!.ts ? marks[1]! : marks[0]!;
+        return {
+          worker: names.get(id(e)),
+          phase: mark.name.slice(5),
+          event: e.name,
+          start: (e.ts - mark.ts) / 1000,
+          ms: e.dur / 1000,
+        };
+      });
+  };
+}

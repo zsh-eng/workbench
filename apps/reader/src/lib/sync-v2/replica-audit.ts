@@ -19,6 +19,21 @@ function canonical(row: unknown) {
   );
 }
 
+export async function assertIdleReader() {
+  const [edits, drafts, uploads] = await legacy.transaction(
+    "r",
+    [legacy._sync_outbox, legacy.noteDrafts, legacy.fileUploadOperations],
+    () =>
+      Promise.all([
+        legacy._sync_outbox.count(),
+        legacy.noteDrafts.count(),
+        legacy.fileUploadOperations.count(),
+      ]),
+  );
+  if (edits || drafts || uploads)
+    throw Error("Pending edits, drafts or uploads");
+}
+
 async function fence(library: Library) {
   const state = readSyncClientState();
   const scope = library.scope;
@@ -37,18 +52,8 @@ async function fence(library: Library) {
     state.pullCursor !== replica.cursor
   )
     throw Error("Reader replicas must finish the same pull first");
-  const [edits, drafts, uploads] = await legacy.transaction(
-    "r",
-    [legacy._sync_outbox, legacy.noteDrafts, legacy.fileUploadOperations],
-    () =>
-      Promise.all([
-        legacy._sync_outbox.count(),
-        legacy.noteDrafts.count(),
-        legacy.fileUploadOperations.count(),
-      ]),
-  );
-  if (edits || drafts || uploads || replica.pending)
-    throw Error("Pending edits, drafts or uploads");
+  await assertIdleReader();
+  if (replica.pending) throw Error("Pending edits, drafts or uploads");
   return JSON.stringify([
     state,
     replica.deviceId,

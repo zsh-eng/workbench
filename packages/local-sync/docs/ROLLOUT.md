@@ -4,6 +4,9 @@
 Reader rehearsals. Keep the deployed apps on IndexedDB. Keep SQLite as the
 `wb` mirror. No automatic migration, dual writes or background rebuilds.
 
+The [local Reader pilot and latency investigation](PILOT.md) exercise
+a controlled switch for ratings, including a cold restart and rollback.
+
 ## One session per verified library
 
 The [Reader binding](../../../apps/reader/src/lib/sync-v2/replica.ts)
@@ -162,7 +165,7 @@ the host workload. The first run included a fresh simulator session.
 - Test on physical iPhones under memory and storage pressure. Measure peak
   heap on first build, background suspension, eviction, quota exhaustion
   and interruption during flush. Verify recovery with files and drafts.
-- Implement the writer handoff above, version upgrades, per-account recovery
+- Extend the local writer handoff to installed versions. Add upgrades, per-account recovery
   and a user-visible way to handle unsynced work. Keep guest adoption explicit.
   Exercise old and new installed builds at once.
 - Keep Reader files, drafts, uploads and secondary queries on their existing

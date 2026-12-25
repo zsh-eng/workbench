@@ -306,3 +306,140 @@ test("Reader restores into OPFS, reopens an offline edit and returns to the Inde
   );
   expect(audit).toEqual({ checked: 603, blocked: true });
 });
+
+test("Reader controlled handoff fences tabs, resumes an interrupted return and preserves offline ratings", async ({
+  context,
+  page,
+}) => {
+  await seed(context);
+  await page.goto(app);
+  await expect(bookLink(page, "Alder")).toBeVisible({ timeout: 30000 });
+  await expect
+    .poll(async () => (await syncState(page))?.bootstrapped)
+    .toBe(true);
+
+  // A separate maintenance document gets the real app origin and services,
+  // without mounting another copy of the original client.
+  const admin = await context.newPage();
+  await admin.setViewportSize({ width: 390, height: 844 });
+  await admin.goto(app + "/debug/replica");
+  await expect(
+    admin.getByRole("heading", { name: "Reader migration console" }),
+  ).toBeVisible();
+  const path = "/src/lib/sync-v2/pilot.ts";
+  expect(await admin.evaluate(() => "readerPilot" in window)).toBe(true);
+  const id = "priority-book-0";
+  const start = () =>
+    admin.evaluate(async (path) => (await import(path)).beginPilot(), path);
+  const status = () =>
+    admin.evaluate(async (path) => (await import(path)).pilotStatus(), path);
+  await expect(start()).rejects.toThrow("Close other Reader tabs");
+  await page.close();
+
+  const draft = async (add: boolean) =>
+    admin.evaluate(async (add) => {
+      const module = "/src/lib/sync-v2/db.ts";
+      const db = (await import(module)).syncV2SyncDb;
+      if (add)
+        await db.noteDrafts.put({
+          id: "pilot-draft",
+          bookId: "priority-book-0",
+          text: "unsaved",
+        });
+      else await db.noteDrafts.delete("pilot-draft");
+    }, add);
+  await draft(true);
+  await expect(start()).rejects.toThrow("Pending edits");
+  expect(await status()).toBeNull();
+  await draft(false);
+  const { lease, checked } = await start();
+  expect(checked).toBe(603);
+  const open = (lease: string) =>
+    admin.evaluateHandle(
+      async ({ path, lease }) => (await import(path)).openPilot(lease),
+      { path, lease },
+    );
+  let session = await open(lease);
+  const read = () => session.evaluate((s, id) => s.book(id), id);
+  const rate = (version: string) =>
+    session.evaluate((s, { id, version }) => s.rate(id, version, 5), {
+      id,
+      version,
+    });
+  const finish = () => session.evaluate((s) => s.returnToIndexedDB());
+  const restart = async () => {
+    await admin.reload();
+    const saved = await status();
+    expect(saved).toEqual({ lease, phase: "returning" });
+    session = await open(saved.lease);
+  };
+  const peer = await context.newPage();
+  await peer.goto(app);
+  await expect(peer.getByText(/Reader migration in progress/)).toBeVisible();
+  // An account change must not reveal a stale library or grant a write.
+  const savedState = await admin.evaluate(() => {
+    const key = Object.keys(localStorage).find((name) =>
+      name.startsWith("epub-reader-sync-v2-state"),
+    )!;
+    const value = localStorage.getItem(key)!;
+    const changed = JSON.parse(value);
+    changed.scope.userId = "different-local-user";
+    localStorage.setItem(key, JSON.stringify(changed));
+    return { key, value };
+  });
+  await expect(read()).rejects.toThrow("Original Reader identity changed");
+  await admin.evaluate(
+    ({ key, value }) => localStorage.setItem(key, value),
+    savedState,
+  );
+  const book = await read();
+  await context.setOffline(true);
+  try {
+    await rate(book.version);
+    await expect(rate(book.version)).rejects.toThrow("Version conflict");
+    expect(await read()).toMatchObject({ rating: 5, pending: 1 });
+    await expect(finish()).rejects.toThrow();
+    expect(await status()).toEqual({ lease, phase: "returning" });
+    await expect(rate(book.version)).rejects.toThrow("already started");
+  } finally {
+    await context.setOffline(false);
+  }
+  await restart();
+  expect(await read()).toMatchObject({ rating: 5, pending: 1 });
+  // Lose the client after the server accepted the edit, before the old
+  // client pulled. Neither restart may enable the old writer early.
+  let accepted = 0;
+  const interrupt = async (route: import("@playwright/test").Route) => {
+    const response = await route.fetch();
+    if (response.ok()) accepted++;
+    await route.abort();
+  };
+  await admin.route("**/sync/v3/push", interrupt);
+  await expect(finish()).rejects.toThrow();
+  await admin.unroute("**/sync/v3/push", interrupt);
+  expect(accepted).toBe(1);
+  await restart();
+  await peer.reload();
+  await expect(peer.getByText(/Reader migration in progress/)).toBeVisible();
+  expect(await finish()).toEqual({ checked: 603 });
+  expect(await status()).toBeNull();
+  const next = await start();
+  expect(next.lease).not.toBe(lease);
+  await expect(read()).rejects.toThrow("Stale migration session");
+  session = await open(next.lease);
+  const restored = await read();
+  expect(restored).toMatchObject({ rating: 5, pending: 0 });
+  await session.evaluate((s, { id, version }) => s.rate(id, version, 4), {
+    id,
+    version: restored.version,
+  });
+  expect(await finish()).toEqual({ checked: 603 });
+  await peer.reload();
+  await expect(bookLink(peer, "Alder")).toBeVisible();
+  expect(
+    await peer.evaluate(async (id) => {
+      const module = "/src/data/books.ts";
+      return (await import(module)).getBookRating(id);
+    }, id),
+  ).toBe(4);
+});

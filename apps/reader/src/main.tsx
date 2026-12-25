@@ -99,6 +99,27 @@ async function bootstrap() {
     root.render(<SyncLab />);
     return;
   }
+  if (import.meta.env.DEV && location.hostname === "localhost") {
+    const { enterLocalReader, localPilotEnabled } =
+      await import("./lib/sync-v2/pilot-gate");
+    if (localPilotEnabled() && location.pathname === "/debug/replica") {
+      // A separate operator document. Never mount the normal sync client here.
+      document.title = "Reader migration";
+      Object.defineProperty(window, "readerPilot", {
+        value: await import("./lib/sync-v2/pilot"),
+      });
+      root.render(
+        <main className="mx-auto max-w-lg space-y-4 p-6">
+          <h1 className="text-xl font-semibold">Reader migration console</h1>
+          <p>Local development only. Close all Reader tabs before starting.</p>
+          <p>Check the current owner in the browser console.</p>
+          <pre>await readerPilot.pilotStatus()</pre>
+        </main>,
+      );
+      return;
+    }
+    await enterLocalReader();
+  }
   // A launch straight into a book loads the Reader beside the app, not after it.
   if (location.pathname.startsWith("/reader/")) preloadReader();
   const [{ default: App }, { deleteLegacyClientDatabase }] = await Promise.all([

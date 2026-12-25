@@ -1,0 +1,914 @@
+[
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "before": 491631609,
+        "after": 431624586,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 617,
+        "elapsed": 6035.3,
+        "count": 629,
+        "p50": 2.4,
+        "p99": 24.1,
+        "worst": 42.4,
+        "slowestEdit": {
+          "wait": 3.9,
+          "locked": 38.5,
+          "handles": 1.5,
+          "flush": 7.2,
+          "io": 1.2,
+          "at": 431624586,
+          "elapsed": 5915.6,
+          "dispatch": -0.1,
+          "reply": 0.1,
+          "ms": 42.4,
+          "builder": []
+        },
+        "overlap": []
+      },
+      {
+        "phase": "indexed",
+        "before": 431932887,
+        "after": 431562017,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 458,
+        "elapsed": 4620.9,
+        "count": 461,
+        "p50": 3.2,
+        "p99": 22.5,
+        "worst": 32.6,
+        "slowestEdit": {
+          "wait": 2.2,
+          "locked": 30.2,
+          "handles": 1,
+          "flush": 10.3,
+          "io": 0.7,
+          "at": 431562017,
+          "elapsed": 4581.9,
+          "dispatch": 0,
+          "reply": 0.2,
+          "ms": 32.6,
+          "builder": []
+        },
+        "overlap": [
+          {
+            "worker": "opfs-edit",
+            "phase": "indexed",
+            "event": "MinorGC",
+            "start": 4614.349,
+            "ms": 13.148
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "before": 491625129,
+        "after": 431620616,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 607,
+        "elapsed": 5640.7,
+        "count": 613,
+        "p50": 1.9,
+        "p99": 25.9,
+        "worst": 36.5,
+        "slowestEdit": {
+          "wait": 0.1,
+          "locked": 36.1,
+          "handles": 1.2,
+          "flush": 10.9,
+          "io": 0.6,
+          "at": 431620616,
+          "elapsed": 5565.5,
+          "dispatch": 0.1,
+          "reply": 0.1,
+          "ms": 36.5,
+          "builder": []
+        },
+        "overlap": [
+          {
+            "worker": "opfs-edit",
+            "phase": "log",
+            "event": "MinorGC",
+            "start": 5601.923,
+            "ms": 10.563
+          }
+        ]
+      },
+      {
+        "phase": "indexed",
+        "before": 431957267,
+        "after": 431581172,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 506,
+        "elapsed": 4948.4,
+        "count": 513,
+        "p50": 2.5,
+        "p99": 20.3,
+        "worst": 31.3,
+        "slowestEdit": {
+          "wait": 2.9,
+          "locked": 28.1,
+          "handles": 0.6,
+          "flush": 8.6,
+          "io": 0.7,
+          "at": 431581172,
+          "elapsed": 4877.6,
+          "dispatch": 0,
+          "reply": 0.2,
+          "ms": 31.3,
+          "builder": []
+        },
+        "overlap": []
+      }
+    ]
+  },
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "before": 491647161,
+        "after": 431634114,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 641,
+        "elapsed": 6825.7,
+        "count": 652,
+        "p50": 3,
+        "p99": 33.3,
+        "worst": 90.3,
+        "slowestEdit": {
+          "wait": 0.4,
+          "locked": 24.3,
+          "handles": 22.7,
+          "flush": 1.4,
+          "io": 0.1,
+          "at": 0,
+          "elapsed": 6019.7,
+          "dispatch": 65.5,
+          "reply": 0,
+          "ms": 90.3,
+          "builder": []
+        },
+        "overlap": [
+          {
+            "worker": "opfs-edit",
+            "phase": "log",
+            "event": "MajorGC",
+            "start": 6018.672,
+            "ms": 66.223
+          },
+          {
+            "worker": "opfs-build",
+            "phase": "log",
+            "event": "MajorGC",
+            "start": 6030.385,
+            "ms": 43.802
+          }
+        ]
+      },
+      {
+        "phase": "indexed",
+        "before": 432119367,
+        "after": 431667701,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 722,
+        "elapsed": 8937.4,
+        "count": 730,
+        "p50": 5.2,
+        "p99": 21.9,
+        "worst": 54.9,
+        "slowestEdit": {
+          "wait": 4.7,
+          "locked": 50,
+          "handles": 2.1,
+          "flush": 1,
+          "io": 1.2,
+          "at": 431667701,
+          "elapsed": 8876.2,
+          "dispatch": 0.2,
+          "reply": 0,
+          "ms": 54.9,
+          "builder": [
+            {
+              "wait": 6.2,
+              "locked": 11.1,
+              "handles": 4.7,
+              "flush": 2,
+              "io": 1.1,
+              "at": 432119367,
+              "relative": -6.2
+            }
+          ]
+        },
+        "overlap": []
+      }
+    ]
+  },
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "before": 491636145,
+        "after": 431626974,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 623,
+        "elapsed": 6251.5,
+        "count": 634,
+        "p50": 2.3,
+        "p99": 28.7,
+        "worst": 62.7,
+        "slowestEdit": {
+          "wait": 0.2,
+          "locked": 62.2,
+          "handles": 13.6,
+          "flush": 19.2,
+          "io": 0.6,
+          "at": 431626974,
+          "elapsed": 6115.6,
+          "dispatch": 0,
+          "reply": 0.3,
+          "ms": 62.7,
+          "builder": []
+        },
+        "overlap": []
+      },
+      {
+        "phase": "indexed",
+        "before": 432005916,
+        "after": 431604838,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 565,
+        "elapsed": 5809.8,
+        "count": 582,
+        "p50": 2.9,
+        "p99": 21.9,
+        "worst": 34.9,
+        "slowestEdit": {
+          "wait": 0.3,
+          "locked": 34.4,
+          "handles": 2.3,
+          "flush": 8,
+          "io": 1,
+          "at": 431604838,
+          "elapsed": 5629.4,
+          "dispatch": -0.1,
+          "reply": 0.3,
+          "ms": 34.9,
+          "builder": []
+        },
+        "overlap": []
+      }
+    ]
+  },
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "before": 491653641,
+        "after": 431638084,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 651,
+        "elapsed": 6726.6,
+        "count": 656,
+        "p50": 2.6,
+        "p99": 27.8,
+        "worst": 235.8,
+        "slowestEdit": {
+          "wait": 211.9,
+          "locked": 9.4,
+          "handles": 1.4,
+          "flush": 3.8,
+          "io": 0.4,
+          "at": 0,
+          "elapsed": 6484.2,
+          "dispatch": 14.3,
+          "reply": 0.1,
+          "ms": 235.8,
+          "builder": []
+        },
+        "overlap": [
+          {
+            "worker": "opfs-edit",
+            "phase": "log",
+            "event": "MinorGC",
+            "start": 6477.691,
+            "ms": 13.517
+          },
+          {
+            "worker": "opfs-edit",
+            "phase": "log",
+            "event": "MajorGC",
+            "start": 6498.575,
+            "ms": 211.391
+          }
+        ]
+      },
+      {
+        "phase": "indexed",
+        "before": 431983447,
+        "after": 431587298,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 521,
+        "elapsed": 4969.8,
+        "count": 528,
+        "p50": 2.4,
+        "p99": 20.2,
+        "worst": 26.5,
+        "slowestEdit": {
+          "wait": 25.1,
+          "locked": 1.3,
+          "handles": 0.8,
+          "flush": 0.2,
+          "io": 0.2,
+          "at": 0,
+          "elapsed": 4453.8,
+          "dispatch": 0.1,
+          "reply": 0,
+          "ms": 26.5,
+          "builder": [
+            {
+              "wait": 0.6,
+              "locked": 24.4,
+              "handles": 22.8,
+              "flush": 0,
+              "io": 0.4,
+              "at": 392280317,
+              "relative": 0.6
+            }
+          ]
+        },
+        "overlap": [
+          {
+            "worker": "opfs-build",
+            "phase": "indexed",
+            "event": "MajorGC",
+            "start": 4456.507,
+            "ms": 13.241
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "before": 491656881,
+        "after": 431640069,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 656,
+        "elapsed": 6924.2,
+        "count": 664,
+        "p50": 3.1,
+        "p99": 25.8,
+        "worst": 54.2,
+        "slowestEdit": {
+          "wait": 42.5,
+          "locked": 3.8,
+          "handles": 1.6,
+          "flush": 1.4,
+          "io": 0.6,
+          "at": 0,
+          "elapsed": 6150.3,
+          "dispatch": 7.9,
+          "reply": 0,
+          "ms": 54.2,
+          "builder": [
+            {
+              "wait": 37.4,
+              "locked": 13.1,
+              "handles": 12.8,
+              "flush": 0,
+              "io": 0,
+              "at": 0,
+              "relative": 29.2
+            }
+          ]
+        },
+        "overlap": [
+          {
+            "worker": "opfs-build",
+            "phase": "log",
+            "event": "MajorGC",
+            "start": 6149.924,
+            "ms": 37.11
+          }
+        ]
+      },
+      {
+        "phase": "indexed",
+        "before": 431958387,
+        "after": 431569325,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 476,
+        "elapsed": 4736.3,
+        "count": 480,
+        "p50": 3.2,
+        "p99": 22,
+        "worst": 36.3,
+        "slowestEdit": {
+          "wait": 0.7,
+          "locked": 35.6,
+          "handles": 0.8,
+          "flush": 15.3,
+          "io": 0.7,
+          "at": 431569325,
+          "elapsed": 4693.9,
+          "dispatch": 0.1,
+          "reply": -0.1,
+          "ms": 36.3,
+          "builder": []
+        },
+        "overlap": []
+      }
+    ]
+  },
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "before": 491640033,
+        "after": 431629747,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 630,
+        "elapsed": 6198,
+        "count": 635,
+        "p50": 2.2,
+        "p99": 23.7,
+        "worst": 207.9,
+        "slowestEdit": {
+          "wait": 0.4,
+          "locked": 200.2,
+          "handles": 188.2,
+          "flush": 8.2,
+          "io": 0.3,
+          "at": 0,
+          "elapsed": 5983.5,
+          "dispatch": 7.1,
+          "reply": 0.2,
+          "ms": 207.9,
+          "builder": []
+        },
+        "overlap": [
+          {
+            "worker": "opfs-edit",
+            "phase": "log",
+            "event": "MinorGC",
+            "start": 5977.043,
+            "ms": 9.094
+          },
+          {
+            "worker": "opfs-edit",
+            "phase": "log",
+            "event": "MajorGC",
+            "start": 5991.334,
+            "ms": 186.624
+          }
+        ]
+      },
+      {
+        "phase": "indexed",
+        "before": 431984287,
+        "after": 431592835,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 535,
+        "elapsed": 5179.4,
+        "count": 546,
+        "p50": 2.2,
+        "p99": 19.6,
+        "worst": 25,
+        "slowestEdit": {
+          "wait": 22.3,
+          "locked": 1.8,
+          "handles": 0.8,
+          "flush": 0.8,
+          "io": 0.2,
+          "at": 0,
+          "elapsed": 4258.3,
+          "dispatch": 0.8,
+          "reply": 0.1,
+          "ms": 25,
+          "builder": [
+            {
+              "wait": 0.9,
+              "locked": 24.1,
+              "handles": 22.4,
+              "flush": 0,
+              "io": 0.2,
+              "at": 362411384,
+              "relative": -1.7
+            }
+          ]
+        },
+        "overlap": [
+          {
+            "worker": "opfs-build",
+            "phase": "indexed",
+            "event": "MajorGC",
+            "start": 4259.201,
+            "ms": 13.38
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "before": 491726865,
+        "after": 431682945,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 764,
+        "elapsed": 8152.7,
+        "count": 769,
+        "p50": 2.9,
+        "p99": 23.9,
+        "worst": 346.1,
+        "slowestEdit": {
+          "wait": 292.4,
+          "locked": 34.9,
+          "handles": 1.6,
+          "flush": 28.5,
+          "io": 0.3,
+          "at": 0,
+          "elapsed": 7800,
+          "dispatch": 18.3,
+          "reply": 0.2,
+          "ms": 346.1,
+          "builder": []
+        },
+        "overlap": [
+          {
+            "worker": "opfs-edit",
+            "phase": "log",
+            "event": "MinorGC",
+            "start": 7793.543,
+            "ms": 15.506
+          },
+          {
+            "worker": "opfs-edit",
+            "phase": "log",
+            "event": "MajorGC",
+            "start": 7820.252,
+            "ms": 290.415
+          }
+        ]
+      },
+      {
+        "phase": "indexed",
+        "before": 432043827,
+        "after": 431597234,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 545,
+        "elapsed": 5411.6,
+        "count": 553,
+        "p50": 2.6,
+        "p99": 23.3,
+        "worst": 31,
+        "slowestEdit": {
+          "wait": 12.6,
+          "locked": 13.5,
+          "handles": 12,
+          "flush": 1.2,
+          "io": 0.2,
+          "at": 0,
+          "elapsed": 0.2,
+          "dispatch": 4.6,
+          "reply": 0.2,
+          "ms": 31,
+          "builder": []
+        },
+        "overlap": []
+      }
+    ]
+  },
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "before": 491721033,
+        "after": 431678590,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 753,
+        "elapsed": 9395.1,
+        "count": 760,
+        "p50": 4.5,
+        "p99": 29,
+        "worst": 398.9,
+        "slowestEdit": {
+          "wait": 346.9,
+          "locked": 15.3,
+          "handles": 2.1,
+          "flush": 4.7,
+          "io": 0.5,
+          "at": 0,
+          "elapsed": 8990,
+          "dispatch": 36.6,
+          "reply": 0.1,
+          "ms": 398.9,
+          "builder": []
+        },
+        "overlap": [
+          {
+            "worker": "opfs-edit",
+            "phase": "log",
+            "event": "MinorGC",
+            "start": 8983.545,
+            "ms": 20.518
+          },
+          {
+            "worker": "opfs-edit",
+            "phase": "log",
+            "event": "MajorGC",
+            "start": 9026.897,
+            "ms": 346.225
+          }
+        ]
+      },
+      {
+        "phase": "indexed",
+        "before": 432128545,
+        "after": 431650413,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 678,
+        "elapsed": 8095.2,
+        "count": 695,
+        "p50": 4.7,
+        "p99": 28.1,
+        "worst": 35.7,
+        "slowestEdit": {
+          "wait": 31,
+          "locked": 3.8,
+          "handles": 2.1,
+          "flush": 1.1,
+          "io": 0.3,
+          "at": 0,
+          "elapsed": 4478.6,
+          "dispatch": 0.7,
+          "reply": 0.2,
+          "ms": 35.7,
+          "builder": [
+            {
+              "wait": 0.4,
+              "locked": 32,
+              "handles": 29.4,
+              "flush": 0,
+              "io": 0.4,
+              "at": 226803468,
+              "relative": -1.5
+            }
+          ]
+        },
+        "overlap": [
+          {
+            "worker": "opfs-build",
+            "phase": "indexed",
+            "event": "MajorGC",
+            "start": 4480.625,
+            "ms": 17.246
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "staging": true,
+        "before": 491230819,
+        "after": 431379431,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 0,
+        "elapsed": 5296.8,
+        "count": 0
+      },
+      {
+        "phase": "indexed",
+        "reopenMs": 43.5,
+        "staging": false,
+        "before": 431718674,
+        "after": 431584062,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 515,
+        "elapsed": 5058.1,
+        "count": 526,
+        "p50": 2.5,
+        "p99": 20,
+        "worst": 34.2,
+        "slowestEdit": {
+          "wait": 0.2,
+          "locked": 33.6,
+          "handles": 1.2,
+          "flush": 32.1,
+          "io": 0.1,
+          "at": 0,
+          "elapsed": 10.5,
+          "dispatch": 0.2,
+          "reply": 0.1,
+          "ms": 34.2,
+          "builder": []
+        },
+        "overlap": []
+      }
+    ]
+  },
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "staging": true,
+        "before": 491230819,
+        "after": 431379431,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 0,
+        "elapsed": 8358.1,
+        "count": 0
+      },
+      {
+        "phase": "indexed",
+        "reopenMs": 70.2,
+        "staging": false,
+        "before": 431858615,
+        "after": 431668623,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 728,
+        "elapsed": 9005.4,
+        "count": 748,
+        "p50": 4.9,
+        "p99": 26.4,
+        "worst": 36.6,
+        "slowestEdit": {
+          "wait": 0.4,
+          "locked": 35.9,
+          "handles": 1.6,
+          "flush": 33.1,
+          "io": 0.2,
+          "at": 0,
+          "elapsed": 0.2,
+          "dispatch": 0.1,
+          "reply": 0,
+          "ms": 36.6,
+          "builder": []
+        },
+        "overlap": []
+      }
+    ]
+  },
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "staging": true,
+        "before": 491230819,
+        "after": 431379431,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 0,
+        "elapsed": 7696.2,
+        "count": 0
+      },
+      {
+        "phase": "indexed",
+        "reopenMs": 63.9,
+        "staging": false,
+        "before": 431801456,
+        "after": 431634084,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 641,
+        "elapsed": 7519.6,
+        "count": 652,
+        "p50": 4.4,
+        "p99": 28.1,
+        "worst": 46.1,
+        "slowestEdit": {
+          "wait": 1.6,
+          "locked": 44.3,
+          "handles": 41.1,
+          "flush": 2.9,
+          "io": 0.2,
+          "at": 0,
+          "elapsed": 4249.4,
+          "dispatch": 0.2,
+          "reply": 0,
+          "ms": 46.1,
+          "builder": [
+            {
+              "wait": 0,
+              "locked": 5.3,
+              "handles": 1.6,
+              "flush": 0,
+              "io": 2.4,
+              "at": 222843764,
+              "relative": -3.8
+            }
+          ]
+        },
+        "overlap": []
+      }
+    ]
+  },
+  {
+    "total": 1000000,
+    "phases": [
+      {
+        "phase": "log",
+        "staging": true,
+        "before": 491230819,
+        "after": 431379431,
+        "indexBytes": 2559719,
+        "reclaimed": true,
+        "tailFrames": 0,
+        "elapsed": 5656.2,
+        "count": 0
+      },
+      {
+        "phase": "indexed",
+        "reopenMs": 66.3,
+        "staging": false,
+        "before": 431718674,
+        "after": 431583671,
+        "indexBytes": 2559709,
+        "reclaimed": true,
+        "tailFrames": 514,
+        "elapsed": 4937,
+        "count": 524,
+        "p50": 2.4,
+        "p99": 18.7,
+        "worst": 25.5,
+        "slowestEdit": {
+          "wait": 22.8,
+          "locked": 1.6,
+          "handles": 0.7,
+          "flush": 0.7,
+          "io": 0.1,
+          "at": 0,
+          "elapsed": 4391.6,
+          "dispatch": 1.1,
+          "reply": 0,
+          "ms": 25.5,
+          "builder": [
+            {
+              "wait": 0.8,
+              "locked": 24.6,
+              "handles": 23.3,
+              "flush": 0,
+              "io": 0.1,
+              "at": 392809913,
+              "relative": -1.9
+            }
+          ]
+        },
+        "overlap": [
+          {
+            "worker": "opfs-build",
+            "phase": "indexed",
+            "event": "MajorGC",
+            "start": 4392.611,
+            "ms": 13.619
+          }
+        ]
+      }
+    ]
+  }
+]
