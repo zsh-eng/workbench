@@ -56,7 +56,7 @@ test("spaced apply pushes records Spaced decodes, skips stale cards, and its und
           { action: "suspend", cardId: "retire" },
           { action: "unsuspend", cardId: "buried" },
           { action: "edit", cardId: "stale", front: "Stale", back: "B", expect: { front: "Stale", back: "Old" } },
-          { action: "create", deck: "worldview", front: "Hook", back: "Idea" },
+          { action: "create", deck: "AI / Worldview", front: "Hook", back: "Idea" },
           { action: "suspend", cardId: "missing" },
         ],
       }),
@@ -83,9 +83,10 @@ test("spaced apply pushes records Spaced decodes, skips stale cards, and its und
     const after = readSpaced(store.db);
     expect(Date.parse(after.cards.get("retire")!.suspended!)).toBeGreaterThan(Date.UTC(9999, 0));
     expect(after.cards.get("buried")!.suspended).toBe(new Date(0).toISOString());
-    expect(after.decks.has("worldview")).toBe(true);
+    expect(after.decks.has("AI / Worldview")).toBe(true);
     const created = [...after.cards.values()].find((c) => c.front === "Hook")!;
-    expect(created).toBeDefined();
+    expect(created.id).toStartWith("wb-ai-v1-");
+    expect(after.decks.get("AI / Worldview")).toStartWith("wb-ai-v1-");
     // Later pushes are newer than everything in the mirror.
     expect(after.clock.wallTimeMs).toBeGreaterThanOrEqual(before.clock.wallTimeMs);
 
@@ -177,10 +178,10 @@ test("created cards that share a note become siblings Spaced decodes", () => {
       JSON.stringify({
         version: "spaced-changes-v1",
         changes: [
-          { action: "create", deck: "quotes", front: "[...] is the root", back: "a", note: "q" },
-          { action: "create", deck: "quotes", front: "b [...]", back: "b", note: "q" },
-          { action: "create", deck: "quotes", front: "Term?", back: "Idea", note: "t", variant: "forward" },
-          { action: "create", deck: "quotes", front: "Alone", back: "x" },
+          { action: "create", deck: "AI / Quotes", front: "[...] is the root", back: "a", note: "q" },
+          { action: "create", deck: "AI / Quotes", front: "b [...]", back: "b", note: "q" },
+          { action: "create", deck: "AI / Quotes", front: "Term?", back: "Idea", note: "t", variant: "forward" },
+          { action: "create", deck: "AI / Quotes", front: "Alone", back: "x" },
         ],
       }),
     );

@@ -1,3 +1,4 @@
+import { isAiGenerated } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { setDeckPaused } from "@/lib/sync/operation";
 import { toast } from "sonner";
@@ -58,7 +59,11 @@ export default function DeckRoute() {
             Reviews paused. Cards in other active decks still appear.
           </p>
         )}
-        <p className="text-sm text-muted-foreground">{deck.description}</p>
+        <p className="text-sm text-muted-foreground">
+          {[isAiGenerated(deck.id) && "AI-generated deck", deck.description]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
       </div>
       <Separator className="my-4" />
       <CardsTable cards={reverseChronologySortedCards} />

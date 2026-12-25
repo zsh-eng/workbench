@@ -368,11 +368,43 @@ test("pause survives a reload and resume restores due cards", async () => {
   try {
     await page.goto(origin + "/profile");
     const id = await page.evaluate(async () => {
-      const { createNewCard, createNewDeck } = await import("/src/lib/sync/operation.ts");
-      const { default: memory } = await import("/src/lib/db/memory.ts");
-      await createNewDeck("AI / Storage", "Database internals");
-      const id = memory.getDecks()[0].id;
-      await createNewCard("What is a page?", "A storage unit", [id]);
+      const { rawDb } = await import("/src/lib/db/persistence.ts");
+      const { toStoredOperation } = await import("/src/lib/sync/records.ts");
+      const timestamp = Date.now();
+      const id = "wb-ai-v1-" + crypto.randomUUID();
+      const cardId = "wb-ai-v1-" + crypto.randomUUID();
+      // Use the same permanent IDs as the Workbench CLI.
+      const records = [
+        {
+          type: "deck",
+          payload: { id, name: "AI / Storage", description: "Database internals", deleted: false },
+        },
+        {
+          type: "card",
+          payload: {
+            id: cardId,
+            createdAt: timestamp,
+            due: new Date(timestamp),
+            stability: 0,
+            difficulty: 0,
+            elapsed_days: 0,
+            scheduled_days: 0,
+            learning_steps: 0,
+            reps: 0,
+            lapses: 0,
+            state: "New",
+            last_review: null,
+          },
+        },
+        {
+          type: "cardContent",
+          payload: { cardId, front: "What is a page?", back: "A storage unit" },
+        },
+        { type: "updateDeckCard", payload: { cardId, deckId: id, present: true } },
+      ] as const;
+      await rawDb.operations.bulkPut(
+        records.map((record) => toStoredOperation({ ...record, timestamp })),
+      );
       return id;
     });
     await page.goto(origin + "/decks/" + id);
@@ -382,6 +414,8 @@ test("pause survives a reload and resume restores due cards", async () => {
     await page.getByText(/done for now/).waitFor();
     await page.goto(origin + "/decks");
     await page.getByRole("link", { name: /AI \/ Storage.*Paused/ }).tap();
+    await page.getByText(/AI-generated deck/).waitFor();
+    await page.getByText("AI-generated", { exact: true }).waitFor();
     await page.getByRole("button", { name: "Resume reviews" }).tap();
     await page.getByRole("button", { name: "Pause reviews" }).waitFor();
     await page.goto(origin + "/");

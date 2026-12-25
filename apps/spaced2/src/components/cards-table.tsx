@@ -1,3 +1,4 @@
+import { isAiGenerated } from "@/lib/types";
 import EditFlashcardResponsive from "@/components/card-actions/edit-flashcard-responsive";
 import {
   Table,
@@ -115,7 +116,12 @@ const FlashcardTable = ({ cards, showSuspendedColumn }: FlashcardTableProps) => 
                   {formatSuspendedUntil(card.suspended)}
                 </TableCell>
               )}
-              <TableCell>{new Date(card.createdAt).toLocaleDateString()}</TableCell>
+              <TableCell>
+                {new Date(card.createdAt).toLocaleDateString()}
+                {isAiGenerated(card.id) && (
+                  <span className="block text-xs text-muted-foreground">AI-generated</span>
+                )}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

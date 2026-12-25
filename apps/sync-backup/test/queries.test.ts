@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Store } from "../src/store";
-import { operation } from "../src/spaced-apply";
+import { newAiId, operation, planChangeSet, readSpaced } from "../src/spaced-apply";
 import { readMirror } from "../src/queries";
 
 const origin = "https://api.zsheng.app";
@@ -130,20 +130,56 @@ test("deck commands refuse ambiguous targets and never create a deck from a typo
   expect(() => run("command", "spaced.deck", "pause", "--deck", "Topic")).toThrow(
     "one existing deck",
   );
-  const draft = ["command", "spaced.add", "cards.json", "--deck", "Typo"];
-  expect(run(...draft)).toMatchObject({ newDecks: ["Typo"], applied: false });
+  const draft = ["command", "spaced.add", "cards.json", "--deck", "AI / Proposed"];
+  expect(run(...draft)).toMatchObject({ newDecks: ["AI / Proposed"], applied: false });
   expect(() => run(...draft, "--apply")).toThrow("one existing deck");
   expect(() => run("command", "spaced.image", "cards.json", "--apply")).toThrow("--apply");
+});
+
+test("an AI-looking name cannot opt a personal deck into either add path", () => {
+  const { dir, run, seed, store } = fixture();
+  const names = ["Personal", "AI / Personal", "AI / Ambiguous", "AI / Ambiguous"];
+  seed(
+    "spaced",
+    names.map((name, index) => {
+      const id = index > 1 ? newAiId() : String(index);
+      const r = operation("deck", id, { id, name, description: "", deleted: false }, 1);
+      return [r.key, JSON.parse(r.value)];
+    }),
+  );
+  const spaced = readSpaced(store.db);
+  store.close();
+  const card = { front: "Q", back: "A" };
+  writeFileSync(join(dir, "cards.json"), JSON.stringify([card]));
+  for (const deck of new Set(names)) {
+    expect(() =>
+      planChangeSet(
+        { version: "spaced-changes-v1", changes: [{ action: "create", deck, ...card }] },
+        spaced,
+      ),
+    ).toThrow();
+    expect(() => run("command", "spaced.add", "cards.json", "--deck", deck, "--apply")).toThrow(
+      /topic|AI-generated|one existing deck/,
+    );
+    expect(() => run("command", "spaced.deck", "create", "--deck", deck, "--apply")).toThrow(
+      /topic|unmarked|one existing deck/,
+    );
+  }
+  expect(run("query", "spaced.decks", "--search", "Personal").rows).toMatchObject([
+    { aiGenerated: false },
+    { aiGenerated: false },
+  ]);
 });
 
 test.skipIf(!Bun.which("rsvg-convert"))(
   "render and reuse a local diagram, preview duplicates and protect existing files",
   () => {
     const { dir, run, seed, store } = fixture();
+    const id = newAiId();
     const deck = operation(
       "deck",
-      "d",
-      { id: "d", name: "Topic", description: "", deleted: false },
+      id,
+      { id, name: "AI / Topic", description: "", deleted: false },
       1,
     );
     seed("spaced", [[deck.key, JSON.parse(deck.value)]]);
@@ -156,7 +192,7 @@ test.skipIf(!Bun.which("rsvg-convert"))(
     expect(image().type).toBe("image/png");
     const card = { front: "Q", back: image().markdown };
     writeFileSync(join(dir, "cards.json"), JSON.stringify([card, card]));
-    const preview = run("command", "spaced.add", "cards.json", "--deck", "Topic");
+    const preview = run("command", "spaced.add", "cards.json", "--deck", "AI / Topic");
     expect(preview.images).toHaveLength(1);
     expect(preview.items[1].skip).toBeTruthy();
     expect(preview.items[0].change.back).toContain("/files/xxh64:");

@@ -14,6 +14,8 @@ import {
   parseChangeSet,
   planChangeSet,
   readSpaced,
+  requireAiTopic,
+  newAiId,
   type Plan,
 } from "./spaced-apply";
 import { imageType, MAX_IMAGE_BYTES, resolveImages } from "./spaced-images";
@@ -110,15 +112,21 @@ async function add(options: Options) {
   const { deck, input, directory, origin } = options;
   const file = resolve(input);
   if (!deck?.trim()) throw Error("Choose --deck NAME from wb query spaced.decks.");
+  requireAiTopic(deck);
   const local = draft(file, deck, origin);
   const target = readMirror(directory, origin, (db) => {
-    if (options.apply) return existingDeck(db, deck);
+    if (options.apply) {
+      const target = existingDeck(db, deck);
+      if (!target.aiGenerated) throw Error("Choose a deck marked as AI-generated.");
+      return target;
+    }
     const target = decks(db).some((d) => d.name === deck) ? existingDeck(db, deck) : null;
     const plan = planChangeSet(local.set, readSpaced(db));
     checkAdd(db, deck, plan);
     const preview = {
       ...describePlan(plan),
       deck,
+      aiGenerated: true,
       paused: !!target?.paused,
       applied: false,
       items: plan.items,
@@ -184,10 +192,14 @@ async function deckCommand(options: Options) {
   const { deck: name, input: action, origin, directory } = options;
   if (!name?.trim() || name.trim() !== name || !["create", "pause", "resume"].includes(action))
     throw Error("Use wb command spaced.deck create|pause|resume --deck NAME.");
+  if (action === "create") requireAiTopic(name);
   const plan = (db: Database) => {
     const found = decks(db).some((d) => d.name === name);
-    if (!found && action === "create") return { id: null, description: "", at: 0, change: true };
+    if (!found && action === "create")
+      return { id: null, description: "", at: 0, change: true, aiGenerated: true };
     const current = existingDeck(db, name);
+    if (action === "create" && !current.aiGenerated)
+      throw Error("This name belongs to an unmarked deck. Choose a new AI topic.");
     return { ...current, change: action !== "create" && !!current.paused !== (action === "pause") };
   };
   const target = readMirror(directory, origin, plan);
@@ -211,19 +223,30 @@ async function deckCommand(options: Options) {
     const fresh = plan(store.db);
     if (fresh.id !== target.id) throw Error("Deck changed during sync. Preview again.");
     if (!fresh.change) return report(fresh.id, false);
-    const id = fresh.id ?? crypto.randomUUID();
+    const id = fresh.id ?? newAiId();
     const paused = action === "pause";
     const record = operation(
       "deck",
       id,
-      { id, name, description: fresh.description, deleted: false, paused },
+      {
+        id,
+        name,
+        description: fresh.description,
+        deleted: false,
+        paused,
+      },
       Math.max(Date.now(), fresh.at + 1),
     );
     const push = await spacedPusher(origin, spacedFetch(origin, token), readSpaced(store.db).clock);
     const [accepted] = await push([record]);
     await pull(store, origin, token, "spaced", []);
     const saved = existingDeck(store.db, name);
-    if (!accepted || saved.id !== id || !!saved.paused !== paused)
+    if (
+      !accepted ||
+      saved.id !== id ||
+      !!saved.paused !== paused ||
+      saved.aiGenerated !== fresh.aiGenerated
+    )
       throw Error("Deck change not confirmed. Check wb query spaced.decks.");
     report(id, true);
   });
@@ -231,7 +254,7 @@ async function deckCommand(options: Options) {
 
 export const commands: Record<string, Command> = {
   "spaced.deck": {
-    description: "create|pause|resume  Manage one topic without changing card schedules.",
+    description: "create|pause|resume  Create AI / <topic> or change a deck’s review status.",
     flags: ["deck", "apply"],
     run: deckCommand,
   },
@@ -242,7 +265,7 @@ export const commands: Record<string, Command> = {
   },
   "spaced.add": {
     description:
-      'CARDS.json  Preview [{"front":"…","back":"…"}] locally. --apply needs an existing deck and saves undo.',
+      'CARDS.json  Preview [{"front":"…","back":"…"}] locally. --apply needs a marked AI / <topic> deck and saves undo.',
     flags: ["deck", "apply", "model", "effort"],
     run: add,
   },

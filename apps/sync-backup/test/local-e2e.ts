@@ -123,7 +123,7 @@ try {
     join(changes, "set.json"),
     JSON.stringify({
       version: "spaced-changes-v1",
-      changes: [{ action: "create", deck: "e2e", front: "Leader? ![fig](./figs/raft.png)", back: "A" }],
+      changes: [{ action: "create", deck: "AI / Consensus", front: "Leader? ![fig](./figs/raft.png)", back: "A" }],
     }),
   );
   for (const apply of [false, true]) {
@@ -144,6 +144,8 @@ try {
   expect(spaced.query("SELECT front FROM cards WHERE front LIKE 'Leader?%'").all()).toEqual([
     { front: `Leader? ![fig](${origin}/api/apps/spaced/files/${pngId})` },
   ]);
+  expect(spaced.query("SELECT ai_generated FROM cards WHERE front LIKE 'Leader?%'").get()).toEqual({ ai_generated: 1 });
+  expect(spaced.query("SELECT ai_generated FROM decks WHERE name='AI / Consensus'").get()).toEqual({ ai_generated: 1 });
   spaced.close();
   console.log("spaced apply with a local image: passed");
   const addPath = join(changes, "cards.json");
@@ -161,6 +163,18 @@ try {
     if (exit !== 0) throw Error(out + err);
     return JSON.parse(out);
   };
+  // Editing content must not remove the creator marker from a standalone card.
+  const consensus = ["query", "spaced.cards", "--deck", "AI / Consensus"];
+  const [original] = (await invoke(...consensus)).rows;
+  const editPath = join(changes, "edit.json");
+  writeFileSync(editPath, JSON.stringify({
+    version: "spaced-changes-v1",
+    changes: [{ action: "edit", cardId: original.id, front: "Edited", back: "Answer" }],
+  }));
+  expect((await invoke("spaced", "apply", editPath, "--apply")).applied).toBe(1);
+  expect((await invoke(...consensus)).rows).toMatchObject([
+    { id: original.id, front: "Edited", aiGenerated: true },
+  ]);
   const topic = "AI / Storage";
   const deck = (action: string, ...args: string[]) =>
     invoke("command", "spaced.deck", action, "--deck", topic, ...args);
@@ -187,11 +201,12 @@ try {
   expect(repeat.applied).toBe(0);
   expect(repeat.images).toEqual([]);
   const topics = async () => (await invoke("query", "spaced.decks", "--search", topic)).rows;
-  expect(await topics()).toMatchObject([{ id: created.id, paused: true }]);
+  expect(await topics()).toMatchObject([{ id: created.id, aiGenerated: true, paused: true }]);
   expect((await deck("resume", "--apply")).applied).toBe(true);
-  expect(await topics()).toMatchObject([{ id: created.id, paused: false }]);
+  expect(await topics()).toMatchObject([{ id: created.id, aiGenerated: true, paused: false }]);
   const find = ["query", "spaced.cards", "--deck", topic, "--search", "second?"];
-  expect((await invoke(...find)).rows).toHaveLength(1);
+  const [added] = (await invoke(...find)).rows;
+  expect(added.aiGenerated).toBe(true);
   expect((await invoke("spaced", "apply", saved.undoFile, "--apply")).applied).toBe(1);
   expect((await invoke(...find)).rows).toHaveLength(0);
   console.log("spaced.add preview, write, duplicate, query and undo: passed");

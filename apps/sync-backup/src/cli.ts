@@ -121,7 +121,8 @@ local, including tombstones. No remote restore or automatic pruning. The only
 writes are arctic save, arctic text and arctic backfill-previews --apply: new
 or restored links, their text, and previews where a link has none; and spaced
 apply --apply: card content, suspension, deletion, decks, new cards and
-their images.
+their images. The spaced.add and spaced.deck commands use these same writes
+with --apply. New cards require a marked AI / <topic> deck.
 `;
 const options = {
   search: { type: "string" },

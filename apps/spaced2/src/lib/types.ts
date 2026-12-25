@@ -32,3 +32,8 @@ export type Deck = {
   deleted: boolean;
   lastModified: number;
 };
+
+// Workbench reserves this ID prefix at creation. See sync-backup/src/spaced-apply.ts.
+export function isAiGenerated(id: string) {
+  return id.startsWith("wb-ai-v1-");
+}

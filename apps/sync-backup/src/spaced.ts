@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { renameSync, rmSync, chmodSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { DEVICE } from "./spaced-apply";
+import { DEVICE, isAiGenerated } from "./spaced-apply";
 
 /**
  * Folds the mirror's Spaced records into plain, indexed tables in a separate
@@ -38,12 +38,12 @@ function readLedger(path: string) {
 type Payload = Record<string, any>;
 
 const SCHEMA = `
-CREATE TABLE decks(deck_id TEXT PRIMARY KEY,name TEXT,description TEXT,deleted INTEGER NOT NULL);
+CREATE TABLE decks(deck_id TEXT PRIMARY KEY,name TEXT,description TEXT,deleted INTEGER NOT NULL,ai_generated INTEGER NOT NULL);
 CREATE TABLE cards(card_id TEXT PRIMARY KEY,front TEXT,back TEXT,decks TEXT,state TEXT,due TEXT,
   stability REAL,difficulty REAL,reps INTEGER,lapses INTEGER,last_review TEXT,retrievability REAL,
   created_at TEXT,content_modified TEXT,deleted INTEGER NOT NULL,suspended_until TEXT,
   suspended_forever INTEGER NOT NULL,bookmarked INTEGER NOT NULL,note_id TEXT,sibling_tag TEXT,
-  content_by TEXT,suspended_by TEXT,deleted_by TEXT);
+  content_by TEXT,suspended_by TEXT,deleted_by TEXT,ai_generated INTEGER NOT NULL);
 CREATE TABLE card_decks(card_id TEXT NOT NULL,deck_id TEXT NOT NULL,deck TEXT,PRIMARY KEY(card_id,deck_id));
 CREATE TABLE reviews(review_id TEXT PRIMARY KEY,card_id TEXT NOT NULL,grade TEXT,state_before TEXT,
   reviewed_at TEXT,duration_ms INTEGER,elapsed_days REAL,scheduled_days REAL,
@@ -76,7 +76,7 @@ export function buildSpaced(mirror: Database, path: string, now = Date.now()) {
   const membership: Payload[] = [];
   const reviews: Payload[] = [];
   const undone = new Set<string>();
-  // Who wrote the current version, when it came from `wb spaced apply`.
+  // The ledger credits the current version. the creation marker stays with the ID.
   const ledger = readLedger(join(dirname(path), LEDGER));
   const by = { cardContent: new Map<string, string>(), cardSuspended: new Map<string, string>(), cardDeleted: new Map<string, string>() };
 
@@ -149,17 +149,18 @@ export function buildSpaced(mirror: Database, path: string, now = Date.now()) {
     out.exec("PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;");
     out.exec(SCHEMA);
     out.transaction(() => {
-      const deck = out.query("INSERT INTO decks VALUES(?,?,?,?)");
+      const deck = out.query("INSERT INTO decks VALUES(?,?,?,?,?)");
       for (const d of decks.values())
         deck.run(
           d.id,
           d.name ?? null,
           d.description ?? null,
           d.deleted ? 1 : 0,
+          isAiGenerated(d.id) ? 1 : 0,
         );
 
       const card = out.query(
-        "INSERT INTO cards VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO cards VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       );
       for (const c of cards.values()) {
         const text = content.get(c.id);
@@ -196,6 +197,7 @@ export function buildSpaced(mirror: Database, path: string, now = Date.now()) {
           by.cardContent.get(c.id) ?? null,
           by.cardSuspended.get(c.id) ?? null,
           by.cardDeleted.get(c.id) ?? null,
+          isAiGenerated(c.id) ? 1 : 0,
         );
       }
 

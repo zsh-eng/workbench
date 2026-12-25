@@ -25,6 +25,11 @@ import {
 export const CHANGE_SET_VERSION = "spaced-changes-v1";
 /** Device ID on every record `wb spaced apply` pushes; the server keeps it per record. */
 export const DEVICE = "wb-spaced";
+
+// IDs retain authorship across edits, grades and moves without a separate record.
+const AI_PREFIX = "wb-ai-v1-";
+export const newAiId = () => AI_PREFIX + crypto.randomUUID();
+export const isAiGenerated = (id: string) => typeof id === "string" && id.startsWith(AI_PREFIX);
 // Spaced treats a card suspended until at least local 31 Dec 9999 as
 // suspended forever; the last instant of that day is past it in every zone.
 const FOREVER = "9999-12-31T23:59:59.999Z";
@@ -123,6 +128,7 @@ export function readSpaced(db: Database) {
     .all();
   const cards = new Map<string, Card>();
   const decks = new Map<string, string>();
+  const protectedDecks = new Set<string>();
   const card = (id: string) => {
     let found = cards.get(id);
     if (!found) {
@@ -151,8 +157,11 @@ export function readSpaced(db: Database) {
     if (op.type === "card") {
       exists.add(p.id);
       card(p.id).reps = p.reps;
-    } else if (op.type === "deck" && !p.deleted) decks.set(p.name, p.id);
-    else if (op.type === "cardContent")
+    } else if (op.type === "deck" && !p.deleted) {
+      // A matching name alone never authorizes an AI write. Reject duplicates too.
+      if (!isAiGenerated(p.id) || decks.has(p.name)) protectedDecks.add(p.name);
+      decks.set(p.name, p.id);
+    } else if (op.type === "cardContent")
       Object.assign(card(p.cardId), { front: p.front, back: p.back }).stamps.cardContent = op.timestamp;
     else if (op.type === "cardSuspended") {
       const c = card(p.cardId);
@@ -173,6 +182,7 @@ export function readSpaced(db: Database) {
   return {
     cards,
     decks,
+    protectedDecks,
     clock: { wallTimeMs: latest?.wall_time ?? 0, counter: latest?.counter ?? 0 },
   };
 }
@@ -218,12 +228,21 @@ function blocker(change: Exclude<Change, { action: "create" }>, card: Card | und
 export type Planned = { change: Change; skip?: string };
 export type Plan = { title?: string; items: Planned[]; newDecks: string[]; problems: string[] };
 
+export function requireAiTopic(name: string) {
+  const topic = name.slice("AI / ".length);
+  if (!name.startsWith("AI / ") || !topic || topic.trim() !== topic || /[\r\n]/.test(topic))
+    throw Error('Choose a dedicated topic deck named "AI / <topic>".');
+}
+
 export function planChangeSet(set: ChangeSet, spaced: Spaced, now = Date.now()): Plan {
   const problems: string[] = [];
   const seen = new Set<string>();
   const newDecks = new Set<string>();
   const items = set.changes.map((change): Planned => {
     if (change.action === "create") {
+      requireAiTopic(change.deck);
+      if (spaced.protectedDecks.has(change.deck))
+        throw Error(`Cannot add cards to "${change.deck}". Choose a unique deck marked as AI-generated.`);
       if (!spaced.decks.has(change.deck)) newDecks.add(change.deck);
       return { change };
     }
@@ -240,7 +259,7 @@ export function changeRecords(plan: Plan, spaced: Spaced, now: number) {
   const deckRecords = plan.newDecks
     .filter((name) => !decks.has(name))
     .map((name) => {
-      const id = crypto.randomUUID();
+      const id = newAiId();
       decks.set(name, id);
       return operation("deck", id, { id, name, description: "", deleted: false }, now);
     });
@@ -250,7 +269,7 @@ export function changeRecords(plan: Plan, spaced: Spaced, now: number) {
     .filter((item) => !item.skip)
     .map(({ change }) => {
       if (change.action === "create") {
-        const id = crypto.randomUUID();
+        const id = newAiId();
         let sibling: { noteId: string; siblingTag: string } | undefined;
         if (change.note !== undefined) {
           const note = notes.get(change.note) ?? { id: crypto.randomUUID(), count: 0 };

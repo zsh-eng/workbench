@@ -1,3 +1,4 @@
+import { isAiGenerated } from "./spaced-apply";
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
@@ -158,7 +159,8 @@ export function decks(db: Database) {
     SELECT value->>'$.payload.id' id,value->>'$.payload.name' name,value->>'timestamp' at, value->>'$.payload.description' description,coalesce(value->>'$.payload.paused',0) paused
     FROM live_records WHERE namespace='spaced' AND table_name='operations'
       AND value->>'type'='deck' AND NOT coalesce(value->>'$.payload.deleted',0)`)
-    .all();
+    .all()
+    .map((d) => ({ ...d, aiGenerated: isAiGenerated(d.id) }));
 }
 export function existingDeck(db: Database, name: string) {
   const matches = decks(db).filter((d) => d.name === name);
@@ -203,7 +205,8 @@ export const queries: Record<string, Query> = {
     description: "Non-deleted cards by latest content change",
     namespaces: ["spaced"],
     filters: ["deck"],
-    rows: (db, o) => cards(db, o.deck).map((c) => ({ ...c, at: iso(c.at) })),
+    rows: (db, o) =>
+      cards(db, o.deck).map((c) => ({ ...c, aiGenerated: isAiGenerated(c.id), at: iso(c.at) })),
   },
 };
 

@@ -40,7 +40,7 @@ server checks each: Arctic article text (`arctic-content`), which `wb arctic`
 and `apps/arctic/Browser/scripts/upload.ts` upload; Arctic links: a new link in
 the phone's three records, a link from History saved again, or a link's
 preview where it has none (its `imageURL`, `faviconURL` or `subtitle`); and
-Spaced cards (`wb spaced apply`): card content, suspension, deletion, decks,
+Spaced cards (`wb spaced apply`, `wb command spaced.add`, `wb command spaced.deck`): card content, suspension, deletion, decks,
 deck membership and new cards, and images for them: PNG, JPEG, WebP, GIF or
 AVIF files of up to 2 MiB (`apps/sync-server/src/cli-spaced.ts`). It
 cannot write a Spaced review log, change an existing card's schedule, or
@@ -67,7 +67,7 @@ Run `wb query` or `wb command` for the catalog. From the workspace root, use
 wb query reading.progress --source reader
 wb query reading.highlights --search "quorum" --limit 5
 wb query spaced.decks --search "AI /"
-wb query spaced.cards --deck "Claude Technical"
+wb query spaced.cards --deck "AI / Storage"
 ```
 
 Queries read one local snapshot. The result contains `rows` (newest first,
@@ -77,7 +77,12 @@ Reading queries combine Reader books and Arctic articles. Progress uses the
 latest checkpoint per item. An estimated percentage uses chapter and scroll
 position. Highlights include the passage and notes.
 
-Use one deck per topic you may want to pause independently. Start with a
+Create a dedicated `AI / <topic>` deck for each new topic. Add follow-ups
+only to the matching topic deck with `aiGenerated: true`. Both CLI paths
+check the marker after pulling fresh data. A name alone cannot opt in a
+personal deck. Existing unmarked decks stay protected.
+
+Start with a
 local draft. Discuss the questions, answers, diagrams and target deck with
 the user. Revise and preview until approved. The preview works even for a
 proposed deck. After approval, create it if needed and apply the final cards.
@@ -107,8 +112,7 @@ the required images and saves undo beside the input. Use `--model` and
 
 Pausing changes only the deck. Cards in another active deck remain eligible.
 Spaced keeps the current review visible, then omits paused cards from future
-draws. Resume keeps due dates, grades and individual suspensions. Older clients
-ignore the pause until updated.
+draws. Resume keeps due dates, grades and individual suspensions.
 
 To add a query, register a row function and its namespaces in [queries.ts](src/queries.ts).
 The CLI handles search, ordering, limits and coverage. Register each command
@@ -368,10 +372,15 @@ set against the cards: what each change would do and why any is skipped.
 `--apply` pushes it and writes `FILE.undo-<time>.json` beside it, then syncs
 again and rebuilds `spaced.sqlite`. To undo, apply that file.
 
-Who changed a card: Spaced keeps only the device ID on each record, and every
-`wb spaced apply` push uses `wb-spaced`. Pass `--model NAME --effort LEVEL` to
-record the author in `spaced-ledger.jsonl`, private to this device's data
-directory and never synced. `spaced.sqlite` then fills `cards.content_by`,
+Workbench marks each new deck and each new card as AI-generated. Spaced
+keeps the `wb-ai-v1-` prefix on their permanent IDs through edits and grades.
+Both `spaced.decks` and `spaced.cards` return `aiGenerated`. A false value
+means no marker was found. The derived SQLite tables expose the marker as
+`ai_generated`. Existing records are left unchanged.
+
+Each CLI push uses device ID `wb-spaced`. Pass `--model NAME --effort LEVEL`
+to record details in `spaced-ledger.jsonl`. Workbench does not upload the
+ledger. `spaced.sqlite` then fills `cards.content_by`,
 `suspended_by` and `deleted_by` (for example `claude-opus-5-5 · high ·
 2026-11-09`) while `wb spaced apply`'s version is still the current one. A
 later edit on another device clears the column. To back the ledger up, make
@@ -382,7 +391,7 @@ it a symlink to a file somewhere that is (the vault's `agent/flashcards/`).
   "version": "spaced-changes-v1",
   "title": "Work cards 8 Nov",
   "changes": [
-    { "action": "create", "deck": "Concepts", "front": "Q", "back": "A" },
+    { "action": "create", "deck": "AI / Concepts", "front": "Q", "back": "A" },
     { "action": "edit", "cardId": "<uuid>", "front": "Q", "back": "A",
       "expect": { "front": "old Q", "back": "old A" } },
     { "action": "suspend", "cardId": "<uuid>" },
@@ -401,8 +410,7 @@ fields so a later edit, review or active suspension protects it. A card
 named twice stops the whole file. A create may carry `"note"` (and optionally
 `"variant"`, default `c1`, `c2`, …): creates in one file with the same note
 become siblings, which Spaced buries together for the day, like the cloze or
-reverse cards its import makes. `create` makes the deck when no deck has
-that name. Changes are pushed in chunks of 200; each push is newer than every
+reverse cards its import makes. `create` makes a marked AI topic deck when that name is unused. Changes are pushed in chunks of 200; each push is newer than every
 record in the mirror. A push is not repeated; if one fails, the command stops
 and the undo file covers the chunks that were stored.
 

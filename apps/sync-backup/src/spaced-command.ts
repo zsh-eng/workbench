@@ -99,7 +99,7 @@ export async function spacedApplyCommand(options: {
     writeFileSync(undoFile, JSON.stringify(result.undo, null, 1), { flag: "wx", mode: 0o600 });
   }
   if (result.storedKeys.length) {
-    // Device-local provenance: Spaced keeps only the device ID per record.
+    // Only the AI marker syncs. Model and effort stay in this ledger.
     const ledger = join(directory, LEDGER);
     const entry = { at: new Date().toISOString(), file: basename(file), title: set.title ?? null,
       model: model ?? null, effort: effort ?? null, keys: result.storedKeys };
