@@ -35,14 +35,18 @@ export async function addHighlight(highlight: Highlight): Promise<string> {
   return db.highlights.add({ ...highlight, isDeleted: false });
 }
 
+// Filter after the bulk read. A Dexie collection filter uses a cursor
+// and pays one callback per row, especially costly on WebKit.
+function liveHighlights(rows: StoredHighlight[]): Highlight[] {
+  return rows.filter(isNotDeleted).map(normalizeHighlightTimestamps);
+}
+
 export async function getBookHighlights(bookId: string): Promise<Highlight[]> {
   const highlights = await db.highlights
     .where("bookId")
     .equals(bookId)
-    .filter(isNotDeleted)
     .toArray();
-
-  return highlights.map(normalizeHighlightTimestamps);
+  return liveHighlights(highlights);
 }
 
 export async function deleteHighlight(id: string): Promise<void> {
@@ -88,6 +92,5 @@ export async function updateHighlight(
 }
 
 export async function getAllHighlights(): Promise<Highlight[]> {
-  const highlights = await db.highlights.filter(isNotDeleted).toArray();
-  return highlights.map(normalizeHighlightTimestamps);
+  return liveHighlights(await db.highlights.toArray());
 }

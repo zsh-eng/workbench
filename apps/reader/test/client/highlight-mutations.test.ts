@@ -55,6 +55,23 @@ afterEach(async () => {
   vi.clearAllMocks();
   await syncV2Db.delete();
 });
+it("keeps book and library highlights in key order across deletion and restore", async () => {
+  for (const [id, bookId] of [
+    ["c", "book"],
+    ["b", "other"],
+    ["a", "book"],
+  ] as const)
+    await database.addHighlight({ ...highlight, id, bookId });
+  const keys = (rows: { id: string }[]) => rows.map((row) => row.id);
+  await database.deleteHighlight("a");
+  expect(keys(await database.getBookHighlights("book"))).toEqual(["c"]);
+  expect(keys(await database.getAllHighlights())).toEqual(["b", "c"]);
+  expect((await syncV2Db.highlights.get("a"))?.isDeleted).toBe(true);
+  await database.restoreHighlight("a");
+  expect(keys(await database.getBookHighlights("book"))).toEqual(["a", "c"]);
+  expect(keys(await database.getAllHighlights())).toEqual(["a", "b", "c"]);
+});
+
 it("persists offline create, recolor, and delete with durable outbox changes", async () => {
   onlineManager.setOnline(false);
   const { result } = renderHook(useMutations, { wrapper });
