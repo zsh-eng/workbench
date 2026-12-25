@@ -328,10 +328,11 @@ export function createAppUpdate(options: AppUpdateOptions): AppUpdate {
         // A replacement can retire the waiting worker between lookup and send.
       }
     };
-    retryTimer = clock.setTimeout(() => {
-      retryTimer = null;
-      if (canReload?.() !== false) send();
-    }, RETRY_MS);
+    if (canReload)
+      retryTimer = clock.setTimeout(() => {
+        retryTimer = null;
+        if (canReload?.()) send();
+      }, RETRY_MS);
     applyTimer = clock.setTimeout(() => {
       cancelApply();
       publish({ status: "ready" });

@@ -168,7 +168,7 @@ describe("an update", () => {
     expect(update.getSnapshot().status).toBe("ready");
     expect(storage.values.size).toBe(0);
     update.apply();
-    expect(registration.waiting!.messages).toHaveLength(3);
+    expect(registration.waiting!.messages).toHaveLength(2);
     container.change();
     expect(reloads()).toBe(1);
   });
@@ -295,12 +295,34 @@ test("a launch rechecks safety, manual restart bypasses the delay and retries on
   expect(reloads()).toBe(1);
 });
 
+test("a guarded automatic launch retries once, then waits for a new safe moment", async () => {
+  let safe = true;
+  const { registration, clock, update, reloads, container } = await setup("now", {
+    policy: () => (safe ? "now" : "wait"),
+    autoApplyDelayMs: 150,
+    reloadGuard: () => () => safe,
+  });
+  const worker = registration.found();
+  registration.installed();
+  await clock.advance(150);
+  expect(worker.messages).toHaveLength(1);
+  await clock.advance(10000);
+  expect(worker.messages).toHaveLength(2);
+  expect(update.getSnapshot().status).toBe("ready");
+  update.apply();
+  safe = false;
+  await clock.advance(2000);
+  expect(worker.messages).toHaveLength(3);
+  container.change();
+  expect(reloads()).toBe(0);
+});
+
 test("seeded activation schedules preserve work and bound retries and reloads", async () => {
   for (let seed = 1; seed <= 1000; seed++) {
     let random = seed;
     const draw = (n: number) => {
       random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
-      return random % n;
+      return Math.floor((random / 2 ** 32) * n);
     };
     let safe = true;
     const { registration, clock, update, container, storage, reloads } = await setup("now", {
@@ -335,6 +357,7 @@ test("seeded activation schedules preserve work and bound retries and reloads", 
       await clock.advance([0, 149, 1, 150, 1500, 10000][draw(6)]!);
       const count = reloads();
       if (
+        (safe && switched && !disposed && count !== 1) ||
         count > 1 ||
         (count && !switched) ||
         ((!safe || disposed) && count !== before) ||
