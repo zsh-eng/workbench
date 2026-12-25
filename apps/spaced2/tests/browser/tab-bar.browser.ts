@@ -222,6 +222,10 @@ test("Images keeps existing thumbnails as new downloads arrive and never flashes
     expect(original).not.toEqual(url);
     await viewer.getByRole("button", { name: "Zoom in", exact: true }).tap();
     expect(await viewer.textContent()).toContain("150%");
+    await download(page, 3);
+    await page.getByAltText("Sample 3").waitFor();
+    expect(await viewer.locator("img").getAttribute("src")).toBe(original);
+    expect(await viewer.textContent()).toContain("150%");
     await viewer.getByRole("button", { name: "Close", exact: true }).tap();
     await viewer.waitFor({ state: "detached" });
     await page.getByPlaceholder("Search images...").fill("unmatched");
@@ -299,3 +303,61 @@ test("review side selector follows taps, keyboard and grading", async () => {
     await page.context().close();
   }
 }, 30000);
+
+test("a native tab and a Dexie tab see each other's committed outbox changes", async () => {
+  const page = await phone();
+  const old = await page.context().newPage();
+  try {
+    await page.goto(origin + "/profile");
+    await old.goto(origin + "/profile");
+    await old.addScriptTag({
+      path: import.meta.dir + "/../../node_modules/dexie/dist/dexie.min.js",
+    });
+    const name = "mixed:" + origin + "/offline";
+    await old.evaluate(async (name) => {
+      const { Dexie } = window as typeof window & { Dexie: typeof import("dexie").Dexie };
+      const db = new Dexie(name);
+      db.version(2).stores({
+        operations: "id,type,timestamp",
+        reviewLogOperations: "id,type,timestamp",
+        reviewStats: "date",
+        metadataKv: "key",
+        _sync_outbox: "key",
+      });
+      await db.table("_sync_outbox").put({ key: "before" });
+      Dexie.liveQuery(() => db.table("_sync_outbox").count()).subscribe((n) => {
+        document.documentElement.dataset.pending = String(n);
+      });
+      document.addEventListener(
+        "legacy-edit",
+        () => void db.table("_sync_outbox").put({ key: "legacy" }),
+      );
+    }, name);
+    await old.waitForFunction(() => document.documentElement.dataset.pending === "1");
+    await page.evaluate(async (name) => {
+      const { SpacedDatabase } = await import("/src/lib/db/persistence.ts");
+      const { toStoredOperation } = await import("/src/lib/sync/records.ts");
+      const db = new SpacedDatabase(name, () => [{ wallTimeMs: 100, counter: 0 }]);
+      db.subscribe("_sync_outbox", async () => {
+        document.documentElement.dataset.pending = String(await db._sync_outbox.count());
+      });
+      await db.save([
+        toStoredOperation({
+          type: "cardContent",
+          payload: { cardId: "one", front: "A", back: "B" },
+          timestamp: 100,
+        }),
+      ]);
+    }, name);
+    await old.waitForFunction(() => document.documentElement.dataset.pending === "2", undefined, {
+      timeout: 5000,
+    });
+    await old.evaluate(() => document.dispatchEvent(new Event("legacy-edit")));
+    await page.waitForFunction(() => document.documentElement.dataset.pending === "3", undefined, {
+      timeout: 5000,
+    });
+    expect(await page.locator("html").getAttribute("data-pending")).toBe("3");
+  } finally {
+    await page.context().close();
+  }
+}, 20000);

@@ -1,20 +1,24 @@
-import { expect, test } from "bun:test";
+import { IDBObjectStore } from "fake-indexeddb";
+import { expect, test, spyOn } from "bun:test";
 import MemoryDB from "@/lib/db/memory";
 import { db } from "@/lib/db/persistence";
 import { createNewCard, createNewDeck, updateCardContentOperation } from "./operation";
 
-// A domain-table failure must roll back both the current records and outbox.
+// An outbox failure must roll back both the current records and outbox.
 async function rejectPendingWrite(action: () => Promise<unknown>) {
-  const reject = () => {
-    throw new Error("Pending queue unavailable");
-  };
-  db.operations.hook("creating", reject);
-  db.operations.hook("updating", reject);
+  const original = IDBObjectStore.prototype.put;
+  const write = spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+    this: IDBObjectStore,
+    value,
+    key,
+  ) {
+    if (this.name === "_sync_outbox") throw new Error("Pending queue unavailable");
+    return original.call(this, value, key);
+  });
   try {
     await expect(action()).rejects.toThrow("Pending queue unavailable");
   } finally {
-    db.operations.hook("creating").unsubscribe(reject);
-    db.operations.hook("updating").unsubscribe(reject);
+    write.mockRestore();
   }
 }
 

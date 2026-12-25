@@ -1,4 +1,3 @@
-import Dexie from "dexie";
 import { deckRecord, streamResponse } from "../sync-fixtures";
 import assert from "node:assert/strict";
 import SyncEngine from "@/lib/sync/engine";
@@ -24,14 +23,12 @@ globalThis.fetch = (async (url) =>
       })) as typeof fetch;
 const started = deferred(),
   release = deferred();
-const originalTable = rawDb.table.bind(rawDb);
-rawDb.table = ((name: string) =>
-  name === "operations" ? rawDb.operations : originalTable(name)) as typeof rawDb.table;
-const originalAdd = rawDb.operations.bulkPut.bind(rawDb.operations);
-rawDb.operations.bulkPut = ((...args: Parameters<typeof originalAdd>) => {
+const write = rawDb.write.bind(rawDb);
+rawDb.write = async (...args) => {
   started.resolve();
-  return Dexie.waitFor(release.promise).then(() => originalAdd(...args));
-}) as typeof originalAdd;
+  await release.promise;
+  await write(...args);
+};
 // Wiping now cancels the stream. Attach rejection handling before triggering
 // cancellation, then still verify that deletion waits for the in-flight write.
 const pull = SyncEngine.syncFromServer().then(

@@ -1,6 +1,6 @@
 import { operationSchema, type Operation } from "./schema";
 import { syncTablePrefix } from "@zsh-eng/local-sync";
-import type { SyncTableMap } from "@zsh-eng/local-sync/dexie";
+import type { SyncTableMap } from "@zsh-eng/local-sync";
 
 // Materialized operation families: one current row per family and entity, not a replay log.
 export type StoredOperation = Operation & { id: string; isDeleted: boolean };
@@ -26,7 +26,7 @@ export function toStoredOperation(input: Operation): StoredOperation {
 }
 function decode(value: string, reviews: boolean) {
   const raw = JSON.parse(value);
-  const row = toStoredOperation(operationSchema.parse(raw));
+  const row = toStoredOperation(raw);
   if (raw.id !== row.id || raw.isDeleted !== row.isDeleted)
     throw new Error("Invalid record identity");
   if ((row.type === "reviewLog" || row.type === "reviewLogDeleted") !== reviews)

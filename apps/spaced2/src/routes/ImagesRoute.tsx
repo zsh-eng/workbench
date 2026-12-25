@@ -3,14 +3,14 @@ import DownloadAllImages from "@/components/images/download-all-images";
 import SelectedImageDialog from "@/components/images/selected-image-dialog";
 import ReturnToTop from "@/components/return-to-top";
 import SearchBar from "@/components/search-bar";
-import { CachedImage, listUsableCachedImages } from "@/lib/images/db";
+import { CachedImage, imagePersistedDb, listUsableCachedImages } from "@/lib/images/db";
 import EmptyImages from "@/lib/images/empty";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useStored } from "@/lib/db/use-stored";
 import { Database, ImageIcon } from "lucide-react";
 import { useState } from "react";
 
 export default function ImagesRoute() {
-  const images = useLiveQuery(() => listUsableCachedImages(), []);
+  const images = useStored(imagePersistedDb, "imageBlobs", listUsableCachedImages);
   const cachedImages = images ?? [];
   const totalImages = cachedImages.length;
   const totalImageSize = cachedImages.reduce((acc, image) => acc + image.size, 0);
@@ -25,7 +25,13 @@ export default function ImagesRoute() {
 
   return (
     <div className="flex flex-col items-center h-full col-start-1 col-end-13 xl:col-start-3 xl:col-end-11 md:px-24 pb-6">
-      <SelectedImageDialog image={selectedImage} onExit={() => setSelectedImage(null)} />
+      {selectedImage && (
+        <SelectedImageDialog
+          key={selectedImage.url}
+          image={selectedImage}
+          onExit={() => setSelectedImage(null)}
+        />
+      )}
 
       <ReturnToTop />
       <SearchBar search={search} setSearch={setSearch} placeholder="Search images..." />

@@ -139,7 +139,7 @@ test("Skip advances explicitly while a failed grade keeps the current card", asy
     MemoryDB.putCard(card("X"));
     MemoryDB.notify();
   });
-  const fail = spyOn(db.operations, "put").mockRejectedValue(new Error("Storage unavailable"));
+  const fail = spyOn(db, "save").mockRejectedValue(new Error("Storage unavailable"));
   try {
     await act(async () => {
       await expect(gradeCardOperation(y, Rating.Good)).rejects.toThrow("Storage unavailable");

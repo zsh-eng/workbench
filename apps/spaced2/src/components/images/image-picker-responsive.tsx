@@ -2,9 +2,9 @@ import { Thumbnail } from "./blob-image";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet } from "@/components/ui/sheet";
 import { constructImageMarkdownLink } from "@/lib/files/upload";
-import { CachedImage, listUsableCachedImages } from "@/lib/images/db";
+import { CachedImage, imagePersistedDb, listUsableCachedImages } from "@/lib/images/db";
 import { useCompactWindow } from "@/components/hooks/use-compact-window";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useStored } from "@/lib/db/use-stored";
 import { Image } from "lucide-react";
 import { toast } from "sonner";
 
@@ -14,11 +14,7 @@ type ImagePickerResponsiveProps = {
 };
 
 function ImageGrid({ onImageSelect }: { onImageSelect: (image: CachedImage) => void }) {
-  const recentImages = useLiveQuery(
-    async () =>
-      (await listUsableCachedImages()).sort((a, b) => b.cachedAt - a.cachedAt).slice(0, 20),
-    [],
-  );
+  const recentImages = useStored(imagePersistedDb, "imageBlobs", readRecentImages);
   if (!recentImages) return null;
   if (recentImages.length === 0) {
     return (
@@ -99,4 +95,8 @@ export default function ImagePickerResponsive({ open, onOpenChange }: ImagePicke
       </DialogContent>
     </Dialog>
   );
+}
+
+async function readRecentImages() {
+  return (await listUsableCachedImages()).sort((a, b) => b.cachedAt - a.cachedAt).slice(0, 20);
 }

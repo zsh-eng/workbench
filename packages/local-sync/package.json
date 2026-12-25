@@ -32,7 +32,7 @@
     "prepack": "bun run build"
   },
   "dependencies": {
-    "zod": "4.3.6"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@hono/zod-validator": "^0.7.6",

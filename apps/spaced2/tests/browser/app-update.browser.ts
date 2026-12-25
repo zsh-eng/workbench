@@ -327,7 +327,7 @@ test("Review defers other screens and can open the palette and editor offline", 
     // Include the Markdown worker for an actual review. The former eager
     // build fetched 396 kB gzip to display this text-only card.
     expect(initial.some((url) => url.includes("/render.worker-"))).toBe(true);
-    expect(bytes).toBeLessThan(350_000);
+    expect(bytes).toBeLessThan(310_000);
     await offline.keyboard.press("Control+k");
     await offline.getByPlaceholder("Type a command or search...").waitFor();
     await offline.getByText("Edit", { exact: true }).click();

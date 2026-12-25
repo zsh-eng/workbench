@@ -9,7 +9,7 @@ import {
   type SyncRemote,
   type SyncClientStateStore,
 } from "@zsh-eng/local-sync";
-import { installSync, DexieSyncStorage } from "@zsh-eng/local-sync/dexie";
+import { RecordSyncStorage } from "@zsh-eng/local-sync";
 import { SpacedDatabase } from "@/lib/db/persistence";
 import { syncTables, toStoredOperation } from "@/lib/sync/records";
 import { operationSchema, type Operation } from "@/lib/sync/schema";
@@ -58,7 +58,6 @@ function relay() {
 }
 function client(remote: SyncRemote) {
   const name = crypto.randomUUID(),
-    db = new SpacedDatabase(name),
     raw = new SpacedDatabase(name);
   let state = createSyncClientState(name),
     now = 10000;
@@ -68,8 +67,8 @@ function client(remote: SyncRemote) {
       state = s;
     },
   };
-  installSync(db, syncTables, (n) => nextSyncHlcBatch(n, store, now));
-  const storage = new DexieSyncStorage({ db: raw, tables: syncTables });
+  const db = new SpacedDatabase(name, (n) => nextSyncHlcBatch(n, store, now));
+  const storage = new RecordSyncStorage({ db: raw, tables: syncTables });
   const sync = new SyncClient({ storage, stateStore: store, remote });
   return {
     db,

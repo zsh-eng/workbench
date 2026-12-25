@@ -1,4 +1,4 @@
-import { Dexie } from "dexie";
+import { IDBObjectStore } from "fake-indexeddb";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import {
   createImageDatabase,
@@ -70,13 +70,24 @@ test("cache repair is atomic when the blob write fails", async () => {
   const fail = () => {
     throw new Error("Blob write rejected");
   };
-  db.imageBlobs.hook("creating", fail);
-  await expect(cache.download("https://image/a", "alt")).rejects.toThrow("Blob write rejected");
-  expect(await db.images.get("https://image/a")).toEqual({
-    url: "https://image/a",
+  const original = IDBObjectStore.prototype.put;
+  const write = spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+    this: IDBObjectStore,
+    value,
+    key,
+  ) {
+    if (this.name === "imageBlobs") fail();
+    return original.call(this, value, key);
   });
-  expect(await db.imageBlobs.count()).toBe(0);
-  db.imageBlobs.hook("creating").unsubscribe(fail);
+  try {
+    await expect(cache.download("https://image/a", "alt")).rejects.toThrow("Blob write rejected");
+    expect(await db.images.get("https://image/a")).toEqual({
+      url: "https://image/a",
+    });
+    expect(await db.imageBlobs.count()).toBe(0);
+  } finally {
+    write.mockRestore();
+  }
   await cache.download("https://image/a", "alt");
   expect(await listUsableCachedImages(db)).toHaveLength(1);
 });
@@ -188,12 +199,12 @@ test("sign-out waits for already-started writes before deleting the cache", asyn
   const db = database();
   const writeStarted = deferred<void>();
   const releaseWrite = deferred<void>();
-  db.imageBlobs.hook("creating", function () {
-    this.onsuccess = () => {
-      void Dexie.waitFor(releaseWrite.promise);
-      writeStarted.resolve();
-    };
-  });
+  const save = db.save.bind(db);
+  db.save = async (...args) => {
+    await save(...args);
+    writeStarted.resolve();
+    await releaseWrite.promise;
+  };
   const cache = new ImageCacheStore(
     db,
     async () => blob(),

@@ -3,7 +3,7 @@ import { API_BASE, SHARED_API_ORIGIN, SHARED_STORAGE_SUFFIX } from "@/lib/api";
 import { requestSharedFile, requestSharedFileBatch } from "../files/shared-request";
 import { PromiseRateLimiterQueue } from "./promise-limiter";
 import { downloadFiles, isFileId } from "@workbench/file-batch";
-import { Dexie, type EntityTable, type Table } from "dexie";
+import { Database, Store, result } from "../db/indexed";
 
 export type UncachedImage = { url: string };
 export type CachedImage = {
@@ -14,19 +14,34 @@ export type CachedImage = {
   size: number;
 };
 export type ImageBlob = { url: string; content: Blob };
-export type ImageCacheDatabase = Dexie & {
-  images: Table<CachedImage | UncachedImage, string>;
-  imageBlobs: EntityTable<ImageBlob, "url">;
-};
-
-export function createImageDatabase(name: string): ImageCacheDatabase {
-  const database = new Dexie(name) as ImageCacheDatabase;
-  database.version(1).stores({
-    images: "url, altText, cachedAt, thumbnail, size",
-    imageBlobs: "url, content",
-  });
-  return database;
+export class ImageCacheDatabase extends Database {
+  images = new Store<CachedImage | UncachedImage>(this, "images");
+  imageBlobs = new Store<ImageBlob>(this, "imageBlobs");
+  constructor(name: string) {
+    super(name, 10, (db) => {
+      for (const [name, indexes] of [
+        ["images", ["altText", "cachedAt", "thumbnail", "size"]],
+        ["imageBlobs", ["content"]],
+      ] as const) {
+        const store = db.createObjectStore(name, { keyPath: "url" });
+        for (const index of indexes) store.createIndex(index, index);
+      }
+    });
+  }
+  save(metadata: CachedImage, blob: ImageBlob) {
+    return this.run(["images", "imageBlobs"], "readwrite", async (tx) => {
+      tx.objectStore("images").put(metadata);
+      tx.objectStore("imageBlobs").put(blob);
+    });
+  }
+  storedUrls(urls: string[]) {
+    return this.run(["imageBlobs"], "readonly", async (tx) => {
+      const store = tx.objectStore("imageBlobs");
+      return Promise.all(urls.map((url) => result(store.getKey(url))));
+    });
+  }
 }
+export const createImageDatabase = (name: string) => new ImageCacheDatabase(name);
 
 // Keep metadata separate so consumers can read it without loading full images.
 export const imagePersistedDb = createImageDatabase("ImageCacheV2" + SHARED_STORAGE_SUFFIX);
@@ -160,20 +175,15 @@ export class ImageCacheStore {
     const thumbnail =
       metadata && isCachedImage(metadata) ? metadata.thumbnail : await this.thumbnail(blob);
     this.checkEnabled();
-    const write = this.database.transaction(
-      "rw",
-      this.database.images,
-      this.database.imageBlobs,
-      async () => {
-        await this.database.images.put({
-          url,
-          altText,
-          cachedAt: Date.now(),
-          thumbnail,
-          size: blob.size + thumbnail.size,
-        });
-        await this.database.imageBlobs.put({ url, content: blob });
+    const write = this.database.save(
+      {
+        url,
+        altText,
+        cachedAt: Date.now(),
+        thumbnail,
+        size: blob.size + thumbnail.size,
       },
+      { url, content: blob },
     );
     this.writes.add(write);
     try {
@@ -210,7 +220,7 @@ export class ImageCacheStore {
     const urls = links.map(([url]) => url);
     const [metadata, blobs] = await Promise.all([
       this.database.images.bulkGet(urls),
-      this.database.imageBlobs.where(":id").anyOf(urls).primaryKeys(),
+      this.database.storedUrls(urls),
     ]);
     const stored = new Set(blobs);
     const shared = new Map<string, { url: string; altText: string }>();

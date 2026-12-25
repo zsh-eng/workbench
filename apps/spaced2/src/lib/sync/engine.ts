@@ -5,8 +5,11 @@ import {
   broadcastRecordsCleared,
   listenForRecordChanges,
 } from "./broadcast";
-import Dexie, { liveQuery } from "dexie";
+import { deleteDatabase } from "../db/indexed";
 import {
+  RecordSyncStorage,
+  type PreparedRemoteRecord,
+  type SyncApplyResult,
   SyncClient,
   SyncHttpError,
   SyncScopeError,
@@ -19,7 +22,6 @@ import {
   type SyncClientState,
   type SyncStatus,
 } from "@zsh-eng/local-sync";
-import { DexieSyncStorage } from "@zsh-eng/local-sync/dexie";
 import {
   db,
   rawDb,
@@ -33,8 +35,6 @@ import {
 import MemoryDB, { reloadMemory, memoryReady } from "../db/memory";
 import { handleClientOperation } from "./operation";
 import { SPACED_RESTORE_PRIORITY, syncTables, type StoredOperation } from "./records";
-import type { PreparedRemoteRecord } from "@zsh-eng/local-sync/dexie";
-import type { SyncApplyResult } from "@zsh-eng/local-sync";
 import { createRemote } from "./server";
 import { withSyncLock, withNetworkSyncLock } from "./lock";
 
@@ -120,9 +120,7 @@ async function runSync({ signal, markRestoring }: SyncRunContext) {
               "This local library belongs to another account. Local data was preserved.",
             );
           }
-          await rawDb.transaction("rw", rawDb.tables, async () => {
-            for (const table of rawDb.tables) await table.clear();
-          });
+          await rawDb.clearRecords();
           stateStore.write(createSyncClientState(crypto.randomUUID()));
           MemoryDB._db.undoGradeStack = [];
           await reloadMemory();
@@ -150,7 +148,7 @@ async function runSync({ signal, markRestoring }: SyncRunContext) {
         markRestoring();
         refresh();
       }
-      const storage = new DexieSyncStorage({
+      const storage = new RecordSyncStorage({
         db: rawDb,
         tables: syncTables,
         onEvent: (event) => {
@@ -196,7 +194,7 @@ async function runSync({ signal, markRestoring }: SyncRunContext) {
       // Explicit cutover: only discard the old database after successful bootstrap.
       if (!SHARED_API_ORIGIN) {
         for (const legacy of ["SpacedDatabase", "SpacedRecordsV2", "ImageCache"])
-          void Dexie.delete(legacy).catch(() => {});
+          void deleteDatabase(legacy).catch(() => {});
         localStorage.removeItem("spaced-records-v2-state");
       }
     } catch (error) {
@@ -408,11 +406,22 @@ function start() {
       }
     }).catch(() => {});
   });
-  const outbox = liveQuery(() => db._sync_outbox.count()).subscribe({
-    next: (count) => spacedSync.setPending(count),
-    error: () => {},
-  });
-  stopPending = () => outbox.unsubscribe();
+  let generation = 0;
+  const refreshPending = () => {
+    const id = ++generation;
+    void db._sync_outbox
+      .count()
+      .then((count) => {
+        if (generation === id) spacedSync.setPending(count);
+      })
+      .catch(() => {});
+  };
+  const unsubscribe = db.subscribe("_sync_outbox", refreshPending);
+  stopPending = () => {
+    generation++;
+    unsubscribe();
+  };
+  refreshPending();
   spacedSync.start();
 }
 async function wipeDatabase() {
@@ -426,7 +435,7 @@ async function wipeDatabase() {
     await db.delete();
     if (!SHARED_API_ORIGIN)
       for (const legacy of ["SpacedDatabase", "SpacedRecordsV2", "ImageCache"])
-        await Dexie.delete(legacy);
+        await deleteDatabase(legacy);
     localStorage.removeItem(STATE_KEY);
     localStorage.removeItem(CARDS_RESTORED_KEY);
     broadcastRecordsCleared();

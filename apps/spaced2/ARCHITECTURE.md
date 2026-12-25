@@ -10,8 +10,8 @@ import Spaced code.
 - Spaced uses Workbench's Vite+ catalog. [Vite config](vite.config.ts) resolves
   React and React DOM to Spaced's React 18 instance for shared components.
   The [Bun test setup](tests/setup.ts) does the same. Spaced validates its
-  domain records with Zod 3 independently of the sync package.
-- Dexie stores operations, review logs and the durable sync outbox in
+  domain records, forms and imports with the same Zod Mini version as local-sync.
+- Native IndexedDB stores operations, review logs and the durable sync outbox in
   `SpacedRecordsV3`. An in-memory projection supplies fast UI queries.
 - FSRS-6 runs through ts-fsrs 5.4.2 with the fitted client defaults. Existing
   due dates are preserved. Statistics use the user's local study day, starting
@@ -49,6 +49,15 @@ with a full recount after edits, an aborted transaction and a restore.
 
 ## Local writes and sync
 
+The [IndexedDB adapter](src/lib/db/indexed.ts) uses explicit transactions
+and string keys. It opens the original records database at native version 20
+and the image cache at version 10. The previous Dexie client multiplied its
+schema versions by ten. Keep those names, versions, stores and indexes.
+Changes reach local and older tabs after commit through the existing
+`x-storagemutated-1` channel. Re-read the affected store in the same profile.
+The [parity test](tests/storage-parity.test.ts) uses Dexie as a development
+reference. No Dexie code runs in the production app.
+
 A user action builds operations. One IndexedDB transaction stores the local
 rows and outbox entries before publishing the change to memory. Background
 sync uploads the outbox and downloads remote records. The generic shared
@@ -82,6 +91,10 @@ shared `createAppUpdate` from `@workbench/background-activity` and decides
 when it takes over (`src/lib/update-policy.ts`): never while a card is on
 the review screen or something a reload would lose is under way, by itself
 at a launch or after two minutes away, and at once on "Restart to update".
+At launch, allow 150 ms for the old worker's fetches to settle and check
+the policy again. If the worker still waits, retry once after 1.5 seconds.
+New input or a busy task defers a late reload. Only a confirmed controller
+change followed by a reload sets the "Updated" message.
 
 Review loads with the shell. The other study screens, command palette,
 editor and sign-in form load on demand from the precache. Keep the entry small

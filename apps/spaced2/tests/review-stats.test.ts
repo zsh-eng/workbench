@@ -39,7 +39,9 @@ test("v1 history survives upgrade and local, remote and aborted changes agree wi
   });
   await old.table("reviewLogOperations").bulkPut([log("a", 3), log("b", 4), undo("c")]);
   old.close();
-  const db = new SpacedDatabase(name, true);
+  const db = new SpacedDatabase(name, (n) =>
+    Array.from({ length: n }, (_, counter) => ({ wallTimeMs: Date.now(), counter })),
+  );
   const raw = new SpacedDatabase(name);
   const zone = studyZone();
   async function check() {
@@ -64,14 +66,8 @@ test("v1 history survives upgrade and local, remote and aborted changes agree wi
     await check();
     await db.reviewLogOperations.bulkPut([undo("c"), undo("c", false), log("a", 5)]);
     await check();
-    await expect(
-      Promise.resolve(
-        db.transaction("rw", db.reviewLogOperations, async () => {
-          await db.reviewLogOperations.put(undo("a"));
-          throw new Error("rollback");
-        }),
-      ),
-    ).rejects.toThrow("rollback");
+    // Force a synchronous clone error after queuing changes to the summary.
+    await expect(db.save([{ ...undo("a"), invalid: () => {} }])).rejects.toThrow();
     await check();
     expect(await raw._sync_outbox.count()).toBe(3);
     await raw.reviewLogOperations.bulkPut(

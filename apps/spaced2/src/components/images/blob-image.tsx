@@ -12,7 +12,7 @@ export default function BlobImage({
   return <img {...props} src={url} alt={url ? props.alt : ""} />;
 }
 
-// Dexie reads a new Blob object for every result, including rows that
+// IndexedDB reads a new Blob object for every result, including rows that
 // have not changed. Retain the URL until the thumbnail is replaced.
 export const Thumbnail = memo(
   function Thumbnail({ image, className }: { image: CachedImage; className: string }) {

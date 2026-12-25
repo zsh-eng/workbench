@@ -315,15 +315,7 @@ async function persistFormOperations(operations: Operation[]) {
   await withSyncLock(async () => {
     assertLocalWritesAllowed();
     const rows = operations.map(toStoredOperation);
-    await db.transaction("rw", db.operations, db.reviewLogOperations, db._sync_outbox, async () => {
-      for (const row of rows) {
-        const table =
-          row.type === "reviewLog" || row.type === "reviewLogDeleted"
-            ? db.reviewLogOperations
-            : db.operations;
-        await table.put(row);
-      }
-    });
+    await db.save(rows);
     for (const row of rows) handleClientOperation(row);
     MemoryDB.notify();
     broadcastRecordsChanged();

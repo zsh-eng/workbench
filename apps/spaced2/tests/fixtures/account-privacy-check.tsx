@@ -1,6 +1,5 @@
 import { toStoredOperation } from "@/lib/sync/records";
 // Run in a separate process: sign-out deliberately stops sync and image writes until reload.
-import Dexie from "dexie";
 import assert from "node:assert/strict";
 import { act } from "react";
 import { render, click } from "../dom";
@@ -56,7 +55,7 @@ const operation = {
   },
   timestamp: Date.now(),
 };
-await db.operations.add(toStoredOperation(operation));
+await db.operations.put(toStoredOperation(operation));
 await imagePersistedDb.images.put({
   url: "https://image/private",
   altText: "Private",
@@ -87,7 +86,7 @@ const deleteStarted = deferred<void>(),
 const originalDelete = db.delete.bind(db);
 db.delete = () => {
   deleteStarted.resolve();
-  return Dexie.Promise.resolve(deletion.promise).then(() => {
+  return deletion.promise.then(() => {
     throw new Error("Storage temporarily unavailable");
   });
 };

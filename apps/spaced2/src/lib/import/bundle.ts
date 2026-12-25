@@ -1,24 +1,27 @@
-import { z } from "zod";
+import { z } from "zod/mini";
 
 export const SPACED_BUNDLE_VERSION = "spaced-bundle-v1" as const;
 
+const nonempty = z.string().check(z.minLength(1));
+const lineNumber = z.int().check(z.positive());
+
 const bundleWarningSchema = z.object({
-  code: z.string().min(1),
-  message: z.string().min(1),
-  file: z.string().min(1),
-  line: z.number().int().positive(),
+  code: nonempty,
+  message: nonempty,
+  file: nonempty,
+  line: lineNumber,
 });
 
 export const bundleAssetSchema = z.object({
-  placeholder: z.string().startsWith("asset://"),
-  file: z.string().startsWith("assets/"),
-  alt: z.string().optional(),
+  placeholder: z.string().check(z.startsWith("asset://")),
+  file: z.string().check(z.startsWith("assets/")),
+  alt: z.optional(z.string()),
 });
 
 const bundleCardSourceSchema = z.object({
-  file: z.string().min(1),
-  lineStart: z.number().int().positive(),
-  lineEnd: z.number().int().positive(),
+  file: nonempty,
+  lineStart: lineNumber,
+  lineEnd: lineNumber,
 });
 
 const bundleCardOriginSchema = z.object({
@@ -28,25 +31,25 @@ const bundleCardOriginSchema = z.object({
 });
 
 export const bundleCardSchema = z.object({
-  front: z.string().min(1),
-  back: z.string().min(1),
+  front: nonempty,
+  back: nonempty,
   assets: z.array(bundleAssetSchema),
   source: bundleCardSourceSchema,
-  origin: bundleCardOriginSchema.optional(),
+  origin: z.optional(bundleCardOriginSchema),
 });
 
 const bundleSourceSchema = z.object({
   type: z.literal("obsidian"),
-  vaultRoot: z.string().min(1),
-  inputs: z.array(z.string().min(1)).min(1),
+  vaultRoot: nonempty,
+  inputs: z.array(nonempty).check(z.minLength(1)),
 });
 
 export const bundleManifestSchema = z.object({
   version: z.literal(SPACED_BUNDLE_VERSION),
-  generatedAt: z.string().datetime(),
+  generatedAt: z.iso.datetime(),
   source: bundleSourceSchema,
   cards: z.array(bundleCardSchema),
-  warnings: z.array(bundleWarningSchema).default([]),
+  warnings: z._default(z.array(bundleWarningSchema), []),
 });
 
 export type BundleWarning = z.infer<typeof bundleWarningSchema>;

@@ -8,14 +8,19 @@ import { TimeBarChart } from "@/components/stats/time-bar-chart";
 import { db } from "@/lib/db/persistence";
 import { readReviewDays, rebuildReviewDays, studyZone } from "@/lib/db/review-stats";
 import { useStatisticsClock } from "@/components/hooks/use-clock";
-import { useEffect, useState } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useCallback, useEffect, useState } from "react";
+import { useStored } from "@/lib/db/use-stored";
 import { Loader2 } from "lucide-react";
 
 export default function StatsRoute() {
   useStatisticsClock();
   const zone = studyZone();
-  const days = useLiveQuery(() => readReviewDays(db, zone), [zone]);
+  const days = useStored(
+    db,
+    "reviewStats",
+    useCallback(() => readReviewDays(db, zone), [zone]),
+    zone,
+  );
   const [error, setError] = useState<unknown>();
   useEffect(() => {
     if (days === null) void rebuildReviewDays(db, zone).catch(setError);

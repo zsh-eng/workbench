@@ -55,6 +55,15 @@ options)` in `/react` does the same in React. `/dexie` has
 table, which stays out of the synced table map.
 [docs/SYNC_HISTORY.md](docs/SYNC_HISTORY.md) has the design and its limits.
 
+## Record storage
+
+[RecordSyncStorage](src/record-storage.ts) checks remote records and resolves
+competing edits for native IndexedDB and Dexie. Implement `RecordDatabase`
+to supply pending rows and one transaction spanning the outbox and named
+tables. Return only after commit. Each application still owns atomic capture
+of local writes. See [Spaced](../../apps/spaced2/src/lib/db/persistence.ts)
+for native IndexedDB and [the Dexie adapter](src/dexie/storage.ts) for Reader.
+
 ## Dexie integration
 
 The application owns its Dexie schema and migrations. Add `_sync_outbox: "key"`
