@@ -20,6 +20,29 @@ import Spaced code.
   Local records and images use API-origin-scoped browser stores.
   Google callback: `https://api.zsheng.app/api/auth/callback/google`.
 
+## Review statistics
+
+Schema v2 adds the local [reviewStats](src/lib/db/review-stats.ts) store.
+The first Stats visit groups visible reviews by study day, with counts,
+durations, ratings and local hours. A time-zone marker makes an empty
+history distinct from an unbuilt cache. A source count detects grades and
+undos appended by an older tab. A local grade, undo or remote edit
+updates the affected days in the source transaction. Only operations sync.
+A zone change, physical deletion or batch over 32 rows invalidates the
+marker. The next Stats read rebuilds from the original operations. This
+bounds extra source lookups at 64 per batch, even during a large restore.
+The count detects inserts from v1. It cannot detect an old writer replacing
+an existing operation in place. Normal grades use fresh IDs and undo
+appends a separate record.
+
+The [browser test](tests/browser/tab-bar.browser.ts) traces IndexedDB
+`getAll` requests at first open, after reload and after a live undo.
+On 25 December 2026 the Chromium run read 9,464 synthetic reviews once.
+The reload and undo each read 605 local rows (604 days and the marker)
+and checked the source count. These measurements exclude rendering.
+The [upgrade test](tests/review-stats.test.ts) compares the cached charts
+with a full recount after edits, an aborted transaction and a restore.
+
 ## Local writes and sync
 
 A user action builds operations. One IndexedDB transaction stores the local

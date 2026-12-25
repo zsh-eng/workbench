@@ -1,6 +1,6 @@
 import * as React from "react";
 import { PolarAngleAxis, PolarGrid, Radar, RadarChart } from "recharts";
-import { ReviewLog } from "ts-fsrs";
+import type { ReviewDay } from "@/lib/db/review-stats";
 
 import {
   Card,
@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/chart";
 
 interface TimeOfDayChartProps {
-  reviewLogs: ReviewLog[];
+  days: ReviewDay[];
 }
 
 const chartConfig = {
@@ -27,7 +27,7 @@ const chartConfig = {
   },
 } satisfies ChartConfig;
 
-export function TimeOfDayChart({ reviewLogs }: TimeOfDayChartProps) {
+export function TimeOfDayChart({ days }: TimeOfDayChartProps) {
   const chartData = React.useMemo(() => {
     // Initialize 24 hour buckets
     const hours = Array.from({ length: 24 }, (_, i) => ({
@@ -36,17 +36,16 @@ export function TimeOfDayChart({ reviewLogs }: TimeOfDayChartProps) {
     }));
 
     // Count reviews per hour
-    reviewLogs.forEach((log) => {
-      const hour = new Date(log.review).getHours();
-      hours[hour].reviews++;
-    });
-
+    for (const day of days)
+      day.hours.forEach((count, i) => {
+        hours[i].reviews += count;
+      });
     // Format hours for display
     return hours.map((data) => ({
       ...data,
       hour: data.hour.toString().padStart(2, "0") + ":00",
     }));
-  }, [reviewLogs]);
+  }, [days]);
 
   return (
     <Card className="w-full">

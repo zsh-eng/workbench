@@ -1,14 +1,19 @@
 import type { Table } from "dexie";
 import {
   compareSyncVersions,
+  decodeSyncKey,
+  decodeSyncValue,
   type SyncPushChange,
   type SyncRecord,
 } from "../protocol.js";
 import type { SyncApplyResult, SyncEvent, SyncStorage } from "../storage.js";
 import type { SyncDexieDatabase, SyncTableMap } from "./tables.js";
 
-import { prepareRemoteRecords, type PreparedRemoteRecord } from "../tables.js";
-export type { PreparedRemoteRecord } from "../tables.js";
+export interface PreparedRemoteRecord {
+  source: SyncRecord;
+  tableName: string;
+  row: Record<string, unknown>;
+}
 
 /** Applies incoming data through a raw connection to avoid echoing remote writes. */
 export class DexieSyncStorage implements SyncStorage<
@@ -52,6 +57,26 @@ export class DexieSyncStorage implements SyncStorage<
   }
 }
 
+// A short key probe covers the entire outbox. A full probe cannot rule
+// out any missing keys. Keep the probe and reads inside the apply transaction.
+async function competingEdits(db: SyncDexieDatabase, keys: string[]) {
+  const edits = new Map<string, SyncPushChange>();
+  if (keys.length > 1) {
+    const pending = await db._sync_outbox.limit(keys.length).primaryKeys();
+    if (!pending.length) return edits;
+    if (pending.length < keys.length) {
+      const candidates = new Set(pending);
+      keys = keys.filter((key) => candidates.has(key));
+    }
+  }
+  if (keys.length) {
+    for (const change of await db._sync_outbox.bulkGet(keys)) {
+      if (change) edits.set(change.key, change);
+    }
+  }
+  return edits;
+}
+
 /** Compare pending local versions and apply eligible remote rows atomically. */
 async function applyPreparedRemoteRecords(
   db: SyncDexieDatabase,
@@ -69,21 +94,14 @@ async function applyPreparedRemoteRecords(
   const events: SyncEvent[] = [];
 
   await db.transaction("rw", [db._sync_outbox, ...tables], async () => {
-    // Most restore pages have no competing edits. Probe one key instead
-    // of issuing a get per row. Keep the probe and puts in this transaction
-    // so a concurrent local edit cannot slip between them.
-    const empty =
-      prepared.length > 1 &&
-      (await db._sync_outbox.limit(1).primaryKeys()).length === 0;
-    const localChanges = empty
-      ? []
-      : await db._sync_outbox.bulkGet(
-          prepared.map((record) => record.source.key),
-        );
+    const localChanges = await competingEdits(
+      db,
+      prepared.map((record) => record.source.key),
+    );
     const rowsByTable = new Map<string, Record<string, unknown>[]>();
 
-    prepared.forEach((record, index) => {
-      const localChange = localChanges[index];
+    prepared.forEach((record) => {
+      const localChange = localChanges.get(record.source.key);
       if (
         localChange !== undefined &&
         compareSyncVersions(
@@ -176,6 +194,51 @@ async function reconcilePushResults(
 
   events.forEach(onEvent);
   return reconciled;
+}
+
+function prepareRemoteRecords(
+  records: readonly SyncRecord[],
+  tables: SyncTableMap,
+): PreparedRemoteRecord[] {
+  const seenKeys = new Set<string>();
+
+  return records.map((record) => {
+    if (seenKeys.has(record.key)) {
+      throw new Error(`Sync response contains duplicate key ${record.key}`);
+    }
+    seenKeys.add(record.key);
+
+    const [tableName, rowId] = decodeSyncKey(record.key);
+    const definition = Object.hasOwn(tables, tableName)
+      ? tables[tableName]
+      : undefined;
+    if (!definition) {
+      throw new Error(`Sync response targets unknown table ${tableName}`);
+    }
+    if (record.schemaVersion !== definition.schemaVersion) {
+      throw new Error(
+        `Unsupported schema version ${record.schemaVersion} for ${record.key}`,
+      );
+    }
+
+    const value = (definition.decode ?? decodeSyncValue<unknown>)(record.value);
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      throw new Error(`Sync value for ${record.key} must be an object`);
+    }
+
+    const row = value as Record<string, unknown>;
+    if (row.id !== rowId) {
+      throw new Error(`Sync value ID does not match key ${record.key}`);
+    }
+    if (
+      typeof record.isDeleted !== "boolean" ||
+      row.isDeleted !== record.isDeleted
+    ) {
+      throw new Error(`Sync deletion state does not match value ${record.key}`);
+    }
+
+    return { source: record, tableName, row };
+  });
 }
 
 function getDomainTables(

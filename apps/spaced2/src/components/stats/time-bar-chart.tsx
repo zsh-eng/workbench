@@ -1,10 +1,5 @@
 import { useStatisticsClock } from "@/components/hooks/use-clock";
-import {
-  addStudyMonths,
-  studyDayDate,
-  studyDayKey,
-  isInStudyRange,
-} from "@/lib/study-day";
+import { addStudyMonths, studyDayDate, studyDayKey } from "@/lib/study-day";
 import {
   Card,
   CardContent,
@@ -30,10 +25,10 @@ import {
 import { format, startOfMonth, startOfWeek } from "date-fns";
 import * as React from "react";
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts";
-import { ReviewLog, State } from "ts-fsrs";
+import type { ReviewDay } from "@/lib/db/review-stats";
 
 interface TimeBarChartProps {
-  reviewLogs: (ReviewLog & { duration: number })[];
+  days: ReviewDay[];
 }
 
 function capitalise(str: string) {
@@ -98,7 +93,7 @@ function getBucketStart(date: Date, bucket: Bucket) {
 }
 
 function getBucketKey(date: Date, bucket: Bucket) {
-  const bucketStart = getBucketStart(studyDayDate(studyDayKey(date)), bucket);
+  const bucketStart = getBucketStart(date, bucket);
 
   if (bucket === "month") {
     return format(bucketStart, "yyyy-MM-01");
@@ -153,7 +148,7 @@ export function DurationTooltipLabel({
   );
 }
 
-export function TimeBarChart({ reviewLogs }: TimeBarChartProps) {
+export function TimeBarChart({ days }: TimeBarChartProps) {
   const clock = useStatisticsClock();
   const [selectedRange, setSelectedRange] = React.useState<RangeKey>("1M");
 
@@ -162,41 +157,26 @@ export function TimeBarChart({ reviewLogs }: TimeBarChartProps) {
     const range = RANGES[selectedRange];
     const monthsAgo = addStudyMonths(today, -range.months);
 
-    const durations = reviewLogs
-      .filter((log) => isInStudyRange(log.review, monthsAgo, today))
-      .reduce(
-        (acc, log) => {
-          const date = getBucketKey(new Date(log.review), range.bucket);
-
-          if (!acc[date]) {
-            acc[date] = {
-              date,
-              new: 0,
-              learning: 0,
-              relearning: 0,
-              review: 0,
-            };
-          }
-
-          if (log.state === State.New) {
-            acc[date].new += log.duration;
-          } else if (log.state === State.Learning) {
-            acc[date].learning += log.duration;
-          } else if (log.state === State.Relearning) {
-            acc[date].relearning += log.duration;
-          } else {
-            acc[date].review += log.duration;
-          }
-
-          return acc;
-        },
-        {} as Record<string, ChartDatum>,
-      );
-
+    const durations: Record<string, ChartDatum> = {};
+    for (const day of days) {
+      if (day.date < monthsAgo || day.date > today) continue;
+      const date = getBucketKey(studyDayDate(day.date), range.bucket);
+      const bucket = (durations[date] ??= {
+        date,
+        new: 0,
+        learning: 0,
+        relearning: 0,
+        review: 0,
+      });
+      bucket.new += day.durations.new;
+      bucket.learning += day.durations.learning;
+      bucket.relearning += day.durations.relearning;
+      bucket.review += day.durations.review;
+    }
     return Object.values(durations).sort((a, b) =>
       a.date.localeCompare(b.date),
     );
-  }, [reviewLogs, selectedRange, clock]);
+  }, [days, selectedRange, clock]);
 
   const bucket = RANGES[selectedRange].bucket;
 

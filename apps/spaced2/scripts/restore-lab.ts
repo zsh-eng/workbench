@@ -10,7 +10,7 @@
  *   bun scripts/restore-lab.ts seed large large-grades  # another account
  *
  * The accounts are synthetic. Their shape is inferred from the schema and
- * from the totals in docs/OPFS_STORAGE_BENCHMARK.md (about 30,000 card and
+ * from historical library sizes (about 30,000 card and
  * deck records of 10 MB, 67,000 review records of 34 MB), not from any
  * user's records. Records go to the server in the order of an account
  * migrated from the old backend (scripts/sync-migration/convert.ts: each

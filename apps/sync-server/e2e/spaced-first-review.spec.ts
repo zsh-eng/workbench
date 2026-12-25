@@ -166,8 +166,13 @@ const syncState = (page: Page) =>
     return key ? JSON.parse(localStorage.getItem(key)!) : null;
   });
 /** The front of the card under review. */
-const front = (page: Page) =>
-  page.locator("main article").first().textContent();
+async function front(page: Page, previous?: string) {
+  // The Markdown renderer can still be loading when the due count changes.
+  const article = page.locator("main article").first();
+  const titles = CARDS.filter((title) => title !== previous);
+  await expect(article).toHaveText(new RegExp("^(" + titles.join("|") + ")$"));
+  return (await article.textContent())!.trim();
+}
 const good = (page: Page) =>
   page.getByRole("button", { name: "Good", exact: true });
 /** The due count beside the Spaced icon. */
@@ -204,10 +209,10 @@ test("a new device reviews from the priority pull, and the full pull keeps its r
   });
   // A grade on the cards as the priority pull left them: each card's
   // content came before its schedule.
-  const graded = (await front(page))!.trim();
+  const graded = await front(page);
   await good(page).click();
   await expect(dueCount(page)).toHaveText("2");
-  expect((await front(page))!.trim()).not.toBe(graded);
+  await front(page, graded);
 
   // With every pull held, only the device's marker can open the pages.
   holdAll = true;
@@ -279,6 +284,10 @@ test("a new device reviews from the priority pull, and the full pull keeps its r
     reps: local.reps,
     createdAt: local.createdAt,
   });
+  await page.goto(app + "/stats");
+  await expect(
+    page.getByText("Total Reviews", { exact: true }).locator(".."),
+  ).toContainText(String(REVIEWS + 1));
   await context.close();
 });
 

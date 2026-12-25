@@ -83,15 +83,105 @@ function coveredTabs(page: Page) {
   );
 }
 
+test("Stats reads daily rows on reopen and follows a live undo without scanning history", async () => {
+  const page = await phone();
+  try {
+    await page.goto(origin + "/profile");
+    const { id, total } = await page.evaluate(async () => {
+      const { rawDb } = await import("/src/lib/db/persistence.ts");
+      const { toStoredOperation } = await import("/src/lib/sync/records.ts");
+      const { reviewLogToReviewLogOperation } =
+        await import("/src/lib/review/review.ts");
+      const { sampleReviewLogs } =
+        await import("/src/elements/stats-fixture.ts");
+      const logs = sampleReviewLogs(730).map((log: { duration: number }) =>
+        reviewLogToReviewLogOperation(log, crypto.randomUUID(), log.duration),
+      );
+      await rawDb.reviewLogOperations.bulkPut(logs.map(toStoredOperation));
+      return { id: logs[0].payload.id, total: logs.length };
+    });
+    await page.addInitScript(() => {
+      const original = IDBObjectStore.prototype.getAll;
+      IDBObjectStore.prototype.getAll = function (...args) {
+        const request = original.apply(this, args);
+        if (
+          this.name === "reviewStats" ||
+          this.name === "reviewLogOperations"
+        ) {
+          const start = performance.now();
+          request.addEventListener("success", () =>
+            performance.measure(this.name, {
+              start,
+              detail: request.result.length,
+            }),
+          );
+        }
+        return request;
+      };
+    });
+    const shown = (n: number) =>
+      page
+        .getByText("Total Reviews", { exact: true })
+        .locator("..")
+        .getByText(String(n), { exact: true })
+        .waitFor({ timeout: 10000 });
+    const reads = () =>
+      page.evaluate(() =>
+        performance
+          .getEntriesByType("measure")
+          .filter((entry) =>
+            ["reviewLogOperations", "reviewStats"].includes(entry.name),
+          )
+          .map((entry) => [
+            entry.name,
+            (entry as PerformanceMeasure).detail,
+            entry.duration,
+          ]),
+      );
+    await page.goto(origin + "/stats");
+    await shown(total);
+    const cold = await reads();
+    expect(
+      cold.some(
+        ([name, count]) => name === "reviewLogOperations" && count === total,
+      ),
+    ).toBe(true);
+    await page.reload();
+    await shown(total);
+    await page.evaluate(async (reviewLogId) => {
+      const { rawDb } = await import("/src/lib/db/persistence.ts");
+      const { toStoredOperation } = await import("/src/lib/sync/records.ts");
+      await rawDb.reviewLogOperations.put(
+        toStoredOperation({
+          type: "reviewLogDeleted",
+          payload: { reviewLogId, deleted: true },
+          timestamp: Date.now(),
+        }),
+      );
+    }, id);
+    await shown(total - 1);
+    const warm = await reads();
+    console.info(
+      "Stats getAll [store, rows, ms]",
+      JSON.stringify({ cold, warm }),
+    );
+    expect(
+      warm.some(([name, count]) => name === "reviewStats" && count < total),
+    ).toBe(true);
+    expect(warm.some(([name]) => name === "reviewLogOperations")).toBe(false);
+  } finally {
+    await page.context().close();
+  }
+}, 45000);
+
 test("stats content scrolls under the tab bar, never over it, and clears it at the end", async () => {
   const page = await phone();
   await page.goto(`${origin}/profile`);
   await page.evaluate(async () => {
     const { rawDb } = await import("/src/lib/db/persistence.ts");
     const { toStoredOperation } = await import("/src/lib/sync/records.ts");
-    const { reviewLogToReviewLogOperation } = await import(
-      "/src/lib/review/review.ts"
-    );
+    const { reviewLogToReviewLogOperation } =
+      await import("/src/lib/review/review.ts");
     const { sampleReviewLogs } = await import("/src/elements/stats-fixture.ts");
     await rawDb.reviewLogOperations.bulkPut(
       sampleReviewLogs(90).map((log: { duration: number }) =>

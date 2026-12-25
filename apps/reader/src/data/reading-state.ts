@@ -61,9 +61,10 @@ export async function getAllReadingStatuses(): Promise<
 export async function getReadingHistory(
   bookId: string,
 ): Promise<ReadingState[]> {
-  return db.readingState
-    .where("bookId")
-    .equals(bookId)
-    .filter(isNotDeleted)
-    .sortBy("timestamp");
+  return (
+    await db.readingState
+      .where("[bookId+timestamp]")
+      .between([bookId, Dexie.minKey], [bookId, Dexie.maxKey])
+      .toArray()
+  ).filter(isNotDeleted);
 }

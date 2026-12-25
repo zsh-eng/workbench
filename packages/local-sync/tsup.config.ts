@@ -5,8 +5,6 @@ export default defineConfig({
     "src/dexie/index.ts",
     "src/hono/index.ts",
     "src/react/index.ts",
-    "src/opfs/index.ts",
-    "src/opfs/worker.ts",
   ],
   format: ["esm"],
   dts: true,

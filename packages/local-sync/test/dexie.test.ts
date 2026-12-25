@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import Dexie, { type Table } from "dexie";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   SyncClient,
   createSyncClientStateStore,
@@ -70,6 +70,53 @@ function record(title: string, counter: number, isDeleted = false): SyncRecord {
 }
 
 describe("independent Dexie consumer", () => {
+  it.each([0, 1, 2, 500, 501])(
+    "checks a restore page with %i pending keys",
+    async (count) => {
+      const { db, raw, storage } = setup("local");
+      const page = Array.from({ length: 500 }, (_, i) => {
+        const id = "task-" + i;
+        return {
+          ...record("remote", i),
+          key: encodeSyncKey("tasks", id),
+          value: encodeSyncValue({ id, title: "remote", isDeleted: false }),
+          hlc: { wallTimeMs: 900, counter: i },
+        };
+      });
+      await db.tasks.bulkPut(
+        Array.from({ length: count }, (_, i) => ({
+          id: i === 0 ? "task-499" : "other-" + i,
+          title: "local",
+        })),
+      );
+      const reads = vi.spyOn(raw._sync_outbox, "bulkGet");
+      const result = await storage.applyRemoteRecords(
+        storage.prepareRemoteRecords(page),
+        "local",
+      );
+      expect(result.keptLocal).toEqual(count ? [page[499]!.key] : []);
+      expect((await raw.tasks.get("task-499"))?.title).toBe(
+        count ? "local" : "remote",
+      );
+      expect((await raw.tasks.get("task-498"))?.title).toBe("remote");
+      expect(reads.mock.calls.flatMap(([keys]) => keys)).toHaveLength(
+        count >= 500 ? 500 : count ? 1 : 0,
+      );
+    },
+  );
+
+  it("rejects missing deletion flags even when both copies agree", () => {
+    const { storage } = setup("local");
+    const malformed = {
+      ...record("missing", 1),
+      value: encodeSyncValue({ id: "one", title: "missing" }),
+      isDeleted: undefined,
+    };
+    expect(() =>
+      storage.prepareRemoteRecords([malformed as unknown as SyncRecord]),
+    ).toThrow("deletion state");
+  });
+
   it("captures custom tables, compacts changes, and retains deletions atomically", async () => {
     const { db, raw } = setup("a");
     await db.tasks.put({ id: "one", title: "first" });

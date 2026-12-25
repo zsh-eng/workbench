@@ -1,3 +1,4 @@
+import { sampleDays } from "@/elements/stats-fixture";
 import { studyDayKey } from "@/lib/study-day";
 import { afterEach, expect, test, setSystemTime } from "bun:test";
 import { act } from "react";
@@ -283,7 +284,7 @@ test("review eligibility and suspended view clocks refresh at expiry without a d
 test("statistics refresh the current streak after a resumed day boundary", async () => {
   setSystemTime(new Date(2026, 8, 8, 3, 59, 59));
   const log = gradeCard(card(), Rating.Good).reviewLog;
-  const view = await mount(<BasicStats reviewLogs={[log]} />);
+  const view = await mount(<BasicStats days={sampleDays([log])} />);
   const streak = () =>
     [...view.container.querySelectorAll("span")].find(
       (node) => node.textContent === "Current Streak",
@@ -308,8 +309,8 @@ test("activity includes all four true states and heatmap squares have date/count
   );
   const view = await mount(
     <>
-      <ReviewChart reviewLogs={logs} />
-      <Heatmap reviewLogs={logs} />
+      <ReviewChart days={sampleDays(logs)} />
+      <Heatmap days={sampleDays(logs)} />
     </>,
   );
   const tabs = [...view.container.querySelectorAll("button[data-active]")];

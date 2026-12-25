@@ -1,3 +1,4 @@
+import { sampleDays } from "@/elements/stats-fixture";
 import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { act } from "react";
 import { createEmptyCard, fsrs, Rating, State } from "ts-fsrs";
@@ -26,7 +27,7 @@ test("adjacent study days form a streak across midnight; 04:00 focus clears it",
     log(new Date(2026, 0, 1, 4)),
     log(new Date(2026, 0, 2, 0)),
   ];
-  const view = await render(<BasicStats reviewLogs={logs} />);
+  const view = await render(<BasicStats days={sampleDays(logs)} />);
   views.push(view);
   expect(stat(view.container, "Days Studied")).toBe("2");
   expect(stat(view.container, "Current Streak")).toBe("2");
@@ -47,8 +48,8 @@ test("range cutoff includes the first full study day and heatmap uses its date",
   ].map((log) => ({ ...log, state: State.New }));
   const view = await render(
     <>
-      <ReviewChart reviewLogs={logs} />
-      <Heatmap reviewLogs={logs} />
+      <ReviewChart days={sampleDays(logs)} />
+      <Heatmap days={sampleDays(logs)} />
     </>,
   );
   views.push(view);
@@ -76,7 +77,7 @@ test("statistics schedule a refresh at local 04:00 without a focus event", async
   }) as typeof window.setTimeout);
   try {
     const view = await render(
-      <BasicStats reviewLogs={[log(new Date(2026, 8, 12, 20))]} />,
+      <BasicStats days={sampleDays([log(new Date(2026, 8, 12, 20))])} />,
     );
     views.push(view);
     expect(delay).toBe(1001);

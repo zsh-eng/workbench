@@ -5,7 +5,7 @@ import { DurationTooltipLabel } from "@/components/stats/time-bar-chart";
 import { render, click } from "./dom";
 
 test("heatmap opens on tap and focus, switches selection, and dismisses on Escape", async () => {
-  const view = await render(<Heatmap reviewLogs={[]} />);
+  const view = await render(<Heatmap days={[]} />);
   try {
     const [first, second] = [
       ...view.container.querySelectorAll<HTMLButtonElement>(

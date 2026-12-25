@@ -60,8 +60,8 @@ restores; its reviews reach the server, so give it a second account
 `RESTORE_LAB_PROFILE` and `RESTORE_LAB_TRACE` record a CPU profile or a
 trace of a run (`fresh-restore.ts`).
 
-The accounts are synthetic, with the record mix the schema and the totals
-in `OPFS_STORAGE_BENCHMARK.md` suggest (about 30,000 card and deck records
+The accounts are synthetic, with the record mix the schema and historical
+library sizes suggest (about 30,000 card and deck records
 of 10 MB and 67,000 review records of 34 MB in the largest account), not
 any user's records:
 

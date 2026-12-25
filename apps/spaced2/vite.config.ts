@@ -54,6 +54,11 @@ const report = precacheReport();
 
 // https://vite.dev/config/
 export default defineConfig({
+  // Scan the app and its lazy card renderer, not local optimizer reports.
+  // Discovering maths or syntax highlighting mid-review reloads the page.
+  optimizeDeps: {
+    entries: ["index.html", "src/lib/markdown/{render,highlight}.ts"],
+  },
   server: { proxy: { "/api": "http://127.0.0.1:8791" } },
   plugins: [
     react(),

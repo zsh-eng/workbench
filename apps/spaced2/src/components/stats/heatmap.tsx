@@ -3,7 +3,6 @@ import {
   addStudyMonths,
   studyDayDate,
   studyDayKey,
-  isInStudyRange,
 } from "@/lib/study-day";
 import { useStatisticsClock } from "@/components/hooks/use-clock";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,13 +14,13 @@ import {
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import * as React from "react";
-import { ReviewLog } from "ts-fsrs";
+import type { ReviewDay } from "@/lib/db/review-stats";
 
 interface HeatmapProps {
-  reviewLogs: ReviewLog[];
+  days: ReviewDay[];
 }
 
-export function Heatmap({ reviewLogs }: HeatmapProps) {
+export function Heatmap({ days }: HeatmapProps) {
   const clock = useStatisticsClock();
   const [selectedDate, setSelectedDate] = React.useState<string>();
   const [hoveredDate, setHoveredDate] = React.useState<string>();
@@ -37,24 +36,9 @@ export function Heatmap({ reviewLogs }: HeatmapProps) {
       dates.push(day);
     }
 
-    // Count reviews per day
-    const dailyCounts = reviewLogs
-      .filter((log) => isInStudyRange(log.review, yearAgo, today))
-      .reduce((acc: Record<string, number>, log) => {
-        const date = studyDayKey(log.review);
-        acc[date] = (acc[date] || 0) + 1;
-        return acc;
-      }, {});
-
-    // Map dates to their counts
-    return dates.map((date) => {
-      const dateStr = date;
-      return {
-        date: dateStr,
-        count: dailyCounts[dateStr] || 0,
-      };
-    });
-  }, [reviewLogs, clock]);
+    const dailyCounts = new Map(days.map((day) => [day.date, day.total]));
+    return dates.map((date) => ({ date, count: dailyCounts.get(date) ?? 0 }));
+  }, [days, clock]);
 
   const getColorClass = (count: number) => {
     if (count === 0) return "bg-muted";

@@ -2,7 +2,6 @@
 
 Product proposal. The audit below describes the baseline at `21022df1`.
 Release `439a9b24` fixed the Arctic first-scope check and stale acknowledgement.
-The [OPFS experiment](OPFS.md) tests profile separation in isolated storage.
 The remaining sections define acceptance criteria. They do not enable a migration,
 change the wire protocol or impose limits on existing libraries.
 
@@ -48,9 +47,8 @@ fresh connection reads `second` with one pending edit. A accepts its original
 batch using `reconcilePushResults`. B still displays `second`. After reopening,
 the database contains `first` with zero pending edits. This ran in Bun with
 `fake-indexeddb` and a synthetic accepted reply. The [two-tab regression](../../../apps/arctic/Browser/tests/sync-tabs.spec.ts)
-now tests replay, clock rollback and a retry. The [simulator](../test/dst.test.ts)
-covers delayed replies and the [HTTP integration](../test/opfs.test.ts)
-checks that a new replica receives the retried edit.
+now tests replay, clock rollback and a retry. The [seeded integration tests](../test/simulation.test.ts)
+exercise lost replies, retries and restarts with IndexedDB.
 
 ## Choose a library before opening storage
 
@@ -106,8 +104,7 @@ A crash, missing file or insufficient space must leave a resumable source.
 
 ## One durable edit order across tabs
 
-- Serialize local mutations per profile. A dedicated OPFS worker can hold an
-  exclusive Web Lock and serve other tabs. IndexedDB can serialize in
+- Serialize local mutations per profile. IndexedDB can serialize in
   read-write transactions. If coordination is unavailable, block a second
   writer and explain how to resume. Never wait for the network inside a write.
 - Reserve the next clock value and unique mutation version from durable state.
