@@ -154,3 +154,38 @@ test("Skip advances explicitly while a failed grade keeps the current card", asy
   });
   await untilText(v.container, "Question X");
 });
+
+test("pausing a topic filters future draws and preserves a visible card, shared cards and suspensions", async () => {
+  const { createNewDeck, setDeckPaused, createNewCard, updateSuspendedClientSide } =
+    await import("@/lib/sync/operation");
+  await createNewDeck("Topic", "");
+  await createNewDeck("Core", "");
+  const topic = MemoryDB.getDecks().find((d) => d.name === "Topic")!.id;
+  const core = MemoryDB.getDecks().find((d) => d.name === "Core")!.id;
+  const only = await createNewCard("Question Y", "Answer", [topic]);
+  const v = await mount();
+  const due = MemoryDB.getCardById(only)!.due;
+  await act(async () => {
+    await setDeckPaused(topic, true);
+  });
+  expect(v.container.textContent).toContain("Question Y");
+  expect(reviewSession.getSnapshot()?.id).toBe(only);
+  await v.unmount();
+  views.pop();
+  const added = await createNewCard("Later", "Answer", [topic]);
+  const shared = await createNewCard("Shared", "Answer", [core, topic]);
+  const standalone = await createNewCard("Free", "Answer");
+  const until = new Date(Date.now() + 1000000);
+  await updateSuspendedClientSide(added, until);
+  const candidates = () =>
+    MemoryDB.getReviewCandidates()
+      .map((c) => c.id)
+      .sort();
+  expect(candidates()).toEqual([shared, standalone].sort());
+  await setDeckPaused(core, true);
+  expect(candidates()).toEqual([standalone]);
+  await setDeckPaused(topic, false);
+  expect(candidates()).toEqual([only, shared, standalone, added].sort());
+  expect(MemoryDB.getCardById(only)!.due).toEqual(due);
+  expect(MemoryDB.getCardById(added)!.suspended).toEqual(until);
+});

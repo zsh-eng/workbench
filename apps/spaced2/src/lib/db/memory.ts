@@ -41,6 +41,7 @@ export type Snapshot = {
   putDeck: (deck: Deck) => void;
   getDeckById: (id: string) => Deck | undefined;
   getDecks: () => Deck[];
+  getReviewCandidates: () => CardWithMetadata[];
   getCardsForDeck: (deckId: string) => CardWithMetadata[];
   getUndoStack: () => UndoGrade[];
 };
@@ -146,6 +147,21 @@ const getDecks = memoize(() => {
   return Object.values(memoryDb.decks).filter((deck) => !deck.deleted);
 });
 
+// Only cards exclusive to paused decks leave the queue. Unassigned cards
+// and cards shared with an active deck keep their usual schedules.
+const getReviewCandidates = memoize(() => {
+  const decks = getDecks();
+  if (!decks.some((deck) => deck.paused)) return getCards();
+  const excluded = new Set<string>();
+  for (const deck of decks) {
+    if (deck.paused) for (const card of getCardsForDeck(deck.id)) excluded.add(card.id);
+  }
+  for (const deck of decks) {
+    if (!deck.paused) for (const card of getCardsForDeck(deck.id)) excluded.delete(card.id);
+  }
+  return getCards().filter((card) => !excluded.has(card.id));
+});
+
 /**
  * Returns all cards for a deck.
  * Does not include deleted cards.
@@ -197,6 +213,7 @@ let snapshot: Snapshot = {
   putDeck,
   getDeckById,
   getDecks,
+  getReviewCandidates,
   getCardsForDeck,
   getUndoStack,
 };
@@ -222,6 +239,7 @@ const MemoryDB = {
   putDeck,
   getDeckById,
   getDecks,
+  getReviewCandidates,
   getCardsForDeck,
   getSiblingCardIds,
   pushUndoGrade,

@@ -1,5 +1,5 @@
 /** Run against the isolated Worker configured in README. No production access. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
@@ -146,6 +146,55 @@ try {
   ]);
   spaced.close();
   console.log("spaced apply with a local image: passed");
+  const addPath = join(changes, "cards.json");
+  writeFileSync(
+    addPath,
+    JSON.stringify([{ front: "Second? ![fig](./figs/raft.png)", back: "Answer" }]),
+  );
+  const invoke = async (...args: string[]) => {
+    const child = command([...args, "--json"]);
+    const [out, err, exit] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ]);
+    if (exit !== 0) throw Error(out + err);
+    return JSON.parse(out);
+  };
+  const topic = "AI / Storage";
+  const deck = (action: string, ...args: string[]) =>
+    invoke("command", "spaced.deck", action, "--deck", topic, ...args);
+  const draft = await invoke("command", "spaced.add", addPath, "--deck", topic);
+  expect(draft).toMatchObject({ newDecks: [topic], applied: false });
+  expect((await invoke("query", "spaced.decks", "--search", topic)).rows).toHaveLength(0);
+  expect((await deck("create")).applied).toBe(false);
+  const created = await deck("create", "--apply");
+  expect(created.applied).toBe(true);
+  expect((await deck("create", "--apply")).change).toBe(false);
+  expect((await deck("pause", "--apply")).id).toBe(created.id);
+  expect((await deck("pause", "--apply")).change).toBe(false);
+  const add = ["command", "spaced.add", addPath, "--deck", topic];
+  const preview = await invoke(...add);
+  expect(preview.applied).toBe(false);
+  expect(preview.paused).toBe(true);
+  expect(preview.items[0].change.front).toContain(pngId);
+  const saved = await invoke(...add, "--apply");
+  expect(saved.applied).toBe(1);
+  expect(statSync(saved.undoFile).mode & 0o777).toBe(0o600);
+  expect(saved.images[0].id).toBe(pngId);
+  const repeat = await invoke(...add, "--apply");
+  expect(repeat.skipped).toBe(1);
+  expect(repeat.applied).toBe(0);
+  expect(repeat.images).toEqual([]);
+  const topics = async () => (await invoke("query", "spaced.decks", "--search", topic)).rows;
+  expect(await topics()).toMatchObject([{ id: created.id, paused: true }]);
+  expect((await deck("resume", "--apply")).applied).toBe(true);
+  expect(await topics()).toMatchObject([{ id: created.id, paused: false }]);
+  const find = ["query", "spaced.cards", "--deck", topic, "--search", "second?"];
+  expect((await invoke(...find)).rows).toHaveLength(1);
+  expect((await invoke("spaced", "apply", saved.undoFile, "--apply")).applied).toBe(1);
+  expect((await invoke(...find)).rows).toHaveLength(0);
+  console.log("spaced.add preview, write, duplicate, query and undo: passed");
   const p = command(["auth", "logout"]);
   expect(await p.exited).toBe(0);
   console.log(

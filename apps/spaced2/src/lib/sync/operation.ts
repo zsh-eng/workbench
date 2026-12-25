@@ -5,7 +5,7 @@ import MemoryDB, { UndoGrade, memoryReady } from "@/lib/db/memory";
 import { db, assertLocalWritesAllowed } from "@/lib/db/persistence";
 import { gradeCard, reviewLogToReviewLogOperation } from "@/lib/review/review";
 import { defaultCard, defaultDeck } from "@/lib/sync/default";
-import { CardWithMetadata, Deck } from "@/lib/types";
+import { CardWithMetadata } from "@/lib/types";
 import { createEmptyCard, Grade } from "ts-fsrs";
 
 export * from "./schema";
@@ -308,13 +308,30 @@ export async function createNewDeck(name: string, description: string) {
   await persistFormOperations([deckOperation]);
 }
 
+export async function setDeckPaused(id: string, paused: boolean) {
+  await persistFormOperations(() => {
+    const deck = MemoryDB.getDeckById(id);
+    if (!deck || deck.deleted) throw Error("Deck no longer exists");
+    const { name, description } = deck;
+    return [
+      {
+        type: "deck",
+        payload: { id, name, description, deleted: false, paused },
+        timestamp: Math.max(Date.now(), deck.lastModified + 1),
+      },
+    ];
+  });
+}
+
 // Commit the durable operation and sync queue together before publishing form
 // changes. A storage failure must leave both the database and the UI unchanged.
-async function persistFormOperations(operations: Operation[]) {
+async function persistFormOperations(operations: Operation[] | (() => Operation[])) {
   await memoryReady;
   await withSyncLock(async () => {
     assertLocalWritesAllowed();
-    const rows = operations.map(toStoredOperation);
+    const rows = (typeof operations === "function" ? operations() : operations).map(
+      toStoredOperation,
+    );
     await db.save(rows);
     for (const row of rows) handleClientOperation(row);
     MemoryDB.notify();
@@ -497,28 +514,11 @@ function handleCardMetadataOperation(operation: CardMetadataOperation): Operatio
 }
 
 function handleDeckOperation(operation: DeckOperation): OperationResult {
-  const deck = MemoryDB.getDeckById(operation.payload.id);
-
-  if (!deck) {
-    MemoryDB.putDeck({
-      ...defaultDeck,
-      id: operation.payload.id,
-      name: operation.payload.name,
-      description: operation.payload.description,
-      deleted: operation.payload.deleted,
-      lastModified: operation.timestamp,
-    });
-    return { applied: true };
-  }
-
-  const updatedDeck: Deck = {
-    ...deck,
-    name: operation.payload.name,
-    description: operation.payload.description,
-    deleted: operation.payload.deleted,
+  MemoryDB.putDeck({
+    ...defaultDeck,
+    ...operation.payload,
     lastModified: operation.timestamp,
-  };
-  MemoryDB.putDeck(updatedDeck);
+  });
   return { applied: true };
 }
 

@@ -25,6 +25,7 @@ export type CardWithMetadata = Card & {
 };
 
 export type Deck = {
+  paused?: boolean;
   id: string;
   name: string;
   description: string;

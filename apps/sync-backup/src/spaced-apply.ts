@@ -30,6 +30,7 @@ export const DEVICE = "wb-spaced";
 const FOREVER = "9999-12-31T23:59:59.999Z";
 
 type Expect = {
+  reps?: number;
   front?: string;
   back?: string;
   suspended?: string | null;
@@ -97,12 +98,13 @@ type Stored = { type: string; payload: any; timestamp: number; id: string; isDel
 const inner = (type: string, id: string) => JSON.stringify([type, id]);
 const recordKey = (type: string, id: string) =>
   JSON.stringify(["operations", inner(type, id)]);
-const operation = (type: string, id: string, payload: unknown, timestamp: number, isDeleted = false) => ({
+export const operation = (type: string, id: string, payload: unknown, timestamp: number, isDeleted = false) => ({
   key: recordKey(type, id),
   value: JSON.stringify({ type, payload, timestamp, id: inner(type, id), isDeleted }),
 });
 
 type Card = {
+  reps: number;
   id: string;
   front: string;
   back: string;
@@ -126,6 +128,7 @@ export function readSpaced(db: Database) {
     if (!found) {
       found = {
         id,
+        reps: 0,
         front: "",
         back: "",
         suspended: null,
@@ -145,8 +148,10 @@ export function readSpaced(db: Database) {
       continue;
     }
     const p = op.payload ?? {};
-    if (op.type === "card") exists.add(p.id);
-    else if (op.type === "deck" && !p.deleted) decks.set(p.name, p.id);
+    if (op.type === "card") {
+      exists.add(p.id);
+      card(p.id).reps = p.reps;
+    } else if (op.type === "deck" && !p.deleted) decks.set(p.name, p.id);
     else if (op.type === "cardContent")
       Object.assign(card(p.cardId), { front: p.front, back: p.back }).stamps.cardContent = op.timestamp;
     else if (op.type === "cardSuspended") {
@@ -188,6 +193,7 @@ function blocker(change: Exclude<Change, { action: "create" }>, card: Card | und
   if (
     e &&
     ((e.front !== undefined && e.front !== card.front) ||
+      (e.reps !== undefined && e.reps !== card.reps) ||
       (e.back !== undefined && e.back !== card.back) ||
       (e.deleted !== undefined && e.deleted !== card.deleted) ||
       (e.suspended !== undefined && !sameTime(e.suspended, suspension(card, now))))
@@ -274,7 +280,11 @@ export function changeRecords(plan: Plan, spaced: Spaced, now: number) {
             operation("updateDeckCard", JSON.stringify([deckId, id]), { deckId, cardId: id, present: true }, now),
             ...(sibling ? [operation("cardMetadata", id, { cardId: id, ...sibling }, now)] : []),
           ],
-          undo: { action: "delete", cardId: id, expect: { deleted: false } } as Change,
+          undo: {
+            action: "delete",
+            cardId: id,
+            expect: { front: change.front, back: change.back, reps: 0, suspended: null, deleted: false },
+          } as Change,
         };
       }
       const card = spaced.cards.get(change.cardId)!;

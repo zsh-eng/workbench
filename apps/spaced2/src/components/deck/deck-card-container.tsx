@@ -21,7 +21,9 @@ export default function DeckCardContainer({ id }: DeckCardContainerProps) {
     <DeckCard
       id={id}
       name={deck.name}
-      description={deck.description}
+      description={
+        deck.paused ? ["Paused", deck.description].filter(Boolean).join(" · ") : deck.description
+      }
       lastModified={new Date(deck.lastModified)}
       cardCount={cards.length}
     />

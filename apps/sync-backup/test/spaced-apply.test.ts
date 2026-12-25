@@ -89,6 +89,13 @@ test("spaced apply pushes records Spaced decodes, skips stale cards, and its und
     // Later pushes are newer than everything in the mirror.
     expect(after.clock.wallTimeMs).toBeGreaterThanOrEqual(before.clock.wallTimeMs);
 
+    for (const update of [{ front: "Edited" }, { back: "Edited" }, { reps: 1 }, { suspended: tomorrow }]) {
+      const changed = readSpaced(store.db);
+      Object.assign(changed.cards.get(created.id)!, update);
+      const stale = planChangeSet(result.undo!, changed);
+      expect(stale.items.find(({ change }) => change.action === "delete")?.skip)
+        .toBe("changed since this file was made");
+    }
     const undo = await applyPlan(planChangeSet(result.undo!, after), after, push);
     expect(undo).toMatchObject({ applied: 3, failed: 0 });
     const restored = readSpaced(store.db);

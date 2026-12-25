@@ -362,3 +362,31 @@ test("a native tab and a previous-protocol tab see each other's committed outbox
     await page.context().close();
   }
 }, 20000);
+
+test("pause survives a reload and resume restores due cards", async () => {
+  const page = await phone();
+  try {
+    await page.goto(origin + "/profile");
+    const id = await page.evaluate(async () => {
+      const { createNewCard, createNewDeck } = await import("/src/lib/sync/operation.ts");
+      const { default: memory } = await import("/src/lib/db/memory.ts");
+      await createNewDeck("AI / Storage", "Database internals");
+      const id = memory.getDecks()[0].id;
+      await createNewCard("What is a page?", "A storage unit", [id]);
+      return id;
+    });
+    await page.goto(origin + "/decks/" + id);
+    await page.getByRole("button", { name: "Pause reviews" }).tap();
+    await page.getByText(/Reviews paused/).waitFor();
+    await page.goto(origin + "/");
+    await page.getByText(/done for now/).waitFor();
+    await page.goto(origin + "/decks");
+    await page.getByRole("link", { name: /AI \/ Storage.*Paused/ }).tap();
+    await page.getByRole("button", { name: "Resume reviews" }).tap();
+    await page.getByRole("button", { name: "Pause reviews" }).waitFor();
+    await page.goto(origin + "/");
+    await page.getByText("What is a page?").first().waitFor();
+  } finally {
+    await page.context().close();
+  }
+}, 30000);

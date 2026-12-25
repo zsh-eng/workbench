@@ -18,7 +18,8 @@ export function useCards() {
 }
 
 export function useReviewCards() {
-  const cards = useCards();
+  const snapshot = useSyncExternalStore(MemoryDB.subscribe, MemoryDB.getSnapshot);
+  const cards = snapshot.getReviewCandidates();
   const now = useClock(
     cards.flatMap((card) => [card.due.getTime(), card.suspended?.getTime() ?? 0]),
   );

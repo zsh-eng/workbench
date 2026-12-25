@@ -1,7 +1,7 @@
 # Workbench Backup CLI
 
-A read-only sync client for Reader, Spaced and Arctic, and domain commands
-that save links to Arctic (`wb arctic save`) and fill their previews
+A local mirror of Reader, Spaced and Arctic, with commands that write Spaced
+cards and decks, save links to Arctic (`wb arctic save`) and fill their previews
 (`wb arctic backfill-previews`). Uses Bun's native SQLite, HTTP,
 crypto and xxHash. Its runtime packages are the workspace `@zsh-eng/local-sync`
 (including its protocol validator) and `@workbench/arctic-links` (Arctic's link
@@ -50,13 +50,69 @@ This is a first-party device-code flow, not a general OAuth authorization
 server. Device grants expire after ten minutes, can be approved/exchanged once,
 and are polled at five-second intervals. The server hashes credentials, rate
 limits grant/approval requests, requires same-origin browser approval, and
-checks token expiry on every API request. Tokens cannot push records, change
-files, list browser sessions, or access another account. Authentication resolves
+checks token expiry on every API request. Tokens can write only through the
+scoped paths above. They cannot list browser sessions or access another account. Authentication resolves
 the user ID. There are no production database credentials in the client.
 
 On macOS, credentials live in Keychain, keyed by API origin. On other platforms
 they use a mode-0600 credential file in the private data directory. No silent
 Keychain-to-file fallback occurs. Login codes are shown, credentials are not.
+
+## Study queries and commands
+
+Run `wb query` or `wb command` for the catalog. From the workspace root, use
+`bun run --silent wb` in place of `wb`. Use `--json` for scripts.
+
+```sh
+wb query reading.progress --source reader
+wb query reading.highlights --search "quorum" --limit 5
+wb query spaced.decks --search "AI /"
+wb query spaced.cards --deck "Claude Technical"
+```
+
+Queries read one local snapshot. The result contains `rows` (newest first,
+default 10, maximum 500) and `asOf` (last full sync per source). A null
+timestamp means coverage is incomplete. Run `wb sync --records-only` to refresh.
+Reading queries combine Reader books and Arctic articles. Progress uses the
+latest checkpoint per item. An estimated percentage uses chapter and scroll
+position. Highlights include the passage and notes.
+
+Use one deck per topic you may want to pause independently. Start with a
+local draft. Discuss the questions, answers, diagrams and target deck with
+the user. Revise and preview until approved. The preview works even for a
+proposed deck. After approval, create it if needed and apply the final cards.
+Only `--apply` syncs account changes.
+
+```sh
+wb command spaced.image pages.svg
+wb command spaced.add cards.json --deck "AI / Storage"
+wb command spaced.deck create --deck "AI / Storage"
+wb command spaced.deck pause --deck "AI / Storage"
+wb command spaced.deck resume --deck "AI / Storage"
+```
+
+`spaced.image` renders a local SVG to a sibling PNG with `rsvg-convert`
+(librsvg), or checks an existing raster image. It prints a Markdown link
+for use beside the image. Put this JSON array in `cards.json`.
+
+```json
+[{ "front": "Which page holds the key?\n\n![Index](./pages.png)", "back": "The leaf page." }]
+```
+
+`spaced.add --apply` requires one existing deck with that exact name. It accepts
+optional `note` and `variant` for siblings and skips exact front/back pairs
+already in the deck or batch. Applying pulls fresh data, checks again, uploads
+the required images and saves undo beside the input. Use `--model` and
+`--effort` for attribution. For edits and undo see [Changing Spaced cards](#changing-spaced-cards).
+
+Pausing changes only the deck. Cards in another active deck remain eligible.
+Spaced keeps the current review visible, then omits paused cards from future
+draws. Resume keeps due dates, grades and individual suspensions. Older clients
+ignore the pause until updated.
+
+To add a query, register a row function and its namespaces in [queries.ts](src/queries.ts).
+The CLI handles search, ordering, limits and coverage. Register each command
+with its allowed flags and handler in [commands.ts](src/commands.ts).
 
 ## Saving links to Arctic
 
@@ -338,10 +394,10 @@ it a symlink to a file somewhere that is (the vault's `agent/flashcards/`).
 }
 ```
 
-A change may carry `expect` (`front`, `back`, `suspended` as an ISO time or
-null, `deleted`): the card state it was written for. A card that no longer
-matches is skipped as "changed since this file was made", so an old file,
-such as an undo file run days later, never overwrites a newer edit. A card
+A change may specify the expected `front`, `back`, `reps`, `suspended` (ISO
+time or null) and `deleted` fields in `expect`. If any specified field has
+changed, the CLI skips that card. Undo for a new card checks all five
+fields so a later edit, review or active suspension protects it. A card
 named twice stops the whole file. A create may carry `"note"` (and optionally
 `"variant"`, default `c1`, `c2`, …): creates in one file with the same note
 become siblings, which Spaced buries together for the day, like the cloze or

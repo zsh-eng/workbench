@@ -126,6 +126,7 @@ export const deckOperationSchema = z.looseObject({
     name: z.string(),
     deleted: z.boolean(),
     description: z.string(),
+    paused: z.optional(z.boolean()),
   }),
   timestamp: z.number(),
 });

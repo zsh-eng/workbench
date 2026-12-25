@@ -21,6 +21,15 @@ const ALLOWED: [method: string, path: RegExp][] = [
   ["POST", /^\/api\/apps\/spaced\/sync\/v3\/push$/],
 ];
 
+export function spacedFetch(origin: string, token: string) {
+  return scopedFetch(origin, token, {
+    allowed: ALLOWED,
+    refusal: "wb spaced refused a request outside Spaced's sync",
+    // A push is not repeated: a lost answer may hide a stored push.
+    once: ["/api/apps/spaced/sync/v3/push"],
+  });
+}
+
 /** Stores an image as the app does; the same bytes keep the same ID. */
 async function upload(send: typeof fetch, origin: string, image: LocalImage) {
   const response = await send(`${origin}/api/apps/spaced/files/${image.id}`, {
@@ -41,6 +50,9 @@ export async function spacedApplyCommand(options: {
   file: string;
   apply: boolean;
   json: boolean;
+  /** Optional cards prepared by a narrower command. Recheck against the fresh pull. */
+  prepared?: ReturnType<typeof resolveImages>;
+  checkPlan?: (plan: ReturnType<typeof planChangeSet>) => void;
   /** Who wrote the change set, kept only in the local ledger. */
   model?: string;
   effort?: string;
@@ -48,13 +60,15 @@ export async function spacedApplyCommand(options: {
   const { store, origin, token, directory, file, apply, json, model, effort } = options;
   // Local images become Spaced file URLs here, so the plan, the preview and
   // the undo file all hold the text that the cards will have.
-  const local = resolveImages(parseChangeSet(readFileSync(file, "utf8")), dirname(resolve(file)), origin);
+  const local = options.prepared ??
+    resolveImages(parseChangeSet(readFileSync(file, "utf8")), dirname(resolve(file)), origin);
   const set = local.set;
   console.error("Syncing spaced…");
   await pull(store, origin, token, "spaced", []);
   const spaced = readSpaced(store.db);
   const plan = planChangeSet(set, spaced);
   plan.problems.push(...local.problems);
+  options.checkPlan?.(plan);
   // Only images that a change to be applied uses.
   const uploads = local.images.filter((image) => image.changes.some((index) => !plan.items[index]!.skip));
   const preview = {
@@ -67,12 +81,7 @@ export async function spacedApplyCommand(options: {
     else if (!json) console.log("Dry run: nothing was written. Add --apply to push.");
     return;
   }
-  const send = scopedFetch(origin, token, {
-    allowed: ALLOWED,
-    refusal: "wb spaced refused a request outside Spaced's sync",
-    // A push is not repeated: a lost answer may hide a stored push.
-    once: ["/api/apps/spaced/sync/v3/push"],
-  });
+  const send = spacedFetch(origin, token);
   // Every image is stored before any card links to it.
   try {
     for (const image of uploads) await upload(send, origin, image);
@@ -87,7 +96,7 @@ export async function spacedApplyCommand(options: {
   let undoFile: string | undefined;
   if (result.undo) {
     undoFile = `${file.replace(/\.json$/, "")}.undo-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
-    writeFileSync(undoFile, JSON.stringify(result.undo, null, 1));
+    writeFileSync(undoFile, JSON.stringify(result.undo, null, 1), { flag: "wx", mode: 0o600 });
   }
   if (result.storedKeys.length) {
     // Device-local provenance: Spaced keeps only the device ID per record.

@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/button";
+import { setDeckPaused } from "@/lib/sync/operation";
+import { toast } from "sonner";
 import CardsTable from "@/components/cards-table";
 import { useCardsForDeck, useDeck } from "@/components/hooks/query";
 import ReturnToTop from "@/components/return-to-top";
@@ -12,6 +15,7 @@ export default function DeckRoute() {
 
   const deck = useDeck(deckId);
   const cards = useCardsForDeck(deckId);
+  const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState("");
   const filteredCards = cards.filter((card) =>
     (card.front.toLowerCase() + card.back.toLowerCase()).includes(search.toLowerCase()),
@@ -27,7 +31,33 @@ export default function DeckRoute() {
       <ReturnToTop />
       <SearchBar search={search} setSearch={setSearch} placeholder="Search cards..." />
       <div className="mb-4 px-2">
-        <h1 className="text-2xl md:text-4xl font-bold tracking-wide">{deck.name}</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl md:text-4xl font-bold tracking-wide break-words min-w-0">
+            {deck.name}
+          </h1>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true);
+              try {
+                await setDeckPaused(deck.id, !deck.paused);
+              } catch {
+                toast.error("Could not save the deck. Try again.");
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            {deck.paused ? "Resume reviews" : "Pause reviews"}
+          </Button>
+        </div>
+        {deck.paused && (
+          <p className="mt-2 text-sm text-muted-foreground">
+            Reviews paused. Cards in other active decks still appear.
+          </p>
+        )}
         <p className="text-sm text-muted-foreground">{deck.description}</p>
       </div>
       <Separator className="my-4" />

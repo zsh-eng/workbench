@@ -38,10 +38,12 @@ import {
   fetchMissingText,
   stopOnSignal,
 } from "./arctic";
-const help = `Workbench Backup — sync, local SQLite inspection and Arctic links
+const help = `Workbench — reading, Spaced, local backup and Arctic links
 
 Usage: wb <command> [options]
 
+  query [NAME]                  List or run local queries. Try reading.highlights
+  command [NAME] [INPUT]        List commands, prepare images, cards or decks
   auth login [--no-browser]      Authorize this CLI in your browser
   auth status                   Check the saved credential and identity
   auth logout                   Revoke this CLI credential; retain local data
@@ -113,6 +115,7 @@ Options:
   -h, --help        Show help
   --version         Print version
 
+Query and command help: wb query, wb command. Use --json for scripts.
 Sync is download-only. Table selections have independent cursors. Counts are
 local, including tombstones. No remote restore or automatic pruning. The only
 writes are arctic save, arctic text and arctic backfill-previews --apply: new
@@ -121,6 +124,9 @@ apply --apply: card content, suspension, deletion, decks, new cards and
 their images.
 `;
 const options = {
+  search: { type: "string" },
+  source: { type: "string" },
+  deck: { type: "string" },
   namespace: { type: "string", multiple: true },
   table: { type: "string", multiple: true },
   origin: { type: "string" },
@@ -184,6 +190,54 @@ async function main() {
     console.log("wb 0.1.0");
     return;
   }
+  if (p[0] === "query" || p[0] === "command") {
+    const [kind, name, input] = p;
+    const { queries, query, readMirror } = await import("./queries");
+    const { commands } = await import("./commands");
+    const reading = kind === "query";
+    const catalog = reading ? queries : commands;
+    const flags = (key: string) =>
+      reading ? ["search", "limit", ...(queries[key].filters ?? [])] : commands[key].flags;
+    if (name && !Object.hasOwn(catalog, name))
+      throw Error(`Unknown ${kind} "${name}". Run wb ${kind}.`);
+    if (!name || v.help) {
+      if (!name && !v.help && Object.keys(v).some((key) => key !== "json"))
+        throw Error(`Choose a ${kind} name first.`);
+      const entries = (name ? [name] : Object.keys(catalog)).map((key) => ({
+        name: key,
+        description: catalog[key].description,
+        options: flags(key).map((flag) => "--" + flag),
+      }));
+      const hint = reading
+        ? "Local mirror, newest first. Default limit 10. Sources: reader, arctic."
+        : "Account changes require --apply.";
+      const lines = entries.map((e) => {
+        const usage = e.options.map((flag) =>
+          flag === "--deck" && !reading ? "--deck NAME" : "[" + flag + "]",
+        );
+        return [`wb ${kind} ${e.name}`, e.description, ...usage].join(" ");
+      });
+      print(v.json ? entries : [...lines, "Use --json for scripts. " + hint].join("\n"), !!v.json);
+      return;
+    }
+    const allowed = new Set(["json", "origin", "data-dir", ...flags(name)]);
+    for (const flag of Object.keys(v))
+      if (!allowed.has(flag)) throw Error(`--${flag} is not valid for ${name}`);
+    if (p.length !== (reading ? 2 : 3) || input === "")
+      throw Error(`Run wb ${kind} ${name} --help for usage.`);
+    const origin = normalizeOrigin(v.origin ?? "https://api.zsheng.app");
+    const directory = resolve(v["data-dir"] ?? defaultDirectory);
+    if (reading) {
+      const result = readMirror(directory, origin, (db) => query(db, queries[name], v));
+      print(result, !!v.json);
+    } else {
+      if (v.apply) privateDestination(directory);
+      await commands[name].run({ ...v, origin, directory, input, json: !!v.json });
+    }
+    return;
+  }
+  if (v.search !== undefined || v.source !== undefined || v.deck !== undefined)
+    throw Error("Use --search, --source and --deck with wb query or wb command.");
   if (v.help || !p.length) {
     console.log(help);
     return;
