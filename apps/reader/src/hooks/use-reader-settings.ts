@@ -149,7 +149,6 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
   const storageErrorReported = useRef(false);
   // Do not overwrite saved preferences with fallback values after a failed read.
   const settingsChanged = useRef(false);
-  const settingsReadFailed = useRef(false);
   const appearanceChanged = useRef(false);
 
   const reportStorageError = useCallback(() => {
@@ -161,10 +160,10 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Initialize state from localStorage or defaults
-  const [settings, setSettings] = useState<ReaderSettings>(() => {
+  const [initial] = useState(() => {
+    const read = (): ReaderSettings => {
     if (typeof window === "undefined") return DEFAULT_SETTINGS;
 
-    try {
       const item = getRuntimeStorage().getItem(STORAGE_KEY);
       if (!item) {
         return readDefaultTextAlign(DEFAULT_SETTINGS);
@@ -179,12 +178,13 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
           ...readPapers(saved ?? {}),
         }),
       );
-    } catch (error) {
-      settingsReadFailed.current = true;
+    };
+    try {return {settings:read(),failed:false}} catch(error){
       console.warn("Error reading settings from localStorage:", error);
-      return DEFAULT_SETTINGS;
+      return {settings:DEFAULT_SETTINGS,failed:true};
     }
   });
+  const [settings,setSettings]=useState(initial.settings);
   const [appearanceMode, setAppearanceModeState] = useState<AppearanceMode>(
     () => {
       if (typeof window === "undefined") return "light";
@@ -274,7 +274,7 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
 
     const systemTheme = window.matchMedia("(prefers-color-scheme: dark)");
     const applySystemTheme = (useDarkTheme: boolean) => {
-      if (!settingsReadFailed.current) settingsChanged.current = true;
+      if (!initial.failed) settingsChanged.current = true;
       setSettings((previousSettings) => ({
         ...previousSettings,
         theme: paperFor(previousSettings, useDarkTheme),
@@ -289,7 +289,7 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
     return () => {
       systemTheme.removeEventListener("change", handleSystemThemeChange);
     };
-  }, [appearanceMode]);
+  }, [appearanceMode,initial.failed]);
 
   const updateSettings = useCallback((newSettings: Partial<ReaderSettings>) => {
     settingsChanged.current = true;
@@ -386,6 +386,7 @@ export function ReaderSettingsProvider({ children }: { children: ReactNode }) {
     ],
   );
 
+  // oxlint-disable-next-line react/refs -- createElement forwards callbacks that access refs on user input.
   return createElement(ReaderSettingsContext.Provider, { value }, children);
 }
 

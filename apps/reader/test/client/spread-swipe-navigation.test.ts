@@ -56,7 +56,9 @@ function SwipeHarness({
 
   return createElement(
     "div",
+    // oxlint-disable-next-line react/refs -- createElement forwards DOM refs without reading their values.
     { ref: tapSurfaceRef, "data-testid": "tap-surface" },
+    // oxlint-disable-next-line react/refs -- createElement forwards DOM refs without reading their values.
     createElement("div", {
       ref: stageRef,
       "data-testid": "stage",
@@ -110,7 +112,7 @@ function prepareStage(container: HTMLElement): HTMLElement {
 
 function dispatchTouchPointer(
   stage: HTMLElement,
-  type: "pointerdown" | "pointermove" | "pointerup",
+  type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel",
   clientX: number,
   clientY = 100,
 ) {

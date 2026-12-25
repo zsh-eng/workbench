@@ -1,3 +1,4 @@
+import { parseFileId } from "@/lib/files/file-id";
 import { SyncProvider, useSync } from "@/hooks/use-sync";
 import { useFileUploads } from "@/hooks/use-file-uploads";
 import { files } from "@/lib/files";
@@ -29,7 +30,7 @@ beforeEach(async () => {
 /** A browser changes navigator.onLine and then fires the event. */
 function setOnline(online: boolean) {
   vi.spyOn(navigator, "onLine", "get").mockReturnValue(online);
-  act(() => window.dispatchEvent(new Event(online ? "online" : "offline")));
+  void act(() => window.dispatchEvent(new Event(online ? "online" : "offline")));
 }
 
 it("forwards confirmed session changes from auth while upload and sync transport stay offline", async () => {
@@ -66,7 +67,7 @@ function mountSync() {
       createElement(
         QueryClientProvider,
         { client },
-        createElement(SyncProvider, {}, children),
+        createElement(SyncProvider, {children}),
       ),
   });
 }
@@ -96,7 +97,7 @@ it("deletes a signed-in book locally when exchange is skipped offline", async ()
   const { result } = mountSync();
   await addBook({
     id: "offline-book",
-    sourceFileId: "xxh64:0000000000000000",
+    sourceFileId: parseFileId("xxh64:0000000000000000"),
     title: "Offline",
     author: "Reader",
     fileSize: 1,

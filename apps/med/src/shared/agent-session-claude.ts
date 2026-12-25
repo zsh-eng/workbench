@@ -1,3 +1,4 @@
+import { scalarText } from "./scalar-text";
 import {
   taskCallId,
   type ContentBlock,
@@ -337,7 +338,7 @@ export function createClaudeTranscriptReader(options: ClaudeReaderOptions = {}) 
         )
         .join(" ");
       const task = record(detail?.task);
-      const taskId = task?.id !== undefined ? String(task.id) : /#(\d+)/.exec(said)?.[1];
+      const taskId = task?.id !== undefined ? scalarText(task.id) : /#(\d+)/.exec(said)?.[1];
       if (taskId) {
         tasks.set(taskId, {
           content: text(input.subject) ?? text(input.description) ?? `Task ${taskId}`,

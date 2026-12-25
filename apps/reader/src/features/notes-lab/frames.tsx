@@ -326,7 +326,7 @@ export function FauxKeyboard({
               <span className={cn(special, "w-[42px]")}>⇧</span>
             )}
             {rowIndex === 2 && <span className="w-[6px]" />}
-            {[...row].map((letter) => (
+            {Array.from(row).map((letter) => (
               <span
                 key={letter}
                 className={cn(

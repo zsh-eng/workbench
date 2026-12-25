@@ -48,7 +48,7 @@ function pressUndo() {
 it("keeps failed restores available and prevents duplicate Undo during a pending restore", async () => {
   let finish!: () => void;
   const restore = vi
-    .fn<(id: string) => Promise<void>>()
+    .fn<(entry: { id: string }) => Promise<void>>()
     .mockRejectedValueOnce(new Error("Storage unavailable"))
     .mockImplementationOnce(
       () =>
@@ -86,7 +86,7 @@ it("keeps failed restores available and prevents duplicate Undo during a pending
 });
 
 it("gathers quick deletions into one toast, whose Undo restores them all in place", async () => {
-  const restore = vi.fn(async () => {});
+  const restore = vi.fn(async (_entry: {id:string}) => {});
   const { result } = renderHook(() =>
     useNotebookDeletion({
       remove: async () => true,
@@ -117,7 +117,7 @@ it("gathers quick deletions into one toast, whose Undo restores them all in plac
 });
 
 it("takes back one deletion at a time from the keyboard, and the toast counts down", async () => {
-  const restore = vi.fn(async () => {});
+  const restore = vi.fn(async (_entry: {id:string}) => {});
   const { result } = renderHook(() =>
     useNotebookDeletion({
       remove: async () => true,

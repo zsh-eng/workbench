@@ -50,7 +50,7 @@ async function recordFrames(page: Page) {
     });
 }
 
-async function touch(cdp: CDPSession, type: string, x?: number) {
+async function touch(cdp: CDPSession, type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", x?: number) {
   await cdp.send("Input.dispatchTouchEvent", {
     type,
     touchPoints: x === undefined ? [] : [{ x, y: 320 }],

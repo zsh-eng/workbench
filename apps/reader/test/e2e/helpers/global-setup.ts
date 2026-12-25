@@ -130,7 +130,7 @@ export default async function globalSetup(config: FullConfig) {
       DATABASE_MODULE,
     );
     if (remote.unexpected.length)
-      throw new Error(`Unexpected API requests: ${remote.unexpected}`);
+      throw new Error(`Unexpected API requests: ${remote.unexpected.join(", ")}`);
     const path = preparedLibraryPath(baseURL);
     await mkdir(dirname(path), { recursive: true });
     // Another run on the same warm server may be reading this file.

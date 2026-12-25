@@ -68,9 +68,7 @@ export function AppShell() {
     [location.key],
   );
 
-  useLayoutEffect(() => {
-    if (canReveal) setHasRevealed(true);
-  }, [canReveal]);
+  if (canReveal && !hasRevealed) setHasRevealed(true);
 
   // Opening a book shrinks the document before any effect can read scrollY,
   // so remember each screen's position while it scrolls instead. A book

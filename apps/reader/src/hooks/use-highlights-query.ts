@@ -70,7 +70,7 @@ export function useAddHighlightMutation(bookId: string | undefined) {
       );
     },
     onSettled: () => {
-      queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey });
     },
   });
 }
@@ -91,7 +91,7 @@ export function useDeleteHighlightMutation(bookId: string | undefined) {
       });
     },
     onSettled: () => {
-      queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: highlightKeys.book(bookId ?? ""),
       });
     },
@@ -120,7 +120,7 @@ export function useUpdateHighlightMutation(bookId: string | undefined) {
       });
     },
     onSettled: () => {
-      queryClient.invalidateQueries({
+      void queryClient.invalidateQueries({
         queryKey: highlightKeys.book(bookId ?? ""),
       });
     },

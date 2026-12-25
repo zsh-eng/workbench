@@ -34,7 +34,7 @@ type Page = ReturnType<typeof page>;
 
 /** A tab whose visibility and window focus the test controls. */
 function page() {
-  const win = new Window() as unknown as globalThis.Window;
+  const win = new Window() as unknown as globalThis.Window & typeof globalThis;
   const doc = win.document;
   let visibility: DocumentVisibilityState = "visible";
   let focused = true;

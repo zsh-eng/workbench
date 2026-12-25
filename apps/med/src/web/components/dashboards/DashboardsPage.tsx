@@ -138,10 +138,8 @@ export function DashboardPane({
   const id = effectivePath
     ? dashboardIdOf(query < 0 ? effectivePath : effectivePath.slice(0, query))
     : "";
-  const values = useMemo(
-    () => valuesOfSearch(effectivePath && query >= 0 ? effectivePath.slice(query) : ""),
-    [effectivePath, query],
-  );
+  const search = effectivePath && query >= 0 ? effectivePath.slice(query) : "";
+  const values = useMemo(() => valuesOfSearch(search), [search]);
   const scroller = useRef<HTMLDivElement>(null);
   const activeEntry = catalog.find((entry) => entry.id === id);
   const activeLinked = linked.find((link) => link.path === effectivePath);

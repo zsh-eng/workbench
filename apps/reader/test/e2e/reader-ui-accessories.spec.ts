@@ -95,7 +95,7 @@ test.describe("mobile Reader accessories", () => {
     const cover = status.locator("img");
     await expect(cover).toBeVisible();
     await expect
-      .poll(() => cover.evaluate((img) => img.complete && img.naturalWidth > 0))
+      .poll(() => cover.evaluate((img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0))
       .toBe(true);
   });
 });

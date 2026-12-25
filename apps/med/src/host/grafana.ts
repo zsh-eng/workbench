@@ -911,7 +911,7 @@ export function createGrafana(options: GrafanaOptions) {
           link.site,
           link.uid,
           link.panel,
-          [...link.vars].sort(),
+          [...link.vars].sort(([a], [b]) => a.localeCompare(b)),
           isLive ? [link.from, link.to] : range,
         ]),
       )

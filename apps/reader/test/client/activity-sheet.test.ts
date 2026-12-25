@@ -112,8 +112,7 @@ function renderWith(
   return render(
     createElement(
       ActivityEnvironmentProvider,
-      { value: environment },
-      createElement(component),
+      { value: environment, children: createElement(component) },
     ),
   );
 }

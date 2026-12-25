@@ -170,7 +170,7 @@ function RangePanel({
   const listId = useId();
   const read = text.trim() ? parseRange(text, now) : null;
   const typed = read && "range" in read ? read.range : null;
-  const recent = useMemo(readRecent, []);
+  const recent = useMemo(() => readRecent(), []);
   const query = text.trim().toLowerCase();
   const rows: Row[] = useMemo(() => {
     const all: Row[] = [

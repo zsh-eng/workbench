@@ -34,7 +34,8 @@ export function ReaderHistoryPageIndicator({
     pagination,
     navigation,
   } = state;
-  useEffect(() => setAnimate(true), [history.cursor, history.entries]);
+  const [last, setLast] = useState(history);
+  if (last.cursor !== history.cursor || last.entries !== history.entries) {setLast(history); setAnimate(true);}
   const layoutKey = JSON.stringify([
     pagination.paginationConfig,
     navigation.chapterStartPages,

@@ -53,6 +53,8 @@ export default defineConfig({
     ],
   },
   lint: {
+    categories: { correctness: "error" },
+    options: { typeAware: true, typeCheck: true },
     plugins: ["typescript", "react", "vitest", "jsx-a11y", "import"],
     jsPlugins: [{ name: "stylex", specifier: "@stylexjs/eslint-plugin" }],
     ignorePatterns: [
@@ -65,6 +67,13 @@ export default defineConfig({
       "tests/review/upstream/**",
     ],
     rules: {
+      // The stores expose bound callbacks through method-shaped interfaces.
+      "typescript/unbound-method": "off",
+      // Explicit void also documents a layout read or a warmed lazy getter.
+      "typescript/no-meaningless-void-operator": "off",
+      "typescript/require-array-sort-compare": ["error", { ignoreStringArrays: true }],
+      // Splitters implement arrow keys and must be focusable.
+      "jsx-a11y/no-noninteractive-tabindex": ["error", { roles: ["separator"] }],
       "jsx-a11y/prefer-tag-over-role": "off",
       "stylex/valid-styles": "error",
       "stylex/valid-shorthands": "error",
@@ -74,6 +83,24 @@ export default defineConfig({
       "import/default": "off",
     },
     overrides: [
+      {
+        // Mock requests and HTML ranges use platform string conversions.
+        files: ["**/*.test.*", "**/*.spec.*", "**/*-fixture.*"],
+        rules: {
+          "typescript/no-base-to-string": "off",
+          // React's createElement overload requires children in the props object.
+          "react/no-children-prop": "off",
+        },
+      },
+      {
+        files: ["**/*.mjs"],
+        rules: {
+          // Browser probes use DOM stringification and untyped tuple data.
+          "typescript/no-base-to-string": "off",
+          "typescript/restrict-template-expressions": "off",
+          "typescript/require-array-sort-compare": "off",
+        },
+      },
       {
         files: ["src/v2/**", "tests/v2/**"],
         plugins: [

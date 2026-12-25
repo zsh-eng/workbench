@@ -296,7 +296,7 @@ test("a row drags into Pinned, to a place among the pins, and out again; its men
   await expect.poll(() => section("Pinned")).toEqual(["Agent review", "Third review"]);
 
   // The menu moves a pin one place, as a drag would.
-  await button("Third review").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+  button("Third review").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
   await expect.element(page.getByRole("menuitem", { name: "Move down" })).not.toBeInTheDocument();
   await page.getByRole("menuitem", { name: "Move up" }).click();
   await expect

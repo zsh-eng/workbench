@@ -103,7 +103,7 @@ test("large plain files remain virtualized and never enter worker syntax highlig
     text: Array.from({ length: 40000 }, (_, i) => `export const value${i} = ${i};\n`).join(""),
   };
   let pool: ReturnType<typeof useWorkerPool>;
-  let highlight: ReturnType<typeof vi.spyOn> | undefined;
+  let highlight: {mockRestore(): void} | undefined;
   function Probe() {
     const current = useWorkerPool();
     const [ready, setReady] = useState(false);

@@ -539,7 +539,7 @@ function createImageBlock(
   element: Element,
   id: string,
   targetIds: string[] = [],
-  pageBreakHints: BookPageBreakHints | undefined = undefined,
+  pageBreakHints?: BookPageBreakHints,
 ): Block | null {
   const tag = element.tagName.toLowerCase();
   const src = getImageSource(element, tag);

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import {
   SyncClient,
   SyncNetworkError,
+  classifySyncFailure,
   compareSyncVersions,
   createMemorySyncJournalStore,
   createSyncClientStateStore,
@@ -385,7 +386,7 @@ describe("sync journal", () => {
     };
     const offline = {
       outcome: "failed",
-      failure: new SyncNetworkError("No answer"),
+      failure: classifySyncFailure(new SyncNetworkError("No answer"))!,
     } as const;
 
     clock = 40 * day;

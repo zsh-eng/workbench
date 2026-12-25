@@ -543,6 +543,7 @@ export function StreamNotebook() {
   const useVirtualRef = useRef(useVirtual);
   useVirtualRef.current = useVirtual;
 
+  // oxlint-disable-next-line react/incompatible-library -- The virtualizer owns mutable scroll state. Keep it outside compiler memoization.
   const virtualizer = useVirtualizer({
     enabled: mounted && useVirtual,
     count: useVirtual ? rows.length : 0,
@@ -2113,6 +2114,7 @@ const ScrollToBottomButton = memo(function ScrollToBottomButton({
   const [visible, setVisible] = useState(false);
 
   useLayoutEffect(() => {
+    // oxlint-disable-next-line react/immutability -- Bind this visibility ref only while the overlay is mounted.
     bindVisibility.current = setVisible;
     return () => {
       bindVisibility.current = null;

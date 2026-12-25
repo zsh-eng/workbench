@@ -92,7 +92,7 @@ test("keeps only addresses the phone can decode, and text the phone can read", (
   // A challenge page's title is not the article's.
   expect(preview.title).toBeUndefined();
   expect(preview.imageURL).toBeUndefined();
-  expect([...preview.subtitle!].length).toBe(500);
+  expect(Array.from(preview.subtitle!).length).toBe(500);
   expect(preview.subtitle).not.toMatch(/\p{Surrogate}/u);
   // Credentials and address literals are refused; spaces and | are escaped.
   expect(preview.faviconURL).toBe("https://cdn.example/a%20b%7Cc.png");

@@ -58,6 +58,7 @@ export function InstallOfferHost() {
   const reading = pathname.startsWith("/reader/");
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- Record the visit in storage only when the host mounts.
     setRecord(recordVisit());
     const onVisibility = () => {
       if (document.visibilityState === "hidden") recordSeen();

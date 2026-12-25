@@ -544,7 +544,7 @@ test("the pull requests page searches GitHub in the registered repositories' rem
     (await readFile(log, "utf8"))
       .trim()
       .split("\n")
-      .map((line) => (JSON.parse(line) as string[]).find((arg) => arg.startsWith("q=")));
+      .map((line) => (JSON.parse(line) as string[]).find((arg) => arg.startsWith("q=")) ?? "");
   const inbox = await read();
   expect(inbox).toMatchObject({
     scope: "registered",

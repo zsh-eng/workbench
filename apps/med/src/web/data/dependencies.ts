@@ -80,7 +80,7 @@ export function manifestChanges(before: string, after: string): DependencyChange
   if (!old || !next) return null;
   const changes: DependencyChange[] = [];
   for (const section of DEPENDENCY_SECTIONS) {
-    const [a, b] = [old.get(section) ?? new Map(), next.get(section) ?? new Map()];
+    const [a, b] = [old.get(section) ?? new Map<string, string>(), next.get(section) ?? new Map<string, string>()];
     for (const name of [...new Set([...a.keys(), ...b.keys()])].sort()) {
       const [from, to] = [a.get(name), b.get(name)];
       if (from === to) continue;

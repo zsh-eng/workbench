@@ -53,6 +53,7 @@ export function useSyncSummary(controller: SyncStatusSource): SyncSummary {
         : null;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- Resample the wall clock when the external sync status changes.
     setNow(Date.now());
     if (tick === null) return;
     const timer = setInterval(() => setNow(Date.now()), tick);
@@ -91,6 +92,7 @@ export function useSyncHistory(
   return useMemo(
     () => ({
       ...summarizeSyncHistory(snapshot.entries, {
+        // oxlint-disable-next-line react/purity -- Group this journal snapshot by the local day when it was read.
         now: Date.now(),
         ...(describe ? { describe } : {}),
         ...(pending ? { pending } : {}),

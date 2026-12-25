@@ -106,9 +106,10 @@ function ArrivingWalden({ nonce }: { nonce: number }) {
       cancelled = true;
     };
   }, []);
+  const [run, setRun] = useState(nonce);
+  if (nonce !== run) {setRun(nonce);setStep(0);}
   useEffect(() => {
     if (!cover) return;
-    setStep(0);
     const timers = STEPS.slice(1).map((next, index) =>
       window.setTimeout(() => setStep(index + 1), next.at),
     );

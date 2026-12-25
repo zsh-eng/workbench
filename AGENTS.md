@@ -18,6 +18,10 @@ changes, give a brief summary and a suggested order to review changed files
 
 - Use **bun** from this directory; keep one root `bun.lock` and declare
   dependencies in their owning manifest.
+- Run `bun run check` before review. For quick fixes, use
+  `bun run vp check --fix <changed paths>` at the root. For Med, run
+  `bun run --cwd apps/med lint:fix` and `bun run format:med` so its local
+  rules apply. Inspect fixes before committing.
 - Type-check and build web apps with `bun run build` (or the app's build
   script); do not run `npx tsc`.
 - Test interaction changes in a browser, simulator, or device. On iOS, use the

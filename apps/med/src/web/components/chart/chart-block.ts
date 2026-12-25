@@ -1,3 +1,4 @@
+import { cellText } from "../../../shared/scalar-text";
 import { CHART_KEYS } from "../../../shared/charts";
 import {
   formatValue,
@@ -240,7 +241,7 @@ export function rowsData(text: string, block: Pick<ChartBlock, "type" | "highlig
       const columns = [...new Set(list.flatMap((entry) => Object.keys(entry ?? {})))];
       rows = [
         columns,
-        ...list.map((entry) => columns.map((column) => String(entry?.[column] ?? ""))),
+        ...list.map((entry) => columns.map((column) => cellText(entry?.[column] ?? ""))),
       ];
     } catch {
       return { kind: "error", error: "The JSON is not a list of rows." };

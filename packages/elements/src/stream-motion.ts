@@ -232,7 +232,9 @@ export function useStickyHeader({
   const flashingRef = useRef(false);
   const idleTimerRef = useRef<number>(0);
   const callbacksRef = useRef({ getTopComp, resolveVirtualized, virtualized });
+  useLayoutEffect(() => {
   callbacksRef.current = { getTopComp, resolveVirtualized, virtualized };
+  });
 
   useLayoutEffect(() => {
     if (!active || virtualized) {
@@ -422,7 +424,9 @@ export function useSwipeAction({
     triggered: boolean;
   } | null>(null);
   const callbacksRef = useRef({ onTrigger, onThreshold });
+  useLayoutEffect(() => {
   callbacksRef.current = { onTrigger, onThreshold };
+  });
 
   useEffect(() => () => window.clearTimeout(resetTimerRef.current), []);
 
@@ -479,15 +483,15 @@ export function useSwipeAction({
       const damped = -Math.min(58, pull * 0.62);
       const target = targetRef.current;
       if (target) {
-        target.style.transition = "";
-        target.style.transform = `translate3d(${damped}px, 0, 0)`;
+        target.style.setProperty("transition","");
+        target.style.setProperty("transform",`translate3d(${damped}px, 0, 0)`);
       }
       const badge = badgeRef?.current;
       if (badge) {
         const progress = Math.min(1, Math.max(0, -damped / 44));
-        badge.style.transition = "";
-        badge.style.opacity = String(progress);
-        badge.style.transform = `translateY(-50%) scale(${0.55 + progress * 0.45})`;
+        badge.style.setProperty("transition","");
+        badge.style.setProperty("opacity",String(progress));
+        badge.style.setProperty("transform",`translateY(-50%) scale(${0.55 + progress * 0.45})`);
       }
       if (!state.triggered && damped <= -40) {
         state.triggered = true;
@@ -508,18 +512,16 @@ export function useSwipeAction({
       const target = targetRef.current;
       const badge = badgeRef?.current;
       if (badge) {
-        badge.style.transition =
-          "opacity 180ms ease-out, transform 200ms cubic-bezier(0.32, 0.72, 0, 1)";
-        badge.style.opacity = "0";
-        badge.style.transform = "translateY(-50%) scale(0.55)";
+        badge.style.setProperty("transition","opacity 180ms ease-out, transform 200ms cubic-bezier(0.32, 0.72, 0, 1)");
+        badge.style.setProperty("opacity","0");
+        badge.style.setProperty("transform","translateY(-50%) scale(0.55)");
       }
       if (target) {
-        target.style.transition =
-          "transform 240ms cubic-bezier(0.32, 0.72, 0, 1)";
-        target.style.transform = "";
+        target.style.setProperty("transition","transform 240ms cubic-bezier(0.32, 0.72, 0, 1)");
+        target.style.setProperty("transform","");
         window.clearTimeout(resetTimerRef.current);
         resetTimerRef.current = window.setTimeout(() => {
-          if (targetRef.current) targetRef.current.style.transition = "";
+          if (targetRef.current) targetRef.current.style.setProperty("transition","");
           setSwiping(false);
         }, 250);
       } else {
@@ -596,6 +598,7 @@ export function useSwipeBack({
     onDismiss,
     onCancel,
   });
+  useLayoutEffect(() => {
   callbacksRef.current = {
     onLock,
     onProgress,
@@ -603,6 +606,7 @@ export function useSwipeBack({
     onDismiss,
     onCancel,
   };
+  });
 
   const onEdgePointerDown = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {

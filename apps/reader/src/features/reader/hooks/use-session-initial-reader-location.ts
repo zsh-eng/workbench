@@ -1,5 +1,5 @@
 import type { ReadingCheckpoint } from "@/lib/db";
-import { useRef } from "react";
+import { useState } from "react";
 import {
   resolveInitialReaderLocation,
   type ReaderInitialLocation,
@@ -33,8 +33,7 @@ export function useSessionInitialReaderLocation({
   checkpointReady,
   requestedLocation,
 }: UseSessionInitialReaderLocationOptions): ReaderInitialLocation | null {
-  const capturedLocationRef = useRef<CapturedInitialLocation | null>(null);
-  const capturedLocation = capturedLocationRef.current;
+  const [capturedLocation, setCapturedLocation] = useState<CapturedInitialLocation | null>(null);
   if (
     capturedLocation &&
     capturedLocation.bookId === bookId &&
@@ -54,6 +53,6 @@ export function useSessionInitialReaderLocation({
   };
   // This immutable per-book capture lets a warm checkpoint feed pagination in
   // the same render. Later checkpoint refetches cannot restart the Reader.
-  capturedLocationRef.current = nextCapturedLocation;
+  setCapturedLocation(nextCapturedLocation);
   return nextCapturedLocation.location;
 }

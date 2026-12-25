@@ -1,7 +1,7 @@
+import type { PageLine } from "@/lib/pagination-v2/shared/types";
 import type {
   Block,
   FontConfig,
-  PageLine,
   PreparedInlineItem,
   TextCursorOffset,
 } from "@/lib/pagination-v2";

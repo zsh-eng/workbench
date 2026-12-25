@@ -2,7 +2,7 @@ import { parseEPUB } from "@/lib/epub-parser";
 import type { Book, BookFile } from "@/lib/db";
 import { computeFileId } from "@/lib/files";
 import type { ReaderSettings } from "@/types/reader.types";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useLayoutEffect, useRef, useState } from "react";
 import { SpreadStage } from "../SpreadStage";
 import {
   buildReaderPageDebugDump,
@@ -280,8 +280,12 @@ export function ReaderDiagnostics() {
   const paginationRef = useRef(pagination);
   const waitListenersRef = useRef<Set<() => void>>(new Set());
 
+  useLayoutEffect(() => {
   sourceStateRef.current = sourceState;
+  });
+  useLayoutEffect(() => {
   paginationRef.current = pagination;
+  });
 
   const notifyWaiters = useCallback(() => {
     for (const listener of waitListenersRef.current) listener();

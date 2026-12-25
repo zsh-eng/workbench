@@ -105,7 +105,7 @@ Bun.serve({
       // Only CLI/test clients may change rules; browsers cannot post cross-origin.
       if (request.headers.has("origin"))
         return new Response("Use curl", { status: 403 });
-      const next = await request.json().catch(() => null);
+      const next = await request.json().catch(() => null) as Rule | null;
       if (
         !next ||
         !Object.hasOwn(targets, next.target) ||

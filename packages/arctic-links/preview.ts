@@ -38,13 +38,11 @@ export const MAX_DESCRIPTION_CHARACTERS = 500;
  * without control characters, at most 500 characters.
  */
 export function linkDescription(text: string) {
-  return [
-    ...text
+  return Array.from(text
       .replace(/\p{Surrogate}/gu, "")
       .replace(/\p{Cc}/gu, " ")
       .replace(/\s+/g, " ")
-      .trim(),
-  ]
+      .trim())
     .slice(0, MAX_DESCRIPTION_CHARACTERS)
     .join("")
     .trim();

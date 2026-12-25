@@ -331,7 +331,7 @@ test('an Unwall article frame paints, measures and reports taps', async () => {
   });
   expect(quote.exact).toBe('quiet thought');
   expect(await p.evaluate(records => (globalThis as any).arcticAnnotations.render(records, 'frame'), [record(quote)])).toEqual([]);
-  expect(await p.evaluate(() => document.querySelector('iframe')!.contentWindow!.CSS.highlights.has('arctic-yellow'))).toBe(true);
+  expect(await p.evaluate(() => (document.querySelector('iframe')!.contentWindow as Window & typeof globalThis).CSS.highlights.has('arctic-yellow'))).toBe(true);
   const bounds = await p.evaluate(() => (globalThis as any).arcticAnnotations.bounds('one'));
   const em = await p.frameLocator('iframe').locator('em').boundingBox();
   expect(bounds.y).toBeCloseTo(em!.y, 0);

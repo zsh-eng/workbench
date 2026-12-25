@@ -40,7 +40,7 @@ export async function removeWorktree(path: string, signal?: AbortSignal) {
     await git(main.path, ["worktree", "remove", path], { signal, timeoutMs: 120_000 });
   } catch (error) {
     signal?.throwIfAborted();
-    const stderr = String((error as { stderr?: unknown }).stderr ?? "");
+    const stderr = String((error as { stderr?: string | Buffer }).stderr ?? "");
     if (stderr.includes("contains modified or untracked files"))
       throw new HostError(
         "worktree-changed",

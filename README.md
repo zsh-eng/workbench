@@ -40,7 +40,11 @@ Use `bun run vp run <script>` to run a workspace task, for example
 commands also work. Use the scripts for app builds and tests so that shared
 packages, launch screens, and test environments are ready. For a single tool,
 run `bun run vp --version` or `bun run vp lint packages` from the root.
-Spaced keeps its own Vite 6, ESLint, and Prettier setup.
+Run `bun run check` before review. It checks Reader, Arctic Web, the shared
+packages, workspace scripts, and Med. The root uses Vite+ [type-aware checks](https://viteplus.dev/guide/check)
+with React rules and [Oxfmt defaults](https://viteplus.dev/guide/fmt).
+Med runs its own `vp fmt` and `vp lint` so that its StyleX, accessibility, and
+V2 rules apply. Spaced keeps its own Vite 6, ESLint, and Prettier setup.
 
 For Arctic, open `apps/arctic/ArticleReader.xcodeproj` (iOS) or
 `apps/arctic/ArcticMac.xcodeproj` (Mac) in Xcode. See

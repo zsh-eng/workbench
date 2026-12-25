@@ -63,6 +63,7 @@ function ImportCover({ job }: { job: Job }) {
   useEffect(() => {
     if (!cover) return;
     const next = URL.createObjectURL(cover);
+    // oxlint-disable-next-line react/set-state-in-effect -- Publish the object URL created here and revoke it on cleanup.
     setUrl(next);
     return () => URL.revokeObjectURL(next);
   }, [cover]);

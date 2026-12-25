@@ -357,6 +357,7 @@ export default function MarkdownPreview({
 
   useLayoutEffect(() => {
     if (!findOpen) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- Locate matches in the newly mounted preview DOM.
     syncFind(true, findQuery, findOptions, "stay");
   }, [findOpen, findQuery, findOptions, result, syncFind]);
 
@@ -437,6 +438,7 @@ export default function MarkdownPreview({
     if (shown) {
       // Kept as the latest, so a text that is not kept next shows this page
       // until its own renders, not an older one.
+      // oxlint-disable-next-line react/set-state-in-effect -- Keep the last rendered page while the next worker request runs.
       setResult(shown);
       setError("");
       return;

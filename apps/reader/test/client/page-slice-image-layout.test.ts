@@ -16,8 +16,6 @@ describe("PageSliceView image layout", () => {
           height: 120,
         },
         sliceIndex: 0,
-        bookId: "book-1",
-        deferredImageCache: new Map(),
         baseFontSize: 16,
       }),
     );

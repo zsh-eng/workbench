@@ -337,6 +337,7 @@ export function SessionComposer({
     if (editor?.insertQuote) {
       editor.insertQuote(quote.text);
     } else {
+      // oxlint-disable-next-line react/set-state-in-effect -- Consume the pending quote once in the fallback text editor.
       setText((current) => insertInlineQuote(current, current.length, quote.text).value);
     }
     onQuoteHandled?.(quote.nonce);

@@ -122,7 +122,7 @@ async function fixture() {
     (await api<ThreadList>("/api/threads")).data.threads.map((thread) => thread.title);
   const history = async () =>
     (await api<{ threads: Thread[] }>("/api/threads/history")).data.threads;
-  const stop = async () => void (await hosts.splice(hosts.indexOf(host), 1)[0]!.close());
+  const stop = async () => { await hosts.splice(hosts.indexOf(host), 1)[0]!.close(); };
   const restart = async () => {
     await stop();
     await start();

@@ -2,7 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
+  useLayoutEffect, useRef,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
@@ -154,7 +154,9 @@ export function useSmoothKeyboard({
   const rapidStreakRef = useRef(0);
   const rapidIdleTimerRef = useRef<number>(0);
   const callbacksRef = useRef({ onTransitionStart, onTransitionEnd });
+  useLayoutEffect(() => {
   callbacksRef.current = { onTransitionStart, onTransitionEnd };
+  });
 
   const emitHeight = useCallback((next: number, vel = 0) => {
     heightRef.current = next;
@@ -478,6 +480,7 @@ export function useKeyboardPinnedScroll({
     onDismissStart,
     onDismissEnd,
   });
+  useLayoutEffect(() => {
   callbacksRef.current = {
     computeDockLift,
     getKeyboardHeight,
@@ -485,6 +488,7 @@ export function useKeyboardPinnedScroll({
     onDismissStart,
     onDismissEnd,
   };
+  });
 
   const applyTrackY = useCallback(
     (y: number) => {

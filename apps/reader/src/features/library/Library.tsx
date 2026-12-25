@@ -448,7 +448,7 @@ function LibraryPage() {
       bookTitle: first.title,
       source: "library-search",
     });
-    navigate(`/reader/${first.id}`);
+    void navigate(`/reader/${first.id}`);
   };
 
   // Arriving books hold their places where they will stay: newest first,

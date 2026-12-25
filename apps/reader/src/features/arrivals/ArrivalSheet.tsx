@@ -102,14 +102,16 @@ export function ArrivalSheet({
   const { records, source } = useArrivalEnvironment();
   const live = useArrival(arrivalKey);
   // The record can leave while the sheet closes; the sheet keeps its words.
-  const last = useRef(live);
-  if (live) last.current = live;
-  const arrival = live ?? last.current;
+  const [last, setLast] = useState(live);
+  if (live && live !== last) setLast(live);
+  const arrival = live ?? last;
   const [isOpen, setOpen] = useState(true);
   const [flight, setFlight] = useState<Flight | null>(null);
   const coverRef = useRef<HTMLSpanElement>(null);
   const done = useRef(onDone);
+  useLayoutEffect(() => {
   done.current = onDone;
+  });
 
   // Before the first paint, so the grid never draws the book the sheet shows.
   useLayoutEffect(() => {
@@ -408,9 +410,13 @@ function CoverFlight({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const landed = useRef(onLanded);
+  useLayoutEffect(() => {
   landed.current = onLanded;
+  });
   const finished = useRef(onDone);
+  useLayoutEffect(() => {
   finished.current = onDone;
+  });
   const { from, to } = flight;
 
   useLayoutEffect(() => {

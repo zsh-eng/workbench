@@ -128,7 +128,7 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
       const single = allFiles.length === 1;
       if (compact) preloadArrivals();
       else preloadArrivingCover();
-      navigate("/");
+      void navigate("/");
       if (single) {
         // On a phone the place waits for the sheet from the first frame, so
         // the grid does not draw the cover before the sheet takes it. On a
@@ -202,7 +202,7 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
                     label: "Open book",
                     onClick: () => {
                       enterReadingFullscreen();
-                      navigate(`/reader/${bookToOpen.id}`);
+                      void navigate(`/reader/${bookToOpen.id}`);
                     },
                   },
                 }
@@ -256,7 +256,7 @@ export function EpubImportProvider({ children }: { children: ReactNode }) {
                 bookTitle: title,
                 source: compact ? "arrival-sheet" : "arrival-notice",
               });
-              navigate(`/reader/${bookId}`);
+              void navigate(`/reader/${bookId}`);
             },
             onChooseFile: openFilePicker,
             // A sheet or notice closing late leaves a newer book's open.

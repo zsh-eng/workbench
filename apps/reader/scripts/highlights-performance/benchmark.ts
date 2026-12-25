@@ -253,7 +253,7 @@ async function installObservers(page: Page): Promise<void> {
 
 async function measurePage(
   page: Page,
-): Promise<Omit<BenchmarkRun, "distribution" | "repetition">> {
+): Promise<Omit<BenchmarkRun, "distribution" | "repetition" | "scrollValidation">> {
   await page.waitForFunction(
     () => document.querySelector("[data-row] article"),
     null,

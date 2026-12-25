@@ -33,7 +33,7 @@ test.describe("Library lift menu", () => {
   test.describe("tablet", () => {
     test.use({
       viewport: { width: 820, height: 1180 },
-      screen: { width: 820, height: 1180 },
+      contextOptions: { screen: { width: 820, height: 1180 } },
     });
 
     test("the rating tray stays compact and bottom-aligned", async ({

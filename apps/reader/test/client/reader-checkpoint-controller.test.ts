@@ -204,7 +204,7 @@ describe("useReaderCheckpointController", () => {
   it("persists committed linear navigation immediately without duplicating the same page", async () => {
     const { rerender } = renderHook(
       ({ spread }) =>
-        useReaderCheckpointController({
+        useReaderCheckpointController({isFullyPaginated: false,
           bookId: "book-1",
           spread,
         }),

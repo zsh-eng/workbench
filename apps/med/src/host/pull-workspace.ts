@@ -337,7 +337,7 @@ export class PullJobs {
             : `Install ${name}, then try again.`,
           { cause: error },
         );
-      const stderr = String((error as { stderr?: unknown }).stderr ?? "").trim();
+      const stderr = String((error as { stderr?: string | Buffer }).stderr ?? "").trim();
       throw new Error(stderr.split("\n").slice(-3).join("\n") || `${name} failed.`, {
         cause: error,
       });

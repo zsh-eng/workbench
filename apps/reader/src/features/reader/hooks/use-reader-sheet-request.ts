@@ -26,6 +26,7 @@ export function useReaderSheetRequest({
 
   useEffect(() => {
     if (!ready || requested === null) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- Consume the pending tap only after the reader can open the sheet.
     setRequest(null);
     openSheet(requested);
   }, [openSheet, ready, requested]);

@@ -31,8 +31,6 @@ const BASE_LAYOUT_THEME: LayoutTheme = {
   baseFontSizePx: 16,
   lineHeightFactor: 1.5,
   paragraphSpacingFactor: 1.2,
-  headingSpaceAbove: 1.5,
-  headingSpaceBelow: 0.7,
   textAlign: "left",
 };
 
@@ -526,7 +524,7 @@ describe("updateChapter lifecycle", () => {
 
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("error");
-    expect(events[0]?.intent).toEqual(REPLACE_INTENT);
+    expect(events[0]).toMatchObject({intent: REPLACE_INTENT});
     if (events[0]?.type === "error") {
       expect(events[0].message).toContain("has not been loaded");
     }
@@ -544,7 +542,7 @@ describe("updateChapter lifecycle", () => {
 
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("error");
-    expect(events[0]?.intent).toEqual(REPLACE_INTENT);
+    expect(events[0]).toMatchObject({intent: REPLACE_INTENT});
     if (events[0]?.type === "error") {
       expect(events[0].message).toContain("out of bounds");
     }
@@ -697,7 +695,7 @@ describe("navigation", () => {
     });
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("pageUnavailable");
-    expect(events[0]?.intent).toEqual(BACKWARD_LINEAR_INTENT);
+    expect(events[0]).toMatchObject({intent: BACKWARD_LINEAR_INTENT});
   });
 
   it("goToPage remains leaf-based and emits containing spread", () => {
@@ -734,7 +732,7 @@ describe("navigation", () => {
     });
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("pageUnavailable");
-    expect(events[0]?.intent).toEqual(SCRUBBER_JUMP_INTENT);
+    expect(events[0]).toMatchObject({intent: SCRUBBER_JUMP_INTENT});
   });
 
   it("goToChapter jumps to the chapter's first leaf page in a spread", () => {
@@ -768,7 +766,7 @@ describe("navigation", () => {
     });
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("chapterUnavailable");
-    expect(events[0]?.intent).toEqual(CHAPTER_JUMP_INTENT);
+    expect(events[0]).toMatchObject({intent: CHAPTER_JUMP_INTENT});
     if (events[0]?.type === "chapterUnavailable") {
       expect(events[0].chapterIndex).toBe(2);
     }
@@ -863,7 +861,7 @@ describe("navigation", () => {
 
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("chapterUnavailable");
-    expect(events[0]?.intent).toEqual(INTERNAL_LINK_JUMP_INTENT);
+    expect(events[0]).toMatchObject({intent: INTERNAL_LINK_JUMP_INTENT});
     if (events[0]?.type === "chapterUnavailable") {
       expect(events[0].chapterIndex).toBe(1);
     }
@@ -1010,7 +1008,7 @@ describe("spread projection", () => {
 
     expect(events).toHaveLength(1);
     expect(events[0]?.type).toBe("pageContent");
-    expect(events[0]?.intent).toEqual(REPLACE_INTENT);
+    expect(events[0]).toMatchObject({intent: REPLACE_INTENT});
 
     const pageContent = getPageContentEvent(events)!;
     expect(pageContent.spread.intent).toEqual(REPLACE_INTENT);

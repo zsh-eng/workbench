@@ -213,7 +213,7 @@ describe("durable notes and local drafts", () => {
     expect((await getNoteDraft(compose.id))?.content).toBe("Unsent thought");
     await updateNote(id, "Changed after undo");
     await restoreNote(id);
-    expect((await getBookNotes("book"))[0].content).toBe("Changed after undo");
+    expect((await getBookNotes("book"))[0]).toHaveProperty("content", "Changed after undo");
   });
 
   it("creates bookmarks without text and rejects empty edits without changing anchors", async () => {

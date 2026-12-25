@@ -186,7 +186,7 @@ test.describe("Reader touch subscriptions", () => {
     await expect(content).toBeInViewport();
     const peekScrubberPixels = await peek
       .locator("canvas")
-      .evaluate((canvas) => canvas.toDataURL());
+      .evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL());
     await cdp.send("Input.dispatchTouchEvent", {
       type: "touchEnd",
       touchPoints: [],
@@ -213,7 +213,7 @@ test.describe("Reader touch subscriptions", () => {
     // The footer scrubber shows the same progress as the peek.
     await expect
       .poll(() =>
-        footer.locator("canvas").evaluate((canvas) => canvas.toDataURL()),
+        footer.locator("canvas").evaluate((canvas) => (canvas as HTMLCanvasElement).toDataURL()),
       )
       .toBe(peekScrubberPixels);
     await cdp.detach();

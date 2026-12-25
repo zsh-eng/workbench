@@ -107,13 +107,15 @@ export function useSheetBody(
   const fullRef = useRef(isExpanded);
   const fullOffsetRef = useRef<number | null>(null);
   const blurIfFocused = useRef(() => {});
-  blurIfFocused.current = () => {
+  useLayoutEffect(() => {
+    blurIfFocused.current = () => {
     if (!hasDetents) return;
     raisedFrom.current = null;
     const field = document.activeElement;
     const sheet = ref.current?.closest(".wb-sheet") ?? ref.current;
     if (isTextField(field) && sheet?.contains(field)) field.blur();
-  };
+    };
+  });
 
   // React Aria opens, closes and changes detents with smooth scrolls. The
   // sheet's spring runs them instead, from the bottom edge of the screen.

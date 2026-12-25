@@ -21,34 +21,8 @@ interface CliOptions {
   timeoutMs: number;
 }
 
-interface DiagnosticScanIssue {
-  code: string;
-  severity: string;
-  message: string;
-  page: number | null;
-  slotIndex?: number;
-  sliceIndex?: number;
-  blockId?: string;
-  details?: Record<string, unknown>;
-}
-
-interface DiagnosticScanFailure {
-  page: number;
-  validation: {
-    ok: boolean;
-    issues: DiagnosticScanIssue[];
-    summary: Record<string, unknown>;
-    suspectSlice?: unknown;
-  };
-  dump?: unknown;
-}
-
-interface DiagnosticScanResult {
-  ok: boolean;
-  pagesScanned: number;
-  totalPages: number;
-  failures: DiagnosticScanFailure[];
-}
+type DiagnosticScanResult = Awaited<ReturnType<NonNullable<Window["__EPUB_READER_DIAGNOSTICS__"]>["scanPages"]>>;
+type DiagnosticScanFailure = DiagnosticScanResult["failures"][number];
 
 const DEFAULT_URL = "http://127.0.0.1:5173/diagnostics/reader";
 
@@ -242,8 +216,8 @@ function startDevServerIfNeeded(options: CliOptions): Subprocess | null {
 }
 
 async function drainServerOutput(process: Subprocess): Promise<void> {
-  const consume = async (stream: ReadableStream<Uint8Array> | null) => {
-    if (!stream) return;
+  const consume = async (stream: Subprocess["stdout"]) => {
+    if (!stream || typeof stream === "number") return;
     for await (const _chunk of stream) {
       // Keep the pipe drained without echoing noisy Vite output.
     }
@@ -288,7 +262,7 @@ async function scanSpecificPages(options: {
   const { page, ...scanOptions } = options;
 
   return page.evaluate(async (scanOptions) => {
-    const harness = window.__EPUB_READER_DIAGNOSTICS__;
+    const harness = window.__EPUB_READER_DIAGNOSTICS__!;
     const state = harness.getState();
     const failures = [];
     let pagesScanned = 0;
@@ -346,7 +320,7 @@ async function main() {
 
       const loadResult = await page.evaluate(
         async (payload) => {
-          return window.__EPUB_READER_DIAGNOSTICS__.loadEpub({
+          return window.__EPUB_READER_DIAGNOSTICS__!.loadEpub({
             name: payload.name,
             bytes: new Uint8Array(payload.bytes),
           });
@@ -359,13 +333,13 @@ async function main() {
 
       await page.evaluate(
         async (timeoutMs) => {
-          await window.__EPUB_READER_DIAGNOSTICS__.waitForReady({ timeoutMs });
+          await window.__EPUB_READER_DIAGNOSTICS__!.waitForReady({ timeoutMs });
         },
         options.timeoutMs,
       );
 
       const state = await page.evaluate(() =>
-        window.__EPUB_READER_DIAGNOSTICS__.getState(),
+        window.__EPUB_READER_DIAGNOSTICS__!.getState(),
       );
       const pagesFromReport = options.pagesFromReport
         ? await readFailedPagesFromReport(options.pagesFromReport)
@@ -379,7 +353,7 @@ async function main() {
             timeoutMs: options.timeoutMs,
           })
         : await page.evaluate(async (scanOptions) => {
-            const harness = window.__EPUB_READER_DIAGNOSTICS__;
+            const harness = window.__EPUB_READER_DIAGNOSTICS__!;
             if (scanOptions.chapter !== undefined) {
               return harness.scanChapter({
                 chapterIndex: scanOptions.chapter,

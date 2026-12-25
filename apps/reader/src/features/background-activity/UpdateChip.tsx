@@ -33,6 +33,7 @@ export function UpdateChip({
     const startedAt = store.startedAt;
     if (!update.justUpdated || shownFor.has(startedAt)) return;
     shownFor.add(startedAt);
+    // oxlint-disable-next-line react/set-state-in-effect -- Consume the update store's one-shot notification after commit.
     if (Date.now() - startedAt < UPDATED_WITHIN_MS) setShowUpdated(true);
   }, [store, update.justUpdated]);
   useEffect(() => {

@@ -1,3 +1,4 @@
+import { scalarText } from "../shared/scalar-text";
 import { execFile } from "node:child_process";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -152,7 +153,7 @@ export function parseDashboard(
             ? options || source
               ? "choice"
               : "text"
-            : String(settings.type);
+            : scalarText(settings.type);
         if (type !== "text" && type !== "choice") {
           problem(`${name} is a text or a choice input, not ${type}.`, [...path, "type"]);
           continue;
@@ -166,10 +167,10 @@ export function parseDashboard(
         const given =
           settings.default === undefined || settings.default === null
             ? fallback
-            : String(settings.default);
+            : scalarText(settings.default);
         if (type === "choice" && options && !options.includes(given))
           problem(`${name}'s default is not one of its options.`, [...path, "default"]);
-        const pattern = settings.pattern === undefined ? undefined : String(settings.pattern);
+        const pattern = settings.pattern === undefined ? undefined : scalarText(settings.pattern);
         if (pattern !== undefined)
           try {
             new RegExp(pattern);
@@ -179,7 +180,7 @@ export function parseDashboard(
         const line = lineOf(path);
         inputs.push({
           name,
-          label: settings.label === undefined ? name : String(settings.label),
+          label: settings.label === undefined ? name : scalarText(settings.label),
           type,
           default: type === "choice" && options && !options.includes(given) ? fallback : given,
           ...(options ? { options } : {}),
@@ -211,7 +212,7 @@ export function parseDashboard(
       if (!isPlainObject(view))
         return problem("Each view is a map: name and panels.", ["views", index]);
       views.push({
-        name: view.name === undefined ? `View ${index + 1}` : String(view.name),
+        name: view.name === undefined ? `View ${index + 1}` : scalarText(view.name),
         panels: panelsAt(view.panels ?? [], ["views", index, "panels"]),
       });
     });
@@ -318,7 +319,7 @@ function readPanel(
   const widthRaw = raw.width;
   let width = widthRaw === undefined ? null : panelWidth(widthRaw);
   if (widthRaw !== undefined && width === null)
-    problem(`width is ${WIDTH_WORDS.join(", ")}, or columns of 12: not ${String(widthRaw)}.`, [
+    problem(`width is ${WIDTH_WORDS.join(", ")}, or columns of 12: not ${scalarText(widthRaw)}.`, [
       ...path,
       "width",
     ]);
@@ -326,7 +327,7 @@ function readPanel(
     const others = Object.keys(raw).filter((key) => key !== "text" && key !== "width");
     if (others.length)
       problem(`A text panel takes text and width, not ${others.join(", ")}.`, path);
-    return { kind: "text", width: width ?? 12, text: String(raw.text) };
+    return { kind: "text", width: width ?? 12, text: scalarText(raw.text) };
   }
   const keys: [string, string][] = [];
   let rows: string | undefined;
@@ -348,7 +349,7 @@ function readPanel(
       for (const mark of marks) {
         if (typeof mark === "string") keys.push(["mark", mark]);
         else if (isPlainObject(mark) && mark.at !== undefined && mark.label !== undefined)
-          keys.push(["mark", `${String(mark.at)} ${String(mark.label)}`]);
+          keys.push(["mark", `${scalarText(mark.at)} ${scalarText(mark.label)}`]);
         else problem('A mark is a time and a label, as "10:42 Deploy v412".', at);
       }
       continue;
@@ -356,7 +357,7 @@ function readPanel(
     if (key === "threshold" && isPlainObject(field)) {
       if (typeof field.value !== "number") problem("A threshold has a value, a number.", at);
       else
-        keys.push(["threshold", `${field.value}${field.label ? ` ${String(field.label)}` : ""}`]);
+        keys.push(["threshold", `${field.value}${field.label ? ` ${scalarText(field.label)}` : ""}`]);
       continue;
     }
     const text = scalar(field);

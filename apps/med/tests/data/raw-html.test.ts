@@ -6,7 +6,7 @@ const read = (markdown: string, htmlImages = true) => wordsTree(markdown, { html
 /** What shows, in order. */
 const shown = (node: Root | RootContent): string[] => {
   if (node.type === "element" && node.tagName === "img")
-    return [`image ${node.properties.src} ${node.properties.alt}`.trim()];
+    return [`image ${String(node.properties.src)} ${String(node.properties.alt)}`.trim()];
   if (node.type === "text") return node.value.trim() ? [node.value.trim()] : [];
   return "children" in node ? node.children.flatMap(shown) : [];
 };

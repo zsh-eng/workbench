@@ -108,6 +108,7 @@ export function useNow(active: boolean, intervalMs = 1_000): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!active) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- Refresh the wall clock immediately when a suspended timer resumes.
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), intervalMs);
     return () => clearInterval(timer);

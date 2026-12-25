@@ -8,6 +8,7 @@ afterEach(cleanup);
 it("disables duplicate saves and keeps an unsuccessful save available to retry or dismiss", () => {
   const prompt = {
     previousStatus: null,
+    targetStatus: "reading" as const,
     title: "Ready to start reading?",
     actionLabel: "Start reading",
     error: "",
@@ -20,7 +21,6 @@ it("disables duplicate saves and keeps an unsuccessful save available to retry o
   );
   const action = view.getByRole("button", {
     name: "Mark as reading",
-    exact: true,
   }) as HTMLButtonElement;
   expect(action.disabled).toBe(true);
   fireEvent.click(action);

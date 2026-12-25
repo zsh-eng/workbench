@@ -113,8 +113,9 @@ export function SheetsSpecimen({
     SAMPLE_CHAPTER_ENTRIES[1].href,
   );
 
+  const [run, setRun] = useState({nonce,state});
+  if (nonce !== run.nonce || state !== run.state) {setRun({nonce,state});setActive(null);}
   useEffect(() => {
-    setActive(null);
     const page = state as ReaderSheetId;
     const timers = [window.setTimeout(() => setActive("tools"), CLOSE_MS)];
     if (page !== "tools")

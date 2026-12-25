@@ -38,9 +38,11 @@ test("desktop notes edit in place and keep compose and edit drafts separate", as
   const id = await first.getAttribute("data-note-id");
   const readSaved = () =>
     page.evaluate(async (id) => {
-      const modulePath = "/src/lib/sync-v2/db.ts";
-      const { syncV2Db } = await import(modulePath);
-      return syncV2Db.notes.get(id);
+      const { syncV2Db } = await import("/src/lib/sync-v2/db.ts");
+      if (!id) throw new Error("Missing note ID");
+      const note = await syncV2Db.notes.get(id);
+      if (!note || !("content" in note)) throw new Error("Missing text note");
+      return note;
     }, id);
   const savedBefore = await readSaved();
   await first.locator("p").dblclick();
@@ -145,15 +147,14 @@ test("desktop deletion undo follows deletion order and leaves text undo to the e
   const rows = panel.locator("[data-note-id]");
   await expect(rows).toHaveCount(3);
   const ids = await rows.evaluateAll((nodes) =>
-    nodes.map((node) => node.getAttribute("data-note-id")),
+    nodes.map((node) => node.getAttribute("data-note-id")!),
   );
   const deletedIds = () =>
     page.evaluate(async (ids) => {
-      const modulePath = "/src/lib/sync-v2/db.ts";
-      const { syncV2Db } = await import(modulePath);
+      const { syncV2Db } = await import("/src/lib/sync-v2/db.ts");
       return (await syncV2Db.notes.bulkGet(ids))
-        .filter((note) => note.isDeleted)
-        .map((note) => note.id);
+        .filter((note) => note?.isDeleted)
+        .map((note) => note!.id);
     }, ids);
   async function remove(content: string) {
     await panel.getByText(content, { exact: true }).click({ button: "right" });

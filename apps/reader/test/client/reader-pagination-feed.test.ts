@@ -53,6 +53,7 @@ class EngineWorker implements PaginationWorkerTransport {
       this.engine = this.createEngine();
       return;
     }
+    if(message.type !== "command")return;
     this.generation = message.sessionGeneration;
     for (const _step of this.engine.createWork(message.command)) {
       /* Drain layout work. */
@@ -117,7 +118,8 @@ function useReader({
 }
 function initMessages() {
   return worker.messages.filter(
-    (m) => m.type === "command" && m.command.type === "init",
+    (m) => m.type === "command",
+  ).filter(m=>m.command.type==="init",
   );
 }
 

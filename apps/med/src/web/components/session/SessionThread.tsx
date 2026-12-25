@@ -576,7 +576,7 @@ function ReplyBar({ item, final }: { item: AgentItem; final: boolean }) {
               {...tooltip("Keep this reply in the review's Notes")}
               onClick={() => {
                 setPinning(true);
-                actions.pin!(item).finally(() => setPinning(false));
+                void actions.pin!(item).finally(() => setPinning(false));
               }}
               {...stylex.props(styles.replyAction)}
             >
@@ -2571,6 +2571,7 @@ export function SessionThread({
     if (!findOpen) return;
     const intent = findJumpIntent.current;
     findJumpIntent.current = "stay";
+    // oxlint-disable-next-line react/set-state-in-effect -- Match against the mounted thread window after layout.
     syncThreadFind(true, findQuery, findOptions, intent);
   }, [findOpen, findQuery, findOptions, all, start, end, syncThreadFind]);
 

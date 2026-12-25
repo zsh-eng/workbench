@@ -25,6 +25,7 @@ export function useActivityTracker<P = null>(
     latest.current = options;
   });
   const [tracker] = useState(
+    // oxlint-disable-next-line react/refs -- The tracker reads the ref in persist callbacks, never during construction.
     () =>
       new ActivityTracker<P>({
         ...options,

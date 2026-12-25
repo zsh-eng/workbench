@@ -584,13 +584,13 @@ export function useReaderAnnotations({
   const visiblePagesKey = spread ? getSpreadContentKey(spread) : "";
   useEffect(() => {
     clearDomSelection();
+    // oxlint-disable-next-line react/set-state-in-effect -- Drop the draft together with the browser selection on a page turn.
     setState((previousState) =>
       previousState.kind === "creating" ? { kind: "idle" } : previousState,
     );
   }, [visiblePagesKey]);
 
-  useEffect(() => {
-    if (state.kind !== "active") return;
+  if (state.kind === "active") {
 
     const isHighlightStillVisible = visibleHighlights.some(
       (highlight) => highlight.id === state.highlight.id,
@@ -598,7 +598,7 @@ export function useReaderAnnotations({
     if (!isHighlightStillVisible) {
       setState({ kind: "idle" });
     }
-  }, [state, visibleHighlights]);
+  }
 
   const selectColor = useCallback(
     (color: AnnotationColor) => {

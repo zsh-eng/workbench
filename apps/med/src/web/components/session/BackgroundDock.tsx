@@ -80,6 +80,7 @@ function useDone(tasks: readonly ToolItem[]) {
       .map(idOf);
     let done = state.done;
     if (ended.length) {
+      // oxlint-disable-next-line react/purity -- Start the brief confirmation on the snapshot that ends the task.
       const expiresAt = Date.now() + DONE_MS;
       done = new Map(state.done);
       for (const id of ended) if (!done.has(id)) done.set(id, expiresAt);

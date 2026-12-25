@@ -391,6 +391,7 @@ export function useReaderScrollMode({
     ((phase.kind === "opening" || phase.kind === "on") && !phase.excursion);
   useEffect(() => {
     if (layoutEnabled || !layoutColumn) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- Reset the column when the external layout switches off.
     setPhase({ kind: "off" });
     onLocationChange(null);
   }, [layoutColumn, layoutEnabled, onLocationChange]);
@@ -405,6 +406,7 @@ export function useReaderScrollMode({
     const anchor = spreadWindow?.anchor;
     const page = targetPage(spread, anchor);
     const place = bookId ? loadScrollPlace(bookId) : null;
+    // oxlint-disable-next-line react/set-state-in-effect -- Restore the saved scroll position once the worker supplies pages.
     open({
       page,
       start:
@@ -486,6 +488,7 @@ export function useReaderScrollMode({
         page.currentPageInChapter - 1 === phase.pageIndex,
     );
     if (shown) {
+      // oxlint-disable-next-line react/set-state-in-effect -- Begin the swap once the worker has published the target spread.
       setPhase({ ...phase, swapping: true });
       return;
     }
@@ -563,6 +566,7 @@ export function useReaderScrollMode({
       handle.scrollToPage(pageIndex);
       return;
     }
+    // oxlint-disable-next-line react/set-state-in-effect -- Request the chapter that the scroller cannot yet display.
     setPhase({
       ...phase,
       pending: { chapterIndex: page.chapterIndex, start },

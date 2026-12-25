@@ -51,7 +51,7 @@ export default async function twoDevices({
     createdAt,
     isDeleted: false,
   });
-  const fromPhone = (table: string, row: { id: string }, at: number) =>
+  const fromPhone = <Row extends {id:string}>(table: string, row: Row, at: number) =>
     remote.enqueue({
       key: JSON.stringify([table, row.id]),
       value: JSON.stringify(row),

@@ -421,7 +421,7 @@ function ReadOnlyFileView({
     };
     placeLineBlame.current();
   }, [lineBlameShown, blamedLine, lineBlameAnchor]);
-  const changes = useMemo(createChangeGutter, []);
+  const changes = useMemo(() => createChangeGutter(), []);
   useEffect(() => {
     changes.set(undefined);
     if (!file || file.kind !== "text" || stale || loading || !loadChanges) return;

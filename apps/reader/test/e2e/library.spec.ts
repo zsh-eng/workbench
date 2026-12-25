@@ -428,7 +428,7 @@ for (const phone of [false, true])
           Array.from({ length: 30 }, (_, index) => ({
             ...book,
             id: `${id}-shelf-${index}`,
-            sourceFileId: `${book.sourceFileId}-shelf-${index}`,
+            sourceFileId: `xxh64:${index.toString(16).padStart(16, "0")}` as typeof book.sourceFileId,
             title: `Shelf copy ${index + 1}`,
             dateAdded: book.dateAdded + index + 1,
           })),

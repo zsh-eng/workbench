@@ -18,8 +18,8 @@
   "scripts": {
     "dev": "bun run --cwd apps/reader dev",
     "build": "bun run --cwd apps/reader build",
-    "lint": "vp lint apps/reader packages apps/arctic/Web && bun run --cwd apps/med lint",
-    "lint:fix": "vp lint --fix apps/reader packages apps/arctic/Web && bun run --cwd apps/med lint:fix",
+    "lint": "vp lint --max-warnings 0 apps/reader packages apps/arctic/Web scripts vite.config.ts && bun run --cwd apps/med lint",
+    "lint:fix": "vp lint --fix --max-warnings 0 apps/reader packages apps/arctic/Web scripts vite.config.ts && bun run --cwd apps/med lint:fix",
     "preview": "bun run --cwd apps/reader preview",
     "deploy": "bun run --cwd apps/reader deploy",
     "cf-typegen": "bun run --cwd apps/reader cf-typegen",
@@ -35,8 +35,8 @@
     "benchmark:updates": "node packages/background-activity/bench/updates.mjs",
     "benchmark:highlights": "bun run --cwd apps/reader benchmark:highlights",
     "benchmark:reader-startup": "bun run --cwd apps/reader benchmark:reader-startup",
-    "format": "vp fmt apps/reader packages apps/arctic/Web *.md package.json && bun run --cwd apps/med format",
-    "format:check": "vp fmt --check apps/reader packages apps/arctic/Web *.md package.json && bun run --cwd apps/med format:check",
+    "format": "vp fmt apps/reader packages apps/arctic/Web scripts vite.config.ts *.md package.json && bun run --cwd apps/med format",
+    "format:check": "vp fmt --check apps/reader packages apps/arctic/Web scripts vite.config.ts *.md package.json && bun run --cwd apps/med format:check",
     "build:packages": "bun scripts/build-packages.ts",
     "heavy": "sh scripts/heavy.sh",
     "kit": "bun packages/agent-kit/kit.ts",
@@ -82,9 +82,11 @@
     "start:moodboard": "bun run --cwd apps/x-moodboard start",
     "import:moodboard": "bun run --cwd apps/x-moodboard import",
     "build:moodboard": "bun run --cwd apps/x-moodboard build",
-    "test:moodboard": "bun run --cwd apps/x-moodboard test"
+    "test:moodboard": "bun run --cwd apps/x-moodboard test",
+    "check": "vp check --deny-warnings apps/reader packages apps/arctic/Web scripts vite.config.ts *.md package.json && bun run format:check:med && bun run lint:med"
   },
   "devDependencies": {
+    "bun-types": "1.3.9",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },

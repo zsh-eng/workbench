@@ -156,7 +156,7 @@ createInterface({ input: process.stdin, crlfDelay: Infinity }).on("line", (raw) 
     const recordedId = approvals.get(message.id);
     approvals.delete(message.id);
     const next = segments.get(`answer:${recordedId}`)?.shift();
-    if (next) play(next.lines);
+    if (next) void play(next.lines);
     return;
   }
   // A test reads the config that Med gives each thread.

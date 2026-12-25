@@ -65,6 +65,6 @@ export function useSpringPressAnimation() {
   return {
     initial: { transform: "scale(1)", opacity: 1 },
     animate: controls,
-    onTap: () => void runTapAnimation(),
+    onTap: () => runTapAnimation(),
   };
 }

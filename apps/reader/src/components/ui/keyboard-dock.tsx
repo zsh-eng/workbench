@@ -182,9 +182,13 @@ export function useKeyboardDock({
   const up = opensTo === "keyboard" ? open : open && risen;
   const mode: DockMode = up ? shown : "hidden";
   const modeRef = useRef(mode);
+  useLayoutEffect(() => {
   modeRef.current = mode;
+  });
   const openRef = useRef(open);
+  useLayoutEffect(() => {
   openRef.current = open;
+  });
   /** The keyboard has been seen since the field last took focus. */
   const keyboardSeen = useRef(false);
   /** A press landed outside the dock: defer blur->panel so dismissal does not flash the tray. */
@@ -193,6 +197,7 @@ export function useKeyboardDock({
 
   useEffect(() => {
     if (open) {
+      // oxlint-disable-next-line react/set-state-in-effect -- Measure the keyboard before enabling height transitions.
       setAnimateHeight(false);
       setKeyboardHeight(rememberedHeight(probeHeight()));
       let frame = requestAnimationFrame(() => {
@@ -399,10 +404,7 @@ export function useKeyboardDock({
 
   // A field with focus and no keyboard after a moment: there is none.
   useEffect(() => {
-    if (mode !== "keyboard") {
-      setBare(false);
-      return;
-    }
+    if (mode !== "keyboard") return;
     if (keyboard === "system") return;
     const timer = window.setTimeout(
       () => {
@@ -419,6 +421,7 @@ export function useKeyboardDock({
   const [wasMode, setWasMode] = useState(mode);
   if (wasMode !== mode) {
     setWasMode(mode);
+    if (mode !== "keyboard") setBare(false);
     if (mode === "panel") setAfterKeyboard(wasMode === "keyboard" && !bare);
   }
   const internal = useMemo(

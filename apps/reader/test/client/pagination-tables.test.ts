@@ -45,8 +45,6 @@ const LAYOUT_THEME: LayoutTheme = {
   baseFontSizePx: 16,
   lineHeightFactor: 1.5,
   paragraphSpacingFactor: 1.2,
-  headingSpaceAbove: 1.5,
-  headingSpaceBelow: 0.7,
   textAlign: "left",
 };
 
@@ -408,7 +406,7 @@ describe("tables in scroll mode", () => {
   const prepared = prepareBlocks(blocks, FONT_CONFIG);
   const { pages } = layoutPages(prepared, 360, 400, LAYOUT_THEME);
   const column = layoutChapterColumn(prepared, pages, 360, LAYOUT_THEME);
-  const rows = buildScrollRows(column);
+  const rows = buildScrollRows({...column, chapterIndex:0,width:360,pageHeight:400,pageAnchors:[]});
   const parts = rows.filter((row) => row.slice.type === "table");
 
   it("places each part where its page puts it", () => {

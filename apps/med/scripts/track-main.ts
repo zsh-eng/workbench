@@ -103,7 +103,7 @@ async function update() {
       await build(head);
     } catch (error) {
       await writeFile(failed, `${head}\n`);
-      await note(`${head.slice(0, 8)} failed. The previous build keeps running.\n${error}`);
+      await note(`${head.slice(0, 8)} failed. The previous build keeps running.\n${error instanceof Error ? error.message : String(error)}`);
       await run(
         "osascript",
         [

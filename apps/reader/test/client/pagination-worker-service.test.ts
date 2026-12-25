@@ -100,11 +100,11 @@ describe("PaginationWorkerService", () => {
 
     worker.emit({
       sessionGeneration: firstSession.sessionGeneration,
-      event: { type: "pageUnavailable", epoch: 1 },
+      event: { type: "pageUnavailable", epoch: 1, intent: {kind:"replace"} },
     });
     worker.emit({
       sessionGeneration: secondSession.sessionGeneration,
-      event: { type: "pageUnavailable", epoch: 1 },
+      event: { type: "pageUnavailable", epoch: 1, intent: {kind:"replace"} },
     });
 
     expect(firstHandler).not.toHaveBeenCalled();

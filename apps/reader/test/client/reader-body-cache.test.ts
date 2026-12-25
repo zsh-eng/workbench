@@ -66,7 +66,7 @@ function createBookFile(
     path,
     mediaType,
     content: mediaType.startsWith("font/")
-      ? new Blob([content], { type: mediaType })
+      ? new Blob([content.slice()], { type: mediaType })
       : (new NodeBlob([content], { type: mediaType }) as unknown as Blob),
   };
 }

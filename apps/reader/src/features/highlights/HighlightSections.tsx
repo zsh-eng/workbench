@@ -396,11 +396,12 @@ export function HighlightSections<S extends ListSection>({
   }, [model, metrics, rows, sections]);
 
   // The rendered range. A new list of rows starts around the last view.
-  const view = useRef({ y: 0, height: 0 });
   const [range, setRange] = useState<{
     start: number;
     end: number;
     rows: Row[];
+    y: number;
+    height: number;
   } | null>(null);
   const count = rows.length;
   const fresh = range?.rows === rows;
@@ -409,8 +410,8 @@ export function HighlightSections<S extends ListSection>({
   if (fresh) {
     start = Math.min(count, range.start);
     end = Math.min(count, range.end);
-  } else if (metrics && view.current.height) {
-    const { y, height } = view.current;
+  } else if (metrics && range?.height) {
+    const { y, height } = range;
     start = indexAt(model.offsets, y - OVERSCAN);
     end = Math.min(count, indexAt(model.offsets, y + height + OVERSCAN) + 1);
   }
@@ -531,7 +532,6 @@ export function HighlightSections<S extends ListSection>({
     const record = () => {
       recorded = window.scrollY;
       const y = window.scrollY - listTop();
-      view.current = { y, height: window.innerHeight };
       const { rows, offsets } = latest.current.model;
       if (!rows.length || !latest.current.metrics) return;
       let at = indexAt(offsets, y);
@@ -567,7 +567,6 @@ export function HighlightSections<S extends ListSection>({
       const total = rows.length;
       const y = window.scrollY - listTop();
       const height = window.innerHeight;
-      view.current = { y, height };
       // The range covers the view with a margin on each side.
       const covered = (margin: number) =>
         range.end <= total &&
@@ -580,6 +579,7 @@ export function HighlightSections<S extends ListSection>({
         range.end <= indexAt(offsets, y + height + 2 * OVERSCAN) + 1;
       if (!total || (fresh && covered(LEAD) && lean)) return;
       const next = {
+        y, height,
         start: indexAt(offsets, y - OVERSCAN),
         end: Math.min(total, indexAt(offsets, y + height + OVERSCAN) + 1),
         rows,
@@ -614,6 +614,7 @@ export function HighlightSections<S extends ListSection>({
       if (keepSection(model, element)) changed = true;
     if (changed) {
       // Heights exist only after layout, so they are read after commit.
+      // oxlint-disable-next-line react/set-state-in-effect -- Recompute the window after measuring the mounted rows.
       setVersion((value) => value + 1);
       return;
     }

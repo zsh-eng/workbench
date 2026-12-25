@@ -71,7 +71,7 @@ export function findSymbolKeys(
   near?: { line: number; column: number },
 ): SymbolMatch[] {
   const text = query.trim();
-  const characters = [...text];
+  const characters = Array.from(text);
   const smartCase = text !== text.toLowerCase();
   type Candidate = { match: SymbolMatch; score: number };
   // Above zero when a symbol with this score ranks after `other`.

@@ -168,7 +168,7 @@ export function MarkerStrokes({
   useLayoutEffect(() => {
     const page = layerRef.current?.parentElement;
     if (!page) return;
-    page.style.isolation = "isolate";
+    page.style.setProperty("isolation","isolate");
     return () => {
       page.style.removeProperty("isolation");
       delete page.dataset.markerReady;

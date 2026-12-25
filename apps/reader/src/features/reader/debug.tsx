@@ -114,13 +114,7 @@ export function ReaderDebug() {
         paddingLeftPx: PAGE_PADDING_X,
         paddingRightPx: PAGE_PADDING_X,
       },
-      environment:
-        !loadedDump && activeMeasuredEnvironment
-          ? activeMeasuredEnvironment
-          : collectReaderPageDebugDumpEnvironment({
-              stageSlotElement: previewContainerRef.current,
-              stageContentElement: stageContentRef.current,
-            }),
+      environment: loadedDump ? undefined : activeMeasuredEnvironment,
       chapterEntries,
       getBlocks: getChapterBlocks,
     });

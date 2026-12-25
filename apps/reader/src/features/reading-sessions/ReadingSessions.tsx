@@ -158,7 +158,7 @@ export function ReadingSessions() {
       bookTitle: book.title,
       source: "library",
     });
-    navigate(`/reader/${book.id}`);
+    void navigate(`/reader/${book.id}`);
   };
 
   return (

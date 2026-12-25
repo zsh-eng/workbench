@@ -216,12 +216,12 @@ function PenTune({ tune }: { tune: ReturnType<typeof useTune> }) {
   const [mark, setMark] = useState<HighlightMark>("highlight");
   const [drawOn, setDrawOn] = useState<DrawOn>("play");
   const [replay, setReplay] = useState<Replay>({ nonce: 0, rate: 1 });
-  // Opened, the pen draws the passage on once.
-  useEffect(
-    () =>
-      setReplay((last) => (last.nonce === 0 ? { nonce: 1, rate: 1 } : last)),
-    [],
-  );
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      setReplay(last => last.nonce === 0 ? {nonce:1,rate:1} : last);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   const chooseDrawOn = (next: DrawOn) => {
     setDrawOn(next);

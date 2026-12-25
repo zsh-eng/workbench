@@ -48,6 +48,7 @@ export function ReaderJumpHistoryDebug() {
   useEffect(() => {
     try {
       savePlayground(snapshot);
+      // oxlint-disable-next-line react/set-state-in-effect -- Show the outcome of the storage write.
       setStorageError(false);
     } catch {
       setStorageError(true);

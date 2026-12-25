@@ -45,7 +45,7 @@ export function useDecoded(url: string | null): boolean {
     let cancelled = false;
     const image = new Image();
     image.src = url;
-    image
+    void image
       .decode()
       .catch(() => undefined)
       .then(() => {
@@ -138,7 +138,9 @@ function useHandover(props: ArrivingCoverProps, rested: boolean) {
   const { plainReady, onSettled } = props;
   const handing = rested && plainReady;
   const settled = useRef(onSettled);
+  useLayoutEffect(() => {
   settled.current = onSettled;
+  });
   useEffect(() => {
     if (!handing) return;
     // Settle after the cross-fade; a hidden tab may not run the transition.
@@ -160,6 +162,7 @@ function ShaderArrival(props: ArrivingCoverProps & { look: ArrivalDirection }) {
     relief,
     watched: arrival.presented,
   });
+  useLayoutEffect(() => {
   input.current = {
     progress: arrival.progress,
     changedAt: arrival.changedAt,
@@ -167,6 +170,7 @@ function ShaderArrival(props: ArrivingCoverProps & { look: ArrivalDirection }) {
     relief,
     watched: arrival.presented,
   };
+  });
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     const slot = canvas?.parentElement;

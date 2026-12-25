@@ -61,7 +61,8 @@ function describeRhythm(sessions: StudioSession[]): { title: string; line: strin
 
 export function ReadingClock({ library }: { library: StudioLibrary }) {
   const reducedMotion = useReducedMotion() ?? false;
-  const [today] = useState(() => startOfDay(new Date()));
+  const [now] = useState(Date.now);
+  const today = startOfDay(new Date(now));
   const [windowIndex, setWindowIndex] = useState(0);
   const [hoveredSession, setHoveredSession] = useState<string | null>(null);
   const [hoveredBook, setHoveredBook] = useState<string | null>(null);
@@ -106,7 +107,7 @@ export function ReadingClock({ library }: { library: StudioLibrary }) {
   const petalInner = R * 0.88;
 
   const hovered = recent.find((session) => session.id === hoveredSession);
-  const nowAngle = (minuteOfDay(Date.now()) / 1440) * 360;
+  const nowAngle = (minuteOfDay(now) / 1440) * 360;
 
   return (
     <StageSurface tone="night" className="relative size-full overflow-hidden">
@@ -253,7 +254,7 @@ export function ReadingClock({ library }: { library: StudioLibrary }) {
                     transition={{ duration: 0.2 }}
                   >
                     <p className="font-mono text-[10px] tracking-wider text-muted-foreground uppercase">now</p>
-                    <p className="xp-serif xp-lnum text-[clamp(1.4rem,3vw,2.2rem)] leading-none">{formatClock(minuteOfDay(Date.now()))}</p>
+                    <p className="xp-serif xp-lnum text-[clamp(1.4rem,3vw,2.2rem)] leading-none">{formatClock(minuteOfDay(now))}</p>
                   </motion.div>
                 )}
               </AnimatePresence>

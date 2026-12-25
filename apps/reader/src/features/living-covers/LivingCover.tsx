@@ -68,6 +68,7 @@ export function LivingCover({
     if (!slot || !host || !scene) return;
     // Without WebGL the plain cover is the whole story.
     if (!engine.supported()) {
+      // oxlint-disable-next-line react/set-state-in-effect -- The mounted canvas determines whether WebGL is available.
       setState("idle");
       return;
     }

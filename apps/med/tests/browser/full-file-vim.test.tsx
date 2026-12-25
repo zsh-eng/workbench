@@ -46,7 +46,7 @@ test("Vim moves a logical cursor through a virtualized file and searches exact t
   // The first search starts the search worker, which loads while every
   // worker's page renders at once.
   await expect.poll(() => pane.dataset.vimLine, { timeout: 10_000 }).toBe("39991");
-  await page
+  page
     .getByRole("textbox", { name: "Search in file" })
     .element()
     .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));

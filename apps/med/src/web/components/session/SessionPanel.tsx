@@ -560,6 +560,7 @@ export function SessionPanel({
         ? (item: { id: string }) => onFork(session.id, item.id)
         : undefined;
     const quote = inbox && !(session.agent === "acp" && !ownedState) ? addQuote : undefined;
+    // oxlint-disable-next-line react/refs -- The quote handler advances its nonce on user input only.
     return fork || quote ? { fork, quote, speaker: agent } : null;
   }, [onFork, session.id, session.agent, inbox, ownedState, addQuote, agent]);
   const messages = inbox?.state?.messages;

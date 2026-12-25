@@ -671,8 +671,10 @@ export function App({
     fileFind.current = open;
   }, []);
   const sessionFind = useRef<(() => void) | null>(null);
+  const [canFindThread,setCanFindThread]=useState(false);
   const onSessionFindReady = useCallback((open: (() => void) | null) => {
     sessionFind.current = open;
+    setCanFindThread(open !== null);
   }, []);
   // The blame gutter opens for one file tab; another tab starts without it.
   const [blameTab, setBlameTab] = useState<string | null>(null);
@@ -2469,6 +2471,7 @@ export function App({
     if (!inView || state.status !== "ready" || !reviewAvailable || !state.savedReview) return;
     if (!consumePendingReviewPane(state.savedReview.id)) return;
     revealPane("review");
+    // oxlint-disable-next-line react/set-state-in-effect -- Consume a review deep link once its saved review has loaded.
     showTab("review");
   }, [inView, state.status, reviewAvailable, state.savedReview, revealPane, showTab]);
   useEffect(() => {
@@ -4449,7 +4452,7 @@ export function App({
             managesFocus: true,
             label: "Find in thread",
             shortcut: "⌘ F",
-            disabled: !sessionFind.current,
+            disabled: !canFindThread,
             run: () => sessionFind.current?.(),
           },
         ]

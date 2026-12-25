@@ -36,7 +36,7 @@ function setUp() {
   handle({ type: "setBook", bookKey: "book", chapterCount: CHAPTER_COUNT });
   handle({ type: "addChapters", bookKey: "book", chapters: book() });
   const of = (searchId: number) =>
-    posted.filter((response) => response.searchId === searchId);
+    posted.filter((response) => "searchId" in response && response.searchId === searchId);
   return { handle, of };
 }
 

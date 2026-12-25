@@ -24,6 +24,7 @@ function ControllerHarness({
 
   return createElement(
     ReaderController,
+    // oxlint-disable-next-line react/refs -- createElement passes the DOM ref to the test harness.
     {
       onNextPage,
       onPrevPage,
@@ -34,8 +35,7 @@ function ControllerHarness({
       containerRef,
       topRailHeight: 60,
       bottomRailHeight: 72,
-    },
-    ({
+    children: ({
       chromeVisible,
       showHoverRails,
       topRailProps,
@@ -83,6 +83,7 @@ function ControllerHarness({
           "footer",
         ),
       ),
+    },
   );
 }
 
@@ -211,21 +212,21 @@ describe("ReaderController", () => {
       dispatchPointerTransition(header, "pointerover");
       act(() => control.focus());
       dispatchPointerTransition(header, "pointerout");
-      act(() => vi.advanceTimersByTime(CHROME_HIDE_DELAY_MS));
+      void act(() => vi.advanceTimersByTime(CHROME_HIDE_DELAY_MS));
       expect(isChromeVisible(harness.container)).toBe(true);
 
       act(() => next.focus());
-      act(() => vi.advanceTimersByTime(CHROME_HIDE_DELAY_MS));
+      void act(() => vi.advanceTimersByTime(CHROME_HIDE_DELAY_MS));
       expect(isChromeVisible(harness.container)).toBe(true);
 
       act(() => footer.focus());
       dispatchPointerTransition(rail, "pointerover");
       dispatchPointerTransition(rail, "pointerout");
-      act(() => vi.advanceTimersByTime(CHROME_HIDE_DELAY_MS));
+      void act(() => vi.advanceTimersByTime(CHROME_HIDE_DELAY_MS));
       expect(isChromeVisible(harness.container)).toBe(true);
 
       act(() => footer.blur());
-      act(() => vi.advanceTimersByTime(CHROME_HIDE_DELAY_MS));
+      void act(() => vi.advanceTimersByTime(CHROME_HIDE_DELAY_MS));
       expect(isChromeVisible(harness.container)).toBe(false);
     } finally {
       harness.cleanup();
@@ -435,7 +436,7 @@ it("leaves selected text and interactive content alone while chrome is visible",
   const stage = getByTestId(harness.container, "stage");
   setStageBounds(stage);
   dispatchPointerTap(stage, 150);
-  act(() => vi.runAllTimers());
+  void act(() => vi.runAllTimers());
   const link = document.createElement("a");
   link.href = "#chapter";
   link.textContent = "Chapter link";

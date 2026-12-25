@@ -164,13 +164,14 @@ test("books being read that are not on this device download one at a time, each 
   const sources = await page.evaluate(
     async (ids) => {
       const { syncV2Db: db } = await import("/src/lib/sync-v2/db.ts");
-      const sources: string[] = [];
+      const sources: import("@/lib/files/types").FileId[] = [];
       for (const id of ids) {
         const book = await db.books.get(id);
-        await db.files.delete(book.sourceFileId);
+        if (!book) throw new Error("Missing fixture book");
+      await db.files.delete(book.sourceFileId);
         await db.bookFiles.where("bookId").equals(id).delete();
         await db.bookMaterializations.where("bookId").equals(id).delete();
-        sources.push(book.sourceFileId as string);
+        sources.push(book.sourceFileId);
       }
       return sources;
     },

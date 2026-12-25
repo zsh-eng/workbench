@@ -207,7 +207,7 @@ export function AccountMenu() {
       if (result?.error) throw result.error;
       syncService.controller.signOut();
       if (syncProfile && !syncProfile.select(null)) return;
-      navigate("/");
+      void navigate("/");
       toast({ message: "Signed out." });
     } catch (error) {
       console.error("Error signing out:", error);

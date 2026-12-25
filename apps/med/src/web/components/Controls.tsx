@@ -531,8 +531,11 @@ export const QuietMenuRoot = memo(
 );
 
 /** A fixed trigger content's look, such as an icon's name and size. */
-export const lookOf = (node: ReactNode) =>
-  isValidElement(node) ? JSON.stringify(node.props) : String(node ?? "");
+export function lookOf(node: ReactNode): string {
+  if (Array.isArray(node)) return JSON.stringify(node.map(lookOf));
+  if (isValidElement(node)) return JSON.stringify(node.props);
+  return typeof node === "object" ? "" : String(node ?? "");
+}
 
 /** A menu's groups of items. When any item toggles, each row keeps a column
  * at its end for the check, so that shortcuts and checks line up. */
@@ -684,6 +687,7 @@ export function CommandDialog({
     if (!enablePalettes || !open) return;
     const abort = new AbortController();
     const cachedPalettes = keptPalettes();
+    // oxlint-disable-next-line react/set-state-in-effect -- Show the shared cache while refreshing palettes on open.
     if (cachedPalettes) setPalettes(cachedPalettes.palettes);
     const cachedDashboards = keptDashboards();
     if (cachedDashboards) setDashboards(cachedDashboards.dashboards);
@@ -775,6 +779,7 @@ export function CommandDialog({
     const extras: ReviewCommand[] = [];
     for (const entry of palettes) {
       if (!entry.spec) continue;
+      // oxlint-disable-next-line react/refs -- Only the command handlers read focus refs, when invoked.
       extras.push({
         id: `palette:${entry.id}`,
         icon: "jump",
@@ -793,6 +798,7 @@ export function CommandDialog({
     }
     for (const entry of dashboards) {
       if (entry.problem && entry.views === 0) continue;
+      // oxlint-disable-next-line react/refs -- Only the command handlers read focus refs, when invoked.
       extras.push({
         id: `dashboard-palette:${entry.id}`,
         icon: "display",
@@ -856,7 +862,7 @@ export function CommandDialog({
       command.run();
     }
   };
-  let position = 0;
+
   return (
     <Dialog.Root
       open={open}
@@ -955,8 +961,9 @@ export function CommandDialog({
                 {...stylex.props(ui.paletteList)}
               >
                 {sections.map((section) => {
-                  const rows = section.rows.map(({ command, ranges }) => {
-                    const index = position++;
+                  const start = results.indexOf(section.rows[0]!.command);
+                  const rows = section.rows.map(({ command, ranges }, offset) => {
+                    const index = start + offset;
                     const selected = index === safeActive;
                     const showHint = Boolean(command.hint && !(selected && command.onTab));
                     return (

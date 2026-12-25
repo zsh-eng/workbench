@@ -1,3 +1,4 @@
+import { scalarText } from "../shared/scalar-text";
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { constants, existsSync } from "node:fs";
@@ -1361,7 +1362,7 @@ export function configSettings(options: unknown): OwnedSetting[] {
         id: option.id,
         name: option.name ?? option.id,
         category: CATEGORIES[option.category ?? ""] ?? "other",
-        value: String(option.currentValue ?? ""),
+        value: scalarText(option.currentValue ?? ""),
         options: flatOptions(option.options),
       },
     ];
@@ -3276,7 +3277,7 @@ export class OwnedSessions {
     }
     // The page shows each session as its log left it, not as it was first.
     await Promise.race([
-      Promise.all(runners.map((runner) => runner.attached)),
+      Promise.all(runners.map((runner) => runner.attached).filter(p=>p!==undefined)),
       new Promise((done) => setTimeout(done, ATTACH_MS)),
     ]);
   }

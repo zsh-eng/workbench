@@ -83,7 +83,7 @@ it("does not rewrite a deleted edit draft when the UI closes during submission",
     saving = result.current.send();
   });
   await waitFor(async () =>
-    expect((await getBookNotes("book"))[0].content).toBe("Revised"),
+    expect((await getBookNotes("book"))[0]).toHaveProperty("content", "Revised"),
   );
   await act(async () => {
     await result.current.flush(); // The same call made when closing the composer.
@@ -92,7 +92,7 @@ it("does not rewrite a deleted edit draft when the UI closes during submission",
   });
   expect(result.current.draft?.content).toBe("Unsent thought");
   expect(result.current.error).toBe("");
-  expect((await getBookNotes("book"))[0].content).toBe("Revised");
+  expect((await getBookNotes("book"))[0]).toHaveProperty("content", "Revised");
   expect(
     (await db.noteDrafts.toArray()).map(({ purpose, content }) => ({
       purpose,
@@ -115,7 +115,7 @@ it("keeps an inline edit draft separate when returning to the composer", async (
   });
   expect(result.current.editingId).toBeUndefined();
   expect(result.current.draft?.content).toBe("Unsent thought");
-  expect((await getBookNotes("book"))[0].content).toBe("Original");
+  expect((await getBookNotes("book"))[0]).toHaveProperty("content", "Original");
   expect(
     (await db.noteDrafts.toArray()).map(({ purpose, content }) => ({
       purpose,
@@ -132,7 +132,7 @@ it("keeps an inline edit draft separate when returning to the composer", async (
   await act(async () => {
     expect(await result.current.send()).toBe(true);
   });
-  expect((await getBookNotes("book"))[0].content).toBe("Unfinished revision");
+  expect((await getBookNotes("book"))[0]).toHaveProperty("content", "Unfinished revision");
   expect(result.current.composeDraft?.content).toBe("Unsent thought");
   expect(await db.noteDrafts.count()).toBe(1);
 });

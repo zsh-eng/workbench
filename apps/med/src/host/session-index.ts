@@ -700,7 +700,7 @@ export function createSessionIndex(options: {
     /** The recent sessions that worked in a registered checkout, newest
      * first, without those that the reader hid. */
     found(): IndexedSession[] {
-      refresh();
+      void refresh();
       if (!settings.shown) return [];
       const hidden = new Set(settings.hidden);
       return recent

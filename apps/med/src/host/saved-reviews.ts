@@ -1393,31 +1393,6 @@ export class SavedReviewStore {
     return { ...known.review, modifiedAt: info.mtimeMs };
   }
 
-  /** Every review's description, for a caller that holds the lock. */
-  private async listUnlocked() {
-    const names = await readdir(this.directory).catch(() => [] as string[]);
-    const reviews: (SavedReview & { modifiedAt: number })[] = [];
-    for (const name of names) {
-      const id = /^(r_[a-f0-9]{24})\.json$/.exec(name)?.[1];
-      if (!id) continue;
-      const info = await stat(this.file(id)).catch(() => undefined);
-      if (!info) continue;
-      const identity = `${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}`;
-      let known = this.described.get(id);
-      if (known?.identity !== identity) {
-        const review = await this.read(id).then(
-          (record) => this.describe(record),
-          () => undefined,
-        );
-        if (!review) continue;
-        known = { identity, review };
-        this.described.set(id, known);
-      }
-      reviews.push({ ...known.review, modifiedAt: info.mtimeMs });
-    }
-    return reviews;
-  }
-
   /**
    * The reviews with a comment whose ID starts with `prefix`, newest first:
    * `med reply` finds the review by the comment's short ID.

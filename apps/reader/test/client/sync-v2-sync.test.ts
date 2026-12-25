@@ -513,8 +513,8 @@ function readingState(id: string): SyncV2ReadingState {
   };
 }
 
-function serverRecord(
-  row: { id: string; isDeleted: boolean },
+function serverRecord<Row extends { id: string; isDeleted: boolean }>(
+  row: Row,
   serverSeq: number,
   wallTimeMs: number,
   tableName = "readingState",

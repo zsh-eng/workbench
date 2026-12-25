@@ -51,11 +51,9 @@ export function LocalFiles({ children }: { children: ReactNode }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [showLoading, setShowLoading] = useState(false);
+  if (!loading && showLoading) setShowLoading(false);
   useEffect(() => {
-    if (!loading) {
-      setShowLoading(false);
-      return;
-    }
+    if (!loading) return;
     const timer = setTimeout(() => setShowLoading(true), 300);
     return () => clearTimeout(timer);
   }, [loading]);

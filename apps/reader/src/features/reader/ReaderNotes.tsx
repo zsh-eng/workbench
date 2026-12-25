@@ -405,6 +405,7 @@ export function ReaderNotes({
     marginScrollTopRef.current =
       document.querySelector("[data-reader-scroll-stage]")?.scrollTop ?? 0;
     if (marginAsideRef.current) marginAsideRef.current.style.translate = "";
+    // oxlint-disable-next-line react/set-state-in-effect -- Position notes after reading their anchors from the mounted page.
     setMarginTops(
       Object.fromEntries(
         resolved.map(({ note, anchor }) => [note.id, noteMarginTop(anchor)]),
@@ -605,6 +606,7 @@ export function ReaderNotes({
     if (!annotationIdentity) return;
     // The island owns the bottom edge; the reading chrome steps aside.
     onReturnToReading();
+    // oxlint-disable-next-line react/set-state-in-effect -- Yield the sheet to the active annotation after the reader changes mode.
     setNotice(null);
     if (composing) onActiveChange(false);
   }, [
@@ -622,6 +624,7 @@ export function ReaderNotes({
   // must rerun the effect that scrolls to the current chapter.
   const [listElement, setListElement] = useState<HTMLDivElement | null>(null);
   const listRef = useCallback((element: HTMLDivElement | null) => {
+    // oxlint-disable-next-line react/immutability -- The callback ref also supplies the mounted list to scroll handlers.
     list.current = element;
     setListElement(element);
   }, []);
@@ -777,13 +780,15 @@ export function ReaderNotes({
   if (!dock.present && dockEntriesDrawn) setDockEntriesDrawn(false);
   /** The entries took the keyboard's place at some point of this visit. */
   const dockPanelVisited = useRef(false);
-  if (dock.mode === "panel") dockPanelVisited.current = true;
-  else if (!dock.present) dockPanelVisited.current = false;
+  useLayoutEffect(()=>{if (dock.mode === "panel") dockPanelVisited.current = true;
+  else if (!dock.present) dockPanelVisited.current = false;},[dock.mode,dock.present]);
   // The chrome stays away until the dock has gone, as it does for the
   // island, which may have a notice to show after it.
   const dockPresent = dock.present;
   const islandShown = useRef(false);
+  useLayoutEffect(() => {
   islandShown.current = islandState !== "none";
+  });
   useLayoutEffect(() => {
     if (!docked) return;
     if (dockPresent) onMobileComposerPresenceChange(true);
@@ -1133,7 +1138,7 @@ export function ReaderNotes({
             !event.nativeEvent.isComposing
           ) {
             event.preventDefault();
-            send();
+            void send();
           }
           if (event.key === "Escape") {
             if (notes.editingId) void notes.cancelEdit();

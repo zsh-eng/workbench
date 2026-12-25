@@ -233,6 +233,7 @@ export function HighlightDeck({ library }: { library: StudioLibrary }) {
   const booksById = useMemo(() => new Map(library.books.map((book) => [book.id, book])), [library.books]);
   const [queue, setQueue] = useState<string[]>(() => deck.map((highlight) => highlight.id));
   const [decisions, setDecisions] = useState<Record<string, Decision>>({});
+  const [today] = useState(Date.now);
   const [flipped, setFlipped] = useState(false);
   const [exit, setExit] = useState<{ x: number; y: number; rotate: number }>({ x: 0, y: 0, rotate: 0 });
   const [tucking, setTucking] = useState<string | null>(null);
@@ -307,7 +308,7 @@ export function HighlightDeck({ library }: { library: StudioLibrary }) {
           <div>
             <p className="xp-smcp text-xs tracking-[0.22em] text-muted-foreground">Today’s seven</p>
             <p className="xp-serif mt-1 text-2xl italic">
-              {new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(new Date())}
+              {new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" }).format(today)}
             </p>
           </div>
           <div className="flex items-center gap-1.5" aria-label={`${doneCount} of ${deck.length} sorted`}>

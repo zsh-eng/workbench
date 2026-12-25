@@ -99,9 +99,7 @@ function buildPage(lines: PageLine[], textWidth: number, firstFont: string) {
   page.style.lineHeight = `${lineHeight}px`;
 
   for (const line of lines) {
-    const last = line.fragments[line.fragments.length - 1];
-    const trailing = last?.kind === "space" ? last : null;
-    const content = trailing ? line.fragments.slice(0, -1) : line.fragments;
+    const content = line.fragments;
     const span = document.createElement("span");
     span.style.whiteSpace = "nowrap";
     if (line.indentPx !== undefined)
@@ -119,23 +117,12 @@ function buildPage(lines: PageLine[], textWidth: number, firstFont: string) {
     for (const fragment of content) {
       const child = document.createElement("span");
       applyFont(child, fragment.font);
-      if (
-        fragment.marginRightPx !== undefined &&
-        Math.abs(fragment.marginRightPx) > 0.01
-      ) {
-        child.style.marginRight = `${fragment.marginRightPx}px`;
-      }
+      if (fragment.leadingGap > 0) child.textContent = " ";
       child.dataset.kind = fragment.kind;
-      child.textContent = fragment.text;
+      child.textContent += fragment.text;
       span.append(child);
     }
     page.append(span);
-    if (trailing) {
-      const space = document.createElement("span");
-      applyFont(space, trailing.font);
-      space.textContent = trailing.text;
-      page.append(space);
-    }
   }
   return page;
 }
@@ -182,14 +169,10 @@ function engineGlyphs(
 ): Glyphs {
   const out: Glyphs = [];
   lines.forEach((line, lineIndex) => {
-    const last = line.fragments[line.fragments.length - 1];
-    const content =
-      last?.kind === "space" ? line.fragments.slice(0, -1) : line.fragments;
-    const words = content.filter((f) => f.kind === "text");
-    const spaces = content.length - words.length;
-    const wordWidth = words.reduce(
-      (sum, f) => sum + measureTextWidth(f.text, f.font),
-      0,
+    const content = line.fragments;
+    const spaces = content.filter((fragment) => fragment.leadingGap > 0).length;
+    const wordWidth = content.reduce(
+      (sum, f) => sum + measureTextWidth(f.text, f.font), 0,
     );
     let x = PAD + (line.indentPx ?? 0);
     for (const fragment of content) {
@@ -206,17 +189,15 @@ function engineGlyphs(
         lineIndex * lineHeight +
         (lineHeight - (ascent + descent)) / 2 +
         ascent;
-      if (fragment.kind === "space") {
+      if (fragment.leadingGap > 0) {
         x +=
           line.wordSpacingPx !== undefined && spaces > 0
             ? (textWidth - (line.indentPx ?? 0) - wordWidth) / spaces
             : measureCollapsedSpaceWidth(fragment.font);
-        continue;
       }
       out.push({ text: fragment.text, font: fragment.font, x, y: baseline });
       x +=
-        measureTextWidth(fragment.text, fragment.font) +
-        (fragment.marginRightPx ?? 0);
+        measureTextWidth(fragment.text, fragment.font);
     }
   });
   return out;

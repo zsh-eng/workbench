@@ -33,7 +33,7 @@ const marker: Plugin = {
 // Browser tests must not share optimized modules with the user's dev server.
 export default defineConfig(async (env) =>
   mergeConfig(
-    await (typeof appConfig === "function" ? appConfig(env) : appConfig),
+    typeof appConfig === "function" ? appConfig(env) : appConfig,
     {
       cacheDir: "node_modules/.vite-e2e",
       // React's transform adds these imports after Vite's dependency scan.

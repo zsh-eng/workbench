@@ -25,8 +25,6 @@ const BASE_PAGINATION_CONFIG: PaginationConfig = {
     baseFontSizePx: 16,
     lineHeightFactor: 1.5,
     paragraphSpacingFactor: 1.2,
-    headingSpaceAbove: 1.5,
-    headingSpaceBelow: 0.7,
     textAlign: "left",
   },
   viewport: { width: 620, height: 860 },
@@ -37,8 +35,6 @@ function renderSlice(slice: TextSlice): HTMLElement {
     createElement(PageSliceView, {
       slice,
       sliceIndex: 0,
-      bookId: "book-1",
-      deferredImageCache: new Map(),
       baseFontSize: BASE_PAGINATION_CONFIG.fontConfig.baseSizePx,
     }),
   );

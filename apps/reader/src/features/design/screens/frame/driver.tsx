@@ -115,6 +115,7 @@ function ScreenDriver({
         loaded.current = { nonce, data: stage.data };
         activity.resume();
         const books = await loadFrameBooks(
+          // oxlint-disable-next-line react/immutability -- The frame driver updates the live demo runtime after loading its books.
           start,
           screen,
           state,
@@ -125,7 +126,7 @@ function ScreenDriver({
         start.readerBookId = books.readerBookId;
         start.online.set(!(screen === "library" && state === "offline"));
         // Each state starts at the screen's own address.
-        navigate(
+        void navigate(
           SCREENS[screen].route.replace(
             ":book",
             books.readerBookId ?? "elements-walden",

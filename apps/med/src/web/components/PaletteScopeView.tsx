@@ -231,6 +231,7 @@ export function PaletteScopeView({
   // Fetch remote step items (SWR: show cached immediately, refresh quietly if stale).
   useEffect(() => {
     if (!currentStep || !isRemoteStep || effectiveMode !== "steps") {
+      // oxlint-disable-next-line react/set-state-in-effect -- Clear loading feedback when leaving the remote step.
       setRefreshing(false);
       setShowLoading(false);
       return;

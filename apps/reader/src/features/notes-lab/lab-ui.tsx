@@ -486,6 +486,7 @@ export function MorphSurface({
   }, [layerKey]);
   // Morph only after the first measured size has been applied.
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- The first measured frame must paint without a transition.
     if (size && !settled) setSettled(true);
   }, [size, settled]);
   return (

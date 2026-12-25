@@ -12,7 +12,7 @@ import {
   updateReaderTraceMetadata,
 } from "@/lib/reader-performance-trace";
 import type { ReaderSettings } from "@/types/reader.types";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ReaderSessionStatus } from "./use-reader-session";
 
 /** Starts a fallback trace for direct reader URLs and browser restores. */
@@ -225,7 +225,7 @@ export function DisplayReadyCommitProbe({
   paginationStatus: string;
   readerStatus: string;
 }): null {
-  const renderStartedAtMsRef = useRef(performance.now());
+  const [renderStartedAtMs] = useState(() => performance.now());
   const statusRef = useRef({ paginationStatus, readerStatus });
 
   useLayoutEffect(() => {
@@ -234,16 +234,16 @@ export function DisplayReadyCommitProbe({
     recordReaderTraceSpan({
       name: "display-ready-reader-render-commit",
       lane: "processing",
-      startPerformanceMs: renderStartedAtMsRef.current,
+      startPerformanceMs: renderStartedAtMs,
       endPerformanceMs: committedAtMs,
       details: {
         durationMs:
-          Math.round((committedAtMs - renderStartedAtMsRef.current) * 10) / 10,
+          Math.round((committedAtMs - renderStartedAtMs) * 10) / 10,
         paginationStatus: initialStatus.paginationStatus,
         readerStatus: initialStatus.readerStatus,
       },
     });
-  }, []);
+  }, [renderStartedAtMs]);
 
   return null;
 }

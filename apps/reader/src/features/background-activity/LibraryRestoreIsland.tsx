@@ -3,7 +3,7 @@ import { readSyncClientState } from "@/lib/sync-v2/client-state";
 import { restoreIsland } from "@workbench/background-activity";
 import { ActivityIsland } from "@workbench/background-activity/island";
 import { useSyncStatus } from "@zsh-eng/local-sync/react";
-import { useRef, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 const books = (count: number) =>
   `${count.toLocaleString()} ${count === 1 ? "book" : "books"}`;
@@ -50,11 +50,11 @@ export function LibraryRestoreIsland({
     controller,
     (sync) => sync.failure?.kind ?? null,
   );
-  const seen = useRef(false);
-  if (unfinished) seen.current = true;
+  const [seen, setSeen] = useState(false);
+  if (unfinished && !seen) setSeen(true);
   // "Restored" only once a pull has reached the end, not after a sign-out.
   const ended =
-    seen.current && !unfinished && !!readSyncClientState()?.bootstrapped;
+    seen && !unfinished && !!readSyncClientState()?.bootstrapped;
   const { content, status } = restoreIsland(
     {
       connection,

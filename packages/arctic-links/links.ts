@@ -166,12 +166,10 @@ export const MAX_TITLE_LENGTH = 1000;
  * most 300 characters, so a cut never splits a character.
  */
 export function linkTitle(text: string) {
-  return [
-    ...text
+  return Array.from(text
       .replace(/\p{Surrogate}/gu, "")
       .replace(/\s+/g, " ")
-      .trim(),
-  ]
+      .trim())
     .slice(0, 300)
     .join("")
     .trim();

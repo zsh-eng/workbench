@@ -188,7 +188,7 @@ export function importErrorDetails(
         : cause.stack?.includes(cause.message)
           ? cause.stack
           : `${cause.name}: ${cause.message}\n${cause.stack ?? ""}`
-      : String(cause ?? error.message);
+      : typeof cause === "string" ? cause : error.message;
   return [
     `File: ${fileName}`,
     `Problem: ${error.message}`,

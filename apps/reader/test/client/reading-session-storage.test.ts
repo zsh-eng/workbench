@@ -26,7 +26,7 @@ it("saves the shared session as the Reader's row, retrying a failed write", asyn
     gapMs: READER_GAP_MS.tablet,
     now: () => now,
     createId: () => "retry-session",
-    persist: (session) => persist(toReaderSession(session, "reader-1")),
+    persist: async (session) => {await persist(toReaderSession(session, "reader-1"));},
     onError,
   });
   tracker.begin(

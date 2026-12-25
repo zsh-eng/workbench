@@ -10,26 +10,46 @@ export default defineConfig({
     ],
   },
   fmt: {
-    printWidth: 80,
-    ignorePatterns: ["apps/spaced2/**"],
+    ignorePatterns: ["apps/spaced2/**", "apps/med/**", "apps/reader/worker-configuration.d.ts", "apps/reader/diagnostics/**", "**/dist/**"],
   },
   lint: {
+    options: { typeAware: true, typeCheck: true },
     plugins: ["eslint", "typescript", "react"],
+    rules: {
+      // The stores expose bound callbacks through method-shaped interfaces.
+      "typescript/unbound-method": "off",
+      // Explicit void also documents a layout read or a warmed lazy getter.
+      "typescript/no-meaningless-void-operator": "off",
+      "typescript/require-array-sort-compare": ["error", { ignoreStringArrays: true }],
+    },
+    overrides: [
+      {
+        // Mock requests and HTML ranges use platform string conversions.
+        files: ["**/*.test.*", "**/*.spec.*", "**/*-fixture.*"],
+        rules: {
+          "typescript/no-base-to-string": "off",
+          // React's createElement overload requires children in the props object.
+          "react/no-children-prop": "off",
+        },
+      },
+      {
+        files: ["**/*.mjs"],
+        rules: {
+          // Browser probes use DOM stringification and untyped tuple data.
+          "typescript/no-base-to-string": "off",
+          "typescript/restrict-template-expressions": "off",
+          "typescript/require-array-sort-compare": "off",
+        },
+      },
+    ],
     categories: {
       correctness: "error",
     },
     env: {
       browser: true,
     },
-    // Report the new React Compiler checks while existing code adopts them.
-    rules: {
-      "react/refs": "warn",
-      "react/set-state-in-effect": "warn",
-      "react/immutability": "warn",
-      "react/purity": "warn",
-      "react/incompatible-library": "warn",
-    },
     ignorePatterns: [
+      "apps/med/**",
       "apps/spaced2/**",
       "**/dist/**",
       "apps/reader/diagnostics/**",

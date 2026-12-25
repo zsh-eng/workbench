@@ -12,6 +12,7 @@
     "test": "bun test ./test"
   },
   "devDependencies": {
+    "@types/react": "19.3.0",
     "happy-dom": "^20.9.0"
   },
   "peerDependencies": {

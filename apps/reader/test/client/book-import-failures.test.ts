@@ -134,7 +134,7 @@ describe("a failed import leaves nothing behind", () => {
     await vi.waitFor(async () =>
       expect(await db.fileUploadOperations.count()).toBe(0),
     );
-    expect(uploads.mock.calls.map(([id]) => id).sort()).toEqual(
+    expect(uploads.mock.calls.map(([id]:[string]) => id).sort()).toEqual(
       [book.sourceFileId, book.cover!.fileId].sort(),
     );
   }

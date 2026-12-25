@@ -113,7 +113,7 @@ function failure(command: string, error: unknown) {
     return command === "gh"
       ? "Install the GitHub CLI (gh), then sign in with gh auth login."
       : `Install ${command} and retry.`;
-  const stderr = String((error as { stderr?: unknown }).stderr ?? "").trim();
+  const stderr = String((error as { stderr?: string | Buffer }).stderr ?? "").trim();
   return stderr || (error instanceof Error ? error.message : `${command} failed.`);
 }
 /** Runs gh in the terminal so its progress and prompts reach the user. */

@@ -53,8 +53,6 @@ describe("PageSliceView", () => {
       createElement(PageSliceView, {
         slice,
         sliceIndex: 0,
-        bookId: "book-1",
-        deferredImageCache: new Map(),
         baseFontSize: 16,
       }),
     );
@@ -101,8 +99,6 @@ describe("PageSliceView", () => {
       createElement(PageSliceView, {
         slice,
         sliceIndex: 0,
-        bookId: "book-1",
-        deferredImageCache: new Map(),
         baseFontSize: 16,
       }),
     );
@@ -152,8 +148,6 @@ describe("PageSliceView", () => {
       createElement(PageSliceView, {
         slice,
         sliceIndex: 0,
-        bookId: "book-1",
-        deferredImageCache: new Map(),
         baseFontSize: 16,
       }),
     );
@@ -205,8 +199,6 @@ describe("PageSliceView", () => {
       createElement(PageSliceView, {
         slice,
         sliceIndex: 0,
-        bookId: "book-1",
-        deferredImageCache: new Map(),
         baseFontSize: 16,
       }),
     );
@@ -242,18 +234,10 @@ describe("PageSliceView", () => {
               highlightMarks: [{ id: "h1", color: "yellow", isStart: true }],
             },
             {
-              kind: "space",
-              text: " ",
-              font: '400 16px "Inter", sans-serif',
-              leadingGap: 0,
-              isCode: false,
-              highlightMarks: [{ id: "h1", color: "yellow" }],
-            },
-            {
               kind: "text",
               text: "Britain",
               font: '400 16px "Inter", sans-serif',
-              leadingGap: 0,
+              leadingGap: 1,
               isCode: false,
               highlightMarks: [{ id: "h1", color: "yellow", isEnd: true }],
             },
@@ -267,8 +251,6 @@ describe("PageSliceView", () => {
       createElement(PageSliceView, {
         slice,
         sliceIndex: 0,
-        bookId: "book-1",
-        deferredImageCache: new Map(),
         baseFontSize: 16,
       }),
     );

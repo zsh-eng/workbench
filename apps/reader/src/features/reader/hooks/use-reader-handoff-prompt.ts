@@ -227,39 +227,17 @@ export function useReaderHandoffPrompt({
     ? (checkpointsQuery.data?.checkpoints ?? EMPTY_READING_CHECKPOINTS)
     : EMPTY_READING_CHECKPOINTS;
 
-  useEffect(() => {
+  const [session, setSession] = useState({ bookId, currentDeviceId, sessionStartedAt });
+  if (bookId !== session.bookId || currentDeviceId !== session.currentDeviceId ||
+    sessionStartedAt !== session.sessionStartedAt) {
+    setSession({bookId, currentDeviceId, sessionStartedAt});
     setSessionStart(null);
     setDismissedCheckpointVersion(null);
-  }, [bookId, currentDeviceId, sessionStartedAt]);
-
-  useEffect(() => {
-    if (
-      sessionStart !== null ||
-      !enabled ||
-      !bookId ||
-      !currentDeviceId ||
-      !checkpointsQuery.isSuccess
-    ) {
-      return;
-    }
-
-    setSessionStart(
-      captureReaderHandoffSessionStart({
-        bookId,
-        checkpoints,
-        currentDeviceId,
-        startedAt: sessionStartedAt,
-      }),
-    );
-  }, [
-    bookId,
-    checkpoints,
-    checkpointsQuery.isSuccess,
-    currentDeviceId,
-    enabled,
-    sessionStart,
-    sessionStartedAt,
-  ]);
+  } else if (sessionStart === null && enabled && bookId && currentDeviceId && checkpointsQuery.isSuccess) {
+    setSessionStart(captureReaderHandoffSessionStart({
+      bookId, checkpoints, currentDeviceId, startedAt: sessionStartedAt,
+    }));
+  }
 
   const latestUnreadCheckpoint = useMemo(() => {
     if (sessionStart === null) return null;
@@ -308,6 +286,7 @@ export function useReaderHandoffPrompt({
     handoffTargetPage >= currentPage &&
     handoffTargetPage < currentPage + pagesShown;
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- Persist dismissal when navigation reaches the remote checkpoint.
     if (alreadyThere) dismissPrompt();
   }, [alreadyThere, dismissPrompt]);
 

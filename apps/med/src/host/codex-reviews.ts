@@ -225,7 +225,7 @@ export class CodexReviews {
   async find(repos: readonly string[], since: number): Promise<CodexReviewRun[]> {
     const root = join(this.home(), ".codex", "sessions");
     const first = day(since);
-    const list = async (path: string) => (await readdir(path).catch(() => [])).sort().reverse();
+    const list = async (path: string) => (await readdir(path).catch((): string[] => [])).sort().reverse();
     const files: string[] = [];
     let days = 0;
     search: for (const year of await list(root))

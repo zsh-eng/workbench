@@ -17,7 +17,7 @@ import {
   createContext,
   useContext,
   useEffect,
-  useRef,
+  useLayoutEffect, useRef,
   useState,
   type MouseEvent,
   type ReactNode,
@@ -274,7 +274,9 @@ function RowsScenario() {
   const rowMotion = useRowMotion();
   const restored = useRef(new Set<number>());
   const current = useRef(rows);
+  useLayoutEffect(() => {
   current.current = rows;
+  });
   const timers = useRef<number[]>([]);
   useEffect(
     () => () => timers.current.forEach((timer) => window.clearTimeout(timer)),
@@ -333,6 +335,7 @@ function RowsScenario() {
         className="max-h-[48dvh] min-h-0 overflow-y-auto px-4"
       >
         <AnimatePresence initial={false}>
+          {/* oxlint-disable-next-line react/refs -- Row event handlers read the ref only when invoked. */}
           {rows.map((row) => (
             <motion.div
               key={row.id}

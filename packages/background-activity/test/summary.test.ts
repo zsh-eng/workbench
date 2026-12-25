@@ -13,7 +13,7 @@ function setup() {
   const clock = new FakeClock();
   const runs = new Map<
     string,
-    { context: JobContext; done: ReturnType<typeof deferred> }
+    { context: JobContext; done: ReturnType<typeof deferred<void>> }
   >();
   const manager = createActivityManager({
     kinds: {

@@ -33,7 +33,7 @@ function setup() {
     x = 150,
     y = 200,
     isPrimary = true,
-    target = stage,
+    target: HTMLElement = stage,
   ) {
     const event = new PointerEvent(type, {
       bubbles: true,
@@ -45,7 +45,7 @@ function setup() {
       clientX: x,
       clientY: y,
     });
-    act(() => target.dispatchEvent(event));
+    void act(() => target.dispatchEvent(event));
     return event;
   }
   return {

@@ -1,3 +1,4 @@
+import { cellText } from "../../../shared/scalar-text";
 import { cellTime, parseCsv, type ChartData } from "./chart-block";
 import { formatValue, type Series } from "./chart-model";
 
@@ -90,12 +91,7 @@ export function tableOf(text: string): Table | { error: string } {
         columns,
         ...list.map((entry) =>
           columns.map((column) => {
-            const cell = entry?.[column];
-            return cell === null || cell === undefined
-              ? ""
-              : typeof cell === "object"
-                ? JSON.stringify(cell)
-                : String(cell);
+            return cellText(entry?.[column]);
           }),
         ),
       ];

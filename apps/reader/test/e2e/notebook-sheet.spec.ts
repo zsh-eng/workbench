@@ -24,7 +24,7 @@ async function addHighlights(page: Page, bookId: string, count: number) {
         await data.addHighlight({
           id: `h-${index}`,
           bookId,
-          spineItemId: book.spine[2].idref as string,
+          spineItemId: book!.spine[2].idref as string,
           startOffset: 40 + index * 30,
           endOffset: 60 + index * 30,
           selectedText: `Passage ${index}. Words kept from the page.`,

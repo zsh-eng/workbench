@@ -235,12 +235,12 @@ export function usePageCurl(options: UsePageCurlOptions): void {
     const previous = layers.previous.current;
     const current = layers.current.current;
     if (previous) {
-      previous.style.clipPath = "";
-      previous.style.zIndex = "0";
+      previous.style.setProperty("clip-path","");
+      previous.style.setProperty("z-index","0");
     }
-    if (current) current.style.clipPath = "";
+    if (current) current.style.setProperty("clip-path","");
     const canvas = canvasRef.current;
-    if (canvas) canvas.style.visibility = "hidden";
+    if (canvas) canvas.style.setProperty("visibility","hidden");
     rendererRef.current?.clear();
     presentedRef.current = false;
   });
@@ -277,16 +277,14 @@ export function usePageCurl(options: UsePageCurlOptions): void {
     const previous = layers.previous.current;
     const current = layers.current.current;
     if (previous) {
-      previous.style.zIndex = turn.side === "previous" ? "2" : "0";
-      previous.style.clipPath =
-        turn.side === "previous" ? flatPartPolygon(fold, width, height) : "";
+      previous.style.setProperty("z-index",turn.side === "previous" ? "2" : "0");
+      previous.style.setProperty("clip-path",turn.side === "previous" ? flatPartPolygon(fold, width, height) : "");
     }
     if (current) {
-      current.style.clipPath =
-        turn.side === "next" ? flatPartPolygon(fold, width, height) : "";
+      current.style.setProperty("clip-path",turn.side === "next" ? flatPartPolygon(fold, width, height) : "");
     }
     renderer.draw(key, fold, look(turning));
-    canvas.style.visibility = "visible";
+    canvas.style.setProperty("visibility","visible");
     presentedRef.current = true;
   });
 

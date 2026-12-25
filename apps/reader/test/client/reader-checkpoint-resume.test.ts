@@ -103,7 +103,7 @@ it("keeps chapter progress under 1% as a percentage", async () => {
   // Page 2 of a 201-page chapter is 0.5% through it, not half way.
   const writer = renderHook(
     () =>
-      useReaderCheckpointController({
+      useReaderCheckpointController({isFullyPaginated: false,
         bookId,
         spread: spread(2, false, 201),
       }),
@@ -126,7 +126,7 @@ it("reopens at the committed location with a warm cache and durable checkpoint",
   const opening = openReader();
   expect(opening.result.current?.chapterIndex).toBe(0);
   const writer = renderHook(
-    () => useReaderCheckpointController({ bookId, spread: spread(3) }),
+    () => useReaderCheckpointController({isFullyPaginated: false,  bookId, spread: spread(3) }),
     { wrapper },
   );
   await waitFor(async () => {
@@ -173,7 +173,7 @@ it("reopens at the newest queued position without an older save or read rolling 
     .catch(() => undefined);
   const writer = renderHook(
     ({ page, preview }) =>
-      useReaderCheckpointController({ bookId, spread: spread(page, preview) }),
+      useReaderCheckpointController({isFullyPaginated: false,  bookId, spread: spread(page, preview) }),
     {
       wrapper,
       initialProps: { page: 2, preview: false },
@@ -222,7 +222,7 @@ it("serializes durable writes across Reader mounts while every request updates m
     });
   const first = renderHook(
     ({ page }) =>
-      useReaderCheckpointController({ bookId, spread: spread(page) }),
+      useReaderCheckpointController({isFullyPaginated: false,  bookId, spread: spread(page) }),
     {
       wrapper,
       initialProps: { page: 2 },
@@ -232,7 +232,7 @@ it("serializes durable writes across Reader mounts while every request updates m
   first.rerender({ page: 4 });
   first.unmount();
   renderHook(
-    () => useReaderCheckpointController({ bookId, spread: spread(5) }),
+    () => useReaderCheckpointController({isFullyPaginated: false,  bookId, spread: spread(5) }),
     { wrapper },
   );
   expect(
@@ -255,7 +255,7 @@ it("serializes durable writes across Reader mounts while every request updates m
 it("persists optimistically requested checkpoints while offline", async () => {
   onlineManager.setOnline(false);
   renderHook(
-    () => useReaderCheckpointController({ bookId, spread: spread(3) }),
+    () => useReaderCheckpointController({isFullyPaginated: false,  bookId, spread: spread(3) }),
     { wrapper },
   );
   expect(
@@ -277,7 +277,7 @@ it("retains the in-memory position after a storage failure and retries on the ne
   ).mockRejectedValueOnce(new Error("storage temporarily unavailable"));
   const currentSpread = spread(3);
   renderHook(
-    () => useReaderCheckpointController({ bookId, spread: currentSpread }),
+    () => useReaderCheckpointController({isFullyPaginated: false,  bookId, spread: currentSpread }),
     { wrapper },
   );
   await waitFor(() => expect(client.isMutating()).toBe(0));
@@ -288,7 +288,7 @@ it("retains the in-memory position after a storage failure and retries on the ne
   expect(
     await database.getCurrentDeviceReadingCheckpoint(bookId),
   ).toMatchObject({ currentSpineIndex: 0 });
-  act(() => window.dispatchEvent(new Event("pagehide")));
+  void act(() => window.dispatchEvent(new Event("pagehide")));
   await waitFor(async () => {
     expect(
       await database.getCurrentDeviceReadingCheckpoint(bookId),

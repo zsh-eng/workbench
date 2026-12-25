@@ -322,9 +322,7 @@ export async function deleteLegacyClientDatabase(): Promise<void> {
 /** Create the application-facing connection that captures local mutations. */
 export function createSyncV2ApplicationDb(
   databaseName = getLabRuntime()?.databaseName ?? SYNC_V2_DATABASE_NAME,
-  state:
-    | { deviceId: string; storage: SyncClientStateStorage; now: () => number }
-    | undefined = undefined,
+  state?: { deviceId: string; storage: SyncClientStateStorage; now: () => number },
 ): EPUBReaderSyncV2DB {
   const db = new EPUBReaderSyncV2DB(databaseName);
   installSync(db, READER_SYNC_TABLES, (count) => {

@@ -1,3 +1,4 @@
+import { scalarText } from "../shared/scalar-text";
 import { open, readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
@@ -142,12 +143,12 @@ function claudeLine(line: string, state: Read) {
   const model = typeof message?.model === "string" ? message.model : undefined;
   if (entry?.type !== "assistant" || !usage || !model || model === "<synthetic>") return;
   const tokens = tokensOf(usage);
-  const id = String(message?.id ?? entry.requestId ?? entry.uuid ?? "");
+  const id = scalarText(message?.id ?? entry.requestId ?? entry.uuid ?? "");
   if (!id) return;
   const known = state.requests.get(id);
   // Each block of a response repeats its usage; a later line may carry the
   // final output count.
-  const at = Date.parse(String(entry.timestamp ?? ""));
+  const at = Date.parse(scalarText(entry.timestamp ?? ""));
   if (known) known.tokens.output = Math.max(known.tokens.output, tokens.output);
   else state.requests.set(id, { model, tokens, ...(Number.isFinite(at) ? { at } : {}) });
   if (entry.isSidechain || !promptOf(tokens)) return;
@@ -171,7 +172,7 @@ function codexLine(line: string, state: Read) {
   }
   const payload = record(entry?.payload);
   const codex = (state.codex ??= { file: ++codexFiles, totals: {}, children: new Set() });
-  const time = Date.parse(String(entry?.timestamp ?? ""));
+  const time = Date.parse(scalarText(entry?.timestamp ?? ""));
   const when = Number.isFinite(time) ? { at: time } : {};
   const model = () => codex.model ?? "Codex";
   if (entry?.type === "turn_context" && typeof payload?.model === "string")

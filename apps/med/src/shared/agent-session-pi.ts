@@ -1,3 +1,4 @@
+import { scalarText } from "./scalar-text";
 import type {
   ContentBlock,
   MedMeta,
@@ -48,7 +49,7 @@ function toolMeta(
   const locations = absolute ? [{ path: absolute }] : [];
   switch (name) {
     case "bash":
-      return { title: String(args.command ?? "bash"), kind: "execute", locations };
+      return { title: scalarText(args.command ?? "bash"), kind: "execute", locations };
     case "read":
       return { title: `Read ${shown ?? ""}`.trim(), kind: "read", locations };
     case "edit":
@@ -56,9 +57,9 @@ function toolMeta(
     case "write":
       return { title: `Write ${shown ?? ""}`.trim(), kind: "edit", locations };
     case "grep":
-      return { title: `Search ${String(args.pattern ?? "")}`.trim(), kind: "search", locations };
+      return { title: `Search ${scalarText(args.pattern ?? "")}`.trim(), kind: "search", locations };
     case "find":
-      return { title: `Find ${String(args.pattern ?? "")}`.trim(), kind: "search", locations };
+      return { title: `Find ${scalarText(args.pattern ?? "")}`.trim(), kind: "search", locations };
     case "ls":
       return { title: `List ${shown ?? "."}`, kind: "read", locations };
     default:

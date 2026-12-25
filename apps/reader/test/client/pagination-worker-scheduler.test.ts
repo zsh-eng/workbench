@@ -32,8 +32,6 @@ const BASE_LAYOUT_THEME: LayoutTheme = {
   baseFontSizePx: 16,
   lineHeightFactor: 1.5,
   paragraphSpacingFactor: 1.2,
-  headingSpaceAbove: 1.5,
-  headingSpaceBelow: 0.7,
   textAlign: "left",
 };
 
@@ -111,7 +109,7 @@ function nextSpread(): PaginationCommand {
   return { type: "nextSpread", intent: FORWARD_LINEAR_INTENT };
 }
 
-function initCommand(): PaginationCommand {
+function initCommand(): Extract<PaginationCommand,{type:"init"}> {
   return {
     type: "init",
     totalChapters: 2,
@@ -145,6 +143,7 @@ function commandLabel(command: PaginationCommand): string {
       return "prev";
     case "goToTarget":
       return `target:${command.chapterIndex}:${command.targetId}`;
+    default: return command.type;
   }
 }
 

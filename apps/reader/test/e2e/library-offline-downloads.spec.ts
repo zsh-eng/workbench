@@ -17,10 +17,11 @@ test("a book downloads for offline on its cover", async ({
   const sourceFileId = await page.evaluate(async (bookId) => {
     const { syncV2Db: db } = await import("/src/lib/sync-v2/db.ts");
     const book = await db.books.get(bookId);
-    await db.files.delete(book.sourceFileId);
+    if (!book) throw new Error("Missing fixture book");
+      await db.files.delete(book.sourceFileId);
     await db.bookFiles.where("bookId").equals(bookId).delete();
     await db.bookMaterializations.where("bookId").equals(bookId).delete();
-    return book.sourceFileId as string;
+    return book.sourceFileId;
   }, localBook.id);
 
   const bytes = await readFile(SAMPLE_EPUB_PATH);

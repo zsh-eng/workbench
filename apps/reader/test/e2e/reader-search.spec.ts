@@ -181,7 +181,7 @@ test("next and previous step across chapters", async ({ page, localBook }) => {
   await page.keyboard.press(FIND_SHORTCUT);
   await search(page, "Dinah");
   const sections = page.locator("[data-reader-search-panel] section");
-  const firstChapter = await sections.first().locator("[data-search-result]");
+  const firstChapter = sections.first().locator("[data-search-result]");
   const last = (await firstChapter.count()) - 1;
   await firstChapter.nth(last).click();
   await waitForReaderReady(page);
@@ -283,7 +283,7 @@ test("a result opens the right page after the type changes", async ({
   await waitForReaderReady(page);
   // The page number follows the new layout to the page that opened.
   await expect
-    .poll(async () => (await currentPages(page)).includes(await pageNumber()))
+    .poll(async () => (await currentPages(page)).includes((await pageNumber())!))
     .toBe(true);
   await expect
     .poll(() => marks(page, "reader-search-active"))

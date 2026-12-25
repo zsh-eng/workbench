@@ -12,7 +12,7 @@ import {
 import { deleteNote, restoreNote } from "@/data/notes";
 import type { Note, NoteTarget } from "@/types/note";
 import { SyncValueTooLargeError } from "@zsh-eng/local-sync";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type ReaderDraft = {
   content: string;
@@ -33,6 +33,7 @@ export function useReaderNotes(bookId: string) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const current = useRef(draft);
+  const [composeDraft, setComposeDraft] = useState<ReaderDraft | null>(null);
   const compose = useRef<ReaderDraft | null>(null);
   const writing = useRef(Promise.resolve());
   const submitting = useRef(false);
@@ -69,7 +70,9 @@ export function useReaderNotes(bookId: string) {
     [flush],
   );
   const flushRef = useRef(flush);
+  useLayoutEffect(() => {
   flushRef.current = flush;
+  });
   useEffect(() => {
     mounted.current = true;
     let active = true;
@@ -129,7 +132,10 @@ export function useReaderNotes(bookId: string) {
       try {
         await flush();
         const saved = await beginNoteEdit(noteId);
-        if (!current.current?.editId) compose.current = current.current;
+        if (!current.current?.editId) {
+          compose.current = current.current;
+          setComposeDraft(current.current);
+        }
         const target: NoteTarget = note.quote
           ? { kind: "selection", anchor: note.anchor, text: note.quote.text }
           : { kind: "page", anchor: note.anchor };
@@ -269,7 +275,7 @@ export function useReaderNotes(bookId: string) {
   return {
     notes: query.data ?? EMPTY_NOTES,
     draft,
-    composeDraft: draft?.editId ? compose.current : draft,
+    composeDraft: draft?.editId ? composeDraft : draft,
     ready,
     saving,
     error: error || (query.isError ? "Couldn’t load notes." : ""),

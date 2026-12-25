@@ -550,6 +550,12 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
   });
 
   /** The leaf has landed or gone; turn the page if it did. */
+  const startQueued = useEffectEvent(() => {
+    const queued = queuedRef.current;
+    queuedRef.current = null;
+    if (queued) turnPageRef.current(queued);
+  });
+
   const finish = useEffectEvent((turn: Turn, outcome: "turned" | "home") => {
     stopLoop();
     turnRef.current = null;
@@ -574,12 +580,6 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
       present(null);
       setPhase("idle");
     }, 1500);
-  });
-
-  const startQueued = useEffectEvent(() => {
-    const queued = queuedRef.current;
-    queuedRef.current = null;
-    if (queued) turnPageRef.current(queued);
   });
 
   function tick(now: number) {
@@ -637,6 +637,7 @@ export function useLeafTurn(options: UseLeafTurnOptions): UseLeafTurnResult {
 
   useEffect(() => {
     if (enabled) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- Cancel the active animation and release its layers when disabled.
     resetTurn();
   }, [enabled]);
 

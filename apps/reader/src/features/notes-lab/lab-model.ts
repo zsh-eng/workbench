@@ -139,7 +139,7 @@ export function useLabToast(duration = 5000) {
     [duration],
   );
   useEffect(
-    () => () => void (timer.current && clearTimeout(timer.current)),
+    () => () => { if(timer.current)clearTimeout(timer.current); },
     [],
   );
   return { toast, show, dismiss };
@@ -208,6 +208,7 @@ export function useMarkGeometry(
   useEffect(() => {
     const element = container.current;
     if (!element || !id) {
+      // oxlint-disable-next-line react/set-state-in-effect -- Clear the last measurement when the observed node leaves.
       setGeometry(null);
       return;
     }

@@ -271,7 +271,7 @@ export function Threads() {
   ) as Record<StudioInk, number>;
   const sheetThread = threads.find((thread) => thread.id === sheetId) ?? null;
   const ready = stage.width > 0;
-  let threadIndex = 0;
+
 
   return (
     <div
@@ -386,12 +386,11 @@ export function Threads() {
             style={{ left: marginX - 10 }}
           />
           <AnimatePresence>
-            {ordered.map((thread) => {
+            {ordered.filter(thread => layoutY[thread.id] !== undefined && anchors[thread.id] !== undefined).map((thread, index) => {
               const top = layoutY[thread.id];
               const anchor = anchors[thread.id];
               if (top === undefined || anchor === undefined) return null;
-              const index = threadIndex;
-              threadIndex += 1;
+
               return (
                 <ThreadNote
                   key={thread.id}

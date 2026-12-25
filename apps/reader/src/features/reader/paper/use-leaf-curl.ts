@@ -135,13 +135,12 @@ export function useLeafCurl(options: UseLeafCurlOptions): void {
       const previous = layers.previous.current;
       const current = layers.current.current;
       if (previous) {
-        previous.style.zIndex = state.previous ? "2" : "0";
-        previous.style.clipPath =
-          state.previous === "all" ? "" : state.previous;
+        previous.style.setProperty("z-index",state.previous ? "2" : "0");
+        previous.style.setProperty("clip-path",state.previous === "all" ? "" : state.previous);
       }
-      if (current) current.style.clipPath = state.current;
+      if (current) current.style.setProperty("clip-path",state.current);
       const canvas = canvasRef.current;
-      if (canvas) canvas.style.visibility = state.canvas ? "visible" : "hidden";
+      if (canvas) canvas.style.setProperty("visibility",state.canvas ? "visible" : "hidden");
       if (!state.canvas) rendererRef.current?.clear();
     },
   );

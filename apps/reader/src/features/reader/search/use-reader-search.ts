@@ -469,6 +469,7 @@ export function useReaderSearch({
       } satisfies SearchWorkerRequest);
       running.current = null;
     }
+    // oxlint-disable-next-line react/set-state-in-effect -- Clear results when cancelling the active worker request.
     setActiveId(null);
     searchedWithoutText.current = false;
     // A warm worker only folds: searching waits until search opens.

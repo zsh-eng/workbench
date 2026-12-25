@@ -280,13 +280,14 @@ export function ChartBlock({
   // The last chart's data, while the new one comes; never its error.
   const previous =
     reads && reads.key !== readKey && reads.read.kind !== "error" ? reads.read : undefined;
+  const [openedAt] = useState(Date.now);
   const loaded = useMemo<Loaded>(() => {
     if ("error" in block) return { state: "error", error: block.error };
     if (block.source.kind === "rows")
       return {
         state: "ready",
         data: rowsData(block.source.text, block),
-        at: Date.now(),
+        at: openedAt,
         rows: block.source.text,
       };
     const read = current ?? previous;
@@ -302,7 +303,7 @@ export function ChartBlock({
         at: read.panel.fetched,
       };
     return { state: "ready", data: rowsData(read.rows, block), at: read.at, rows: read.rows };
-  }, [block, current, previous]);
+  }, [block, current, previous, openedAt]);
   // Each Fetch again, and each minute of a live chart on screen.
   const [round, setRound] = useState<{ count: number; quiet: boolean }>({ count: 0, quiet: false });
   // A read on its way: when it asked, and whether its turn has come.
@@ -313,6 +314,7 @@ export function ChartBlock({
     if (round.count === 0 && reads?.key === readKey && reads.read.kind !== "error") return;
     const abort = new AbortController();
     const key = readKey;
+    // oxlint-disable-next-line react/set-state-in-effect -- Start the busy indicator with the network request.
     if (!round.quiet) setBusy({ since: Date.now(), started: false });
     const started = () => setBusy((last) => last && { ...last, started: true });
     const source = block.source;
@@ -379,10 +381,10 @@ export function ChartBlock({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [block, near, round, repo, readKey, input && sites, input && sourcesKey]);
   // The seconds a read has taken, once it takes a while.
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(Date.now);
   useEffect(() => {
     if (!busy) return;
-    const timer = setInterval(() => setTick((tick) => tick + 1), 1000);
+    const timer = setInterval(() => setTick(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [busy]);
   const status = !busy
@@ -391,9 +393,9 @@ export function ChartBlock({
       : "Waiting"
     : !busy.started
       ? "Waiting"
-      : Date.now() - busy.since < 2000
+      : tick - busy.since < 2000
         ? "Fetching…"
-        : `Fetching · ${Math.round((Date.now() - busy.since) / 1000)} s`;
+        : `Fetching · ${Math.round((tick - busy.since) / 1000)} s`;
   /** It shows data, and reads new data, or shows the last data while the new
    * data waits for the chart to come into view. */
   const refreshing = (!!busy || (!current && !!previous)) && loaded.state === "ready";
@@ -442,7 +444,7 @@ export function ChartBlock({
           ["MED_CHART_LINK", source.link],
           [
             "MED_CHART_AT",
-            String(source.live ? (read?.fetched ?? Date.now()) : (at ?? read?.fetched ?? "")),
+            String(source.live ? (read?.fetched ?? openedAt) : (at ?? read?.fetched ?? "")),
           ],
           ["MED_CHART_LIVE", source.live ? "1" : ""],
           ...Object.entries(meta).map(([key, value]): [string, string] => [

@@ -50,22 +50,24 @@ export function ActivityIsland({
   className?: string;
   style?: CSSProperties;
 }) {
-  const clock = useRef(RESTING_ISLAND);
-  const [tick, setTick] = useState(0);
-  const step = islandStep(clock.current, content, performance.now());
-  clock.current = step.clock;
+  const [step, setStep] = useState(() =>
+    islandStep(RESTING_ISLAND, content, performance.now()),
+  );
   const { phase, shown, wakeAt } = step;
-
-  // A timer can fire a little early (it rounds to whole milliseconds): each
-  // tick sets the next one until the step moves on.
+  // Start the next delay at commit. An abandoned render must not advance it.
+  useLayoutEffect(() => {
+    const now = performance.now();
+    // oxlint-disable-next-line react/set-state-in-effect -- Advance the animation clock only for committed content.
+    setStep(previous => islandStep(previous.clock, content, now));
+  }, [content]);
   useEffect(() => {
     if (wakeAt === null) return;
-    const timer = setTimeout(
-      () => setTick((tick) => tick + 1),
-      Math.max(0, Math.ceil(wakeAt - performance.now()) + 1),
-    );
+    const timer = setTimeout(() => {
+      const now = performance.now();
+      setStep(previous => islandStep(previous.clock, content, now));
+    }, Math.max(0, Math.ceil(wakeAt - performance.now()) + 1));
     return () => clearTimeout(timer);
-  }, [wakeAt, tick]);
+  }, [content, wakeAt, step]);
 
   const slot = useRef<HTMLSpanElement>(null);
   const mark = useRef<HTMLSpanElement>(null);
@@ -102,11 +104,9 @@ export function ActivityIsland({
 
   // Where it folds to: the mark, if it is near and in view.
   const [fold, setFold] = useState<Fold | null>(null);
+  if (phase !== "folding" && fold) setFold(null);
   useLayoutEffect(() => {
-    if (phase !== "folding") {
-      setFold(null);
-      return;
-    }
+    if (phase !== "folding") return;
     const box = pill.current?.getBoundingClientRect();
     const rest = mark.current?.getBoundingClientRect();
     if (!box) return;
@@ -133,11 +133,9 @@ export function ActivityIsland({
 
   // One frame at a dot's width first, so the growth has a start.
   const [grown, setGrown] = useState(false);
+  if (phase !== "open" && grown) setGrown(false);
   useEffect(() => {
-    if (phase !== "open") {
-      setGrown(false);
-      return;
-    }
+    if (phase !== "open") return;
     const frame = requestAnimationFrame(() => setGrown(true));
     return () => cancelAnimationFrame(frame);
   }, [phase]);
@@ -163,9 +161,11 @@ export function ActivityIsland({
   // settles again.
   const [settled, setSettled] = useState<number | null>(null);
   const drop = place?.drop;
-  useEffect(() => {
+  const [last, setLast] = useState({ phase, drop, still });
+  if (last.phase !== phase || last.drop !== drop || last.still !== still) {
+    setLast({ phase, drop, still });
     if (phase !== "open" || !still) setSettled(null);
-  }, [phase, drop, still]);
+  }
   return (
     <span
       ref={slot}

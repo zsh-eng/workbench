@@ -127,7 +127,7 @@ export function ShortcutGuide({
     command.run();
   };
   const current = guideContexts.find((entry) => entry.id === tab) ?? guideContexts[0]!;
-  let rowIndex = 0;
+
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -232,8 +232,8 @@ export function ShortcutGuide({
                   {section.description && (
                     <p {...stylex.props(styles.groupDescription)}>{section.description}</p>
                   )}
-                  {section.entries.map((entry) => {
-                    const index = rowIndex++;
+                  {section.entries.map((entry, offset) => {
+                    const index = rows.findIndex(row=>row.section===section)+offset;
                     const command = commandFor(entry);
                     const runnable = !!command && !command.disabled;
                     return (

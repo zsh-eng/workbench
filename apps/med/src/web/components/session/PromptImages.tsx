@@ -25,7 +25,7 @@ function readImage(file: File) {
     reader.onload = () =>
       resolve({
         mimeType: file.type as PromptImage["mimeType"],
-        data: String(reader.result).replace(/^data:[^,]*,/, ""),
+        data: (typeof reader.result === "string" ? reader.result : "").replace(/^data:[^,]*,/, ""),
       });
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);

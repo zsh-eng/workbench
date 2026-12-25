@@ -143,36 +143,6 @@ export function Lightbox({
     );
   }
 
-  function control(
-    name: string,
-    path: string,
-    action: () => void,
-    disabled = false,
-  ) {
-    return (
-      <button
-        type="button"
-        aria-label={name}
-        title={name}
-        onClick={action}
-        disabled={disabled}
-      >
-        <svg
-          viewBox="0 0 24 24"
-          width="21"
-          height="21"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d={path} />
-        </svg>
-      </button>
-    );
-  }
   return createPortal(
     <dialog
       ref={dialog}
@@ -213,24 +183,14 @@ export function Lightbox({
               {gallery.index + 1} of {gallery.count}
             </span>
           )}
-          {control("Close", "M6 6l12 12M18 6 6 18", dismiss)}
+          {<Control name="Close" path="M6 6l12 12M18 6 6 18" action={dismiss} />}
         </div>
         <div className="wb-lightbox-bottom">
           {caption && <div className="wb-lightbox-caption">{caption}</div>}
           <div className="wb-lightbox-controls">
             {gallery &&
-              control(
-                "Previous image",
-                "M15 5l-7 7 7 7",
-                () => gestures.current?.step(-1),
-                !canStep(-1),
-              )}
-            {control(
-              "Zoom out",
-              "M5 12h14",
-              () => gestures.current?.key("-"),
-              zoom <= 1,
-            )}
+              <Control name="Previous image" path="M15 5l-7 7 7 7" action={() => gestures.current?.step(-1)} disabled={!canStep(-1)} />}
+            {<Control name="Zoom out" path="M5 12h14" action={() => gestures.current?.key("-")} disabled={zoom <= 1} />}
             <button
               type="button"
               aria-label="Reset zoom"
@@ -239,19 +199,9 @@ export function Lightbox({
             >
               <output>{Math.round(zoom * 100)}%</output>
             </button>
-            {control(
-              "Zoom in",
-              "M5 12h14M12 5v14",
-              () => gestures.current?.key("+"),
-              zoom >= MAX_ZOOM,
-            )}
+            {<Control name="Zoom in" path="M5 12h14M12 5v14" action={() => gestures.current?.key("+")} disabled={zoom >= MAX_ZOOM} />}
             {gallery &&
-              control(
-                "Next image",
-                "M9 5l7 7-7 7",
-                () => gestures.current?.step(1),
-                !canStep(1),
-              )}
+              <Control name="Next image" path="M9 5l7 7-7 7" action={() => gestures.current?.step(1)} disabled={!canStep(1)} />}
           </div>
         </div>
       </div>
@@ -295,3 +245,29 @@ export function useImageLightbox(
       selected && render({ ...selected, onClose: () => select(undefined) }),
   };
 }
+
+function Control({name,path,action,disabled=false}:{name:string;path:string;action:()=>void;disabled?:boolean}){
+    return (
+      <button
+        type="button"
+        aria-label={name}
+        title={name}
+        onClick={action}
+        disabled={disabled}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="21"
+          height="21"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.75"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d={path} />
+        </svg>
+      </button>
+    );
+  }

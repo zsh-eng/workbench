@@ -20,8 +20,6 @@ const LAYOUT_THEME: LayoutTheme = {
   baseFontSizePx: 16,
   lineHeightFactor: 1.5,
   paragraphSpacingFactor: 1.2,
-  headingSpaceAbove: 1.5,
-  headingSpaceBelow: 0.7,
   textAlign: "left",
 };
 
@@ -357,7 +355,8 @@ describe("layoutPages — blockquote parity", () => {
     const quoteSlices = pages
       .flatMap((page) => page.slices)
       .filter(
-        (slice) => slice.type === "text" && slice.blockId === "quote-long",
+        (slice) => slice.type === "text",
+      ).filter((slice) => slice.blockId === "quote-long",
       );
 
     expect(quoteSlices.length).toBeGreaterThan(1);

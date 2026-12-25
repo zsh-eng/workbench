@@ -41,7 +41,7 @@ function createCheckout(changed: string[], staged: string[] = []) {
     ahead: 0,
     behind: 0,
     pushRemote: "origin",
-    indexKey: `${commits.length}:${[...index].toSorted().join(",")}`,
+    indexKey: `${commits.length}:${[...index].toSorted(([a], [b]) => a.localeCompare(b)).join(",")}`,
     files: [...work.keys()].toSorted().map(row),
   });
   // Each file's change from HEAD to the working file, as git diff --full-index writes it.
@@ -67,7 +67,7 @@ function createCheckout(changed: string[], staged: string[] = []) {
         binary: false,
       })),
       patch: [...work]
-        .toSorted()
+        .toSorted(([a], [b]) => a.localeCompare(b))
         .map(([path, content]) => patch(path, content))
         .join(""),
     }),

@@ -158,7 +158,7 @@ export async function touchAndHold(
   await send("touchStart", point);
   await page.waitForTimeout(hold);
   const move = async (to?: { x: number; y: number }) => {
-    if (to) return void (await send("touchMove", to));
+    if (to) {await send("touchMove", to);return;}
     await send("touchEnd");
     await client.detach();
   };

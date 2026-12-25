@@ -373,7 +373,7 @@ export function RichPromptEditor({
     editable: Compartment;
     sizing: Compartment;
   } | null>(null);
-  if (!compartments.current) {
+  if (compartments.current === null) {
     compartments.current = {
       placeholder: new Compartment(),
       attrs: new Compartment(),

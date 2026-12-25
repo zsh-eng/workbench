@@ -50,7 +50,7 @@ export function OpenInMenu({
   // the first free letter of its name.
   const taken = new Set(["g", "r", "p", "l"]);
   const letterOf = (name: string) => {
-    const letter = [...name.toLowerCase()].find((char) => /[a-z]/.test(char) && !taken.has(char));
+    const letter = Array.from(name.toLowerCase()).find((char) => /[a-z]/.test(char) && !taken.has(char));
     if (letter) taken.add(letter);
     return letter;
   };

@@ -264,7 +264,7 @@ export function Highlights() {
   const navigate = useNavigate();
   const listPosition = useRef<{ id: string; top: number } | null>(null);
   const back = () => {
-    if (location.state?.fromBooks) navigate(-1);
+    if (location.state?.fromBooks) void navigate(-1);
     else setParams({ view: "books" }, { replace: true });
   };
   const showBook = (id: string) => {
@@ -430,7 +430,7 @@ function HighlightPage({
       bookTitle: entry.book.title,
       source: "highlight",
     });
-    navigate(
+    void navigate(
       `/reader/${entry.book.id}`,
       entry.target ? { state: { scrollToHighlight: entry.target } } : undefined,
     );
@@ -442,7 +442,7 @@ function HighlightPage({
       bookTitle: book.title,
       source: "highlight",
     });
-    navigate(`/reader/${book.id}`);
+    void navigate(`/reader/${book.id}`);
   };
   const first =
     order !== "recent" ? byBook[0]?.entries[0] : byDay[0]?.entries[0];

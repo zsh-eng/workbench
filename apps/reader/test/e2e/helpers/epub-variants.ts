@@ -46,10 +46,10 @@ export function epubVariant(variant: EpubVariant) {
       'media-type="image/jpeg" properties="cover-image"',
       `media-type="${variant.cover.mediaType}" properties="cover-image"`,
     );
-    entries[COVER] = variant.cover.bytes;
+    entries[COVER] = variant.cover.bytes.slice();
   }
   for (const [name, bytes] of Object.entries(variant.illustrations ?? {})) {
-    entries[`OEBPS/${name}`] = bytes;
+    entries[`OEBPS/${name}`] = bytes.slice();
     opf = opf.replace(
       "</manifest>",
       `<item href="${name}" id="illustration-${name}" media-type="image/png"/></manifest>`,

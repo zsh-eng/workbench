@@ -870,9 +870,9 @@ describe("notes and source ownership", () => {
       const file = snapshot.files.find((entry) => entry.path === "a.ts")!;
       return snapshot.semantic?.sourceStatusByFileKey[file.id];
     };
-    controller.preloadSources("a.ts");
-    controller.preloadSources("a.ts");
-    controller.preloadSources("not-in-review.ts");
+    void controller.preloadSources("a.ts");
+    void controller.preloadSources("a.ts");
+    void controller.preloadSources("not-in-review.ts");
     expect(sources()).toHaveLength(1);
     expect(status()).toBeUndefined();
     const expanding = controller.loadSources("a.ts");

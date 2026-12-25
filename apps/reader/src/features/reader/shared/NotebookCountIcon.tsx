@@ -40,7 +40,7 @@ export function NotebookCountIcon({ count }: { count: number }) {
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        {[...characters].map((digit, index) => (
+        {Array.from(characters).map((digit, index) => (
           <path
             key={index}
             d={digits[digit]}

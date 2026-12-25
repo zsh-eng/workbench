@@ -252,7 +252,7 @@ async function seed(size: LabSize) {
     await fetch(`${api}/sync/v3/pull?cursor=0&limit=1&excludeOwnDevice=false`, {
       headers: syncHeaders,
     })
-  ).json();
+  ).json() as { records: unknown[] };
   if (existing.records.length > 0) {
     console.log(`${account.email} already has records; nothing to seed.`);
     return;
@@ -264,7 +264,7 @@ async function seed(size: LabSize) {
     const response = await fetch(`${api}/files/${fileId}`, {
       method: "PUT",
       headers: { ...base, "X-Sync-Scope": scope, "Content-Type": mediaType },
-      body: bytes,
+      body: bytes.slice(),
     });
     if (!response.ok) throw new Error(`Upload failed: ${response.status}`);
     return fileId;
@@ -298,7 +298,7 @@ async function seed(size: LabSize) {
   // A year of reading, oldest first, so every clock is in the past.
   let clock = now - 365 * day;
   const changes: object[] = [];
-  const add = (table: string, row: { id: string }) => {
+  const add = (table: string, row: { id: string; [key: string]: unknown }) => {
     clock += 1_000;
     changes.push({
       key: JSON.stringify([table, row.id]),

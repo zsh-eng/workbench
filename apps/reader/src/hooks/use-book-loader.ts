@@ -84,7 +84,7 @@ export function useBookLoader(bookId: string | undefined): UseBookLoaderReturn {
         message: "Couldn’t open this book.",
         variant: "destructive",
       });
-      navigate("/");
+      void navigate("/");
       return;
     }
 
@@ -94,7 +94,7 @@ export function useBookLoader(bookId: string | undefined): UseBookLoaderReturn {
         message: "Couldn’t load this book.",
         variant: "destructive",
       });
-      navigate("/");
+      void navigate("/");
     }
   }, [bookId, bookQuery.error, navigate, toast]);
 

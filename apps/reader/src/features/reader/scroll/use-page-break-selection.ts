@@ -272,11 +272,9 @@ export function usePageBreakSelection({
     );
   });
 
+  if (!enabled && state) setState(null);
   useEffect(() => {
-    if (!enabled) {
-      setState(null);
-      return;
-    }
+    if (!enabled) return;
     let timer = 0;
     const schedule = () => {
       window.clearTimeout(timer);

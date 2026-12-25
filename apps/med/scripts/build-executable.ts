@@ -26,7 +26,7 @@ try {
     compile: { outfile: output },
     target: "bun",
   });
-  if (!build.success) throw new Error(build.logs.join("\n"));
+  if (!build.success) throw new Error(build.logs.map(log=>log.message).join("\n"));
   console.log(`Built ${output} with ${files.length} web assets and embedded CLI documentation.`);
 } finally {
   await rm(temporary, { recursive: true, force: true });

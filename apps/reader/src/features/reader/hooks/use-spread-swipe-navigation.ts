@@ -289,6 +289,7 @@ export function useSpreadSwipeNavigation(
 
   useEffect(() => {
     if (enabled) return;
+    // oxlint-disable-next-line react/set-state-in-effect -- Reset the captured gesture and its animation when disabled.
     resetInteraction();
   }, [enabled, resetInteraction]);
 

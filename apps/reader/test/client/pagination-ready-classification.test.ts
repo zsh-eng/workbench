@@ -9,6 +9,7 @@ function readyEvent(chapterCount: number): Extract<
   return {
     type: "ready",
     epoch: 1,
+    anchor:{type:"block", chapterIndex:0,blockId:"first"}, previousSpread:null, nextSpread:null,
     intent: { kind: "replace" },
     spread: {
       intent: { kind: "replace" },
@@ -23,6 +24,7 @@ function readyEvent(chapterCount: number): Extract<
     chapterDiagnostics: Array.from({ length: chapterCount }, (_, index) => ({
       chapterIndex: index,
       blockCount: 0,
+      lineCount: 0,
       preparedBlockCount: 0,
       pageCount: 1,
       prepareMs: 0,

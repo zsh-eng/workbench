@@ -433,10 +433,11 @@ async function highlightAcrossPageBreak(page: Page, bookId: string) {
             .map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
             .join("\\s+"),
         );
+      if (!book) throw new Error("Missing fixture book");
       for (const item of book.spine) {
         const href = book.manifest.find(
           (entry: { id: string }) => entry.id === item.idref,
-        ).href;
+        )!.href;
         const file = files.find(
           (entry: { path: string }) => entry.path === href,
         );

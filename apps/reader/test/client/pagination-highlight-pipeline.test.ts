@@ -21,8 +21,6 @@ const LAYOUT_THEME: LayoutTheme = {
   baseFontSizePx: 16,
   lineHeightFactor: 1.5,
   paragraphSpacingFactor: 1.2,
-  headingSpaceAbove: 1.5,
-  headingSpaceBelow: 0.7,
   textAlign: "left",
 };
 

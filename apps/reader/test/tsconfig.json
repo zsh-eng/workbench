@@ -1,15 +1,27 @@
 {
-  "extends": "../tsconfig.json",
+  "extends": "../tsconfig.app.json",
   "compilerOptions": {
-    "module": "esnext",
-    "moduleResolution": "bundler",
-    "types": ["vite/client"],
-    "ignoreDeprecations": "6.0",
-    "baseUrl": "..",
+    "types": [
+      "node",
+      "vite/client",
+      "vite-plugin-pwa/react"
+    ],
+    "erasableSyntaxOnly": false, "noUnusedLocals": false,
+    "noUnusedParameters": false,
     "paths": {
-      "@/*": ["./src/*"],
-      "@server/*": ["./server/*"]
+      "@/*": [
+        "../src/*"
+      ],
+      "@server/*": [
+        "../server/*"
+      ],
+      "/src/*": [
+        "../src/*"
+      ]
     }
   },
-  "include": ["./**/*.ts", "../worker-configuration.d.ts", "../src/**/*.ts"]
+  "include": [
+    "./**/*.ts",
+    "../src/**/*.ts"
+  ]
 }

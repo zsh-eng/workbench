@@ -13,7 +13,7 @@ function controllable() {
   const runs: {
     input: string;
     context: JobContext;
-    done: ReturnType<typeof deferred>;
+    done: ReturnType<typeof deferred<void>>;
     settled: boolean;
   }[] = [];
   const kind = {

@@ -292,6 +292,7 @@ export function SearchView({
   useEffect(() => {
     const text = parsed.text;
     // A new query starts at its first result.
+    // oxlint-disable-next-line react/set-state-in-effect -- Reset selection together with the result list scroll position.
     setSelected(0);
     scroll.current = 0;
     if (list.current) list.current.scrollTop = 0;
@@ -415,6 +416,7 @@ export function SearchView({
   useEffect(() => {
     loader.setFiles(new Map(groups.map((group) => [group.key, group])));
     // Results that went keep no text.
+    // oxlint-disable-next-line react/set-state-in-effect -- Release text evicted from the file loader.
     setLoaded((map) => {
       const keep = new Map([...map].filter(([key]) => groups.some((group) => group.key === key)));
       return keep.size === map.size ? map : keep;

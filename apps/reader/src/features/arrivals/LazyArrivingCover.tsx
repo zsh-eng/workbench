@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { lazy, Suspense, useRef, useState, type ComponentType } from "react";
+import { lazy, Suspense, useState, type ComponentType } from "react";
 import type { ArrivalSheetProps } from "./ArrivalSheet";
 import type { ArrivingCoverProps } from "./ArrivingCover";
 import { useArrivalEnvironment } from "./arrival-store";
@@ -62,7 +62,7 @@ export function LazyArrivingCover(
   props: Omit<ArrivingCoverProps, "look" | "onSettled" | "relief">,
 ) {
   const { records, look, reliefFor } = useArrivalEnvironment();
-  const cover = useRef<ComponentType<ArrivingCoverProps> | null>(null);
+  const [cover, setCover] = useState<ComponentType<ArrivingCoverProps> | null>(null);
   // The arrival sheet shows this book: its place waits, empty, for the
   // cover to come down into it.
   if (props.arrival.presented)
@@ -74,8 +74,8 @@ export function LazyArrivingCover(
     );
   // Chosen when the cover first draws, which may be long after the place
   // mounted empty for the sheet.
-  if (cover.current === null) cover.current = LoadedCover ?? LazyCover;
-  const Cover = cover.current;
+  const Cover = cover ?? LoadedCover ?? LazyCover;
+  if (cover === null) setCover(() => Cover);
   return (
     <Suspense
       fallback={<span className={cn("block bg-secondary", props.className)} />}

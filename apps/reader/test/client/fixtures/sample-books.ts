@@ -1,7 +1,5 @@
-import type { SimBook } from "./simulation";
-
 /** Public-domain books, for a browser with too few of its own. */
-export const SAMPLE_BOOKS: (SimBook & { tone: string })[] = [
+export const SAMPLE_BOOKS = [
   ["emma", "Emma", "Jane Austen", "oklch(0.78 0.06 20)"],
   ["persuasion", "Persuasion", "Jane Austen", "oklch(0.74 0.05 230)"],
   ["middlemarch", "Middlemarch", "George Eliot", "oklch(0.7 0.06 140)"],

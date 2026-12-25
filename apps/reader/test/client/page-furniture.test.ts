@@ -79,8 +79,7 @@ function renderFurniture(
     provided
       ? createElement(
           PageFurnitureProvider,
-          { book: BOOK, isTablet, showTitles, showNumbers, numbersReady },
-          furniture,
+          { book: BOOK, isTablet, showTitles, showNumbers, numbersReady, children: furniture },
         )
       : furniture,
   );

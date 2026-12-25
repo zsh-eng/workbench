@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useLayoutEffect, useRef } from "react";
 
 /**
  * The feel of a page turn: a haptic tick as a turned page lets go, and an
@@ -169,7 +169,9 @@ export function usePageFeel(options: {
   const { sound } = options;
   const soundRef = useRef<PaperSound | null>(null);
   const settingsRef = useRef(options);
+  useLayoutEffect(() => {
   settingsRef.current = options;
+  });
 
   useEffect(() => {
     if (!sound) return;

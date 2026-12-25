@@ -87,7 +87,7 @@ export function ArchivedPage({
                   xstyle={[styles.archivedAction, styles.archivedConfirmDelete]}
                   onClick={() => {
                     setConfirmDeleteId(null);
-                    act(item, "delete");
+                    void act(item, "delete");
                   }}
                   onBlur={() => setConfirmDeleteId(null)}
                 >

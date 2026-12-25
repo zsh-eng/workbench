@@ -50,7 +50,7 @@ it("writes the phone's bytes for an Arctic session and reads them back", () => {
     startedAt: (visit.startedAt - 978_307_200_000) / 1000,
     updatedAt: (visit.lastActiveAt - 978_307_200_000) / 1000,
   });
-  expect(decodeArcticSession(value, "other")).toEqual(visit);
+  expect<ActivitySession | null>(decodeArcticSession(value, "other")).toEqual(visit);
   // The phone keeps no empty visits; damaged records are skipped.
   expect(encodeArcticSession(session({ activeMs: 0 }))).toBeNull();
   expect(decodeArcticSession("{", "x")).toBeNull();

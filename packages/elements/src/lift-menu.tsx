@@ -473,7 +473,7 @@ function LiftSurface({ session }: { session: Session }) {
     // The original gives way to its copy in one frame.
     for (const animation of target.getAnimations()) animation.cancel();
     const visibility = target.style.visibility;
-    target.style.visibility = "hidden";
+    target.style.setProperty("visibility","hidden");
 
     if (reduced) {
       preview.style.transform = `scale(${scale})`;
@@ -538,7 +538,7 @@ function LiftSurface({ session }: { session: Session }) {
     const light = (row: HTMLButtonElement | null) => {
       if (row === lit) return;
       lit = row;
-      if (!row) return void delete highlight.dataset.on;
+      if (!row) {delete highlight.dataset.on; return;}
       // It appears in place, and moves only between rows.
       const moving = "on" in highlight.dataset;
       if (!moving) highlight.style.transition = "none";
@@ -736,7 +736,7 @@ function LiftSurface({ session }: { session: Session }) {
       for (const part of [backdrop, preview, menu])
         for (const animation of part.getAnimations()) animation.cancel();
       preview.replaceChildren();
-      target.style.visibility = visibility;
+      target.style.setProperty("visibility",visibility);
       if (
         root.contains(document.activeElement) &&
         focused instanceof HTMLElement

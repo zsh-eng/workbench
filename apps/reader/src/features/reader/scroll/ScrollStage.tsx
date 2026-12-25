@@ -521,22 +521,25 @@ export function ScrollStage({
     lastPageStart + stageHeightEstimate,
   );
 
-  const computeTargetRange = (scrollTop: number, viewportHeight: number) => {
+  const viewportRange = (scrollTop: number, viewportHeight: number) => {
     if (!windowing) return { start: 0, end: rows.length };
     const viewTop = scrollTop - paddingTopPx;
     const first = findFirstRowEndingAfter(rows, viewTop);
     const last = findLastRowStartingBefore(rows, viewTop + viewportHeight);
-    let range = {
+    return {
       start: Math.max(0, first - OVERSCAN_ROWS),
       end: Math.min(rows.length, last + 1 + OVERSCAN_ROWS),
     };
+  };
+  const computeTargetRange = (scrollTop: number, viewportHeight: number) => {
+    let range = viewportRange(scrollTop, viewportHeight);
     range = unionRange(range, selectionRangeRef.current);
     range = unionRange(range, pinnedRangeRef.current);
     return range;
   };
 
   const [range, setRange] = useState<RowRange>(() =>
-    computeTargetRange(initialScrollTop, stageHeightEstimate),
+    viewportRange(initialScrollTop, stageHeightEstimate),
   );
   const rangeRef = useRef(range);
   // A single pen follows the mounted rows, including strokes across a break.
@@ -727,6 +730,25 @@ export function ScrollStage({
     ticks.style.opacity = "0";
   });
 
+  const deferredRangeRef = useRef<{ frame: number; timer: number } | null>(
+    null,
+  );
+  const scheduleDeferredRange = useEffectEvent(() => {
+    if (deferredRangeRef.current) return;
+    const pending = { frame: 0, timer: 0 };
+    deferredRangeRef.current = pending;
+    pending.frame = requestAnimationFrame(() => {
+      pending.timer = window.setTimeout(() => {
+        deferredRangeRef.current = null;
+        const scroller = scrollerRef.current;
+        if (!scroller) return;
+        commitRange(
+          computeTargetRange(scroller.scrollTop, scroller.clientHeight),
+        );
+      }, 0);
+    });
+  });
+
   const handleScroll = useEffectEvent((scroller: HTMLDivElement) => {
     const scrollTop = scroller.scrollTop;
     const viewportHeight = scroller.clientHeight;
@@ -761,25 +783,6 @@ export function ScrollStage({
       pageIndexRef.current = pageIndex;
       onPageChange(readPosition(scrollTop, viewportHeight));
     }
-  });
-
-  const deferredRangeRef = useRef<{ frame: number; timer: number } | null>(
-    null,
-  );
-  const scheduleDeferredRange = useEffectEvent(() => {
-    if (deferredRangeRef.current) return;
-    const pending = { frame: 0, timer: 0 };
-    deferredRangeRef.current = pending;
-    pending.frame = requestAnimationFrame(() => {
-      pending.timer = window.setTimeout(() => {
-        deferredRangeRef.current = null;
-        const scroller = scrollerRef.current;
-        if (!scroller) return;
-        commitRange(
-          computeTargetRange(scroller.scrollTop, scroller.clientHeight),
-        );
-      }, 0);
-    });
   });
 
   const settle = useEffectEvent(() => {

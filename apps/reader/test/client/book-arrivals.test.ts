@@ -185,8 +185,8 @@ describe("the covers grid while books arrive", () => {
           source: manager,
           look: "light",
           reliefFor: () => null,
+          children,
         },
-        children,
       );
   }
 

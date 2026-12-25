@@ -12,18 +12,20 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { useActivityEnvironment } from "./ActivityContext";
 import { DrawnCheck, ProgressRing } from "./marks";
 
-/** True until a finished job has confirmed itself. */
-function useStillConfirming(job: Job | undefined): boolean {
-  const finishedAt = job?.state === "done" ? (job.finishedAt ?? 0) : null;
-  const [, setTick] = useState(0);
+/** Sample the clock on job updates and at the end of confirmation. */
+function useJobTime(job: Job | undefined) {
+  const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    if (finishedAt === null) return;
-    const left = finishedAt + DONE_LINGER_MS - Date.now();
+    const time = Date.now();
+    // oxlint-disable-next-line react/set-state-in-effect -- Sync the clock to the externally published job and its completion timeout.
+    setNow(time);
+    if (job?.state !== "done") return;
+    const left = (job.finishedAt ?? 0) + DONE_LINGER_MS - time;
     if (left <= 0) return;
-    const timer = window.setTimeout(() => setTick((tick) => tick + 1), left);
+    const timer = window.setTimeout(() => setNow(Date.now()), left);
     return () => window.clearTimeout(timer);
-  }, [finishedAt]);
-  return finishedAt !== null && Date.now() < finishedAt + DONE_LINGER_MS;
+  }, [job]);
+  return now;
 }
 
 /**
@@ -44,13 +46,13 @@ export function CoverActivity({
 }) {
   const { source } = useActivityEnvironment();
   const job = useJob(source, bookJobId(bookId));
-  const confirming = useStillConfirming(job);
+  const now = useJobTime(job);
   if (!job || job.state === "cancelled") return null;
-  if (job.state === "done" && !confirming) return null;
+  if (job.state === "done" && now >= (job.finishedAt ?? 0) + DONE_LINGER_MS) return null;
   const fraction = jobFraction(job);
   // A retry looks like the download it continues.
   const state = job.state === "retrying" ? "running" : job.state;
-  const label = `${job.title}: ${describeJob(job, Date.now())}`;
+  const label = `${job.title}: ${describeJob(job, now)}`;
   // The fill is the progress. The cover carries a mark only for what the
   // fill cannot say: an unknown size, a wait, a failure, the check.
   const mark =

@@ -163,7 +163,7 @@ function rangeOver(root: Element, phrase: string): Range | null {
   while (walker.nextNode()) nodes.push(walker.currentNode as Text);
   const text = nodes.map((node) => node.data).join("");
   const pattern = new RegExp(
-    [...phrase].map(escapePattern).join("[-\\u00ad]?"),
+    Array.from(phrase).map(escapePattern).join("[-\\u00ad]?"),
   );
   const match = pattern.exec(text);
   if (!match) return null;

@@ -10,6 +10,7 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "@types/hast": "3.0.4"
+    "@types/hast": "3.0.4",
+    "hast-util-to-html": "9.0.5"
   }
 }

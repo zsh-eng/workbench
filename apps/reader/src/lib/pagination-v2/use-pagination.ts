@@ -2,7 +2,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
-  useRef,
+  useLayoutEffect, useRef,
   useState,
 } from "react";
 import {
@@ -268,11 +268,11 @@ export function usePagination(
   // status says it failed. Each start is a new session that the feed inits.
   const [workerStart, setWorkerStart] = useState(0);
   const workerRestartsRef = useRef({ sessionKey, count: 0 });
-  const [sessionGeneration, setSessionGeneration] = useState<number | null>(
+  const [generation, setGeneration] = useState<{ key: typeof sessionKey; value: number } | null>(
     null,
   );
   const currentEpochRef = useRef(0);
-  const tracerRef = useRef(new PaginationTracer());
+  const [tracer] = useState(() => new PaginationTracer());
   const pendingChapterPageCountsRef = useRef<Map<number, number>>(new Map());
   const workerStartupSpanRef = useRef<ReaderTraceSpanToken | null>(null);
   const publisherFontsSpanRef = useRef<ReaderTraceSpanToken | null>(null);
@@ -285,10 +285,14 @@ export function usePagination(
   // Keep config in a ref so init and config update effects can read the
   // latest value without capturing it as a closure dependency.
   const paginationConfigRef = useRef<PaginationConfig>(paginationConfig);
+  useLayoutEffect(() => {
   paginationConfigRef.current = paginationConfig;
+  });
 
   const spreadConfigRef = useRef<SpreadConfig>(spreadConfig);
+  useLayoutEffect(() => {
   spreadConfigRef.current = spreadConfig;
+  });
 
   // Keep config refs so the config update effects can detect changes.
   const prevPaginationConfigRef = useRef<PaginationConfig | null>(null);
@@ -328,12 +332,10 @@ export function usePagination(
   );
 
   useEffect(() => {
-    const tracer = tracerRef.current;
-
     return () => {
       tracer.cleanup();
     };
-  }, []);
+  }, [tracer]);
 
   // -------------------------------------------------------------------------
   // Worker lifecycle
@@ -410,8 +412,8 @@ export function usePagination(
           mainHandlerEnteredAtEpochMs,
         );
         currentEpochRef.current = event.epoch;
-        tracerRef.current.markFirstVisible();
-        tracerRef.current.recordChapterDiagnostics(event.chapterDiagnostics);
+        tracer.markFirstVisible();
+        tracer.recordChapterDiagnostics(event.chapterDiagnostics);
         recordChapterPageCount(event.chapterDiagnostics);
         setSpreadWindow({
           previous: event.previousSpread,
@@ -454,7 +456,7 @@ export function usePagination(
           mainHandlerEnteredAtEpochMs,
         );
         currentEpochRef.current = event.epoch;
-        tracerRef.current.recordChapterDiagnosticsList(
+        tracer.recordChapterDiagnosticsList(
           event.chapterDiagnostics,
         );
         setSpreadWindow({
@@ -474,7 +476,7 @@ export function usePagination(
         publishChapterPageCounts(event.chapterDiagnostics);
         if (!isComplete) break;
 
-        tracerRef.current.markReady();
+        tracer.markReady();
         endReaderTraceSpan(allChaptersSpanRef.current, {
           totalPages: event.spread.totalPages,
           chapterCount: event.chapterDiagnostics.length,
@@ -486,7 +488,7 @@ export function usePagination(
       }
 
       case "progress":
-        tracerRef.current.recordChapterDiagnostics(event.chapterDiagnostics);
+        tracer.recordChapterDiagnostics(event.chapterDiagnostics);
         recordChapterPageCount(event.chapterDiagnostics);
         break;
 
@@ -532,6 +534,7 @@ export function usePagination(
   const onWorkerEvent = useEffectEvent(handleEvent);
 
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- Clear the previous worker's output when replacing its session.
     setSpreadWindow(null);
     setScrollColumn(null);
     setAnchorPagesByScope({});
@@ -566,7 +569,7 @@ export function usePagination(
     });
     workerSessionKeyRef.current = sessionKey;
     workerSessionRef.current = session;
-    setSessionGeneration(session.sessionGeneration);
+    setGeneration({key: sessionKey, value: session.sessionGeneration});
     workerStartupSpanRef.current = startReaderTraceSpan(
       "pagination-worker-fonts",
       "assets",
@@ -598,7 +601,7 @@ export function usePagination(
       session.release();
       if (workerSessionRef.current === session) {
         workerSessionRef.current = null;
-        setSessionGeneration(null);
+        setGeneration(null);
       }
     };
   }, [sessionKey, workerStart]);
@@ -656,8 +659,8 @@ export function usePagination(
       expectedChapterCountRef.current = opts.totalChapters;
       prevPaginationConfigRef.current = currentPaginationConfig;
       prevSpreadConfigRef.current = currentSpreadConfig;
-      tracerRef.current.reset();
-      tracerRef.current.startRun();
+      tracer.reset();
+      tracer.startRun();
       const roundTripStartedAtMs = performance.now();
       firstSpreadRoundTripStartedAtRef.current = roundTripStartedAtMs;
       allChaptersRoundTripStartedAtRef.current = roundTripStartedAtMs;
@@ -701,7 +704,7 @@ export function usePagination(
         firstChapterBlocks: opts.firstChapterBlocks,
       });
     },
-    [postCommand],
+    [postCommand, tracer],
   );
 
   const addChapter = useCallback(
@@ -824,7 +827,7 @@ export function usePagination(
 
   return {
     sessionGeneration:
-      workerSessionKeyRef.current === sessionKey ? sessionGeneration : null,
+      generation && generation.key === sessionKey ? generation.value : null,
     spread,
     spreadWindow,
     status,
@@ -846,6 +849,6 @@ export function usePagination(
     init,
     addChapter,
     updateChapter,
-    tracer: tracerRef.current,
+    tracer,
   };
 }

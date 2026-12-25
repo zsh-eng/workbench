@@ -58,16 +58,11 @@ export function useFileUrl(
     fromCache: undefined,
   });
 
+  if ((!fileId || skip) && (state.url || state.isLoading || state.error || state.fromCache !== undefined)) {
+    setState({url:undefined,isLoading:false,error:undefined,fromCache:undefined});
+  }
   useEffect(() => {
-    if (!fileId || skip) {
-      setState({
-        url: undefined,
-        isLoading: false,
-        error: undefined,
-        fromCache: undefined,
-      });
-      return;
-    }
+    if (!fileId || skip) return;
 
     let isMounted = true;
     let objectUrl: string | undefined;
@@ -110,7 +105,7 @@ export function useFileUrl(
       }
     }
 
-    fetchFile();
+    void fetchFile();
 
     // Cleanup: revoke object URL when unmounting or dependencies change
     return () => {

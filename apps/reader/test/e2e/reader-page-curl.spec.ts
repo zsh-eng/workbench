@@ -69,7 +69,7 @@ async function drag(
 async function finger(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   let at: [number, number] = [0, 0];
-  const send = (type: string, points: [number, number][]) =>
+  const send = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", points: [number, number][]) =>
     cdp.send("Input.dispatchTouchEvent", {
       type,
       touchPoints: points.map(([x, y]) => ({ x, y })),
@@ -104,7 +104,7 @@ async function finger(page: Page) {
 async function flick(page: Page, from: number, to: number, y = 520) {
   const cdp = await page.context().newCDPSession(page);
   let clock = Date.now() / 1000;
-  const send = (type: string, x?: number) =>
+  const send = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", x?: number) =>
     cdp.send("Input.dispatchTouchEvent", {
       type,
       timestamp: clock,
