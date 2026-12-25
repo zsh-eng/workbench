@@ -14,9 +14,7 @@ export function useAccountSubmit<T>(onSubmit: (values: T) => Promise<void>) {
       try {
         await onSubmit(values);
       } catch {
-        setError(
-          "Could not complete the request. Check your connection and try again.",
-        );
+        setError("Could not complete the request. Check your connection and try again.");
       } finally {
         inFlight.current = false;
         setPending(false);

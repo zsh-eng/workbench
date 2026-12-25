@@ -6,11 +6,7 @@ import { RatingPieChart } from "@/components/stats/rating-pie-chart";
 import { ReviewChart } from "@/components/stats/review-chart";
 import { TimeBarChart } from "@/components/stats/time-bar-chart";
 import { db } from "@/lib/db/persistence";
-import {
-  readReviewDays,
-  rebuildReviewDays,
-  studyZone,
-} from "@/lib/db/review-stats";
+import { readReviewDays, rebuildReviewDays, studyZone } from "@/lib/db/review-stats";
 import { useStatisticsClock } from "@/components/hooks/use-clock";
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";

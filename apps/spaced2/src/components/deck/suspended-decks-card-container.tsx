@@ -4,10 +4,8 @@ import { useCards } from "@/components/hooks/query";
 
 export default function SuspendedDecksCardContainer() {
   const cards = useCards();
-  const now = useClock(cards.map(card=>card.suspended?.getTime() ?? 0));
-  const suspendedCards = cards.filter(
-    (card) => card.suspended && card.suspended.getTime() > now,
-  );
+  const now = useClock(cards.map((card) => card.suspended?.getTime() ?? 0));
+  const suspendedCards = cards.filter((card) => card.suspended && card.suspended.getTime() > now);
 
   if (suspendedCards.length === 0) return null;
 

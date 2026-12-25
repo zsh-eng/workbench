@@ -41,10 +41,7 @@ export function RegisterForm({ onSubmit }: RegisterFormProps) {
 
   return (
     <Form {...form}>
-      <form
-        onSubmit={form.handleSubmit(handleSubmit)}
-        className="flex flex-col gap-4 py-4"
-      >
+      <form onSubmit={form.handleSubmit(handleSubmit)} className="flex flex-col gap-4 py-4">
         <FormField
           control={form.control}
           name="email"
@@ -82,9 +79,7 @@ export function RegisterForm({ onSubmit }: RegisterFormProps) {
           name="confirmPassword"
           render={({ field }) => (
             <FormItem className="flex flex-col items-start">
-              <FormLabel className="text-foreground">
-                Confirm Password
-              </FormLabel>
+              <FormLabel className="text-foreground">Confirm Password</FormLabel>
               <FormControl>
                 <div className="relative items-center gap-2 w-full">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />

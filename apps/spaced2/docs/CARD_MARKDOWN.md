@@ -11,7 +11,7 @@
 - `@pierre/highlights` 0.4.0 replaces `rehype-highlight` (highlight.js) and
   `@highlightjs/cdn-assets`. Code has Rosé Pine Dawn colors in the light
   theme and Rosé Pine Moon, the earlier colors, in the dark theme.
-- `pele` 1.6.0, as in Med, draws ```` ```mermaid ```` blocks on review, in
+- `pele` 1.6.0, as in Med, draws ` ```mermaid ` blocks on review, in
   the card form's Preview and in Elements.
 - The card form has a Preview toggle: both sides as review shows them. A tap
   on a side, outside its links and buttons, returns to its text.
@@ -31,10 +31,10 @@ builds for the worker, as Med did. Both went with remark on 21 November
 The old pipeline and the new renderer gave the same text and element
 structure for 237 distinct card sides: the 160-card benchmark set (8 kinds),
 the Elements samples and 19 edge cases (footnotes, task lists, autolinks,
-entities, raw HTML, `\(…\)`, unclosed `$`, ```` ```math ````, cloze markers,
+entities, raw HTML, `\(…\)`, unclosed `$`, ` ```math `, cloze markers,
 relative and data images). Highlight spans, the table wrapper and link
 attributes were excluded. Two differences found on the way were fixed:
-`$$` blocks and ```` ```math ```` fences.
+`$$` blocks and ` ```math ` fences.
 
 ## Measurements
 
@@ -45,13 +45,13 @@ given with each pair.
 
 Bundle (`dist/index.html`'s scripts and styles):
 
-| | Before | After |
-|---|---:|---:|
-| First load, minified | 1,724 kB | 1,092 kB |
-| First load, gzip | 510 kB | 323 kB |
-| Vendor chunk | 1,368 kB | 749 kB |
-| All JS and CSS (lazy included) | 2,242 kB | 3,446 kB |
-| Precache | 2,139 KiB | 3,315 KiB |
+|                                |    Before |     After |
+| ------------------------------ | --------: | --------: |
+| First load, minified           |  1,724 kB |  1,092 kB |
+| First load, gzip               |    510 kB |    323 kB |
+| Vendor chunk                   |  1,368 kB |    749 kB |
+| All JS and CSS (lazy included) |  2,242 kB |  3,446 kB |
+| Precache                       | 2,139 KiB | 3,315 KiB |
 
 The lazy total grows: the worker (192 kB), KaTeX in the worker (431 kB),
 the highlighter with its WebAssembly (475 kB) and Pele's diagram types. A
@@ -61,14 +61,14 @@ Timings with `bun run kit time`, the 160-card set from
 `tests/kit/markdown-cards.ts` (fixed card IDs, so both builds show the same
 cards), CPU 4× slower:
 
-| Measure (median of runs) | Before | After | Load |
-|---|---:|---:|---:|
-| Phone, navigation to first card painted (10 runs) | 340 ms | 221 ms | 6 |
-| Same, second pair | 523 ms | 404 ms | 13–20 |
-| Main-thread blocking in the first 3 s (6 runs) | 61 ms | 0 ms | 11–15 |
-| Same, second pair | 35 ms | 0 ms | 6–8 |
-| Desktop, Good to next card painted (30 runs) | 34 ms | 37 ms | 31–38 |
-| Same, second pair | 25 ms | 34 ms | 31–34 |
+| Measure (median of runs)                          | Before |  After |  Load |
+| ------------------------------------------------- | -----: | -----: | ----: |
+| Phone, navigation to first card painted (10 runs) | 340 ms | 221 ms |     6 |
+| Same, second pair                                 | 523 ms | 404 ms | 13–20 |
+| Main-thread blocking in the first 3 s (6 runs)    |  61 ms |   0 ms | 11–15 |
+| Same, second pair                                 |  35 ms |   0 ms |   6–8 |
+| Desktop, Good to next card painted (30 runs)      |  34 ms |  37 ms | 31–38 |
+| Same, second pair                                 |  25 ms |  34 ms | 31–34 |
 
 Grade to next card did not change measurably. The machine load during that
 pair was high, and both builds paint the next card from a cache.
@@ -136,12 +136,12 @@ Apple silicon Mac, load average 1.4–1.9.
 Rendering in Bun, both pipelines with highlighting and KaTeX, a fresh process
 for each run (three runs, all within 3 ms of these; the backup, one run):
 
-| Measure | remark | Words |
-|---|---:|---:|
-| The 160-card set (320 sides), first time | 166 ms | 45 ms |
-| The same set again | 89 ms | 10 ms |
-| The first card, from cold | 5.1 ms | 4.2 ms |
-| All 14,911 sides of the backup | 1,691 ms | 202 ms |
+| Measure                                  |   remark |  Words |
+| ---------------------------------------- | -------: | -----: |
+| The 160-card set (320 sides), first time |   166 ms |  45 ms |
+| The same set again                       |    89 ms |  10 ms |
+| The first card, from cold                |   5.1 ms | 4.2 ms |
+| All 14,911 sides of the backup           | 1,691 ms | 202 ms |
 
 Parsing alone, the 320 sides, warm: 40 ms with remark, 2.5 ms with Words.
 Words' 99 kB module loads in about 2 ms; decoding its base64 with
@@ -150,12 +150,12 @@ loop or with `Uint8Array.fromBase64`.
 
 Production builds of `0dab3c79` (before) and this change (after):
 
-| | Before | After |
-|---|---:|---:|
-| Markdown worker | 196 kB (63 kB gzip) | 171 kB (83 kB gzip) |
+|                 |               Before |               After |
+| --------------- | -------------------: | ------------------: |
+| Markdown worker |  196 kB (63 kB gzip) | 171 kB (83 kB gzip) |
 | Its KaTeX chunk | 445 kB (131 kB gzip) | 265 kB (77 kB gzip) |
-| All JS and CSS | 3,447 kB | 3,243 kB |
-| First load | 1,093 kB | 1,093 kB |
+| All JS and CSS  |             3,447 kB |            3,243 kB |
+| First load      |             1,093 kB |            1,093 kB |
 
 The worker is larger compressed: Words is base64 in the chunk, which gzip
 packs less well than JavaScript.

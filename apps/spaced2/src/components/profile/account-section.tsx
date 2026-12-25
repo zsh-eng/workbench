@@ -57,13 +57,7 @@ export function AccountSignOut() {
 }
 
 /** Who is signed in, and the sync status in the shared words. */
-function AccountCard({
-  user,
-  summary,
-}: {
-  user: SyncIdentity;
-  summary: SyncSummary;
-}) {
+function AccountCard({ user, summary }: { user: SyncIdentity; summary: SyncSummary }) {
   const name = user.name || user.email || "Your account";
   // Offline, the notice at the top says so; the detail says what is kept.
   const status = summary.kind === "offline" ? summary.detail : summary.label;
@@ -85,14 +79,9 @@ function AccountCard({
       <div className="flex min-w-0 flex-col">
         <span className="truncate font-medium">{name}</span>
         {user.name && user.email && (
-          <span className="truncate text-sm text-muted-foreground">
-            {user.email}
-          </span>
+          <span className="truncate text-sm text-muted-foreground">{user.email}</span>
         )}
-        <span
-          className="text-sm text-muted-foreground"
-          title={summary.detail || undefined}
-        >
+        <span className="text-sm text-muted-foreground" title={summary.detail || undefined}>
           {status}
         </span>
       </div>

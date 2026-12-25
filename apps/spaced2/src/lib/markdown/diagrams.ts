@@ -41,10 +41,7 @@ export async function mountDiagram(
   return mounted;
 }
 
-export type DiagramOpen = (
-  source: string,
-  natural?: { width: number; height: number },
-) => void;
+export type DiagramOpen = (source: string, natural?: { width: number; height: number }) => void;
 
 const EXPAND_ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>';
@@ -58,9 +55,7 @@ const EXPAND_ICON =
 export function drawDiagrams(root: HTMLElement, open: DiagramOpen) {
   const undo: (() => void)[] = [];
   let cancelled = false;
-  for (const pre of root.querySelectorAll<HTMLPreElement>(
-    "pre[data-mermaid]",
-  )) {
+  for (const pre of root.querySelectorAll<HTMLPreElement>("pre[data-mermaid]")) {
     const source = pre.querySelector("code")?.textContent?.replace(/\n$/, "");
     if (!source) continue;
     const target = document.createElement("div");

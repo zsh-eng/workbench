@@ -13,20 +13,14 @@ function hashId(id: string): number {
 }
 
 export function useCards() {
-  const snapshot = useSyncExternalStore(
-    MemoryDB.subscribe,
-    MemoryDB.getSnapshot,
-  );
+  const snapshot = useSyncExternalStore(MemoryDB.subscribe, MemoryDB.getSnapshot);
   return snapshot.getCards();
 }
 
 export function useReviewCards() {
   const cards = useCards();
   const now = useClock(
-    cards.flatMap((card) => [
-      card.due.getTime(),
-      card.suspended?.getTime() ?? 0,
-    ]),
+    cards.flatMap((card) => [card.due.getTime(), card.suspended?.getTime() ?? 0]),
   );
   // Let's sort the cards deterministically by id, such that the order we get is "randomised"
   const reviewCards = cards
@@ -38,40 +32,25 @@ export function useReviewCards() {
 }
 
 export function useDecks() {
-  const snapshot = useSyncExternalStore(
-    MemoryDB.subscribe,
-    MemoryDB.getSnapshot,
-  );
+  const snapshot = useSyncExternalStore(MemoryDB.subscribe, MemoryDB.getSnapshot);
   return snapshot.getDecks();
 }
 
 export function useDeck(id: string) {
-  const snapshot = useSyncExternalStore(
-    MemoryDB.subscribe,
-    MemoryDB.getSnapshot,
-  );
+  const snapshot = useSyncExternalStore(MemoryDB.subscribe, MemoryDB.getSnapshot);
   return snapshot.getDeckById(id);
 }
 
 export function useCardsForDeck(deckId: string) {
-  const snapshot = useSyncExternalStore(
-    MemoryDB.subscribe,
-    MemoryDB.getSnapshot,
-  );
+  const snapshot = useSyncExternalStore(MemoryDB.subscribe, MemoryDB.getSnapshot);
   return snapshot.getCardsForDeck(deckId);
 }
 
 export function useCurrentCard() {
-  return useSyncExternalStore(
-    reviewSession.subscribe,
-    reviewSession.getSnapshot,
-  );
+  return useSyncExternalStore(reviewSession.subscribe, reviewSession.getSnapshot);
 }
 
 export function useUndoStack() {
-  const snapshot = useSyncExternalStore(
-    MemoryDB.subscribe,
-    MemoryDB.getSnapshot,
-  );
+  const snapshot = useSyncExternalStore(MemoryDB.subscribe, MemoryDB.getSnapshot);
   return snapshot.getUndoStack();
 }

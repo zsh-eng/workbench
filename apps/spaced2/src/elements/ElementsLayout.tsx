@@ -31,16 +31,11 @@ const FRAME_ZOOMS = [
 ] as const;
 
 function readStage(): StageSettings {
-  const applied = document.documentElement.classList.contains("dark")
-    ? "dark"
-    : "light";
+  const applied = document.documentElement.classList.contains("dark") ? "dark" : "light";
   try {
     const saved = JSON.parse(localStorage.getItem(STAGE_KEY) ?? "{}");
     return {
-      theme:
-        saved.theme === "dark" || saved.theme === "light"
-          ? saved.theme
-          : applied,
+      theme: saved.theme === "dark" || saved.theme === "light" ? saved.theme : applied,
       zoom: ["1", "2", "3"].includes(saved.zoom) ? saved.zoom : "1",
       frameZoom: saved.frameZoom === "actual" ? "actual" : "fit",
     };
@@ -83,8 +78,7 @@ export function ElementsLayout({
     document.title = "Elements · Spaced";
     // The sections render after the route loads, so follow a #section link
     // once they exist.
-    const target =
-      location.hash && document.getElementById(location.hash.slice(1));
+    const target = location.hash && document.getElementById(location.hash.slice(1));
     if (target) target.scrollIntoView({ block: "start" });
   }, []);
 
@@ -133,9 +127,7 @@ export function ElementsLayout({
                 label="Frame zoom"
                 value={stage.frameZoom}
                 options={FRAME_ZOOMS}
-                onChange={(frameZoom: FrameZoom) =>
-                  setStage((value) => ({ ...value, frameZoom }))
-                }
+                onChange={(frameZoom: FrameZoom) => setStage((value) => ({ ...value, frameZoom }))}
               />
             </div>
           </div>
@@ -180,9 +172,7 @@ export function ElementsLayout({
               The theme here is a preview. The app keeps its saved theme.
             </p>
           </nav>
-          <main className="min-w-0 space-y-16 pt-6 pb-24 md:pt-8">
-            {children}
-          </main>
+          <main className="min-w-0 space-y-16 pt-6 pb-24 md:pt-8">{children}</main>
         </div>
       </div>
     </StageContext.Provider>
@@ -202,11 +192,7 @@ export function ElementsSection({
   children: ReactNode;
 }) {
   return (
-    <section
-      id={id}
-      aria-labelledby={`${id}-title`}
-      className="scroll-mt-28 md:scroll-mt-16"
-    >
+    <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28 md:scroll-mt-16">
       <div className="mb-5 max-w-2xl">
         <h2 id={`${id}-title`} className="text-lg font-semibold">
           {title}

@@ -41,9 +41,7 @@ export function CreateSpecimen({ state }: FrameSpecimenProps) {
   useEffect(() => {
     if (!SUBMITS.has(state)) return;
     const timer = window.setTimeout(() => {
-      form.current
-        ?.querySelector<HTMLButtonElement>('button[type="submit"]')
-        ?.click();
+      form.current?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     }, 600);
     return () => window.clearTimeout(timer);
   }, [state]);
@@ -51,11 +49,7 @@ export function CreateSpecimen({ state }: FrameSpecimenProps) {
   return (
     <div className="min-h-svh bg-muted px-2 pt-20 pb-12 dark:bg-background md:px-0 md:pt-8">
       <div className="mx-auto h-full w-full pb-40 md:px-24 xl:w-1/2 xl:px-0">
-        <SearchBar
-          search={search}
-          setSearch={setSearch}
-          placeholder="Filter decks..."
-        />
+        <SearchBar search={search} setSearch={setSearch} placeholder="Filter decks..." />
         <div className="mb-2 flex h-48 gap-4 overflow-x-scroll rounded-xl bg-background p-4">
           {shown.map((deck) => {
             const isSelected = selected.includes(deck.id);
@@ -67,9 +61,7 @@ export function CreateSpecimen({ state }: FrameSpecimenProps) {
                 selected={isSelected}
                 onSelect={() =>
                   setSelected((ids) =>
-                    isSelected
-                      ? ids.filter((id) => id !== deck.id)
-                      : [...ids, deck.id],
+                    isSelected ? ids.filter((id) => id !== deck.id) : [...ids, deck.id],
                   )
                 }
               />

@@ -5,17 +5,10 @@ import assert from "node:assert/strict";
 import { act } from "react";
 import { render, click } from "../dom";
 import { LogoutButton } from "@/components/profile/logout-button";
-import {
-  logoutAndClearLocalData,
-  needsLocalAccountCleanup,
-} from "@/lib/auth/privacy";
+import { logoutAndClearLocalData, needsLocalAccountCleanup } from "@/lib/auth/privacy";
 import SyncEngine from "@/lib/sync/engine";
 import { db } from "@/lib/db/persistence";
-import {
-  imagePersistedDb,
-  ImageMemoryDB,
-  getCachedImage,
-} from "@/lib/images/db";
+import { imagePersistedDb, ImageMemoryDB, getCachedImage } from "@/lib/images/db";
 import { setClientId } from "@/lib/sync/meta";
 import MemoryDB from "@/lib/db/memory";
 
@@ -38,8 +31,7 @@ globalThis.fetch = (async (url, options) => {
     logoutCalls++;
     return new Response(null, { status: remoteSuccess ? 200 : 500 });
   }
-  if (address.endsWith("/me"))
-    return Response.json({ userId: "privacy-user" });
+  if (address.endsWith("/me")) return Response.json({ userId: "privacy-user" });
   if (options?.method === "POST") {
     pushStarted.resolve();
     return push.promise;
@@ -48,9 +40,7 @@ globalThis.fetch = (async (url, options) => {
   return Promise.race([
     pull.promise,
     new Promise<Response>((_, reject) =>
-      options?.signal?.addEventListener("abort", () =>
-        reject(new Error("Aborted")),
-      ),
+      options?.signal?.addEventListener("abort", () => reject(new Error("Aborted"))),
     ),
   ]);
 }) as typeof fetch;
@@ -97,7 +87,9 @@ const deleteStarted = deferred<void>(),
 const originalDelete = db.delete.bind(db);
 db.delete = () => {
   deleteStarted.resolve();
-  return Dexie.Promise.resolve(deletion.promise).then(() => { throw new Error("Storage temporarily unavailable"); });
+  return Dexie.Promise.resolve(deletion.promise).then(() => {
+    throw new Error("Storage temporarily unavailable");
+  });
 };
 let reloads = 0;
 Object.defineProperty(location, "reload", {
@@ -109,9 +101,7 @@ Object.defineProperty(location, "reload", {
 const view = await render(<LogoutButton />);
 await click(view.container.querySelector("button")!);
 const confirm = [
-  ...document.querySelectorAll<HTMLButtonElement>(
-    '[role="alertdialog"] button',
-  ),
+  ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
 ].find((button) => button.textContent === "Sign out")!;
 assert.ok(confirm);
 await click(confirm);
@@ -145,9 +135,7 @@ const retry = view.container.querySelector("button")!;
 assert.equal(retry.disabled, false);
 await click(retry);
 const confirmRetry = [
-  ...document.querySelectorAll<HTMLButtonElement>(
-    '[role="alertdialog"] button',
-  ),
+  ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
 ].find((button) => button.textContent === "Retry cleanup")!;
 assert.ok(confirmRetry);
 await click(confirmRetry);

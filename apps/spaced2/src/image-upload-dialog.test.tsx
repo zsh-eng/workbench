@@ -7,9 +7,7 @@ import BlobImage from "./components/images/blob-image";
 Object.assign(globalThis, { NodeFilter: window.NodeFilter });
 
 test("upload blocks repeated confirmation, retains description on failure, and releases preview URL", async () => {
-  const create = spyOn(URL, "createObjectURL").mockReturnValue(
-    "blob:upload-preview",
-  );
+  const create = spyOn(URL, "createObjectURL").mockReturnValue("blob:upload-preview");
   const revoke = spyOn(URL, "revokeObjectURL");
   let reject!: (error: Error) => void;
   let calls = 0;
@@ -27,36 +25,25 @@ test("upload blocks repeated confirmation, retains description on failure, and r
   };
   const view = await render(<ImageUploadDialog {...props} />);
   try {
-    const field = document.querySelector<HTMLInputElement>(
-      '[aria-label="Image description"]',
-    )!;
+    const field = document.querySelector<HTMLInputElement>('[aria-label="Image description"]')!;
     await input(field, "My description");
     const form = field.closest("form")!;
     await act(async () => {
-      form.dispatchEvent(
-        new Event("submit", { bubbles: true, cancelable: true }),
-      );
-      form.dispatchEvent(
-        new Event("submit", { bubbles: true, cancelable: true }),
-      );
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(calls).toBe(1);
     expect(
-      document.querySelector<HTMLButtonElement>(
-        'button[aria-label="Upload image and copy link"]',
-      )!.disabled,
+      document.querySelector<HTMLButtonElement>('button[aria-label="Upload image and copy link"]')!
+        .disabled,
     ).toBe(true);
     await act(async () => reject(new Error("Could not copy the link")));
     expect(field.value).toBe("My description");
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-      "Could not copy",
-    );
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Could not copy");
     expect(create).toHaveBeenCalledTimes(1);
     attempt = Promise.resolve();
     await act(async () => {
-      form.dispatchEvent(
-        new Event("submit", { bubbles: true, cancelable: true }),
-      );
+      form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
     expect(calls).toBe(2);
     await view.rerender(<ImageUploadDialog {...props} open={false} />);
@@ -70,9 +57,7 @@ test("upload blocks repeated confirmation, retains description on failure, and r
 
 test("blob images reuse their URL on render and revoke it on replacement and unmount", async () => {
   let count = 0;
-  const create = spyOn(URL, "createObjectURL").mockImplementation(
-    () => `blob:image-${++count}`,
-  );
+  const create = spyOn(URL, "createObjectURL").mockImplementation(() => `blob:image-${++count}`);
   const revoke = spyOn(URL, "revokeObjectURL");
   const first = new Blob(["first"]);
   const second = new Blob(["second"]);

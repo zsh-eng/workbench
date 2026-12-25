@@ -1,12 +1,7 @@
 import EditFlashcardFooterActions from "@/components/card-actions/edit-flashcard-footer-actions";
 import { type EditFlashcardActions } from "@/components/card-actions/edit-flashcard-responsive";
 import { CreateUpdateFlashcardForm } from "@/components/create-flashcard";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { type MutableRefObject } from "react";
 import { type UseFormReturn } from "react-hook-form";
 import { CardContentFormValues } from "@/lib/form-schema";
@@ -37,9 +32,7 @@ export default function EditFlashcardDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="p-2 pt-6 gap-0">
         <DialogHeader className="text-center">
-          <DialogTitle className="text-center text-lg">
-            Edit Flashcard
-          </DialogTitle>
+          <DialogTitle className="text-center text-lg">Edit Flashcard</DialogTitle>
         </DialogHeader>
 
         <CreateUpdateFlashcardForm

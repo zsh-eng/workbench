@@ -76,8 +76,7 @@ const CHROMIUM_147 = join(CACHE, "chromium-1217", TESTING);
 const CHROMIUM_153 = join(CACHE, "chromium-1243", TESTING);
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const FIREFOX = "/Applications/Firefox.app/Contents/MacOS/firefox";
-const SQLITE_ON_DISK =
-  "--enable-features=IdbSqliteOnDiskRollout:stage/UseSqliteForNewStores";
+const SQLITE_ON_DISK = "--enable-features=IdbSqliteOnDiskRollout:stage/UseSqliteForNewStores";
 
 interface Spec {
   engine: "chromium" | "webkit" | "firefox" | "simulator";
@@ -208,10 +207,7 @@ function tree(dir: string, depth = 0): string[] {
   if (!existsSync(dir) || depth > 4) return [];
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory()
-      ? [
-          `${entry.name}/`,
-          ...tree(join(dir, entry.name), depth + 1).map((line) => `  ${line}`),
-        ]
+      ? [`${entry.name}/`, ...tree(join(dir, entry.name), depth + 1).map((line) => `  ${line}`)]
       : [`${entry.name} ${statSync(join(dir, entry.name)).size}`],
   );
 }
@@ -323,9 +319,7 @@ async function chromeLike(
       : undefined;
 
   const cdp =
-    spec.engine === "chromium" && options.trace
-      ? await context.newCDPSession(page)
-      : undefined;
+    spec.engine === "chromium" && options.trace ? await context.newCDPSession(page) : undefined;
   const tracing = cdp
     ? new Promise<string>((done) =>
         cdp.on("Tracing.tracingComplete", (event) => done(event.stream!)),
@@ -400,10 +394,7 @@ async function run(entry: Entry, index: number, total: number) {
         ? await runFirefox(profile, config)
         : spec.engine === "simulator"
           ? await runSimulator(spec.path!, config)
-          : await within(
-              180_000,
-              chromeLike(profile, spec, config, index, total),
-            );
+          : await within(180_000, chromeLike(profile, spec, config, index, total));
     const { txs, ...rest } = outcome.result;
     const line = {
       label: entry.label,
@@ -416,10 +407,7 @@ async function run(entry: Entry, index: number, total: number) {
       layout: outcome.layout,
       ...rest,
       txs: txs.map((tx) => [...tx.t.map(Math.round), tx.n]),
-      levels:
-        "samples" in outcome && outcome.samples?.length
-          ? outcome.samples
-          : undefined,
+      levels: "samples" in outcome && outcome.samples?.length ? outcome.samples : undefined,
     };
     if (options.out) appendFileSync(options.out, JSON.stringify(line) + "\n");
     console.log(

@@ -102,9 +102,7 @@ function PickerRow({
             selected={isSelected}
             onSelect={() =>
               setSelected((value) =>
-                isSelected
-                  ? value.filter((id) => id !== deck.id)
-                  : [...value, deck.id],
+                isSelected ? value.filter((id) => id !== deck.id) : [...value, deck.id],
               )
             }
           />

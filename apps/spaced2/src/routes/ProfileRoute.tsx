@@ -1,7 +1,4 @@
-import {
-  AccountSection,
-  AccountSignOut,
-} from "@/components/profile/account-section";
+import { AccountSection, AccountSignOut } from "@/components/profile/account-section";
 import { ImagesLinkButton } from "@/components/profile/images-link-button";
 import { ConnectionNotice } from "@/components/profile/connection-notice";
 import { StatsLinkButton } from "@/components/profile/stats-link-button";
@@ -20,9 +17,7 @@ export default function ProfileRoute() {
         Profile
       </h1>
 
-      <ConnectionNotice
-        status={connection === "offline" ? "offline" : "online"}
-      />
+      <ConnectionNotice status={connection === "offline" ? "offline" : "online"} />
       <AccountSection />
 
       <div className="mt-4 flex flex-col gap-2">
@@ -33,16 +28,10 @@ export default function ProfileRoute() {
 
       <AccountSignOut />
 
-      <Link
-        to="https://github.com/zsh-eng"
-        className="mx-auto mt-24"
-        target="_blank"
-      >
+      <Link to="https://github.com/zsh-eng" className="mx-auto mt-24" target="_blank">
         <div className="group flex text-muted-foreground gap-2">
           <SiGithub className="" />
-          <span className="group-hover:text-primary transition-all ease-out">
-            made by zsh-eng
-          </span>
+          <span className="group-hover:text-primary transition-all ease-out">made by zsh-eng</span>
         </div>
       </Link>
     </div>

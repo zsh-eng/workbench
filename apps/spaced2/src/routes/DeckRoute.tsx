@@ -14,13 +14,9 @@ export default function DeckRoute() {
   const cards = useCardsForDeck(deckId);
   const [search, setSearch] = useState("");
   const filteredCards = cards.filter((card) =>
-    (card.front.toLowerCase() + card.back.toLowerCase()).includes(
-      search.toLowerCase(),
-    ),
+    (card.front.toLowerCase() + card.back.toLowerCase()).includes(search.toLowerCase()),
   );
-  const reverseChronologySortedCards = filteredCards.sort(
-    (a, b) => b.createdAt - a.createdAt,
-  );
+  const reverseChronologySortedCards = filteredCards.sort((a, b) => b.createdAt - a.createdAt);
 
   if (!deck) {
     return <div>Deck not found</div>;
@@ -29,15 +25,9 @@ export default function DeckRoute() {
   return (
     <div className="md:px-24 xl:px-0 col-span-12 xl:col-start-3 xl:col-end-11">
       <ReturnToTop />
-      <SearchBar
-        search={search}
-        setSearch={setSearch}
-        placeholder="Search cards..."
-      />
+      <SearchBar search={search} setSearch={setSearch} placeholder="Search cards..." />
       <div className="mb-4 px-2">
-        <h1 className="text-2xl md:text-4xl font-bold tracking-wide">
-          {deck.name}
-        </h1>
+        <h1 className="text-2xl md:text-4xl font-bold tracking-wide">{deck.name}</h1>
         <p className="text-sm text-muted-foreground">{deck.description}</p>
       </div>
       <Separator className="my-4" />

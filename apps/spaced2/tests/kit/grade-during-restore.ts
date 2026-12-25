@@ -34,52 +34,42 @@ export default async function gradeDuringRestore({
   await page.goto(`${baseURL}/`);
   await page.waitForFunction(
     () =>
-      (window as { __restoreLab?: Record<string, unknown> }).__restoreLab
-        ?.firstReview !== undefined,
+      (window as { __restoreLab?: Record<string, unknown> }).__restoreLab?.firstReview !==
+      undefined,
     undefined,
     { timeout: 600_000, polling: 100 },
   );
   const grades: { ms: number; at: number; restored: boolean }[] = [];
   for (let n = 0; n < Number(process.env.RESTORE_LAB_GRADES ?? 5); n++) {
-    if (n > 0)
-      await page.waitForTimeout(
-        Number(process.env.RESTORE_LAB_GRADE_GAP_MS ?? 3_000),
-      );
+    if (n > 0) await page.waitForTimeout(Number(process.env.RESTORE_LAB_GRADE_GAP_MS ?? 3_000));
     grades.push(
       await page.evaluate(
         () =>
-          new Promise<{ ms: number; at: number; restored: boolean }>(
-            (resolve) => {
-              const front = () =>
-                document.querySelector("main article")?.textContent ?? "";
-              const before = front();
-              const good = [...document.querySelectorAll("main button")].find(
-                (button) => button.textContent!.trim() === "Good",
-              ) as HTMLButtonElement;
-              const start = performance.now();
-              good.click();
-              const check = () => {
-                if (front() === before || front() === "")
-                  return requestAnimationFrame(check);
-                const marks = (
-                  window as { __restoreLab?: Record<string, number> }
-                ).__restoreLab!;
-                resolve({
-                  ms: Math.round(performance.now() - start),
-                  at: Math.round(start),
-                  restored: marks.restored !== undefined,
-                });
-              };
-              requestAnimationFrame(check);
-            },
-          ),
+          new Promise<{ ms: number; at: number; restored: boolean }>((resolve) => {
+            const front = () => document.querySelector("main article")?.textContent ?? "";
+            const before = front();
+            const good = [...document.querySelectorAll("main button")].find(
+              (button) => button.textContent!.trim() === "Good",
+            ) as HTMLButtonElement;
+            const start = performance.now();
+            good.click();
+            const check = () => {
+              if (front() === before || front() === "") return requestAnimationFrame(check);
+              const marks = (window as { __restoreLab?: Record<string, number> }).__restoreLab!;
+              resolve({
+                ms: Math.round(performance.now() - start),
+                at: Math.round(start),
+                restored: marks.restored !== undefined,
+              });
+            };
+            requestAnimationFrame(check);
+          }),
       ),
     );
   }
   await page.waitForFunction(
     () =>
-      (window as { __restoreLab?: Record<string, unknown> }).__restoreLab
-        ?.settled !== undefined,
+      (window as { __restoreLab?: Record<string, unknown> }).__restoreLab?.settled !== undefined,
     undefined,
     { timeout: 600_000, polling: 250 },
   );
@@ -87,8 +77,7 @@ export default async function gradeDuringRestore({
     () => (window as { __restoreLab?: Record<string, number> }).__restoreLab!,
   );
   appendFileSync(
-    process.env.RESTORE_LAB_OUT ??
-      join(tmpdir(), "agent-kit", "spaced-restore-lab-grades.jsonl"),
+    process.env.RESTORE_LAB_OUT ?? join(tmpdir(), "agent-kit", "spaced-restore-lab-grades.jsonl"),
     JSON.stringify({
       app: baseURL,
       size: process.env.RESTORE_LAB_SIZE ?? "large",

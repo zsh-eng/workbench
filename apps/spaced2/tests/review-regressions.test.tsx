@@ -57,14 +57,9 @@ afterEach(async () => {
   for (const view of views.splice(0)) await view.unmount();
   setSystemTime();
   if (intersectionObserverDescriptor)
-    Object.defineProperty(
-      globalThis,
-      "IntersectionObserver",
-      intersectionObserverDescriptor,
-    );
+    Object.defineProperty(globalThis, "IntersectionObserver", intersectionObserverDescriptor);
   else Reflect.deleteProperty(globalThis, "IntersectionObserver");
-  for (const existing of MemoryDB.getCards())
-    MemoryDB.putCard({ ...existing, deleted: true });
+  for (const existing of MemoryDB.getCards()) MemoryDB.putCard({ ...existing, deleted: true });
   while (MemoryDB.popUndoGrade()) {
     /* empty the test undo stack */
   }
@@ -84,11 +79,7 @@ test("new history retains each selected grade and undo uses its portable ID", ()
     [Rating.Good, "Good"],
     [Rating.Easy, "Easy"],
   ] as const) {
-    const operation = reviewLogToReviewLogOperation(
-      gradeCard(card(), grade).reviewLog,
-      "card",
-      50,
-    );
+    const operation = reviewLogToReviewLogOperation(gradeCard(card(), grade).reviewLog, "card", 50);
     expect(operation.payload.grade).toBe(label);
     operations.push(operation);
   }
@@ -99,9 +90,11 @@ test("new history retains each selected grade and undo uses its portable ID", ()
     payload: { reviewLogId: undone.payload.id, deleted: true },
     timestamp: Date.now(),
   });
-  expect(
-    processReviewLogOperations(operations).map((log) => log.rating),
-  ).toEqual([Rating.Again, Rating.Hard, Rating.Good]);
+  expect(processReviewLogOperations(operations).map((log) => log.rating)).toEqual([
+    Rating.Again,
+    Rating.Hard,
+    Rating.Good,
+  ]);
   operations.push({
     type: "reviewLogDeleted",
     payload: { reviewLogId: undone.payload.id, deleted: false },
@@ -155,36 +148,25 @@ test("last-card Undo remains available on the empty review page and removes pers
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 25));
   });
-  expect(MemoryDB.getCardById(current.id)?.due.getTime()).toBe(
-    current.due.getTime(),
-  );
-  expect(
-    processReviewLogOperations(await db.reviewLogOperations.toArray()),
-  ).toHaveLength(0);
+  expect(MemoryDB.getCardById(current.id)?.due.getTime()).toBe(current.due.getTime());
+  expect(processReviewLogOperations(await db.reviewLogOperations.toArray())).toHaveLength(0);
 });
 
 test("mobile grades expose four named buttons and invoke the selected grade", async () => {
   const grades: number[] = [];
-  const view = await mount(
-    <MobileGradeButtons onGrade={(grade) => grades.push(grade)} />,
-  );
+  const view = await mount(<MobileGradeButtons onGrade={(grade) => grades.push(grade)} />);
   const buttons = [...view.container.querySelectorAll("button")];
-  expect(
-    buttons.map(
-      (button) => button.getAttribute("aria-label") ?? button.textContent,
-    ),
-  ).toEqual(["Hard", "Again", "Good", "Easy"]);
+  expect(buttons.map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([
+    "Hard",
+    "Again",
+    "Good",
+    "Easy",
+  ]);
   for (const button of buttons) await click(button);
   expect(grades).toEqual([Rating.Hard, Rating.Again, Rating.Good, Rating.Easy]);
 });
 
-function Press({
-  enabled = true,
-  onAction,
-}: {
-  enabled?: boolean;
-  onAction: () => void;
-}) {
+function Press({ enabled = true, onAction }: { enabled?: boolean; onAction: () => void }) {
   const { pressed, pressableProps } = usePressableAction({
     key: "1",
     enabled,
@@ -238,20 +220,14 @@ test("an open action keeps its original card after a queue change and rejects a 
   const original = card("original"),
     next = card("next");
   let action: ReturnType<typeof useReviewActionTarget>;
-  function Target({
-    cards,
-    current,
-  }: {
-    cards: CardWithMetadata[];
-    current: CardWithMetadata;
-  }) {
+  function Target({ cards, current }: { cards: CardWithMetadata[]; current: CardWithMetadata }) {
     const target = useReviewActionTarget(cards, current);
-    useLayoutEffect(() => {action = target;});
+    useLayoutEffect(() => {
+      action = target;
+    });
     return <button onClick={target.capture}>Open</button>;
   }
-  const view = await mount(
-    <Target cards={[original, next]} current={original} />,
-  );
+  const view = await mount(<Target cards={[original, next]} current={original} />);
   await click(view.container.querySelector("button")!);
   await view.rerender(<Target cards={[original, next]} current={next} />);
   expect(action!.target?.id).toBe("original");
@@ -269,8 +245,7 @@ test("review eligibility and suspended view clocks refresh at expiry without a d
     const now = useClock([suspended.suspended.getTime()]);
     return (
       <div>
-        {reviews.length}:
-        {suspended.suspended.getTime() > now ? "suspended" : "active"}
+        {reviews.length}:{suspended.suspended.getTime() > now ? "suspended" : "active"}
       </div>
     );
   }
@@ -300,12 +275,7 @@ test("statistics refresh the current streak after a resumed day boundary", async
 
 test("activity includes all four true states and heatmap squares have date/count names", async () => {
   const log = gradeCard(card(), Rating.Good).reviewLog;
-  const logs = [
-    State.New,
-    State.Learning,
-    State.Review,
-    State.Relearning,
-  ].flatMap((state) =>
+  const logs = [State.New, State.Learning, State.Review, State.Relearning].flatMap((state) =>
     Array.from({ length: state + 1 }, () => ({ ...log, state })),
   );
   const view = await mount(
@@ -322,7 +292,5 @@ test("activity includes all four true states and heatmap squares have date/count
     "Relearning4",
   ]);
   const date = studyDayKey(log.review);
-  expect(
-    view.container.querySelector(`button[aria-label="10 reviews on ${date}"]`),
-  ).not.toBeNull();
+  expect(view.container.querySelector(`button[aria-label="10 reviews on ${date}"]`)).not.toBeNull();
 });

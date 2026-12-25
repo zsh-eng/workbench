@@ -29,7 +29,5 @@ test("queue respects concurrency, drains safely, and accepts later work", async 
       throw new Error("Rejected task");
     }),
   ).rejects.toThrow("Rejected task");
-  expect(await queue.add(async () => "after rejection")).toBe(
-    "after rejection",
-  );
+  expect(await queue.add(async () => "after rejection")).toBe("after rejection");
 });

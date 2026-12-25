@@ -2,11 +2,7 @@ import { expect, test } from "bun:test";
 import Dexie from "dexie";
 import { createEmptyCard, Rating } from "ts-fsrs";
 import { SpacedDatabase } from "@/lib/db/persistence";
-import {
-  readReviewDays,
-  rebuildReviewDays,
-  studyZone,
-} from "@/lib/db/review-stats";
+import { readReviewDays, rebuildReviewDays, studyZone } from "@/lib/db/review-stats";
 import {
   gradeCard,
   reviewLogToReviewLogOperation,
@@ -41,17 +37,13 @@ test("v1 history survives upgrade and local, remote and aborted changes agree wi
     _sync_outbox: "key",
     metadataKv: "key",
   });
-  await old
-    .table("reviewLogOperations")
-    .bulkPut([log("a", 3), log("b", 4), undo("c")]);
+  await old.table("reviewLogOperations").bulkPut([log("a", 3), log("b", 4), undo("c")]);
   old.close();
   const db = new SpacedDatabase(name, true);
   const raw = new SpacedDatabase(name);
   const zone = studyZone();
   async function check() {
-    const logs = processReviewLogOperations(
-      await raw.reviewLogOperations.toArray(),
-    );
+    const logs = processReviewLogOperations(await raw.reviewLogOperations.toArray());
     expect(await readReviewDays(db, zone)).toEqual(sampleDays(logs));
   }
   try {
@@ -68,17 +60,9 @@ test("v1 history survives upgrade and local, remote and aborted changes agree wi
     expect(await readReviewDays(db, zone)).toBeNull();
     await rebuildReviewDays(db, zone);
     await check();
-    await raw.reviewLogOperations.bulkPut([
-      undo("c", false),
-      log("a", 5),
-      undo("b"),
-    ]);
+    await raw.reviewLogOperations.bulkPut([undo("c", false), log("a", 5), undo("b")]);
     await check();
-    await db.reviewLogOperations.bulkPut([
-      undo("c"),
-      undo("c", false),
-      log("a", 5),
-    ]);
+    await db.reviewLogOperations.bulkPut([undo("c"), undo("c", false), log("a", 5)]);
     await check();
     await expect(
       Promise.resolve(

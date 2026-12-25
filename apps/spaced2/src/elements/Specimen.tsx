@@ -51,11 +51,7 @@ export function Specimen({
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h3 className="text-sm font-medium">{title}</h3>
-            {note && (
-              <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">
-                {note}
-              </p>
-            )}
+            {note && <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">{note}</p>}
           </div>
           <div
             role="group"
@@ -108,9 +104,7 @@ export function Specimen({
           stageClassName,
         )}
       >
-        <div style={zoomable && zoom !== "1" ? { zoom: Number(zoom) } : {}}>
-          {children}
-        </div>
+        <div style={zoomable && zoom !== "1" ? { zoom: Number(zoom) } : {}}>{children}</div>
       </div>
     </figure>
   );

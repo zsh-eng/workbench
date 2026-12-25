@@ -25,9 +25,7 @@ export function ThemeProvider({
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const applyTheme = () => {
       root.classList.remove("light", "dark");
-      root.classList.add(
-        theme === "system" ? (media.matches ? "dark" : "light") : theme,
-      );
+      root.classList.add(theme === "system" ? (media.matches ? "dark" : "light") : theme);
     };
     applyTheme();
     if (theme !== "system") return;

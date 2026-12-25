@@ -14,14 +14,12 @@ export function createLocalSyncState(persisted: SyncClientStateStore) {
   };
   function checkpoint() {
     const latest = persisted.read();
-    if (!latest || latest.deviceId !== deviceId)
-      throw new Error("Sync account/device changed");
+    if (!latest || latest.deviceId !== deviceId) throw new Error("Sync account/device changed");
     if (latest.scope) bindSyncScope(store, latest.scope);
     const a = latest.hlc,
       b = state!.hlc;
     const hlc =
-      a.wallTimeMs > b.wallTimeMs ||
-      (a.wallTimeMs === b.wallTimeMs && a.counter > b.counter)
+      a.wallTimeMs > b.wallTimeMs || (a.wallTimeMs === b.wallTimeMs && a.counter > b.counter)
         ? a
         : b;
     state = { ...state!, hlc };

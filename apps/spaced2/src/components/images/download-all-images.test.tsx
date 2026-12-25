@@ -69,27 +69,19 @@ test("cancel remains terminal while images already arriving settle, and the rest
   const pending = deferred();
   const view = await render(
     <DownloadAllImages
-      findLinks={() =>
-        new Map(Array.from({ length: 7 }, (_, index) => [`image-${index}`, ""]))
-      }
+      findLinks={() => new Map(Array.from({ length: 7 }, (_, index) => [`image-${index}`, ""]))}
       download={eachImage(async (url, signal) => {
-        if (url === "image-0" || url === "image-1")
-          return { newlyDownloaded: true };
+        if (url === "image-0" || url === "image-1") return { newlyDownloaded: true };
         await pending.promise;
         // One image was arriving when the cancel came; the others stop.
-        if (url === "image-2" || !signal.aborted)
-          return { newlyDownloaded: true };
+        if (url === "image-2" || !signal.aborted) return { newlyDownloaded: true };
       })}
     />,
   );
   try {
     await click(view.container.querySelector("button")!);
     await published();
-    await click(
-      view.container.querySelector(
-        'button[aria-label="Cancel image downloads"]',
-      )!,
-    );
+    await click(view.container.querySelector('button[aria-label="Cancel image downloads"]')!);
     expect(view.container.textContent).toContain("Download cancelled");
     await act(async () => pending.resolve());
     await published();
@@ -118,9 +110,7 @@ test("a failed batch item is counted and does not reject the whole batch", async
   try {
     await click(view.container.querySelector("button")!);
     await published();
-    expect(view.container.textContent).toContain(
-      "Downloaded 1 new images; 1 failed",
-    );
+    expect(view.container.textContent).toContain("Downloaded 1 new images; 1 failed");
   } finally {
     await view.unmount();
   }
@@ -135,9 +125,7 @@ test("the download keeps going when you leave the Images page", async () => {
     finished++;
     return { newlyDownloaded: true };
   });
-  const view = await render(
-    <DownloadAllImages findLinks={links} download={download} />,
-  );
+  const view = await render(<DownloadAllImages findLinks={links} download={download} />);
   await click(view.container.querySelector("button")!);
   await published();
   expect(view.container.textContent).toContain("Downloading (0 / 1)");

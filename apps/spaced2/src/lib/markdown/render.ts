@@ -12,19 +12,11 @@ import type { RenderedCard } from "./model";
 const MAX_HIGHLIGHT = 100_000;
 
 const textOf = (node: RootContent | ElementContent): string =>
-  node.type === "text"
-    ? node.value
-    : "children" in node
-      ? node.children.map(textOf).join("")
-      : "";
+  node.type === "text" ? node.value : "children" in node ? node.children.map(textOf).join("") : "";
 
 const classesOf = (node: Element) => {
   const value = node.properties.className;
-  return Array.isArray(value)
-    ? value.map(String)
-    : value
-      ? [String(value)]
-      : [];
+  return Array.isArray(value) ? value.map(String) : value ? [String(value)] : [];
 };
 
 type Highlights = typeof import("./highlight");
@@ -84,13 +76,8 @@ function formula(render: Katex, tex: string, displayMode: boolean) {
 }
 
 /** Renders one card side. `base` resolves relative image URLs (the page's URL). */
-export async function renderCardMarkdown(
-  text: string,
-  base: string,
-): Promise<RenderedCard> {
-  const tree: Root = wordsRoot(
-    renderWords(text, { singleDollarMath: true, sourceLines: false }),
-  );
+export async function renderCardMarkdown(text: string, base: string): Promise<RenderedCard> {
+  const tree: Root = wordsRoot(renderWords(text, { singleDollarMath: true, sourceLines: false }));
   const images = new Set<string>();
   const diagrams: string[] = [];
   const code: { element: Element; language: string; source: string }[] = [];
@@ -110,10 +97,7 @@ export async function renderCardMarkdown(
   function visit(node: Element, parent: Root | Element, index: number) {
     const classes = classesOf(node);
     if (classes.includes("math-inline") || classes.includes("math-display")) {
-      parent.children[index] = slot(
-        textOf(node),
-        classes.includes("math-display"),
-      );
+      parent.children[index] = slot(textOf(node), classes.includes("math-display"));
       return;
     }
     if (node.tagName === "img") {
@@ -191,20 +175,15 @@ export async function renderCardMarkdown(
     for (const block of code) {
       const lines = highlightLines(block.source, block.language);
       if (!lines) continue;
-      block.element.properties.className = [
-        ...classesOf(block.element),
-        "card-code",
-      ];
+      block.element.properties.className = [...classesOf(block.element), "card-code"];
       block.element.children = lines.flatMap((line, index) => [
         ...(index ? [{ type: "text" as const, value: "\n" }] : []),
-        ...line.map(
-          (token): ElementContent => ({
-            type: "element",
-            tagName: "span",
-            properties: { style: token.style },
-            children: [{ type: "text", value: token.content }],
-          }),
-        ),
+        ...line.map((token): ElementContent => ({
+          type: "element",
+          tagName: "span",
+          properties: { style: token.style },
+          children: [{ type: "text", value: token.content }],
+        })),
       ]);
     }
   }
@@ -214,13 +193,8 @@ export async function renderCardMarkdown(
   );
   let html = toHtml(tree);
   if (math.length) {
-    const { default: render } = await (katex ??= retry(
-      import("katex"),
-      () => (katex = undefined),
-    ));
-    const rendered = math.map(({ tex, displayMode }) =>
-      formula(render, tex, displayMode),
-    );
+    const { default: render } = await (katex ??= retry(import("katex"), () => (katex = undefined)));
+    const rendered = math.map(({ tex, displayMode }) => formula(render, tex, displayMode));
     html = html.replace(SLOT, (_, at: string) => rendered[Number(at)]!);
   }
   return { html, images: [...images], diagrams, math: math.length > 0 };

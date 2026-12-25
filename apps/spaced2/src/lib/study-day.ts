@@ -27,12 +27,7 @@ export function addStudyMonths(key: string, months: number): string {
   const day = date.getDate();
   date.setDate(1);
   date.setMonth(date.getMonth() + months);
-  const lastDay = new Date(
-    date.getFullYear(),
-    date.getMonth() + 1,
-    0,
-    12,
-  ).getDate();
+  const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0, 12).getDate();
   date.setDate(Math.min(day, lastDay));
   return calendarKey(date);
 }

@@ -6,9 +6,7 @@ type EmptyReviewUiProps = {
   noCardsCreatedYet: boolean;
 };
 
-export default function EmptyReviewUi({
-  noCardsCreatedYet,
-}: EmptyReviewUiProps) {
+export default function EmptyReviewUi({ noCardsCreatedYet }: EmptyReviewUiProps) {
   return (
     <div className="relative w-full max-w-lg mx-auto h-96 flex flex-col justify-center items-center">
       {/* Blur backdrop */}
@@ -38,8 +36,7 @@ export default function EmptyReviewUi({
               You're done for now!
             </h2>
             <p className="text-muted-foreground text-center w-60 text-sm">
-              Come back later or create some new cards by clicking the button
-              above.
+              Come back later or create some new cards by clicking the button above.
             </p>
           </>
         )}

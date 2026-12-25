@@ -9,13 +9,7 @@ import {
   type ImagesActivity,
 } from "@/lib/images/images-activity";
 import { useJob } from "@workbench/background-activity/react";
-import {
-  CheckCircle,
-  CircleX,
-  CloudOff,
-  DownloadIcon,
-  Loader2,
-} from "lucide-react";
+import { CheckCircle, CircleX, CloudOff, DownloadIcon, Loader2 } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 
 /**
@@ -31,24 +25,15 @@ export default function DownloadAllImages({
   findLinks?: typeof searchForLinks;
 } = {}) {
   const [activity] = useState<ImagesActivity>(() =>
-    download || findLinks
-      ? createImagesActivity({ download, findLinks })
-      : imagesActivity,
+    download || findLinks ? createImagesActivity({ download, findLinks }) : imagesActivity,
   );
   const job = useJob(activity.manager, ALL_IMAGES_JOB);
-  const outcome = useSyncExternalStore(
-    activity.subscribe,
-    activity.outcome,
-    activity.outcome,
-  );
+  const outcome = useSyncExternalStore(activity.subscribe, activity.outcome, activity.outcome);
   const done = job?.progress.done ?? 0;
   const total = job?.progress.total ?? null;
   const waiting = job?.state === "waiting";
   const active =
-    waiting ||
-    job?.state === "queued" ||
-    job?.state === "running" ||
-    job?.state === "retrying";
+    waiting || job?.state === "queued" || job?.state === "running" || job?.state === "retrying";
 
   return (
     <div className="bg-background dark:bg-muted/50 rounded-xl px-2 py-2 sm:w-full mb-6 flex justify-between items-center mt-4 h-14">
@@ -68,9 +53,7 @@ export default function DownloadAllImages({
 
       {active && total === null && !waiting && (
         <>
-          <div className="text-sm ml-2 animate-fade-in">
-            Searching for links...
-          </div>
+          <div className="text-sm ml-2 animate-fade-in">Searching for links...</div>
           <Loader2 className="w-5 h-5 text-primary animate-spin mr-4" />
         </>
       )}
@@ -88,14 +71,8 @@ export default function DownloadAllImages({
               value={(done / (total || 1)) * 100}
             />
           </div>
-          {waiting && (
-            <CloudOff className="w-5 h-5 text-muted-foreground mr-2 shrink-0" />
-          )}
-          <button
-            type="button"
-            aria-label="Cancel image downloads"
-            onClick={activity.cancel}
-          >
+          {waiting && <CloudOff className="w-5 h-5 text-muted-foreground mr-2 shrink-0" />}
+          <button type="button" aria-label="Cancel image downloads" onClick={activity.cancel}>
             <CircleX className="w-5 h-5 text-muted-foreground mr-2" />
           </button>
         </>

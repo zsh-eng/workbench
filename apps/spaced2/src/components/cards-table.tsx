@@ -32,27 +32,17 @@ type FlashcardTableProps = {
   showSuspendedColumn?: boolean;
 };
 
-const FlashcardTable = ({
-  cards,
-  showSuspendedColumn,
-}: FlashcardTableProps) => {
-  const [selectedCard, setSelectedCard] = useState<CardWithMetadata | null>(
-    null,
-  );
+const FlashcardTable = ({ cards, showSuspendedColumn }: FlashcardTableProps) => {
+  const [selectedCard, setSelectedCard] = useState<CardWithMetadata | null>(null);
   const [open, setOpen] = useState(false);
 
   const handleEdit = async (values: CardContentFormValues) => {
     if (!selectedCard) {
       return;
     }
-    const hasChanged =
-      selectedCard.front !== values.front || selectedCard.back !== values.back;
+    const hasChanged = selectedCard.front !== values.front || selectedCard.back !== values.back;
     if (hasChanged) {
-      await updateCardContentOperation(
-        selectedCard.id,
-        values.front,
-        values.back,
-      );
+      await updateCardContentOperation(selectedCard.id, values.front, values.back);
     }
     setSelectedCard(null);
     setOpen(false);
@@ -70,8 +60,7 @@ const FlashcardTable = ({
           onOpenChange={setOpen}
           actions={{
             bookmarked: selectedCard.bookmarked,
-            onBookmark: (bookmarked) =>
-              handleCardSave(bookmarked, selectedCard),
+            onBookmark: (bookmarked) => handleCardSave(bookmarked, selectedCard),
             onDelete: () => {
               void handleCardDelete(selectedCard);
               setOpen(false);
@@ -93,9 +82,7 @@ const FlashcardTable = ({
           <TableRow>
             <TableHead className="w-48">Question</TableHead>
             <TableHead className="w-48">Answer</TableHead>
-            {showSuspendedColumn && (
-              <TableHead className="w-36">Suspended until</TableHead>
-            )}
+            {showSuspendedColumn && <TableHead className="w-36">Suspended until</TableHead>}
             <TableHead className="w-32">Created</TableHead>
           </TableRow>
         </TableHeader>
@@ -128,19 +115,14 @@ const FlashcardTable = ({
                   {formatSuspendedUntil(card.suspended)}
                 </TableCell>
               )}
-              <TableCell>
-                {new Date(card.createdAt).toLocaleDateString()}
-              </TableCell>
+              <TableCell>{new Date(card.createdAt).toLocaleDateString()}</TableCell>
             </TableRow>
           ))}
         </TableBody>
         {cards.length === 0 && (
           <TableFooter>
             <TableRow>
-              <TableCell
-                colSpan={columnCount}
-                className="text-muted-foreground text-center h-16"
-              >
+              <TableCell colSpan={columnCount} className="text-muted-foreground text-center h-16">
                 No cards found
               </TableCell>
             </TableRow>

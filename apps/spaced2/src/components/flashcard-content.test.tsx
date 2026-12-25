@@ -56,10 +56,7 @@ test("existing cards render as before: maths, tables, code, images, links and cl
 
     // Images wait for the local image cache.
     const images = [...card.querySelectorAll("img")];
-    expect(images.map((image) => image.getAttribute("src"))).toEqual([
-      null,
-      null,
-    ]);
+    expect(images.map((image) => image.getAttribute("src"))).toEqual([null, null]);
     expect(images.map((image) => image.dataset.cacheSrc)).toEqual([
       "https://api.zsheng.app/api/apps/spaced/files/xxh64:0123456789abcdef",
       "https://images.zsheng.app/plot.png",
@@ -81,9 +78,7 @@ test("existing cards render as before: maths, tables, code, images, links and cl
 test("single-dollar inline maths and a one-line $$ render as KaTeX", async () => {
   // 96 active cards use $…$ inline, as remark-math read it by default.
   const view = await render(
-    <FlashcardContent
-      content={"Let $x_1$ be the first term of $$\\sum_i x_i$$."}
-    />,
+    <FlashcardContent content={"Let $x_1$ be the first term of $$\\sum_i x_i$$."} />,
   );
   try {
     const card = view.container.querySelector("article")!;
@@ -101,9 +96,7 @@ test("dollar amounts and registers stay text", async () => {
   // remark-math read the text between two of these as a formula.
   const view = await render(
     <FlashcardContent
-      content={
-        "The ticket costs $5, or $10 with a guest. We restore $ra before jr $ra."
-      }
+      content={"The ticket costs $5, or $10 with a guest. We restore $ra before jr $ra."}
     />,
   );
   try {

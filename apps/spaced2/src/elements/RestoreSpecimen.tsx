@@ -80,11 +80,7 @@ export function RestoreSpecimen({ state }: FrameSpecimenProps) {
       </div>
       {cardsPhase ? (
         <div className="grid grid-cols-12 gap-x-6 px-2 pt-20">
-          {direction === "subject" ? (
-            <ArrivingCard />
-          ) : (
-            <RestoreFrame page="review" />
-          )}
+          {direction === "subject" ? <ArrivingCard /> : <RestoreFrame page="review" />}
         </div>
       ) : (
         <div className="relative">

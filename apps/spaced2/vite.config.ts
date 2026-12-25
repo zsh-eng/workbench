@@ -105,10 +105,10 @@ export default defineConfig({
         codeSplitting: {
           includeDependenciesRecursively: false,
           groups: [
-            {name: "vendor", tags:["$initial"], test: /node_modules[\\/]|^\0/},
+            { name: "vendor", tags: ["$initial"], test: /node_modules[\\/]|^\0/ },
             {
               tags: ["$initial"],
-              test: id => !id.includes("node_modules"),
+              test: (id) => !id.includes("node_modules"),
               debugName: "shared",
               name(id, graph) {
                 // Follow static importers back to a lazy screen. Elements
@@ -117,7 +117,8 @@ export default defineConfig({
                 for (const module of seen) {
                   const info = graph.getModuleInfo(module);
                   if (!info) continue;
-                  if (info.dynamicImporters.length && !module.includes("/src/elements/")) return "shared";
+                  if (info.dynamicImporters.length && !module.includes("/src/elements/"))
+                    return "shared";
                   for (const importer of info.importers) seen.add(importer);
                 }
               },

@@ -33,9 +33,7 @@ const median = (values: number[]) => {
   return (sorted[Math.floor(mid)]! + sorted[Math.ceil(mid)]!) / 2;
 };
 
-console.log(
-  "| Browser | Run | n | Rows | Median ms | Range | µs/row | Disk MB | Load |",
-);
+console.log("| Browser | Run | n | Rows | Median ms | Range | µs/row | Disk MB | Load |");
 console.log("| --- | --- | -: | -: | -: | --- | -: | -: | --- |");
 for (const [key, lines] of groups) {
   const [browser, label] = key.split("\t");

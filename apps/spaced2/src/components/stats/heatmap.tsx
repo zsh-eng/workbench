@@ -1,17 +1,7 @@
-import {
-  addStudyDays,
-  addStudyMonths,
-  studyDayDate,
-  studyDayKey,
-} from "@/lib/study-day";
+import { addStudyDays, addStudyMonths, studyDayDate, studyDayKey } from "@/lib/study-day";
 import { useStatisticsClock } from "@/components/hooks/use-clock";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import * as React from "react";
 import type { ReviewDay } from "@/lib/db/review-stats";
@@ -95,25 +85,15 @@ export function Heatmap({ days }: HeatmapProps) {
                       onFocus={() => setSelectedDate(date)}
                       onClick={() => setSelectedDate(date)}
                       onBlur={() =>
-                        setSelectedDate((previous) =>
-                          previous === date ? undefined : previous,
-                        )
+                        setSelectedDate((previous) => (previous === date ? undefined : previous))
                       }
                       onKeyDown={(event) => {
                         if (event.key === "Escape") dismiss();
                       }}
                     >
-                      <div
-                        className={cn(
-                          "h-3 w-3 rounded-sm",
-                          getColorClass(count),
-                        )}
-                      />
+                      <div className={cn("h-3 w-3 rounded-sm", getColorClass(count))} />
                     </TooltipTrigger>
-                    <TooltipContent
-                      onEscapeKeyDown={dismiss}
-                      onPointerDownOutside={dismiss}
-                    >
+                    <TooltipContent onEscapeKeyDown={dismiss} onPointerDownOutside={dismiss}>
                       <p>
                         {count} reviews on {formatTooltipDate(date)}
                       </p>

@@ -61,15 +61,13 @@ function readTokens(theme: Theme): TokenValues {
   const style = getComputedStyle(root);
   const values: TokenValues = {};
   for (const group of TOKEN_GROUPS)
-    for (const token of group.tokens)
-      values[token] = style.getPropertyValue(`--${token}`).trim();
+    for (const token of group.tokens) values[token] = style.getPropertyValue(`--${token}`).trim();
   values.radius = style.getPropertyValue("--radius").trim();
   root.classList.toggle("dark", hadDark);
   return values;
 }
 
-const color = (value: string | undefined) =>
-  value ? `hsl(${value})` : "transparent";
+const color = (value: string | undefined) => (value ? `hsl(${value})` : "transparent");
 
 function TokenPanel({ theme, values }: { theme: Theme; values: TokenValues }) {
   return (
@@ -82,17 +80,12 @@ function TokenPanel({ theme, values }: { theme: Theme; values: TokenValues }) {
       }}
     >
       <div className="flex items-baseline justify-between">
-        <h4 className="text-sm font-medium">
-          {theme === "light" ? "Light" : "Dark"}
-        </h4>
+        <h4 className="text-sm font-medium">{theme === "light" ? "Light" : "Dark"}</h4>
         <span className="text-lg font-semibold">Aa</span>
       </div>
       {TOKEN_GROUPS.map((group) => (
         <div key={group.label} className="mt-4">
-          <p
-            className="text-xs"
-            style={{ color: color(values["muted-foreground"]) }}
-          >
+          <p className="text-xs" style={{ color: color(values["muted-foreground"]) }}>
             {group.label}
           </p>
           <ul className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
@@ -225,12 +218,8 @@ function TypeScale() {
               <span className="block">{row.where}</span>
             </dt>
             <dd className="m-0 min-w-0">
-              <span className={cn("block truncate", row.className)}>
-                {row.sample}
-              </span>
-              <code className="text-[11px] text-muted-foreground">
-                {row.className}
-              </code>
+              <span className={cn("block truncate", row.className)}>{row.sample}</span>
+              <code className="text-[11px] text-muted-foreground">{row.className}</code>
             </dd>
           </div>
         ))}
@@ -260,10 +249,7 @@ function Radii() {
           <li key={radius.className} className="flex flex-col gap-2">
             <span
               aria-hidden="true"
-              className={cn(
-                "h-16 w-full border border-border bg-muted",
-                radius.className,
-              )}
+              className={cn("h-16 w-full border border-border bg-muted", radius.className)}
             />
             <span className="text-xs font-medium">{radius.className}</span>
             <span className="text-xs text-muted-foreground">
@@ -335,19 +321,14 @@ function Motion() {
   const root = useRef<HTMLDivElement>(null);
   useEffect(
     () =>
-      driveAnimations(
-        demo.player,
-        () => root.current?.getAnimations?.({ subtree: true }) ?? [],
-      ),
+      driveAnimations(demo.player, () => root.current?.getAnimations?.({ subtree: true }) ?? []),
     [demo.player],
   );
   return (
     <Specimen
       title="Motion"
       note="The app's real CSS animations, held by the timeline. Scrub, step with the arrow keys, or play at 0.25× to study the check's overshoot."
-      controls={
-        <DemoControls demo={demo} label="Motion" beats={MOTION_BEATS} />
-      }
+      controls={<DemoControls demo={demo} label="Motion" beats={MOTION_BEATS} />}
       stageRef={demo.stageRef}
       stageProps={demo.stageProps()}
     >
@@ -371,16 +352,14 @@ function Motion() {
               >
                 <span className="font-medium">{row.name}</span>
                 <span className="text-muted-foreground">
-                  <code className="text-xs">{row.classes}</code> · {row.timing}{" "}
-                  · {row.where}
+                  <code className="text-xs">{row.classes}</code> · {row.timing} · {row.where}
                 </span>
               </li>
             ))}
           </ul>
           <p className="mt-4 text-xs text-muted-foreground">
-            Not generated: tailwind.config.js names these keyframes in
-            camelCase, so these class names in components produce no CSS and do
-            not animate:{" "}
+            Not generated: tailwind.config.js names these keyframes in camelCase, so these class
+            names in components produce no CSS and do not animate:{" "}
             {MISSING_ANIMATIONS.map((name, index) => (
               <span key={name}>
                 {index > 0 && ", "}

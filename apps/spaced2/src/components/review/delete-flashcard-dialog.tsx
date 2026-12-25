@@ -25,9 +25,7 @@ export default function DeleteFlashcardDialog({
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent className="rounded-2xl w-72 py-4 px-2">
         <AlertDialogHeader className="text-center">
-          <AlertDialogTitle className="text-center text-lg">
-            Delete card?
-          </AlertDialogTitle>
+          <AlertDialogTitle className="text-center text-lg">Delete card?</AlertDialogTitle>
         </AlertDialogHeader>
         <AlertDialogFooter className="flex flex-row items-center justify-center sm:justify-center gap-2">
           <AlertDialogCancel

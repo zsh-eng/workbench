@@ -125,13 +125,9 @@ test("editor footer cannot mutate a card while its text save is pending", async 
     await act(async () => {
       document
         .querySelector("form")!
-        .dispatchEvent(
-          new Event("submit", { bubbles: true, cancelable: true }),
-        );
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
-    const footer = document.querySelector(
-      "fieldset.border-t",
-    ) as HTMLFieldSetElement;
+    const footer = document.querySelector("fieldset.border-t") as HTMLFieldSetElement;
     expect(footer.disabled).toBe(true);
     for (const button of footer.querySelectorAll("button")) await click(button);
     expect(mutations).toBe(0);
@@ -181,8 +177,7 @@ for (const action of ["Save", "Bury", "Delete", "Unsuspend"]) {
           onBookmark: mutate,
           onBury: mutate,
           onDelete: mutate,
-          suspended:
-            action === "Unsuspend" ? new Date(Date.now() + 60_000) : undefined,
+          suspended: action === "Unsuspend" ? new Date(Date.now() + 60_000) : undefined,
           onUnsuspend: mutate,
         }}
       />,
@@ -190,9 +185,9 @@ for (const action of ["Save", "Bury", "Delete", "Unsuspend"]) {
     try {
       const textarea = document.querySelector("textarea")!;
       await input(textarea, "Keep this unsaved question");
-      const button = [
-        ...document.querySelectorAll("fieldset.border-t button"),
-      ].find((element) => element.textContent === action) as HTMLButtonElement;
+      const button = [...document.querySelectorAll("fieldset.border-t button")].find(
+        (element) => element.textContent === action,
+      ) as HTMLButtonElement;
       await click(button);
       expect(confirms).toBe(1);
       expect(mutations).toBe(0);

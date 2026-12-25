@@ -1,9 +1,6 @@
 import { Button } from "@/components/ui/button";
 import type { Beat } from "@workbench/elements";
-import {
-  formatSeconds,
-  type DemoControls as DemoApi,
-} from "@workbench/elements/react";
+import { formatSeconds, type DemoControls as DemoApi } from "@workbench/elements/react";
 import { RefreshCcw } from "lucide-react";
 import { Choice } from "./Choice";
 
@@ -33,12 +30,7 @@ export function DemoControls({
   if (state.kind === "run") {
     const restart = demo.restartButtonProps(restartLabel);
     return (
-      <Button
-        variant="outline"
-        size="sm"
-        {...restart}
-        aria-label={`${restartLabel} ${label}`}
-      >
+      <Button variant="outline" size="sm" {...restart} aria-label={`${restartLabel} ${label}`}>
         <RefreshCcw aria-hidden="true" />
         {restartLabel}
       </Button>
@@ -49,13 +41,7 @@ export function DemoControls({
   const span = state.end - state.start || 1;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button
-        variant="outline"
-        size="icon"
-        className="size-8"
-        title={play["aria-label"]}
-        {...play}
-      >
+      <Button variant="outline" size="icon" className="size-8" title={play["aria-label"]} {...play}>
         {play["data-action"] === "pause" ? (
           <PauseIcon />
         ) : play["data-action"] === "replay" ? (

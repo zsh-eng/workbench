@@ -1,10 +1,5 @@
 import FlashcardContent from "@/components/flashcard-content";
-import {
-  Carousel,
-  CarouselApi,
-  CarouselContent,
-  CarouselItem,
-} from "@/components/ui/carousel";
+import { Carousel, CarouselApi, CarouselContent, CarouselItem } from "@/components/ui/carousel";
 import { CardWithMetadata } from "@/lib/types";
 import { cn, isEventTargetInput } from "@/lib/utils";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
@@ -32,10 +27,7 @@ function Sides({ api, current }: { api: CarouselApi; current: number }) {
           aria-pressed={current === i + 1}
           className="relative h-9 w-24 rounded-full text-sm font-medium text-muted-foreground aria-pressed:text-foreground active:scale-95 motion-safe:transition"
           onClick={() =>
-            api?.scrollTo(
-              i,
-              window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-            )
+            api?.scrollTo(i, window.matchMedia("(prefers-reduced-motion: reduce)").matches)
           }
         >
           {label}
@@ -46,16 +38,17 @@ function Sides({ api, current }: { api: CarouselApi; current: number }) {
 }
 
 // Review carousel for mobile view of reviewing flashcards
-export default function MobileReviewCarousel({
-  card,
-}: {
-  card: CardWithMetadata;
-}) {
+export default function MobileReviewCarousel({ card }: { card: CardWithMetadata }) {
   const [api, setApi] = useState<CarouselApi>();
-  const subscribe = useCallback((notify: () => void) => {
-    api?.on("select", notify);
-    return () => {api?.off("select", notify);};
-  }, [api]);
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      api?.on("select", notify);
+      return () => {
+        api?.off("select", notify);
+      };
+    },
+    [api],
+  );
   const current = useSyncExternalStore(subscribe, () => (api?.selectedScrollSnap() ?? 0) + 1);
 
   useEffect(

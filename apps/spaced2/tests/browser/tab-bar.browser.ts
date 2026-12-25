@@ -11,14 +11,7 @@ let browser: Browser;
 
 beforeAll(async () => {
   server = Bun.spawn(
-    [
-      "./node_modules/.bin/vp", "dev",
-      "--host",
-      "127.0.0.1",
-      "--port",
-      `${port}`,
-      "--strictPort",
-    ],
+    ["./node_modules/.bin/vp", "dev", "--host", "127.0.0.1", "--port", `${port}`, "--strictPort"],
     { cwd: `${import.meta.dir}/../..`, stdout: "ignore", stderr: "inherit" },
   );
   for (let tries = 0; ; tries++) {
@@ -47,9 +40,7 @@ async function phone(): Promise<Page> {
     isMobile: true,
     hasTouch: true,
   });
-  await context.route("**/api/**", (route) =>
-    route.fulfill({ status: 401, json: {} }),
-  );
+  await context.route("**/api/**", (route) => route.fulfill({ status: 401, json: {} }));
   const page = await context.newPage();
   const cdp = await context.newCDPSession(page);
   const side = { top: 0, left: 0, right: 0, bottom: 34 };
@@ -74,10 +65,7 @@ function coveredTabs(page: Page) {
   return page.locator('nav[aria-label="Main"]').evaluate((nav) =>
     [...nav.querySelectorAll("a")].flatMap((tab) => {
       const box = tab.getBoundingClientRect();
-      const top = document.elementFromPoint(
-        box.x + box.width / 2,
-        box.y + box.height / 2,
-      );
+      const top = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       return tab.contains(top) ? [] : [tab.getAttribute("aria-label")];
     }),
   );
@@ -90,10 +78,8 @@ test("Stats reads daily rows on reopen and follows a live undo without scanning 
     const { id, total } = await page.evaluate(async () => {
       const { rawDb } = await import("/src/lib/db/persistence.ts");
       const { toStoredOperation } = await import("/src/lib/sync/records.ts");
-      const { reviewLogToReviewLogOperation } =
-        await import("/src/lib/review/review.ts");
-      const { sampleReviewLogs } =
-        await import("/src/elements/stats-fixture.ts");
+      const { reviewLogToReviewLogOperation } = await import("/src/lib/review/review.ts");
+      const { sampleReviewLogs } = await import("/src/elements/stats-fixture.ts");
       const logs = sampleReviewLogs(730).map((log) =>
         reviewLogToReviewLogOperation(log, crypto.randomUUID(), log.duration),
       );
@@ -104,10 +90,7 @@ test("Stats reads daily rows on reopen and follows a live undo without scanning 
       const original = IDBObjectStore.prototype.getAll;
       IDBObjectStore.prototype.getAll = function (...args) {
         const request = original.apply(this, args);
-        if (
-          this.name === "reviewStats" ||
-          this.name === "reviewLogOperations"
-        ) {
+        if (this.name === "reviewStats" || this.name === "reviewLogOperations") {
           const start = performance.now();
           request.addEventListener("success", () =>
             performance.measure(this.name, {
@@ -129,23 +112,15 @@ test("Stats reads daily rows on reopen and follows a live undo without scanning 
       page.evaluate(() =>
         performance
           .getEntriesByType("measure")
-          .filter((entry) =>
-            ["reviewLogOperations", "reviewStats"].includes(entry.name),
-          )
-          .map((entry) => [
-            entry.name,
-            (entry as PerformanceMeasure).detail,
-            entry.duration,
-          ]),
+          .filter((entry) => ["reviewLogOperations", "reviewStats"].includes(entry.name))
+          .map((entry) => [entry.name, (entry as PerformanceMeasure).detail, entry.duration]),
       );
     await page.goto(origin + "/stats");
     await shown(total);
     const cold = await reads();
-    expect(
-      cold.some(
-        ([name, count]) => name === "reviewLogOperations" && count === total,
-      ),
-    ).toBe(true);
+    expect(cold.some(([name, count]) => name === "reviewLogOperations" && count === total)).toBe(
+      true,
+    );
     await page.reload();
     await shown(total);
     await page.evaluate(async (reviewLogId) => {
@@ -161,13 +136,8 @@ test("Stats reads daily rows on reopen and follows a live undo without scanning 
     }, id);
     await shown(total - 1);
     const warm = await reads();
-    console.info(
-      "Stats getAll [store, rows, ms]",
-      JSON.stringify({ cold, warm }),
-    );
-    expect(
-      warm.some(([name, count]) => name === "reviewStats" && count < total),
-    ).toBe(true);
+    console.info("Stats getAll [store, rows, ms]", JSON.stringify({ cold, warm }));
+    expect(warm.some(([name, count]) => name === "reviewStats" && count < total)).toBe(true);
     expect(warm.some(([name]) => name === "reviewLogOperations")).toBe(false);
   } finally {
     await page.context().close();
@@ -180,23 +150,18 @@ test("stats content scrolls under the tab bar, never over it, and clears it at t
   await page.evaluate(async () => {
     const { rawDb } = await import("/src/lib/db/persistence.ts");
     const { toStoredOperation } = await import("/src/lib/sync/records.ts");
-    const { reviewLogToReviewLogOperation } =
-      await import("/src/lib/review/review.ts");
+    const { reviewLogToReviewLogOperation } = await import("/src/lib/review/review.ts");
     const { sampleReviewLogs } = await import("/src/elements/stats-fixture.ts");
     await rawDb.reviewLogOperations.bulkPut(
       sampleReviewLogs(90).map((log) =>
-        toStoredOperation(
-          reviewLogToReviewLogOperation(log, crypto.randomUUID(), log.duration),
-        ),
+        toStoredOperation(reviewLogToReviewLogOperation(log, crypto.randomUUID(), log.duration)),
       ),
     );
   });
   await page.goto(`${origin}/stats`);
   await page.getByText("Review Activity", { exact: true }).waitFor();
 
-  const end = await page.evaluate(
-    () => document.documentElement.scrollHeight - innerHeight,
-  );
+  const end = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
   expect(end).toBeGreaterThan(0);
   for (let y = 0; y <= end + 100; y += 100) {
     await page.evaluate((top) => window.scrollTo(0, top), y);
@@ -204,9 +169,7 @@ test("stats content scrolls under the tab bar, never over it, and clears it at t
   }
 
   // Scrolled to the end, the last card ends above the bar.
-  const bar = (await page
-    .getByRole("navigation", { name: "Main" })
-    .boundingBox())!;
+  const bar = (await page.getByRole("navigation", { name: "Main" }).boundingBox())!;
   const contentEnd = await page
     .locator("main > *")
     .last()
@@ -250,9 +213,7 @@ test("Images keeps existing thumbnails as new downloads arrive and never flashes
     await download(page, 2);
     await page.getByAltText("Sample 2").waitFor();
     expect(await first.getAttribute("src")).toBe(url);
-    expect(
-      await page.locator("html").getAttribute("data-empty-shown"),
-    ).toBeNull();
+    expect(await page.locator("html").getAttribute("data-empty-shown")).toBeNull();
     await first.tap();
     const viewer = page.getByRole("dialog");
     await viewer.waitFor({ timeout: 3000 });
@@ -274,9 +235,7 @@ test("study week supports taps, scrubbing, keyboard dismissal and week navigatio
   const page = await phone();
   try {
     await page.goto(origin + "/debug/elements/frame/stats");
-    const bars = page
-      .getByRole("group", { name: "Reviews by day" })
-      .getByRole("button");
+    const bars = page.getByRole("group", { name: "Reviews by day" }).getByRole("button");
     await bars.last().tap();
     expect(await bars.last().getAttribute("aria-pressed")).toBe("true");
     await page.getByText("Today", { exact: true }).waitFor();
@@ -304,11 +263,9 @@ test("study week supports taps, scrubbing, keyboard dismissal and week navigatio
     expect(await bars.last().getAttribute("aria-label")).not.toBe(last);
     await page.getByRole("button", { name: "Next week" }).tap();
     expect(await bars.last().getAttribute("aria-label")).toBe(last);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
   } finally {
     await page.context().close();
   }

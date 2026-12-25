@@ -47,14 +47,9 @@ afterEach(async () => {
   for (const view of views.splice(0)) await view.unmount();
   setSystemTime();
   if (intersectionObserverDescriptor)
-    Object.defineProperty(
-      globalThis,
-      "IntersectionObserver",
-      intersectionObserverDescriptor,
-    );
+    Object.defineProperty(globalThis, "IntersectionObserver", intersectionObserverDescriptor);
   else Reflect.deleteProperty(globalThis, "IntersectionObserver");
-  for (const existing of MemoryDB.getCards())
-    MemoryDB.putCard({ ...existing, deleted: true });
+  for (const existing of MemoryDB.getCards()) MemoryDB.putCard({ ...existing, deleted: true });
   while (MemoryDB.popUndoGrade()) {
     /* empty the test undo stack */
   }
@@ -77,16 +72,12 @@ test("Undo restores all changed siblings and its inverse survives storage and JS
   for (const item of [current, ...siblings]) MemoryDB.putCard(item);
   await gradeCardOperation(current, Rating.Good, 100);
   for (const sibling of siblings) {
-    expect(
-      MemoryDB.getCardById(sibling.id)?.suspended!.getTime(),
-    ).toBeGreaterThan(Date.now());
+    expect(MemoryDB.getCardById(sibling.id)?.suspended!.getTime()).toBeGreaterThan(Date.now());
   }
   expect(await undoGradeCard()).toEqual({ applied: true });
   expect(MemoryDB.getCardById(siblings[0].id)?.suspended).toEqual(new Date(0));
   expect(MemoryDB.getCardById(siblings[1].id)?.suspended).toEqual(expired);
-  expect(
-    processReviewLogOperations(await db.reviewLogOperations.toArray()),
-  ).toHaveLength(0);
+  expect(processReviewLogOperations(await db.reviewLogOperations.toArray())).toHaveLength(0);
   const persisted = await db.operations.toArray();
   const pending = (await db._sync_outbox.toArray()).map((row) =>
     operationSchema.parse(JSON.parse(row.value)),
@@ -96,13 +87,9 @@ test("Undo restores all changed siblings and its inverse survives storage and JS
   for (const operations of [persisted, pending]) {
     for (const item of [current, ...siblings]) MemoryDB.putCard(item);
     for (const operation of operations) {
-      handleClientOperation(
-        operationSchema.parse(JSON.parse(JSON.stringify(operation))),
-      );
+      handleClientOperation(operationSchema.parse(JSON.parse(JSON.stringify(operation))));
     }
-    expect(MemoryDB.getCardById(siblings[0].id)?.suspended).toEqual(
-      new Date(0),
-    );
+    expect(MemoryDB.getCardById(siblings[0].id)?.suspended).toEqual(new Date(0));
     expect(MemoryDB.getCardById(siblings[1].id)?.suspended).toEqual(expired);
     expect(MemoryDB.getCardById(current.id)?.reps).toBe(current.reps);
   }
@@ -118,35 +105,25 @@ test("Undo preserves existing long suspensions and subsequent sibling changes", 
   };
   const later = { ...card(), noteId: current.noteId };
   const edited = { ...card(), noteId: current.noteId };
-  for (const item of [current, permanent, later, edited])
-    MemoryDB.putCard(item);
+  for (const item of [current, permanent, later, edited]) MemoryDB.putCard(item);
   await gradeCardOperation(current, Rating.Good);
   const autoSuspension = MemoryDB.getCardById(later.id)!.suspended!;
   // A manual change to the same value in the same millisecond is still newer.
   await updateSuspendedClientSide(later.id, autoSuspension);
-  const laterRevision = MemoryDB.getCardById(
-    later.id,
-  )!.cardSuspendedLastModified;
+  const laterRevision = MemoryDB.getCardById(later.id)!.cardSuspendedLastModified;
   MemoryDB.putCard({
     ...MemoryDB.getCardById(edited.id)!,
     front: "Edited later",
   });
   await undoGradeCard();
-  expect(MemoryDB.getCardById(permanent.id)?.suspended).toEqual(
-    permanent.suspended,
-  );
+  expect(MemoryDB.getCardById(permanent.id)?.suspended).toEqual(permanent.suspended);
   expect(MemoryDB.getCardById(later.id)?.suspended).toEqual(autoSuspension);
-  expect(MemoryDB.getCardById(later.id)?.cardSuspendedLastModified).toBe(
-    laterRevision,
-  );
+  expect(MemoryDB.getCardById(later.id)?.cardSuspendedLastModified).toBe(laterRevision);
   expect(MemoryDB.getCardById(edited.id)?.front).toBe("Edited later");
   expect(MemoryDB.getCardById(edited.id)?.suspended).toEqual(new Date(0));
   const restores = (await db._sync_outbox.toArray())
     .map((row) => operationSchema.parse(JSON.parse(row.value)))
-    .filter(
-      (op) =>
-        op.type === "cardSuspended" && op.payload.suspended.getTime() === 0,
-    );
+    .filter((op) => op.type === "cardSuspended" && op.payload.suspended.getTime() === 0);
   expect(restores).toHaveLength(1);
 });
 
@@ -179,17 +156,14 @@ for (const width of [599, 599.5, 600, 601]) {
         </MemoryRouter>,
       );
       await act(async () => {});
-      expect(
-        view.container.querySelector('[aria-roledescription="carousel"]') !==
-          null,
-      ).toBe(width < 600);
-      expect(
-        view.container.querySelector('button[aria-label="Hard"]') !== null,
-      ).toBe(width < 600);
+      expect(view.container.querySelector('[aria-roledescription="carousel"]') !== null).toBe(
+        width < 600,
+      );
+      expect(view.container.querySelector('button[aria-label="Hard"]') !== null).toBe(width < 600);
       // Only one content surface is mounted, so both mobile and desktop cannot show.
-      expect(
-        view.container.querySelectorAll('[aria-roledescription="carousel"]'),
-      ).toHaveLength(width < 600 ? 1 : 0);
+      expect(view.container.querySelectorAll('[aria-roledescription="carousel"]')).toHaveLength(
+        width < 600 ? 1 : 0,
+      );
     } finally {
       window.matchMedia = originalMatchMedia;
     }

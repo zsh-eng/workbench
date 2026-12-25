@@ -10,10 +10,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import {
-  logoutAndClearLocalData,
-  needsLocalAccountCleanup,
-} from "@/lib/auth/privacy";
+import { logoutAndClearLocalData, needsLocalAccountCleanup } from "@/lib/auth/privacy";
 import { syncProfile } from "@/lib/api";
 import { spacedSync } from "@/lib/sync/engine";
 import { cn } from "@/lib/utils";
@@ -24,10 +21,7 @@ import { toast } from "sonner";
 
 /** Signing out needs the server, so the button is disabled offline, never hidden. */
 export function LogoutButton() {
-  const online = useSyncStatus(
-    spacedSync,
-    (status) => status.connection !== "offline",
-  );
+  const online = useSyncStatus(spacedSync, (status) => status.connection !== "offline");
   const [retryCleanup, setRetryCleanup] = useState(needsLocalAccountCleanup);
   const disabled = !online && !retryCleanup;
   const handleLogout = async () => {
@@ -61,9 +55,7 @@ export function LogoutButton() {
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {retryCleanup
-              ? "Clear local account data?"
-              : "Sign out of your account?"}
+            {retryCleanup ? "Clear local account data?" : "Sign out of your account?"}
           </AlertDialogTitle>
           <AlertDialogDescription>
             {syncProfile

@@ -2,10 +2,7 @@ import FlashcardTable from "@/components/cards-table";
 import { ConnectionNotice } from "@/components/profile/connection-notice";
 import EmptyReviewUi from "@/components/review/empty";
 import EmptyStats from "@/components/stats/empty";
-import {
-  UpdatePillButton,
-  type UpdatePillPhase,
-} from "@/components/update-pill";
+import { UpdatePillButton, type UpdatePillPhase } from "@/components/update-pill";
 import EmptyImages from "@/lib/images/empty";
 import { ElementsSection } from "./ElementsLayout";
 import { FrameSpecimen } from "./FrameSpecimen";
@@ -64,9 +61,7 @@ function EmptyStates() {
       states={EMPTY_STATES}
       selection={selection}
     >
-      {selection.state === "done" && (
-        <EmptyReviewUi noCardsCreatedYet={false} />
-      )}
+      {selection.state === "done" && <EmptyReviewUi noCardsCreatedYet={false} />}
       {selection.state === "new" && <EmptyReviewUi noCardsCreatedYet />}
       {selection.state === "stats" && <EmptyStats />}
       {selection.state === "images" && (

@@ -13,10 +13,7 @@ export default function ImagesRoute() {
   const images = useLiveQuery(() => listUsableCachedImages(), []);
   const cachedImages = images ?? [];
   const totalImages = cachedImages.length;
-  const totalImageSize = cachedImages.reduce(
-    (acc, image) => acc + image.size,
-    0,
-  );
+  const totalImageSize = cachedImages.reduce((acc, image) => acc + image.size, 0);
   const sizeInMB = (totalImageSize / 1024 / 1024).toFixed(2);
 
   const [search, setSearch] = useState("");
@@ -28,17 +25,10 @@ export default function ImagesRoute() {
 
   return (
     <div className="flex flex-col items-center h-full col-start-1 col-end-13 xl:col-start-3 xl:col-end-11 md:px-24 pb-6">
-      <SelectedImageDialog
-        image={selectedImage}
-        onExit={() => setSelectedImage(null)}
-      />
+      <SelectedImageDialog image={selectedImage} onExit={() => setSelectedImage(null)} />
 
       <ReturnToTop />
-      <SearchBar
-        search={search}
-        setSearch={setSearch}
-        placeholder="Search images..."
-      />
+      <SearchBar search={search} setSearch={setSearch} placeholder="Search images..." />
 
       <div className="w-full max-w-sm xl:max-w-xl animate-fade-in">
         <DownloadAllImages />

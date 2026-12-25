@@ -1,10 +1,4 @@
-import type {
-  DBCore,
-  DBCoreTable,
-  DBCoreMutateRequest,
-  DBCoreMutateResponse,
-  Dexie,
-} from "dexie";
+import type { DBCore, DBCoreTable, DBCoreMutateRequest, DBCoreMutateResponse, Dexie } from "dexie";
 import type { StoredOperation } from "../sync/records";
 import type { ReviewLogOperation } from "../sync/schema";
 import { studyDayKey } from "../study-day";
@@ -12,10 +6,7 @@ import type { SpacedDatabase } from "./persistence";
 
 const states = () => ({ new: 0, learning: 0, review: 0, relearning: 0 });
 const ratings = () => ({ manual: 0, again: 0, hard: 0, good: 0, easy: 0 });
-type Review = Pick<
-  ReviewLogOperation["payload"],
-  "review" | "state" | "grade" | "duration"
->;
+type Review = Pick<ReviewLogOperation["payload"], "review" | "state" | "grade" | "duration">;
 
 function emptyDay(date: string) {
   return {
@@ -29,9 +20,7 @@ function emptyDay(date: string) {
 }
 export type ReviewDay = ReturnType<typeof emptyDay>;
 const marker = "!zone";
-export type StatsRow =
-  | ReviewDay
-  | { date: typeof marker; zone: string; sourceCount: number };
+export type StatsRow = ReviewDay | { date: typeof marker; zone: string; sourceCount: number };
 export const studyZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 function adjust(days: Map<string, ReviewDay>, log: Review, delta: 1 | -1) {
@@ -57,19 +46,11 @@ export function summarizeReviews(logs: Iterable<Review>): ReviewDay[] {
 function* visible(rows: readonly (StoredOperation | undefined)[]) {
   const deleted = new Set<string>();
   for (const row of rows) {
-    if (
-      row?.type === "reviewLogDeleted" &&
-      !row.isDeleted &&
-      row.payload.deleted
-    )
+    if (row?.type === "reviewLogDeleted" && !row.isDeleted && row.payload.deleted)
       deleted.add(row.payload.reviewLogId);
   }
   for (const row of rows) {
-    if (
-      row?.type === "reviewLog" &&
-      !row.isDeleted &&
-      !deleted.has(row.payload.id)
-    )
+    if (row?.type === "reviewLog" && !row.isDeleted && !deleted.has(row.payload.id))
       yield row.payload;
   }
 }
@@ -77,11 +58,7 @@ function* visible(rows: readonly (StoredOperation | undefined)[]) {
 // A tab still running v1 can append a grade or undo after the upgrade.
 // Check the count inside the same snapshot as the days. A v2 write advances
 // the expected count only for its own inserts, so it cannot mask a v1 insert.
-async function current(
-  db: SpacedDatabase,
-  header: StatsRow | undefined,
-  zone: string,
-) {
+async function current(db: SpacedDatabase, header: StatsRow | undefined, zone: string) {
   return (
     header &&
     "zone" in header &&
@@ -91,36 +68,21 @@ async function current(
 }
 
 export function readReviewDays(db: SpacedDatabase, zone: string) {
-  return db.transaction(
-    "r",
-    db.reviewStats,
-    db.reviewLogOperations,
-    async () => {
-      const rows = await db.reviewStats.toArray();
-      if (!(await current(db, rows[0], zone))) return null;
-      return rows.filter(
-        (row): row is ReviewDay => "total" in row && row.total > 0,
-      );
-    },
-  );
+  return db.transaction("r", db.reviewStats, db.reviewLogOperations, async () => {
+    const rows = await db.reviewStats.toArray();
+    if (!(await current(db, rows[0], zone))) return null;
+    return rows.filter((row): row is ReviewDay => "total" in row && row.total > 0);
+  });
 }
 
 export function rebuildReviewDays(db: SpacedDatabase, zone: string) {
-  return db.transaction(
-    "rw",
-    db.reviewLogOperations,
-    db.reviewStats,
-    async () => {
-      if (await current(db, await db.reviewStats.get(marker), zone)) return;
-      const source = await db.reviewLogOperations.toArray();
-      const days = summarizeReviews(visible(source));
-      await db.reviewStats.clear();
-      await db.reviewStats.bulkPut([
-        { date: marker, zone, sourceCount: source.length },
-        ...days,
-      ]);
-    },
-  );
+  return db.transaction("rw", db.reviewLogOperations, db.reviewStats, async () => {
+    if (await current(db, await db.reviewStats.get(marker), zone)) return;
+    const source = await db.reviewLogOperations.toArray();
+    const days = summarizeReviews(visible(source));
+    await db.reviewStats.clear();
+    await db.reviewStats.bulkPut([{ date: marker, zone, sourceCount: source.length }, ...days]);
+  });
 }
 
 function checkWrite(result: DBCoreMutateResponse) {
@@ -134,19 +96,14 @@ function reviewKeys(rows: readonly StoredOperation[]) {
   for (const row of rows) {
     if (row.type !== "reviewLog" && row.type !== "reviewLogDeleted")
       throw new Error("Unexpected review operation");
-    const id =
-      row.type === "reviewLog" ? row.payload.id : row.payload.reviewLogId;
+    const id = row.type === "reviewLog" ? row.payload.id : row.payload.reviewLogId;
     keys.add(JSON.stringify(["reviewLog", id]));
     keys.add(JSON.stringify(["reviewLogDeleted", id]));
   }
   return [...keys];
 }
 
-async function updateStats(
-  source: DBCoreTable,
-  stats: DBCoreTable,
-  req: DBCoreMutateRequest,
-) {
+async function updateStats(source: DBCoreTable, stats: DBCoreTable, req: DBCoreMutateRequest) {
   const { trans } = req;
   const header = await stats.get({ trans, key: marker });
   if (!header) return source.mutate(req);
@@ -174,9 +131,7 @@ async function updateStats(
     });
     const removed = [...visible(before)];
     const added = [...visible([...after.values()])];
-    const dates = new Set(
-      [...removed, ...added].map((log) => studyDayKey(log.review)),
-    );
+    const dates = new Set([...removed, ...added].map((log) => studyDayKey(log.review)));
     const inserted = after.size - before.filter(Boolean).length;
     const changes: StatsRow[] = inserted
       ? [{ ...header, sourceCount: header.sourceCount + inserted }]
@@ -192,8 +147,7 @@ async function updateStats(
       for (const log of added) adjust(days, log, 1);
       changes.push(...days.values());
     }
-    if (changes.length)
-      checkWrite(await stats.mutate({ type: "put", trans, values: changes }));
+    if (changes.length) checkWrite(await stats.mutate({ type: "put", trans, values: changes }));
     return result;
   } catch (error) {
     trans.abort();

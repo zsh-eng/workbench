@@ -23,11 +23,7 @@ export default function DecksRoute() {
       )}
     >
       <ReturnToTop />
-      <SearchBar
-        search={search}
-        setSearch={setSearch}
-        placeholder="Search decks..."
-      />
+      <SearchBar search={search} setSearch={setSearch} placeholder="Search decks..." />
       <section
         className={cn(
           "col-span-12 flex flex-wrap gap-x-4 gap-y-4 justify-center items-start min-[900px]:px-24 xl:px-0",

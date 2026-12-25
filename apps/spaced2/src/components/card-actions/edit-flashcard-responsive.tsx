@@ -3,10 +3,7 @@ import EditFlashcardDrawer from "@/components/card-actions/edit-flashcard-drawer
 import { useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import {
-  cardContentFormSchema,
-  CardContentFormValues,
-} from "@/lib/form-schema";
+import { cardContentFormSchema, CardContentFormValues } from "@/lib/form-schema";
 import { CardWithMetadata } from "@/lib/types";
 import { useCompactWindow } from "@/components/hooks/use-compact-window";
 
@@ -27,12 +24,8 @@ type EditFlashcardResponsiveProps = {
   actions?: EditFlashcardActions;
 };
 
-export default function EditFlashcardResponsive(
-  props: EditFlashcardResponsiveProps,
-) {
-  return props.open ? (
-    <EditFlashcardSession key={props.card.id} {...props} />
-  ) : null;
+export default function EditFlashcardResponsive(props: EditFlashcardResponsiveProps) {
+  return props.open ? <EditFlashcardSession key={props.card.id} {...props} /> : null;
 }
 
 function EditFlashcardSession({

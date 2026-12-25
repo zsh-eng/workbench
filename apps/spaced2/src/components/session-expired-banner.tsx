@@ -13,17 +13,11 @@ type SessionExpiredBackdropProps = {
   onAction: () => void;
 };
 
-export function SessionExpiredBackdrop({
-  onClose,
-  onAction,
-}: SessionExpiredBackdropProps) {
+export function SessionExpiredBackdrop({ onClose, onAction }: SessionExpiredBackdropProps) {
   return createPortal(
     // An overlay: it covers the whole screen, the tab bar included.
     <div className="fixed inset-0 z-overlay">
-      <div
-        className="absolute inset-0 backdrop-blur-xs bg-muted/20"
-        onClick={onClose}
-      />
+      <div className="absolute inset-0 backdrop-blur-xs bg-muted/20" onClick={onClose} />
       <div
         className={cn(
           "absolute top-auto bottom-1/2 right-1/2 translate-x-1/2 bg-background rounded-xl w-80 py-4 pl-5 pr-5 shadow-sm flex gap-2 items-center justify-start",
@@ -36,8 +30,7 @@ export function SessionExpiredBackdrop({
         />
 
         <h1 className="text-xs">
-          Your session has expired. Please sign in again to continue syncing
-          your data.
+          Your session has expired. Please sign in again to continue syncing your data.
         </h1>
         <button
           className="text-xs font-semibold px-3 py-2 bg-primary text-primary-foreground rounded-md cursor-pointer active:scale-95 transition-all w-28"
@@ -57,10 +50,7 @@ export function SessionExpiredBackdrop({
  * shows at the next answer; being offline never shows it.
  */
 export default function SessionExpiredBanner() {
-  const hasSessionExpired = useSyncStatus(
-    spacedSync,
-    (status) => status.auth.status === "expired",
-  );
+  const hasSessionExpired = useSyncStatus(spacedSync, (status) => status.auth.status === "expired");
   const [showBackdrop, setShowBackdrop] = useState(true);
   const [showLoginDialog, setShowLoginDialog] = useState(false);
 
@@ -88,14 +78,11 @@ export default function SessionExpiredBanner() {
                 setShowLoginDialog(false);
                 // TODO: handle user possibly logging back with a different account
                 // we should account for that an display a window helping the user deconflict this
-                toast.promise(
-                  SyncEngine.syncFromServer() || Promise.resolve(),
-                  {
-                    loading: "Syncing...",
-                    success: "Synced!",
-                    error: "Error syncing",
-                  },
-                );
+                toast.promise(SyncEngine.syncFromServer() || Promise.resolve(), {
+                  loading: "Syncing...",
+                  success: "Synced!",
+                  error: "Error syncing",
+                });
               }}
             />
           </DialogContent>

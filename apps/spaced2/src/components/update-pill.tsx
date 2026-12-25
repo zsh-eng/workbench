@@ -1,9 +1,4 @@
-import {
-  applyUpdate,
-  atUpdateMoment,
-  startAppUpdate,
-  useAppUpdate,
-} from "@/lib/app-update";
+import { applyUpdate, atUpdateMoment, startAppUpdate, useAppUpdate } from "@/lib/app-update";
 import { ALL_IMAGES_JOB, imagesActivity } from "@/lib/images/images-activity";
 import { reviewSession } from "@/lib/review/session";
 import { cn } from "@/lib/utils";
@@ -23,8 +18,7 @@ export function UpdateHost() {
 
   useEffect(() => {
     const update = startAppUpdate();
-    if (update?.getSnapshot().justUpdated)
-      toast.success("Updated", { id: "app-updated" });
+    if (update?.getSnapshot().justUpdated) toast.success("Updated", { id: "app-updated" });
   }, []);
 
   useEffect(() => {
@@ -83,10 +77,7 @@ export function UpdatePillButton({
       )}
     >
       {phase === "ready" ? (
-        <span
-          aria-hidden="true"
-          className="mx-1 size-2 rounded-full bg-primary"
-        />
+        <span aria-hidden="true" className="mx-1 size-2 rounded-full bg-primary" />
       ) : (
         <Loader2 aria-hidden="true" className="size-4 animate-spin" />
       )}
@@ -114,11 +105,7 @@ export default function UpdatePill() {
     images.state !== "failed" &&
     images.state !== "cancelled";
   const phase: UpdatePillPhase | null =
-    update.status === "applying"
-      ? "restarting"
-      : update.status === "ready"
-        ? "ready"
-        : null;
+    update.status === "applying" ? "restarting" : update.status === "ready" ? "ready" : null;
   if (!phase || reviewing || imagesPill) return null;
   return (
     <UpdatePillButton

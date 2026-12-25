@@ -44,8 +44,7 @@ function relay() {
         results: changes.map((change) => {
           const current = records.get(change.key);
           const candidate = { ...change, deviceId: device, serverSeq: seq + 1 };
-          const accepted =
-            !current || compareSyncVersions(candidate, current) > 0;
+          const accepted = !current || compareSyncVersions(candidate, current) > 0;
           if (accepted) {
             seq++;
             records.set(change.key, candidate);
@@ -131,9 +130,7 @@ test("two clients converge on remove and re-add using HLC, independent of old CL
       isDeleted: false,
       payload: { present: true },
     });
-    expect(await a.db.operations.toArray()).toEqual(
-      await b.db.operations.toArray(),
-    );
+    expect(await a.db.operations.toArray()).toEqual(await b.db.operations.toArray());
     expect(await a.db._sync_outbox.count()).toBe(0);
     await b.put(membership(false));
     await b.sync.sync();
@@ -179,9 +176,7 @@ test("interrupted paged bootstrap resumes without echo writes; independent card 
     fail = false;
     await b.sync.sync();
     expect(b.store.read()?.bootstrapped).toBe(true);
-    expect(await b.db.operations.toArray()).toEqual(
-      await a.db.operations.toArray(),
-    );
+    expect(await b.db.operations.toArray()).toEqual(await a.db.operations.toArray());
     await b.put({
       type: "cardContent",
       payload: { cardId: "card", front: "edited", back: "back" },
@@ -190,8 +185,7 @@ test("interrupted paged bootstrap resumes without echo writes; independent card 
     await b.sync.sync();
     await a.sync.sync();
     expect(
-      (await a.db.operations.toArray()).find((r) => r.type === "cardContent")
-        ?.payload,
+      (await a.db.operations.toArray()).find((r) => r.type === "cardContent")?.payload,
     ).toMatchObject({ front: "edited" });
   } finally {
     await a.close();
@@ -239,9 +233,7 @@ test("FSRS-6 uses explicit learning steps and produces finite schedules without 
   expect(good.nextCard.learning_steps).toBe(1);
   for (const rating of [Rating.Again, Rating.Hard, Rating.Good, Rating.Easy] as const) {
     const next = gradeCard(card, rating, now).nextCard;
-    expect(
-      Number.isFinite(next.stability) && Number.isFinite(next.due.getTime()),
-    ).toBe(true);
+    expect(Number.isFinite(next.stability) && Number.isFinite(next.due.getTime())).toBe(true);
   }
   expect(card).toEqual(before);
 });

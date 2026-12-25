@@ -11,6 +11,5 @@ export function broadcastRecordsCleared() {
   channel?.postMessage("cleared");
 }
 export function listenForRecordChanges(listener: (cleared: boolean) => void) {
-  if (channel)
-    channel.onmessage = (event) => listener(event.data === "cleared");
+  if (channel) channel.onmessage = (event) => listener(event.data === "cleared");
 }

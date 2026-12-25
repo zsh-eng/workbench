@@ -8,10 +8,7 @@ type SelectedImageDialogProps = {
   onExit: () => void;
 };
 
-export default function SelectedImageDialog({
-  image,
-  onExit,
-}: SelectedImageDialogProps) {
+export default function SelectedImageDialog({ image, onExit }: SelectedImageDialogProps) {
   const imageBlob = useLiveQuery(
     () => (image?.url ? imagePersistedDb.imageBlobs.get(image.url) : undefined),
     [image?.url],

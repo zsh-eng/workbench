@@ -5,21 +5,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "./ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "./ui/dialog";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "./ui/form";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "./ui/form";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { toast } from "sonner";
@@ -83,10 +70,7 @@ export default function CreateDeckForm({
             }}
             className="space-y-4"
           >
-            <fieldset
-              disabled={form.formState.isSubmitting}
-              className="space-y-4"
-            >
+            <fieldset disabled={form.formState.isSubmitting} className="space-y-4">
               <FormField
                 control={form.control}
                 name="name"
@@ -94,11 +78,7 @@ export default function CreateDeckForm({
                   <FormItem>
                     <FormLabel>Name*</FormLabel>
                     <FormControl>
-                      <Input
-                        placeholder="Enter deck name"
-                        className="text-sm"
-                        {...field}
-                      />
+                      <Input placeholder="Enter deck name" className="text-sm" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

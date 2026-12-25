@@ -39,11 +39,7 @@
   --ba-island-text: hsl(var(--background));
 }
 .dark {
-  --ba-island-surface: color-mix(
-    in oklab,
-    hsl(var(--muted)),
-    hsl(var(--foreground)) 12%
-  );
+  --ba-island-surface: color-mix(in oklab, hsl(var(--muted)), hsl(var(--foreground)) 12%);
   --ba-island-text: hsl(var(--foreground));
   --ba-island-edge: hsl(var(--foreground) / 0.16);
 }

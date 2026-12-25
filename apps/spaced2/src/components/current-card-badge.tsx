@@ -15,8 +15,7 @@ export default function CurrentCardBadge({ card }: { card: Card }) {
       variant="dot"
       className={cn("hidden sm:inline-flex", {
         "before:bg-blue-500": card?.state === State.New,
-        "before:bg-red-500":
-          card?.state === State.Relearning || card?.state === State.Learning,
+        "before:bg-red-500": card?.state === State.Relearning || card?.state === State.Learning,
         "before:bg-green-500": card?.state === State.Review,
       })}
     >

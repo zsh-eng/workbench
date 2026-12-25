@@ -26,8 +26,7 @@ import type { Operation } from "../src/lib/sync/schema";
 export const LAB_API = process.env.RESTORE_LAB_API ?? "https://localhost:5632";
 const API_UPSTREAM = process.env.LAB_API_UPSTREAM ?? "http://127.0.0.1:5631";
 /** An origin the server trusts; any of the lab's app origins. */
-const APP_ORIGIN =
-  process.env.RESTORE_LAB_APP_ORIGIN ?? "https://localhost:5633";
+const APP_ORIGIN = process.env.RESTORE_LAB_APP_ORIGIN ?? "https://localhost:5633";
 
 /**
  * A local test account per size, or another account of that size by
@@ -78,17 +77,14 @@ const WORDS = (
 export function labChanges(size: LabSize, now = Date.now()) {
   const profile = LAB_SIZES[size];
   const next = random(profile.cards);
-  const pick = <T>(items: readonly T[]) =>
-    items[Math.floor(next() * items.length)]!;
-  const text = (length: number) =>
-    Array.from({ length }, () => pick(WORDS)).join(" ");
+  const pick = <T>(items: readonly T[]) => items[Math.floor(next() * items.length)]!;
+  const text = (length: number) => Array.from({ length }, () => pick(WORDS)).join(" ");
   // UUID-shaped, as the app's identifiers are, and the same in every run.
   const id = (kind: string, index: number) => {
     const hex = (value: number, length: number) =>
       (value >>> 0).toString(16).padStart(length, "0").slice(-length);
     let hash = 2_166_136_261;
-    for (const char of `${size}:${kind}`)
-      hash = Math.imul(hash ^ char.charCodeAt(0), 16_777_619);
+    for (const char of `${size}:${kind}`) hash = Math.imul(hash ^ char.charCodeAt(0), 16_777_619);
     return `${hex(index, 8)}-${hex(hash, 4)}-4${hex(hash >>> 16, 3)}-8${hex(index >>> 12, 3)}-1ab${hex(hash, 9)}`;
   };
   // The migration happened three weeks ago; history goes back two years.
@@ -249,9 +245,7 @@ export function labChanges(size: LabSize, now = Date.now()) {
         // are suspended for longer.
         payload: {
           cardId: card.id,
-          suspended: new Date(
-            next() < 0.05 ? now + 30 * DAY : last(card) + DAY,
-          ),
+          suspended: new Date(next() < 0.05 ? now + 30 * DAY : last(card) + DAY),
         },
         timestamp: Math.round(last(card)),
       });
@@ -283,8 +277,7 @@ export function labChanges(size: LabSize, now = Date.now()) {
       });
   }
   const logs: { card: LabCard; at: number; index: number }[] = [];
-  for (const card of reviewed)
-    card.reviews.forEach((at, index) => logs.push({ card, at, index }));
+  for (const card of reviewed) card.reviews.forEach((at, index) => logs.push({ card, at, index }));
   for (const log of logs) add(reviewOp(log.card, log.at, log.index));
   for (const log of logs)
     if (next() < 0.006)
@@ -305,8 +298,7 @@ export function labChanges(size: LabSize, now = Date.now()) {
   ).sort((a, b) => a - b);
   const siblings = new Map<string, LabCard[]>();
   for (const card of cards)
-    if (card.note)
-      siblings.set(card.note, [...(siblings.get(card.note) ?? []), card]);
+    if (card.note) siblings.set(card.note, [...(siblings.get(card.note) ?? []), card]);
   for (const at of recent) {
     const card = pick(reviewed);
     card.reviews.push(at);
@@ -343,8 +335,7 @@ async function seed(size: LabSize, name?: string) {
       headers,
       body: JSON.stringify(account),
     });
-  if (!auth.ok)
-    throw new Error(`Sign-in failed: ${auth.status} ${await auth.text()}`);
+  if (!auth.ok) throw new Error(`Sign-in failed: ${auth.status} ${await auth.text()}`);
   const cookie = auth.headers
     .getSetCookie()
     .map((value) => value.split(";")[0])
@@ -384,10 +375,7 @@ async function seed(size: LabSize, name?: string) {
       },
       body: JSON.stringify({ changes: batch }),
     });
-    if (!response.ok)
-      throw new Error(
-        `Push failed: ${response.status} ${await response.text()}`,
-      );
+    if (!response.ok) throw new Error(`Push failed: ${response.status} ${await response.text()}`);
     batch = [];
     keys.clear();
     bytes = 0;
@@ -420,15 +408,12 @@ async function seed(size: LabSize, name?: string) {
       headers: { ...syncHeaders, "X-Device-ID": "restore-lab-seed" },
     })
   ).json();
-  console.log(
-    `Seeded ${account.email}: ${changes.length} changes, head ${final.head}.`,
-  );
+  console.log(`Seeded ${account.email}: ${changes.length} changes, head ${final.head}.`);
 }
 
 if (import.meta.main) {
   const [command, size, name] = process.argv.slice(2);
-  if (command === "seed" && size && size in LAB_SIZES)
-    await seed(size as LabSize, name);
+  if (command === "seed" && size && size in LAB_SIZES) await seed(size as LabSize, name);
   else {
     console.error("usage: restore-lab.ts seed small|medium|large [name]");
     process.exit(64);

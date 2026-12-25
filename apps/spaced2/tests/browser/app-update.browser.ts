@@ -1,10 +1,7 @@
 // The app update waits for a safe moment, on the production service worker.
 // Run after `bun run build`: `bun run test:update`. The test serves a copy of
 // dist/ and publishes new versions into it, so the worker finds a real update.
-import {
-  precacheKey,
-  type PrecacheEntry,
-} from "@workbench/background-activity/service-worker";
+import { precacheKey, type PrecacheEntry } from "@workbench/background-activity/service-worker";
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
@@ -55,8 +52,7 @@ function publishVersion(): string {
 
 beforeAll(async () => {
   const dist = path.resolve(import.meta.dir, "../../dist");
-  if (!existsSync(path.join(dist, "sw.js")))
-    throw new Error("Build first: bun run build");
+  if (!existsSync(path.join(dist, "sw.js"))) throw new Error("Build first: bun run build");
   root = mkdtempSync(path.join(tmpdir(), "spaced-update-"));
   cpSync(dist, root, { recursive: true });
   // Cloudflare's static assets: a file, else the app for a page.
@@ -65,8 +61,7 @@ beforeAll(async () => {
     hostname: "127.0.0.1",
     fetch(request) {
       const file = path.join(root, new URL(request.url).pathname);
-      if (existsSync(file) && statSync(file).isFile())
-        return new Response(Bun.file(file));
+      if (existsSync(file) && statSync(file).isFile()) return new Response(Bun.file(file));
       return new Response(Bun.file(path.join(root, "index.html")), {
         headers: { "Content-Type": "text/html" },
       });
@@ -129,13 +124,9 @@ async function awayFor(ms: number) {
 /** The page is that version. False while it reloads. */
 const pageHas = (label: string) =>
   page
-    .evaluate(
-      (text) => document.documentElement.outerHTML.includes(text),
-      label,
-    )
+    .evaluate((text) => document.documentElement.outerHTML.includes(text), label)
     .catch(() => false);
-const marked = () =>
-  page.evaluate(() => (window as { __before?: boolean }).__before === true);
+const marked = () => page.evaluate(() => (window as { __before?: boolean }).__before === true);
 const restart = () => page.getByRole("button", { name: "Restart to update" });
 
 test("an update waits while you review, then applies when you come back", async () => {
@@ -144,8 +135,7 @@ test("an update waits while you review, then applies when you come back", async 
     await page.getByPlaceholder("Enter the answer").fill("A city");
     await page.getByRole("button", { name: /^Create/ }).click();
     await until(
-      async () =>
-        (await page.getByPlaceholder("Enter the question").inputValue()) === "",
+      async () => (await page.getByPlaceholder("Enter the question").inputValue()) === "",
     );
   }
   await page.getByRole("link", { name: "Review" }).click();
@@ -221,24 +211,20 @@ test("the installed files match the report and a fresh page opens offline", asyn
   expect(report.some(({ url }) => url.includes("ElementsRoutes-"))).toBe(false);
   // The app names every lazy chunk. A reverse import from Stats would force
   // a download of the charts even for a change to an unrelated screen.
-  const entry = report.find(({url}) => /^assets\/index-.*\.js$/.test(url));
-  const stats = report.filter(({url}) => /\/(StatsRoute|time-bar-chart)-.*\.js$/.test(url));
+  const entry = report.find(({ url }) => /^assets\/index-.*\.js$/.test(url));
+  const stats = report.filter(({ url }) => /\/(StatsRoute|time-bar-chart)-.*\.js$/.test(url));
   expect(entry).toBeDefined();
-  expect(stats.some(({url}) => url.includes("StatsRoute-"))).toBe(true);
-  for (const {url} of stats) {
+  expect(stats.some(({ url }) => url.includes("StatsRoute-"))).toBe(true);
+  for (const { url } of stats) {
     expect(readFileSync(path.join(root, url), "utf8")).not.toContain(path.basename(entry!.url));
   }
-  expect(urls.sort()).toEqual(
-    report.map((entry) => precacheKey(entry, origin)).sort(),
-  );
+  expect(urls.sort()).toEqual(report.map((entry) => precacheKey(entry, origin)).sort());
   const context = page.context();
   await context.setOffline(true);
   const offline = await context.newPage();
   try {
     await offline.goto(`${origin}/create`);
-    await offline
-      .getByPlaceholder("Enter the question")
-      .waitFor({ timeout: 5000 });
+    await offline.getByPlaceholder("Enter the question").waitFor({ timeout: 5000 });
   } finally {
     await offline.close();
     await context.setOffline(false);

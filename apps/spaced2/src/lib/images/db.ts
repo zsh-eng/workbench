@@ -1,9 +1,6 @@
 import { blobPart } from "@/lib/files/blob-part";
 import { API_BASE, SHARED_API_ORIGIN, SHARED_STORAGE_SUFFIX } from "@/lib/api";
-import {
-  requestSharedFile,
-  requestSharedFileBatch,
-} from "../files/shared-request";
+import { requestSharedFile, requestSharedFileBatch } from "../files/shared-request";
 import { PromiseRateLimiterQueue } from "./promise-limiter";
 import { downloadFiles, isFileId } from "@workbench/file-batch";
 import { Dexie, type EntityTable, type Table } from "dexie";
@@ -32,13 +29,9 @@ export function createImageDatabase(name: string): ImageCacheDatabase {
 }
 
 // Keep metadata separate so consumers can read it without loading full images.
-export const imagePersistedDb = createImageDatabase(
-  "ImageCacheV2" + SHARED_STORAGE_SUFFIX,
-);
+export const imagePersistedDb = createImageDatabase("ImageCacheV2" + SHARED_STORAGE_SUFFIX);
 
-function isCachedImage(
-  image: CachedImage | UncachedImage,
-): image is CachedImage {
+function isCachedImage(image: CachedImage | UncachedImage): image is CachedImage {
   return (
     "cachedAt" in image &&
     Number.isFinite(image.cachedAt) &&
@@ -61,8 +54,7 @@ async function fetchImage(url: string): Promise<Blob> {
             ? { credentials: "include", signal: AbortSignal.timeout(15000) }
             : { signal: AbortSignal.timeout(15000) },
         );
-  if (!response.ok)
-    throw new Error(`Image download failed (${response.status})`);
+  if (!response.ok) throw new Error(`Image download failed (${response.status})`);
   const blob = await response.blob();
   if (blob.size === 0) throw new Error("The downloaded image is empty");
   return blob;
@@ -112,10 +104,7 @@ async function generateThumbnail(original: Blob): Promise<Blob> {
     );
     return await new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(
-        (blob) =>
-          blob
-            ? resolve(blob)
-            : reject(new Error("Failed to create thumbnail blob")),
+        (blob) => (blob ? resolve(blob) : reject(new Error("Failed to create thumbnail blob"))),
         "image/jpeg",
         0.8,
       );
@@ -126,15 +115,9 @@ async function generateThumbnail(original: Blob): Promise<Blob> {
 }
 
 export class ImageCacheStore {
-  readonly memory = new Map<
-    string,
-    { objectURL: string; referenceCount: number }
-  >();
+  readonly memory = new Map<string, { objectURL: string; referenceCount: number }>();
   private enabled = true;
-  private downloads = new Map<
-    string,
-    Promise<{ blob: Blob; newlyDownloaded: boolean }>
-  >();
+  private downloads = new Map<string, Promise<{ blob: Blob; newlyDownloaded: boolean }>>();
   private writes = new Set<Promise<unknown>>();
   private clearing?: Promise<void>;
 
@@ -172,14 +155,10 @@ export class ImageCacheStore {
     if (metadata && isCachedImage(metadata) && hasBlob) {
       return { blob: stored.content, newlyDownloaded: false };
     }
-    const blob = hasBlob
-      ? stored.content
-      : (fetched ?? (await this.fetchBlob(url)));
+    const blob = hasBlob ? stored.content : (fetched ?? (await this.fetchBlob(url)));
     this.checkEnabled();
     const thumbnail =
-      metadata && isCachedImage(metadata)
-        ? metadata.thumbnail
-        : await this.thumbnail(blob);
+      metadata && isCachedImage(metadata) ? metadata.thumbnail : await this.thumbnail(blob);
     this.checkEnabled();
     const write = this.database.transaction(
       "rw",
@@ -242,8 +221,7 @@ export class ImageCacheStore {
       if (known && isCachedImage(known) && stored.has(url))
         onSettled(url, { newlyDownloaded: false });
       // A stored picture with damaged metadata repairs without the network.
-      else if (id && !stored.has(url) && !this.downloads.has(url))
-        shared.set(id, { url, altText });
+      else if (id && !stored.has(url) && !this.downloads.has(url)) shared.set(id, { url, altText });
       else others.push([url, altText]);
     });
     const limiter = new PromiseRateLimiterQueue(OTHER_SITES_AT_ONCE);
@@ -274,8 +252,7 @@ export class ImageCacheStore {
         } catch (error) {
           // A picture that does not decode: count it, keep going.
           onSettled(url, { error });
-          if (error instanceof Error && error.name === "QuotaExceededError")
-            throw error;
+          if (error instanceof Error && error.name === "QuotaExceededError") throw error;
         }
       },
       onFailed: (id, error) => onSettled(shared.get(id)!.url, { error }),
@@ -314,8 +291,7 @@ export class ImageCacheStore {
   clear(): Promise<void> {
     if (this.clearing) return this.clearing;
     this.enabled = false;
-    for (const entry of this.memory.values())
-      URL.revokeObjectURL(entry.objectURL);
+    for (const entry of this.memory.values()) URL.revokeObjectURL(entry.objectURL);
     this.memory.clear();
     this.downloads.clear();
     this.clearing = (async () => {
@@ -333,28 +309,19 @@ export class ImageCacheStore {
 
 const cache = new ImageCacheStore();
 export const ImageMemoryDB = cache.memory;
-export const getCachedImage = (url: string, altText: string) =>
-  cache.acquire(url, altText);
-export const downloadImageLocally = (url: string, altText: string) =>
-  cache.download(url, altText);
-export const downloadImagesLocally: ImageCacheStore["downloadMany"] = (
-  links,
-  options,
-) => cache.downloadMany(links, options);
+export const getCachedImage = (url: string, altText: string) => cache.acquire(url, altText);
+export const downloadImageLocally = (url: string, altText: string) => cache.download(url, altText);
+export const downloadImagesLocally: ImageCacheStore["downloadMany"] = (links, options) =>
+  cache.downloadMany(links, options);
 export const revokeImage = (url: string) => cache.release(url);
 
 // This is a terminal operation. Reload after sign-out to start a new cache.
 export const clearImageCache = (): Promise<void> => cache.clear();
 
-export async function listUsableCachedImages(
-  database = imagePersistedDb,
-): Promise<CachedImage[]> {
+export async function listUsableCachedImages(database = imagePersistedDb): Promise<CachedImage[]> {
   const images = (await database.images.toArray()).filter(isCachedImage);
-  const blobs = await database.imageBlobs.bulkGet(
-    images.map((image) => image.url),
-  );
+  const blobs = await database.imageBlobs.bulkGet(images.map((image) => image.url));
   return images.filter(
-    (_image, index) =>
-      blobs[index]?.content instanceof Blob && blobs[index]!.content.size > 0,
+    (_image, index) => blobs[index]?.content instanceof Blob && blobs[index]!.content.size > 0,
   );
 }

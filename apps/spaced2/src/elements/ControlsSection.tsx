@@ -4,16 +4,7 @@ import NavButton from "@/components/nav/nav-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useDemoPlayer } from "@workbench/elements/react";
-import {
-  Book,
-  Bookmark,
-  Home,
-  Plus,
-  Telescope,
-  Trash,
-  Upload,
-  UserRound,
-} from "lucide-react";
+import { Book, Bookmark, Home, Plus, Telescope, Trash, Upload, UserRound } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { State } from "ts-fsrs";
 import { CARD_SAMPLES, sampleCard } from "./card-fixture";
@@ -122,11 +113,7 @@ function Buttons() {
               href="/"
               focused
             />
-            <NavButton
-              label="Create"
-              icon={<Plus strokeWidth={3} />}
-              href="/create"
-            />
+            <NavButton label="Create" icon={<Plus strokeWidth={3} />} href="/create" />
             <NavButton label="Profile" icon={<UserRound />} href="/profile" />
           </div>
         )}
@@ -148,13 +135,7 @@ type BouncyVariant = (typeof BOUNCY_STATES)[number]["id"];
  * pointer. `pressed` must return to undefined, or the button would release
  * every pointer press at once.
  */
-function PressedOnce({
-  variant,
-  play,
-}: {
-  variant: BouncyVariant;
-  play: boolean;
-}) {
+function PressedOnce({ variant, play }: { variant: BouncyVariant; play: boolean }) {
   const [pressed, setPressed] = useState<boolean>();
   useEffect(() => {
     if (!play) return;
@@ -196,8 +177,7 @@ function PressedOnce({
 function Bouncy() {
   const selection = useSelection(BOUNCY_STATES);
   const demo = useDemoPlayer();
-  const play =
-    demo.state.run > 0 || selection.nonce > 0 || !prefersReducedMotion();
+  const play = demo.state.run > 0 || selection.nonce > 0 || !prefersReducedMotion();
   return (
     <Specimen
       title="Bouncy button"

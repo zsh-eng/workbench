@@ -38,11 +38,7 @@ for (const phase of ["identity", "pull", "push"] as const) {
     if (phase === "push") await gradeCardOperation(card, Rating.Good);
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const url = String(input);
-      const current = url.endsWith("/me")
-        ? "identity"
-        : url.includes("/push")
-          ? "push"
-          : "pull";
+      const current = url.endsWith("/me") ? "identity" : url.includes("/push") ? "push" : "pull";
       if (current === phase) {
         entered();
         await gate;
@@ -52,22 +48,17 @@ for (const phase of ["identity", "pull", "push"] as const) {
           userId: "latency-fixture",
           expiresAt: new Date(Date.now() + 86400000).toISOString(),
         });
-      if (current === "push")
-        throw new Error("Deliberate offline push; retain outbox");
-      return new Response(
-        '{"records":[],"cursor":0,"head":0,"hasMore":false}\n{"type":"end"}\n',
-        { headers: { "content-type": "application/x-ndjson" } },
-      );
+      if (current === "push") throw new Error("Deliberate offline push; retain outbox");
+      return new Response('{"records":[],"cursor":0,"head":0,"hasMore":false}\n{"type":"end"}\n', {
+        headers: { "content-type": "application/x-ndjson" },
+      });
     }) as typeof fetch;
     let sync: Promise<unknown> | undefined;
     try {
       sync = SyncEngine.syncFromServer().catch(() => {});
       await waiting;
       const started = performance.now();
-      const grade = gradeCardOperation(
-        MemoryDB.getCardById(card.id)!,
-        Rating.Good,
-      );
+      const grade = gradeCardOperation(MemoryDB.getCardById(card.id)!, Rating.Good);
       let timer: ReturnType<typeof setTimeout>;
       const completed = await Promise.race([
         grade.then(() => true),
@@ -93,8 +84,7 @@ for (const phase of ["identity", "pull", "push"] as const) {
         rawDb._sync_outbox.clear(),
         rawDb.metadataKv.delete("owner"),
       ]);
-      for (const c of MemoryDB.getCards())
-        MemoryDB.putCard({ ...c, deleted: true });
+      for (const c of MemoryDB.getCards()) MemoryDB.putCard({ ...c, deleted: true });
       while (MemoryDB.popUndoGrade()) {
         // Drain the undo stack between network phases.
       }

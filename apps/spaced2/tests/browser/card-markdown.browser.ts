@@ -18,14 +18,7 @@ beforeAll(async () => {
     );
   if (!(await up()))
     server = Bun.spawn(
-      [
-        "./node_modules/.bin/vp", "dev",
-        "--host",
-        "127.0.0.1",
-        "--port",
-        `${port}`,
-        "--strictPort",
-      ],
+      ["./node_modules/.bin/vp", "dev", "--host", "127.0.0.1", "--port", `${port}`, "--strictPort"],
       { cwd: `${import.meta.dir}/../..`, stdout: "ignore", stderr: "inherit" },
     );
   for (let tries = 0; !(await up()); tries++) {
@@ -59,9 +52,7 @@ async function reviewWith(
     isMobile: width < 600,
     hasTouch: width < 600,
   });
-  await context.route("**/api/**", (route) =>
-    route.fulfill({ status: 401, json: {} }),
-  );
+  await context.route("**/api/**", (route) => route.fulfill({ status: 401, json: {} }));
   const page = await context.newPage();
   await page.goto(`${origin}/profile`);
   await page.evaluate(async (cards) => {
@@ -73,9 +64,7 @@ async function reviewWith(
 }
 
 test("a Mermaid card draws fitted to the card, and opens full screen", async () => {
-  const page = await reviewWith([
-    { front: `Card states\n\n${FLOW}`, back: "B" },
-  ]);
+  const page = await reviewWith([{ front: `Card states\n\n${FLOW}`, back: "B" }]);
   const pre = page.locator("main pre[data-rendered]").first();
   await pre.locator("svg.pele").waitFor();
   // The source gives way to the drawing.
@@ -107,9 +96,7 @@ test("a Mermaid card draws fitted to the card, and opens full screen", async () 
 }, 60_000);
 
 test("a diagram that does not draw shows its source as code", async () => {
-  const page = await reviewWith([
-    { front: "```mermaid\nflowchart LR\n  A -->\n```", back: "B" },
-  ]);
+  const page = await reviewWith([{ front: "```mermaid\nflowchart LR\n  A -->\n```", back: "B" }]);
   const pre = page.locator("main pre[data-diagram-error]").first();
   await pre.waitFor();
   expect(await pre.locator("code").innerText()).toContain("flowchart LR");
@@ -144,9 +131,7 @@ test("existing cards keep maths, tables, code and cached images; the next card p
   // Review orders new cards by a hash of their random IDs: either can be first.
   const card = page.locator("main article").first();
   await page.waitForFunction(() =>
-    /Solve|Second card/.test(
-      document.querySelector("main article")?.textContent ?? "",
-    ),
+    /Solve|Second card/.test(document.querySelector("main article")?.textContent ?? ""),
   );
   const mathsFirst = (await card.innerText()).includes("Solve");
   const checkMaths = async () => {
@@ -155,12 +140,8 @@ test("existing cards keep maths, tables, code and cached images; the next card p
     expect(await card.innerText()).toContain("The [...] is a cloze.");
     const keyword = card.locator(".card-code span").first();
     expect(await keyword.getAttribute("style")).toContain("--hls-light");
-    expect(
-      await keyword.evaluate((span) => getComputedStyle(span).color),
-    ).not.toBe(
-      await card
-        .locator("pre code")
-        .evaluate((code) => getComputedStyle(code).color),
+    expect(await keyword.evaluate((span) => getComputedStyle(span).color)).not.toBe(
+      await card.locator("pre code").evaluate((code) => getComputedStyle(code).color),
     );
     // The image waits for the local cache; it never asks the network itself.
     const image = card.locator("img");
@@ -188,8 +169,8 @@ test("existing cards keep maths, tables, code and cached images; the next card p
   const after = await page.evaluate(
     (next) =>
       new Promise<{ frames: number; blank: boolean }>((resolve) => {
-        const good = [...document.querySelectorAll("main button")].find(
-          (button) => button.textContent?.trim().startsWith("Good"),
+        const good = [...document.querySelectorAll("main button")].find((button) =>
+          button.textContent?.trim().startsWith("Good"),
         ) as HTMLButtonElement;
         good.click();
         let count = 0;
@@ -220,9 +201,7 @@ test("the card form previews a diagram; its full screen keeps taps, and a tap on
     hasTouch: true,
     colorScheme: "dark",
   });
-  await context.route("**/api/**", (route) =>
-    route.fulfill({ status: 401, json: {} }),
-  );
+  await context.route("**/api/**", (route) => route.fulfill({ status: 401, json: {} }));
   const page = await context.newPage();
   await page.goto(`${origin}/create`);
   const front = page.getByPlaceholder("Enter the question");
@@ -233,9 +212,7 @@ test("the card form previews a diagram; its full screen keeps taps, and a tap on
   expect(await front.isVisible()).toBe(false);
 
   // Taps in the full-screen diagram stay in it; Escape returns to Preview.
-  await preview
-    .getByRole("button", { name: "Show the diagram full screen" })
-    .tap();
+  await preview.getByRole("button", { name: "Show the diagram full screen" }).tap();
   const dialog = page.getByRole("dialog", { name: "Diagram" });
   await dialog.locator("svg.pele").waitFor();
   await dialog.locator("svg.pele").tap();
@@ -248,9 +225,7 @@ test("the card form previews a diagram; its full screen keeps taps, and a tap on
   await preview.locator("p").first().tap();
   // The form puts focus back on the next animation frame.
   await front.and(page.locator(":focus")).waitFor();
-  expect(await front.evaluate((area) => area === document.activeElement)).toBe(
-    true,
-  );
+  expect(await front.evaluate((area) => area === document.activeElement)).toBe(true);
   expect(await front.inputValue()).toContain("flowchart LR");
   await context.close();
 }, 60_000);

@@ -75,27 +75,15 @@ const children = [
   ),
   // SHARED_APPS=arctic/Browser starts one app; the default starts all three.
   ...apps.map(([app, port]) =>
-    Bun.spawn(
-      [
-        "bun",
-        "run",
-        "vp", "dev",
-        "--host",
-        "localhost",
-        "--port",
-        port,
-        "--strictPort",
-      ],
-      {
-        cwd: `${root}apps/${app}`,
-        env: {
-          ...process.env,
-          VITE_SHARED_API_URL: `http://localhost:${apiPort}`,
-        },
-        stdout: "inherit",
-        stderr: "inherit",
+    Bun.spawn(["bun", "run", "vp", "dev", "--host", "localhost", "--port", port, "--strictPort"], {
+      cwd: `${root}apps/${app}`,
+      env: {
+        ...process.env,
+        VITE_SHARED_API_URL: `http://localhost:${apiPort}`,
       },
-    ),
+      stdout: "inherit",
+      stderr: "inherit",
+    }),
   ),
 ];
 function stop() {

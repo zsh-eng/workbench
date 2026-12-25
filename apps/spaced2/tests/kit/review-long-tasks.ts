@@ -10,8 +10,7 @@ export default async function longTasks({ page }: { page: Page }) {
     const w = window as { __blocking?: number };
     w.__blocking = 0;
     new PerformanceObserver((list) => {
-      for (const entry of list.getEntries())
-        w.__blocking! += Math.max(0, entry.duration - 50);
+      for (const entry of list.getEntries()) w.__blocking! += Math.max(0, entry.duration - 50);
     }).observe({ type: "longtask", buffered: true });
   });
   await page.reload();

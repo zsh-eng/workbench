@@ -1,7 +1,4 @@
-import {
-  precacheApp,
-  type PrecacheEntry,
-} from "@workbench/background-activity/precache";
+import { precacheApp, type PrecacheEntry } from "@workbench/background-activity/precache";
 
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: PrecacheEntry[];

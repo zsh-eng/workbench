@@ -45,14 +45,16 @@ for await (const raw of createInterface({ input: createReadStream(path) })) {
     continue;
   }
   if (event.name === "thread_name") {
-    threads.set(`${event.pid}:${event.tid}`, typeof event.args?.name === "string" ? event.args.name : "?");
+    threads.set(
+      `${event.pid}:${event.tid}`,
+      typeof event.args?.name === "string" ? event.args.name : "?",
+    );
     continue;
   }
   if (event.ph !== "X") continue;
   const dur = (event.dur ?? 0) / 1000;
   if (JSON.stringify(event.args ?? {}).includes("env_chromium")) {
-    if (event.name === "ThreadPool_RunTask")
-      compactions.push({ ts: event.ts, dur });
+    if (event.name === "ThreadPool_RunTask") compactions.push({ ts: event.ts, dur });
     continue;
   }
   if (event.cat !== "IndexedDB") continue;
@@ -62,8 +64,7 @@ for await (const raw of createInterface({ input: createReadStream(path) })) {
   total.n++;
   total.ms += dur;
   totals.set(key, total);
-  if (event.name === "BackingStore::PutRecord")
-    puts.push({ ts: event.ts, dur });
+  if (event.name === "BackingStore::PutRecord") puts.push({ ts: event.ts, dur });
 }
 
 console.log("Thread\tEvent\tCount\tms");
@@ -71,14 +72,11 @@ for (const [key, { n, ms }] of [...totals].sort((a, b) => b[1].ms - a[1].ms))
   if (ms >= 1) console.log(`${key}\t${n}\t${Math.round(ms)}`);
 
 const slow = puts.filter((put) => put.dur > 1);
-const sum = (items: { dur: number }[]) =>
-  items.reduce((total, item) => total + item.dur, 0);
+const sum = (items: { dur: number }[]) => items.reduce((total, item) => total + item.dur, 0);
 console.log(
   `puts ${puts.length}: ${Math.round(sum(puts))} ms; over 1 ms: ${slow.length}, ${Math.round(sum(slow))} ms; the rest ${Math.round(sum(puts) - sum(slow))} ms`,
 );
-console.log(
-  `LevelDB background tasks ${compactions.length}: ${Math.round(sum(compactions))} ms`,
-);
+console.log(`LevelDB background tasks ${compactions.length}: ${Math.round(sum(compactions))} ms`);
 const buckets = new Map<number, number>();
 for (const { dur } of slow) {
   const bucket = Math.round(dur * 2) / 2;

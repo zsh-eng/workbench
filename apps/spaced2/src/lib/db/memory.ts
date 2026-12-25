@@ -95,9 +95,7 @@ const putCard = (card: CardWithMetadata) => {
   if (existing?.noteId && existing.noteId !== card.noteId) {
     const oldList = memoryDb.noteIdToCardIds[existing.noteId];
     if (oldList) {
-      memoryDb.noteIdToCardIds[existing.noteId] = oldList.filter(
-        (id) => id !== card.id,
-      );
+      memoryDb.noteIdToCardIds[existing.noteId] = oldList.filter((id) => id !== card.id);
     }
   }
   if (card.noteId) {

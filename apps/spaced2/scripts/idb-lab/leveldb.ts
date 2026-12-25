@@ -69,8 +69,7 @@ export function readLevels(dir: string): Omit<LevelSample, "t"> | undefined {
     while (at.i < record.length) {
       const tag = varint(record, at);
       if (tag === 1) at.i += varint(record, at) + 0;
-      else if (tag === 2 || tag === 3 || tag === 4 || tag === 9)
-        varint(record, at);
+      else if (tag === 2 || tag === 3 || tag === 4 || tag === 9) varint(record, at);
       else if (tag === 5) {
         varint(record, at);
         const length = varint(record, at);
@@ -99,9 +98,7 @@ export function readLevels(dir: string): Omit<LevelSample, "t"> | undefined {
     }
   return {
     files: levels.map((level) => level.size),
-    bytes: levels.map((level) =>
-      [...level.values()].reduce((a, b) => a + b, 0),
-    ),
+    bytes: levels.map((level) => [...level.values()].reduce((a, b) => a + b, 0)),
     log,
   };
 }

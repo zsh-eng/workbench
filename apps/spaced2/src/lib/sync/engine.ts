@@ -1,10 +1,5 @@
 import { createLocalSyncState } from "./local-sync-state";
-import {
-  API_BASE,
-  SHARED_API_ORIGIN,
-  SHARED_STORAGE_SUFFIX,
-  syncProfile,
-} from "@/lib/api";
+import { API_BASE, SHARED_API_ORIGIN, SHARED_STORAGE_SUFFIX, syncProfile } from "@/lib/api";
 import {
   broadcastRecordsChanged,
   broadcastRecordsCleared,
@@ -37,11 +32,7 @@ import {
 } from "../db/persistence";
 import MemoryDB, { reloadMemory, memoryReady } from "../db/memory";
 import { handleClientOperation } from "./operation";
-import {
-  SPACED_RESTORE_PRIORITY,
-  syncTables,
-  type StoredOperation,
-} from "./records";
+import { SPACED_RESTORE_PRIORITY, syncTables, type StoredOperation } from "./records";
 import type { PreparedRemoteRecord } from "@zsh-eng/local-sync/dexie";
 import type { SyncApplyResult } from "@zsh-eng/local-sync";
 import { createRemote } from "./server";
@@ -114,8 +105,7 @@ async function runSync({ signal, markRestoring }: SyncRunContext) {
       // A 401 is the server's answer: no session. The controller pauses sync.
       if (!response.ok) throw new SyncHttpError(response.status, response);
       const { userId, user } = await response.json();
-      if (typeof userId !== "string" || !userId)
-        throw new Error("Invalid account identity");
+      if (typeof userId !== "string" || !userId) throw new Error("Invalid account identity");
       signal.throwIfAborted();
       if (syncProfile && !syncProfile.select(userId)) return;
       const state = await withSyncLock(async () => {
@@ -164,8 +154,7 @@ async function runSync({ signal, markRestoring }: SyncRunContext) {
         db: rawDb,
         tables: syncTables,
         onEvent: (event) => {
-          if (event.outcome === "applied" || event.outcome === "replaced")
-            touched = true;
+          if (event.outcome === "applied" || event.outcome === "replaced") touched = true;
         },
       });
       const locally = <T>(work: () => Promise<T>) =>
@@ -177,14 +166,10 @@ async function runSync({ signal, markRestoring }: SyncRunContext) {
       const client = new SyncClient({
         storage: {
           getPendingChanges: () => locally(() => storage.getPendingChanges()),
-          prepareRemoteRecords: (records) =>
-            storage.prepareRemoteRecords(records),
+          prepareRemoteRecords: (records) => storage.prepareRemoteRecords(records),
           applyRemoteRecords: (records, deviceId) =>
             locally(async () => {
-              const result = await storage.applyRemoteRecords(
-                records,
-                deviceId,
-              );
+              const result = await storage.applyRemoteRecords(records, deviceId);
               showInMemory(records, result);
               return result;
             }),
@@ -210,20 +195,12 @@ async function runSync({ signal, markRestoring }: SyncRunContext) {
 
       // Explicit cutover: only discard the old database after successful bootstrap.
       if (!SHARED_API_ORIGIN) {
-        for (const legacy of [
-          "SpacedDatabase",
-          "SpacedRecordsV2",
-          "ImageCache",
-        ])
+        for (const legacy of ["SpacedDatabase", "SpacedRecordsV2", "ImageCache"])
           void Dexie.delete(legacy).catch(() => {});
         localStorage.removeItem("spaced-records-v2-state");
       }
     } catch (error) {
-      if (
-        !signal.aborted &&
-        error instanceof SyncHttpError &&
-        error.status === 401
-      )
+      if (!signal.aborted && error instanceof SyncHttpError && error.status === 401)
         syncProfile?.select(null);
       throw error;
     } finally {
@@ -254,10 +231,7 @@ async function runSync({ signal, markRestoring }: SyncRunContext) {
  * is what a reload would read: a row replaces what its key held. During
  * the restore's first part memory changes unseen; Review opens on it.
  */
-function showInMemory(
-  records: readonly PreparedRemoteRecord[],
-  result: SyncApplyResult,
-) {
+function showInMemory(records: readonly PreparedRemoteRecord[], result: SyncApplyResult) {
   const kept = new Set(result.keptLocal);
   let changed = false;
   for (const record of records)
@@ -285,9 +259,9 @@ function cardsRestored(deviceId: string) {
   // one small write between the two pulls, the rest of a large restore
   // took 8 s longer in the lab (docs/FIRST_REVIEW.md, "The restore
   // island"); why is not known. Nothing reads it.
-  void withSyncLock(() =>
-    db.metadataKv.put({ key: "cardsRestored", value: deviceId }),
-  ).catch(() => {});
+  void withSyncLock(() => db.metadataKv.put({ key: "cardsRestored", value: deviceId })).catch(
+    () => {},
+  );
 }
 
 /** A state's restore phase, once an account is known to be restoring. */
@@ -315,9 +289,7 @@ function savedPhase(): Restoring {
   if (!state) return false;
   const { auth } = spacedSync.getSnapshot();
   const account =
-    state.scope !== undefined ||
-    auth.status === "signed-in" ||
-    auth.status === "expired";
+    state.scope !== undefined || auth.status === "signed-in" || auth.status === "expired";
   return account ? phaseOf(state) : false;
 }
 
@@ -376,9 +348,7 @@ function errorOf(status: SyncStatus): string | null {
 }
 
 function failureMessage(failure: SyncFailure): string {
-  return "message" in failure
-    ? failure.message
-    : `Sync failed (${failure.kind})`;
+  return "message" in failure ? failure.message : `Sync failed (${failure.kind})`;
 }
 
 /** Keeps the boundary's snapshot stable until one of its fields changes. */
@@ -407,10 +377,8 @@ function sync(): Promise<void> {
   if (pending) return pending;
   pending = spacedSync.syncNow().then((attempt) => {
     if (attempt.outcome === "offline") throw new Error("Offline");
-    if (attempt.outcome === "cancelled")
-      throw new DOMException("Sync was cancelled", "AbortError");
-    if (attempt.outcome === "failed")
-      throw new Error(failureMessage(attempt.failure));
+    if (attempt.outcome === "cancelled") throw new DOMException("Sync was cancelled", "AbortError");
+    if (attempt.outcome === "failed") throw new Error(failureMessage(attempt.failure));
   });
   const reset = () => {
     pending = undefined;
@@ -423,8 +391,7 @@ function start() {
   if (started || stopped) return;
   started = true;
   window.addEventListener("storage", (event) => {
-    if (event.key === STATE_KEY || event.key === CARDS_RESTORED_KEY)
-      followOtherTab();
+    if (event.key === STATE_KEY || event.key === CARDS_RESTORED_KEY) followOtherTab();
   });
   listenForRecordChanges((cleared) => {
     if (cleared) {

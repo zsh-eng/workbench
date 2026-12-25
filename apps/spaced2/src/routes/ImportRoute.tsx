@@ -3,11 +3,7 @@ import { useCards, useDecks } from "@/components/hooks/query";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { holdUpdatesWhile } from "@/lib/app-update";
-import {
-  availableDeckIds,
-  createAssetLinkResolver,
-  undoImportedCards,
-} from "@/lib/import/session";
+import { availableDeckIds, createAssetLinkResolver, undoImportedCards } from "@/lib/import/session";
 import {
   createFileFromBundleAsset,
   parseBundleFile,
@@ -20,8 +16,7 @@ import { Loader2, Upload } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-const DECK_SELECTION_STORAGE_KEY =
-  "bundle-import-selected-decks" + SHARED_STORAGE_SUFFIX;
+const DECK_SELECTION_STORAGE_KEY = "bundle-import-selected-decks" + SHARED_STORAGE_SUFFIX;
 
 type DuplicatePolicy = "create" | "skip";
 
@@ -62,18 +57,13 @@ export default function ImportRoute({
   const decks = useDecks().sort((a, b) => b.lastModified - a.lastModified);
 
   const [bundleName, setBundleName] = useState<string | null>(null);
-  const [bundle, setBundle] = useState<Awaited<
-    ReturnType<typeof parseBundleFile>
-  > | null>(null);
+  const [bundle, setBundle] = useState<Awaited<ReturnType<typeof parseBundleFile>> | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [allowImportWithoutDeck, setAllowImportWithoutDeck] = useState(false);
-  const [duplicatePolicy, setDuplicatePolicy] =
-    useState<DuplicatePolicy>("create");
-  const [selectedDecks, setSelectedDecks] = useState<string[]>(
-    loadSelectedDecksFromStorage,
-  );
+  const [duplicatePolicy, setDuplicatePolicy] = useState<DuplicatePolicy>("create");
+  const [selectedDecks, setSelectedDecks] = useState<string[]>(loadSelectedDecksFromStorage);
   const [probableDuplicateCount, setProbableDuplicateCount] = useState(0);
   const [importSummary, setImportSummary] = useState<{
     imported: number;
@@ -97,10 +87,7 @@ export default function ImportRoute({
     isImporting ||
     isUndoingImport ||
     lastImportedCardIds.length > 0;
-  useEffect(
-    () => (holdingUpdates ? holdUpdatesWhile(() => true) : undefined),
-    [holdingUpdates],
-  );
+  useEffect(() => (holdingUpdates ? holdUpdatesWhile(() => true) : undefined), [holdingUpdates]);
 
   useEffect(() => {
     persistSelectedDecks(selectedDecks);
@@ -145,10 +132,7 @@ export default function ImportRoute({
       return null;
     }
 
-    const assetCount = bundle.manifest.cards.reduce(
-      (count, card) => count + card.assets.length,
-      0,
-    );
+    const assetCount = bundle.manifest.cards.reduce((count, card) => count + card.assets.length, 0);
 
     return {
       cards: bundle.manifest.cards.length,
@@ -232,9 +216,7 @@ export default function ImportRoute({
   };
 
   const canImport =
-    Boolean(bundle) &&
-    (validSelectedDecks.length > 0 || allowImportWithoutDeck) &&
-    !isParsing;
+    Boolean(bundle) && (validSelectedDecks.length > 0 || allowImportWithoutDeck) && !isParsing;
 
   const handleImport = async () => {
     if (!bundle || isParsing || importLock.current || undoLock.current) {
@@ -263,10 +245,7 @@ export default function ImportRoute({
       for (const card of bundle.manifest.cards) {
         try {
           const fingerprint = await fingerprintCard(card.front, card.back);
-          if (
-            duplicatePolicy === "skip" &&
-            existingFingerprints.has(fingerprint)
-          ) {
+          if (duplicatePolicy === "skip" && existingFingerprints.has(fingerprint)) {
             skipped++;
             continue;
           }
@@ -277,8 +256,7 @@ export default function ImportRoute({
               asset.placeholder,
               await resolveAssetLink(
                 asset.file,
-                () =>
-                  createFileFromBundleAsset(card, asset.file, bundle.entries),
+                () => createFileFromBundleAsset(card, asset.file, bundle.entries),
                 asset.alt,
               ),
             );
@@ -321,11 +299,7 @@ export default function ImportRoute({
   };
 
   const handleUndoLastImport = async () => {
-    if (
-      lastImportedCardIds.length === 0 ||
-      undoLock.current ||
-      importLock.current
-    ) {
+    if (lastImportedCardIds.length === 0 || undoLock.current || importLock.current) {
       return;
     }
 
@@ -333,9 +307,8 @@ export default function ImportRoute({
     setIsUndoingImport(true);
 
     try {
-      const { failedIds, undone } = await undoImportedCards(
-        lastImportedCardIds,
-        (id) => updateDeletedClientSide(id, true),
+      const { failedIds, undone } = await undoImportedCards(lastImportedCardIds, (id) =>
+        updateDeletedClientSide(id, true),
       );
       setLastImportedCardIds(failedIds);
       const failed = failedIds.length;
@@ -365,9 +338,8 @@ export default function ImportRoute({
           </div>
           <h3 className="text-lg font-medium">Import Flashcards</h3>
           <p className="text-sm text-muted-foreground max-w-md text-center">
-            Import cards from a compiled Obsidian bundle
-            (`spaced-bundle-v1.zip`). Review cards before import, choose
-            deck(s), and decide how duplicates are handled.
+            Import cards from a compiled Obsidian bundle (`spaced-bundle-v1.zip`). Review cards
+            before import, choose deck(s), and decide how duplicates are handled.
           </p>
         </div>
 
@@ -413,11 +385,7 @@ export default function ImportRoute({
           <p className="text-sm text-muted-foreground">
             Drag and drop a bundle zip here, or click to select
           </p>
-          {bundleName && (
-            <p className="text-xs text-muted-foreground mt-2">
-              Loaded: {bundleName}
-            </p>
-          )}
+          {bundleName && <p className="text-xs text-muted-foreground mt-2">Loaded: {bundleName}</p>}
           {isParsing && (
             <div className="mt-3 flex items-center justify-center text-sm text-muted-foreground gap-2">
               <Loader2 className="size-4 animate-spin" />
@@ -431,8 +399,8 @@ export default function ImportRoute({
         <Card className="p-3 text-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              Imported: {importSummary.imported}, skipped:{" "}
-              {importSummary.skipped}, failed: {importSummary.failed}
+              Imported: {importSummary.imported}, skipped: {importSummary.skipped}, failed:{" "}
+              {importSummary.failed}
             </div>
             {lastImportedCardIds.length > 0 && (
               <Button
@@ -468,9 +436,7 @@ export default function ImportRoute({
             </Card>
             <Card className="p-3">
               <div className="text-xs text-muted-foreground">Warnings</div>
-              <div className="text-xl font-semibold">
-                {bundleStats.warnings}
-              </div>
+              <div className="text-xl font-semibold">{bundleStats.warnings}</div>
             </Card>
           </div>
 
@@ -480,8 +446,7 @@ export default function ImportRoute({
               <div className="max-h-32 overflow-y-auto text-xs text-muted-foreground space-y-1">
                 {bundle.manifest.warnings.map((warning, index) => (
                   <div key={`${warning.code}-${index}`}>
-                    {warning.code} {warning.file}:{warning.line} -{" "}
-                    {warning.message}
+                    {warning.code} {warning.file}:{warning.line} - {warning.message}
                   </div>
                 ))}
               </div>
@@ -516,8 +481,7 @@ export default function ImportRoute({
           <Card className="p-3 space-y-2">
             <div className="text-sm font-medium">Deck assignment</div>
             <p className="text-xs text-muted-foreground">
-              Select one or more decks. All imported cards are added to selected
-              decks.
+              Select one or more decks. All imported cards are added to selected decks.
             </p>
             <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto">
               {decks.map((deck) => {

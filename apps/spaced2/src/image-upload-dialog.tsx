@@ -1,9 +1,4 @@
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import useObjectUrl from "@/lib/images/use-object-url";
 import { Loader2, Upload } from "lucide-react";
@@ -29,7 +24,7 @@ export default function ImageUploadDialog({
   const [error, setError] = useState<string>();
   const lock = useRef(false);
   const objectUrl = useObjectUrl(open && image instanceof Blob ? image : null);
-  const [previous,setPrevious] = useState(image);
+  const [previous, setPrevious] = useState(image);
   if (image !== previous) {
     setPrevious(image);
     setAltText("");
@@ -48,9 +43,7 @@ export default function ImageUploadDialog({
     >
       <DialogContent className="sm:max-w-md px-0 py-3 gap-2">
         <DialogHeader>
-          <DialogTitle className="text-center text-base">
-            Image Upload
-          </DialogTitle>
+          <DialogTitle className="text-center text-base">Image Upload</DialogTitle>
         </DialogHeader>
         <form
           onSubmit={async (event) => {
@@ -75,11 +68,7 @@ export default function ImageUploadDialog({
         >
           <fieldset disabled={busy} className="flex flex-col gap-2">
             <div className="flex items-center justify-center border rounded-lg p-2">
-              <img
-                src={imageUrl}
-                alt={altText}
-                className="max-h-[240px] object-contain"
-              />
+              <img src={imageUrl} alt={altText} className="max-h-[240px] object-contain" />
             </div>
             <div className="flex justify-between items-center pl-1 pr-5">
               <Input
@@ -90,16 +79,9 @@ export default function ImageUploadDialog({
                 onChange={(event) => setAltText(event.target.value)}
                 placeholder="Describe this image..."
               />
-              <button
-                type="submit"
-                aria-label="Upload image and copy link"
-                disabled={busy}
-              >
+              <button type="submit" aria-label="Upload image and copy link" disabled={busy}>
                 {busy ? (
-                  <Loader2
-                    className="w-6 h-6 text-primary animate-spin"
-                    strokeWidth={2}
-                  />
+                  <Loader2 className="w-6 h-6 text-primary animate-spin" strokeWidth={2} />
                 ) : (
                   <Upload className="w-6 h-6 text-primary" strokeWidth={2} />
                 )}

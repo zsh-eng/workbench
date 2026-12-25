@@ -6,9 +6,7 @@ import type { Status } from "./engine";
  * known), then the review history with the full pull's share. The waits
  * and "Restored" are the shared island's (`restoreIsland`).
  */
-export function restoreStage(
-  status: Pick<Status, "restoring" | "fraction">,
-): RestoreStage | null {
+export function restoreStage(status: Pick<Status, "restoring" | "fraction">): RestoreStage | null {
   const { restoring, fraction } = status;
   if (restoring === "cards")
     return {
@@ -21,8 +19,7 @@ export function restoreStage(
         mark: "progress",
         fraction,
         label: "Restoring history",
-        detail:
-          fraction === null ? undefined : `${Math.floor(fraction * 100)}%`,
+        detail: fraction === null ? undefined : `${Math.floor(fraction * 100)}%`,
       },
       status: "Restoring your review history…",
     };

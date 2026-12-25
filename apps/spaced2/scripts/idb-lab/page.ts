@@ -7,10 +7,7 @@ import Dexie from "dexie";
 
 export interface Row {
   table: "operations" | "reviewLogOperations";
-  row: { id: string; type: string; timestamp: number } & Record<
-    string,
-    unknown
-  >;
+  row: { id: string; type: string; timestamp: number } & Record<string, unknown>;
 }
 
 export interface BenchConfig {
@@ -134,8 +131,7 @@ function pages(rows: Row[], config: BenchConfig): Row[][] {
     }
     // One value per page: what a compact form could store.
     const byTable = new Map<string, Row["row"][]>();
-    for (const { table, row } of page)
-      byTable.set(table, [...(byTable.get(table) ?? []), row]);
+    for (const { table, row } of page) byTable.set(table, [...(byTable.get(table) ?? []), row]);
     out.push(
       [...byTable].map(([table, tableRows]) => ({
         table: table as Row["table"],
@@ -155,48 +151,31 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 function open(config: BenchConfig) {
   const db = new Dexie(DB, {
-    ...(config.durability === "default"
-      ? {}
-      : { chromeTransactionDurability: config.durability }),
+    ...(config.durability === "default" ? {} : { chromeTransactionDurability: config.durability }),
   });
-  db.version(1).stores(
-    schema(config.lateIndexes ? 0 : config.indexes, config.gapStore === "aLow"),
-  );
+  db.version(1).stores(schema(config.lateIndexes ? 0 : config.indexes, config.gapStore === "aLow"));
   return db;
 }
 
-async function dexieWrite(
-  db: Dexie,
-  page: Row[],
-  config: BenchConfig,
-  t0: number,
-) {
+async function dexieWrite(db: Dexie, page: Row[], config: BenchConfig, t0: number) {
   const started = performance.now() - t0;
   const tables = [...new Set(page.map((entry) => entry.table))];
   let looked = 0,
     put = 0;
-  await db.transaction(
-    "rw",
-    [...(config.outbox ? ["_sync_outbox"] : []), ...tables],
-    async () => {
-      if (config.outbox)
-        await db
-          .table("_sync_outbox")
-          .bulkGet(
-            page.map(({ row }) => JSON.stringify([page[0]!.table, row.id])),
-          );
-      looked = performance.now() - t0;
-      const rowsByTable = new Map<string, Row["row"][]>();
-      for (const { table, row } of page)
-        rowsByTable.set(table, [...(rowsByTable.get(table) ?? []), row]);
-      for (const [table, rows] of rowsByTable)
-        for (let i = 0; i < rows.length; i += config.chunk ?? rows.length)
-          await db
-            .table(table)
-            .bulkPut(rows.slice(i, i + (config.chunk ?? rows.length)));
-      put = performance.now() - t0;
-    },
-  );
+  await db.transaction("rw", [...(config.outbox ? ["_sync_outbox"] : []), ...tables], async () => {
+    if (config.outbox)
+      await db
+        .table("_sync_outbox")
+        .bulkGet(page.map(({ row }) => JSON.stringify([page[0]!.table, row.id])));
+    looked = performance.now() - t0;
+    const rowsByTable = new Map<string, Row["row"][]>();
+    for (const { table, row } of page)
+      rowsByTable.set(table, [...(rowsByTable.get(table) ?? []), row]);
+    for (const [table, rows] of rowsByTable)
+      for (let i = 0; i < rows.length; i += config.chunk ?? rows.length)
+        await db.table(table).bulkPut(rows.slice(i, i + (config.chunk ?? rows.length)));
+    put = performance.now() - t0;
+  });
   return {
     t: [started, looked, put, performance.now() - t0],
     n: page.length,
@@ -222,9 +201,7 @@ async function rawWrite(
   const tx = idb.transaction(
     [...(config.outbox ? ["_sync_outbox"] : []), ...tables],
     "readwrite",
-    config.durability === "default"
-      ? undefined
-      : { durability: config.durability },
+    config.durability === "default" ? undefined : { durability: config.durability },
   );
   let looked = started,
     put = started;
@@ -267,10 +244,7 @@ async function rawWrite(
   } as Tx;
 }
 
-export async function runBench(
-  rows: Row[],
-  config: BenchConfig,
-): Promise<BenchResult> {
+export async function runBench(rows: Row[], config: BenchConfig): Promise<BenchResult> {
   if (config.reset) await Dexie.delete(DB);
   const db = open(config);
   await db.open();
@@ -297,8 +271,7 @@ export async function runBench(
     if (written >= nextGap) {
       nextGap = config.gapEvery ? nextGap + config.gapEvery : Infinity;
       const before = performance.now();
-      if (config.gap === "wait" || config.gap === "wait+put")
-        await pause(config.gapWait ?? 5);
+      if (config.gap === "wait" || config.gap === "wait+put") await pause(config.gapWait ?? 5);
       if (config.gap === "put" || config.gap === "wait+put")
         await db
           .table(config.gapStore ?? "metadataKv")
@@ -344,9 +317,7 @@ export async function runBench(
     slowRows = [];
     for (let i = 0; i < shaped.length; i++) {
       const gap = stats.gaps[i]!;
-      const bucket = String(
-        Math.floor(JSON.stringify(shaped[i]!.row).length / 50) * 50,
-      );
+      const bucket = String(Math.floor(JSON.stringify(shaped[i]!.row).length / 50) * 50);
       const entry = (bySize[bucket] ??= [0, 0, 0]);
       entry[0]++;
       if (gap > 1) {
@@ -365,9 +336,7 @@ export async function runBench(
     puts: prepared.reduce((sum, page) => sum + page.length, 0),
     gapMs,
     indexMs,
-    ...(config.api === "raw"
-      ? { putCallMs: stats.putCallMs, slowPutGaps: stats.slowPutGaps }
-      : {}),
+    ...(config.api === "raw" ? { putCallMs: stats.putCallMs, slowPutGaps: stats.slowPutGaps } : {}),
     bySize,
     slowRows,
     storeCounts,
@@ -419,8 +388,7 @@ if (typeof WorkerGlobalScope !== "undefined") {
       size: string;
     };
     void labRun(config, size).then(
-      (result) =>
-        fetch("/result", { method: "POST", body: JSON.stringify(result) }),
+      (result) => fetch("/result", { method: "POST", body: JSON.stringify(result) }),
       (error: unknown) =>
         fetch("/result", {
           method: "POST",

@@ -111,7 +111,7 @@ An OR-Set stores more metadata than a CLSet.
 It stores at least 1 tag (ID) per element, whereas a CLSet just stores a single number
 for each element.
 
-*Updated note:* I should have just used LWW register to avoid overcomplications.
+_Updated note:_ I should have just used LWW register to avoid overcomplications.
 
 ### Review Logs: Grow-Only Set + LWW Register
 

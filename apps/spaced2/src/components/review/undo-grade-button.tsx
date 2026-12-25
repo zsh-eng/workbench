@@ -15,8 +15,7 @@ export default function UndoGradeButton() {
     setPending(true);
     try {
       const result = await undoGradeCard();
-      if (result.applied)
-        toast("Undo successful", { icon: <Redo2 className="size-4" /> });
+      if (result.applied) toast("Undo successful", { icon: <Redo2 className="size-4" /> });
     } catch {
       toast.error("Could not undo the grade.");
     } finally {

@@ -31,10 +31,7 @@ function Content() {
   const root = useRef<HTMLDivElement>(null);
   useEffect(
     () =>
-      driveAnimations(
-        demo.player,
-        () => root.current?.getAnimations?.({ subtree: true }) ?? [],
-      ),
+      driveAnimations(demo.player, () => root.current?.getAnimations?.({ subtree: true }) ?? []),
     [demo.player],
   );
   const sample = CARD_SAMPLES[selection.state as CardSampleId];
@@ -50,9 +47,7 @@ function Content() {
           demo.player.restart();
         },
       }}
-      controls={
-        <DemoControls demo={demo} label="Card enter" beats={ENTER_BEATS} />
-      }
+      controls={<DemoControls demo={demo} label="Card enter" beats={ENTER_BEATS} />}
       stageRef={demo.stageRef}
       stageProps={demo.stageProps()}
       surface="card"

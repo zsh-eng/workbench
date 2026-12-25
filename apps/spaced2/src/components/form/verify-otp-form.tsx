@@ -34,7 +34,7 @@ export default function VerifyOtpForm({ onSubmit }: VerifyOtpProps) {
 
   const { submit, pending, error } = useAccountSubmit(onSubmit);
   const attemptedPin = useRef<string>();
-  const pinWatch = useWatch({control: form.control, name:"pin"});
+  const pinWatch = useWatch({ control: form.control, name: "pin" });
 
   // A complete code is tried once. A failed code can be retried with the button.
   useEffect(() => {

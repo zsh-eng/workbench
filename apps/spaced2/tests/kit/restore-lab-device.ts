@@ -54,7 +54,10 @@ export default async function restoreLabDevice({
 function recordMilestones(expected: { origin: string }) {
   if (location.origin !== expected.origin) return;
   const marks: {
-    blockedUntil?: number; firstReview?: number; restored?: number; settled?: number;
+    blockedUntil?: number;
+    firstReview?: number;
+    restored?: number;
+    settled?: number;
     counts: [number, string, boolean][];
   } = { counts: [] };
   (window as { __restoreLab?: typeof marks }).__restoreLab = marks;
@@ -78,9 +81,7 @@ function recordMilestones(expected: { origin: string }) {
       document.querySelector(".ba-island") !== null;
     const blocked =
       document.querySelector("main [data-restore-frame]") !== null ||
-      /Restoring your cards/.test(
-        document.querySelector("main")?.textContent ?? "",
-      );
+      /Restoring your cards/.test(document.querySelector("main")?.textContent ?? "");
     if (blocked) marks.blockedUntil = now;
     const card = [...document.querySelectorAll("main article")].some(
       (article) => visible(article) && article.textContent!.trim() !== "",
@@ -93,8 +94,7 @@ function recordMilestones(expected: { origin: string }) {
     );
     if (card && good && !blocked) marks.firstReview ??= now;
     const count = (
-      document.querySelector("[data-due-count]") ??
-      document.querySelector('a[href="/"]')
+      document.querySelector("[data-due-count]") ?? document.querySelector('a[href="/"]')
     )?.textContent?.trim();
     const last = marks.counts.at(-1);
     if (count !== undefined && (last?.[1] !== count || last?.[2] !== restoring))
@@ -107,11 +107,7 @@ function recordMilestones(expected: { origin: string }) {
       )
     )
       marks.restored ??= now;
-    if (
-      marks.restored !== undefined &&
-      marks.firstReview !== undefined &&
-      !restoring
-    )
+    if (marks.restored !== undefined && marks.firstReview !== undefined && !restoring)
       marks.settled ??= now;
     if (marks.settled === undefined) requestAnimationFrame(tick);
   };

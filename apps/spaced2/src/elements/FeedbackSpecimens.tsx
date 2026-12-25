@@ -12,9 +12,7 @@ function showToast(state: string) {
       return toast.success("Flashcard created");
     case "saved":
       return toast("Saved", {
-        icon: (
-          <BookmarkIcon className="size-4 text-primary" fill="currentColor" />
-        ),
+        icon: <BookmarkIcon className="size-4 text-primary" fill="currentColor" />,
       });
     case "skipped":
       return toast("Skipped for 10 minutes", {
@@ -30,10 +28,11 @@ function showToast(state: string) {
     case "error":
       return toast.error("Could not save your review. Please try again.");
     case "sync":
-      return toast.promise(
-        new Promise((resolve) => window.setTimeout(resolve, 1500)),
-        { loading: "Syncing...", success: "Synced!", error: "Error syncing" },
-      );
+      return toast.promise(new Promise((resolve) => window.setTimeout(resolve, 1500)), {
+        loading: "Syncing...",
+        success: "Synced!",
+        error: "Error syncing",
+      });
   }
 }
 
@@ -64,10 +63,7 @@ export function SessionSpecimen() {
     <>
       <ReviewScreen state="question" />
       {open && (
-        <SessionExpiredBackdrop
-          onClose={() => setOpen(false)}
-          onAction={() => setOpen(false)}
-        />
+        <SessionExpiredBackdrop onClose={() => setOpen(false)} onAction={() => setOpen(false)} />
       )}
     </>
   );

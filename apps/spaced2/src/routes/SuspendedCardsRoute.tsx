@@ -11,27 +11,17 @@ export default function SuspendedCardsRoute() {
   const now = useClock(cards.map((card) => card.suspended?.getTime() ?? 0));
   const [search, setSearch] = useState("");
 
-  const suspendedCards = cards.filter(
-    (card) => card.suspended && card.suspended.getTime() > now,
-  );
+  const suspendedCards = cards.filter((card) => card.suspended && card.suspended.getTime() > now);
   const filteredCards = suspendedCards.filter((card) =>
-    (card.front.toLowerCase() + card.back.toLowerCase()).includes(
-      search.toLowerCase(),
-    ),
+    (card.front.toLowerCase() + card.back.toLowerCase()).includes(search.toLowerCase()),
   );
 
   return (
     <div className="md:px-24 xl:px-0 col-span-12 xl:col-start-3 xl:col-end-11">
       <ReturnToTop />
-      <SearchBar
-        search={search}
-        setSearch={setSearch}
-        placeholder="Search suspended cards..."
-      />
+      <SearchBar search={search} setSearch={setSearch} placeholder="Search suspended cards..." />
       <div className="mb-4 px-2">
-        <h1 className="text-2xl md:text-4xl font-bold tracking-wide">
-          Suspended Cards
-        </h1>
+        <h1 className="text-2xl md:text-4xl font-bold tracking-wide">Suspended Cards</h1>
       </div>
       <Separator className="my-4" />
       <CardsTable cards={filteredCards} showSuspendedColumn />

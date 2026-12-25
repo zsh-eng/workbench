@@ -53,13 +53,9 @@ test("range cutoff includes the first full study day and heatmap uses its date",
     </>,
   );
   views.push(view);
-  expect(view.container.querySelector("button[data-active]")?.textContent).toBe(
-    "New2",
-  );
+  expect(view.container.querySelector("button[data-active]")?.textContent).toBe("New2");
   expect(
-    view.container.querySelector(
-      'button[aria-label="2 reviews on 2026-06-13"]',
-    ),
+    view.container.querySelector('button[aria-label="2 reviews on 2026-06-13"]'),
   ).not.toBeNull();
 });
 
@@ -76,9 +72,7 @@ test("statistics schedule a refresh at local 04:00 without a focus event", async
     return 0;
   }) as typeof window.setTimeout);
   try {
-    const view = await render(
-      <BasicStats days={sampleDays([log(new Date(2026, 8, 12, 20))])} />,
-    );
+    const view = await render(<BasicStats days={sampleDays([log(new Date(2026, 8, 12, 20))])} />);
     views.push(view);
     expect(delay).toBe(1001);
     expect(stat(view.container, "Current Streak")).toBe("1");

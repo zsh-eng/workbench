@@ -24,11 +24,7 @@ export function LiveAppSection() {
       description="The real app at each device size. These frames show this origin's cards and review history, and they sync like any open tab, so they load only when you choose a page."
     >
       <div className="flex flex-col gap-4">
-        <div
-          role="group"
-          aria-label="Live app page"
-          className="flex flex-wrap gap-2"
-        >
+        <div role="group" aria-label="Live app page" className="flex flex-wrap gap-2">
           {PAGES.map((item) => (
             <Button
               key={item.id}

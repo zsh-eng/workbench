@@ -6,11 +6,7 @@ import EditFlashcardResponsive from "@/components/card-actions/edit-flashcard-re
 import CardCountBadges from "@/components/card-count-badges";
 import CurrentCardBadge from "@/components/current-card-badge";
 import FlashcardContent from "@/components/flashcard-content";
-import {
-  useCards,
-  useReviewCards,
-  useCurrentCard,
-} from "@/components/hooks/query";
+import { useCards, useReviewCards, useCurrentCard } from "@/components/hooks/query";
 import CachedImagesContainer from "@/components/images/cached-images-container";
 import ActionsDropdownMenu from "@/components/review/actions-dropdown-menu";
 import DeleteFlashcardDialog from "@/components/review/delete-flashcard-dialog";
@@ -48,17 +44,12 @@ export default function ReviewRoute() {
     return () => reviewSession.stop();
   }, []);
   useLayoutEffect(() => {
-    if (!reviewSession.getSnapshot() && nextReviewCard)
-      reviewSession.select(nextReviewCard);
+    if (!reviewSession.getSnapshot() && nextReviewCard) reviewSession.select(nextReviewCard);
   }, [nextReviewCard]);
   const grading = useRef(false);
-  const unavailable =
-    !!nextReviewCard && !allCards.some((card) => card.id === nextReviewCard.id);
+  const unavailable = !!nextReviewCard && !allCards.some((card) => card.id === nextReviewCard.id);
 
-  const { target, capture, getTarget } = useReviewActionTarget(
-    allCards,
-    nextReviewCard,
-  );
+  const { target, capture, getTarget } = useReviewActionTarget(allCards, nextReviewCard);
 
   // Time on the card under the shared rule (packages/activity-time): a hidden
   // tab or another window pauses it, and a pause over three minutes counts
@@ -217,10 +208,7 @@ export default function ReviewRoute() {
       {unavailable && (
         <div role="status" className="col-span-12 p-4">
           This card is no longer available.
-          <button
-            className="ml-4 underline"
-            onClick={() => reviewSession.select()}
-          >
+          <button className="ml-4 underline" onClick={() => reviewSession.select()}>
             Next card
           </button>
         </div>

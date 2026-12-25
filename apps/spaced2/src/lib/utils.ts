@@ -29,10 +29,7 @@ export function isEventTargetInput(e: KeyboardEvent) {
   );
 }
 
-export async function delayAfter<T>(
-  promise: Promise<T>,
-  delay: number,
-): Promise<T> {
+export async function delayAfter<T>(promise: Promise<T>, delay: number): Promise<T> {
   const result = await promise;
   await new Promise((resolve) => setTimeout(resolve, delay));
   return result;

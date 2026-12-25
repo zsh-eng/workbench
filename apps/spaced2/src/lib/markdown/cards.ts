@@ -36,9 +36,7 @@ function getWorker() {
       name: "markdown",
     });
     worker.onmessage = (
-      event: MessageEvent<
-        { id: number; result: RenderedCard } | { id: number; error: string }
-      >,
+      event: MessageEvent<{ id: number; result: RenderedCard } | { id: number; error: string }>,
     ) => {
       const text = byId.get(event.data.id);
       if (text === undefined) return;
@@ -51,8 +49,7 @@ function getWorker() {
       workerFailed = true;
       worker?.terminate();
       worker = undefined;
-      for (const text of [...pending.keys()])
-        void settle(text, plainCard(text), { keep: false });
+      for (const text of [...pending.keys()]) void settle(text, plainCard(text), { keep: false });
     };
   } catch (error) {
     console.error("Could not start the Markdown worker", error);
@@ -63,17 +60,14 @@ function getWorker() {
 
 let mathStyles: Promise<unknown> | undefined;
 /** KaTeX's CSS, once a card with maths renders. Its fonts load as used. */
-const loadMathStyles = () =>
-  (mathStyles ??= import("katex/dist/katex.min.css").catch(() => {}));
+const loadMathStyles = () => (mathStyles ??= import("katex/dist/katex.min.css").catch(() => {}));
 
 let diagrams: Promise<typeof import("pele/lazy")> | undefined;
 /** Loads Pele's code for these diagrams' types, before their card shows. */
 function loadDiagrams(sources: string[]) {
   diagrams ??= import("pele/lazy");
   return diagrams
-    .then((pele) =>
-      Promise.all(sources.map((s) => pele.load(pele.detectType(s)))),
-    )
+    .then((pele) => Promise.all(sources.map((s) => pele.load(pele.detectType(s)))))
     .catch(() => {
       // The card draws when it shows, and loads what it needs then.
       diagrams = undefined;
@@ -84,11 +78,7 @@ function loadDiagrams(sources: string[]) {
  * Resolves a render. A failed one (`keep: false`) shows its source text
  * where it is on screen, and is not cached: a later request tries again.
  */
-async function settle(
-  text: string,
-  card: RenderedCard,
-  { keep = true }: { keep?: boolean } = {},
-) {
+async function settle(text: string, card: RenderedCard, { keep = true }: { keep?: boolean } = {}) {
   const task = pending.get(text);
   if (!task) return;
   byId.delete(task.id);
@@ -170,13 +160,10 @@ export function useRenderedCard(
   text: string,
   { keepPrevious = false }: { keepPrevious?: boolean } = {},
 ) {
-  const card = useSyncExternalStore(
-    subscribe,
-    () => cache.get(text) ?? failed.get(text),
-  );
+  const card = useSyncExternalStore(subscribe, () => cache.get(text) ?? failed.get(text));
   // The cache can drop a card that is on screen; it stays.
-  const [last,setLast] = useState<{ text: string; card: RenderedCard }>();
-  if (card && (last?.card !== card || last.text !== text)) setLast({text,card});
+  const [last, setLast] = useState<{ text: string; card: RenderedCard }>();
+  if (card && (last?.card !== card || last.text !== text)) setLast({ text, card });
   useEffect(() => {
     if (!cache.has(text)) void renderCard(text);
   }, [text]);

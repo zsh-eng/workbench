@@ -21,11 +21,7 @@ export function ElementsFrame() {
   }, [specimen]);
 
   if (!specimen)
-    return (
-      <p className="p-6 text-sm text-muted-foreground">
-        No specimen named “{specimenId}”.
-      </p>
-    );
+    return <p className="p-6 text-sm text-muted-foreground">No specimen named “{specimenId}”.</p>;
   return (
     <div className="min-h-svh" onClickCapture={keepLinksInPlace}>
       <specimen.Component

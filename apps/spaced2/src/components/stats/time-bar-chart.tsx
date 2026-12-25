@@ -1,12 +1,6 @@
 import { useStatisticsClock } from "@/components/hooks/use-clock";
 import { addStudyMonths, studyDayDate, studyDayKey } from "@/lib/study-day";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ChartConfig,
   ChartContainer,
@@ -173,9 +167,7 @@ export function TimeBarChart({ days }: TimeBarChartProps) {
       bucket.relearning += day.durations.relearning;
       bucket.review += day.durations.review;
     }
-    return Object.values(durations).sort((a, b) =>
-      a.date.localeCompare(b.date),
-    );
+    return Object.values(durations).sort((a, b) => a.date.localeCompare(b.date));
   }, [days, selectedRange, clock]);
 
   const bucket = RANGES[selectedRange].bucket;
@@ -190,9 +182,7 @@ export function TimeBarChart({ days }: TimeBarChartProps) {
           </div>
           <Select
             value={selectedRange}
-            onValueChange={(value: string) =>
-              setSelectedRange(value as RangeKey)
-            }
+            onValueChange={(value: string) => setSelectedRange(value as RangeKey)}
           >
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="Select range" />
@@ -228,39 +218,23 @@ export function TimeBarChart({ days }: TimeBarChartProps) {
                     />
                   )}
                   formatter={(value, name) =>
-                    `${capitalise(name as string)}: ${(
-                      (value as number) /
-                      1000 /
-                      60
-                    ).toFixed(1)} min`
+                    `${capitalise(name as string)}: ${((value as number) / 1000 / 60).toFixed(
+                      1,
+                    )} min`
                   }
                 />
               }
             />
             <ChartLegend content={<ChartLegendContent />} />
-            <Bar
-              dataKey="new"
-              stackId="a"
-              fill="var(--color-new)"
-              radius={[4, 4, 0, 0]}
-            />
+            <Bar dataKey="new" stackId="a" fill="var(--color-new)" radius={[4, 4, 0, 0]} />
             <Bar
               dataKey="learning"
               stackId="a"
               fill="var(--color-learning)"
               radius={[4, 4, 0, 0]}
             />
-            <Bar
-              dataKey="relearning"
-              stackId="a"
-              fill="var(--color-relearning)"
-            />
-            <Bar
-              dataKey="review"
-              stackId="a"
-              fill="var(--color-review)"
-              radius={[0, 0, 4, 4]}
-            />
+            <Bar dataKey="relearning" stackId="a" fill="var(--color-relearning)" />
+            <Bar dataKey="review" stackId="a" fill="var(--color-review)" radius={[0, 0, 4, 4]} />
           </BarChart>
         </ChartContainer>
       </CardContent>

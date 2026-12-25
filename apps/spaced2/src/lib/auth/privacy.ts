@@ -13,8 +13,7 @@ export function logoutAndClearLocalData(): Promise<void> {
   pending = (async () => {
     if (!remoteLogoutComplete) {
       const response = await logout();
-      if (!response.success)
-        throw new Error(response.message ?? "Failed to sign out");
+      if (!response.success) throw new Error(response.message ?? "Failed to sign out");
       remoteLogoutComplete = true;
     }
     if (syncProfile) {
@@ -26,9 +25,7 @@ export function logoutAndClearLocalData(): Promise<void> {
     const results = await Promise.allSettled([
       SyncEngine.wipeDatabase(),
       clearImageCache(),
-      Promise.resolve().then(() =>
-        localStorage.removeItem("create-flashcard-draft"),
-      ),
+      Promise.resolve().then(() => localStorage.removeItem("create-flashcard-draft")),
     ]);
     const failure = results.find((result) => result.status === "rejected");
     if (failure?.status === "rejected") throw failure.reason;

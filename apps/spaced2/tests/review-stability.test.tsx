@@ -35,8 +35,7 @@ function card(id: string, due = Date.now() - 1000): CardWithMetadata {
 }
 afterEach(async () => {
   for (const v of views.splice(0)) await v.unmount();
-  for (const c of MemoryDB.getCards())
-    MemoryDB.putCard({ ...c, deleted: true });
+  for (const c of MemoryDB.getCards()) MemoryDB.putCard({ ...c, deleted: true });
   MemoryDB.notify();
   while (MemoryDB.popUndoGrade()) {
     // Drain the undo stack between review scenarios.
@@ -140,14 +139,10 @@ test("Skip advances explicitly while a failed grade keeps the current card", asy
     MemoryDB.putCard(card("X"));
     MemoryDB.notify();
   });
-  const fail = spyOn(db.operations, "put").mockRejectedValue(
-    new Error("Storage unavailable"),
-  );
+  const fail = spyOn(db.operations, "put").mockRejectedValue(new Error("Storage unavailable"));
   try {
     await act(async () => {
-      await expect(gradeCardOperation(y, Rating.Good)).rejects.toThrow(
-        "Storage unavailable",
-      );
+      await expect(gradeCardOperation(y, Rating.Good)).rejects.toThrow("Storage unavailable");
     });
     await untilText(v.container, "Question Y");
     expect(reviewSession.getSnapshot()?.id).toBe("Y");

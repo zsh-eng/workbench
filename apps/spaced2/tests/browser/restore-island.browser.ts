@@ -10,14 +10,7 @@ let browser: Browser;
 
 beforeAll(async () => {
   server = Bun.spawn(
-    [
-      "./node_modules/.bin/vp", "dev",
-      "--host",
-      "127.0.0.1",
-      "--port",
-      `${port}`,
-      "--strictPort",
-    ],
+    ["./node_modules/.bin/vp", "dev", "--host", "127.0.0.1", "--port", `${port}`, "--strictPort"],
     { cwd: `${import.meta.dir}/../..`, stdout: "ignore", stderr: "inherit" },
   );
   for (let tries = 0; ; tries++) {
@@ -105,13 +98,9 @@ async function fold(page: Page) {
   // The fold lasts 0.32 s: the page notes it as it starts.
   const folding = page.evaluate(
     () =>
-      new Promise<
-        Record<"width" | "dx" | "dy" | "words" | "transition", string>
-      >((resolve) =>
+      new Promise<Record<"width" | "dx" | "dy" | "words" | "transition", string>>((resolve) =>
         new MutationObserver((_, observer) => {
-          const island = document.querySelector<HTMLElement>(
-            ".ba-island[data-fold]",
-          );
+          const island = document.querySelector<HTMLElement>(".ba-island[data-fold]");
           if (!island) return;
           observer.disconnect();
           resolve({
@@ -136,9 +125,7 @@ async function fold(page: Page) {
 /** The island's box, and the controls under it other than its mark. */
 function underIsland(page: Page) {
   return page.evaluate(() => {
-    const island = document
-      .querySelector(".ba-island")!
-      .getBoundingClientRect();
+    const island = document.querySelector(".ba-island")!.getBoundingClientRect();
     const mark = document.querySelector(".ba-island-slot")!;
     const covered = [...document.querySelectorAll("a, button, input")]
       .filter((control) => {
@@ -152,15 +139,11 @@ function underIsland(page: Page) {
           box.bottom > island.top
         );
       })
-      .map(
-        (control) => control.getAttribute("aria-label") ?? control.textContent,
-      );
+      .map((control) => control.getAttribute("aria-label") ?? control.textContent);
     return {
       top: island.top,
       offCentre: Math.abs(
-        island.left +
-          island.width / 2 -
-          document.documentElement.clientWidth / 2,
+        island.left + island.width / 2 - document.documentElement.clientWidth / 2,
       ),
       covered,
     };
@@ -190,13 +173,9 @@ test("it floats below a status bar that the page reaches under", async () => {
 
 test("on a phone, it floats over the icon and folds into it", async () => {
   const page = await restoring({ width: 390, height: 844 });
-  expect(await page.locator(".ba-island").textContent()).toBe(
-    "Restoring cards",
-  );
+  expect(await page.locator(".ba-island").textContent()).toBe("Restoring cards");
   // The icon steps aside under it.
-  expect(
-    await page.locator(".ba-island-rest").getAttribute("data-hidden"),
-  ).toBe("true");
+  expect(await page.locator(".ba-island-rest").getAttribute("data-hidden")).toBe("true");
 
   // From its middle at 8 + 18 px into the icon's, 64 × 48 at 16 px.
   expect(await fold(page)).toMatchObject({
@@ -205,9 +184,7 @@ test("on a phone, it floats over the icon and folds into it", async () => {
     dy: "14px",
   });
   await page.locator(".ba-island").waitFor({ state: "detached" });
-  expect(
-    await page.locator(".ba-island-rest").getAttribute("data-hidden"),
-  ).toBeNull();
+  expect(await page.locator(".ba-island-rest").getAttribute("data-hidden")).toBeNull();
   await page.context().close();
 }, 30_000);
 

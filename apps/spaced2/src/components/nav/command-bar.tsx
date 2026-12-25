@@ -144,10 +144,7 @@ export default function CommandBar() {
   const navigate = useNavigate();
   const nextReviewCard = useCurrentCard();
 
-  const { target, capture, getTarget } = useReviewActionTarget(
-    useCards(),
-    nextReviewCard,
-  );
+  const { target, capture, getTarget } = useReviewActionTarget(useCards(), nextReviewCard);
   const changeOpen = (value: boolean) => {
     if (value) capture();
     setOpen(value);

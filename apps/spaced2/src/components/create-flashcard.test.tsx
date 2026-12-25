@@ -24,9 +24,7 @@ function deferred() {
 }
 async function submit(form: HTMLFormElement) {
   await act(async () => {
-    form.dispatchEvent(
-      new Event("submit", { bubbles: true, cancelable: true }),
-    );
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   });
 }
 
@@ -50,9 +48,7 @@ test("card submit retains text on failure, blocks repeats, and clears only after
   await submit(form);
   expect(calls).toBe(1);
   expect(front.value).toBe("Question");
-  expect(
-    JSON.parse(localStorage.getItem("create-flashcard-draft")!).front,
-  ).toBe("Question");
+  expect(JSON.parse(localStorage.getItem("create-flashcard-draft")!).front).toBe("Question");
   expect(view.container.querySelector("fieldset")!.disabled).toBe(true);
   await act(async () => pending.reject(new Error("Storage unavailable")));
   expect(front.value).toBe("Question");
@@ -113,16 +109,11 @@ test("Cmd+Enter only submits the form containing the event target", async () => 
 });
 
 test("blank deck description is valid but name and length limits remain enforced", () => {
-  expect(
-    deckFormSchema.safeParse({ name: "A-B", description: "" }).success,
-  ).toBe(true);
-  expect(deckFormSchema.safeParse({ name: "", description: "" }).success).toBe(
+  expect(deckFormSchema.safeParse({ name: "A-B", description: "" }).success).toBe(true);
+  expect(deckFormSchema.safeParse({ name: "", description: "" }).success).toBe(false);
+  expect(deckFormSchema.safeParse({ name: "Deck", description: "x".repeat(301) }).success).toBe(
     false,
   );
-  expect(
-    deckFormSchema.safeParse({ name: "Deck", description: "x".repeat(301) })
-      .success,
-  ).toBe(false);
 });
 
 test("deck form waits for persistence and retains input after a failed write", async () => {
@@ -142,9 +133,7 @@ test("deck form waits for persistence and retains input after a failed write", a
     />,
   );
   cleanup = view.unmount;
-  const name = document.querySelector<HTMLInputElement>(
-    'input[placeholder="Enter deck name"]',
-  )!;
+  const name = document.querySelector<HTMLInputElement>('input[placeholder="Enter deck name"]')!;
   await input(name, "New deck");
   const form = name.closest("form")!;
   await submit(form);
@@ -154,9 +143,7 @@ test("deck form waits for persistence and retains input after a failed write", a
   await act(async () => pending.reject(new Error("Write failed")));
   expect(name.value).toBe("New deck");
   expect(closes).toBe(0);
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain(
-    "Your text is kept",
-  );
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("Your text is kept");
   pending = deferred();
   await submit(form);
   await act(async () => pending.resolve());

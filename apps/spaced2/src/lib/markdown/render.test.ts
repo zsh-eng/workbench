@@ -4,14 +4,11 @@ import { renderCardMarkdown } from "./render";
 // Pierre Words gives the HTML that remark gave. Each expected string is
 // remark's, from the pipeline that Words replaced (docs/CARD_MARKDOWN.md).
 const base = "https://spaced.zsheng.app/review";
-const html = async (text: string) =>
-  (await renderCardMarkdown(text, base)).html;
+const html = async (text: string) => (await renderCardMarkdown(text, base)).html;
 
 test("lists, quotes and task lists keep remark's HTML", async () => {
   expect(
-    await html(
-      "1. Make ATP\n2. Start apoptosis\n\n> Most of the cell's ATP comes from here.",
-    ),
+    await html("1. Make ATP\n2. Start apoptosis\n\n> Most of the cell's ATP comes from here."),
   ).toBe(
     "<ol>\n<li>Make ATP</li>\n<li>Start apoptosis</li>\n</ol>\n<blockquote>\n<p>Most of the cell's ATP comes from here.</p>\n</blockquote>",
   );
@@ -38,10 +35,7 @@ test("tables scroll in the card, and links and images keep their rules", async (
   expect(card.html).toBe(
     '<p><img alt="rel" data-cache-src="https://spaced.zsheng.app/images/a.png" decoding="async"> <img src="data:image/png;base64,iVBORw0KGgo=" alt="data" decoding="async"> <img alt="t" title="Title" data-cache-src="https://x.com/y.png" decoding="async"></p>',
   );
-  expect(card.images).toEqual([
-    "https://spaced.zsheng.app/images/a.png",
-    "https://x.com/y.png",
-  ]);
+  expect(card.images).toEqual(["https://spaced.zsheng.app/images/a.png", "https://x.com/y.png"]);
 });
 
 test("raw HTML never renders, and entities decode", async () => {

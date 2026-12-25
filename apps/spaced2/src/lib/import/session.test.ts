@@ -1,9 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  availableDeckIds,
-  createAssetLinkResolver,
-  undoImportedCards,
-} from "./session";
+import { availableDeckIds, createAssetLinkResolver, undoImportedCards } from "./session";
 
 test("deck validation leaves stored preferences intact during hydration", () => {
   const selected = ["old", "saved"];

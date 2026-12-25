@@ -4,9 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router";
 import { click, render, until, untilText } from "./dom";
 
 const globals = ["IntersectionObserver", "matchMedia", "fetch"] as const;
-const saved = globals.map((key) =>
-  Object.getOwnPropertyDescriptor(globalThis, key),
-);
+const saved = globals.map((key) => Object.getOwnPropertyDescriptor(globalThis, key));
 function stub(key: (typeof globals)[number], value: unknown) {
   Object.defineProperty(globalThis, key, {
     value,
@@ -65,8 +63,7 @@ function specimen(root: HTMLElement, title: string) {
 
 function button(root: HTMLElement, name: string) {
   return [...root.querySelectorAll("button")].find(
-    (node) =>
-      node.textContent === name || node.getAttribute("aria-label") === name,
+    (node) => node.textContent === name || node.getAttribute("aria-label") === name,
   ) as HTMLButtonElement;
 }
 
@@ -89,9 +86,7 @@ test("Elements shows sample specimens, changes states, drives demos and frames",
     const slider = content.querySelector<HTMLElement>('[role="slider"]')!;
     const press = (key: string, shiftKey = false) =>
       act(async () => {
-        slider.dispatchEvent(
-          new KeyboardEvent("keydown", { key, shiftKey, bubbles: true }),
-        );
+        slider.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true }));
       });
     await press("Home");
     expect(slider.getAttribute("aria-valuenow")).toBe("0");
@@ -105,9 +100,7 @@ test("Elements shows sample specimens, changes states, drives demos and frames",
     await page.unmount();
   }
 
-  const frame = await render(
-    elementsAt("/debug/elements/frame/review?state=done"),
-  );
+  const frame = await render(elementsAt("/debug/elements/frame/review?state=done"));
   try {
     expect(frame.container.textContent).toContain("You're done for now!");
     await act(async () => {

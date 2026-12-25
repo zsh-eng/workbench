@@ -76,8 +76,7 @@ export function cacheImagesInContainer(
       if (mutation.type === "attributes") {
         add(mutation.target as HTMLImageElement);
       } else {
-        for (const node of mutation.removedNodes)
-          imagesIn(node).forEach(remove);
+        for (const node of mutation.removedNodes) imagesIn(node).forEach(remove);
         for (const node of mutation.addedNodes) imagesIn(node).forEach(add);
       }
     }

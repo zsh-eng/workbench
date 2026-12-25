@@ -6,22 +6,12 @@ import { renderCard } from "@/lib/markdown/cards";
 import CmdEnterIcon from "@/components/keyboard/CmdEnterIcon";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form";
-import {
-  cardContentFormSchema,
-  CardContentFormValues,
-} from "@/lib/form-schema";
+import { cardContentFormSchema, CardContentFormValues } from "@/lib/form-schema";
 import { isEventTargetInput } from "@/lib/utils";
 import VibrationPattern from "@/lib/vibrate";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Book, Eye } from "lucide-react";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type MutableRefObject,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { useForm, useWatch, type UseFormReturn } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -71,9 +61,7 @@ function SidePreview({
               className="prose prose-sm dark:prose-invert max-w-none flex flex-col prose-img:rounded-lg"
             />
           ) : (
-            <p className="text-sm text-muted-foreground">
-              No {label.toLowerCase()} yet
-            </p>
+            <p className="text-sm text-muted-foreground">No {label.toLowerCase()} yet</p>
           )}
         </section>
       )}
@@ -82,8 +70,7 @@ function SidePreview({
 }
 /** The Create page keeps its unsaved card here. */
 export const LOCALSTORAGE_KEY =
-  "create-flashcard-draft" +
-  (syncProfile?.usesLegacyStorage ? "" : SHARED_STORAGE_SUFFIX);
+  "create-flashcard-draft" + (syncProfile?.usesLegacyStorage ? "" : SHARED_STORAGE_SUFFIX);
 
 const saveDraft = (values: CardContentFormValues) => {
   try {
@@ -120,9 +107,7 @@ export function CreateUpdateFlashcardForm({
   form: sharedForm,
   submitLock,
 }: CreateUpdateFlashcardFormProps) {
-  const isUpdateMode = Boolean(
-    initialFront !== undefined || initialBack !== undefined,
-  );
+  const isUpdateMode = Boolean(initialFront !== undefined || initialBack !== undefined);
 
   const defaultValues = useMemo(() => {
     if (isUpdateMode) {
@@ -185,8 +170,7 @@ export function CreateUpdateFlashcardForm({
         form.setFocus("front");
 
         if (isUpdateMode) {
-          const hasChanged =
-            initialFront !== data.front || initialBack !== data.back;
+          const hasChanged = initialFront !== data.front || initialBack !== data.back;
           if (hasChanged) {
             toast.success("Flashcard updated");
           }
@@ -197,8 +181,7 @@ export function CreateUpdateFlashcardForm({
       } catch (error) {
         console.error(error);
         form.setError("root.save", {
-          message:
-            "Could not save the flashcard. Your text is kept. Try again.",
+          message: "Could not save the flashcard. Your text is kept. Try again.",
         });
       }
     },
@@ -267,18 +250,10 @@ export function CreateUpdateFlashcardForm({
                   className="text-sm border-none shadow-none h-32"
                   form={form}
                   name={name}
-                  placeholder={
-                    name === "front" ? "Enter the question" : "Enter the answer"
-                  }
+                  placeholder={name === "front" ? "Enter the question" : "Enter the answer"}
                 />
               </div>
-              {preview && (
-                <SidePreview
-                  form={form}
-                  name={name}
-                  onEdit={() => edit(name)}
-                />
-              )}
+              {preview && <SidePreview form={form} name={name} onEdit={() => edit(name)} />}
             </div>
           ))}
 
@@ -310,11 +285,7 @@ export function CreateUpdateFlashcardForm({
               {/* Only the icon on a phone, where the deck count needs the room. */}
               <span className="sr-only sm:not-sr-only">Preview</span>
             </Button>
-            <Button
-              type="submit"
-              size="lg"
-              className="ml-2 self-end rounded-lg [&_svg]:size-3"
-            >
+            <Button type="submit" size="lg" className="ml-2 self-end rounded-lg [&_svg]:size-3">
               {isUpdateMode ? "Update" : "Create"}
               <CmdEnterIcon />
             </Button>

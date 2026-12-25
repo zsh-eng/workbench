@@ -8,24 +8,18 @@ test("heatmap opens on tap and focus, switches selection, and dismisses on Escap
   const view = await render(<Heatmap days={[]} />);
   try {
     const [first, second] = [
-      ...view.container.querySelectorAll<HTMLButtonElement>(
-        "button[aria-label]",
-      ),
+      ...view.container.querySelectorAll<HTMLButtonElement>("button[aria-label]"),
     ];
     await click(first);
     expect(first.getAttribute("aria-pressed")).toBe("true");
-    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(
-      "0 reviews on",
-    );
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("0 reviews on");
     await act(async () => {
       second.focus();
     });
     expect(second.getAttribute("aria-pressed")).toBe("true");
     expect(first.getAttribute("aria-pressed")).toBe("false");
     await act(async () => {
-      second.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      );
+      second.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(second.getAttribute("aria-pressed")).toBe("false");
     expect(document.querySelector('[role="tooltip"]')).toBeNull();

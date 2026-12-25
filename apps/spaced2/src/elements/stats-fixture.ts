@@ -1,7 +1,4 @@
-import {
-  RATING_NUMBER_TO_NAME,
-  STATE_NUMBER_TO_NAME,
-} from "@/lib/card-mapping";
+import { RATING_NUMBER_TO_NAME, STATE_NUMBER_TO_NAME } from "@/lib/card-mapping";
 import { summarizeReviews } from "@/lib/db/review-stats";
 import { Rating, State, type ReviewLog } from "ts-fsrs";
 
@@ -19,10 +16,7 @@ function seeded(seed: number) {
   };
 }
 
-function pick<T>(
-  random: () => number,
-  weighted: readonly (readonly [T, number])[],
-) {
+function pick<T>(random: () => number, weighted: readonly (readonly [T, number])[]) {
   let roll = random();
   for (const [value, weight] of weighted) {
     roll -= weight;

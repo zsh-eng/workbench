@@ -30,8 +30,7 @@ export function previewTheme(doc: Document, theme: PreviewTheme) {
   const saved = root.classList.contains("dark") ? "dark" : "light";
   const other = theme === "dark" ? "light" : "dark";
   const apply = () => {
-    if (root.classList.contains(theme) && !root.classList.contains(other))
-      return;
+    if (root.classList.contains(theme) && !root.classList.contains(other)) return;
     root.classList.remove(other);
     root.classList.add(theme);
   };

@@ -35,6 +35,7 @@ More answer lines...
 ```
 
 Rules:
+
 - `Q:` starts the question block.
 - First top-level `A:` after `Q:` starts the answer block.
 - `===` ends the card block.
@@ -129,6 +130,7 @@ repetition research. They are not optional — every card must follow them.
 Each card tests exactly one thing. If you find yourself writing "and" in the answer, split it.
 
 Bad:
+
 ```md
 Q: What are the properties of a BST?
 A: Left children are smaller, right children are larger, and both subtrees are BSTs
@@ -137,6 +139,7 @@ A: Left children are smaller, right children are larger, and both subtrees are B
 ```
 
 Good (three separate cards):
+
 ```md
 Q: In a BST, all keys in the left subtree of a node are {{c1::smaller (less)}} than the node's key
 A: The BST left-subtree property.
@@ -162,6 +165,7 @@ provides content that's unclear, ask for clarification rather than generating sh
 ### 3. Prefer cloze deletion for definitions and facts
 
 Cloze cards are faster to write and often more effective. Use them heavily, especially for:
+
 - Definitions
 - Complexity bounds
 - Property statements
@@ -189,6 +193,7 @@ A: BFS explores level-by-level (queue/FIFO); DFS explores depth-first (stack/LIF
 Strip unnecessary words. Make the question unambiguous in as few words as possible.
 
 Bad:
+
 ```md
 Q: Can you tell me what the worst-case time complexity of the quicksort algorithm is when the pivot selection is poor?
 A: O(n²)
@@ -197,6 +202,7 @@ A: O(n²)
 ```
 
 Good:
+
 ```md
 Q: Quicksort worst-case time complexity (bad pivot)?
 A: O(n²)
@@ -212,13 +218,13 @@ For CS flashcards, short code snippets are often better than prose descriptions.
 Q: What's wrong with this binary search?
 
 def search(arr, target):
-    lo, hi = 0, len(arr)
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if arr[mid] == target: return mid
-        elif arr[mid] < target: lo = mid
-        else: hi = mid
-    return -1
+lo, hi = 0, len(arr)
+while lo < hi:
+mid = (lo + hi) // 2
+if arr[mid] == target: return mid
+elif arr[mid] < target: lo = mid
+else: hi = mid
+return -1
 A: `lo = mid` should be `lo = mid + 1` — without it, when arr[mid] < target and mid == lo, the loop never progresses (infinite loop).
 
 ===

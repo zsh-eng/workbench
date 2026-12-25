@@ -16,13 +16,7 @@ for (const change of labChanges("large", Date.UTC(2026, 9, 29))) {
   rows.delete(change.key);
   rows.set(
     change.key,
-    [
-      table === "operations" ? 1 : 2,
-      row.type,
-      row.timestamp,
-      row.id,
-      change.value,
-    ].join("\t"),
+    [table === "operations" ? 1 : 2, row.type, row.timestamp, row.id, change.value].join("\t"),
   );
 }
 writeFileSync(out, [...rows.values()].join("\n") + "\n");

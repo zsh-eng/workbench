@@ -79,10 +79,7 @@ export const deckFormSchema = z.object({
     .string()
     .min(1, { message: "Name is required." })
     .max(30, { message: "Name must be less than 30 characters." }),
-  description: z
-    .string()
-    .max(300, { message: "Description is too long." })
-    .optional(),
+  description: z.string().max(300, { message: "Description is too long." }).optional(),
 });
 
 export type DeckFormValues = z.infer<typeof deckFormSchema>;

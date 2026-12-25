@@ -41,9 +41,7 @@ test("gallery has native named image buttons and releases thumbnail and preview 
     expect(button.type).toBe("button");
     await click(button);
     await waitForImages();
-    expect(
-      document.querySelector("dialog img")?.getAttribute("src"),
-    ).toStartWith("blob:");
+    expect(document.querySelector("dialog img")?.getAttribute("src")).toStartWith("blob:");
     expect(create.mock.results.length).toBeGreaterThanOrEqual(2);
   } finally {
     await view.unmount();
@@ -56,10 +54,9 @@ test("gallery has native named image buttons and releases thumbnail and preview 
 
 test("recent-image clipboard failure keeps picker open for retry", async () => {
   await seed();
-  const clipboard = spyOn(
-    navigator.clipboard,
-    "writeText",
-  ).mockRejectedValueOnce(new Error("Clipboard blocked"));
+  const clipboard = spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(
+    new Error("Clipboard blocked"),
+  );
   clipboard.mockResolvedValue(undefined);
   let closes = 0;
   const view = await render(

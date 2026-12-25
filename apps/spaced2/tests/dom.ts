@@ -18,19 +18,13 @@ export async function render(node: ReactNode) {
   };
 }
 
-export async function input(
-  element: HTMLInputElement | HTMLTextAreaElement,
-  value: string,
-) {
+export async function input(element: HTMLInputElement | HTMLTextAreaElement, value: string) {
   await act(async () => {
     const prototype =
       element instanceof HTMLTextAreaElement
         ? HTMLTextAreaElement.prototype
         : HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(
-      element,
-      value,
-    );
+    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(element, value);
     element.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
@@ -47,8 +41,7 @@ export async function until(check: () => boolean, timeoutMs = 5_000) {
   // performance.now(): tests may hold Date.now() with setSystemTime.
   const end = performance.now() + timeoutMs;
   while (!check()) {
-    if (performance.now() > end)
-      throw new Error("The page did not reach the expected state");
+    if (performance.now() > end) throw new Error("The page did not reach the expected state");
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 10));
     });

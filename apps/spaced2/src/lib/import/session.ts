@@ -22,10 +22,7 @@ export function createAssetLinkResolver(upload = uploadImage) {
   };
 }
 
-export async function undoImportedCards(
-  ids: string[],
-  remove: (id: string) => Promise<unknown>,
-) {
+export async function undoImportedCards(ids: string[], remove: (id: string) => Promise<unknown>) {
   const failedIds: string[] = [];
   for (const id of ids) {
     try {

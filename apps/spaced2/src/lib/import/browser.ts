@@ -1,9 +1,5 @@
 import { blobPart } from "@/lib/files/blob-part";
-import {
-  bundleManifestSchema,
-  type BundleCard,
-  type BundleManifest,
-} from "@/lib/import/bundle";
+import { bundleManifestSchema, type BundleCard, type BundleManifest } from "@/lib/import/bundle";
 import { readZip } from "@/lib/import/zip";
 
 export type ParsedBundle = {
@@ -68,32 +64,18 @@ export function createFileFromBundleAsset(
   });
 }
 
-export function replacePlaceholderLinks(
-  card: BundleCard,
-  replacementMap: Map<string, string>,
-) {
-  const escapeRegExp = (value: string) =>
-    value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+export function replacePlaceholderLinks(card: BundleCard, replacementMap: Map<string, string>) {
+  const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-  const replaceInMarkdown = (
-    markdown: string,
-    placeholder: string,
-    replacement: string,
-  ) => {
+  const replaceInMarkdown = (markdown: string, placeholder: string, replacement: string) => {
     if (!replacement.startsWith("![")) {
       return markdown.split(placeholder).join(replacement);
     }
 
     // If a replacement is already full markdown image syntax, replace the
     // whole image token to avoid nested links like ![alt](![alt](url)).
-    const imageTokenPattern = new RegExp(
-      `!\\[[^\\]]*\\]\\(${escapeRegExp(placeholder)}\\)`,
-      "g",
-    );
-    const replacedImageToken = markdown.replace(
-      imageTokenPattern,
-      () => replacement,
-    );
+    const imageTokenPattern = new RegExp(`!\\[[^\\]]*\\]\\(${escapeRegExp(placeholder)}\\)`, "g");
+    const replacedImageToken = markdown.replace(imageTokenPattern, () => replacement);
     if (replacedImageToken !== markdown) {
       return replacedImageToken;
     }
@@ -107,9 +89,7 @@ export function replacePlaceholderLinks(
   for (const asset of card.assets) {
     const replacement = replacementMap.get(asset.placeholder);
     if (!replacement) {
-      throw new Error(
-        `No replacement URL found for placeholder ${asset.placeholder}`,
-      );
+      throw new Error(`No replacement URL found for placeholder ${asset.placeholder}`);
     }
 
     front = replaceInMarkdown(front, asset.placeholder, replacement);

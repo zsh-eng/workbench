@@ -9,23 +9,15 @@ export default function AllCardsRoute() {
   const cards = useCards();
   const [search, setSearch] = useState("");
   const filteredCards = cards.filter((card) =>
-    (card.front.toLowerCase() + card.back.toLowerCase()).includes(
-      search.toLowerCase(),
-    ),
+    (card.front.toLowerCase() + card.back.toLowerCase()).includes(search.toLowerCase()),
   );
 
   return (
     <div className="md:px-24 xl:px-0 col-span-12 xl:col-start-3 xl:col-end-11">
       <ReturnToTop />
-      <SearchBar
-        search={search}
-        setSearch={setSearch}
-        placeholder="Search cards..."
-      />
+      <SearchBar search={search} setSearch={setSearch} placeholder="Search cards..." />
       <div className="mb-4 px-2">
-        <h1 className="text-2xl md:text-4xl font-bold tracking-wide">
-          All Cards
-        </h1>
+        <h1 className="text-2xl md:text-4xl font-bold tracking-wide">All Cards</h1>
       </div>
       <Separator className="my-4" />
       <CardsTable cards={filteredCards} />

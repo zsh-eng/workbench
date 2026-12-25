@@ -4,11 +4,7 @@ import {
   STATE_NAME_TO_NUMBER,
   STATE_NUMBER_TO_NAME,
 } from "@/lib/card-mapping";
-import {
-  Operation,
-  ReviewLogDeletedOperation,
-  ReviewLogOperation,
-} from "@/lib/sync/operation";
+import { Operation, ReviewLogDeletedOperation, ReviewLogOperation } from "@/lib/sync/operation";
 import { Card, fsrs, generatorParameters, Grade, ReviewLog } from "ts-fsrs";
 
 import { FSRS6_PERSONAL_PARAMETERS } from "./fsrs6-personal-parameters";

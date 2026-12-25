@@ -32,7 +32,7 @@ self.onmessage = (event: MessageEvent<RenderTask>) => {
 
 async function drain() {
   running = true;
-  for (let task; (task = now.shift() ?? later.shift()); ) {
+  for (let task; (task = now.shift() ?? later.shift());) {
     current = task.id;
     try {
       const result = await renderCardMarkdown(task.text, task.base);

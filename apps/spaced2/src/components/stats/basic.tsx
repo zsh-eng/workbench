@@ -14,9 +14,7 @@ export function BasicStats({ days }: BasicStatsProps) {
   const stats = React.useMemo(() => {
     const totalDays = days.length;
     const totalReviews = days.reduce((total, day) => total + day.total, 0);
-    const reviewsPerDay = totalDays
-      ? Math.round((totalReviews / totalDays) * 10) / 10
-      : 0;
+    const reviewsPerDay = totalDays ? Math.round((totalReviews / totalDays) * 10) / 10 : 0;
     const sortedDays = days.map((day) => day.date);
     const today = studyDayKey(clock);
     let currentStreak = 0;
@@ -49,11 +47,7 @@ export function BasicStats({ days }: BasicStatsProps) {
 
   return (
     <Card>
-      <StudyWeek
-        key={studyDayKey(clock)}
-        days={days}
-        today={studyDayKey(clock)}
-      />
+      <StudyWeek key={studyDayKey(clock)} days={days} today={studyDayKey(clock)} />
       <div className="mx-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t py-4 sm:mx-7 sm:grid-cols-5">
         {[
           ["Total Reviews", stats.totalReviews],

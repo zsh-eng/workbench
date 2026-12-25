@@ -58,10 +58,7 @@ function emptyCardToOperations(card: CardWithMetadata): Operation[] {
   return [cardOperation, cardContentOperation];
 }
 
-function cardDeckOperations(
-  cardId: string,
-  decks: string[],
-): UpdateDeckCardOperation[] {
+function cardDeckOperations(cardId: string, decks: string[]): UpdateDeckCardOperation[] {
   return decks.map((deckId) => ({
     type: "updateDeckCard",
     payload: { deckId, cardId, present: true },
@@ -116,11 +113,7 @@ export async function createNewCard(
   return card.id;
 }
 
-export async function updateCardContentOperation(
-  cardId: string,
-  front: string,
-  back: string,
-) {
+export async function updateCardContentOperation(cardId: string, front: string, back: string) {
   const cardOperation: CardContentOperation = {
     type: "cardContent",
     payload: {
@@ -168,11 +161,7 @@ export async function gradeCardOperation(
     timestamp: Date.now(),
   };
 
-  const reviewLogOperation = reviewLogToReviewLogOperation(
-    reviewLog,
-    card.id,
-    duration,
-  );
+  const reviewLogOperation = reviewLogToReviewLogOperation(reviewLog, card.id, duration);
   const undo: UndoGrade = {
     card,
     cardId: card.id,
@@ -209,11 +198,7 @@ export async function gradeCardOperation(
     }
   }
 
-  const allOperations: Operation[] = [
-    cardOperation,
-    reviewLogOperation,
-    ...siblingBuryOps,
-  ];
+  const allOperations: Operation[] = [cardOperation, reviewLogOperation, ...siblingBuryOps];
   await persistFormOperations(allOperations);
   MemoryDB.pushUndoGrade(undo);
   MemoryDB.notify();
@@ -330,21 +315,15 @@ async function persistFormOperations(operations: Operation[]) {
   await withSyncLock(async () => {
     assertLocalWritesAllowed();
     const rows = operations.map(toStoredOperation);
-    await db.transaction(
-      "rw",
-      db.operations,
-      db.reviewLogOperations,
-      db._sync_outbox,
-      async () => {
-        for (const row of rows) {
-          const table =
-            row.type === "reviewLog" || row.type === "reviewLogDeleted"
-              ? db.reviewLogOperations
-              : db.operations;
-          await table.put(row);
-        }
-      },
-    );
+    await db.transaction("rw", db.operations, db.reviewLogOperations, db._sync_outbox, async () => {
+      for (const row of rows) {
+        const table =
+          row.type === "reviewLog" || row.type === "reviewLogDeleted"
+            ? db.reviewLogOperations
+            : db.operations;
+        await table.put(row);
+      }
+    });
     for (const row of rows) handleClientOperation(row);
     MemoryDB.notify();
     broadcastRecordsChanged();
@@ -405,9 +384,7 @@ function handleCardOperation(operation: CardOperation): OperationResult {
   return { applied: true };
 }
 
-function handleCardContentOperation(
-  operation: CardContentOperation,
-): OperationResult {
+function handleCardContentOperation(operation: CardContentOperation): OperationResult {
   const card = MemoryDB.getCardById(operation.payload.cardId);
   if (!card) {
     MemoryDB.putCard({
@@ -432,9 +409,7 @@ function handleCardContentOperation(
   return { applied: true };
 }
 
-function handleCardDeletedOperation(
-  operation: CardDeletedOperation,
-): OperationResult {
+function handleCardDeletedOperation(operation: CardDeletedOperation): OperationResult {
   const card = MemoryDB.getCardById(operation.payload.cardId);
 
   if (!card) {
@@ -458,9 +433,7 @@ function handleCardDeletedOperation(
   return { applied: true };
 }
 
-function handleCardBookmarkedOperation(
-  operation: CardBookmarkedOperation,
-): OperationResult {
+function handleCardBookmarkedOperation(operation: CardBookmarkedOperation): OperationResult {
   const card = MemoryDB.getCardById(operation.payload.cardId);
 
   if (!card) {
@@ -483,9 +456,7 @@ function handleCardBookmarkedOperation(
   return { applied: true };
 }
 
-function handleCardSuspendedOperation(
-  operation: CardSuspendedOperation,
-): OperationResult {
+function handleCardSuspendedOperation(operation: CardSuspendedOperation): OperationResult {
   const card = MemoryDB.getCardById(operation.payload.cardId);
 
   if (!card) {
@@ -508,9 +479,7 @@ function handleCardSuspendedOperation(
   return { applied: true };
 }
 
-function handleCardMetadataOperation(
-  operation: CardMetadataOperation,
-): OperationResult {
+function handleCardMetadataOperation(operation: CardMetadataOperation): OperationResult {
   const card = MemoryDB.getCardById(operation.payload.cardId);
 
   if (!card) {
@@ -561,9 +530,7 @@ function handleDeckOperation(operation: DeckOperation): OperationResult {
   return { applied: true };
 }
 
-function handleUpdateDeckCardOperation(
-  operation: UpdateDeckCardOperation,
-): OperationResult {
+function handleUpdateDeckCardOperation(operation: UpdateDeckCardOperation): OperationResult {
   const { deckId, cardId, present } = operation.payload;
   const cards = (MemoryDB._db.decksToCards[deckId] ??= {});
   cards[cardId] = present ? 1 : 0;
@@ -604,10 +571,7 @@ async function handleClientOperationWithPersistence(
   return { applied: true };
 }
 
-export async function updateDeletedClientSide(
-  cardId: string,
-  deleted: boolean,
-) {
+export async function updateDeletedClientSide(cardId: string, deleted: boolean) {
   const card = MemoryDB.getCardById(cardId);
   if (!card) {
     return;
@@ -624,10 +588,7 @@ export async function updateDeletedClientSide(
   await handleClientOperationWithPersistence(cardOperation);
 }
 
-export async function updateSuspendedClientSide(
-  cardId: string,
-  suspended: Date,
-) {
+export async function updateSuspendedClientSide(cardId: string, suspended: Date) {
   const card = MemoryDB.getCardById(cardId);
   if (!card) {
     return;
@@ -644,10 +605,7 @@ export async function updateSuspendedClientSide(
   await handleClientOperationWithPersistence(cardOperation);
 }
 
-export async function updateBookmarkedClientSide(
-  cardId: string,
-  bookmarked: boolean,
-) {
+export async function updateBookmarkedClientSide(cardId: string, bookmarked: boolean) {
   const card = MemoryDB.getCardById(cardId);
   if (!card) {
     return;

@@ -23,8 +23,7 @@ export function useSelection(states: readonly SpecimenState[]) {
     state: states[0].id,
     nonce: 0,
   });
-  const choose = (state: string) =>
-    setSelection((value) => ({ state, nonce: value.nonce + 1 }));
+  const choose = (state: string) => setSelection((value) => ({ state, nonce: value.nonce + 1 }));
   return { ...selection, choose };
 }
 
@@ -35,8 +34,5 @@ export function keepLinksInPlace(event: MouseEvent) {
 
 /** Reduced motion: a run does not start by itself, but Replay still plays. */
 export function prefersReducedMotion() {
-  return (
-    typeof matchMedia === "function" &&
-    matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
+  return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 }

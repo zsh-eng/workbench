@@ -3,36 +3,28 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { bundleManifestSchema } from "../src/lib/import/bundle";
-import {
-  findImageLinks,
-  parseFlashcardBlocks,
-} from "../src/lib/import/compiler-core";
+import { findImageLinks, parseFlashcardBlocks } from "../src/lib/import/compiler-core";
 import { replacePlaceholderLinks } from "../src/lib/import/browser";
 import { createZip, readZip } from "../src/lib/import/zip";
 
 const rootDir = process.cwd();
 
 describe("parseFlashcardBlocks", () => {
-  test.each([
-    "Q: Missing answer",
-    "Q: Missing answer\n===",
-    "Q: Missing answer\n===\n",
-  ])("reports one missing-answer error for %j", (input) => {
-    const result = parseFlashcardBlocks(input, "note.md");
-    expect(
-      result.diagnostics.filter(
-        (diagnostic) => diagnostic.severity === "error",
-      ),
-    ).toEqual([
-      {
-        code: "MISSING_ANSWER",
-        message: "Card block is missing an A: answer marker.",
-        file: "note.md",
-        line: 1,
-        severity: "error",
-      },
-    ]);
-  });
+  test.each(["Q: Missing answer", "Q: Missing answer\n===", "Q: Missing answer\n===\n"])(
+    "reports one missing-answer error for %j",
+    (input) => {
+      const result = parseFlashcardBlocks(input, "note.md");
+      expect(result.diagnostics.filter((diagnostic) => diagnostic.severity === "error")).toEqual([
+        {
+          code: "MISSING_ANSWER",
+          message: "Card block is missing an A: answer marker.",
+          file: "note.md",
+          line: 1,
+          severity: "error",
+        },
+      ]);
+    },
+  );
 
   test("parses multiline cards", () => {
     const input = `Q: What is TL2?\nLine 2\nA: An STM\nLine B\n===`;
@@ -41,9 +33,7 @@ describe("parseFlashcardBlocks", () => {
     expect(result.cards).toHaveLength(1);
     expect(result.cards[0]?.front).toBe("What is TL2?\nLine 2");
     expect(result.cards[0]?.back).toBe("An STM\nLine B");
-    expect(
-      result.diagnostics.filter((d) => d.severity === "error"),
-    ).toHaveLength(0);
+    expect(result.diagnostics.filter((d) => d.severity === "error")).toHaveLength(0);
   });
 
   test("supports escaped markers", () => {
@@ -69,9 +59,7 @@ describe("parseFlashcardBlocks", () => {
     const result = parseFlashcardBlocks(input, "note.md");
 
     expect(result.cards).toHaveLength(2);
-    expect(
-      result.diagnostics.filter((d) => d.severity === "error"),
-    ).toHaveLength(0);
+    expect(result.diagnostics.filter((d) => d.severity === "error")).toHaveLength(0);
 
     // Forward card
     expect(result.cards[0]?.front).toBe("Capital of France");
@@ -86,42 +74,26 @@ describe("parseFlashcardBlocks", () => {
     expect(result.cards[1]?.origin?.variantKey).toBe("reverse");
 
     // Both share the same noteId
-    expect(result.cards[0]?.origin?.noteId).toBe(
-      result.cards[1]?.origin?.noteId,
-    );
+    expect(result.cards[0]?.origin?.noteId).toBe(result.cards[1]?.origin?.noteId);
   });
 
   test("cloze markers produce one card per index, in index order", () => {
     const input = `Q: {{c2::Canberra}} was founded in {{c1::1913}}\nA: Review the facts.\n\n===`;
     const result = parseFlashcardBlocks(input, "note.md");
 
-    expect(
-      result.diagnostics.filter((d) => d.severity === "error"),
-    ).toHaveLength(0);
+    expect(result.diagnostics.filter((d) => d.severity === "error")).toHaveLength(0);
     // Each card blanks its own cloze, shows the others as text, and backs
     // the question with that answer in bold, then the A: text.
-    expect(
-      result.cards.map((card) => [
-        card.origin?.variantKey,
-        card.front,
-        card.back,
-      ]),
-    ).toEqual([
+    expect(result.cards.map((card) => [card.origin?.variantKey, card.front, card.back])).toEqual([
       [
         "c1",
         "Canberra was founded in [...]",
         "Canberra was founded in **1913**\n\nReview the facts.",
       ],
-      [
-        "c2",
-        "[...] was founded in 1913",
-        "**Canberra** was founded in 1913\n\nReview the facts.",
-      ],
+      ["c2", "[...] was founded in 1913", "**Canberra** was founded in 1913\n\nReview the facts."],
     ]);
     expect(result.cards[0]?.origin?.noteType).toBe("cloze");
-    expect(result.cards[0]?.origin?.noteId).toBe(
-      result.cards[1]?.origin?.noteId,
-    );
+    expect(result.cards[0]?.origin?.noteId).toBe(result.cards[1]?.origin?.noteId);
   });
 
   test("cloze with hints shows hint in brackets", () => {
@@ -129,9 +101,7 @@ describe("parseFlashcardBlocks", () => {
     const result = parseFlashcardBlocks(input, "note.md");
 
     expect(result.cards).toHaveLength(1);
-    expect(result.cards[0]?.front).toBe(
-      "The [hint: organelle] is the powerhouse.",
-    );
+    expect(result.cards[0]?.front).toBe("The [hint: organelle] is the powerhouse.");
   });
 
   test("multiple same-index clozes in one card", () => {
@@ -173,9 +143,7 @@ describe("parseFlashcardBlocks", () => {
     ].join("\n");
 
     const result = parseFlashcardBlocks(input, "note.md");
-    expect(
-      result.diagnostics.filter((d) => d.severity === "error"),
-    ).toHaveLength(0);
+    expect(result.diagnostics.filter((d) => d.severity === "error")).toHaveLength(0);
     expect(result.cards).toHaveLength(4); // 1 basic + 2 reverse + 1 cloze
 
     expect(result.cards[0]?.origin?.noteType).toBe("basic");
@@ -186,12 +154,8 @@ describe("parseFlashcardBlocks", () => {
     expect(result.cards[3]?.origin?.noteType).toBe("cloze");
 
     // Each source block gets a different noteId
-    expect(result.cards[0]?.origin?.noteId).not.toBe(
-      result.cards[1]?.origin?.noteId,
-    );
-    expect(result.cards[1]?.origin?.noteId).not.toBe(
-      result.cards[3]?.origin?.noteId,
-    );
+    expect(result.cards[0]?.origin?.noteId).not.toBe(result.cards[1]?.origin?.noteId);
+    expect(result.cards[1]?.origin?.noteId).not.toBe(result.cards[3]?.origin?.noteId);
   });
 });
 
@@ -240,9 +204,7 @@ describe("compiler CLI", () => {
     const manifestRaw = entries.get("manifest.json");
     expect(manifestRaw).toBeDefined();
 
-    const manifest = bundleManifestSchema.parse(
-      JSON.parse(new TextDecoder().decode(manifestRaw!)),
-    );
+    const manifest = bundleManifestSchema.parse(JSON.parse(new TextDecoder().decode(manifestRaw!)));
 
     expect(manifest.cards.length).toBe(2);
     expect(entries.has("assets")).toBe(false);
@@ -258,10 +220,7 @@ describe("compiler CLI", () => {
   test("fails on ambiguous wiki links", async () => {
     const tempDir = await mkdtemp(path.join(tmpdir(), "spaced-compile-"));
     const outFile = path.join(tempDir, "bundle.zip");
-    const input = path.join(
-      rootDir,
-      "tests/fixtures/vault-ambiguous/notes/ambiguous.md",
-    );
+    const input = path.join(rootDir, "tests/fixtures/vault-ambiguous/notes/ambiguous.md");
 
     const proc = Bun.spawnSync(
       ["bun", "run", "./scripts/spaced-compile.ts", "--out", outFile, input],
@@ -290,9 +249,7 @@ describe("replacePlaceholderLinks", () => {
     };
     const content = replacePlaceholderLinks(
       card,
-      new Map([
-        ["asset://img_1", "![$& $$ $` $'](https://example.test/cost.png)"],
-      ]),
+      new Map([["asset://img_1", "![$& $$ $` $'](https://example.test/cost.png)"]]),
     );
     expect(content).toEqual({
       front: "Before ![$& $$ $` $'](https://example.test/cost.png) after",
@@ -319,10 +276,7 @@ describe("replacePlaceholderLinks", () => {
     };
 
     const replacementMap = new Map<string, string>([
-      [
-        "asset://img_1",
-        "![Pasted image 20251028151139](http://localhost:8787/api/files/file-123)",
-      ],
+      ["asset://img_1", "![Pasted image 20251028151139](http://localhost:8787/api/files/file-123)"],
     ]);
 
     const content = replacePlaceholderLinks(card, replacementMap);

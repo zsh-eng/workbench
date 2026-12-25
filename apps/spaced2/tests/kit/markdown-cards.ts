@@ -148,9 +148,7 @@ export default async function seed({
   // The app makes its database; then the cards go in beside it.
   await page.goto(`${baseURL}/profile`);
   await page.waitForFunction(async () =>
-    (await indexedDB.databases()).some((db) =>
-      db.name?.startsWith("SpacedRecordsV3"),
-    ),
+    (await indexedDB.databases()).some((db) => db.name?.startsWith("SpacedRecordsV3")),
   );
   await page.evaluate(async (cards) => {
     const name = (await indexedDB.databases()).find((db) =>
@@ -161,9 +159,7 @@ export default async function seed({
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    const store = db
-      .transaction("operations", "readwrite")
-      .objectStore("operations");
+    const store = db.transaction("operations", "readwrite").objectStore("operations");
     const now = Date.now();
     cards.forEach((card, index) => {
       // Fixed IDs: Review orders new cards by a hash of the ID, so every

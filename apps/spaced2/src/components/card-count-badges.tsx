@@ -1,24 +1,15 @@
 import { useReviewCards } from "@/components/hooks/query";
 import { Badge } from "@/components/ui/badge";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { State } from "ts-fsrs";
 
 export default function CardCountBadges() {
   const reviewCards = useReviewCards();
-  const numNewCards = reviewCards?.filter(
-    (card) => card.state === State.New,
-  ).length;
+  const numNewCards = reviewCards?.filter((card) => card.state === State.New).length;
   const numLearningCards = reviewCards?.filter(
     (card) => card.state === State.Learning || card.state === State.Relearning,
   ).length;
-  const numReviewCards = reviewCards?.filter(
-    (card) => card.state === State.Review,
-  ).length;
+  const numReviewCards = reviewCards?.filter((card) => card.state === State.Review).length;
 
   return (
     <div className="hidden sm:flex h-8 justify-center gap-2">

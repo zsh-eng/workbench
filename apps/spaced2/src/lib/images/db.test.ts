@@ -48,9 +48,7 @@ test("repairs incomplete records and deduplicates display and download requests"
   expect(first).toBe(second);
   expect(fetches).toBe(1);
   expect(cache.memory.get("https://image/a")?.referenceCount).toBe(2);
-  expect(
-    (await db.imageBlobs.get("https://image/a"))?.content.size,
-  ).toBeGreaterThan(0);
+  expect((await db.imageBlobs.get("https://image/a"))?.content.size).toBeGreaterThan(0);
   cache.release("https://image/a");
   expect(cache.memory.has("https://image/a")).toBe(true);
   cache.release("https://image/a");
@@ -73,9 +71,7 @@ test("cache repair is atomic when the blob write fails", async () => {
     throw new Error("Blob write rejected");
   };
   db.imageBlobs.hook("creating", fail);
-  await expect(cache.download("https://image/a", "alt")).rejects.toThrow(
-    "Blob write rejected",
-  );
+  await expect(cache.download("https://image/a", "alt")).rejects.toThrow("Blob write rejected");
   expect(await db.images.get("https://image/a")).toEqual({
     url: "https://image/a",
   });
@@ -97,9 +93,7 @@ test("offline count excludes metadata-only and empty full-content records", asyn
     { url: "valid", content: blob() },
     { url: "empty", content: new Blob() },
   ]);
-  expect((await listUsableCachedImages(db)).map((image) => image.url)).toEqual([
-    "valid",
-  ]);
+  expect((await listUsableCachedImages(db)).map((image) => image.url)).toEqual(["valid"]);
 });
 
 test("HTTP errors are not persisted and a retry is allowed", async () => {
@@ -109,9 +103,7 @@ test("HTTP errors are not persisted and a retry is allowed", async () => {
   );
   try {
     const cache = new ImageCacheStore(db, undefined, async () => blob());
-    await expect(
-      cache.download("https://image/missing", "alt"),
-    ).rejects.toThrow("404");
+    await expect(cache.download("https://image/missing", "alt")).rejects.toThrow("404");
     expect(await db.images.count()).toBe(0);
     fetch.mockResolvedValue(new Response(blob()));
     await cache.download("https://image/missing", "alt");
@@ -147,9 +139,7 @@ test("sign-out revokes references and blocks late downloads and all future write
   pending.resolve(blob());
   expect(await rejected).toBeInstanceOf(Error);
   await db.open();
-  await expect(cache.download("future", "alt")).rejects.toThrow(
-    "cleared for sign-out",
-  );
+  await expect(cache.download("future", "alt")).rejects.toThrow("cleared for sign-out");
   expect(await db.images.count()).toBe(0);
   expect(await db.imageBlobs.count()).toBe(0);
   revoke.mockRestore();
@@ -185,14 +175,10 @@ test("failed cache deletion can retry without enabling future cache writes", asy
     async () => blob(),
     async () => blob(),
   );
-  const remove = spyOn(db, "delete").mockRejectedValueOnce(
-    new Error("Delete blocked"),
-  );
+  const remove = spyOn(db, "delete").mockRejectedValueOnce(new Error("Delete blocked"));
   await expect(cache.clear()).rejects.toThrow("Delete blocked");
   remove.mockRestore();
-  await expect(cache.download("new", "alt")).rejects.toThrow(
-    "cleared for sign-out",
-  );
+  await expect(cache.download("new", "alt")).rejects.toThrow("cleared for sign-out");
   await cache.clear();
   await db.open();
   expect(await db.images.count()).toBe(0);
@@ -213,9 +199,7 @@ test("sign-out waits for already-started writes before deleting the cache", asyn
     async () => blob(),
     async () => blob(),
   );
-  const download = cache
-    .download("writing", "alt")
-    .catch((error: Error) => error);
+  const download = cache.download("writing", "alt").catch((error: Error) => error);
   await writeStarted.promise;
   let cleared = false;
   const clearing = cache.clear().then(() => {

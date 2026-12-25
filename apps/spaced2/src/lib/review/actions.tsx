@@ -65,10 +65,7 @@ export async function handleCardUnsuspend(reviewCard?: CardWithMetadata) {
   });
 }
 
-export async function handleCardSave(
-  bookmarked: boolean,
-  reviewCard?: CardWithMetadata,
-) {
+export async function handleCardSave(bookmarked: boolean, reviewCard?: CardWithMetadata) {
   if (!reviewCard) return;
   await updateBookmarkedClientSide(reviewCard.id, bookmarked);
   const updated = MemoryDB.getCardById(reviewCard.id);
@@ -76,22 +73,16 @@ export async function handleCardSave(
   if (bookmarked) {
     navigator?.vibrate?.(VibrationPattern.successConfirm);
     toast("Saved", {
-      icon: (
-        <BookmarkIcon className="size-4 text-primary" fill="currentColor" />
-      ),
+      icon: <BookmarkIcon className="size-4 text-primary" fill="currentColor" />,
     });
   } else {
     toast("Removed from saved");
   }
 }
 
-export async function handleCardEdit(
-  values: CardContentFormValues,
-  reviewCard?: CardWithMetadata,
-) {
+export async function handleCardEdit(values: CardContentFormValues, reviewCard?: CardWithMetadata) {
   if (!reviewCard) return;
-  const hasChanged =
-    reviewCard.front !== values.front || reviewCard.back !== values.back;
+  const hasChanged = reviewCard.front !== values.front || reviewCard.back !== values.back;
 
   if (hasChanged) {
     await updateCardContentOperation(reviewCard.id, values.front, values.back);

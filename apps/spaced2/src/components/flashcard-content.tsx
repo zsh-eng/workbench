@@ -1,14 +1,7 @@
 import { drawDiagrams, type DiagramOpen } from "@/lib/markdown/diagrams";
 import { useRenderedCard } from "@/lib/markdown/cards";
 import { cn } from "@/lib/utils";
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  type SyntheticEvent,
-} from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type SyntheticEvent } from "react";
 
 const DiagramDialog = lazy(() => import("@/components/diagram-dialog"));
 const stop = (event: SyntheticEvent) => event.stopPropagation();
@@ -40,9 +33,7 @@ export function CardMarkdown({
   const hasDiagrams = !!card?.diagrams.length;
   useEffect(() => {
     if (!hasDiagrams || !ref.current) return;
-    const undo = drawDiagrams(ref.current, (source, natural) =>
-      setLarge({ source, natural }),
-    );
+    const undo = drawDiagrams(ref.current, (source, natural) => setLarge({ source, natural }));
     return () => {
       undo();
       // Another card's diagram never stays open over this one.

@@ -36,8 +36,7 @@ function updateContext(): UpdateContext {
         images.state !== "failed" &&
         images.state !== "cancelled") ||
       // An edit, a confirmation or the command bar.
-      document.querySelector('[role="dialog"], [role="alertdialog"]') !==
-        null ||
+      document.querySelector('[role="dialog"], [role="alertdialog"]') !== null ||
       [...holds].some((check) => check()),
     pageAgeMs: performance.now(),
     touched,
@@ -51,9 +50,7 @@ const startListeners = new Set<() => void>();
 /** Waits for the page to finish loading, as Workbox's registration does. */
 function afterLoad(): Promise<void> {
   if (document.readyState === "complete") return Promise.resolve();
-  return new Promise((resolve) =>
-    window.addEventListener("load", () => resolve(), { once: true }),
-  );
+  return new Promise((resolve) => window.addEventListener("load", () => resolve(), { once: true }));
 }
 
 /**

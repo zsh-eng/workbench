@@ -9,9 +9,7 @@ type MobileGradeButtonsProps = {
   onGrade: (grade: Grade) => void;
 };
 
-export default function MobileGradeButtons({
-  onGrade,
-}: MobileGradeButtonsProps) {
+export default function MobileGradeButtons({ onGrade }: MobileGradeButtonsProps) {
   const hardButtonRef = useRef<HTMLButtonElement>(null);
   const againButtonRef = useRef<HTMLButtonElement>(null);
   const goodButtonRef = useRef<HTMLButtonElement>(null);
@@ -37,29 +35,25 @@ export default function MobileGradeButtons({
     onGrade(Rating.Easy);
   };
 
-  const { pressed: hardPressed, pressableProps: hardProps } =
-    usePressableAction({
-      key: RATING_TO_KEY[Rating.Hard],
-      onAction: handleHard,
-    });
+  const { pressed: hardPressed, pressableProps: hardProps } = usePressableAction({
+    key: RATING_TO_KEY[Rating.Hard],
+    onAction: handleHard,
+  });
 
-  const { pressed: againPressed, pressableProps: againProps } =
-    usePressableAction({
-      key: RATING_TO_KEY[Rating.Again],
-      onAction: handleAgain,
-    });
+  const { pressed: againPressed, pressableProps: againProps } = usePressableAction({
+    key: RATING_TO_KEY[Rating.Again],
+    onAction: handleAgain,
+  });
 
-  const { pressed: goodPressed, pressableProps: goodProps } =
-    usePressableAction({
-      key: RATING_TO_KEY[Rating.Good],
-      onAction: handleGood,
-    });
+  const { pressed: goodPressed, pressableProps: goodProps } = usePressableAction({
+    key: RATING_TO_KEY[Rating.Good],
+    onAction: handleGood,
+  });
 
-  const { pressed: easyPressed, pressableProps: easyProps } =
-    usePressableAction({
-      key: RATING_TO_KEY[Rating.Easy],
-      onAction: handleEasy,
-    });
+  const { pressed: easyPressed, pressableProps: easyProps } = usePressableAction({
+    key: RATING_TO_KEY[Rating.Easy],
+    onAction: handleEasy,
+  });
 
   return (
     <div className="w-full flex justify-center items-stretch gap-1 bg-muted-foreground/10 backdrop-blur-lg rounded-b-2xl p-2">

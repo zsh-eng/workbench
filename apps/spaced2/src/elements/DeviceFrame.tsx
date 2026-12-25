@@ -58,11 +58,7 @@ function DeviceRow({
   const { frameZoom } = useStage();
   const { row, scale, gap } = useDeviceRowScale(devices, frameZoom);
   return (
-    <div
-      ref={row}
-      className="flex items-start overflow-x-auto pb-2"
-      style={{ gap }}
-    >
+    <div ref={row} className="flex items-start overflow-x-auto pb-2" style={{ gap }}>
       {devices.map((device) => (
         <DeviceFrame
           key={device}

@@ -2,13 +2,7 @@ import * as React from "react";
 import { PolarAngleAxis, PolarGrid, Radar, RadarChart } from "recharts";
 import type { ReviewDay } from "@/lib/db/review-stats";
 
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   ChartConfig,
   ChartContainer,
@@ -54,16 +48,11 @@ export function TimeOfDayChart({ days }: TimeOfDayChartProps) {
         <CardDescription>When you typically review your cards</CardDescription>
       </CardHeader>
       <CardContent className="h-full">
-        <ChartContainer
-          config={chartConfig}
-          className="mx-auto aspect-square w-full"
-        >
+        <ChartContainer config={chartConfig} className="mx-auto aspect-square w-full">
           <RadarChart data={chartData}>
             <ChartTooltip
               cursor={false}
-              content={
-                <ChartTooltipContent className="w-[150px]" nameKey="reviews" />
-              }
+              content={<ChartTooltipContent className="w-[150px]" nameKey="reviews" />}
             />
             <PolarGrid className="fill-cyan-500/20" gridType="circle" />
             <PolarAngleAxis

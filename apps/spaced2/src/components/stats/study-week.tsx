@@ -1,10 +1,4 @@
-import {
-  ChevronLeft,
-  ChevronRight,
-  Clock3,
-  Sprout,
-  CheckCheck,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock3, Sprout, CheckCheck } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReviewDay } from "@/lib/db/review-stats";
 import { addStudyDays, studyDayDate } from "@/lib/study-day";
@@ -21,18 +15,10 @@ function elapsed(ms: number) {
   if (!ms) return "0m";
   if (ms < 60000) return "<1m";
   const minutes = Math.round(ms / 60000);
-  return minutes < 60
-    ? minutes + "m"
-    : Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
+  return minutes < 60 ? minutes + "m" : Math.floor(minutes / 60) + "h " + (minutes % 60) + "m";
 }
 
-export function StudyWeek({
-  days,
-  today,
-}: {
-  days: ReviewDay[];
-  today: string;
-}) {
+export function StudyWeek({ days, today }: { days: ReviewDay[]; today: string }) {
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<number>();
   const gesture = useRef<{ x: number; id: number; drag: boolean }>();
@@ -76,16 +62,12 @@ export function StudyWeek({
     <section aria-label="Study activity" className="px-5 pt-4 pb-5 sm:px-7">
       <div className="flex items-center justify-between">
         <div aria-live="polite" aria-atomic="true">
-          <div className="text-sm font-medium text-muted-foreground">
-            {title}
-          </div>
+          <div className="text-sm font-medium text-muted-foreground">{title}</div>
           <div className="flex items-baseline gap-2">
             <span className="text-4xl font-semibold tracking-tight tabular-nums">
               {total.toLocaleString()}
             </span>
-            <span className="font-medium">
-              {total === 1 ? "review" : "reviews"}
-            </span>
+            <span className="font-medium">{total === 1 ? "review" : "reviews"}</span>
           </div>
         </div>
         <div className="flex items-center -mr-2">
@@ -131,10 +113,7 @@ export function StudyWeek({
           }
           const box = e.currentTarget.getBoundingClientRect();
           setSelected(
-            Math.min(
-              6,
-              Math.max(0, Math.floor(((e.clientX - box.left) * 7) / box.width)),
-            ),
+            Math.min(6, Math.max(0, Math.floor(((e.clientX - box.left) * 7) / box.width))),
           );
         }}
       >
@@ -147,8 +126,7 @@ export function StudyWeek({
               aria-pressed={active}
               className="group flex flex-col items-center gap-2 rounded-lg py-1 text-xs font-medium"
               onClick={(e) => {
-                if (!e.detail || !gesture.current?.drag)
-                  setSelected(active ? undefined : i);
+                if (!e.detail || !gesture.current?.drag) setSelected(active ? undefined : i);
               }}
             >
               <span className="flex h-24 w-full items-end justify-center">
@@ -162,9 +140,7 @@ export function StudyWeek({
                     active && "scale-x-110",
                   )}
                   style={{
-                    height: bar.total
-                      ? Math.max(8, (bar.total / peak) * 100) + "%"
-                      : "4px",
+                    height: bar.total ? Math.max(8, (bar.total / peak) * 100) + "%" : "4px",
                   }}
                 />
               </span>
@@ -190,19 +166,13 @@ export function StudyWeek({
           { name: "New", value: introduced.toLocaleString(), Icon: Sprout },
           {
             name: "Hard or better",
-            value: graded
-              ? Math.round((100 * (graded - again)) / graded) + "%"
-              : "—",
+            value: graded ? Math.round((100 * (graded - again)) / graded) + "%" : "—",
             Icon: CheckCheck,
           },
         ].map(({ name, value, Icon }) => (
           <div key={name}>
             <div className="flex items-center justify-center gap-1 text-xs text-muted-foreground">
-              <Icon
-                aria-hidden
-                size={14}
-                className="hidden min-[380px]:block"
-              />
+              <Icon aria-hidden size={14} className="hidden min-[380px]:block" />
               {name}
             </div>
             <div className="mt-1 font-semibold">{value}</div>

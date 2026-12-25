@@ -1,10 +1,5 @@
 import { Thumbnail } from "./blob-image";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Sheet } from "@/components/ui/sheet";
 import { constructImageMarkdownLink } from "@/lib/files/upload";
 import { CachedImage, listUsableCachedImages } from "@/lib/images/db";
@@ -18,16 +13,10 @@ type ImagePickerResponsiveProps = {
   onOpenChange: (open: boolean) => void;
 };
 
-function ImageGrid({
-  onImageSelect,
-}: {
-  onImageSelect: (image: CachedImage) => void;
-}) {
+function ImageGrid({ onImageSelect }: { onImageSelect: (image: CachedImage) => void }) {
   const recentImages = useLiveQuery(
     async () =>
-      (await listUsableCachedImages())
-        .sort((a, b) => b.cachedAt - a.cachedAt)
-        .slice(0, 20),
+      (await listUsableCachedImages()).sort((a, b) => b.cachedAt - a.cachedAt).slice(0, 20),
     [],
   );
   if (!recentImages) return null;
@@ -60,10 +49,7 @@ function ImageGrid({
   );
 }
 
-export default function ImagePickerResponsive({
-  open,
-  onOpenChange,
-}: ImagePickerResponsiveProps) {
+export default function ImagePickerResponsive({ open, onOpenChange }: ImagePickerResponsiveProps) {
   const isMobile = useCompactWindow();
 
   const handleImageSelect = async (image: CachedImage) => {

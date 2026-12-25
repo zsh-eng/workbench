@@ -36,10 +36,7 @@ export function SpacedIcon() {
             icon on a phone, and folds into it when it is done. */}
         <RestoreIsland className="size-full">
           <BouncyButton asButton>
-            <Telescope
-              className={cn("h-10 w-10 text-foreground")}
-              strokeWidth={1.8}
-            />
+            <Telescope className={cn("h-10 w-10 text-foreground")} strokeWidth={1.8} />
           </BouncyButton>
 
           <div

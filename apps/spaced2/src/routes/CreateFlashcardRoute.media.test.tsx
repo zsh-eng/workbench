@@ -6,18 +6,15 @@ import CreateFlashcardRoute from "./CreateFlashcardRoute";
 Object.assign(globalThis, { NodeFilter: window.NodeFilter });
 
 test("upload and clipboard failures retain preview and retry without uploading a successful image twice", async () => {
-  const upload = spyOn(globalThis, "fetch").mockRejectedValueOnce(
-    new Error("Upload offline"),
-  );
+  const upload = spyOn(globalThis, "fetch").mockRejectedValueOnce(new Error("Upload offline"));
   upload.mockResolvedValue(
     new Response(JSON.stringify({ success: true, fileKey: "uploaded-key" }), {
       headers: { "Content-Type": "application/json" },
     }),
   );
-  const clipboard = spyOn(
-    navigator.clipboard,
-    "writeText",
-  ).mockRejectedValueOnce(new Error("Clipboard denied"));
+  const clipboard = spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(
+    new Error("Clipboard denied"),
+  );
   clipboard.mockResolvedValue(undefined);
   const view = await render(<CreateFlashcardRoute />);
   try {
@@ -44,14 +41,11 @@ test("upload and clipboard failures retain preview and retry without uploading a
     const form = description.closest("form")!;
     const submit = async () => {
       await act(async () => {
-        form.dispatchEvent(
-          new Event("submit", { bubbles: true, cancelable: true }),
-        );
+        form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       });
     };
     const alert = () => document.querySelector('[role="alert"]')?.textContent;
-    const closed = () =>
-      !document.querySelector('[aria-label="Image description"]');
+    const closed = () => !document.querySelector('[aria-label="Image description"]');
     // The first upload compiles the hash's WebAssembly, after act() returns.
     await submit();
     await until(() => !!alert());
@@ -66,9 +60,7 @@ test("upload and clipboard failures retain preview and retry without uploading a
     await until(closed);
     expect(upload).toHaveBeenCalledTimes(2);
     expect(clipboard).toHaveBeenCalledTimes(2);
-    expect(clipboard).toHaveBeenLastCalledWith(
-      expect.stringContaining("![Description retained]"),
-    );
+    expect(clipboard).toHaveBeenLastCalledWith(expect.stringContaining("![Description retained]"));
   } finally {
     await view.unmount();
     upload.mockRestore();
@@ -82,9 +74,7 @@ test("cancelled paste stays local and the next preview uploads only its own file
       headers: { "Content-Type": "application/json" },
     }),
   );
-  const clipboard = spyOn(navigator.clipboard, "writeText").mockResolvedValue(
-    undefined,
-  );
+  const clipboard = spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
   const view = await render(<CreateFlashcardRoute />);
   const pasteImage = async (name: string) => {
     const paste = new Event("paste", { bubbles: true, cancelable: true });
@@ -105,20 +95,16 @@ test("cancelled paste stays local and the next preview uploads only its own file
   try {
     await pasteImage("cancelled.png");
     await input(
-      document.querySelector<HTMLInputElement>(
-        '[aria-label="Image description"]',
-      )!,
+      document.querySelector<HTMLInputElement>('[aria-label="Image description"]')!,
       "Discarded description",
     );
     expect(document.querySelector('[role="dialog"] img')).not.toBeNull();
     expect(upload).toHaveBeenCalledTimes(0);
-    const close = [
-      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
-    ].find((button) => button.textContent === "Close")!;
+    const close = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (button) => button.textContent === "Close",
+    )!;
     await click(close);
-    expect(
-      document.querySelector('[aria-label="Image description"]'),
-    ).toBeNull();
+    expect(document.querySelector('[aria-label="Image description"]')).toBeNull();
     expect(upload).toHaveBeenCalledTimes(0);
     expect(clipboard).toHaveBeenCalledTimes(0);
     await pasteImage("confirmed.png");
@@ -128,25 +114,17 @@ test("cancelled paste stays local and the next preview uploads only its own file
     expect(description.value).toBe("");
     expect(upload).toHaveBeenCalledTimes(0);
     await input(description, "  Confirmed description  ");
-    await click(
-      document.querySelector('[aria-label="Upload image and copy link"]')!,
-    );
-    await until(
-      () => !document.querySelector('[aria-label="Image description"]'),
-    );
+    await click(document.querySelector('[aria-label="Upload image and copy link"]')!);
+    await until(() => !document.querySelector('[aria-label="Image description"]'));
     expect(upload).toHaveBeenCalledTimes(1);
     const request = upload.mock.calls[0][1]!;
     expect(request.method).toBe("PUT");
-    expect(new TextDecoder().decode(request.body as ArrayBuffer)).toBe(
-      "confirmed.png",
-    );
+    expect(new TextDecoder().decode(request.body as ArrayBuffer)).toBe("confirmed.png");
     expect(upload.mock.calls[0][0]).toEqual(
       expect.stringMatching(/^\/api\/files\/xxh64:[0-9a-f]{16}$/),
     );
     expect(clipboard).toHaveBeenCalledTimes(1);
-    expect(clipboard).toHaveBeenLastCalledWith(
-      expect.stringContaining("![Confirmed description]"),
-    );
+    expect(clipboard).toHaveBeenLastCalledWith(expect.stringContaining("![Confirmed description]"));
   } finally {
     await view.unmount();
     upload.mockRestore();

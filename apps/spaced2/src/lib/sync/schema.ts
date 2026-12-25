@@ -66,9 +66,7 @@ export const reviewLogDeletedOperationSchema = z
   })
   .passthrough();
 
-export type ReviewLogDeletedOperation = z.infer<
-  typeof reviewLogDeletedOperationSchema
->;
+export type ReviewLogDeletedOperation = z.infer<typeof reviewLogDeletedOperationSchema>;
 
 export const cardContentOperationSchema = z
   .object({
@@ -108,9 +106,7 @@ export const cardBookmarkedOperationSchema = z
   })
   .passthrough();
 
-export type CardBookmarkedOperation = z.infer<
-  typeof cardBookmarkedOperationSchema
->;
+export type CardBookmarkedOperation = z.infer<typeof cardBookmarkedOperationSchema>;
 
 export const cardSuspendedOperationSchema = z
   .object({
@@ -123,9 +119,7 @@ export const cardSuspendedOperationSchema = z
   })
   .passthrough();
 
-export type CardSuspendedOperation = z.infer<
-  typeof cardSuspendedOperationSchema
->;
+export type CardSuspendedOperation = z.infer<typeof cardSuspendedOperationSchema>;
 
 export const cardMetadataOperationSchema = z
   .object({
@@ -168,9 +162,7 @@ export const updateDeckCardOperationSchema = z
   })
   .passthrough();
 
-export type UpdateDeckCardOperation = z.infer<
-  typeof updateDeckCardOperationSchema
->;
+export type UpdateDeckCardOperation = z.infer<typeof updateDeckCardOperationSchema>;
 
 export const operationSchema = z.union([
   cardOperationSchema,

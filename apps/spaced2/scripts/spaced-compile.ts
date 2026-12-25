@@ -79,9 +79,7 @@ function parseCliArgs(argv: string[]): CliOptions {
   };
 
   if (options.inputs.length === 0) {
-    throw new Error(
-      "No inputs provided. Example: bun run spaced-compile -- 'notes/**/*.md'",
-    );
+    throw new Error("No inputs provided. Example: bun run spaced-compile -- 'notes/**/*.md'");
   }
 
   return options;
@@ -108,9 +106,7 @@ async function expandInputs(inputs: string[]): Promise<string[]> {
     const absolute = path.resolve(input);
     const info = await stat(absolute);
     if (info.isDirectory()) {
-      throw new Error(
-        `Input must be a markdown file or glob, got directory: ${input}`,
-      );
+      throw new Error(`Input must be a markdown file or glob, got directory: ${input}`);
     }
 
     if (absolute.toLowerCase().endsWith(".md")) {
@@ -181,9 +177,7 @@ async function listAllFiles(root: string): Promise<string[]> {
   return result;
 }
 
-async function readAttachmentFolder(
-  vaultRoot: string,
-): Promise<string | undefined> {
+async function readAttachmentFolder(vaultRoot: string): Promise<string | undefined> {
   const appJsonPath = path.join(vaultRoot, ".obsidian", "app.json");
   if (!(await existsFile(appJsonPath))) {
     return undefined;
@@ -252,8 +246,7 @@ async function resolveAssetPath(
   const candidates = new Set<string>();
   const sourceDir = path.dirname(sourceFile);
 
-  const hasPathSeparator =
-    normalizedTarget.includes("/") || normalizedTarget.includes("\\");
+  const hasPathSeparator = normalizedTarget.includes("/") || normalizedTarget.includes("\\");
 
   if (kind === "markdown" && normalizedTarget.startsWith("/")) {
     candidates.add(path.resolve(context.root, normalizedTarget.slice(1)));
@@ -262,9 +255,7 @@ async function resolveAssetPath(
   }
 
   if (context.attachmentFolder) {
-    candidates.add(
-      path.resolve(context.root, context.attachmentFolder, normalizedTarget),
-    );
+    candidates.add(path.resolve(context.root, context.attachmentFolder, normalizedTarget));
   }
 
   if (hasPathSeparator) {
@@ -396,10 +387,7 @@ async function rewriteMarkdownAssets(
       continue;
     }
 
-    const registered = await registerAsset(
-      registry,
-      resolved.result.absolutePath,
-    );
+    const registered = await registerAsset(registry, resolved.result.absolutePath);
     const placeholder = `asset://img_${assets.length + 1}`;
     const alt =
       link.kind === "markdown"
@@ -454,9 +442,7 @@ async function main() {
   }
 
   if (vaultRoots.size !== 1) {
-    throw new Error(
-      `All inputs must belong to the same vault. Found ${vaultRoots.size} roots.`,
-    );
+    throw new Error(`All inputs must belong to the same vault. Found ${vaultRoots.size} roots.`);
   }
 
   const vaultRoot = [...vaultRoots][0];
@@ -508,12 +494,8 @@ async function main() {
     }
   }
 
-  const hardErrors = diagnostics.filter(
-    (diagnostic) => diagnostic.severity === "error",
-  );
-  const warnings = diagnostics.filter(
-    (diagnostic) => diagnostic.severity === "warning",
-  );
+  const hardErrors = diagnostics.filter((diagnostic) => diagnostic.severity === "error");
+  const warnings = diagnostics.filter((diagnostic) => diagnostic.severity === "warning");
 
   if (hardErrors.length > 0 || (options.strict && warnings.length > 0)) {
     printDiagnostics(diagnostics);
@@ -524,10 +506,7 @@ async function main() {
   const now = new Date();
   const outputPath = options.out
     ? path.resolve(options.out)
-    : path.resolve(
-        process.cwd(),
-        `spaced-bundle-${timestampForFileName(now)}.zip`,
-      );
+    : path.resolve(process.cwd(), `spaced-bundle-${timestampForFileName(now)}.zip`);
 
   const manifest: BundleManifest = {
     version: SPACED_BUNDLE_VERSION,

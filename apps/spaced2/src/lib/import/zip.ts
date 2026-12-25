@@ -34,9 +34,7 @@ function toDosTimeDate(date: Date) {
     ((date.getMinutes() & 0x3f) << 5) |
     Math.floor((date.getSeconds() & 0x3f) / 2);
   const dosDate =
-    (((year - 1980) & 0x7f) << 9) |
-    (((date.getMonth() + 1) & 0x0f) << 5) |
-    (date.getDate() & 0x1f);
+    (((year - 1980) & 0x7f) << 9) | (((date.getMonth() + 1) & 0x0f) << 5) | (date.getDate() & 0x1f);
 
   return { dosTime, dosDate };
 }
@@ -172,11 +170,7 @@ export function readZip(data: Uint8Array) {
     const nameEnd = nameStart + fileNameLength;
     const name = decoder.decode(data.slice(nameStart, nameEnd));
 
-    const localView = new DataView(
-      data.buffer,
-      data.byteOffset + localHeaderOffset,
-      30,
-    );
+    const localView = new DataView(data.buffer, data.byteOffset + localHeaderOffset, 30);
     const localSignature = localView.getUint32(0, true);
     if (localSignature !== LOCAL_FILE_HEADER_SIGNATURE) {
       throw new Error("Invalid zip file: malformed local header");
@@ -185,8 +179,7 @@ export function readZip(data: Uint8Array) {
     const localFileNameLength = localView.getUint16(26, true);
     const localExtraLength = localView.getUint16(28, true);
 
-    const fileStart =
-      localHeaderOffset + 30 + localFileNameLength + localExtraLength;
+    const fileStart = localHeaderOffset + 30 + localFileNameLength + localExtraLength;
     const fileEnd = fileStart + compressedSize;
 
     entries.set(name, data.slice(fileStart, fileEnd));

@@ -35,7 +35,9 @@ export function usePressableAction({
   const [pressed, setPressed] = useState<boolean | undefined>(undefined);
   const timePressedRef = useRef<number | null>(null);
   const actionRef = useRef(onAction);
-  useLayoutEffect(() => {actionRef.current = onAction;}, [onAction]);
+  useLayoutEffect(() => {
+    actionRef.current = onAction;
+  }, [onAction]);
 
   useEffect(() => {
     const cancel = () => {

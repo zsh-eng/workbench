@@ -8,10 +8,7 @@ import { restoreIsland } from "@workbench/background-activity";
 import { cn } from "@/lib/utils";
 
 /** The sync state that the boundary and the island read. The Elements page gives a sample. */
-export type SyncStatusSource = Pick<
-  typeof SyncEngine,
-  "subscribe" | "getSnapshot"
->;
+export type SyncStatusSource = Pick<typeof SyncEngine, "subscribe" | "getSnapshot">;
 
 /** Pages that work before the cards are on the device. */
 const OPEN_WHILE_RESTORING = ["/profile", "/login-success"];
@@ -28,18 +25,11 @@ export function SyncBoundary({
   children: ReactNode;
   source?: SyncStatusSource;
 }) {
-  const restoring = useSyncExternalStore(
-    source.subscribe,
-    () => source.getSnapshot().restoring,
-  );
+  const restoring = useSyncExternalStore(source.subscribe, () => source.getSnapshot().restoring);
   const { pathname } = useLocation();
   const stats = matchPath("/stats", pathname) !== null;
   if (restoring === "cards" && !OPEN_WHILE_RESTORING.includes(pathname))
-    return (
-      <RestoreFrame
-        page={stats ? "stats" : matchPath("/", pathname) ? "review" : "list"}
-      />
-    );
+    return <RestoreFrame page={stats ? "stats" : matchPath("/", pathname) ? "review" : "list"} />;
   if (restoring === "history" && stats) return <RestoreFrame page="stats" />;
   return children;
 }
@@ -93,11 +83,8 @@ export function RestoreIsland({
   const status = useSyncExternalStore(source.subscribe, source.getSnapshot);
   const connection = useSyncStatus(spacedSync, (sync) => sync.connection);
   const auth = useSyncStatus(spacedSync, (sync) => sync.auth.status);
-  const failure = useSyncStatus(
-    spacedSync,
-    (sync) => sync.failure?.kind ?? null,
-  );
-  const [seen,setSeen] = useState(Boolean(status.restoring));
+  const failure = useSyncStatus(spacedSync, (sync) => sync.failure?.kind ?? null);
+  const [seen, setSeen] = useState(Boolean(status.restoring));
   if (status.restoring && !seen) setSeen(true);
   const { content, status: words } = restoreIsland(
     given ?? {

@@ -33,7 +33,7 @@ export default defineConfig({
       {
         // Bun types describe rejects matchers as synchronous. Await the actual rejection in tests.
         files: ["apps/spaced2/**/*.test.*"],
-        rules: {"typescript/await-thenable": "off"},
+        rules: { "typescript/await-thenable": "off" },
       },
       {
         // Mock requests and HTML ranges use platform string conversions.

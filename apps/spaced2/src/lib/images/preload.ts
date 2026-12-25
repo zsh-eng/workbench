@@ -20,8 +20,7 @@ export class ReviewImagePreloader {
         this.entries.delete(url);
       }
     for (const url of wanted)
-      if (!this.entries.has(url))
-        this.entries.set(url, { active: true, loaded: false });
+      if (!this.entries.has(url)) this.entries.set(url, { active: true, loaded: false });
     this.pump();
   }
   private pump() {

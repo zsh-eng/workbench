@@ -9,10 +9,7 @@ export async function download(page: Page, i: number) {
       <rect width="200" height="200" fill="hsl(${175 + i * 19},45%,42%)"/>
       <text x="100" y="125" font-size="72" font-family="sans-serif" text-anchor="middle" fill="white">${i}</text>
     </svg>`;
-    await downloadImageLocally(
-      "data:image/svg+xml," + encodeURIComponent(svg),
-      "Sample " + i,
-    );
+    await downloadImageLocally("data:image/svg+xml," + encodeURIComponent(svg), "Sample " + i);
   }, i);
 }
 

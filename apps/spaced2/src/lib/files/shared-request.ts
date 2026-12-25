@@ -21,15 +21,11 @@ export async function requestSharedFile(path: string, init?: RequestInit) {
     namespace: "spaced",
     stateStore,
   });
-  const read =
-    ["GET", "HEAD"].includes(init?.method ?? "GET") || path === "/files/batch";
-  return client
-    .request(path, init, !read || !stateStore.read()?.scope)
-    .catch((error: unknown) => {
-      if (error instanceof SyncHttpError && error.response)
-        return error.response;
-      throw error;
-    });
+  const read = ["GET", "HEAD"].includes(init?.method ?? "GET") || path === "/files/batch";
+  return client.request(path, init, !read || !stateStore.read()?.scope).catch((error: unknown) => {
+    if (error instanceof SyncHttpError && error.response) return error.response;
+    throw error;
+  });
 }
 
 /** Many files in one streamed answer (packages/file-batch). */

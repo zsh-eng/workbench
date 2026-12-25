@@ -63,13 +63,16 @@ export default async function seed({
 }) {
   await routeApi(context);
   await page.goto(`${baseURL}/profile`);
-  await page.evaluate(async (cards) => {
-    const { createNewCard } = await import(
-      "/src/lib/sync/operation.ts"
-    );
-    for (const card of cards) {
-      await createNewCard(card.front, card.back);
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-  }, process.env.SPACED_KIT_CARD ? [DIAGRAM_CARDS[Number(process.env.SPACED_KIT_CARD)]] : DIAGRAM_CARDS);
+  await page.evaluate(
+    async (cards) => {
+      const { createNewCard } = await import("/src/lib/sync/operation.ts");
+      for (const card of cards) {
+        await createNewCard(card.front, card.back);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    },
+    process.env.SPACED_KIT_CARD
+      ? [DIAGRAM_CARDS[Number(process.env.SPACED_KIT_CARD)]]
+      : DIAGRAM_CARDS,
+  );
 }

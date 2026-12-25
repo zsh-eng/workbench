@@ -4,11 +4,7 @@ import { useMemo } from "react";
 import { Choice } from "./Choice";
 import { DemoControls } from "./DemoControls";
 import { DevicePair } from "./DeviceFrame";
-import {
-  frameSpecimen,
-  specimenSrc,
-  type FrameSpecimenId,
-} from "./frame-specimens";
+import { frameSpecimen, specimenSrc, type FrameSpecimenId } from "./frame-specimens";
 import { useSelection } from "./selection";
 
 /**
@@ -22,8 +18,7 @@ export function FrameSpecimen({ id }: { id: FrameSpecimenId }) {
   // Each state is a run: Replay when it plays by itself, Reset when it waits.
   const demo = useDemoPlayer();
   const current =
-    specimen.states.find((state) => state.id === selection.state) ??
-    specimen.states[0];
+    specimen.states.find((state) => state.id === selection.state) ?? specimen.states[0];
   const message = useMemo<FrameMessage>(
     () => ({
       type: "elements:state",
@@ -38,9 +33,7 @@ export function FrameSpecimen({ id }: { id: FrameSpecimenId }) {
       <figcaption className="mb-3 flex flex-col gap-3">
         <div>
           <h3 className="text-sm font-medium">{specimen.title}</h3>
-          <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">
-            {specimen.note}
-          </p>
+          <p className="mt-0.5 max-w-2xl text-sm text-muted-foreground">{specimen.note}</p>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           {specimen.states.length > 1 && (
@@ -51,11 +44,7 @@ export function FrameSpecimen({ id }: { id: FrameSpecimenId }) {
               onChange={selection.choose}
             />
           )}
-          <DemoControls
-            demo={demo}
-            label={specimen.title}
-            restartLabel={current.demo}
-          />
+          <DemoControls demo={demo} label={specimen.title} restartLabel={current.demo} />
         </div>
       </figcaption>
       <div

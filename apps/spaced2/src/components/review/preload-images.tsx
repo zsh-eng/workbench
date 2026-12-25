@@ -20,9 +20,7 @@ export default function PreloadReviewImages({
     ...(current ? [current] : []),
     ...queue.filter((card) => card.id !== current?.id).slice(0, 20),
   ];
-  const contents = JSON.stringify(
-    cards.flatMap((card) => [card.front, card.back]),
-  );
+  const contents = JSON.stringify(cards.flatMap((card) => [card.front, card.back]));
   useEffect(() => {
     const instance = new ReviewImagePreloader();
     preloader.current = instance;

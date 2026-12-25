@@ -36,14 +36,10 @@ export interface UpdateContext {
  * `updateMoment`.
  */
 export function updatePolicy(context: UpdateContext): "now" | "wait" {
-  return context.pageAgeMs < LAUNCH_MS && !context.touched && !context.busy
-    ? "now"
-    : "wait";
+  return context.pageAgeMs < LAUNCH_MS && !context.touched && !context.busy ? "now" : "wait";
 }
 
-export type UpdateMomentEvent =
-  | { type: "visible"; awayMs: number }
-  | { type: "route" };
+export type UpdateMomentEvent = { type: "visible"; awayMs: number } | { type: "route" };
 
 /**
  * What a waiting update does at a moment: switch (`apply`), look for a new
@@ -59,13 +55,11 @@ export function updateMoment(
     // Another tab switched, so this page runs old code on the new files; or
     // sync needs the new version. The first moment outside a review.
     if (update.takenOver || context.required) return "apply";
-    if (event.type === "visible" && event.awayMs >= AWAY_FOR_UPDATE_MS)
-      return "apply";
+    if (event.type === "visible" && event.awayMs >= AWAY_FOR_UPDATE_MS) return "apply";
   }
   if (
     (update.status === "idle" || update.status === "failed") &&
-    (context.required ||
-      (event.type === "visible" && event.awayMs >= AWAY_FOR_CHECK_MS))
+    (context.required || (event.type === "visible" && event.awayMs >= AWAY_FOR_CHECK_MS))
   )
     return "check";
   return null;

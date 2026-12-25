@@ -44,16 +44,19 @@ function deferred<T>() {
 const ada = { name: "Ada Lovelace", email: "ada@example.test" };
 /** The server's answer to the account check; the pull has nothing new. */
 function answerMe(me: () => Response) {
-  globalThis.fetch = Object.assign(async (url: Parameters<typeof fetch>[0]) => {
-    if (String(url).endsWith("/me")) return me();
-    const cursor = stateStore.read()?.pullCursor ?? 0;
-    return streamResponse({
-      records: [],
-      cursor,
-      head: cursor,
-      hasMore: false,
-    });
-  }, { preconnect: originalFetch.preconnect });
+  globalThis.fetch = Object.assign(
+    async (url: Parameters<typeof fetch>[0]) => {
+      if (String(url).endsWith("/me")) return me();
+      const cursor = stateStore.read()?.pullCursor ?? 0;
+      return streamResponse({
+        records: [],
+        cursor,
+        head: cursor,
+        hasMore: false,
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
 }
 /** A sync that the server answers for this user, as after signing in. */
 async function signedInAs(user: typeof ada) {
@@ -66,9 +69,12 @@ function goOffline() {
     configurable: true,
   });
   window.dispatchEvent(new Event("offline"));
-  globalThis.fetch = Object.assign(async () => {
-    throw new TypeError("Failed to fetch");
-  }, { preconnect: originalFetch.preconnect });
+  globalThis.fetch = Object.assign(
+    async () => {
+      throw new TypeError("Failed to fetch");
+    },
+    { preconnect: originalFetch.preconnect },
+  );
 }
 function goOnline() {
   Object.defineProperty(navigator, "onLine", {
@@ -99,11 +105,9 @@ afterEach(async () => {
   for (const view of views.splice(0)) await view.unmount();
   globalThis.fetch = originalFetch;
   window.matchMedia = originalMatchMedia;
-  if (originalOnline)
-    Object.defineProperty(navigator, "onLine", originalOnline);
+  if (originalOnline) Object.defineProperty(navigator, "onLine", originalOnline);
   else Reflect.deleteProperty(navigator, "onLine");
-  for (const deck of MemoryDB.getDecks())
-    MemoryDB.putDeck({ ...deck, deleted: true });
+  for (const deck of MemoryDB.getDecks()) MemoryDB.putDeck({ ...deck, deleted: true });
   MemoryDB.notify();
   localStorage.removeItem("account-test-theme");
   document.documentElement.classList.remove("dark", "light");
@@ -120,10 +124,11 @@ test("the first pull returns the active promise and resolves only after local ap
   stateStore.write(createSyncClientState(crypto.randomUUID()));
   await setClientId("pull-client");
   const response = deferred<Response>();
-  globalThis.fetch = Object.assign(async (url: Parameters<typeof fetch>[0]) =>
-    String(url).endsWith("/me")
-      ? Response.json({ userId: "test-user" })
-      : response.promise, { preconnect: originalFetch.preconnect });
+  globalThis.fetch = Object.assign(
+    async (url: Parameters<typeof fetch>[0]) =>
+      String(url).endsWith("/me") ? Response.json({ userId: "test-user" }) : response.promise,
+    { preconnect: originalFetch.preconnect },
+  );
   const first = SyncEngine.syncFromServer();
   expect(first).toBeInstanceOf(Promise);
   expect(SyncEngine.syncFromServer()).toBe(first);
@@ -148,13 +153,13 @@ test("the first pull returns the active promise and resolves only after local ap
 });
 
 test("client registration waits for the local client ID write", async () => {
-  globalThis.fetch = Object.assign(async () =>
-    Response.json({ clientId: "registered-client" }), { preconnect: originalFetch.preconnect });
+  globalThis.fetch = Object.assign(async () => Response.json({ clientId: "registered-client" }), {
+    preconnect: originalFetch.preconnect,
+  });
   const gate = deferred<void>();
   const put = db.metadataKv.put.bind(db.metadataKv);
   const spy = spyOn(db.metadataKv, "put").mockImplementation(
-    (...args) =>
-      gate.promise.then(() => put(...args)) as ReturnType<typeof put>,
+    (...args) => gate.promise.then(() => put(...args)) as ReturnType<typeof put>,
   );
   try {
     let finished = false;
@@ -174,22 +179,18 @@ test("client registration waits for the local client ID write", async () => {
 for (const mode of ["login", "register"] as const) {
   test(`${mode} keeps fields and restores submission after a transport exception`, async () => {
     let calls = 0;
-    globalThis.fetch = Object.assign(async () => {
-      calls++;
-      throw new TypeError("Network failed");
-    }, { preconnect: originalFetch.preconnect });
+    globalThis.fetch = Object.assign(
+      async () => {
+        calls++;
+        throw new TypeError("Network failed");
+      },
+      { preconnect: originalFetch.preconnect },
+    );
     const onSubmit = async (values: { email: string; password: string }) => {
-      await (mode === "login" ? login : register)(
-        values.email,
-        values.password,
-      );
+      await (mode === "login" ? login : register)(values.email, values.password);
     };
     const view = await mount(
-      mode === "login" ? (
-        <LoginForm onSubmit={onSubmit} />
-      ) : (
-        <RegisterForm onSubmit={onSubmit} />
-      ),
+      mode === "login" ? <LoginForm onSubmit={onSubmit} /> : <RegisterForm onSubmit={onSubmit} />,
     );
     const fields = [...view.container.querySelectorAll("input")];
     await input(fields[0], "person@example.com");
@@ -197,13 +198,9 @@ for (const mode of ["login", "register"] as const) {
     await act(async () => {
       view.container
         .querySelector("form")!
-        .dispatchEvent(
-          new Event("submit", { bubbles: true, cancelable: true }),
-        );
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     });
-    expect(
-      view.container.querySelector('[role="alert"]')?.textContent,
-    ).toContain("try again");
+    expect(view.container.querySelector('[role="alert"]')?.textContent).toContain("try again");
     expect(fields.map((field) => field.value)).toEqual(
       mode === "login"
         ? ["person@example.com", "test-password"]
@@ -248,9 +245,7 @@ test("OTP submits once while pending, keeps a failed code, and permits an explic
   expect(calls).toBe(1);
   expect(field.value).toBe("ABCD1234");
   expect(field.disabled).toBe(false);
-  expect(view.container.querySelector('[role="alert"]')?.textContent).toContain(
-    "try again",
-  );
+  expect(view.container.querySelector('[role="alert"]')?.textContent).toContain("try again");
   await click(view.container.querySelector("button")!);
   expect(calls).toBe(2);
   await settle();
@@ -284,14 +279,13 @@ test("System theme follows appearance changes and removes its listener for a fix
 });
 
 test("choosing Dark on the Profile page makes the app dark, and the choice survives a reload", async () => {
-  globalThis.fetch = Object.assign(async () =>
-    new Response(null, { status: 401 }), { preconnect: originalFetch.preconnect });
+  globalThis.fetch = Object.assign(async () => new Response(null, { status: 401 }), {
+    preconnect: originalFetch.preconnect,
+  });
   const theme = (view: { container: HTMLElement }, name: string) =>
-    [
-      ...view.container.querySelectorAll<HTMLLabelElement>(
-        '[role="radiogroup"] label',
-      ),
-    ].find((label) => label.textContent === name)!;
+    [...view.container.querySelectorAll<HTMLLabelElement>('[role="radiogroup"] label')].find(
+      (label) => label.textContent === name,
+    )!;
   const first = await mountProfile();
   await click(theme(first, "Dark"));
   expect(document.documentElement.classList.contains("dark")).toBe(true);
@@ -307,8 +301,7 @@ test("choosing Dark on the Profile page makes the app dark, and the choice survi
 test("the session-expired notice follows the server: a refused session shows it, being offline never does, and a new sign-in clears it", async () => {
   await signedInAs(ada);
   await mount(<SessionExpiredBanner />);
-  const notice = () =>
-    document.body.textContent?.includes("session has expired");
+  const notice = () => document.body.textContent?.includes("session has expired");
 
   goOffline();
   await act(() => SyncEngine.syncFromServer().catch(() => {}));
@@ -325,17 +318,19 @@ test("the session-expired notice follows the server: a refused session shows it,
 
 test("the login callback's sync button registers this device, syncs and goes home", async () => {
   const calls: string[] = [];
-  globalThis.fetch = Object.assign(async (url: Parameters<typeof fetch>[0]) => {
-    calls.push(String(url));
-    if (String(url).endsWith("/me"))
-      return Response.json({ userId: "test-user" });
-    return streamResponse({
-      records: [],
-      cursor: stateStore.read()?.pullCursor ?? 0,
-      head: stateStore.read()?.pullCursor ?? 0,
-      hasMore: false,
-    });
-  }, { preconnect: originalFetch.preconnect });
+  globalThis.fetch = Object.assign(
+    async (url: Parameters<typeof fetch>[0]) => {
+      calls.push(String(url));
+      if (String(url).endsWith("/me")) return Response.json({ userId: "test-user" });
+      return streamResponse({
+        records: [],
+        cursor: stateStore.read()?.pullCursor ?? 0,
+        head: stateStore.read()?.pullCursor ?? 0,
+        hasMore: false,
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
   const view = await mount(
     <MemoryRouter initialEntries={["/login-success?clientId=callback-client"]}>
       <Routes>
@@ -361,8 +356,9 @@ test("the login callback's sync button registers this device, syncs and goes hom
 });
 
 test("offline account triggers are disabled native buttons", async () => {
-  globalThis.fetch = Object.assign(async () =>
-    Response.json({ success: true }), { preconnect: originalFetch.preconnect });
+  globalThis.fetch = Object.assign(async () => Response.json({ success: true }), {
+    preconnect: originalFetch.preconnect,
+  });
   Object.defineProperty(navigator, "onLine", {
     value: false,
     configurable: true,
@@ -382,9 +378,7 @@ test("offline account triggers are disabled native buttons", async () => {
     expect(button.disabled).toBe(true);
     await click(button);
   }
-  expect(
-    document.querySelector('[role="dialog"], [role="alertdialog"]'),
-  ).toBeNull();
+  expect(document.querySelector('[role="dialog"], [role="alertdialog"]')).toBeNull();
   Object.defineProperty(navigator, "onLine", {
     value: true,
     configurable: true,
@@ -396,8 +390,9 @@ test("offline account triggers are disabled native buttons", async () => {
 });
 
 test("offline, the profile leads with the offline notice, and the notice goes when back online", async () => {
-  globalThis.fetch = Object.assign(async () =>
-    new Response(null, { status: 401 }), { preconnect: originalFetch.preconnect });
+  globalThis.fetch = Object.assign(async () => new Response(null, { status: 401 }), {
+    preconnect: originalFetch.preconnect,
+  });
   Object.defineProperty(navigator, "onLine", {
     value: false,
     configurable: true,
@@ -417,8 +412,7 @@ test("offline, the profile leads with the offline notice, and the notice goes wh
   expect(controls.length).toBeGreaterThan(0);
   for (const control of controls)
     expect(
-      notice!.compareDocumentPosition(control) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      notice!.compareDocumentPosition(control) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
   Object.defineProperty(navigator, "onLine", {
@@ -439,9 +433,7 @@ test("opened offline, a signed-in account shows its user and a disabled Sign out
   expect(account?.textContent).toContain("Ada Lovelace");
   expect(account?.textContent).toContain("ada@example.test");
   const buttons = [...view.container.querySelectorAll("button")];
-  expect(buttons.some((button) => /Sign in/.test(button.textContent!))).toBe(
-    false,
-  );
+  expect(buttons.some((button) => /Sign in/.test(button.textContent!))).toBe(false);
   const signOut = buttons.find((button) => button.textContent === "Sign out");
   expect(signOut?.disabled).toBe(true);
 
@@ -458,12 +450,10 @@ test("the account button says what to do: Sign in again for an ended session, Si
   await SyncEngine.syncFromServer().catch(() => {});
   const view = await mountProfile();
   const labels = () =>
-    [...view.container.querySelectorAll("button")].map(
-      (button) => button.textContent,
-    );
-  expect(
-    view.container.querySelector('[aria-label="Account"]')?.textContent,
-  ).toContain("Ada Lovelace");
+    [...view.container.querySelectorAll("button")].map((button) => button.textContent);
+  expect(view.container.querySelector('[aria-label="Account"]')?.textContent).toContain(
+    "Ada Lovelace",
+  );
   expect(labels()).toContain("Sign in again");
   expect(labels()).toContain("Sign out");
 

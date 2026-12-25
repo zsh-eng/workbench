@@ -13,11 +13,7 @@ import {
 } from "@/components/ui/dialog";
 import { login, register, registerAndSync, verifyOtp } from "@/lib/auth";
 import { spacedSync } from "@/lib/sync/engine";
-import {
-  LoginFormValues,
-  RegisterFormValues,
-  VerifyOtpFormValues,
-} from "@/lib/form-schema";
+import { LoginFormValues, RegisterFormValues, VerifyOtpFormValues } from "@/lib/form-schema";
 import { cn } from "@/lib/utils";
 import { useSyncStatus } from "@zsh-eng/local-sync/react";
 import { LogIn } from "lucide-react";
@@ -28,12 +24,8 @@ type LoginFormDialogContentProps = {
   onSuccess: () => void;
 };
 
-export function LoginFormDialogContent({
-  onSuccess,
-}: LoginFormDialogContentProps) {
-  const [formType, setFormType] = useState<"login" | "register" | "verify">(
-    "login",
-  );
+export function LoginFormDialogContent({ onSuccess }: LoginFormDialogContentProps) {
+  const [formType, setFormType] = useState<"login" | "register" | "verify">("login");
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
 
   const handleLogin = async (data: LoginFormValues) => {
@@ -143,10 +135,7 @@ export function LoginFormDialogContent({
 /** Signing in needs the server, so the button is disabled offline. */
 export function LoginButton({ label = "Sign in" }: { label?: string }) {
   const [isOpen, setIsOpen] = useState(false);
-  const online = useSyncStatus(
-    spacedSync,
-    (status) => status.connection !== "offline",
-  );
+  const online = useSyncStatus(spacedSync, (status) => status.connection !== "offline");
 
   const onLoginSuccess = async () => {
     toast.success("Logged in!");

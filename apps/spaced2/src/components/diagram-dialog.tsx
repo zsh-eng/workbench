@@ -1,9 +1,4 @@
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { mountDiagram } from "@/lib/markdown/diagrams";
 import type { Mounted } from "pele/lazy";
 import { useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
@@ -45,9 +40,7 @@ export default function DiagramDialog({
         (room.clientWidth - 2 * SIDES) / natural.width,
         (room.clientHeight - TOP - BOTTOM) / natural.height,
       );
-      setWidth(
-        Math.round(natural.width * Math.min(MAX_FIT, Math.max(1, scale))),
-      );
+      setWidth(Math.round(natural.width * Math.min(MAX_FIT, Math.max(1, scale))));
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -73,9 +66,7 @@ export default function DiagramDialog({
   }, [element, source]);
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent
-        className="flex flex-col gap-0 p-0 w-[calc(100vw-2rem)] max-w-none h-[calc(100dvh-2rem)] overflow-hidden"
-      >
+      <DialogContent className="flex flex-col gap-0 p-0 w-[calc(100vw-2rem)] max-w-none h-[calc(100dvh-2rem)] overflow-hidden">
         <DialogTitle className="px-4 pt-3 pb-1 text-sm font-medium text-muted-foreground">
           Diagram
         </DialogTitle>
@@ -101,9 +92,7 @@ export default function DiagramDialog({
               className="card-diagram card-diagram-large"
               aria-busy={drawn ? undefined : true}
               style={
-                width
-                  ? ({ "--card-diagram-width": `${width}px` } as CSSProperties)
-                  : undefined
+                width ? ({ "--card-diagram-width": `${width}px` } as CSSProperties) : undefined
               }
             />
           )}

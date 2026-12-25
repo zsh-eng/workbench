@@ -1,12 +1,7 @@
 import BouncyButton from "@/components/bouncy-button";
 import { usePressableAction } from "@/components/hooks/use-pressable-action";
 import { Kbd } from "@/components/ui/kbd";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { RATING_TO_KEY, RATING_TO_NAME } from "@/lib/card-mapping";
 import { cn } from "@/lib/utils";
 import { intlFormatDistance } from "date-fns";
@@ -51,9 +46,7 @@ function GradeButton({
             <div className="absolute bottom-1 left-1 font-semibold text-base sm:text-sm uppercase text-background tracking-widest">
               {RATING_TO_NAME[grade]}
             </div>
-            <div className="absolute top-0 right-2 text-sm text-background">
-              {grade}
-            </div>
+            <div className="absolute top-0 right-2 text-sm text-background">{grade}</div>
           </BouncyButton>
         </TooltipTrigger>
         <TooltipContent className="flex items-center" sideOffset={8}>
@@ -68,10 +61,7 @@ function GradeButton({
 /**
  * The buttons to rate a flashcard.
  */
-export default function DesktopGradeButtons({
-  onGrade,
-  card,
-}: GradeButtonsProps) {
+export default function DesktopGradeButtons({ onGrade, card }: GradeButtonsProps) {
   const { schedulingCards, now } = useMemo(() => {
     // oxlint-disable-next-line react/purity -- Sample once per card so all four FSRS previews share the same review time.
     const now = new Date();
@@ -91,40 +81,28 @@ export default function DesktopGradeButtons({
         key={Rating.Again}
         grade={Rating.Again}
         onGrade={() => onGrade(Rating.Again)}
-        dateString={intlFormatDistance(
-          schedulingCards[Rating.Again].card.due,
-          now,
-        )}
+        dateString={intlFormatDistance(schedulingCards[Rating.Again].card.due, now)}
       />
 
       <GradeButton
         key={Rating.Hard}
         grade={Rating.Hard}
         onGrade={() => onGrade(Rating.Hard)}
-        dateString={intlFormatDistance(
-          schedulingCards[Rating.Hard].card.due,
-          now,
-        )}
+        dateString={intlFormatDistance(schedulingCards[Rating.Hard].card.due, now)}
       />
 
       <GradeButton
         key={Rating.Good}
         grade={Rating.Good}
         onGrade={() => onGrade(Rating.Good)}
-        dateString={intlFormatDistance(
-          schedulingCards[Rating.Good].card.due,
-          now,
-        )}
+        dateString={intlFormatDistance(schedulingCards[Rating.Good].card.due, now)}
       />
 
       <GradeButton
         key={Rating.Easy}
         grade={Rating.Easy}
         onGrade={() => onGrade(Rating.Easy)}
-        dateString={intlFormatDistance(
-          schedulingCards[Rating.Easy].card.due,
-          now,
-        )}
+        dateString={intlFormatDistance(schedulingCards[Rating.Easy].card.due, now)}
       />
     </div>
   );

@@ -7,11 +7,7 @@ import SearchBar from "@/components/search-bar";
 import { Card } from "@/components/ui/card";
 import ImageUploadDialog from "@/image-upload-dialog";
 import ImagePickerResponsive from "@/components/images/image-picker-responsive";
-import {
-  constructImageMarkdownLink,
-  uploadImage,
-  UploadResponse,
-} from "@/lib/files/upload";
+import { constructImageMarkdownLink, uploadImage, UploadResponse } from "@/lib/files/upload";
 import { createNewCard } from "@/lib/sync/operation";
 import { cn } from "@/lib/utils";
 import VibrationPattern from "@/lib/vibrate";
@@ -97,8 +93,7 @@ export default function CreateFlashcardRoute() {
   const [imageUploadDialogOpen, setImageUploadDialogOpen] = useState(false);
   const [imageUploading, setImageUploading] = useState(false);
   const [imageFile, setImageFile] = useState<File | null>(null);
-  const [uploadPromise, setUploadPromise] =
-    useState<Promise<UploadResponse> | null>(null);
+  const [uploadPromise, setUploadPromise] = useState<Promise<UploadResponse> | null>(null);
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
 
   const onImageUpload = async (altText?: string) => {
@@ -107,15 +102,10 @@ export default function CreateFlashcardRoute() {
     setImageUploading(true);
     const promise =
       uploadPromise ??
-      uploadImage(imageFile).catch(
-        (error): UploadResponse => ({
-          success: false,
-          error:
-            error instanceof Error
-              ? error.message
-              : "Image upload failed. Try again.",
-        }),
-      );
+      uploadImage(imageFile).catch((error): UploadResponse => ({
+        success: false,
+        error: error instanceof Error ? error.message : "Image upload failed. Try again.",
+      }));
     setUploadPromise(promise);
     try {
       const result = await promise;
@@ -123,16 +113,11 @@ export default function CreateFlashcardRoute() {
         setUploadPromise(null);
         throw new Error(result.error);
       }
-      const imageUrl = constructImageMarkdownLink(
-        result.fileKey,
-        trimmedAltText,
-      );
+      const imageUrl = constructImageMarkdownLink(result.fileKey, trimmedAltText);
       try {
         await navigator.clipboard.writeText(imageUrl);
       } catch {
-        throw new Error(
-          "Image uploaded, but the link could not be copied. Try again to copy it.",
-        );
+        throw new Error("Image uploaded, but the link could not be copied. Try again to copy it.");
       }
       toast("Image URL copied to clipboard!", {
         icon: <Image className="w-4 h-4" />,
@@ -178,10 +163,7 @@ export default function CreateFlashcardRoute() {
         onOpenChange={onImageUpoadDialogOpenChange}
       />
 
-      <ImagePickerResponsive
-        open={imagePickerOpen}
-        onOpenChange={setImagePickerOpen}
-      />
+      <ImagePickerResponsive open={imagePickerOpen} onOpenChange={setImagePickerOpen} />
 
       <SearchBar
         search={search}
@@ -195,19 +177,14 @@ export default function CreateFlashcardRoute() {
 
           const isSelected = selectedDecks.includes(selectedDeck.id);
           if (isSelected) {
-            setSelectedDecks(
-              selectedDecks.filter((id) => id !== selectedDeck.id),
-            );
+            setSelectedDecks(selectedDecks.filter((id) => id !== selectedDeck.id));
           } else {
             setSelectedDecks([...selectedDecks, selectedDeck.id]);
           }
         }}
       />
       <div className="animate-fade-in">
-        <CreateDeckForm
-          open={createDeckDialogOpen}
-          onOpenChange={setCreateDeckDialogOpen}
-        />
+        <CreateDeckForm open={createDeckDialogOpen} onOpenChange={setCreateDeckDialogOpen} />
 
         <div className="flex gap-4 overflow-x-scroll mb-2 bg-background p-4 rounded-xl h-48">
           {search.trim() === "" && (
@@ -229,9 +206,7 @@ export default function CreateFlashcardRoute() {
                 onSelect={() => {
                   navigator?.vibrate?.(VibrationPattern.buttonTap);
                   if (selected) {
-                    setSelectedDecks(
-                      selectedDecks.filter((id) => id !== deck.id),
-                    );
+                    setSelectedDecks(selectedDecks.filter((id) => id !== deck.id));
                   } else {
                     setSelectedDecks([...selectedDecks, deck.id]);
                   }
@@ -262,14 +237,8 @@ export default function CreateFlashcardRoute() {
 
         <div className="mt-2 text-center">
           <p className="text-xs text-muted-foreground">
-            Press{" "}
-            <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono">
-              Cmd+I
-            </kbd>{" "}
-            (Mac) or{" "}
-            <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono">
-              Ctrl+I
-            </kbd>{" "}
+            Press <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono">Cmd+I</kbd>{" "}
+            (Mac) or <kbd className="px-1.5 py-0.5 bg-muted rounded text-xs font-mono">Ctrl+I</kbd>{" "}
             (Windows) to browse recent images
           </p>
         </div>

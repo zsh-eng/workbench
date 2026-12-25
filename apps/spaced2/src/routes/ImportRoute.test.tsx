@@ -40,16 +40,12 @@ function bundle(front = "Question"): ParsedBundle {
   };
 }
 async function choose(container: HTMLElement, name: string) {
-  const input =
-    container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
   Object.defineProperty(input, "files", {
     configurable: true,
     value: [new File(["zip"], name)],
   });
-  await act(
-    async () =>
-      void input.dispatchEvent(new Event("change", { bubbles: true })),
-  );
+  await act(async () => void input.dispatchEvent(new Event("change", { bubbles: true })));
 }
 function button(container: HTMLElement, text: string) {
   return [...container.querySelectorAll("button")].find((element) =>
@@ -62,9 +58,7 @@ test("latest file parse wins even when an older parse rejects last", async () =>
   const second = deferred<ParsedBundle>();
   const view = await render(
     <ImportRoute
-      parseFile={(file) =>
-        file.name === "first.zip" ? first.promise : second.promise
-      }
+      parseFile={(file) => (file.name === "first.zip" ? first.promise : second.promise)}
     />,
   );
   cleanup = view.unmount;
@@ -78,17 +72,12 @@ test("latest file parse wins even when an older parse rejects last", async () =>
 });
 
 test("stale deck IDs cannot enable import and saved choices survive hydration", async () => {
-  localStorage.setItem(
-    "bundle-import-selected-decks",
-    JSON.stringify(["hydrate-deck"]),
-  );
+  localStorage.setItem("bundle-import-selected-decks", JSON.stringify(["hydrate-deck"]));
   const view = await render(<ImportRoute parseFile={async () => bundle()} />);
   cleanup = view.unmount;
   await choose(view.container, "cards.zip");
   expect(button(view.container, "Import 1 Cards").disabled).toBe(true);
-  expect(localStorage.getItem("bundle-import-selected-decks")).toBe(
-    '["hydrate-deck"]',
-  );
+  expect(localStorage.getItem("bundle-import-selected-decks")).toBe('["hydrate-deck"]');
   await act(async () => {
     MemoryDB.getSnapshot().putDeck({
       id: "hydrate-deck",
@@ -142,10 +131,7 @@ test("import locks before fingerprint await and rejects file changes until compl
   });
   expect(button(view.container, "Importing...").disabled).toBe(true);
   expect(button(view.container, "Create duplicates").disabled).toBe(true);
-  expect(
-    view.container.querySelector<HTMLInputElement>('input[type="file"]')!
-      .disabled,
-  ).toBe(true);
+  expect(view.container.querySelector<HTMLInputElement>('input[type="file"]')!.disabled).toBe(true);
   await choose(view.container, "replacement.zip");
   expect(parses).toBe(1);
   expect(writes).toBe(0);
@@ -159,24 +145,18 @@ test("file chooser has a name and keyboard activation", async () => {
   cleanup = view.unmount;
   const chooser = view.container.querySelector<HTMLElement>('[role="button"]')!;
   let clicks = 0;
-  view.container
-    .querySelector('input[type="file"]')!
-    .addEventListener("click", () => {
-      clicks++;
-    });
+  view.container.querySelector('input[type="file"]')!.addEventListener("click", () => {
+    clicks++;
+  });
   expect(chooser.tabIndex).toBe(0);
   expect(chooser.getAttribute("aria-label")).toBe("Select a bundle zip file");
   await act(
     async () =>
-      void chooser.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-      ),
+      void chooser.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
   );
   await act(
     async () =>
-      void chooser.dispatchEvent(
-        new KeyboardEvent("keydown", { key: " ", bubbles: true }),
-      ),
+      void chooser.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true })),
   );
   expect(clicks).toBe(2);
 });

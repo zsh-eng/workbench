@@ -16,10 +16,7 @@ export interface Token {
 }
 
 /** Lines of tokens, or undefined for a language the highlighter does not know. */
-export function highlightLines(
-  source: string,
-  language: string,
-): Token[][] | undefined {
+export function highlightLines(source: string, language: string): Token[][] | undefined {
   if (!isSupportedLanguage(language)) return;
   const { tokens } = codeToTokens(source, {
     lang: language,

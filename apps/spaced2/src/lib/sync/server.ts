@@ -16,8 +16,7 @@ export function createRemote(
   account?: { userId: string; guardScope: (scope: SyncScope) => Promise<void> },
 ): SyncRemote {
   if (SHARED_API_ORIGIN) {
-    if (!stateStore || !account)
-      throw new Error("Shared sync requires a local state store");
+    if (!stateStore || !account) throw new Error("Shared sync requires a local state store");
     return createNamespacedHttpClient({
       origin: SHARED_API_ORIGIN,
       namespace: "spaced",
@@ -51,12 +50,8 @@ export function createRemote(
   };
   return {
     async pull(deviceId, query) {
-      const params = new URLSearchParams(
-        Object.entries(query).map(([k, v]) => [k, String(v)]),
-      );
-      return syncPullResponseSchema.parse(
-        await request(`pull?${params}`, deviceId),
-      );
+      const params = new URLSearchParams(Object.entries(query).map(([k, v]) => [k, String(v)]));
+      return syncPullResponseSchema.parse(await request(`pull?${params}`, deviceId));
     },
     async *pullStream(deviceId, query, streamSignal) {
       const params = new URLSearchParams(
@@ -70,11 +65,7 @@ export function createRemote(
         return;
       }
       const headersDeadline = new AbortController();
-      const combinedSignal = AbortSignal.any([
-        signal,
-        streamSignal,
-        headersDeadline.signal,
-      ]);
+      const combinedSignal = AbortSignal.any([signal, streamSignal, headersDeadline.signal]);
       const timer = setTimeout(
         () => headersDeadline.abort(new Error("Sync response timeout")),
         15000,
@@ -103,9 +94,7 @@ export function createRemote(
       yield* readSyncPullStream(response, combinedSignal);
     },
     async push(deviceId, changes) {
-      return syncPushResponseSchema.parse(
-        await request("push", deviceId, { changes }),
-      );
+      return syncPushResponseSchema.parse(await request("push", deviceId, { changes }));
     },
   };
 }

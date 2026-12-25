@@ -27,18 +27,13 @@ export default function LoginSuccessRoute() {
                 });
               }}
             >
-              <BouncyButton
-                className="flex items-center gap-2 text-xl"
-                variant="large"
-              >
+              <BouncyButton className="flex items-center gap-2 text-xl" variant="large">
                 <RefreshCcw className="size-24 text-primary" />
               </BouncyButton>
             </button>
             <div className="text-center">
               <h3 className="text-lg font-medium">Login Successful!</h3>
-              <p className="text-sm text-muted-foreground">
-                Click to sync your data
-              </p>
+              <p className="text-sm text-muted-foreground">Click to sync your data</p>
             </div>
           </>
         }

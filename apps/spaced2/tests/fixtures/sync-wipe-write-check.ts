@@ -26,9 +26,7 @@ const started = deferred(),
   release = deferred();
 const originalTable = rawDb.table.bind(rawDb);
 rawDb.table = ((name: string) =>
-  name === "operations"
-    ? rawDb.operations
-    : originalTable(name)) as typeof rawDb.table;
+  name === "operations" ? rawDb.operations : originalTable(name)) as typeof rawDb.table;
 const originalAdd = rawDb.operations.bulkPut.bind(rawDb.operations);
 rawDb.operations.bulkPut = ((...args: Parameters<typeof originalAdd>) => {
   started.resolve();
@@ -46,11 +44,7 @@ const wipe = SyncEngine.wipeDatabase().then(() => {
   cleared = true;
 });
 await new Promise((resolve) => setTimeout(resolve, 20));
-assert.equal(
-  cleared,
-  false,
-  "wipe must wait for local writes that already started",
-);
+assert.equal(cleared, false, "wipe must wait for local writes that already started");
 release.resolve();
 const [cancelled] = await Promise.all([pull, wipe]);
 assert.equal(cancelled?.name, "AbortError");

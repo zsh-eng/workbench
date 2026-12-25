@@ -66,9 +66,7 @@ const readStored = (page: Page, digest: boolean, keys: string[] = []) =>
         .find((candidate) => candidate?.startsWith("SpacedRecordsV3"));
       const result: Stored = {
         rows: {},
-        bootstrapped: state.some((value) =>
-          value.includes('"bootstrapped":true'),
-        ),
+        bootstrapped: state.some((value) => value.includes('"bootstrapped":true')),
         cursors: state.map((value) => value.slice(0, 200)),
         pending: {},
         looked: {},
@@ -98,8 +96,7 @@ const readStored = (page: Page, digest: boolean, keys: string[] = []) =>
         return JSON.stringify(await read(tx.objectStore(table).get(id)));
       };
       const outbox = tx.objectStore("_sync_outbox");
-      for (const { key } of await read(outbox.getAll()))
-        result.pending[key] = await rowOf(key);
+      for (const { key } of await read(outbox.getAll())) result.pending[key] = await rowOf(key);
       for (const key of keys) result.looked[key] = await rowOf(key);
       db.close();
       if (digest) {
@@ -206,9 +203,7 @@ async function run(kill: number) {
       await again.waitForTimeout(500);
       final = await readStored(again, true, graded);
     }
-    const kept = graded.filter(
-      (key) => final.looked[key] === beforeKill!.pending[key],
-    ).length;
+    const kept = graded.filter((key) => final.looked[key] === beforeKill!.pending[key]).length;
     await closeBrowser(third);
     return {
       label,
@@ -263,10 +258,7 @@ for (let round = 0; round < rounds; round += 1)
       );
     } catch (error) {
       const failed = String(error).slice(0, 300);
-      appendFileSync(
-        out,
-        `${JSON.stringify({ round, label, kill, failed })}\n`,
-      );
+      appendFileSync(out, `${JSON.stringify({ round, label, kill, failed })}\n`);
       console.log(label, "kill", kill, "failed:", failed);
       if (current) {
         killProfile(current);

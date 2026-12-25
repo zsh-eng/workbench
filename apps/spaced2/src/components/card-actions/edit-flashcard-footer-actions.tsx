@@ -1,5 +1,5 @@
 import { type EditFlashcardActions } from "@/components/card-actions/edit-flashcard-responsive";
-import {useClock} from "@/components/hooks/use-clock";
+import { useClock } from "@/components/hooks/use-clock";
 import { cn } from "@/lib/utils";
 import { Ban, BookmarkIcon, Eye, Trash } from "lucide-react";
 
@@ -34,9 +34,8 @@ export default function EditFlashcardFooterActions({
       <button
         type="button"
         onClick={() =>
-          handleAction(
-            actions.bookmarked ? "Remove bookmark" : "Bookmark card",
-            () => actions.onBookmark(!actions.bookmarked),
+          handleAction(actions.bookmarked ? "Remove bookmark" : "Bookmark card", () =>
+            actions.onBookmark(!actions.bookmarked),
           )
         }
         className={cn(
@@ -46,10 +45,7 @@ export default function EditFlashcardFooterActions({
             : "text-muted-foreground hover:bg-muted hover:text-foreground",
         )}
       >
-        <BookmarkIcon
-          className="size-4"
-          fill={actions.bookmarked ? "currentColor" : "none"}
-        />
+        <BookmarkIcon className="size-4" fill={actions.bookmarked ? "currentColor" : "none"} />
         {actions.bookmarked ? "Saved" : "Save"}
       </button>
 

@@ -69,9 +69,7 @@ export function ReviewScreen({ state, nonce = 0 }: FrameSpecimenProps) {
                 bookmarked={saved.includes(card.id)}
                 handleBookmark={(bookmarked) =>
                   setSaved((ids) =>
-                    bookmarked
-                      ? [...ids, card.id]
-                      : ids.filter((id) => id !== card.id),
+                    bookmarked ? [...ids, card.id] : ids.filter((id) => id !== card.id),
                   )
                 }
                 handleDelete={next}
@@ -106,9 +104,7 @@ export function ReviewScreen({ state, nonce = 0 }: FrameSpecimenProps) {
             <DesktopGradeButtons key={card.id} card={card} onGrade={next} />
           </div>
         )}
-        {isMobile && card && (
-          <MobileGradeButtons key={card.id} onGrade={next} />
-        )}
+        {isMobile && card && <MobileGradeButtons key={card.id} onGrade={next} />}
       </div>
     </div>
   );

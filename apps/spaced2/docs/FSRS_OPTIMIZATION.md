@@ -18,13 +18,13 @@ day boundary as before. The one-off comparison script (`fsrs-refit.py`), its
 Test: train on reviews before 9 Oct 2026 04:00 SGT, score the 1,187 later
 next-day targets. All of them are honest grading. Observed recall 93.3%.
 
-| Weights (lower is better) | Log loss | Brier | Mean predicted recall |
-| --- | ---: | ---: | ---: |
-| 19 Sep personal (were active) | 0.3223 | 0.0711 | 95.0% |
-| FSRS-6 defaults | 0.3072 | 0.0770 | 89.9% |
-| **Refit, grades as recorded (adopted)** | **0.3004** | **0.0684** | 95.2% |
-| Refit, old-era Hard read as Good | 0.2988 | 0.0686 | 95.1% |
-| Refit, old-era Hard→Good and Good→Easy | 0.3051 | 0.0690 | 95.0% |
+| Weights (lower is better)               |   Log loss |      Brier | Mean predicted recall |
+| --------------------------------------- | ---------: | ---------: | --------------------: |
+| 19 Sep personal (were active)           |     0.3223 |     0.0711 |                 95.0% |
+| FSRS-6 defaults                         |     0.3072 |     0.0770 |                 89.9% |
+| **Refit, grades as recorded (adopted)** | **0.3004** | **0.0684** |                 95.2% |
+| Refit, old-era Hard read as Good        |     0.2988 |     0.0686 |                 95.1% |
+| Refit, old-era Hard→Good and Good→Easy  |     0.3051 |     0.0690 |                 95.0% |
 
 The adopted refit beats the old weights by 0.0219 log loss (paired bootstrap
 95% CI 0.0175–0.0265). Reading old-era Hard as Good scored about the same
@@ -76,9 +76,9 @@ test-target outlier filtering was applied. This is a chronological next-review
 prediction check, not a randomized trial of a new review schedule.
 
 | Held-out metric (lower is better) | FSRS-6 defaults | Fitted on earlier history |
-| --- | ---: | ---: |
-| Log loss | 0.166890 | 0.147451 |
-| Brier score | 0.038365 | 0.031471 |
+| --------------------------------- | --------------: | ------------------------: |
+| Log loss                          |        0.166890 |                  0.147451 |
+| Brier score                       |        0.038365 |                  0.031471 |
 
 Log loss improves by about 11.6%; Brier score improves by about 18.0%.
 Observed recall is 96.56%; mean predicted recall is 91.52% with defaults and
@@ -113,10 +113,10 @@ Review cards at 19 September 2026, 04:00 UTC. Disable fuzz in both schedulers
 for this comparison only, to isolate the weights. Production keeps fuzz enabled.
 
 | Answer | Shorter next interval | Same interval | Longer next interval |
-| --- | ---: | ---: | ---: |
-| Hard | 43 | 4,197 | 1,008 |
-| Good | 46 | 4,273 | 929 |
-| Easy | 925 | 4,278 | 45 |
+| ------ | --------------------: | ------------: | -------------------: |
+| Hard   |                    43 |         4,197 |                1,008 |
+| Good   |                    46 |         4,273 |                  929 |
+| Easy   |                   925 |         4,278 |                   45 |
 
 For Good, this is about 1% shorter, 81% unchanged and 18% longer. Most mature
 cards are already near the interval cap, which limits the effect. The weights

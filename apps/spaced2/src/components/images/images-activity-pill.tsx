@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { jobFraction } from "@workbench/background-activity";
 import { useJob } from "@workbench/background-activity/react";
 import { Check, CloudOff } from "lucide-react";
-import {useClock} from "@/components/hooks/use-clock";
+import { useClock } from "@/components/hooks/use-clock";
 import { useLocation, useNavigate } from "react-router";
 
 /** A finished download confirms for this long, then the pill leaves. */

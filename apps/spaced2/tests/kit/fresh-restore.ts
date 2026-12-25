@@ -78,9 +78,7 @@ export default async function freshRestore({
     await tracer.send("Tracing.start", {
       transferMode: "ReturnAsStream",
       traceConfig: {
-        includedCategories: process.env.RESTORE_LAB_TRACE_CATEGORIES?.split(
-          ",",
-        ) ?? [
+        includedCategories: process.env.RESTORE_LAB_TRACE_CATEGORIES?.split(",") ?? [
           "devtools.timeline",
           "disabled-by-default-devtools.timeline",
           "disabled-by-default-v8.cpu_profiler",
@@ -102,9 +100,7 @@ export default async function freshRestore({
   await page.goto(`${baseURL}/`);
   const seconds = process.env.RESTORE_LAB_SECONDS;
   if (tracer) {
-    await page.waitForTimeout(
-      Number(process.env.RESTORE_LAB_TRACE_MS ?? 30_000),
-    );
+    await page.waitForTimeout(Number(process.env.RESTORE_LAB_TRACE_MS ?? 30_000));
     const complete = new Promise<string>((done) =>
       tracer.once("Tracing.tracingComplete", ({ stream }) => done(stream!)),
     );
@@ -125,8 +121,7 @@ export default async function freshRestore({
   else
     await page.waitForFunction(
       () =>
-        (window as { __restoreLab?: Record<string, unknown> }).__restoreLab
-          ?.settled !== undefined,
+        (window as { __restoreLab?: Record<string, unknown> }).__restoreLab?.settled !== undefined,
       undefined,
       { timeout: 600_000, polling: 250 },
     );
@@ -152,19 +147,19 @@ export default async function freshRestore({
         open.onerror = () => reject(open.error);
       });
       for (const store of db.objectStoreNames)
-        result[`${name.replace(/:shared:.*/, "")}/${store}`] =
-          await new Promise<number>((resolve, reject) => {
+        result[`${name.replace(/:shared:.*/, "")}/${store}`] = await new Promise<number>(
+          (resolve, reject) => {
             const count = db.transaction(store).objectStore(store).count();
             count.onsuccess = () => resolve(count.result);
             count.onerror = () => reject(count.error);
-          });
+          },
+        );
       db.close();
     }
     return result;
   });
   const out =
-    process.env.RESTORE_LAB_OUT ??
-    join(tmpdir(), "agent-kit", "spaced-restore-lab.jsonl");
+    process.env.RESTORE_LAB_OUT ?? join(tmpdir(), "agent-kit", "spaced-restore-lab.jsonl");
   appendFileSync(
     out,
     JSON.stringify({

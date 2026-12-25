@@ -100,7 +100,7 @@ card after a grade paints from that cache. The worker keeps the KaTeX of
 its last 256 formulas. `$…$` stays inline maths, as existing cards use it.
 Raw HTML stays off.
 
-Pele (`pele`, as in Med) draws each ```` ```mermaid ```` block on the page,
+Pele (`pele`, as in Med) draws each ` ```mermaid ` block on the page,
 fitted to the card's width, with Full screen and zoom
 (`src/lib/markdown/diagrams.ts`). Its colors are CSS variables in
 `src/index.css`, so a theme change needs no new drawing. A source that does

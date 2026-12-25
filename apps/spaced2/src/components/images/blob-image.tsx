@@ -15,13 +15,7 @@ export default function BlobImage({
 // Dexie reads a new Blob object for every result, including rows that
 // have not changed. Retain the URL until the thumbnail is replaced.
 export const Thumbnail = memo(
-  function Thumbnail({
-    image,
-    className,
-  }: {
-    image: CachedImage;
-    className: string;
-  }) {
+  function Thumbnail({ image, className }: { image: CachedImage; className: string }) {
     return (
       <BlobImage
         blob={image.thumbnail}
@@ -33,8 +27,5 @@ export const Thumbnail = memo(
     );
   },
   ({ image: a, className }, { image: b, className: next }) =>
-    className === next &&
-    a.url === b.url &&
-    a.cachedAt === b.cachedAt &&
-    a.altText === b.altText,
+    className === next && a.url === b.url && a.cachedAt === b.cachedAt && a.altText === b.altText,
 );

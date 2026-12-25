@@ -60,6 +60,5 @@ export function disableLocalWrites() {
   writesDisabled = true;
 }
 export function assertLocalWritesAllowed() {
-  if (writesDisabled)
-    throw new Error("Local data was cleared. Reload before making changes.");
+  if (writesDisabled) throw new Error("Local data was cleared. Reload before making changes.");
 }

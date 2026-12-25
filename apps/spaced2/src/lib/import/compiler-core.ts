@@ -100,10 +100,7 @@ function getClozeIndices(text: string): number[] {
  *   shown as **answer** (bold) on back
  * - Inactive clozes: markers stripped, answer text shown normally on both sides
  */
-function expandClozeText(
-  text: string,
-  activeIndex: number,
-): { front: string; back: string } {
+function expandClozeText(text: string, activeIndex: number): { front: string; back: string } {
   const front = text.replace(
     CLOZE_PATTERN,
     (_match, indexStr: string, answer: string, hint?: string) => {
@@ -115,16 +112,13 @@ function expandClozeText(
     },
   );
 
-  const back = text.replace(
-    CLOZE_PATTERN,
-    (_match, indexStr: string, answer: string) => {
-      const idx = parseInt(indexStr, 10);
-      if (idx === activeIndex) {
-        return `**${answer}**`;
-      }
-      return answer;
-    },
-  );
+  const back = text.replace(CLOZE_PATTERN, (_match, indexStr: string, answer: string) => {
+    const idx = parseInt(indexStr, 10);
+    if (idx === activeIndex) {
+      return `**${answer}**`;
+    }
+    return answer;
+  });
 
   return { front, back };
 }
@@ -254,9 +248,7 @@ export function parseFlashcardBlocks(
         // Back side: show the Q text with cloze answer revealed (bolded),
         // followed by the A: text if present
         const expandedBack = expandClozeText(back, clozeIdx);
-        const cardBack = back.trim()
-          ? `${expanded.back}\n\n${expandedBack.back}`
-          : expanded.back;
+        const cardBack = back.trim() ? `${expanded.back}\n\n${expandedBack.back}` : expanded.back;
 
         cards.push({
           front: expanded.front,

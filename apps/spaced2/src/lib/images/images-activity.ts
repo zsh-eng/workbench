@@ -77,8 +77,7 @@ export function createImagesActivity({
               } else if (result.newlyDownloaded) current.downloaded += 1;
               current.done += 1;
               progress({ done: current.done });
-              if (outcome?.state === "cancelled")
-                settle({ ...outcome, done: current.done });
+              if (outcome?.state === "cancelled") settle({ ...outcome, done: current.done });
             },
           });
           signal.throwIfAborted();
@@ -87,9 +86,7 @@ export function createImagesActivity({
       },
     },
     lanes: { images: 1 },
-    persist: storage
-      ? { storage, key: "spaced-activity-v1" + SHARED_STORAGE_SUFFIX }
-      : undefined,
+    persist: storage ? { storage, key: "spaced-activity-v1" + SHARED_STORAGE_SUFFIX } : undefined,
     paused: ready !== undefined,
   });
   void ready?.then(() => manager.resume());

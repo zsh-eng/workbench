@@ -15,8 +15,8 @@ export default async function nextCard({ page }: { page: Page }) {
       new Promise<number>((resolve, reject) => {
         const article = () => document.querySelector("main article");
         const before = article()?.textContent?.match(/#\d+/)?.[0];
-        const good = [...document.querySelectorAll("main button")].find(
-          (button) => button.textContent?.trim().startsWith("Good"),
+        const good = [...document.querySelectorAll("main button")].find((button) =>
+          button.textContent?.trim().startsWith("Good"),
         ) as HTMLButtonElement | undefined;
         if (!good) return reject(new Error("No Good button"));
         const start = performance.now();

@@ -9,14 +9,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { dropdownMenuItemVariants } from "@/components/ui/dropdown-variants";
 import { cn } from "@/lib/utils";
-import {
-  Ban,
-  BookmarkIcon,
-  ChevronsRight,
-  Ellipsis,
-  Pencil,
-  Trash,
-} from "lucide-react";
+import { Ban, BookmarkIcon, ChevronsRight, Ellipsis, Pencil, Trash } from "lucide-react";
 
 type ActionsDropdownMenuProps = {
   onOpenChange?: (open: boolean) => void;
@@ -64,15 +57,10 @@ export default function ActionsDropdownMenu({
             onClick={() => handleBookmark(!bookmarked)}
           >
             <BookmarkIcon
-              className={cn(
-                "size-5 group-hover:animate-wobble-icon",
-                bookmarked && "text-primary",
-              )}
+              className={cn("size-5 group-hover:animate-wobble-icon", bookmarked && "text-primary")}
               fill={bookmarked ? "currentColor" : "none"}
             />
-            <p className="text-base sm:text-sm">
-              {bookmarked ? "Unsave" : "Save"}
-            </p>
+            <p className="text-base sm:text-sm">{bookmarked ? "Unsave" : "Save"}</p>
           </DropdownMenuItem>
 
           <DropdownMenuSeparator className="bg-muted-foreground/10 mx-0 my-0" />

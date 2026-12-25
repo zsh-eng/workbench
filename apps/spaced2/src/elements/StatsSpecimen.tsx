@@ -17,9 +17,7 @@ const DAYS: Record<string, number> = { quarter: 90, week: 7, none: 0 };
  * route's classes.
  */
 export function StatsSpecimen({ state }: FrameSpecimenProps) {
-  const [days] = useState(() =>
-    sampleDays(sampleReviewLogs(DAYS[state] ?? 90)),
-  );
+  const [days] = useState(() => sampleDays(sampleReviewLogs(DAYS[state] ?? 90)));
   return (
     <div className="min-h-svh bg-muted px-2 pt-20 pb-12 dark:bg-background md:px-0 md:pt-8">
       <div className="mx-auto flex h-full w-full flex-col gap-2 pb-6 md:px-24 xl:w-2/3">
