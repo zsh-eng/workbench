@@ -18,10 +18,16 @@ import {
 import { useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
 import { Journal } from "./Journal";
 import { journalBooks } from "./snapshot";
+import kindle from "./kindle.svg";
 import libby from "./libby.png";
 import goodreads from "./goodreads.png";
 
-const icons = { Reader: "/pwa-64x64.png", Libby: libby, Goodreads: goodreads };
+const icons = {
+  Reader: "/pwa-64x64.png",
+  Libby: libby,
+  Kindle: kindle,
+  Goodreads: goodreads,
+};
 function HistorySettings({
   history,
   close,
@@ -62,14 +68,18 @@ function HistorySettings({
         </DialogTitle>
         <DialogDescription>
           {removing
-            ? "This removes Libby and Goodreads history from this profile on this device. Reader books, sessions and notes stay intact."
-            : "Reader updates automatically. A history file adds Libby and Goodreads to this profile on this device. Keep the file to use it on another device."}
+            ? "This removes Libby, Goodreads and Kindle history from this profile on this device. Reader books, sessions and notes stay intact."
+            : "Reader updates automatically. A history file adds Libby, Goodreads and Kindle to this profile on this device. Keep the file to use it on another device."}
         </DialogDescription>
         {!removing && (
           <div className="space-y-3">
-            {(["Libby", "Goodreads"] as const).map((s) => {
+            {(["Libby", "Goodreads", "Kindle"] as const).map((s) => {
               const n = history?.books.filter((b) =>
-                s === "Goodreads" ? b.goodreads : b.libby.length,
+                s === "Goodreads"
+                  ? b.goodreads
+                  : s === "Kindle"
+                    ? b.kindle
+                    : b.libby.length,
               ).length;
               return (
                 <div key={s} className="flex items-center gap-3 text-sm">
@@ -81,6 +91,12 @@ function HistorySettings({
                 </div>
               );
             })}
+            {history?.books.some((b) => b.kindle) && (
+              <p className="text-sm text-muted-foreground">
+                Kindle transfers and undated passages stay in Books. Only dated
+                highlights and recorded sessions add Kindle activity.
+              </p>
+            )}
             {history?.readerFrom && (
               <p className="text-sm text-muted-foreground">
                 From{" "}

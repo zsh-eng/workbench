@@ -47,8 +47,10 @@ const shortDate = (date: string, year = false) =>
     : "Undated";
 const newest = (a: Book, b: Book) =>
   b.last.localeCompare(a.last) || a.title.localeCompare(b.title);
-const highlights = (b: Book) =>
-  b.marks.filter((m) => m.kind === "highlight").length;
+const highlights = (b: Book, source?: Source) =>
+  b.marks.filter(
+    (m) => m.kind === "highlight" && (!source || m.source === source),
+  ).length;
 function Cover({ book: b }: { book: Book }) {
   return b.cover ? (
     <img className="jr-cover" src={b.cover} alt="" loading="lazy" />
@@ -393,8 +395,8 @@ export function Journal({
   const matches = sorted.filter(
     (b) =>
       source === "All sources" ||
-      (source === "All three"
-        ? b.sources.length === 3
+      (source === "shared"
+        ? b.sources.length >= 3
         : b.sources.some((s) => s === source)),
   );
   const books =
@@ -479,7 +481,9 @@ export function Journal({
                 icons={icons}
                 list={sources.filter(
                   (s) =>
-                    (source.startsWith("All") || source === s) &&
+                    (source === "shared" ||
+                      source.startsWith("All") ||
+                      source === s) &&
                     (s === "Reader" ||
                       data.books.some((b) => b.sources.includes(s))),
                 )}
@@ -506,8 +510,8 @@ export function Journal({
                   .map((s) => (
                     <option key={s}>{s}</option>
                   ))}
-                {data.books.some((b) => b.sources.length === 3) && (
-                  <option>All three</option>
+                {data.books.some((b) => b.sources.length >= 3) && (
+                  <option value="shared">Three or more sources</option>
                 )}
                 <option value="manage">Manage history…</option>
               </select>
@@ -576,10 +580,11 @@ export function Journal({
                   ? b.marks.filter(
                       (m) =>
                         m.kind === "highlight" &&
+                        !!m.date &&
                         !m.reference &&
                         m.date.startsWith(q ? "" : month || year),
                     ).length
-                  : highlights(b);
+                  : highlights(b, selectedSource);
               return (
                 <div key={b.id + "-" + idx}>
                   {date !== prev && date && tab !== "Books" && (
@@ -613,6 +618,10 @@ export function Journal({
                             {b.stars}
                           </span>
                         )}
+                        {selectedSource === "Kindle" &&
+                          tab === "Books" &&
+                          !n &&
+                          !b.days.Kindle.length && <span>Sent only</span>}
                         {n > 0 && (
                           <span>
                             {n} {n === 1 ? "highlight" : "highlights"}
@@ -635,7 +644,16 @@ export function Journal({
             {!shown.length &&
             !q &&
             tab === "Timeline" &&
-            source === "All sources" ? (
+            source === "Kindle" &&
+            !years.length ? (
+              <div className="jr-empty">
+                <h2>No Kindle dates yet</h2>
+                <p>Open Books to see your transfers and highlights.</p>
+              </div>
+            ) : !shown.length &&
+              !q &&
+              tab === "Timeline" &&
+              source === "All sources" ? (
               <div className="jr-empty">
                 <h2>Your reading timeline</h2>
                 <p>

@@ -407,8 +407,11 @@
 }
 .jr-passage {
   margin-top: 24px;
-  border-left: 3px solid var(--yellow-secondary);
+  border-left: 3px solid var(--border);
   padding-left: 16px;
+}
+.jr-passage:is([data-ink="yellow"], [data-ink="#FFB"]) {
+  border-color: var(--yellow-secondary);
 }
 .jr-passage[data-ink="green"] {
   border-color: var(--green-secondary);

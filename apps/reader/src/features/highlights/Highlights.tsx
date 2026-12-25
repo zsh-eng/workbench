@@ -1,3 +1,5 @@
+import { MarkedTwice } from "./MarkedTwice";
+import kindleIcon from "@/features/journal/kindle.svg";
 import { cachedHistory, importedHistory } from "@/data/journal";
 import { matchEditions } from "@/features/journal/snapshot";
 import libbyIcon from "@/features/journal/libby.png";
@@ -57,7 +59,7 @@ import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 type Kind = "all" | "highlights" | "notes";
 
 interface Entry {
-  libby?: boolean;
+  imported?: "Libby" | "Kindle";
   id: string;
   book: PassageBook;
   kind: "highlight" | "note";
@@ -67,7 +69,7 @@ interface Entry {
   chapter: string;
   spineIndex: number;
   offset: number;
-  createdAt: number;
+  createdAt: number | null;
   /** The highlight the Reader opens at, when there is one. */
   target: { spineItemId: string; highlightId: string } | null;
 }
@@ -179,12 +181,30 @@ function useEntries(books: Book[] | undefined): Entry[] | undefined {
           author: work.author,
           importedCover: work.cover,
         };
+        work.kindle?.marks.forEach((m, i) => {
+          entries.push({
+            book,
+            imported: "Kindle",
+            id: "kindle:" + work.id + ":" + i,
+            kind: m.note ? "note" : "highlight",
+            passage: m.text,
+            note: m.note || null,
+            chapter: m.location
+              ? "Kindle · Loc. " + m.location.toLocaleString()
+              : "Kindle",
+            color: null,
+            createdAt: m.date ? new Date(m.date + "T12:00").getTime() : null,
+            spineIndex: Number.MAX_SAFE_INTEGER,
+            offset: i,
+            target: null,
+          });
+        });
         work.libby.forEach((edition, idx) => {
           edition.marks.forEach((m, i) => {
             if (m.kind === "bookmark") return;
             entries.push({
               book,
-              libby: true,
+              imported: "Libby",
               id: "libby:" + work.id + ":" + idx + ":" + i,
               kind: m.note ? "note" : "highlight",
               passage: m.text || null,
@@ -223,7 +243,7 @@ interface BookGroup {
 interface DayGroup {
   key: string;
   /** The start of the day. */
-  day: number;
+  day: number | null;
   label: string;
   entries: Entry[];
 }
@@ -369,15 +389,21 @@ function HighlightPage({
 }) {
   const navigate = useNavigate();
 
-  const hasLibby = all?.some((e) => e.libby);
+  const origins = useMemo(
+    () =>
+      (["Reader", "Kindle", "Libby"] as const).filter((o) =>
+        all?.some((e) => (e.imported ?? "Reader") === o),
+      ),
+    [all],
+  );
+  const hasImport = origins.some((o) => o !== "Reader");
+  const comparing = origin === "Marked twice" && origins.length > 1 && !bookId;
   const entries = useMemo(
     () =>
-      !hasLibby || origin === "All"
+      !hasImport || origin === "All" || comparing
         ? all
-        : all?.filter((entry) =>
-            origin === "Libby" ? entry.libby : !entry.libby,
-          ),
-    [all, origin, hasLibby],
+        : all?.filter((entry) => (entry.imported ?? "Reader") === origin),
+    [all, origin, hasImport, comparing],
   );
   const { data: sessions, dataUpdatedAt } = useReadingSessionsQuery();
   const [openedAt] = useState(Date.now);
@@ -421,7 +447,10 @@ function HighlightPage({
   const narrowed = useMemo(() => {
     const words = fold(terms).split(/\s+/).filter(Boolean);
     return (source ?? []).filter((entry) => {
-      if (colors.length && !colors.includes(entry.color as HighlightColor))
+      if (
+        colors.length &&
+        (entry.imported || !colors.includes(entry.color as HighlightColor))
+      )
         return false;
       if (!words.length) return true;
       const haystack = fold(
@@ -449,7 +478,10 @@ function HighlightPage({
       const group = groups.get(entry.book.id);
       if (group) {
         group.entries.push(entry);
-        if (entry.createdAt > group.latest.createdAt) group.latest = entry;
+        if (
+          (entry.createdAt ?? -Infinity) > (group.latest.createdAt ?? -Infinity)
+        )
+          group.latest = entry;
       } else
         groups.set(entry.book.id, {
           key: `book:${entry.book.id}`,
@@ -459,7 +491,8 @@ function HighlightPage({
         });
     }
     const sorted = [...groups.values()].sort(
-      (a, b) => b.latest.createdAt - a.latest.createdAt,
+      (a, b) =>
+        (b.latest.createdAt ?? -Infinity) - (a.latest.createdAt ?? -Infinity),
     );
     if (!index && order !== "recent")
       for (const group of sorted)
@@ -473,15 +506,17 @@ function HighlightPage({
   const byDay = useMemo(() => {
     if (order !== "recent") return [];
     const days: DayGroup[] = [];
-    for (const entry of [...shown].sort((a, b) => b.createdAt - a.createdAt)) {
-      const day = startOfDay(entry.createdAt);
+    for (const entry of [...shown].sort(
+      (a, b) => (b.createdAt ?? -Infinity) - (a.createdAt ?? -Infinity),
+    )) {
+      const day = entry.createdAt === null ? null : startOfDay(entry.createdAt);
       const last = days.at(-1);
       if (last?.day === day) last.entries.push(entry);
       else
         days.push({
           key: `day:${day}`,
           day,
-          label: dayLabel(day),
+          label: day === null ? "Undated" : dayLabel(day),
           entries: [entry],
         });
     }
@@ -497,7 +532,7 @@ function HighlightPage({
   });
 
   const open = (entry: Entry) => {
-    if (entry.libby) return;
+    if (entry.imported) return;
     enterReadingFullscreen();
     beginReaderTrace({
       bookId: entry.book.id,
@@ -534,7 +569,7 @@ function HighlightPage({
       ]
         .filter(Boolean)
         .join("\n\n")}
-      onOpen={entry.libby ? undefined : () => open(entry)}
+      onOpen={entry.imported ? undefined : () => open(entry)}
     />
   );
 
@@ -564,29 +599,35 @@ function HighlightPage({
         search={placeSearch}
         label="Search highlights"
         placeholder={bookId ? "Search this book" : "Words, notes, or a book"}
-        count={`${shown.length} of ${source?.length ?? 0}`}
-        onSubmit={() => !index && first && open(first)}
+        count={
+          comparing
+            ? undefined
+            : String(shown.length) + " of " + (source?.length ?? 0)
+        }
+        onSubmit={() => !comparing && !index && first && open(first)}
         navigation={backButton}
         actions={
-          hasLibby && !bookId ? (
-            <label className="relative flex size-10 cursor-pointer items-center justify-center rounded-full focus-within:ring-2 focus-within:ring-ring">
-              {origin !== "Libby" && (
-                <img
-                  alt="Reader"
-                  src="/pwa-64x64.png"
-                  className="size-5 rounded-md"
-                />
-              )}
-              {origin !== "Reader" && (
-                <img
-                  alt="Libby"
-                  src={libbyIcon}
-                  className={cn(
-                    "size-5 rounded-md",
-                    origin === "All" && "-ml-1.5",
-                  )}
-                />
-              )}
+          hasImport && !bookId ? (
+            <label className="relative flex min-w-10 h-10 cursor-pointer items-center justify-center rounded-full focus-within:ring-2 focus-within:ring-ring">
+              {origins
+                .filter((o) => origin === "All" || comparing || o === origin)
+                .map((o, i) => (
+                  <img
+                    key={o}
+                    alt={o}
+                    src={
+                      o === "Reader"
+                        ? "/pwa-64x64.png"
+                        : o === "Kindle"
+                          ? kindleIcon
+                          : libbyIcon
+                    }
+                    className={cn(
+                      "size-5 rounded-md ring-1 ring-background",
+                      i > 0 && "-ml-1.5",
+                    )}
+                  />
+                ))}
               <select
                 aria-label="Passage source"
                 className="absolute inset-0 w-full cursor-pointer opacity-0"
@@ -598,8 +639,10 @@ function HighlightPage({
                 }}
               >
                 <option value="All">All sources</option>
-                <option>Reader</option>
-                <option>Libby</option>
+                {origins.map((o) => (
+                  <option key={o}>{o}</option>
+                ))}
+                {origins.length > 1 && <option>Marked twice</option>}
               </select>
             </label>
           ) : undefined
@@ -607,212 +650,241 @@ function HighlightPage({
       />
 
       <div className={cn(APP_PAGE_FRAME, "pb-24")}>
-        {!bookId && !!entries?.length && !terms && (
-          <HighlightViews
-            value={order}
-            onChange={(next) => {
-              if (next === order) return;
-              if (next === "books") {
-                setKind("all");
-                setColors([]);
-              }
-              setParams({ view: next }, { replace: true });
-            }}
-          />
-        )}
-        {index && !nothingYet && (
-          <motion.ul
-            aria-label="Books with highlights and notes"
-            initial={reduced ? false : { opacity: 0.78, x: -12 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={MOTION.enter}
-            className="mt-3 max-w-[680px] md:mt-5"
-          >
-            {byBook.map(({ book, latest, entries }) => (
-              <BookPreview
-                key={book.id}
-                book={book}
-                latest={latest}
-                count={entries.length}
-                date={
-                  startOfDay(latest.createdAt) === startOfDay(openedAt)
-                    ? new Date(latest.createdAt).toLocaleTimeString([], {
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })
-                    : shortDate(latest.createdAt)
-                }
-                coverUrl={coverUrls.get(book.id)}
-                requestCover={requestCover}
-                onSelect={() => showBook(book.id)}
-              />
-            ))}
-          </motion.ul>
-        )}
-        {nothingYet && (
-          <div className="py-24 text-center md:py-32">
-            <PrinterMark mark="quotes" selected className="mx-auto mb-5 w-14" />
-            <p className="font-serif text-[26px] leading-tight md:text-[34px]">
-              {bookId
-                ? book
-                  ? "Nothing kept in this book"
-                  : "Book unavailable"
-                : "Nothing kept yet"}
-            </p>
-            <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
-              Select text in a book to highlight it or add a note. Everything
-              you keep gathers here.
-            </p>
-          </div>
-        )}
-
-        {order !== "books" && entries !== undefined && !nothingYet && (
-          <div className="mt-5 flex items-center justify-between gap-3 md:mt-8">
-            {/* A phone scrolls the filters sideways; the padding keeps their
-                rings and focus outlines inside the scrolling box. */}
-            <div className="flex min-w-0 items-center gap-5 max-md:-ml-1 max-md:overflow-x-auto max-md:pl-1 max-md:[scrollbar-width:none]">
-              <div
-                role="group"
-                aria-label="Show"
-                className="flex items-center gap-3 md:gap-4"
-              >
-                {KINDS.map((option) => {
-                  const active = option.value === kind;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setKind(option.value)}
-                      className={cn(
-                        "shrink-0 rounded-sm py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
-                        active
-                          ? "font-medium text-foreground"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      <Steady
-                        widest={
-                          <span className="font-medium">{option.label}</span>
-                        }
-                      >
-                        {option.label}
-                      </Steady>
-                      <Steady
-                        widest={"0".repeat(String(totals[option.value]).length)}
-                        className="ml-1.5 font-numeric text-[12px] font-normal text-muted-foreground/60 tabular-nums max-md:hidden"
-                      >
-                        {counts[option.value]}
-                      </Steady>
-                    </button>
-                  );
-                })}
-              </div>
-              <span
-                aria-hidden="true"
-                className="h-4 w-px shrink-0 bg-border"
-              />
-              <InkStrokes
-                label="Filter by colour"
-                className="shrink-0 max-md:pr-5"
-                size="small"
-                dimOthers
-                isChosen={(ink) => colors.includes(ink)}
-                onChoose={(ink) =>
-                  setColors(
-                    colors.includes(ink)
-                      ? colors.filter((color) => color !== ink)
-                      : [...colors, ink],
-                  )
-                }
-                nameOf={(ink) =>
-                  `${ink[0].toUpperCase()}${ink.slice(1)} highlights`
-                }
-              />
-            </div>
-          </div>
-        )}
-
-        {nothingFound && (
-          <div className="py-20 text-center">
-            <p className="text-[14px] text-muted-foreground">
-              {terms
-                ? `Nothing matches “${terms}”.`
-                : "Nothing matches these filters."}
-            </p>
-            <Button
-              variant="ghost"
-              className="mt-3"
-              onClick={() => {
-                setKind("all");
-                setColors([]);
-                if (terms) {
-                  placeSearch.setSearch("");
-                  placeSearch.openSearch();
-                }
-              }}
-            >
-              Show everything
-            </Button>
-          </div>
-        )}
-
-        {!index && !nothingYet && (
-          <motion.div
-            key={bookId ?? order}
-            // Keep sticky covers and dates below the pinned Back or Search bar.
-            className={
-              backButton || placeSearch.search !== null
-                ? "md:[&_[data-aside]]:top-20"
-                : undefined
-            }
-            initial={reduced ? false : { opacity: 0.78, x: bookId ? 24 : 0 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={MOTION.shape}
-          >
-            {order !== "recent" ? (
-              <HighlightSections
-                kind="book"
-                sections={byBook}
-                divided
-                heading={({ book }) => `book-${book.id}`}
-                aside={({ book, entries: bookEntries }) => (
-                  <BookAside
-                    book={book}
-                    entries={bookEntries}
-                    readingMs={readingTime.get(book.id) ?? 0}
-                    coverUrl={coverUrls.get(book.id)}
-                    onCoverRequest={requestCover}
-                    onOpenBook={
-                      "importedCover" in book ? undefined : () => openBook(book)
-                    }
-                  />
-                )}
-                entry={(entry) =>
-                  row(entry, `${entry.chapter} · ${shortDate(entry.createdAt)}`)
-                }
-                probe={PROBE}
-              />
-            ) : (
-              <HighlightSections
-                kind="recent"
-                sections={byDay}
-                heading={({ key }) => dayId(key)}
-                aside={({ key, label }) => (
-                  <h2
-                    id={dayId(key)}
-                    className="mb-1 text-[12px] text-muted-foreground md:mb-0 md:pt-3.5 md:font-serif md:text-[19px] md:leading-tight md:text-foreground"
-                  >
-                    {label}
-                  </h2>
-                )}
-                entry={(entry) =>
-                  row(entry, `${entry.book.title} · ${entry.chapter}`)
-                }
-                probe={PROBE}
+        {comparing ? (
+          <MarkedTwice entries={all ?? []} terms={terms} />
+        ) : (
+          <>
+            {!bookId && !!entries?.length && !terms && (
+              <HighlightViews
+                value={order}
+                onChange={(next) => {
+                  if (next === order) return;
+                  if (next === "books") {
+                    setKind("all");
+                    setColors([]);
+                  }
+                  setParams({ view: next }, { replace: true });
+                }}
               />
             )}
-          </motion.div>
+            {index && !nothingYet && (
+              <motion.ul
+                aria-label="Books with highlights and notes"
+                initial={reduced ? false : { opacity: 0.78, x: -12 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={MOTION.enter}
+                className="mt-3 max-w-[680px] md:mt-5"
+              >
+                {byBook.map(({ book, latest, entries }) => (
+                  <BookPreview
+                    key={book.id}
+                    book={book}
+                    latest={latest}
+                    count={entries.length}
+                    date={
+                      latest.createdAt === null
+                        ? "Undated"
+                        : !latest.imported &&
+                            startOfDay(latest.createdAt) ===
+                              startOfDay(openedAt)
+                          ? new Date(latest.createdAt).toLocaleTimeString([], {
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })
+                          : shortDate(latest.createdAt)
+                    }
+                    coverUrl={coverUrls.get(book.id)}
+                    requestCover={requestCover}
+                    onSelect={() => showBook(book.id)}
+                  />
+                ))}
+              </motion.ul>
+            )}
+            {nothingYet && (
+              <div className="py-24 text-center md:py-32">
+                <PrinterMark
+                  mark="quotes"
+                  selected
+                  className="mx-auto mb-5 w-14"
+                />
+                <p className="font-serif text-[26px] leading-tight md:text-[34px]">
+                  {bookId
+                    ? book
+                      ? "Nothing kept in this book"
+                      : "Book unavailable"
+                    : "Nothing kept yet"}
+                </p>
+                <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
+                  Select text in a book to highlight it or add a note.
+                  Everything you keep gathers here.
+                </p>
+              </div>
+            )}
+
+            {order !== "books" && entries !== undefined && !nothingYet && (
+              <div className="mt-5 flex items-center justify-between gap-3 md:mt-8">
+                {/* A phone scrolls the filters sideways; the padding keeps their
+                rings and focus outlines inside the scrolling box. */}
+                <div className="flex min-w-0 items-center gap-5 max-md:-ml-1 max-md:overflow-x-auto max-md:pl-1 max-md:[scrollbar-width:none]">
+                  <div
+                    role="group"
+                    aria-label="Show"
+                    className="flex items-center gap-3 md:gap-4"
+                  >
+                    {KINDS.map((option) => {
+                      const active = option.value === kind;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setKind(option.value)}
+                          className={cn(
+                            "shrink-0 rounded-sm py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                            active
+                              ? "font-medium text-foreground"
+                              : "text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          <Steady
+                            widest={
+                              <span className="font-medium">
+                                {option.label}
+                              </span>
+                            }
+                          >
+                            {option.label}
+                          </Steady>
+                          <Steady
+                            widest={"0".repeat(
+                              String(totals[option.value]).length,
+                            )}
+                            className="ml-1.5 font-numeric text-[12px] font-normal text-muted-foreground/60 tabular-nums max-md:hidden"
+                          >
+                            {counts[option.value]}
+                          </Steady>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {source?.some((e) => !e.imported) && (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="h-4 w-px shrink-0 bg-border"
+                      />
+                      <InkStrokes
+                        label="Filter Reader colours"
+                        className="shrink-0 max-md:pr-5"
+                        size="small"
+                        dimOthers
+                        isChosen={(ink) => colors.includes(ink)}
+                        onChoose={(ink) =>
+                          setColors(
+                            colors.includes(ink)
+                              ? colors.filter((color) => color !== ink)
+                              : [...colors, ink],
+                          )
+                        }
+                        nameOf={(ink) =>
+                          `${ink[0].toUpperCase()}${ink.slice(1)} highlights`
+                        }
+                      />
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {nothingFound && (
+              <div className="py-20 text-center">
+                <p className="text-[14px] text-muted-foreground">
+                  {terms
+                    ? `Nothing matches “${terms}”.`
+                    : "Nothing matches these filters."}
+                </p>
+                <Button
+                  variant="ghost"
+                  className="mt-3"
+                  onClick={() => {
+                    setKind("all");
+                    setColors([]);
+                    if (terms) {
+                      placeSearch.setSearch("");
+                      placeSearch.openSearch();
+                    }
+                  }}
+                >
+                  Show everything
+                </Button>
+              </div>
+            )}
+
+            {!index && !nothingYet && (
+              <motion.div
+                key={bookId ?? order}
+                // Keep sticky covers and dates below the pinned Back or Search bar.
+                className={
+                  backButton || placeSearch.search !== null
+                    ? "md:[&_[data-aside]]:top-20"
+                    : undefined
+                }
+                initial={
+                  reduced ? false : { opacity: 0.78, x: bookId ? 24 : 0 }
+                }
+                animate={{ opacity: 1, x: 0 }}
+                transition={MOTION.shape}
+              >
+                {order !== "recent" ? (
+                  <HighlightSections
+                    kind="book"
+                    sections={byBook}
+                    divided
+                    heading={({ book }) => `book-${book.id}`}
+                    aside={({ book, entries: bookEntries }) => (
+                      <BookAside
+                        book={book}
+                        entries={bookEntries}
+                        readingMs={readingTime.get(book.id) ?? 0}
+                        coverUrl={coverUrls.get(book.id)}
+                        onCoverRequest={requestCover}
+                        onOpenBook={
+                          "importedCover" in book
+                            ? undefined
+                            : () => openBook(book)
+                        }
+                      />
+                    )}
+                    entry={(entry) =>
+                      row(
+                        entry,
+                        `${entry.chapter} · ${entry.createdAt === null ? "Undated" : shortDate(entry.createdAt)}`,
+                      )
+                    }
+                    probe={PROBE}
+                  />
+                ) : (
+                  <HighlightSections
+                    kind="recent"
+                    sections={byDay}
+                    heading={({ key }) => dayId(key)}
+                    aside={({ key, label }) => (
+                      <h2
+                        id={dayId(key)}
+                        className="mb-1 text-[12px] text-muted-foreground md:mb-0 md:pt-3.5 md:font-serif md:text-[19px] md:leading-tight md:text-foreground"
+                      >
+                        {label}
+                      </h2>
+                    )}
+                    entry={(entry) =>
+                      row(entry, `${entry.book.title} · ${entry.chapter}`)
+                    }
+                    probe={PROBE}
+                  />
+                )}
+              </motion.div>
+            )}
+          </>
         )}
       </div>
     </div>

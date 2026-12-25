@@ -23,6 +23,27 @@ const edition = z.object({
     }),
   ),
 });
+// A transfer, a passage and a recorded session are separate evidence.
+// Undated passages remain searchable. Do not invent midnight timestamps.
+const kindle = z
+  .object({
+    sent: z.array(day),
+    marks: z.array(
+      z.object({
+        date: day.nullable(),
+        location: z.number().int().positive().nullable(),
+        text: z.string().min(1),
+        note: z.string(),
+      }),
+    ),
+    days: z.array(z.object({ date: day, minutes: z.number().positive() })),
+  })
+  .refine(
+    (k) =>
+      !!(k.sent.length || k.marks.length || k.days.length) &&
+      new Set(k.days.map((d) => d.date)).size === k.days.length,
+  );
+
 const work = z
   .object({
     id: z.string().min(1),
@@ -42,8 +63,9 @@ const work = z
       })
       .optional(),
     libby: z.array(edition),
+    kindle: kindle.optional(),
   })
-  .refine((b) => b.goodreads || b.libby.length);
+  .refine((b) => b.goodreads || b.libby.length || b.kindle);
 
 export const historyFile = z
   .object({

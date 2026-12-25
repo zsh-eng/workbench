@@ -67,7 +67,8 @@ export function HighlightViews({
 }
 
 type Preview = {
-  createdAt: number;
+  createdAt: number | null;
+  imported?: "Libby" | "Kindle";
   passage: string | null;
   note: string | null;
   color: AnnotationColor | null;
@@ -161,14 +162,18 @@ export function BookPreview({
               {book.title}
             </span>
             <time
-              dateTime={new Date(latest.createdAt).toISOString()}
+              dateTime={
+                latest.createdAt === null
+                  ? undefined
+                  : new Date(latest.createdAt).toISOString()
+              }
               className="ml-auto shrink-0 text-[12px] text-muted-foreground"
             >
               {date}
             </time>
           </span>
           <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
-            {"importedCover" in book && "Libby · "}
+            {latest.imported && latest.imported + " · "}
             {book.author}
           </span>
           <span className="mt-2 flex items-center gap-3">

@@ -2,7 +2,7 @@ import { bookReadingVisits } from "@/lib/reading-session-stats";
 import type { ImportedHistory, journalRecords } from "@/data/journal";
 import type { ReadingStatus } from "@/types/reading-state";
 
-export const sources = ["Reader", "Libby", "Goodreads"] as const;
+export const sources = ["Reader", "Libby", "Kindle", "Goodreads"] as const;
 export type Source = (typeof sources)[number];
 type External = ImportedHistory["books"][number];
 type Records = Awaited<ReturnType<typeof journalRecords>>;
@@ -90,7 +90,7 @@ function blank(id: string, title: string, author: string): Book {
     finish: "",
     last: "",
     active: [],
-    days: { Reader: [], Libby: [], Goodreads: [] },
+    days: { Reader: [], Libby: [], Kindle: [], Goodreads: [] },
     sources: [],
     status: "On shelf",
     marks: [],
@@ -118,6 +118,43 @@ function externalBook(row: External, cutoff?: string) {
       finish: finished,
     });
     if (b.finish) b.days.Goodreads.push(b.finish);
+  }
+  if (row.kindle) {
+    const { sent, days, marks } = row.kindle;
+    b.sources.push("Kindle");
+    for (const date of new Set(sent))
+      b.events.push({
+        source: "Kindle",
+        date,
+        detail: "Sent to Kindle",
+        extra: "",
+      });
+    for (const { date, minutes } of days) {
+      b.days.Kindle.push(date);
+      b.events.push({
+        source: "Kindle",
+        date,
+        detail: duration(minutes) + " recorded",
+        extra: "",
+      });
+    }
+    for (const m of marks)
+      b.marks.push({
+        source: "Kindle",
+        date: m.date ?? "",
+        text: m.text,
+        note: m.note,
+        kind: "highlight",
+        color: "",
+        chapter: m.location ? "Loc. " + m.location.toLocaleString() : "",
+      });
+    if (!days.length && !sent.length && marks.length)
+      b.events.push({
+        source: "Kindle",
+        date: "",
+        detail: "Kindle highlights",
+        extra: marks.some((m) => m.date) ? "" : "Dates unknown",
+      });
   }
   for (const l of row.libby) {
     const reference = (day: string) => !!cutoff && day >= cutoff;
@@ -163,6 +200,8 @@ function externalBook(row: External, cutoff?: string) {
   }
   if (
     row.libby.length &&
+    !row.kindle?.marks.length &&
+    !row.kindle?.days.length &&
     row.libby.every((l) => l.activity === "loan") &&
     ["On shelf", "Want to read"].includes(b.status)
   )
@@ -297,7 +336,8 @@ export function journalBooks(
   }
   for (const b of books) {
     b.marks.sort((x, y) => y.date.localeCompare(x.date));
-    for (const m of b.marks) if (!m.reference) b.days[m.source].push(m.date);
+    for (const m of b.marks)
+      if (m.date && !m.reference) b.days[m.source].push(m.date);
     b.active = [...new Set(Object.values(b.days).flat())].sort();
     b.last = b.active.at(-1) ?? "";
   }

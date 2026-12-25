@@ -76,3 +76,96 @@ test("library imports stay searchable and copyable outside the EPUB library", as
     page.getByRole("button", { name: /Open at:|Open Island/ }),
   ).toHaveCount(0);
 });
+
+test("Kindle selections remain searchable without invented dates or Reader colours", async ({
+  page,
+  localBook,
+}) => {
+  expect(localBook.id).toBeTruthy();
+  const link = (name: string) => page.getByRole("link", { name, exact: true });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await link("Journal").click();
+  const sources = page.getByLabel("Sources", { exact: true });
+  await sources.selectOption("manage");
+  const text =
+    "A little path through the woods can take you back to the shore.";
+  const kindle = {
+    sent: ["2020-01-01"],
+    marks: [{ text, location: 58, date: null, note: "Follow the creek" }],
+    days: [],
+  };
+  const libby = [
+    {
+      format: "ebook",
+      borrowed: ["2022-05-06"],
+      started: null,
+      minutes: 0,
+      pickups: 0,
+      position: null,
+      activity: "unknown",
+      marks: [
+        {
+          date: "2022-05-06",
+          text: "little path through the woods can take you back to the shore.",
+          note: "",
+          chapter: "1",
+          kind: "highlight",
+          color: "#FFB",
+        },
+      ],
+    },
+  ];
+  await page.getByLabel("Import history").setInputFiles({
+    name: "History.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        version: 1,
+        books: [
+          {
+            id: "path",
+            title: "Path",
+            author: "A",
+            cover: null,
+            libby,
+            kindle,
+          },
+        ],
+      }),
+    ),
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.reload();
+  await sources.selectOption("Kindle");
+  await expect(page.getByText("No Kindle dates yet")).toBeVisible();
+  await button("Books").click();
+  await page.locator(".jr-item").click();
+  await expect(page.locator(".jr-detail")).toContainText("Sent to Kindle");
+  await button("Kindle").click();
+  await expect(page.locator(".jr-passage")).toContainText("Loc. 58");
+  expect(
+    await page.locator(".jr-passage").evaluate((el) => {
+      const rule = document.createElement("span");
+      rule.style.borderColor = "var(--border)";
+      el.append(rule);
+      const neutral = getComputedStyle(rule).borderLeftColor;
+      rule.remove();
+      return getComputedStyle(el).borderLeftColor === neutral;
+    }),
+  ).toBe(true);
+  await button("Journal").click();
+  await link("Highlights").click();
+  const origin = page.getByLabel("Passage source");
+  await origin.selectOption("Kindle");
+  await button("Recent").click();
+  await expect(page.getByText("Undated", { exact: true })).toBeVisible();
+  await expect(page.getByText("Follow the creek")).toBeVisible();
+  await expect(page.getByLabel("Filter Reader colours")).toHaveCount(0);
+  await origin.selectOption("Marked twice");
+  await expect(page.locator("article mark")).toHaveCount(2);
+  await expect(page.getByRole("article")).toContainText("Follow the creek");
+  await button("Search").click();
+  await page.getByLabel("Search highlights").fill("unrelated");
+  await expect(page.getByText("No matching pairs.")).toBeVisible();
+});

@@ -131,3 +131,57 @@ it("keeps a later lookup searchable without recording a read or overwriting a cu
   expect(b.shelf).toBe("on-holiday");
   expect(b.finish).toBe("");
 });
+
+it("keeps Kindle transfers and undated passages out of activity and finishes", async () => {
+  const kindle = {
+    sent: ["2019-10-10"],
+    marks: [{ text: "A passage", location: 82, date: null, note: "A note" }],
+    days: [],
+  };
+  const row = {
+    id: "personal",
+    title: "Personal document",
+    author: "",
+    cover: null,
+    libby: [],
+    kindle,
+  };
+  await replaceHistory(file([row]));
+  const [book] = await load();
+  expect(book.active).toEqual([]);
+  expect(book.events[0]).toMatchObject({
+    detail: "Sent to Kindle",
+    date: "2019-10-10",
+  });
+  expect(book.marks[0]).toMatchObject({
+    source: "Kindle",
+    chapter: "Loc. 82",
+    color: "",
+    date: "",
+    note: "A note",
+  });
+  expect(book.finish).toBe("");
+  const day = { date: "2019-11-01", minutes: 19 };
+  await replaceHistory(
+    file([
+      {
+        ...row,
+        kindle: {
+          ...kindle,
+          days: [day],
+          marks: [...kindle.marks, { ...kindle.marks[0], date: "2019-11-04" }],
+        },
+      },
+    ]),
+  );
+  await expect(
+    replaceHistory(file([{ ...row, kindle: { ...kindle, days: [day, day] } }])),
+  ).rejects.toThrow();
+  const [dated] = await load();
+  expect(timelineFor(dated, "Kindle").active).toEqual([
+    "2019-11-01",
+    "2019-11-04",
+  ]);
+  expect(dated.days.Reader).toEqual([]);
+  expect(await db._sync_outbox.count()).toBe(0);
+});
