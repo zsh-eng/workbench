@@ -98,3 +98,23 @@ it("retires the active account on sign-out even at the storage quota", () => {
   expect(page.signal.aborted).toBe(true);
   expect(open().userId).toBeNull();
 });
+
+it("starts as guest on expired legacy credentials and preserves the owner's database", () => {
+  const { values, open } = device();
+  const state = JSON.stringify({ ...createSyncClientState("device"), scope });
+  values.set("state", state);
+  values.set(
+    "status",
+    JSON.stringify({ user: { userId: "alice" }, expired: true }),
+  );
+  const guest = open();
+  expect(guest.userId).toBeNull();
+  expect(guest.usesLegacyStorage).toBe(false);
+  guest.select("bob");
+  const bob = open();
+  expect(bob.usesLegacyStorage).toBe(false);
+  bob.select("alice");
+  expect(open().suffix).toBe(base);
+  expect(values.get("status")).toBeUndefined();
+  expect(values.get("state")).toBe(state);
+});

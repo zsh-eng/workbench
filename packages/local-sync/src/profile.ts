@@ -41,16 +41,28 @@ export function openBrowserSyncProfile(options: {
       throw new SyncScopeError("Incorrect legacy library scope");
     const saved = storage.getItem(options.legacyStatusKey);
     let remembered: unknown;
+    let expired = false;
     try {
-      remembered = saved && JSON.parse(saved)?.user?.userId;
+      const status = saved && JSON.parse(saved);
+      remembered = status?.user?.userId;
+      expired = status?.expired === true;
     } catch {
       remembered = true; // Unreadable ownership evidence. Leave the old store alone.
     }
     const guest =
       state && !state.bootstrapped && !state.pullCursor && !remembered;
     legacy = scope ? "user:" + scope.userId : guest ? "guest" : "none";
+    // An expired status remembers ownership, not a current session. The
+    // scope still selects the old database after a verified sign-in. Drop
+    // only the status cache so it cannot pause that account's first pass.
+    if (scope && expired) storage.removeItem(options.legacyStatusKey);
     storage.setItem(legacyKey, legacy);
-    if (scope && scope.userId === remembered && storage.getItem(key) === null)
+    if (
+      !expired &&
+      scope &&
+      scope.userId === remembered &&
+      storage.getItem(key) === null
+    )
       storage.setItem(
         key,
         JSON.stringify({
