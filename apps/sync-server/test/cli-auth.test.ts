@@ -115,7 +115,23 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
   const path = "/api/apps/reader/files/" + saved.id;
   expect((await call(path, { method: "DELETE", headers: scoped })).status).toBe(403);
   const webHeaders = { Cookie: cookie, "X-Sync-Scope": JSON.stringify(state) };
-  expect((await call(path, { headers: webHeaders })).status).toBe(200);
+  const download = await call(path, { headers: webHeaders });
+  expect(download.status).toBe(200);
+  expect(download.headers.get("Cache-Control")).toBe("private, no-store");
+  // Even knowing the exact file ID must not grant another account access.
+  const stranger = await user();
+  const other = await (
+    await call("/api/apps/reader/sync/v3/state", {
+      headers: { Cookie: stranger },
+    })
+  ).json();
+  const otherHeaders = { Cookie: stranger, "X-Sync-Scope": JSON.stringify(other) };
+  const catalogue = "/api/apps/reader/files?history=1";
+  expect((await call(catalogue)).status).toBe(401);
+  expect((await call(path)).status).toBe(401);
+  expect(await (await call(catalogue, { headers: otherHeaders })).json()).toEqual({ files: [] });
+  expect((await call(path, { headers: otherHeaders })).status).toBe(404);
+  expect((await call(path, { headers: { ...webHeaders, Cookie: stranger } })).status).toBe(409);
   expect((await call(path, { method: "DELETE", headers: webHeaders })).status).toBe(204);
   expect((await seed(seeds[0].ok ? "A" : "B")).status).toBe(200);
   // Arctic records are readable; it has no files, and the CLI pushes only
@@ -222,12 +238,6 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
     ).status,
   ).toBe(403);
   expect((await call("/api/apps/arctic-reading/sync/v3/state", { headers })).status).toBe(200);
-  const stranger = await user();
-  const other = await (
-    await call("/api/apps/reader/sync/v3/state", {
-      headers: { Cookie: stranger },
-    })
-  ).json();
   expect(
     (
       await call("/api/apps/reader/sync/v3/pull?cursor=0&excludeOwnDevice=false", {
