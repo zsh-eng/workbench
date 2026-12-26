@@ -97,15 +97,14 @@ function TimeSources({ overview }: { overview: ReadingSessionsOverview }) {
         })}
         {overview.goodreadsCount > 0 && (
           <p>
-            Goodreads supplies finished books from your Read shelf. Matching Reader finishes count
-            once per period. Undated finishes only count in All time.
+            Matching Goodreads and Reader finishes count once per period. Undated books appear in
+            All time.
           </p>
         )}
         {estimate && (
           <p>
-            Libby and Kindle book totals use the month or year shared by observed reading dates.
-            Totals spanning years or missing dates count only in All time. Only Reader records
-            individual visits.
+            We count a Libby or Kindle book total in a month or year only when all its reading dates
+            fall there. Other totals appear in All time.
           </p>
         )}
       </div>
@@ -213,9 +212,6 @@ export function ReadingSessions(props: JournalStatsProps) {
           </Miniature>
           <p className="font-serif text-[26px] leading-tight md:text-[34px]">
             {filtered || source ? "No activity matches this filter" : "No reading yet in Reader"}
-          </p>
-          <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
-            Time you spend in a book gathers here: how long, how often, and with which books.
           </p>
           <Button className="mt-6" render={<Link to="/" />}>
             Open the Library

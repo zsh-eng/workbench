@@ -251,12 +251,12 @@ export function Timeline({
             ) : source === "Kindle" ? (
               <>
                 <h2>No Kindle dates yet</h2>
-                <p>Open Books to see your transfers and highlights.</p>
+                <p>Find undated highlights in Books.</p>
               </>
             ) : (
               <>
                 <h2>Your reading timeline</h2>
-                <p>Reading sessions, finished books and passages will appear here.</p>
+                <p>Start reading to see your activity here.</p>
                 <button className="jr-more" onClick={manage}>
                   Import history
                 </button>

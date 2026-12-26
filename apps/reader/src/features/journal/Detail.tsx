@@ -33,11 +33,11 @@ function RecordedTime({ book }: { book: Book }) {
                 {s}
                 <small>
                   {s === "Reader"
-                    ? "Active time across visits"
+                    ? "Active reading"
                     : s === "Libby"
-                      ? "Ebook reading across loans"
+                      ? "Ebook loans"
                       : book.kindle?.timers?.length
-                        ? "Largest recorded total across visits"
+                        ? "Longest device total"
                         : "Recorded days"}
                 </small>
               </div>
@@ -121,14 +121,8 @@ function Activity({ book, show }: { book: Book; show: (day: string) => void }) {
   return (
     <section className="jr-journey">
       <h3>Activity</h3>
-      {book.recalledFinish && (
-        <p className="jr-hint">
-          You remember finishing this book.{!book.finish && " Date unknown."}
-        </p>
-      )}
-      {book.status === "Loan only" && (
-        <p className="jr-hint">No reading activity recorded. This loan stays off your timeline.</p>
-      )}
+      {book.recalledFinish && !book.finish && <p className="jr-hint">Finished · Date unknown</p>}
+      {book.status === "Loan only" && <p className="jr-hint">No reading activity recorded.</p>}
       {dates.map((day) => (
         <div key={day} className="jr-day">
           <time>
@@ -232,9 +226,15 @@ export function Detail({
         </div>
         {lightbox.viewer}
         <div className="jr-meta">
-          <Icons list={book.sources} />
-          {book.finish && book.status === "DNF" ? "Finished · DNF in Reader" : book.status}
-          {book.finish && book.status === "Finished" ? " · " + shortDate(book.finish, true) : ""}
+          <span className="jr-status">
+            <Icons list={book.sources} />
+            <span>
+              {book.finish && book.status === "DNF" ? "Finished · DNF in Reader" : book.status}
+              {book.finish && book.status === "Finished"
+                ? " · " + shortDate(book.finish, true)
+                : ""}
+            </span>
+          </span>
           {book.readerId && (
             <Link
               onClick={() => enterReadingFullscreen()}

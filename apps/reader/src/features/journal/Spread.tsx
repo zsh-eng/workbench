@@ -21,16 +21,17 @@ export function Spread({ entries, open }: { entries: Entry[]; open: (b: Book) =>
           const picked = i === index;
           const shift =
             index < 0 || reduced ? 0 : Math.sign(i - index) * 2.6 - (index - middle) * 0.8;
-          const x = (i - middle) * step + shift + "cqw";
+          // A centred jacket starts at zero. Let CSS interpolate the whole
+          // translation so a zero value never loses its container units.
+          const offset = (i - middle) * step + shift;
           return (
             <motion.button
               key={book.id}
               aria-label={"View " + book.title}
-              style={{ width: width + "%", zIndex: i }}
-              initial={reduced ? false : { opacity: 0, x, y: 14 }}
+              style={{ width: width + "%", zIndex: i, translate: `calc(-50% + ${offset}cqw) -50%` }}
+              initial={reduced ? false : { opacity: 0, y: 14 }}
               animate={{
                 opacity: 1,
-                x,
                 y: Math.abs(t) ** 2 * 9 - (picked && !reduced ? 8 : 0),
                 rotate: t * 7,
                 scale: picked && !reduced ? 1.04 : 1,

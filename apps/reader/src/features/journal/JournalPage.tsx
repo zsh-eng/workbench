@@ -35,8 +35,8 @@ function HistorySettings({
     } catch (e) {
       setError(
         e instanceof SyntaxError || (e instanceof Error && e.name === "ZodError")
-          ? "Choose a valid Reader history file (.json). Your journal is unchanged."
-          : "Couldn’t save this change. Check the available storage and try again.",
+          ? "Choose a Reader history file (.json)."
+          : "Couldn’t save history. Check device storage.",
       );
       setBusy(false);
     }
@@ -52,40 +52,35 @@ function HistorySettings({
         <DialogTitle>{removing ? "Remove imported history?" : "Journal sources"}</DialogTitle>
         <DialogDescription>
           {removing
-            ? "This removes Libby, Goodreads and Kindle history from this profile on this device. Reader books, sessions and notes stay intact."
-            : "Reader updates automatically. A history file adds Libby, Goodreads and Kindle to this profile on this device. Keep the file to use it on another device."}
+            ? "Only imported history on this device will be removed."
+            : "Import a Reader history file (.json) on this device. Imports don’t sync."}
         </DialogDescription>
         {!removing && (
           <div className="space-y-3">
-            {(["Libby", "Goodreads", "Kindle"] as const).map((s) => {
-              const n = history?.books.filter((b) =>
-                s === "Goodreads" ? b.goodreads : s === "Kindle" ? b.kindle : b.libby.length,
-              ).length;
-              return (
-                <div key={s} className="flex items-center gap-3 text-sm">
-                  <img alt="" className="size-6 rounded-md" src={icons[s]} />
-                  {s}
-                  <span className="ml-auto text-muted-foreground">
-                    {n ? n + (n === 1 ? " book" : " books") : "No import"}
-                  </span>
-                </div>
-              );
-            })}
-            {history?.books.some((b) => b.kindle) && (
-              <p className="text-sm text-muted-foreground">
-                Only dated highlights and sessions add Kindle days. Device timers stay with each
-                book. Gaps can include reading in print or other apps.
-              </p>
-            )}
+            {history &&
+              (["Libby", "Goodreads", "Kindle"] as const).map((s) => {
+                const n = history?.books.filter((b) =>
+                  s === "Goodreads" ? b.goodreads : s === "Kindle" ? b.kindle : b.libby.length,
+                ).length;
+                return (
+                  <div key={s} className="flex items-center gap-3 text-sm">
+                    <img alt="" className="size-6 rounded-md" src={icons[s]} />
+                    {s}
+                    <span className="ml-auto text-muted-foreground">
+                      {n ? n + (n === 1 ? " book" : " books") : "No import"}
+                    </span>
+                  </div>
+                );
+              })}
             {history?.readerFrom && (
               <p className="text-sm text-muted-foreground">
-                From{" "}
+                Libby visits count as reference only from{" "}
                 {new Date(history.readerFrom + "T12:00").toLocaleDateString("en-GB", {
                   day: "numeric",
                   month: "short",
                   year: "numeric",
                 })}
-                , Libby visits count as reference only. You can still search the passages.
+                .
               </p>
             )}
           </div>
