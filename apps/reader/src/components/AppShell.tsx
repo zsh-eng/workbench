@@ -182,7 +182,11 @@ function RouteScreen({ ready, children }: { ready: boolean; children: React.Reac
           "--view-fade": `${MOTION.viewFade.duration}s cubic-bezier(${MOTION.viewFade.ease.join(",")})`,
         } as React.CSSProperties
       }
-      className="col-start-1 row-start-1 min-h-0 min-w-0"
+      className={cn(
+        "col-start-1 row-start-1 min-h-0 min-w-0",
+        // The departing screen must not extend the new page's scroll range.
+        !present && "absolute inset-0 overflow-clip",
+      )}
       initial={{ opacity: 0 }}
       animate={{ opacity: ready ? 1 : 0 }}
       exit={{ opacity: 0 }}
