@@ -74,11 +74,24 @@ export async function parseEPUB(file: Blob, options: ParseEPUBOptions): Promise<
     },
   };
 
-  // Create BookFile objects for all content files
+  // Duplicate hrefs keep the first declared type, as in the package.
+  const types = new Map<string, string>();
+  for (const item of manifest) {
+    if (!types.has(item.href)) types.set(item.href, item.mediaType);
+  }
+
+  // The worker inflated the archive, but creating hundreds of Blobs on
+  // this thread can still block a scroll. Yield before starting another
+  // batch. No storage transaction is open during this work.
+  let batchStart = performance.now();
   const bookFiles: BookFile[] = [];
   for (const [path, content] of Object.entries(unzipped)) {
-    // Store all files from the EPUB
-    const mediaType = getMediaType(path, manifest);
+    if (performance.now() - batchStart >= 6) {
+      if (globalThis.scheduler?.yield) await globalThis.scheduler.yield();
+      else await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      batchStart = performance.now();
+    }
+    const mediaType = types.get(path) ?? inferMediaType(path);
     bookFiles.push({
       id: `${bookId}:${path}`,
       bookId,
@@ -102,9 +115,9 @@ function createDerivedBlobFactory(source: Blob): (content: Uint8Array, mediaType
       : (source.constructor as typeof Blob);
 
   return (content, mediaType) =>
-    new BlobConstructor([new Uint8Array(content).buffer as ArrayBuffer], {
-      type: mediaType,
-    }) as Blob;
+    // The ZIP reader supplies ordinary ArrayBuffer views. Blob already
+    // snapshots the view's exact byte range.
+    new BlobConstructor([content as Uint8Array<ArrayBuffer>], { type: mediaType });
 }
 
 /**
@@ -576,16 +589,7 @@ function resolveHref(href: string, basePath: string): string {
   return cleanHref;
 }
 
-/**
- * Get media type for a file path
- */
-function getMediaType(path: string, manifest: ManifestItem[]): string {
-  const manifestItem = manifest.find((item) => item.href === path);
-  if (manifestItem) {
-    return manifestItem.mediaType;
-  }
-
-  // Fallback to extension-based detection
+function inferMediaType(path: string): string {
   const ext = path.split(".").pop()?.toLowerCase();
   const mimeTypes: Record<string, string> = {
     xhtml: "application/xhtml+xml",

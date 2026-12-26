@@ -45,7 +45,9 @@ function encryptionXml(algorithm: string) {
 }
 
 /** A small EPUB with a cover, or one missing a part. */
-function epubBytes(options: { opf?: boolean; encryption?: string } = {}): Uint8Array {
+function epubBytes(
+  options: { opf?: boolean; encryption?: string; duplicate?: boolean } = {},
+): Uint8Array {
   const entries: Zippable = {
     mimetype: [strToU8("application/epub+zip"), { level: 0 }],
     "META-INF/container.xml": strToU8(`<?xml version="1.0"?>
@@ -67,6 +69,7 @@ function epubBytes(options: { opf?: boolean; encryption?: string } = {}): Uint8A
         </metadata>
         <manifest>
           <item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml" />
+          ${options.duplicate ? '<item id="alias" href="chapter.xhtml" media-type="text/plain" />' : ""}
           <item id="cover" href="cover.png" media-type="image/png" properties="cover-image" />
         </manifest>
         <spine><itemref idref="chapter" /></spine>
@@ -102,6 +105,22 @@ const NOTHING = {
   uploads: 0,
   outbox: 0,
 };
+
+it("preserves the first manifest type, undeclared files and exact extracted bytes", async () => {
+  const file = chosen("duplicate.epub", epubBytes({ duplicate: true }));
+  const { files: entries } = await parseEPUB(file, {
+    sourceFileId: (await files.identify(file, { mediaType: file.type })).id,
+  });
+  const chapter = entries.find((entry) => entry.path === "OEBPS/chapter.xhtml")!;
+  expect(chapter.mediaType).toBe("application/xhtml+xml");
+  expect(chapter.content.type).toBe(chapter.mediaType);
+  expect(await chapter.content.text()).toBe(
+    "<html><body><p>Down the rabbit hole.</p></body></html>",
+  );
+  expect(entries.find((entry) => entry.path === "META-INF/container.xml")?.mediaType).toBe(
+    "application/xml",
+  );
+});
 
 describe("EPUB import and recovery", () => {
   let uploads: ReturnType<typeof vi.spyOn>;
