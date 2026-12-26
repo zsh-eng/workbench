@@ -1,6 +1,7 @@
 import {
   expect,
   openReaderTools,
+  showNotesCapsule,
   test,
   turnPastCover,
   waitForReaderReady,
@@ -27,7 +28,7 @@ test.describe("on a phone", () => {
     await page.goto(`/reader/${localBook.id}`);
     await waitForReaderReady(page);
     await turnPastCover(page);
-    await page.touchscreen.tap(195, 422);
+    await showNotesCapsule(page);
     const tools = await openReaderTools(page);
     const card = tools.getByRole("button", { name: "History", exact: true });
     await expect(card).toContainText("3 reading days since");
@@ -58,7 +59,7 @@ test.describe("on a phone", () => {
     await page.goto(`/reader/${localBook.id}`);
     await waitForReaderReady(page);
     await turnPastCover(page);
-    await page.touchscreen.tap(195, 422);
+    await showNotesCapsule(page);
     const tools = await openReaderTools(page);
     await tools.getByRole("button", { name: "History", exact: true }).tap();
     const history = await waitForSheet(page, "History");
@@ -70,7 +71,7 @@ test.describe("on a phone", () => {
     await page.goto(`/reader/${localBook.id}`);
     await waitForReaderReady(page);
     await turnPastCover(page);
-    await page.touchscreen.tap(195, 422);
+    await showNotesCapsule(page);
     const tools = await openReaderTools(page);
     await expect(tools.getByRole("button", { name: "Contents", exact: true })).toBeVisible();
     await expect(tools.getByRole("button", { name: "History", exact: true })).toHaveCount(0);
@@ -158,7 +159,7 @@ test.describe("a book read over months", () => {
     await page.goto(`/reader/${localBook.id}`);
     await waitForReaderReady(page);
     await turnPastCover(page);
-    await page.touchscreen.tap(195, 422);
+    await showNotesCapsule(page);
     const tools = await openReaderTools(page);
     await tools.getByRole("button", { name: "History", exact: true }).tap();
 

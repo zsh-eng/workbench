@@ -104,17 +104,12 @@ export function PassageCover({
     ) : (
       <span
         aria-hidden
-        className={cn(
-          className,
-          "grid place-items-center bg-muted font-serif text-xl",
-        )}
+        className={cn(className, "grid place-items-center bg-muted font-serif text-xl")}
       >
         {book.title[0]}
       </span>
     );
-  return (
-    <BookCover book={book} coverUrl={coverUrl} compact className={className} />
-  );
+  return <BookCover book={book} coverUrl={coverUrl} compact className={className} />;
 }
 /** One row per book. The most recently saved excerpt is often near the end
  * of the book, while the passages themselves stay in reading order. */
@@ -136,12 +131,7 @@ export function BookPreview({
   onSelect: () => void;
 }) {
   const [element, setElement] = useState<HTMLButtonElement | null>(null);
-  useCoverRequest(
-    element,
-    "importedCover" in book ? undefined : book,
-    coverUrl,
-    requestCover,
-  );
+  useCoverRequest(element, "importedCover" in book ? undefined : book, coverUrl, requestCover);
   return (
     <li className="group/row">
       <button
@@ -163,9 +153,7 @@ export function BookPreview({
             </span>
             <time
               dateTime={
-                latest.createdAt === null
-                  ? undefined
-                  : new Date(latest.createdAt).toISOString()
+                latest.createdAt === null ? undefined : new Date(latest.createdAt).toISOString()
               }
               className="ml-auto shrink-0 text-[12px] text-muted-foreground"
             >

@@ -1,0 +1,273 @@
+import { useEffect, useRef, useState } from "react";
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useImageLightbox } from "@workbench/elements/lightbox";
+import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
+import { Cover, Icons, Rating, shortDate } from "./Parts";
+import { ReadingEvidence } from "./ReadingEvidence";
+import { duration, sources, type Book, type Mark } from "./snapshot";
+
+function exact(ms: number) {
+  const seconds = Math.round(ms / 1000);
+  return (
+    [Math.floor(seconds / 3600) + "h", (Math.floor(seconds / 60) % 60) + "m", (seconds % 60) + "s"]
+      .filter((t) => !t.startsWith("0"))
+      .join(" ") || "<1s"
+  );
+}
+function RecordedTime({ book }: { book: Book }) {
+  const total = Object.values(book.time).reduce((a, b) => a + b, 0);
+  if (!total) return null;
+  return (
+    <details className="jr-time">
+      <summary>
+        Recorded time <strong>{duration(total / 60000)}</strong>
+        <ChevronDown size={16} />
+      </summary>
+      {(["Kindle", "Libby", "Reader"] as const).map(
+        (s) =>
+          book.time[s] > 0 && (
+            <div className="jr-event" key={s}>
+              <Icons list={[s]} />
+              <div>
+                {s}
+                <small>
+                  {s === "Reader"
+                    ? "Active time across visits"
+                    : s === "Libby"
+                      ? "Ebook reading across loans"
+                      : book.kindle?.timers?.length
+                        ? "Largest recorded total across visits"
+                        : "Recorded days"}
+                </small>
+              </div>
+              <span>{exact(book.time[s])}</span>
+            </div>
+          ),
+      )}
+    </details>
+  );
+}
+
+function Passages({ book, day, close }: { book: Book; day: string | null; close: () => void }) {
+  const [filter, setFilter] = useState("All");
+  const [limit, setLimit] = useState(25);
+  const matching = book.marks.filter((m) => day === null || m.date === day);
+  const marks = matching.filter(
+    (m) => filter === "All" || (filter === "Notes" ? m.note : m.source === filter),
+  );
+  return (
+    <>
+      <button className="jr-back" onClick={close} autoFocus>
+        <ChevronLeft size={16} />
+        Book
+      </button>
+      <h2>{book.title}</h2>
+      <h3>
+        {day !== null ? shortDate(day, true) : "Highlights & notes"} <small>{marks.length}</small>
+      </h3>
+      <div className="jr-tabs">
+        {[
+          "All",
+          ...new Set(matching.map((m) => m.source)),
+          ...(matching.some((m) => m.note) ? ["Notes"] : []),
+        ].map((f) => (
+          <button
+            key={f}
+            aria-pressed={filter === f}
+            onClick={() => {
+              setFilter(f);
+              setLimit(25);
+            }}
+          >
+            {f}
+          </button>
+        ))}
+      </div>
+      {marks.slice(0, limit).map((m, i) => (
+        <div className="jr-passage" key={i} data-ink={m.source === "Reader" ? m.color : undefined}>
+          {m.text && <blockquote>{m.text}</blockquote>}
+          {m.note && <p>{m.note}</p>}
+          {m.kind === "bookmark" && <span>Bookmark</span>}
+          <small>
+            <Icons list={[m.source]} />
+            {[m.source, shortDate(m.date, true), m.chapter, m.reference ? "Reference only" : ""]
+              .filter(Boolean)
+              .join(" · ")}
+          </small>
+        </div>
+      ))}
+      {marks.length > limit && (
+        <button className="jr-more" onClick={() => setLimit(limit + 25)}>
+          Show more
+        </button>
+      )}
+    </>
+  );
+}
+
+function markLabel(marks: Mark[]) {
+  return (["highlight", "note", "bookmark"] as const)
+    .map((kind) => {
+      const n = marks.filter((m) => m.kind === kind).length;
+      return n ? n + " " + kind + (n === 1 ? "" : "s") : "";
+    })
+    .filter(Boolean)
+    .join(" · ");
+}
+function Activity({ book, show }: { book: Book; show: (day: string) => void }) {
+  const dates = [...new Set([...book.events, ...book.marks].map((e) => e.date))].sort().reverse();
+  if (!dates.length && !book.recalledFinish) return null;
+  return (
+    <section className="jr-journey">
+      <h3>Activity</h3>
+      {book.recalledFinish && (
+        <p className="jr-hint">
+          You remember finishing this book.{!book.finish && " Date unknown."}
+        </p>
+      )}
+      {book.status === "Loan only" && (
+        <p className="jr-hint">No reading activity recorded. This loan stays off your timeline.</p>
+      )}
+      {dates.map((day) => (
+        <div key={day} className="jr-day">
+          <time>
+            {shortDate(day)}
+            <small>{day.slice(0, 4)}</small>
+          </time>
+          <div>
+            {sources.map((source) => {
+              const events = book.events.filter((e) => e.source === source && e.date === day);
+              const marks = book.marks.filter((m) => m.source === source && m.date === day);
+              return (
+                <div key={source}>
+                  {events.map((e, i) => (
+                    <div className="jr-action" key={i}>
+                      <Icons list={[source]} />
+                      <div>
+                        {source} · {e.detail}
+                        {e.extra && <small>{e.extra}</small>}
+                      </div>
+                    </div>
+                  ))}
+                  {marks.length > 0 && (
+                    <button className="jr-action" onClick={() => show(day)}>
+                      <Icons list={[source]} />
+                      {markLabel(marks)}
+                      {marks.every((m) => m.reference) ? " · Reference" : ""}
+                      <ChevronRight size={14} />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function Detail({
+  book,
+  close,
+  selected,
+}: {
+  book: Book;
+  close: () => void;
+  selected: boolean;
+}) {
+  const lightbox = useImageLightbox();
+  const [day, setDay] = useState<string | null>();
+  const aside = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLElement | null>(null);
+  const highlights = book.marks.filter((m) => m.kind === "highlight");
+  useEffect(() => {
+    if (selected && window.matchMedia("(max-width:767px)").matches)
+      aside.current?.focus({ preventScroll: true });
+  }, [selected]);
+  function show(date: string | null) {
+    if (document.activeElement instanceof HTMLElement) trigger.current = document.activeElement;
+    setDay(date);
+  }
+  function back() {
+    setDay(undefined);
+    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+  }
+  return (
+    <aside
+      ref={aside}
+      className="jr-detail"
+      tabIndex={-1}
+      aria-label="Book details"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || lightbox.viewer) return;
+        e.preventDefault();
+        if (day !== undefined) back();
+        else close();
+      }}
+    >
+      <div className="jr-list" inert={day !== undefined}>
+        <button className="jr-back" onClick={close}>
+          <ChevronLeft size={17} />
+          Journal
+        </button>
+        <div className="jr-lead" {...lightbox.events}>
+          <Cover book={book} enlarge />
+          <div>
+            <h2>{book.title}</h2>
+            <p>{book.author}</p>
+            <Rating book={book} />
+          </div>
+        </div>
+        {lightbox.viewer}
+        <div className="jr-meta">
+          <Icons list={book.sources} />
+          {book.finish && book.status === "DNF" ? "Finished · DNF in Reader" : book.status}
+          {book.finish && book.status === "Finished" ? " · " + shortDate(book.finish, true) : ""}
+          {book.readerId && (
+            <Link
+              onClick={() => enterReadingFullscreen()}
+              className="jr-read"
+              to={"/reader/" + encodeURIComponent(book.readerId)}
+            >
+              <BookOpen size={15} />
+              Open in Reader
+            </Link>
+          )}
+        </div>
+        <RecordedTime book={book} />
+        {book.review && (
+          <section className="jr-review">
+            <h3>
+              <Icons list={["Goodreads"]} />
+              Your review
+            </h3>
+            <p>{book.review}</p>
+          </section>
+        )}
+        {!!book.marks.length && (
+          <button className="jr-all" onClick={() => show(null)}>
+            <span>
+              <strong>
+                <Icons list={[...new Set(book.marks.map((m) => m.source))]} />
+                {highlights.length
+                  ? "All highlights · " + highlights.length
+                  : "Notes & bookmarks · " + book.marks.length}
+              </strong>
+              <span className="jr-excerpt">{highlights[0]?.text || book.marks[0]?.note}</span>
+            </span>
+            <ChevronRight size={18} />
+          </button>
+        )}
+        <Activity book={book} show={show} />
+        <ReadingEvidence book={book} />
+      </div>
+      {day !== undefined && (
+        <div className="jr-pane jr-list">
+          <Passages book={book} day={day} close={back} />
+        </div>
+      )}
+    </aside>
+  );
+}

@@ -144,7 +144,7 @@ Keep imported activity separate from native sessions. Reader's
 [book history query](../../src/features/reading-history/use-book-reading-history.ts)
 loads sessions by book ID. The [estimate](../../src/features/reading-history/reading-history.ts)
 uses only that book's active time and forward page movement in the current
-layout. The normal visit rules still apply. Isolated opens under 20 seconds
+layout. The normal visit rules still apply. Isolated opens under 30 seconds
 drop out. Nearby short returns can increase daily time but never contribute
 to pace. Stationary, reverse and very fast qualifying visits remain in
 history but do not set the pace. The two-second page threshold is a heuristic. Session endpoints

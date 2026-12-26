@@ -1,9 +1,5 @@
 import { AccountMenu } from "@/components/AccountMenu";
-import {
-  APP_HEADER_TOP,
-  APP_PAGE_FRAME,
-  APP_TITLE_TYPE,
-} from "@/components/app-header-styles";
+import { APP_HEADER_TOP, APP_PAGE_FRAME, APP_TITLE_TYPE } from "@/components/app-header-styles";
 import { cn } from "@/lib/utils";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -38,16 +34,12 @@ export function PlaceNav({ current }: { current: AppPlace }) {
             className={cn(
               APP_TITLE_TYPE,
               "text-[clamp(13px,9cqw,22px)] rounded-sm whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background",
-              active
-                ? "text-foreground"
-                : "text-muted-foreground/70 hover:text-foreground",
+              active ? "text-foreground" : "text-muted-foreground/70 hover:text-foreground",
             )}
           >
             {/* The band is on the word, so the focus ring keeps the link's
                 own corners; its offset clears the band. */}
-            <span className={cn(active && "highlighter-underline")}>
-              {label}
-            </span>
+            <span className={cn(active && "highlighter-underline")}>{label}</span>
           </Link>
         );
       })}

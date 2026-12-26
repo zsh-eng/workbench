@@ -157,9 +157,10 @@ codecs map them without loss of the fields they have:
 
 ## Stats
 
-For books and articles, call `readingVisits(sessions, now)` before choosing
-a date range. It omits isolated opens under 20 seconds and adds their active
-time to the nearest visit of at least 20 seconds on the same subject if
+For books and articles, call `readingVisits(sessions, now, minimumMs)` before
+choosing a date range. The default is 20 seconds. Reader passes 30 seconds.
+It omits isolated opens below that threshold and adds their active
+time to the nearest qualifying visit on the same subject if
 the gap is at most three minutes. It uses `lastActiveAt` when available
 and otherwise estimates the end from `startedAt + activeMs`. It keeps the
 longer visit's start date, even across midnight. Short opens cannot extend

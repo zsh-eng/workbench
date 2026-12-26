@@ -1,6 +1,7 @@
+import libbyIcon from "./libby.png";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import kindleIcon from "./kindle.svg";
+import kindleIcon from "./kindle.png";
 import { duration, type Book } from "./snapshot";
 
 type Edition = NonNullable<Book["libby"]>[number];
@@ -26,8 +27,7 @@ function MarkPositions({ edition }: { edition: Edition }) {
   }
   const days = [...groups.keys()].sort();
   if (!days.length) return null;
-  const index =
-    selected && groups.has(selected) ? days.indexOf(selected) : days.length - 1;
+  const index = selected && groups.has(selected) ? days.indexOf(selected) : days.length - 1;
   const date = days[index];
   const positions = groups.get(date)!;
   const low = percent.format(Math.min(...positions));
@@ -35,19 +35,14 @@ function MarkPositions({ edition }: { edition: Edition }) {
   const first = Date.parse(days[0]);
   const span = Date.parse(days[days.length - 1]) - first;
   const x = (day: string) => (span ? (Date.parse(day) - first) / span : 0.5);
-  const value =
-    format.format(Date.parse(date)) +
-    " · " +
-    (low === high ? low : low + "–" + high);
+  const value = format.format(Date.parse(date)) + " · " + (low === high ? low : low + "–" + high);
   return (
-    <section
-      className="jr-positions"
-      aria-label={"Libby " + edition.format + " positions"}
-    >
+    <section className="jr-positions" aria-label={"Libby " + edition.format + " positions"}>
       <div className="jr-position-head">
         <div>
           <small>
-            Libby · {edition.format === "ebook" ? "Ebook" : "Audiobook"} marks
+            <img className="mr-1 inline-block size-4 rounded" src={libbyIcon} alt="" /> Libby ·{" "}
+            {edition.format === "ebook" ? "Ebook" : "Audiobook"} marks
           </small>
           <div aria-live="polite">{value}</div>
         </div>
@@ -99,9 +94,7 @@ function MarkPositions({ edition }: { edition: Edition }) {
               const rect = e.currentTarget.getBoundingClientRect();
               const at = (e.clientX - rect.left) / rect.width;
               setSelected(
-                days.reduce((a, b) =>
-                  Math.abs(x(b) - at) < Math.abs(x(a) - at) ? b : a,
-                ),
+                days.reduce((a, b) => (Math.abs(x(b) - at) < Math.abs(x(a) - at) ? b : a)),
               );
             }}
           >
@@ -142,15 +135,11 @@ export function ReadingEvidence({ book }: { book: Book }) {
             <small>
               {words.toLocaleString()} measured words
               {milliseconds >= 3600000 && words > 0
-                ? " · " +
-                  Math.round((words * 60000) / milliseconds).toLocaleString() +
-                  " wpm"
+                ? " · " + Math.round((words * 60000) / milliseconds).toLocaleString() + " wpm"
                 : ""}
             </small>
             {lastPositionDate && (
-              <small>
-                Position saved {format.format(Date.parse(lastPositionDate))}
-              </small>
+              <small>Position saved {format.format(Date.parse(lastPositionDate))}</small>
             )}
           </div>
           <span>{duration(milliseconds / 60000)}</span>
@@ -158,8 +147,7 @@ export function ReadingEvidence({ book }: { book: Book }) {
       ))}
       {lookups !== undefined && (
         <small className="jr-lookups">
-          {lookups.toLocaleString()} Kindle dictionary{" "}
-          {lookups === 1 ? "lookup" : "lookups"}
+          {lookups.toLocaleString()} Kindle dictionary {lookups === 1 ? "lookup" : "lookups"}
         </small>
       )}
       {book.libby?.map((edition, i) => (

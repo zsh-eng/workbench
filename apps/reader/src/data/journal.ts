@@ -51,13 +51,8 @@ const kindle = z
   })
   .refine(
     (k) =>
-      !!(
-        k.sent.length ||
-        k.marks.length ||
-        k.days.length ||
-        k.timers?.length ||
-        k.lookups
-      ) && new Set(k.days.map((d) => d.date)).size === k.days.length,
+      !!(k.sent.length || k.marks.length || k.days.length || k.timers?.length || k.lookups) &&
+      new Set(k.days.map((d) => d.date)).size === k.days.length,
   );
 
 const work = z
@@ -94,8 +89,7 @@ export const historyFile = z
   .refine(({ books }) => {
     const links = books.flatMap((b) => (b.readerId ? [b.readerId] : []));
     return (
-      new Set(books.map((b) => b.id)).size === books.length &&
-      new Set(links).size === links.length
+      new Set(books.map((b) => b.id)).size === books.length && new Set(links).size === links.length
     );
   });
 export type ImportedHistory = z.infer<typeof historyFile>;
@@ -118,8 +112,7 @@ export async function removeHistory() {
   lastHistory = null;
 }
 export async function importedHistory() {
-  return (lastHistory =
-    (await db.journalImports.get("history"))?.history ?? null);
+  return (lastHistory = (await db.journalImports.get("history"))?.history ?? null);
 }
 
 export async function journalRecords() {

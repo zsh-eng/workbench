@@ -70,7 +70,7 @@ storage identity, lifecycle, and query invalidation. The package core must not
 import Reader, React, or browser storage. See the
 [package contract](../../../packages/local-sync/README.md).
 
-Keep the native database version at 90 for Reader schema 9. Use the scoped
+Keep the native database version at 100 for Reader schema 10. Use the scoped
 connection inside every transaction, including calls to helpers. Publish
 query refreshes and start uploads only after commit. The raw connection
 applies remote writes without adding them back to the outbox.
@@ -110,7 +110,13 @@ keep persistence in `src/data`. Highlights owns its grouped view, filtering,
 and virtual list, including imported Libby passages. Devices owns signed-in
 device management. Journal combines the timeline and books with Statistics.
 The existing `/reading-sessions` route supplies Statistics and its day view.
-Only Reader visits supply durations in those charts. Reader keeps its existing content pipeline,
+Only Reader visits supply durations in those charts. Reader groups returns
+under 30 seconds into the nearest qualifying visit to that book within three
+minutes before bucketing visits by local date. Isolated brief opens add no
+time or days. Dated annotations and explicit status changes remain visible.
+The book detail combines Reader active time, qualifying Libby ebook time and
+the larger of Kindle dated time or the longest device timer. It never adds
+overlapping Kindle exports or apportions cumulative time across dates. Reader keeps its existing content pipeline,
 hooks, controls, and diagnostics together under `src/features/reader`, including
 the toolbar and settings panels shared by its reading and debug views.
 

@@ -88,15 +88,15 @@ describe("a book's reading history", () => {
         session("a", at(10, 8), 10, [0, 0], [0, 50]),
         {
           ...session("stray", at(11, 8), 0, [0, 50], [0, 50]),
-          activeMs: 19_999,
+          activeMs: 29_999,
         },
-        { ...session("b", at(13, 8), 0, [0, 50], [0, 50]), activeMs: 20_000 },
+        { ...session("b", at(13, 8), 0, [0, 50], [0, 50]), activeMs: 30_000 },
         { ...session("c", at(14, 9), 0, [0, 50], [0, 55]), activeMs: 30_000 },
       ],
     });
     expect(history.days.map((day) => new Date(day.day).getDate())).toEqual([14, 13, 10]);
     expect(history.days[0].marks).toEqual(marks);
-    expect(history.activeMs).toBe(10 * MINUTE + 50_000);
+    expect(history.activeMs).toBe(10 * MINUTE + 60_000);
     expect(history.visits.map((visit) => visit.id)).toEqual(["a", "b", "c"]);
   });
 

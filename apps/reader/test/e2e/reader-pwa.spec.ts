@@ -330,3 +330,40 @@ test.describe("on a phone", () => {
     await context.setOffline(false);
   });
 });
+
+test("Journal reopens an imported review offline and removes it from the local profile", async ({
+  page,
+  context,
+}) => {
+  await install(page);
+  await openHighlights(page);
+  await page.getByRole("link", { name: "Journal", exact: true }).click();
+  await page.getByLabel("Sources", { exact: true }).selectOption("manage");
+  const work = {
+    id: "fixture",
+    title: "The Harbour",
+    author: "An Author",
+    cover: null,
+    libby: [],
+    goodreads: { shelf: "read", dateRead: "2021-04-01", rating: 4, review: "Beautiful ending." },
+  };
+  await page.getByLabel("Import history").setInputFiles({
+    name: "history.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ version: 1, books: [work] })),
+  });
+  await expect(page.getByRole("button", { name: "View The Harbour" })).toBeVisible();
+  const url = page.url();
+  await page.close();
+  await context.setOffline(true);
+  const fresh = await context.newPage();
+  await fresh.goto(url);
+  await fresh.getByRole("button", { name: "View The Harbour" }).click();
+  await expect(fresh.getByLabel("Book details").getByText("Beautiful ending.")).toBeVisible();
+  await fresh.getByLabel("Sources", { exact: true }).selectOption("manage");
+  await fresh.getByRole("button", { name: "Remove imported history" }).click();
+  await fresh.getByRole("button", { name: "Remove history", exact: true }).click();
+  await expect(fresh.getByText("Your reading timeline")).toBeVisible();
+  await fresh.reload();
+  await expect(fresh.getByText("Your reading timeline")).toBeVisible();
+});

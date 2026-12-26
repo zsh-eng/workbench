@@ -44,8 +44,7 @@ export function findPairs(entries: Selection[]) {
         for (const left of segments) {
           if (left.entry.imported === entry.imported) continue;
           const prev = found.get(left.entry);
-          if (!prev)
-            found.set(left.entry, { left: { ...left }, right: { ...right } });
+          if (!prev) found.set(left.entry, { left: { ...left }, right: { ...right } });
           else if (
             left.start <= prev.left.end &&
             right.start <= prev.right.end &&
@@ -82,26 +81,16 @@ function Excerpt({ segment }: { segment: Segment }) {
       </div>
       <blockquote className="font-serif text-lg leading-relaxed whitespace-pre-line wrap-anywhere">
         {text.slice(0, start)}
-        <mark className="bg-foreground/10 text-inherit">
-          {text.slice(start, end)}
-        </mark>
+        <mark className="bg-foreground/10 text-inherit">{text.slice(start, end)}</mark>
         {text.slice(end)}
       </blockquote>
       {e.note && (
-        <p className="mt-2 border-l-2 pl-3 text-sm whitespace-pre-line wrap-anywhere">
-          {e.note}
-        </p>
+        <p className="mt-2 border-l-2 pl-3 text-sm whitespace-pre-line wrap-anywhere">{e.note}</p>
       )}
     </div>
   );
 }
-export function MarkedTwice({
-  entries,
-  terms,
-}: {
-  entries: Selection[];
-  terms: string;
-}) {
+export function MarkedTwice({ entries, terms }: { entries: Selection[]; terms: string }) {
   const pairs = useMemo(() => findPairs(entries), [entries]);
   const words = terms.trim().toLowerCase().split(/\s+/);
   const visible = pairs.filter(({ left, right }) => {

@@ -13,26 +13,22 @@ export default async function journal({ page }: { page: Page }) {
   await sources.selectOption("manage");
   await page.getByLabel("Import history").setInputFiles(file);
   await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 8000 });
-  await expect(page.locator(".jr-item").first()).toBeVisible();
+  await expect(page.locator(".jr-row").first()).toBeVisible();
   await page.reload();
   await sources.selectOption("Goodreads");
   await page.getByRole("button", { name: "Books", exact: true }).click();
   const { books }: { books: { goodreads?: { shelf: string } }[] } = JSON.parse(
     await readFile(file, "utf8"),
   );
-  const shelves = books.flatMap((b) =>
-    b.goodreads ? [b.goodreads.shelf] : [],
-  );
+  const shelves = books.flatMap((b) => (b.goodreads ? [b.goodreads.shelf] : []));
   const count = shelves.filter((s) => s === shelves[0]).length;
   await page.getByLabel("Reading status").selectOption("gr:" + shelves[0]);
-  await expect(page.locator(".jr-count")).toHaveText(
-    count + (count === 1 ? " book" : " books"),
-  );
+  await expect(page.locator(".jr-count")).toHaveText(count + (count === 1 ? " book" : " books"));
   await sources.selectOption("All sources");
   await page.getByRole("button", { name: "Timeline", exact: true }).click();
-  await page.locator(".jr-item").first().click();
+  await page.locator(".jr-row").first().click();
   await expect(page.locator(".jr-detail h2")).toBeVisible();
-  if (page.viewportSize()!.width < 820)
+  if (page.viewportSize()!.width < 768)
     await page.getByRole("button", { name: "Journal", exact: true }).click();
   await expect(nav).toBeVisible();
 }

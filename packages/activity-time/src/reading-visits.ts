@@ -16,7 +16,11 @@ function lastActive(session: ReadingSession) {
  * identity stay with the full visit, even across midnight. Apply before
  * selecting a date range. Never write these derived times back to storage.
  */
-export function readingVisits<T extends ReadingSession>(sessions: readonly T[], now: number): T[] {
+export function readingVisits<T extends ReadingSession>(
+  sessions: readonly T[],
+  now: number,
+  minimumMs = MIN_VISIT_MS,
+): T[] {
   const subjects = new Map<string, T[]>();
   for (const session of sessions) {
     if (!(session.activeMs > 0 && session.startedAt <= now)) continue;
@@ -47,7 +51,7 @@ export function readingVisits<T extends ReadingSession>(sessions: readonly T[], 
     }
 
     for (const row of rows) {
-      if (row.activeMs < MIN_VISIT_MS) {
+      if (row.activeMs < minimumMs) {
         pending.push(row);
         continue;
       }

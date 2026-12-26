@@ -72,9 +72,7 @@ test("library imports stay searchable and copyable outside the EPUB library", as
   await expect(row).toContainText("A short extract");
   await expect(row).toContainText("A note");
   await expect(row.getByRole("button", { name: "Copy" })).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: /Open at:|Open Island/ }),
-  ).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Open at:|Open Island/ })).toHaveCount(0);
 });
 
 test("Kindle selections remain searchable without invented dates or Reader colours", async ({
@@ -83,13 +81,11 @@ test("Kindle selections remain searchable without invented dates or Reader colou
 }) => {
   expect(localBook.id).toBeTruthy();
   const link = (name: string) => page.getByRole("link", { name, exact: true });
-  const button = (name: string) =>
-    page.getByRole("button", { name, exact: true });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
   await link("Journal").click();
   const sources = page.getByLabel("Sources", { exact: true });
   await sources.selectOption("manage");
-  const text =
-    "A little path through the woods can take you back to the shore.";
+  const text = "A little path through the woods can take you back to the shore.";
   const kindle = {
     sent: ["2020-01-01"],
     marks: [{ text, location: 58, date: null, note: "Follow the creek" }],
@@ -142,6 +138,7 @@ test("Kindle selections remain searchable without invented dates or Reader colou
   await button("Books").click();
   await page.locator(".jr-item").click();
   await expect(page.locator(".jr-detail")).toContainText("Sent to Kindle");
+  await page.locator(".jr-all").click();
   await button("Kindle").click();
   await expect(page.locator(".jr-passage")).toContainText("Loc. 58");
   expect(
@@ -154,6 +151,7 @@ test("Kindle selections remain searchable without invented dates or Reader colou
       return getComputedStyle(el).borderLeftColor === neutral;
     }),
   ).toBe(true);
+  await button("Book").click();
   await button("Journal").click();
   await link("Highlights").click();
   const origin = page.getByLabel("Passage source");
@@ -195,20 +193,14 @@ test("book details keep Kindle time separate and show only the observed Libby da
       pickups: 5,
       position: 0.99,
       activity: "read",
-      marks: [
-        mark("2022-01-04", 0.9),
-        mark("2022-01-01", 0),
-        mark("2022-01-01", 0.25),
-      ],
+      marks: [mark("2022-01-04", 0.9), mark("2022-01-01", 0), mark("2022-01-01", 0.25)],
     },
   ];
   const kindle = {
     marks: [],
     sent: [],
     days: [],
-    timers: [
-      { milliseconds: 7200000, words: 36000, lastPositionDate: "2023-01-07" },
-    ],
+    timers: [{ milliseconds: 7200000, words: 36000, lastPositionDate: "2023-01-07" }],
     lookups: 12,
   };
   const book = {
@@ -244,4 +236,86 @@ test("book details keep Kindle time separate and show only the observed Libby da
   await expect(plot).toHaveAttribute("aria-valuenow", "2");
   await plot.tap({ position: { x: 1, y: 30 } });
   await expect(plot).toHaveAttribute("aria-valuenow", "1");
+});
+
+test("month jump, cover viewer, reviews and undated excerpts retain their place", async ({
+  page,
+  localBook,
+}) => {
+  expect(localBook.id).toBeTruthy();
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await page.getByRole("link", { name: "Journal", exact: true }).click();
+  await page.getByLabel("Sources", { exact: true }).selectOption("manage");
+  const cover = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 100;
+    canvas.height = 150;
+    canvas.getContext("2d")!.fillRect(0, 0, 100, 150);
+    return canvas.toDataURL();
+  });
+  const books = Array.from({ length: 12 }, (_, i) => ({
+    id: "private-title-" + i,
+    title: "Novel " + i,
+    author: "A",
+    cover,
+    libby: [],
+    goodreads: {
+      shelf: "read",
+      rating: 4,
+      review: "My thoughts " + i,
+      dateRead: i === 11 ? "2020-05-04" : "2021-01-" + String(30 - i),
+    },
+    kindle:
+      i === 11
+        ? {
+            days: [],
+            sent: [],
+            marks: ["2020-05-04", null].map((date) => ({
+              text: date ? "Dated passage" : "Undated passage",
+              date,
+              location: null,
+              note: "",
+            })),
+          }
+        : undefined,
+  }));
+  await page.getByLabel("Import history").setInputFiles({
+    name: "test.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ version: 1, books })),
+  });
+  await page.getByRole("button", { name: /^Calendar,/ }).click();
+  await page.getByLabel("Month", { exact: true }).selectOption({ label: "May 2020" });
+  await expect(button("2020-05-04")).toHaveAttribute("aria-pressed", "true");
+  await button("View May 2020 in Journal").tap();
+  await expect(button("Calendar, May 2020")).toBeVisible();
+  await button("View Novel 11").tap();
+  await button("Enlarge cover of Novel 11").tap();
+  await expect(page.getByRole("dialog", { name: "Novel 11" })).toBeVisible();
+  await button("Close").tap();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.locator(".jr-day").filter({ hasText: "Undated" }).getByRole("button").tap();
+  await expect(page.locator(".jr-passage")).toHaveText(/Undated passage/);
+  await button("Book").tap();
+  await button("Journal").tap();
+  await expect(button("Calendar, May 2020")).toBeVisible();
+  const stream = page.locator(".jr-stream");
+  await stream.evaluate((node) => (node.scrollTop = 0));
+  await expect(button("Calendar, January 2021")).toBeVisible();
+  await stream.evaluate((node) => (node.scrollTop = node.scrollHeight));
+  await expect(button("Calendar, May 2020")).toBeVisible();
+  await button("Reviews").tap();
+  const rail = page.locator(".jr-strip");
+  await rail.dispatchEvent("pointerdown");
+  await rail.evaluate((node) => (node.scrollLeft = node.scrollWidth));
+  await expect(button("Review of Novel 11")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".jr-slides article").last()).toBeInViewport({ ratio: 0.95 });
+  await button("Previous review").tap();
+  await expect(button("Review of Novel 10")).toHaveAttribute("aria-pressed", "true");
+  await button("Journal").tap();
+  await page.getByRole("link", { name: "Highlights", exact: true }).click();
+  await button("Books").click();
+  await page.locator("[data-book]").filter({ hasText: "Novel 11" }).click();
+  await expect(page.getByText("Dated passage", { exact: true }).first()).toBeVisible();
+  expect(page.url()).not.toContain("private-title");
 });

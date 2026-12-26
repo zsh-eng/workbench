@@ -173,6 +173,7 @@ export function bookReadingVisits<T extends ReadingSessionAnalyticsRecord>(
       subject: { kind: "book", id: session.bookId },
     })),
     now,
+    30_000, // Reader treats isolated opens under half a minute as accidental.
   );
 }
 

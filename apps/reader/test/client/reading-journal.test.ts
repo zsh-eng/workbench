@@ -1,13 +1,11 @@
+import { IndexedRecords } from "@zsh-eng/local-sync/indexed";
+import { EPUBReaderSyncV2DB, SYNC_V2_VERSION_7_STORES } from "@/lib/sync-v2/db";
+import { monthsFor } from "@/features/journal/months";
 import { db } from "@/data/database";
-import {
-  importedHistory,
-  journalRecords,
-  replaceHistory,
-  removeHistory,
-} from "@/data/journal";
+import { importedHistory, journalRecords, replaceHistory, removeHistory } from "@/data/journal";
 import { journalBooks, timelineFor } from "@/features/journal/snapshot";
 import { parseFileId } from "@/lib/files/file-id";
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it } from "vite-plus/test";
 import { File } from "node:buffer";
 
 const work = {
@@ -48,8 +46,7 @@ function file(books: unknown[]) {
     "history.json",
   ) as unknown as globalThis.File;
 }
-const load = async () =>
-  journalBooks(await journalRecords(), await importedHistory());
+const load = async () => journalBooks(await journalRecords(), await importedHistory());
 beforeEach(async () => {
   await db.delete();
   await db.open();
@@ -70,20 +67,7 @@ it("persists an import without writing to the outbox and keeps the last valid fi
 });
 it("joins by reviewed ID, scopes active dates, and keeps shelf membership after Reader changes", async () => {
   await replaceHistory(file([work]));
-  await db.books.add({
-    id: "native",
-    sourceFileId: parseFileId("xxh64:0000000000000001"),
-    title: "Other edition",
-    author: "Author",
-    cover: null,
-    fileSize: 1,
-    dateAdded: 1,
-    metadata: {},
-    manifest: [],
-    spine: [],
-    toc: [],
-    isDeleted: false,
-  });
+  await addBook();
   const timestamp = new Date(2022, 2, 10, 12).getTime();
   await db.readingState.add({
     id: "finish",
@@ -178,18 +162,13 @@ it("keeps Kindle transfers and undated passages out of activity and finishes", a
     replaceHistory(file([{ ...row, kindle: { ...kindle, days: [day, day] } }])),
   ).rejects.toThrow();
   const [dated] = await load();
-  expect(timelineFor(dated, "Kindle").active).toEqual([
-    "2019-11-01",
-    "2019-11-04",
-  ]);
+  expect(timelineFor(dated, "Kindle").active).toEqual(["2019-11-01", "2019-11-04"]);
   expect(dated.days.Reader).toEqual([]);
   expect(await db._sync_outbox.count()).toBe(0);
 });
 
 it("keeps device totals and remembered finishes out of dated activity", async () => {
-  const timers = [
-    { milliseconds: 8800000, words: 45505, lastPositionDate: "2023-04-10" },
-  ];
+  const timers = [{ milliseconds: 8800000, words: 45505, lastPositionDate: "2023-04-10" }];
   const row = {
     id: "timer",
     title: "A short book",
@@ -210,4 +189,121 @@ it("keeps device totals and remembered finishes out of dated activity", async ()
   expect(b.events.some((e) => e.finish)).toBe(false);
   expect(await db.readingSessions.count()).toBe(0);
   expect(await db._sync_outbox.count()).toBe(0);
+});
+
+async function addBook() {
+  await db.books.add({
+    id: "native",
+    sourceFileId: parseFileId("xxh64:0000000000000001"),
+    title: "Other edition",
+    author: "Author",
+    cover: null,
+    fileSize: 1,
+    dateAdded: 1,
+    metadata: {},
+    manifest: [],
+    spine: [],
+    toc: [],
+    isDeleted: false,
+  });
+}
+
+it("upgrades an existing v9 library without replacing records, pending writes or sync ownership", async () => {
+  const name = "journal-migration";
+  const legacy = new IndexedRecords(name, 90, {
+    ...SYNC_V2_VERSION_7_STORES,
+    _sync_metadata: "key",
+    _sync_journal: "id",
+  });
+  const current = new EPUBReaderSyncV2DB(name);
+  try {
+    await legacy.open();
+    const rows = {
+      readingSessions: { id: "visit", activeMs: 25000 },
+      _sync_metadata: { key: "owner", value: "account" },
+      _sync_outbox: { key: "pending", id: "visit" },
+    };
+    for (const [store, row] of Object.entries(rows)) await legacy.table(store).put(row);
+    legacy.close();
+    await current.open();
+    expect(await current.journalImports.count()).toBe(0);
+    for (const [store, row] of Object.entries(rows))
+      expect(await current.table(store).toArray()).toEqual([row]);
+  } finally {
+    legacy.close();
+    await current.delete();
+  }
+});
+
+it("hides isolated 3, 17 and 25 second opens and folds a brief return across midnight", async () => {
+  await addBook();
+  const day = (n: number) => new Date(2024, n, 1).getTime();
+  const visit = (startedAt: number, seconds: number) => ({
+    id: String(startedAt),
+    bookId: "native",
+    deviceId: "phone",
+    readerInstanceId: "instance",
+    startedAt,
+    activeMs: seconds * 1000,
+    lastActiveAt: startedAt + seconds * 1000,
+    endedAt: startedAt + seconds * 1000,
+    startSpineIndex: 1,
+    endSpineIndex: 1,
+    startScrollProgress: 0,
+    endScrollProgress: 1,
+    isDeleted: false,
+  });
+  await db.readingSessions.bulkPut([
+    visit(day(1), 3),
+    visit(day(2), 17),
+    visit(day(3), 25),
+    visit(day(3) + 3600000, 25),
+    visit(day(5) - 40000, 30),
+    visit(day(5), 25),
+  ]);
+  const [book] = await load();
+  expect(book.active).toEqual(["2024-05-31"]);
+  expect(book.time.Reader).toBe(55000);
+  expect(monthsFor([book]).map((m) => m.key)).toEqual(["2024-05"]);
+  expect(await db.readingSessions.count()).toBe(6);
+});
+
+it("keeps Goodreads dates distinct from rereads and overlapping Kindle timers", async () => {
+  await addBook();
+  await replaceHistory(
+    file([
+      {
+        ...work,
+        goodreads: { ...work.goodreads, shelf: "read", dateRead: "2019-03-10" },
+        kindle: {
+          timers: [
+            { milliseconds: 120000, words: 200 },
+            { milliseconds: 180000, words: 300 },
+          ],
+          days: [{ date: "2019-03-10", minutes: 2 }],
+          sent: [],
+          marks: [],
+        },
+      },
+    ]),
+  );
+  const timestamp = new Date(2022, 5, 1, 12).getTime();
+  await db.readingState.put({
+    id: "reread",
+    bookId: "native",
+    timestamp,
+    createdAt: timestamp,
+    status: "finished",
+    isDeleted: false,
+  });
+  const [book] = await load();
+  expect(book.finish).toBe("2022-06-01");
+  expect(book.goodreadsDate).toBe("2019-03-10");
+  expect(book.time).toEqual({ Kindle: 180000, Reader: 0, Libby: 600000 });
+  expect(timelineFor(book, "Goodreads").days.Kindle).toEqual([]);
+  expect(
+    monthsFor([book]).flatMap((m) =>
+      m.entries.filter((e) => e.label.includes("Your review")).map(() => m.key),
+    ),
+  ).toEqual(["2019-03"]);
 });

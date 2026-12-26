@@ -1,10 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import "./journal.css";
-export function JournalViews({
-  current,
-}: {
-  current: "Timeline" | "Books" | "Statistics";
-}) {
+export function JournalViews({ current }: { current: "Timeline" | "Books" | "Statistics" }) {
   const navigate = useNavigate();
   return (
     <div className="jr-tabs" role="group" aria-label="Journal view">

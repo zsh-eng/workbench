@@ -16,6 +16,7 @@ type Event = {
   date: string;
   extra: string;
   finish?: boolean;
+  activeMs?: number;
 };
 export interface Book {
   id: string;
@@ -24,6 +25,7 @@ export interface Book {
   author: string;
   cover: string | null;
   review: string;
+  goodreadsDate: string;
   stars: number | null;
   shelf?: string;
   recalledFinish?: boolean;
@@ -34,15 +36,11 @@ export interface Book {
   sources: Source[];
   status: string;
   marks: Mark[];
+  time: Record<Exclude<Source, "Goodreads">, number>;
   events: Event[];
   kindle?: Pick<NonNullable<External["kindle"]>, "timers" | "lookups">;
   libby?: External["libby"];
 }
-export interface Snapshot {
-  books: Book[];
-  icons: Record<Source, string>;
-}
-
 const status: Record<ReadingStatus, string> = {
   "want-to-read": "Want to read",
   reading: "Reading",
@@ -89,6 +87,7 @@ function blank(id: string, title: string, author: string): Book {
     author,
     cover: null,
     review: "",
+    goodreadsDate: "",
     stars: null,
     finish: "",
     last: "",
@@ -97,6 +96,7 @@ function blank(id: string, title: string, author: string): Book {
     sources: [],
     status: "On shelf",
     marks: [],
+    time: { Reader: 0, Libby: 0, Kindle: 0 },
     events: [],
   };
 }
@@ -112,6 +112,7 @@ function externalBook(row: External, cutoff?: string) {
     b.sources.push("Goodreads");
     b.stars = g.rating;
     b.review = g.review;
+    b.goodreadsDate = g.dateRead ?? "";
     b.shelf = g.shelf;
     b.status = shelves.get(g.shelf) ?? "On shelf";
     const finished = g.shelf === "read";
@@ -128,6 +129,11 @@ function externalBook(row: External, cutoff?: string) {
   if (row.kindle) {
     const { sent, days, marks } = row.kindle;
     b.sources.push("Kindle");
+    // Multiple device copies and daily exports can overlap. Use the largest
+    // observed total, never distribute a cumulative timer over calendar days.
+    b.time.Kindle = days.reduce((sum, d) => sum + d.minutes * 60000, 0);
+    for (const timer of row.kindle.timers ?? [])
+      b.time.Kindle = Math.max(b.time.Kindle, timer.milliseconds);
     b.kindle = { timers: row.kindle.timers, lookups: row.kindle.lookups };
     for (const date of new Set(sent))
       b.events.push({
@@ -142,6 +148,7 @@ function externalBook(row: External, cutoff?: string) {
         source: "Kindle",
         date,
         detail: duration(minutes) + " recorded",
+        activeMs: minutes * 60000,
         extra: "",
       });
     }
@@ -155,12 +162,7 @@ function externalBook(row: External, cutoff?: string) {
         color: "",
         chapter: m.location ? "Loc. " + m.location.toLocaleString() : "",
       });
-    if (
-      !days.length &&
-      !sent.length &&
-      !row.kindle.timers?.length &&
-      marks.length
-    )
+    if (!days.length && !sent.length && !row.kindle.timers?.length && marks.length)
       b.events.push({
         source: "Kindle",
         date: "",
@@ -170,8 +172,8 @@ function externalBook(row: External, cutoff?: string) {
   }
   for (const l of row.libby) {
     const reference = (day: string) => !!cutoff && day >= cutoff;
-    const lookup =
-      l.activity === "look" || !!(l.started && reference(l.started));
+    const lookup = l.activity === "look" || !!(l.started && reference(l.started));
+    if (!lookup && l.activity === "read" && l.format === "ebook") b.time.Libby += l.minutes * 60000;
     for (const day of l.borrowed)
       b.events.push({
         source: "Libby",
@@ -197,11 +199,7 @@ function externalBook(row: External, cutoff?: string) {
         date: "",
         extra: (l.position * 100).toFixed(1) + "%",
       });
-    if (
-      !lookup &&
-      l.activity === "read" &&
-      ["On shelf", "Want to read"].includes(b.status)
-    )
+    if (!lookup && l.activity === "read" && ["On shelf", "Want to read"].includes(b.status))
       b.status = "Partly read";
     for (const m of l.marks)
       b.marks.push({
@@ -237,9 +235,10 @@ function identity(b: { title: string; author: string }) {
 }
 // Keep this identical for the journal and the highlights index. Explicit
 // links win. Never choose one of several matching editions.
-export function matchEditions<
-  T extends { id: string; title: string; author: string },
->(library: T[], rows: External[]) {
+export function matchEditions<T extends { id: string; title: string; author: string }>(
+  library: T[],
+  rows: External[],
+) {
   const result = new Map<External, T>();
   const links = new Map<string, External>();
   const candidates = new Map<string, External | null>();
@@ -257,17 +256,12 @@ export function matchEditions<
   }
   for (const book of library) {
     const key = identity(book);
-    const row =
-      links.get(book.id) ??
-      (counts.get(key) === 1 ? candidates.get(key) : null);
+    const row = links.get(book.id) ?? (counts.get(key) === 1 ? candidates.get(key) : null);
     if (row) result.set(row, book);
   }
   return result;
 }
-export function journalBooks(
-  records: Records,
-  history: ImportedHistory | null,
-): Book[] {
+export function journalBooks(records: Records, history: ImportedHistory | null): Book[] {
   const rows = history?.books ?? [];
   const books = rows.map((row) => externalBook(row, history?.readerFrom));
   const matched = matchEditions(records.books, rows);
@@ -289,9 +283,7 @@ export function journalBooks(
     if (r.rating) b.stars = r.rating;
     native.set(r.id, b);
   }
-  for (const state of [...records.states].sort(
-    (a, b) => a.timestamp - b.timestamp,
-  )) {
+  for (const state of [...records.states].sort((a, b) => a.timestamp - b.timestamp)) {
     const b = native.get(state.bookId);
     if (!b) continue;
     const when = date(state.timestamp);
@@ -307,28 +299,28 @@ export function journalBooks(
     if (finished) b.finish = when;
     b.status = status[state.status];
   }
-  const time = new Map<Book, { days: Set<string>; ms: number }>();
+  // Fold nearby returns before grouping. Marks and finishes stand on their own.
+  const visits = new Map<Book, Map<string, number>>();
   for (const s of bookReadingVisits(records.sessions, Date.now())) {
     const b = native.get(s.bookId);
-    if (!b || s.activeMs <= 0) continue;
-    const t = time.get(b) ?? { days: new Set<string>(), ms: 0 };
-    t.days.add(date(s.startedAt));
-    t.ms += s.activeMs;
-    time.set(b, t);
+    if (!b) continue;
+    b.time.Reader += s.activeMs;
+    const days = visits.get(b) ?? new Map<string, number>();
+    const day = date(s.startedAt);
+    days.set(day, (days.get(day) ?? 0) + s.activeMs);
+    visits.set(b, days);
   }
-  for (const [b, t] of time) {
-    const days = [...t.days].sort();
-    b.days.Reader.push(...days);
-    b.events.push({
-      source: "Reader",
-      date: days[days.length - 1],
-      detail:
-        duration(t.ms / 60000) +
-        " over " +
-        days.length +
-        (days.length === 1 ? " day" : " days"),
-      extra: "Recorded in Reader",
-    });
+  for (const [book, days] of visits) {
+    for (const [day, activeMs] of days) {
+      book.days.Reader.push(day);
+      book.events.push({
+        source: "Reader",
+        date: day,
+        activeMs,
+        detail: duration(activeMs / 60000),
+        extra: "",
+      });
+    }
   }
   for (const h of records.highlights) {
     native.get(h.bookId)?.marks.push({
@@ -354,8 +346,7 @@ export function journalBooks(
   }
   for (const b of books) {
     b.marks.sort((x, y) => y.date.localeCompare(x.date));
-    for (const m of b.marks)
-      if (m.date && !m.reference) b.days[m.source].push(m.date);
+    for (const m of b.marks) if (m.date && !m.reference) b.days[m.source].push(m.date);
     b.active = [...new Set(Object.values(b.days).flat())].sort();
     b.last = b.active.at(-1) ?? "";
   }
@@ -367,6 +358,8 @@ export function timelineFor(book: Book, source: Source): Book {
   return {
     ...book,
     active: [...new Set(book.days[source])].sort(),
+    days: { Reader: [], Kindle: [], Libby: [], Goodreads: [], [source]: book.days[source] },
+    review: source === "Goodreads" ? book.review : "",
     marks: book.marks.filter((m) => m.source === source),
     events: book.events.filter((e) => e.source === source),
   };
