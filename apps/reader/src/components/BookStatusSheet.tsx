@@ -45,13 +45,6 @@ export const READING_STATUS_OPTIONS: ReadingStatusOption[] = [
   { value: "dnf", label: READING_STATUS_LABELS.dnf, icon: XCircle },
 ];
 
-export function statusOptions(status: ReadingStatus | null) {
-  if (status !== "finished") return READING_STATUS_OPTIONS;
-  return READING_STATUS_OPTIONS.map((option) =>
-    option.value === "reading" ? { ...option, label: "Rereading" } : option,
-  );
-}
-
 interface BookStatusSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -187,7 +180,7 @@ export function BookStatusPanel({
       <div className="mb-5 flex min-w-0 items-center gap-4 px-2 py-1">{bookSummary}</div>
 
       <div className="flex flex-col gap-2">
-        {statusOptions(status).map((option) => {
+        {READING_STATUS_OPTIONS.map((option) => {
           // No status yet reads as "Want to read", as the Library has it.
           const isSelected = (status ?? "want-to-read") === option.value;
 

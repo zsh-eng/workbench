@@ -478,9 +478,12 @@ test("a deliberate reread preserves the first finish in Journal", async ({ page,
     await book.click({ button: "right" });
     await page.getByRole("menuitemradio", { name, exact: true }).click();
   };
+  await set("Reading");
+  await expect(page.getByRole("region", { name: "Reading" })).toBeVisible();
   await set("Finished");
+  await expect(page.getByRole("region", { name: "Reading" })).not.toBeVisible();
   await page.reload();
-  await set("Rereading");
+  await set("Reading");
   await expect(page.getByRole("region", { name: "Reading" })).toBeVisible();
   await set("Finished");
   await expect(page.getByRole("region", { name: "Reading" })).not.toBeVisible();

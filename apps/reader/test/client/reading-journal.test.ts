@@ -542,8 +542,10 @@ it("merges overlapping finishes and counts deliberate same-day rereads, includin
   await add("replica", "finished", start + 1);
   await add("again", "reading", start + 2);
   await add("duplicate", "reading", start + 3);
-  expect((await load())[0].events.filter((e) => e.restart)).toHaveLength(1);
-  expect((await load())[0].status).toBe("Rereading");
+  const [inProgress] = await load();
+  expect(inProgress.events.filter((e) => e.restart)).toHaveLength(1);
+  expect(inProgress.status).toBe("Reading");
+  expect(inProgress.events.some((e) => e.reread)).toBe(false);
   await add("second", "finished", start + 4);
   db.close();
   await db.open();

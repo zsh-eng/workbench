@@ -49,7 +49,8 @@ the outbox. Version 10 adds a profile-local `journalImports` store. Journal
 combines live Reader records with an optional Libby, Kindle and Goodreads file.
 Per-book Kindle timers and dictionary counts stay separate from dated sessions.
 
-A Finished → Reading transition in the synced status log starts a reread.
+Journal infers a reread from Finished → Reading in the synced status log.
+The menu and shelf keep the ordinary Reading status until the next change.
 Opening a finished book alone leaves its status and checkpoint intact.
 Journal counts distinct titles and reports completed rereads separately.
 Same-day finishes across sources overlap unless an explicit restart separates

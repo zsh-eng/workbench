@@ -1,11 +1,7 @@
 import { readerPath } from "@/lib/book-url";
 import { BlurHashCanvas } from "@/components/BlurHashCanvas";
 import { RatingMark } from "@/components/BookRating";
-import {
-  READING_STATUS_LABELS,
-  READING_STATUS_OPTIONS,
-  statusOptions,
-} from "@/components/BookStatusSheet";
+import { READING_STATUS_LABELS, READING_STATUS_OPTIONS } from "@/components/BookStatusSheet";
 import {
   ReadingStatusChangeMessage,
   READING_STATUS_TOAST_ID,
@@ -311,7 +307,7 @@ function useBookLiftMenu(
     },
     ...(onDevice ? [] : [download]),
     { type: "separator" },
-    ...statusOptions(actions.displayStatus).map((option): LiftMenuItem => ({
+    ...READING_STATUS_OPTIONS.map((option): LiftMenuItem => ({
       label: option.label,
       icon: option.icon,
       checked: option.value === actions.displayStatus,
@@ -397,7 +393,7 @@ function BookActions({
             value={displayStatus}
             onValueChange={(value) => changeStatus(value as ReadingStatus)}
           >
-            {statusOptions(displayStatus).map((option) => (
+            {READING_STATUS_OPTIONS.map((option) => (
               <DropdownMenuRadioItem key={option.value} value={option.value} disabled={pending}>
                 {option.label}
               </DropdownMenuRadioItem>

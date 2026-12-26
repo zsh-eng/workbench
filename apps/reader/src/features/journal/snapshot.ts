@@ -345,7 +345,7 @@ export function journalBooks(records: Records, history: ImportedHistory | null):
     });
     if (state.status !== "want-to-read") b.days.Reader.push(when);
     if (finished && when > b.finish) b.finish = when;
-    b.status = restart ? "Rereading" : status[state.status];
+    b.status = status[state.status];
   }
   // Fold nearby returns before grouping. Marks and finishes stand on their own.
   const visits = new Map<Book, Map<string, number>>();
