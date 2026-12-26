@@ -1,10 +1,6 @@
 import { BasicStats } from "@/components/stats/basic";
 import EmptyStats from "@/components/stats/empty";
-import { Heatmap } from "@/components/stats/heatmap";
-import { TimeOfDayChart } from "@/components/stats/radial-time-of-day";
-import { RatingPieChart } from "@/components/stats/rating-pie-chart";
-import { ReviewChart } from "@/components/stats/review-chart";
-import { TimeBarChart } from "@/components/stats/time-bar-chart";
+import StudyHistory from "@/components/stats/history";
 import { useState } from "react";
 import type { FrameSpecimenProps } from "./selection";
 import { sampleReviewLogs, sampleDays } from "./stats-fixture";
@@ -24,13 +20,7 @@ export function StatsSpecimen({ state }: FrameSpecimenProps) {
         {days.length > 0 ? (
           <>
             <BasicStats days={days} />
-            <Heatmap days={days} />
-            <TimeBarChart days={days} />
-            <div className="flex w-full flex-col gap-2 sm:flex-row">
-              <RatingPieChart days={days} />
-              <TimeOfDayChart days={days} />
-            </div>
-            <ReviewChart days={days} />
+            <StudyHistory days={days} />
           </>
         ) : (
           <EmptyStats />

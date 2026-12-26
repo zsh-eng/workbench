@@ -37,6 +37,7 @@ afterAll(async () => {
 async function phone(): Promise<Page> {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
+    locale: "en-US",
     isMobile: true,
     hasTouch: true,
   });
@@ -106,7 +107,7 @@ test("Stats reads daily rows on reopen and follows a live undo without scanning 
       page
         .getByText("Total Reviews", { exact: true })
         .locator("..")
-        .getByText(String(n), { exact: true })
+        .getByText(n.toLocaleString("en-US"), { exact: true })
         .waitFor({ timeout: 10000 });
     const reads = () =>
       page.evaluate(() =>
@@ -139,6 +140,32 @@ test("Stats reads daily rows on reopen and follows a live undo without scanning 
     console.info("Stats getAll [store, rows, ms]", JSON.stringify({ cold, warm }));
     expect(warm.some(([name, count]) => name === "reviewStats" && count < total)).toBe(true);
     expect(warm.some(([name]) => name === "reviewLogOperations")).toBe(false);
+    // Warm the data on Profile in a new document, before Stats has ever mounted.
+    await page.goto(origin + "/profile");
+    await page.waitForFunction(
+      () => performance.getEntriesByName("reviewStats", "measure").length > 0,
+    );
+    await page.route("**/components/stats/history.tsx*", (route) => route.abort());
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        if (document.querySelector("main [data-restore-frame], main .animate-spin"))
+          performance.mark("stats-placeholder");
+      });
+      observer.observe(document.body, { subtree: true, childList: true });
+      performance.mark("open-stats");
+    });
+    await page.getByRole("link", { name: "Stats", exact: true }).tap();
+    await shown(total - 1);
+    const measure = await page.evaluate(() => ({
+      placeholders: performance.getEntriesByName("stats-placeholder").length,
+      elapsed: performance.measure("visible-stats", "open-stats").duration,
+    }));
+    console.info("Profile to visible Stats (including Playwright tap)", measure);
+    expect(measure.placeholders).toBe(0);
+    await page.getByText("Couldn’t load the detailed charts.").waitFor({ timeout: 5000 });
+    await page.getByRole("link", { name: "Profile" }).tap();
+    await page.waitForURL(origin + "/profile");
+    expect((await reads()).some(([name]) => name === "reviewLogOperations")).toBe(false);
   } finally {
     await page.context().close();
   }
@@ -420,6 +447,46 @@ test("pause survives a reload and resume restores due cards", async () => {
     await page.getByRole("button", { name: "Pause reviews" }).waitFor();
     await page.goto(origin + "/");
     await page.getByText("What is a page?").first().waitFor();
+  } finally {
+    await page.context().close();
+  }
+}, 30000);
+test("year drill-down opens the right month and days, without horizontal overflow", async () => {
+  const page = await phone();
+  try {
+    await page.goto(origin + "/debug/elements/frame/stats");
+    const activity = page.getByRole("region", { name: "Study activity" });
+    const button = (name: string) => activity.getByRole("button", { name, exact: true });
+    await button("Year").tap();
+    const months = activity.getByRole("group", { name: "Reviews by month" }).getByRole("button");
+    expect(await months.count()).toBe(12);
+    const previous = await page.evaluate(async () => {
+      const { studyDayKey, addStudyMonths } = await import("/src/lib/study-day.ts");
+      return addStudyMonths(studyDayKey(Date.now()).slice(0, 7) + "-01", -1);
+    });
+    if (previous.endsWith("-12-01")) await button("Previous year").tap();
+    const active = months.nth(Number(previous.slice(5, 7)) - 1);
+    const label = await active.getAttribute("aria-label");
+    await active.tap();
+    await button("View month").tap();
+    expect(await button("Month").getAttribute("aria-pressed")).toBe("true");
+    const days = activity.getByRole("group", { name: "Reviews by day" }).getByRole("button");
+    expect(await days.count()).toBeGreaterThanOrEqual(28);
+    expect(await days.first().getAttribute("aria-label")).toEndWith(previous);
+    const sum = await days.evaluateAll((nodes) =>
+      nodes.reduce((n, b) => n + parseInt(b.getAttribute("aria-label")!, 10), 0),
+    );
+    expect(sum).toBe(parseInt(label!, 10));
+    await button("Next month").tap();
+    await activity.locator('[aria-label="Reviews by day"] button:enabled').last().tap();
+    await activity.getByText("Today", { exact: true }).waitFor();
+    await button("Show month").tap();
+    await button("Previous month").tap();
+    await button("Next month").tap();
+    expect(await button("Next month").isDisabled()).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
   } finally {
     await page.context().close();
   }

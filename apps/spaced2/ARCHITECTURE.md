@@ -39,6 +39,13 @@ The count detects inserts from v1. It cannot detect an old writer replacing
 an existing operation in place. Normal grades use fresh IDs and undo
 appends a separate record.
 
+Profile preloads the Stats summary and reads existing daily aggregates.
+Only Stats can start a rebuild. A warm navigation uses the in-memory days
+for the current zone while revalidating them. A history change invalidates
+that copy. Week, calendar month and year views all group these same local
+days. Detailed charts load separately so the summary stays usable if an
+older tab loses access to a chart chunk.
+
 The [browser test](tests/browser/tab-bar.browser.ts) traces IndexedDB
 `getAll` requests at first open, after reload and after a live undo.
 On 25 December 2026 the Chromium run read 9,464 synthetic reviews once.

@@ -1,6 +1,6 @@
 import { addStudyDays, studyDayKey } from "@/lib/study-day";
 import { useStatisticsClock } from "@/components/hooks/use-clock";
-import { StudyWeek } from "./study-week";
+import { StudyActivity } from "./study-activity";
 import { Card } from "@/components/ui/card";
 import * as React from "react";
 import type { ReviewDay } from "@/lib/db/review-stats";
@@ -47,12 +47,15 @@ export function BasicStats({ days }: BasicStatsProps) {
 
   return (
     <Card>
-      <StudyWeek key={studyDayKey(clock)} days={days} today={studyDayKey(clock)} />
-      <div className="mx-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t py-4 sm:mx-7 sm:grid-cols-5">
+      <StudyActivity key={studyDayKey(clock)} days={days} today={studyDayKey(clock)} />
+      <h2 className="mx-5 border-t pt-4 text-sm font-medium text-muted-foreground sm:mx-7">
+        All time
+      </h2>
+      <div className="mx-5 grid grid-cols-2 gap-x-4 gap-y-3 py-4 sm:mx-7 sm:grid-cols-5">
         {[
-          ["Total Reviews", stats.totalReviews],
+          ["Total Reviews", stats.totalReviews.toLocaleString()],
           ["Reviews/Day", stats.reviewsPerDay],
-          ["Days Studied", stats.totalDays],
+          ["Days Studied", stats.totalDays.toLocaleString()],
           ["Current Streak", stats.currentStreak],
           ["Longest Streak", stats.longestStreak],
         ].map(([label, value]) => (
