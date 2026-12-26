@@ -464,6 +464,7 @@ test("Library links restore filters and view without rewriting preferences", asy
     );
   await page.getByRole("menuitemradio", { name: "Author", exact: true }).click();
   await expect(page).toHaveURL("/?sort=author");
+  await page.keyboard.press("Escape");
   await finished.click();
   await expect(page).toHaveURL("/?sort=author&filter=finished");
   await page.reload();

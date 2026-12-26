@@ -102,7 +102,7 @@ const filters = [...LIBRARY_FILTERS, ON_DEVICE_FILTER];
 // the switch does not wait for it.
 const FADE = {
   initial: { opacity: 0 },
-  animate: { opacity: 1, transition: MOTION.enter },
+  animate: { opacity: 1, transition: MOTION.viewFade },
   exit: { opacity: 0, transition: { duration: 0 } },
 };
 

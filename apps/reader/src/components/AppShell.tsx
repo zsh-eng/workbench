@@ -1,3 +1,4 @@
+import { MOTION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import {
@@ -10,10 +11,6 @@ import {
   useState,
 } from "react";
 import { useLocation, useOutlet } from "react-router-dom";
-
-const ROUTE_CROSSFADE_DURATION_SECONDS = 0.18;
-const REDUCED_ROUTE_CROSSFADE_DURATION_SECONDS = 0.1;
-const ROUTE_EASE_IN_OUT = [0.77, 0, 0.175, 1] as const;
 
 function getRouteTransitionKey(pathname: string): string {
   // A book change is navigation within the Reader, not a new product screen.
@@ -179,16 +176,17 @@ function RouteScreen({ ready, children }: { ready: boolean; children: React.Reac
   return (
     <motion.div
       inert={!present}
+      aria-hidden={!present || undefined}
+      style={
+        {
+          "--view-fade": `${MOTION.viewFade.duration}s cubic-bezier(${MOTION.viewFade.ease.join(",")})`,
+        } as React.CSSProperties
+      }
       className="col-start-1 row-start-1 min-h-0 min-w-0"
       initial={{ opacity: 0 }}
       animate={{ opacity: ready ? 1 : 0 }}
       exit={{ opacity: 0 }}
-      transition={{
-        duration: reduced
-          ? REDUCED_ROUTE_CROSSFADE_DURATION_SECONDS
-          : ROUTE_CROSSFADE_DURATION_SECONDS,
-        ease: ROUTE_EASE_IN_OUT,
-      }}
+      transition={reduced ? { duration: 0 } : MOTION.viewFade}
     >
       {children}
     </motion.div>

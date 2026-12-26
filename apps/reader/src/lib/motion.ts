@@ -13,6 +13,8 @@ const EASE_CHROME = [0.16, 1, 0.3, 1] as const;
 const EASE_CHROME_EXIT = [0.32, 0, 0.67, 0] as const;
 
 export const MOTION = {
+  /** Primary places crossfade. Within each place only the new content fades in. */
+  viewFade: { duration: 0.16, ease: [0.25, 0.1, 0.25, 1] as const },
   /** Floating surfaces appear: the Notes Island, notebook, composer, toolbars. */
   enter: { duration: 0.18, ease: EASE_OUT },
   /** Floating surfaces leave. */
