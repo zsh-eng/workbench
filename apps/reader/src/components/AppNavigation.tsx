@@ -34,22 +34,12 @@ export function PlaceNav({ current }: { current: AppPlace }) {
             className={cn(
               APP_TITLE_TYPE,
               "text-[clamp(13px,9cqw,22px)] rounded-sm whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background",
-              active ? "text-foreground" : "text-muted-foreground/70 hover:text-foreground",
+              active
+                ? "text-foreground underline [text-decoration-color:var(--yellow-line)] decoration-[0.065em] underline-offset-[0.26em] [text-decoration-skip-ink:none]"
+                : "text-muted-foreground/70 hover:text-foreground",
             )}
           >
-            <span className="relative isolate inline-block">
-              {label}
-              {active && (
-                <svg
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-[96%] left-0 -z-10 h-[0.19em] w-full overflow-visible fill-(--yellow-line)"
-                  viewBox="0 0 100 8"
-                  preserveAspectRatio="none"
-                >
-                  <path d="M1 5C20 -2 40 1 56 3S84 7 98 1Q100 0 99 2C88 10 71 8 55 6S21 2 2 7Q0 7 1 5Z" />
-                </svg>
-              )}
-            </span>
+            {label}
           </Link>
         );
       })}
