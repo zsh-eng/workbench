@@ -1,11 +1,11 @@
 import { Miniature } from "@/components/Miniature";
-import { JournalViews } from "@/features/journal/JournalViews";
-import { AppHeader } from "@/components/AppNavigation";
+import { Icons } from "../journal/Parts";
+import { journalStatsInput, type JournalStatsProps } from "./history";
+import type { ReadingSessionsOverview } from "@/lib/reading-session-stats";
 import { APP_PAGE_FRAME } from "@/components/app-header-styles";
 import { PrinterMark } from "@/components/PrinterMark";
 import { Button } from "@/components/ui/button";
-import { BookCover, Hairline, useCoverRequest } from "@/features/library/LibraryBooks";
-import { useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
+import { BookCover, Hairline } from "@/features/library/LibraryBooks";
 import type { Book } from "@/lib/db";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
 import {
@@ -22,13 +22,7 @@ import { format } from "date-fns";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import {
-  getMonthOptions,
-  getRangeKey,
-  getYearOptions,
-  type RangeOption,
-  type ReadingSessionScale,
-} from "./session-ranges";
+import { adjacentPeriods, type ReadingSessionScale } from "./session-ranges";
 import { useSessionsSource } from "./sample-sessions";
 import { placeLongestDayNote, type NoteLayout } from "./longest-day-note";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
@@ -76,13 +70,62 @@ function dayLabel(timestamp: number, now: number): string {
   );
 }
 
-export function ReadingSessions() {
+function TimeSources({ overview }: { overview: ReadingSessionsOverview }) {
+  if (!overview.imported.length && !overview.goodreadsCount && !overview.sessionCount) return null;
+  const estimate = overview.imported.some((t) => t.period.length < 10);
+  return (
+    <details className="text-[13px] text-muted-foreground">
+      <summary className="w-fit cursor-pointer">
+        {estimate ? "Time estimates" : "Sources"}
+        {overview.goodreadsCount > 0 && " · " + overview.goodreadsCount + " finished on Goodreads"}
+      </summary>
+      <div className="mt-3 max-w-md space-y-2">
+        {(["Reader", "Libby", "Kindle"] as const).map((source) => {
+          const ms =
+            source === "Reader"
+              ? overview.sessionCount * overview.averageSessionMs
+              : overview.imported.reduce((sum, t) => (t.source === source ? sum + t.ms : sum), 0);
+          return (
+            ms > 0 && (
+              <div key={source} className="flex items-center gap-2">
+                <Icons list={[source]} />
+                {source}
+                <span className="ml-auto tabular-nums">{formatReadingDuration(ms)}</span>
+              </div>
+            )
+          );
+        })}
+        {overview.goodreadsCount > 0 && (
+          <p>
+            Goodreads supplies finished books from your Read shelf. Matching Reader finishes count
+            once per period. Undated finishes only count in All time.
+          </p>
+        )}
+        {estimate && (
+          <p>
+            Libby and Kindle book totals use the month or year shared by observed reading dates.
+            Totals spanning years or missing dates count only in All time. Only Reader records
+            individual visits.
+          </p>
+        )}
+      </div>
+    </details>
+  );
+}
+
+export function ReadingSessions(props: JournalStatsProps) {
   const navigate = useNavigate();
-  const query = useSessionsSource();
+  const { records, works, source, filtered } = props;
+  const input = useMemo(
+    () => journalStatsInput({ records, works, source, filtered }),
+    [records, works, source, filtered],
+  );
+  const query = useSessionsSource(input.native);
+  const history = query.sample ? undefined : input.history;
   const [openedAt] = useState(Date.now);
   const now = useMemo(
-    () => new Date(Math.max(openedAt, query.dataUpdatedAt)),
-    [openedAt, query.dataUpdatedAt],
+    () => new Date(Math.max(openedAt, records.readAt)),
+    [openedAt, records.readAt],
   );
   const [scale, setScale] = useState<ReadingSessionScale>("month");
   const [ranges, setRanges] = useState(INITIAL_RANGES);
@@ -93,13 +136,15 @@ export function ReadingSessions() {
       buildReadingSessionsOverview({
         sessions: query.data?.sessions ?? [],
         finishes: query.data?.finishes ?? [],
+        history,
         books: query.data?.books ?? [],
         range,
         now: now.getTime(),
       }),
-    [now, range, query.data],
+    [now, range, query.data, history],
   );
-  const recorded = overview.firstRecordedAt !== null;
+  const recorded =
+    overview.firstRecordedAt !== null || !!history?.times.length || !!history?.undatedFinishes.size;
   const [selection, selectDay] = useState<string>();
   const activeDay = overview.timeBuckets.find((b) => b.activeMs > 0 && b.key === selection);
   // Recent is capped at fourteen visits. Resolve tapped days from all visits.
@@ -113,29 +158,24 @@ export function ReadingSessions() {
     [activeDay, now, query.data],
   );
 
-  const options: RangeOption[] = useMemo(() => {
-    if (scale === "month") return getMonthOptions(now);
-    if (scale === "year") return getYearOptions(overview.firstRecordedAt, now);
-    return [{ label: rangeLabel(range), range }];
-  }, [now, range, scale, overview.firstRecordedAt]);
-  const index = options.findIndex((option) => getRangeKey(option.range) === getRangeKey(range));
-  const step = (by: number) => {
-    const next = options[index + by];
+  const { earlier, later } = adjacentPeriods(range, now, overview.firstRecordedAt);
+  const step = (next?: ReadingSessionRange) => {
     selectDay(undefined);
-    if (next) setRanges((current) => ({ ...current, [scale]: next.range }));
+    if (next) setRanges((current) => ({ ...current, [scale]: next }));
   };
 
   const booksById = useMemo(() => new Map((books ?? []).map((book) => [book.id, book])), [books]);
-  const summaryBooks = useMemo(
-    () =>
-      overview.bookSummaries
-        .map((summary) => booksById.get(summary.bookId))
-        .filter((book) => book !== undefined),
-    [booksById, overview.bookSummaries],
-  );
-  const library = useLibraryCoverUrls(query.sampleCoverUrls ? [] : summaryBooks);
-  const coverUrls = query.sampleCoverUrls ?? library.coverUrls;
-  const requestCover = library.requestCover;
+  const onlyFinishes = !!overview.goodreadsCount && !overview.totalActiveMs;
+  const historical = !overview.sessionCount && (onlyFinishes || overview.imported.length > 0);
+  const originsById = useMemo(() => {
+    const origins = new Map<string, Set<"Libby" | "Kindle">>();
+    for (const t of overview.imported) {
+      let list = origins.get(t.bookId);
+      if (!list) origins.set(t.bookId, (list = new Set()));
+      list.add(t.source);
+    }
+    return origins;
+  }, [overview.imported]);
 
   const visits = useMemo(() => {
     const days: { label: string; visits: RecentReadingSession[] }[] = [];
@@ -159,216 +199,283 @@ export function ReadingSessions() {
   };
 
   return (
-    <div className="min-h-full bg-background">
-      <h1 className="sr-only">Journal · Statistics</h1>
-      <AppHeader current="journal" className="pb-3" />
-      <div className={cn(APP_PAGE_FRAME, "pb-24")}>
-        <div className="jr jr-statistics">
-          <JournalViews current="Statistics" />
-          <span title="Recorded in Reader" className="text-xs text-muted-foreground">
-            Reader
-          </span>
-        </div>
-        {query.error && !query.data && (
-          <p className="py-24 text-center text-[14px] text-muted-foreground md:py-32">
-            Reading history couldn't be loaded on this device.
+    <div className={cn(APP_PAGE_FRAME, "pb-24")}>
+      {query.error && !query.data && (
+        <p className="py-24 text-center text-[14px] text-muted-foreground md:py-32">
+          Reading history couldn't be loaded on this device.
+        </p>
+      )}
+
+      {query.data && !recorded && (
+        <div className="py-24 text-center md:py-32">
+          <Miniature subject="sessions" className="mx-auto mb-4 size-28">
+            <PrinterMark mark="time" selected className="mx-auto mb-5 w-14" />
+          </Miniature>
+          <p className="font-serif text-[26px] leading-tight md:text-[34px]">
+            {filtered || source ? "No activity matches this filter" : "No reading yet in Reader"}
           </p>
-        )}
+          <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
+            Time you spend in a book gathers here: how long, how often, and with which books.
+          </p>
+          <Button className="mt-6" render={<Link to="/" />}>
+            Open the Library
+          </Button>
+        </div>
+      )}
 
-        {query.data && !recorded && (
-          <div className="py-24 text-center md:py-32">
-            <Miniature subject="sessions" className="mx-auto mb-4 size-28">
-              <PrinterMark mark="time" selected className="mx-auto mb-5 w-14" />
-            </Miniature>
-            <p className="font-serif text-[26px] leading-tight md:text-[34px]">
-              No reading yet in Reader
-            </p>
-            <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
-              Time you spend in a book gathers here: how long, how often, and with which books.
-            </p>
-            <Button className="mt-6" render={<Link to="/" />}>
-              Open the Library
-            </Button>
-          </div>
-        )}
-
-        {query.data && recorded && (
-          <>
-            <div className="mt-5 flex items-center justify-between gap-3 md:mt-8">
-              <div role="group" aria-label="Period" className="flex items-center gap-3 md:gap-4">
-                {SCALES.map((option) => {
-                  const active = option.value === scale;
-                  return (
-                    <button
-                      key={option.value}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => {
-                        selectDay(undefined);
-                        setScale(option.value);
-                      }}
-                      className={cn(
-                        "shrink-0 rounded-sm py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
-                        active
-                          ? "font-medium text-foreground"
-                          : "text-muted-foreground hover:text-foreground",
-                      )}
-                    >
-                      {option.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                {options.length > 1 && (
+      {query.data && recorded && (
+        <>
+          <div className="mt-5 flex items-center justify-between gap-2 max-[371px]:flex-col max-[371px]:items-start md:mt-8">
+            <div role="group" aria-label="Period" className="flex items-center gap-3 md:gap-4">
+              {SCALES.map((option) => {
+                const active = option.value === scale;
+                return (
                   <button
+                    key={option.value}
                     type="button"
-                    aria-label="Earlier"
-                    disabled={index >= options.length - 1}
-                    onClick={() => step(1)}
-                    className="grid size-8 place-items-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30"
+                    aria-pressed={active}
+                    onClick={() => {
+                      selectDay(undefined);
+                      setScale(option.value);
+                    }}
+                    className={cn(
+                      "shrink-0 rounded-sm py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                      active
+                        ? "font-medium text-foreground"
+                        : "text-muted-foreground hover:text-foreground",
+                    )}
                   >
-                    <ChevronLeft className="size-4" strokeWidth={1.7} />
+                    {option.label}
                   </button>
-                )}
-                <span
-                  aria-live="polite"
-                  className="min-w-0 text-center text-[13px] text-foreground tabular-nums md:min-w-[8.5rem]"
-                >
-                  {rangeLabel(range)}
-                </span>
-                {options.length > 1 && (
-                  <button
-                    type="button"
-                    aria-label="Later"
-                    disabled={index <= 0}
-                    onClick={() => step(-1)}
-                    className="grid size-8 place-items-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30"
-                  >
-                    <ChevronRight className="size-4" strokeWidth={1.7} />
-                  </button>
-                )}
-              </div>
+                );
+              })}
             </div>
-
-            <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-7 md:mt-12 md:grid-cols-4">
-              <Total label="Reading time" value={formatReadingDuration(overview.totalActiveMs)} />
-              <Total
-                label={overview.activeDays === 1 ? "Day read" : "Days read"}
-                value={String(overview.activeDays)}
-              />
-              <Total
-                label="Typical visit"
-                value={formatReadingDuration(overview.averageSessionMs)}
-              />
-              <Total
-                label={overview.finishedBookCount === 1 ? "Book finished" : "Books finished"}
-                value={String(overview.finishedBookCount)}
-              />
-            </dl>
-
-            {/* A week's and a month's bars are days (getBucketDefinitions
-                in lib/reading-session-stats.ts). */}
-            <TimeChart
-              selectedDay={activeDay?.key}
-              onDay={(key) => selectDay(key === selection ? undefined : key)}
-              buckets={overview.timeBuckets}
-              days={scale === "week" || scale === "month"}
-            />
-
-            {activeDay && (
-              <section
-                aria-label="Visits on selected day"
-                className="mt-6 max-w-lg border-y border-border py-3"
+            <div className="flex h-8 w-[11.5rem] shrink-0 items-center justify-center gap-1 md:w-[13rem]">
+              {(earlier || later) && (
+                <button
+                  type="button"
+                  aria-label="Earlier"
+                  disabled={!earlier}
+                  onClick={() => step(earlier)}
+                  className="grid size-8 place-items-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30"
+                >
+                  <ChevronLeft className="size-4" strokeWidth={1.7} />
+                </button>
+              )}
+              <span
+                aria-live="polite"
+                className="min-w-0 flex-1 text-center text-[13px] text-foreground tabular-nums"
               >
-                <div className="flex items-center justify-between">
-                  <h2 className="font-serif text-xl">
-                    {format(new Date(activeDay.key + "T12:00"), "EEEE, d MMMM")}
-                  </h2>
-                  <button
-                    type="button"
-                    className="min-h-10 px-1 text-sm text-muted-foreground"
-                    onClick={() => selectDay(undefined)}
-                  >
-                    Close
-                  </button>
-                </div>
-                <ol>
-                  {dayVisits.map((v) => (
-                    <li key={v.id} className="flex items-baseline gap-3 py-2 text-sm">
-                      <time className="shrink-0 text-xs text-muted-foreground">
-                        {format(v.startedAt, "p")}
-                      </time>
-                      <span className="min-w-0 flex-1">
-                        {booksById.get(v.bookId)?.title ?? "Unavailable book"}
-                      </span>
-                      <span className="shrink-0 tabular-nums">
-                        {formatReadingDuration(v.activeMs)}
-                      </span>
+                {rangeLabel(range)}
+              </span>
+              {(earlier || later) && (
+                <button
+                  type="button"
+                  aria-label="Later"
+                  disabled={!later}
+                  onClick={() => step(later)}
+                  className="grid size-8 place-items-center rounded-full text-muted-foreground outline-none transition-colors duration-150 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30"
+                >
+                  <ChevronRight className="size-4" strokeWidth={1.7} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-7 md:mt-12 md:grid-cols-4">
+            <Total
+              label="Reading time"
+              value={onlyFinishes ? "—" : formatReadingDuration(overview.totalActiveMs)}
+            />
+            <Total
+              label={
+                overview.imported.length
+                  ? "Days with activity"
+                  : overview.activeDays === 1
+                    ? "Day read"
+                    : "Days read"
+              }
+              value={onlyFinishes && !overview.activeDays ? "—" : String(overview.activeDays)}
+            />
+            <Total
+              label={
+                historical
+                  ? "Books with time"
+                  : overview.imported.length
+                    ? "Typical Reader visit"
+                    : "Typical visit"
+              }
+              value={
+                historical
+                  ? String(overview.bookSummaries.length)
+                  : formatReadingDuration(overview.averageSessionMs)
+              }
+            />
+            <Total
+              label={overview.finishedBookCount === 1 ? "Book finished" : "Books finished"}
+              value={String(overview.finishedBookCount)}
+            />
+          </dl>
+
+          <div className="mt-5 min-h-5">
+            <TimeSources overview={overview} />
+          </div>
+          {/* A week's and a month's bars are days (getBucketDefinitions
+                in lib/reading-session-stats.ts). */}
+          <TimeChart
+            selectedDay={activeDay?.key}
+            onDay={(key) => selectDay(key === selection ? undefined : key)}
+            buckets={overview.timeBuckets}
+            days={scale === "week" || scale === "month"}
+          />
+
+          <div className="mt-3 min-h-4 text-xs text-muted-foreground">
+            {overview.unchartedMs > 0 && (
+              <p>
+                {overview.timeBuckets[0]?.key.length === 4
+                  ? "Year"
+                  : overview.timeBuckets[0]?.key.length === 7
+                    ? "Month"
+                    : "Day"}{" "}
+                unknown for {formatReadingDuration(overview.unchartedMs)} of this total.
+              </p>
+            )}
+          </div>
+          {activeDay && (
+            <section
+              aria-label="Visits on selected day"
+              className="mt-6 max-w-lg border-y border-border py-3"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif text-xl">
+                  {format(new Date(activeDay.key + "T12:00"), "EEEE, d MMMM")}
+                </h2>
+                <button
+                  type="button"
+                  className="min-h-10 px-1 text-sm text-muted-foreground"
+                  onClick={() => selectDay(undefined)}
+                >
+                  Close
+                </button>
+              </div>
+              <ol>
+                {overview.imported
+                  .filter((t) => t.period === activeDay.key)
+                  .map((t) => (
+                    <li className="flex gap-3 py-2 text-sm" key={t.bookId}>
+                      <span>Kindle</span>
+                      <span className="flex-1">{input.byId.get(t.bookId)?.title}</span>
+                      {formatReadingDuration(t.ms)}
                     </li>
                   ))}
-                </ol>
-              </section>
-            )}
-            {overview.sessionCount === 0 ? (
-              <p className="py-16 text-center text-[14px] text-muted-foreground">
+                {dayVisits.map((v) => (
+                  <li key={v.id} className="flex items-baseline gap-3 py-2 text-sm">
+                    <time className="shrink-0 text-xs text-muted-foreground">
+                      {format(v.startedAt, "p")}
+                    </time>
+                    <span className="min-w-0 flex-1">
+                      {booksById.get(v.bookId)?.title ?? "Unavailable book"}
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {formatReadingDuration(v.activeMs)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+          <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-12 md:mt-9 md:grid-cols-[minmax(0,1fr)_min(37%,22rem)] lg:gap-x-16">
+            {overview.totalActiveMs === 0 ? (
+              <p className="text-[14px] text-muted-foreground">
                 No reading time recorded in this period.
               </p>
             ) : (
-              <div className="mt-12 grid grid-cols-[minmax(0,1fr)] gap-x-16 gap-y-12 md:mt-16 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
-                <section aria-labelledby="sessions-books">
-                  <h2 id="sessions-books" className="font-serif text-[19px] leading-tight">
-                    Time by book
-                  </h2>
-                  <ol className="mt-4">
-                    {overview.bookSummaries.map((summary) => {
-                      const book = booksById.get(summary.bookId);
-                      return (
-                        <BookTime
-                          key={summary.bookId}
-                          book={book}
-                          title={summary.title}
-                          author={summary.author}
-                          activeMs={summary.activeMs}
-                          share={maxBookMs ? summary.activeMs / maxBookMs : 0}
-                          visits={summary.sessionCount}
-                          coverUrl={book ? coverUrls.get(book.id) : undefined}
-                          onCoverRequest={requestCover}
-                          onOpen={book ? () => openBook(book) : undefined}
-                        />
-                      );
-                    })}
-                  </ol>
-                </section>
-                <section aria-labelledby="sessions-recent">
-                  <h2 id="sessions-recent" className="font-serif text-[19px] leading-tight">
-                    Recent
-                  </h2>
-                  {visits.map((day) => (
-                    <div key={day.label} className="mt-4">
-                      <h3 className="text-[12px] text-muted-foreground">{day.label}</h3>
-                      <ol className="mt-1">
-                        {day.visits.map((visit) => (
-                          <li
-                            key={visit.id}
-                            className="flex items-baseline justify-between gap-4 border-b border-border/50 py-2.5 last:border-b-0"
-                          >
-                            <span className="min-w-0 truncate text-[14px]">{visit.bookTitle}</span>
-                            <span className="shrink-0 font-numeric text-[12px] text-muted-foreground tabular-nums">
-                              {format(visit.startedAt, "p")} ·{" "}
-                              {formatReadingDuration(visit.activeMs)}
-                            </span>
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
-                  ))}
-                </section>
-              </div>
+              <section aria-labelledby="sessions-books">
+                <h2 id="sessions-books" className="font-serif text-[19px] leading-tight">
+                  Time by book
+                </h2>
+                <ol className="mt-4">
+                  {overview.bookSummaries.map((summary) => {
+                    const book = booksById.get(summary.bookId);
+                    const work = query.sample ? undefined : input.byId.get(summary.bookId);
+                    return (
+                      <BookTime
+                        key={summary.bookId}
+                        book={book}
+                        title={book?.title ?? work?.title ?? summary.title}
+                        author={book?.author ?? work?.author ?? summary.author}
+                        origins={[...(originsById.get(summary.bookId) ?? [])]}
+                        activeMs={summary.activeMs}
+                        share={maxBookMs ? summary.activeMs / maxBookMs : 0}
+                        visits={summary.sessionCount}
+                        coverUrl={
+                          query.sampleCoverUrls?.get(summary.bookId) ?? work?.cover ?? undefined
+                        }
+                        onOpen={book ? () => openBook(book) : undefined}
+                      />
+                    );
+                  })}
+                </ol>
+              </section>
             )}
-          </>
-        )}
-      </div>
+            {historical && overview.finishedIds.length > 0 && (
+              <section aria-labelledby="sessions-finished">
+                <h2 id="sessions-finished" className="font-serif text-[19px] leading-tight">
+                  Finished
+                </h2>
+                <ol className="mt-4">
+                  {overview.finishedIds.map((id) => {
+                    const work = input.byId.get(id);
+                    return (
+                      <li
+                        key={id}
+                        className="flex items-baseline gap-3 border-b border-border/50 py-2.5 text-sm"
+                      >
+                        <span className="min-w-0 flex-1">
+                          {work?.title ?? booksById.get(id)?.title ?? "Unavailable book"}
+                        </span>
+                        {work?.stars ? (
+                          <span
+                            className="text-xs text-muted-foreground"
+                            aria-label={work.stars + " out of 5 stars"}
+                          >
+                            {work.stars} ★
+                          </span>
+                        ) : null}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            )}
+            {!!visits.length && (
+              <section aria-labelledby="sessions-recent">
+                <h2 id="sessions-recent" className="font-serif text-[19px] leading-tight">
+                  Recent
+                </h2>
+                {visits.map((day) => (
+                  <div key={day.label} className="mt-4">
+                    <h3 className="text-[12px] text-muted-foreground">{day.label}</h3>
+                    <ol className="mt-1">
+                      {day.visits.map((visit) => (
+                        <li
+                          key={visit.id}
+                          className="flex items-baseline justify-between gap-4 border-b border-border/50 py-2.5 last:border-b-0"
+                        >
+                          <span className="min-w-0 truncate text-[14px]">{visit.bookTitle}</span>
+                          <span className="shrink-0 font-numeric text-[12px] text-muted-foreground tabular-nums">
+                            {format(visit.startedAt, "p")} · {formatReadingDuration(visit.activeMs)}
+                          </span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ))}
+              </section>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }
@@ -377,7 +484,7 @@ export function Total({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col-reverse gap-2">
       <dt className="text-[12px] text-muted-foreground">{label}</dt>
-      <dd className="font-serif text-[30px] leading-none tracking-[-0.01em] tabular-nums md:text-[40px]">
+      <dd className="font-serif text-[clamp(23px,7.4vw,30px)] leading-none tracking-[-0.01em] tabular-nums md:text-[clamp(27px,3.35vw,40px)]">
         {value}
       </dd>
     </div>
@@ -549,8 +656,8 @@ function BookTime({
   activeMs,
   share,
   visits,
+  origins,
   coverUrl,
-  onCoverRequest,
   onOpen,
 }: {
   book: Book | undefined;
@@ -559,14 +666,12 @@ function BookTime({
   activeMs: number;
   share: number;
   visits: number;
+  origins: ("Libby" | "Kindle")[];
   coverUrl: string | undefined;
-  onCoverRequest: (book: Book) => void;
   onOpen?: () => void;
 }) {
-  const [element, setElement] = useState<HTMLElement | null>(null);
-  useCoverRequest(element, book ?? PLACEHOLDER_BOOK, coverUrl, onCoverRequest);
   return (
-    <li ref={setElement}>
+    <li>
       <button
         type="button"
         disabled={!onOpen}
@@ -581,6 +686,13 @@ function BookTime({
             compact
             className="aspect-[2/3] w-9 shrink-0 rounded-[2px] shadow-[0_1px_2px_rgb(0_0_0/0.1)]"
           />
+        ) : coverUrl ? (
+          <img
+            className="aspect-[2/3] w-9 shrink-0 rounded-[2px] object-cover"
+            loading="lazy"
+            src={coverUrl}
+            alt=""
+          />
         ) : (
           <span className="aspect-[2/3] w-9 shrink-0 rounded-[2px] bg-secondary" />
         )}
@@ -594,7 +706,9 @@ function BookTime({
           <span className="mt-0.5 flex items-baseline justify-between gap-4 text-[12px] text-muted-foreground">
             <span className="min-w-0 truncate">{author}</span>
             <span className="shrink-0 tabular-nums">
-              {visits} {visits === 1 ? "visit" : "visits"}
+              {origins.length
+                ? [visits ? "Reader" : null, ...origins].filter(Boolean).join(" · ")
+                : visits + (visits === 1 ? " visit" : " visits")}
             </span>
           </span>
           <Hairline value={share} className="mt-2" />
@@ -638,6 +752,3 @@ function measureNoteLayout(bars: HTMLElement, ruler: HTMLElement, longest: numbe
     },
   };
 }
-
-/** Covers load only for books that still exist. */
-const PLACEHOLDER_BOOK = { id: "", cover: undefined } as unknown as Book;

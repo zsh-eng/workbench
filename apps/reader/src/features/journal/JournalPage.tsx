@@ -4,6 +4,7 @@ import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
+  cachedHistory,
   importedHistory,
   journalRecords,
   replaceHistory,
@@ -130,19 +131,38 @@ function HistorySettings({
     </Dialog>
   );
 }
+const emptyBooks: Awaited<ReturnType<typeof journalRecords>>["books"] = [];
+const failed = Symbol("failed");
+async function load<T>(read: () => Promise<T>): Promise<T | typeof failed> {
+  try {
+    return await read();
+  } catch (error) {
+    console.error("Couldn't read journal", error);
+    return failed;
+  }
+}
+
 export function JournalPage() {
   const search = usePlaceSearch();
   const [manage, setManage] = useState(false);
-  const records = useStoreQuery(
+  const library = useStoreQuery(
     ["books", "readingState", "readingSessions", "highlights", "notes"],
-    journalRecords,
+    () => load(journalRecords),
   );
-  const history = useStoreQuery(["journalImports"], importedHistory);
+  const imports = useStoreQuery(
+    ["journalImports"],
+    () => load(importedHistory),
+    "",
+    cachedHistory(),
+  );
+  const error = library === failed || imports === failed;
+  const records = library === failed ? undefined : library;
+  const history = imports === failed ? undefined : imports;
   const books = useMemo(
     () => (records && history !== undefined ? journalBooks(records, history) : undefined),
     [records, history],
   );
-  const { coverUrls } = useLibraryCoverUrls(records?.books ?? [], {
+  const { coverUrls } = useLibraryCoverUrls(records?.books ?? emptyBooks, {
     loadRemainingInBackground: true,
   });
   const data = useMemo(
@@ -160,11 +180,24 @@ export function JournalPage() {
         label="Search journal"
         placeholder="Book or author"
       />
-      {books && history !== undefined && (
-        <>
-          <Journal books={data} text={search.terms} manage={() => setManage(true)} />
-          {manage && <HistorySettings history={history} close={() => setManage(false)} />}
-        </>
+      {error ? (
+        <p role="alert" className="py-24 text-center text-sm text-muted-foreground">
+          Reading history couldn’t be loaded on this device.{" "}
+          <button className="underline" onClick={() => window.location.reload()}>
+            Retry
+          </button>
+        </p>
+      ) : (
+        <Journal
+          records={records}
+          ready={!!books}
+          books={data}
+          text={search.terms}
+          manage={() => setManage(true)}
+        />
+      )}
+      {manage && history !== undefined && (
+        <HistorySettings history={history} close={() => setManage(false)} />
       )}
     </main>
   );

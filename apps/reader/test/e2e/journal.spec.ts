@@ -319,3 +319,76 @@ test("month jump, cover viewer, reviews and undated excerpts retain their place"
   await expect(page.getByText("Dated passage", { exact: true }).first()).toBeVisible();
   expect(page.url()).not.toContain("private-title");
 });
+
+test.describe("desktop Journal", () => {
+  test.use({ viewport: { width: 1120, height: 720 }, isMobile: false, hasTouch: false });
+  test("one sticky month, stable tabs and past years from imported history", async ({
+    page,
+    localBook,
+  }) => {
+    expect(localBook.id).toBeTruthy();
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await page.getByRole("link", { name: "Journal", exact: true }).click();
+    const sources = page.getByLabel("Sources", { exact: true });
+    await sources.selectOption("manage");
+    const year = new Date().getFullYear() - 2;
+    const books = Array.from({ length: 15 }, (_, i) => ({
+      id: String(i),
+      title: "Volume " + i,
+      author: "Writer",
+      cover: null,
+      libby: [],
+      goodreads: {
+        shelf: "read",
+        review: "",
+        rating: 4,
+        dateRead: i ? year + "-09-15" : year - 1 + "-11-22",
+      },
+      ...(i === 1
+        ? { kindle: { sent: [], days: [{ date: year + "-09-15", minutes: 45 }], marks: [] } }
+        : {}),
+    }));
+    await page.getByLabel("Import history").setInputFiles({
+      name: "History.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ version: 1, books })),
+    });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await sources.selectOption("Goodreads");
+    const months = page.locator(".jr-stream section");
+    await expect(months).toHaveCount(1);
+    await expect(months).toHaveAttribute("aria-label", "September " + year);
+    const tabs = page.locator(".jr-tabs");
+    const initial = await tabs.boundingBox();
+    const node = await tabs.elementHandle();
+    await page.evaluate(() => {
+      document.body.focus();
+      window.scrollTo(0, 700);
+    });
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+    await expect(page.locator(".jr-monthbar")).toBeInViewport();
+    await page.locator(".jr-row").first().focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(months).toHaveAttribute("aria-label", "November " + (year - 1));
+    await expect(button("Previous active month")).toBeDisabled();
+    await button("Next active month").click();
+    await expect(months).toHaveAttribute("aria-label", "September " + year);
+    await sources.selectOption("All sources");
+    for (const tab of ["Books", "Timeline", "Statistics"]) {
+      await button(tab).click();
+      await expect(button(tab)).toHaveAttribute("aria-pressed", "true");
+      expect(await tabs.boundingBox()).toEqual(initial);
+      expect(await node?.evaluate((el) => el.isConnected)).toBe(true);
+    }
+    await button("Year").click();
+    for (let i = 0; i < 3; i++) await button("Earlier").click();
+    await expect(page.locator("dl dd")).toHaveText(["45 min", "1", "1", "14"]);
+    await sources.selectOption("Goodreads");
+    await expect(page.locator("dl dd")).toHaveText(["—", "—", "0", "14"]);
+    await button("Earlier").click();
+    await expect(page.locator("dl dd").last()).toHaveText("1");
+    await sources.selectOption("Kindle");
+    await button("Later").click();
+    await expect(page.locator("dl dd")).toHaveText(["45 min", "1", "1", "0"]);
+  });
+});

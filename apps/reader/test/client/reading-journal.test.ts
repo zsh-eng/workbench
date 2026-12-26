@@ -1,3 +1,9 @@
+import { adjacentPeriods } from "@/features/reading-sessions/session-ranges";
+import { journalStatsInput } from "@/features/reading-sessions/history";
+import {
+  buildReadingSessionsOverview,
+  type ReadingSessionRange,
+} from "@/lib/reading-session-stats";
 import { IndexedRecords } from "@zsh-eng/local-sync/indexed";
 import { EPUBReaderSyncV2DB, SYNC_V2_VERSION_7_STORES } from "@/lib/sync-v2/db";
 import { monthsFor } from "@/features/journal/months";
@@ -306,4 +312,119 @@ it("keeps Goodreads dates distinct from rereads and overlapping Kindle timers", 
       m.entries.filter((e) => e.label.includes("Your review")).map(() => m.key),
     ),
   ).toEqual(["2019-03"]);
+});
+
+it("counts matched finishes once per period and only charts time at supported precision", async () => {
+  await addBook();
+  const read = { ...work.goodreads, shelf: "read" };
+  await replaceHistory(
+    file([
+      {
+        ...work,
+        goodreads: { ...read, dateRead: "2020-02-03" },
+        kindle: {
+          days: [{ date: "2020-02-03", minutes: 2 }],
+          timers: [{ milliseconds: 300000, words: 800, lastPositionDate: "2021-05-03" }],
+          marks: [],
+          sent: [],
+        },
+      },
+      {
+        id: "undated",
+        title: "Earlier",
+        author: "Writer",
+        cover: null,
+        libby: [],
+        goodreads: read,
+      },
+      {
+        id: "custom",
+        title: "Later",
+        author: "Writer",
+        cover: null,
+        libby: [],
+        goodreads: work.goodreads,
+      },
+    ]),
+  );
+  for (const year of [2020, 2022]) {
+    const timestamp = new Date(year, 1, 3, 13).getTime();
+    await db.readingState.put({
+      id: String(year),
+      bookId: "native",
+      timestamp,
+      createdAt: timestamp,
+      status: "finished",
+      isDeleted: false,
+    });
+  }
+  const records = await journalRecords();
+  const works = await load();
+  const { native, history } = journalStatsInput({ records, works, filtered: false });
+  const stats = (range: ReadingSessionRange) =>
+    buildReadingSessionsOverview({
+      ...native,
+      history,
+      range,
+      now: new Date(2023, 0, 1).getTime(),
+    });
+  const year = stats({ kind: "calendar-year", year: 2020 });
+  expect(year).toMatchObject({
+    finishedBookCount: 1,
+    goodreadsCount: 1,
+    totalActiveMs: 720000,
+    activeDays: 2,
+    sessionCount: 0,
+    unchartedMs: 0,
+  });
+  expect(year.timeBuckets[1].activeMs).toBe(720000);
+  const month = stats({ kind: "calendar-month", year: 2020, month: 1 });
+  expect(month).toMatchObject({ totalActiveMs: 720000, unchartedMs: 600000 });
+  expect(month.timeBuckets[2].activeMs).toBe(120000);
+  expect(stats({ kind: "calendar-year", year: 2021 }).totalActiveMs).toBe(0);
+  expect(stats({ kind: "calendar-year", year: 2022 }).finishedBookCount).toBe(1);
+  expect(stats({ kind: "all" })).toMatchObject({
+    finishedBookCount: 2,
+    goodreadsCount: 2,
+    totalActiveMs: 900000,
+    unchartedMs: 180000,
+  });
+});
+
+it("keeps a multi-month Libby timer out of individual months and daily visits", async () => {
+  await replaceHistory(file([{ ...work, libby: [{ ...work.libby[0], started: "2020-01-30" }] }]));
+  const { native, history } = journalStatsInput({
+    records: await journalRecords(),
+    works: await load(),
+    filtered: false,
+  });
+  const stats = (range: ReadingSessionRange) =>
+    buildReadingSessionsOverview({
+      ...native,
+      history,
+      range,
+      now: new Date(2020, 2, 1).getTime(),
+    });
+  expect(stats({ kind: "calendar-month", year: 2020, month: 1 }).totalActiveMs).toBe(0);
+  expect(stats({ kind: "rolling", days: 30 }).totalActiveMs).toBe(0);
+  expect(stats({ kind: "calendar-year", year: 2020 })).toMatchObject({
+    totalActiveMs: 600000,
+    unchartedMs: 600000,
+    averageSessionMs: 0,
+    recentSessions: [],
+    activeDays: 2,
+  });
+});
+
+it("navigates earlier than twelve months and can return after filtering", () => {
+  const now = new Date(2025, 4, 31);
+  const earliest = new Date(2021, 11, 1).getTime();
+  const first = { kind: "calendar-month", year: 2021, month: 11 } as const;
+  const next = { kind: "calendar-month", year: 2022, month: 0 } as const;
+  expect(adjacentPeriods(next, now, earliest).earlier).toEqual(first);
+  expect(adjacentPeriods(first, now, now.getTime())).toEqual({ earlier: undefined, later: next });
+  expect(adjacentPeriods({ kind: "calendar-year", year: 2022 }, now, now.getTime()).later).toEqual({
+    kind: "calendar-year",
+    year: 2023,
+  });
 });

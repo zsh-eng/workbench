@@ -36,6 +36,7 @@ export interface Book {
   sources: Source[];
   status: string;
   marks: Mark[];
+  libbyTimes: { ms: number; days: string[] }[];
   time: Record<Exclude<Source, "Goodreads">, number>;
   events: Event[];
   kindle?: Pick<NonNullable<External["kindle"]>, "timers" | "lookups">;
@@ -96,6 +97,7 @@ function blank(id: string, title: string, author: string): Book {
     sources: [],
     status: "On shelf",
     marks: [],
+    libbyTimes: [],
     time: { Reader: 0, Libby: 0, Kindle: 0 },
     events: [],
   };
@@ -173,7 +175,13 @@ function externalBook(row: External, cutoff?: string) {
   for (const l of row.libby) {
     const reference = (day: string) => !!cutoff && day >= cutoff;
     const lookup = l.activity === "look" || !!(l.started && reference(l.started));
-    if (!lookup && l.activity === "read" && l.format === "ebook") b.time.Libby += l.minutes * 60000;
+    if (!lookup && l.activity === "read" && l.format === "ebook" && l.minutes) {
+      const ms = l.minutes * 60000;
+      b.time.Libby += ms;
+      const days = l.marks.map((m) => m.date).filter((d) => !reference(d));
+      if (l.started) days.push(l.started);
+      b.libbyTimes.push({ ms, days });
+    }
     for (const day of l.borrowed)
       b.events.push({
         source: "Libby",

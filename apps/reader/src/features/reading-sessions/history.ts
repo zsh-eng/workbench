@@ -1,0 +1,76 @@
+import type { Book, Source } from "../journal/snapshot";
+import type { ReadingSessionsData } from "@/hooks/use-reading-sessions-query";
+import type { journalRecords } from "@/data/journal";
+import type { HistoricalTime } from "@/lib/reading-session-stats";
+
+export type JournalStatsProps = {
+  records: Awaited<ReturnType<typeof journalRecords>>;
+  works: Book[];
+  source?: Source;
+  filtered: boolean;
+};
+
+// Totals can describe a whole book. Only place them in a month or year
+// shared by all its observed dates. An empty period means all-time only.
+function periodFor(days: string[]) {
+  if (!days.length) return "";
+  const first = days[0];
+  for (const digits of [7, 4]) {
+    const key = first.slice(0, digits);
+    if (days.every((day) => day.startsWith(key))) return key;
+  }
+  return "";
+}
+
+export function journalStatsInput({ works, records, source, filtered }: JournalStatsProps) {
+  const byId = new Map(works.map((book) => [book.readerId ?? book.id, book]));
+  const includes = (name: Source) => !source || source === name;
+  const visible = (row: { bookId: string }) => !filtered || byId.has(row.bookId);
+  const native: ReadingSessionsData = {
+    books: records.books,
+    sessions: includes("Reader") ? records.sessions.filter(visible) : [],
+    finishes: includes("Reader")
+      ? records.states.filter((s) => s.status === "finished" && visible(s))
+      : [],
+  };
+  const times: HistoricalTime[] = [];
+  const days = new Set<string>();
+  const undatedFinishes = new Set<string>();
+
+  for (const [bookId, b] of byId) {
+    // Keep the Reader ID on matching editions so the same finish counts
+    // once, while a later reread can still appear in its own year.
+    if (includes("Goodreads") && b.shelf === "read") {
+      if (!b.goodreadsDate) undatedFinishes.add(bookId);
+      else
+        native.finishes.push({
+          bookId,
+          source: "Goodreads",
+          timestamp: new Date(b.goodreadsDate + "T00:00").getTime(),
+        });
+    }
+    if (includes("Libby")) {
+      for (const date of b.days.Libby) days.add(date);
+      for (const total of b.libbyTimes) {
+        times.push({ bookId, source: "Libby", ms: total.ms, period: periodFor(total.days) });
+      }
+    }
+    if (includes("Kindle")) {
+      for (const date of b.days.Kindle) days.add(date);
+      let remaining = b.time.Kindle;
+      for (const e of b.events) {
+        if (e.source !== "Kindle" || !e.activeMs) continue;
+        times.push({ bookId, source: "Kindle", ms: e.activeMs, period: e.date });
+        remaining -= e.activeMs;
+      }
+      if (remaining > 0) {
+        // Last positions can rule out a period, but aren't evidence of a reading day.
+        const positions =
+          b.kindle?.timers?.flatMap((t) => (t.lastPositionDate ? [t.lastPositionDate] : [])) ?? [];
+        const period = b.days.Kindle.length ? periodFor([...b.days.Kindle, ...positions]) : "";
+        times.push({ bookId, source: "Kindle", ms: remaining, period });
+      }
+    }
+  }
+  return { native, byId, history: { times, days, undatedFinishes } };
+}

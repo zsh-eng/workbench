@@ -21,15 +21,16 @@ export function Spread({ entries, open }: { entries: Entry[]; open: (b: Book) =>
           const picked = i === index;
           const shift =
             index < 0 || reduced ? 0 : Math.sign(i - index) * 2.6 - (index - middle) * 0.8;
+          const x = (i - middle) * step + shift + "cqw";
           return (
             <motion.button
               key={book.id}
               aria-label={"View " + book.title}
               style={{ width: width + "%", zIndex: i }}
-              initial={reduced ? false : { opacity: 0, y: 14 }}
+              initial={reduced ? false : { opacity: 0, x, y: 14 }}
               animate={{
                 opacity: 1,
-                left: 50 + (i - middle) * step + shift + "%",
+                x,
                 y: Math.abs(t) ** 2 * 9 - (picked && !reduced ? 8 : 0),
                 rotate: t * 7,
                 scale: picked && !reduced ? 1.04 : 1,

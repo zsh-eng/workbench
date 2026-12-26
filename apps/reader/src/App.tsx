@@ -10,7 +10,6 @@ import { PageLoadBoundary } from "@/components/PageLoadBoundary";
 import { Highlights } from "@/features/highlights/Highlights";
 import { Library } from "@/features/library/Library";
 import { loadReader } from "@/features/reader/load-reader";
-import { ReadingSessions } from "@/features/reading-sessions/ReadingSessions";
 import { BackgroundActivityHost } from "@/features/background-activity/BackgroundActivityHost";
 import { InstallOfferHost } from "@/features/install/InstallOfferHost";
 import { hostsInstallOffer } from "@/features/install/install-offer";
@@ -181,7 +180,7 @@ function App({ children }: { children?: ReactNode }) {
                           </DebugPage>
                         }
                       />
-                      <Route path="/reading-sessions" element={<ReadingSessions />} />
+                      <Route path="/reading-sessions" element={<JournalPage />} />
                       <Route
                         path="/reader-traces"
                         element={

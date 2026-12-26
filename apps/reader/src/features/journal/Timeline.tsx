@@ -1,5 +1,5 @@
-import { ChevronDown } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Calendar } from "./Calendar";
 import { Reviews } from "./Reviews";
 import { Icons, Rating, monthName } from "./Parts";
@@ -11,12 +11,28 @@ const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short" });
 
 // The month follows the first visible section. Freeze the jackets while
 // flinging, so intermediate months never queue a succession of animations.
-function useMonth(months: Month[]) {
+function useMonth(months: Month[], phone: boolean) {
   const list = useRef<HTMLDivElement>(null);
-  const [index, setIndex] = useState(0);
+  const [key, setKey] = useState<string>();
+  const index = Math.max(
+    0,
+    months.findIndex((month) => month.key === key),
+  );
+  // Only restore an explicit desktop choice when crossing the breakpoint.
+  // Loading covers and importing history must never move a phone's scroll position.
+  const restore = useEffectEvent((node: HTMLDivElement) => {
+    if (index > 0)
+      node.scrollTop =
+        node.children[index]?.querySelector<HTMLButtonElement>(".jr-row")?.offsetTop ?? 0;
+  });
   useLayoutEffect(() => {
     const node = list.current;
-    if (!node) return;
+    if (!phone || !node) return;
+    restore(node);
+  }, [phone]);
+  useLayoutEffect(() => {
+    const node = list.current;
+    if (!phone || !node) return;
     const starts = Array.from(node.children, (child) =>
       child.querySelector<HTMLButtonElement>(".jr-row")!,
     );
@@ -24,7 +40,7 @@ function useMonth(months: Month[]) {
       tick = performance.now(),
       timer = 0;
     function update() {
-      if (!node) return;
+      if (!node?.clientHeight) return;
       delete node.dataset.fast;
       const at = node.scrollTop + 8;
       let low = 0,
@@ -34,7 +50,7 @@ function useMonth(months: Month[]) {
         if (starts[mid].offsetTop <= at) low = mid;
         else high = mid;
       }
-      setIndex(low);
+      setKey(low ? months[low]?.key : undefined);
     }
     function scroll() {
       if (!node) return;
@@ -56,15 +72,15 @@ function useMonth(months: Month[]) {
       node.removeEventListener("scroll", scroll);
       window.clearTimeout(timer);
     };
-  }, [months]);
+  }, [months, phone]);
   function jump(i: number) {
     const node = list.current;
     const section = node?.children[i] as HTMLElement | undefined;
-    if (node && section) {
+    if (phone && node && section) {
       node.scrollTop =
         section.querySelector<HTMLButtonElement>(".jr-row")?.offsetTop ?? section.offsetTop;
-      setIndex(i);
     }
+    setKey(months[i].key);
   }
   return { list, index, jump };
 }
@@ -75,9 +91,20 @@ type Props = {
   manage: () => void;
   source?: Source;
   searching: boolean;
+  phone: boolean;
+  resetBook: () => void;
   suggest: (id?: string) => void;
 };
-export function Timeline({ books, open, manage, source, searching, suggest }: Props) {
+export function Timeline({
+  books,
+  open,
+  manage,
+  source,
+  searching,
+  suggest,
+  phone,
+  resetBook,
+}: Props) {
   const months = useMemo(() => monthsFor(books), [books]);
   const reviews = useMemo(
     () =>
@@ -86,7 +113,7 @@ export function Timeline({ books, open, manage, source, searching, suggest }: Pr
         .sort((a, b) => b.goodreadsDate.localeCompare(a.goodreadsDate)),
     [books],
   );
-  const { list, index, jump } = useMonth(months);
+  const { list, index, jump } = useMonth(months, phone);
   const current = months[index] ?? months[0];
   const [pane, show] = useState<"calendar" | "reviews">();
   const calendarOpen = pane === "calendar" && !!current;
@@ -96,6 +123,42 @@ export function Timeline({ books, open, manage, source, searching, suggest }: Pr
     if (!calendarOpen && !reviewsOpen) suggest(first);
   }, [first, suggest, calendarOpen, reviewsOpen]);
   const trigger = useRef<HTMLButtonElement | null>(null);
+  function changeMonth(i: number) {
+    if (!months[i]) return;
+    if (!phone) {
+      resetBook();
+      window.scrollTo(0, 0);
+    }
+    jump(i);
+  }
+  const navigateMonth = useEffectEvent((event: KeyboardEvent) => {
+    if (
+      event.defaultPrevented ||
+      event.metaKey ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.isComposing
+    )
+      return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if (
+      document.querySelector('[role="dialog"],[role="menu"],.jr-detail .jr-pane') ||
+      (event.target instanceof Element &&
+        event.target.closest(
+          'input,textarea,select,[contenteditable],[role="slider"],[role="listbox"]',
+        ))
+    )
+      return;
+    event.preventDefault();
+    changeMonth(index + (event.key === "ArrowLeft" ? 1 : -1));
+  });
+  useEffect(() => {
+    if (phone || calendarOpen || reviewsOpen || !current) return;
+    const handle = (e: KeyboardEvent) => navigateMonth(e);
+    document.addEventListener("keydown", handle);
+    return () => document.removeEventListener("keydown", handle);
+  }, [phone, calendarOpen, reviewsOpen, current]);
   function close() {
     show(undefined);
     requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
@@ -108,6 +171,7 @@ export function Timeline({ books, open, manage, source, searching, suggest }: Pr
             <button
               onClick={(e) => {
                 trigger.current = e.currentTarget;
+                if (!phone) window.scrollTo(0, 0);
                 show("calendar");
               }}
               aria-label={"Calendar, " + monthName(current.key)}
@@ -120,18 +184,41 @@ export function Timeline({ books, open, manage, source, searching, suggest }: Pr
               className="jr-reviews-link"
               onClick={(e) => {
                 trigger.current = e.currentTarget;
+                if (!phone) window.scrollTo(0, 0);
                 show("reviews");
               }}
             >
               Reviews
             </button>
           )}
+          {!phone && current && (
+            <div role="group" aria-label="Browse months" className="jr-month-steps">
+              <button
+                aria-label="Previous active month"
+                aria-keyshortcuts="ArrowLeft"
+                title="Previous active month (←)"
+                disabled={index === months.length - 1}
+                onClick={() => changeMonth(index + 1)}
+              >
+                <ChevronLeft size={18} />
+              </button>
+              <button
+                aria-label="Next active month"
+                aria-keyshortcuts="ArrowRight"
+                title="Next active month (→)"
+                disabled={!index}
+                onClick={() => changeMonth(index - 1)}
+              >
+                <ChevronRight size={18} />
+              </button>
+            </div>
+          )}
         </div>
         {current ? (
           <>
             <Spread entries={current.entries} open={open} />
             <div className="jr-stream" ref={list}>
-              {months.map(({ key, entries }, i) => (
+              {(phone ? months : [current]).map(({ key, entries }, i) => (
                 <section key={key} aria-label={monthName(key)}>
                   {i > 0 && <h3>{monthName(key)}</h3>}
                   {entries.map(({ book, when, excerpt, label, icons }) => (
@@ -186,7 +273,7 @@ export function Timeline({ books, open, manage, source, searching, suggest }: Pr
           open={open}
           close={close}
           jump={(i) => {
-            jump(i);
+            changeMonth(i);
             close();
           }}
         />

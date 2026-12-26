@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import {
   createContext,
   useCallback,
@@ -19,6 +19,7 @@ function getRouteTransitionKey(pathname: string): string {
   // A book change is navigation within the Reader, not a new product screen.
   if (pathname.startsWith("/reader/")) return "/reader";
   if (pathname === "/sessions") return "/devices";
+  if (/^\/(journal|reading-sessions)\/?$/.test(pathname)) return "/journal";
   return pathname;
 }
 
@@ -39,7 +40,7 @@ export function useAppShellReady(ready: boolean): void {
 export function AppShell() {
   const location = useLocation();
   const outlet = useOutlet();
-  const prefersReducedMotion = useReducedMotion();
+
   const isReaderRoute = location.pathname.startsWith("/reader/");
   const routeTransitionKey = getRouteTransitionKey(location.pathname);
   const [libraryReady, setLibraryReady] = useState(location.pathname !== "/");
@@ -159,35 +160,37 @@ export function AppShell() {
         >
           <div className="grid min-h-0 flex-1">
             <AnimatePresence initial={false} mode="sync">
-              <motion.div
-                key={routeTransitionKey}
-                className="col-start-1 row-start-1 min-h-0 min-w-0"
-                initial={{ opacity: 0 }}
-                animate={{
-                  opacity: routeContentReady ? 1 : 0,
-                  transition: {
-                    duration: prefersReducedMotion
-                      ? REDUCED_ROUTE_CROSSFADE_DURATION_SECONDS
-                      : ROUTE_CROSSFADE_DURATION_SECONDS,
-                    ease: ROUTE_EASE_IN_OUT,
-                  },
-                }}
-                exit={{
-                  opacity: 0,
-                  transition: {
-                    duration: prefersReducedMotion
-                      ? REDUCED_ROUTE_CROSSFADE_DURATION_SECONDS
-                      : ROUTE_CROSSFADE_DURATION_SECONDS,
-                    ease: ROUTE_EASE_IN_OUT,
-                  },
-                }}
-              >
+              <RouteScreen key={routeTransitionKey} ready={routeContentReady}>
                 {outlet}
-              </motion.div>
+              </RouteScreen>
             </AnimatePresence>
           </div>
         </main>
       </div>
     </AppShellReadinessContext.Provider>
+  );
+}
+
+// The outgoing screen can still be visible during the fade, but its
+// controls should no longer receive clicks, focus or screen-reader input.
+function RouteScreen({ ready, children }: { ready: boolean; children: React.ReactNode }) {
+  const present = useIsPresent();
+  const reduced = useReducedMotion();
+  return (
+    <motion.div
+      inert={!present}
+      className="col-start-1 row-start-1 min-h-0 min-w-0"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: ready ? 1 : 0 }}
+      exit={{ opacity: 0 }}
+      transition={{
+        duration: reduced
+          ? REDUCED_ROUTE_CROSSFADE_DURATION_SECONDS
+          : ROUTE_CROSSFADE_DURATION_SECONDS,
+        ease: ROUTE_EASE_IN_OUT,
+      }}
+    >
+      {children}
+    </motion.div>
   );
 }

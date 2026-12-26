@@ -172,10 +172,12 @@ export function Detail({
   book,
   close,
   selected,
+  paged,
 }: {
   book: Book;
   close: () => void;
   selected: boolean;
+  paged: boolean;
 }) {
   const lightbox = useImageLightbox();
   const [day, setDay] = useState<string | null>();
@@ -186,13 +188,21 @@ export function Detail({
     if (selected && window.matchMedia("(max-width:767px)").matches)
       aside.current?.focus({ preventScroll: true });
   }, [selected]);
+  const returnTop = useRef(0);
   function show(date: string | null) {
+    if (paged) {
+      returnTop.current = window.scrollY;
+      window.scrollTo(0, 0);
+    }
     if (document.activeElement instanceof HTMLElement) trigger.current = document.activeElement;
     setDay(date);
   }
   function back() {
     setDay(undefined);
-    requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      if (paged) window.scrollTo(0, returnTop.current);
+      trigger.current?.focus({ preventScroll: true });
+    });
   }
   return (
     <aside

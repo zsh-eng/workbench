@@ -33,6 +33,7 @@ export interface ReadingSessionAnalyticsRecord {
 }
 
 export interface BookFinish {
+  source?: "Goodreads";
   bookId: string;
   timestamp: number;
 }
@@ -67,9 +68,20 @@ export interface RecentReadingSession {
   activeMs: number;
 }
 
+export interface HistoricalTime {
+  bookId: string;
+  source: "Libby" | "Kindle";
+  ms: number;
+  /** YYYY-MM-DD for an observed day, YYYY-MM or YYYY for an estimate, empty for undated. */
+  period: string;
+}
 export interface ReadingSessionsOverview {
   /** Start of recorded history, independent of the selected period. */
   firstRecordedAt: number | null;
+  imported: HistoricalTime[];
+  unchartedMs: number;
+  finishedIds: string[];
+  goodreadsCount: number;
   totalActiveMs: number;
   sessionCount: number;
   finishedBookCount: number;
@@ -206,12 +218,14 @@ export function buildReadingSessionsOverview({
   sessions,
   books,
   finishes,
+  history,
   range,
   now = Date.now(),
 }: {
   sessions: readonly ReadingSessionAnalyticsRecord[];
   books: readonly ReadingSessionBookRecord[];
   finishes: readonly BookFinish[];
+  history?: { times: HistoricalTime[]; days: Set<string>; undatedFinishes: Set<string> };
   range: ReadingSessionRange;
   now?: number;
 }): ReadingSessionsOverview {
@@ -221,15 +235,22 @@ export function buildReadingSessionsOverview({
   for (const { timestamp } of finishes) {
     if (timestamp <= now) earliest = Math.min(earliest, timestamp);
   }
+  for (const date of history?.days ?? []) {
+    const at = new Date(date + "T00:00").getTime();
+    if (at <= now) earliest = Math.min(earliest, at);
+  }
   const firstRecordedAt = Number.isFinite(earliest) ? earliest : null;
   const dateRange = getDateRange(range, new Date(now), firstRecordedAt);
   const from = dateRange.start.getTime();
   const to = Math.min(dateRange.end.getTime(), now);
   // A reread can have a finish in a different year. Use the dated events,
   // not today's shelf, and count each title only once per period.
-  const finishedBooks = new Set<string>();
-  for (const { bookId, timestamp } of finishes) {
-    if (timestamp >= from && timestamp <= to) finishedBooks.add(bookId);
+  const goodreads = new Set(range.kind === "all" ? history?.undatedFinishes : undefined);
+  const finishedBooks = new Set(goodreads);
+  for (const { bookId, timestamp, source } of finishes) {
+    if (timestamp < from || timestamp > to) continue;
+    finishedBooks.add(bookId);
+    if (source === "Goodreads") goodreads.add(bookId);
   }
   const booksById = new Map(books.map((book) => [book.id, book]));
   const bucketDefinitions = getBucketDefinitions(range, dateRange.start, dateRange.end);
@@ -239,36 +260,92 @@ export function buildReadingSessionsOverview({
     to,
     bucket: (startedAt) => getBucketKey(new Date(startedAt), granularity),
   });
-  const totalActiveMs = summary.activeMs;
-  const sessionCount = summary.sessions.length;
+  const firstDay = localDay(from),
+    lastDay = localDay(to);
+  const days = new Set(summary.sessions.map((s) => localDay(s.startedAt)));
+  for (const day of history?.days ?? []) if (day >= firstDay && day <= lastDay) days.add(day);
 
+  const bookTimes = new Map<string, ReadingBookSummary>();
+  function timeFor(bookId: string) {
+    let row = bookTimes.get(bookId);
+    if (!row) {
+      const book = booksById.get(bookId);
+      row = {
+        bookId,
+        title: book?.title ?? "Unavailable book",
+        author: book?.author ?? "",
+        activeMs: 0,
+        sessionCount: 0,
+        lastReadAt: 0,
+      };
+      bookTimes.set(bookId, row);
+    }
+    return row;
+  }
+  for (const total of summary.subjects) {
+    const row = timeFor(total.subject.id);
+    row.activeMs = total.activeMs;
+    row.sessionCount = total.sessions;
+    row.lastReadAt = total.lastStartedAt;
+  }
+  const timeBuckets = bucketDefinitions.map((bucket) => {
+    const key = getBucketKey(bucket.date, bucket.granularity);
+    return {
+      key,
+      label: bucket.label,
+      shortLabel: bucket.shortLabel,
+      activeMs: summary.buckets.get(key) ?? 0,
+    };
+  });
+  const buckets = new Map(timeBuckets.map((b) => [b.key, b]));
+  const precision = timeBuckets[0]?.key.length ?? 10;
+  let totalActiveMs = summary.activeMs,
+    unchartedMs = 0;
+  const imported: HistoricalTime[] = [];
+  for (const credit of history?.times ?? []) {
+    const { period, ms } = credit;
+    // Never turn a book timer into a visit. A calendar year can include
+    // year-only evidence that cannot be assigned to its monthly bars.
+    if (range.kind !== "all") {
+      if (
+        !period ||
+        period < firstDay.slice(0, period.length) ||
+        period > lastDay.slice(0, period.length)
+      )
+        continue;
+      if (
+        range.kind === "rolling" &&
+        (period.length < precision ||
+          (period.length === 7 && period === firstDay.slice(0, 7) && !firstDay.endsWith("-01")))
+      )
+        continue;
+      if (range.kind === "calendar-month" && period.length < 7) continue;
+    }
+    if (period > lastDay) continue;
+    imported.push(credit);
+    totalActiveMs += ms;
+    timeFor(credit.bookId).activeMs += ms;
+    const bucket = buckets.get(period.slice(0, precision));
+    if (bucket) bucket.activeMs += ms;
+    else unchartedMs += ms;
+  }
+  const sessionCount = summary.sessions.length;
+  const finishedIds = [...finishedBooks];
   return {
     firstRecordedAt,
     totalActiveMs,
     sessionCount,
+    imported,
+    unchartedMs,
+    finishedIds,
+    goodreadsCount: goodreads.size,
     finishedBookCount: finishedBooks.size,
-    activeDays: summary.days,
-    averageSessionMs: sessionCount === 0 ? 0 : totalActiveMs / sessionCount,
-    timeBuckets: bucketDefinitions.map((bucket) => {
-      const key = getBucketKey(bucket.date, bucket.granularity);
-      return {
-        key,
-        label: bucket.label,
-        shortLabel: bucket.shortLabel,
-        activeMs: summary.buckets.get(key) ?? 0,
-      };
-    }),
-    bookSummaries: summary.subjects.map((total) => {
-      const book = booksById.get(total.subject.id);
-      return {
-        bookId: total.subject.id,
-        title: book?.title ?? "Unavailable book",
-        author: book?.author ?? "",
-        activeMs: total.activeMs,
-        sessionCount: total.sessions,
-        lastReadAt: total.lastStartedAt,
-      };
-    }),
+    activeDays: days.size,
+    averageSessionMs: sessionCount === 0 ? 0 : summary.activeMs / sessionCount,
+    timeBuckets,
+    bookSummaries: [...bookTimes.values()].sort(
+      (a, b) => b.activeMs - a.activeMs || b.lastReadAt - a.lastReadAt,
+    ),
     recentSessions: summary.sessions.slice(0, 14).map((session) => ({
       id: session.id,
       bookId: session.bookId,

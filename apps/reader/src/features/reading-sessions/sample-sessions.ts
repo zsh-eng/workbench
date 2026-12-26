@@ -1,8 +1,5 @@
 import type { SAMPLE_LIBRARY } from "@/features/design/sample-library";
-import {
-  useReadingSessionsQuery,
-  type ReadingSessionsData,
-} from "@/hooks/use-reading-sessions-query";
+import { type ReadingSessionsData } from "@/hooks/use-reading-sessions-query";
 import type { ReadingSession } from "@/lib/db";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
@@ -114,8 +111,7 @@ export function buildSample(
  * server. The sample books load only then, so they stay out of the code
  * that every visit loads.
  */
-export function useSessionsSource() {
-  const query = useReadingSessionsQuery();
+export function useSessionsSource(native: ReadingSessionsData) {
   const [showSample] = useState(() => new URLSearchParams(window.location.search).has("sample"));
   const sample = useQuery({
     queryKey: ["readingSessionsSample"],
@@ -126,13 +122,10 @@ export function useSessionsSource() {
     enabled: showSample,
     staleTime: Infinity,
   });
-  const source = showSample ? sample : query;
   return {
-    data: showSample ? sample.data?.data : query.data,
-    dataUpdatedAt: source.dataUpdatedAt,
-    isLoading: source.isLoading,
-    error: source.error,
-    /** Covers for the sample books, which have no files to read covers from. */
+    data: showSample ? sample.data?.data : native,
+    sample: showSample,
+    error: sample.error,
     sampleCoverUrls: sample.data?.coverUrls ?? null,
   };
 }

@@ -1,7 +1,9 @@
+import { ReadingSessions } from "../reading-sessions/ReadingSessions";
+import type { journalRecords } from "@/data/journal";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { ChevronDown } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { JournalViews } from "./JournalViews";
 import { Cover, Icons, Rating } from "./Parts";
 import { Detail } from "./Detail";
@@ -25,7 +27,7 @@ function Shelf({
   const statuses = [...new Set(books.map((b) => b.status))];
   const rows = books.filter((b) => !shelf || b.status === shelf || "gr:" + b.shelf === shelf);
   const first = rows[0]?.id;
-  useEffect(() => suggest(first), [first, suggest]);
+  useLayoutEffect(() => suggest(first), [first, suggest]);
   return (
     <div className="jr-list">
       <label className="jr-filter">
@@ -94,18 +96,24 @@ function Shelf({
 export function Journal({
   books,
   text,
+  records,
+  ready,
   manage,
 }: {
   books: Book[];
   text: string;
+  records: Awaited<ReturnType<typeof journalRecords>> | undefined;
+  ready: boolean;
   manage: () => void;
 }) {
   const [params] = useSearchParams();
-  const tab = params.get("view") === "books" ? "Books" : "Timeline";
+  const location = useLocation();
+  const statistics = location.pathname.replace(/\/$/, "") === "/reading-sessions";
+  const tab = statistics ? "Statistics" : params.get("view") === "books" ? "Books" : "Timeline";
   const [filter, setFilter] = useState("");
   const phone = useIsMobile();
   const [suggestion, suggest] = useState<string>();
-  const [chosen, choose] = useState<string>();
+  const [chosen, choose] = useState<{ id: string; context: string }>();
   const master = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const available = sources.filter(
@@ -131,11 +139,34 @@ export function Journal({
     () => (source && tab === "Timeline" ? matches.map((b) => timelineFor(b, source)) : matches),
     [matches, source, tab],
   );
-  const selection = matches.find((b) => b.id === chosen);
+  const context = location.key + ":" + query;
+  const selection =
+    chosen?.context === context ? matches.find((b) => b.id === chosen.id) : undefined;
+  const hasSelection = !!selection;
   const preview = selection ?? (!phone ? matches.find((b) => b.id === suggestion) : undefined);
+  const paged = !phone && tab === "Timeline";
+  const layout = useRef<HTMLDivElement>(null);
+  // A tall column scrolls until its last row reaches the viewport bottom.
+  // A shorter column stays at the top while the other side continues.
+  useLayoutEffect(() => {
+    if (!paged || !layout.current) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries)
+        (entry.target as HTMLElement).style.setProperty(
+          "--column-height",
+          entry.borderBoxSize[0].blockSize + "px",
+        );
+    });
+    for (const column of layout.current.children) observer.observe(column);
+    return () => observer.disconnect();
+  }, [paged, preview?.id, hasSelection]);
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [tab, query, filter]);
   function open(book: Book) {
+    if (paged) window.scrollTo(0, 0);
     if (document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
-    choose(book.id);
+    choose({ id: book.id, context });
   }
   function close() {
     choose(undefined);
@@ -145,56 +176,76 @@ export function Journal({
       }),
     );
   }
+  const controls = (
+    <div className="jr-controls">
+      <JournalViews current={tab} />
+      <label className="jr-source" title="Journal sources">
+        <Icons list={source ? [source] : available} />
+        <ChevronDown size={13} />
+        <select
+          aria-label="Sources"
+          value={source ?? (group ? "shared" : "All sources")}
+          onChange={(e) => {
+            if (e.target.value === "manage") return manage();
+            setFilter(e.target.value);
+            choose(undefined);
+          }}
+        >
+          <option value="All sources">All sources</option>
+          {available.map((s) => (
+            <option key={s}>{s}</option>
+          ))}
+          {shared && <option value="shared">Three or more sources</option>}
+          <option value="manage">Manage history…</option>
+        </select>
+      </label>
+    </div>
+  );
   return (
-    <div className="jr" data-open={!!selection}>
-      <div className="jr-layout">
-        <div className="jr-master" ref={master} tabIndex={-1}>
-          <div className="jr-controls">
-            <JournalViews current={tab} />
-            <label className="jr-source" title="Journal sources">
-              <Icons list={source ? [source] : available} />
-              <ChevronDown size={13} />
-              <select
-                aria-label="Sources"
-                value={source ?? (group ? "shared" : "All sources")}
-                onChange={(e) => {
-                  if (e.target.value === "manage") return manage();
-                  setFilter(e.target.value);
-                  choose(undefined);
-                }}
-              >
-                <option value="All sources">All sources</option>
-                {available.map((s) => (
-                  <option key={s}>{s}</option>
-                ))}
-                {shared && <option value="shared">Three or more sources</option>}
-                <option value="manage">Manage history…</option>
-              </select>
-            </label>
+    <>
+      <div
+        className={statistics ? "jr jr-statistics" : "jr"}
+        data-open={!!selection}
+        data-paged={paged}
+      >
+        <div className="jr-layout" ref={layout}>
+          <div className="jr-master" ref={master} tabIndex={-1}>
+            {controls}
+            {!ready || statistics ? null : tab === "Books" ? (
+              <Shelf key={filter + query} books={matches} open={open} suggest={suggest} />
+            ) : (
+              <Timeline
+                key={filter + query}
+                books={timeline}
+                phone={phone}
+                resetBook={() => choose(undefined)}
+                suggest={suggest}
+                open={open}
+                manage={manage}
+                source={source}
+                searching={!!query || group}
+              />
+            )}
           </div>
-          {tab === "Books" ? (
-            <Shelf key={filter + query} books={matches} open={open} suggest={suggest} />
-          ) : (
-            <Timeline
-              key={filter + query}
-              books={timeline}
-              suggest={suggest}
-              open={open}
-              manage={manage}
-              source={source}
-              searching={!!query || group}
+          {!statistics && preview && (
+            <Detail
+              key={preview.id + String(!!selection)}
+              book={preview}
+              close={close}
+              selected={!!selection}
+              paged={paged}
             />
           )}
         </div>
-        {preview && (
-          <Detail
-            key={preview.id + String(!!selection)}
-            book={preview}
-            close={close}
-            selected={!!selection}
-          />
-        )}
       </div>
-    </div>
+      {statistics && ready && records && (
+        <ReadingSessions
+          records={records}
+          works={matches}
+          source={source}
+          filtered={!!(query || group)}
+        />
+      )}
+    </>
   );
 }

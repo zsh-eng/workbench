@@ -2,57 +2,49 @@ import {
   DEFAULT_READING_SESSION_RANGE,
   type ReadingSessionRange,
 } from "@/lib/reading-session-stats";
-import { format, subMonths } from "date-fns";
+import { differenceInCalendarMonths, subMonths } from "date-fns";
 
 export type ReadingSessionScale = "week" | "month" | "year" | "all";
 
-export interface RangeOption {
-  label: string;
-  range: ReadingSessionRange;
-}
-
-export function getRangeKey(range: ReadingSessionRange): string {
-  if (range.kind === "rolling") return `rolling-${range.days}`;
-  if (range.kind === "calendar-month") {
-    return `month-${range.year}-${range.month}`;
-  }
-  if (range.kind === "calendar-year") return `year-${range.year}`;
-  return "all";
-}
-
-export function getMonthOptions(now: Date): RangeOption[] {
-  const calendarMonths = Array.from({ length: 12 }, (_, index) => {
-    const date = subMonths(now, index);
-    return {
-      label: format(date, "MMM"),
-      range: {
-        kind: "calendar-month",
-        year: date.getFullYear(),
-        month: date.getMonth(),
-      } satisfies ReadingSessionRange,
+// Offset 0 is the rolling range, 1 the current calendar period. Compute
+// only the two neighbours, even for a library spanning many years.
+export function adjacentPeriods(
+  range: ReadingSessionRange,
+  now: Date,
+  earliest: number | null,
+): { earlier?: ReadingSessionRange; later?: ReadingSessionRange } {
+  const first = new Date(earliest ?? now);
+  const year = now.getFullYear();
+  if (range.kind === "calendar-month" || (range.kind === "rolling" && range.days === 30)) {
+    const offset =
+      range.kind === "rolling" ? 0 : (year - range.year) * 12 + now.getMonth() - range.month + 1;
+    const month = (index: number): ReadingSessionRange => {
+      if (!index) return DEFAULT_READING_SESSION_RANGE;
+      const date = subMonths(now, index - 1);
+      return { kind: "calendar-month", year: date.getFullYear(), month: date.getMonth() };
     };
-  });
-
-  return [{ label: "Last 30 days", range: DEFAULT_READING_SESSION_RANGE }, ...calendarMonths];
-}
-
-export function getYearOptions(firstRecordedAt: number | null, now: Date): RangeOption[] {
-  const currentYear = now.getFullYear();
-  const earliestRecordedYear = new Date(firstRecordedAt ?? now).getFullYear();
-  const oldestVisibleYear = Math.min(currentYear - 1, earliestRecordedYear);
-  const calendarYears = Array.from(
-    { length: currentYear - oldestVisibleYear + 1 },
-    (_, index) => currentYear - index,
-  );
-
-  return [
-    {
-      label: "Last 365 days",
-      range: { kind: "rolling", days: 365 },
-    },
-    ...calendarYears.map((year) => ({
-      label: String(year),
-      range: { kind: "calendar-year", year } as ReadingSessionRange,
-    })),
-  ];
+    return {
+      earlier:
+        offset < Math.max(12, differenceInCalendarMonths(now, first) + 1)
+          ? month(offset + 1)
+          : undefined,
+      later: offset ? month(offset - 1) : undefined,
+    };
+  }
+  if (range.kind === "calendar-year" || (range.kind === "rolling" && range.days === 365)) {
+    const selected = range.kind === "rolling" ? year + 1 : range.year;
+    return {
+      earlier:
+        selected > Math.min(year - 1, first.getFullYear())
+          ? { kind: "calendar-year", year: selected - 1 }
+          : undefined,
+      later:
+        selected > year
+          ? undefined
+          : selected === year
+            ? { kind: "rolling", days: 365 }
+            : { kind: "calendar-year", year: selected + 1 },
+    };
+  }
+  return {};
 }

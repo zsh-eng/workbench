@@ -388,8 +388,11 @@
   .jr-page .jr {
     --gutter: clamp(16px, calc(5vw - 22px), 32px);
   }
-  .jr-layout {
-    max-width: 1128px;
+  /* Align the inset rows to APP_PAGE_FRAME while covers can bleed to
+     the column edges. The shared header has 48px of padding per side. */
+  .jr-page .jr-layout {
+    width: calc(100% - 96px + 2 * var(--gutter));
+    max-width: calc(1064px + 2 * var(--gutter));
   }
 }
 @media (max-width: 767px) {
@@ -409,17 +412,35 @@
     height: 17px;
   }
 }
-.jr-statistics {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  max-width: 468px;
+/* Use the same page frame and control widths for all three views. */
+html:has(nav[aria-label="Places"]),
+html:has(.jr-page) {
+  scrollbar-gutter: stable;
 }
-.jr-statistics .jr-tabs {
-  flex: 1;
+.jr-page:has(.jr-statistics),
+.jr-page:has([data-paged="true"]) {
+  height: auto;
+  min-height: 100dvh;
+}
+.jr-page .jr-statistics {
+  flex: none;
+}
+.jr-statistics .jr-layout {
+  height: auto;
+}
+.jr-controls .jr-source {
+  width: clamp(72px, 22vw, 88px);
+  justify-content: end;
+}
+.jr-controls .jr-tabs {
+  min-width: 0;
+}
+.jr-controls .jr-tabs button {
+  min-width: 0;
+}
+.jr-page .jr-statistics .jr-tabs {
   margin: 0;
 }
-
 /* Reading evidence */
 .jr-lookups {
   display: block;
@@ -744,6 +765,7 @@
   line-height: 1.48;
 }
 .jr-spread {
+  container-type: inline-size;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -1014,5 +1036,82 @@
   from {
     opacity: 0.12;
     translate: 0 4px;
+  }
+}
+
+/* Desktop timeline uses the document scroll. Keep calendar and review
+   browsing bounded to their column while a book is open on the right. */
+.jr-month-steps {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.jr-reviews-link + .jr-month-steps {
+  margin-left: 6px;
+}
+.jr-month-steps button {
+  width: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+  color: var(--muted-foreground);
+}
+.jr-month-steps button:enabled:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.jr[data-paged="true"] .jr-layout {
+  height: auto;
+  grid-template-rows: auto;
+  align-items: start;
+}
+.jr[data-paged="true"] :is(.jr-master, .jr-detail) {
+  position: sticky;
+  top: min(8px, calc(100dvh - var(--column-height, 0px)));
+}
+.jr[data-paged="true"] .jr-monthbar,
+.jr[data-paged="true"] .jr-pane > .jr-back {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--background);
+}
+.jr-page:has([role="search"]) [data-paged="true"] .jr-monthbar {
+  top: 68px;
+}
+.jr[data-paged="true"] :is(.jr-stream, .jr-detail > .jr-list) {
+  overflow: visible;
+  flex: none;
+}
+.jr[data-paged="true"] .jr-stream section:last-child {
+  min-height: 0;
+  padding-bottom: 16px;
+}
+.jr[data-paged="true"] .jr-detail > .jr-list[inert],
+.jr[data-paged="true"] .jr-master:has(.jr-pane) :is(.jr-controls, .jr-timeline) {
+  display: none;
+}
+.jr[data-paged="true"] .jr-pane {
+  position: relative;
+  inset: auto;
+}
+.jr[data-paged="true"] .jr-master > .jr-pane {
+  height: max(480px, calc(100dvh - 110px));
+}
+.jr[data-paged="true"] .jr-pane > .jr-back {
+  width: 100%;
+  justify-content: start;
+}
+@media (min-width: 768px) and (max-width: 930px) {
+  .jr-controls .jr-tabs button {
+    font-size: 13px;
+  }
+  .jr-monthbar > button:first-child {
+    font-size: 22px;
+  }
+  .jr-month-steps button {
+    width: 29px;
+  }
+  .jr-monthbar {
+    gap: 4px;
   }
 }

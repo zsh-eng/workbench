@@ -124,6 +124,7 @@ export async function journalRecords() {
     db.notes.toArray(),
   ]);
   return {
+    readAt: Date.now(),
     books: books.filter(isNotDeleted),
     states: states.filter(isNotDeleted),
     sessions: sessions.filter(isNotDeleted),
