@@ -4,6 +4,7 @@ import { RatingStars } from "@/components/BookRating";
 import { DetentSheet } from "@/components/ui/detent-sheet";
 import { AddBookIcon } from "@/components/AddBookIcon";
 import {
+  APP_CONTENT_TOP,
   APP_HEADER_BUTTON,
   APP_HEADER_GAP,
   APP_HEADER_ICON,
@@ -602,7 +603,7 @@ function LibraryPage({
             <div
               className={cn(
                 "flex items-center justify-between gap-3",
-                showShelf ? "mt-9 md:mt-14" : "mt-5 md:mt-8",
+                showShelf ? "mt-9 md:mt-14" : APP_CONTENT_TOP,
               )}
             >
               <div

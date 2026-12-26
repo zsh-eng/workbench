@@ -5,11 +5,11 @@ import { copyText as writeClipboard } from "@/lib/clipboard";
 import { HIGHLIGHT_COLORS } from "@/lib/highlight-constants";
 import { Miniature } from "@/components/Miniature";
 import { MarkedTwice } from "./MarkedTwice";
-import { icons } from "@/features/journal/icons";
+import { SourcePicker } from "@/features/journal/SourcePicker";
 import { cachedHistory, importedHistory } from "@/data/journal";
 import { matchEditions, playLocation, sourceKey } from "@/features/journal/snapshot";
 
-import { APP_PAGE_FRAME } from "@/components/app-header-styles";
+import { APP_CONTENT_TOP, APP_PAGE_FRAME } from "@/components/app-header-styles";
 import { InkStrokes } from "@/components/InkStrokes";
 import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
 import { Button } from "@/components/ui/button";
@@ -602,56 +602,52 @@ function HighlightPage({
         placeholder={bookId ? "Search this book" : "Words, notes, or a book"}
         count={comparing ? undefined : String(shown.length) + " of " + (source?.length ?? 0)}
         navigation={backButton}
-        actions={
-          hasImport && !bookId ? (
-            <label className="relative flex min-w-10 h-10 cursor-pointer items-center justify-center rounded-full focus-within:ring-2 focus-within:ring-ring">
-              {origins
-                .filter((o) => origin === "All" || comparing || o === origin)
-                .map((o, i) => (
-                  <img
-                    key={o}
-                    alt={o}
-                    src={icons[o]}
-                    className={cn("size-5 rounded-md ring-1 ring-background", i > 0 && "-ml-1.5")}
-                  />
-                ))}
-              <select
-                aria-label="Passage source"
-                className="absolute inset-0 w-full cursor-pointer opacity-0"
-                value={origin}
-                onChange={(e) => {
-                  update({
-                    source: e.target.value === "All" ? null : sourceKey(e.target.value),
-                    kind: null,
-                    colors: null,
-                  });
-                }}
-              >
-                <option value="All">All sources</option>
-                {origins.map((o) => (
-                  <option key={o}>{o}</option>
-                ))}
-                {origins.length > 1 && <option>Marked twice</option>}
-              </select>
-            </label>
-          ) : undefined
-        }
       />
 
       <div className={cn(APP_PAGE_FRAME, "pb-24")}>
+        {!bookId && (hasImport || (!!entries?.length && !terms)) && (
+          <div className={cn("place-column", APP_CONTENT_TOP)}>
+            <div className="place-controls">
+              {!terms && !comparing && !!entries?.length && (
+                <HighlightViews
+                  value={order}
+                  onChange={(next) => {
+                    if (next === order) return;
+                    update({
+                      view: next,
+                      ...(next === "books" ? { kind: null, colors: null } : {}),
+                    });
+                  }}
+                />
+              )}
+              {hasImport && (
+                <SourcePicker sources={origins} selected={origins.find((o) => o === origin)}>
+                  <select
+                    aria-label="Passage source"
+                    value={origin}
+                    onChange={(e) => {
+                      update({
+                        source: e.target.value === "All" ? null : sourceKey(e.target.value),
+                        kind: null,
+                        colors: null,
+                      });
+                    }}
+                  >
+                    <option value="All">All sources</option>
+                    {origins.map((o) => (
+                      <option key={o}>{o}</option>
+                    ))}
+                    {origins.length > 1 && <option>Marked twice</option>}
+                  </select>
+                </SourcePicker>
+              )}
+            </div>
+          </div>
+        )}
         {comparing ? (
           <MarkedTwice entries={all ?? []} terms={terms} />
         ) : (
           <>
-            {!bookId && !!entries?.length && !terms && (
-              <HighlightViews
-                value={order}
-                onChange={(next) => {
-                  if (next === order) return;
-                  update({ view: next, ...(next === "books" ? { kind: null, colors: null } : {}) });
-                }}
-              />
-            )}
             {index && !nothingYet && (
               <ul
                 aria-label="Books with highlights and notes"

@@ -80,7 +80,7 @@
   max-width: 1100px;
   margin: auto;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.09fr);
+  grid-template-columns: var(--place-columns);
 }
 .jr-master {
   display: flex;
@@ -343,30 +343,7 @@
   --gutter: 16px;
 }
 .jr-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   padding: 0 var(--gutter) 6px;
-}
-.jr-controls .jr-tabs {
-  margin: 0;
-  flex: 1;
-}
-.jr .jr-source {
-  gap: 4px;
-  justify-content: center;
-  min-width: 41px;
-  cursor: pointer;
-}
-.jr-source .jr-icons img {
-  width: 20px;
-  height: 20px;
-}
-.jr-source .jr-icons img + img {
-  margin-left: -5px;
-}
-.jr .jr-source svg {
-  color: var(--muted-foreground);
 }
 .jr-meta > .jr-status,
 .jr-read {
@@ -390,7 +367,7 @@
 }
 @media (min-width: 768px) {
   .jr-page .jr {
-    --gutter: clamp(16px, calc(5vw - 22px), 32px);
+    --gutter: var(--place-gutter);
   }
   /* Align the inset rows to APP_PAGE_FRAME while covers can bleed to
      the column edges. The shared header has 48px of padding per side. */
@@ -402,18 +379,6 @@
 @media (max-width: 767px) {
   .jr-page:has(.jr[data-open="true"]) > header {
     display: none;
-  }
-}
-@media (max-width: 360px) {
-  .jr-controls {
-    gap: 5px;
-  }
-  .jr-controls .jr-tabs button {
-    font-size: 12px;
-  }
-  .jr-source .jr-icons img {
-    width: 17px;
-    height: 17px;
   }
 }
 /* Use the same page frame and control widths for all three views. */
@@ -431,19 +396,6 @@ html:has(.jr-page) {
 }
 .jr-statistics .jr-layout {
   height: auto;
-}
-.jr-controls .jr-source {
-  width: clamp(72px, 22vw, 88px);
-  justify-content: end;
-}
-.jr-controls .jr-tabs {
-  min-width: 0;
-}
-.jr-controls .jr-tabs button {
-  min-width: 0;
-}
-.jr-page .jr-statistics .jr-tabs {
-  margin: 0;
 }
 /* Reading evidence */
 .jr-lookups {
@@ -1114,9 +1066,6 @@ html:has(.jr-page) {
   justify-content: start;
 }
 @media (min-width: 768px) and (max-width: 930px) {
-  .jr-controls .jr-tabs button {
-    font-size: 13px;
-  }
   .jr-monthbar > button:first-child {
     font-size: 22px;
   }

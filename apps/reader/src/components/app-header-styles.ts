@@ -1,6 +1,10 @@
-/** Shared measures for the headers of the Library, Highlights and Sessions. */
+/** Shared measures for the headers of the Library, Highlights and Journal. */
+
+/** The space after the header before the first shelf or view switcher. */
+export const APP_CONTENT_TOP = "mt-3 md:mt-4";
 
 /** The width and side space that each page's header and content share. */
+
 export const APP_PAGE_FRAME = "mx-auto w-full max-w-[1160px] px-4 md:px-12";
 
 /** Top space above the header, below the status bar of an installed app. */

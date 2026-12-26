@@ -1,3 +1,4 @@
+import { APP_CONTENT_TOP } from "@/components/app-header-styles";
 import { readerPath } from "@/lib/book-url";
 import { BlurHashCanvas } from "@/components/BlurHashCanvas";
 import { RatingMark } from "@/components/BookRating";
@@ -489,7 +490,7 @@ function BookLink({
 /** The books you are reading, in one row that scrolls sideways. */
 export function ReadingShelf({ count, children }: { count: number; children: ReactNode }) {
   return (
-    <section aria-label="Reading" className="mt-5 md:mt-8">
+    <section aria-label="Reading" className={APP_CONTENT_TOP}>
       <h2 className="text-[12px] text-muted-foreground">
         Reading
         <span className="ml-1.5 font-numeric text-muted-foreground/60 tabular-nums">{count}</span>

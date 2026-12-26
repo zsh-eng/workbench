@@ -1,12 +1,9 @@
 import type { ImportedSource } from "@/features/journal/snapshot";
-import { PrinterMark } from "@/components/PrinterMark";
+import { PlaceViews } from "@/components/PlaceViews";
 import { BookCover, useCoverRequest } from "@/features/library/LibraryBooks";
 import type { Book } from "@/lib/db";
 import type { AnnotationColor } from "@/lib/highlight-constants";
-import { MOTION } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
-import { useId } from "react";
 
 const VIEWS = [
   { value: "books", label: "Books", mark: "book" },
@@ -22,49 +19,7 @@ export function HighlightViews({
   value: View;
   onChange: (view: View) => void;
 }) {
-  const reduced = useReducedMotion();
-  const id = useId();
-  return (
-    <LayoutGroup id={id}>
-      <div
-        role="group"
-        aria-label="Highlights view"
-        className="relative isolate mt-3 flex rounded-[15px] bg-foreground/[0.05] p-1 md:mt-6 md:w-[380px]"
-      >
-        {VIEWS.map(({ value: view, label, mark }) => {
-          const active = view === value;
-          return (
-            <button
-              type="button"
-              aria-pressed={active}
-              key={view}
-              onClick={() => onChange(view)}
-              className={cn(
-                "relative flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring md:text-sm",
-                active
-                  ? "font-medium text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {active && (
-                <motion.span
-                  layoutId="view"
-                  transition={reduced ? { duration: 0 } : MOTION.shape}
-                  className="absolute inset-0 -z-10 rounded-[11px] bg-background shadow-xs ring-1 ring-foreground/5 dark:bg-accent"
-                />
-              )}
-              <PrinterMark
-                mark={mark}
-                selected={active}
-                className="size-[20px] max-[360px]:size-4"
-              />
-              {label}
-            </button>
-          );
-        })}
-      </div>
-    </LayoutGroup>
-  );
+  return <PlaceViews label="Highlights view" choices={VIEWS} value={value} onChange={onChange} />;
 }
 
 type Preview = {

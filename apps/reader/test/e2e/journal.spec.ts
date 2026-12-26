@@ -370,7 +370,7 @@ test.describe("desktop Journal", () => {
     const months = page.locator(".jr-stream section");
     await expect(months).toHaveCount(1);
     await expect(months).toHaveAttribute("aria-label", "September " + year);
-    const tabs = page.locator(".jr-tabs");
+    const tabs = page.getByRole("group", { name: "Journal view" });
     const initial = await tabs.boundingBox();
     const node = await tabs.elementHandle();
     await page.evaluate(() => {
@@ -593,4 +593,57 @@ test("older months and deep highlight rows stay reachable across tab switches", 
   await page.getByRole("button", { name: "View January 2019 in Journal" }).tap();
   await expect(page.getByRole("button", { name: "Calendar, January 2019" })).toBeVisible();
   await expect(page.locator(".jr-row").last()).toBeInViewport();
+});
+
+test("Highlights and Journal keep their titles, views and sources aligned", async ({ page }) => {
+  const visit = (name: string) => page.getByRole("link", { name, exact: true }).tap();
+  await page.goto("/journal");
+  await page.getByLabel("Sources", { exact: true }).selectOption("manage");
+  const books = [
+    {
+      id: "sample",
+      title: "A sample",
+      author: "Writer",
+      cover: null,
+      libby: [],
+      kindle: {
+        days: [],
+        sent: [],
+        marks: [{ date: "2024-12-01", text: "A page", note: "", location: 7 }],
+      },
+    },
+  ];
+  await page.getByLabel("Import history").setInputFiles({
+    name: "sample.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ version: 1, books })),
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const measure = async (place: string, source: string) => {
+    const views = page.getByRole("group", { name: place + " view" });
+    await expect(views).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const titles = page.getByRole("navigation", { name: "Places" });
+    const box = await views.boundingBox();
+    expect(box!.x).toBeCloseTo((await titles.boundingBox())!.x, 0);
+    const buttons = views.getByRole("button");
+    await expect(buttons).toHaveCount(3);
+    expect(
+      await buttons.evaluateAll((items) =>
+        items.every((el) => el.scrollWidth <= el.clientWidth + 1),
+      ),
+    ).toBe(true);
+    return [
+      box,
+      await page.getByLabel(source, { exact: true }).boundingBox(),
+      await titles.boundingBox(),
+    ];
+  };
+  for (const width of [320, 390, 820, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await visit("Highlights");
+    const highlights = await measure("Highlights", "Passage source");
+    await visit("Journal");
+    expect(await measure("Journal", "Sources")).toEqual(highlights);
+  }
 });

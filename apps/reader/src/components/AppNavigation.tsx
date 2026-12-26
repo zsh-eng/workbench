@@ -37,9 +37,19 @@ export function PlaceNav({ current }: { current: AppPlace }) {
               active ? "text-foreground" : "text-muted-foreground/70 hover:text-foreground",
             )}
           >
-            {/* The band is on the word, so the focus ring keeps the link's
-                own corners; its offset clears the band. */}
-            <span className={cn(active && "highlighter-underline")}>{label}</span>
+            <span className="relative isolate inline-block">
+              {label}
+              {active && (
+                <svg
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[96%] left-0 -z-10 h-[0.19em] w-full overflow-visible fill-(--yellow-line)"
+                  viewBox="0 0 100 8"
+                  preserveAspectRatio="none"
+                >
+                  <path d="M1 5C20 -2 40 1 56 3S84 7 98 1Q100 0 99 2C88 10 71 8 55 6S21 2 2 7Q0 7 1 5Z" />
+                </svg>
+              )}
+            </span>
           </Link>
         );
       })}

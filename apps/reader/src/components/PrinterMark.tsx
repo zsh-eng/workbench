@@ -1,6 +1,16 @@
 import type { SVGProps } from "react";
 
-type Mark = "reader" | "pointer" | "book" | "quotes" | "time" | "sun" | "moon" | "half";
+type Mark =
+  | "reader"
+  | "pointer"
+  | "book"
+  | "quotes"
+  | "time"
+  | "sun"
+  | "moon"
+  | "half"
+  | "calendar"
+  | "chart";
 
 /** Roman silhouettes for small controls, engraved details at display sizes.
  * Colour is a second ink, so the outline still works in monochrome. */
@@ -49,6 +59,22 @@ export function PrinterMark({
             d="M45 16C22 26 10 42 10 61C10 77 19 84 30 84C40 84 47 77 47 67C47 58 40 51 31 51C27 51 25 50 26 46C28 36 36 27 47 20Z"
           />
         ))}
+      {mark === "calendar" && (
+        <>
+          <path
+            fillRule="evenodd"
+            d="M8 19H92V90H8ZM15 38V83H85V38ZM26 8H34V19H26ZM66 8H74V19H66Z"
+          />
+          <path d="M25 48H35V58H25ZM45 48H55V58H45ZM65 48H75V58H65ZM25 66H35V76H25ZM45 66H55V76H45Z" />
+          <circle cx="70" cy="71" r="8" fill={accent("green")} />
+        </>
+      )}
+      {mark === "chart" && (
+        <>
+          <path d="M7 81H93V87H7ZM14 48H32V75H14ZM68 34H86V75H68Z" />
+          <path fill={accent("blue")} d="M41 13H59V75H41Z" />
+        </>
+      )}
       {mark === "time" && (
         <>
           <path

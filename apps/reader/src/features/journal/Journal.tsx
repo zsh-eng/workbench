@@ -6,29 +6,14 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { ChevronDown } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { APP_CONTENT_TOP } from "@/components/app-header-styles";
+import { SourcePicker } from "./SourcePicker";
 import { JournalViews } from "./JournalViews";
 import { Cover, Icons, Rating } from "./Parts";
 import { Detail } from "./Detail";
 import { Timeline } from "./Timeline";
-import {
-  readingLabel,
-  sources,
-  sourceKey,
-  shelfName,
-  timelineFor,
-  type Book,
-  type Source,
-} from "./snapshot";
+import { readingLabel, sources, sourceKey, shelfName, timelineFor, type Book } from "./snapshot";
 import "./journal.css";
-
-function SourceIcons({ list }: { list: readonly Source[] }) {
-  return (
-    <>
-      <Icons list={list.slice(0, 3)} />
-      {list.length > 3 && <small>+{list.length - 3}</small>}
-    </>
-  );
-}
 
 function Shelf({
   books,
@@ -136,8 +121,9 @@ export function Journal({
   const [suggestion, suggest] = useState<string>();
   const master = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const available = sources.filter(
-    (s) => s === "Reader" || books.some((b) => b.sources.includes(s)),
+  const available = useMemo(
+    () => sources.filter((s) => s === "Reader" || books.some((b) => b.sources.includes(s))),
+    [books],
   );
   const shared = books.some((b) => b.sources.length >= 3);
   const source = available.find((s) => sourceKey(s) === filter);
@@ -210,37 +196,37 @@ export function Journal({
   }
   const controls = (
     <div className="jr-controls">
-      <JournalViews current={tab} />
-      <label className="jr-source" title="Journal sources">
-        <SourceIcons list={source ? [source] : available} />
-        <ChevronDown size={13} />
-        <select
-          aria-label="Sources"
-          value={source ?? (group ? "shared" : "All sources")}
-          onChange={(e) => {
-            if (e.target.value === "manage") return manage();
-            update({
-              source: e.target.value === "All sources" ? null : sourceKey(e.target.value),
-              book: null,
-              passages: null,
-              show: null,
-              month: null,
-              panel: null,
-              calendar: null,
-              review: null,
-              shelf: null,
-              day: null,
-            });
-          }}
-        >
-          <option value="All sources">All sources</option>
-          {available.map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-          {shared && <option value="shared">Three or more sources</option>}
-          <option value="manage">Manage history…</option>
-        </select>
-      </label>
+      <div className={`place-controls ${APP_CONTENT_TOP}`}>
+        <JournalViews current={tab} />
+        <SourcePicker sources={available} selected={source}>
+          <select
+            aria-label="Sources"
+            value={source ?? (group ? "shared" : "All sources")}
+            onChange={(e) => {
+              if (e.target.value === "manage") return manage();
+              update({
+                source: e.target.value === "All sources" ? null : sourceKey(e.target.value),
+                book: null,
+                passages: null,
+                show: null,
+                month: null,
+                panel: null,
+                calendar: null,
+                review: null,
+                shelf: null,
+                day: null,
+              });
+            }}
+          >
+            <option value="All sources">All sources</option>
+            {available.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+            {shared && <option value="shared">Three or more sources</option>}
+            <option value="manage">Manage history…</option>
+          </select>
+        </SourcePicker>
+      </div>
     </div>
   );
   return (
