@@ -2,9 +2,17 @@ import { bookReadingVisits } from "@/lib/reading-session-stats";
 import type { ImportedHistory, journalRecords } from "@/data/journal";
 import type { ReadingStatus } from "@/types/reading-state";
 
-export const sources = ["Reader", "Libby", "Kindle", "Play Books", "Goodreads"] as const;
+export const sources = [
+  "Reader",
+  "Libby",
+  "Kindle",
+  "Play Books",
+  "Readest",
+  "NLB",
+  "Goodreads",
+] as const;
 export type Source = (typeof sources)[number];
-export type ImportedSource = Exclude<Source, "Goodreads" | "Reader">;
+export type ImportedSource = Exclude<Source, "Goodreads" | "Reader" | "NLB">;
 export const sourceKey = (source: string) => source.toLowerCase().replaceAll(" ", "-");
 export function playLocation(mark: { page?: number; edition?: string }) {
   return [mark.edition, mark.page ? "p. " + mark.page : ""].filter(Boolean).join(" · ");
@@ -50,7 +58,9 @@ export interface Book {
   status: string;
   marks: Mark[];
   libbyTimes: { ms: number; days: string[] }[];
-  time: Record<Exclude<Source, "Goodreads" | "Play Books">, number>;
+  time: Record<"Reader" | "Libby" | "Kindle", number>;
+  context?: string;
+  nlb?: External["nlb"];
   events: Event[];
   kindle?: Pick<NonNullable<External["kindle"]>, "timers" | "lookups">;
   playTitles?: string[];
@@ -109,7 +119,15 @@ function blank(id: string, title: string, author: string): Book {
     finish: "",
     last: "",
     active: [],
-    days: { Reader: [], Libby: [], Kindle: [], "Play Books": [], Goodreads: [] },
+    days: {
+      Reader: [],
+      Libby: [],
+      Kindle: [],
+      "Play Books": [],
+      Readest: [],
+      NLB: [],
+      Goodreads: [],
+    },
     sources: [],
     status: "On shelf",
     marks: [],
@@ -122,6 +140,26 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
   const b = blank("external:" + row.id, row.title, row.author);
   const g = row.goodreads;
   b.cover = row.cover;
+  b.context = row.context;
+  if (row.nlb) {
+    b.sources.push("NLB");
+    b.nlb = row.nlb;
+    for (const loan of row.nlb) {
+      b.events.push({ source: "NLB", date: loan.borrowed, detail: "Borrowed in print", extra: "" });
+      if (loan.returned)
+        b.events.push({ source: "NLB", date: loan.returned, detail: "Returned", extra: "" });
+    }
+  }
+  if (row.readest) {
+    b.sources.push("Readest");
+    for (const m of row.readest.marks)
+      b.marks.push({
+        ...m,
+        source: "Readest",
+        color: "",
+        chapter: [m.chapter, playLocation(m)].filter(Boolean).join(" · "),
+      });
+  }
   if (row.libby.length) {
     b.sources.push("Libby");
     b.libby = row.libby;
@@ -247,7 +285,8 @@ function externalBook(row: External, cutoff?: string, goodreadsThrough?: string)
       });
   }
   if (
-    row.libby.length &&
+    (row.libby.length || row.nlb) &&
+    !row.readest &&
     !row.playBooks?.marks.length &&
     !row.kindle?.marks.length &&
     !row.kindle?.days.length &&
@@ -417,7 +456,10 @@ export function completedReads(book: Book, source?: Source) {
     restarted = false;
   }
   const includeGoodreads = !source || source === "Goodreads";
-  const imported = includeGoodreads ? book.goodreadsReads : 0;
+  const imported = Math.max(
+    includeGoodreads ? book.goodreadsReads : 0,
+    !source && book.recalledFinish ? 1 : 0,
+  );
   if (imported && book.goodreadsDate && !nativeDays.has(book.goodreadsDate)) {
     const finish = book.events.find((e) => e.source === "Goodreads" && e.finish);
     if (finish) dated.push(finish);
@@ -456,16 +498,23 @@ export function readingLabel(book: Book) {
 
 // Scope the chart and dated rows, keeping the original work for book details.
 export function timelineFor(book: Book, source: Source): Book {
+  // Loans have their own timeline. They never establish a reading day.
+  const dates =
+    source === "NLB"
+      ? book.events.filter((e) => e.source === source).map((e) => e.date)
+      : book.days[source];
   const scoped = {
     ...book,
-    active: [...new Set(book.days[source])].sort(),
+    active: [...new Set(dates)].sort(),
     days: {
       Reader: [],
       Kindle: [],
       Libby: [],
       "Play Books": [],
       Goodreads: [],
-      [source]: book.days[source],
+      Readest: [],
+      NLB: [],
+      [source]: dates,
     },
     review: source === "Goodreads" ? book.review : "",
     marks: book.marks.filter((m) => m.source === source),

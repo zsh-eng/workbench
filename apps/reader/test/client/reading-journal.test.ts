@@ -604,3 +604,76 @@ it("adds new finishes after an undated import without backdating its reads", asy
   expect(stats({ kind: "calendar-year", year: 2022 }).rereadCount).toBe(1);
   expect(stats({ kind: "all" }).rereadCount).toBe(2);
 });
+
+it("keeps print loans visible without creating reading days or guessing returns", async () => {
+  const nlb = [{ borrowed: "2020-03-01", returned: "2020-03-15" }, { borrowed: "2021-06-03" }];
+  await replaceHistory(file([{ ...work, libby: [], goodreads: undefined, nlb }]));
+  const [b] = await load();
+  expect(b.status).toBe("Loan only");
+  expect(b.reads).toBe(0);
+  expect(b.active).toEqual([]);
+  expect(monthsFor([b])).toEqual([]);
+  const scope = timelineFor(b, "NLB");
+  expect(scope.active).toEqual(["2020-03-01", "2020-03-15", "2021-06-03"]);
+  expect(monthsFor([scope]).map((m) => m.entries[0].label)).toEqual([
+    "Borrowed in print",
+    "Borrowed in print · Returned",
+  ]);
+  expect(b.events).toHaveLength(3);
+});
+
+it("counts corroborated Readest days once, preserving a separate print loan", async () => {
+  const mark = {
+    date: "2020-03-01",
+    placedAt: 1583064000000,
+    chapter: "First",
+    page: 14,
+    kind: "highlight",
+    text: "Text",
+    note: "Note",
+  };
+  await replaceHistory(
+    file([
+      {
+        ...work,
+        libby: [],
+        goodreads: undefined,
+        readest: { marks: [mark, { ...mark, kind: "bookmark", text: "", note: "" }] },
+        nlb: [{ borrowed: "2020-02-20" }],
+      },
+    ]),
+  );
+  const works = await load();
+  expect(works[0].active).toEqual(["2020-03-01"]);
+  expect(works[0].marks[0].chapter).toBe("First · p. 14");
+  expect(works[0].reads).toBe(0);
+  expect(works[0].status).not.toBe("Loan only");
+  const input = journalStatsInput({
+    works,
+    records: await journalRecords(),
+    filtered: false,
+    source: "Readest",
+  });
+  expect([...input.history.days]).toEqual(["2020-03-01"]);
+  expect(input.history.times).toEqual([]);
+  expect(input.native.finishes).toEqual([]);
+});
+
+it("credits an undated personal finish only in all time and never to Goodreads", async () => {
+  await replaceHistory(file([{ ...work, libby: [], goodreads: undefined, recalledFinish: true }]));
+  const works = await load();
+  expect(works[0].reads).toBe(1);
+  const { native, history } = journalStatsInput({
+    records: await journalRecords(),
+    works,
+    filtered: false,
+  });
+  const stats = (range: ReadingSessionRange) =>
+    buildReadingSessionsOverview({ ...native, history, range });
+  expect(stats({ kind: "all" })).toMatchObject({
+    finishedBookCount: 1,
+    goodreadsCount: 0,
+    activeDays: 0,
+  });
+  expect(stats({ kind: "calendar-year", year: 2021 }).finishedBookCount).toBe(0);
+});

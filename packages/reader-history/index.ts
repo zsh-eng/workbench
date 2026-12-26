@@ -72,6 +72,32 @@ const playBooks = z.object({
   ),
 });
 
+// Preserve creation dates for corroborated Readest annotations. App usage,
+// restored positions and test sessions are deliberately outside this schema.
+const readest = z.object({
+  marks: z
+    .array(
+      z
+        .object({
+          date: day,
+          placedAt: z.number().int().positive().max(8640000000000000),
+          page: z.number().int().positive().optional(),
+          chapter: z.string(),
+          kind: z.enum(["highlight", "bookmark"]),
+          text: z.string(),
+          note: z.string(),
+        })
+        .refine((m) => m.kind === "bookmark" || !!m.text.trim()),
+    )
+    .min(1),
+});
+const printLoan = z
+  .object({
+    borrowed: day,
+    returned: day.optional(),
+  })
+  .refine((l) => !l.returned || l.borrowed <= l.returned);
+
 const work = z
   .object({
     id: z.string().min(1),
@@ -96,8 +122,20 @@ const work = z
     libby: z.array(edition),
     kindle: kindle.optional(),
     playBooks: playBooks.optional(),
+    readest: readest.optional(),
+    nlb: z.array(printLoan).min(1).optional(),
+    context: z.string().trim().min(1).max(120).optional(),
   })
-  .refine((b) => b.goodreads || b.libby.length || b.kindle || b.playBooks || b.recalledFinish);
+  .refine(
+    (b) =>
+      b.goodreads ||
+      b.libby.length ||
+      b.kindle ||
+      b.playBooks ||
+      b.readest ||
+      b.nlb ||
+      b.recalledFinish,
+  );
 
 export const historyFile = z
   .object({

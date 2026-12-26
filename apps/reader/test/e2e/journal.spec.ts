@@ -417,7 +417,7 @@ test("Play Books shows dated pages and keeps bookmarks outside Highlights", asyn
   const sources = page.getByLabel("Sources", { exact: true });
   await sources.selectOption("manage");
   const playBooks = {
-    titles: ["Coast"],
+    titles: ["Private upload title"],
     marks: [
       { kind: "highlight", date: "2021-03-14", text: "Looking out to sea", note: "Salt", page: 6 },
       { kind: "bookmark", date: "2021-03-17", text: "", note: "", page: 21 },
@@ -452,6 +452,21 @@ test("Play Books shows dated pages and keeps bookmarks outside Highlights", asyn
   await expect(page.getByRole("article")).toHaveCount(1);
   await expect(page.getByRole("article")).toContainText("Looking out to sea");
   await expect(page.getByRole("article")).toContainText("Salt");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text;
+        },
+      },
+    });
+  });
+  await page.getByRole("article").getByRole("button", { name: "Copy", exact: true }).click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-copied",
+    "“Looking out to sea”\n\nSalt\n\nCoast, Writer",
+  );
 });
 
 test("undated Goodreads rereads survive a phone import without creating timeline dates", async ({
@@ -485,4 +500,50 @@ test("undated Goodreads rereads survive a phone import without creating timeline
   await page.goto("/reading-sessions?source=goodreads&period=all");
   await expect(page.getByText("2 rereads", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Book finished", { exact: true })).toBeVisible();
+});
+
+test("print loans and Readest marks stay distinct across views", async ({ page, localBook }) => {
+  expect(localBook.id).toBeTruthy();
+  await page.goto("/journal");
+  const sources = page.getByLabel("Sources", { exact: true });
+  await sources.selectOption("manage");
+  const mark = {
+    date: "2021-06-01",
+    placedAt: 1622548800000,
+    chapter: "At sea",
+    page: 17,
+    kind: "highlight",
+    text: "Ocean",
+    note: "Tides",
+  };
+  const book = {
+    id: "work",
+    title: "Seasons",
+    author: "Writer",
+    libby: [],
+    cover: null,
+    readest: { marks: [mark, { ...mark, kind: "bookmark", text: "", note: "" }] },
+    nlb: [{ borrowed: "2020-03-10", returned: "2020-04-04" }],
+  };
+  await page.getByLabel("Import history").setInputFiles({
+    name: "books.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ version: 1, books: [book] })),
+  });
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await sources.selectOption("NLB");
+  await expect(page.locator(".jr-stream")).toContainText("Returned");
+  await page.locator(".jr-row").first().tap();
+  await expect(page.locator(".jr-detail")).toContainText("NLB · Borrowed in print");
+  await expect(page.locator(".jr-detail")).toContainText("Readest · Marked pages");
+  await page.goto("/reading-sessions?source=nlb");
+  await expect(page.locator("dl dd")).toHaveText(["1", "1", "1"]);
+  await sources.selectOption("Readest");
+  await page.goto("/reading-sessions?source=readest&period=all");
+  await expect(page.locator("dl dd")).toHaveText(["1", "1", "1", "1"]);
+  await page.getByRole("link", { name: "Highlights", exact: true }).click();
+  await page.getByLabel("Passage source").selectOption("Readest");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("article")).toContainText("Ocean");
+  await expect(page.getByRole("article")).toContainText("Tides");
 });

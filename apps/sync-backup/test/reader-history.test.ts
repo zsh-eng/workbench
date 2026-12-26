@@ -36,3 +36,16 @@ test("Play Books library and mark precision survive seed preparation", () => {
   expect(summary.playBooks).toBe(1);
   expect(JSON.parse(bytes.toString()).books[0].playBooks).toEqual(playBooks);
 });
+
+test("keeps loan dates without archiving receipt IDs or Readest test sessions", () => {
+  const nlb = [{ borrowed: "2021-02-12", messageIds: ["private"] }];
+  const mark = { date: "2021-02-12", kind: "highlight", text: "a", note: "", chapter: "", placedAt: 1613120000000 };
+  const seed = (loan: object) => prepareHistory(JSON.stringify({
+    version: 1,
+    books: [{ ...book, recalledFinish: undefined, nlb: [loan], readest: { marks: [mark], sessions: ["private"] } }],
+  }));
+  const {bytes,summary} = seed(nlb[0]);
+  expect(bytes.toString()).not.toContain("private");
+  expect(summary).toMatchObject({readest: 1,nlb: 1,printLoans: 1});
+  expect(() => seed({...nlb[0],returned:"2020-12-12"})).toThrow(/Invalid Reader history/);
+});

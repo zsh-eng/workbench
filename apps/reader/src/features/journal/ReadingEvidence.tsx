@@ -5,7 +5,7 @@ import kindleIcon from "./kindle.png";
 import { duration, type Book } from "./snapshot";
 
 type PositionSeries = {
-  source: "Libby" | "Play Books";
+  source: "Libby" | "Play Books" | "Readest";
   edition?: string;
   format: "ebook" | "audiobook" | "page";
   marks: { date: string; position?: number }[];
@@ -147,6 +147,9 @@ export function ReadingEvidence({ book }: { book: Book }) {
     series.push({ date: m.date, position: m.page });
     pages.set(edition, series);
   }
+  const readest = book.marks.flatMap((m) =>
+    m.source === "Readest" && m.page !== undefined ? [{ date: m.date, position: m.page }] : [],
+  );
   const { timers = [], lookups } = book.kindle ?? {};
   return (
     <>
@@ -184,6 +187,7 @@ export function ReadingEvidence({ book }: { book: Book }) {
           edition={edition}
         />
       ))}
+      {readest.length > 0 && <MarkPositions source="Readest" format="page" marks={readest} />}
       {book.libby?.map((edition, i) => (
         <MarkPositions key={i} source="Libby" format={edition.format} marks={edition.marks} />
       ))}

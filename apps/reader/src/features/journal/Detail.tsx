@@ -240,6 +240,7 @@ export function Detail({
           <div>
             <h2>{book.title}</h2>
             <p>{book.author}</p>
+            {book.context && <small>{book.context}</small>}
             <Rating book={book} />
           </div>
         </div>

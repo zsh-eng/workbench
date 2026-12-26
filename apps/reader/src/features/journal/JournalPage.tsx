@@ -75,26 +75,30 @@ function HistorySettings({
         {!removing && !invalidId && (
           <div className="space-y-3">
             {history &&
-              (["Libby", "Goodreads", "Kindle", "Play Books"] as const).map((s) => {
-                const n = history?.books.filter((b) =>
-                  s === "Goodreads"
-                    ? b.goodreads
-                    : s === "Kindle"
-                      ? b.kindle
-                      : s === "Play Books"
-                        ? b.playBooks
-                        : b.libby.length,
-                ).length;
-                return (
-                  <div key={s} className="flex items-center gap-3 text-sm">
-                    <img alt="" className="size-6 rounded-md" src={icons[s]} />
-                    {s}
-                    <span className="ml-auto text-muted-foreground">
-                      {n ? n + (n === 1 ? " book" : " books") : "No import"}
-                    </span>
-                  </div>
-                );
-              })}
+              (["Libby", "Goodreads", "Kindle", "Play Books", "Readest", "NLB"] as const).map(
+                (s) => {
+                  const fields = {
+                    Libby: "libby",
+                    Goodreads: "goodreads",
+                    Kindle: "kindle",
+                    "Play Books": "playBooks",
+                    Readest: "readest",
+                    NLB: "nlb",
+                  } as const;
+                  const n = history.books.filter((b) =>
+                    s === "Libby" ? b.libby.length : b[fields[s]],
+                  ).length;
+                  return (
+                    <div key={s} className="flex items-center gap-3 text-sm">
+                      <img alt="" className="size-6 rounded-md" src={icons[s]} />
+                      {s}
+                      <span className="ml-auto text-muted-foreground">
+                        {n ? n + (n === 1 ? " book" : " books") : "No import"}
+                      </span>
+                    </div>
+                  );
+                },
+              )}
             {history?.readerFrom && (
               <p className="text-sm text-muted-foreground">
                 Libby visits count as reference only from{" "}

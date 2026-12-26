@@ -210,3 +210,23 @@ to pace. Stationary, reverse and very fast qualifying visits remain in
 history but do not set the pace. The two-second page threshold is a heuristic. Session endpoints
 cannot reveal every jump within a visit. Wait for ten usable pages before
 showing an estimate. Never borrow a faster book's pace for a new title.
+
+## Readest and print loans
+
+Preserve an original Readest backup before reimporting an EPUB. A matching
+file can restore older annotations. Compare creation dates and positions
+against independent reading evidence. Exclude deleted marks, test data,
+and activity caused by the recovery itself. Match attached notes to their
+passage before projecting one mark with a note. Keep marks under
+`readest.marks`, with the original local `date`, creation instant `placedAt`
+in milliseconds, `chapter` (empty when unknown), optional `page`, `kind`,
+`text` and `note`. A recovered position cannot establish a finish or elapsed
+time. Only mark dates enter activity statistics.
+
+Match physical loans to the work by title, author and edition. For NLB,
+pair recorded dates with receipts and keep each borrowing separately in
+`nlb` as `{ borrowed, returned? }`. Leave unknown returns absent even when a
+due date is available. The NLB timeline shows both events. They contribute
+no reading days, durations or finishes. A short optional `context` identifies
+independently confirmed formats or book clubs. Keep transcripts, account
+identifiers, source filenames and receipts outside the projection.

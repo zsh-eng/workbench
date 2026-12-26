@@ -234,6 +234,7 @@ export function buildReadingSessionsOverview({
     times: HistoricalTime[];
     days: Set<string>;
     undatedFinishes: Set<string>;
+    recalledFinishes?: Set<string>;
     rereads?: { bookId: string; dates: string[]; undated: number }[];
   };
   range: ReadingSessionRange;
@@ -257,6 +258,9 @@ export function buildReadingSessionsOverview({
   // not today's shelf, and count each title only once per period.
   const goodreads = new Set(range.kind === "all" ? history?.undatedFinishes : undefined);
   const finishedBooks = new Set(goodreads);
+  if (range.kind === "all") {
+    for (const id of history?.recalledFinishes ?? []) finishedBooks.add(id);
+  }
   for (const { bookId, timestamp, source } of finishes) {
     if (timestamp < from || timestamp > to) continue;
     finishedBooks.add(bookId);

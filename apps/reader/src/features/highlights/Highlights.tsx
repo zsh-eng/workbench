@@ -164,6 +164,23 @@ function useEntries(books: Book[] | undefined): Entry[] | undefined {
           author: work.author,
           importedCover: work.cover,
         };
+        work.readest?.marks.forEach((m, i) => {
+          if (m.kind === "bookmark") return;
+          entries.push({
+            book,
+            imported: "Readest",
+            id: "readest:" + work.id + ":" + i,
+            kind: m.note ? "note" : "highlight",
+            passage: m.text,
+            note: m.note || null,
+            chapter: ["Readest", m.chapter, playLocation(m)].filter(Boolean).join(" · "),
+            color: null,
+            createdAt: new Date(m.date + "T12:00").getTime(),
+            spineIndex: Number.MAX_SAFE_INTEGER,
+            offset: m.page ?? i,
+            target: null,
+          });
+        });
         work.playBooks?.marks.forEach((m, i) => {
           if (m.kind === "bookmark") return;
           entries.push({
@@ -315,7 +332,7 @@ export function Highlights() {
   const { params, update } = useViewParams();
   const location = useLocation();
   const origin =
-    ["Reader", "Kindle", "Libby", "Play Books", "Marked twice"].find(
+    ["Reader", "Kindle", "Libby", "Play Books", "Readest", "Marked twice"].find(
       (s) => sourceKey(s) === params.get("source"),
     ) ?? "All";
   const slug = params.get("book");
@@ -392,7 +409,7 @@ function HighlightPage({
 
   const origins = useMemo(
     () =>
-      (["Reader", "Kindle", "Libby", "Play Books"] as const).filter((o) =>
+      (["Reader", "Kindle", "Libby", "Play Books", "Readest"] as const).filter((o) =>
         all?.some((e) => (e.imported ?? "Reader") === o),
       ),
     [all],
@@ -560,7 +577,7 @@ function HighlightPage({
       copyText={[
         entry.passage && `“${entry.passage}”`,
         entry.note,
-        `${entry.book.title}, ${entry.book.author} ${entry.aliases?.join(" ") ?? ""}`,
+        [entry.book.title, entry.book.author].filter(Boolean).join(", "),
       ]
         .filter(Boolean)
         .join("\n\n")}

@@ -37,6 +37,7 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
   const days = new Set<string>();
   const rereads: { bookId: string; dates: string[]; undated: number }[] = [];
   const undatedFinishes = new Set<string>();
+  const recalledFinishes = new Set<string>();
 
   for (const [bookId, b] of byId) {
     const reads = completedReads(b, source);
@@ -58,9 +59,10 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
           timestamp: new Date(b.goodreadsDate + "T00:00").getTime(),
         });
     }
-    if (includes("Play Books")) {
-      for (const date of b.days["Play Books"]) days.add(date);
+    for (const app of ["Readest", "Play Books"] as const) {
+      if (includes(app)) for (const date of b.days[app]) days.add(date);
     }
+    if (!source && b.recalledFinish && !b.finish) recalledFinishes.add(bookId);
     if (includes("Libby")) {
       for (const date of b.days.Libby) days.add(date);
       for (const total of b.libbyTimes) {
@@ -84,5 +86,5 @@ export function journalStatsInput({ works, records, source, filtered }: JournalS
       }
     }
   }
-  return { native, byId, history: { times, days, undatedFinishes, rereads } };
+  return { native, byId, history: { times, days, undatedFinishes, recalledFinishes, rereads } };
 }

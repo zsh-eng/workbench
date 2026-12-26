@@ -10,8 +10,25 @@ import { JournalViews } from "./JournalViews";
 import { Cover, Icons, Rating } from "./Parts";
 import { Detail } from "./Detail";
 import { Timeline } from "./Timeline";
-import { readingLabel, sources, sourceKey, shelfName, timelineFor, type Book } from "./snapshot";
+import {
+  readingLabel,
+  sources,
+  sourceKey,
+  shelfName,
+  timelineFor,
+  type Book,
+  type Source,
+} from "./snapshot";
 import "./journal.css";
+
+function SourceIcons({ list }: { list: readonly Source[] }) {
+  return (
+    <>
+      <Icons list={list.slice(0, 3)} />
+      {list.length > 3 && <small>+{list.length - 3}</small>}
+    </>
+  );
+}
 
 function Shelf({
   books,
@@ -195,7 +212,7 @@ export function Journal({
     <div className="jr-controls">
       <JournalViews current={tab} />
       <label className="jr-source" title="Journal sources">
-        <Icons list={source ? [source] : available} />
+        <SourceIcons list={source ? [source] : available} />
         <ChevronDown size={13} />
         <select
           aria-label="Sources"

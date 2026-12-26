@@ -86,6 +86,7 @@ export function Calendar({ months, start, open, jump, close, suggest }: Props) {
             const items = active(date);
             const read = items.find(
               ({ book: { days } }) =>
+                days.Readest.includes(date) ||
                 days.Libby.includes(date) ||
                 days.Reader.includes(date) ||
                 days.Kindle.includes(date) ||
@@ -104,7 +105,9 @@ export function Calendar({ months, start, open, jump, close, suggest }: Props) {
               >
                 {cover && <img alt="" src={cover} />}
                 <span>{i + 1}</span>
-                {!!items.length && !read && <Icons list={["Goodreads"]} />}
+                {!!items.length && !read && (
+                  <Icons list={[items[0].book.days.NLB.includes(date) ? "NLB" : "Goodreads"]} />
+                )}
               </button>
             );
           })}

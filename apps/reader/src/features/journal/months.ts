@@ -35,6 +35,13 @@ export function entryFor(book: Book, period: string, when: string): Entry {
     excerpt: review || marks[0]?.text,
     label:
       label ||
+      (origins.includes("NLB")
+        ? events
+            .filter((e) => e.source === "NLB")
+            .sort((a, b) => a.date.localeCompare(b.date))
+            .map((e) => e.detail)
+            .join(" · ")
+        : "") ||
       events.find((e) => e.detail.startsWith("Started") || e.detail === "Stopped reading")
         ?.detail ||
       origins.join(" · "),

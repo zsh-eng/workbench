@@ -157,8 +157,8 @@ export function ReadingSessions(props: JournalStatsProps) {
       }),
     [now, range, query.data, history],
   );
-  const play = useMemo(() => {
-    if (source !== "Play Books") return null;
+  const annotations = useMemo(() => {
+    if (source !== "Play Books" && source !== "Readest") return null;
     const marks = works.flatMap((b) =>
       b.marks.filter(
         (m) => m.source === source && m.date >= overview.firstDay && m.date <= overview.lastDay,
@@ -171,7 +171,10 @@ export function ReadingSessions(props: JournalStatsProps) {
     };
   }, [works, source, overview.firstDay, overview.lastDay]);
   const recorded =
-    overview.firstRecordedAt !== null || !!history?.times.length || !!history?.undatedFinishes.size;
+    overview.firstRecordedAt !== null ||
+    !!history?.times.length ||
+    !!history?.undatedFinishes.size ||
+    !!history?.recalledFinishes.size;
   const selection = params.get("day");
   const selectDay = (day?: string) => update({ day });
   const activeDay = overview.timeBuckets.find((b) => b.activeMs > 0 && b.key === selection);
@@ -192,7 +195,7 @@ export function ReadingSessions(props: JournalStatsProps) {
   };
 
   const booksById = useMemo(() => new Map((books ?? []).map((book) => [book.id, book])), [books]);
-  const untimed = !overview.totalActiveMs && !!(overview.goodreadsCount || overview.activeDays);
+  const untimed = !overview.totalActiveMs && !!(overview.finishedBookCount || overview.activeDays);
   const historical = !overview.sessionCount && (untimed || overview.imported.length > 0);
   const originsById = useMemo(() => {
     const origins = new Map<string, Set<"Libby" | "Kindle">>();
@@ -225,6 +228,21 @@ export function ReadingSessions(props: JournalStatsProps) {
     void navigate(readerPath(book.id, book.title));
   };
 
+  if (source === "NLB") {
+    const loans = works.flatMap((b) => b.nlb ?? []);
+    return (
+      <div className={cn(APP_PAGE_FRAME, "pb-24")}>
+        <dl className="mt-8 grid grid-cols-3 gap-4">
+          <Total label="Print loans" value={String(loans.length)} />
+          <Total label="Titles" value={String(works.length)} />
+          <Total label="Known returns" value={String(loans.filter((l) => l.returned).length)} />
+        </dl>
+        <p className="mt-6 text-sm text-muted-foreground">
+          Loans don’t count as reading days or finishes.
+        </p>
+      </div>
+    );
+  }
   return (
     <div className={cn(APP_PAGE_FRAME, "pb-24")}>
       {query.error && !query.data && (
@@ -306,12 +324,12 @@ export function ReadingSessions(props: JournalStatsProps) {
           </div>
 
           <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-7 md:mt-12 md:grid-cols-4">
-            {play ? (
+            {annotations ? (
               <>
                 <Total label="Days with marks" value={String(overview.activeDays)} />
-                <Total label="Highlights" value={String(play.highlights)} />
-                <Total label="Notes" value={String(play.notes)} />
-                <Total label="Bookmarks" value={String(play.bookmarks)} />
+                <Total label="Highlights" value={String(annotations.highlights)} />
+                <Total label="Notes" value={String(annotations.notes)} />
+                <Total label="Bookmarks" value={String(annotations.bookmarks)} />
               </>
             ) : (
               <>
@@ -361,7 +379,7 @@ export function ReadingSessions(props: JournalStatsProps) {
           </div>
           {/* A week's and a month's bars are days (getBucketDefinitions
                 in lib/reading-session-stats.ts). */}
-          {!play && !untimed && (
+          {!annotations && !untimed && (
             <TimeChart
               selectedDay={activeDay?.key}
               onDay={(key) => selectDay(key === selection ? undefined : key)}
@@ -428,8 +446,8 @@ export function ReadingSessions(props: JournalStatsProps) {
           <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-x-10 gap-y-12 md:mt-9 md:grid-cols-[minmax(0,1fr)_min(37%,22rem)] lg:gap-x-16">
             {overview.totalActiveMs === 0 ? (
               <p className="text-[14px] text-muted-foreground">
-                {play
-                  ? "Play Books exports marks without reading time."
+                {annotations
+                  ? source + " marks have no recorded reading time."
                   : "No reading time recorded in this period."}
               </p>
             ) : (

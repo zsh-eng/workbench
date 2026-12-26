@@ -11,7 +11,7 @@ export const accountHistory = !!syncProfile?.userId;
 type Snapshot = ImportedHistory & { fileId?: string };
 // A previous client may have stripped a new source or rejected the entire
 // file. Re-read the same verified bytes once when the projection changes.
-const projection = 3;
+const projection = 4;
 let lastHistory: Snapshot | null | undefined;
 export function cachedHistory() {
   return lastHistory;
