@@ -98,8 +98,6 @@ import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
 const filters = [...LIBRARY_FILTERS, ON_DEVICE_FILTER];
 
-// A new filter shows its books at once: the old list goes without a fade, so
-// the switch does not wait for it.
 const FADE = {
   initial: { opacity: 0 },
   animate: { opacity: 1, transition: MOTION.viewFade },
@@ -643,44 +641,42 @@ function LibraryPage({
               </div>
             </div>
 
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div key={`${filter}-${view.sort}-${view.layout}`} className="mt-6" {...FADE}>
-                {gridItems.length === 0 && unfinished && !terms ? (
-                  <RestoreCovers />
-                ) : gridItems.length === 0 ? (
-                  <p className="py-20 text-center text-[14px] text-muted-foreground">
-                    {terms
-                      ? "No books here match."
-                      : filter === ON_DEVICE_FILTER.value
-                        ? "No books on this device yet. Sort and layout → Download all for offline."
-                        : "No books here. Change a book’s status from its menu to file it here."}
-                  </p>
-                ) : view.layout === "covers" ? (
-                  <ul
-                    ref={shelf}
-                    className="grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 md:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] md:gap-x-8"
-                  >
-                    {gridItems.map((item) =>
-                      "book" in item ? (
-                        <BookTile key={item.book.id} {...bookProps(item.book)} />
-                      ) : (
-                        <ArrivalTile key={item.arrivalKey} arrivalKey={item.arrivalKey} />
-                      ),
-                    )}
-                  </ul>
-                ) : (
-                  <ul ref={shelf}>
-                    {shown.map((book) => (
-                      <BookRow
-                        key={book.id}
-                        {...bookProps(book)}
-                        lastRead={data?.lastReadByBook.get(book.id)}
-                      />
-                    ))}
-                  </ul>
-                )}
-              </motion.div>
-            </AnimatePresence>
+            <div className="mt-6">
+              {gridItems.length === 0 && unfinished && !terms ? (
+                <RestoreCovers />
+              ) : gridItems.length === 0 ? (
+                <p className="py-20 text-center text-[14px] text-muted-foreground">
+                  {terms
+                    ? "No books here match."
+                    : filter === ON_DEVICE_FILTER.value
+                      ? "No books on this device yet. Sort and layout → Download all for offline."
+                      : "No books here. Change a book’s status from its menu to file it here."}
+                </p>
+              ) : view.layout === "covers" ? (
+                <ul
+                  ref={shelf}
+                  className="grid grid-cols-2 gap-x-5 gap-y-10 sm:grid-cols-3 md:grid-cols-[repeat(auto-fill,minmax(128px,1fr))] md:gap-x-8"
+                >
+                  {gridItems.map((item) =>
+                    "book" in item ? (
+                      <BookTile key={item.book.id} {...bookProps(item.book)} />
+                    ) : (
+                      <ArrivalTile key={item.arrivalKey} arrivalKey={item.arrivalKey} />
+                    ),
+                  )}
+                </ul>
+              ) : (
+                <ul ref={shelf}>
+                  {shown.map((book) => (
+                    <BookRow
+                      key={book.id}
+                      {...bookProps(book)}
+                      lastRead={data?.lastReadByBook.get(book.id)}
+                    />
+                  ))}
+                </ul>
+              )}
+            </div>
           </>
         )}
       </div>

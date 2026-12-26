@@ -177,11 +177,6 @@ function RouteScreen({ ready, children }: { ready: boolean; children: React.Reac
     <motion.div
       inert={!present}
       aria-hidden={!present || undefined}
-      style={
-        {
-          "--view-fade": `${MOTION.viewFade.duration}s cubic-bezier(${MOTION.viewFade.ease.join(",")})`,
-        } as React.CSSProperties
-      }
       className={cn(
         "col-start-1 row-start-1 min-h-0 min-w-0",
         // The departing screen must not extend the new page's scroll range.

@@ -28,14 +28,12 @@ import { useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
 import { useReadingSessionsQuery } from "@/hooks/use-reading-sessions-query";
 import { getAllHighlights, getAllNotes, type Book } from "@/lib/db";
 import type { AnnotationColor, HighlightColor } from "@/lib/highlight-constants";
-import { MOTION } from "@/lib/motion";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
 import { bookReadingVisits, formatReadingDuration } from "@/lib/reading-session-stats";
 import { getChapterTitleFromSpine } from "@/lib/toc-utils";
 import { cn } from "@/lib/utils";
 import { useStoreQuery } from "@/lib/observe-stores";
 import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
-import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
@@ -405,7 +403,6 @@ function HighlightPage({
     update({ colors: next.join(",") });
   }
 
-  const reduced = useReducedMotion();
   const book = bookId ? available?.find((item) => item.id === bookId) : undefined;
   const source = useMemo(
     () => (bookId ? entries?.filter((item) => item.book.id === bookId) : entries),
@@ -634,11 +631,8 @@ function HighlightPage({
               />
             )}
             {index && !nothingYet && (
-              <motion.ul
+              <ul
                 aria-label="Books with highlights and notes"
-                initial={reduced ? false : { opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={MOTION.viewFade}
                 className="mt-3 max-w-[680px] md:mt-5"
               >
                 {byBook.map(({ book, latest, entries }) => (
@@ -662,7 +656,7 @@ function HighlightPage({
                     onSelect={() => showBook(book)}
                   />
                 ))}
-              </motion.ul>
+              </ul>
             )}
             {nothingYet && (
               <div className="py-24 text-center md:py-32">
@@ -764,7 +758,7 @@ function HighlightPage({
             )}
 
             {!index && !nothingYet && (
-              <motion.div
+              <div
                 key={bookId ?? order}
                 // Keep sticky covers and dates below the pinned Back or Search bar.
                 className={
@@ -772,9 +766,6 @@ function HighlightPage({
                     ? "md:[&_[data-aside]]:top-20"
                     : undefined
                 }
-                initial={reduced ? false : { opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={MOTION.viewFade}
               >
                 {order !== "recent" ? (
                   <HighlightSections
@@ -817,7 +808,7 @@ function HighlightPage({
                     probe={PROBE}
                   />
                 )}
-              </motion.div>
+              </div>
             )}
           </>
         )}

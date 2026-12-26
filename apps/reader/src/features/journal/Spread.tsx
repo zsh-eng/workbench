@@ -29,18 +29,18 @@ export function Spread({ entries, open }: { entries: Entry[]; open: (b: Book) =>
               key={book.id}
               aria-label={"View " + book.title}
               style={{ width: width + "%", zIndex: i, translate: `calc(-50% + ${offset}cqw) -50%` }}
-              initial={reduced ? false : { opacity: 0, y: 14 }}
+              initial={reduced ? false : { opacity: 0 }}
               animate={{
                 opacity: 1,
                 y: Math.abs(t) ** 2 * 9 - (picked && !reduced ? 8 : 0),
                 rotate: t * 7,
                 scale: picked && !reduced ? 1.04 : 1,
               }}
-              exit={{ opacity: 0, y: reduced ? 0 : -12 }}
+              exit={{ opacity: 0 }}
               transition={{
-                duration: reduced ? 0 : 0.28,
+                duration: reduced ? 0 : 0.18,
                 ease: [0.22, 0.68, 0.27, 1],
-                opacity: { duration: reduced ? 0 : 0.18 },
+                opacity: { duration: reduced ? 0 : 0.12 },
               }}
               onPointerEnter={(e) => {
                 if (e.pointerType === "mouse") setHover(book.id);
