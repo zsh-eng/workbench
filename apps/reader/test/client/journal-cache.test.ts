@@ -61,6 +61,14 @@ it.each([true, undefined] as const)(
     await db.journalImports.put({ id: "account", fileId: nextId, history: next });
     await db.journalImports.put({ id: "revision", fileId: nextId, projection: 4 });
     expect(await importedHistory()).toEqual({ ...next, fileId: nextId });
+    // An older projection may lack sources even though the raw file ID
+    // is the same. A second tab can rebuild it from those exact bytes.
+    await db.journalImports.put({ id: "revision", fileId, projection: 3 });
+    await db.journalImports.put({ id: "account", fileId, history: next });
+    expect((await importedHistory())?.books).toHaveLength(0);
+    await db.journalImports.put({ id: "account", fileId, history: loaded! });
+    await db.journalImports.put({ id: "revision", fileId, projection: 4 });
+    expect((await importedHistory())?.books).toHaveLength(1);
     await db.journalImports.delete("account");
     await db.journalImports.delete("revision");
     expect(await importedHistory()).toBeNull();

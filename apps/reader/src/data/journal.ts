@@ -18,23 +18,28 @@ export function cachedHistory() {
 }
 
 export async function importedHistory(): Promise<Snapshot | null> {
-  // The account snapshot and revision commit together. Revalidate with the
-  // small row on every visit, including after changes made in another tab.
-  // Device-only imports have no revision, so always read those from storage.
-  const cached = lastHistory;
-  if (accountHistory && cached?.fileId) {
-    const revision = await db.journalImports.get("revision");
-    if (
-      revision?.id === "revision" &&
-      !revision.invalid &&
-      revision.projection === projection &&
-      revision.fileId === cached.fileId
-    )
-      return cached;
-  }
-  const remote = accountHistory && (await db.journalImports.get("account"));
-  if (remote && remote.history) return (lastHistory = { ...remote.history, fileId: remote.fileId });
-  return (lastHistory = (await db.journalImports.get("history"))?.history ?? null);
+  // Revalidate the small revision row on every visit. Read it in the same
+  // transaction as a cache miss so another tab can't change the projection
+  // between reads. Device-only imports have no revision.
+  return db.transaction("r", db.journalImports, async (tx) => {
+    if (accountHistory) {
+      const revision = await tx.journalImports.get("revision");
+      const verifiedId =
+        revision?.id === "revision" && !revision.invalid && revision.projection === projection
+          ? revision.fileId
+          : undefined;
+      if (verifiedId && lastHistory?.fileId === verifiedId) return lastHistory;
+      const remote = await tx.journalImports.get("account");
+      if (remote?.history) {
+        const snapshot = { ...remote.history, fileId: remote.fileId };
+        // An older projection stays readable offline but must not be reused
+        // when another tab reprojects the same file.
+        lastHistory = verifiedId && remote.fileId === verifiedId ? snapshot : undefined;
+        return snapshot;
+      }
+    }
+    return (lastHistory = (await tx.journalImports.get("history"))?.history ?? null);
+  });
 }
 
 // Unlike a record sync pass, a cover-rich snapshot can be tens of megabytes.
