@@ -1,5 +1,4 @@
 import { cn } from "@/lib/utils";
-import { clearCache, layout, prepare } from "@chenglou/pretext";
 import {
   useCallback,
   useEffect,
@@ -13,7 +12,7 @@ import { flushSync } from "react-dom";
 
 // The list of Highlights, virtualized as Med's session thread is. Only the
 // rows near the view render. Each other row takes its height from when it
-// last rendered, or from an estimate of its text (Pretext), and spacers
+// last rendered, or from a quick estimate of its text, and spacers
 // above and below hold that space. The first row in view keeps its place
 // when heights above it change. The page scrolls the window, so the list
 // reads the view from the window.
@@ -77,8 +76,6 @@ const memory = {
   metrics: null as Metrics | null,
   /** Rows and asides as they last rendered, at `memory.metrics`. */
   measured: new Map<string, Sized>(),
-  /** Entries' heights from their text, at `memory.metrics`. */
-  estimates: new Map<string, Sized>(),
   /** The last head and aside that rendered, for sections that have not. */
   typical: new Map<string, number>(),
 };
@@ -132,34 +129,23 @@ function readMetrics(list: HTMLElement, probe: HTMLElement): Metrics | null {
   };
 }
 
-const lines = (text: string, style: TextStyle) =>
-  layout(
-    prepare(text, style.font, {
-      whiteSpace: "pre-wrap",
-      letterSpacing: style.letterSpacing,
-    }),
-    style.width,
-    style.lineHeight,
-  ).lineCount;
-
-/** About as many lines as Pretext would count, without measuring words. */
-const roughLines = (text: string, style: TextStyle) => {
+// Estimate unseen rows once per list and width. Shaping every offscreen
+// passage, even during idle callbacks, can take over the next scroll frame.
+// Rendered rows always use the browser's actual measurements.
+function textHeight(text: string, style: TextStyle) {
   const perLine = Math.max(1, Math.floor(style.width / (style.size * 0.47)));
-  return text
-    .split("\n")
-    .reduce((count, line) => count + Math.max(1, Math.ceil(line.length / perLine)), 0);
-};
+  let lines = 0;
+  for (const line of text.split("\n")) {
+    lines += Math.max(1, Math.ceil(line.length / perLine));
+  }
+  return lines * style.lineHeight;
+}
 
-function entryHeight(
-  entry: ListEntry,
-  metrics: Metrics,
-  count: (text: string, style: TextStyle) => number,
-) {
+function estimateHeight(entry: ListEntry, metrics: Metrics) {
   let height = metrics.base;
-  if (entry.passage) height += count(entry.passage, metrics.passage) * metrics.passage.lineHeight;
+  if (entry.passage) height += textHeight(entry.passage, metrics.passage);
   if (entry.note)
-    height +=
-      count(entry.note, metrics.note) * metrics.note.lineHeight + (entry.passage ? metrics.gap : 0);
+    height += textHeight(entry.note, metrics.note) + (entry.passage ? metrics.gap : 0);
   return height;
 }
 
@@ -191,8 +177,6 @@ interface Model {
   /** The aside heights that the model counted, by section. */
   asides: Float64Array;
   sectionAt: Map<string, number>;
-  /** Entries with a quick height, which wait for idle time to measure text. */
-  rough: number;
 }
 
 /** Keeps a rendered entry's height; true when the model had another. */
@@ -281,13 +265,24 @@ export function HighlightSections<S extends ListSection>({
     return rows;
   }, [sections, kind]);
 
+  const estimates = useMemo(() => {
+    const heights = new Float64Array(rows.length);
+    if (metrics) {
+      for (const [at, row] of rows.entries()) {
+        if (row.type === "entry") {
+          heights[at] = estimateHeight(sections[row.section]!.entries[row.entry]!, metrics);
+        }
+      }
+    }
+    return heights;
+  }, [rows, sections, metrics]);
+
   const model = useMemo((): Model & { version: number } => {
     const offsets = new Float64Array(rows.length + 1);
     const index = new Map<string, number>();
     const bounds: { head: number; tail: number }[] = [];
     const asides = new Float64Array(sections.length);
     const sectionAt = new Map<string, number>();
-    let rough = 0;
     let entries = 0;
     for (let at = 0; at < rows.length; at++) {
       const row = rows[at]!;
@@ -305,13 +300,7 @@ export function HighlightSections<S extends ListSection>({
       } else if (row.type === "entry") {
         const item = section.entries[row.entry]!;
         const seen = memory.measured.get(row.key);
-        const known = memory.estimates.get(item.id);
-        if (sameText(seen, item)) height = seen!.height;
-        else if (sameText(known, item)) height = known!.height;
-        else if (metrics) {
-          rough++;
-          height = entryHeight(item, metrics, roughLines);
-        }
+        height = sameText(seen, item) ? seen!.height : estimates[at]!;
         entries += height;
       } else {
         bounds[row.section]!.tail = at;
@@ -333,43 +322,9 @@ export function HighlightSections<S extends ListSection>({
       bounds,
       asides,
       sectionAt,
-      rough,
       version,
     };
-  }, [rows, sections, kind, metrics, version]);
-
-  // In idle time, entries with a quick height measure their text, in order;
-  // the view keeps its place as their heights change.
-  useEffect(() => {
-    if (!metrics || !model.rough) return;
-    const run = (deadline?: IdleDeadline) => {
-      const until = performance.now() + Math.min(8, deadline?.timeRemaining() ?? 8);
-      let done = 0;
-      for (const row of rows) {
-        if (row.type !== "entry") continue;
-        if (performance.now() > until) break;
-        const item = sections[row.section]!.entries[row.entry]!;
-        if (
-          sameText(memory.measured.get(row.key), item) ||
-          sameText(memory.estimates.get(item.id), item)
-        )
-          continue;
-        memory.estimates.set(item.id, {
-          passage: item.passage,
-          note: item.note,
-          height: entryHeight(item, metrics, lines),
-        });
-        done++;
-      }
-      if (done) setVersion((value) => value + 1);
-    };
-    if (!("requestIdleCallback" in globalThis)) {
-      const timer = setTimeout(run, 50);
-      return () => clearTimeout(timer);
-    }
-    const id = requestIdleCallback(run, { timeout: 1000 });
-    return () => cancelIdleCallback(id);
-  }, [model, metrics, rows, sections]);
+  }, [rows, sections, kind, metrics, estimates, version]);
 
   // The rendered range. A new list of rows starts around the last view.
   const [range, setRange] = useState<{
@@ -465,7 +420,6 @@ export function HighlightSections<S extends ListSection>({
       // Heights were for the old width or fonts. Rows on screen measure again
       // before the next paint.
       memory.measured.clear();
-      memory.estimates.clear();
       memory.metrics = next;
     }
     setMetrics(memory.metrics);
@@ -480,7 +434,6 @@ export function HighlightSections<S extends ListSection>({
     resize.observe(probeElement);
     const fonts = document.fonts;
     const loaded = () => {
-      clearCache();
       readProbe(true);
     };
     fonts.addEventListener("loadingdone", loaded);
