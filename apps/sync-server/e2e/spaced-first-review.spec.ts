@@ -175,8 +175,38 @@ const good = (page: Page) =>
   page.getByRole("button", { name: "Good", exact: true });
 /** The due count beside the Spaced icon. */
 const dueCount = (page: Page) => page.locator("[data-due-count]");
-/** Stats' frame while the review history restores. */
-const statsFrame = (page: Page) => page.locator('[data-restore-frame="stats"]');
+/** Stats opens immediately, even offline. Never report a partial or empty library. */
+async function openRestoringStats(page: Page) {
+  const workers: string[] = [];
+  const record = (worker: { url(): string }) => workers.push(worker.url());
+  page.on("worker", record);
+  await page.goto(`${app}/stats`);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Study time" })).toBeVisible();
+  // Request a refresh with the pull still held. Let its scheduled task and
+  // the history read finish before checking for a premature publication.
+  const published = await page.evaluate(async () => {
+    const cachePath = "/src/lib/db/stats-cache.ts";
+    const dbPath = "/src/lib/db/persistence.ts";
+    const { statsCache } = await import(cachePath);
+    const { db, persistenceReady } = await import(dbPath);
+    await persistenceReady;
+    let changed = false;
+    const unsubscribe = statsCache.subscribe(() => { changed = true; });
+    statsCache.retry();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await db.reviewLogOperations.count();
+    await new Promise(requestAnimationFrame);
+    unsubscribe();
+    return changed || statsCache.getSnapshot().days !== undefined;
+  });
+  page.off("worker", record);
+  expect(workers.filter((url) => url.includes("stats.worker"))).toEqual([]);
+  expect(published).toBe(false);
+  await expect(main.locator("[data-restore-frame], .animate-spin")).toHaveCount(0);
+  await expect(main.getByRole("region", { name: "Study time" })).toHaveCount(0);
+  await expect(main.getByText(/Total Reviews|No stats yet/)).toHaveCount(0);
+}
 
 test("a new device reviews from the priority pull, and the full pull keeps its review", async ({
   browser,
@@ -214,9 +244,8 @@ test("a new device reviews from the priority pull, and the full pull keeps its r
 
   // With every pull held, only the device's marker can open the pages.
   holdAll = true;
-  // Stats waits for the history rather than showing part of it.
-  await page.goto(`${app}/stats`);
-  await expect(statsFrame(page)).toBeVisible();
+  // The locally graded card alone would give a misleading total.
+  await openRestoringStats(page);
   // A reload during the rest of the restore opens Review at once.
   await page.goto(app);
   await expect(good(page)).toBeVisible();
@@ -322,7 +351,6 @@ test("a reload, an offline start and a second tab show the restore, not part of 
     return account;
   };
   const cardsWait = (page: Page) => page.getByText("Restoring your cards…");
-  const historyWait = (page: Page) => statsFrame(page);
   const historyNote = (page: Page) =>
     page.getByText("Restoring your review history…");
 
@@ -350,8 +378,7 @@ test("a reload, an offline start and a second tab show the restore, not part of 
   await expect(good(second)).toBeVisible();
   await expect(dueCount(second)).toHaveText("3");
 
-  await second.goto(`${app}/stats`);
-  await expect.soft(historyWait(second)).toBeVisible();
+  await openRestoringStats(second);
   await second.goto(app);
   await expect(good(second)).toBeVisible();
   await expect.soft(historyNote(second)).toBeVisible();
@@ -361,16 +388,14 @@ test("a reload, an offline start and a second tab show the restore, not part of 
   await offline.addInitScript(() =>
     Object.defineProperty(navigator, "onLine", { get: () => false }),
   );
-  await offline.goto(`${app}/stats`);
-  await expect.soft(historyWait(offline)).toBeVisible();
+  await openRestoringStats(offline);
   await offline.goto(app);
   await expect(good(offline)).toBeVisible();
   await expect.soft(historyNote(offline)).toBeVisible();
 
   // A reload of the first tab during the history, before its account check.
   account = await holdAccount(page);
-  await page.goto(`${app}/stats`);
-  await expect.soft(historyWait(page)).toBeVisible();
+  await openRestoringStats(page);
 
   account.open();
   pulls.open();
@@ -379,6 +404,11 @@ test("a reload, an offline start and a second tab show the restore, not part of 
     await expect(tab.getByText(/Restoring/)).toHaveCount(0, {
       timeout: 30_000,
     });
+
+  // The open Stats page should populate without a reload.
+  await expect(
+    page.getByText("Total Reviews", { exact: true }).locator(".."),
+  ).toContainText(String(REVIEWS));
 
   // IndexedDB cleared while localStorage stays: the device starts over with
   // a new sync state, so an offline start waits for the cards rather than
