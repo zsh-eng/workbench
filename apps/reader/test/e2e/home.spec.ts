@@ -8,7 +8,7 @@ import {
   waitForArrival,
 } from "./helpers/fixtures";
 
-const HOME = { name: "A reader for the books you own.", level: 1 } as const;
+const HOME = { name: "A quiet place to read.", level: 1 } as const;
 const PAGE = 'section[aria-label^="A page of Walden"]';
 const FIRST = "The symbol of an ancient man’s thought becomes a modern man’s speech.";
 
@@ -81,7 +81,7 @@ test("a new visitor meets the home page at the Library's address, with two marks
   await expect(page.locator(`${PAGE} [data-marker-ready]`)).toHaveCount(1);
   for (const id of ["first", "second"])
     expect(await page.locator(`${PAGE} [data-pen-id="${id}"]`).count()).toBeGreaterThan(1);
-  await expect(page.getByText("This page is live.")).toBeVisible();
+  await expect(page.getByText(CAPTION)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
     true,
   );
@@ -126,7 +126,8 @@ test.describe("signed in", () => {
       const seen = { home: false };
       (window as { homeSeen?: typeof seen }).homeSeen = seen;
       new MutationObserver(() => {
-        if (document.querySelector("h1")?.textContent?.startsWith("A reader")) seen.home = true;
+        if (document.querySelector("h1")?.textContent?.startsWith("A quiet place"))
+          seen.home = true;
       }).observe(document, { childList: true, subtree: true });
     });
     await page.reload();
@@ -138,7 +139,7 @@ test.describe("signed in", () => {
 });
 
 const TOOLS = { name: "Highlight colors" } as const;
-const CAPTION = "This page is live. Select some words to mark them.";
+const CAPTION = "Select a passage to try the highlighters.";
 
 test("a selection is marked in the ink chosen in the reader's tools; a mark opens them to change or remove it; a reload brings back the first two", async ({
   page,

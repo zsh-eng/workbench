@@ -41,20 +41,20 @@ const TEXT_LINK =
 
 const POINTS = [
   {
-    title: "Yours",
-    text: "Your books stay on this device. The library opens with no connection.",
+    title: "Read offline",
+    text: "Open a book once and you can read it again without an internet connection.",
   },
   {
-    title: "At once",
-    text: "Reader is built to have no loading screens. A book opens where you left it.",
+    title: "Themes and fonts",
+    text: "Choose a light or dark theme, then adjust the font, text size and line spacing.",
   },
   {
-    title: "Marked",
-    text: "Four inks, your notes, and one place for every passage you kept.",
+    title: "Highlights and notes",
+    text: "Highlight a passage and add a note. Find both in your notebook.",
   },
   {
-    title: "With you",
-    text: "Sign in, and your place, your marks and your reading time follow you to your other devices.",
+    title: "Sync across devices",
+    text: "Sign in to sync your reading position, highlights and notes across your devices.",
   },
 ];
 
@@ -120,15 +120,10 @@ export function Home({
       <div className="flex flex-col xl:grid xl:grid-cols-[minmax(0,560px)_540px] xl:items-center xl:justify-between xl:gap-[72px] xl:px-16 xl:pt-[34px] xl:pb-[84px]">
         <div className="flex flex-col gap-[22px] px-[22px] pt-7 pb-[38px] md:px-12 md:pt-10 md:pb-12 xl:gap-[30px] xl:p-0">
           <h1 className="font-serif text-[52px] leading-none font-normal tracking-[-0.02em] text-balance md:text-[68px] xl:text-[82px] xl:leading-[0.98]">
-            A reader for the books you own.
+            A quiet place to read.
           </h1>
-          <p className="max-w-[470px] text-[17px] leading-normal text-muted-foreground xl:text-[19px]">
-            Open an EPUB and read it at once, with no account and no wait. Your library works
-            offline.
-            <span className="max-md:hidden">
-              {" "}
-              Your highlights, your notes and your place follow you across devices.
-            </span>
+          <p className="max-w-[470px] text-balance text-[17px] leading-normal text-muted-foreground xl:text-[19px]">
+            Open an EPUB in your browser and read offline. No account needed.
           </p>
           <div className="flex flex-col gap-2.5 pt-1.5">
             <div className="flex items-center gap-4">
@@ -143,7 +138,7 @@ export function Home({
               </button>
             </div>
             <p className="text-[14.5px] leading-normal text-muted-foreground">
-              Choose an EPUB from this device. It stays here.
+              Choose a file from this device.
             </p>
           </div>
         </div>
@@ -169,10 +164,10 @@ export function Home({
         </div>
       </div>
 
-      <ul className="grid gap-[30px] px-[22px] pt-10 pb-11 md:mx-12 md:grid-cols-2 md:gap-12 md:border-t md:border-border md:px-0 md:pt-14 md:pb-[60px] xl:mx-16 xl:grid-cols-4">
+      <ul className="grid gap-[30px] px-[22px] pt-10 pb-9 md:mx-12 md:grid-cols-2 md:gap-12 md:border-t md:border-border md:px-0 md:pt-14 md:pb-14 xl:mx-16 xl:grid-cols-4">
         {POINTS.map(({ title, text }) => (
           <li key={title} className="flex flex-col gap-2">
-            <h2 className="font-serif text-[28px] leading-[1.1] font-normal xl:text-[32px]">
+            <h2 className="font-serif text-[26px] leading-[1.1] font-normal xl:text-[clamp(26px,2.15vw,32px)]">
               {title}
             </h2>
             <p className="text-[15.5px] leading-normal text-muted-foreground">{text}</p>

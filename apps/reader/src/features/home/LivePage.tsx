@@ -1,3 +1,4 @@
+import { Pond } from "./Pond";
 import { FooterPageIndicator } from "@/features/reader/footer/FooterPageIndicator";
 import { FooterScrubberCanvas } from "@/features/reader/footer/FooterScrubberCanvas";
 import { MarkerStrokes } from "@/features/reader/marker/MarkerStrokes";
@@ -402,6 +403,7 @@ export function LivePage({
         <p className="text-center text-[10.5px] tracking-[0.16em] text-muted-foreground uppercase">
           Walden
         </p>
+        <Pond />
         <div className="relative">
           <p
             ref={passageRef}
@@ -485,7 +487,7 @@ export function LivePage({
           captionClassName,
         )}
       >
-        {live.madeOne ? after : <p>This page is live. Select some words to mark them.</p>}
+        {live.madeOne ? after : <p>Select a passage to try the highlighters.</p>}
       </div>
     </>
   );

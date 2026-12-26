@@ -170,7 +170,7 @@ test.describe("signed out", () => {
     await page.reload();
     await expect(
       page.getByRole("heading", {
-        name: "A reader for the books you own.",
+        name: "A quiet place to read.",
         level: 1,
       }),
     ).toBeVisible();
