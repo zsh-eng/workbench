@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { syncRecordBytes, type SyncPushChange } from "@zsh-eng/local-sync";
 import { SYNC_NEWER_SQL } from "@zsh-eng/local-sync/hono";
 import type { AppEnv } from "./env";
-import { UPLOAD_TARGET } from "./quota";
+import { uploadTarget } from "./quota";
 
 // Join only the requested keys. Each occurs once in a validated push.
 // A losing conflict contributes nothing, even on a retry after a lost reply.
@@ -60,7 +60,7 @@ export function recordUsage(
 export function fileUsage(
   c: Context<AppEnv>,
   id: string,
-  upload: { size: number; key: string } | null,
+  upload: { size: number; key: string; historyType?: string } | null,
 ) {
   const scope = [c.get("user").id, c.get("namespace"), id];
   return c.env.DATABASE.prepare(`
@@ -75,13 +75,18 @@ export function fileUsage(
     SELECT user_id,namespace,date('now'),(size IS NOT NULL)-(live IS NOT NULL),
       coalesce(size,0)-coalesce(live,0), iif(size IS NULL,live,-coalesce(retained,0)),
       (size IS NULL)-(retained IS NOT NULL), size IS NOT NULL, coalesce(size,0), size IS NULL
-    FROM delta WHERE ${upload ? `EXISTS (${UPLOAD_TARGET})` : "live IS NOT NULL"}
+    FROM delta WHERE ${upload ? `EXISTS (${uploadTarget(!!upload.historyType)})` : "live IS NOT NULL"}
     ON CONFLICT(user_id,namespace,day) DO UPDATE SET
       live_files=live_files+excluded.live_files, file_bytes=file_bytes+excluded.file_bytes,
       retained_files=retained_files+excluded.retained_files,
       retained_bytes=retained_bytes+excluded.retained_bytes, uploads=uploads+excluded.uploads,
       uploaded_bytes=uploaded_bytes+excluded.uploaded_bytes, file_deletes=file_deletes+excluded.file_deletes
-  `).bind(...scope, upload?.size ?? null, ...(upload ? [...scope, upload.key] : []));
+  `).bind(
+    ...scope,
+    upload?.size ?? null,
+    ...(upload ? [...scope, upload.key] : []),
+    ...(upload?.historyType ? [upload.historyType, upload.historyType] : []),
+  );
 }
 
 type Storage = {

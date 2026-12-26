@@ -190,7 +190,7 @@ export const cliBatchReadPath = (method: string, path: string) =>
  * server checks as it checks the web app's copies (HTML, no script, 2 MiB).
  * And Arctic links: a push to `arctic` that only creates or restores links,
  * or fills a link's empty preview fields, which `cliLinkPushProblem` checks
- * record by record before it reaches the sync route. It never writes Reader,
+ * record by record before it reaches the sync route. It never writes Reader records,
  * Spaced, highlights or reading time, and never removes an Arctic record or
  * changes one except to save a link or fill an empty preview field.
  * And Spaced card changes: a push to `spaced` of card content, suspension,
@@ -207,6 +207,7 @@ export const cliWritePath = (method: string, path: string) => {
       (decoded === "/api/apps/arctic-content/sync/v3/push" ||
         decoded === "/api/apps/arctic/sync/v3/push" ||
         decoded === "/api/apps/spaced/sync/v3/push")) ||
+    (method === "PUT" && path === "/api/apps/reader/files/history") ||
     (method === "PUT" &&
       /^\/api\/apps\/(arctic-content|spaced)\/files\/xxh64:[a-f0-9]{16}$/.test(decoded))
   );
@@ -244,7 +245,7 @@ export function devicePage(local: boolean) {
       <p>
         This allows a CLI to download your Reader, Spaced and Arctic data and
         files for 90 days, to save links to Arctic and to upload their text,
-        and to change Spaced cards and upload their images. It cannot change
+        to add a missing Reader history file, and to change Spaced cards and upload their images. It cannot change
         review history or anything else. Only enter a code from a login you
         started.
       </p>

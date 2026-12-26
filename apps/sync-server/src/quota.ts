@@ -21,6 +21,20 @@ export function objectPath(user: string, namespace: string, id: string) {
 export const UPLOAD_TARGET = `SELECT 1 FROM sync_file_targets
   WHERE user_id=? AND namespace=? AND id=? AND purging=0 AND (r2_key=? OR r2_key IS NULL)`;
 
+// Use the same predicate for usage and publication in one D1 transaction.
+// Concurrent seeds can reserve different objects, but only one can go live.
+export function uploadTarget(history: boolean) {
+  return history
+    ? UPLOAD_TARGET +
+        ` AND NOT EXISTS (
+    SELECT 1 FROM file_storage f WHERE f.user_id=sync_file_targets.user_id
+    AND f.namespace=sync_file_targets.namespace
+    AND ((f.media_type=? AND f.deleted_at IS NULL)
+      OR (f.id=sync_file_targets.id AND f.media_type<>?))
+  )`
+    : UPLOAD_TARGET;
+}
+
 // A file ID names immutable bytes. Pending claims survive ambiguous R2
 // errors and lost D1 replies. A retry shares the same claim. After the
 // catalogue commit, even a soft-deleted object is already counted.

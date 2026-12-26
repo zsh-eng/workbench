@@ -4,8 +4,10 @@ import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
+  accountHistory,
   cachedHistory,
   importedHistory,
+  invalidHistoryId,
   journalRecords,
   replaceHistory,
   removeHistory,
@@ -17,11 +19,14 @@ import { journalBooks } from "./snapshot";
 import { icons } from "./icons";
 function HistorySettings({
   history,
+  invalidId,
   close,
 }: {
-  history: ImportedHistory | null;
+  invalidId: string | null;
+  history: (ImportedHistory & { fileId?: string }) | null;
   close: () => void;
 }) {
+  const target = invalidId ?? history?.fileId;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -30,13 +35,17 @@ function HistorySettings({
     setError("");
     try {
       if (file) await replaceHistory(file);
-      else await removeHistory();
+      else await removeHistory(target);
       close();
     } catch (e) {
       setError(
         e instanceof SyntaxError || (e instanceof Error && e.name === "ZodError")
           ? "Choose a Reader history file (.json)."
-          : "Couldn’t save history. Check device storage.",
+          : e instanceof RangeError
+            ? "Choose a file under 32 MB."
+            : accountHistory
+              ? "Couldn’t sync history. Check your connection and try again."
+              : "Couldn’t save history. Check device storage.",
       );
       setBusy(false);
     }
@@ -52,10 +61,18 @@ function HistorySettings({
         <DialogTitle>{removing ? "Remove imported history?" : "Journal sources"}</DialogTitle>
         <DialogDescription>
           {removing
-            ? "Only imported history on this device will be removed."
-            : "Import a Reader history file (.json) on this device. Imports don’t sync."}
+            ? target
+              ? "Remove this import from all your devices? Reader books and progress will stay."
+              : "Only imported history on this device will be removed."
+            : invalidId
+              ? "Reader can’t open this account import. Remove it to import another file."
+              : accountHistory
+                ? history?.fileId
+                  ? "Synced across your devices."
+                  : "Import a Reader history file (.json) across your devices."
+                : "Import a Reader history file (.json) on this device. Imports don’t sync."}
         </DialogDescription>
-        {!removing && (
+        {!removing && !invalidId && (
           <div className="space-y-3">
             {history &&
               (["Libby", "Goodreads", "Kindle"] as const).map((s) => {
@@ -101,21 +118,27 @@ function HistorySettings({
           </div>
         ) : (
           <>
-            <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-foreground px-4 text-sm font-medium text-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
-              {busy ? "Saving…" : history ? "Replace imported history" : "Import history"}
-              <input
-                className="sr-only"
-                type="file"
-                accept=".json"
-                disabled={busy}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file) void update(file);
-                }}
-              />
-            </label>
-            {history && (
+            {!target && (
+              <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-full bg-foreground px-4 text-sm font-medium text-background focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2">
+                {busy
+                  ? "Saving…"
+                  : history && !accountHistory
+                    ? "Replace imported history"
+                    : "Import history"}
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept=".json"
+                  disabled={busy}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) void update(file);
+                  }}
+                />
+              </label>
+            )}
+            {(history || invalidId) && (
               <Button variant="ghost" disabled={busy} onClick={() => setRemoving(true)}>
                 Remove imported history
               </Button>
@@ -150,6 +173,7 @@ export function JournalPage() {
     "",
     cachedHistory(),
   );
+  const invalidId = useStoreQuery(["journalImports"], invalidHistoryId);
   const error = library === failed || imports === failed;
   const records = library === failed ? undefined : library;
   const history = imports === failed ? undefined : imports;
@@ -192,7 +216,12 @@ export function JournalPage() {
         />
       )}
       {manage && history !== undefined && (
-        <HistorySettings history={history} close={() => setManage(false)} />
+        <HistorySettings
+          key={invalidId ?? history?.fileId ?? "local"}
+          invalidId={invalidId ?? null}
+          history={history}
+          close={() => setManage(false)}
+        />
       )}
     </main>
   );

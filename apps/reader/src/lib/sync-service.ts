@@ -17,6 +17,7 @@ import {
   getRuntimeStorage,
   subscribeRuntimeOnline,
 } from "@/features/sync-lab/runtime";
+import { refreshHistory } from "@/data/journal";
 import { getOrCreateDeviceId } from "@/lib/device";
 import { SHARED_API_ORIGIN, SHARED_STORAGE_SUFFIX, syncProfile } from "@/lib/shared-api";
 import { getOrCreateSyncClientState, readSyncClientState } from "@/lib/sync-v2/client-state";
@@ -78,6 +79,8 @@ function oneTabAtATime(signal: AbortSignal, pass: () => Promise<void>): Promise<
 
 /** Owns automatic record sync for one application lifetime. */
 class SyncService {
+  private refreshingHistory = false;
+  private checkHistoryAt = 0;
   readonly controller = createSyncController({
     wakeups: syncProfile?.userId
       ? browserSyncWakeups(SHARED_API_ORIGIN, "reader", readSyncClientState)
@@ -92,6 +95,24 @@ class SyncService {
           onEvent: getLabRuntime()?.onSyncEvent,
           signal,
         }).sync({ observer: pass });
+        if (
+          syncProfile?.userId &&
+          !this.refreshingHistory &&
+          !signal.aborted &&
+          Date.now() >= this.checkHistoryAt
+        ) {
+          // Checkpoint writes can trigger many sync passes in a single minute.
+          this.checkHistoryAt = Date.now() + SYNC_INTERVAL_MS;
+          this.refreshingHistory = true;
+          void refreshHistory()
+            .catch(() => {
+              // Keep the verified offline copy. A later pass retries independently.
+              if (!syncProfile?.signal.aborted) console.warn("Journal history refresh failed");
+            })
+            .finally(() => {
+              this.refreshingHistory = false;
+            });
+        }
       }),
     journal: syncJournal,
     network: readerNetwork(),
@@ -157,6 +178,7 @@ class SyncService {
 
   /** A manual sync. Rejects with `SyncFailedError` so the caller can say so. */
   async syncAll(): Promise<SyncServiceResult> {
+    this.checkHistoryAt = 0;
     const attempt = await this.controller.syncNow();
     if (attempt.outcome === "failed") {
       console.error("Sync failed:", attempt.failure);

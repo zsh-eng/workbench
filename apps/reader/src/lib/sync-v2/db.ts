@@ -250,7 +250,10 @@ async function upgrade(db: IDBDatabase, tx: IDBTransaction, old: number, records
 
 export class EPUBReaderSyncV2DB extends IndexedRecords {
   get journalImports() {
-    return this.table<{ id: "history"; history: ImportedHistory }>("journalImports");
+    return this.table<
+      | { id: "history" | "account"; history: ImportedHistory; fileId?: string }
+      | { id: "revision"; fileId: string; invalid?: true; history?: never }
+    >("journalImports");
   }
   get books() {
     return this.table<SyncV2Book>("books");

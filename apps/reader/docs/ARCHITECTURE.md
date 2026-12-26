@@ -50,9 +50,21 @@ combines live Reader records with an optional Libby, Kindle and Goodreads file.
 Per-book Kindle timers and dictionary counts stay separate from dated sessions.
 The Libby position plot uses only recorded mark locations, grouped by edition
 and calendar date. It does not interpolate missing days or infer completions. It
-validates the file before replacing the previous import in one local write.
-This store stays outside the sync table map. Imported books, covers and
-passages never enter the EPUB library or the upload queue. A history file
+validates the file with the shared `@workbench/reader-history` schema.
+Guest imports and older device-only imports stay local. Signing in never uploads
+them. A signed-in import creates a single account file. Removing that file
+requires confirmation and leaves Reader books and progress untouched. Both
+actions require a connection. Use [Workbench](../../sync-backup/README.md#reader-history)
+to seed an empty account.
+
+After a successful record sync, check the scoped file catalogue at most once
+per 30 seconds or on manual sync. History transfer runs independently of reading
+progress. The verified file and its revision commit in one IndexedDB transaction
+under a profile-specific Web Lock. The account copy takes precedence over a
+device-only import. Keep the last readable copy through offline starts and
+transfer failures. Flag unsupported snapshots for removal in Sources and skip
+repeat downloads. These entries stay outside the sync table map, EPUB library
+and book upload queue. A history file
 can supply an inclusive Reader start date. Later Libby visits and marks stay
 available for reference without adding activity days. Goodreads shelf names
 remain independent of Reader status. The Reader Worker (`server/index.ts`) serves static

@@ -1,3 +1,4 @@
+import { HISTORY_TYPE } from "@workbench/reader-history/wire";
 import { env } from "cloudflare:test";
 import { expect, it } from "vite-plus/test";
 import worker from "../src/index";
@@ -7,11 +8,7 @@ import { signedIn } from "./accounts";
 const origin = "http://localhost:8792";
 const call = (path: string, init?: RequestInit) =>
   worker.fetch(new Request(origin + path, init), env);
-const post = (
-  path: string,
-  body: object = {},
-  headers: Record<string, string> = {},
-) =>
+const post = (path: string, body: object = {}, headers: Record<string, string> = {}) =>
   call(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...headers },
@@ -22,33 +19,16 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
   const cookie = await user();
   const grant = (await (await post("/api/cli/device")).json()) as any;
   expect(grant.access_token).toBeUndefined();
+  expect((await post("/api/cli/token", { device_code: grant.device_code })).status).toBe(400);
   expect(
-    (await post("/api/cli/token", { device_code: grant.device_code })).status,
-  ).toBe(400);
-  expect(
-    (
-      (await (
-        await post("/api/cli/token", { device_code: grant.device_code })
-      ).json()) as any
-    ).error,
+    ((await (await post("/api/cli/token", { device_code: grant.device_code })).json()) as any)
+      .error,
   ).toBe("slow_down");
   expect(
-    (
-      await post(
-        "/api/cli/approve",
-        { user_code: grant.user_code },
-        { Cookie: cookie },
-      )
-    ).status,
+    (await post("/api/cli/approve", { user_code: grant.user_code }, { Cookie: cookie })).status,
   ).toBe(403);
   expect(
-    (
-      await post(
-        "/api/cli/approve",
-        { user_code: grant.user_code },
-        { Origin: origin },
-      )
-    ).status,
+    (await post("/api/cli/approve", { user_code: grant.user_code }, { Origin: origin })).status,
   ).toBe(401);
   expect(
     (
@@ -68,9 +48,7 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
       )
     ).status,
   ).toBe(400);
-  await env.DATABASE.prepare(
-    "UPDATE cli_device_grants SET last_poll=0 WHERE device_hash=?",
-  )
+  await env.DATABASE.prepare("UPDATE cli_device_grants SET last_poll=0 WHERE device_hash=?")
     .bind(await digest(grant.device_code))
     .run();
   const exchanges = await Promise.all([
@@ -78,19 +56,13 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
     post("/api/cli/token", { device_code: grant.device_code }),
   ]);
   expect(exchanges.filter((r) => r.status === 200)).toHaveLength(1);
-  const { access_token: token } = (await exchanges
-    .find((r) => r.status === 200)!
-    .json()) as any;
+  const { access_token: token } = (await exchanges.find((r) => r.status === 200)!.json()) as any;
   const headers = { Authorization: `Bearer ${token}` };
   const me = (await (await call("/api/me", { headers })).json()) as any;
-  const browserMe = (await (
-    await call("/api/me", { headers: { Cookie: cookie } })
-  ).json()) as any;
+  const browserMe = (await (await call("/api/me", { headers: { Cookie: cookie } })).json()) as any;
   expect(me.userId).toBe(browserMe.userId);
   expect((await call("/api/namespaces", { headers })).status).toBe(200);
-  const state = (await (
-    await call("/api/apps/reader/sync/v3/state", { headers })
-  ).json()) as any;
+  const state = (await (await call("/api/apps/reader/sync/v3/state", { headers })).json()) as any;
   const scoped = {
     ...headers,
     "X-Device-ID": "cli-test",
@@ -98,16 +70,12 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
   };
   expect(
     (
-      await call(
-        "/api/apps/reader/sync/v3/pull?cursor=0&excludeOwnDevice=false",
-        { headers: scoped },
-      )
+      await call("/api/apps/reader/sync/v3/pull?cursor=0&excludeOwnDevice=false", {
+        headers: scoped,
+      })
     ).status,
   ).toBe(200);
-  expect(
-    (await post("/api/apps/reader/sync/v3/push", { changes: [] }, scoped))
-      .status,
-  ).toBe(403);
+  expect((await post("/api/apps/reader/sync/v3/push", { changes: [] }, scoped)).status).toBe(403);
   expect(
     (
       await call("/api/apps/reader/files/xxh64:0000000000000000", {
@@ -125,14 +93,34 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
       })
     ).status,
   ).toBe(403);
-  expect((await call("/api/apps/reader/sessions", { headers })).status).toBe(
-    403,
-  );
+  expect((await call("/api/apps/reader/sessions", { headers })).status).toBe(403);
+  const historyPath = "/api/apps/reader/files/history";
+  const seed = (title: string, extra = {}) =>
+    call(historyPath, {
+      method: "PUT",
+      headers: { ...scoped, "Content-Type": HISTORY_TYPE, ...extra },
+      body: JSON.stringify({
+        version: 1,
+        books: [{ id: "b", title, author: "A", cover: null, libby: [], recalledFinish: true }],
+      }),
+    });
+  expect((await seed("A", { "X-Sync-Scope": "stale" })).status).toBe(409);
+  expect((await seed("A", { "Content-Type": "text/html" })).status).toBe(415);
+  const seeds = await Promise.all([seed("A"), seed("B")]);
+  expect(seeds.map((r) => r.status).sort()).toEqual([200, 409]);
+  const saved = (await seeds.find((r) => r.ok)!.json()) as { id: string };
+  expect((await seed("C")).status).toBe(409);
+  const list = await call("/api/apps/reader/files?history=1", { headers: scoped });
+  expect(await list.json()).toMatchObject({ files: [{ id: saved.id, mediaType: HISTORY_TYPE }] });
+  const path = "/api/apps/reader/files/" + saved.id;
+  expect((await call(path, { method: "DELETE", headers: scoped })).status).toBe(403);
+  const webHeaders = { Cookie: cookie, "X-Sync-Scope": JSON.stringify(state) };
+  expect((await call(path, { headers: webHeaders })).status).toBe(200);
+  expect((await call(path, { method: "DELETE", headers: webHeaders })).status).toBe(204);
+  expect((await seed(seeds[0].ok ? "A" : "B")).status).toBe(200);
   // Arctic records are readable; it has no files, and the CLI pushes only
   // new or restored links (test/cli-links.test.ts), never other records.
-  const arctic = (await (
-    await call("/api/apps/arctic/sync/v3/state", { headers })
-  ).json()) as any;
+  const arctic = (await (await call("/api/apps/arctic/sync/v3/state", { headers })).json()) as any;
   const arcticScoped = {
     ...headers,
     "X-Device-ID": "cli-test",
@@ -140,10 +128,9 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
   };
   expect(
     (
-      await call(
-        "/api/apps/arctic/sync/v3/pull?cursor=0&excludeOwnDevice=false",
-        { headers: arcticScoped },
-      )
+      await call("/api/apps/arctic/sync/v3/pull?cursor=0&excludeOwnDevice=false", {
+        headers: arcticScoped,
+      })
     ).status,
   ).toBe(200);
   expect(
@@ -168,9 +155,7 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
   expect((await call("/api/apps/arctic/files", { headers })).status).toBe(403);
   // Arctic's article text is backed up like Reader's files, and the CLI may
   // upload it: a file the server checks, then the record that names it.
-  expect(
-    (await call("/api/apps/arctic-content/files", { headers })).status,
-  ).toBe(200);
+  expect((await call("/api/apps/arctic-content/files", { headers })).status).toBe(200);
   const { h64Raw } = await xxhash();
   const fileId = (html: string) =>
     `xxh64:${h64Raw(new TextEncoder().encode(html)).toString(16).padStart(16, "0")}`;
@@ -236,9 +221,7 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
       )
     ).status,
   ).toBe(403);
-  expect(
-    (await call("/api/apps/arctic-reading/sync/v3/state", { headers })).status,
-  ).toBe(200);
+  expect((await call("/api/apps/arctic-reading/sync/v3/state", { headers })).status).toBe(200);
   const stranger = await user();
   const other = await (
     await call("/api/apps/reader/sync/v3/state", {
@@ -247,15 +230,12 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
   ).json();
   expect(
     (
-      await call(
-        "/api/apps/reader/sync/v3/pull?cursor=0&excludeOwnDevice=false",
-        { headers: { ...scoped, "X-Sync-Scope": JSON.stringify(other) } },
-      )
+      await call("/api/apps/reader/sync/v3/pull?cursor=0&excludeOwnDevice=false", {
+        headers: { ...scoped, "X-Sync-Scope": JSON.stringify(other) },
+      })
     ).status,
   ).toBe(409);
-  await env.DATABASE.prepare(
-    "UPDATE cli_tokens SET expires_at=0 WHERE token_hash=?",
-  )
+  await env.DATABASE.prepare("UPDATE cli_tokens SET expires_at=0 WHERE token_hash=?")
     .bind(await digest(token))
     .run();
   expect((await call("/api/me", { headers })).status).toBe(401);
@@ -268,19 +248,11 @@ it("authorizes device once, isolates identity, allows only Arctic text and link 
 }, 60000);
 it("expires device grants and rejects replay and invalid codes", async () => {
   const g = (await (await post("/api/cli/device")).json()) as any;
-  await env.DATABASE.prepare(
-    "UPDATE cli_device_grants SET expires_at=0 WHERE device_hash=?",
-  )
+  await env.DATABASE.prepare("UPDATE cli_device_grants SET expires_at=0 WHERE device_hash=?")
     .bind(await digest(g.device_code))
     .run();
   expect(
-    (
-      (await (
-        await post("/api/cli/token", { device_code: g.device_code })
-      ).json()) as any
-    ).error,
+    ((await (await post("/api/cli/token", { device_code: g.device_code })).json()) as any).error,
   ).toBe("expired_token");
-  expect(
-    (await post("/api/cli/token", { device_code: "not-a-token" })).status,
-  ).toBe(400);
+  expect((await post("/api/cli/token", { device_code: "not-a-token" })).status).toBe(400);
 });

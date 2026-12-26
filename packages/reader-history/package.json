@@ -1,0 +1,13 @@
+{
+  "name": "@workbench/reader-history",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./index.ts",
+    "./wire": "./wire.ts"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

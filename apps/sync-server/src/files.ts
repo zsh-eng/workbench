@@ -9,7 +9,8 @@ import {
   parseBatchRequest,
 } from "@workbench/file-batch";
 import { fileUsage } from "./usage";
-import { reserveFile, UPLOAD_TARGET } from "./quota";
+import { HISTORY_BYTES, HISTORY_TYPE } from "@workbench/reader-history/wire";
+import { reserveFile, uploadTarget } from "./quota";
 import type { AppEnv, Namespace } from "./env";
 
 let hasher: ReturnType<typeof xxhash> | undefined;
@@ -26,7 +27,8 @@ const MAX_BYTES: Record<Namespace, number> = {
  * keeps that contract: HTML only, and no scripts. */
 function refuseArcticContent(mediaType: string, bytes: ArrayBuffer) {
   if (!/^text\/html(;\s*charset=utf-8)?$/i.test(mediaType)) return "Article text must be HTML";
-  if (/<script\b/i.test(new TextDecoder().decode(bytes))) return "Article text cannot contain scripts";
+  if (/<script\b/i.test(new TextDecoder().decode(bytes)))
+    return "Article text cannot contain scripts";
   return undefined;
 }
 /** Namespaces of small files, which `POST /batch` serves; Reader's books
@@ -55,8 +57,7 @@ export function createFileRoutes() {
       if (!/^application\/json\b/i.test(c.req.header("Content-Type") ?? ""))
         return c.json({ error: "Expected JSON" }, 415);
       const ids = parseBatchRequest(await c.req.json().catch(() => null));
-      if (!ids)
-        return c.json({ error: `Expected 1 to ${MAX_BATCH_IDS} file IDs` }, 400);
+      if (!ids) return c.json({ error: `Expected 1 to ${MAX_BATCH_IDS} file IDs` }, 400);
       const { results } = await c.env.DATABASE.prepare(
         `SELECT * FROM file_storage WHERE user_id=? AND namespace=? AND deleted_at IS NULL AND id IN (${ids.map(() => "?").join(",")})`,
       )
@@ -69,8 +70,7 @@ export function createFileRoutes() {
       let bytes = 0;
       for (const id of ids) {
         const row = rows.get(id);
-        if (row && bytes > 0 && bytes + row.file_size > MAX_BATCH_BYTES)
-          continue;
+        if (row && bytes > 0 && bytes + row.file_size > MAX_BATCH_BYTES) continue;
         bytes += row?.file_size ?? 0;
         plan.push({ id, row });
       }
@@ -79,8 +79,7 @@ export function createFileRoutes() {
       // Text compresses well, as Cloudflare compresses single text files;
       // images do not.
       const gzip =
-        namespace === "arctic-content" &&
-        /\bgzip\b/i.test(c.req.header("Accept-Encoding") ?? "");
+        namespace === "arctic-content" && /\bgzip\b/i.test(c.req.header("Accept-Encoding") ?? "");
       const init: ResponseInit & { encodeBody: "manual" } = {
         encodeBody: "manual",
         headers: {
@@ -100,14 +99,27 @@ export function createFileRoutes() {
     },
   );
   app.get("/", async (c) => {
+    const filter = c.req.query("history") === "1" ? HISTORY_TYPE : null;
     const rows = await c.env.DATABASE.prepare(
-      "SELECT * FROM file_storage WHERE user_id=? AND namespace=? AND deleted_at IS NULL ORDER BY created_at DESC",
+      "SELECT * FROM file_storage WHERE user_id=? AND namespace=? AND deleted_at IS NULL AND (? IS NULL OR media_type=?) ORDER BY created_at DESC",
     )
-      .bind(c.get("user").id, c.get("namespace"))
+      .bind(c.get("user").id, c.get("namespace"), filter, filter)
       .all<FileRow>();
     return c.json({ files: rows.results.map(present) });
   });
   app.use("/:fileId", async (c, next) => {
+    if (
+      c.req.method === "PUT" &&
+      c.req.param("fileId") === "history" &&
+      c.get("namespace") === "reader"
+    ) {
+      if (!c.req.header("X-Sync-Scope")) return c.json({ error: "Missing account scope" }, 409);
+      if (c.req.header("Content-Type") !== HISTORY_TYPE)
+        return c.json({ error: "Expected Reader history" }, 415);
+      return next();
+    }
+    if (c.req.header("Content-Type") === HISTORY_TYPE && c.req.method === "PUT")
+      return c.json({ error: "Use the history route" }, 400);
     if (!/^xxh64:[a-f0-9]{16}$/.test(c.req.param("fileId")))
       return c.json({ error: "Invalid file ID" }, 400);
     await next();
@@ -116,43 +128,81 @@ export function createFileRoutes() {
     "/:fileId",
     async (c, next) =>
       bodyLimit({
-        maxSize: MAX_BYTES[c.get("namespace")],
+        maxSize:
+          c.req.param("fileId") === "history" ? HISTORY_BYTES : MAX_BYTES[c.get("namespace")],
         onError: (c) => c.json({ error: "File too large" }, 413),
       })(c, next),
     async (c) => {
+      const history = c.req.param("fileId") === "history";
       const bytes = await c.req.arrayBuffer();
+      // Clients validate the schema. Only accept the canonical v1 envelope here.
+      if (
+        history &&
+        (!new TextDecoder().decode(bytes.slice(0, 32)).startsWith('{"version":1,') ||
+          new Uint8Array(bytes).at(-1) !== 125)
+      )
+        return c.json({ error: "Invalid history envelope" }, 400);
       hasher ??= xxhash();
       const id = `xxh64:${(await hasher).h64Raw(new Uint8Array(bytes)).toString(16).padStart(16, "0")}`;
-      if (id !== c.req.param("fileId"))
+      if (!history && id !== c.req.param("fileId"))
         return c.json({ error: "File ID does not match content" }, 400);
       const user = c.get("user").id,
         namespace = c.get("namespace");
-      const mediaType =
-        c.req.header("Content-Type") || "application/octet-stream";
+      const mediaType = c.req.header("Content-Type") || "application/octet-stream";
       if (mediaType.length > 256) return c.json({ error: "Media type too long" }, 400);
       if (namespace === "arctic-content") {
         const refused = refuseArcticContent(mediaType, bytes);
         if (refused) return c.json({ error: refused }, 415);
       }
+      if (
+        history &&
+        (await c.env.DATABASE.prepare(
+          "SELECT 1 FROM file_storage WHERE user_id=? AND namespace=? AND media_type=? AND deleted_at IS NULL",
+        )
+          .bind(user, namespace, HISTORY_TYPE)
+          .first())
+      )
+        return c.json({ error: "History already exists" }, 409);
       const target = await reserveFile(c, id, bytes.byteLength);
       if (target.error === "size") return c.json({ error: "Conflicting file size" }, 400);
       if (target.error === "retry") return retryUpload(c);
       const { key } = target;
       await c.env.FILES.put(key, bytes, {
         httpMetadata: { contentType: mediaType },
+        ...(history ? { onlyIf: { etagDoesNotMatch: "*" } } : {}),
       });
       const db = c.env.DATABASE;
       const [prior, , saved] = await db.batch<FileRow>([
-        db.prepare("SELECT deleted_at FROM file_storage WHERE user_id=? AND namespace=? AND id=?")
+        db
+          .prepare("SELECT deleted_at FROM file_storage WHERE user_id=? AND namespace=? AND id=?")
           .bind(user, namespace, id),
-        fileUsage(c, id, { size: bytes.byteLength, key }),
-        db.prepare(`INSERT INTO file_storage (user_id,namespace,id,r2_key,file_size,media_type,created_at)
-          SELECT ?,?,?,?,?,?,? WHERE EXISTS (${UPLOAD_TARGET})
+        fileUsage(c, id, {
+          size: bytes.byteLength,
+          key,
+          historyType: history ? HISTORY_TYPE : undefined,
+        }),
+        db
+          .prepare(`INSERT INTO file_storage (user_id,namespace,id,r2_key,file_size,media_type,created_at)
+          SELECT ?,?,?,?,?,?,? WHERE EXISTS (${uploadTarget(history)})
           ON CONFLICT(user_id,namespace,id) DO UPDATE SET file_size=excluded.file_size,media_type=excluded.media_type,deleted_at=NULL
           RETURNING *`)
-          .bind(user, namespace, id, key, bytes.byteLength, mediaType, Date.now(), user, namespace, id, key),
+          .bind(
+            user,
+            namespace,
+            id,
+            key,
+            bytes.byteLength,
+            mediaType,
+            Date.now(),
+            user,
+            namespace,
+            id,
+            key,
+            ...(history ? [HISTORY_TYPE, HISTORY_TYPE] : []),
+          ),
       ]);
-      if (!saved.results.length) return retryUpload(c);
+      if (!saved.results.length)
+        return history ? c.json({ error: "History changed" }, 409) : retryUpload(c);
       return c.json({
         ...present(saved.results[0]!),
         alreadyExists: prior.results[0]?.deleted_at === null,
@@ -213,9 +263,7 @@ async function writeBatch(
   try {
     for (; index < plan.length; index++) {
       const { id, row } = plan[index]!;
-      const object = row
-        ? await reads[index]!.catch(() => undefined)
-        : null;
+      const object = row ? await reads[index]!.catch(() => undefined) : null;
       read(index + R2_AT_ONCE);
       if (object === undefined) {
         await writer.write(encodeFrameHeader({ id, status: 500 }));

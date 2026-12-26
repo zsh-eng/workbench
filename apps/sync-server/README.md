@@ -332,7 +332,16 @@ CLI credentials resolve the authenticated user and are restricted to Reader and
 Spaced state/pull/file reads, state/pull reads of the four Arctic namespaces, `arctic-content` file
 reads (the `arctic` namespace has no file API), batch file reads in `spaced`
 and `arctic-content` (`POST …/files/batch`, a read),
-plus `/api/me` and `/api/namespaces`. They have two writes (`cliWritePath`):
+plus `/api/me` and `/api/namespaces`. Their write permissions follow `cliWritePath`.
+
+- **Reader history** uses `PUT /api/apps/reader/files/history` with the current
+  scope, a fixed Reader history media type and a 32 MiB limit. The file usage
+  and catalogue writes share an atomic create-only guard. Existing credentials
+  may seed an empty account, but cannot replace or delete the file. Clients
+  validate the domain schema. `GET /api/apps/reader/files?history=1` returns
+  only the active history entry. The normal catalogue still includes it for
+  backup.
+- **Spaced card changes and images** are limited by `src/cli-spaced.ts`.
 
 - **Arctic article text**: `arctic-content` pushes and file uploads, which the
   server checks as it checks the web app's copies. The owner approved this on
@@ -354,8 +363,7 @@ plus `/api/me` and `/api/namespaces`. They have two writes (`cliWritePath`):
   stored value. The version counter stays under 1,000,000. A refusal is 403,
   and nothing is stored.
 
-CLI credentials cannot remove records, write Reader, Spaced, highlights or
-reading time, delete files, or inspect browser sessions. In `arctic` they
+CLI credentials cannot directly write Reader records or Spaced review logs, delete files, or inspect browser sessions. In `arctic` they
 change an existing record only to save a link (a restore, or a new link over
 the records of an article that is not in the library: its `article/` or
 `library/` record is missing or removed, as the web and the phone do) or to

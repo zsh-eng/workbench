@@ -53,6 +53,7 @@
     "@workbench/activity-time": "workspace:*",
     "@workbench/background-activity": "workspace:*",
     "@workbench/elements": "workspace:*",
+    "@workbench/reader-history": "workspace:*",
     "@zsh-eng/local-sync": "workspace:*",
     "@zsh-eng/text-highlighter": "workspace:*",
     "better-auth": "^1.6.9",

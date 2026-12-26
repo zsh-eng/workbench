@@ -35,8 +35,8 @@ browser opening to you. Credentials expire after 90 days; sign in again when
 needed. `auth logout` revokes the current CLI credential and keeps local data.
 Browser sign-out does not revoke this independent CLI credential.
 
-`wb sync` only downloads. The credential may write three things, and the
-server checks each: Arctic article text (`arctic-content`), which `wb arctic`
+`wb sync` only downloads. The credential may write four things, and the
+server checks each: a missing Reader history file, Arctic article text (`arctic-content`), which `wb arctic`
 and `apps/arctic/Browser/scripts/upload.ts` upload; Arctic links: a new link in
 the phone's three records, a link from History saved again, or a link's
 preview where it has none (its `imageURL`, `faviconURL` or `subtitle`); and
@@ -57,6 +57,25 @@ the user ID. There are no production database credentials in the client.
 On macOS, credentials live in Keychain, keyed by API origin. On other platforms
 they use a mode-0600 credential file in the private data directory. No silent
 Keychain-to-file fallback occurs. Login codes are shown, credentials are not.
+
+## Reader history
+
+Run these from the workspace root with a private Reader v1 JSON file outside
+the checkout. Raw third-party exports need conversion first. The shared
+[history schema](../../packages/reader-history/index.ts) defines the fields.
+
+```sh
+bun run wb command reader.history /path/to/history.json
+bun run wb sync --namespace reader --records-only
+bun run wb command reader.history /path/to/history.json --apply
+```
+
+Preview validates locally and reports counts and the canonical file ID.
+Apply requires the same user, API and Reader epoch as the mirror. It creates
+one file of up to 32 MiB and compares the downloaded bytes. Repeating it with
+the same file verifies the existing copy. A different import is refused.
+To remove one, use Journal → Sources → Manage history in the signed-in app.
+Keep the source file as a backup. Ordinary `wb sync` never publishes data.
 
 ## Study queries and commands
 

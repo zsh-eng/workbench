@@ -253,6 +253,11 @@ async function deckCommand(options: Options) {
 }
 
 export const commands: Record<string, Command> = {
+  "reader.history": {
+    description: "FILE.json  Preview Reader history. --apply seeds an empty account and verifies the file.",
+    flags: ["apply"],
+    run: async options => (await import("./reader-history")).seedHistory(options),
+  },
   "spaced.deck": {
     description: "create|pause|resume  Create AI / <topic> or change a deck’s review status.",
     flags: ["deck", "apply"],

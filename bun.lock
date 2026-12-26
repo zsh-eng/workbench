@@ -163,6 +163,7 @@
         "@workbench/activity-time": "workspace:*",
         "@workbench/background-activity": "workspace:*",
         "@workbench/elements": "workspace:*",
+        "@workbench/reader-history": "workspace:*",
         "@zsh-eng/local-sync": "workspace:*",
         "@zsh-eng/text-highlighter": "workspace:*",
         "better-auth": "^1.6.9",
@@ -292,6 +293,7 @@
       },
       "dependencies": {
         "@workbench/arctic-links": "workspace:*",
+        "@workbench/reader-history": "workspace:*",
         "@zsh-eng/local-sync": "workspace:*",
       },
       "devDependencies": {
@@ -305,6 +307,7 @@
         "@hono/zod-validator": "0.7.6",
         "@workbench/arctic-links": "workspace:*",
         "@workbench/file-batch": "workspace:*",
+        "@workbench/reader-history": "workspace:*",
         "@zsh-eng/local-sync": "workspace:*",
         "better-auth": "1.6.9",
         "drizzle-orm": "0.45.2",
@@ -424,6 +427,12 @@
       "devDependencies": {
         "@types/hast": "3.0.4",
         "hast-util-to-html": "9.0.5",
+      },
+    },
+    "packages/reader-history": {
+      "name": "@workbench/reader-history",
+      "dependencies": {
+        "zod": "4.6.7",
       },
     },
     "packages/text-highlighter": {
@@ -1388,6 +1397,8 @@
     "@workbench/podcast-lab": ["@workbench/podcast-lab@workspace:apps/podcast-lab"],
 
     "@workbench/reader": ["@workbench/reader@workspace:apps/reader"],
+
+    "@workbench/reader-history": ["@workbench/reader-history@workspace:packages/reader-history"],
 
     "@workbench/spaced2": ["@workbench/spaced2@workspace:apps/spaced2"],
 
