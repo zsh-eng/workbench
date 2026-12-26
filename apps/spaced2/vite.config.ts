@@ -37,7 +37,7 @@ export default defineConfig({
           "{manifest.webmanifest,favicon.ico,telescope.svg,apple-touch-icon-180x180.png,pwa-192x192.png,pwa-512x512.png}",
         ],
         // The Elements page is a development tool; installs do not fetch it.
-        globIgnores: ["**/node_modules/**/*", "**/ElementsRoutes-*.js"],
+        globIgnores: ["**/node_modules/**/*", "**/ElementsRoutes-*.{js,css}"],
       },
       // The icons come from `globPatterns`.
       includeManifestIcons: false,

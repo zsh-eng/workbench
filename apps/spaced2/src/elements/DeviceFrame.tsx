@@ -22,12 +22,29 @@ export function DevicePair({
   src,
   title,
   message,
+  variants,
 }: {
+  variants?: readonly { id: string; label: string }[];
   src: string;
   title: string;
   message?: FrameMessage;
 }) {
   const narrow = useMediaQuery("(max-width: 767px)");
+  if (variants)
+    return (
+      <div className="grid gap-6">
+        {(narrow ? variants.map((variant) => [variant]) : [variants]).map((row) => (
+          <DeviceRow
+            key={row[0].id}
+            devices={row.map(() => "phone")}
+            src={src}
+            title={title}
+            message={message}
+            variants={row}
+          />
+        ))}
+      </div>
+    );
   const rows = narrow ? BOTH.map((device) => [device]) : [BOTH];
   return (
     <div className="grid gap-6">
@@ -46,11 +63,13 @@ export function DevicePair({
 
 function DeviceRow({
   devices,
+  variants,
   src,
   title,
   message,
 }: {
   devices: readonly DeviceId[];
+  variants?: readonly { id: string; label: string }[];
   src: string;
   title: string;
   message?: FrameMessage;
@@ -59,12 +78,13 @@ function DeviceRow({
   const { row, scale, gap } = useDeviceRowScale(devices, frameZoom);
   return (
     <div ref={row} className="flex items-start overflow-x-auto pb-2" style={{ gap }}>
-      {devices.map((device) => (
+      {devices.map((device, i) => (
         <DeviceFrame
-          key={device}
+          key={variants?.[i].id ?? device}
           device={device}
-          src={src}
-          title={`${title}, ${DEVICES[device].label.toLowerCase()}`}
+          src={variants ? src + "&variant=" + encodeURIComponent(variants[i].id) : src}
+          title={variants?.[i].label ?? `${title}, ${DEVICES[device].label.toLowerCase()}`}
+          caption={variants?.[i].label}
           scale={scale}
           message={message}
         />
@@ -80,12 +100,14 @@ function DeviceRow({
  */
 function DeviceFrame({
   device,
+  caption,
   src,
   title,
   scale,
   message,
 }: {
   device: DeviceId;
+  caption?: string;
   src: string;
   title: string;
   scale: number;
@@ -127,7 +149,7 @@ function DeviceFrame({
   return (
     <figure className="m-0 shrink-0">
       <figcaption className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">{label}</span>
+        <span className="font-medium text-foreground">{caption ?? label}</span>
         <span className="tabular-nums">
           {width} × {height}
         </span>

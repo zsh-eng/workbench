@@ -491,3 +491,69 @@ test("year drill-down opens the right month and days, without horizontal overflo
     await page.context().close();
   }
 }, 30000);
+
+test("study time prototype scrubs, drills into months and respects reduced motion", async () => {
+  const page = await phone();
+  try {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(origin + "/debug/elements/frame/stats?variant=time&state=year");
+    const btn = (name: string) => page.getByRole("button", { name, exact: true });
+    const bars = page.getByRole("group", { name: "Time by day" }).getByRole("button");
+    const total = () => page.locator(".st-total strong").textContent();
+    await bars.first().waitFor();
+    expect(await total()).toBe("2h14m");
+    await bars.first().tap();
+    expect(await total()).toBe("18m");
+    await bars.first().press("ArrowRight");
+    expect(await total()).toBe("22m");
+    await bars.nth(1).press("Escape");
+    expect(await total()).toBe("2h14m");
+    const cdp = await page.context().newCDPSession(page);
+    const a = (await bars.first().boundingBox())!;
+    const b = (await bars.nth(3).boundingBox())!;
+    for (const [type, x] of [
+      ["touchStart", a.x + 10],
+      ["touchMove", a.x + 25],
+      ["touchMove", b.x + 10],
+      ["touchEnd", 0],
+    ] as const) {
+      await cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y: a.y + 50 }],
+      });
+    }
+    expect(await total()).toBe("34m");
+    await btn("Year").tap();
+    const previous = await page.evaluate(async () => {
+      const { studyDayKey, addStudyMonths } = await import("/src/lib/study-day.ts");
+      return addStudyMonths(studyDayKey(Date.now()).slice(0, 7) + "-01", -1);
+    });
+    if (previous.endsWith("-12-01")) await btn("Previous year").tap();
+    await page
+      .locator(".st-Year button")
+      .nth(Number(previous.slice(5, 7)) - 1)
+      .tap();
+    const priorTime = await total();
+    await btn("Explore month").tap();
+    expect(await total()).toBe(priorTime);
+    const priorDate = new Date(previous + "T12:00:00");
+    expect(await page.locator(".st-nav").textContent()).toContain(
+      priorDate.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+    );
+    expect(await btn("Month").getAttribute("aria-pressed")).toBe("true");
+    await page.locator(".st-tile").last().tap();
+    await page.getByText(/seeing cards for the first time/).waitFor();
+    expect(
+      await page
+        .locator(".st-icon .st-play")
+        .first()
+        .evaluate((e) => getComputedStyle(e).animationName),
+    ).toBe("none");
+    await page.setViewportSize({ width: 320, height: 680 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  } finally {
+    await page.context().close();
+  }
+}, 25000);

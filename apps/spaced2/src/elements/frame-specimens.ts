@@ -53,8 +53,9 @@ export const FRAME_SPECIMENS = [
   {
     id: "stats",
     title: "Stats",
-    note: "Every chart on the Stats page with sample reviews: three months, a first week, and none. Change the duration range, or tap a heatmap day.",
+    note: "Compare the same sample history. Scrub the time chart, open a month from Year, or tap a card for details.",
     states: [
+      { id: "year", label: "Study year", demo: "Replay" },
       { id: "quarter", label: "Three months", demo: "Reset" },
       { id: "week", label: "First week", demo: "Reset" },
       { id: "none", label: "No reviews", demo: "Reset" },

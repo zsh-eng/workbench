@@ -53,6 +53,14 @@ export function FrameSpecimen({ id }: { id: FrameSpecimenId }) {
         className="rounded-lg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
         <DevicePair
+          variants={
+            id === "stats"
+              ? [
+                  { id: "current", label: "Stats · Current" },
+                  { id: "time", label: "Study time · Prototype" },
+                ]
+              : undefined
+          }
           src={specimenSrc(specimen.id, initial)}
           title={specimen.title}
           message={message}
