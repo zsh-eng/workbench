@@ -19,8 +19,9 @@ export interface ReadingSessionsData {
 }
 
 /** Loads the local-first source records used by the product Sessions page. */
-export function useReadingSessionsQuery() {
+export function useReadingSessionsQuery(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: readingSessionKeys.overview,
     queryFn: async (): Promise<ReadingSessionsData> => {
       const [books, sessions, finishes] = await Promise.all([

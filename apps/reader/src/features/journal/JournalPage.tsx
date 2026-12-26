@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { journalQuery } from "@/hooks/place-queries";
+import { useQuery } from "@tanstack/react-query";
 import { useStoreQuery } from "@/lib/observe-stores";
 import { PlaceHeader, usePlaceSearch } from "@/components/PlaceHeader";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -173,10 +175,7 @@ async function load<T>(read: () => Promise<T>): Promise<T | typeof failed> {
 export function JournalPage() {
   const search = usePlaceSearch();
   const [manage, setManage] = useState(false);
-  const library = useStoreQuery(
-    ["books", "readingState", "readingSessions", "highlights", "notes"],
-    () => load(journalRecords),
-  );
+  const { data: records, isError } = useQuery(journalQuery);
   const imports = useStoreQuery(
     ["journalImports"],
     () => load(importedHistory),
@@ -184,8 +183,7 @@ export function JournalPage() {
     cachedHistory(),
   );
   const invalidId = useStoreQuery(["journalImports"], invalidHistoryId);
-  const error = library === failed || imports === failed;
-  const records = library === failed ? undefined : library;
+  const error = isError || imports === failed;
   const history = imports === failed ? undefined : imports;
   const books = useMemo(
     () => (records && history !== undefined ? journalBooks(records, history) : undefined),

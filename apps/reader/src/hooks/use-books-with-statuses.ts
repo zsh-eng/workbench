@@ -35,7 +35,7 @@ export interface CategorizedBooks {
  * - "library" and "finished" by most recently added
  * This prevents the flicker that occurs when books and statuses load separately.
  */
-export function useBooksWithStatuses() {
+export function useBooksWithStatuses({ reuseRecent = false } = {}) {
   return useQuery({
     networkMode: "always", // Books and reading statuses are stored in IndexedDB.
     // Combine query keys since this depends on all three data sources.
@@ -99,10 +99,9 @@ export function useBooksWithStatuses() {
         },
       };
     },
-    // This query reads only local IndexedDB, so keeping it immediately stale
-    // is cheap and guarantees the continue-reading order reflects the latest
-    // progress save every time the library mounts.
-    staleTime: 0,
+    // The Library checks the latest progress every time it mounts. Highlights
+    // only needs book metadata, which is invalidated on committed changes.
+    staleTime: reuseRecent ? 30_000 : 0,
     gcTime: 30 * 60 * 1000, // 30 minutes
     refetchOnWindowFocus: false,
   });

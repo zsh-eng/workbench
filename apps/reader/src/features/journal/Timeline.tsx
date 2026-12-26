@@ -1,3 +1,4 @@
+import { ProgressiveRows } from "@/components/ProgressiveRows";
 import { useIsPresent } from "motion/react";
 import { useViewParams } from "@/hooks/use-view-params";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
@@ -43,9 +44,8 @@ function useMonth(months: Month[], phone: boolean) {
   useLayoutEffect(() => {
     const node = list.current;
     if (!phone || !node) return;
-    const starts = Array.from(node.children, (child) =>
-      child.querySelector<HTMLButtonElement>(".jr-row")!,
-    );
+    // The collection stays live as older months mount below the viewport.
+    const sections = node.children;
     let top = node.scrollTop,
       tick = performance.now(),
       timer = 0,
@@ -55,10 +55,10 @@ function useMonth(months: Month[], phone: boolean) {
       delete node.dataset.fast;
       const at = node.scrollTop + 8;
       let low = 0,
-        high = starts.length;
+        high = sections.length;
       while (low + 1 < high) {
         const mid = (low + high) >>> 1;
-        if (starts[mid].offsetTop <= at) low = mid;
+        if (sections[mid].querySelector<HTMLButtonElement>(".jr-row")!.offsetTop <= at) low = mid;
         else high = mid;
       }
       setVisible(months[low]?.key);
@@ -111,6 +111,33 @@ function useMonth(months: Month[], phone: boolean) {
   return { list, index, jump };
 }
 
+function MonthRows({ month, i, open }: { month: Month; i: number; open: Props["open"] }) {
+  return (
+    <section aria-label={monthName(month.key)}>
+      {i > 0 && <h3>{monthName(month.key)}</h3>}
+      {month.entries.map(({ book, when, excerpt, label, icons }) => (
+        <button className="jr-row" key={book.id} onClick={() => open(book)}>
+          <time dateTime={when}>
+            {Number(when.slice(-2))}
+            <small>{weekday.format(new Date(when + "T12:00"))}</small>
+          </time>
+          <span className="jr-info">
+            <span className="jr-row-title">
+              {book.title}
+              <Rating book={book} />
+            </span>
+            {excerpt && <span className="jr-excerpt">{excerpt}</span>}
+            <span className="jr-caption">
+              <Icons list={icons} />
+              {label}
+            </span>
+          </span>
+        </button>
+      ))}
+    </section>
+  );
+}
+
 type Props = {
   books: Book[];
   open: (b: Book) => void;
@@ -130,6 +157,12 @@ export function Timeline({ books, open, manage, source, searching, suggest, phon
     [books],
   );
   const { list, index, jump } = useMonth(months, phone);
+  // A sparse history might contain just one entry per month. Fill the
+  // viewport before scheduling the next batch, even on a tall phone.
+  let initialMonths = 0;
+  for (let rows = 0; initialMonths < months.length && rows < 10; initialMonths++) {
+    rows += months[initialMonths].entries.length;
+  }
   const current = months[index] ?? months[0];
   const { params, update } = useViewParams();
   const pane = params.get("panel");
@@ -139,8 +172,8 @@ export function Timeline({ books, open, manage, source, searching, suggest, phon
   const reviewsOpen = pane === "reviews" && reviews.length > 0;
   const first = current?.entries[0].book.id;
   useLayoutEffect(() => {
-    if (!calendarOpen && !reviewsOpen) suggest(first);
-  }, [first, suggest, calendarOpen, reviewsOpen]);
+    if (!phone && !calendarOpen && !reviewsOpen) suggest(first);
+  }, [first, suggest, calendarOpen, reviewsOpen, phone]);
   const trigger = useRef<HTMLButtonElement | null>(null);
   function changeMonth(i: number) {
     if (!months[i]) return;
@@ -236,30 +269,15 @@ export function Timeline({ books, open, manage, source, searching, suggest, phon
           <>
             <Spread entries={current.entries} open={open} />
             <div className="jr-stream" ref={list}>
-              {(phone ? months : [current]).map(({ key, entries }, i) => (
-                <section key={key} aria-label={monthName(key)}>
-                  {i > 0 && <h3>{monthName(key)}</h3>}
-                  {entries.map(({ book, when, excerpt, label, icons }) => (
-                    <button className="jr-row" key={book.id} onClick={() => open(book)}>
-                      <time dateTime={when}>
-                        {Number(when.slice(-2))}
-                        <small>{weekday.format(new Date(when + "T12:00"))}</small>
-                      </time>
-                      <span className="jr-info">
-                        <span className="jr-row-title">
-                          {book.title}
-                          <Rating book={book} />
-                        </span>
-                        {excerpt && <span className="jr-excerpt">{excerpt}</span>}
-                        <span className="jr-caption">
-                          <Icons list={icons} />
-                          {label}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-                </section>
-              ))}
+              <ProgressiveRows
+                initial={initialMonths}
+                batch={7}
+                immediate={!phone || calendarOpen || params.has("month")}
+              >
+                {(phone ? months : [current]).map((month, i) => (
+                  <MonthRows key={month.key} month={month} i={i} open={open} />
+                ))}
+              </ProgressiveRows>
             </div>
           </>
         ) : (

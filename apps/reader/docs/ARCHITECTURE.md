@@ -103,6 +103,14 @@ file references. Expanded EPUB entries and Reader caches are local, derived
 data that can be rebuilt. Keep generic file transfer separate from decisions
 about which book or resource the application needs first.
 
+Library, Highlights and Journal switch in place. Once the Library is visible,
+an idle callback prepares the profile's local records and annotations. Only
+the sync service initiates account history transfers. A committed write
+cancels an overlapping index read before invalidation. The highlight index
+keeps annotations as long as the book list so Back can restore a scrolled
+passage. On a fresh visit render the first rows, then append the rest in
+batches. A calendar jump or history restoration needs its target immediately.
+
 Refresh cached data when its inputs change. Prefer targeted invalidation to
 clearing or reloading unrelated warm data. Local persistence, remote sync, and
 UI refresh are separate phases; report and test failures at the correct phase.

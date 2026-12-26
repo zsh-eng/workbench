@@ -16,7 +16,10 @@ function getRouteTransitionKey(pathname: string): string {
   // A book change is navigation within the Reader, not a new product screen.
   if (pathname.startsWith("/reader/")) return "/reader";
   if (pathname === "/sessions") return "/devices";
-  if (/^\/(journal|reading-sessions)\/?$/.test(pathname)) return "/journal";
+  // These destinations share a header. Switch contents in place instead
+  // of rendering two live lists for the duration of a crossfade.
+  if (pathname === "/" || /^\/(journal|reading-sessions|highlights)\/?$/.test(pathname))
+    return "/places";
   return pathname;
 }
 

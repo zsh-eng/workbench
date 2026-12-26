@@ -6,14 +6,19 @@ type SyncedTable = (typeof SYNC_V2_SYNCED_TABLES)[number];
 
 /** Query prefixes that read each domain table, including combined views. */
 const TABLE_QUERY_KEYS = {
-  books: [["books"], ["highlights", "all"], ["readingSessions"]],
+  books: [["journalRecords"], ["books"], ["highlights", "all"], ["readingSessions"]],
   readingCheckpoints: [["readingCheckpoint"], ["readingCheckpoints"], ["books", "list"]],
-  readingSessions: [["readingSessions"]],
-  highlights: [["highlights"]],
+  readingSessions: [["journalRecords"], ["readingSessions"]],
+  highlights: [["journalRecords"], ["annotationIndex"], ["highlights"]],
   // The current Reader settings use localStorage, not this legacy sync table.
   readingSettings: [],
-  readingState: [["readingStatus"], ["books", "list"], ["readingSessions", "overview"]],
-  notes: [["notes"]],
+  readingState: [
+    ["journalRecords"],
+    ["readingStatus"],
+    ["books", "list"],
+    ["readingSessions", "overview"],
+  ],
+  notes: [["journalRecords"], ["annotationIndex"], ["notes"]],
 } satisfies Record<SyncedTable, readonly QueryKey[]>;
 
 /**
@@ -43,9 +48,18 @@ export function subscribeToQueryInvalidation(
           (key[0] === "readingCheckpoint" && key[1] === "currentDevice"),
       });
     }
-    void queryClient.invalidateQueries({
-      predicate: ({ queryKey }) =>
-        queryPrefixes.some((prefix) => prefix.every((part, index) => queryKey[index] === part)),
+    const affected = (key: QueryKey) =>
+      queryPrefixes.some((prefix) => prefix.every((part, index) => key[index] === part));
+    // A normal invalidation can reuse an in-flight initial read. If sync
+    // commits during a warm-up, discard that older result before refetching.
+    void queryClient.cancelQueries({
+      fetchStatus: "fetching",
+      predicate: ({ queryKey: key }) =>
+        (key[0] === "journalRecords" ||
+          key[0] === "annotationIndex" ||
+          (key[0] === "books" && key[1] === "list")) &&
+        affected(key),
     });
+    void queryClient.invalidateQueries({ predicate: ({ queryKey }) => affected(queryKey) });
   });
 }

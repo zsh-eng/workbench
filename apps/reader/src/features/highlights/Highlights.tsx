@@ -27,7 +27,10 @@ import { useCoverRequest } from "@/features/library/LibraryBooks";
 import { useBooksWithStatuses } from "@/hooks/use-books-with-statuses";
 import { useLibraryCoverUrls } from "@/hooks/use-library-cover-urls";
 import { useReadingSessionsQuery } from "@/hooks/use-reading-sessions-query";
-import { getAllHighlights, getAllNotes, type Book } from "@/lib/db";
+import { ProgressiveRows } from "@/components/ProgressiveRows";
+import { useQuery } from "@tanstack/react-query";
+import { annotationsQuery } from "@/hooks/place-queries";
+import type { Book } from "@/lib/db";
 import type { AnnotationColor, HighlightColor } from "@/lib/highlight-constants";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
 import { bookReadingVisits, formatReadingDuration } from "@/lib/reading-session-stats";
@@ -36,7 +39,7 @@ import { cn } from "@/lib/utils";
 import { useStoreQuery } from "@/lib/observe-stores";
 import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
 /**
@@ -79,26 +82,9 @@ function fold(text: string): string {
     .toLocaleLowerCase();
 }
 
-type Annotations = {
-  highlights: Awaited<ReturnType<typeof getAllHighlights>>;
-  notes: Awaited<ReturnType<typeof getAllNotes>>;
-};
-
-/** The last annotations read. The page comes back from a book with them at
- * once, so that the window can return to its place. */
-let lastAnnotations: Annotations | undefined;
-
 function useEntries(books: Book[] | undefined): Entry[] | undefined {
   const history = useStoreQuery(["journalImports"], importedHistory, "", cachedHistory());
-  const annotations = useStoreQuery(
-    ["highlights", "notes"],
-    async () => {
-      const [highlights, notes] = await Promise.all([getAllHighlights(), getAllNotes()]);
-      return (lastAnnotations = { highlights, notes });
-    },
-    "",
-    lastAnnotations,
-  );
+  const { data: annotations } = useQuery(annotationsQuery);
   return useMemo(() => {
     if (!annotations || !books || history === undefined) return undefined;
     const booksById = new Map(books.map((book) => [book.id, book]));
@@ -326,7 +312,7 @@ function shortDate(timestamp: number): string {
 }
 
 export function Highlights() {
-  const { data } = useBooksWithStatuses();
+  const { data } = useBooksWithStatuses({ reuseRecent: true });
   const all = useEntries(data?.books);
   const { params, update } = useViewParams();
   const location = useLocation();
@@ -349,6 +335,7 @@ export function Highlights() {
   }, [all, slug]);
   const navigate = useNavigate();
   const listPosition = useRef<{ id: string; top: number } | null>(null);
+  const navigation = useNavigationType();
   const back = () => {
     if (location.state?.fromBooks) void navigate(-1);
     else update({ view: "books", book: null, kind: null, colors: null });
@@ -384,6 +371,7 @@ export function Highlights() {
       origin={origin}
       bookId={bookId}
       back={back}
+      restoring={navigation === "POP"}
       showBook={showBook}
     />
   );
@@ -396,12 +384,14 @@ function HighlightPage({
   bookId,
   back,
   showBook,
+  restoring,
 }: {
   all: Entry[] | undefined;
   available: Book[] | undefined;
   origin: string;
   bookId: string | null;
   back: () => void;
+  restoring: boolean;
   showBook: (book: PassageBook) => void;
 }) {
   const navigate = useNavigate();
@@ -422,7 +412,6 @@ function HighlightPage({
         : all?.filter((entry) => (entry.imported ?? "Reader") === origin),
     [all, origin, hasImport, comparing],
   );
-  const { data: sessions, dataUpdatedAt } = useReadingSessionsQuery();
   const [openedAt] = useState(Date.now);
   const placeSearch = usePlaceSearch();
   const { terms } = placeSearch;
@@ -454,8 +443,10 @@ function HighlightPage({
         ? "passages"
         : "books";
   const index = order === "books" && !terms;
+  const { data: sessions, dataUpdatedAt } = useReadingSessionsQuery(!index);
   const readingTime = useMemo(() => {
     const totals = new Map<string, number>();
+    if (index) return totals;
     for (const { bookId, activeMs } of bookReadingVisits(
       sessions?.sessions ?? [],
       Math.max(openedAt, dataUpdatedAt),
@@ -463,7 +454,7 @@ function HighlightPage({
       totals.set(bookId, (totals.get(bookId) ?? 0) + activeMs);
     }
     return totals;
-  }, [sessions, openedAt, dataUpdatedAt]);
+  }, [sessions, openedAt, dataUpdatedAt, index]);
 
   // Search and colour narrow every kind, so each kind can show its count.
   const narrowed = useMemo(() => {
@@ -666,27 +657,30 @@ function HighlightPage({
                 aria-label="Books with highlights and notes"
                 className="mt-3 max-w-[680px] md:mt-5"
               >
-                {byBook.map(({ book, latest, entries }) => (
-                  <BookPreview
-                    key={book.id}
-                    book={book}
-                    latest={latest}
-                    count={entries.length}
-                    date={
-                      latest.createdAt === null
-                        ? "Undated"
-                        : !latest.imported && startOfDay(latest.createdAt) === startOfDay(openedAt)
-                          ? new Date(latest.createdAt).toLocaleTimeString([], {
-                              hour: "numeric",
-                              minute: "2-digit",
-                            })
-                          : shortDate(latest.createdAt)
-                    }
-                    coverUrl={coverUrls.get(book.id)}
-                    requestCover={requestCover}
-                    onSelect={() => showBook(book)}
-                  />
-                ))}
+                <ProgressiveRows initial={10} batch={20} immediate={restoring}>
+                  {byBook.map(({ book, latest, entries }) => (
+                    <BookPreview
+                      key={book.id}
+                      book={book}
+                      latest={latest}
+                      count={entries.length}
+                      date={
+                        latest.createdAt === null
+                          ? "Undated"
+                          : !latest.imported &&
+                              startOfDay(latest.createdAt) === startOfDay(openedAt)
+                            ? new Date(latest.createdAt).toLocaleTimeString([], {
+                                hour: "numeric",
+                                minute: "2-digit",
+                              })
+                            : shortDate(latest.createdAt)
+                      }
+                      coverUrl={coverUrls.get(book.id)}
+                      requestCover={requestCover}
+                      onSelect={() => showBook(book)}
+                    />
+                  ))}
+                </ProgressiveRows>
               </ul>
             )}
             {nothingYet && (

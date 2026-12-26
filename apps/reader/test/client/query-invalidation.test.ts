@@ -9,6 +9,8 @@ import { resetIndexedDB } from "../setup/indexeddb";
 
 const DATABASE_NAME = "query-invalidation-test";
 const QUERY_KEYS = {
+  journal: ["journalRecords", DATABASE_NAME],
+  annotations: ["annotationIndex", DATABASE_NAME],
   library: ["books", "list", "readingStatus", "all"],
   book: ["books", "book-a"],
   checkpoint: ["readingCheckpoint", "currentDevice", "book-a"],
@@ -100,7 +102,7 @@ describe("database query invalidation", () => {
     // A partial row is sufficient here: the raw connection has no Book validator.
     await syncDb.table("books").put({ id: "book-a", title: "New title" });
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual(["allHighlights", "library", "sessions"]);
+      expect(invalidatedQueries()).toEqual(["allHighlights", "journal", "library", "sessions"]);
       expect(queryClient.getQueryState(QUERY_KEYS.book)).toBeUndefined();
       expect(queryClient.getQueryState(QUERY_KEYS.checkpoint)).toBeUndefined();
       expect(queryClient.getQueryData(QUERY_KEYS.artifact)).toEqual({ cached: true });
@@ -116,7 +118,47 @@ describe("database query invalidation", () => {
     });
 
     await vi.waitFor(() => expect(invalidate).toHaveBeenCalledTimes(1));
-    expect(invalidatedQueries()).toEqual(["allHighlights", "chapterNotes", "highlights", "notes"]);
+    expect(invalidatedQueries()).toEqual([
+      "allHighlights",
+      "annotations",
+      "chapterNotes",
+      "highlights",
+      "journal",
+      "notes",
+    ]);
+  });
+
+  it.each([
+    ["annotations", "notes"],
+    ["journal", "readingSessions"],
+    ["library", "books"],
+  ] as const)("drops an unfinished %s read when sync commits newer %s", async (name, store) => {
+    const key = QUERY_KEYS[name];
+    queryClient.removeQueries({ queryKey: key });
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const read = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        await waiting;
+        return "before";
+      })
+      .mockResolvedValue("after");
+    const warm = queryClient.prefetchQuery({ queryKey: key, queryFn: read });
+    const observer = new QueryObserver(queryClient, { queryKey: key, queryFn: read });
+    const stop = observer.subscribe(() => undefined);
+    try {
+      await syncDb.table(store).put({ id: "row-a", bookId: "book-a" });
+      await vi.waitFor(() => expect(queryClient.getQueryData(key)).toBe("after"));
+      release();
+      await warm;
+      expect(queryClient.getQueryData(key)).toBe("after");
+    } finally {
+      release();
+      stop();
+    }
   });
 
   it("refetches an active query from committed data", async () => {
@@ -147,7 +189,7 @@ describe("database query invalidation", () => {
       activeMs: 5_000,
     });
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual(["sessions"]);
+      expect(invalidatedQueries()).toEqual(["journal", "sessions"]);
     });
   });
 
@@ -162,7 +204,12 @@ describe("database query invalidation", () => {
 
     await db.highlights.delete("highlight-a");
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual(["allHighlights", "highlights"]);
+      expect(invalidatedQueries()).toEqual([
+        "allHighlights",
+        "annotations",
+        "highlights",
+        "journal",
+      ]);
     });
     expect((await syncDb.highlights.get("highlight-a"))?.isDeleted).toBe(true);
   });
@@ -217,7 +264,13 @@ describe("database query invalidation", () => {
 
     await new SyncV2Client({ syncDb, remote }).sync();
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual(["library", "sessions", "status", "statuses"]);
+      expect(invalidatedQueries()).toEqual([
+        "journal",
+        "library",
+        "sessions",
+        "status",
+        "statuses",
+      ]);
     });
     expect((await db.readingState.get(readingState.id))?.status).toBe("finished");
   });
@@ -246,7 +299,13 @@ describe("database query invalidation", () => {
 
     await expect(new SyncV2Client({ syncDb, remote }).sync()).rejects.toThrow("Network failed");
     await vi.waitFor(() => {
-      expect(invalidatedQueries()).toEqual(["library", "sessions", "status", "statuses"]);
+      expect(invalidatedQueries()).toEqual([
+        "journal",
+        "library",
+        "sessions",
+        "status",
+        "statuses",
+      ]);
     });
     expect(await db.readingState.get(readingState.id)).toEqual(readingState);
   });

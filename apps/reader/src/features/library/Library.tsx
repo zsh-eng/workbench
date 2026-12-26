@@ -44,6 +44,7 @@ import type { Book } from "@/lib/db";
 import { compareBooksByLastReadDesc } from "@/lib/library-sort";
 import { MOTION } from "@/lib/motion";
 import { warmPaginationWorker } from "@/lib/pagination-v2/worker/pagination-worker-service";
+import { warmPlaces } from "@/hooks/place-queries";
 import { whenIdle } from "@/lib/prefetch";
 import { getReadingFont } from "@/lib/reading-fonts";
 import { beginReaderTrace } from "@/lib/reader-performance-trace";
@@ -332,8 +333,11 @@ function LibraryPage({
     };
   }, [displayReady, readingFont]);
 
-  // The Reader is the next screen. Its code loads once this page has painted
-  // and is idle, so opening a book downloads and parses nothing.
+  // After the first paint, prepare the local indexes and the Reader code
+  // in separate idle callbacks. Neither blocks opening a book.
+  useEffect(() => {
+    if (displayReady) return whenIdle(() => warmPlaces(queryClient));
+  }, [displayReady, queryClient]);
   useEffect(() => {
     if (displayReady) return whenIdle(preloadReader);
   }, [displayReady]);
