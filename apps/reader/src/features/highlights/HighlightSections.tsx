@@ -237,7 +237,11 @@ export function HighlightSections<S extends ListSection>({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const sample = useRef<HTMLDivElement>(null);
-  const [metrics, setMetrics] = useState(memory.metrics);
+  // Cached sizes give the shell a full-height spacer for scroll restoration.
+  // Pick the first range only after the mount layout effects (including the
+  // shell's scrollTo) have run, so we never remeasure an unseen prefix.
+  const [probed, setMetrics] = useState<Metrics | null>(null);
+  const metrics = probed ?? memory.metrics;
   const [version, setVersion] = useState(0);
   const [onScreen] = useState(() => ({
     rows: new Map<string, HTMLElement>(),
@@ -337,7 +341,7 @@ export function HighlightSections<S extends ListSection>({
   const count = rows.length;
   const fresh = range?.rows === rows;
   let start = 0;
-  let end = Math.min(count, UNSIZED);
+  let end = metrics ? 0 : Math.min(count, UNSIZED);
   if (fresh) {
     start = Math.min(count, range.start);
     end = Math.min(count, range.end);
@@ -408,15 +412,16 @@ export function HighlightSections<S extends ListSection>({
   );
   useEffect(() => () => observer.current?.disconnect(), []);
 
-  // The entry's sizes come from the probe. They change with the width and
-  // with fonts that finish loading.
-  const readProbe = useCallback((force = false) => {
+  // Observe the probe and visible rows. A document-wide font load (for
+  // example, a book opening during the exit fade) says nothing about the
+  // list's geometry and must not discard its measured heights.
+  const readProbe = useCallback(() => {
     const list = root.current;
     const probeElement = sample.current;
     if (!list || !probeElement) return;
     const next = readMetrics(list, probeElement);
     if (!next) return;
-    if (force || !memory.metrics || JSON.stringify(memory.metrics) !== JSON.stringify(next)) {
+    if (!memory.metrics || JSON.stringify(memory.metrics) !== JSON.stringify(next)) {
       // Heights were for the old width or fonts. Rows on screen measure again
       // before the next paint.
       memory.measured.clear();
@@ -432,15 +437,7 @@ export function HighlightSections<S extends ListSection>({
     const resize = new ResizeObserver(() => readProbe());
     resize.observe(list);
     resize.observe(probeElement);
-    const fonts = document.fonts;
-    const loaded = () => {
-      readProbe(true);
-    };
-    fonts.addEventListener("loadingdone", loaded);
-    return () => {
-      resize.disconnect();
-      fonts.removeEventListener("loadingdone", loaded);
-    };
+    return () => resize.disconnect();
   }, [readProbe]);
 
   useLayoutEffect(() => {
@@ -496,7 +493,10 @@ export function HighlightSections<S extends ListSection>({
       const next = {
         y,
         height,
-        start: indexAt(offsets, y - OVERSCAN),
+        // On return, only LEAD above the viewport is guaranteed to have
+        // been measured. Reaching farther could resize an unseen row while
+        // the browser is still restoring the saved scroll position.
+        start: indexAt(offsets, y - (fresh ? OVERSCAN : LEAD)),
         end: Math.min(total, indexAt(offsets, y + height + OVERSCAN) + 1),
         rows,
       };
@@ -521,7 +521,7 @@ export function HighlightSections<S extends ListSection>({
   // After a render: rows that rendered take their own heights; then the view
   // keeps its place, and the range follows the view.
   useLayoutEffect(() => {
-    if (!metrics) return;
+    if (!probed) return;
     let changed = false;
     for (const [key, element] of onScreen.rows)
       if (keepRow(model, key, element.getBoundingClientRect().height)) changed = true;
@@ -535,7 +535,7 @@ export function HighlightSections<S extends ListSection>({
     }
     list.current?.restore();
     list.current?.place(false);
-  }, [model, start, end, metrics, onScreen]);
+  }, [model, start, end, probed, onScreen]);
 
   const { offsets, bounds } = model;
   const rendered: ReactNode[] = [];
