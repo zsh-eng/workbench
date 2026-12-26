@@ -28,6 +28,6 @@ it("keeps titles in one readable segment, including Unicode and punctuation-only
 
 it("distinguishes imported editions without putting source identifiers into the URL", () => {
   const privateKey = "external:/source/file.epub";
-  expect(bookSlug(privateKey, "Klara and the Sun")).toMatch(/^klara-and-the-sun~[a-z0-9]+$/);
+  expect(bookSlug(privateKey, "Klara and the Sun")).toMatch(/^klara-and-the-sun-[a-z0-9]+$/);
   expect(bookSlug(privateKey, "A")).not.toBe(bookSlug(privateKey + "2", "A"));
 });

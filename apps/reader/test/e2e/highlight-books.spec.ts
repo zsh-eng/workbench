@@ -42,7 +42,7 @@ test("Books opens one notebook and returns to the selected row", async ({ page }
   await expect(rows.first()).toContainText("Walden");
   await expect(rows.first()).toContainText("4 passages");
   await rows.first().tap();
-  await expect(page).toHaveURL(/book=.+/);
+  await expect(page).toHaveURL(/book=walden-/);
   await expect(page.getByRole("button", { name: "Books", exact: true })).toBeFocused();
   await expect(page.getByRole("button", { name: /^Open at:/ })).toHaveCount(4);
   await expect(page.getByText("Call me Ishmael.")).toHaveCount(0);
@@ -72,6 +72,8 @@ test("search finds passages across books, including notes, and closes onto Books
   await page.getByRole("button", { name: "Blue highlights" }).tap();
   await expect(page.getByRole("button", { name: /^Open at:/ })).toHaveCount(1);
   await page.getByRole("button", { name: "Recent", exact: true }).tap();
+  await expect(page).toHaveURL(/view=recent.*colors=blue/);
+  await page.reload();
   await expect(page.getByRole("button", { name: /^Open at:/ })).toHaveCount(1);
   await page.getByRole("button", { name: "Blue highlights" }).tap();
   await expect(page.getByRole("button", { name: /^Open at:/ })).toHaveCount(6);

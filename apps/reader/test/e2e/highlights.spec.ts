@@ -45,11 +45,28 @@ test("a long list renders near the view and returns to its place from a book", a
   await expect(page.getByText("Passage 1.", { exact: false })).toHaveCount(0);
   expect((await blue.boundingBox())!.x).toBe(left);
   await blue.click();
+  await expect(page.getByText("Passage 1.", { exact: false })).toBeVisible();
 
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(page.getByText("Passage 199.", { exact: false })).toBeVisible();
 
-  // A passage partway down opens the book, and Back returns to it.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text;
+        },
+      },
+    });
+  });
+  const entry = page.getByRole("article").filter({ hasText: "Passage 199." }).first();
+  await entry.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect(entry.getByRole("status")).toHaveText("Copied");
+  expect(await page.locator("body").getAttribute("data-copied")).toContain("Passage 199.");
+  await expect(page).toHaveURL("/highlights");
+
+  // Only the book button navigates, and Back returns to the same passage.
   await page.evaluate(() => window.scrollTo(0, 8000));
   const firstInView = () =>
     page.evaluate(() => {
@@ -78,7 +95,7 @@ test("a long list renders near the view and returns to its place from a book", a
     .toBe(true);
   const before = (await firstInView())!;
   await page.getByRole("button", { name: before.name, exact: true }).click();
-  await expect(page).toHaveURL(`/reader/${localBook.id}`);
+  await expect(page).toHaveURL(/\/reader\/[^/]+\?highlight=long-\d+$/);
   await waitForReaderReady(page);
   await page.goBack();
   await expect(page).toHaveURL("/highlights");

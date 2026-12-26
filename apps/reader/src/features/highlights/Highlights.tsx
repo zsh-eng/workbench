@@ -1,3 +1,7 @@
+import { useViewParams } from "@/hooks/use-view-params";
+import { readerPath, bookSlug } from "@/lib/book-url";
+import { copyText as writeClipboard } from "@/lib/clipboard";
+import { HIGHLIGHT_COLORS } from "@/lib/highlight-constants";
 import { Miniature } from "@/components/Miniature";
 import { MarkedTwice } from "./MarkedTwice";
 import kindleIcon from "@/features/journal/kindle.png";
@@ -30,10 +34,10 @@ import { bookReadingVisits, formatReadingDuration } from "@/lib/reading-session-
 import { getChapterTitleFromSpine } from "@/lib/toc-utils";
 import { cn } from "@/lib/utils";
 import { useStoreQuery } from "@/lib/observe-stores";
-import { Check, ChevronLeft, ChevronRight, Copy } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { enterReadingFullscreen } from "@/features/reader/reading-fullscreen";
 
 /**
@@ -290,22 +294,37 @@ function shortDate(timestamp: number): string {
 export function Highlights() {
   const { data } = useBooksWithStatuses();
   const all = useEntries(data?.books);
-  const [params, setParams] = useSearchParams();
-  const [origin, setOrigin] = useState("All");
+  const { params, update } = useViewParams();
   const location = useLocation();
-  const bookId: string | null = location.state?.importedBook ?? params.get("book");
+  const origin =
+    ["Reader", "Kindle", "Libby", "Marked twice"].find(
+      (s) => s.toLowerCase().replace(" ", "-") === params.get("source"),
+    ) ?? "All";
+  const slug = params.get("book");
+  // Imported identifiers may contain private filenames. Resolve a title slug
+  // against the books already in the list. Keep old Reader IDs working.
+  const bookId = useMemo(() => {
+    if (!slug) return null;
+    const seen = new Set<string>();
+    for (const { book } of all ?? []) {
+      if (seen.has(book.id)) continue;
+      seen.add(book.id);
+      if (book.id === slug || bookSlug(book.id, book.title) === slug) return book.id;
+    }
+    return slug;
+  }, [all, slug]);
   const navigate = useNavigate();
   const listPosition = useRef<{ id: string; top: number } | null>(null);
   const back = () => {
     if (location.state?.fromBooks) void navigate(-1);
-    else setParams({ view: "books" }, { replace: true });
+    else update({ view: "books", book: null, kind: null, colors: null });
   };
-  const showBook = (id: string) => {
-    listPosition.current = { id, top: window.scrollY };
-    // Imported identifiers can contain personal data. Keep them out of URLs.
-    if (id.startsWith("imported:")) {
-      setParams(params, { state: { fromBooks: true, importedBook: id } });
-    } else setParams({ book: id }, { state: { fromBooks: true } });
+  const showBook = (book: PassageBook) => {
+    listPosition.current = { id: book.id, top: window.scrollY };
+    update(
+      { book: bookSlug(book.id, book.title), view: null, kind: null, colors: null },
+      { replace: false, state: { fromBooks: true } },
+    );
   };
   // A book and the index share one route. Preserve the row on Back,
   // including the browser's native back gesture.
@@ -329,7 +348,6 @@ export function Highlights() {
       all={all}
       available={data?.books}
       origin={origin}
-      setOrigin={setOrigin}
       bookId={bookId}
       back={back}
       showBook={showBook}
@@ -341,7 +359,6 @@ function HighlightPage({
   all,
   available,
   origin,
-  setOrigin,
   bookId,
   back,
   showBook,
@@ -349,10 +366,9 @@ function HighlightPage({
   all: Entry[] | undefined;
   available: Book[] | undefined;
   origin: string;
-  setOrigin: (s: string) => void;
   bookId: string | null;
   back: () => void;
-  showBook: (id: string) => void;
+  showBook: (book: PassageBook) => void;
 }) {
   const navigate = useNavigate();
 
@@ -376,9 +392,18 @@ function HighlightPage({
   const [openedAt] = useState(Date.now);
   const placeSearch = usePlaceSearch();
   const { terms } = placeSearch;
-  const [kind, setKind] = useState<Kind>("all");
-  const [colors, setColors] = useState<HighlightColor[]>([]);
-  const [params, setParams] = useSearchParams();
+  const { params, update } = useViewParams();
+  const kind = KINDS.find((k) => k.value === params.get("kind"))?.value ?? "all";
+  const colors = useMemo(
+    () =>
+      HIGHLIGHT_COLORS.map((c) => c.name).filter((color) =>
+        params.get("colors")?.split(",").includes(color),
+      ),
+    [params],
+  );
+  function setColors(next: HighlightColor[]) {
+    update({ colors: next.join(",") });
+  }
 
   const reduced = useReducedMotion();
   const book = bookId ? available?.find((item) => item.id === bookId) : undefined;
@@ -494,8 +519,9 @@ function HighlightPage({
       source: "highlight",
     });
     void navigate(
-      `/reader/${entry.book.id}`,
-      entry.target ? { state: { scrollToHighlight: entry.target } } : undefined,
+      readerPath(entry.book.id, entry.book.title) +
+        (entry.target ? "?highlight=" + encodeURIComponent(entry.target.highlightId) : ""),
+      entry.target ? { state: { fromHighlights: true } } : undefined,
     );
   };
   const openBook = (book: Book) => {
@@ -505,9 +531,8 @@ function HighlightPage({
       bookTitle: book.title,
       source: "highlight",
     });
-    void navigate(`/reader/${book.id}`);
+    void navigate(readerPath(book.id, book.title));
   };
-  const first = order !== "recent" ? byBook[0]?.entries[0] : byDay[0]?.entries[0];
   const row = (entry: Entry, meta: string) => (
     <EntryRow
       passage={entry.passage}
@@ -552,7 +577,6 @@ function HighlightPage({
         label="Search highlights"
         placeholder={bookId ? "Search this book" : "Words, notes, or a book"}
         count={comparing ? undefined : String(shown.length) + " of " + (source?.length ?? 0)}
-        onSubmit={() => !comparing && !index && first && open(first)}
         navigation={backButton}
         actions={
           hasImport && !bookId ? (
@@ -574,9 +598,14 @@ function HighlightPage({
                 className="absolute inset-0 w-full cursor-pointer opacity-0"
                 value={origin}
                 onChange={(e) => {
-                  setOrigin(e.target.value);
-                  setKind("all");
-                  setColors([]);
+                  update({
+                    source:
+                      e.target.value === "All"
+                        ? null
+                        : e.target.value.toLowerCase().replace(" ", "-"),
+                    kind: null,
+                    colors: null,
+                  });
                 }}
               >
                 <option value="All">All sources</option>
@@ -600,20 +629,16 @@ function HighlightPage({
                 value={order}
                 onChange={(next) => {
                   if (next === order) return;
-                  if (next === "books") {
-                    setKind("all");
-                    setColors([]);
-                  }
-                  setParams({ view: next }, { replace: true });
+                  update({ view: next, ...(next === "books" ? { kind: null, colors: null } : {}) });
                 }}
               />
             )}
             {index && !nothingYet && (
               <motion.ul
                 aria-label="Books with highlights and notes"
-                initial={reduced ? false : { opacity: 0.78, x: -12 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={MOTION.enter}
+                initial={reduced ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={MOTION.viewFade}
                 className="mt-3 max-w-[680px] md:mt-5"
               >
                 {byBook.map(({ book, latest, entries }) => (
@@ -634,7 +659,7 @@ function HighlightPage({
                     }
                     coverUrl={coverUrls.get(book.id)}
                     requestCover={requestCover}
-                    onSelect={() => showBook(book.id)}
+                    onSelect={() => showBook(book)}
                   />
                 ))}
               </motion.ul>
@@ -652,8 +677,7 @@ function HighlightPage({
                     : "Nothing kept yet"}
                 </p>
                 <p className="mx-auto mt-3 max-w-sm text-[14px] text-muted-foreground">
-                  Select text in a book to highlight it or add a note. Everything you keep gathers
-                  here.
+                  {!bookId && "Select text in a book to highlight it or add a note."}
                 </p>
               </div>
             )}
@@ -671,7 +695,9 @@ function HighlightPage({
                           key={option.value}
                           type="button"
                           aria-pressed={active}
-                          onClick={() => setKind(option.value)}
+                          onClick={() =>
+                            update({ kind: option.value === "all" ? null : option.value })
+                          }
                           className={cn(
                             "shrink-0 rounded-sm py-2 text-[13px] whitespace-nowrap outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
                             active
@@ -725,8 +751,7 @@ function HighlightPage({
                   variant="ghost"
                   className="mt-3"
                   onClick={() => {
-                    setKind("all");
-                    setColors([]);
+                    update({ kind: null, colors: null });
                     if (terms) {
                       placeSearch.setSearch("");
                       placeSearch.openSearch();
@@ -747,9 +772,9 @@ function HighlightPage({
                     ? "md:[&_[data-aside]]:top-20"
                     : undefined
                 }
-                initial={reduced ? false : { opacity: 0.78, x: bookId ? 24 : 0 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={MOTION.shape}
+                initial={reduced ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={MOTION.viewFade}
               >
                 {order !== "recent" ? (
                   <HighlightSections
@@ -901,39 +926,32 @@ function EntryRow({
   copyText: string;
   onOpen?: () => void;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [feedback, setFeedback] = useState("");
   useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1200);
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(""), 1400);
     return () => window.clearTimeout(timer);
-  }, [copied]);
-  const copy = () => {
-    void navigator.clipboard?.writeText(copyText).then(
-      () => setCopied(true),
-      () => undefined,
-    );
-  };
+  }, [feedback]);
   const rule = passageInk(color);
   const summary = passage ?? note ?? "";
   return (
     <article className="group relative -mx-3 rounded-xl px-3 py-3 transition-colors duration-150 hover:bg-foreground/[0.025]">
-      {onOpen && (
-        <button
-          type="button"
-          onClick={onOpen}
-          aria-label={`Open at: ${summary.slice(0, 80)}`}
-          className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        />
-      )}
-      <div
-        className={cn("relative flex gap-3.5", onOpen ? "pointer-events-none" : "pr-8 select-text")}
-      >
+      <button
+        type="button"
+        aria-label="Copy"
+        title="Copy"
+        onClick={async () =>
+          setFeedback((await writeClipboard(copyText)) ? "Copied" : "Couldn’t copy")
+        }
+        className="absolute inset-0 cursor-pointer rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      />
+      <div className="pointer-events-none relative flex gap-3.5">
         <span
           aria-hidden="true"
           className="mt-1 mb-6 w-[3px] shrink-0 self-stretch rounded-full"
           style={{ background: rule }}
         />
-        <div className="min-w-0 flex-1 md:pr-8">
+        <div className="min-w-0 flex-1 pr-8">
           {passage && (
             <p
               data-passage=""
@@ -953,21 +971,23 @@ function EntryRow({
               <Marked text={note} terms={terms} />
             </p>
           )}
-          <p className="mt-1.5 truncate text-[12px] text-muted-foreground">{meta}</p>
+          <p className="mt-1.5 truncate text-[12px] text-muted-foreground">
+            <span role="status">{feedback}</span>
+            {!feedback && meta}
+          </p>
         </div>
       </div>
-      <button
-        type="button"
-        aria-label={copied ? "Copied" : "Copy"}
-        title={copied ? "Copied" : "Copy"}
-        onClick={copy}
-        className={cn(
-          "absolute top-2.5 right-2 grid size-7 place-items-center rounded-md text-muted-foreground opacity-0 outline-none transition-opacity duration-150 group-hover:opacity-100 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring ",
-          onOpen ? "[@media(hover:none)]:hidden" : "opacity-80 max-md:size-9",
-        )}
-      >
-        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-      </button>
+      {onOpen && (
+        <button
+          type="button"
+          title="Open in Reader"
+          aria-label={`Open at: ${summary.slice(0, 80)}`}
+          onClick={onOpen}
+          className="absolute top-0.5 right-0 grid size-11 place-items-center rounded-xl text-muted-foreground opacity-65 outline-none transition-opacity hover:bg-foreground/5 hover:text-foreground focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+        >
+          <BookOpen size={16} strokeWidth={1.65} />
+        </button>
+      )}
     </article>
   );
 }

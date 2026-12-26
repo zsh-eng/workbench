@@ -20,7 +20,7 @@ function titleSlug(title: string) {
 export function bookSlug(id: string, title: string) {
   let tag = 2166136261;
   for (let i = 0; i < id.length; i++) tag = Math.imul(tag ^ id.charCodeAt(i), 16777619);
-  return titleSlug(title) + "~" + (tag >>> 0).toString(36);
+  return titleSlug(title) + "-" + (tag >>> 0).toString(36);
 }
 
 // The EPUB importer generates "<milliseconds>-<random base36>". Compact
